@@ -14,9 +14,10 @@ import { codeColours, type CodeSpans } from "./code";
 import { COMMANDS, type FormatName } from "./commands";
 import { behaviorExtensions, blockHandle, hopMarker, pictureSelect, insertBlockMarkdown, linkFollow, pasteRules, reflowParagraph, toggleCheckbox, toggleTask, type BehaviorId } from "./behaviors";
 import { foldAtCursor, folding, initialFolds } from "./fold";
-import { HIGHLIGHTS, openContextMenu } from "./context-menu";
+import { HIGHLIGHTS, highlightItems, openContextMenu } from "./context-menu";
+import { clearFormat } from "./behaviors/clear-format";
 import { linkPopover, type LinkTarget } from "./link-popover";
-import { closePopover, setMenuHost, type MenuHost } from "./popover";
+import { closePopover, openPopover, setMenuHost, type MenuHost, type PopItem } from "./popover";
 import { vim } from "@replit/codemirror-vim";
 import { DEFAULT_ICONS, type IconName } from "./icons";
 import { markdownLook } from "./highlight";
@@ -116,7 +117,7 @@ export interface EditorLabels {
   bold: string; italic: string; strike: string; highlight: string; code: string; link: string;
   heading1: string; heading2: string; heading3: string; paragraph: string;
   bulletList: string; orderedList: string; taskList: string; toggleTask: string; quote: string; codeBlock: string; table: string; rule: string;
-  picture: string; find: string; save: string; task: string; placeholder: string; toolbar: string; format: string; insert: string;
+  picture: string; find: string; save: string; task: string; placeholder: string; toolbar: string; format: string; insert: string; heading: string; list: string; mode: string;
   turnInto: string; copyCode: string; copied: string; codeLanguage: string; addRow: string; addColumn: string;
   heading4: string; callout: string; mathBlock: string; math: string; image: string; plainText: string; resize: string; zoomPicture: string; editPicture: string; duplicatePicture: string; removePicture: string; zoomIn: string; zoomOut: string; fit: string; actualSize: string; tableActions: string; moveTable: string; moveBlock: string; outline: string; outlineOff: string; outlineLeft: string; outlineRight: string; noHeadings: string; outlineResize: string; missingEmbed: string; openEmbed: string; findField: string; replaceField: string; findNext: string; findPrevious: string; matchCase: string; regexp: string; wholeWord: string; showReplace: string; replaceOne: string; replaceAll: string; findCount: string; findNone: string;
   today: string; yesterday: string; tomorrow: string; now: string;
@@ -136,7 +137,7 @@ export const DEFAULT_LABELS: EditorLabels = {
   bold: "Bold", italic: "Italic", strike: "Strikethrough", highlight: "Highlight", code: "Code", link: "Link",
   heading1: "Heading 1", heading2: "Heading 2", heading3: "Heading 3", paragraph: "Text",
   bulletList: "Bulleted list", orderedList: "Numbered list", taskList: "Task list", toggleTask: "Tick task", quote: "Quote", codeBlock: "Code block", table: "Table", rule: "Divider",
-  picture: "Picture", find: "Find", save: "Save", task: "Done", placeholder: "Write, or press / for blocks", toolbar: "Formatting", format: "Format", insert: "Insert",
+  picture: "Picture", find: "Find", save: "Save", task: "Done", placeholder: "Write, or press / for blocks", toolbar: "Formatting", format: "Format", insert: "Insert", heading: "Heading", list: "List", mode: "Mode",
   turnInto: "Turn into", copyCode: "Copy code", copied: "Copied", codeLanguage: "Choose a language", addRow: "Add a row", addColumn: "Add a column",
   heading4: "Heading 4", callout: "Callout", mathBlock: "Math block", math: "Math", image: "Image", plainText: "text", resize: "Drag to resize", zoomPicture: "View full size", editPicture: "Edit its Markdown", duplicatePicture: "Duplicate", removePicture: "Remove from the note", zoomIn: "Zoom in", zoomOut: "Zoom out", fit: "Fit to view", actualSize: "Actual size", tableActions: "Table", moveTable: "Drag to move the table", moveBlock: "Drag to move this block", outline: "Outline", outlineOff: "Outline: off (click: on the left)", outlineLeft: "Outline: on the left (click: on the right)", outlineRight: "Outline: on the right (click: off)", noHeadings: "No headings", outlineResize: "Drag to change its height", missingEmbed: "“{name}” could not be found.", openEmbed: "Show the file", findField: "Find", replaceField: "Replace with", findNext: "Next (Enter)", findPrevious: "Previous (Shift+Enter)", matchCase: "Match case", regexp: "Regular expression", wholeWord: "Whole words", showReplace: "Replace", replaceOne: "Replace this one", replaceAll: "Replace all", findCount: "{n} of {m}", findNone: "No results",
   today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow", now: "Now",
@@ -231,8 +232,12 @@ export interface MarkdownEditor {
 
 /** The commands of each toolbar group, in order. */
 type ToolName = FormatName & IconName;
-const FORMAT_TOOLS: ToolName[] = ["bold", "italic", "strike", "highlight", "code", "link"];
-const BLOCK_TOOLS: ToolName[] = ["heading1", "heading2", "heading3", "bulletList", "orderedList", "taskList", "quote", "codeBlock", "table", "rule"];
+/** On the bar itself; the rest of the formats and every block are in its Format and Insert lists (a quiet bar). */
+const BAR_FORMATS: ToolName[] = ["bold", "italic"];
+const MORE_FORMATS: ToolName[] = ["strike", "highlight", "code", "link"];
+const HEADINGS: ToolName[] = ["heading1", "heading2", "heading3"];
+const LISTS: ToolName[] = ["bulletList", "orderedList", "taskList"];
+const BLOCKS: ToolName[] = ["quote", "callout", "codeBlock", "mathBlock", "table", "rule"];
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
@@ -686,14 +691,17 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const btn = (name: string, icon: string, label: string, keys = ""): string =>
     `<button type="button" class="me-btn" data-me="${name}" aria-label="${esc(label)}" title="${esc(keys ? `${label} (${keys})` : label)}">${icon}</button>`;
   const mod = isMac ? "⌘" : "Ctrl+";
+  /** A toolbar button that opens a list (Format, Insert): its icon, its name and the arrow. */
+  const drop = (name: string, icon: string, label: string): string =>
+    `<button type="button" class="me-btn me-drop" data-me="${name}" aria-haspopup="menu" aria-label="${esc(label)}" title="${esc(label)}">${icon}<span>${esc(label)}</span>${icons.chevron}</button>`;
   const KEYS: Partial<Record<string, string>> = { bold: `${mod}B`, italic: `${mod}I`, strike: `${mod}Shift+S`, highlight: `${mod}Shift+H`, link: `${mod}K`, taskList: `${mod}L`, find: `${mod}F`, save: `${mod}S`, live: opts.keyNames?.liveOrPreview ?? `${mod}E`, source: opts.keyNames?.source ?? `${mod}Shift+E`, preview: opts.keyNames?.liveOrPreview ?? `${mod}E` };
   const drawBar = (): void => {
     const groups: string[] = [];
     if (!plain) {
       groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.history)}">${btn("undo", icons.undo, labels.undo, `${mod}Z`)}${btn("redo", icons.redo, labels.redo, isMac ? "⇧⌘Z" : "Ctrl+Y")}</div>`);
-      groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.modes)}">${(["live", "source", "preview"] as const).map((m) => btn(`mode:${m}`, icons[m], labels[m], KEYS[m])).join("")}</div>`);
-      groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.format)}">${FORMAT_TOOLS.map((n) => btn(n, icons[n], labels[n], KEYS[n])).join("")}</div>`);
-      groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.insert)}">${BLOCK_TOOLS.map((n) => btn(n, icons[n], labels[n])).join("")}${host.choosePicture ? btn("picture", icons.picture, labels.picture) : ""}</div>`);
+      // (the mode: one list showing the current one; the formats used most on the bar, the others and the blocks in two lists)
+      groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.modes)}"><button type="button" class="me-btn me-drop" data-me="modes" aria-haspopup="menu" aria-label="${esc(labels.mode)}: ${esc(labels[mode])}" title="${esc(labels.mode)}">${icons[mode]}<span>${esc(labels[mode])}</span>${icons.chevron}</button></div>`);
+      groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.format)}">${BAR_FORMATS.map((n) => btn(n, icons[n], labels[n], KEYS[n])).join("")}${drop("formats", icons.format, labels.format)}${drop("blocks", icons.insert, labels.insert)}</div>`);
     }
     groups.push(`<div class="me-group">${plain ? "" : btn("outline", icons.outline, labels.outline)}${btn("find", icons.find, labels.find, KEYS["find"])}${host.save ? btn("save", icons.save, labels.save, KEYS["save"]) : ""}</div>`);
     bar.innerHTML = groups.join("");
@@ -702,7 +710,12 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const syncBar = (): void => {
     for (const b of bar.querySelectorAll<HTMLButtonElement>("[data-me]")) {
       const name = b.dataset["me"]!;
-      if (name.startsWith("mode:")) b.setAttribute("aria-pressed", String(name.slice(5) === mode));
+      if (name === "modes") {
+        // (the current mode's icon and name on the list's button)
+        b.setAttribute("aria-label", `${labels.mode}: ${labels[mode]}`);
+        b.innerHTML = `${icons[mode]}<span>${esc(labels[mode])}</span>${icons.chevron}`;
+        continue;
+      }
       else if (name === "outline") {
         const side = outline?.side ?? "off";
         b.setAttribute("aria-pressed", String(side !== "off"));
@@ -712,12 +725,41 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       else if (name !== "save") b.disabled = mode === "preview";
     }
   };
+  /** A format or block chosen from the bar or one of its lists: on the table cell being written in (its words' formats), or on the note. */
+  const runTool = (name: string): void => {
+    if (name === "picture") return void pickPicture();
+    if (name === "clearFormat") return void (clearFormat(activeCell ?? view), (activeCell ?? view).focus());
+    if (activeCell && INLINE_FORMATS.has(name)) return void (COMMANDS[name as FormatName]?.(activeCell), activeCell.focus());
+    COMMANDS[name as FormatName]?.(view);
+    view.focus();
+  };
+  const toolItem = (n: string): PopItem => ({ id: `tool.${n}`, label: (labels as unknown as Record<string, string>)[n] ?? n, ...(KEYS[n] ? { detail: KEYS[n] } : {}), pick: () => runTool(n) });
+  /** The Mode, Format and Insert lists. The note keeps its selection while one is open (the bar never takes the focus), so what is chosen acts on the words selected. */
+  const openToolList = (anchor: HTMLElement, name: "modes" | "formats" | "blocks"): void => {
+    const target = activeCell ?? view;
+    const items: PopItem[] =
+      name === "modes"
+        ? (["live", "source", "preview"] as const).map((m) => ({ id: `tool.${m}`, label: labels[m], on: m === mode, ...(KEYS[m] ? { detail: KEYS[m] } : {}), pick: () => setModeBy(m) }))
+        : name === "formats"
+          ? [
+              ...MORE_FORMATS.map((n): PopItem => (n === "highlight" ? { ...toolItem(n), sub: highlightItems(target, menuWords).map((it) => ({ ...it, pick: () => (it.pick(), target.focus()) })) } : toolItem(n))),
+              { ...toolItem("clearFormat"), sep: true },
+            ]
+          : [
+              { id: "tool.headingGroup", label: labels.heading, pick: () => undefined, sub: [...HEADINGS.map(toolItem), toolItem("paragraph")] },
+              { id: "tool.listGroup", label: labels.list, pick: () => undefined, sub: LISTS.map(toolItem) },
+              ...BLOCKS.map((n, i) => ({ ...toolItem(n), ...(i === 0 ? { sep: true } : {}) })),
+              ...(host.choosePicture ? [toolItem("picture")] : []),
+            ];
+    openPopover(anchor, items, name === "modes" ? labels.mode : name === "formats" ? labels.format : labels.insert);
+  };
   // typing: (the toolbar's buttons write the note's Markdown; the mode buttons only change how it is shown)
   bar.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-me]");
     if (!b || b.disabled) return;
     const name = b.dataset["me"]!;
     if (name.startsWith("mode:")) return setModeBy(name.slice(5) as EditorMode);
+    if (name === "modes" || name === "formats" || name === "blocks") return openToolList(b, name);
     if (name === "save") return host.save?.();
     if (name === "undo" || name === "redo") return void ((name === "undo" ? undo : redo)(view), view.focus());
     if (name === "find") return void openSearchPanel(view);
@@ -728,11 +770,8 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       opts.onOutline?.(next);
       return syncBar();
     }
-    if (name === "picture") return void pickPicture();
     // (in a table cell the words' own formats act on the cell; a block's have no place on a cell's line)
-    if (activeCell && INLINE_FORMATS.has(name)) return void (COMMANDS[name as FormatName]?.(activeCell), activeCell.focus());
-    COMMANDS[name as FormatName]?.(view);
-    view.focus();
+    runTool(name);
   });
   // (pressing a button keeps the focus, and the selection, in the text)
   // view-state: (only keeps the focus where it was)

@@ -1377,7 +1377,8 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 .assets-trash { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); }
 .assets-body.is-trash .assets-scroll { display: none; }
 .trash-actions { display: grid; gap: var(--s-4); margin-top: var(--s-4); }
-.assets-body.is-viewing :is(.viewer, .asset-inspector) { border-radius: 0; } /* (they fill the page edge to edge: square corners, no rounding against the window) */
+.assets-body.is-viewing :is(.viewer, .asset-inspector) { border-radius: 0; }
+.assets-body.is-viewing .asset-inspector { border-width: 0 0 0 var(--line-w); } /* (beside the viewer: one line between them, no frame round it) */ /* (they fill the page edge to edge: square corners, no rounding against the window) */
 .assets-body.is-viewing { gap: 0; padding-top: 0; } /* the viewer and its details panel share the whole page: no gap between them */
 .assets-body.is-viewing .col-grip { margin-inline: 0; } /* (no gap to sit in: it takes no space back) */
 .assets-empty { margin: var(--s-10) 0; color: var(--hud-muted); }

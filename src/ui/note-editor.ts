@@ -147,9 +147,23 @@ const CHOICE_LOOK: ReadonlyArray<readonly [RegExp, string, string]> = [
 ];
 const lookOf = (id: string): readonly [string, string] => {
   // (Turn into's blocks: each with its own toolbar icon)
+  // (the toolbar's Mode, Format and Insert lists: each choice with its toolbar icon)
+  if (id.startsWith("tool.")) {
+    const n = id.slice(5);
+    const group = n === "headingGroup" ? NOTE_ICONS.heading1 : n === "listGroup" ? NOTE_ICONS.bulletList : null;
+    return [group ?? (NOTE_ICONS as Record<string, string>)[n] ?? ICONS.pilcrow, TOOL_HINTS[n] ?? "Apply it to the selected words or lines"];
+  }
   if (id.startsWith("turn.")) return [(NOTE_ICONS as Record<string, string>)[id.slice(5)] ?? ICONS.pilcrow, "The selected lines become this block"];
   const hit = CHOICE_LOOK.find(([re]) => re.test(id));
   return hit ? [hit[1], hit[2]] : [ICONS.fileCode, "Choose it"];
+};
+/** The short line under each choice of the note toolbar's lists. */
+const TOOL_HINTS: Record<string, string> = {
+  live: "Write it as it reads", source: "The Markdown as written", preview: "Read it, as printed",
+  strike: "A line through the words", highlight: "Mark the words in a colour", code: "Words as code", link: "Make the words a link", clearFormat: "Every mark off the words",
+  headingGroup: "A title for a part", listGroup: "Bulleted, numbered or tasks", heading1: "The largest title", heading2: "A part's title", heading3: "A smaller part's title", paragraph: "Back to plain words",
+  bulletList: "A line per point", orderedList: "Numbered lines", taskList: "Lines to tick", quote: "Words from elsewhere", callout: "A box that stands out",
+  codeBlock: "Lines of code", mathBlock: "A formula on its own line", table: "Rows and columns", rule: "A line across", picture: "A picture from the library",
 };
 /** The notes editor last focused or opened (what the mode commands act on). */
 let activeEditor: MarkdownEditor | null = null;
@@ -182,7 +196,7 @@ function openChoices(at: DOMRect, items: readonly PopItem[], label: string): voi
 
 /** The app's icons on the editor's toolbar (the same thing shows the same icon everywhere). */
 const NOTE_ICONS = {
-  undo: ICONS.undo, redo: ICONS.redo,
+  undo: ICONS.undo, redo: ICONS.redo, format: ICONS.type, insert: ICONS.plus, chevron: ICONS.chevronDown,
   live: ICONS.pencilLine, source: ICONS.fileCode, preview: ICONS.eye,
   bold: ICONS.bold, italic: ICONS.italic, strike: ICONS.strikethrough, highlight: ICONS.highlighter, link: ICONS.link,
   heading1: ICONS.heading1, heading2: ICONS.heading2, heading3: ICONS.heading3, bulletList: ICONS.list, orderedList: ICONS.listOrdered, taskList: ICONS.listChecks,

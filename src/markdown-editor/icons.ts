@@ -3,12 +3,15 @@ export type IconName =
   | "live" | "source" | "preview"
   | "bold" | "italic" | "strike" | "highlight" | "code" | "link"
   | "heading1" | "heading2" | "heading3" | "bulletList" | "orderedList" | "taskList" | "quote" | "callout" | "codeBlock" | "mathBlock" | "table" | "rule"
-  | "picture" | "find" | "save" | "clearFormat" | "outline" | "undo" | "redo";
+  | "picture" | "find" | "save" | "clearFormat" | "outline" | "undo" | "redo" | "format" | "insert" | "chevron";
 
 const svg = (body: string): string => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const heading = (n: number): string => svg(`<path d="M4 12h8M4 18V6M12 18V6"/><text x="15" y="19" font-size="10" font-weight="700" fill="currentColor" stroke="none">${n}</text>`);
 
 export const DEFAULT_ICONS: Readonly<Record<IconName, string>> = {
+  format: svg('<path d="M4 7V4h16v3M9 20h6M12 4v16"/>'),
+  insert: svg('<path d="M5 12h14M12 5v14"/>'),
+  chevron: svg('<path d="m6 9 6 6 6-6"/>'),
   undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
   redo: svg('<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'),
   live: svg('<path d="M12 20h9"/><path d="M16.4 3.6a2 2 0 0 1 2.9 2.9L7 18.8l-4 1 1-4Z"/>'),

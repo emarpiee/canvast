@@ -34,6 +34,8 @@ export const EDITOR_CSS = `
 :where(.me-btn:hover) { background: var(--me-code-bg); color: var(--me-fg); }
 :where(.me-btn[aria-pressed="true"]) { background: var(--me-select); color: var(--me-fg); }
 :where(.me-btn:disabled) { opacity: 0.4; cursor: default; }
+:where(.me-drop) { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; font: inherit; font-size: 0.85em; }
+:where(.me-drop) > svg:last-child { width: 12px; height: 12px; }
 :where(.me-body) { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 :where(.me-body > .cm-editor) { height: 100%; }
 :where(.me) { --me-outline-w: 220px; --me-outline-edge: 12px; }

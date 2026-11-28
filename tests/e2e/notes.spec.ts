@@ -14,6 +14,11 @@ const card = (p: Page, hash: string) => p.locator(`[data-testid="asset-card"][da
 const note = (p: Page) => p.getByTestId("note-editor");
 /** The words of the note open in `within` (the library's viewer by default). */
 const page = (p: Page, within: Locator = note(p)) => within.locator(".cm-content").first();
+/** A choice of the note toolbar's Mode, Format or Insert list (`list`: modes, formats, blocks). */
+const tool = async (within: Locator, list: "modes" | "formats" | "blocks", id: string): Promise<void> => {
+  await within.locator(`[data-me="${list}"]`).click();
+  await within.page().locator(`.pop-menu [data-id="tool.${id}"]`).click();
+};
 /** Its first heading of level `n`, as live mode draws it. */
 const heading = (p: Page, n = 1, within?: Locator) => page(p, within).locator(`.cm-line.me-h${n}`).first();
 /** Its first line of words that is no heading. */
@@ -117,7 +122,7 @@ test("a markdown note opens in live mode with its library links, saves exactly w
   expect(await text(p)).toMatch(/\*\*Date:\*\* \d{4}-\d\d-\d\d/); // ({{date}} in a template is filled in)
 
   // The toolbar's Picture: the library chooser (pictures only), the one chosen written as a link by its path and shown.
-  await note(p).locator('[data-me="picture"]').click();
+  await tool(note(p), "blocks", "picture");
   const chooser = p.locator(".lib-pick.is-centred");
   await expect(chooser.locator(".lib-item")).toHaveCount(1);
   await chooser.getByRole("button", { name: "cat.png" }).click();
@@ -153,7 +158,7 @@ test("New note makes a markdown note in the open folder and opens it to write in
   await expect(p.getByTestId("asset-backlinks")).toContainText("No notes link here."); // (a note always has the card)
   await page(p).click();
   await p.keyboard.press("Control+End");
-  await note(p).locator('[data-me="table"]').click();
+  await tool(note(p), "blocks", "table");
   await expect.poll(() => text(p)).toContain("| Column 1 | Column 2 |\n| --- | --- |");
   await expect(page(p).locator(".me-table table th")).toHaveText(["Column 1", "Column 2"]);
   // A cell typed in, Tab to the next: the table's Markdown follows.
@@ -473,7 +478,7 @@ test("a note on a canvas opens in the note panel (a double-click, or Edit note):
   // Saved: the card on the canvas is the new version (its item followed it).
   await expect.poll(placed).not.toEqual([hashOf(NOTE)]);
   // The library chooser works in the panel (nothing over it takes the clicks): a picture of the library goes in.
-  await panel.locator('[data-me="picture"]').click();
+  await tool(panel, "blocks", "picture");
   await p.locator(".lib-pick.is-centred").getByRole("button", { name: "pic.png" }).click();
   await expect.poll(() => text(p)).toMatch(/!\[pic\.png\]\([^)]*pic\.png\)/);
   await p.keyboard.press("Control+s");
@@ -709,11 +714,11 @@ test("live, source and preview: a file is kept exactly as written; source shows 
   await expect(heading(p)).toHaveText("Same");
   expect(await text(p)).toBe(SAME);
   // Source: the marks as written, in the editor's code font.
-  await note(p).locator('[data-me="mode:source"]').click();
-  await expect(note(p).locator('[data-me="mode:source"]')).toHaveAttribute("aria-pressed", "true");
+  await tool(note(p), "modes", "source");
+  await expect(note(p).locator('[data-me="modes"]')).toHaveAttribute("aria-label", /: Source$/i);
   await expect(page(p).locator(".cm-line").first()).toHaveText("# Same");
   // Preview: the page drawn, the formats unavailable; a task's box ticks it in the text.
-  await note(p).locator('[data-me="mode:preview"]').click();
+  await tool(note(p), "modes", "preview");
   const preview = note(p).locator(".me-preview");
   await expect(preview.locator("h1")).toHaveText("Same");
   await expect(preview.locator("table th")).toHaveText(["a", "b"]);
@@ -723,12 +728,12 @@ test("live, source and preview: a file is kept exactly as written; source shows 
   await expect.poll(() => text(p)).toBe(SAME.replace("- [ ] to do", "- [x] to do"));
   // Ctrl+4 back to live, Ctrl+6 to preview again.
   await p.keyboard.press("Control+4");
-  await expect(note(p).locator('[data-me="mode:live"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(note(p).locator('[data-me="modes"]')).toHaveAttribute("aria-label", /: Live/i);
   await expect(preview).toBeHidden();
   await p.keyboard.press("Control+6");
   await expect(preview).toBeVisible();
   // Ctrl+E: preview and live editing, one then the other; Ctrl+Shift+E: the source and back (keys the person may rebind: Settings > Shortcuts).
-  const pressed = (m: string) => expect(note(p).locator(`[data-me="mode:${m}"]`)).toHaveAttribute("aria-pressed", "true");
+  const pressed = (m: string) => expect(note(p).locator('[data-me="modes"]')).toHaveAttribute("aria-label", new RegExp(`: ${m}$`, "i"));
   await p.keyboard.press("Control+e");
   await pressed("live");
   await p.keyboard.press("Control+e");
@@ -959,7 +964,7 @@ test("Settings > Notes: Save notes on close saves without asking; Notes open in 
   await p.getByTestId("view-assets").click();
   await p.getByTestId("assets-import-input").setInputFiles({ name: "keep.md", mimeType: "text/markdown", buffer: Buffer.from("# Keep\n\nWords.\n") });
   await p.locator('[data-testid="asset-card"][title="keep.md"]').dblclick();
-  await expect(note(p).locator('[data-me="mode:source"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(note(p).locator('[data-me="modes"]')).toHaveAttribute("aria-label", /: Source$/i);
   await expect(page(p).locator(".cm-line").first()).toHaveText("# Keep");
   // The / menu: at a line's start it offers blocks; inside a word it stays away.
   await page(p).click();
@@ -1105,7 +1110,7 @@ test("a data file opens as plain text: its spaces, tabs and line ends come back 
   const back = () => p.locator(".viewer-back").click();
   await card(p, hashOf(JSON_TEXT)).dblclick();
   await expect(page(p)).toContainText('"b"');
-  await expect(note(p).locator('[data-me="mode:live"]'), "plain text has no modes").toHaveCount(0);
+  await expect(note(p).locator('[data-me="modes"]'), "plain text has no modes").toHaveCount(0);
   await expect.poll(() => text(p)).toBe(JSON_TEXT);
   await page(p).click();
   await p.keyboard.press("Control+End");
