@@ -144,7 +144,7 @@ let diagramCount = 0;
 async function renderDiagram(code: string): Promise<string> {
   mermaidReady ??= import("mermaid").then((m) => m.default);
   const mermaid = await mermaidReady;
-  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "base", themeVariables: diagramColours() });
+  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", look: "neo", theme: "base", themeVariables: diagramColours() }); // (Mermaid's modern look, in the app's colours)
   const { svg } = await mermaid.render(`me-diagram-${++diagramCount}`, code);
   return svg;
 }
