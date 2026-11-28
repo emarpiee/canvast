@@ -2335,13 +2335,14 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .pop-menu .menu-count { margin-left: auto; padding-left: var(--s-6); color: var(--hud-muted); font: var(--font-meta); font-variant-numeric: tabular-nums; }
 .pop-menu svg { width: 16px; height: 16px; flex: none; color: var(--hud-muted); }
 .pop-menu button.is-danger svg { color: inherit; }
-/* A menu row's family (more-menu.ts toneOf): its icon in the family's colour; a removal's words too (is-danger). */
+/* A menu row's family (more-menu.ts toneOf): its words and icon in the family's colour. */
 :root { --tone-create: var(--hud-success); --tone-remove: var(--hud-danger); --tone-move: var(--hud-warning); }
-.pop-menu button[data-tone="create"] svg { color: var(--tone-create); }
-.pop-menu button[data-tone="remove"] svg { color: var(--tone-remove); }
-.pop-menu button[data-tone="clipboard"] svg { color: var(--tone-clipboard); }
-.pop-menu button[data-tone="move"] svg { color: var(--tone-move); }
-.pop-menu button[data-tone="privacy"] svg { color: var(--tone-privacy); }
+.pop-menu button[data-tone="create"] { --tone: var(--tone-create); }
+.pop-menu button[data-tone="remove"] { --tone: var(--tone-remove); }
+.pop-menu button[data-tone="clipboard"] { --tone: var(--tone-clipboard); }
+.pop-menu button[data-tone="move"] { --tone: var(--tone-move); }
+.pop-menu button[data-tone="privacy"] { --tone: var(--tone-privacy); }
+.pop-menu button[data-tone], .pop-menu button[data-tone] svg { color: var(--tone); } /* (its words and icon; the hint under them stays quiet) */
 /* The retired bookmark button row and the layers' floating eye and lock */
 .bookmark-actions, .layer-actions { display: none; }
 /* A hidden or locked layer shows that state in its row (and a press undoes it); everything else is in the menu. */
