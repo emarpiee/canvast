@@ -148,6 +148,7 @@ const CHOICE_LOOK: ReadonlyArray<readonly [RegExp, string, string]> = [
 const lookOf = (id: string): readonly [string, string] => {
   // (Turn into's blocks: each with its own toolbar icon)
   // (the toolbar's Mode, Format and Insert lists: each choice with its toolbar icon)
+  if (id === "clearFormat") return [NOTE_ICONS.clearFormat, "Every mark off these words"];
   if (id.startsWith("tool.")) {
     const n = id.slice(5);
     const group = n === "headingGroup" ? NOTE_ICONS.heading1 : n === "listGroup" ? NOTE_ICONS.bulletList : null;
@@ -187,7 +188,9 @@ function openChoices(at: DOMRect, items: readonly PopItem[], label: string): voi
   // (every choice, its groups' too, is a command of its own)
   shownChoices = items.flatMap((c) => (c.sub ? [c, ...c.sub] : [c]));
   const row = (c: PopItem): MenuItem => {
-    const [icon, hint] = lookOf(c.id);
+    let [looked, hint] = lookOf(c.id);
+    const icon = c.icon ?? looked;
+    if (c.icon && c.detail) hint = c.detail; // (an item that brings its own look brings its line too: a callout type)
     return { id: `note.${c.id}`, command: `note.${c.id}`, label: c.label, hint, icon, ...(c.sep ? { sep: true } : {}), ...(c.disabled ? { disabled: true } : {}), ...(c.on ? { checked: true } : {}), ...(c.danger ? { danger: true } : {}), ...(c.sub ? { sub: c.sub.map(row) } : {}), run: () => void commands.press(`note.${c.id}`) };
   };
   const rows: MenuItem[] = items.map(row);

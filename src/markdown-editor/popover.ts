@@ -14,6 +14,8 @@ export interface PopItem {
   pick(): void;
   /** A group of choices, opened beside this one (a submenu). */
   sub?: readonly PopItem[];
+  /** Its own icon (SVG markup), when the host has none for its id (a callout type's). */
+  icon?: string;
   /** What takes something away for good (Delete table): shown in red. */
   danger?: boolean;
 }

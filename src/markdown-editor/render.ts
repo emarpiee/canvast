@@ -3,6 +3,7 @@
 import type { SyntaxNode } from "@lezer/common";
 import { readAlt, type PictureAlt } from "./picture-alt";
 import { parser } from "./syntax";
+import { FOLD_ICON, calloutLook, defaultTitle } from "./callouts";
 
 export interface RenderOptions {
   /** Raw HTML in the Markdown is kept (to be cleaned by whoever shows it); else it is shown as text. Default false. */
@@ -15,6 +16,8 @@ export interface RenderOptions {
   taskLabel?: string;
   /** Mark each task's box with the offset of its `[ ]` in the source (`data-task`), so a click can tick the source. Default false. */
   taskOffsets?: boolean;
+  /** Each top-level block carries where it starts in the source (`data-from`): the preview opens where the cursor was. */
+  blockOffsets?: boolean;
   /** A leading YAML block (`---` … `---`) is left out. Default true. */
   skipFrontmatter?: boolean;
 }
@@ -232,12 +235,18 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
       }
       case "Blockquote": {
         // (`> [!type] Title`: a callout, a card of its type's colour)
-        const head = /^\s*>\s?\[!(\w+)\][-+]?[ \t]*([^\n]*)/.exec(text(n.from, n.to));
+        // (its type's icon and colour, its title with its words' formats, `|meta` kept for styles; `-` starts folded and `+` open, both fold)
+        const head = /^\s*>\s?\[!([\w-]+)(?:\|([^\]]*))?\]([-+])?[ \t]*([^\n]*)/.exec(text(n.from, n.to));
         if (!head) return `<blockquote>${blocks(n)}</blockquote>`;
         const type = head[1]!.toLowerCase();
-        const title = head[2]!.trim() || type.charAt(0).toUpperCase() + type.slice(1);
-        const inner = blocks(n).replace(/^<p>\[!\w+\][-+]?[^<]*?(?:<br>|<\/p>)/, (m) => (m.endsWith("<br>") ? "<p>" : ""));
-        return `<div class="callout" data-callout="${escapeHtml(type)}"><div class="callout-title">${escapeHtml(title)}</div>${inner}</div>`;
+        const look = calloutLook(type);
+        const own = head[4]!.trim();
+        const title = own ? renderMarkdown(own, { ...opts, taskOffsets: false, skipFrontmatter: false }).replace(/^<p>|<\/p>\s*$/g, "") : escapeHtml(defaultTitle(head[1]!));
+        const inner = blocks(n).replace(/^<p>\[![\w-]+(?:\|[^\]]*)?\][-+]?.*?(?:<br>|<\/p>)/, (m) => (m.endsWith("<br>") ? "<p>" : ""));
+        const attrs = `class="callout callout-${look.colour}" data-callout="${escapeHtml(type)}"${head[2] !== undefined ? ` data-callout-metadata="${escapeHtml(head[2])}"` : ""}`;
+        const titleHtml = `${look.icon}<span class="callout-title-inner">${title}</span>`;
+        if (!head[3]) return `<div ${attrs}><div class="callout-title">${titleHtml}</div><div class="callout-content">${inner}</div></div>`;
+        return `<details ${attrs} data-callout-fold="${head[3]}"${head[3] === "+" ? " open" : ""}><summary class="callout-title">${titleHtml}${FOLD_ICON}</summary><div class="callout-content">${inner}</div></details>`;
       }
       case "BulletList":
         return `<ul>${blocks(n)}</ul>`;
@@ -315,7 +324,8 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
     let out = "";
     for (let c = n.firstChild; c; c = c.nextSibling) {
       if (!keep(c) || MARKS.has(c.name)) continue;
-      out += tight && c.name === "Paragraph" ? inline(c).trim() : block(c);
+      const html = tight && c.name === "Paragraph" ? inline(c).trim() : block(c);
+      out += opts.blockOffsets && n.name === "Document" ? html.replace(/^<([a-z][\w-]*)/, `<$1 data-from="${c.from}"`) : html;
     }
     return out;
   };

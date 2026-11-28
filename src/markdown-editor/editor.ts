@@ -11,11 +11,12 @@ import { findBar } from "./search-panel";
 import { Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, drawSelection, highlightActiveLine, keymap, placeholder as placeholderExt, type DecorationSet } from "@codemirror/view";
 import { codeColours, type CodeSpans } from "./code";
-import { COMMANDS, type FormatName } from "./commands";
+import { COMMANDS, calloutOf, type FormatName } from "./commands";
 import { behaviorExtensions, blockHandle, hopMarker, pictureSelect, insertBlockMarkdown, linkFollow, pasteRules, reflowParagraph, toggleCheckbox, toggleTask, type BehaviorId } from "./behaviors";
 import { foldAtCursor, folding, initialFolds } from "./fold";
 import { HIGHLIGHTS, highlightItems, openContextMenu } from "./context-menu";
 import { clearFormat } from "./behaviors/clear-format";
+import { CALLOUT_TYPES, calloutLook } from "./callouts";
 import { linkPopover, type LinkTarget } from "./link-popover";
 import { closePopover, openPopover, setMenuHost, type MenuHost, type PopItem } from "./popover";
 import { vim } from "@replit/codemirror-vim";
@@ -155,12 +156,8 @@ export const DEFAULT_LABELS: EditorLabels = {
   default: "Default", yellow: "Yellow", orange: "Orange", red: "Red", pink: "Pink", purple: "Purple", blue: "Blue", green: "Green", gray: "Gray", clearFormat: "Clear formatting",
 };
 
-/** The callout types `> [!` offers: its keyword, colour family and what it is for. */
-const CALLOUTS: ReadonlyArray<readonly [string, string]> = [
-  ["note", "General note or aside"], ["info", "Informational callout"], ["abstract", "Summary or TL;DR"], ["tip", "Helpful advice"], ["success", "Something that worked"],
-  ["question", "A question or FAQ"], ["example", "An example"], ["warning", "Proceed with care"], ["danger", "Something that can go wrong"], ["bug", "A known bug"],
-  ["failure", "Something that failed"], ["quote", "A quotation"],
-];
+/** The callout types `> [!` offers (callouts.ts: one table for the editor), with what each is for. */
+const CALLOUTS = CALLOUT_TYPES;
 /** The languages a code block offers when the host gives none. */
 const LANGUAGES = ["bash", "c", "cpp", "csharp", "css", "go", "html", "java", "javascript", "json", "kotlin", "markdown", "php", "python", "ruby", "rust", "sql", "swift", "typescript", "xml", "yaml"];
 
@@ -243,6 +240,12 @@ const BLOCKS: ToolName[] = ["quote", "callout", "codeBlock", "mathBlock", "table
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
+
+/** The nearest box that scrolls an element (the preview's page scrolls in the host's box). */
+const scrollerOf = (el: HTMLElement): HTMLElement | null => {
+  for (let n = el.parentElement; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n;
+  return null;
+};
 
 /** Make an editor in `opts.parent`. */
 export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
@@ -598,7 +601,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const menuWords = {
     open: labels.open, openNote: labels.openNote, copyLink: labels.copyLink, highlight: labels.highlight, highlightIn: labels.highlightIn, removeHighlight: labels.removeHighlight,
     cut: labels.cut, copy: labels.copy, paste: labels.paste, toCallout: labels.toCallout, calloutType: labels.calloutType, removeCallout: labels.removeCallout,
-    selectAll: labels.selectAll, undo: labels.undo, redo: labels.redo, menu: labels.menu,
+    selectAll: labels.selectAll, undo: labels.undo, redo: labels.redo, menu: labels.menu, clearFormat: labels.clearFormat,
     colours: Object.fromEntries(HIGHLIGHTS.map((c) => [c, labels[c]])),
   };
   /** The right-click menu opened from the keyboard, at the cursor. */
@@ -648,7 +651,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
 
   // Preview mode: the text drawn as a page. A click on a link follows it; a click on a task's box ticks it in the text.
   const drawPreview = (): void => {
-    page.innerHTML = cleanHtml(renderMarkdown(view.state.sliceDoc(), { html: true, taskOffsets: true, taskLabel: labels.task, wikiHref: () => "#" }));
+    page.innerHTML = cleanHtml(renderMarkdown(view.state.sliceDoc(), { html: true, taskOffsets: true, blockOffsets: true, taskLabel: labels.task, wikiHref: () => "#" }));
     if (opts.top) page.prepend(opts.top);
     for (const img of page.querySelectorAll<HTMLImageElement>("img")) {
       const embed = img.getAttribute("data-embed");
@@ -768,7 +771,12 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
           : [
               { id: "tool.headingGroup", label: labels.heading, pick: () => undefined, sub: [...HEADINGS.map(toolItem), toolItem("paragraph")] },
               { id: "tool.listGroup", label: labels.list, pick: () => undefined, sub: LISTS.map(toolItem) },
-              ...BLOCKS.map((n, i) => ({ ...toolItem(n), ...(i === 0 ? { sep: true } : {}) })),
+              ...BLOCKS.map((n, i): PopItem => ({
+                ...toolItem(n),
+                ...(i === 0 ? { sep: true } : {}),
+                // (Callout: its types, each with its own icon, as Highlight has its colours)
+                ...(n === "callout" ? { sub: CALLOUT_TYPES.map(([t, what]): PopItem => ({ id: `callout.${t}`, label: t.charAt(0).toUpperCase() + t.slice(1), detail: what, icon: calloutLook(t).icon, pick: () => (calloutOf(t)(view), view.focus()) })) } : {}),
+              })),
               toolItem("diagram"),
               ...(host.choosePicture ? [{ ...toolItem("picture"), sep: true }] : []),
               ...(host.chooseItem ? (["video", "audio", "file"] as const).map((n, i) => ({ ...toolItem(n), ...(i === 0 && !host.choosePicture ? { sep: true } : {}) })) : []),
@@ -802,13 +810,28 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   });
 
   const applyMode = (): void => {
+    // (where the cursor is on screen, read while the words are still shown)
+    const was = mode === "preview" && !view.dom.hidden ? view.coordsAtPos(view.state.selection.main.head)?.top : undefined;
     el.classList.toggle("me-source", mode === "source");
     el.classList.toggle("me-previewing", mode === "preview");
     view.dispatch({ effects: liveLayer.reconfigure(liveExt()) });
     const showPreview = mode === "preview";
     view.dom.hidden = showPreview;
     preview.hidden = !showPreview;
-    if (showPreview) drawPreview();
+    if (showPreview) {
+      // (the page opens at the block the cursor was in, at the place it had on screen, not at the top)
+      const head = view.state.selection.main.head;
+      drawPreview();
+      let at: HTMLElement | null = null;
+      for (const b of page.querySelectorAll<HTMLElement>("[data-from]")) if (Number(b.dataset["from"]) <= head) at = b;
+      if (at) {
+        at.scrollIntoView({ block: "start" });
+        if (was !== undefined) {
+          const sc = scrollerOf(page);
+          if (sc) sc.scrollTop -= was - at.getBoundingClientRect().top;
+        }
+      }
+    }
     else if (opts.top && !view.contentDOM.contains(opts.top)) view.dispatch({ effects: placeTop.of(null) });
     outline?.update();
     outline?.place();

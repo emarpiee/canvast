@@ -75,7 +75,7 @@ describe("a table cell's lines", () => {
   it("draw a list, a task list or a callout as blocks; words alone stay words", async () => {
     const { cellHtml } = await import("../../src/markdown-editor/render");
     expect(cellHtml("- ink<br>- paper")).toBe("<ul><li>ink</li><li>paper</li></ul>");
-    expect(cellHtml("> [!tip] Hint<br>> dry first")).toContain('<div class="callout" data-callout="tip"><div class="callout-title">Hint</div>');
+    expect(cellHtml("> [!tip] Hint<br>> dry first")).toMatch(/<div class="callout callout-cyan" data-callout="tip"><div class="callout-title"><svg[^]*<span class="callout-title-inner">Hint<\/span>/);
     expect(cellHtml("one<br>two")).toBeNull();
     expect(renderMarkdown("| a |\n| --- |\n| - x<br>- y |\n")).toContain("<td><ul><li>x</li><li>y</li></ul></td>");
   });
@@ -210,3 +210,35 @@ describe("a drawn page takes every note style", () => {
     for (let n = 1; n <= 6; n++) expect(DOC_CSS, `h${n}`).toContain(`:where(.me-doc) h${n} { font-size: var(--me-h${n}); color: var(--me-h${n}-fg, inherit); }`);
   });
 });
+
+describe("callouts as notes apps draw them", () => {
+  it("each type has its icon and colour (names that mean a type too), a title with its formats, metadata kept, and folds with - or +", () => {
+    expect(renderMarkdown("> [!error] Bad\n> words")).toContain('class="callout callout-red" data-callout="error"');
+    expect(renderMarkdown("> [!mine] Own\n> words")).toContain("callout-blue"); // (a type of one's own looks as a note)
+    expect(renderMarkdown("> [!note|wide] **Big** title\n> words")).toMatch(/data-callout-metadata="wide"[^]*<strong>Big<\/strong> title/);
+    expect(renderMarkdown("> [!tip]\n> words")).toContain('<span class="callout-title-inner">Tip</span>');
+    expect(renderMarkdown("> [!tip]- Closed\n> words")).toMatch(/^<details [^>]*data-callout-fold="-">/);
+    expect(renderMarkdown("> [!tip]+ Open\n> words")).toMatch(/^<details [^>]*data-callout-fold="\+" open>/);
+  });
+  it("the preview's blocks say where they start, so it opens where the cursor was", () => {
+    expect(renderMarkdown("# A\n\nwords", { blockOffsets: true })).toBe('<h1 data-from="0">A</h1><p data-from="5">words</p>');
+  });
+});
+
+describe("Clear formatting with nothing selected", () => {
+  it("takes the format round the cursor (the outermost), and nothing where there is none", async () => {
+    const { formatAt } = await import("../../src/markdown-editor/behaviors/clear-format");
+    const { markdown } = await import("@codemirror/lang-markdown");
+    const { EXTENSIONS } = await import("../../src/markdown-editor/syntax");
+    const { ensureSyntaxTree } = await import("@codemirror/language");
+    const at = (doc: string, pos: number) => {
+      const state = EditorState.create({ doc, extensions: markdown({ extensions: EXTENSIONS }) });
+      ensureSyntaxTree(state, doc.length, 5000);
+      return formatAt(state, pos);
+    };
+    expect(at("a **bold** b", 5)).toEqual({ from: 2, to: 10 });
+    expect(at("plain words", 3)).toBeNull();
+    expect(at('x <mark class="hl-red">red</mark> y', 25)).toEqual({ from: 2, to: 34 });
+  });
+});
+

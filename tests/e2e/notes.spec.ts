@@ -1439,11 +1439,17 @@ test("lists in a callout and in a table cell are drawn as lists; Turn into keeps
 
 test("callouts are cards (typed with [! and its list), a heading folds what is under it, and a table cell's menu acts on its row and column", async ({ app }) => {
   const p = app.page;
-  const FILE = "# Folds\n\nUnder the heading.\n\n> [!warning] Mind\n> the step\n\n| a | b |\n| --- | --- |\n| 2 | x |\n| 1 | y |\n";
+  const FILE = "# Folds\n\nUnder the heading.\n\n> [!warning] Mind\n> the step\n\n> [!faq]- Hidden\n> secret\n\n| a | b |\n| --- | --- |\n| 2 | x |\n| 1 | y |\n";
   await p.getByTestId("view-assets").click();
   await p.getByTestId("assets-import-input").setInputFiles({ name: "folds.md", mimeType: "text/markdown", buffer: Buffer.from(FILE) });
   await p.locator('[data-testid="asset-card"][title="folds.md"]').dblclick();
-  await expect(page(p).locator(".me-callout-warning.me-callout-head")).toContainText("Mind");
+  await expect(page(p).locator(".me-callout-orange.me-callout-head")).toContainText("Mind");
+  await expect(page(p).locator(".me-callout-head .me-callout-icon"), "each callout's title has its type's icon").toHaveCount(2);
+  // `[!faq]-`: a question callout that starts folded; its arrow opens it (the file keeps its sign).
+  await expect(page(p).locator(".cm-line", { hasText: "secret" })).toHaveCount(0);
+  await page(p).locator(".me-callout-toggle").dispatchEvent("mousedown");
+  await expect(page(p).locator(".cm-line", { hasText: "secret" })).toHaveCount(1);
+  expect(await text(p)).toContain("> [!faq]- Hidden");
   // Sort by the first column from a cell's menu.
   await page(p).locator(".me-table td .me-cell").first().click({ button: "right" });
   await p.locator(".pop-menu [data-sub]", { hasText: "Sort" }).click(); // (the table's menu groups its actions: Sort opens beside it)

@@ -15,6 +15,9 @@ import type { LightboxWords } from "./lightbox";
 import { tableField } from "./table";
 import { openPopover } from "./popover";
 import { guessLanguage } from "./detect";
+import { CALLOUT_HEAD, FOLD_ICON, calloutLook, defaultTitle } from "./callouts";
+import { foldRangeAt, foldedAt } from "./fold";
+import { foldEffect, unfoldEffect } from "@codemirror/language";
 
 /** What live mode asks of the host. */
 export interface LiveContext {
@@ -534,24 +537,53 @@ function blockField(ctx: LiveContext): Extension {
   };
   return StateField.define<DecorationSet>({
     create: build,
-    update: (deco, tr) => (tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state) || tr.effects.some((e) => e.is(setRevealing)) ? build(tr.state) : deco.map(tr.changes)),
+    update: (deco, tr) => (tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state) || tr.effects.some((e) => e.is(setRevealing) || e.is(foldEffect) || e.is(unfoldEffect)) ? build(tr.state) : deco.map(tr.changes)),
     provide: (f) => EditorView.decorations.from(f),
   });
 }
 
-/** A callout's title when it has none of its own: its type, capitalised. */
-class CalloutTitle extends WidgetType {
-  constructor(readonly label: string) {
+/** A callout's head in live mode: its type's icon, and its title when it has none of its own (its type, capitalised). */
+class CalloutHead extends WidgetType {
+  constructor(readonly type: string, readonly title: string | null) {
     super();
   }
-  override eq(o: CalloutTitle): boolean {
-    return o.label === this.label;
+  override eq(o: CalloutHead): boolean {
+    return o.type === this.type && o.title === this.title;
   }
   override toDOM(): HTMLElement {
     const s = document.createElement("span");
     s.className = "me-callout-title";
-    s.textContent = this.label;
+    s.innerHTML = calloutLook(this.type).icon;
+    if (this.title) s.append(this.title);
     return s;
+  }
+}
+
+/** The arrow at the end of a foldable callout's title (`[!type]-` or `+`): a press folds or opens it (the file is not changed). */
+class CalloutFold extends WidgetType {
+  constructor(readonly line: number, readonly folded: boolean) {
+    super();
+  }
+  override eq(o: CalloutFold): boolean {
+    return o.line === this.line && o.folded === this.folded;
+  }
+  override toDOM(view: EditorView): HTMLElement {
+    const b = document.createElement("span");
+    b.className = `me-callout-toggle${this.folded ? " is-folded" : ""}`;
+    b.setAttribute("role", "button");
+    b.setAttribute("aria-label", this.folded ? "Open the callout" : "Fold the callout");
+    b.innerHTML = FOLD_ICON;
+    // view-state: (folds or opens the callout on screen; its file keeps its sign)
+    b.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const r = foldRangeAt(view.state, view.state.doc.line(this.line).from);
+      if (r) view.dispatch({ effects: (foldedAt(view.state, r) ? unfoldEffect : foldEffect).of(r) });
+    });
+    return b;
+  }
+  override ignoreEvent(): boolean {
+    return true;
   }
 }
 
@@ -611,18 +643,6 @@ class CodeFlair extends WidgetType {
     return true;
   }
 }
-
-/** `> [!type] Title`: a callout's first line. */
-const CALLOUT_HEAD = /^(\s*>\s?)\[!(\w+)\]([-+])?\s?(.*)$/;
-/** Each callout type's colour family. */
-const CALLOUT_GROUP: Readonly<Record<string, string>> = {
-  note: "note", info: "note", abstract: "note", summary: "note", tldr: "note", todo: "note",
-  tip: "tip", hint: "tip", important: "tip", success: "tip", check: "tip", done: "tip",
-  question: "question", help: "question", faq: "question", example: "question",
-  warning: "warning", warn: "warning", caution: "warning", attention: "warning",
-  danger: "danger", error: "danger", bug: "danger", failure: "danger", fail: "danger", missing: "danger",
-  quote: "quote", cite: "quote",
-};
 
 /** The decorations of the lines on screen. */
 function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
@@ -779,14 +799,20 @@ function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
             for (let l = first; l <= last; l++) {
               if (seenQuotes.has(l)) continue;
               seenQuotes.add(l);
-              const cls = callout ? `me-callout me-callout-${CALLOUT_GROUP[callout[2]!.toLowerCase()] ?? "note"}${l === first ? " me-callout-head" : ""}${l === last ? " me-callout-foot" : ""}` : "me-quote";
+              const cls = callout ? `me-callout me-callout-${calloutLook(callout[2]!).colour}${l === first ? " me-callout-head" : ""}${l === last ? " me-callout-foot" : ""}` : "me-quote";
               out.push(Decoration.line({ class: cls }).range(state.doc.line(l).from));
             }
             if (callout && !active.has(first)) {
+              // (its type's icon in place of `[!type]`, and its title, or its type's name when it has none; a foldable one's arrow at its end)
               const start = head.from + callout[1]!.length;
-              const end = start + `[!${callout[2]}]${callout[3] ?? ""}`.length;
-              if (callout[4]!.trim()) hideMark(start, end, true);
-              else out.push(Decoration.replace({ widget: new CalloutTitle(callout[2]!.charAt(0).toUpperCase() + callout[2]!.slice(1).toLowerCase()) }).range(start, end));
+              const end = start + `[!${callout[2]}${callout[3] !== undefined ? `|${callout[3]}` : ""}]${callout[4] ?? ""}`.length;
+              const own = callout[5]!.trim();
+              const words = own ? head.from + head.text.indexOf(own, end - head.from) : end;
+              out.push(Decoration.replace({ widget: new CalloutHead(callout[2]!, own ? null : defaultTitle(callout[2]!)) }).range(start, words));
+              if (callout[4]) {
+                const r = foldRangeAt(state, head.from);
+                out.push(Decoration.widget({ widget: new CalloutFold(first, !!r && foldedAt(state, r)), side: 1 }).range(head.to));
+              }
             }
             return;
           }

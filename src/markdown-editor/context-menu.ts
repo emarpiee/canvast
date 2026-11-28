@@ -1,13 +1,14 @@
 // The editor's right-click menu (also the keyboard's Menu key, Shift+F10): the link under the pointer (open it, copy it), highlights in
 // colours (selected words), cut, copy, paste, a callout (make one of the block, change its type, take it off), select all (undo and redo are on the toolbar).
 import { selectAll } from "@codemirror/commands";
+import { clearFormat, formatAt } from "./behaviors/clear-format";
 import { syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
 import { openPopover, type PopItem } from "./popover";
 
 export interface MenuWords {
   open: string; openNote: string; copyLink: string; highlight: string; highlightIn: string; removeHighlight: string; cut: string; copy: string; paste: string;
-  toCallout: string; calloutType: string; removeCallout: string; selectAll: string; undo: string; redo: string; menu: string;
+  toCallout: string; calloutType: string; removeCallout: string; selectAll: string; undo: string; redo: string; menu: string; clearFormat: string;
   colours: Readonly<Record<string, string>>;
 }
 
@@ -86,6 +87,11 @@ export function openContextMenu(view: EditorView, at: { x: number; y: number }, 
     const hl = highlightItems(view, words, range).map((it) => (it.id === "highlight.remove" ? it : { ...it, label: it.id === "highlight.default" ? words.highlight : `${words.highlightIn} ${it.label}` }));
     items.push({ ...hl[0]!, sep: items.length > 0 }, ...hl.slice(1).map((it) => ({ ...it, sep: false })));
   }
+  // Clear formatting: shown when there is something to clear (the selected words, or the formatted words the click is in)
+  if (!sel.empty || formatAt(state, pos)) items.push({ id: "clearFormat", label: words.clearFormat, sep: items.length > 0 && sel.empty, pick: focusRun(() => {
+    if (sel.empty && pos !== sel.head) view.dispatch({ selection: { anchor: pos } });
+    clearFormat(view);
+  }) });
   const copy = (): void => void navigator.clipboard?.writeText(view.state.sliceDoc(sel.from, sel.to)).catch(() => undefined);
   items.push({ id: "cut", label: words.cut, detail: "Ctrl+X", sep: items.length > 0, disabled: sel.empty, pick: focusRun(() => (copy(), view.dispatch({ changes: { from: sel.from, to: sel.to }, userEvent: "delete.cut" }))) });
   items.push({ id: "copy", label: words.copy, detail: "Ctrl+C", disabled: sel.empty, pick: copy });

@@ -6,7 +6,7 @@ import type { EditorState, Extension, Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 
 const HEADING = /^(#{1,6})\s/;
-const CALLOUT = /^\s*>\s?\[!\w+\]([-+])?/;
+const CALLOUT = /^\s*>\s?\[![\w-]+(?:\|[^\]]*)?\]([-+])?/;
 
 /** What folds under the line starting at `from`, or null. */
 export function foldRangeAt(state: EditorState, from: number): { from: number; to: number } | null {
@@ -43,7 +43,7 @@ const inCode = (state: EditorState, pos: number): boolean => {
   return false;
 };
 
-const foldedAt = (state: EditorState, r: { from: number; to: number }): boolean => {
+export const foldedAt = (state: EditorState, r: { from: number; to: number }): boolean => {
   let found = false;
   foldedRanges(state).between(r.from, r.from, (a, b) => void (a === r.from && b === r.to && (found = true)));
   return found;

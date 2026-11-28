@@ -95,7 +95,9 @@ export const table: Command = blockOf((ls) => {
   return [row(Array.from({ length: cols }, (_, i) => `Column ${i + 1}`)), `| ${Array<string>(cols).fill("---").join(" | ")} |`, ...rows.map(row)].join("\n");
 }, insertBlock("| Column 1 | Column 2 |\n| --- | --- |\n|  |  |\n", 0));
 export const rule: Command = insertBlock("---\n", 0);
-export const callout: Command = blockOf((ls) => ["> [!note]", ...ls.map((l) => `> ${l.replace(/^\s*>\s?/, "")}`)].join("\n"), insertBlock("> [!note]\n> ", 0));
+/** The selected lines as a callout of `type` (a new one when nothing is written there). */
+export const calloutOf = (type: string): Command => blockOf((ls) => [`> [!${type}]`, ...ls.map((l) => `> ${l.replace(/^\s*>\s?/, "")}`)].join("\n"), insertBlock(`> [!${type}]\n> `, 0));
+export const callout: Command = calloutOf("note");
 export const mathBlock: Command = blockOf((ls) => `$$\n${ls.join("\n")}\n$$`, insertBlock("$$\n\n$$", 3));
 
 /** Every named command. */
