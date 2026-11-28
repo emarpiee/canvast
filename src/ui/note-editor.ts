@@ -371,10 +371,9 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
       e.stopImmediatePropagation();
       void host.save();
     } else if (e.code === "KeyF") {
-      // (the note's own find, never the library's or the canvas's behind it; in preview the words to find in are live editing's)
+      // (the note's own find, never the library's or the canvas's behind it; in preview it finds in the page, which stays the preview)
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (editor.mode === "preview") editor.setMode("live");
       editor.find();
     }
   };

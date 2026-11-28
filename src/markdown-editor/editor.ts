@@ -6,8 +6,8 @@ import { autocompletion, completionStatus, type Completion, type CompletionConte
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
-import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { findBar } from "./search-panel";
+import { SearchQuery, getSearchQuery, openSearchPanel, search, searchKeymap, setSearchQuery } from "@codemirror/search";
+import { findBar, previewFind, type FindWords } from "./search-panel";
 import { Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, drawSelection, highlightActiveLine, keymap, placeholder as placeholderExt, type DecorationSet } from "@codemirror/view";
 import { codeColours, type CodeSpans } from "./code";
@@ -241,12 +241,6 @@ const BLOCKS: ToolName[] = ["quote", "callout", "codeBlock", "mathBlock", "table
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
 
-/** The nearest box that scrolls an element (the preview's page scrolls in the host's box). */
-const scrollerOf = (el: HTMLElement): HTMLElement | null => {
-  for (let n = el.parentElement; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n;
-  return null;
-};
-
 /** Make an editor in `opts.parent`. */
 export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   if (opts.injectStyles !== false) injectStyles(opts.parent.ownerDocument);
@@ -268,6 +262,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   bar.setAttribute("aria-label", labels.toolbar);
   const body = document.createElement("div");
   body.className = "me-body";
+  const findWords: FindWords = { find: labels.findField, replace: labels.replaceField, next: labels.findNext, previous: labels.findPrevious, matchCase: labels.matchCase, regexp: labels.regexp, wholeWord: labels.wholeWord, showReplace: labels.showReplace, replaceOne: labels.replaceOne, replaceAll: labels.replaceAll, close: labels.close, count: labels.findCount, none: labels.findNone };
   const preview = document.createElement("div");
   preview.className = "me-preview";
   preview.hidden = true;
@@ -276,6 +271,8 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const page = document.createElement("div");
   page.className = "me-page me-doc";
   preview.append(page);
+  // Find in the preview's page (Ctrl+F there): the note's query, kept for when writing again
+  const pageFind = previewFind(page, findWords, () => getSearchQuery(view.state), (q) => view.dispatch({ effects: setSearchQuery.of(new SearchQuery(q)) }));
   if (opts.toolbar !== false) el.append(bar);
   el.append(body);
   opts.parent.append(el);
@@ -468,7 +465,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const outlineSoon = (): void => void (outline?.side !== "off" && (window.clearTimeout(outlineTimer), (outlineTimer = window.setTimeout(() => outline?.update(), 120))));
   const extensions: Extension[] = [
     history(),
-    search({ top: true, createPanel: findBar({ find: labels.findField, replace: labels.replaceField, next: labels.findNext, previous: labels.findPrevious, matchCase: labels.matchCase, regexp: labels.regexp, wholeWord: labels.wholeWord, showReplace: labels.showReplace, replaceOne: labels.replaceOne, replaceAll: labels.replaceAll, close: labels.close, count: labels.findCount, none: labels.findNone }) }),
+    search({ top: true, createPanel: findBar(findWords) }),
     placeholderExt(labels.placeholder),
     EditorView.updateListener.of((u) => {
       if (u.docChanged && !silent) opts.onChange?.(u.state.sliceDoc());
@@ -653,6 +650,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const drawPreview = (): void => {
     page.innerHTML = cleanHtml(renderMarkdown(view.state.sliceDoc(), { html: true, taskOffsets: true, blockOffsets: true, taskLabel: labels.task, wikiHref: () => "#" }));
     if (opts.top) page.prepend(opts.top);
+    queueMicrotask(() => pageFind.redo());
     for (const img of page.querySelectorAll<HTMLImageElement>("img")) {
       const embed = img.getAttribute("data-embed");
       const link = embed ?? img.getAttribute("src") ?? "";
@@ -743,7 +741,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
         b.dataset["side"] = side;
         b.title = side === "left" ? labels.outlineLeft : side === "right" ? labels.outlineRight : labels.outlineOff;
       }
-      else if (name !== "save") b.disabled = mode === "preview";
+      else if (name !== "save" && name !== "find") b.disabled = mode === "preview";
     }
   };
   /** A format or block chosen from the bar or one of its lists: on the table cell being written in (its words' formats), or on the note. */
@@ -792,7 +790,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     if (name === "modes" || name === "formats" || name === "blocks") return openToolList(b, name);
     if (name === "save") return host.save?.();
     if (name === "undo" || name === "redo") return void ((name === "undo" ? undo : redo)(view), view.focus());
-    if (name === "find") return void openSearchPanel(view);
+    if (name === "find") return void (mode === "preview" ? pageFind.open() : openSearchPanel(view));
     if (name === "outline" && outline) {
       // (off, at the left, at the right, off again)
       const next: OutlineSide = outline.side === "off" ? "left" : outline.side === "left" ? "right" : "off";
@@ -818,24 +816,41 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     const showPreview = mode === "preview";
     view.dom.hidden = showPreview;
     preview.hidden = !showPreview;
+    if (!showPreview) (pageFind.close(), unhold?.());
     if (showPreview) {
       // (the page opens at the block the cursor was in, at the place it had on screen, not at the top)
       const head = view.state.selection.main.head;
       drawPreview();
       let at: HTMLElement | null = null;
       for (const b of page.querySelectorAll<HTMLElement>("[data-from]")) if (Number(b.dataset["from"]) <= head) at = b;
-      if (at) {
-        at.scrollIntoView({ block: "start" });
-        if (was !== undefined) {
-          const sc = scrollerOf(page);
-          if (sc) sc.scrollTop -= was - at.getBoundingClientRect().top;
-        }
-      }
+      if (at) holdAt(at, was ?? preview.getBoundingClientRect().top);
     }
     else if (opts.top && !view.contentDOM.contains(opts.top)) view.dispatch({ effects: placeTop.of(null) });
     outline?.update();
     outline?.place();
     syncBar();
+  };
+  /**
+   * Keep the preview's block `at` at `y` on the screen: only the preview's own box scrolls (never the boxes round the note), and again
+   * as its pictures and diagrams load and push it down, until the person scrolls, presses a key or 2 seconds pass.
+   */
+  let unhold: (() => void) | null = null;
+  const holdAt = (at: HTMLElement, y: number): void => {
+    unhold?.();
+    const put = (): void => void (preview.scrollTop += at.getBoundingClientRect().top - y);
+    put();
+    const ro = new ResizeObserver(() => at.isConnected && put());
+    ro.observe(page);
+    const stop = (): void => {
+      ro.disconnect();
+      clearTimeout(timer);
+      for (const t of ["wheel", "pointerdown", "keydown", "touchstart"]) preview.removeEventListener(t, stop);
+      unhold = null;
+    };
+    const timer = setTimeout(stop, 2000);
+    // view-state: (the person moves the page: it is theirs, no longer held)
+    for (const t of ["wheel", "pointerdown", "keydown", "touchstart"]) preview.addEventListener(t, stop, { passive: true });
+    unhold = stop;
   };
   const setModeBy = (m: EditorMode): void => {
     if (m === mode || plain) return;
@@ -913,7 +928,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     undo: () => undo(view),
     redo: () => redo(view),
     find() {
-      if (mode === "preview") return;
+      if (mode === "preview") return pageFind.open();
       view.focus();
       openSearchPanel(view);
     },

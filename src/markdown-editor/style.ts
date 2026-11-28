@@ -89,7 +89,7 @@ export const EDITOR_CSS = `
 :where(.me-live) .me-callout-blue { --me-callout: var(--me-blue); } :where(.me-live) .me-callout-cyan { --me-callout: var(--me-cyan); } :where(.me-live) .me-callout-green { --me-callout: var(--me-green); } :where(.me-live) .me-callout-yellow { --me-callout: var(--me-yellow); } :where(.me-live) .me-callout-orange { --me-callout: var(--me-orange); } :where(.me-live) .me-callout-red { --me-callout: var(--me-red); } :where(.me-live) .me-callout-purple { --me-callout: var(--me-purple); } :where(.me-live) .me-callout-grey { --me-callout: var(--me-grey); }
 :where(.me-live) .me-callout-head { border-top: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-top-left-radius: 8px; border-top-right-radius: 8px; padding-top: 8px; font-weight: 600; color: var(--me-callout); }
 :where(.me-live) .me-callout-head + .me-callout { padding-top: 0.3em; } /* (as the preview's: its title, then its words a little below) */
-:where(.me-live) .me-callout-foot { border-bottom: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: calc(8px + 0.3em); }
+:where(.me-live) .me-callout-foot { border-bottom: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: 8px; }
 :where(.me-live) .me-callout-title { font-weight: 600; color: var(--me-callout); }
 :where(.me-live) .me-bullet { color: var(--me-muted); display: inline-block; width: 1.1em; }
 :where(.me-live) .me-bullet::before { content: var(--me-bullet, "•"); } /* (Note styles: Bullets) */
@@ -238,6 +238,9 @@ export const EDITOR_CSS = `
 :where(.me-selbar) { position: relative; display: flex; align-items: center; gap: 2px; padding: 3px; }
 :where(.me-selbar-turn) { padding: 0 8px; font-size: 0.85em; color: var(--me-fg); }
 :where(.me-find) { display: flex; flex-direction: column; gap: var(--me-gap); }
+:where(.me-preview-find) { position: sticky; top: 0; z-index: 3; padding: var(--me-gap); background: var(--me-bg); border-bottom: var(--me-line-w) solid var(--me-line); }
+::highlight(me-find) { background: var(--me-mark-bg); }
+::highlight(me-find-current) { background: var(--me-select); outline: 2px solid var(--me-accent); }
 :where(.me-find-row) { display: flex; align-items: center; gap: 2px; }
 :where(.me-find-row[hidden]) { display: none; }
 :where(.me-find-row.is-replace) { padding-left: calc(var(--me-btn) + 2px); }
@@ -278,9 +281,9 @@ export const EDITOR_CSS = `
 :where(.me-doc) hr { border: 0; border-top: var(--me-line-w) solid var(--me-line); }
 :where(.me-doc) .callout { --me-callout: var(--me-blue); margin: 0.8em 0; padding: 8px 14px; border: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-radius: 8px; background: color-mix(in oklch, var(--me-callout) 8%, transparent); }
 :where(.me-doc) .callout-title { font-weight: 600; color: var(--me-callout); }
-:where(.me-doc) .callout-content > p { margin: 0.3em 0; }
+:where(.me-doc) .callout-content { margin-top: 0.3em; } :where(.me-doc) .callout-content > * { margin: 0.3em 0 0; } :where(.me-doc) .callout-content > :first-child { margin-top: 0; } /* (as live mode: 8px, the title, 0.3em, the words, 8px) */
 :where(.me-doc) .callout-blue { --me-callout: var(--me-blue); } :where(.me-doc) .callout-cyan { --me-callout: var(--me-cyan); } :where(.me-doc) .callout-green { --me-callout: var(--me-green); } :where(.me-doc) .callout-yellow { --me-callout: var(--me-yellow); } :where(.me-doc) .callout-orange { --me-callout: var(--me-orange); } :where(.me-doc) .callout-red { --me-callout: var(--me-red); } :where(.me-doc) .callout-purple { --me-callout: var(--me-purple); } :where(.me-doc) .callout-grey { --me-callout: var(--me-grey); }
-:where(.me-doc) .callout-title { display: flex; align-items: center; } /* (a block, as before: the card keeps its spacing) */
+:where(.me-doc) .callout-title { display: flex; align-items: center; margin: 0; padding: 0; } /* (a block, as before: the card keeps its spacing) */
 :where(.me-doc, .me-live) :is(.me-callout-icon, .me-state-icon) { flex: none; width: 1em; height: 1em; margin-right: var(--me-pair-gap); vertical-align: -0.15em; } /* (on the words' line: it never makes the line taller) */ /* (an icon and its words: the shared room after the icon, its words in the span or after it) */
 :where(.me-doc) details.callout > summary { list-style: none; cursor: pointer; display: flex; } :where(.me-doc) details.callout > summary::-webkit-details-marker { display: none; }
 :where(.me-doc, .me-live) .me-callout-fold { flex: none; margin-left: var(--me-pair-gap); transition: transform 0.15s; } :where(.me-doc) details.callout:not([open]) .me-callout-fold, :where(.me-live) .me-callout-toggle.is-folded .me-callout-fold { transform: rotate(-90deg); }

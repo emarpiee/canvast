@@ -4,6 +4,9 @@
 import { SearchQuery, closeSearchPanel, findNext, findPrevious, getSearchQuery, replaceAll, replaceNext, setSearchQuery } from "@codemirror/search";
 import type { EditorView, Panel, ViewUpdate } from "@codemirror/view";
 
+/** What a find bar looks for. */
+export interface FindQuery { search: string; caseSensitive: boolean; regexp: boolean; wholeWord: boolean; replace: string }
+
 export interface FindWords {
   find: string;
   replace: string;
@@ -31,8 +34,20 @@ const ICONS = {
   replaceAll: ICON('<path d="M3 7h13l-3-3M3 7l3 3M21 17H8l3 3M21 17l-3-3"/>'),
 };
 
-/** The find bar, for `search({ createPanel })`. */
-export const findBar = (w: FindWords) => (view: EditorView): Panel => {
+/** What a find bar does: the same bar finds in the words being written (with replace) and in the preview's page (without). */
+export interface FindActions {
+  query: FindQuery;
+  set(q: FindQuery): void;
+  next(): void;
+  previous(): void;
+  close(): void;
+  /** Absent: no replace row (the preview is read only). */
+  replaceNext?(): void;
+  replaceAll?(): void;
+}
+
+/** One find bar (its markup, keys and toggles); `setCount` shows "3 of 12", `setQuery` follows a query set elsewhere. */
+export function findBarDom(w: FindWords, a: FindActions): { dom: HTMLElement; field: HTMLInputElement; setCount(n: number, at: number): void; setQuery(q: FindQuery): void } {
   const dom = document.createElement("div");
   dom.className = "me-find";
   dom.setAttribute("role", "search");
@@ -62,41 +77,47 @@ export const findBar = (w: FindWords) => (view: EditorView): Panel => {
   replace.removeAttribute("main-field");
   const count = document.createElement("output");
   count.className = "me-find-count";
-  const q0 = getSearchQuery(view.state);
-  search.value = q0.search;
-  replace.value = q0.replace;
-  let caseOn = q0.caseSensitive, reOn = q0.regexp, wordOn = q0.wholeWord;
-  const commit = (): void => {
-    const q = new SearchQuery({ search: search.value, replace: replace.value, caseSensitive: caseOn, regexp: reOn, wholeWord: wordOn });
-    if (!q.eq(getSearchQuery(view.state))) view.dispatch({ effects: setSearchQuery.of(q) });
-  };
+  let caseOn = false, reOn = false, wordOn = false;
+  const commit = (): void => a.set({ search: search.value, replace: replace.value, caseSensitive: caseOn, regexp: reOn, wholeWord: wordOn });
   const toggle = (b: HTMLButtonElement, on: boolean): void => b.setAttribute("aria-pressed", String(on));
   const caseB = button("me-find-case", w.matchCase, "<span>Aa</span>", () => ((caseOn = !caseOn), toggle(caseB, caseOn), commit()), true);
   const reB = button("me-find-re", w.regexp, "<span>.*</span>", () => ((reOn = !reOn), toggle(reB, reOn), commit()), true);
   const wordB = button("me-find-word", w.wholeWord, "<span><u>ab</u></span>", () => ((wordOn = !wordOn), toggle(wordB, wordOn), commit()), true);
-  toggle(caseB, caseOn);
-  toggle(reB, reOn);
-  toggle(wordB, wordOn);
-  const more = button("me-find-more", w.showReplace, ICONS.more, () => {
-    row2.hidden = !row2.hidden;
-    more.setAttribute("aria-expanded", String(!row2.hidden));
-    (row2.hidden ? search : replace).focus();
-  });
-  more.setAttribute("aria-expanded", "false");
+  const setQuery = (q: FindQuery): void => {
+    search.value = q.search;
+    replace.value = q.replace;
+    caseOn = q.caseSensitive;
+    reOn = q.regexp;
+    wordOn = q.wholeWord;
+    toggle(caseB, caseOn);
+    toggle(reB, reOn);
+    toggle(wordB, wordOn);
+  };
+  setQuery(a.query);
   const row1 = document.createElement("div");
   row1.className = "me-find-row";
   const box = document.createElement("div");
   box.className = "me-find-box";
   box.append(search, count, caseB, wordB, reB);
-  row1.append(more, box, button("me-find-prev", w.previous, ICONS.up, () => findPrevious(view)), button("me-find-next", w.next, ICONS.down, () => findNext(view)), button("me-find-close", w.close, ICONS.close, () => closeSearchPanel(view)));
   const row2 = document.createElement("div");
   row2.className = "me-find-row is-replace";
   row2.hidden = true;
-  const rbox = document.createElement("div");
-  rbox.className = "me-find-box";
-  rbox.append(replace);
-  row2.append(rbox, button("me-find-replace", w.replaceOne, ICONS.replace, () => replaceNext(view)), button("me-find-replace-all", w.replaceAll, ICONS.replaceAll, () => replaceAll(view)));
-  dom.append(row1, row2);
+  if (a.replaceNext) {
+    const more = button("me-find-more", w.showReplace, ICONS.more, () => {
+      row2.hidden = !row2.hidden;
+      more.setAttribute("aria-expanded", String(!row2.hidden));
+      (row2.hidden ? search : replace).focus();
+    });
+    more.setAttribute("aria-expanded", "false");
+    row1.append(more);
+    const rbox = document.createElement("div");
+    rbox.className = "me-find-box";
+    rbox.append(replace);
+    row2.append(rbox, button("me-find-replace", w.replaceOne, ICONS.replace, () => a.replaceNext!()), button("me-find-replace-all", w.replaceAll, ICONS.replaceAll, () => a.replaceAll?.()));
+  }
+  row1.append(box, button("me-find-prev", w.previous, ICONS.up, () => a.previous()), button("me-find-next", w.next, ICONS.down, () => a.next()), button("me-find-close", w.close, ICONS.close, () => a.close()));
+  dom.append(row1);
+  if (a.replaceNext) dom.append(row2);
   for (const i of [search, replace]) {
     // typing: (what is looked for, as it is typed)
     i.addEventListener("input", commit);
@@ -104,19 +125,39 @@ export const findBar = (w: FindWords) => (view: EditorView): Panel => {
     i.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        if (i === replace) replaceNext(view);
-        else (e.shiftKey ? findPrevious : findNext)(view);
+        if (i === replace) a.replaceNext?.();
+        else (e.shiftKey ? a.previous : a.next)();
       } else if (e.key === "Escape") {
         e.preventDefault();
-        closeSearchPanel(view);
-        view.focus();
+        a.close();
       }
     });
   }
+  const setCount = (n: number, at: number): void => {
+    count.textContent = !search.value ? "" : n ? w.count.replace("{n}", String(at || "–")).replace("{m}", String(n)) : w.none;
+    dom.classList.toggle("is-none", !!search.value && !n);
+  };
+  return { dom, field: search, setCount, setQuery };
+}
+
+/** The find bar, for `search({ createPanel })`. */
+export const findBar = (w: FindWords) => (view: EditorView): Panel => {
+  const bar = findBarDom(w, {
+    query: getSearchQuery(view.state),
+    set: (q) => {
+      const sq = new SearchQuery(q);
+      if (!sq.eq(getSearchQuery(view.state))) view.dispatch({ effects: setSearchQuery.of(sq) });
+    },
+    next: () => void findNext(view),
+    previous: () => void findPrevious(view),
+    close: () => (closeSearchPanel(view), view.focus()),
+    replaceNext: () => void replaceNext(view),
+    replaceAll: () => void replaceAll(view),
+  });
   /** How many there are and which one is selected. */
   const recount = (): void => {
     const q = getSearchQuery(view.state);
-    if (!q.search || !q.valid) return void (count.textContent = "");
+    if (!q.search || !q.valid) return bar.setCount(0, 0);
     let n = 0, at = 0;
     const sel = view.state.selection.main;
     const cur = q.getCursor(view.state);
@@ -124,28 +165,106 @@ export const findBar = (w: FindWords) => (view: EditorView): Panel => {
       n++;
       if (r.value.from === sel.from && r.value.to === sel.to) at = n;
     }
-    count.textContent = n ? w.count.replace("{n}", String(at || "–")).replace("{m}", String(n)) : w.none;
-    dom.classList.toggle("is-none", !n);
+    bar.setCount(n, at);
   };
   recount();
   return {
-    dom,
+    dom: bar.dom,
     top: true,
-    mount: () => (search.focus(), search.select()),
+    mount: () => (bar.field.focus(), bar.field.select()),
     update(u: ViewUpdate) {
-      for (const tr of u.transactions)
-        for (const e of tr.effects)
-          if (e.is(setSearchQuery) && !e.value.eq(new SearchQuery({ search: search.value, replace: replace.value, caseSensitive: caseOn, regexp: reOn, wholeWord: wordOn }))) {
-            search.value = e.value.search;
-            replace.value = e.value.replace;
-            caseOn = e.value.caseSensitive;
-            reOn = e.value.regexp;
-            wordOn = e.value.wholeWord;
-            toggle(caseB, caseOn);
-            toggle(reB, reOn);
-            toggle(wordB, wordOn);
-          }
+      for (const tr of u.transactions) for (const e of tr.effects) if (e.is(setSearchQuery)) bar.setQuery(e.value);
       if (u.docChanged || u.selectionSet || u.transactions.some((t) => t.effects.some((e) => e.is(setSearchQuery)))) recount();
     },
   };
 };
+
+/**
+ * Find in the preview's page: the same bar over the page, the matches marked (the page's own words, never changed), the current one
+ * scrolled to. The query is the note's, so the words looked for stay when going back to writing.
+ */
+export function previewFind(page: HTMLElement, w: FindWords, query: () => FindQuery, keep: (q: FindQuery) => void): { open(): void; close(): void; redo(): void } {
+  const CSSH = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+  const Hl = (globalThis as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
+  let q: FindQuery = query();
+  let ranges: Range[] = [];
+  let at = -1;
+  /** Every match in the page's words (a regular expression, case, whole words, as the note's find reads them). */
+  const collect = (): void => {
+    ranges = [];
+    if (!q.search) return;
+    let re: RegExp;
+    try {
+      const src = q.regexp ? q.search : q.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      re = new RegExp(q.wholeWord ? `\\b(?:${src})\\b` : src, q.caseSensitive ? "g" : "gi");
+    } catch {
+      return;
+    }
+    const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode() as Text | null; t && ranges.length < 9999; t = walk.nextNode() as Text | null) {
+      for (const m of t.data.matchAll(re)) {
+        if (!m[0]) break;
+        const r = document.createRange();
+        r.setStart(t, m.index!);
+        r.setEnd(t, m.index! + m[0].length);
+        ranges.push(r);
+      }
+    }
+  };
+  const paint = (): void => {
+    if (!CSSH || !Hl) return;
+    CSSH.set("me-find", new Hl(...ranges));
+    CSSH.set("me-find-current", new Hl(...(ranges[at] ? [ranges[at]!] : [])));
+  };
+  const show = (): void => {
+    paint();
+    bar.setCount(ranges.length, at + 1);
+    const r = ranges[at];
+    if (r) (r.startContainer.parentElement ?? page).scrollIntoView({ block: "center" });
+  };
+  const step = (d: number): void => {
+    if (!ranges.length) return;
+    at = (at + d + ranges.length) % ranges.length;
+    show();
+  };
+  const bar = findBarDom(w, {
+    query: q,
+    set: (nq) => {
+      q = nq;
+      keep(nq);
+      collect();
+      at = ranges.length ? 0 : -1;
+      show();
+    },
+    next: () => step(1),
+    previous: () => step(-1),
+    close: () => api.close(),
+  });
+  bar.dom.classList.add("me-preview-find");
+  const api = {
+    open(): void {
+      q = query();
+      bar.setQuery(q);
+      if (!bar.dom.isConnected) page.before(bar.dom);
+      collect();
+      at = ranges.length ? 0 : -1;
+      show();
+      bar.field.focus();
+      bar.field.select();
+    },
+    close(): void {
+      bar.dom.remove();
+      ranges = [];
+      paint();
+      page.focus();
+    },
+    /** The page was drawn again: its matches found again. */
+    redo(): void {
+      if (!bar.dom.isConnected) return;
+      collect();
+      at = Math.min(Math.max(at, 0), ranges.length - 1);
+      show();
+    },
+  };
+  return api;
+}

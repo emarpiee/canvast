@@ -1531,3 +1531,22 @@ test("no menu, toolbar or popup runs out of the app's window: Turn into and the 
   await expect(p.locator(".pop-menu")).toBeVisible();
   expect(await outOfView(p), "the canvas's menu at its corner").toEqual([]);
 });
+
+test("Preview opens where the cursor is, not at the top, and finds in its page without going back to writing", async ({ app }) => {
+  const p = app.page;
+  const NOTE = `# Long\n\n${Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join("\n\n")}\n`;
+  await p.getByTestId("view-assets").click();
+  await p.getByTestId("assets-import-input").setInputFiles({ name: "long.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
+  await p.getByTestId("asset-card").first().dblclick();
+  await page(p).locator(".cm-line", { hasText: /^Line 60$/ }).click();
+  await p.keyboard.press("Control+6");
+  const box = (await note(p).locator(".me-preview").boundingBox())!;
+  const line = note(p).locator(".me-page p", { hasText: /^Line 60$/ });
+  await expect.poll(async () => { const b = await line.boundingBox(); return !!b && b.y > box.y && b.y + b.height < box.y + box.height; }, "the cursor's line is on screen").toBe(true);
+  // Ctrl+F in Preview: its own find over the page; the mode stays Preview.
+  await p.keyboard.press("Control+f");
+  await p.keyboard.type("Line 7");
+  await expect(note(p).locator(".me-preview-find .me-find-count")).toHaveText(/of 11$/);
+  await expect(note(p).locator('[data-me="modes"]')).toHaveAttribute("aria-label", /: Preview$/i);
+});
+
