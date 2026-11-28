@@ -238,7 +238,7 @@ describe("Clear formatting with nothing selected", () => {
     };
     expect(at("a **bold** b", 5)).toEqual({ from: 2, to: 10 });
     expect(at("plain words", 3)).toBeNull();
-    expect(at('x <mark class="hl-red">red</mark> y', 25)).toEqual({ from: 2, to: 34 });
+    expect(at('x <mark class="hl-red">red</mark> y', 25)).toEqual({ from: 2, to: 33 });
   });
 });
 
