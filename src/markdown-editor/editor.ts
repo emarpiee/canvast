@@ -126,7 +126,7 @@ export interface EditorLabels {
   delRow: string; delCol: string; copyTable: string; duplicateTable: string; tableToList: string; tableToNumbered: string; tableToTasks: string; tableToLines: string; calloutTypes: string;
   page: string; pickDate: string; dateLabel: string; insertDate: string;
   open: string; openNote: string; copyLink: string; highlightIn: string; removeHighlight: string; cut: string; copy: string; paste: string;
-  toCallout: string; calloutType: string; removeCallout: string; selectAll: string; undo: string; redo: string; menu: string;
+  toCallout: string; calloutType: string; removeCallout: string; selectAll: string; undo: string; redo: string; history: string; menu: string;
   create: string; missing: string; close: string; detected: string;
   default: string; yellow: string; orange: string; red: string; pink: string; purple: string; blue: string; green: string; gray: string; clearFormat: string;
 }
@@ -147,7 +147,7 @@ export const DEFAULT_LABELS: EditorLabels = {
   duplicateTable: "Duplicate table", tableToList: "Turn into bulleted list", tableToNumbered: "Turn into numbered list", tableToTasks: "Turn into task list", tableToLines: "Turn into text", calloutTypes: "Callout type",
   page: "Page", pickDate: "Date…", dateLabel: "Pick any date", insertDate: "Insert",
   open: "Open link", openNote: "Open note", copyLink: "Copy link", highlightIn: "Highlight:", removeHighlight: "Remove highlight", cut: "Cut", copy: "Copy", paste: "Paste",
-  toCallout: "Turn into callout…", calloutType: "Change callout type…", removeCallout: "Remove callout", selectAll: "Select all", undo: "Undo", redo: "Redo", menu: "Edit",
+  toCallout: "Turn into callout…", calloutType: "Change callout type…", removeCallout: "Remove callout", selectAll: "Select all", undo: "Undo", redo: "Redo", history: "Undo and redo", menu: "Edit",
   create: "Create note", missing: "No note is named “{name}” yet.", close: "Close", detected: "detected",
   default: "Default", yellow: "Yellow", orange: "Orange", red: "Red", pink: "Pink", purple: "Purple", blue: "Blue", green: "Green", gray: "Gray", clearFormat: "Clear formatting",
 };
@@ -690,6 +690,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const drawBar = (): void => {
     const groups: string[] = [];
     if (!plain) {
+      groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.history)}">${btn("undo", icons.undo, labels.undo, `${mod}Z`)}${btn("redo", icons.redo, labels.redo, isMac ? "⇧⌘Z" : "Ctrl+Y")}</div>`);
       groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.modes)}">${(["live", "source", "preview"] as const).map((m) => btn(`mode:${m}`, icons[m], labels[m], KEYS[m])).join("")}</div>`);
       groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.format)}">${FORMAT_TOOLS.map((n) => btn(n, icons[n], labels[n], KEYS[n])).join("")}</div>`);
       groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.insert)}">${BLOCK_TOOLS.map((n) => btn(n, icons[n], labels[n])).join("")}${host.choosePicture ? btn("picture", icons.picture, labels.picture) : ""}</div>`);
@@ -718,6 +719,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     const name = b.dataset["me"]!;
     if (name.startsWith("mode:")) return setModeBy(name.slice(5) as EditorMode);
     if (name === "save") return host.save?.();
+    if (name === "undo" || name === "redo") return void ((name === "undo" ? undo : redo)(view), view.focus());
     if (name === "find") return void openSearchPanel(view);
     if (name === "outline" && outline) {
       // (off, at the left, at the right, off again)
