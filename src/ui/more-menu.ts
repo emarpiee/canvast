@@ -100,7 +100,8 @@ const TONE_WORDS: Record<string, Tone> = {
 };
 /** A row's family: its own, a danger row's (remove), or its label's first word's (one table for every menu of the app). */
 export const toneOf = (it: Pick<MenuItem, "tone" | "danger" | "label">): Tone | undefined =>
-  it.tone ?? (it.danger ? "remove" : TONE_WORDS[it.label.split(/\s/, 1)[0]!.toLowerCase()]);
+  it.tone ?? (it.danger ? "remove" : /^add to\b/i.test(it.label) ? undefined : TONE_WORDS[it.label.split(/\s/, 1)[0]!.replace(/[.…]+$/, "").toLowerCase()]);
+// ("Add to favourites", "Add to the selection": a mark or a choice, nothing made; "Organize…": the dots of a dialog are not the word)
 
 /** A menu row's markup: its icon, label and hint. */
 const rowHtml = (it: MenuItem, i: number): string => `<button type="button" role="${it.checked === undefined ? "menuitem" : "menuitemradio"}"${it.checked === undefined ? "" : ` aria-checked="${it.checked}"`} data-i="${i}"${it.sub ? ' aria-haspopup="menu" data-sub' : ""}${it.id ? ` data-id="${esc(it.id)}"` : ""}${it.command ? ` data-command="${esc(it.command)}"` : ""} ${toneOf(it) ? ` data-tone="${toneOf(it)}"` : ""} class="${toneOf(it) === "remove" ? "is-danger" : ""}${it.checked ? " is-checked" : ""}${it.sep && i > 0 ? " has-sep" : ""}"${it.disabled ? " disabled" : ""} aria-label="${esc(it.aria ?? it.label)}">${it.icon ?? ""}${it.hint ? `<span class="menu-text"><span>${esc(it.label)}</span><span class="menu-hint">${esc(it.hint)}</span></span>` : `<span>${esc(it.label)}</span>`}${it.count !== undefined ? `<span class="menu-count">${it.count}</span>` : ""}${it.checked ? `<span class="menu-tick" aria-hidden="true">${ICONS.check}</span>` : ""}${it.sub ? `<span class="menu-sub-mark" aria-hidden="true">${ICONS.chevronDown}</span>` : ""}</button>`;
