@@ -3,7 +3,7 @@
 // on the editor or round it, or the system's when `data-me-theme="auto"`.
 
 const LIGHT = `
-  --me-line-w: 1px; --me-ring-w: 2px;
+  --me-line-w: 1px; --me-ring-w: 2px; --me-pair-gap: 8px;
   --me-bg: oklch(1 0 0); --me-fg: oklch(0.26 0.01 260); --me-muted: oklch(0.5 0.02 260); --me-faint: oklch(0.5 0.015 260); --me-line: oklch(0.92 0.005 260); --me-accent: oklch(0.52 0.18 262);
   --me-code-bg: oklch(0.965 0.003 260); --me-mark-bg: oklch(0.95 0.12 100); --me-mark-fg: inherit; --me-tag-bg: oklch(0.94 0.03 262); --me-tag-fg: oklch(0.46 0.15 262); --me-select: oklch(0.88 0.06 262);
   --me-tok-keyword: oklch(0.46 0.18 310); --me-tok-string: oklch(0.47 0.13 150); --me-tok-comment: oklch(0.5 0.02 260); --me-tok-number: oklch(0.5 0.14 55); --me-tok-function: oklch(0.46 0.15 262); --me-tok-tag: oklch(0.48 0.18 25);
@@ -158,10 +158,9 @@ export const EDITOR_CSS = `
 :where(.me) .me-fold:hover { color: var(--me-fg); background: var(--me-code-bg); }
 :where(.me) .cm-foldPlaceholder { background: var(--me-code-bg); border: var(--me-line-w) solid var(--me-line); border-radius: 4px; color: var(--me-faint); padding: 0 6px; margin-left: 6px; }
 /* task states, broken links, coloured highlights, resizing pictures */
-:where(.me-live) .me-task-state { box-sizing: border-box; width: 1em; height: 1em; border: 1.5px solid var(--me-line); border-radius: var(--me-check-radius, 4px); vertical-align: text-bottom; position: relative; }
-:where(.me-live) .me-task-progress { background: linear-gradient(90deg, var(--me-accent) 50%, transparent 50%); border-color: var(--me-accent); cursor: pointer; }
-:where(.me-live) .me-task-cancelled::after { content: ""; position: absolute; inset: 2px; background: var(--me-faint); mask: linear-gradient(45deg, transparent 43%, #000 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, #000 43% 57%, transparent 57%); }
-:where(.me-live) .me-task-forwarded::after { content: ""; position: absolute; inset: 1px; background: var(--me-accent); mask: linear-gradient(#000 0 0) center / 60% 2px no-repeat, linear-gradient(45deg, transparent 50%, #000 50%) right 15% center / 40% 40% no-repeat; }
+:where(.me-live) .me-task-state { display: inline-grid; place-items: center; width: 1em; height: 1em; vertical-align: -0.15em; cursor: pointer; } /* (a task state: its icon in its colour, task-states.ts) */
+:where(.me-live, .me-doc) :is(.me-task-state, .task-state) .me-state-icon { width: 1em; height: 1em; margin: 0; vertical-align: 0; }
+:where(.me-live, .me-doc) .me-co-blue { color: var(--me-blue); } :where(.me-live, .me-doc) .me-co-cyan { color: var(--me-cyan); } :where(.me-live, .me-doc) .me-co-green { color: var(--me-green); } :where(.me-live, .me-doc) .me-co-yellow { color: var(--me-yellow); } :where(.me-live, .me-doc) .me-co-orange { color: var(--me-orange); } :where(.me-live, .me-doc) .me-co-red { color: var(--me-red); } :where(.me-live, .me-doc) .me-co-purple { color: var(--me-purple); } :where(.me-live, .me-doc) .me-co-grey { color: var(--me-grey); }
 :where(.me-live) .me-cancelled { color: var(--me-faint); text-decoration: line-through; }
 :where(.me-live) .me-wikilink { color: var(--me-wikilink-fg, var(--me-link-fg, var(--me-accent))); }
 :where(.me-live) .me-wikilink-broken { color: var(--me-faint); text-decoration-style: dashed; text-decoration-color: var(--me-faint); }
@@ -281,13 +280,13 @@ export const EDITOR_CSS = `
 :where(.me-doc) .callout-title { font-weight: 600; color: var(--me-callout); }
 :where(.me-doc) .callout-content > p { margin: 0.3em 0; }
 :where(.me-doc) .callout-blue { --me-callout: var(--me-blue); } :where(.me-doc) .callout-cyan { --me-callout: var(--me-cyan); } :where(.me-doc) .callout-green { --me-callout: var(--me-green); } :where(.me-doc) .callout-yellow { --me-callout: var(--me-yellow); } :where(.me-doc) .callout-orange { --me-callout: var(--me-orange); } :where(.me-doc) .callout-red { --me-callout: var(--me-red); } :where(.me-doc) .callout-purple { --me-callout: var(--me-purple); } :where(.me-doc) .callout-grey { --me-callout: var(--me-grey); }
-:where(.me-doc, .me-live) :is(.callout-title, .me-callout-title) { display: inline-flex; align-items: center; gap: 8px; }
-:where(.me-doc, .me-live) .me-callout-icon { flex: none; width: 1.05em; height: 1.05em; }
+:where(.me-doc) .callout-title { display: flex; align-items: center; } /* (a block, as before: the card keeps its spacing) */
+:where(.me-doc, .me-live) :is(.me-callout-icon, .me-state-icon) { flex: none; width: 1em; height: 1em; margin-right: var(--me-pair-gap); vertical-align: -0.15em; } /* (on the words' line: it never makes the line taller) */ /* (an icon and its words: the shared room after the icon, its words in the span or after it) */
 :where(.me-doc) details.callout > summary { list-style: none; cursor: pointer; display: flex; } :where(.me-doc) details.callout > summary::-webkit-details-marker { display: none; }
-:where(.me-doc, .me-live) .me-callout-fold { flex: none; margin-left: 4px; transition: transform 0.15s; } :where(.me-doc) details.callout:not([open]) .me-callout-fold, :where(.me-live) .me-callout-toggle.is-folded .me-callout-fold { transform: rotate(-90deg); }
-:where(.me-live) .me-callout-toggle { display: inline-grid; place-items: center; margin-left: 4px; color: var(--me-callout); cursor: pointer; vertical-align: middle; }
-:where(.me-doc) .task-state { display: inline-block; width: 1em; height: 1em; margin-right: 0.3em; border: 1.5px solid var(--me-line); border-radius: 4px; vertical-align: text-bottom; }
-:where(.me-doc) .task-progress { background: linear-gradient(90deg, var(--me-accent) 50%, transparent 50%); border-color: var(--me-accent); }
+:where(.me-doc, .me-live) .me-callout-fold { flex: none; margin-left: var(--me-pair-gap); transition: transform 0.15s; } :where(.me-doc) details.callout:not([open]) .me-callout-fold, :where(.me-live) .me-callout-toggle.is-folded .me-callout-fold { transform: rotate(-90deg); }
+:where(.me-live) .me-callout-toggle { display: inline-grid; place-items: center; margin-left: var(--me-pair-gap); color: var(--me-callout); cursor: pointer; vertical-align: middle; }
+:where(.me-live) .me-callout-toggle .me-callout-fold { margin-left: 0; }
+:where(.me-doc) .task-state { display: inline-grid; place-items: center; width: 1em; height: 1em; margin-right: 0.3em; vertical-align: -0.15em; }
 :where(.me-doc) li.cancelled { color: var(--me-faint); text-decoration: line-through; }
 :where(.me-doc) mark[class^="hl-"] { color: inherit; }
 :where(.me-doc) .hl-red, :where(.me) .me-hl-red { --me-hl: var(--me-red); background: color-mix(in oklch, var(--me-hl) 26%, transparent); border-radius: 3px; }

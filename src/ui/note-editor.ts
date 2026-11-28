@@ -148,6 +148,8 @@ const CHOICE_LOOK: ReadonlyArray<readonly [RegExp, string, string]> = [
 const lookOf = (id: string): readonly [string, string] => {
   // (Turn into's blocks: each with its own toolbar icon)
   // (the toolbar's Mode, Format and Insert lists: each choice with its toolbar icon)
+  if (id === "taskStateGroup" || id === "taskState.todo" || id === "taskState.done") return [NOTE_ICONS.taskList, id === "taskStateGroup" ? "In progress, cancelled, a star, a question…" : "The box shows this state"];
+  if (id.startsWith("taskState.")) return [NOTE_ICONS.taskList, "The box shows this state"];
   if (id === "clearFormat") return [NOTE_ICONS.clearFormat, "Every mark off these words"];
   if (id.startsWith("tool.")) {
     const n = id.slice(5);

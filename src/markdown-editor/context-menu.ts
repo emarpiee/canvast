@@ -2,13 +2,14 @@
 // colours (selected words), cut, copy, paste, a callout (make one of the block, change its type, take it off), select all (undo and redo are on the toolbar).
 import { selectAll } from "@codemirror/commands";
 import { clearFormat, formatAt } from "./behaviors/clear-format";
+import { STATE_BOX, taskStateItems } from "./task-states";
 import { syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
 import { openPopover, type PopItem } from "./popover";
 
 export interface MenuWords {
   open: string; openNote: string; copyLink: string; highlight: string; highlightIn: string; removeHighlight: string; cut: string; copy: string; paste: string;
-  toCallout: string; calloutType: string; removeCallout: string; selectAll: string; undo: string; redo: string; menu: string; clearFormat: string;
+  toCallout: string; calloutType: string; removeCallout: string; selectAll: string; undo: string; redo: string; menu: string; clearFormat: string; taskState: string; todo: string; done: string;
   colours: Readonly<Record<string, string>>;
 }
 
@@ -96,8 +97,11 @@ export function openContextMenu(view: EditorView, at: { x: number; y: number }, 
   items.push({ id: "cut", label: words.cut, detail: "Ctrl+X", sep: items.length > 0, disabled: sel.empty, pick: focusRun(() => (copy(), view.dispatch({ changes: { from: sel.from, to: sel.to }, userEvent: "delete.cut" }))) });
   items.push({ id: "copy", label: words.copy, detail: "Ctrl+C", disabled: sel.empty, pick: copy });
   items.push({ id: "paste", label: words.paste, detail: "Ctrl+V", pick: () => void navigator.clipboard?.readText().then((t) => t && view.dispatch(view.state.replaceSelection(t), { userEvent: "input.paste" }), () => undefined).finally(() => view.focus()) });
-  // A callout: the block (its lines) made one, its type changed, or taken off.
   const line = state.doc.lineAt(sel.head);
+  // A task (or a list item with a state's box): its state, from a list as Highlight's colours
+  const box = STATE_BOX.exec(line.text);
+  if (box) items.push({ id: "taskStateGroup", label: words.taskState, sep: true, pick: () => undefined, sub: taskStateItems(view, line.from + box[1]!.length, { todo: words.todo, done: words.done }) });
+  // A callout: the block (its lines) made one, its type changed, or taken off.
   let head = line;
   while (head.number > 1 && /^\s*>/.test(head.text) && !CALLOUT_HEAD.test(head.text) && /^\s*>/.test(state.doc.line(head.number - 1).text)) head = state.doc.line(head.number - 1);
   const isCallout = CALLOUT_HEAD.test(head.text);

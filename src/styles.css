@@ -1633,7 +1633,7 @@ button.asset-preview { display: flex; align-items: center; justify-content: cent
 .viewer-stage { position: relative; }
 /* The notes editor (src/markdown-editor/) in the app's look: its `--me-*` tokens are the app's, so it is light or dark with the app and follows Density. */
 .me, .pop-menu { /* (the menus too: a callout type's icon in a menu takes its colour from here) */
-  --me-line-w: var(--line-w); --me-ring-w: var(--ring-w);
+  --me-line-w: var(--line-w); --me-ring-w: var(--ring-w); --me-pair-gap: var(--pair-gap);
   --me-bg: var(--paper); --me-fg: var(--hud-fg); --me-muted: var(--hud-muted); --me-faint: var(--hud-muted); --me-line: var(--hud-border); --me-accent: var(--hud-accent-text);
   --me-code-bg: var(--hud-hover); --me-mark-bg: var(--text-found); --me-mark-fg: inherit; --me-tag-bg: color-mix(in oklch, var(--hud-accent) 14%, transparent); --me-tag-fg: var(--hud-accent-text); --me-select: color-mix(in oklch, var(--hud-accent) 24%, transparent);
   --me-tok-keyword: var(--code-keyword); --me-tok-string: var(--code-string); --me-tok-comment: var(--code-comment); --me-tok-number: var(--code-number); --me-tok-function: var(--code-function); --me-tok-tag: var(--code-tag);

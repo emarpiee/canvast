@@ -1439,7 +1439,7 @@ test("lists in a callout and in a table cell are drawn as lists; Turn into keeps
 
 test("callouts are cards (typed with [! and its list), a heading folds what is under it, and a table cell's menu acts on its row and column", async ({ app }) => {
   const p = app.page;
-  const FILE = "# Folds\n\nUnder the heading.\n\n> [!warning] Mind\n> the step\n\n> [!faq]- Hidden\n> secret\n\n| a | b |\n| --- | --- |\n| 2 | x |\n| 1 | y |\n";
+  const FILE = "# Folds\n\nUnder the heading.\n\n> [!warning] Mind\n> the step\n\n> [!faq]- Hidden\n> secret\n\n| a | b |\n| --- | --- |\n| 2 | x |\n| 1 | y |\n\n- [*] Star\n";
   await p.getByTestId("view-assets").click();
   await p.getByTestId("assets-import-input").setInputFiles({ name: "folds.md", mimeType: "text/markdown", buffer: Buffer.from(FILE) });
   await p.locator('[data-testid="asset-card"][title="folds.md"]').dblclick();
@@ -1450,6 +1450,10 @@ test("callouts are cards (typed with [! and its list), a heading folds what is u
   await page(p).locator(".me-callout-toggle").dispatchEvent("mousedown");
   await expect(page(p).locator(".cm-line", { hasText: "secret" })).toHaveCount(1);
   expect(await text(p)).toContain("> [!faq]- Hidden");
+  // A task state's box: its icon; a press lists the states, the one chosen is written in the box.
+  await page(p).locator(".me-task-star").dispatchEvent("mousedown");
+  await p.locator('.pop-menu [data-id="note.taskState.question"]').click();
+  await expect.poll(() => text(p)).toContain("- [?] Star");
   // Sort by the first column from a cell's menu.
   await page(p).locator(".me-table td .me-cell").first().click({ button: "right" });
   await p.locator(".pop-menu [data-sub]", { hasText: "Sort" }).click(); // (the table's menu groups its actions: Sort opens beside it)

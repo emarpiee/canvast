@@ -120,7 +120,7 @@ export interface EditorLabels {
   bold: string; italic: string; strike: string; highlight: string; code: string; link: string;
   heading1: string; heading2: string; heading3: string; paragraph: string;
   bulletList: string; orderedList: string; taskList: string; toggleTask: string; quote: string; codeBlock: string; table: string; rule: string;
-  picture: string; find: string; save: string; task: string; placeholder: string; toolbar: string; format: string; insert: string; heading: string; list: string; mode: string; video: string; audio: string; file: string; diagram: string;
+  picture: string; find: string; save: string; task: string; placeholder: string; toolbar: string; format: string; insert: string; heading: string; list: string; mode: string; video: string; audio: string; file: string; diagram: string; taskState: string; todo: string;
   turnInto: string; copyCode: string; copied: string; codeLanguage: string; addRow: string; addColumn: string;
   heading4: string; callout: string; mathBlock: string; math: string; image: string; plainText: string; resize: string; zoomPicture: string; editPicture: string; duplicatePicture: string; removePicture: string; zoomIn: string; zoomOut: string; fit: string; actualSize: string; tableActions: string; moveTable: string; moveBlock: string; outline: string; outlineOff: string; outlineLeft: string; outlineRight: string; noHeadings: string; outlineResize: string; missingEmbed: string; openEmbed: string; findField: string; replaceField: string; findNext: string; findPrevious: string; matchCase: string; regexp: string; wholeWord: string; showReplace: string; replaceOne: string; replaceAll: string; findCount: string; findNone: string;
   today: string; yesterday: string; tomorrow: string; now: string;
@@ -140,7 +140,7 @@ export const DEFAULT_LABELS: EditorLabels = {
   bold: "Bold", italic: "Italic", strike: "Strikethrough", highlight: "Highlight", code: "Code", link: "Link",
   heading1: "Heading 1", heading2: "Heading 2", heading3: "Heading 3", paragraph: "Text",
   bulletList: "Bulleted list", orderedList: "Numbered list", taskList: "Task list", toggleTask: "Tick task", quote: "Quote", codeBlock: "Code block", table: "Table", rule: "Divider",
-  picture: "Picture", find: "Find", save: "Save", task: "Done", placeholder: "Write, or press / for blocks", toolbar: "Formatting", format: "Format", insert: "Insert", heading: "Heading", list: "List", mode: "Mode", video: "Video", audio: "Audio", file: "File", diagram: "Diagram",
+  picture: "Picture", find: "Find", save: "Save", task: "Done", placeholder: "Write, or press / for blocks", toolbar: "Formatting", format: "Format", insert: "Insert", heading: "Heading", list: "List", mode: "Mode", video: "Video", audio: "Audio", file: "File", diagram: "Diagram", taskState: "Task state", todo: "To do",
   turnInto: "Turn into", copyCode: "Copy code", copied: "Copied", codeLanguage: "Choose a language", addRow: "Add a row", addColumn: "Add a column",
   heading4: "Heading 4", callout: "Callout", mathBlock: "Math block", math: "Math", image: "Image", plainText: "text", resize: "Drag to resize", zoomPicture: "View full size", editPicture: "Edit its Markdown", duplicatePicture: "Duplicate", removePicture: "Remove from the note", zoomIn: "Zoom in", zoomOut: "Zoom out", fit: "Fit to view", actualSize: "Actual size", tableActions: "Table", moveTable: "Drag to move the table", moveBlock: "Drag to move this block", outline: "Outline", outlineOff: "Outline: off (click: on the left)", outlineLeft: "Outline: on the left (click: on the right)", outlineRight: "Outline: on the right (click: off)", noHeadings: "No headings", outlineResize: "Drag to change its height", missingEmbed: "“{name}” could not be found.", openEmbed: "Show the file", findField: "Find", replaceField: "Replace with", findNext: "Next (Enter)", findPrevious: "Previous (Shift+Enter)", matchCase: "Match case", regexp: "Regular expression", wholeWord: "Whole words", showReplace: "Replace", replaceOne: "Replace this one", replaceAll: "Replace all", findCount: "{n} of {m}", findNone: "No results",
   today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow", now: "Now",
@@ -601,7 +601,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const menuWords = {
     open: labels.open, openNote: labels.openNote, copyLink: labels.copyLink, highlight: labels.highlight, highlightIn: labels.highlightIn, removeHighlight: labels.removeHighlight,
     cut: labels.cut, copy: labels.copy, paste: labels.paste, toCallout: labels.toCallout, calloutType: labels.calloutType, removeCallout: labels.removeCallout,
-    selectAll: labels.selectAll, undo: labels.undo, redo: labels.redo, menu: labels.menu, clearFormat: labels.clearFormat,
+    selectAll: labels.selectAll, undo: labels.undo, redo: labels.redo, menu: labels.menu, clearFormat: labels.clearFormat, taskState: labels.taskState, todo: labels.todo, done: labels.task,
     colours: Object.fromEntries(HIGHLIGHTS.map((c) => [c, labels[c]])),
   };
   /** The right-click menu opened from the keyboard, at the cursor. */

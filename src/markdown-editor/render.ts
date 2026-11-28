@@ -4,6 +4,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { readAlt, type PictureAlt } from "./picture-alt";
 import { parser } from "./syntax";
 import { FOLD_ICON, calloutLook, defaultTitle } from "./callouts";
+import { taskStateOf } from "./task-states";
 
 export interface RenderOptions {
   /** Raw HTML in the Markdown is kept (to be cleaned by whoever shows it); else it is shown as text. Default false. */
@@ -261,10 +262,11 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
         const tight = !n.parent || !isLoose(n.parent);
         // (`[-]` cancelled, `[/]` in progress, `[>]` forwarded: task states read as links)
         const first = n.getChild("Paragraph");
-        const st = !task && first ? /^\[([-/>])\][ \t]/.exec(text(first.from, first.to)) : null;
+        const m = !task && first ? /^\[(.)\](?:[ \t]|$)/.exec(text(first.from, first.to)) : null;
+        const st = m ? taskStateOf(m[1]!) : undefined;
         if (st && first) {
-          const kind = st[1] === "-" ? "cancelled" : st[1] === "/" ? "progress" : "forwarded";
-          return `<li class="task ${kind}"><span class="task-state task-${kind}"></span> ${inline(first, first.from + 3).trim()}${blocks(n, (c) => c.from !== first.from && c.name !== "ListMark")}</li>`;
+          const kind = st.id;
+          return `<li class="task ${kind}" data-state="${escapeHtml(st.char)}"><span class="task-state task-${kind} me-co-${st.colour}" title="${escapeHtml(st.name)}">${st.icon}</span> ${inline(first, first.from + 3).trim()}${blocks(n, (c) => c.from !== first.from && c.name !== "ListMark")}</li>`;
         }
         if (task) {
           const marker = task.getChild("TaskMarker");

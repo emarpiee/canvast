@@ -242,3 +242,13 @@ describe("Clear formatting with nothing selected", () => {
   });
 });
 
+describe("task states", () => {
+  it("each state's box has its icon and colour; [ ] and [x] stay tasks; a cancelled one is struck through", () => {
+    const html = renderMarkdown("- [?] Why\n- [-] Gone\n- [x] Done\n- [ ] Open\n");
+    expect(html).toMatch(/<li class="task question" data-state="\?"><span class="task-state task-question me-co-yellow" title="Question"><svg/);
+    expect(html).toContain('<li class="task cancelled"');
+    expect(html).not.toContain("task-state task-done");
+    expect((html.match(/type="checkbox"/g) ?? []).length).toBe(2);
+  });
+});
+

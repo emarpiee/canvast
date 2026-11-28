@@ -16,6 +16,7 @@ import { tableField } from "./table";
 import { openPopover } from "./popover";
 import { guessLanguage } from "./detect";
 import { CALLOUT_HEAD, FOLD_ICON, calloutLook, defaultTitle } from "./callouts";
+import { taskStateItems, taskStateOf } from "./task-states";
 import { foldRangeAt, foldedAt } from "./fold";
 import { foldEffect, unfoldEffect } from "@codemirror/language";
 
@@ -382,23 +383,26 @@ class TaskWidget extends WidgetType {
   }
 }
 
-/** A task in another state: cancelled (✕), in progress (half full, ticked off by a click) or forwarded (→). */
+/** A task in another state (task-states.ts: in progress, cancelled, a star, a question…): its icon in its colour; a press lists the states. */
 class TaskState extends WidgetType {
-  constructor(readonly kind: string, readonly at: number, readonly label: string) {
+  constructor(readonly kind: string, readonly at: number, readonly label: string, readonly todo = "To do") {
     super();
   }
   override eq(o: TaskState): boolean {
     return o.kind === this.kind && o.at === this.at;
   }
   override toDOM(view: EditorView): HTMLElement {
+    const st = taskStateOf(this.kind)!;
     const s = document.createElement("span");
-    s.className = `me-task-box me-task-state me-task-${this.kind === "-" ? "cancelled" : this.kind === "/" ? "progress" : "forwarded"}`;
-    s.setAttribute("aria-label", this.label);
-    // typing: (an item in progress is ticked off by a click, as its box would be)
+    s.className = `me-task-box me-task-state me-task-${st.id} me-co-${st.colour}`;
+    s.innerHTML = st.icon;
+    s.setAttribute("role", "button");
+    s.setAttribute("aria-label", `${st.name}: ${this.label}`);
+    s.title = st.name;
+    // typing: (a press lists the states: the one chosen is written in the box)
     s.addEventListener("mousedown", (e) => {
-      if (this.kind !== "/") return;
       e.preventDefault();
-      view.dispatch({ changes: { from: this.at + 1, to: this.at + 2, insert: "x" }, userEvent: "input.task" });
+      openPopover(s, taskStateItems(view, this.at, { todo: this.todo, done: this.label }), st.name);
     });
     return s;
   }
@@ -701,14 +705,9 @@ function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
           case "BlockMath":
             return false;
           case "Link": {
-            // (`[-]` cancelled, `[/]` in progress, `[>]` forwarded at a list item's start: task states the parser reads as links)
-            const state3 = /^\[([-/>])\]$/.exec(text(n));
-            if (state3 && /^\s*(?:>\s?)*\s*(?:[-*+]|\d+[.)])[ \t]+$/.test(state.sliceDoc(lineOf(n.from).from, n.from))) {
-              const line = lineOf(n.from);
-              if (state3[1] === "-" && n.to < line.to) out.push(Decoration.mark({ class: "me-cancelled" }).range(n.to, line.to));
-              if (!active.has(line.number)) out.push(Decoration.replace({ widget: new TaskState(state3[1]!, n.from, ctx.taskLabel) }).range(n.from, n.to));
-              return false;
-            }
+            // (a task state's box at a list item's start, `[?]`, read by the parser as a link: drawn by its list mark, never a link)
+            const state3 = /^\[(.)\]$/.exec(text(n));
+            if (state3 && taskStateOf(state3[1]!) && /^\s*(?:>\s?)*\s*(?:[-*+]|\d+[.)])[ \t]+$/.test(state.sliceDoc(lineOf(n.from).from, n.from))) return false;
             const marks = n.getChildren("LinkMark");
             const url = n.getChild("URL");
             const close = marks.find((m) => text(m) === "]");
@@ -820,8 +819,17 @@ function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
             if (!lineActive(n.from)) hideMark(n.from, n.to, true);
             return;
           case "ListMark": {
+            // (a task state's box, `- [/] words`: its icon in place of `[/]`, a cancelled one's words struck through)
+            const line = lineOf(n.from);
+            const box = /^([ \t]+)\[(.)\](?=[ \t]|$)/.exec(state.sliceDoc(n.to, line.to));
+            const st = box && !n.parent?.getChild("Task") ? taskStateOf(box[2]!) : undefined;
+            const at = box ? n.to + box[1]!.length : 0;
+            if (st?.char === "-" && at + 3 < line.to) out.push(Decoration.mark({ class: "me-cancelled" }).range(at + 3, line.to));
             if (lineActive(n.from)) return;
-            if (n.parent?.getChild("Task") || /^\s*\[[-/>]\]/.test(state.sliceDoc(n.to, lineOf(n.from).to))) hideMark(n.from, n.to, true);
+            if (st) {
+              hideMark(n.from, n.to, true);
+              out.push(Decoration.replace({ widget: new TaskState(st.char, at, ctx.taskLabel) }).range(at, at + 3));
+            } else if (n.parent?.getChild("Task")) hideMark(n.from, n.to, true);
             else if (n.parent?.parent?.name === "BulletList") out.push(Decoration.replace({ widget: new BulletWidget() }).range(n.from, n.to));
             else {
               // (off its line, the number drawn in the note styles' numbering; the file keeps its own, shown on its line)
