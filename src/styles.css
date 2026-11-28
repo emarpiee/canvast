@@ -1643,6 +1643,9 @@ button.asset-preview { display: flex; align-items: center; justify-content: cent
 .me.set-note-sample { display: block; height: 22rem; min-height: 22rem; max-height: max-content; resize: vertical; overflow-y: auto; /* (taller by its corner, up to all of it) */ margin-bottom: var(--s-8); padding: var(--s-8) var(--s-12); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); } /* (Settings > Notes > Note styles: the sample, a page of its own) */
 .viewer-note .me { --me-size: calc(var(--text-md) * var(--note-zoom, 1)); } /* (the text size and not `zoom` or a transform: the editor measures what it selects unscaled) */
 .pop-menu .me-co-blue { color: var(--me-blue); } .pop-menu .me-co-cyan { color: var(--me-cyan); } .pop-menu .me-co-green { color: var(--me-green); } .pop-menu .me-co-yellow { color: var(--me-yellow); } .pop-menu .me-co-orange { color: var(--me-orange); } .pop-menu .me-co-red { color: var(--me-red); } .pop-menu .me-co-purple { color: var(--me-purple); } .pop-menu .me-co-grey { color: var(--me-grey); }
+/* A note's task boxes are the app's checkbox (the one rule above); only Note styles' checkbox colour and roundness are theirs. */
+.me :is(.me-task, li.task > input[type="checkbox"]) { border-radius: var(--me-check-radius, var(--r-sm)); }
+.me :is(.me-task, li.task > input[type="checkbox"]):checked { background: var(--me-check, var(--hud-accent)); border-color: var(--me-check, var(--hud-accent)); }
 .me .me-btn[aria-pressed="true"] { background: var(--hud-accent); color: var(--hud-accent-fg); }
 /* A video in a note plays in the app's own player bar, under it, as wide as the video. */
 .me .me-media.is-video { display: inline-flex; flex-direction: column; max-width: 100%; }

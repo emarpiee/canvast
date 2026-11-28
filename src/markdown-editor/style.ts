@@ -96,10 +96,7 @@ export const EDITOR_CSS = `
 :where(.me-live) .me-ol-mark { counter-set: me-n var(--me-n); } :where(.me-live) .me-ol-mark::before { content: counter(me-n, var(--me-ol-type, decimal)) var(--me-ol-delim, "."); } /* (Note styles: Numbering; the file keeps its numbers) */
 :where(.me-live) .me-list-number { color: var(--me-muted); }
 :where(.me-live) .me-task-box { display: inline-flex; align-items: center; justify-content: center; vertical-align: text-bottom; width: 1.05em; height: 1.05em; margin-right: 0.3em; }
-:where(.me-live) .me-task { appearance: none; -webkit-appearance: none; position: relative; width: 1em; height: 1em; margin: 0; border: 1.5px solid var(--me-line); border-radius: var(--me-check-radius, 4px); background: var(--me-bg); cursor: pointer; }
-:where(.me-live) .me-task:hover { border-color: var(--me-accent); }
-:where(.me-live) .me-task:checked { border-color: var(--me-check, var(--me-accent)); background: var(--me-check, var(--me-accent)); }
-:where(.me-live) .me-task:checked::after { content: ""; position: absolute; left: 50%; top: 45%; width: 0.32em; height: 0.6em; border: solid var(--me-bg); border-width: 0 0.16em 0.16em 0; transform: translate(-50%, -55%) rotate(45deg); }
+:where(.me-live) .me-task { margin: 0; cursor: pointer; accent-color: var(--me-check, var(--me-accent)); } /* (the page's own checkbox: a host that styles checkboxes styles it; alone, the browser's in the note's colour) */
 :where(.me-live) .me-done { color: var(--me-faint); text-decoration: line-through; }
 :where(.me-live) .me-rule { display: inline-block; width: 100%; height: 0; border-top: var(--me-ring-w) solid var(--me-line); vertical-align: middle; }
 :where(.me-live) .me-code-card { position: relative; background: color-mix(in oklch, var(--me-code-bg) 80%, transparent); line-height: 1.7; border-left: var(--me-line-w) solid var(--me-line); border-right: var(--me-line-w) solid var(--me-line); padding-left: 16px !important; padding-right: 16px !important; }
