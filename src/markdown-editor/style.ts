@@ -219,7 +219,7 @@ export const EDITOR_CSS = `
 :where(.me) .me-math { cursor: pointer; }
 :where(.me) .me-math-block { display: block; text-align: center; padding: 6px 0; overflow-x: auto; }
 :where(.me) .me-math-error { color: var(--me-red); font-family: var(--me-mono); font-size: 0.9em; }
-:where(.me) .me-diagram, :where(.me-doc) .me-diagram { display: block; text-align: center; padding: 8px 0; overflow-x: auto; cursor: pointer; }
+:where(.me) .me-diagram, :where(.me-doc) .me-diagram { display: block; text-align: start; padding: 8px 0; overflow-x: auto; cursor: pointer; }
 :where(.me) .me-diagram svg, :where(.me-doc) .me-diagram svg { max-width: 100%; height: auto; }
 :where(.me-doc) .math-block { display: block; text-align: center; margin: 0.6em 0; overflow-x: auto; }
 /* the link popover */

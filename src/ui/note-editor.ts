@@ -114,7 +114,11 @@ let diagramCount = 0;
 async function renderDiagram(code: string): Promise<string> {
   peleReady ??= import("pele");
   const { render } = await peleReady;
-  return render(code, { idPrefix: `me-diagram-${++diagramCount}-`, links: false, images: false, responsive: true }).svg;
+  // (its words measured in the font they are drawn in, the theme's: a box and a label fit their words)
+  const css = getComputedStyle(document.documentElement);
+  const fontFamily = css.getPropertyValue("--font-ui").trim() || undefined;
+  const fontFamilyMono = css.getPropertyValue("--font-mono").trim() || undefined;
+  return render(code, { idPrefix: `me-diagram-${++diagramCount}-`, links: false, images: false, responsive: true, ...(fontFamily ? { fontFamily } : {}), ...(fontFamilyMono ? { fontFamilyMono } : {}) }).svg;
 }
 
 /**
