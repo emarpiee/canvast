@@ -59,7 +59,7 @@ const pictureAttrs = (a: PictureAlt): string => `${a.width ? ` width="${a.width}
 export function cellHtml(raw: string, opts: RenderOptions = {}): string | null {
   const lines = raw.split(/<br\s*\/?>/i);
   if (!lines.some((l) => /^\s*(?:[-*+]\s|\d{1,9}[.)]\s|>)/.test(l))) return null;
-  return renderMarkdown(lines.map((l) => l.trim()).join("\n"), { ...opts, taskOffsets: false });
+  return renderMarkdown(lines.map((l) => l.trim()).join("\n"), { ...opts, taskOffsets: false, blockOffsets: false });
 }
 
 export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
@@ -242,7 +242,7 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
         const type = head[1]!.toLowerCase();
         const look = calloutLook(type);
         const own = head[4]!.trim();
-        const title = own ? renderMarkdown(own, { ...opts, taskOffsets: false, skipFrontmatter: false }).replace(/^<p>|<\/p>\s*$/g, "") : escapeHtml(defaultTitle(head[1]!));
+        const title = own ? renderMarkdown(own, { ...opts, taskOffsets: false, blockOffsets: false, skipFrontmatter: false }).replace(/^<p>|<\/p>\s*$/g, "") : escapeHtml(defaultTitle(head[1]!));
         const inner = blocks(n).replace(/^<p>\[![\w-]+(?:\|[^\]]*)?\][-+]?.*?(?:<br>|<\/p>)/, (m) => (m.endsWith("<br>") ? "<p>" : ""));
         const attrs = `class="callout callout-${look.colour}" data-callout="${escapeHtml(type)}"${head[2] !== undefined ? ` data-callout-metadata="${escapeHtml(head[2])}"` : ""}`;
         const titleHtml = `${look.icon}<span class="callout-title-inner">${title}</span>`;
@@ -365,7 +365,7 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
   // (the footnotes at the end, in their numbers' order, each back to where it is referred to)
   // (a footnote of one paragraph stands on its number's line; one of several keeps its paragraphs, the first on that line: CSS)
   const sub = (md: string): string => {
-    const html = renderMarkdown(md, { ...opts, taskOffsets: false });
+    const html = renderMarkdown(md, { ...opts, taskOffsets: false, blockOffsets: false });
     return (html.match(/<p>/g) ?? []).length === 1 && html.startsWith("<p>") && html.endsWith("</p>") ? html.slice(3, -4) : html;
   };
   /** A footnote's words with its way back at their end (inside its last paragraph, as notes apps put it). */

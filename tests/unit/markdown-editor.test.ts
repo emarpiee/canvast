@@ -222,6 +222,11 @@ describe("callouts as notes apps draw them", () => {
   });
   it("the preview's blocks say where they start, so it opens where the cursor was", () => {
     expect(renderMarkdown("# A\n\nwords", { blockOffsets: true })).toBe('<h1 data-from="0">A</h1><p data-from="5">words</p>');
+    // (only the page's own blocks: a callout's title and a footnote's words are drawn inside, never as blocks with their place)
+    const page = renderMarkdown("> [!tip] **A** title\n> words\n\nSee[^1].\n\n[^1]: The note.", { blockOffsets: true });
+    expect(page).toContain('<span class="callout-title-inner"><strong>A</strong> title</span>');
+    expect(page.match(/data-from=/g)?.length).toBe(2);
+    expect(page).toContain("<li id=\"fn-1\" value=\"1\">The note. ");
   });
 });
 

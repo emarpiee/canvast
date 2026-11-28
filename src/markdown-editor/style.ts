@@ -170,8 +170,10 @@ export const EDITOR_CSS = `
 :where(.me-media:hover, .me-media.is-selected) .me-resize { opacity: 1; }
 :where(.me-media.is-selected) img { outline: var(--me-ring-w) solid var(--me-accent); outline-offset: 2px; }
 :where(.me-media-tools) { position: absolute; top: 6px; right: 6px; display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 12px); gap: 2px; padding: 2px; border-radius: var(--me-radius); background: color-mix(in oklch, var(--me-bg) 85%, transparent); opacity: 0; transition: opacity 0.12s; }
-:where(.me-media:hover, .me-media.is-selected) .me-media-tools { opacity: 1; }
+:where(.me-media-tools) { pointer-events: none; } /* (hidden, its place takes no pointer: the words above a small picture are never covered by its unseen bar) */
+:where(.me-media:hover, .me-media.is-selected) .me-media-tools { opacity: 1; pointer-events: auto; }
 :where(.me-media.is-small) .me-media-tools { top: auto; bottom: calc(100% + 4px); right: 0; max-width: none; flex-wrap: nowrap; z-index: 2; background: var(--me-bg); border: var(--me-line-w) solid var(--me-line); box-shadow: 0 4px 12px color-mix(in oklch, var(--me-fg) 18%, transparent); } /* (above a small picture, where it is readable) */
+:where(.me-media.is-small.is-below) .me-media-tools { bottom: auto; top: calc(100% + 4px); } /* (its Markdown is the line above, being edited: the bar goes under the picture) */
 :where(.me-media) .me-resize { z-index: 2; } /* (over a video's player bar too) */
 :where(.me-media.is-missing) { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; padding: 10px 14px; border-radius: var(--me-radius); background: var(--me-code-bg); color: var(--me-muted); font-size: 0.9em; }
 :where(.me:has(.me-selbar)) .me-media:not(.is-selected) .me-media-tools { opacity: 0; pointer-events: none; } /* (words selected: their bar stands where a small embed's tools do; they step aside) */
