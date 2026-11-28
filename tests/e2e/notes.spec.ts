@@ -1543,6 +1543,13 @@ test("Preview opens where the cursor is, not at the top, and finds in its page w
   const box = (await note(p).locator(".me-preview").boundingBox())!;
   const line = note(p).locator(".me-page p", { hasText: /^Line 60$/ });
   await expect.poll(async () => { const b = await line.boundingBox(); return !!b && b.y > box.y && b.y + b.height < box.y + box.height; }, "the cursor's line is on screen").toBe(true);
+  // Back to writing from a place read in the page: the words open at that place (Line 30 at the top stays at the top).
+  await note(p).locator(".me-page p", { hasText: /^Line 30$/ }).evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await p.mouse.move(box.x + 200, box.y + 200);
+  await p.keyboard.press("Control+4");
+  const back = page(p).locator(".cm-line", { hasText: /^Line 30$/ });
+  await expect.poll(async () => { const b = await back.boundingBox(); return !!b && b.y >= box.y - 4 && b.y < box.y + 120; }, "the line read at the top is at the top").toBe(true);
+  await p.keyboard.press("Control+6");
   // Ctrl+F in Preview: its own find over the page; the mode stays Preview.
   await p.keyboard.press("Control+f");
   await p.keyboard.type("Line 7");

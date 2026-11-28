@@ -822,6 +822,18 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const applyMode = (): void => {
     // (where the cursor is on screen, read while the words are still shown)
     const was = mode === "preview" && !view.dom.hidden ? view.coordsAtPos(view.state.selection.main.head)?.top : undefined;
+    // (leaving the preview: the block at its top and how far down it stands, for the words to open at the same place)
+    let fromPage: { pos: number; y: number } | null = null;
+    if (mode !== "preview" && !preview.hidden) {
+      const top = preview.getBoundingClientRect().top;
+      for (const b of page.querySelectorAll<HTMLElement>("[data-from]")) {
+        const r = b.getBoundingClientRect();
+        if (r.bottom > top) {
+          fromPage = { pos: Math.min(Number(b.dataset["from"]), view.state.doc.length), y: r.top - top };
+          break;
+        }
+      }
+    }
     el.classList.toggle("me-source", mode === "source");
     el.classList.toggle("me-previewing", mode === "preview");
     view.dispatch({ effects: [liveLayer.reconfigure(liveExt()), gutterLayer.reconfigure(gutterExt())] });
@@ -838,6 +850,8 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       if (at) holdAt(at, was ?? preview.getBoundingClientRect().top);
     }
     else if (opts.top && !view.contentDOM.contains(opts.top)) view.dispatch({ effects: placeTop.of(null) });
+    // (the words at the place the page was read at: that block's first line where it stood)
+    if (fromPage && !showPreview) view.dispatch({ effects: EditorView.scrollIntoView(fromPage.pos, { y: "start", yMargin: Math.max(0, fromPage.y) }) });
     outline?.update();
     outline?.place();
     syncBar();
