@@ -104,13 +104,47 @@ function fillTemplate(text: string, title: string): string {
   );
 }
 
+/**
+ * A diagram's colours: the app's theme as it is now (its own setting, the system's only when it follows the system), as plain colours
+ * Mermaid reads (the theme's are oklch(), with see-through ones laid on the page's paper).
+ */
+function diagramColours(): Record<string, string | boolean> {
+  const root = document.documentElement;
+  const dark = root.dataset["theme"] ? root.dataset["theme"] === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  const probe = document.createElement("span");
+  root.append(probe);
+  const read = (v: string): string => ((probe.style.color = `var(${v})`), getComputedStyle(probe).color);
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 1;
+  const g = cv.getContext("2d", { willReadFrequently: true })!;
+  const paper = read("--paper");
+  /** A theme colour as #rrggbb, laid on the paper (a see-through one shows the paper through it, as on the page). */
+  const hex = (v: string): string => {
+    g.clearRect(0, 0, 1, 1);
+    g.fillStyle = paper;
+    g.fillRect(0, 0, 1, 1);
+    g.fillStyle = read(v);
+    g.fillRect(0, 0, 1, 1);
+    const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+    return `#${[r, gr, b].map((n) => n!.toString(16).padStart(2, "0")).join("")}`;
+  };
+  const font = getComputedStyle(root).getPropertyValue("--font-ui").trim();
+  const c = {
+    darkMode: dark, fontFamily: font, background: hex("--paper"), mainBkg: hex("--hud-hover"), primaryColor: hex("--hud-hover"), secondaryColor: hex("--hud-hover"), tertiaryColor: hex("--paper"),
+    primaryTextColor: hex("--hud-fg"), textColor: hex("--hud-fg"), primaryBorderColor: hex("--hud-edge"), lineColor: hex("--hud-muted"), edgeLabelBackground: hex("--paper"),
+    actorBkg: hex("--hud-hover"), actorBorder: hex("--hud-edge"), actorTextColor: hex("--hud-fg"), signalColor: hex("--hud-muted"), signalTextColor: hex("--hud-fg"), noteBkgColor: hex("--hud-hover"), noteTextColor: hex("--hud-fg"),
+  };
+  probe.remove();
+  return c;
+}
+
 /** Diagrams in notes (```mermaid), drawn by Mermaid, loaded the first time one is shown; light or dark with the app. */
 let mermaidReady: Promise<typeof import("mermaid").default> | null = null;
 let diagramCount = 0;
 async function renderDiagram(code: string): Promise<string> {
   mermaidReady ??= import("mermaid").then((m) => m.default);
   const mermaid = await mermaidReady;
-  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: document.documentElement.dataset["theme"] === "dark" || matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" });
+  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "base", themeVariables: diagramColours() });
   const { svg } = await mermaid.render(`me-diagram-${++diagramCount}`, code);
   return svg;
 }
