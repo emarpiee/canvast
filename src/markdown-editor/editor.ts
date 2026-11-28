@@ -86,6 +86,8 @@ export interface EditorHost {
   pasting?(markdown: string): string;
   /** The toolbar's Picture button and `/picture`: Markdown for a chosen picture, or null. */
   choosePicture?(): Promise<string | null>;
+  /** Insert > Video, Audio, File: Markdown for a chosen library item of that kind (an embed to play, or a link to the file), or null. */
+  chooseItem?(kind: "video" | "audio" | "file"): Promise<string | null>;
   /** More rows of the `/` menu. */
   slash?(): Promise<readonly SlashItem[]>;
   /** Colours for code in a language. */
@@ -117,7 +119,7 @@ export interface EditorLabels {
   bold: string; italic: string; strike: string; highlight: string; code: string; link: string;
   heading1: string; heading2: string; heading3: string; paragraph: string;
   bulletList: string; orderedList: string; taskList: string; toggleTask: string; quote: string; codeBlock: string; table: string; rule: string;
-  picture: string; find: string; save: string; task: string; placeholder: string; toolbar: string; format: string; insert: string; heading: string; list: string; mode: string;
+  picture: string; find: string; save: string; task: string; placeholder: string; toolbar: string; format: string; insert: string; heading: string; list: string; mode: string; video: string; audio: string; file: string; diagram: string;
   turnInto: string; copyCode: string; copied: string; codeLanguage: string; addRow: string; addColumn: string;
   heading4: string; callout: string; mathBlock: string; math: string; image: string; plainText: string; resize: string; zoomPicture: string; editPicture: string; duplicatePicture: string; removePicture: string; zoomIn: string; zoomOut: string; fit: string; actualSize: string; tableActions: string; moveTable: string; moveBlock: string; outline: string; outlineOff: string; outlineLeft: string; outlineRight: string; noHeadings: string; outlineResize: string; missingEmbed: string; openEmbed: string; findField: string; replaceField: string; findNext: string; findPrevious: string; matchCase: string; regexp: string; wholeWord: string; showReplace: string; replaceOne: string; replaceAll: string; findCount: string; findNone: string;
   today: string; yesterday: string; tomorrow: string; now: string;
@@ -137,7 +139,7 @@ export const DEFAULT_LABELS: EditorLabels = {
   bold: "Bold", italic: "Italic", strike: "Strikethrough", highlight: "Highlight", code: "Code", link: "Link",
   heading1: "Heading 1", heading2: "Heading 2", heading3: "Heading 3", paragraph: "Text",
   bulletList: "Bulleted list", orderedList: "Numbered list", taskList: "Task list", toggleTask: "Tick task", quote: "Quote", codeBlock: "Code block", table: "Table", rule: "Divider",
-  picture: "Picture", find: "Find", save: "Save", task: "Done", placeholder: "Write, or press / for blocks", toolbar: "Formatting", format: "Format", insert: "Insert", heading: "Heading", list: "List", mode: "Mode",
+  picture: "Picture", find: "Find", save: "Save", task: "Done", placeholder: "Write, or press / for blocks", toolbar: "Formatting", format: "Format", insert: "Insert", heading: "Heading", list: "List", mode: "Mode", video: "Video", audio: "Audio", file: "File", diagram: "Diagram",
   turnInto: "Turn into", copyCode: "Copy code", copied: "Copied", codeLanguage: "Choose a language", addRow: "Add a row", addColumn: "Add a column",
   heading4: "Heading 4", callout: "Callout", mathBlock: "Math block", math: "Math", image: "Image", plainText: "text", resize: "Drag to resize", zoomPicture: "View full size", editPicture: "Edit its Markdown", duplicatePicture: "Duplicate", removePicture: "Remove from the note", zoomIn: "Zoom in", zoomOut: "Zoom out", fit: "Fit to view", actualSize: "Actual size", tableActions: "Table", moveTable: "Drag to move the table", moveBlock: "Drag to move this block", outline: "Outline", outlineOff: "Outline: off (click: on the left)", outlineLeft: "Outline: on the left (click: on the right)", outlineRight: "Outline: on the right (click: off)", noHeadings: "No headings", outlineResize: "Drag to change its height", missingEmbed: "“{name}” could not be found.", openEmbed: "Show the file", findField: "Find", replaceField: "Replace with", findNext: "Next (Enter)", findPrevious: "Previous (Shift+Enter)", matchCase: "Match case", regexp: "Regular expression", wholeWord: "Whole words", showReplace: "Replace", replaceOne: "Replace this one", replaceAll: "Replace all", findCount: "{n} of {m}", findNone: "No results",
   today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow", now: "Now",
@@ -378,6 +380,14 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       if (host.choosePicture) own.push({ label: labels.picture, detail: "", type: "text", apply: (view, _c, _from, to) => {
         view.dispatch({ changes: { from: start, to } });
         void pickPicture();
+      } });
+      if (host.chooseItem) for (const k of ["video", "audio", "file"] as const) own.push({ label: labels[k], detail: "", type: "text", apply: (view, _c, _from, to) => {
+        view.dispatch({ changes: { from: start, to } });
+        void pickItem(k);
+      } });
+      own.push({ label: labels.diagram, detail: "```mermaid", type: "text", apply: (view, _c, _from, to) => {
+        view.dispatch({ changes: { from: start, to } });
+        insertBlockMarkdown(view, "```mermaid\n\n```");
       } });
       const extra = host.slash ? await host.slash() : [];
       for (const item of extra) own.push({ label: item.label, ...(item.detail ? { detail: item.detail } : {}), type: "text", apply: (view, _c, _from, to) => {
@@ -627,6 +637,14 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     const md = await host.choosePicture?.();
     if (md) insertBlockMarkdown(view, md);
   };
+  /** A video or sound as a block to play; a file as a link where the cursor is. */
+  const pickItem = async (kind: "video" | "audio" | "file"): Promise<void> => {
+    const md = await host.chooseItem?.(kind);
+    if (!md) return;
+    if (kind === "file") insertAt(view, md);
+    else insertBlockMarkdown(view, md);
+    view.focus();
+  };
 
   // Preview mode: the text drawn as a page. A click on a link follows it; a click on a task's box ticks it in the text.
   const drawPreview = (): void => {
@@ -728,6 +746,8 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   /** A format or block chosen from the bar or one of its lists: on the table cell being written in (its words' formats), or on the note. */
   const runTool = (name: string): void => {
     if (name === "picture") return void pickPicture();
+    if (name === "video" || name === "audio" || name === "file") return void pickItem(name);
+    if (name === "diagram") return void (insertBlockMarkdown(view, "```mermaid\n\n```"), view.focus());
     if (name === "clearFormat") return void (clearFormat(activeCell ?? view), (activeCell ?? view).focus());
     if (activeCell && INLINE_FORMATS.has(name)) return void (COMMANDS[name as FormatName]?.(activeCell), activeCell.focus());
     COMMANDS[name as FormatName]?.(view);
@@ -749,7 +769,9 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
               { id: "tool.headingGroup", label: labels.heading, pick: () => undefined, sub: [...HEADINGS.map(toolItem), toolItem("paragraph")] },
               { id: "tool.listGroup", label: labels.list, pick: () => undefined, sub: LISTS.map(toolItem) },
               ...BLOCKS.map((n, i) => ({ ...toolItem(n), ...(i === 0 ? { sep: true } : {}) })),
-              ...(host.choosePicture ? [toolItem("picture")] : []),
+              toolItem("diagram"),
+              ...(host.choosePicture ? [{ ...toolItem("picture"), sep: true }] : []),
+              ...(host.chooseItem ? (["video", "audio", "file"] as const).map((n, i) => ({ ...toolItem(n), ...(i === 0 && !host.choosePicture ? { sep: true } : {}) })) : []),
             ];
     openPopover(anchor, items, name === "modes" ? labels.mode : name === "formats" ? labels.format : labels.insert);
   };

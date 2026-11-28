@@ -3,12 +3,16 @@ export type IconName =
   | "live" | "source" | "preview"
   | "bold" | "italic" | "strike" | "highlight" | "code" | "link"
   | "heading1" | "heading2" | "heading3" | "bulletList" | "orderedList" | "taskList" | "quote" | "callout" | "codeBlock" | "mathBlock" | "table" | "rule"
-  | "picture" | "find" | "save" | "clearFormat" | "outline" | "undo" | "redo" | "format" | "insert" | "chevron";
+  | "picture" | "find" | "save" | "clearFormat" | "outline" | "undo" | "redo" | "format" | "insert" | "chevron" | "video" | "audio" | "file" | "diagram";
 
 const svg = (body: string): string => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const heading = (n: number): string => svg(`<path d="M4 12h8M4 18V6M12 18V6"/><text x="15" y="19" font-size="10" font-weight="700" fill="currentColor" stroke="none">${n}</text>`);
 
 export const DEFAULT_ICONS: Readonly<Record<IconName, string>> = {
+  video: svg('<rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/>'),
+  audio: svg('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
+  file: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),
+  diagram: svg('<rect x="3" y="3" width="8" height="6" rx="1"/><rect x="13" y="15" width="8" height="6" rx="1"/><path d="M7 9v3a2 2 0 0 0 2 2h6v1"/>'),
   format: svg('<path d="M4 7V4h16v3M9 20h6M12 4v16"/>'),
   insert: svg('<path d="M5 12h14M12 5v14"/>'),
   chevron: svg('<path d="m6 9 6 6 6-6"/>'),

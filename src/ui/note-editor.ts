@@ -163,7 +163,7 @@ const TOOL_HINTS: Record<string, string> = {
   strike: "A line through the words", highlight: "Mark the words in a colour", code: "Words as code", link: "Make the words a link", clearFormat: "Every mark off the words",
   headingGroup: "A title for a part", listGroup: "Bulleted, numbered or tasks", heading1: "The largest title", heading2: "A part's title", heading3: "A smaller part's title", paragraph: "Back to plain words",
   bulletList: "A line per point", orderedList: "Numbered lines", taskList: "Lines to tick", quote: "Words from elsewhere", callout: "A box that stands out",
-  codeBlock: "Lines of code", mathBlock: "A formula on its own line", table: "Rows and columns", rule: "A line across", picture: "A picture from the library",
+  codeBlock: "Lines of code", mathBlock: "A formula on its own line", table: "Rows and columns", rule: "A line across", picture: "A picture from the library", video: "A video from the library, to play here", audio: "Sound from the library, to play here", file: "A link to any file of the library", diagram: "A Mermaid diagram, drawn",
 };
 /** The notes editor last focused or opened (what the mode commands act on). */
 let activeEditor: MarkdownEditor | null = null;
@@ -196,7 +196,7 @@ function openChoices(at: DOMRect, items: readonly PopItem[], label: string): voi
 
 /** The app's icons on the editor's toolbar (the same thing shows the same icon everywhere). */
 const NOTE_ICONS = {
-  undo: ICONS.undo, redo: ICONS.redo, format: ICONS.type, insert: ICONS.plus, chevron: ICONS.chevronDown,
+  undo: ICONS.undo, redo: ICONS.redo, format: ICONS.type, insert: ICONS.plus, chevron: ICONS.chevronDown, video: ICONS.fileVideo, audio: ICONS.fileAudio, file: ICONS.fileIcon, diagram: ICONS.diagram,
   live: ICONS.pencilLine, source: ICONS.fileCode, preview: ICONS.eye,
   bold: ICONS.bold, italic: ICONS.italic, strike: ICONS.strikethrough, highlight: ICONS.highlighter, link: ICONS.link,
   heading1: ICONS.heading1, heading2: ICONS.heading2, heading3: ICONS.heading3, bulletList: ICONS.list, orderedList: ICONS.listOrdered, taskList: ICONS.listChecks,
@@ -294,6 +294,10 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
       },
       choosePicture: async () => {
         const item = await host.choose("image");
+        return item ? written(item) : null;
+      },
+      chooseItem: async (kind) => {
+        const item = await host.choose(kind);
         return item ? written(item) : null;
       },
       slash: templateItems,
