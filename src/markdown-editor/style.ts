@@ -158,6 +158,7 @@ export const EDITOR_CSS = `
 :where(.me-live) .me-task-state { display: inline-grid; place-items: center; width: 1em; height: 1em; vertical-align: -0.15em; cursor: pointer; } /* (a task state: its icon in its colour, task-states.ts) */
 :where(.me-live, .me-doc) :is(.me-task-state, .task-state) .me-state-icon { width: 1em; height: 1em; margin: 0; vertical-align: 0; }
 :where(.me-live, .me-doc) .me-co-blue { color: var(--me-blue); } :where(.me-live, .me-doc) .me-co-cyan { color: var(--me-cyan); } :where(.me-live, .me-doc) .me-co-green { color: var(--me-green); } :where(.me-live, .me-doc) .me-co-yellow { color: var(--me-yellow); } :where(.me-live, .me-doc) .me-co-orange { color: var(--me-orange); } :where(.me-live, .me-doc) .me-co-red { color: var(--me-red); } :where(.me-live, .me-doc) .me-co-purple { color: var(--me-purple); } :where(.me-live, .me-doc) .me-co-grey { color: var(--me-grey); }
+:where(.me-live) :is(.me-comment, .me-comment-line) { color: var(--me-faint); } /* (a comment, %% included: faded, as notes apps show it) */
 :where(.me-live) .me-cancelled { color: var(--me-faint); text-decoration: line-through; }
 :where(.me-live) .me-wikilink { color: var(--me-wikilink-fg, var(--me-link-fg, var(--me-accent))); }
 :where(.me-live) .me-wikilink-broken { color: var(--me-faint); text-decoration-style: dashed; text-decoration-color: var(--me-faint); }
@@ -195,6 +196,10 @@ export const EDITOR_CSS = `
 :where(.me-table) .me-cell > :is(p, .callout):first-child { margin-top: 0; }
 :where(.me-table) .me-cell > :is(p, .callout):last-child { margin-bottom: 0; }
 :where(.me-table) .me-cell.is-editing { --me-pad: 0; --me-width: none; }
+:where(.me-plain) { --me-width: none; } /* (a text file is not a page to read: the whole width, line by line) */
+:where(.me) .cm-gutters { background: transparent; border: 0; color: var(--me-faint); font-family: var(--me-mono); font-size: 0.85em; }
+:where(.me) .cm-gutter.cm-lineNumbers .cm-gutterElement { padding: 0 12px 0 8px; } :where(.me) .cm-activeLineGutter { background: transparent; color: var(--me-fg); }
+:where(.me:not(.me-plain)) .cm-scroller:has(.cm-gutters) { padding-left: max(0px, calc((100% - var(--me-width)) / 2 - 3em)); } :where(.me:not(.me-plain)) .cm-scroller:has(.cm-gutters) .cm-content { margin-left: 0; } /* (a note's numbers stand by its lines, not at the window's edge) */
 :where(.me-table) .me-cell.is-editing ::selection { background: transparent; }
 :where(.me-table) .me-cell a { text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--me-accent) 40%, transparent); text-underline-offset: 2px; }
 :where(.me-table) .me-cell a.me-wikilink-broken { color: var(--me-faint); text-decoration-style: dashed; text-decoration-color: var(--me-faint); }

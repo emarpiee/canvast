@@ -257,3 +257,14 @@ describe("task states", () => {
   });
 });
 
+
+describe("comments", () => {
+  it("%%…%% in a line and a %% block are left out of the page, and their links and tags count for nothing", async () => {
+    const { noteLinks } = await import("../../src/notes/note-file");
+    const { inlineTags } = await import("../../src/notes/frontmatter");
+    const md = "a %%hidden [[X]] #secret%% b\n\n%%\nblock [[Y]]\n#more\n%%\n\nend [[Z]] #shown";
+    expect(renderMarkdown(md)).toBe('<p>a  b</p><p>end <a href="#Z" data-wiki="Z">Z</a> <span class="tag" data-tag="shown">#shown</span></p>');
+    expect(noteLinks("md", md).wiki).toEqual(["Z"]);
+    expect(inlineTags(md)).toEqual(["shown"]);
+  });
+});

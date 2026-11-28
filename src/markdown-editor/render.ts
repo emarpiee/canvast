@@ -115,6 +115,8 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
         return `<del>${inner(n)}</del>`;
       case "Highlight":
         return `<mark>${inner(n)}</mark>`;
+      case "Comment":
+        return ""; // (a comment is the writer's: never on the page)
       case "InlineCode": {
         const t = text(n.from, n.to).replace(/^`+|`+$/g, "");
         return `<code>${escapeHtml(/^ .* $/.test(t) && t.trim() ? t.slice(1, -1) : t)}</code>`;
@@ -290,6 +292,8 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
         const code = text(n.from, n.to).split("\n").map((l) => l.replace(/^( {4}|\t)/, "")).join("\n");
         return `<pre><code>${escapeHtml(code)}</code></pre>`;
       }
+      case "CommentBlock":
+        return "";
       case "HorizontalRule":
         return "<hr>";
       case "BlockMath": {

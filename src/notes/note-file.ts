@@ -130,12 +130,15 @@ export function wikiTarget(target: string): { name: string; dirs: string[] } {
   return { name: wikiKeyOf(parts.pop() ?? ""), dirs: parts };
 }
 
+/** A note's words with its comments (`%%…%%`, as notes apps write them) blanked, each character a space (lines and places kept): links and tags in a comment count for nothing. */
+export const withoutComments = (md: string): string => md.replace(/%%[\s\S]*?%%/g, (m) => m.replace(/[^\n]/g, " "));
+
 /** The links a note's words hold: `[[targets]]` (embeds too) and paths or `canvast:` links as written (pictures, files, other notes). */
 export function noteLinks(kind: NoteKind, text: string): { wiki: string[]; paths: string[] } {
   const wiki: string[] = [];
   const paths: string[] = [];
   if (kind === "md") {
-    outsideCode(text, (s) => {
+    outsideCode(withoutComments(text), (s) => {
       for (const m of s.matchAll(/!?\[\[([^\[\]|\n#]+?)(?:#[^\[\]|\n]*)?(?:\|[^\[\]\n]*)?\]\]/g)) wiki.push(m[1]!.trim());
       for (const m of s.matchAll(LINK)) if (!m[2]!.startsWith(WIKI)) paths.push(plainAddress(m[2]!));
       for (const m of s.matchAll(/\s(?:src|href)="([^"]+)"/g)) paths.push(m[1]!);

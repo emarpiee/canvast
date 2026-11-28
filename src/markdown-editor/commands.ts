@@ -1,4 +1,5 @@
 // What the toolbar, the keys and the `/` menu do to the text: each a CodeMirror command (true when it did something), one undo step.
+import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, type ChangeSpec, type EditorState, type SelectionRange } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { toggleInline } from "./behaviors/format-toggle";
@@ -99,6 +100,30 @@ export const rule: Command = insertBlock("---\n", 0);
 export const calloutOf = (type: string): Command => blockOf((ls) => [`> [!${type}]`, ...ls.map((l) => `> ${l.replace(/^\s*>\s?/, "")}`)].join("\n"), insertBlock(`> [!${type}]\n> `, 0));
 export const callout: Command = calloutOf("note");
 export const mathBlock: Command = blockOf((ls) => `$$\n${ls.join("\n")}\n$$`, insertBlock("$$\n\n$$", 3));
+
+/**
+ * Toggle comment (Ctrl+/, as notes apps): in a comment, its %% go; else the selection becomes one (`%%words%%`, or a block of %% lines
+ * round several lines), or with nothing selected the cursor's line.
+ */
+export const toggleComment: Command = (view) => {
+  const { state } = view;
+  const r = state.selection.main;
+  const line = state.doc.lineAt(r.head);
+  // (already in a comment: take its %% off)
+  for (let n: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(r.from, 1); n; n = n.parent) {
+    if (n.name !== "Comment" && n.name !== "CommentBlock") continue;
+    const marks = n.getChildren("CommentMark");
+    // (a block's own lines of %% go whole, with their line break)
+    const cut = (m: { from: number; to: number }) => (n!.name === "CommentBlock" && state.doc.lineAt(m.from).text.trim() === "%%" ? { from: state.doc.lineAt(m.from).from, to: Math.min(state.doc.length, state.doc.lineAt(m.from).to + 1) } : { from: m.from, to: m.to });
+    view.dispatch({ changes: marks.map(cut), userEvent: "input.format" });
+    return true;
+  }
+  const from = r.empty ? line.from : r.from, to = r.empty ? line.to : r.to;
+  const block = state.doc.lineAt(from).number !== state.doc.lineAt(to).number;
+  const open = block ? "%%\n" : "%%", close = block ? "\n%%" : "%%";
+  view.dispatch({ changes: [{ from, insert: open }, { from: to, insert: close }], selection: { anchor: from + open.length, head: to + open.length }, userEvent: "input.format" });
+  return true;
+};
 
 /** Every named command. */
 export const COMMANDS: Readonly<Record<FormatName, Command>> = {

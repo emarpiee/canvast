@@ -10,9 +10,9 @@ import { SearchQuery, getSearchQuery, openSearchPanel, search, searchKeymap, set
 import { findBar, previewFind, type FindWords } from "./search-panel";
 import { openLightbox } from "./lightbox";
 import { Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction, type Extension } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, drawSelection, highlightActiveLine, keymap, placeholder as placeholderExt, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, WidgetType, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder as placeholderExt, type DecorationSet } from "@codemirror/view";
 import { codeColours, type CodeSpans } from "./code";
-import { COMMANDS, calloutOf, type FormatName } from "./commands";
+import { COMMANDS, calloutOf, toggleComment, type FormatName } from "./commands";
 import { behaviorExtensions, blockHandle, hopMarker, pictureSelect, insertBlockMarkdown, linkFollow, pasteRules, reflowParagraph, toggleCheckbox, toggleTask, type BehaviorId } from "./behaviors";
 import { foldAtCursor, folding, initialFolds } from "./fold";
 import { HIGHLIGHTS, highlightItems, openContextMenu } from "./context-menu";
@@ -279,6 +279,9 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   opts.parent.append(el);
 
   const liveLayer = new Compartment();
+  /** Line numbers: a plain text file always, a note in source mode (its words as written, line by line). */
+  const gutterLayer = new Compartment();
+  const gutterExt = (): Extension => (plain || mode === "source" ? [lineNumbers(), highlightActiveLineGutter()] : []);
   const lightboxWords = { close: labels.close, zoomIn: labels.zoomIn, zoomOut: labels.zoomOut, fit: labels.fit, actualSize: labels.actualSize };
   /** What live mode draws with (the note's and its tables' cells alike). */
   const liveCtx: LiveContext = {
@@ -406,6 +409,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
 
   const formatKeys = [
     { key: "Mod-b", run: COMMANDS.bold },
+    { key: "Mod-/", run: toggleComment },
     { key: "Mod-i", run: COMMANDS.italic },
     { key: "Shift-Mod-s", run: COMMANDS.strike },
     { key: "Shift-Mod-h", run: COMMANDS.highlight },
@@ -490,6 +494,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   ];
   // (the line the cursor is in, tinted while the note has the focus: where you are, as the first notes editor showed it; not on hover)
   if (!plain) extensions.push(folding, liveLayer.of(liveExt()), highlightActiveLine());
+  extensions.push(gutterLayer.of(gutterExt()));
   if (opts.top) extensions.push(topBlock(opts.top));
 
   /** The table cell being edited, if any: the toolbar's formats act on it. */
@@ -819,7 +824,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     const was = mode === "preview" && !view.dom.hidden ? view.coordsAtPos(view.state.selection.main.head)?.top : undefined;
     el.classList.toggle("me-source", mode === "source");
     el.classList.toggle("me-previewing", mode === "preview");
-    view.dispatch({ effects: liveLayer.reconfigure(liveExt()) });
+    view.dispatch({ effects: [liveLayer.reconfigure(liveExt()), gutterLayer.reconfigure(gutterExt())] });
     const showPreview = mode === "preview";
     view.dom.hidden = showPreview;
     preview.hidden = !showPreview;

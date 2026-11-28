@@ -702,6 +702,11 @@ function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
           case "Escape":
             if (!lineActive(n.from)) hideMark(n.from, n.from + 1);
             return;
+          case "Comment": case "CommentBlock":
+            // (a comment: shown faded, its %% too, as notes apps show it while writing; nothing in it is drawn as a link or a tag)
+            if (name === "CommentBlock") for (let l = lineOf(n.from).number; l <= lineOf(n.to).number; l++) out.push(Decoration.line({ class: "me-comment-line" }).range(state.doc.line(l).from));
+            else out.push(Decoration.mark({ class: "me-comment" }).range(n.from, n.to));
+            return false;
           case "InlineMath":
             if (ctx.renderMath && !touches(state, n.from, n.to)) out.push(Decoration.replace({ widget: new MathWidget(state.sliceDoc(n.from + 1, n.to - 1), false, n.from + 1, ctx) }).range(n.from, n.to));
             return false;

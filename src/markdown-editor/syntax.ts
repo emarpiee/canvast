@@ -212,8 +212,56 @@ const footnotes: MarkdownConfig = {
   ],
 };
 
+const PERCENT = 37;
+/**
+ * Comments, as notes apps write them: `%%words%%` in a line, or a block from a line starting `%%` to the line that ends with `%%`. Shown
+ * faded while writing, left out of the preview, the note's cards and exports; links and tags in them count for nothing.
+ */
+const comments: MarkdownConfig = {
+  defineNodes: [{ name: "Comment", style: tags.comment }, { name: "CommentBlock", block: true, style: tags.comment }, { name: "CommentMark", style: tags.comment }],
+  parseInline: [
+    {
+      name: "Comment",
+      before: "Emphasis",
+      parse(cx, next, pos) {
+        if (next !== PERCENT || cx.char(pos + 1) !== PERCENT) return -1;
+        const close = cx.slice(pos + 2, cx.end).indexOf("%%");
+        if (close < 0) return -1;
+        const end = pos + 2 + close + 2;
+        return cx.addElement(cx.elt("Comment", pos, end, [cx.elt("CommentMark", pos, pos + 2), cx.elt("CommentMark", end - 2, end)]));
+      },
+    },
+  ],
+  parseBlock: [
+    {
+      name: "CommentBlock",
+      before: "FencedCode",
+      parse(cx, line) {
+        const text = line.text.slice(line.pos);
+        // (a line starting %% and not closing on it opens a block; one that closes is a comment in its paragraph)
+        if (!text.startsWith("%%") || text.slice(2).includes("%%")) return false;
+        const start = cx.lineStart + line.pos;
+        const marks = [cx.elt("CommentMark", start, start + 2)];
+        let end = cx.lineStart + line.text.length;
+        while (cx.nextLine()) {
+          end = cx.lineStart + line.text.length;
+          const at = line.text.indexOf("%%");
+          if (at >= 0) {
+            marks.push(cx.elt("CommentMark", cx.lineStart + at, cx.lineStart + at + 2));
+            end = cx.lineStart + at + 2;
+            cx.nextLine();
+            break;
+          }
+        }
+        cx.addElement(cx.elt("CommentBlock", start, end, marks));
+        return true;
+      },
+    },
+  ],
+};
+
 /** Every extension, for `markdown({ extensions })` in the editor and for the renderer's parser. */
-export const EXTENSIONS: MarkdownConfig[] = [...GFM, wiki, hashTag, highlight, math, footnotes];
+export const EXTENSIONS: MarkdownConfig[] = [...GFM, wiki, hashTag, highlight, math, footnotes, comments];
 
 /** The parser the renderer uses: the same one the editor's language is built from. */
 export const parser = baseParser.configure(EXTENSIONS);

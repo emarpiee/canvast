@@ -3,6 +3,7 @@
 // kept exactly as written and never shown. Pure.
 
 import { propType } from "./prop-types";
+import { withoutComments } from "./note-file";
 
 export interface Prop {
   key: string;
@@ -258,9 +259,10 @@ export const NO_META: NoteMeta = { tags: [], note: "", fields: [] };
  * not a digit, not glued to a word or a `/` before it (a heading's `# `, `#123`, an address's `/#part` are none). Not in code.
  */
 export function inlineTags(body: string): string[] {
+  // (a comment's tags count for nothing, as notes apps read them)
   const out: string[] = [];
   // (a link's `#part` is no tag: `[[#Heading]]`, `[words](#part)`)
-  const text = body.replace(/^```[\s\S]*?^```.*$|^~~~[\s\S]*?^~~~.*$/gm, "").replace(/`+[^`\n]*?`+/g, "").replace(/\[\[[^\]\n]*\]\]/g, "").replace(/\]\([^)\n]*\)/g, "]");
+  const text = withoutComments(body).replace(/^```[\s\S]*?^```.*$|^~~~[\s\S]*?^~~~.*$/gm, "").replace(/`+[^`\n]*?`+/g, "").replace(/\[\[[^\]\n]*\]\]/g, "").replace(/\]\([^)\n]*\)/g, "]");
   for (const m of text.matchAll(/(?<![\p{L}\p{N}_&/#\\])#([\p{L}\p{N}_\-/]+)/gu)) {
     const t = m[1]!.replace(/[/-]+$/, "");
     if (t && /[^\d]/.test(t) && !out.some((x) => x.toLowerCase() === t.toLowerCase())) out.push(t);
