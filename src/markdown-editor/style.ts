@@ -274,6 +274,7 @@ export const EDITOR_CSS = `
 :where(.me-doc) blockquote { border-left: 3px solid var(--me-line); margin: 0.6em 0; padding-left: 12px; color: var(--me-muted); }
 :where(.me-doc) mark { background: var(--me-mark-bg); color: var(--me-mark-fg); }
 :where(.me-doc) img, :where(.me-doc) video { max-width: 100%; height: auto; border-radius: var(--me-radius); }
+:where(.me-preview) img { cursor: zoom-in; } :where(.me-preview) a[href] img { cursor: pointer; }
 :where(.me-doc) li.task { list-style: none; margin-left: -1.3em; }
 :where(.me-doc) li.task > input { margin-right: 0.4em; cursor: pointer; accent-color: var(--me-check, var(--me-accent)); }
 :where(.me-doc) ul { list-style-type: var(--me-ul-type, disc); } :where(.me-doc) ol { list-style-type: var(--me-ol-type, decimal); }

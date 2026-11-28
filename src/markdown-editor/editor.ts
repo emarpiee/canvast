@@ -8,6 +8,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
 import { SearchQuery, getSearchQuery, openSearchPanel, search, searchKeymap, setSearchQuery } from "@codemirror/search";
 import { findBar, previewFind, type FindWords } from "./search-panel";
+import { openLightbox } from "./lightbox";
 import { Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, drawSelection, highlightActiveLine, keymap, placeholder as placeholderExt, type DecorationSet } from "@codemirror/view";
 import { codeColours, type CodeSpans } from "./code";
@@ -697,6 +698,12 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       drawPreview();
       preview.focus({ preventScroll: true }); // (the box clicked is gone with the page drawn again: the keys stay the note's)
       return;
+    }
+    // (a picture, not inside a link: shown full size, as notes apps do, with the page's other pictures to go through)
+    if (t instanceof HTMLImageElement && t.src && !t.closest("a[href]")) {
+      e.preventDefault();
+      const all = [...page.querySelectorAll<HTMLImageElement>("img")].filter((i) => i.src);
+      return openLightbox(all.map((i) => ({ src: i.src, alt: i.alt })), Math.max(0, all.indexOf(t)), lightboxWords);
     }
     const a = t.closest<HTMLElement>("a[href], [data-wiki], img[data-embed], img[data-src]");
     if (!a) return;
