@@ -3340,7 +3340,7 @@ dialog.reset-dialog h3 { margin: var(--s-6) 0 var(--s-4); font-size: var(--text-
 .tree-row { position: relative; display: flex; align-items: center; gap: var(--s-2); min-height: var(--tree-row-h); padding: 0 var(--sp-2) 0 calc(var(--sp-3) + var(--depth, 0) * var(--tree-indent)); border-radius: var(--r-sm); }
 .tree-row > .tree-twist { flex: none; }
 .side-row.tree-row { padding: 0 var(--sp-2) 0 calc(var(--sp-3) + var(--depth, 0) * var(--tree-indent)); gap: var(--s-2); }
-.side-row.tree-row .side-item { min-height: var(--tree-row-h); padding: 0 var(--pair-pad); gap: var(--pair-gap); }
+.side-row.tree-row .side-item { min-height: var(--tree-row-h); padding: 0 var(--s-2); gap: var(--pair-gap); } /* (a tree row has its own indent: its ends stay tight, so its count ends at the row's edge and Pin and More clear its name) */
 .side-row.tree-row .side-item svg { width: var(--icon-sm); height: var(--icon-sm); }
 .side-add + .side-add { margin-left: 0; }
 .tree-twist.is-empty { pointer-events: none; }
