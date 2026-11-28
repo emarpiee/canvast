@@ -1,6 +1,6 @@
 // The editor's right-click menu (also the keyboard's Menu key, Shift+F10): the link under the pointer (open it, copy it), highlights in
-// colours (selected words), cut, copy, paste, a callout (make one of the block, change its type, take it off), select all, undo, redo.
-import { redo, selectAll, undo } from "@codemirror/commands";
+// colours (selected words), cut, copy, paste, a callout (make one of the block, change its type, take it off), select all (undo and redo are on the toolbar).
+import { selectAll } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
 import { openPopover, type PopItem } from "./popover";
@@ -128,7 +128,5 @@ export function openContextMenu(view: EditorView, at: { x: number; y: number }, 
     })) });
   }
   items.push({ id: "selectAll", label: words.selectAll, detail: "Ctrl+A", sep: true, pick: focusRun(() => selectAll(view)) });
-  items.push({ id: "undo", label: words.undo, detail: "Ctrl+Z", sep: true, pick: focusRun(() => undo(view)) });
-  items.push({ id: "redo", label: words.redo, detail: "Ctrl+Shift+Z", pick: focusRun(() => redo(view)) });
   openPopover(new DOMRect(at.x, at.y, 0, 0), items, words.menu);
 }
