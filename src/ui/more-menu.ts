@@ -15,6 +15,8 @@ export interface MenuItem {
   /** Every row has an icon and a very short description: the type says so, for every menu of the app. */
   icon: string;
   danger?: boolean;
+  /** Its family's colour (its icon; a removal's words too): given here, or else read from the label's first word (`toneOf`). */
+  tone?: Tone;
   disabled?: boolean;
   /** A choice among several (the current operation): shown ticked, announced as a radio. */
   checked?: boolean;
@@ -87,8 +89,21 @@ const closeChild = (refocus = false): void => {
   if (refocus && from.isConnected) from.focus({ preventScroll: true });
 };
 
+/** The families of actions a menu colours, one colour each (tokens --tone-*): what makes, takes away, goes through the clipboard, moves, or hides. */
+export type Tone = "create" | "remove" | "clipboard" | "move" | "privacy";
+const TONE_WORDS: Record<string, Tone> = {
+  add: "create", new: "create", insert: "create", duplicate: "create", restore: "create", create: "create",
+  delete: "remove", remove: "remove", erase: "remove", empty: "remove",
+  copy: "clipboard", cut: "clipboard", paste: "clipboard",
+  move: "move", send: "move", bring: "move", organize: "move",
+  hide: "privacy", unhide: "privacy", lock: "privacy", unlock: "privacy", encrypt: "privacy", conceal: "privacy",
+};
+/** A row's family: its own, a danger row's (remove), or its label's first word's (one table for every menu of the app). */
+export const toneOf = (it: Pick<MenuItem, "tone" | "danger" | "label">): Tone | undefined =>
+  it.tone ?? (it.danger ? "remove" : TONE_WORDS[it.label.split(/\s/, 1)[0]!.toLowerCase()]);
+
 /** A menu row's markup: its icon, label and hint. */
-const rowHtml = (it: MenuItem, i: number): string => `<button type="button" role="${it.checked === undefined ? "menuitem" : "menuitemradio"}"${it.checked === undefined ? "" : ` aria-checked="${it.checked}"`} data-i="${i}"${it.sub ? ' aria-haspopup="menu" data-sub' : ""}${it.id ? ` data-id="${esc(it.id)}"` : ""}${it.command ? ` data-command="${esc(it.command)}"` : ""} class="${it.danger ? "is-danger" : ""}${it.checked ? " is-checked" : ""}${it.sep && i > 0 ? " has-sep" : ""}"${it.disabled ? " disabled" : ""} aria-label="${esc(it.aria ?? it.label)}">${it.icon ?? ""}${it.hint ? `<span class="menu-text"><span>${esc(it.label)}</span><span class="menu-hint">${esc(it.hint)}</span></span>` : `<span>${esc(it.label)}</span>`}${it.count !== undefined ? `<span class="menu-count">${it.count}</span>` : ""}${it.checked ? `<span class="menu-tick" aria-hidden="true">${ICONS.check}</span>` : ""}${it.sub ? `<span class="menu-sub-mark" aria-hidden="true">${ICONS.chevronDown}</span>` : ""}</button>`;
+const rowHtml = (it: MenuItem, i: number): string => `<button type="button" role="${it.checked === undefined ? "menuitem" : "menuitemradio"}"${it.checked === undefined ? "" : ` aria-checked="${it.checked}"`} data-i="${i}"${it.sub ? ' aria-haspopup="menu" data-sub' : ""}${it.id ? ` data-id="${esc(it.id)}"` : ""}${it.command ? ` data-command="${esc(it.command)}"` : ""} ${toneOf(it) ? ` data-tone="${toneOf(it)}"` : ""} class="${toneOf(it) === "remove" ? "is-danger" : ""}${it.checked ? " is-checked" : ""}${it.sep && i > 0 ? " has-sep" : ""}"${it.disabled ? " disabled" : ""} aria-label="${esc(it.aria ?? it.label)}">${it.icon ?? ""}${it.hint ? `<span class="menu-text"><span>${esc(it.label)}</span><span class="menu-hint">${esc(it.hint)}</span></span>` : `<span>${esc(it.label)}</span>`}${it.count !== undefined ? `<span class="menu-count">${it.count}</span>` : ""}${it.checked ? `<span class="menu-tick" aria-hidden="true">${ICONS.check}</span>` : ""}${it.sub ? `<span class="menu-sub-mark" aria-hidden="true">${ICONS.chevronDown}</span>` : ""}</button>`;
 
 export function closeMoreMenu(refocus = false): void {
   closeChild();

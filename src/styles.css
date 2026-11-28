@@ -54,6 +54,7 @@
   --hud-star: oklch(0.6 0.13 85);
   --hud-success: oklch(0.5 0.13 150);
   --hud-warning: oklch(0.52 0.11 80);
+  --tone-clipboard: oklch(0.5 0.14 250); --tone-privacy: oklch(0.5 0.16 300); /* menu families with no status colour (light) */
   --logo-colour: var(--hud-accent);
   --scroll-size: 10px; --scroll-inset: var(--sp-2);
   --meta-label-w: 7.5rem;
@@ -251,6 +252,8 @@
     --hud-star: oklch(0.8 0.14 85);
     --hud-success: oklch(0.75 0.15 150);
     --hud-warning: oklch(0.8 0.14 80);
+  --tone-clipboard: oklch(0.76 0.11 250); --tone-privacy: oklch(0.76 0.12 300);
+    --tone-clipboard: oklch(0.76 0.11 250); --tone-privacy: oklch(0.76 0.12 300);
     --logo-colour: var(--hud-fg);
     --hud-scrim: oklch(0.12 0.01 190 / 0.55);
     --hud-scrim-soft: oklch(0.12 0.01 190 / 0.25);
@@ -299,6 +302,7 @@
   --hud-star: oklch(0.8 0.14 85);
   --hud-success: oklch(0.75 0.15 150);
   --hud-warning: oklch(0.8 0.14 80);
+  --tone-clipboard: oklch(0.76 0.11 250); --tone-privacy: oklch(0.76 0.12 300);
   --logo-colour: var(--hud-fg);
   --hud-scrim: oklch(0.12 0.01 190 / 0.55);
   --hud-scrim-soft: oklch(0.12 0.01 190 / 0.25);
@@ -1373,6 +1377,7 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 .assets-trash { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); }
 .assets-body.is-trash .assets-scroll { display: none; }
 .trash-actions { display: grid; gap: var(--s-4); margin-top: var(--s-4); }
+.assets-body.is-viewing :is(.viewer, .asset-inspector) { border-radius: 0; } /* (they fill the page edge to edge: square corners, no rounding against the window) */
 .assets-body.is-viewing { gap: 0; padding-top: 0; } /* the viewer and its details panel share the whole page: no gap between them */
 .assets-body.is-viewing .col-grip { margin-inline: 0; } /* (no gap to sit in: it takes no space back) */
 .assets-empty { margin: var(--s-10) 0; color: var(--hud-muted); }
@@ -2330,6 +2335,13 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .pop-menu .menu-count { margin-left: auto; padding-left: var(--s-6); color: var(--hud-muted); font: var(--font-meta); font-variant-numeric: tabular-nums; }
 .pop-menu svg { width: 16px; height: 16px; flex: none; color: var(--hud-muted); }
 .pop-menu button.is-danger svg { color: inherit; }
+/* A menu row's family (more-menu.ts toneOf): its icon in the family's colour; a removal's words too (is-danger). */
+:root { --tone-create: var(--hud-success); --tone-remove: var(--hud-danger); --tone-move: var(--hud-warning); }
+.pop-menu button[data-tone="create"] svg { color: var(--tone-create); }
+.pop-menu button[data-tone="remove"] svg { color: var(--tone-remove); }
+.pop-menu button[data-tone="clipboard"] svg { color: var(--tone-clipboard); }
+.pop-menu button[data-tone="move"] svg { color: var(--tone-move); }
+.pop-menu button[data-tone="privacy"] svg { color: var(--tone-privacy); }
 /* The retired bookmark button row and the layers' floating eye and lock */
 .bookmark-actions, .layer-actions { display: none; }
 /* A hidden or locked layer shows that state in its row (and a press undoes it); everything else is in the menu. */

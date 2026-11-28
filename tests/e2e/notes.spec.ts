@@ -246,6 +246,10 @@ test("a table cell is the note's own words: one selection, the note's keys, its 
   // (the menu's groups, and Delete table last, in red)
   await expect(p.locator(".pop-menu:not(.is-child) [role=menuitem]").last()).toHaveText(/Delete table/);
   await expect(p.locator('.pop-menu [data-id="note.table.delete"]')).toHaveClass(/is-danger/);
+  // (each family of actions has its colour, read from the row's first word: Copy through the clipboard, Duplicate makes, Delete removes)
+  await expect(p.locator(".pop-menu:not(.is-child) [role=menuitem]", { hasText: "Copy table" })).toHaveAttribute("data-tone", "clipboard");
+  await expect(p.locator(".pop-menu:not(.is-child) [role=menuitem]", { hasText: "Duplicate table" })).toHaveAttribute("data-tone", "create");
+  await expect(p.locator('.pop-menu [data-id="note.table.delete"]')).toHaveAttribute("data-tone", "remove");
   // (a group opens beside the menu when the pointer rests on its row, and stays open on the way to it)
   await p.locator(".pop-menu [data-sub]", { hasText: "Align" }).hover();
   const sub = p.locator(".pop-menu.is-sub");
