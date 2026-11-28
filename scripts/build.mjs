@@ -47,9 +47,7 @@ const result = await build({
   logLevel: "warning",
 });
 
-// (Mermaid's grammar lists another product's name as a keyword, in a quoted string: written with its first letter escaped, it reads the
-// same to the browser and the built file names no other product, as check:names requires)
-const script = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--").replace(/"value":"(f)(igma)"/g, '"value":"\\u0066$2"');
+const script = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\!--");
 // KaTeX's stylesheet for math in notes, without its @font-face rules: its fonts are registered from bytes in the file (src/notes/math.ts).
 const katexCss = (await readFile(resolve(root, "node_modules/katex/dist/katex.min.css"), "utf8")).replace(/@font-face\{[^}]*\}/g, "");
 const styles = `${await readFile(resolve(root, "src/styles.css"), "utf8")}\n${katexCss}`;
@@ -62,7 +60,7 @@ const inter = await pkgOf("@expo-google-fonts/inter");
 const cm = await pkgOf("@codemirror/view");
 const lezer = await pkgOf("@lezer/markdown");
 const katexPkg = await pkgOf("katex");
-const mermaidPkg = await pkgOf("mermaid");
+const pelePkg = await pkgOf("pele");
 const vimPkg = await pkgOf("@replit/codemirror-vim");
 const pdfjs = await pkgOf("pdfjs-dist");
 const threejs = await pkgOf("three");
@@ -74,7 +72,7 @@ const notices =
   `Inter Regular font (@expo-google-fonts/inter ${inter.version}, Inter_400Regular.ttf, unmodified)\n${await licence("@expo-google-fonts/inter/LICENSE_FONT")}\n\n` +
   `CodeMirror (@codemirror/view ${cm.version} and its packages) and Lezer (@lezer/markdown ${lezer.version}), the notes editor's text view and Markdown reader\n${await licence("@codemirror/view/LICENSE")}\n\n` +
   `KaTeX (katex ${katexPkg.version}, math in notes, with its fonts)\n${await licence("katex/LICENSE")}\n\n` +
-  `Mermaid (mermaid ${mermaidPkg.version}, diagrams in notes)\n${await licence("mermaid/LICENSE")}\n\n` +
+  `Pele (pele ${pelePkg.version}, diagrams in notes)\n${await licence("pele/LICENSE")}\n\n` +
   `codemirror-vim (@replit/codemirror-vim ${vimPkg.version}, Vim keys in notes)\n${await licence("@replit/codemirror-vim/LICENSE")}\n\n` +
   `pdf.js (pdfjs-dist ${pdfjs.version}, draws PDFs), Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0\n\n` +
   `three.js (three ${threejs.version}, draws 3D models)\n${await licence("three/LICENSE")}\n` +

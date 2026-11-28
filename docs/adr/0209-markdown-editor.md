@@ -33,7 +33,7 @@ own that it can change as it likes, made as a package like the colour picker: ea
 - The editor's toolbar, buttons and lists are the package's own (it cannot use the app's components); they take the app's look through
   the tokens. Its buttons write the note (`// typing:`), the mode buttons only change what is shown.
 
-- **Libraries the host brings**: math (KaTeX) and diagrams (Mermaid) are the host's (`renderMath`, `renderDiagram`), so the package
+- **Libraries the host brings**: math (KaTeX) and diagrams (Pele, which draws Mermaid's syntax) are the host's (`renderMath`, `renderDiagram`), so the package
   carries none; KaTeX's fonts are registered from bytes in the file (the page's policy loads no font from an address). Vim keys
   (`@replit/codemirror-vim`) are the package's own option (Settings > Notes > Vim keys, off). The package's own lists of choices (a
   table's actions, a code block's language, the right-click menu) are groups of buttons, not the app's menus, and their rows `pick`
@@ -49,5 +49,5 @@ own that it can change as it likes, made as a package like the colour picker: ea
 - Saving is what was typed; the old canonical-markdown code (`readableMarkdown`, `obsidianMarkdown`, `keepSpelling`, `wikiToLinks`,
   `linksToWiki`, `note-markdown.ts`) is gone, and a note's links stay as written instead of temporary addresses.
 - No fonts, colours, sizes or alignment in notes (Markdown has none); raw HTML in a note is kept and drawn, cleaned, in preview mode.
-- The single file is about 6 MB larger with Mermaid (and about 460 KB smaller with CodeMirror than with SunEditor).
+- Diagrams are drawn by Pele (MIT, no dependencies; it runs no code from a diagram), themed by CSS variables from the app's tokens; it replaced Mermaid, which made the single file about 4.5 MB larger. CodeMirror made it about 460 KB smaller than SunEditor.
 - README text and pictures for the new editor wait for the owner's go.

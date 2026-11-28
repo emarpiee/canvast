@@ -1646,6 +1646,9 @@ button.asset-preview { display: flex; align-items: center; justify-content: cent
 /* A note's task boxes are the app's checkbox (the one rule above); only Note styles' checkbox colour and roundness are theirs. */
 .me :is(.me-task, li.task > input[type="checkbox"]) { border-radius: var(--me-check-radius, var(--r-sm)); }
 .me :is(.me-task, li.task > input[type="checkbox"]):checked { background: var(--me-check, var(--hud-accent)); border-color: var(--me-check, var(--hud-accent)); }
+/* Diagrams in notes (Pele, ui/note-editor.ts): the theme's colours, font and corners. */
+.pele { --pele-bg: transparent; --pele-fg: var(--hud-fg); --pele-muted: var(--hud-muted); --pele-line: var(--hud-muted); --pele-surface: var(--hud-hover); --pele-surface-alt: var(--hud-border); --pele-border: var(--hud-edge); --pele-accent: var(--hud-accent); --pele-font: var(--font-ui); --pele-radius: var(--r-sm);
+  --pele-series-1: var(--code-function); --pele-series-2: var(--hud-success); --pele-series-3: var(--code-number); --pele-series-4: var(--hud-danger); --pele-series-5: var(--code-keyword); --pele-series-6: var(--code-string); --pele-series-7: var(--code-tag); --pele-series-8: var(--hud-muted); }
 .me .me-btn[aria-pressed="true"] { background: var(--hud-accent); color: var(--hud-accent-fg); }
 /* A video in a note plays in the app's own player bar, under it, as wide as the video. */
 .me .me-media.is-video { display: inline-flex; flex-direction: column; max-width: 100%; }
