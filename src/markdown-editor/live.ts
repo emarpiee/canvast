@@ -146,7 +146,7 @@ class MediaWidget extends WidgetType {
     super();
   }
   override eq(o: MediaWidget): boolean {
-    return o.link === this.link && o.alt === this.alt && o.embed === this.embed && o.width === this.width && o.at?.from === this.at?.from && o.at?.to === this.at?.to && o.selected === this.selected;
+    return o.link === this.link && o.alt === this.alt && o.embed === this.embed && o.width === this.width && o.at?.from === this.at?.from && o.at?.to === this.at?.to && o.below === this.below && o.selected === this.selected;
   }
   /** The same picture moved or (de)selected: kept as it is drawn, not loaded again. */
   override updateDOM(dom: HTMLElement): boolean {
@@ -156,8 +156,11 @@ class MediaWidget extends WidgetType {
     this.mark(dom);
     return true;
   }
+  /** Drawn under its Markdown while that is edited (as notes apps: the words above, the picture below). */
+  below = false;
   private mark(box: HTMLElement): void {
     box.classList.toggle("is-selected", this.selected);
+    box.classList.toggle("is-below", this.below);
     if (this.at) box.dataset["from"] = String(this.at.from);
   }
   override toDOM(view?: EditorView): HTMLElement {
@@ -666,7 +669,7 @@ function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
   const editing = state.field(pictureEdit, false);
   const picked = selectedPicture(state);
   const media = (n: SyntaxNode, make: (selected: boolean) => MediaWidget): void => {
-    if (editing === n.from) out.push(Decoration.widget({ widget: make(false), side: 1 }).range(n.to));
+    if (editing === n.from) out.push(Decoration.widget({ widget: Object.assign(make(false), { below: true }), side: 1 }).range(n.to));
     else out.push(Decoration.replace({ widget: make(picked?.from === n.from && picked.to === n.to) }).range(n.from, n.to));
   };
   const seenQuotes = new Set<number>();

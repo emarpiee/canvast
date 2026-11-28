@@ -165,6 +165,7 @@ export const EDITOR_CSS = `
 :where(.me-live) .me-wikilink { color: var(--me-wikilink-fg, var(--me-link-fg, var(--me-accent))); }
 :where(.me-live) .me-wikilink-broken { color: var(--me-faint); text-decoration-style: dashed; text-decoration-color: var(--me-faint); }
 :where(.me-media) { position: relative; }
+:where(.me-media.is-below) { display: block; width: fit-content; max-width: 100%; margin-top: 4px; } /* (its Markdown on the line above, being edited) */
 :where(.me-resize) { position: absolute; right: 4px; bottom: 4px; width: 12px; height: 12px; border-right: var(--me-ring-w) solid var(--me-bg); border-bottom: var(--me-ring-w) solid var(--me-bg); box-shadow: 1px 1px 0 var(--me-fg); cursor: nwse-resize; opacity: 0; touch-action: none; }
 :where(.me-media:hover, .me-media.is-selected) .me-resize { opacity: 1; }
 :where(.me-media.is-selected) img { outline: var(--me-ring-w) solid var(--me-accent); outline-offset: 2px; }
