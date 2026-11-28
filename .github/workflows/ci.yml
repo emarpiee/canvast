@@ -48,6 +48,10 @@ jobs:
       - if: always()
         name: Command-first audit (warns)
         run: npm run audit:commands
+      # (every view a file opens in is made without an error: a note that throws while its editor is made opens nothing)
+      - run: npx playwright install --with-deps chromium
+      - name: Views open
+        run: npm run test:snap -- --project=chromium tests/e2e/opens.spec.ts
       - name: Keep the built file
         uses: actions/upload-artifact@v4
         with:

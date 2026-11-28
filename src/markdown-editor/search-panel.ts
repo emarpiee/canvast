@@ -186,7 +186,8 @@ export const findBar = (w: FindWords) => (view: EditorView): Panel => {
 export function previewFind(page: HTMLElement, w: FindWords, query: () => FindQuery, keep: (q: FindQuery) => void): { open(): void; close(): void; redo(): void } {
   const CSSH = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
   const Hl = (globalThis as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
-  let q: FindQuery = query();
+  // (the note's query is read when the bar opens, never while the editor is being made: its view does not exist yet)
+  let q: FindQuery = { search: "", replace: "", caseSensitive: false, regexp: false, wholeWord: false };
   let ranges: Range[] = [];
   let at = -1;
   /** Every match in the page's words (a regular expression, case, whole words, as the note's find reads them). */

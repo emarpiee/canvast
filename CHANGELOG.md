@@ -23,6 +23,7 @@
 ### For developers
 
 - Styles: edges and rings come from one set of tokens in `:root`: widths `--line-w`, `--ring-w-field`, `--ring-w`, `--ring-w-strong`, `--ring-offset`, `--ring-offset-far`; menu families `MenuItem.tone` / `toneOf` (from the label's first word) with `--tone-create`, `--tone-remove`, `--tone-clipboard`, `--tone-move`, `--tone-privacy`; icon and words in one control `--pair-gap` (between) and `--pair-pad` (at the ends); one edge width for a control in every state `--state-w` (a keyboard focus ring stays `--ring-w`); icon button colours `--icon-btn-rest`, `--icon-btn-hover`, `--icon-btn-active` and `--icon-btn-disabled` (opacity); colours per state `--edge-rest`, `--edge-hover`, `--edge-focus`, `--edge-active`, `--edge-unfocused`; an edge's strength per theme `--edge-a-rest`, `--edge-a-hover`. Every border, outline and ring of the app and of the notes editor (`--me-line-w`, `--me-ring-w`) uses them; `check:tokens` has a `line` count (a width in px on a border, outline or ring fails it).
+- CI: a Views open step (`tests/e2e/opens.spec.ts`, in the smoke group) opens a note in each mode with its find, so a view that throws while it is made fails the build.
 - Tests: the viewer's fade test reads the header's opacity (Back sits in it now), not Back's own; the notes properties test opens the note again with them at its top.
 
 ## 0.63.19 — canvast's own Markdown editor (2026-11-28)

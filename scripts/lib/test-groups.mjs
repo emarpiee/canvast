@@ -13,7 +13,7 @@ export const GROUPS = {
   interface: ["settings", "dock", "a11y", "contrast", "icon-audit", "scrub-audit", "bar-layouts", "commands"],
   packages: ["colour-picker", "colour-picker-package", "patterns-package"],
   artcraft: ["photocraft"],
-  smoke: ["scenarios", "release"],
+  smoke: ["scenarios", "release", "opens"],
 };
 /** Always run, whatever changed: a few whole-app scenarios and the release checks (about a minute). */
 export const ALWAYS = ["smoke"];
