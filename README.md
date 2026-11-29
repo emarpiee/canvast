@@ -1367,7 +1367,7 @@ Keep study notes on a reference: its facts as properties, the print embedded, a 
 
 Format selected words, or turn their block into a list or a heading, from the bar over them.
 
-![In a critique of a Great Wave copy, the words across the room selected, the selection bar over them: Turn into, bold, italic, strikethrough, highlight, code, link and Clear formatting](docs/screenshots/notes-selection-bar.webp)
+![In a note of the Great Wave's palette, the words for a study in paint and for the board's swatches selected, the selection bar over them: Turn into, bold, italic, strikethrough, highlight, code, link and Clear formatting](docs/screenshots/notes-selection-bar.webp)
 
 | The editor | |
 | --- | --- |
@@ -1407,7 +1407,7 @@ Find your way in long study notes by their headings.
 
 Make headings and lists easy to scan: headings in rainbow colours and arrows for bullets.
 
-![Settings, Notes: the Note styles card with its sample note, headings in rainbow colours and arrow bullets, and Reset all at the top right](docs/screenshots/notes-styles.webp)
+![Settings, Notes: the top of the Note styles card, Reset all at its right, and its sample note with headings in rainbow colours and arrow bullets](docs/screenshots/notes-styles.webp)
 
 | Note styles (Settings > Notes) | |
 | --- | --- |
@@ -1448,7 +1448,7 @@ Switch a checklist between writing it and reading it: the mode list, each mode i
 
 Write a critique as callouts: what works, what to watch, a question for the class, a quote.
 
-![A critique of a Great Wave copy in Preview as four callouts, each with its icon and colour: a green tip What works, an orange warning Watch the values, a question and a grey quote of Hokusai](docs/screenshots/notes-callouts.webp)
+![A critique of a Great Wave copy in Preview as four callouts, each with its icon and colour: a teal tip What works, an orange warning Watch the values, a question and a grey quote of Hokusai](docs/screenshots/notes-callouts.webp)
 
 | Callouts | |
 | --- | --- |
@@ -1458,7 +1458,7 @@ Write a critique as callouts: what works, what to watch, a question for the clas
 
 Track the passes of a master copy with task states: done, in progress, important, a question, a star.
 
-![The passes of a Great Wave copy as tasks, each state with its icon and colour, the list of task states open in two columns beside them](docs/screenshots/notes-task-states.webp)
+![The passes of a Great Wave copy as tasks, each state with its icon and colour, the list of task states open in two columns under them](docs/screenshots/notes-task-states.webp)
 
 | Tasks | |
 | --- | --- |

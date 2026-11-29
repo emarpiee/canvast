@@ -189,16 +189,18 @@ test("notes-modes", async ({ scene: s }) => {
   await ed(s).locator('[data-me="modes"]').click();
   await s.p.locator('.pop-menu [data-id="note.tool.live"]').waitFor();
   await s.settle();
-  await s.shot("notes-modes", await s.around({ els: [".me-toolbar", ".pop-menu", ".me-preview ul"], pad: 20 }));
+  const c = await s.around({ els: [".me-toolbar", ".pop-menu", ".me-preview ul"], pad: 20 });
+  const top = (await ed(s).locator(".me-toolbar").boundingBox())!.y;
+  await s.shot("notes-modes", { ...c, y: Math.round(top), height: c.height - Math.round(top - c.y) });
 });
 
 test("notes-selection-bar", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 210 });
-  await open(s, CRITIQUE);
-  const line = ed(s).locator(".cm-line", { hasText: "The big curve" });
+  await open(s, PALETTE);
+  const line = ed(s).locator(".cm-line", { hasText: "The print's colours" });
   await line.click();
   await s.p.keyboard.press("End");
-  for (let i = 0; i < "across the room.".length; i++) await s.p.keyboard.press("Shift+ArrowLeft");
+  for (let i = 0; i < "for a study in paint and for the board's swatches.".length; i++) await s.p.keyboard.press("Shift+ArrowLeft");
   await ed(s).locator(".me-selbar").filter({ visible: true }).waitFor();
   await s.settle();
   await s.shot("notes-selection-bar", await s.around({ els: [".me-selbar", ".cm-line.me-h1"], pad: 24 }));
@@ -221,7 +223,7 @@ test("notes-task-states", async ({ scene: s }) => {
   await ed(s).locator(".me-task-star").dispatchEvent("mousedown");
   await s.p.locator(".pop-menu.is-columns").waitFor();
   await s.settle();
-  await s.shot("notes-task-states", await s.around({ els: [".viewer-note .cm-content", ".pop-menu.is-columns"], pad: 16 }));
+  await s.shot("notes-task-states", await s.around({ els: [".viewer-note .cm-line.me-h1", ".pop-menu.is-columns"], pad: 16 }));
 });
 
 test("notes-code", async ({ scene: s }) => {
@@ -253,7 +255,7 @@ test("notes-paste-link", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 210 });
   await open(s, PALETTE);
   await away(s);
-  await s.p.keyboard.type(" See the museum's page: ");
+  await s.p.keyboard.type("See the museum's page: ");
   await ed(s).locator(".cm-content").first().evaluate((el) => {
     const dt = new DataTransfer();
     dt.setData("text/plain", "https://www.metmuseum.org/art/collection/search/45434");
@@ -304,8 +306,9 @@ test("notes-styles", async ({ scene: s }) => {
   await s.p.evaluate(() => { const set = window.__canvastDebug.setSetting; set("notes.style.headingColours", "rainbow"); set("notes.style.bullet", "arrow"); });
   await s.p.getByTestId("view-settings").click();
   await s.p.getByRole("tab", { name: /Notes/ }).click();
-  const card = s.p.locator(".set-card:has([data-reset-styles])");
-  await card.scrollIntoViewIfNeeded();
+  const sample = s.p.getByTestId("note-style-sample");
+  await s.p.locator(".set-card:has([data-reset-styles]) .set-card-head").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await expect(sample).toBeVisible();
   await s.settle(500);
-  await s.shot("notes-styles", await s.around({ els: [".set-card:has([data-reset-styles])"], pad: 12 }));
+  await s.shot("notes-styles", await s.around({ els: [".set-card:has([data-reset-styles]) .set-card-head", '[data-testid="note-style-sample"]'], pad: 12 }));
 });
