@@ -1537,10 +1537,11 @@ test("Preview opens where the cursor is, not at the top, and finds in its page w
   await p.getByTestId("view-assets").click();
   await p.getByTestId("assets-import-input").setInputFiles({ name: "long.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   await p.getByTestId("asset-card").first().dblclick();
-  // (the editor draws the lines on screen only: the cursor goes down by keys, to "Line 78", 6 lines above the end: the last line is empty)
+  // (the editor draws the lines on screen only: the cursor goes by keys to "Line 78", 5 lines up from the end: the note ends with an
+  // empty line, and an empty line stands between each two "Line N")
   await page(p).locator(".cm-line").first().click();
   await p.keyboard.press("Control+End");
-  for (let i = 0; i < 6; i++) await p.keyboard.press("ArrowUp");
+  for (let i = 0; i < 5; i++) await p.keyboard.press("ArrowUp");
   await expect(page(p).locator(".cm-activeLine")).toHaveText("Line 78");
   await p.keyboard.press("Control+6");
   const box = (await note(p).locator(".me-preview").boundingBox())!;
