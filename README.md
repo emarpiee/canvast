@@ -1353,7 +1353,7 @@ Keep study notes on a reference: its facts as properties, the print embedded, a 
 
 ### Writing
 
-**New note** (the Import menu) makes a markdown note in the open folder (else in the **Notes** folder, whose name is set in Settings > Notes) and opens it. On a canvas the **Note tool** (`M`) does the same where you click: drag a box to set the card's width; a click makes it as wide as *Note tool card size*.
+**New note** (the button beside Pins, at the top right of the Library) makes a markdown note in the open folder (else in the **Notes** folder, whose name is set in Settings > Notes) and opens it. On a canvas the **Note tool** (`M`) does the same where you click: drag a box to set the card's width; a click makes it as wide as *Note tool card size*.
 
 | Kind of note | Files |
 | --- | --- |

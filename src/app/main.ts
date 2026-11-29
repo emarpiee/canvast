@@ -2457,6 +2457,7 @@ async function start(): Promise<void> {
   session.subscribeAssets((_meta, usageOnly) => void (!usageOnly && pinsWindows?.refresh()));
   // (the button by Settings and Shift+R: a Pins window of the canvas open)
   document.querySelector('[data-testid="reference-open"]')?.addEventListener("click", () => void pressCommand("pins.open", {}));
+  document.querySelector('[data-testid="new-note"]')?.addEventListener("click", () => void pressCommand("library.newNote"));
   window.addEventListener("keydown", (e) => {
     if (e.repeat || typing(e.target) || (e.target as HTMLElement | null)?.closest?.("dialog") || comboOfEvent(e) !== "Shift+R") return;
     e.preventDefault();

@@ -5209,7 +5209,6 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     openMoreMenu(importMenu, [
       { label: "Import files", icon: ICONS.arrowDownToLine, hint: "Pictures, video, audio and other files", command: "library.import", run: () => void pressCommand("library.import") },
       { label: "A folder", icon: ICONS.folderInput, hint: "With its subfolders", command: "library.importFolder", run: () => void pressCommand("library.importFolder") },
-      { label: "New note", icon: ICONS.notebookPen, hint: "A markdown note, opened to write in", command: "library.newNote", run: () => void pressCommand("library.newNote") },
     ], "Import"),
   );
   /** A new markdown note (its first line says when it was made, so no two are the same file), in the folder open in the sidebar. */

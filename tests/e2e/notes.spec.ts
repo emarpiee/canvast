@@ -151,8 +151,7 @@ test("a markdown note opens in live mode with its library links, saves exactly w
 test("New note makes a markdown note in the open folder and opens it to write in; the toolbar's Table puts a table in, whose cells are edited in place", async ({ app }) => {
   const p = app.page;
   await p.getByTestId("view-assets").click();
-  await p.getByTestId("assets-import-menu").click();
-  await p.getByRole("menuitem", { name: /New note/ }).click();
+  await p.getByTestId("new-note").click(); // (the Library's button beside Pins)
   await expect(heading(p)).toHaveText(/^Note \d{4}-\d\d-\d\d \d{6}$/);
   await expect(p.getByTestId("asset-card")).toHaveCount(1);
   await expect(p.getByTestId("asset-backlinks")).toContainText("No notes link here."); // (a note always has the card)
