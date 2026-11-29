@@ -1224,7 +1224,6 @@ input[type="radio"]:checked::before { content: ""; width: var(--sp-3); height: v
 .view-settings { position: fixed; pointer-events: auto; top: var(--edge); right: var(--edge); z-index: var(--z-edge); zoom: var(--ui-scale, 1); display: flex; gap: var(--s-4); }
 /* The AI agent beside it (ADR 0205): shown while Settings > AI agents is on; its dot says whether one is connected. The bars keep clear of both. */
 .view-settings .agent-chip { position: relative; }
-body:not([data-view="assets"]) .view-settings [data-testid="new-note"] { display: none; } /* (New note is the Library's: a canvas has its Note tool) */
 .view-settings .agent-chip[hidden] { display: none; }
 .agent-chip::after { content: ""; position: absolute; right: var(--sp-2); bottom: var(--sp-2); width: var(--sp-4); height: var(--sp-4); border-radius: var(--r-dot); background: var(--hud-muted); outline: var(--sp-1) solid var(--hud-bg); }
 .agent-chip[data-state="connected"]::after { background: var(--hud-success); }

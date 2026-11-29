@@ -14,6 +14,7 @@ test("a note opens in the viewer in live, source and preview, finds in each (no 
   const view = p.getByTestId("slide-view");
   await expect(view.locator(".me .cm-content")).toBeVisible();
   await expect(view, "nothing says it could not be opened").not.toContainText("could not be opened");
+  await view.locator(".cm-line").last().click(); // (the mode keys are the note's: the focus in it)
   for (const key of ["Control+5", "Control+6", "Control+4"]) {
     await p.keyboard.press(key);
     // (line numbers in source mode only)
