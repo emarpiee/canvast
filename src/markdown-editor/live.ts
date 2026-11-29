@@ -11,7 +11,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { toggleTask } from "./behaviors/task-toggle";
 import { deletePicture, duplicatePicture, pictureEdit, selectedPicture, setPictureEdit, setPictureWidth, viewPicture } from "./behaviors/picture-select";
 import { readAlt } from "./picture-alt";
-import type { LightboxWords } from "./lightbox";
+import { openLightbox, type LightboxWords } from "./lightbox";
 import { tableField } from "./table";
 import { openPopover } from "./popover";
 import { guessLanguage } from "./detect";
@@ -68,6 +68,8 @@ export interface LiveContext {
   zoomLabel: string;
   editPictureLabel: string;
   lightboxWords: LightboxWords;
+  /** A diagram shown full size: its name for screen readers. */
+  diagramLabel: string;
   plainLabel: string;
   detectedLabel: string;
 }
@@ -490,7 +492,7 @@ class MathWidget extends WidgetType {
   }
 }
 
-/** A diagram drawn from its code; a click puts the cursor in its code. */
+/** A diagram drawn from its code; a click puts the cursor in its code, its corner's button shows it full size (zoomed and panned). */
 class DiagramWidget extends WidgetType {
   constructor(readonly code: string, readonly at: number, readonly ctx: LiveContext) {
     super();
@@ -502,13 +504,31 @@ class DiagramWidget extends WidgetType {
     const el = document.createElement("div");
     el.className = "me-diagram";
     el.textContent = "…";
-    void this.ctx.renderDiagram?.(this.code).then((svg) => void (el.innerHTML = svg), (e: Error) => {
+    void this.ctx.renderDiagram?.(this.code).then((svg) => {
+      el.innerHTML = svg;
+      const drawn = el.querySelector(":scope > svg");
+      if (!drawn) return;
+      // (the picture tools' bar and zoom button, as a picture has them)
+      const tools = document.createElement("div");
+      tools.className = "me-media-tools";
+      const zoom = document.createElement("button");
+      zoom.type = "button";
+      zoom.className = "me-btn me-media-zoom";
+      zoom.title = this.ctx.zoomLabel;
+      zoom.setAttribute("aria-label", this.ctx.zoomLabel);
+      zoom.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M11 8v6M8 11h6"/></svg>';
+      // view-state: (full size changes nothing in the note)
+      zoom.addEventListener("click", (e) => (e.stopPropagation(), openLightbox([{ node: drawn, alt: this.ctx.diagramLabel }], 0, this.ctx.lightboxWords)));
+      tools.append(zoom);
+      el.append(tools);
+    }, (e: Error) => {
       el.textContent = e.message;
       el.classList.add("me-math-error");
     });
-    // view-state: (a click on the drawn diagram puts the cursor in its code)
+    // view-state: (a click on the drawn diagram puts the cursor in its code; its tools keep the note's focus)
     el.addEventListener("mousedown", (e) => {
       e.preventDefault();
+      if ((e.target as Element).closest(".me-media-tools")) return void e.stopPropagation();
       view.dispatch({ selection: { anchor: this.at } });
       view.focus();
     });

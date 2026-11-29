@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.63.23 — Diagrams full size (2026-11-29)
+
+- **Added:** a diagram in a note opens full size, to zoom (buttons, + and −, the wheel) and pan (drag), as a picture does: from the button in its corner in live mode, or a click on it in preview; the arrows go to the note's other diagrams, Escape closes. ([Notes](README.md#notes))
+- **Added:** the line numbers of code blocks (the button in a block's corner, or Settings > Notes) number them in preview too. ([Notes](README.md#notes))
+- **Fixed before release:** the Note styles sample (Settings > Notes) showed the browser's checkboxes; its task boxes are the app's, as in a note. ([Notes](README.md#notes))
+- **Added:** grammar and spelling as you write (offline) is in the backlog, low priority (B41).
+
 ## 0.63.22 — Shorter Library choices (2026-11-29)
 
 - **Changed:** the Library bar's choices are shorter: All (was All items), and the orders Newest, Oldest, Largest, Smallest, Widest, Narrowest, Tallest, Shortest, Favourites and Most or Fewest canvases (without “first” and “On”). ([The Library](README.md#the-library))

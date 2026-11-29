@@ -96,7 +96,18 @@ function drawNoteSample(root: ParentNode): void {
   const host = root.querySelector<HTMLElement>(".set-note-sample");
   if (!host || host.shadowRoot) return;
   injectStyles(); // (the editor's tokens on .me, before any note was opened)
-  host.attachShadow({ mode: "open" }).innerHTML = `<style>${DOC_CSS}</style><div class="me-doc" inert>${renderMarkdown(NOTE_SAMPLE)}</div>`;
+  // (the app's one checkbox, as a note's task boxes have it: its rules taken from the page's stylesheet, so the sample never keeps a copy)
+  host.attachShadow({ mode: "open" }).innerHTML = `<style>${DOC_CSS}\n${pageRulesWith('input[type="checkbox"]')}</style><div class="me"><div class="me-doc" inert>${renderMarkdown(NOTE_SAMPLE)}</div></div>`;
+}
+/** The page's style rules whose selector names `part`, as text (for a shadow root that must look as the page does). */
+function pageRulesWith(part: string): string {
+  const rules: string[] = [];
+  for (const sheet of document.styleSheets) {
+    let list: CSSRuleList;
+    try { list = sheet.cssRules; } catch { continue; } // (a sheet of another origin cannot be read)
+    for (const r of list) if (r instanceof CSSStyleRule && r.selectorText.includes(part)) rules.push(r.cssText);
+  }
+  return rules.join("\n");
 }
 
 /** Cards drawn after a tab's own cards (its Links in notes too): the long list of how notes look, at the bottom of Notes. */

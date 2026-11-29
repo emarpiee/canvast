@@ -1,8 +1,10 @@
 // A picture full size over the page, as notes apps show it: fitted to the window, then zoomed (the buttons, + and −, the wheel), fitted
 // again or at its own size (0 / 1), dragged to pan; the arrows go to the note's other pictures; Escape, the close button or a press beside
-// it closes.
+// it closes. A drawn thing (a diagram) is shown the same way: its own element, copied, instead of a picture's address.
 export interface LightboxPicture {
-  src: string;
+  /** The picture's address; or `node`, a drawn element shown as it is (a diagram's SVG). */
+  src?: string;
+  node?: Element;
   alt: string;
 }
 export interface LightboxWords {
@@ -23,8 +25,8 @@ export function openLightbox(pictures: readonly LightboxPicture[], index: number
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
   box.tabIndex = -1;
-  const img = document.createElement("img");
-  img.draggable = false;
+  // (what is shown: a picture, or a drawn element in a box of its own; both are zoomed and panned the same way)
+  let img: HTMLElement = document.createElement("img");
   const bar = document.createElement("div");
   bar.className = "me-lightbox-bar";
   const button = (cls: string, label: string, inner: string, run: () => void): HTMLButtonElement => {
@@ -67,16 +69,36 @@ export function openLightbox(pictures: readonly LightboxPicture[], index: number
     button("me-lightbox-close", words.close, ICON('<path d="M18 6 6 18M6 6l12 12"/>'), () => done()),
   );
   box.append(img, bar);
+  /** Fitted: the whole picture in the window, never larger than its own size. */
+  const fitTo = (w: number, h: number): void => {
+    fit = w && h ? Math.min(1, (innerWidth * 0.92) / w, (innerHeight * 0.86) / h) : 1;
+    toFit();
+  };
   const show = (i: number): void => {
     at = (i + pictures.length) % pictures.length;
-    img.alt = pictures[at]!.alt;
-    box.setAttribute("aria-label", pictures[at]!.alt);
-    img.onload = () => {
-      // (fitted: the whole picture in the window, never larger than its own size)
-      fit = Math.min(1, (innerWidth * 0.92) / img.naturalWidth, (innerHeight * 0.86) / img.naturalHeight);
-      toFit();
-    };
-    img.src = pictures[at]!.src;
+    const p = pictures[at]!;
+    box.setAttribute("aria-label", p.alt);
+    const next = p.node ? document.createElement("div") : document.createElement("img");
+    next.className = p.node ? "me-lightbox-drawn" : "";
+    if (next instanceof HTMLImageElement) next.draggable = false;
+    img.replaceWith(next);
+    img = next;
+    if (p.node) {
+      const copy = p.node.cloneNode(true) as Element;
+      img.setAttribute("role", "img");
+      img.setAttribute("aria-label", p.alt);
+      img.append(copy);
+      // (its own size: an SVG's viewBox, else the size it is drawn at)
+      const vb = copy instanceof SVGSVGElement && copy.viewBox.baseVal;
+      const w = vb && vb.width ? vb.width : p.node.getBoundingClientRect().width;
+      const h = vb && vb.height ? vb.height : p.node.getBoundingClientRect().height;
+      if (copy instanceof SVGSVGElement) Object.assign(copy.style, { width: `${w}px`, height: `${h}px`, maxWidth: "none" }); // (its own style keeps the rest: a diagram's colours are there)
+      fitTo(w, h);
+    } else if (next instanceof HTMLImageElement) {
+      next.alt = p.alt;
+      next.onload = () => fitTo(next.naturalWidth, next.naturalHeight);
+      next.src = p.src ?? "";
+    }
   };
   const done = (): void => {
     box.remove();
@@ -103,7 +125,7 @@ export function openLightbox(pictures: readonly LightboxPicture[], index: number
   // view-state: (a press beside the picture closes; on it, a drag pans and a click toggles fitted and its own size)
   box.addEventListener("pointerdown", (e) => {
     if (bar.contains(e.target as Node)) return;
-    if (e.target !== img) return void done();
+    if (!img.contains(e.target as Node)) return void done();
     e.preventDefault();
     const x0 = e.clientX - x, y0 = e.clientY - y, sx = e.clientX, sy = e.clientY;
     let moved = false;

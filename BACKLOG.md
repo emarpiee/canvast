@@ -24,6 +24,7 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 | B10 | Speed and memory measured on real devices (an older laptop, a phone), not only on the test machine | low | open | The benchmarks and the qualification matrix exist and were run on the test machine |
 | B11 | The Retroma theme | low | open | Parked on the `retroma-v4` branch until the owner resumes it |
 | B26 | The Layers panel's row buttons show which state they are in: today some icons (such as the clipping and the frame toggles) look the same whether on or off | low | open | Icon audit of every Layers panel toggle first |
+| B41 | Grammar and spelling checked as you write in a note, offline (Harper: open source, runs in the page, no network) | low | open | Owner 2026-11-29: not now; adds several MB to the single file, needs its own design (languages, off switch, words to ignore) |
 | B12 | Math in notes (formulas) | low | closed | 0.63.19 (branch feat/note-editor): KaTeX in the notes editor, with Mermaid diagrams |
 | B35 | The Library opens without expanding every folder (a library of many subfolders opened slowly), and still remembers which folders you expanded or collapsed | medium | closed | 0.62.3 |
 | B36 | The Pins button and Pins rows show a pin icon | low | closed | 0.62.3 |

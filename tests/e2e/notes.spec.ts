@@ -1475,12 +1475,12 @@ test("the right-click menu highlights in colours; the link popover opens a linke
   test.skip(test.info().project.name !== "chromium", "one browser is enough for what the libraries draw");
   const p = app.page;
   const OTHER = "# Other\n\nIts words.\n";
-  const NOTE = "# Note\n\nSee [[Other]] here.\n\nArea $a^2$ found.\n\n```mermaid\ngraph TD; A-->B\n```\n\nlast\n";
+  const NOTE = "# Note\n\nSee [[Other]] here.\n\nArea $a^2$ found.\n\n```mermaid\ngraph TD; A-->B\n```\n\n```js\nconst a = 1;\nconst b = 2;\n```\n\nlast\n";
   await p.getByTestId("view-assets").click();
   await p.getByTestId("assets-import-input").setInputFiles([{ name: "Other.md", mimeType: "text/markdown", buffer: Buffer.from(OTHER) }, { name: "Note.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) }]);
   await card(p, hashOf(NOTE)).dblclick();
   await expect(page(p).locator(".me-math .katex")).toHaveCount(1);
-  await expect(page(p).locator(".me-diagram svg")).toHaveCount(1, { timeout: 20_000 });
+  await expect(page(p).locator(".me-diagram > svg")).toHaveCount(1, { timeout: 20_000 });
   // The popover: the pointer resting on the link opens the note; what is typed there is saved into that note.
   await page(p).locator('[data-wiki="Other"]').hover();
   const pop = p.locator(".me-link-pop");
@@ -1499,6 +1499,24 @@ test("the right-click menu highlights in colours; the link popover opens a linke
   await p.mouse.click(line.x + 8, line.y + line.height / 2, { button: "right" });
   await p.locator(".pop-menu [role=menuitem]", { hasText: "Highlight: Red" }).click();
   await expect.poll(() => text(p)).toContain('<mark class="hl-red">last</mark>');
+  // A diagram full size: its corner's button in live mode (zoomed there, never in the note), a click on it in preview.
+  const full = p.locator(".me-lightbox .me-lightbox-drawn > svg");
+  await note(p).locator(".me-diagram").hover();
+  await note(p).locator(".me-diagram .me-media-zoom").click();
+  await expect(full).toHaveCount(1);
+  await p.keyboard.press("Escape");
+  await expect(p.locator(".me-lightbox")).toHaveCount(0);
+  // A code block's line numbers number preview's lines too.
+  await note(p).locator(".me-code-card", { hasText: "const a" }).hover();
+  await note(p).locator(".me-code-numbers-btn").first().click();
+  await page(p).locator(".cm-line", { hasText: "last" }).click();
+  await p.keyboard.press("Control+e");
+  const numbered = note(p).locator(".me-preview .me-code-line");
+  await expect(numbered).toHaveText(["const a = 1;", "const b = 2;"]);
+  expect(await numbered.last().evaluate((l) => getComputedStyle(l, "::before").content)).toBe("counter(me-code)");
+  await note(p).locator(".me-preview .me-diagram > svg").click();
+  await expect(full).toHaveCount(1);
+  await p.keyboard.press("Escape");
 });
 
 test("no menu, toolbar or popup runs out of the app's window: Turn into and the right-click menu at a note's last line, the canvas's menu at its corner", async ({ app }) => {

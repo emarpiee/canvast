@@ -298,7 +298,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     cellEditor: (parent: HTMLElement, text: string, events: CellEvents) => cellEditor(parent, text, events),
     ...(host.renderDiagram ? { renderDiagram: host.renderDiagram.bind(host) } : {}),
     taskLabel: labels.task, copyLabel: labels.copyCode, codeNumbersLabel: labels.codeNumbers, ...(opts.onCodeNumbers ? { onCodeNumbers: opts.onCodeNumbers } : {}), copiedLabel: labels.copied, languageLabel: labels.codeLanguage, addRowLabel: labels.addRow, addColumnLabel: labels.addColumn,
-    tableLabel: labels.tableActions, moveTableLabel: labels.moveTable, languages: host.languages ?? LANGUAGES, resizeLabel: labels.resize, missingLabel: labels.missingEmbed, ...(host.open ? { openMedia: (link: string, embed: boolean) => host.open!({ link, wiki: embed, media: true }) } : {}), pictureWords: { open: labels.openEmbed, duplicate: labels.duplicatePicture, remove: labels.removePicture, replace: labels.replaceLink }, ...(host.chooseItem ? { replaceAt: (v: EditorView, pos: number) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) } : {}), zoomLabel: labels.zoomPicture, editPictureLabel: labels.editPicture, lightboxWords, plainLabel: labels.plainText, detectedLabel: labels.detected,
+    tableLabel: labels.tableActions, moveTableLabel: labels.moveTable, languages: host.languages ?? LANGUAGES, resizeLabel: labels.resize, missingLabel: labels.missingEmbed, ...(host.open ? { openMedia: (link: string, embed: boolean) => host.open!({ link, wiki: embed, media: true }) } : {}), pictureWords: { open: labels.openEmbed, duplicate: labels.duplicatePicture, remove: labels.removePicture, replace: labels.replaceLink }, ...(host.chooseItem ? { replaceAt: (v: EditorView, pos: number) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) } : {}), zoomLabel: labels.zoomPicture, editPictureLabel: labels.editPicture, lightboxWords, diagramLabel: labels.diagram, plainLabel: labels.plainText, detectedLabel: labels.detected,
     tableWords: { rowGroup: labels.rowGroup, colGroup: labels.colGroup, alignGroup: labels.alignGroup, sortGroup: labels.sortGroup, turnGroup: labels.turnGroup, deleteTable: labels.deleteTable, rowAbove: labels.rowAbove, rowBelow: labels.rowBelow, colBefore: labels.colBefore, colAfter: labels.colAfter, rowUp: labels.rowUp, rowDown: labels.rowDown, colLeft: labels.colLeft, colRight: labels.colRight, dupRow: labels.dupRow, dupCol: labels.dupCol, alignLeft: labels.alignLeft, alignCenter: labels.alignCenter, alignRight: labels.alignRight, sortUp: labels.sortUp, sortDown: labels.sortDown, delRow: labels.delRow, delCol: labels.delCol, copy: labels.copyTable, duplicate: labels.duplicateTable, toList: labels.tableToList, toNumbered: labels.tableToNumbered, toTasks: labels.tableToTasks, toLines: labels.tableToLines },
   };
   const liveExt = (): Extension => (mode === "live" ? [livePreview(liveCtx), on("block-drag") ? blockHandle(labels.moveBlock) : []] : []);
@@ -686,6 +686,17 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
         /* (left as written) */
       }
     }
+    // (each line of a code block in an element of its own, so the line numbers' switch numbers them here as in live mode; the words are the
+    // same text nodes, so finding, copying and the code's colours are unchanged)
+    for (const code of page.querySelectorAll<HTMLElement>("pre:not(.language-mermaid) > code")) {
+      const lines = (code.textContent ?? "").replace(/\n$/, "").split("\n");
+      code.replaceChildren(...lines.flatMap((line, i) => {
+        const el = document.createElement("span");
+        el.className = "me-code-line";
+        el.textContent = line;
+        return i < lines.length - 1 ? [el, "\n"] : [el];
+      }));
+    }
     for (const pre of page.querySelectorAll<HTMLElement>("pre.language-mermaid")) {
       if (!host.renderDiagram) break;
       const code = pre.textContent ?? "";
@@ -714,6 +725,13 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       e.preventDefault();
       const all = [...page.querySelectorAll<HTMLImageElement>("img")].filter((i) => i.src);
       return openLightbox(all.map((i) => ({ src: i.src, alt: i.alt })), Math.max(0, all.indexOf(t)), lightboxWords);
+    }
+    // (a diagram: full size too, zoomed and panned, with the page's other diagrams)
+    const drawn = t.closest(".me-diagram")?.querySelector(":scope > svg");
+    if (drawn) {
+      e.preventDefault();
+      const all = [...page.querySelectorAll(".me-diagram > svg")];
+      return openLightbox(all.map((node) => ({ node, alt: labels.diagram })), Math.max(0, all.indexOf(drawn)), lightboxWords);
     }
     const a = t.closest<HTMLElement>("a[href], [data-wiki], img[data-embed], img[data-src]");
     if (!a) return;

@@ -23,6 +23,8 @@ test("every setting says what it is on one short line, the rest under its More; 
   await p.getByTestId("note-styles-reset").click();
   await p.getByTestId("confirm-ok").click();
   await expect(h1).toHaveValue("steps");
+  // Its sample's task boxes are the app's checkbox, as a note's are (not the browser's).
+  expect(await p.getByTestId("note-style-sample").evaluate((h) => [...h.shadowRoot!.querySelectorAll('input[type="checkbox"]')].map((i) => getComputedStyle(i).appearance))).toEqual(["none", "none"]);
   const row = p.locator('[data-row="notes.renameOnSave"]');
   await expect(row.locator(".set-more p")).toBeHidden();
   await row.locator(".set-more summary").click();

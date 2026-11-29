@@ -107,6 +107,10 @@ export const EDITOR_CSS = `
 :root.me-code-numbers .me-live .me-code-card:not(.me-code-begin, .me-code-end) { padding-left: 3.2em !important; }
 :root.me-code-numbers .me-live .me-code-card:not(.me-code-begin, .me-code-end)::before { counter-increment: me-code; content: counter(me-code); position: absolute; left: 0; width: 2.4em; text-align: right; color: var(--me-faint); font-family: var(--me-mono); font-size: 0.85em; user-select: none; }
 :root.me-code-numbers .me-code-numbers-btn { color: var(--me-fg); }
+/* The same numbers in preview mode, on its code blocks' lines (the preview puts each line in a .me-code-line). */
+:root.me-code-numbers .me-preview pre > code { counter-reset: me-code; }
+:root.me-code-numbers .me-preview .me-code-line { position: relative; padding-left: 3.2em; }
+:root.me-code-numbers .me-preview .me-code-line::before { counter-increment: me-code; content: counter(me-code); position: absolute; left: 0; width: 2.4em; text-align: right; color: var(--me-faint); font-family: var(--me-mono); font-size: 0.85em; user-select: none; }
 :where(.me-live) .me-code-flair { position: absolute; top: 3px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; font-family: var(--me-font); font-size: 11px; line-height: 1.5; white-space: nowrap; }
 :where(.me-live) :is(.me-code-lang, .me-code-copy) { display: inline-flex; align-items: center; justify-content: center; border: var(--me-line-w) solid transparent; border-radius: 6px; background: transparent; color: var(--me-faint); font: inherit; cursor: pointer; }
 :where(.me-live) .me-code-lang { gap: 3px; padding: 0 5px 0 7px; } :where(.me-live) .me-code-lang svg { width: 11px; height: 11px; opacity: 0.7; } :where(.me-live) .me-code-copy { width: 20px; height: 18px; padding: 0; }
@@ -186,8 +190,9 @@ export const EDITOR_CSS = `
 :where(.me-media-tools) .me-btn { min-width: 24px; height: 24px; color: var(--me-fg); }
 :where(.me-lightbox-ratio) { font: 600 12px/1 var(--me-font); letter-spacing: -0.02em; }
 :where(.me-lightbox) { position: fixed; inset: 0; z-index: 1001; display: grid; place-items: center; overflow: hidden; background: color-mix(in oklch, black 82%, transparent); outline: none; }
-:where(.me-lightbox) img { position: absolute; left: 50%; top: 50%; max-width: none; max-height: none; transform-origin: center; cursor: zoom-in; user-select: none; }
-:where(.me-lightbox) img.is-zoomed { cursor: grab; }
+:where(.me-lightbox) :is(img, .me-lightbox-drawn) { position: absolute; left: 50%; top: 50%; max-width: none; max-height: none; transform-origin: center; cursor: zoom-in; user-select: none; }
+:where(.me-lightbox) :is(img, .me-lightbox-drawn).is-zoomed { cursor: grab; }
+:where(.me-lightbox-drawn) > svg { display: block; background: var(--_bg); border-radius: var(--me-radius, 8px); } /* (a diagram on its own page colour, as in the note: its lines are the text's colour) */
 :where(.me-lightbox-bar) { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: var(--me-radius); background: color-mix(in oklch, black 60%, transparent); }
 :where(.me-lightbox-bar) .me-btn { color: white; }
 :where(.me-lightbox-level) { min-width: 3.5em; text-align: center; color: white; font-size: 0.85em; font-variant-numeric: tabular-nums; }
@@ -233,7 +238,11 @@ export const EDITOR_CSS = `
 :where(.me) .me-math-block { display: block; text-align: center; padding: 6px 0; overflow-x: auto; }
 :where(.me) .me-math-error { color: var(--me-red); font-family: var(--me-mono); font-size: 0.9em; }
 :where(.me) .me-diagram, :where(.me-doc) .me-diagram { display: block; text-align: start; padding: 8px 0; overflow-x: auto; cursor: pointer; }
-:where(.me) .me-diagram svg, :where(.me-doc) .me-diagram svg { max-width: 100%; height: auto; }
+:where(.me) .me-diagram > svg, :where(.me-doc) .me-diagram > svg { max-width: 100%; height: auto; }
+/* A diagram in live mode has the picture tools' bar in its corner (its full-size button), shown on hover as a picture's is. */
+:where(.me-live) .me-diagram { position: relative; }
+:where(.me-live) .me-diagram:hover > .me-media-tools { opacity: 1; pointer-events: auto; }
+:where(.me-preview) .me-diagram { cursor: zoom-in; }
 :where(.me-doc) .math-block { display: block; text-align: center; margin: 0.6em 0; overflow-x: auto; }
 /* the link popover */
 :where(.me-link-pop) { position: fixed; z-index: 1000; display: flex; flex-direction: column; height: auto; min-height: 0; width: min(30rem, calc(100vw - 16px)); max-height: min(22rem, 60vh); background: var(--me-bg); color: var(--me-fg); border: var(--me-line-w) solid var(--me-line); border-radius: 8px; box-shadow: 0 10px 30px color-mix(in oklch, var(--me-fg) 22%, transparent); overflow: hidden; font-family: var(--me-font); }
