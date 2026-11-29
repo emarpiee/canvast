@@ -125,7 +125,8 @@ export const EDITOR_CSS = `
 :root.me-code-numbers .me-preview .me-code-line::before { counter-increment: me-code; content: counter(me-code); position: absolute; left: 0; width: 2.4em; text-align: right; color: var(--me-faint); font-family: var(--me-mono); font-size: 0.85em; user-select: none; }
 /* In preview: the block is the corner's place; its Copy button always shows (a phone has no pointer to rest on it). */
 :where(.me-preview) pre { position: relative; } /* (the card of live mode: its edge, its corners, room above the code for the corner's buttons, its sides) */
-:where(.me-preview) pre:has(> .me-code-flair) { border: var(--me-line-w) solid var(--me-line); border-radius: 8px; padding: 30px 16px 12px; background: color-mix(in oklch, var(--me-code-bg) 80%, transparent); line-height: 1.7; }
+:where(.me-preview) pre:has(> .me-code-flair) { border: var(--me-line-w) solid var(--me-line); border-radius: 8px; padding: 1.7em 16px; background: color-mix(in oklch, var(--me-code-bg) 80%, transparent); font-size: 1em; line-height: 1.7; }
+:where(.me-preview) pre:has(> .me-code-flair) > code { font-size: 1em; } /* (as live mode's card: the words at the page's size, a line's room above and below, the corner's buttons in the top one) */
 /* The mode button of the toolbar, in its mode's colour (its icon and name): the view the note is in, at a glance. */
 :where(.me) .me-btn[data-me="modes"][data-mode="live"] { color: var(--me-mode-live); }
 :where(.me) .me-btn[data-me="modes"][data-mode="source"] { color: var(--me-mode-source); }

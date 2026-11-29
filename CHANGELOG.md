@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.33 — Code in preview as in live (2026-11-29)
+
+- **Fixed before release:** a code block in preview had its code off centre in its card (more room above than below) and smaller than in live mode; it has live mode's size and line height and a line's room above and below. ([Notes](README.md#notes))
+
 ## 0.63.32 — Long notes in preview (2026-11-29)
 
 - **Fixed before release:** in a long note opened in preview, the code blocks past what had been shown had only Copy in their corner (no language list, no line numbers): the note's structure is read to its end first. ([Notes](README.md#notes))
