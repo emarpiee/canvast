@@ -280,7 +280,7 @@ export class Scene {
   async shot(name: string, clip?: Clip): Promise<void> {
     expect(SHOTS[name], `"${name}" is declared in tests/shots/manifest.ts`).toBeDefined();
     const p = this.p;
-    await p.evaluate(() => { for (const b of document.querySelectorAll<HTMLElement>(".notice-close")) b.click(); getSelection()?.removeAllRanges(); });
+    await p.evaluate((keep) => { for (const b of document.querySelectorAll<HTMLElement>(".notice-close")) b.click(); if (!keep) getSelection()?.removeAllRanges(); }, !!SHOTS[name]!.selection);
     if (!SHOTS[name]!.pointer) await p.mouse.move(this.W / 2, this.H - 6);
     await this.settle(400);
     mkdirSync(OUT, { recursive: true });

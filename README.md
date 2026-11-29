@@ -85,7 +85,7 @@ Collect drawings by different masters on one board to compare how each handles t
 | [**Drawing and vector editing**](#drawing-and-vector-editing) | Pressure pens, shapes, Bézier paths and node editing, boolean shapes, masks, gradients and pattern fills, 38 patterns and 55 composition guides, a colour picker for everything and saved styles, layers |
 | [**Comics and storyboards**](#comics-and-storyboards) | Pages and panels as sheets with real ratios, speech balloons with tails and connectors, rich text with your own fonts, pages exported to PDF |
 | [**The Library**](#the-library) | Every file once, in folders and tags, with a search that knows sizes, ratios, colours and dates, a viewer, previews of art files, PDFs, 3D models (lit, or drawn as line art), ZIPs and comic books, similar images and safe deletion |
-| [**Notes**](#notes) | Markdown, text and rich text notes in a full editor, with `[[links]]`, backlinks, properties, templates, and cards on a canvas |
+| [**Notes**](#notes) | Markdown and text notes in canvast's own editor (Live, Source and Preview), with `[[links]]`, backlinks, properties, callouts, task states, code, math and diagrams, templates, and cards on a canvas |
 | [**Exporting and sharing**](#exporting-and-sharing) | PNG, WebP, JPEG, SVG and PDF at any size; copy to other apps; share the workspace on your local network |
 | [**Integration**](#integration) | PhotoCraft, the open-source photo editor of ArtCraft, inside the app: open pictures, art files and sheets in it, and Save puts the edit back into the file |
 | [**The endless canvas**](#the-endless-canvas) | No edge and no zoom limit; bookmarks, tours and camera travel between far places; exact positions at any depth |
@@ -931,7 +931,7 @@ Read a collection as a list, with each file's size, pixels and tags.
 | --- | --- |
 | **Grid or list** | The buttons at the right end of the status bar. In the list, drag a column header's edge to resize it (double-click for its usual width). **List columns** adds any **property** as a column by its name (`status`, `created`); a click on its head sorts by it, as the Sort menu's *Properties* do: dates by date, numbers by number, and items without it last either way. Columns, widths and the thumbnail size are kept |
 | **Thumbnail size** | A slider in the same place in both, each with its own size |
-| **Sort** | By name, date, size, type, use or a property, either way |
+| **Sort** | Newest, Name A–Z, Largest, Most used, Most pixels, Type, Tags, Folder, Favourites, Widest, Tallest, Most canvases or a property; the button beside it turns the order the other way (Oldest, Smallest, Narrowest, Shortest…), its name always saying which |
 | **Thumbnails** | Made in the background after an import, so the grid fills in on its own |
 | **Sections** | The sidebar's sections (Folders, File types, Tags, Canvas tags, Saved searches) and the details panel's (a note's or file's information, Tags and Folder, Properties, Linked from and Links, Where it is used) can be reordered by dragging their heads (the list scrolls when you drag near its top or bottom, or past it) |
 | **Dragging items** | Shows up to five of them stacked, with their count. Drop them on a folder, a tag or Favourites in the sidebar to file them, or on the strip across the top to place them on the open canvas (the library stays open) |
@@ -1036,7 +1036,8 @@ Check a print's values: see it in greyscale in the viewer.
 | Feature | How |
 | --- | --- |
 | **Moving** | The arrows go to the previous and next file; a click on the left or right edge does too (Settings > Media and playback) |
-| **Controls** | The button beside the details button (or `F`) hides and shows them; with them hidden, the picture gets their room |
+| **Controls** | The button beside the details button (or `F`) hides and shows them; with them hidden, the picture gets their room, and they come back while the pointer is about as near their edge as they are tall (a note's header then waits at the bottom, as its own toolbar is at the top) |
+| **Back to the library** | **Library**, at the left of its header, or `Esc` goes back to the grid; the viewer and its details panel fill the page edge to edge |
 | **Background** | A button switches the background behind the picture: chequered, grey, black, white and the theme's own colour |
 | **Greyscale** | Another button shows the picture in greyscale for now (it goes with the next item or on closing, and the file stays as it is) |
 | **Where it is used** | The details show where an item is used (*Used on 3 canvases (4 times)*, then each canvas with its own count; past five canvases, **Show all** lists the rest), and the locate button beside one takes you to it on the canvas at any depth |
@@ -1212,7 +1213,7 @@ Tag or file several drawings at once.
 
 #### Properties
 
-Every kind of file has properties, in the details panel of one item. A markdown note's are its YAML (see [Properties](#properties) under Notes), a rich text note's its `<meta>` tags; every other file's stay in the library, and the file itself never changes.
+Every kind of file has properties, in the details panel of one item. A markdown note's are its YAML (see [Properties](#properties-1) under Notes); every other file's stay in the library, and the file itself never changes.
 
 Catalogue a reference with what the museum says of it: artist, date, medium, source.
 
@@ -1289,7 +1290,7 @@ Take a reference out of the app: download it or export it.
 
 | In detail | |
 | --- | --- |
-| **Copy** | `Ctrl+C` in the library and its viewer, or the menu: a picture goes as a PNG, also a GIF's first frame and an SVG drawn, which the message says; only the first of several pictures fits. The PNG goes alone on the clipboard (a name beside it would be pasted instead of the picture by many programs). A markdown or rich text note goes as markdown with its properties on top, a plain text note as its text, several notes joined. A video or sound goes as its library picture. Any other file, or a picture the app cannot draw (TIFF, HEIC, PSD), goes as its name, which the message says. On a canvas, `Ctrl+C` on one note card gives the note's words and pastes back as the card |
+| **Copy** | `Ctrl+C` in the library and its viewer, or the menu: a picture goes as a PNG, also a GIF's first frame and an SVG drawn, which the message says; only the first of several pictures fits. The PNG goes alone on the clipboard (a name beside it would be pasted instead of the picture by many programs). A markdown note goes as markdown with its properties on top, a plain text note as its text, several notes joined. A video or sound goes as its library picture. Any other file, or a picture the app cannot draw (TIFF, HEIC, PSD), goes as its name, which the message says. On a canvas, `Ctrl+C` on one note card gives the note's words and pastes back as the card |
 | *Copy file name*, *Paste* | The name as text; *Paste* brings a picture from the clipboard in, named by the text beside it when there is one and it is a file name, else by **Pasted picture name** (Settings > Saving to the library) |
 | **Copy file** | Desktop app; the same menu and a right click on a canvas: puts the real files on the clipboard, of any kind, to paste in a file manager |
 | **Dragging out** | Desktop app: drag a card onto a file manager or another program, as a copy; several selected go together, up to 1,000. If a program refuses it, hold `Alt` as you start the drag for a real file drag, which nothing inside the app receives. Hidden items stay in: use **Copy file** |
@@ -1336,7 +1337,7 @@ Browser version, Chromium only: keep the library's files on your disk instead of
 
 ## Notes
 
-Markdown, plain text and rich text notes, written in a full editor, in the library and beside the canvas. Each note is a real file, so study plans, scripts and project notes live next to the references they talk about.
+Markdown and plain text notes, written in canvast's own Markdown editor, in the library and beside the canvas. Each note is a real file, so study plans, scripts and project notes live next to the references they talk about, and what is saved is exactly what was typed.
 
 Keep study notes on a reference: its facts as properties, the print embedded, a checklist of what to look at and a copy plan.
 
@@ -1344,44 +1345,77 @@ Keep study notes on a reference: its facts as properties, the print embedded, a 
 
 | Section | What is in it |
 | --- | --- |
-| [Writing](#writing) | Making a note, the editor, its styles and tools |
+| [Writing](#writing) | Making a note, the toolbar, typing, menus, the outline, Note styles |
+| [Live, Source and Preview](#live-source-and-preview) | The three ways to see a note, and moving between them |
+| [Callouts, tasks and comments](#callouts-tasks-and-comments) | Callout cards, task states, `%%comments%%`, folding |
+| [Code, math and diagrams](#code-math-and-diagrams) | Code cards, line numbers, math, diagrams full size |
+| [Pictures, links and files in a note](#pictures-links-and-files-in-a-note) | Pictures and their tools, pasted addresses, HTML tags, escapes |
 | [Notes on a canvas](#notes-on-a-canvas) | Note cards and the Note panel |
-| [Saving and what a file can hold](#saving-and-what-a-file-can-hold) | Manual saving, markdown and rich text |
-| [Links and tags](#links-and-tags) | `[[links]]`, backlinks, `#tags`, renames that follow |
-| [Properties](#properties) | YAML properties, types, automatic ones |
+| [Saving notes](#saving-notes) | Manual saving, what a save may change by itself |
+| [Links and tags](#links-and-tags) | `[[links]]`, the link popover, backlinks, `#tags`, renames that follow |
+| [Properties](#properties-1) | YAML properties, types, automatic ones |
 | [Working with Obsidian](#working-with-obsidian) | Pasting from it and copying to it |
 
 ### Writing
 
-**New note** (the button beside Pins, at the top right of the Library) makes a markdown note in the open folder (else in the **Notes** folder, whose name is set in Settings > Notes) and opens it. On a canvas the **Note tool** (`M`) does the same where you click: drag a box to set the card's width; a click makes it as wide as *Note tool card size*.
+**New note** (the button beside Pins, at the top right, in every view) makes a markdown note in the open folder (else in the **Notes** folder, whose name is set in Settings > Notes) and opens it; from a canvas it opens the Library on the new note. On a canvas the **Note tool** (`M`) does the same where you click: drag a box to set the card's width; a click makes it as wide as *Note tool card size*.
 
 | Kind of note | Files |
 | --- | --- |
-| Markdown | `.md`, `.markdown` |
-| Plain text | `.txt`, and as plain text the likes of `.json`, `.csv`, `.yaml`, `.xml`, `.log` and code files, up to 5 MiB and in UTF-8 |
-| Rich text | The app's own `.note.html` |
+| Markdown | `.md`, `.markdown`: the three modes, formats, links and properties |
+| Plain text | `.txt`, and as plain text the likes of `.json`, `.csv`, `.yaml`, `.xml`, `.log` and code files, up to 5 MiB and in UTF-8: the whole width, its lines numbered, no formats |
 
-| The editor ([SunEditor](https://suneditor.com)) | |
+Format selected words, or turn their block into a list or a heading, from the bar over them.
+
+![In a critique of a Great Wave copy, the words across the room selected, the selection bar over them: Turn into, bold, italic, strikethrough, highlight, code, link and Clear formatting](docs/screenshots/notes-selection-bar.webp)
+
+| The editor | |
 | --- | --- |
-| **Editor style** | Settings > Notes: *Document* (pages, every tool; the default), *Classic* (one short toolbar row, the rest behind its **+**), *Bottom* (the same, below), *Balloon* (the toolbar only over selected text), *Notion-like* (a handle beside each block) |
-| **The `/` menu** | In every editor style: type `/` at the start of a line or after a space, then words to find a command (headings, lists, quote, code, table, picture, link and more) |
-| **Pictures, video, sound and files** | Come from the library: the gallery buttons (Insert ▸ Image gallery, Video gallery, Audio gallery, File gallery, File browser) open the library chooser, and a file uploaded, dropped or pasted into a note is put in the library first. Its own **Import…** button takes files from this device into the library and into the note |
-| **Templates** | Insert ▸ Template inserts a block at the cursor: *Meeting notes*, *To-do list*, *Journal entry*, *Reference sheet*, then **your own**: any note in the library tagged `template` is listed by its name, its pictures and links pointing at the same library items. `{{date}}`, `{{time}}` and `{{title}}` in one are filled in: today, now, the note's name |
-| **Layouts** | Insert ▸ Layout: *Two columns*, *Three columns*, *Sidebar and main*. A layout takes the place of the whole note (`Ctrl+Z` brings the note back), and markdown cannot hold columns, so a note with one is saved as a rich text note |
-| **Task lists** | Click a box to tick it; it is saved as `- [x]`. A task shows its box only (no bullet) |
-| **Links from the clipboard** | Select words and paste a web address or a `[[link]]`: that text becomes the link. The selection's toolbar has the 🔗 link button too |
-| **Remove format** | The eraser in the toolbar over selected text, and in the Text menu: takes sizes, fonts and colours off the text chosen, so a heading made bigger or smaller by accident goes back to its own size |
-| **Colours in code blocks** | A block with a language is coloured, in any of the 21 languages it offers. The colours are painted over the words, so the note itself does not change. **Colour code in notes** in Settings > Notes turns it off |
-| **The word under the cursor** | `Ctrl+B`, `Ctrl+I`, `Ctrl+U` and **Code** with the cursor inside a word format the whole word, or remove the format from text already in it, with nothing selected |
-| **Auto-surround selected text** | Typing `"`, `'`, `(`, `[`, `{`, `<`, `=` or `%` over selected text wraps it, and it stays selected. In a note with formats, `` ` `` makes code, `*` or `_` italic (twice: bold) and `~` strikethrough. **Signs wrap selected text** in Settings > Notes turns it off |
-| **Marks typed at a line's start** | `1.` then a space starts a numbered list, and `---` a line, always. With **Markdown shortcuts** on (Settings > Notes; off at first), `-`, `*`, `+`, any number with `.` or `)`, `>` and `#` to `######` then a space do too: the mark goes, the line takes the format, one undo step |
-| **Lines with marks into lists** | In the `/` menu. Lines that start with `1.`, `-`, `#` or `>` but are words (pasted as words or typed before marks were read; saved, their marks show as `1\.` or `\-` in the file) become the list, heading or quote they say, in the whole note; one undo step. Nothing changes a note by itself |
-| **Markdown and Code views** | Show the note as text; coming back without a change there, the note is as it was (picture sizes, spacing). A change made there is read back from that text, which markdown keeps without sizes or styles |
-| **Numbers drag** | The font size and a picture's or video's width and height change by dragging the field left or right, as every number of the app (a picture keeps its proportion when that is on; a dragged font size applies on release) |
-| **Zoom** | The viewer's **−**, **+** and percentage work on a note as on a picture, with `+`, `-` and `0`, or `Ctrl` with them while typing, and `Ctrl` + wheel. Only the text grows, so pictures keep their size, as the editor's handles need; the file does not change |
-| **Fonts** | *Inter* (built in; *Default* when words have no font of their own) and the library's fonts, by their family names; files of one family (Regular, Bold…) are one entry. A rich text note names them so, and other apps show them where the font is installed |
-| **Its look** | The app's font, colours, corners and light or dark theme. A dialog of the editor (Insert image…) opens the library chooser above itself |
-| **Not in a note's toolbar** | New document (it would empty the open note), Print, and the page buttons (page break, page number, previous and next page): a note is a file of the library, not a page to print. Document style still shows its pages |
+| **Toolbar** | Undo and Redo, the mode (Live, Source, Preview), Bold and Italic, then **Format** (Strikethrough, Highlight and its colours, Code, Link, Clear formatting) and **Insert** (Heading, List, Quote, Callout, Code block, Math, Table, Diagram, Divider, Picture, Video, Audio, File), then Outline, Find and Save; what is chosen acts on the words selected. In Preview only the mode, Undo, Redo, Outline, Find and Save stay on |
+| **Selection bar** | Over selected words: **Turn into** (text, headings, lists, task list, quote, code block, table), bold, italic, strikethrough, highlight, code, link and Clear formatting |
+| **The `/` menu** | `/` at a line's start, then words to find a block (headings, lists, quote, callout, code, math, table, diagram, picture, video, audio, file), **Page** (a new note, opened), and the templates: *Meeting notes*, *To-do list*, *Journal entry*, *Reference sheet*, then any note of the library tagged `template`, its `{{date}}`, `{{time}}` and `{{title}}` filled in |
+| **Lists as you type** | `[[` offers the library's notes, files and canvases, `#` its tags, `@` **Date…** (a small calendar, the date written where the `@` was) |
+| **Right-click menu** | The link under the pointer (open, copy, Replace…), highlights in eight colours, cut, copy, paste, Clear formatting when there is a format there, a callout (make, change, remove), Task state on a task, select all (also the Menu key and `Shift+F10`) |
+| **Typing over selected words** | `"`, `'`, `(`, `[`, `{`, `<`, `*`, `_`, `~`, `` ` ``, `=` and `%` go round them, which stay selected, so a second `*` makes them bold. **Auto-surround selected text** (Settings > Notes) turns it off |
+| **The word under the cursor** | `Ctrl+B`, `Ctrl+I` and the other format keys inside a word format the whole word, or take a format off when the cursor is in one; elsewhere they make an empty pair to type in |
+| **Lists** | Enter adds the next item right below (Backspace at its mark takes it off), numbered lists keep counting, `Alt+↑` and `Alt+↓` move lines, `Tab` and `Shift+Tab` indent |
+| **Moving a block** | The grip beside a block (on the pointer's line) drags it to another place in the note; it follows the block under the pointer while the note scrolls |
+| **Tables** | Drawn as tables in Live, their cells edited in place (`Tab`, `Shift+Tab`, `Enter`, `Escape`), a row or a column added by its button; columns resized and dragged; a cell's right-click menu sorts and acts on its row and column |
+| **Find** | `Ctrl+F` finds (and replaces) in the note, with match case, whole words and regular expressions; in Preview it finds in the page |
+| **Outline** | The outline button floats the note's headings at the left or the right (kept from note to note); a heading clicked goes to it |
+| **Zoom** | The viewer's **−**, **+** and percentage, `+`, `-` and `0` (or with `Ctrl` while typing) and `Ctrl` + wheel: only the words grow, the file does not change |
+| **Vim keys** | **Vim keys in notes** (Settings > Notes): normal, insert and visual modes |
+
+| Keys | |
+| --- | --- |
+| `Ctrl+B`, `Ctrl+I`, `Ctrl+Shift+S`, `Ctrl+Shift+H` | Bold, italic, strikethrough, highlight |
+| `Ctrl+K` | A link; `Ctrl+Shift+K` opens the link popover at the cursor |
+| `Ctrl+Shift+M` | Math |
+| `Ctrl+L` | Makes the line a task, or ticks it |
+| `Ctrl+/` | Makes the selection (or the line) a comment, or takes it off |
+| `Alt+]`, `Alt+[` | Step over a mark |
+| `Alt+Q` | Joins a wrapped paragraph into one line |
+| `Ctrl+Alt+F`, `Ctrl+Alt+U` | Fold and unfold where the cursor is |
+| `Ctrl+E`, `Ctrl+Shift+E`, `Ctrl+4` `5` `6` | The modes (see below) |
+| `Ctrl+S` | Save |
+
+`⌘` takes the place of `Ctrl` on a Mac.
+
+Find your way in long study notes by their headings.
+
+![The study notes of The Great Wave open in the Library, the outline of their headings floating at the right of the note](docs/screenshots/notes-outline.webp)
+
+Make headings and lists easy to scan: headings in rainbow colours and arrows for bullets.
+
+![Settings, Notes: the Note styles card with its sample note, headings in rainbow colours and arrow bullets, and Reset all at the top right](docs/screenshots/notes-styles.webp)
+
+| Note styles (Settings > Notes) | |
+| --- | --- |
+| Headings | Their sizes (in steps or all one), the first's size, their colours (each its own, or rainbow) |
+| Words | The weight of bold; the colours of bold, italic, bold italic, links inside the library and web links |
+| Lists and tasks | The bullet (disc, circle, square, dash, arrow), the numbering (1, a, A, i, I), the room between items, the task boxes' colour and roundness |
+| Tables | The colours of the header, cells, rows and columns, and of their words |
+| The sample | Shows every style as a note's preview draws it; **Reset all** puts every style back |
 
 | New notes | |
 | --- | --- |
@@ -1389,9 +1423,96 @@ Keep study notes on a reference: its facts as properties, the print embedded, a 
 | From the Note tool | The note goes in the Notes folder, its card is placed where you clicked and it opens in the Note panel |
 | From texts on a card | Texts on a card (what the Note tool made before notes were files; a card is also one of a text's box options) become notes with **Make note files** in their Actions bar: the same place, width and stacking, the text in a `.md` file named by its first line |
 
+### Live, Source and Preview
+
+A note opens in Preview, to read; **Notes open in** (Settings > Notes) sets Live, Source or Preview, and each note's toolbar switches between them.
+
+Switch a checklist between writing it and reading it: the mode list, each mode in its colour.
+
+![A note of the passes of a Great Wave copy in Preview, its toolbar's mode list open on Live in green, Source in amber and Preview in blue](docs/screenshots/notes-modes.webp)
+
+| Mode | What it shows |
+| --- | --- |
+| **Live** (green) | The note as it reads while you write: the lines being written show their marks (links, wiki links and highlights only under the cursor); elsewhere pictures, task boxes, tables, callouts, code cards, math and diagrams are drawn |
+| **Source** (amber) | The Markdown as written, styled as it reads (heading sizes, emphasis, code in the code font), with line numbers |
+| **Preview** (blue) | The page drawn, to read: a click on a link follows it, a task's box ticks, a task state's icon lists the states, a picture or diagram opens full size |
+
+| Moving between them | |
+| --- | --- |
+| Keys | `Ctrl+E` Preview and back, `Ctrl+Shift+E` Source and back; `Ctrl+4`, `Ctrl+5`, `Ctrl+6` Live, Source, Preview |
+| **Double-click in Preview** | Opens the words to write in: Live, the cursor where the double-click was, the block where it stood on screen. A double-click dragged over words selects them and stays in Preview; a link, a box, a picture or a diagram keeps its own press |
+| Where it opens | Preview opens at the cursor's block, at the height the cursor had; back in Live or Source, the words open at the place being read |
+| Changes in Preview | A task ticked or its state changed in Preview is a step of the note's undo: `Ctrl+Z`, `Ctrl+Y` and the toolbar's Undo and Redo work there, and the page shows the text as it is |
+
+### Callouts, tasks and comments
+
+Write a critique as callouts: what works, what to watch, a question for the class, a quote.
+
+![A critique of a Great Wave copy in Preview as four callouts, each with its icon and colour: a green tip What works, an orange warning Watch the values, a question and a grey quote of Hokusai](docs/screenshots/notes-callouts.webp)
+
+| Callouts | |
+| --- | --- |
+| Writing one | `> [!tip] Title` and its lines starting with `>`; `[!` in a quote lists the types, and Insert > Callout lists them with their icons. The right-click menu makes a block a callout, changes its type or takes it off |
+| Types | note, abstract, info, todo, tip, success, question, warning, failure, danger, bug, example and quote (and the names that mean them, such as `faq` or `caution`), each with its icon and colour; a type of one's own looks as a note. The title keeps its words' formats, and `[!type|meta]` is kept |
+| Folding | `> [!faq]-` starts folded and `+` open; the arrow after its title folds and opens it, in Live and in Preview. Folded, it is a whole card showing its title |
+
+Track the passes of a master copy with task states: done, in progress, important, a question, a star.
+
+![The passes of a Great Wave copy as tasks, each state with its icon and colour, the list of task states open in two columns beside them](docs/screenshots/notes-task-states.webp)
+
+| Tasks | |
+| --- | --- |
+| Boxes | `- [ ]` and `- [x]`: a click ticks the box (in Live and Preview), `Ctrl+L` makes and ticks one. The box is the app's checkbox, in the colour and roundness of Note styles |
+| States | The box's character gives the task its icon and colour: in progress `/`, cancelled `-`, forwarded `>`, scheduled `<`, question `?`, important `!`, star `*`, quote `"`, location `l`, bookmark `b`, information `i`, savings `S`, idea `I`, pros `p`, cons `c`, fire `f`, key `k`, win `w`, up `u`, down `d`, and draft, open and merged pull requests `D` `P` `M` |
+| Changing a state | A press on a task's icon (in Live or Preview), or **Task state** in the right-click menu, lists the states in two columns, To do and Done first with their marks |
+
+| Comments and folding | |
+| --- | --- |
+| Comments | `%%words%%` in a line, or a `%%` block across lines: faded while writing, left out of Preview and the note's cards; their links and tags count for nothing. `Ctrl+/` makes or takes off one |
+| Folding | Headings (all under them), list items with children and callouts fold by the arrow beside them, or `Ctrl+Alt+F` and `Ctrl+Alt+U` |
+
+### Code, math and diagrams
+
+Keep a print's colours as code beside the study, to copy into another app.
+
+![A note in Preview with the Great Wave's palette as a CSS code block, its lines numbered, its language css and the Copy button in its corner](docs/screenshots/notes-code.webp)
+
+| Code | |
+| --- | --- |
+| Code cards | A fenced code block is a card in Live and Preview alike, with its corner: its language (a list that writes the one chosen on the fence), the line numbers' switch and **Copy**, always shown (a phone has no pointer to rest on it) |
+| Colours | A block with a language is coloured, in every mode; one that names none is coloured as a guess, its label saying so (never written into the note). **Colour code in notes** (Settings > Notes) turns it off. Nothing in the note changes |
+| Line numbers | The button in a block's corner numbers the lines of every code block in every note, in Live and Preview; kept as **Line numbers in code blocks** (Settings > Notes) |
+
+Plan the order of a master copy as a diagram, and read it full size.
+
+![A flowchart of the copy process from Thumbnail through Big shapes, Values in grey and Colour to Edges and details, open full size with its zoom buttons](docs/screenshots/notes-diagram.webp)
+
+| Math and diagrams | |
+| --- | --- |
+| Math | `$…$` in a line and `$$…$$` as a block, drawn with KaTeX; its source shows where the cursor is |
+| Diagrams | A ```` ```mermaid ```` block, in Mermaid's syntax, is drawn by Pele in the app's theme, colours and font, following light and dark at once |
+| Full size | The button in a diagram's corner (Live) or a click on it (Preview) opens it full size, to zoom (buttons, `+` and `−`, the wheel) and pan (drag); the arrows go to the note's other diagrams, `Esc` closes |
+
+### Pictures, links and files in a note
+
+Pictures, video, sound and files come from the library: Insert > Picture, Video, Audio or File opens the library chooser, and a file pasted, dropped or chosen is put in the library first, on a line of its own in the note.
+
+Paste a museum's address under the palette and choose whether it is a link or plain words.
+
+![A web address of the museum's page just pasted at the end of a note, the small Pasted address menu under it offering Link and Keep as text](docs/screenshots/notes-paste-link.webp)
+
+| Feature | What it does |
+| --- | --- |
+| **Pictures** | Drawn in place, never opened into their Markdown by the cursor: a click or an arrow key selects one; `+` and `−` resize it, `0` resets, `Enter` edits its Markdown, `Space` opens it full size. Its tools: resize, view full size, edit its Markdown, duplicate, **Replace…** (another file of the library in its place, keeping its words, size and style) and remove |
+| **A pasted address** | A web or mail address pasted alone goes in as written and a small menu asks: **Link** (`Enter`) makes it `[site/path](address)`, its site and path as its words (the app reads no page: it is offline); **Keep as text** (`Esc`) leaves it. Pasted over words, it makes them the link, as a `[[link]]` does |
+| **A pasted page** | A page copied from a browser or a notes app becomes Markdown (its front matter, embeds and pictures too), unless its plain text is Markdown already |
+| **HTML tags** | `<kbd>Ctrl</kbd>` is drawn as a key cap; in Live the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) show their words as the tag draws them, the tags hidden while the cursor is out of them. Other HTML is kept as written and drawn, cleaned of scripts, in Preview |
+| **Escapes** | A sign after `\` is a plain sign, as notes apps read it: `\*`, `\#`, `\[[`, `\==`, `\%%`, `1\.` and the others show the sign and make no format, link, tag or list. Brackets with no address and no `[name]: address` in the note are words |
+| **Footnotes** | `[^1]` and its line: the pointer on a reference shows its words, and a click goes to the other end |
+
 ### Notes on a canvas
 
-Double-click a note's card (or **Edit note** in its Actions bar) and it opens in the **Note** panel, with the canvas still usable beside it: the same editor and saving as in the library, in the style of *Editor style on a canvas* (Settings > Notes).
+Double-click a note's card (or **Edit note** in its Actions bar) and it opens in the **Note** panel, with the canvas still usable beside it: the same editor and saving as in the library.
 
 Keep the notes beside the picture they are about, and edit them there.
 
@@ -1402,7 +1523,7 @@ Keep the notes beside the picture they are about, and edit them there.
 | **Where it opens** | *Files on a canvas* (Settings > Notes): **Panel** (the default) or **Window**, centred over the canvas until it is closed (a click beside it closes it, asking about unsaved changes) |
 | **The panel** | A panel like Layers (it never folds): it floats, docks to a side (keeping its own width), its width and height can be dragged. ✕ or `Esc` closes it (the editor's own menus and dialogs close first) (asking about unsaved changes); the card shows the saved version at once |
 | **Undo** | Saving is no step of the canvas's undo: undo and redo on the canvas keep the saved version (they never bring an older one back) |
-| **Renaming** | The rename button in its header (or F2) renames the note with the library's rename dialog; the extension stays as it is, and `.note.html` counts as one extension there and in batch rename |
+| **Renaming** | The rename button in its header (or F2) renames the note with the library's rename dialog; the extension stays as it is |
 | **Card size** | A side handle lays the page out at the new width or height, the text keeping its size; dragging a corner evenly (`Shift`) zooms the whole card. A new version keeps the card's width. **Reset size** in a card's Actions bar puts it back to its Note tool card size |
 | **Whole note or part** | **Note cards show** (Settings > Notes) applies to every card at once: *Whole note* (the default), the height follows the note, also when it is saved longer; *Part*, you set the height and what does not fit fades out into the page's paper |
 | **Labels** | **Note cards show properties** (Settings > Notes) takes names separated by commas (`status, type, tags`): their values show as small labels at the top of each note's card and library picture, at once. They say what the details panel says, written into the file or not, and change as soon as a property does |
@@ -1410,27 +1531,21 @@ Keep the notes beside the picture they are about, and edit them there.
 
 | Previews | |
 | --- | --- |
-| In the library | A note's card and details show the top of its page (headings, lists, tables, colours). Every note's card has that one shape, however long the note, so its title shows whole |
+| In the library | A note's card and details show the top of its page (headings, lists, tables, callouts). Every note's card has that one shape, however long the note, so its title shows whole |
 | On a canvas | Its card is its page, laid out at the card's own size and drawn at twice that so it stays sharp when zoomed in. Shown small, it is drawn from a copy at that size |
-| What it shows | The pictures it links to (also Obsidian's `![[picture]]`), a video by its picture with ▶, a sound by its waveform with ♪, a GIF by its first frame; never a hidden item's. Its text is in the system's font in the preview only |
+| What it shows | The pictures it links to (also Obsidian's `![[picture]]`), a video by its picture with ▶, a sound by its waveform with ♪, a GIF by its first frame; never a hidden item's, and never its `%%comments%%`. Its text is in the system's font in the preview only |
 | Light or dark | **Preview look** (Settings > Notes: Auto, the default, follows the app's theme); a change redraws every preview at once, so a note's previews are made when shown, never stored |
 
-### Saving and what a file can hold
+### Saving notes
 
-**Saving is manual:** `Ctrl+S` or File ▸ Save. Until you save, changes live only in the open editor, and **there is no version history: a saved note replaces the file.**
+**Saving is manual:** `Ctrl+S` or the toolbar's Save. Until you save, changes live only in the open editor, and **there is no version history: a saved note replaces the file.** What is saved is exactly what was typed: nothing is read into another form and written back, and a file's line ends (CR LF) are kept.
 
 | Situation | What happens |
 | --- | --- |
 | Saving | The note's own file is rewritten in place (in the desktop app, the same file in `library/`, so other programs see it); it keeps its name, folder, tags, note and fields |
 | Leaving with unsaved changes | It asks: *Save them*, *Don't save* or Cancel (or saves without asking, with **Save notes on close** on); so does closing the desktop app's window, and the browser asks before the page is left |
-| Formatting markdown cannot hold | An alignment, a font size, the page layout: it asks **Save as a rich text note** (the note becomes `name.note.html` in its place, keeping everything; its folder, tags, links to it and its cards on canvases follow it, and no markdown file is left beside it) or **Save as plain markdown** (that formatting is dropped). **When a note's formatting does not fit its file** (Settings > Notes) answers it once and for all |
 | Changed in another app since it was opened | Saving asks before putting your version in their place |
-
-| What markdown keeps | |
-| --- | --- |
-| Formatting | Headings, bold and italic, lists and task lists, quotes, code, tables, links, pictures; coloured or styled words as inline HTML |
-| Obsidian's syntax | Written as Obsidian writes it: footnotes (`[^1]`), embeds kept as written (`![[picture]]`) and table column alignment (`:---:`) |
-| Not formatting | Empty lines and spaces at a line's start: they never make it ask |
+| A `.note.html` file | Rich text notes of older versions are pages of the library now: they keep their name and folder, and open as pages, not notes |
 
 | What a save may change by itself (Settings > Notes, all off by default) | |
 | --- | --- |
@@ -1448,6 +1563,10 @@ Link notes and files as Obsidian does. Renaming or moving an item updates the li
 
 Link notes to each other and see what links to a note.
 
+Read a linked note without leaving the one you are writing.
+
+![The pointer on the link to Seaside Village in Winter in the Great Wave study notes, that note open in a small popover over it](docs/screenshots/notes-link-popover.webp)
+
 Mend the links of notes whose pictures were renamed outside the app, in one press.
 
 ![Settings, Notes: the Links in notes card, with Repair links in notes and what it wrote again](docs/screenshots/notes-repair.webp)
@@ -1456,26 +1575,26 @@ Mend the links of notes whose pictures were renamed outside the app, in one pres
 
 | Write | What it does |
 | --- | --- |
-| `[[Plan]]`, `[[Plan|shown text]]`, `[[Projects/Plan]]` | A link to a note or file (the last when two items share a name). Type `[[` and the library's notes and files are offered |
+| `[[Plan]]`, `[[Plan|shown text]]`, `[[Projects/Plan]]`, `[[Plan#Part]]` | A link to a note or file (the path when two items share a name). Type `[[` and the library's notes and files are offered |
 | `[[canvas:Characters]]` | A link to a canvas; `[[` offers the workspace's canvases too |
+| `[words](address)`, `[words][name]` | A web link, or one to its `[name]: address` line |
 | `#tag` in the words | One of the item's tags; `#` offers the library's |
 
 | Feature | What it does |
 | --- | --- |
-| **Opening a link** | In the editor a link is an ordinary link: a click puts the cursor in it, **Ctrl+click** (⌘ on a Mac) opens the note or file it points at in the viewer (asking first about unsaved changes), or that canvas. Or click a link, then the arrow on its card, or the link's text there. Links to web addresses are not opened from a note (the app never goes online) |
-| **A look before opening** | The pointer resting on a link shows the preview of what it points at (a note's page, a picture) |
-| **Linked from and Links** | A note's details list the notes that link to it and what it links to (notes, pictures, any file, each with its folder), each with a count; a link that finds nothing is greyed. Click a row to open it. They follow the saved file, so a new link shows after saving. Plain text files are not tracked |
+| **Opening a link** | A plain click puts the cursor in a link to edit its words; **Ctrl+click** (⌘ on a Mac) opens the note or file it points at in the viewer (asking first about unsaved changes), or that canvas; in Preview a click follows it. Links to web addresses are not opened from a note (the app never goes online) |
+| **Link popover** | The pointer resting on a `[[link]]` (or `Ctrl+Shift+K` at the cursor) opens its note in a small editor to read and write in, saved into that note; a link to a note that does not exist offers to make it. A link to a picture shows its picture; a canvas link has none |
+| **Linked from and Links** | A note's details list the notes that link to it and what it links to (notes, pictures, any file, each with its folder), each with a count; a link that finds nothing is greyed. Click a row to open it. They follow the saved file, so a new link shows after saving. Plain text files and escaped links (`\[[…]]`) are not tracked |
 | **Renaming or moving** | An item in the library writes the links to it in every note again (`[[old name]]` when that name was its alone, a path to its old place), and a note that moved has its own paths written from its new folder; each changed note is saved as a new version |
-| **#tags in the words** | As Obsidian reads them: `#` then a word with a letter in it, not in code; `#123` and `# Heading` are none. With a YAML block, the item's tags are exactly its `tags:` and its #tags, and taking a `#tag` out of the text takes the tag away at the next save; tags added in the library go into the YAML, never into the text. A note without YAML only adds its #tags |
+| **#tags in the words** | As Obsidian reads them: `#` then a word with a letter in it, not in code and not escaped; `#123` and `# Heading` are none. With a YAML block, the item's tags are exactly its `tags:` and its #tags, and taking a `#tag` out of the text takes the tag away at the next save; tags added in the library go into the YAML, never into the text. A note without YAML only adds its #tags |
 | **Search inside notes** | The library search (All) finds a note by the words in it too (read once per version while searching) |
 
 | How links are written | |
 | --- | --- |
-| A markdown note | Keeps them as `[[…]]`; `![[…]]` (an Obsidian embed) is kept as it is written, and shows its picture in the editor when it is one |
-| A rich text note | Writes the path to the item (`../Projects/Plan.md`) |
+| A markdown note | Keeps them as `[[…]]`; `![[…]]` (an Obsidian embed) is kept as it is written, and shows its picture in the editor when it is one (`![[file.png|200]]` a width) |
 | Links to library items | Written as their path from the root of the library (`Pictures/cat.png`, brackets and spaces encoded), whichever folder the note is in |
 | Repairing them | **Settings > Notes > Repair links in notes** writes again the links that find nothing (a file renamed or moved by another program while its links did not follow) to the item they meant |
-| Finding them | By the file a link names on disk (with **Keep file names** off, a picture added as `my cat.png` is `my_cat.png`, on disk and in the library), read from the note's folder, then from the root of the library (`library/Pictures/cat.png` too), then the one item of that name anywhere; so a path relative to the note, written elsewhere, still works, as does `<my cat.png>`, and a copy of an item's file shows that item. The app's own link `canvast:<sha-256>` is read too, and kept as written. The picture dialog shows a picture's link, and a path typed there is found in the library |
+| Finding them | By the file a link names on disk (with **Keep file names** off, a picture added as `my cat.png` is `my_cat.png`, on disk and in the library), read from the note's folder, then from the root of the library (`library/Pictures/cat.png` too), then the one item of that name anywhere; so a path relative to the note, written elsewhere, still works, as does `<my cat.png>`, and a copy of an item's file shows that item. The app's own link `canvast:<sha-256>` is read too, and kept as written |
 | Other apps' folders | A folder whose name starts with a dot in `library/` (Obsidian's `.obsidian/`, say) is never taken into the library |
 
 ### Properties
@@ -1486,11 +1605,16 @@ Keep a work's facts (artist, date, medium, series) as properties you can search.
 
 ![The details of The Great Wave's study notes: properties artist Katsushika Hokusai, date ca. 1830–32, medium Woodblock print, series and status, and its tags](docs/screenshots/note-properties.webp)
 
+See and edit a study's facts at the top of the note while you write.
+
+![The Great Wave study notes with their properties (artist, date, medium, series, status) shown at the top of the note, above its title](docs/screenshots/notes-props-in-note.webp)
+
 | Part | What it does |
 | --- | --- |
 | **YAML** | The block at its top (`---` … `---`) is its item's tags (`tags:`), its description (`description:`) and its properties (every other key; a list shows as `a, b`). Importing the note or saving it, here or elsewhere (Obsidian), reads them into the item, and the file wins. Changing them in the library (the details panel, bulk tags, renaming or deleting a tag, undo) stays in the library, unless **Write tags and properties into note files** is on: then it is written into the file too, as a new version |
+| **In the note** | The button at the right end of the details' Properties title shows the properties at the top of the open note instead, in one name column with values of one width, kept from note to note; pressed again, they go back to the details |
 | Blocks and maps | A `|` or `>` block is read as text with its lines (a value of several lines is edited in a larger box), and written back as it was while it is unchanged. A nested map is kept as written and not shown. The editor shows the note without its YAML |
-| Other notes | A rich text note keeps the same properties as `<meta>` in its head (`keywords`, `description`, one per field); a plain text note keeps them in the library only |
+| Other notes | A plain text note keeps its properties in the library only |
 | **Types** | The button before a property's name chooses its type: *Text*, *List*, *Number*, *Checkbox*, *Date* or *Date & time*. A type belongs to the name, for every item with that name. A name with no type of its own takes one from its value (`4` a number, `true` a checkbox, `2025-01-31` a date, `2025-01-31T10:30` a date and time; `aliases` and `cssclasses` are lists); editing such a value keeps that type for the name |
 | Checkboxes, dates | A checkbox is a box to tick and a date a picker. In the file a checkbox is written as a bare `true` or `false` |
 | **Lists** | A row of items, each kept whole (a comma is part of an item): Enter adds what is typed, × or Backspace in the empty box removes, dragging moves one, and it is a real YAML list in the file |
@@ -1503,8 +1627,9 @@ Keep a work's facts (artist, date, medium, series) as properties you can search.
 | Do this | What you get |
 | --- | --- |
 | Paste a note copied from Obsidian | A note: its `![[embeds]]` show their pictures when the files are in the library (found by name, wherever they lie; one not there stays as `![[name]]`), and `[[links]]` and footnotes stay as Obsidian writes them. Its properties join the note's own at the next save: tags are added, a key the note does not have (or has empty) is added, and what the note already says stays. Undoing or deleting all that was pasted takes them back; when only properties were pasted, closing the note without saving does |
-| Paste markdown copied as words (a chat app's copy button, a `.md` file in a text editor) | Read as markdown: lists, headings, quotes, tables, code, bold and links come in as they are meant. Words with no marks stay words, and in a code block anything pasted stays words |
-| `Ctrl+A`, then `Ctrl+C`, in a note (or the editor's Copy; **Copy** on one markdown note in the library) | Its markdown file, with its properties as YAML at the top, as the details panel has them, so pasted at the top of an empty note in another app they arrive as properties. It is plain text. Copying (or cutting) part of a note copies that part as markdown (`# ` on a heading selected whole, `- ` and `1. ` on list items), with the page beside it for apps that take pages; a part of a code block is its words |
+| Paste markdown copied as words (a chat app's copy button, a `.md` file in a text editor) | Goes in as written, so lists, headings, quotes, tables, code, bold and links read as they are meant |
+| `Ctrl+A`, then `Ctrl+C`, in a note (**Copy** on one markdown note in the library) | Its markdown file, with its properties as YAML at the top, as the details panel has them, so pasted at the top of an empty note in another app they arrive as properties. Copying (or cutting) part of a note copies that part as it is written |
+| Callouts, task states, comments, highlights, embeds, escapes | Written and drawn as Obsidian and its themes write and draw them, so a note reads the same in both |
 | Keep `.obsidian/` in `library/` | Any folder starting with a dot is never taken in |
 
 ---
@@ -2017,7 +2142,7 @@ Settings > Appearance > **Window frame**: *System* (the default) is the title ba
 | --- | --- |
 | `.canvast/boards/<board>/` | A board, named after it (lowercase, `_` between words, `-` between parts; `-2` on a clash). Inside the app's own folder, so canvases are not edited by accident |
 | `.canvast/boards/<board>/<canvas>.cvst` | A canvas: one JSON file with its objects, frames and bookmarks |
-| `library/<folder path>/`, `library/images/`… | The library's files, named after their names in the library: in the folders of their library folders, or when in none, at the top of `library/` or by kind: `images`, `vectors` (svg, eps), `icons` (ico, icns), `art_sources` (psd, kra, xcf, clip, procreate, sai, ai, afphoto, …), `presets` (brushes and swatches: abr, kpp, ase, aco, gpl, …), `3d` (obj, fbx, glb, gltf, stl, blend, …), `video`, `audio`, `fonts`, `notes` (md, markdown, txt, note.html), `documents` (pdf, office files, epub, html, …), `archives` (zip, rar, 7z, tar, gz, …), `other` |
+| `library/<folder path>/`, `library/images/`… | The library's files, named after their names in the library: in the folders of their library folders, or when in none, at the top of `library/` or by kind: `images`, `vectors` (svg, eps), `icons` (ico, icns), `art_sources` (psd, kra, xcf, clip, procreate, sai, ai, afphoto, …), `presets` (brushes and swatches: abr, kpp, ase, aco, gpl, …), `3d` (obj, fbx, glb, gltf, stl, blend, …), `video`, `audio`, `fonts`, `notes` (md, markdown, txt, and the rich text notes of older versions, note.html), `documents` (pdf, office files, epub, html, …), `archives` (zip, rar, 7z, tar, gz, …), `other` |
 | `.canvast/workspace.json`, `.canvast/library/` | Names, order, styles, the workspace's settings and passwords' kept forms; the library's names, tags, folders, descriptions and properties, in parts so a change rewrites one small file |
 | `.canvast/library.json` | A copy of the library in one file, for an older version of the app (kept up to 10,000 items) |
 | `.canvast/devices/` | One file per device: its open canvas and cameras |
@@ -2386,6 +2511,8 @@ Open the panels from the right edge: they dock beside the column of their button
 | **Long work** | A notice | Exporting, importing, opening a library, moving files, deleting everything: a notice with a progress bar and its current stage, which stays until the work ends and then says the result |
 | **Layouts** | | Adapt to large, medium and phone-sized screens, with scroll cues on bars that scroll. The panels keep their place when the options at the top come and go |
 | **Fields** | Everywhere | Every number, text and list field has one look. Numbers sit at the right and have no arrows: type one, drag it, or step it with the arrow keys |
+| **Buttons** | Everywhere | Icon buttons are quieter than the text at rest, as the text under the pointer, fainter (still seen) when they cannot be used; a button that is on (Details, Properties, the sort's direction) is filled with the accent. An icon and its words keep one room between them |
+| **Cards** | Everywhere | Every card's title (Settings cards, the cards beside a file, the sidebar's sections) is in small capitals |
 | **Lists** | Every dropdown | One list in the app's look, placed off the selection. The arrow keys move through it, and a choice rested on for a moment is taken with the list still open (a font can be tried at once); `Enter` or a click takes it and closes the list, `Esc` closes it, typing jumps to a choice |
 
 ### The command palette
@@ -2412,6 +2539,11 @@ Reach what fits the object under the pointer with a right click.
 | In the viewer (the picture, or a picture of the filmstrip) | The same as on a library item, for the one shown (or that picture of the filmstrip) |
 | On empty library ground | *Select everything*, *Paste*, the imports, *New folder*, *Slideshow* and the details panel |
 | In Settings | A setting's reset; a shortcut's key actions |
+
+| In every menu | |
+| --- | --- |
+| Colours by family | An action's words and icon say what it does: green what makes (Add, New, Insert, Duplicate, Restore), blue what goes through the clipboard (Copy, Cut, Paste), amber what moves (Move, Send, Bring, Organize), violet what hides (Hide, Lock, Encrypt, Conceal), red what takes away (Delete, Remove, Empty) |
+| Long lists | A list of many short choices (a note's task states) opens in two columns, never taller than the window |
 
 ### The info bar
 
@@ -2453,7 +2585,7 @@ Make the app yours: theme, theme colour, density and the canvas.
 | Drawing and selection | Pen, colour picker model and layout, pen width and stabilizer, lasso filter, snapping, align to the selection box, grid spacing for Arrange, initial shape and paint, the distance Fill gaps closes openings by, eraser |
 | Navigation | How `W` `A` `S` `D` choose the next object (nearest in view or anywhere, by layer or by name A to Z, in view or anywhere); focus on the object or keep the zoom; camera travel (style, time, longest trip, easing) and the wait at each tour stop; whether dragging near an edge pans the view, and how fast (Pan at the edge while dragging, Edge panning speed) |
 | Shortcuts | Rebind any shortcut to a key or a chord; the full list is also on `?` |
-| Notes | The notes editor's style in the library and on a canvas (each its own, Document at first); on a canvas, Panel or Window; a new note's name (a pattern, as screenshots have) and the width of the Note tool's card; the Notes folder new notes are filed in; light or dark previews (Preview look); whether note cards show the whole note or a part (Note cards show), and which properties they show (Note cards show properties); Write tags and properties into note files; whether typed Markdown marks make formats (Markdown shortcuts); Save notes on close; what to do when a note's formatting does not fit its file |
+| Notes | On a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Vim keys, Auto-surround selected text; Save notes on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Note cards show properties); light or dark previews (Preview look); Write tags and properties into note files, automatic dates, titles and renames on save; Repair links in notes; Note styles (headings, words, lists, tasks, tables) |
 | Media and playback | Players: starting volume and step sizes. The library viewer: its edges (a click on the left or right goes to the previous or next item), how long the player stays while a video plays, slideshow time |
 | Saving to the library | Extracted frames and PDF pages (format, quality, a page's resolution, folder, name, tags) and edited pictures (format, quality, folder, name, tags), and the folder and tags of what is saved to the library from the canvas, one pair for each kind: pictures from Export… (*Exports*, `export`), patterns (*Patterns*, `pattern`) and shapes saved as SVG (*Shapes*, `shape`); screenshots have theirs in the Screenshot group. **Pasted picture name**: a picture pasted from another app has no name of its own (browsers call it `image.png`), so it is named by this pattern, `pasted-{yyyy}-{mm}-{dd}-{hhmmss}` by default, with the words of a screenshot's name; a file copied in a file manager keeps its own. In the desktop app, Keep file names and Sort files by kind |
 | Screenshot | Format, quality, pattern, transparency, interface, clipboard, folder, name and tags |
@@ -2591,7 +2723,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Speech balloons | Connectors join balloons in the same frame; two far apart in zoom may not connect |
 | Vector networks | One fill for the whole network |
 | ⚠️ Notes | No autosave and no version history: a saved note replaces the file |
-| Notes | Markdown cannot hold fonts, sizes, alignment or layout; no math, embeds or PDF export |
+| Notes | Markdown holds no fonts, sizes or alignment: notes have none (inline HTML can colour words). Rich text notes of older versions (`.note.html`) open as pages of the library, not as notes. Embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A table's cells hold inline Markdown on one line. HTML other than the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) is drawn only in Preview, cleaned of scripts. No grammar or spelling check of the app's own. Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save notes on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
 | Angular gradient in SVG | Exported as a picture, not vectors, with a warning |
 | Varied fills | Repeat after 16 to 31 cells |
 | Pattern | No rotated sheets; at most 600 shapes |
@@ -3139,7 +3271,8 @@ The colour picker in `src/colour-picker/` is also published on its own and keeps
 | --- | --- |
 | Lucide icons, in the built file | ISC |
 | Inter font, in the built file | SIL Open Font License 1.1 |
-| SunEditor (the notes editor), in the built file | MIT |
+| CodeMirror and Lezer (the notes editor), in the built file | MIT |
+| KaTeX (math in notes), Pele (diagrams in notes) and codemirror-vim (Vim keys in notes), in the built file | MIT |
 | pdf.js (draws PDFs), in the built file | Apache-2.0 |
 | three.js (draws 3D models), in the built file | MIT |
 | PhotoCraft (its released web build, unchanged), in the built file | MIT or Apache-2.0 |

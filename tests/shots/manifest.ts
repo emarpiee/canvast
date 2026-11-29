@@ -6,6 +6,8 @@ export interface ShotSpec {
   readonly alt: string;
   /** The pointer stays where the shot left it (a hover is part of the picture). */
   readonly pointer?: boolean;
+  /** The selection stays (selected words are part of the picture). */
+  readonly selection?: boolean;
   /** Also a screenshot of the app for app stores and catalogs (the AppStream file, B32): kept whole, as PNG, in docs/screenshots/store/. */
   readonly store?: boolean;
 }
@@ -75,6 +77,17 @@ export const SHOTS: Record<string, ShotSpec> = {
   "notes-links": { section: "#links-and-tags", use: "Link notes to each other and see what links to a note.", alt: "The note Seaside Village in Winter selected in the Library, its details listing the study notes of The Great Wave under Linked from" },
   "notes-repair": { section: "#links-and-tags", use: "Mend the links of notes whose pictures were renamed outside the app, in one press.", alt: "Settings, Notes: the Links in notes card, with Repair links in notes and what it wrote again" },
   "note-properties": { section: "#properties-1", use: "Keep a work's facts (artist, date, medium, series) as properties you can search.", alt: "The details of The Great Wave's study notes: properties artist Katsushika Hokusai, date ca. 1830–32, medium Woodblock print, series and status, and its tags" },
+  "notes-modes": { section: "#live-source-and-preview", use: "Switch a checklist between writing it and reading it: the mode list, each mode in its colour.", alt: "A note of the passes of a Great Wave copy in Preview, its toolbar's mode list open on Live in green, Source in amber and Preview in blue" },
+  "notes-selection-bar": { section: "#writing", use: "Format selected words, or turn their block into a list or a heading, from the bar over them.", alt: "In a critique of a Great Wave copy, the words across the room selected, the selection bar over them: Turn into, bold, italic, strikethrough, highlight, code, link and Clear formatting", selection: true },
+  "notes-callouts": { section: "#callouts-tasks-and-comments", use: "Write a critique as callouts: what works, what to watch, a question for the class, a quote.", alt: "A critique of a Great Wave copy in Preview as four callouts, each with its icon and colour: a green tip What works, an orange warning Watch the values, a question and a grey quote of Hokusai" },
+  "notes-task-states": { section: "#callouts-tasks-and-comments", use: "Track the passes of a master copy with task states: done, in progress, important, a question, a star.", alt: "The passes of a Great Wave copy as tasks, each state with its icon and colour, the list of task states open in two columns beside them" },
+  "notes-code": { section: "#code-math-and-diagrams", use: "Keep a print's colours as code beside the study, to copy into another app.", alt: "A note in Preview with the Great Wave's palette as a CSS code block, its lines numbered, its language css and the Copy button in its corner" },
+  "notes-diagram": { section: "#code-math-and-diagrams", use: "Plan the order of a master copy as a diagram, and read it full size.", alt: "A flowchart of the copy process from Thumbnail through Big shapes, Values in grey and Colour to Edges and details, open full size with its zoom buttons" },
+  "notes-paste-link": { section: "#pictures-links-and-files-in-a-note", use: "Paste a museum's address under the palette and choose whether it is a link or plain words.", alt: "A web address of the museum's page just pasted at the end of a note, the small Pasted address menu under it offering Link and Keep as text" },
+  "notes-outline": { section: "#writing", use: "Find your way in long study notes by their headings.", alt: "The study notes of The Great Wave open in the Library, the outline of their headings floating at the right of the note" },
+  "notes-link-popover": { section: "#links-and-tags", use: "Read a linked note without leaving the one you are writing.", alt: "The pointer on the link to Seaside Village in Winter in the Great Wave study notes, that note open in a small popover over it" },
+  "notes-props-in-note": { section: "#properties-1", use: "See and edit a study's facts at the top of the note while you write.", alt: "The Great Wave study notes with their properties (artist, date, medium, series, status) shown at the top of the note, above its title" },
+  "notes-styles": { section: "#writing", use: "Make headings and lists easy to scan: headings in rainbow colours and arrows for bullets.", alt: "Settings, Notes: the Note styles card with its sample note, headings in rainbow colours and arrow bullets, and Reset all at the top right" },
   "notes-panel": { section: "#notes-on-a-canvas", use: "Keep the notes beside the picture they are about, and edit them there.", alt: "The Great Wave on a canvas beside the card of its study notes, the note open in the Note panel" },
 
   // Privacy and hidden items
