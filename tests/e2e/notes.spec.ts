@@ -138,6 +138,20 @@ test("a markdown note opens in live mode with its library links, saves exactly w
     for (let i = 0; i < 5; i++) await p.keyboard.press("Shift+ArrowLeft"); // (`today`)
     await paste(p, "https://example.com/brief");
     await expect.poll(() => text(p)).toContain("# Plan for [today](https://example.com/brief)!");
+    // Pasted alone, it goes in as written and a menu asks: Enter makes it a link (its site and path as words), Escape keeps the text, and
+    // the writing goes on in the note either way.
+    await p.keyboard.press("End");
+    await p.keyboard.type(" See ");
+    await paste(p, "https://www.example.com/guides/page/");
+    await expect(p.locator('.pop-menu [data-id="note.paste.link"]')).toBeFocused();
+    await p.keyboard.press("Enter");
+    await p.keyboard.type(" ok");
+    await expect.poll(() => text(p)).toContain("! See [example.com/guides/page](https://www.example.com/guides/page/) ok");
+    await paste(p, "https://example.com/x");
+    await expect(p.locator('.pop-menu [data-id="note.paste.text"]')).toBeVisible();
+    await p.keyboard.press("Escape");
+    await p.keyboard.type("!");
+    await expect.poll(() => text(p)).toContain(" okhttps://example.com/x!");
   }
 
   // Leaving with changes asks first: Don't save lets them go.

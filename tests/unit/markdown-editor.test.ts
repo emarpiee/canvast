@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { renderMarkdown } from "../../src/markdown-editor/render";
 import { wrapTyped } from "../../src/markdown-editor/behaviors/wrap-selection";
+import { addressWords } from "../../src/markdown-editor/behaviors/paste-rules";
 
 describe("the Markdown editor's renderer", () => {
   it("draws CommonMark, GitHub's extras and notes apps' links, without the front matter", () => {
@@ -288,5 +289,15 @@ describe("Replace a link's or an embed's file", () => {
     expect(newTarget("![face.png](canvast:abc/face.png)", true)).toBe("face.png");
     expect(newTarget("[Plan.md](canvast:x/Plan.md)", true)).toBe("Plan");
     expect(newTarget("![face.png](canvast:abc/face.png)", false)).toBe("canvast:abc/face.png");
+  });
+});
+
+
+describe("an address pasted alone, made a link", () => {
+  it("takes its site and path as its words (no www, no last slash), a mail its address", () => {
+    expect(addressWords("https://www.example.com/guides/page/")).toBe("example.com/guides/page");
+    expect(addressWords("https://example.com/")).toBe("example.com");
+    expect(addressWords("https://example.com/a%20b")).toBe("example.com/a b");
+    expect(addressWords("mailto:someone@example.com?subject=Hi")).toBe("someone@example.com");
   });
 });

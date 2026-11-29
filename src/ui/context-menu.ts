@@ -74,7 +74,15 @@ export function showContextMenu(clientX: number, clientY: number, items: readonl
   anchorEl?.remove(); // (one anchor at a time: the one of the last menu is replaced)
   document.body.appendChild(anchor);
   anchorEl = anchor;
-  openMoreMenu(anchor, items, label, opts);
+  // (closed without a choice that moved the focus, Escape say: the focus goes back where it was, the words being written, never to nothing)
+  const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  openMoreMenu(anchor, items, label, { ...opts, onClose: () => {
+    opts.onClose?.();
+    queueMicrotask(() => {
+      const now = document.activeElement;
+      if ((!now || now === document.body) && before?.isConnected) before.focus({ preventScroll: true });
+    });
+  } });
 }
 
 export interface ContextPoint {

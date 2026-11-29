@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.63.26 — A pasted address, link or text (2026-11-29)
+
+- **Added:** a web or mail address pasted alone in a note goes in as written and a small menu asks: **Link** (Enter) makes it `[example.com/page](address)`, its site and path as its words (the app reads no page: it is offline); **Keep as text** (Escape) leaves it. Pasted over words, it still makes them the link. ([Notes](README.md#notes))
+- **Fixed before release:** a menu opened at a point (a note's right-click menu) and closed with Escape left the keys nowhere; they go back to where they were, the words being written. ([Notes](README.md#notes))
+
 ## 0.63.25 — Ctrl+F on the canvas again (2026-11-29)
 
 - **Fixed before release:** Ctrl+F on a canvas (or in the Library) did nothing since a note's find was given the key: the app keeps its keys from the browser first, so the key read as taken everywhere; only a note's editor keeps it now. ([The interface, settings and keys](README.md#the-interface-settings-and-keys))

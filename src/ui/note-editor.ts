@@ -158,6 +158,8 @@ const lookOf = (id: string): readonly [string, string] => {
   if (id === "taskStateGroup" || id === "taskState.todo" || id === "taskState.done") return [NOTE_ICONS.taskList, id === "taskStateGroup" ? "In progress, cancelled, a star, a question…" : id === "taskState.todo" ? "[ ]" : "[x]"] // (its mark, as each state shows its own);
   if (id.startsWith("taskState.")) return [NOTE_ICONS.taskList, "The box shows this state"];
   if (id === "clearFormat") return [NOTE_ICONS.clearFormat, "Every mark off these words"];
+  if (id === "paste.link") return [NOTE_ICONS.link, "Its site and path as the words"];
+  if (id === "paste.text") return [NOTE_ICONS.format, "The address as pasted"];
   if (id.startsWith("tool.")) {
     const n = id.slice(5);
     const group = n === "headingGroup" ? NOTE_ICONS.heading1 : n === "listGroup" ? NOTE_ICONS.bulletList : null;
