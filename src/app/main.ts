@@ -2497,6 +2497,7 @@ async function start(): Promise<void> {
   // from anywhere. The browser's own find is not used for these.
   window.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "f") return;
+    if (e.defaultPrevented && !e.shiftKey) return; // (taken already: a note's own find, opened by its editor, keeps the focus)
     if (document.querySelector("dialog[open]") || appView === "settings" || focusedCanvasView() !== "main") return; // (a Pins window in use keeps its keys)
     e.preventDefault();
     pressCommand(e.shiftKey || appView === "assets" ? "find.library" : "find.canvas", {}, "key");
