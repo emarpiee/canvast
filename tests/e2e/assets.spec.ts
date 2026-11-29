@@ -1190,7 +1190,7 @@ test("sorting: each order can be reversed, and the choice and the button say whi
   await expect(p.getByTestId("asset-card")).toHaveCount(3);
   const sort = p.getByTestId("assets-sort");
   const dir = p.getByTestId("assets-sort-dir");
-  await expect(sort.locator("option:checked")).toHaveText("Newest first");
+  await expect(sort.locator("option:checked")).toHaveText("Newest");
   await sort.selectOption("name");
   await expect(sort.locator("option:checked")).toHaveText("Name A–Z");
   expect(await names()).toEqual(["a-ref.png", "b-ref.png", "c-ref.png"]);
@@ -1200,13 +1200,13 @@ test("sorting: each order can be reversed, and the choice and the button say whi
   expect(await names()).toEqual(["c-ref.png", "b-ref.png", "a-ref.png"]);
   // Another order starts from its usual direction, in words again.
   await sort.selectOption("newest");
-  await expect(sort.locator("option:checked")).toHaveText("Newest first");
+  await expect(sort.locator("option:checked")).toHaveText("Newest");
   await dir.click();
-  await expect(sort.locator("option:checked")).toHaveText("Oldest first");
+  await expect(sort.locator("option:checked")).toHaveText("Oldest");
   expect((await names())[0]).toBe("b-ref.png");
   await sort.selectOption("size");
   await dir.click();
-  await expect(sort.locator("option:checked")).toHaveText("Smallest first");
+  await expect(sort.locator("option:checked")).toHaveText("Smallest");
   expect(app.consoleErrors).toEqual([]);
 });
 

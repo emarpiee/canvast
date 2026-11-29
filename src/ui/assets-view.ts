@@ -354,14 +354,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       </div>
       <span class="assets-sep" role="separator"></span>
       <select data-testid="assets-usage" aria-label="Show">
-        <option value="all">All items</option><option value="used">In use</option><option value="unused">Unused</option>
+        <option value="all">All</option><option value="used">In use</option><option value="unused">Unused</option>
       </select>
       <select data-testid="assets-sort" aria-label="Sort by">
-        <option value="newest">Newest first</option><option value="name">Name A–Z</option><option value="size">Largest first</option><option value="uses">Most used</option>
-        <option value="pixels">Most pixels</option><option value="type">Type A–Z</option><option value="tags">Tags A–Z</option><option value="folder">Folder A–Z</option><option value="favourite">Favourites first</option><option value="width">Widest first</option><option value="height">Tallest first</option><option value="canvases">On most canvases</option>
+        <option value="newest">Newest</option><option value="name">Name A–Z</option><option value="size">Largest</option><option value="uses">Most used</option>
+        <option value="pixels">Most pixels</option><option value="type">Type A–Z</option><option value="tags">Tags A–Z</option><option value="folder">Folder A–Z</option><option value="favourite">Favourites</option><option value="width">Widest</option><option value="height">Tallest</option><option value="canvases">Most canvases</option>
       </select>
       <button type="button" class="assets-btn is-icon" data-action="sort-dir" data-testid="assets-sort-dir" aria-pressed="false">${ICONS.arrowUpDown}</button>
-      <button type="button" class="assets-btn is-icon is-primary" data-action="reset-filters" data-testid="assets-reset-filters" aria-label="Reset all filters" title="Reset all filters: the search, All items, Newest first, the whole library" hidden>${ICONS.funnelX}</button>
+      <button type="button" class="assets-btn is-icon is-primary" data-action="reset-filters" data-testid="assets-reset-filters" aria-label="Reset all filters" title="Reset all filters: the search, All, Newest, the whole library" hidden>${ICONS.funnelX}</button>
       <span class="assets-sep" role="separator"></span>
       <span class="split assets-import"><button type="button" class="assets-btn" data-action="import" data-testid="assets-import">${ICONS.arrowDownToLine}<span>Import</span></button><button type="button" class="assets-btn is-icon" data-action="import-menu" data-testid="assets-import-menu" aria-haspopup="menu" aria-label="Files or a folder" title="Bring in files, or a folder">${ICONS.chevronDown}</button></span>
       <span class="assets-sep" role="separator"></span>
@@ -554,18 +554,18 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   /** Sort order reversed from its usual one (newest, A to Z, largest and most used first). */
   let reversed = false;
   const SORT_LABEL: Record<Exclude<SortKey, PropColumn>, [usual: string, reversed: string]> = {
-    newest: ["Newest first", "Oldest first"],
+    newest: ["Newest", "Oldest"],
     name: ["Name A–Z", "Name Z–A"],
-    size: ["Largest first", "Smallest first"],
+    size: ["Largest", "Smallest"],
     uses: ["Most used", "Least used"],
     pixels: ["Most pixels", "Fewest pixels"],
     type: ["Type A–Z", "Type Z–A"],
     tags: ["Tags A–Z", "Tags Z–A"],
     folder: ["Folder A–Z", "Folder Z–A"],
-    favourite: ["Favourites first", "Favourites last"],
-    width: ["Widest first", "Narrowest first"],
-    height: ["Tallest first", "Shortest first"],
-    canvases: ["On most canvases", "On fewest canvases"],
+    favourite: ["Favourites", "Favourites last"],
+    width: ["Widest", "Narrowest"],
+    height: ["Tallest", "Shortest"],
+    canvases: ["Most canvases", "Fewest canvases"],
   };
   /** The order named in words, on the choice and on the button, so the direction is never a guess. */
   const sortLabel = (key: string): [string, string] => (isPropColumn(key) ? [`${key.slice(5)}: low to high`, `${key.slice(5)}: high to low`] : SORT_LABEL[key as keyof typeof SORT_LABEL]);

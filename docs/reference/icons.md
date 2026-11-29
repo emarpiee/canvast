@@ -66,7 +66,7 @@ One icon per function: two buttons that do different things never share an icon,
 | `align-vertical-justify-start` | Top |
 | `arrow-down-a-z` | Sort the layers by name; By name, A to Z (also the library sidebar's sort button) |
 | `arrow-down-z-a` | By name, Z to A (also the library sidebar's sort button) |
-| `arrow-up-down` | Sorted: Newest first. Reverse the order |
+| `arrow-up-down` | Sorted: Newest. Reverse the order |
 | `bell` | Show a sample notice (developer tools) |
 | `blocks` | Arrange and align |
 | `swatchBook` | Styles panel |

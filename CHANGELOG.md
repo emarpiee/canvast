@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.63.22 — Shorter Library choices (2026-11-29)
+
+- **Changed:** the Library bar's choices are shorter: All (was All items), and the orders Newest, Oldest, Largest, Smallest, Widest, Narrowest, Tallest, Shortest, Favourites and Most or Fewest canvases (without “first” and “On”). ([The Library](README.md#the-library))
+- **Fixed before release:** in a window of about 970 to 1280 px, the Library bar's Slideshow and Details buttons sat under New note and Pins in the top-right corner (the bars kept room for one corner button, not three or four). ([The Library](README.md#the-library))
+
 ## 0.63.21 — A tidier notes renderer (2026-11-29)
 
 ### For developers
