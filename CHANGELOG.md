@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.25 — Ctrl+F on the canvas again (2026-11-29)
+
+- **Fixed before release:** Ctrl+F on a canvas (or in the Library) did nothing since a note's find was given the key: the app keeps its keys from the browser first, so the key read as taken everywhere; only a note's editor keeps it now. ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+
 ## 0.63.24 — Notes as notes apps show them (2026-11-29)
 
 - **Added:** `<kbd>` is drawn as a key cap in a note (`<kbd>Ctrl</kbd> + <kbd>P</kbd>`), and in live mode the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) show their words as the tag draws them, the tags hidden while the cursor is out of them. ([Notes](README.md#notes))
