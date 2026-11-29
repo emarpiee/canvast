@@ -388,7 +388,7 @@ test("[[links]] between notes: shown by their words, Ctrl+click opens the note, 
   // Renamed: the links to it follow ([[Brief]] was its name alone).
   await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => window.__canvastDebug.libraryOp("rename", l.entries.find((e) => e.name === "Brief.md")!.hash, "Overview.md")));
   await p.getByTestId("asset-backlinks").getByRole("button", { name: "Plan.md" }).click();
-  await expect.poll(async () => (await downloaded(p)).match(/\[\[[^\]]+\]\]/g)).toEqual(["[[Overview|the brief]]", "[[Overview]]"]);
+  await expect.poll(async () => (await downloaded(p)).match(/(?<!\\)\[\[[^\]]+\]\]/g)).toEqual(["[[Overview|the brief]]", "[[Overview]]"]); // (an escaped \[[ is no link: left as it is)
   // [[ offers the canvases too: Ctrl+click opens one.
   await endOf(p, words(p));
   await p.keyboard.type(" [[canvas:Can");
@@ -1406,6 +1406,14 @@ test("lists as notes apps write them: Enter adds the next item right below, numb
   await expect.poll(() => text(p)).toMatch(/^- \[x\] plain\n\n# Lists\n/);
   await p.keyboard.press("Control+z");
   await expect.poll(() => text(p)).toBe(before);
+  // A scroll under a still pointer: the grip goes to the block now under it, or away (it stayed where it was, over other words).
+  await task.hover();
+  await expect(grip).toBeVisible();
+  const gripY = async (): Promise<number> => { const b = (await grip.boundingBox())!; return b.y + b.height / 2; };
+  const was = await gripY();
+  await page(p).evaluate((el) => { const s = el.closest<HTMLElement>(".cm-scroller")!; s.style.paddingTop = "60px"; s.dispatchEvent(new Event("scroll")); });
+  await expect.poll(async () => (await grip.isHidden()) || Math.abs((await gripY()) - was) > 20).toBe(true);
+  await page(p).evaluate((el) => void (el.closest<HTMLElement>(".cm-scroller")!.style.paddingTop = ""));
   // The outline: off, at the left, at the right, off again; its headings; the words never under it; a heading clicked puts the cursor at its line's end.
   const outlineBtn = note(p).locator('[data-me="outline"]');
   const outline = note(p).locator(".me-outline");
@@ -1480,6 +1488,12 @@ test("callouts are cards (typed with [! and its list), a heading folds what is u
   await note(p).locator('.me-preview .task-state[data-task]').click();
   await p.locator('.pop-menu [data-id="note.taskState.star"]').click();
   await expect.poll(() => text(p)).toContain("- [*] Star");
+  await expect(note(p).locator(".me-preview li.task")).toHaveAttribute("data-state", "*");
+  // Undo and redo in preview: the text and the page both.
+  await p.keyboard.press("Control+z");
+  await expect.poll(() => text(p)).toContain("- [?] Star");
+  await expect(note(p).locator(".me-preview li.task")).toHaveAttribute("data-state", "?");
+  await p.keyboard.press("Control+y");
   await expect(note(p).locator(".me-preview li.task")).toHaveAttribute("data-state", "*");
   await p.keyboard.press("Control+e");
   // Sort by the first column from a cell's menu.

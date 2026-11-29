@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.27 — Undo in preview (2026-11-29)
+
+- **Fixed before release:** in preview, a change made there (a task's state, a box ticked) could not be undone: Undo and Redo were off and Ctrl+Z did nothing; they work, and the page shows the text as it is after any change. ([Notes](README.md#notes))
+- **Fixed before release:** a block's drag grip stayed where it was while the note scrolled, over other words; it follows to the block under the pointer, or hides. ([Notes](README.md#notes))
+
+### For developers
+
+- Tests: the links test reads a note's links without the escaped ones (`\\[[` is no link).
+
 ## 0.63.26 — A pasted address, link or text (2026-11-29)
 
 - **Added:** a web or mail address pasted alone in a note goes in as written and a small menu asks: **Link** (Enter) makes it `[example.com/page](address)`, its site and path as its words (the app reads no page: it is offline); **Keep as text** (Escape) leaves it. Pasted over words, it still makes them the link. ([Notes](README.md#notes))

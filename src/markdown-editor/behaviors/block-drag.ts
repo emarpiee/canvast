@@ -109,10 +109,22 @@ export function blockHandle(label: string) {
         view.dom.append(g);
         // typing: (where the pointer is: the grip of the block under it)
         view.dom.addEventListener("mousemove", this.near);
-        view.dom.addEventListener("mouseleave", this.away);
+        view.dom.addEventListener("mouseleave", this.leave);
+        // view-state: (a scroll moves the words under a still pointer: the grip follows to the block now there; whatever scrolls, the note or
+        // the page round it, so it is heard at the document)
+        document.addEventListener("scroll", this.scrolled, true);
       }
+      /** Where the pointer was last over the note (a scroll finds the block under it again). */
+      at: { x: number; y: number } | null = null;
+      readonly scrolled = (): void => {
+        if (this.grip.classList.contains("is-dragging") || !this.at) return;
+        const t = document.elementFromPoint(this.at.x, this.at.y);
+        if (!t || !this.view.dom.contains(t)) return this.away();
+        this.near({ clientX: this.at.x, clientY: this.at.y, target: t } as unknown as MouseEvent);
+      };
       readonly near = (e: MouseEvent): void => {
         if (this.grip.classList.contains("is-dragging") || this.grip.contains(e.target as Node)) return;
+        this.at = { x: e.clientX, y: e.clientY };
         const t = e.target as Element;
         // (not in a table, which has its own grip, nor in a cell's own editor)
         if (t.closest(".me-table, .cm-panels, .cm-tooltip")) return this.away();
@@ -128,6 +140,11 @@ export function blockHandle(label: string) {
         this.grip.style.top = `${c.top - dom.top + (c.bottom - c.top) / 2 - 7}px`;
         this.grip.style.left = `${Math.max(0, content.left - dom.left + pad - 36)}px`; // (left of a heading's fold chevron, which sits just before its words)
       };
+      /** The pointer left the note: no grip, and a scroll finds none. */
+      readonly leave = (): void => {
+        this.at = null;
+        this.away();
+      };
       readonly away = (): void => {
         if (this.grip.classList.contains("is-dragging")) return;
         this.block = null;
@@ -139,7 +156,8 @@ export function blockHandle(label: string) {
       destroy(): void {
         this.grip.remove();
         this.view.dom.removeEventListener("mousemove", this.near);
-        this.view.dom.removeEventListener("mouseleave", this.away);
+        this.view.dom.removeEventListener("mouseleave", this.leave);
+        document.removeEventListener("scroll", this.scrolled, true);
       }
     },
   );

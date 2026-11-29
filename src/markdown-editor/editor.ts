@@ -486,6 +486,8 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       // (the outline follows the headings and the cursor; its place follows the find bar and the editor's size)
       if (u.docChanged || u.selectionSet) outlineSoon();
       if (u.geometryChanged) outline?.place();
+      // (preview shows the text as it is now, whatever changed it: undo, redo, a box ticked, a state chosen, a save from elsewhere)
+      if (u.docChanged && mode === "preview") previewSoon();
     }),
     ...editorSetup(false),
     EditorView.domEventHandlers({
@@ -662,6 +664,16 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   };
 
   // Preview mode: the text drawn as a page. A click on a link follows it; a click on a task's box ticks it in the text.
+  let previewQueued = false;
+  /** Preview drawn again on the next frame (several changes at once: drawn once). */
+  function previewSoon(): void {
+    if (previewQueued) return;
+    previewQueued = true;
+    requestAnimationFrame(() => {
+      previewQueued = false;
+      if (mode === "preview") drawPreview();
+    });
+  }
   const drawPreview = (): void => {
     page.innerHTML = cleanHtml(renderMarkdown(view.state.sliceDoc(), { html: true, taskOffsets: true, blockOffsets: true, taskLabel: labels.task, wikiHref: () => "#" }));
     if (opts.top) page.prepend(opts.top);
@@ -714,6 +726,16 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     host.rendered?.(page);
   };
   // view-state: (preview mode's page: a click follows a link or ticks a task, which edits the text through the editor)
+  // typing: (undo and redo in preview: the note's own history, the page drawn again by the change)
+  preview.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    const run = k === "z" ? (e.shiftKey ? redo : undo) : k === "y" && !e.shiftKey ? redo : null;
+    if (!run) return;
+    e.preventDefault();
+    e.stopPropagation();
+    run(view);
+  });
   preview.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     // (a task in another state: its icon lists the states, as in live mode; the page is drawn again with the one picked)
@@ -787,7 +809,8 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
         b.dataset["side"] = side;
         b.title = side === "left" ? labels.outlineLeft : side === "right" ? labels.outlineRight : labels.outlineOff;
       }
-      else if (name !== "save" && name !== "find") b.disabled = mode === "preview";
+      // (preview changes the text too, a box ticked or a task's state: undo and redo work there as anywhere)
+      else if (name !== "save" && name !== "find" && name !== "undo" && name !== "redo") b.disabled = mode === "preview";
     }
   };
   /** A format or block chosen from the bar or one of its lists: on the table cell being written in (its words' formats), or on the note. */
@@ -835,7 +858,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     if (name.startsWith("mode:")) return setModeBy(name.slice(5) as EditorMode);
     if (name === "modes" || name === "formats" || name === "blocks") return openToolList(b, name);
     if (name === "save") return host.save?.();
-    if (name === "undo" || name === "redo") return void ((name === "undo" ? undo : redo)(view), view.focus());
+    if (name === "undo" || name === "redo") return void ((name === "undo" ? undo : redo)(view), mode === "preview" ? preview.focus({ preventScroll: true }) : view.focus());
     if (name === "find") return void (mode === "preview" ? pageFind.open() : openSearchPanel(view));
     if (name === "outline" && outline) {
       // (off, at the left, at the right, off again)
