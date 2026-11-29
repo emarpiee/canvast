@@ -12,18 +12,19 @@ A Markdown editor for the web with three modes: **live** (the text shown as it r
 | Tables | Drawn as tables in live mode, their cells edited in place (Tab, Shift+Tab, Enter, Escape), a row or a column added by a button; the cursor never lands in the pipes |
 | Selection bar | Over selected words: Turn into (text, headings, lists, task list, quote, code block), bold, italic, strikethrough, highlight, code, link |
 | Source mode | Every mark shown, the text styled as it reads (heading sizes, emphasis, links, code in the code font) |
-| Preview mode | The page drawn (raw HTML cleaned of scripts, frames and event attributes); a click on a link follows it, a click on a task's box ticks it in the text |
+| Preview mode | The page drawn (raw HTML cleaned of scripts, frames and event attributes); a click on a link follows it, a click on a task's box ticks it in the text, a task state's icon lists the states, a picture or a diagram opens full size; a double-click opens live mode with the cursor where it was (a double-click dragged stays a selection); undo and redo work there |
 | Exact text | What is saved is what was typed: nothing is read into another form and written back. A file's CR LF line ends are kept |
-| Toolbar | The modes, the formats (bold, italic, strikethrough, highlight, code, link) and the blocks (headings, lists, tasks, quote, code block, table, divider), the host's Picture, Find and Save |
-| Keys | Ctrl+B, Ctrl+I, Ctrl+Shift+X, Ctrl+Shift+H, Ctrl+\`, Ctrl+K, Ctrl+Enter (tick a task), Ctrl+Alt+1–3 and 0 (headings, text), Ctrl+E (preview and back), Ctrl+F, Ctrl+S, Tab and Shift+Tab (indent). ⌘ on a Mac |
+| Toolbar | Undo and Redo, the mode list, bold and italic, a Format list (strikethrough, highlight and its colours, code, link, clear formatting) and an Insert list (heading, list, quote, callout, code block, math, table, diagram, divider, picture, video, audio, file), the outline, Find and the host's Save |
+| Keys | Ctrl+B, Ctrl+I, Ctrl+Shift+S, Ctrl+Shift+H, Ctrl+Shift+M (math), Ctrl+K, Ctrl+Shift+K (link popover), Ctrl+L (task), Ctrl+/ (comment), Ctrl+E (preview and back), Ctrl+Shift+E (source and back), Ctrl+4, 5, 6 (live, source, preview), Ctrl+Alt+F and U (fold), Ctrl+F, Ctrl+S, Tab and Shift+Tab (indent). ⌘ on a Mac |
 | Lists | Enter continues a list, a quote or a task list; Backspace at its mark takes it off |
 | Typed over a selection | A sign goes round the words (`*`, `_`, `~`, `` ` ``, `=`, brackets, quotes) and they stay selected, so a second `*` makes them bold |
 | Lists as you type | `[[` offers links, `#` tags, `/` at a line's start blocks and the host's own rows (templates) |
-| Paste | A page (HTML) becomes Markdown unless its plain text is Markdown already; a web address or `[[link]]` pasted over words makes them the link; files go to the host |
-| Code | Fenced code is coloured by the host's tokenizer (`codeSpans`), in every mode; a block that names no language is coloured as a guess, its label saying so (never written into the note) |
-| Math and diagrams | `$…$` and `$$…$$` drawn by the host's `renderMath`, ```` ```mermaid ```` blocks by its `renderDiagram`, their source shown where the cursor is |
+| Paste | A page (HTML) becomes Markdown unless its plain text is Markdown already; a web address or `[[link]]` pasted over words makes them the link; an address pasted alone goes in as written and a menu asks Link or Keep as text; files go to the host |
+| Code | Fenced code is a card in live mode and preview alike (its language list, the line numbers' switch, Copy), coloured by the host's tokenizer (`codeSpans`), in every mode; a block that names no language is coloured as a guess, its label saying so (never written into the note) |
+| Math and diagrams | `$…$` and `$$…$$` drawn by the host's `renderMath`, ```` ```mermaid ```` blocks by its `renderDiagram` (canvast uses Pele), their source shown where the cursor is; a diagram opens full size to zoom and pan (`lightbox.ts`) |
 | Link popover | The pointer resting on a `[[link]]` (or Ctrl+Shift+K) opens its note in a small editor to write in (the host's `linkTarget`), or offers to make it |
-| Right-click menu | The link (open, copy), highlights in eight colours, cut, copy, paste, a callout (make, change, remove), select all, undo, redo (also the Menu key, Shift+F10) |
+| Right-click menu | The link (open, copy, replace), highlights in eight colours, cut, copy, paste, clear formatting, a callout (make, change, remove), a task's state, select all (also the Menu key, Shift+F10) |
+| Callouts, task states, comments | `> [!type]` callouts with their icons and colours (`-` folded, `+` open), task states (`[/]`, `[!]`, `[*]` and others) with their icons, `%%comments%%` left out of the preview; `<kbd>` and the simple HTML tags drawn in live mode; escapes as notes apps read them |
 | Folding | Headings, list items with children, callouts (`> [!type]-` starts folded) |
 | Vim | Vim keys, as an option (`vim: true`; `@replit/codemirror-vim`) |
 
@@ -87,10 +88,9 @@ CommonMark with GitHub's tables, task lists, strikethrough and bare links, and w
 
 | | |
 | --- | --- |
-| Footnotes | Written and kept as text; not drawn as such |
-| Callouts in preview | Drawn as quotes |
+| Footnotes | Written and kept as text; a reference shows its words in a popover and a click goes to the other end (`footnotes.ts`) |
 | Tables | Cells hold inline Markdown on one line; the column alignment is kept, not set from the table |
-| Raw HTML | Kept as written; drawn only in preview mode, cleaned |
+| Raw HTML | Kept as written; drawn only in preview mode, cleaned (the simple tags also in live mode) |
 
 ## Behaviours
 

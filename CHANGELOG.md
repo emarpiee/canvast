@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.36 — The README for the new notes (2026-11-29)
+
+- **Docs:** the Notes part of the README describes canvast's own Markdown editor (the rich text editor's text is gone): writing, the toolbar, the selection bar, the `/` menu, keys, the outline and Note styles; Live, Source and Preview with their colours and the double-click; callouts, task states and comments; code cards, math and diagrams full size; pictures, pasted addresses, HTML tags and escapes; the link popover and properties at the top of the note. Settings > Notes, Limitations, the Library's sort and viewer, menus' colours and buttons follow. ([Notes](README.md#notes))
+- **Docs:** eleven new pictures of notes (modes, selection bar, outline, Note styles, callouts, task states, code, a diagram full size, a pasted address, the link popover, properties in the note), and every README picture taken again from this version. ([Notes](README.md#notes))
+
+### For developers
+
+- `THIRD_PARTY_NOTICES.md` and the README's licences list CodeMirror and Lezer, KaTeX, Pele and codemirror-vim (SunEditor is gone); the notes editor package's READMEs (`src/markdown-editor/`) follow its features. Shots: `ShotSpec.selection` keeps the selection in a picture.
+
 ## 0.63.35 — Callout cards (2026-11-29)
 
 - **Fixed before release:** in live mode a folded callout was a card open below its title, with a second fold arrow in the margin; it is a whole card, its title in the middle, folded and opened by the arrow after its title. A callout's title had no room above it and its last line none below (the editor's own line padding won); they have it, as in preview. ([Notes](README.md#notes))

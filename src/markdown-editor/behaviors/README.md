@@ -18,4 +18,5 @@ off by its id.
 | `link-follow.ts` | Ctrl+click follows a link; a plain click edits its words | notes apps | notes.spec, [[links]] |
 | `picture-select.ts` | A picture is drawn, never opened into its Markdown by the cursor; a click or an arrow selects it; + − resize, 0 resets, Enter edits its Markdown, Tab its size, Space opens it full size (`../lightbox.ts`) | notes apps (2026) | notes.spec, pictures |
 | `clear-format.ts` | Clear formatting (the selection bar's last button) takes the selected words' inline marks off | notes apps | unit test |
-| `paste-rules.ts` | A link pasted over words makes them the link; pages to Markdown; pictures on lines of their own | canvast's first editor; notes apps | notes.spec, pasted notes |
+| `paste-rules.ts` | A link pasted over words makes them the link; an address pasted alone asks Link or Keep as text; pages to Markdown; pictures on lines of their own | canvast's first editor; notes apps | notes.spec, pasted notes |
+| `block-drag.ts` | A grip beside the block under the pointer drags it to another place; it follows the block under the pointer while the note scrolls | notes apps | notes.spec, lists |

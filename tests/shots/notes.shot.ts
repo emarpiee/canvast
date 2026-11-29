@@ -303,7 +303,7 @@ test("notes-props-in-note", async ({ scene: s }) => {
 
 test("notes-styles", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 300 });
-  await s.p.evaluate(() => { const set = window.__canvastDebug.setSetting; set("notes.style.headingColours", "rainbow"); set("notes.style.bullet", "arrow"); });
+  await s.p.evaluate(() => { const set = window.__canvastDebug.setSetting; set("notes.style.headingColours", "rainbow"); });
   await s.p.getByTestId("view-settings").click();
   await s.p.getByRole("tab", { name: /Notes/ }).click();
   const sample = s.p.getByTestId("note-style-sample");

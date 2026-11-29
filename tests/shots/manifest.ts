@@ -87,7 +87,7 @@ export const SHOTS: Record<string, ShotSpec> = {
   "notes-outline": { section: "#writing", use: "Find your way in long study notes by their headings.", alt: "The study notes of The Great Wave open in the Library, the outline of their headings floating at the right of the note" },
   "notes-link-popover": { section: "#links-and-tags", use: "Read a linked note without leaving the one you are writing.", alt: "The pointer on the link to Seaside Village in Winter in the Great Wave study notes, that note open in a small popover over it", pointer: true },
   "notes-props-in-note": { section: "#properties-1", use: "See and edit a study's facts at the top of the note while you write.", alt: "The Great Wave study notes with their properties (artist, date, medium, series, status) shown at the top of the note, above its title" },
-  "notes-styles": { section: "#writing", use: "Make headings and lists easy to scan: headings in rainbow colours and arrows for bullets.", alt: "Settings, Notes: the top of the Note styles card, Reset all at its right, and its sample note with headings in rainbow colours and arrow bullets" },
+  "notes-styles": { section: "#writing", use: "Make a note's headings easy to scan: each level in its own colour of a rainbow.", alt: "Settings, Notes: the top of the Note styles card, Reset all at its right, and its sample note with its six headings in rainbow colours" },
   "notes-panel": { section: "#notes-on-a-canvas", use: "Keep the notes beside the picture they are about, and edit them there.", alt: "The Great Wave on a canvas beside the card of its study notes, the note open in the Note panel" },
 
   // Privacy and hidden items

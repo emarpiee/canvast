@@ -1405,9 +1405,9 @@ Find your way in long study notes by their headings.
 
 ![The study notes of The Great Wave open in the Library, the outline of their headings floating at the right of the note](docs/screenshots/notes-outline.webp)
 
-Make headings and lists easy to scan: headings in rainbow colours and arrows for bullets.
+Make a note's headings easy to scan: each level in its own colour of a rainbow.
 
-![Settings, Notes: the top of the Note styles card, Reset all at its right, and its sample note with headings in rainbow colours and arrow bullets](docs/screenshots/notes-styles.webp)
+![Settings, Notes: the top of the Note styles card, Reset all at its right, and its sample note with its six headings in rainbow colours](docs/screenshots/notes-styles.webp)
 
 | Note styles (Settings > Notes) | |
 | --- | --- |
