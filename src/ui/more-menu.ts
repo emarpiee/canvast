@@ -92,7 +92,7 @@ const closeChild = (refocus = false): void => {
 };
 
 /** The families of actions a menu colours, one colour each (tokens --tone-*): what makes, takes away, goes through the clipboard, moves, or hides. */
-export type Tone = "create" | "remove" | "clipboard" | "move" | "privacy";
+export type Tone = "create" | "remove" | "clipboard" | "move" | "privacy" | "write" | "markup" | "read"; // (the last three: a note's modes, Live, Source, Preview)
 const TONE_WORDS: Record<string, Tone> = {
   add: "create", new: "create", insert: "create", duplicate: "create", restore: "create", create: "create",
   delete: "remove", remove: "remove", erase: "remove", empty: "remove",

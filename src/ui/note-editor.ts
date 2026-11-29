@@ -1,7 +1,7 @@
 import { ICONS } from "./icons";
 import { commands } from "../commands/registry";
 import { showContextMenu } from "./context-menu";
-import type { MenuItem } from "./more-menu";
+import type { MenuItem, Tone } from "./more-menu";
 import type { PopItem } from "../markdown-editor";
 import { createMarkdownEditor, type EditorMode, type FollowedLink, type MarkdownEditor, type SlashItem } from "../markdown-editor";
 import { CODE_LANGUAGES, codeSpans, dropCode, paintCode } from "../notes/code-colours";
@@ -194,6 +194,8 @@ commands.setProvider("note-editor", () => [
   { id: "notes.liveOrPreview", title: "Live editing or preview", group: "Note", hint: "The open note, one then the other", icon: ICONS.eye, risk: "read" as const, why: noNote, exec: () => void switchMode("liveOrPreview") },
   { id: "notes.source", title: "Source or live editing", group: "Note", hint: "The open note's Markdown as written, or back", icon: ICONS.fileCode, risk: "read" as const, why: noNote, exec: () => void switchMode("source") },
 ]);
+/** A note's modes in the mode list: each in its colour (the toolbar's mode button has the same). */
+const MODE_TONES: Readonly<Record<string, Tone>> = { "tool.live": "write", "tool.source": "markup", "tool.preview": "read" };
 /** The editor's menu host: its choices as the app's menu at a point. */
 function openChoices(at: DOMRect, items: readonly PopItem[], label: string): void {
   // (every choice, its groups' too, is a command of its own)
@@ -202,7 +204,8 @@ function openChoices(at: DOMRect, items: readonly PopItem[], label: string): voi
     let [looked, hint] = lookOf(c.id);
     const icon = c.icon ?? looked;
     if (c.icon && c.detail) hint = c.detail; // (an item that brings its own look brings its line too: a callout type)
-    return { id: `note.${c.id}`, command: `note.${c.id}`, label: c.label, hint, icon, ...(c.sep ? { sep: true } : {}), ...(c.disabled ? { disabled: true } : {}), ...(c.on ? { checked: true } : {}), ...(c.danger ? { danger: true } : {}), ...(c.sub ? { sub: c.sub.map(row) } : {}), run: () => void commands.press(`note.${c.id}`) };
+    const tone = MODE_TONES[c.id];
+    return { id: `note.${c.id}`, command: `note.${c.id}`, label: c.label, hint, icon, ...(tone ? { tone } : {}), ...(c.sep ? { sep: true } : {}), ...(c.disabled ? { disabled: true } : {}), ...(c.on ? { checked: true } : {}), ...(c.danger ? { danger: true } : {}), ...(c.sub ? { sub: c.sub.map(row) } : {}), run: () => void commands.press(`note.${c.id}`) };
   };
   // (a long list to choose from, as a task's states: two columns of one-line rows, never taller than the window)
   const LONG = 16;

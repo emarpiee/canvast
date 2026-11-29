@@ -1637,6 +1637,7 @@ button.asset-preview { display: flex; align-items: center; justify-content: cent
   --me-bg: var(--paper); --me-fg: var(--hud-fg); --me-muted: var(--hud-muted); --me-faint: var(--hud-muted); --me-line: var(--hud-border); --me-accent: var(--hud-accent-text);
   --me-code-bg: var(--hud-hover); --me-mark-bg: var(--text-found); --me-mark-fg: inherit; --me-tag-bg: color-mix(in oklch, var(--hud-accent) 14%, transparent); --me-tag-fg: var(--hud-accent-text); --me-select: color-mix(in oklch, var(--hud-accent) 24%, transparent);
   --me-tok-keyword: var(--code-keyword); --me-tok-string: var(--code-string); --me-tok-comment: var(--code-comment); --me-tok-number: var(--code-number); --me-tok-function: var(--code-function); --me-tok-tag: var(--code-tag);
+  --me-mode-live: var(--tone-write); --me-mode-source: var(--tone-markup); --me-mode-preview: var(--tone-read);
   --me-blue: var(--code-function); --me-green: var(--hud-success); --me-purple: var(--code-keyword); --me-yellow: var(--code-number); --me-cyan: color-mix(in oklch, var(--code-function) 55%, var(--hud-success)); --me-orange: color-mix(in oklch, var(--code-number) 55%, var(--hud-danger)); --me-red: var(--hud-danger); --me-grey: var(--hud-muted);
   --me-font: var(--font-ui); --me-mono: var(--font-mono); --me-size: var(--text-md); --me-pad: var(--s-10); --me-gap: var(--s-4); --me-radius: var(--r-sm); --me-btn: var(--ctl); --me-icon: var(--icon-sm);
 }
@@ -2355,6 +2356,12 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .pop-menu button[data-tone="clipboard"] { --tone: var(--tone-clipboard); }
 .pop-menu button[data-tone="move"] { --tone: var(--tone-move); }
 .pop-menu button[data-tone="privacy"] { --tone: var(--tone-privacy); }
+/* A note's modes, each in its colour wherever it shows (its menu row, the note toolbar's mode button), so the view a note is in reads at a
+   glance: Live green (writing), Source amber (the Markdown, as code), Preview blue (reading). Colours whose contrast is measured already. */
+:root { --tone-write: var(--hud-success); --tone-markup: var(--hud-warning); --tone-read: var(--tone-clipboard); }
+.pop-menu button[data-tone="write"] { --tone: var(--tone-write); }
+.pop-menu button[data-tone="markup"] { --tone: var(--tone-markup); }
+.pop-menu button[data-tone="read"] { --tone: var(--tone-read); }
 .pop-menu button[data-tone], .pop-menu button[data-tone] svg { color: var(--tone); } /* (its words and icon; the hint under them stays quiet) */
 /* The retired bookmark button row and the layers' floating eye and lock */
 .bookmark-actions, .layer-actions { display: none; }

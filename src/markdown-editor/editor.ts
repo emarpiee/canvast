@@ -830,6 +830,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       if (name === "modes") {
         // (the current mode's icon and name on the list's button)
         b.setAttribute("aria-label", `${labels.mode}: ${labels[mode]}`);
+        b.dataset["mode"] = mode; // (its colour: the view the note is in, at a glance)
         b.innerHTML = `${icons[mode]}<span>${esc(labels[mode])}</span>${icons.chevron}`;
         continue;
       }

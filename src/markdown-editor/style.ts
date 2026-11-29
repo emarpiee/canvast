@@ -6,11 +6,13 @@ const LIGHT = `
   --me-line-w: 1px; --me-ring-w: 2px; --me-pair-gap: 8px; --me-lift: 0 1px 3px oklch(0 0 0 / 0.08); /* (a floating box: close to the page, its border does the rest) */
   --me-bg: oklch(1 0 0); --me-fg: oklch(0.26 0.01 260); --me-muted: oklch(0.5 0.02 260); --me-faint: oklch(0.5 0.015 260); --me-line: oklch(0.92 0.005 260); --me-accent: oklch(0.52 0.18 262);
   --me-code-bg: oklch(0.965 0.003 260); --me-mark-bg: oklch(0.95 0.12 100); --me-mark-fg: inherit; --me-tag-bg: oklch(0.94 0.03 262); --me-tag-fg: oklch(0.46 0.15 262); --me-select: oklch(0.88 0.06 262);
+  --me-mode-live: oklch(0.5 0.13 150); --me-mode-source: oklch(0.52 0.13 70); --me-mode-preview: oklch(0.5 0.14 250); /* (a note's modes: writing, the Markdown, reading) */
   --me-tok-keyword: oklch(0.46 0.18 310); --me-tok-string: oklch(0.47 0.13 150); --me-tok-comment: oklch(0.5 0.02 260); --me-tok-number: oklch(0.5 0.14 55); --me-tok-function: oklch(0.46 0.15 262); --me-tok-tag: oklch(0.48 0.18 25);
   --me-blue: oklch(0.55 0.15 255); --me-green: oklch(0.55 0.13 150); --me-purple: oklch(0.52 0.17 305); --me-yellow: oklch(0.62 0.13 75); --me-cyan: oklch(0.56 0.1 210); --me-orange: oklch(0.6 0.15 50); --me-red: oklch(0.55 0.19 25); --me-grey: oklch(0.55 0.01 260);`;
 const DARK = `
   --me-bg: oklch(0.23 0.01 260); --me-fg: oklch(0.93 0.005 260); --me-muted: oklch(0.76 0.01 260); --me-faint: oklch(0.72 0.01 260); --me-line: oklch(0.33 0.01 260); --me-accent: oklch(0.76 0.12 262);
   --me-code-bg: oklch(0.28 0.01 260); --me-mark-bg: oklch(0.42 0.08 95); --me-mark-fg: inherit; --me-tag-bg: oklch(0.31 0.05 262); --me-tag-fg: oklch(0.83 0.08 262); --me-select: oklch(0.38 0.08 262);
+  --me-mode-live: oklch(0.78 0.13 150); --me-mode-source: oklch(0.8 0.12 75); --me-mode-preview: oklch(0.76 0.11 250);
   --me-tok-keyword: oklch(0.8 0.11 310); --me-tok-string: oklch(0.84 0.1 150); --me-tok-comment: oklch(0.74 0.02 260); --me-tok-number: oklch(0.83 0.1 60); --me-tok-function: oklch(0.82 0.08 262); --me-tok-tag: oklch(0.78 0.11 20);
   --me-blue: oklch(0.74 0.12 255); --me-green: oklch(0.76 0.12 150); --me-purple: oklch(0.74 0.12 305); --me-yellow: oklch(0.8 0.12 85); --me-cyan: oklch(0.78 0.1 210); --me-orange: oklch(0.76 0.13 55); --me-red: oklch(0.72 0.15 25); --me-grey: oklch(0.7 0.01 260);`;
 
@@ -124,6 +126,10 @@ export const EDITOR_CSS = `
 /* In preview: the block is the corner's place; its Copy button always shows (a phone has no pointer to rest on it). */
 :where(.me-preview) pre { position: relative; } /* (the card of live mode: its edge, its corners, room above the code for the corner's buttons, its sides) */
 :where(.me-preview) pre:has(> .me-code-flair) { border: var(--me-line-w) solid var(--me-line); border-radius: 8px; padding: 30px 16px 12px; background: color-mix(in oklch, var(--me-code-bg) 80%, transparent); line-height: 1.7; }
+/* The mode button of the toolbar, in its mode's colour (its icon and name): the view the note is in, at a glance. */
+:where(.me) .me-btn[data-me="modes"][data-mode="live"] { color: var(--me-mode-live); }
+:where(.me) .me-btn[data-me="modes"][data-mode="source"] { color: var(--me-mode-source); }
+:where(.me) .me-btn[data-me="modes"][data-mode="preview"] { color: var(--me-mode-preview); }
 :where(.me-live, .me-preview) .me-code-flair { position: absolute; top: 3px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; font-family: var(--me-font); font-size: 11px; line-height: 1.5; white-space: nowrap; }
 :where(.me-live, .me-preview) :is(.me-code-lang, .me-code-copy) { display: inline-flex; align-items: center; justify-content: center; border: var(--me-line-w) solid transparent; border-radius: 6px; background: transparent; color: var(--me-faint); font: inherit; cursor: pointer; }
 :where(.me-live, .me-preview) .me-code-lang { gap: 3px; padding: 0 5px 0 7px; } :where(.me-live, .me-preview) .me-code-lang svg { width: 11px; height: 11px; opacity: 0.7; } :where(.me-live, .me-preview) .me-code-copy { width: 20px; height: 18px; padding: 0; }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.63.31 — A note's mode at a glance (2026-11-29)
+
+- **Changed:** a note's modes each have their colour, on the toolbar's mode button and in its list, so the view a note is in reads at a glance: Live green (writing), Source amber (the Markdown, as code), Preview blue (reading), in light and dark. ([Notes](README.md#notes))
+
+### For developers
+
+- Menu tones `write`, `markup`, `read` (`--tone-write`, `--tone-markup`, `--tone-read`, from colours whose contrast is measured); the notes editor's `--me-mode-live`, `--me-mode-source`, `--me-mode-preview`. Tests: the preview code test finds Copy by its name (Line numbers shares its class).
+
 ## 0.63.30 — Preview, to write in (2026-11-29)
 
 - **Added:** a double-click on a note's words in preview opens them to write in: live mode, the cursor on that block, the block where it stood on screen (a link, a box, a picture or a diagram keeps its own press). ([Notes](README.md#notes))

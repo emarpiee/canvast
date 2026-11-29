@@ -1557,7 +1557,7 @@ test("the right-click menu highlights in colours; the link popover opens a linke
   const numbered = note(p).locator(".me-preview .me-code-line");
   await expect(numbered).toHaveText(["const a = 1;", "const b = 2;"]);
   expect(await numbered.last().evaluate((l) => getComputedStyle(l, "::before").content)).toBe("counter(me-code)");
-  await expect(note(p).locator(".me-preview pre .me-code-copy"), "its Copy button, shown without a pointer resting on it").toBeVisible();
+  await expect(note(p).locator(".me-preview pre").getByRole("button", { name: "Copy code" }), "its Copy button, shown without a pointer resting on it").toBeVisible();
   await expect(note(p).locator(".me-preview pre .me-code-lang"), "its corner as in live mode: the language list, the numbers' switch").toHaveText("js");
   await note(p).locator(".me-preview .me-diagram > svg").click();
   await expect(full).toHaveCount(1);
