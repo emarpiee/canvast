@@ -17,7 +17,7 @@ const page = (p: Page, within: Locator = note(p)) => within.locator(".cm-content
 /** A choice of the note toolbar's Mode, Format or Insert list (`list`: modes, formats, blocks). */
 const tool = async (within: Locator, list: "modes" | "formats" | "blocks", id: string): Promise<void> => {
   await within.locator(`[data-me="${list}"]`).click();
-  await within.page().locator(`.pop-menu [data-id="tool.${id}"]`).click();
+  await within.page().locator(`.pop-menu [data-id="note.tool.${id}"]`).click(); // (the app names a note menu's rows note.<id>)
 };
 /** Its first heading of level `n`, as live mode draws it. */
 const heading = (p: Page, n = 1, within?: Locator) => page(p, within).locator(`.cm-line.me-h${n}`).first();
@@ -1538,10 +1538,14 @@ test("Preview opens where the cursor is, not at the top, and finds in its page w
   await p.getByTestId("view-assets").click();
   await p.getByTestId("assets-import-input").setInputFiles({ name: "long.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   await p.getByTestId("asset-card").first().dblclick();
-  await page(p).locator(".cm-line", { hasText: /^Line 60$/ }).click();
+  // (the editor draws the lines on screen only: the cursor goes down by keys, to "Line 78", 7 lines above the end)
+  await page(p).locator(".cm-line").first().click();
+  await p.keyboard.press("Control+End");
+  for (let i = 0; i < 7; i++) await p.keyboard.press("ArrowUp");
+  await expect(page(p).locator(".cm-activeLine")).toHaveText("Line 78");
   await p.keyboard.press("Control+6");
   const box = (await note(p).locator(".me-preview").boundingBox())!;
-  const line = note(p).locator(".me-page p", { hasText: /^Line 60$/ });
+  const line = note(p).locator(".me-page p", { hasText: /^Line 78$/ });
   await expect.poll(async () => { const b = await line.boundingBox(); return !!b && b.y > box.y && b.y + b.height < box.y + box.height; }, "the cursor's line is on screen").toBe(true);
   // Back to writing from a place read in the page: the words open at that place (Line 30 at the top stays at the top).
   await note(p).locator(".me-page p", { hasText: /^Line 30$/ }).evaluate((el) => el.scrollIntoView({ block: "start" }));

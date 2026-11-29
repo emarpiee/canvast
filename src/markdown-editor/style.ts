@@ -3,7 +3,7 @@
 // on the editor or round it, or the system's when `data-me-theme="auto"`.
 
 const LIGHT = `
-  --me-line-w: 1px; --me-ring-w: 2px; --me-pair-gap: 8px;
+  --me-line-w: 1px; --me-ring-w: 2px; --me-pair-gap: 8px; --me-lift: 0 1px 3px oklch(0 0 0 / 0.08); /* (a floating box: close to the page, its border does the rest) */
   --me-bg: oklch(1 0 0); --me-fg: oklch(0.26 0.01 260); --me-muted: oklch(0.5 0.02 260); --me-faint: oklch(0.5 0.015 260); --me-line: oklch(0.92 0.005 260); --me-accent: oklch(0.52 0.18 262);
   --me-code-bg: oklch(0.965 0.003 260); --me-mark-bg: oklch(0.95 0.12 100); --me-mark-fg: inherit; --me-tag-bg: oklch(0.94 0.03 262); --me-tag-fg: oklch(0.46 0.15 262); --me-select: oklch(0.88 0.06 262);
   --me-tok-keyword: oklch(0.46 0.18 310); --me-tok-string: oklch(0.47 0.13 150); --me-tok-comment: oklch(0.5 0.02 260); --me-tok-number: oklch(0.5 0.14 55); --me-tok-function: oklch(0.46 0.15 262); --me-tok-tag: oklch(0.48 0.18 25);
@@ -39,7 +39,7 @@ export const EDITOR_CSS = `
 :where(.me-body) { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 :where(.me-body > .cm-editor) { height: 100%; }
 :where(.me) { --me-outline-w: 220px; --me-outline-edge: 12px; }
-:where(.me-outline) { position: absolute; z-index: 4; display: flex; flex-direction: column; width: var(--me-outline-w); min-height: 80px; box-sizing: border-box; background: var(--me-bg); border: var(--me-line-w) solid var(--me-line); border-radius: 8px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); font-family: var(--me-font); }
+:where(.me-outline) { position: absolute; z-index: 4; display: flex; flex-direction: column; width: var(--me-outline-w); min-height: 80px; box-sizing: border-box; background: var(--me-bg); border: var(--me-line-w) solid var(--me-line); border-radius: 8px; box-shadow: var(--me-lift); font-family: var(--me-font); }
 :where(.me-outline)[hidden] { display: none; }
 :where(.me-body.has-outline-left) > .me-outline { left: var(--me-outline-edge); }
 :where(.me-body.has-outline-right) > .me-outline { right: calc(var(--me-outline-edge) + 6px); } /* (clear of the note's scrollbar) */
@@ -54,8 +54,8 @@ export const EDITOR_CSS = `
 :where(.me-outline-grip)::after { content: ""; position: absolute; left: 50%; top: 4px; width: 28px; height: 2px; border-radius: 1px; background: var(--me-faint); transform: translateX(-50%); }
 :where(.me-outline:hover, .me-outline.is-resizing) .me-outline-grip { opacity: 1; }
 /* (room for it beside the words: the text is centred in what is left, never under it; heavier than the editor theme's own padding) */
-.me-body.has-outline-left .cm-scroller, .me-body.has-outline-left > .me-preview { padding-left: calc(var(--me-outline-w) + var(--me-outline-edge) * 2); }
-.me-body.has-outline-right .cm-scroller, .me-body.has-outline-right > .me-preview { padding-right: calc(var(--me-outline-w) + var(--me-outline-edge) * 2 + 6px); }
+.me-body.has-outline-left > .cm-editor > .cm-scroller, .me-body.has-outline-left > .me-preview { padding-left: calc(var(--me-outline-w) + var(--me-outline-edge) * 2); }
+.me-body.has-outline-right > .cm-editor > .cm-scroller, .me-body.has-outline-right > .me-preview { padding-right: calc(var(--me-outline-w) + var(--me-outline-edge) * 2 + 6px); }
 /* both editing modes: how Markdown reads (highlight.ts) */
 :where(.me) :is(.me-t-h1, .me-t-h2, .me-t-h3, .me-t-h4, .me-t-h5, .me-t-h6) { font-weight: 700; line-height: 1.3; }
 :where(.me) .me-t-h1 { font-size: var(--me-h1); color: var(--me-h1-fg, inherit); } :where(.me) .me-t-h2 { font-size: var(--me-h2); color: var(--me-h2-fg, inherit); } :where(.me) .me-t-h3 { font-size: var(--me-h3); color: var(--me-h3-fg, inherit); }
@@ -153,7 +153,8 @@ export const EDITOR_CSS = `
 :where(.me) .me-foldable:hover .me-fold, :where(.me) .me-fold-cursor .me-fold, :where(.me) .me-fold.is-folded { opacity: 1; }
 :where(.me) .me-fold.is-folded { transform: rotate(-90deg); }
 :where(.me) .me-fold:hover { color: var(--me-fg); background: var(--me-code-bg); }
-:where(.me) .cm-foldPlaceholder { background: var(--me-code-bg); border: var(--me-line-w) solid var(--me-line); border-radius: 4px; color: var(--me-faint); padding: 0 6px; margin-left: 6px; }
+.me .cm-foldPlaceholder { background: var(--me-code-bg); border: var(--me-line-w) solid var(--me-line); border-radius: 4px; color: var(--me-faint); padding: 0 6px; margin-left: 6px; }
+.me .me-callout-head .cm-foldPlaceholder { display: none; } /* (a folded callout is its title alone, as notes apps show it; CodeMirror's own theme outweighs a :where rule, so these name .me) */
 /* task states, broken links, coloured highlights, resizing pictures */
 :where(.me-live) .me-task-state { display: inline-grid; place-items: center; width: 1em; height: 1em; vertical-align: -0.15em; cursor: pointer; } /* (a task state: its icon in its colour, task-states.ts) */
 :where(.me-live, .me-doc) :is(.me-task-state, .task-state) .me-state-icon { width: 1em; height: 1em; margin: 0; vertical-align: 0; }
@@ -170,7 +171,7 @@ export const EDITOR_CSS = `
 :where(.me-media-tools) { position: absolute; top: 6px; right: 6px; display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 12px); gap: 2px; padding: 2px; border-radius: var(--me-radius); background: color-mix(in oklch, var(--me-bg) 85%, transparent); opacity: 0; transition: opacity 0.12s; }
 :where(.me-media-tools) { pointer-events: none; } /* (hidden, its place takes no pointer: the words above a small picture are never covered by its unseen bar) */
 :where(.me-media:hover, .me-media.is-selected) .me-media-tools { opacity: 1; pointer-events: auto; }
-:where(.me-media.is-small) .me-media-tools { top: auto; bottom: calc(100% + 4px); right: 0; max-width: none; flex-wrap: nowrap; z-index: 2; background: var(--me-bg); border: var(--me-line-w) solid var(--me-line); box-shadow: 0 4px 12px color-mix(in oklch, var(--me-fg) 18%, transparent); } /* (above a small picture, where it is readable) */
+:where(.me-media.is-small) .me-media-tools { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; max-width: none; flex-wrap: nowrap; z-index: 2; background: var(--me-bg); border: var(--me-line-w) solid var(--me-line); box-shadow: 0 4px 12px color-mix(in oklch, var(--me-fg) 18%, transparent); } /* (above a small picture, where it is readable) */ /* (from the picture's left edge into the column: never out over the margin, where an outline stands) */
 :where(.me-media.is-small.is-below) .me-media-tools { bottom: auto; top: calc(100% + 4px); } /* (its Markdown is the line above, being edited: the bar goes under the picture) */
 :where(.me-media) .me-resize { z-index: 2; } /* (over a video's player bar too) */
 :where(.me-media.is-missing) { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; padding: 10px 14px; border-radius: var(--me-radius); background: var(--me-code-bg); color: var(--me-muted); font-size: 0.9em; }
@@ -197,9 +198,9 @@ export const EDITOR_CSS = `
 :where(.me-table) .me-cell > :is(p, .callout):last-child { margin-bottom: 0; }
 :where(.me-table) .me-cell.is-editing { --me-pad: 0; --me-width: none; }
 :where(.me-plain) { --me-width: none; } /* (a text file is not a page to read: the whole width, line by line) */
-:where(.me) .cm-gutters { background: transparent; border: 0; color: var(--me-faint); font-family: var(--me-mono); font-size: 0.85em; }
-:where(.me) .cm-gutter.cm-lineNumbers .cm-gutterElement { padding: 0 12px 0 8px; } :where(.me) .cm-activeLineGutter { background: transparent; color: var(--me-fg); }
-:where(.me:not(.me-plain)) .cm-scroller:has(.cm-gutters) { padding-left: max(0px, calc((100% - var(--me-width)) / 2 - 3em)); } :where(.me:not(.me-plain)) .cm-scroller:has(.cm-gutters) .cm-content { margin-left: 0; } /* (a note's numbers stand by its lines, not at the window's edge) */
+.me .cm-gutters { background: transparent; border: 0; color: var(--me-faint); font-family: var(--me-mono); font-size: 0.85em; }
+:where(.me) .cm-gutter.cm-lineNumbers .cm-gutterElement { padding: 0 12px 0 8px; } .me .cm-activeLineGutter { background: transparent; color: var(--me-fg); }
+:where(.me:not(.me-plain)) .me-body > .cm-editor > .cm-scroller:has(> .cm-gutters) { padding-left: max(0px, calc((100% - var(--me-width)) / 2 - 3em)); } :where(.me:not(.me-plain)) .me-body > .cm-editor > .cm-scroller:has(> .cm-gutters) .cm-content { margin-left: 0; } /* (a note's numbers stand by its lines, not at the window's edge) */
 :where(.me-table) .me-cell.is-editing ::selection { background: transparent; }
 :where(.me-table) .me-cell a { text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--me-accent) 40%, transparent); text-underline-offset: 2px; }
 :where(.me-table) .me-cell a.me-wikilink-broken { color: var(--me-faint); text-decoration-style: dashed; text-decoration-color: var(--me-faint); }
@@ -262,10 +263,14 @@ export const EDITOR_CSS = `
 /* preview mode */
 :where(.me-preview) { position: absolute; inset: 0; overflow: auto; padding: var(--me-pad) 0; line-height: var(--me-line-height); background: var(--me-bg); color: var(--me-fg); }
 :where(.me-preview):focus { outline: none; }
+/* The words' size (a host's zoom: --me-text-size) is the writing's and the preview's only; the note's own controls round and in them stay at --me-size. */
+:where(.me) :is(.cm-editor, .me-preview) { font-size: var(--me-text-size, var(--me-size)); }
+:where(.me) :is(.cm-panels, .cm-tooltip, .me-media-tools, .note-props-slot, .me-preview-find) { font-size: var(--me-size); }
+:where(.me-preview) { user-select: text; -webkit-user-select: text; } /* (its words can be selected and copied, whatever the host sets round it) */
 :where(.me-preview > .me-page) { max-width: var(--me-width); margin: 0 auto; padding: 0 var(--me-pad); }
 :where(.me-doc) :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; }
 /* (a block's gap is one line, as a blank line between blocks is in the editor) */
-:where(.me-doc) > * { margin-top: 0; margin-bottom: calc(var(--me-size) * var(--me-line-height)); }
+:where(.me-doc) > * { margin-top: 0; margin-bottom: calc(1em * var(--me-line-height)); }
 :where(.me-doc) h1 { font-size: var(--me-h1); color: var(--me-h1-fg, inherit); } :where(.me-doc) h2 { font-size: var(--me-h2); color: var(--me-h2-fg, inherit); } :where(.me-doc) h3 { font-size: var(--me-h3); color: var(--me-h3-fg, inherit); }
 :where(.me-doc) h4 { font-size: var(--me-h4); color: var(--me-h4-fg, inherit); } :where(.me-doc) h5 { font-size: var(--me-h5); color: var(--me-h5-fg, inherit); } :where(.me-doc) h6 { font-size: var(--me-h6); color: var(--me-h6-fg, inherit); } /* (every heading of a drawn page takes the note styles, as live editing does: H4 to H6 had neither size nor colour here) */
 :where(.me-doc) a { color: var(--me-link-fg, var(--me-accent)); cursor: pointer; }
