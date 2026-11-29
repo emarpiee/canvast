@@ -80,6 +80,7 @@ export function linkPopover(view: EditorView, opts: LinkPopoverOptions): { atCur
     };
     if (!found || found.kind === "missing") {
       body.textContent = opts.words.missing.replace("{name}", target);
+      body.classList.add("is-message"); // (a line of words: the box as tall as they are)
       if (opts.create) head.append(button(opts.words.create, () => void opts.create!(target).then((ok) => ok && ((current = ""), void show(target, anchor, true)))));
     } else if (found.kind === "media") {
       head.append(button(opts.words.open, () => (close(), opts.open(target))));
@@ -130,11 +131,15 @@ export function linkPopover(view: EditorView, opts: LinkPopoverOptions): { atCur
     }
     clearTimeout(closeTimer);
     const target = a.getAttribute("data-wiki")!;
+    // (a canvas is not a note to read here: its link only goes there)
+    if (/^canvas:/i.test(target)) return;
     if (target === current && box) return;
     clearTimeout(openTimer);
-    openTimer = window.setTimeout(() => void show(target, a.getBoundingClientRect(), false), 450);
+    // (only while the note is still on the page: a link followed meanwhile has taken it away)
+    openTimer = window.setTimeout(() => void (view.dom.isConnected && a.isConnected && show(target, a.getBoundingClientRect(), false)), 450);
   };
   const outside = (e: PointerEvent): void => {
+    clearTimeout(openTimer); // (a press, a link followed too: no popover opening after it)
     if (box && !box.contains(e.target as Node)) close();
   };
   view.dom.addEventListener("pointermove", move);
@@ -155,6 +160,7 @@ export function linkPopover(view: EditorView, opts: LinkPopoverOptions): { atCur
       return false;
     },
     destroy() {
+      clearTimeout(openTimer);
       close();
       view.dom.removeEventListener("pointermove", move);
       document.removeEventListener("pointerdown", outside, true);

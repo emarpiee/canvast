@@ -31,7 +31,7 @@ export const BEHAVIORS = [
   { id: "marker-hop", does: "Alt+] and Alt+[ step over marks", from: "notes apps" },
   { id: "task-toggle", does: "Ctrl+L makes and ticks a task", from: "notes apps" },
   { id: "reflow", does: "Alt+Q joins a wrapped paragraph", from: "notes apps" },
-  { id: "link-follow", does: "A click on a drawn link follows it", from: "notes apps" },
+  { id: "link-follow", does: "Ctrl+click follows a link; a plain click edits it", from: "notes apps" },
   { id: "picture-select", does: "A picture is drawn, never opened by the cursor; a click selects it, + − 0 size it, Enter or Tab edits it, Space shows it full size", from: "notes apps (2026)" },
   { id: "block-drag", does: "Every block has a grip at its left on hover: dragged, the block moves between two others (the table's grip too)", from: "canvast's first editor; block editors" },
   { id: "clear-format", does: "Clear formatting takes the selected words' inline marks off", from: "notes apps" },

@@ -234,6 +234,7 @@ export const EDITOR_CSS = `
 :where(.me-link-pop-title) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 :where(.me-link-pop-btn) { width: auto; padding: 0 8px; font-size: 12px; color: var(--me-accent); }
 :where(.me-link-pop-body) { flex: 1; min-height: 6rem; overflow: auto; padding: 4px 0; font-size: 0.9em; color: var(--me-muted); }
+:where(.me-link-pop-body.is-message) { flex: none; min-height: 0; padding: 10px 12px; }
 :where(.me-link-pop-body) > .me { height: auto; min-height: 6rem; --me-pad: 12px; }
 :where(.me-link-pop-body) img, :where(.me-link-pop-body) video { display: block; max-width: 100%; margin: 8px auto; border-radius: var(--me-radius); }
 /* the date picker */
