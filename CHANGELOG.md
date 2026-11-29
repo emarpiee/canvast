@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.63.32 — Long notes in preview (2026-11-29)
+
+- **Fixed before release:** in a long note opened in preview, the code blocks past what had been shown had only Copy in their corner (no language list, no line numbers): the note's structure is read to its end first. ([Notes](README.md#notes))
+- **Fixed before release:** where a scrollbar takes room (Firefox), a note's page stood half a scrollbar to the left, in preview and live mode; the same room is kept on the other side, so it is centred. ([Notes](README.md#notes))
+
 ## 0.63.31 — A note's mode at a glance (2026-11-29)
 
 - **Changed:** a note's modes each have their colour, on the toolbar's mode button and in its list, so the view a note is in reads at a glance: Live green (writing), Source amber (the Markdown, as code), Preview blue (reading), in light and dark. ([Notes](README.md#notes))

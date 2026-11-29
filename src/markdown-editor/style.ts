@@ -303,6 +303,9 @@ export const EDITOR_CSS = `
 /* The words' size (a host's zoom: --me-text-size) is the writing's and the preview's only; the note's own controls round and in them stay at --me-size. */
 :where(.me) :is(.cm-editor, .me-preview) { font-size: var(--me-text-size, var(--me-size)); }
 :where(.me) :is(.cm-panels, .cm-tooltip, .me-media-tools, .note-props-slot, .me-preview-find) { font-size: var(--me-size); }
+/* The page centred in what is seen, in both modes: where a scrollbar takes room (Firefox, classic scrollbars) the same room is kept on the
+   other side, or the words stood half a scrollbar to the left. Nothing changes where scrollbars float over the page. */
+:where(.me-preview), :where(.me) .cm-scroller { scrollbar-gutter: stable both-edges; }
 :where(.me-preview) { user-select: text; -webkit-user-select: text; } /* (its words can be selected and copied, whatever the host sets round it) */
 :where(.me-preview > .me-page) { max-width: var(--me-width); margin: 0 auto; padding: 0 var(--me-pad); }
 :where(.me-doc) :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; }

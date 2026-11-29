@@ -1514,6 +1514,16 @@ test("callouts are cards (typed with [! and its list), a heading folds what is u
   await expect(page(p).locator(".cm-line", { hasText: "Under the heading." })).toHaveCount(0);
 });
 
+test("a long note opened in preview: a code block at its end has its whole corner (the note's structure is read to its end first)", async ({ app }) => {
+  const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.editorMode", "preview"));
+  const NOTE = "# Long\n\n" + Array.from({ length: 300 }, (_, i) => `Line ${i + 1} with **bold** words.`).join("\n\n") + "\n\n```javascript\nlet a = 1;\n```\n";
+  await p.getByTestId("view-assets").click();
+  await p.getByTestId("assets-import-input").setInputFiles({ name: "Long.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
+  await card(p, hashOf(NOTE)).dblclick();
+  await expect(note(p).locator(".me-preview pre .me-code-lang")).toHaveText("javascript");
+});
+
 test("the right-click menu highlights in colours; the link popover opens a linked note to write in; math and diagrams are drawn", async ({ app }) => {
   test.skip(test.info().project.name !== "chromium", "one browser is enough for what the libraries draw");
   const p = app.page;

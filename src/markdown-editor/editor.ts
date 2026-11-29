@@ -5,7 +5,7 @@ import { footnoteClick, footnoteHover } from "./footnotes";
 import { autocompletion, completionStatus, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { SearchQuery, getSearchQuery, openSearchPanel, search, searchKeymap, setSearchQuery } from "@codemirror/search";
 import { findBar, previewFind, type FindWords } from "./search-panel";
@@ -705,13 +705,17 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     }
     // (each line of a code block in an element of its own, so the line numbers' switch numbers them here as in live mode; the words are the
     // same text nodes, so finding, copying and the code's colours are unchanged)
+    // (the note's structure read to its end: the editor reads it only as far as it has been shown, and a note that opens in preview, or a
+    // long one, has not been; read once, when a code block asks)
+    let whole: ReturnType<typeof syntaxTree> | null = null;
+    const tree = (): ReturnType<typeof syntaxTree> => (whole ??= ensureSyntaxTree(view.state, view.state.doc.length, 1000) ?? syntaxTree(view.state));
     for (const code of page.querySelectorAll<HTMLElement>("pre:not(.language-mermaid) > code")) {
       const lines = (code.textContent ?? "").replace(/\n$/, "").split("\n");
       // (its corner as in live mode: the language list, the line numbers' switch, Copy; a block the page cannot place in the text, Copy alone)
       const pre = code.parentElement!;
       let fenced: SyntaxNode | null = null;
       const from = pre.dataset["from"];
-      if (from !== undefined) for (let n: SyntaxNode | null = syntaxTree(view.state).resolveInner(Number(from) + 1, 1); n; n = n.parent) if (n.name === "FencedCode") { fenced = n; break; }
+      if (from !== undefined) for (let n: SyntaxNode | null = tree().resolveInner(Number(from) + 1, 1); n; n = n.parent) if (n.name === "FencedCode") { fenced = n; break; }
       if (fenced) {
         const b = codeBlockOf(view.state, fenced, labels.plainText);
         pre.append(codeFlair(view, b.language, b.fenceEnd, b.from, b.to, liveCtx, b.detected));
