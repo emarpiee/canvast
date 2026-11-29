@@ -1,6 +1,6 @@
 // Markdown as HTML, from the same parse tree the editor marks. It needs no DOM (it runs in Node too) and writes only what it was given: raw HTML
 // in the Markdown is escaped unless `html` is on, and then the caller must clean what it shows (the editor's preview does: `cleanHtml`).
-import type { SyntaxNode } from "@lezer/common";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import { readAlt, type PictureAlt } from "./picture-alt";
 import { parser } from "./syntax";
 import { FOLD_ICON, calloutLook, defaultTitle } from "./callouts";
@@ -60,6 +60,22 @@ export function cellHtml(raw: string, opts: RenderOptions = {}): string | null {
   const lines = raw.split(/<br\s*\/?>/i);
   if (!lines.some((l) => /^\s*(?:[-*+]\s|\d{1,9}[.)]\s|>)/.test(l))) return null;
   return renderMarkdown(lines.map((l) => l.trim()).join("\n"), { ...opts, taskOffsets: false, blockOffsets: false });
+}
+
+/** A reference link's label as it is looked up: case and runs of spaces do not count (CommonMark). */
+export const normLabel = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
+/** The note's link reference definitions (`[name]: address`), by label: a `[name]` or `[words][name]` with none is words, not a link. */
+export function linkReferences(tree: Tree, text: (from: number, to: number) => string): Map<string, string> {
+  const refs = new Map<string, string>();
+  tree.iterate({
+    enter: (n) => {
+      if (n.name !== "LinkReference") return;
+      const label = n.node.getChild("LinkLabel"), url = n.node.getChild("URL");
+      if (label && url) refs.set(normLabel(text(label.from + 1, label.to - 1)), text(url.from, url.to).replace(/^<|>$/g, ""));
+      return false;
+    },
+  });
+  return refs;
 }
 
 export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
@@ -209,16 +225,8 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
   };
 
   // Link reference definitions first (`[name]: address`), used by links anywhere.
-  const norm = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
-  const refs = new Map<string, string>();
-  tree.iterate({
-    enter: (n) => {
-      if (n.name !== "LinkReference") return;
-      const label = n.node.getChild("LinkLabel"), url = n.node.getChild("URL");
-      if (label && url) refs.set(norm(text(label.from + 1, label.to - 1)), text(url.from, url.to).replace(/^<|>$/g, ""));
-      return false;
-    },
-  });
+  const norm = normLabel;
+  const refs = linkReferences(tree, text);
 
   const block = (n: SyntaxNode): string => {
     switch (n.name) {
@@ -268,7 +276,8 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
         const st = m ? taskStateOf(m[1]!) : undefined;
         if (st && first) {
           const kind = st.id;
-          return `<li class="task ${kind}" data-state="${escapeHtml(st.char)}"><span class="task-state task-${kind} me-co-${st.colour}" title="${escapeHtml(st.name)}">${st.icon}</span> ${inline(first, first.from + 3).trim()}${blocks(n, (c) => c.from !== first.from && c.name !== "ListMark")}</li>`;
+          const at = opts.taskOffsets ? ` data-task="${first.from}" role="button"` : ""; // (where its `[` is: a click lists the states)
+          return `<li class="task ${kind}" data-state="${escapeHtml(st.char)}"><span class="task-state task-${kind} me-co-${st.colour}" title="${escapeHtml(st.name)}"${at}>${st.icon}</span> ${inline(first, first.from + 3).trim()}${blocks(n, (c) => c.from !== first.from && c.name !== "ListMark")}</li>`;
         }
         if (task) {
           const marker = task.getChild("TaskMarker");

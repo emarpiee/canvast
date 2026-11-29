@@ -74,6 +74,16 @@ export const EDITOR_CSS = `
 :where(.me-fn-pop) > p:last-child { margin-bottom: 0; }
 :where(.me) .me-hl-dot { display: inline-block; width: 0.6em; height: 0.6em; margin: 0 0.15em; border-radius: 50%; vertical-align: 0.05em; background: var(--me-hl) !important; }
 :where(.me) .me-t-hl, :where(.me) .me-mark { background: var(--me-mark-bg); color: var(--me-mark-fg); border-radius: 2px; }
+/* Simple inline HTML, as notes apps draw it: <kbd> a key cap; the others as their tags (in live mode the words between hidden tags). */
+:where(.me-doc) kbd, :where(.me) .me-html-kbd { padding: 0.05em 0.4em; border: var(--me-line-w) solid var(--me-line); border-bottom-width: 2px; border-radius: 4px; background: var(--me-code-bg); font-family: var(--me-mono); font-size: 0.85em; white-space: nowrap; }
+:where(.me) :is(.me-html-u, .me-html-ins) { text-decoration: underline; }
+:where(.me) :is(.me-html-s, .me-html-del) { text-decoration: line-through; }
+:where(.me) :is(.me-html-b, .me-html-strong) { font-weight: 700; }
+:where(.me) :is(.me-html-i, .me-html-em) { font-style: italic; }
+:where(.me) .me-html-sup { vertical-align: super; font-size: 0.75em; }
+:where(.me) .me-html-sub { vertical-align: sub; font-size: 0.75em; }
+:where(.me) .me-html-small { font-size: 0.85em; }
+:where(.me) .me-html-mark { background: var(--me-mark-bg); color: var(--me-mark-fg); border-radius: 2px; }
 :where(.me) .me-t-link { color: var(--me-accent); }
 :where(.me) .me-t-mono { font-family: var(--me-mono); font-size: 0.92em; background: var(--me-code-bg); padding: 1px 4px; border-radius: 4px; }
 :where(.me) .me-t-mark { color: var(--me-faint); }
@@ -166,6 +176,7 @@ export const EDITOR_CSS = `
 .me .me-callout-head .cm-foldPlaceholder { display: none; } /* (a folded callout is its title alone, as notes apps show it; CodeMirror's own theme outweighs a :where rule, so these name .me) */
 /* task states, broken links, coloured highlights, resizing pictures */
 :where(.me-live) .me-task-state { display: inline-grid; place-items: center; width: 1em; height: 1em; vertical-align: -0.15em; cursor: pointer; } /* (a task state: its icon in its colour, task-states.ts) */
+:where(.me-preview) .task-state[data-task] { cursor: pointer; } /* (a click lists the states, as in live mode) */
 :where(.me-live, .me-doc) :is(.me-task-state, .task-state) .me-state-icon { width: 1em; height: 1em; margin: 0; vertical-align: 0; }
 :where(.me-live, .me-doc) .me-co-blue { color: var(--me-blue); } :where(.me-live, .me-doc) .me-co-cyan { color: var(--me-cyan); } :where(.me-live, .me-doc) .me-co-green { color: var(--me-green); } :where(.me-live, .me-doc) .me-co-yellow { color: var(--me-yellow); } :where(.me-live, .me-doc) .me-co-orange { color: var(--me-orange); } :where(.me-live, .me-doc) .me-co-red { color: var(--me-red); } :where(.me-live, .me-doc) .me-co-purple { color: var(--me-purple); } :where(.me-live, .me-doc) .me-co-grey { color: var(--me-grey); }
 :where(.me-live) :is(.me-comment, .me-comment-line) { color: var(--me-faint); } /* (a comment, %% included: faded, as notes apps show it) */

@@ -139,7 +139,7 @@ export function noteLinks(kind: NoteKind, text: string): { wiki: string[]; paths
   const paths: string[] = [];
   if (kind === "md") {
     outsideCode(withoutComments(text), (s) => {
-      for (const m of s.matchAll(/!?\[\[([^\[\]|\n#]+?)(?:#[^\[\]|\n]*)?(?:\|[^\[\]\n]*)?\]\]/g)) wiki.push(m[1]!.trim());
+      for (const m of s.matchAll(/(?<!\\)!?\[\[([^\[\]|\n#]+?)(?:#[^\[\]|\n]*)?(?:\|[^\[\]\n]*)?\]\]/g)) wiki.push(m[1]!.trim());
       for (const m of s.matchAll(LINK)) if (!m[2]!.startsWith(WIKI)) paths.push(plainAddress(m[2]!));
       for (const m of s.matchAll(/\s(?:src|href)="([^"]+)"/g)) paths.push(m[1]!);
       return s;
@@ -157,7 +157,7 @@ export function relinkNote(kind: NoteKind, text: string, change: { oldWiki: stri
   if (kind === "md" && change.oldWiki) {
     const old = change.oldWiki.toLowerCase();
     out = outsideCode(out, (s) =>
-      s.replace(/(!?)\[\[([^\[\]|\n#]+?)((?:#[^\[\]|\n]*)?(?:\|[^\[\]\n]*)?)\]\]/g, (m, bang: string, t: string, rest: string) => (wikiTarget(t).name === old || t.trim().toLowerCase() === old ? `${bang}[[${change.newWiki}${rest}]]` : m)),
+      s.replace(/(?<!\\)(!?)\[\[([^\[\]|\n#]+?)((?:#[^\[\]|\n]*)?(?:\|[^\[\]\n]*)?)\]\]/g, (m, bang: string, t: string, rest: string) => (wikiTarget(t).name === old || t.trim().toLowerCase() === old ? `${bang}[[${change.newWiki}${rest}]]` : m)),
     );
   }
   if (change.oldPath && change.oldPath !== change.newPath) {

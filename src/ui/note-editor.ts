@@ -155,7 +155,7 @@ const CHOICE_LOOK: ReadonlyArray<readonly [RegExp, string, string]> = [
 const lookOf = (id: string): readonly [string, string] => {
   // (Turn into's blocks: each with its own toolbar icon)
   // (the toolbar's Mode, Format and Insert lists: each choice with its toolbar icon)
-  if (id === "taskStateGroup" || id === "taskState.todo" || id === "taskState.done") return [NOTE_ICONS.taskList, id === "taskStateGroup" ? "In progress, cancelled, a star, a question…" : "The box shows this state"];
+  if (id === "taskStateGroup" || id === "taskState.todo" || id === "taskState.done") return [NOTE_ICONS.taskList, id === "taskStateGroup" ? "In progress, cancelled, a star, a question…" : id === "taskState.todo" ? "[ ]" : "[x]"] // (its mark, as each state shows its own);
   if (id.startsWith("taskState.")) return [NOTE_ICONS.taskList, "The box shows this state"];
   if (id === "clearFormat") return [NOTE_ICONS.clearFormat, "Every mark off these words"];
   if (id.startsWith("tool.")) {
@@ -202,8 +202,10 @@ function openChoices(at: DOMRect, items: readonly PopItem[], label: string): voi
     if (c.icon && c.detail) hint = c.detail; // (an item that brings its own look brings its line too: a callout type)
     return { id: `note.${c.id}`, command: `note.${c.id}`, label: c.label, hint, icon, ...(c.sep ? { sep: true } : {}), ...(c.disabled ? { disabled: true } : {}), ...(c.on ? { checked: true } : {}), ...(c.danger ? { danger: true } : {}), ...(c.sub ? { sub: c.sub.map(row) } : {}), run: () => void commands.press(`note.${c.id}`) };
   };
-  const rows: MenuItem[] = items.map(row);
-  showContextMenu(at.left, at.bottom, rows, label);
+  // (a long list to choose from, as a task's states: two columns of one-line rows, never taller than the window)
+  const LONG = 16;
+  const rows: MenuItem[] = items.map((c) => ({ ...row(c), ...(c.sub && c.sub.length > LONG ? { subColumns: true } : {}) }));
+  showContextMenu(at.left, at.bottom, rows, label, rows.length > LONG ? { columns: true } : {});
 }
 
 /** The app's icons on the editor's toolbar (the same thing shows the same icon everywhere). */

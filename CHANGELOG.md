@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.63.24 — Notes as notes apps show them (2026-11-29)
+
+- **Added:** `<kbd>` is drawn as a key cap in a note (`<kbd>Ctrl</kbd> + <kbd>P</kbd>`), and in live mode the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) show their words as the tag draws them, the tags hidden while the cursor is out of them. ([Notes](README.md#notes))
+- **Fixed before release:** in live mode, brackets with no address and no `[name]: address` in the note (`[words]`, an escaped `\[[words]]`) were drawn as a link with their brackets hidden; they are words, as in preview and notes apps. An escaped `\[[link]]` no longer counts as a link in the Library (Links, Linked from). ([Notes](README.md#notes))
+- **Fixed before release:** a press on a task state's icon in preview did nothing; it lists the states, as in live mode. The list of states (To do, Done and 23 more) was taller than the window: a long list to choose from opens in two columns of one-line rows, and To do and Done show their marks. ([Notes](README.md#notes))
+- **Changed:** the Library's Details button, the viewer's and a file panel's Properties buttons and the sort's direction show they are on as every pressed button does, filled with the accent (they had a thin ring). ([The Library](README.md#the-library))
+
 ## 0.63.23 — Diagrams full size (2026-11-29)
 
 - **Added:** a diagram in a note opens full size, to zoom (buttons, + and −, the wheel) and pan (drag), as a picture does: from the button in its corner in live mode, or a click on it in preview; the arrows go to the note's other diagrams, Escape closes. ([Notes](README.md#notes))

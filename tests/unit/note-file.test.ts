@@ -38,6 +38,9 @@ describe("a note's links to other items", () => {
   it("are found, wherever they are written", () => {
     expect(noteLinks("md", md)).toEqual({ wiki: ["Plan", "Projects/Plan", "cat.png", "Plan"], paths: ["../Pictures/cat.png", "Brief.md", "../Pictures/cat.png"] });
   });
+  it("are not found where a backslash escapes them, as notes apps read them (an escaped ! leaves a link, not an embed)", () => {
+    expect(noteLinks("md", "\\[[Not a link]] and \\![[Brief]]").wiki).toEqual(["Brief"]);
+  });
   it("are written again when the item is renamed or moved, nothing else", () => {
     expect(relinkNote("md", md, { oldWiki: "plan", newWiki: "Roadmap", oldPath: "", newPath: "" })).toBe(
       "See [[Roadmap]], [[Roadmap|the plan]], ![[cat.png]] and [[Roadmap#Goals]].\n![c](../Pictures/cat.png) [b](Brief.md) `[[Plan]]`\n<img src=\"../Pictures/cat.png\">\n",

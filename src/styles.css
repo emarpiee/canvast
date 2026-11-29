@@ -120,6 +120,7 @@
   --r-lg: 12px;
   --r-pill: 999px;
   --gear-w: calc(3 * var(--bar-h) + 2 * var(--s-4)); /* (New note, Pins and Settings, side by side, at the top right: the bars stop short of it) */
+  --menu-columns-w: 440px; /* (a menu in two columns, a long list to choose from: about twice a menu's width) */
   --r-dot: 50%; /* (a round dot, a swatch, a round button: a square in sharp corners) */
 
   /* ==== Design tokens (ADR 0068). Every colour, text size, weight, space, radius and icon size in this file is one of these; no literal
@@ -1368,7 +1369,6 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 .assets-btn:hover:not(:disabled) { background: var(--hud-hover); }
 .assets-btn.is-primary { color: var(--hud-accent-fg); background: var(--hud-accent); border-color: var(--hud-accent); }
 .assets-btn.is-primary:hover:not(:disabled) { background: var(--hud-accent-hover); }
-.assets-btn[aria-pressed="true"].is-icon, .panel-head .layer-btn[aria-pressed="true"] { box-shadow: inset 0 0 0 var(--state-w) var(--edge-active); } /* (an icon button that is on: the Library's details, a file's Properties on a canvas) */
 .assets-btn.is-danger:not(:disabled) { color: var(--hud-danger); }
 .assets-body { flex: 1; min-height: 0; display: flex; gap: var(--s-8); padding-top: var(--s-6); }
 .assets-main { position: relative; flex: 1; min-width: 0; }
@@ -1691,7 +1691,6 @@ button.asset-preview { display: flex; align-items: center; justify-content: cent
 .viewer-head > .vbtn.viewer-back, .viewer-head > .vbtn.viewer-hide, .viewer-head > .vbtn.viewer-details { position: static; color: var(--icon-btn-rest); background: transparent; border-color: transparent; }
 .viewer-head > .vbtn.viewer-back { width: auto; gap: var(--pair-gap); padding: 0 var(--pair-pad); }
 .viewer-head > .vbtn:is(.viewer-back, .viewer-hide, .viewer-details):hover:not(:disabled) { color: var(--icon-btn-hover); background: var(--hud-hover); }
-.viewer-head > .vbtn.viewer-details[aria-pressed="true"] { box-shadow: inset 0 0 0 var(--state-w) var(--edge-active); }
 .nav-pair { display: inline-flex; flex: none; align-items: center; gap: var(--s-2); } /* (back and forward: one pair, in every header) */
 .viewer-head > .nav-pair { margin-inline: var(--s-4); }
 .viewer-crumb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--hud-muted); }
@@ -2337,6 +2336,11 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .pop-menu.is-compact button { min-height: var(--field-h); gap: var(--s-4); font: var(--font-value); }
 .pop-menu.is-compact .menu-hint { display: inline; margin-left: var(--s-4); }
 .pop-menu.is-compact .menu-text { display: flex; align-items: baseline; gap: var(--s-4); }
+/* A long list to choose from (a task's states): two columns of one-line rows; a group's line runs across both, from the column it starts in. */
+.pop-menu.is-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: min(var(--menu-columns-w), calc(100vw - 2 * var(--edge))); }
+.pop-menu.is-columns button.has-sep { grid-column-start: 1; }
+.pop-menu.is-columns button.has-sep::before { right: calc(-100% - var(--s-1)); }
+.pop-menu.is-columns button.has-sep + button { margin-top: var(--s-2); }
 .pop-menu button.has-sep { margin-top: var(--s-2); position: relative; }
 .pop-menu button.has-sep::before { content: ""; position: absolute; left: var(--s-2); right: var(--s-2); top: calc(-1 * var(--s-1) - 1px); border-top: var(--line-w) solid var(--hud-border); }
 .pop-menu button.is-danger { color: var(--hud-danger); }
@@ -3409,7 +3413,7 @@ dialog.choice-dialog .confirm-actions { margin-top: var(--s-8); }
 .view-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-4); min-height: var(--bar-h); border-bottom: var(--line-w) solid var(--hud-border); }
 .view-bar .layer-btn { flex: none; width: var(--ctl); height: var(--ctl); border-radius: var(--ctl-r); opacity: 1; }
 .view-bar .layer-btn svg { width: var(--icon-md); height: var(--icon-md); }
-.view-bar .layer-btn[aria-pressed="true"] { color: var(--hud-accent-fg); background: var(--hud-accent); }
+.view-bar .layer-btn[aria-pressed="true"] { color: var(--hud-accent-fg); background: var(--hud-accent); box-shadow: none; }
 .view-field { display: inline-flex; align-items: center; gap: var(--s-4); font: var(--font-meta); color: var(--hud-muted); }
 .view-gap { width: var(--s-8); }
 .pdf-at { width: calc(var(--ctl) * 2); }
@@ -3604,4 +3608,8 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 :is(.assets-btn.is-icon:not(.is-primary, .is-danger), .viewer-head > .vbtn, .panel-head .layer-btn, .asset-sec h3 > .layer-btn, .more-btn, .nav-more, .side-more, .side-add, .search-help-btn, .field-type, .field-grip):hover:not(:disabled), :is(.assets-btn.is-icon:not(.is-primary, .is-danger), .viewer-head > .vbtn, .panel-head .layer-btn, .asset-sec h3 > .layer-btn, .more-btn, .nav-more, .side-more, .side-add, .search-help-btn, .field-type, .field-grip):is([aria-pressed="true"], [aria-expanded="true"]) { color: var(--icon-btn-active); }
 :is(.assets-btn.is-icon:not(.is-primary, .is-danger), .viewer-head > .vbtn, .panel-head .layer-btn, .asset-sec h3 > .layer-btn, .more-btn, .nav-more, .side-more, .side-add, .search-help-btn, .field-type, .field-grip):hover:not(:disabled):not([aria-pressed="true"]) { color: var(--icon-btn-hover); }
 :is(.assets-btn.is-icon:not(.is-primary, .is-danger), .viewer-head > .vbtn, .panel-head .layer-btn, .asset-sec h3 > .layer-btn, .more-btn, .nav-more, .side-more, .side-add, .search-help-btn, .field-type, .field-grip):disabled { opacity: var(--icon-btn-disabled); }
+/* An icon button that is on (the Library's details, the sort's direction, a file's Properties in the viewer or on a canvas, a panel's toggles): filled
+   with the accent, the one look of a pressed button in every bar; favourite and hide show theirs in the icon itself (a filled star, an eye). */
+:is(.assets-btn.is-icon:not([data-action^="favorite"], [data-action^="hide"]), .viewer-head > .vbtn.viewer-details, .panel-head .layer-btn)[aria-pressed="true"] { color: var(--hud-accent-fg); background: var(--hud-accent); box-shadow: none; }
+:is(.assets-btn.is-icon:not([data-action^="favorite"], [data-action^="hide"]), .viewer-head > .vbtn.viewer-details, .panel-head .layer-btn)[aria-pressed="true"]:hover:not(:disabled) { color: var(--hud-accent-fg); background: var(--hud-accent-hover); }
 :is(.panel-head, .asset-sec h3) .layer-btn[aria-pressed="false"] { opacity: 1; } /* (an off switch is shown by its colour here, not faded as a layer's eye) */

@@ -335,7 +335,7 @@ test("a note's properties (YAML, as notes apps write them) are its item's tags, 
 
 test("[[links]] between notes: shown by their words, Ctrl+click opens the note, [[ offers the library's notes and canvases, kept as written", async ({ app }) => {
   const p = app.page;
-  const PLAN = "# Plan\n\nSee [[Brief|the brief]].\n";
+  const PLAN = "# Plan\n\nSee [[Brief|the brief]].\n\nNot links: [plain words], \\[[escaped]]; keys <kbd>Ctrl</kbd>.\n";
   await p.getByTestId("view-assets").click();
   await p.getByTestId("assets-import-input").setInputFiles([
     { name: "Plan.md", mimeType: "text/markdown", buffer: Buffer.from(PLAN) },
@@ -344,13 +344,19 @@ test("[[links]] between notes: shown by their words, Ctrl+click opens the note, 
   await card(p, hashOf(PLAN)).dblclick();
   const link = page(p).locator('.me-wikilink[data-wiki="Brief"]').first();
   await expect(link).toHaveText("the brief");
+  // As notes apps show them: brackets with no address (nor a `[name]: address` of the note) are words, an escaped `\[[` is no link, and a
+  // simple tag (<kbd>) draws its words as the tag does, the tags hidden.
+  const plain = page(p).locator(".cm-line", { hasText: "Not links" });
+  await expect(plain).toHaveText("Not links: [plain words], [[escaped]]; keys Ctrl.");
+  await expect(plain.locator(".me-link, .me-wikilink")).toHaveCount(0);
+  await expect(plain.locator(".me-html-kbd")).toHaveText("Ctrl");
   // Typed: [[ offers the notes of the library; the one chosen goes in as a link.
   await endOf(p, words(p));
   await p.keyboard.type(" Also [[Bri");
   const list = (await p.locator(".cm-tooltip-autocomplete").boundingBox())!;
   expect(list.x >= 0 && list.x + list.width <= (p.viewportSize()?.width ?? 1280), "the [[ list is inside the window").toBe(true);
   await choice(p, "Brief").click();
-  await expect.poll(() => text(p)).toBe("# Plan\n\nSee [[Brief|the brief]]. Also [[Brief]]\n");
+  await expect.poll(() => text(p)).toBe("# Plan\n\nSee [[Brief|the brief]]. Also [[Brief]]\n\nNot links: [plain words], \\[[escaped]]; keys <kbd>Ctrl</kbd>.\n");
   // Resting the pointer on a link shows the preview of what it points at.
   await heading(p).click(); // (the cursor away from the links: they show their words)
   await link.hover();
@@ -1451,8 +1457,17 @@ test("callouts are cards (typed with [! and its list), a heading folds what is u
   expect(await text(p)).toContain("> [!faq]- Hidden");
   // A task state's box: its icon; a press lists the states, the one chosen is written in the box.
   await page(p).locator(".me-task-star").dispatchEvent("mousedown");
+  await expect(p.locator(".pop-menu.is-columns"), "a long list to choose from: two columns, never taller than the window").toHaveCount(1);
   await p.locator('.pop-menu [data-id="note.taskState.question"]').click();
   await expect.poll(() => text(p)).toContain("- [?] Star");
+  // In preview too: a press on its icon lists the states, and the page shows the one chosen.
+  await page(p).locator(".cm-line", { hasText: "Under the heading." }).click();
+  await p.keyboard.press("Control+e");
+  await note(p).locator('.me-preview .task-state[data-task]').click();
+  await p.locator('.pop-menu [data-id="note.taskState.star"]').click();
+  await expect.poll(() => text(p)).toContain("- [*] Star");
+  await expect(note(p).locator(".me-preview li.task")).toHaveAttribute("data-state", "*");
+  await p.keyboard.press("Control+e");
   // Sort by the first column from a cell's menu.
   await page(p).locator(".me-table td .me-cell").first().click({ button: "right" });
   await p.locator(".pop-menu [data-sub]", { hasText: "Sort" }).click(); // (the table's menu groups its actions: Sort opens beside it)

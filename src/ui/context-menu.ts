@@ -1,6 +1,6 @@
 import type { CommandRegistry } from "../commands/registry";
 import { installMenuKeys, openMoreMenu } from "./more-menu";
-import type { MenuItem } from "./more-menu";
+import type { MenuItem, MenuOptions } from "./more-menu";
 import { ICONS } from "./icons";
 
 /** What a right click on the canvas offers, by command title: on something picked, and on empty canvas. Each is a command of the registry, so it is the same action as everywhere else. */
@@ -65,7 +65,7 @@ export function canvasItems(registry: CommandRegistry, onThing: boolean, only?: 
 
 let anchorEl: HTMLElement | null = null;
 /** Open `items` as a menu at a point of the window (an invisible anchor there: the menu opens to the right and down, or where there is room). */
-export function showContextMenu(clientX: number, clientY: number, items: readonly MenuItem[], label: string): void {
+export function showContextMenu(clientX: number, clientY: number, items: readonly MenuItem[], label: string, opts: MenuOptions = {}): void {
   if (!items.length) return;
   const anchor = document.createElement("div");
   anchor.style.cssText = `position:fixed;left:${clientX}px;top:${clientY}px;width:0;height:0;pointer-events:none`;
@@ -74,7 +74,7 @@ export function showContextMenu(clientX: number, clientY: number, items: readonl
   anchorEl?.remove(); // (one anchor at a time: the one of the last menu is replaced)
   document.body.appendChild(anchor);
   anchorEl = anchor;
-  openMoreMenu(anchor, items, label);
+  openMoreMenu(anchor, items, label, opts);
 }
 
 export interface ContextPoint {

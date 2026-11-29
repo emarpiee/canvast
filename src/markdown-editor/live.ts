@@ -2,7 +2,7 @@
 // show their marks (a heading's `#`, `**`, a quote's `>`, a list's `-`, a task's `[ ]`, a picture's source); links, wiki links and
 // highlights show theirs only where the selection touches them. Elsewhere marks are hidden and pictures, task boxes, rules, callouts,
 // code cards and tables are drawn. Source mode is the same editor without this layer.
-import { renderMarkdown } from "./render";
+import { linkReferences, normLabel, renderMarkdown } from "./render";
 import { hideFootnote, showFootnote } from "./footnotes";
 import { syntaxTree } from "@codemirror/language";
 import { StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
@@ -692,6 +692,14 @@ class CodeFlair extends WidgetType {
   }
 }
 
+/** The note's link reference definitions, read once per text (the decorations are drawn again on every move of the cursor). */
+const refsByDoc = new WeakMap<EditorState["doc"], Map<string, string>>();
+const referencesOf = (state: EditorState): Map<string, string> => {
+  let refs = refsByDoc.get(state.doc);
+  if (!refs) refsByDoc.set(state.doc, (refs = linkReferences(syntaxTree(state), (a, b) => state.sliceDoc(a, b))));
+  return refs;
+};
+
 /** The decorations of the lines on screen. */
 function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
   const { state } = view;
@@ -743,6 +751,23 @@ function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
           case "Escape":
             if (!lineActive(n.from)) hideMark(n.from, n.from + 1);
             return;
+          case "HTMLTag": {
+            // (a simple inline tag and its closing one on the line, `<kbd>Ctrl</kbd>`: its words drawn as the page draws the tag, the tags hidden
+            // while the cursor is out of them, as notes apps do; nothing of it is put in the page as HTML)
+            const open = /^<(kbd|u|sup|sub|mark|s|del|ins|small|b|strong|i|em|span)>$/i.exec(text(n));
+            if (!open) return;
+            const tag = open[1]!.toLowerCase();
+            const line = lineOf(n.from);
+            const end = state.sliceDoc(n.to, line.to).toLowerCase().indexOf(`</${tag}>`);
+            if (end < 0) return;
+            const closeFrom = n.to + end, closeTo = closeFrom + tag.length + 3;
+            if (closeFrom > n.to) out.push(Decoration.mark({ class: `me-html-${tag}` }).range(n.to, closeFrom));
+            if (!touches(state, n.from, closeTo)) {
+              hideMark(n.from, n.to);
+              hideMark(closeFrom, closeTo);
+            }
+            return;
+          }
           case "Comment": case "CommentBlock":
             // (a comment: shown faded, its %% too, as notes apps show it while writing; nothing in it is drawn as a link or a tag)
             if (name === "CommentBlock") for (let l = lineOf(n.from).number; l <= lineOf(n.to).number; l++) out.push(Decoration.line({ class: "me-comment-line" }).range(state.doc.line(l).from));
@@ -760,9 +785,17 @@ function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
             const marks = n.getChildren("LinkMark");
             const url = n.getChild("URL");
             const close = marks.find((m) => text(m) === "]");
-            const href = url ? text(url).replace(/^<|>$/g, "") : "";
+            let href = url ? text(url).replace(/^<|>$/g, "") : "";
             // (`[label](` with no `)` yet is no link: its brackets stay while the address is typed)
             const finished = !!url || !!n.getChild("LinkLabel") || state.sliceDoc(n.to, n.to + 1) !== "(";
+            // (`[words]` or `[words][name]` with no address: a link only when the note defines that name, as in preview and notes apps;
+            // otherwise words as written, brackets and all, and what is inside them drawn as anywhere)
+            if (!url && finished && close && marks[0]) {
+              const label = n.getChild("LinkLabel");
+              const got = referencesOf(state).get(normLabel(label ? state.sliceDoc(label.from + 1, label.to - 1) : state.sliceDoc(marks[0].to, close.from)));
+              if (got === undefined) return;
+              href = got;
+            }
             if (close && marks[0]) out.push(Decoration.mark({ class: "me-link", attributes: { "data-href": href } }).range(marks[0].to, close.from));
             if (finished && marks[0] && close && close.from > marks[0].to && !touches(state, n.from, n.to)) {
               hideMark(marks[0].from, marks[0].to);

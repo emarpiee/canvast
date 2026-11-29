@@ -21,6 +21,7 @@ import { linkTargetAt, replaceLinkAt } from "./behaviors/replace-link";
 import { CALLOUT_TYPES, calloutLook } from "./callouts";
 import { linkPopover, type LinkTarget } from "./link-popover";
 import { closePopover, openPopover, setMenuHost, type MenuHost, type PopItem } from "./popover";
+import { taskStateItems } from "./task-states";
 import { vim } from "@replit/codemirror-vim";
 import { DEFAULT_ICONS, type IconName } from "./icons";
 import { markdownLook } from "./highlight";
@@ -712,6 +713,13 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   // view-state: (preview mode's page: a click follows a link or ticks a task, which edits the text through the editor)
   preview.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    // (a task in another state: its icon lists the states, as in live mode; the page is drawn again with the one picked)
+    const state = t.closest<HTMLElement>(".task-state[data-task]");
+    if (state) {
+      e.preventDefault();
+      const items = taskStateItems(view, Number(state.getAttribute("data-task")), { todo: labels.todo, done: labels.task });
+      return openPopover(state.getBoundingClientRect(), items.map((i) => ({ ...i, pick: () => (i.pick(), drawPreview(), preview.focus({ preventScroll: true })) })), labels.taskState);
+    }
     const box = t.closest<HTMLInputElement>("input[data-task]");
     if (box) {
       e.preventDefault();

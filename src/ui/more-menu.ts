@@ -32,6 +32,8 @@ export interface MenuItem {
   more?: readonly MenuItem[];
   /** A group of rows: the row opens them beside it (a click, the pointer resting on it, or →), as a submenu. Its `run` is not called. */
   sub?: readonly MenuItem[];
+  /** Its group is a long list to choose from: shown as `columns` is (MenuOptions). */
+  subColumns?: boolean;
   /** Names the item for tests and scripts (`data-id`). */
   id?: string;
   /** The id of the command it runs (ADR 0205): every menu row runs one. */
@@ -197,6 +199,8 @@ export interface MenuOptions {
   consumeOutside?: boolean;
   /** Closer rows, one line each (a long list to choose from: the colours of a selection). */
   compact?: boolean;
+  /** A long list to choose from (a task's states): closer rows, one line each, in two columns, so it is never taller than the window. */
+  columns?: boolean;
   /** The focus stays where it is (the text being typed: the keys go on into it); the menu takes none, when it opens or after a choice. Escape still closes a menu that stays open. */
   keepFocus?: boolean;
   /** The menu opened under a finger that is still down: the click that comes when it lifts is not a choice; only a press on the menu itself arms it. */
@@ -210,7 +214,8 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
   const menu = document.createElement("div");
   menu.className = "pop-menu";
   if (opts.keepOpen) menu.dataset["keep"] = "true";
-  if (opts.compact) menu.classList.add("is-compact");
+  if (opts.compact || opts.columns) menu.classList.add("is-compact");
+  if (opts.columns) menu.classList.add("is-columns");
   if (opts.consumeOutside ?? opts.keepOpen) menu.dataset["consume"] = "true"; // (a menu that stays open for several tries: the press that ends it is only that, so the pick it worked on stays)
   menu.setAttribute("role", "menu");
   menu.setAttribute("aria-label", label);
@@ -235,11 +240,11 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
   let armed = !opts.needPress;
   menu.addEventListener("pointerdown", () => { armed = true; });
   /** A group's rows beside the row that holds them (a submenu); a row of it runs its command. */
-  const openSub = (from: HTMLElement, items: readonly MenuItem[], label: string): void => {
+  const openSub = (from: HTMLElement, items: readonly MenuItem[], label: string, long = false): void => {
     if (child?.from === from) return;
     closeChild();
     const sub = document.createElement("div");
-    sub.className = "pop-menu is-child is-sub";
+    sub.className = `pop-menu is-child is-sub${long ? " is-compact is-columns" : ""}`;
     sub.setAttribute("role", "menu");
     sub.setAttribute("aria-label", label);
     sub.innerHTML = items.map(rowHtml).join("");
@@ -272,7 +277,7 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
     window.clearTimeout(hover);
     hover = window.setTimeout(() => {
       const it = current[Number(row.dataset["i"])];
-      if (it?.sub && !row.hasAttribute("disabled")) openSub(row, it.sub, it.label);
+      if (it?.sub && !row.hasAttribute("disabled")) openSub(row, it.sub, it.label, it.subColumns);
       else if (child && !child.from.closest("[data-more-i]")) closeChild();
     }, child ? 350 : 160); // (with a group open, a row crossed on the way to it does not close it at once)
   });
@@ -281,7 +286,7 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
     const row = (e.target as HTMLElement).closest<HTMLElement>("[data-sub]");
     if (e.key !== "ArrowRight" || !row) return;
     const it = current[Number(row.dataset["i"])]!;
-    openSub(row, it.sub!, it.label);
+    openSub(row, it.sub!, it.label, it.subColumns);
     child?.menu.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
     e.preventDefault();
     e.stopPropagation();
