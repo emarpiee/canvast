@@ -256,7 +256,7 @@ export const SETTINGS = {
   "notes.style.h4Colour": { scope: "device", default: "", validate: colourOrTheme, effect: "immediate" } as Def<string>,
   "notes.style.h5Colour": { scope: "device", default: "", validate: colourOrTheme, effect: "immediate" } as Def<string>,
   "notes.style.h6Colour": { scope: "device", default: "", validate: colourOrTheme, effect: "immediate" } as Def<string>,
-  "notes.editorMode": { scope: "device", default: "live", validate: oneOf("live", "source", "preview"), effect: "immediate" } as Def<"live" | "source" | "preview">,
+  "notes.editorMode": { scope: "device", default: "preview", validate: oneOf("live", "source", "preview"), effect: "immediate" } as Def<"live" | "source" | "preview">,
   "assets.edgeWidth": { scope: "device", default: 15, validate: (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 40 ? (v as number) : undefined), effect: "immediate" } as Def<number>,
   "assets.playerHideSeconds": { scope: "device", default: 1.5, validate: (v: unknown) => (typeof v === "number" && v >= 0.5 && v <= 10 ? v : undefined), effect: "immediate" } as Def<number>,
   "assets.slideSeconds": { scope: "device", default: 5, validate: (v: unknown) => (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 120 ? (v as number) : undefined), effect: "immediate" } as Def<number>,

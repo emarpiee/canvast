@@ -25,7 +25,7 @@ import { taskStateItems } from "./task-states";
 import { vim } from "@replit/codemirror-vim";
 import { DEFAULT_ICONS, type IconName } from "./icons";
 import { markdownLook } from "./highlight";
-import { livePreview, refresh, setCodeNumbers, type CellEditor, type CellEvents, type LiveContext } from "./live";
+import { copyButton, livePreview, refresh, setCodeNumbers, type CellEditor, type CellEvents, type LiveContext } from "./live";
 
 /** The toolbar formats that act on words (so on a table cell's too). */
 const INLINE_FORMATS = new Set(["bold", "italic", "strike", "highlight", "code", "link", "math"]);
@@ -706,6 +706,11 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     // same text nodes, so finding, copying and the code's colours are unchanged)
     for (const code of page.querySelectorAll<HTMLElement>("pre:not(.language-mermaid) > code")) {
       const lines = (code.textContent ?? "").replace(/\n$/, "").split("\n");
+      // (its Copy button in the corner, as in live mode: the block's code, whatever is selected)
+      const flair = document.createElement("span");
+      flair.className = "me-code-flair";
+      flair.append(copyButton(() => lines.join("\n"), { copy: labels.copyCode, copied: labels.copied }));
+      code.parentElement!.append(flair);
       code.replaceChildren(...lines.flatMap((line, i) => {
         const el = document.createElement("span");
         el.className = "me-code-line";

@@ -121,10 +121,12 @@ export const EDITOR_CSS = `
 :root.me-code-numbers .me-preview pre > code { counter-reset: me-code; }
 :root.me-code-numbers .me-preview .me-code-line { position: relative; padding-left: 3.2em; }
 :root.me-code-numbers .me-preview .me-code-line::before { counter-increment: me-code; content: counter(me-code); position: absolute; left: 0; width: 2.4em; text-align: right; color: var(--me-faint); font-family: var(--me-mono); font-size: 0.85em; user-select: none; }
-:where(.me-live) .me-code-flair { position: absolute; top: 3px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; font-family: var(--me-font); font-size: 11px; line-height: 1.5; white-space: nowrap; }
-:where(.me-live) :is(.me-code-lang, .me-code-copy) { display: inline-flex; align-items: center; justify-content: center; border: var(--me-line-w) solid transparent; border-radius: 6px; background: transparent; color: var(--me-faint); font: inherit; cursor: pointer; }
-:where(.me-live) .me-code-lang { gap: 3px; padding: 0 5px 0 7px; } :where(.me-live) .me-code-lang svg { width: 11px; height: 11px; opacity: 0.7; } :where(.me-live) .me-code-copy { width: 20px; height: 18px; padding: 0; }
-:where(.me-live) :is(.me-code-lang, .me-code-copy):hover { background: var(--me-line); color: var(--me-fg); }
+/* In preview: the block is the corner's place; its Copy button always shows (a phone has no pointer to rest on it). */
+:where(.me-preview) pre { position: relative; }
+:where(.me-live, .me-preview) .me-code-flair { position: absolute; top: 3px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; font-family: var(--me-font); font-size: 11px; line-height: 1.5; white-space: nowrap; }
+:where(.me-live, .me-preview) :is(.me-code-lang, .me-code-copy) { display: inline-flex; align-items: center; justify-content: center; border: var(--me-line-w) solid transparent; border-radius: 6px; background: transparent; color: var(--me-faint); font: inherit; cursor: pointer; }
+:where(.me-live) .me-code-lang { gap: 3px; padding: 0 5px 0 7px; } :where(.me-live) .me-code-lang svg { width: 11px; height: 11px; opacity: 0.7; } :where(.me-live, .me-preview) .me-code-copy { width: 20px; height: 18px; padding: 0; }
+:where(.me-live, .me-preview) :is(.me-code-lang, .me-code-copy):hover { background: var(--me-line); color: var(--me-fg); }
 :where(.me-media) { display: inline-block; color: var(--me-faint); font-size: 0.9em; }
 :where(.me-media img, .me-media video) { display: block; max-width: 100%; height: auto; border-radius: var(--me-radius); }
 :where(.me-table) { padding: 4px 0; cursor: default; }

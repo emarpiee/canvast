@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.29 — Notes open to read (2026-11-29)
+
+- **Changed:** notes open in preview at first, to read (Settings > Notes > Notes open in: Live, Source or Preview; a choice made there is kept). ([Notes](README.md#notes))
+- **Added:** a code block in preview has its Copy button in the corner, as in live mode, always shown (a phone has no pointer to rest on it). ([Notes](README.md#notes))
+
+### For developers
+
+- Tests: the harness (and the desktop spec's `launch`) keep notes opening in live mode, as the specs write in them. `copyButton` (`live.ts`) is the one Copy button of a code block, for both modes.
+
 ## 0.63.28 — Checks green again (2026-11-29)
 
 ### For developers

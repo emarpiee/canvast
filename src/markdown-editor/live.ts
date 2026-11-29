@@ -623,6 +623,24 @@ class CalloutFold extends WidgetType {
 const ICON = (d: string): string => `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const COPY_ICON = ICON('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>');
 const CHECK_ICON = ICON('<path d="M20 6 9 17l-5-5"/>');
+/** A code block's Copy button, in live mode and in preview: copies `code()`, says Copied for a moment; the note is unchanged. */
+export function copyButton(code: () => string, words: { copy: string; copied: string }): HTMLButtonElement {
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "me-code-copy";
+  copy.title = words.copy;
+  copy.setAttribute("aria-label", words.copy);
+  copy.innerHTML = COPY_ICON;
+  // view-state: (copies the block's code to the clipboard; the note is unchanged)
+  copy.addEventListener("click", () => {
+    void navigator.clipboard?.writeText(code()).then(() => {
+      copy.innerHTML = CHECK_ICON;
+      copy.title = words.copied;
+      setTimeout(() => ((copy.innerHTML = COPY_ICON), (copy.title = words.copy)), 1100);
+    }, () => undefined);
+  });
+  return copy;
+}
 const NUMBERS_ICON = ICON('<path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>');
 /** Code cards' line numbers: one switch for every note on the page (the host keeps it: `onCodeNumbers`). */
 export const setCodeNumbers = (on: boolean): void => void document.documentElement.classList.toggle("me-code-numbers", on);
@@ -657,12 +675,7 @@ class CodeFlair extends WidgetType {
       setCodeNumbers(on);
       this.ctx.onCodeNumbers?.(on);
     });
-    const copy = document.createElement("button");
-    copy.type = "button";
-    copy.className = "me-code-copy";
-    copy.title = this.ctx.copyLabel;
-    copy.setAttribute("aria-label", this.ctx.copyLabel);
-    copy.innerHTML = COPY_ICON;
+    const copy = copyButton(() => view.state.sliceDoc(this.from, this.to), { copy: this.ctx.copyLabel, copied: this.ctx.copiedLabel });
     // view-state: (a press on the card's buttons leaves the cursor where it was)
     for (const b of [lang, nums, copy]) b.addEventListener("mousedown", (e) => (e.preventDefault(), e.stopPropagation()));
     // view-state: (opens the list of languages; a choice writes it on the block's fence)
@@ -675,14 +688,6 @@ class CodeFlair extends WidgetType {
         view.dispatch({ changes: { from, to: line.to, insert: name }, userEvent: "input.language" });
       };
       openPopover(lang, [{ id: "language.none", label: this.ctx.plainLabel, on: !fence[3]!.trim(), pick: () => set("") }, ...this.ctx.languages.map((l) => ({ id: `language.${l}`, label: l, on: fence[3]!.trim() === l, pick: () => set(l) }))], this.ctx.languageLabel);
-    });
-    // view-state: (copies the block's code to the clipboard; the note is unchanged)
-    copy.addEventListener("click", () => {
-      void navigator.clipboard?.writeText(view.state.sliceDoc(this.from, this.to)).then(() => {
-        copy.innerHTML = CHECK_ICON;
-        copy.title = this.ctx.copiedLabel;
-        setTimeout(() => ((copy.innerHTML = COPY_ICON), (copy.title = this.ctx.copyLabel)), 1100);
-      }, () => undefined);
     });
     bar.append(lang, nums, copy);
     return bar;
