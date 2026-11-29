@@ -99,9 +99,11 @@ export const EDITOR_CSS = `
 :where(.me-live) .me-quote .me-t-quote, :where(.me-live) .me-callout .me-t-quote { font-style: normal; color: inherit; }
 :where(.me-live) .me-callout { --me-callout: var(--me-grey); background: color-mix(in oklch, var(--me-callout) 8%, transparent); border-left: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-right: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); padding-left: 14px !important; padding-right: 14px !important; }
 :where(.me-live) .me-callout-blue { --me-callout: var(--me-blue); } :where(.me-live) .me-callout-cyan { --me-callout: var(--me-cyan); } :where(.me-live) .me-callout-green { --me-callout: var(--me-green); } :where(.me-live) .me-callout-yellow { --me-callout: var(--me-yellow); } :where(.me-live) .me-callout-orange { --me-callout: var(--me-orange); } :where(.me-live) .me-callout-red { --me-callout: var(--me-red); } :where(.me-live) .me-callout-purple { --me-callout: var(--me-purple); } :where(.me-live) .me-callout-grey { --me-callout: var(--me-grey); }
-:where(.me-live) .me-callout-head { border-top: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-top-left-radius: 8px; border-top-right-radius: 8px; padding-top: 8px; font-weight: 600; color: var(--me-callout); }
+:where(.me-live) .me-callout-head { border-top: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-top-left-radius: 8px; border-top-right-radius: 8px; padding-top: 8px !important; font-weight: 600; color: var(--me-callout); } /* (!important: CodeMirror's own line padding outweighs a :where rule, as for the sides) */
 :where(.me-live) .me-callout-head + .me-callout { padding-top: 0.3em; } /* (as the preview's: its title, then its words a little below) */
-:where(.me-live) .me-callout-foot { border-bottom: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: 8px; }
+:where(.me-live) .me-callout-foot { border-bottom: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: 8px !important; }
+/* A folded callout is its title alone: a whole card, closed below as above, its title in the middle. */
+:where(.me-live) .me-callout-head.me-folded { border-bottom: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; padding-bottom: 8px !important; }
 :where(.me-live) .me-callout-title { font-weight: 600; color: var(--me-callout); }
 :where(.me-live) .me-bullet { color: var(--me-muted); display: inline-block; width: 1.1em; }
 :where(.me-live) .me-bullet::before { content: var(--me-bullet, "•"); } /* (Note styles: Bullets) */
@@ -183,7 +185,7 @@ export const EDITOR_CSS = `
 :where(.me) .me-fold.is-folded { transform: rotate(-90deg); }
 :where(.me) .me-fold:hover { color: var(--me-fg); background: var(--me-code-bg); }
 .me .cm-foldPlaceholder { background: var(--me-code-bg); border: var(--me-line-w) solid var(--me-line); border-radius: 4px; color: var(--me-faint); padding: 0 6px; margin-left: 6px; }
-.me .me-callout-head .cm-foldPlaceholder { display: none; } /* (a folded callout is its title alone, as notes apps show it; CodeMirror's own theme outweighs a :where rule, so these name .me) */
+.me .me-callout-head .cm-foldPlaceholder, .me .me-callout-head .me-fold { display: none; } /* (and the line's fold arrow: a callout folds by the arrow after its title, as notes apps have it) */ /* (a folded callout is its title alone, as notes apps show it; CodeMirror's own theme outweighs a :where rule, so these name .me) */
 /* task states, broken links, coloured highlights, resizing pictures */
 :where(.me-live) .me-task-state { display: inline-grid; place-items: center; width: 1em; height: 1em; vertical-align: -0.15em; cursor: pointer; } /* (a task state: its icon in its colour, task-states.ts) */
 :where(.me-preview) .task-state[data-task] { cursor: pointer; } /* (a click lists the states, as in live mode) */

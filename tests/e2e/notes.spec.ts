@@ -1474,6 +1474,9 @@ test("callouts are cards (typed with [! and its list), a heading folds what is u
   await expect(page(p).locator(".me-callout-head .me-callout-icon"), "each callout's title has its type's icon").toHaveCount(2);
   // `[!faq]-`: a question callout that starts folded; its arrow opens it (the file keeps its sign).
   await expect(page(p).locator(".cm-line", { hasText: "secret" })).toHaveCount(0);
+  // Folded, it is a whole card (closed below too) with one arrow, after its title (not the line's own in the margin).
+  await expect(page(p).locator(".me-callout-head.me-folded")).toHaveCSS("border-bottom-width", "1px");
+  await expect(page(p).locator(".me-callout-head .me-fold:visible")).toHaveCount(0);
   await page(p).locator(".me-callout-toggle").dispatchEvent("mousedown");
   await expect(page(p).locator(".cm-line", { hasText: "secret" })).toHaveCount(1);
   expect(await text(p)).toContain("> [!faq]- Hidden");

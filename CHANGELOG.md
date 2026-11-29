@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.35 — Callout cards (2026-11-29)
+
+- **Fixed before release:** in live mode a folded callout was a card open below its title, with a second fold arrow in the margin; it is a whole card, its title in the middle, folded and opened by the arrow after its title. A callout's title had no room above it and its last line none below (the editor's own line padding won); they have it, as in preview. ([Notes](README.md#notes))
+
 ## 0.63.34 — Double-click where you read (2026-11-29)
 
 - **Fixed before release:** a double-click in preview put the cursor at the start of the block; it goes where the double-click was, in the word clicked. A double-click dragged over words selects them, as anywhere, and stays in preview. ([Notes](README.md#notes))
