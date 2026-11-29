@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.63.21 — A tidier notes renderer (2026-11-29)
+
+### For developers
+
+- Notes renderer (`src/markdown-editor/render.ts`): a `%%` comment block is matched by one `case` only (it was in a later list too, unreachable, and esbuild warned of the duplicate); nothing changes in what a note shows.
+
 ## 0.63.20 — Card titles in capitals (2026-11-29)
 
 - **Changed:** every card's title is in small capitals, in one rule for the whole app: the Settings cards, the cards beside a file (Properties, Tags, Folder, Linked from, Links, Footnotes…), the library's sidebar sections, the tags panel, the workspace menu and the styles tabs; Show the properties in the note sits at the right end of the Properties title. ([The interface, settings and keys](README.md#the-interface-settings-and-keys))

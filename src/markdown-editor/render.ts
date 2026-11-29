@@ -304,7 +304,7 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
         return opts.html ? text(n.from, n.to) : `<p>${escapeHtml(text(n.from, n.to))}</p>`;
       case "Table":
         return table(n);
-      case "LinkReference": case "CommentBlock": case "ProcessingInstructionBlock": case "FootnoteDef": // (a footnote's words: at the end)
+      case "LinkReference": case "ProcessingInstructionBlock": case "FootnoteDef": // (a footnote's words: at the end)
         return "";
       default:
         return blocks(n);
