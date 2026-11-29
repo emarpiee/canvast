@@ -645,6 +645,58 @@ const NUMBERS_ICON = ICON('<path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 
 /** Code cards' line numbers: one switch for every note on the page (the host keeps it: `onCodeNumbers`). */
 export const setCodeNumbers = (on: boolean): void => void document.documentElement.classList.toggle("me-code-numbers", on);
 
+/** A fenced code block read for its corner: its language (written on its fence, else guessed from its code: `detected`, else `plain`),
+ *  where its first line ends and where its code is. */
+export function codeBlockOf(state: EditorState, n: SyntaxNode, plain: string): { language: string; fenceEnd: number; from: number; to: number; detected: boolean } {
+  const fenceEnd = state.doc.lineAt(n.from).to;
+  const info = n.getChild("CodeInfo"), body = n.getChild("CodeText");
+  const guess = !info && body ? guessLanguage(state.sliceDoc(body.from, body.to)) : null;
+  const language = info ? state.sliceDoc(info.from, info.to).trim().split(/\s+/)[0]! : (guess ?? plain);
+  return { language, fenceEnd, from: body?.from ?? fenceEnd, to: body?.to ?? fenceEnd, detected: !!guess };
+}
+
+/** A code block's corner, in live mode and in preview: its language (a list: the one chosen is written on its fence, `fenceEnd` on that
+ *  line), its line numbers' switch and its Copy button (the code from `from` to `to`). The words of the note change only by the list. */
+export function codeFlair(view: EditorView, language: string, fenceEnd: number, from: number, to: number, ctx: LiveContext, detected = false): HTMLElement {
+  const bar = document.createElement("span");
+  bar.className = "me-code-flair";
+  bar.contentEditable = "false";
+  const lang = document.createElement("button");
+  lang.type = "button";
+  lang.className = `me-code-lang${detected ? " is-detected" : ""}`;
+  lang.innerHTML = `<span></span>${ICON('<path d="m6 9 6 6 6-6"/>')}`;
+  lang.firstElementChild!.textContent = detected ? `${language} · ${ctx.detectedLabel}` : language;
+  lang.title = ctx.languageLabel;
+  const nums = document.createElement("button");
+  nums.type = "button";
+  nums.className = "me-code-copy me-code-numbers-btn";
+  nums.title = ctx.codeNumbersLabel;
+  nums.setAttribute("aria-label", ctx.codeNumbersLabel);
+  nums.innerHTML = NUMBERS_ICON;
+  // view-state: (shows or hides the line numbers of every code card; the note is unchanged)
+  nums.addEventListener("click", () => {
+    const on = !document.documentElement.classList.contains("me-code-numbers");
+    setCodeNumbers(on);
+    ctx.onCodeNumbers?.(on);
+  });
+  const copy = copyButton(() => view.state.sliceDoc(from, to), { copy: ctx.copyLabel, copied: ctx.copiedLabel });
+  // view-state: (a press on the card's buttons leaves the cursor where it was)
+  for (const b of [lang, nums, copy]) b.addEventListener("mousedown", (e) => (e.preventDefault(), e.stopPropagation()));
+  // view-state: (opens the list of languages; a choice writes it on the block's fence)
+  lang.addEventListener("click", () => {
+    const line = view.state.doc.lineAt(fenceEnd);
+    const fence = /^(\s*(?:>\s?)*\s*)(`{3,}|~{3,})(.*)$/.exec(line.text);
+    if (!fence) return;
+    const set = (name: string): void => {
+      const from = line.from + fence[1]!.length + fence[2]!.length;
+      view.dispatch({ changes: { from, to: line.to, insert: name }, userEvent: "input.language" });
+    };
+    openPopover(lang, [{ id: "language.none", label: ctx.plainLabel, on: !fence[3]!.trim(), pick: () => set("") }, ...ctx.languages.map((l) => ({ id: `language.${l}`, label: l, on: fence[3]!.trim() === l, pick: () => set(l) }))], ctx.languageLabel);
+  });
+  bar.append(lang, nums, copy);
+  return bar;
+}
+
 /** A code card's corner: its language (a click puts the cursor on the fence, to change it) and a button that copies its code. */
 class CodeFlair extends WidgetType {
   constructor(readonly language: string, readonly fenceEnd: number, readonly from: number, readonly to: number, readonly ctx: LiveContext, readonly detected = false) {
@@ -654,43 +706,7 @@ class CodeFlair extends WidgetType {
     return o.language === this.language && o.fenceEnd === this.fenceEnd && o.from === this.from && o.to === this.to && o.detected === this.detected;
   }
   override toDOM(view: EditorView): HTMLElement {
-    const bar = document.createElement("span");
-    bar.className = "me-code-flair";
-    bar.contentEditable = "false";
-    const lang = document.createElement("button");
-    lang.type = "button";
-    lang.className = `me-code-lang${this.detected ? " is-detected" : ""}`;
-    lang.innerHTML = `<span></span>${ICON('<path d="m6 9 6 6 6-6"/>')}`;
-    lang.firstElementChild!.textContent = this.detected ? `${this.language} · ${this.ctx.detectedLabel}` : this.language;
-    lang.title = this.ctx.languageLabel;
-    const nums = document.createElement("button");
-    nums.type = "button";
-    nums.className = "me-code-copy me-code-numbers-btn";
-    nums.title = this.ctx.codeNumbersLabel;
-    nums.setAttribute("aria-label", this.ctx.codeNumbersLabel);
-    nums.innerHTML = NUMBERS_ICON;
-    // view-state: (shows or hides the line numbers of every code card; the note is unchanged)
-    nums.addEventListener("click", () => {
-      const on = !document.documentElement.classList.contains("me-code-numbers");
-      setCodeNumbers(on);
-      this.ctx.onCodeNumbers?.(on);
-    });
-    const copy = copyButton(() => view.state.sliceDoc(this.from, this.to), { copy: this.ctx.copyLabel, copied: this.ctx.copiedLabel });
-    // view-state: (a press on the card's buttons leaves the cursor where it was)
-    for (const b of [lang, nums, copy]) b.addEventListener("mousedown", (e) => (e.preventDefault(), e.stopPropagation()));
-    // view-state: (opens the list of languages; a choice writes it on the block's fence)
-    lang.addEventListener("click", () => {
-      const line = view.state.doc.lineAt(this.fenceEnd);
-      const fence = /^(\s*(?:>\s?)*\s*)(`{3,}|~{3,})(.*)$/.exec(line.text);
-      if (!fence) return;
-      const set = (name: string): void => {
-        const from = line.from + fence[1]!.length + fence[2]!.length;
-        view.dispatch({ changes: { from, to: line.to, insert: name }, userEvent: "input.language" });
-      };
-      openPopover(lang, [{ id: "language.none", label: this.ctx.plainLabel, on: !fence[3]!.trim(), pick: () => set("") }, ...this.ctx.languages.map((l) => ({ id: `language.${l}`, label: l, on: fence[3]!.trim() === l, pick: () => set(l) }))], this.ctx.languageLabel);
-    });
-    bar.append(lang, nums, copy);
-    return bar;
+    return codeFlair(view, this.language, this.fenceEnd, this.from, this.to, this.ctx, this.detected);
   }
   override ignoreEvent(): boolean {
     return true;
@@ -946,11 +962,8 @@ function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
               if (first.to > first.from) hideMark(first.from, first.to);
               if (closes && last.to > last.from) hideMark(last.from, last.to);
             }
-            const info = n.getChild("CodeInfo");
-            const body = n.getChild("CodeText");
-            const guess = !info && body ? guessLanguage(state.sliceDoc(body.from, body.to)) : null;
-            const language = info ? text(info).trim().split(/\s+/)[0]! : (guess ?? ctx.plainLabel);
-            out.push(Decoration.widget({ widget: new CodeFlair(language, first.to, body?.from ?? first.to, body?.to ?? first.to, ctx, !!guess), side: 1 }).range(first.to));
+            const b = codeBlockOf(state, n, ctx.plainLabel);
+            out.push(Decoration.widget({ widget: new CodeFlair(b.language, b.fenceEnd, b.from, b.to, ctx, b.detected), side: 1 }).range(first.to));
             return false;
           }
           case "Table":

@@ -6,6 +6,7 @@ import { autocompletion, completionStatus, type Completion, type CompletionConte
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
 import { SearchQuery, getSearchQuery, openSearchPanel, search, searchKeymap, setSearchQuery } from "@codemirror/search";
 import { findBar, previewFind, type FindWords } from "./search-panel";
 import { openLightbox } from "./lightbox";
@@ -25,7 +26,7 @@ import { taskStateItems } from "./task-states";
 import { vim } from "@replit/codemirror-vim";
 import { DEFAULT_ICONS, type IconName } from "./icons";
 import { markdownLook } from "./highlight";
-import { copyButton, livePreview, refresh, setCodeNumbers, type CellEditor, type CellEvents, type LiveContext } from "./live";
+import { codeBlockOf, codeFlair, copyButton, livePreview, refresh, setCodeNumbers, type CellEditor, type CellEvents, type LiveContext } from "./live";
 
 /** The toolbar formats that act on words (so on a table cell's too). */
 const INLINE_FORMATS = new Set(["bold", "italic", "strike", "highlight", "code", "link", "math"]);
@@ -706,11 +707,20 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     // same text nodes, so finding, copying and the code's colours are unchanged)
     for (const code of page.querySelectorAll<HTMLElement>("pre:not(.language-mermaid) > code")) {
       const lines = (code.textContent ?? "").replace(/\n$/, "").split("\n");
-      // (its Copy button in the corner, as in live mode: the block's code, whatever is selected)
-      const flair = document.createElement("span");
-      flair.className = "me-code-flair";
-      flair.append(copyButton(() => lines.join("\n"), { copy: labels.copyCode, copied: labels.copied }));
-      code.parentElement!.append(flair);
+      // (its corner as in live mode: the language list, the line numbers' switch, Copy; a block the page cannot place in the text, Copy alone)
+      const pre = code.parentElement!;
+      let fenced: SyntaxNode | null = null;
+      const from = pre.dataset["from"];
+      if (from !== undefined) for (let n: SyntaxNode | null = syntaxTree(view.state).resolveInner(Number(from) + 1, 1); n; n = n.parent) if (n.name === "FencedCode") { fenced = n; break; }
+      if (fenced) {
+        const b = codeBlockOf(view.state, fenced, labels.plainText);
+        pre.append(codeFlair(view, b.language, b.fenceEnd, b.from, b.to, liveCtx, b.detected));
+      } else {
+        const flair = document.createElement("span");
+        flair.className = "me-code-flair";
+        flair.append(copyButton(() => lines.join("\n"), { copy: labels.copyCode, copied: labels.copied }));
+        pre.append(flair);
+      }
       code.replaceChildren(...lines.flatMap((line, i) => {
         const el = document.createElement("span");
         el.className = "me-code-line";
@@ -739,6 +749,21 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     e.preventDefault();
     e.stopPropagation();
     run(view);
+  });
+  // (a double-click on the page's words writes there: live mode, the cursor at that block, the block where it stood on screen; what has its
+  // own press — a link, a box, a picture, a diagram, a button — keeps it)
+  // view-state: (only the mode changes, as with the mode keys: the note's words are untouched)
+  preview.addEventListener("dblclick", (e) => {
+    const t = e.target as HTMLElement;
+    if (plain || !page.contains(t) || t.closest("a, button, input, img, video, audio, .task-state, .me-diagram, [data-wiki], [data-embed]")) return;
+    const block = t.closest<HTMLElement>("[data-from]");
+    const pos = Math.min(Number(block?.dataset["from"] ?? view.state.selection.main.head), view.state.doc.length);
+    const y = block ? block.getBoundingClientRect().top - preview.getBoundingClientRect().top : 0;
+    e.preventDefault();
+    getSelection()?.removeAllRanges(); // (the word the double-click selected on the page)
+    view.dispatch({ selection: { anchor: pos } });
+    setModeBy("live");
+    view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: Math.max(0, y) }) });
   });
   // view-state: (preview mode's page: a click follows a link or ticks a task, which edits the text through the editor)
   preview.addEventListener("click", (e) => {

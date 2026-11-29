@@ -1558,9 +1558,14 @@ test("the right-click menu highlights in colours; the link popover opens a linke
   await expect(numbered).toHaveText(["const a = 1;", "const b = 2;"]);
   expect(await numbered.last().evaluate((l) => getComputedStyle(l, "::before").content)).toBe("counter(me-code)");
   await expect(note(p).locator(".me-preview pre .me-code-copy"), "its Copy button, shown without a pointer resting on it").toBeVisible();
+  await expect(note(p).locator(".me-preview pre .me-code-lang"), "its corner as in live mode: the language list, the numbers' switch").toHaveText("js");
   await note(p).locator(".me-preview .me-diagram > svg").click();
   await expect(full).toHaveCount(1);
   await p.keyboard.press("Escape");
+  // A double-click on preview's words writes there: live mode, the cursor on that block.
+  await note(p).locator(".me-preview p", { hasText: "found." }).dblclick({ position: { x: 6, y: 6 } });
+  await expect(note(p).locator(".me-preview")).toBeHidden();
+  await expect(page(p).locator(".cm-activeLine")).toContainText("found.");
 });
 
 test("no menu, toolbar or popup runs out of the app's window: Turn into and the right-click menu at a note's last line, the canvas's menu at its corner", async ({ app }) => {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.30 — Preview, to write in (2026-11-29)
+
+- **Added:** a double-click on a note's words in preview opens them to write in: live mode, the cursor on that block, the block where it stood on screen (a link, a box, a picture or a diagram keeps its own press). ([Notes](README.md#notes))
+- **Added:** a code block in preview is the card of live mode: its edge, its language (a list that writes it on the fence), the line numbers' switch and Copy. ([Notes](README.md#notes))
+
+### For developers
+
+- `codeFlair` and `codeBlockOf` (`live.ts`): one code block corner, and one reading of a block's language and code, for live mode and preview.
+
 ## 0.63.29 — Notes open to read (2026-11-29)
 
 - **Changed:** notes open in preview at first, to read (Settings > Notes > Notes open in: Live, Source or Preview; a choice made there is kept). ([Notes](README.md#notes))
