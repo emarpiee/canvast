@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.34 — Double-click where you read (2026-11-29)
+
+- **Fixed before release:** a double-click in preview put the cursor at the start of the block; it goes where the double-click was, in the word clicked. A double-click dragged over words selects them, as anywhere, and stays in preview. ([Notes](README.md#notes))
+
 ## 0.63.33 — Code in preview as in live (2026-11-29)
 
 - **Fixed before release:** a code block in preview had its code off centre in its card (more room above than below) and smaller than in live mode; it has live mode's size and line height and a line's room above and below. ([Notes](README.md#notes))

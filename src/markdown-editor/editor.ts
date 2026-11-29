@@ -754,14 +754,45 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     e.stopPropagation();
     run(view);
   });
-  // (a double-click on the page's words writes there: live mode, the cursor at that block, the block where it stood on screen; what has its
-  // own press — a link, a box, a picture, a diagram, a button — keeps it)
+  /** Where in the note's text a point of the page stands: the page's words up to it, found in order in the block's Markdown (its signs,
+   *  `**`, a link's address, skipped over); null when they cannot be followed. */
+  const sourceAt = (block: HTMLElement, x: number, y: number): number | null => {
+    const d = document as Document & { caretPositionFromPoint?(x: number, y: number): { offsetNode: Node; offset: number } | null };
+    const cp = d.caretPositionFromPoint?.(x, y);
+    const cr = cp ? null : document.caretRangeFromPoint?.(x, y);
+    const node = cp?.offsetNode ?? cr?.startContainer, offset = cp?.offset ?? cr?.startOffset;
+    if (!node || offset === undefined || !block.contains(node)) return null;
+    const r = document.createRange();
+    r.setStart(block, 0);
+    r.setEnd(node, offset);
+    const words = r.toString();
+    const from = Number(block.dataset["from"]);
+    let to = view.state.doc.length;
+    for (const b of page.querySelectorAll<HTMLElement>("[data-from]")) { const f = Number(b.dataset["from"]); if (f > from && f < to) to = f; }
+    const src = view.state.sliceDoc(from, to);
+    let j = 0;
+    for (const ch of words) {
+      const space = /\s/.test(ch);
+      while (j < src.length && !(space ? /\s/.test(src[j]!) : src[j] === ch)) j++;
+      if (j >= src.length) return null;
+      j++;
+    }
+    return from + j;
+  };
+  /** The second press of a double-click (a drag from it selects words: no switch). */
+  let secondPress: { x: number; y: number } | null = null;
+  // view-state: (only where a double-click started: whether it became a drag)
+  preview.addEventListener("mousedown", (e) => void (secondPress = e.detail === 2 ? { x: e.clientX, y: e.clientY } : null));
+  // (a double-click on the page's words writes there: live mode, the cursor where it was, the block where it stood on screen; what has its
+  // own press — a link, a box, a picture, a diagram, a button — keeps it, and a double-click dragged to select words stays a selection)
   // view-state: (only the mode changes, as with the mode keys: the note's words are untouched)
   preview.addEventListener("dblclick", (e) => {
     const t = e.target as HTMLElement;
     if (plain || !page.contains(t) || t.closest("a, button, input, img, video, audio, .task-state, .me-diagram, [data-wiki], [data-embed]")) return;
+    if (secondPress && Math.hypot(e.clientX - secondPress.x, e.clientY - secondPress.y) > 4) return;
+    if (/\s/.test((getSelection()?.toString() ?? "").trim())) return; // (more than a word selected: a selection being made)
     const block = t.closest<HTMLElement>("[data-from]");
-    const pos = Math.min(Number(block?.dataset["from"] ?? view.state.selection.main.head), view.state.doc.length);
+    const pos = Math.min((block ? sourceAt(block, e.clientX, e.clientY) : null) ?? Number(block?.dataset["from"] ?? view.state.selection.main.head), view.state.doc.length);
     const y = block ? block.getBoundingClientRect().top - preview.getBoundingClientRect().top : 0;
     e.preventDefault();
     getSelection()?.removeAllRanges(); // (the word the double-click selected on the page)

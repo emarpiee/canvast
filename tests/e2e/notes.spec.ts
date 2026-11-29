@@ -1572,10 +1572,30 @@ test("the right-click menu highlights in colours; the link popover opens a linke
   await note(p).locator(".me-preview .me-diagram > svg").click();
   await expect(full).toHaveCount(1);
   await p.keyboard.press("Escape");
-  // A double-click on preview's words writes there: live mode, the cursor on that block.
-  await note(p).locator(".me-preview p", { hasText: "found." }).dblclick({ position: { x: 6, y: 6 } });
+  // A double-click on preview's words writes there: live mode, the cursor where it was; a double-click dragged over words selects them.
+  const wordAt = (w: string) => note(p).locator(".me-preview p", { hasText: w }).evaluate((el, w) => {
+    const t = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = t.nextNode(); n; n = t.nextNode()) {
+      const i = (n as Text).data.indexOf(w);
+      if (i < 0) continue;
+      const r = document.createRange();
+      r.setStart(n, i);
+      r.setEnd(n, i + w.length);
+      const b = r.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    }
+    return null;
+  }, w);
+  const d = (await wordAt("Area"))!;
+  await p.mouse.click(d.x, d.y);
+  await p.mouse.down({ clickCount: 2 });
+  await p.mouse.move(d.x + 60, d.y, { steps: 4 });
+  await p.mouse.up({ clickCount: 2 });
+  await expect(note(p).locator(".me-preview")).toBeVisible();
+  const w = (await wordAt("here"))!; // (after a [[link]]: its signs skipped on the way)
+  await p.mouse.dblclick(w.x, w.y);
   await expect(note(p).locator(".me-preview")).toBeHidden();
-  await expect(page(p).locator(".cm-activeLine")).toContainText("found.");
+  expect(await p.evaluate(() => { const s = getSelection()!; return (s.anchorNode?.textContent ?? "").slice(0, s.anchorOffset); })).toMatch(/ her?$/);
 });
 
 test("no menu, toolbar or popup runs out of the app's window: Turn into and the right-click menu at a note's last line, the canvas's menu at its corner", async ({ app }) => {
