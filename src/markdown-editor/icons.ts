@@ -3,12 +3,13 @@ export type IconName =
   | "live" | "source" | "preview"
   | "bold" | "italic" | "strike" | "highlight" | "code" | "link"
   | "heading1" | "heading2" | "heading3" | "bulletList" | "orderedList" | "taskList" | "quote" | "callout" | "codeBlock" | "mathBlock" | "table" | "rule"
-  | "picture" | "find" | "save" | "clearFormat" | "outline" | "undo" | "redo" | "format" | "insert" | "chevron" | "video" | "audio" | "file" | "diagram";
+  | "picture" | "find" | "save" | "clearFormat" | "outline" | "undo" | "redo" | "format" | "insert" | "chevron" | "video" | "audio" | "file" | "diagram" | "replaceLink";
 
 const svg = (body: string): string => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const heading = (n: number): string => svg(`<path d="M4 12h8M4 18V6M12 18V6"/><text x="15" y="19" font-size="10" font-weight="700" fill="currentColor" stroke="none">${n}</text>`);
 
 export const DEFAULT_ICONS: Readonly<Record<IconName, string>> = {
+  replaceLink: svg('<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>'),
   video: svg('<rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/>'),
   audio: svg('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
   file: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),

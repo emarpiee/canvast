@@ -354,3 +354,4 @@ One icon per function: two buttons that do different things never share an icon,
 | `file-video-camera` | A video in a note (Insert > Video) |
 | `file-music` | Sound in a note (Insert > Audio) |
 | `workflow` | A diagram in a note (Insert > Diagram, a Mermaid block) |
+| `refresh-cw` | Replace… a link's or an embed's file in a note (its tools, its right-click menu, the selection bar) |

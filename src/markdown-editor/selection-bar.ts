@@ -5,6 +5,7 @@ import { EditorView, ViewPlugin, showTooltip, type Tooltip, type ViewUpdate } fr
 import { COMMANDS, type FormatName } from "./commands";
 import { HIGHLIGHTS, highlightItems } from "./context-menu";
 import { clearFormat } from "./behaviors/clear-format";
+import { linkTargetAt } from "./behaviors/replace-link";
 import { openPopover, type PopItem } from "./popover";
 
 export interface SelectionBarOptions {
@@ -12,6 +13,8 @@ export interface SelectionBarOptions {
   labels: Readonly<Record<string, string>>;
   /** What Turn into offers (a table cell: only what a cell can hold); false: no Turn into. Default: every block. */
   turnInto?: readonly FormatName[] | false;
+  /** Replace… for a selection in a link or an embed (behaviors/replace-link.ts); absent: not offered. */
+  replace?: (view: EditorView, pos: number) => void;
 }
 
 /** A selection that is one embed and nothing else: `![[file]]` or `![alt](src)`. */
@@ -42,7 +45,9 @@ function bar(opts: SelectionBarOptions): (view: EditorView) => { dom: HTMLElemen
     /** Turn into's blocks, in the editor's one list of choices (the host's menu: inside the window, above every bar). */
     const turnItems = (): PopItem[] => (opts.turnInto || TURN_INTO).map((name) => ({ id: `turn.${name}`, label: opts.labels[name] ?? name, pick: () => (COMMANDS[name]?.(view), view.focus()) }));
     const clear = btn("clearFormat", opts.icons["clearFormat"] ?? "", opts.labels["clearFormat"] ?? "Clear formatting");
-    dom.append(...(opts.turnInto === false ? [] : [turn]), ...INLINE.map((n) => btn(n, opts.icons[n] ?? n, opts.labels[n] ?? n)), clear);
+    // (a selection in a link or an embed: Replace… before the eraser)
+    const inLink = !!opts.replace && !!linkTargetAt(view.state, view.state.selection.main.from);
+    dom.append(...(opts.turnInto === false ? [] : [turn]), ...INLINE.map((n) => btn(n, opts.icons[n] ?? n, opts.labels[n] ?? n)), ...(inLink ? [btn("replaceLink", opts.icons["replaceLink"] ?? "", opts.labels["replaceLink"] ?? "Replace…")] : []), clear);
     // view-state: (a press on the bar keeps the selection in the text)
     dom.addEventListener("mousedown", (e) => e.preventDefault());
     // typing: (the bar's buttons write the note's Markdown; Turn into only opens its list)
@@ -54,6 +59,7 @@ function bar(opts: SelectionBarOptions): (view: EditorView) => { dom: HTMLElemen
       // (Highlight: its colours, as notes apps offer them; Clear formatting: the words' marks off)
       if (name === "highlight") return void openPopover(b, highlightItems(view, { highlight: opts.labels["highlight"] ?? "Highlight", removeHighlight: opts.labels["removeHighlight"] ?? "Remove highlight", colours: Object.fromEntries(HIGHLIGHTS.map((c) => [c, opts.labels[c] ?? c])) }), opts.labels["highlight"] ?? "Highlight");
       if (name === "clearFormat") return void (clearFormat(view), view.focus());
+      if (name === "replaceLink") return void opts.replace?.(view, view.state.selection.main.from);
       COMMANDS[name as FormatName]?.(view);
       view.focus();
     });

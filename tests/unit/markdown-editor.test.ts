@@ -268,3 +268,25 @@ describe("comments", () => {
     expect(inlineTags(md)).toEqual(["shown"]);
   });
 });
+
+describe("Replace a link's or an embed's file", () => {
+  it("finds the target of each kind of link, and writes the new one in the link's own style (a size or words kept)", async () => {
+    const { linkTargetAt, newTarget } = await import("../../src/markdown-editor/behaviors/replace-link");
+    const { markdown } = await import("@codemirror/lang-markdown");
+    const { EXTENSIONS } = await import("../../src/markdown-editor/syntax");
+    const { ensureSyntaxTree } = await import("@codemirror/language");
+    const doc = "a ![[pic.png|300]] b [[Note|alias]] c ![alt](img.png) d [text](file.pdf) e ![[clip.mp4]]";
+    const state = EditorState.create({ doc, extensions: markdown({ extensions: EXTENSIONS }) });
+    ensureSyntaxTree(state, doc.length, 5000);
+    const at = (word: string) => { const t = linkTargetAt(state, doc.indexOf(word) + 1)!; return { text: doc.slice(t.from, t.to), wiki: t.wiki, kind: t.kind }; };
+    expect(at("pic.png")).toEqual({ text: "pic.png", wiki: true, kind: "image" });
+    expect(at("Note")).toEqual({ text: "Note", wiki: true, kind: "any" });
+    expect(at("img.png")).toEqual({ text: "img.png", wiki: false, kind: "image" });
+    expect(at("file.pdf")).toEqual({ text: "file.pdf", wiki: false, kind: "any" });
+    expect(at("clip.mp4")).toEqual({ text: "clip.mp4", wiki: true, kind: "video" });
+    expect(linkTargetAt(state, 0)).toBeNull();
+    expect(newTarget("![face.png](canvast:abc/face.png)", true)).toBe("face.png");
+    expect(newTarget("[Plan.md](canvast:x/Plan.md)", true)).toBe("Plan");
+    expect(newTarget("![face.png](canvast:abc/face.png)", false)).toBe("canvast:abc/face.png");
+  });
+});

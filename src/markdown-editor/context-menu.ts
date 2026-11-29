@@ -3,13 +3,14 @@
 import { selectAll } from "@codemirror/commands";
 import { clearFormat, formatAt } from "./behaviors/clear-format";
 import { STATE_BOX, taskStateItems } from "./task-states";
+import { linkTargetAt } from "./behaviors/replace-link";
 import { syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
 import { openPopover, type PopItem } from "./popover";
 
 export interface MenuWords {
   open: string; openNote: string; copyLink: string; highlight: string; highlightIn: string; removeHighlight: string; cut: string; copy: string; paste: string;
-  toCallout: string; calloutType: string; removeCallout: string; selectAll: string; undo: string; redo: string; menu: string; clearFormat: string; taskState: string; todo: string; done: string;
+  toCallout: string; calloutType: string; removeCallout: string; selectAll: string; undo: string; redo: string; menu: string; clearFormat: string; taskState: string; todo: string; done: string; replaceLink: string;
   colours: Readonly<Record<string, string>>;
 }
 
@@ -72,7 +73,7 @@ function linkAt(view: EditorView, pos: number): { link: string; wiki: boolean } 
 const CALLOUT_HEAD = /^(\s*>\s?)\[!(\w+)\]([-+])?\s?/;
 
 /** Open the menu at a point (a right click) or at the cursor (the keyboard). */
-export function openContextMenu(view: EditorView, at: { x: number; y: number }, words: MenuWords, callouts: readonly string[], follow: (link: string, wiki: boolean) => void): void {
+export function openContextMenu(view: EditorView, at: { x: number; y: number }, words: MenuWords, callouts: readonly string[], follow: (link: string, wiki: boolean) => void, replace?: (pos: number) => void): void {
   const { state } = view;
   const sel = state.selection.main;
   const pos = view.posAtCoords(at) ?? sel.head;
@@ -83,6 +84,8 @@ export function openContextMenu(view: EditorView, at: { x: number; y: number }, 
     items.push({ id: "openLink", label: link.wiki ? words.openNote : words.open, pick: () => follow(link.link, link.wiki) });
     items.push({ id: "copyLink", label: words.copyLink, pick: () => void navigator.clipboard?.writeText(link.wiki ? `[[${link.link}]]` : link.link).catch(() => undefined) });
   }
+  // (a link or an embed: another file of the library in its place)
+  if (replace && linkTargetAt(state, pos)) items.push({ id: "replaceLink", label: words.replaceLink, pick: () => replace(pos) });
   if (!sel.empty) {
     const range = { from: sel.from, to: sel.to };
     const hl = highlightItems(view, words, range).map((it) => (it.id === "highlight.remove" ? it : { ...it, label: it.id === "highlight.default" ? words.highlight : `${words.highlightIn} ${it.label}` }));

@@ -57,7 +57,9 @@ export interface LiveContext {
   /** Words for a picture's resize handle and the "no language" choice. */
   resizeLabel: string;
   /** A picture's buttons (its file never changes): duplicate it, take it out of the note. */
-  pictureWords: { open: string; duplicate: string; remove: string };
+  pictureWords: { open: string; duplicate: string; remove: string; replace: string };
+  /** Replace… on the link or embed at `pos` (behaviors/replace-link.ts): another file of the library in its place. */
+  replaceAt?: (view: EditorView, pos: number) => void;
   /** Show the item an embed or picture is (the library's file), from its tools. */
   openMedia?: (link: string, embed: boolean) => void;
   /** What an embed that finds nothing says: "“{name}” could not be found." */
@@ -238,6 +240,7 @@ class MediaWidget extends WidgetType {
     bar.append(
       ...(this.ctx.openMedia ? [button("me-media-open", this.ctx.pictureWords.open, ICON('<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'), () => this.ctx.openMedia!(now().link, now().embed))] : []),
       button("me-media-copy", this.ctx.pictureWords.duplicate, ICON('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>'), () => duplicatePicture(view, at())),
+      ...(this.ctx.replaceAt ? [button("me-media-replace", this.ctx.pictureWords.replace, ICON('<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>'), () => this.ctx.replaceAt!(view, at().from))] : []),
       button("me-media-delete", this.ctx.pictureWords.remove, ICON('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'), () => deletePicture(view, at())),
     );
     bar.append(

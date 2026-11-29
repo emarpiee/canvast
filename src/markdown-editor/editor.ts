@@ -17,6 +17,7 @@ import { behaviorExtensions, blockHandle, hopMarker, pictureSelect, insertBlockM
 import { foldAtCursor, folding, initialFolds } from "./fold";
 import { HIGHLIGHTS, highlightItems, openContextMenu } from "./context-menu";
 import { clearFormat } from "./behaviors/clear-format";
+import { linkTargetAt, replaceLinkAt } from "./behaviors/replace-link";
 import { CALLOUT_TYPES, calloutLook } from "./callouts";
 import { linkPopover, type LinkTarget } from "./link-popover";
 import { closePopover, openPopover, setMenuHost, type MenuHost, type PopItem } from "./popover";
@@ -89,7 +90,7 @@ export interface EditorHost {
   /** The toolbar's Picture button and `/picture`: Markdown for a chosen picture, or null. */
   choosePicture?(): Promise<string | null>;
   /** Insert > Video, Audio, File: Markdown for a chosen library item of that kind (an embed to play, or a link to the file), or null. */
-  chooseItem?(kind: "video" | "audio" | "file"): Promise<string | null>;
+  chooseItem?(kind: "image" | "video" | "audio" | "file" | "any"): Promise<string | null>;
   /** More rows of the `/` menu. */
   slash?(): Promise<readonly SlashItem[]>;
   /** Colours for code in a language. */
@@ -123,7 +124,7 @@ export interface EditorLabels {
   bulletList: string; orderedList: string; taskList: string; toggleTask: string; quote: string; codeBlock: string; table: string; rule: string;
   picture: string; find: string; save: string; task: string; placeholder: string; toolbar: string; format: string; insert: string; heading: string; list: string; mode: string; video: string; audio: string; file: string; diagram: string; taskState: string; todo: string; codeNumbers: string;
   turnInto: string; copyCode: string; copied: string; codeLanguage: string; addRow: string; addColumn: string;
-  heading4: string; callout: string; mathBlock: string; math: string; image: string; plainText: string; resize: string; zoomPicture: string; editPicture: string; duplicatePicture: string; removePicture: string; zoomIn: string; zoomOut: string; fit: string; actualSize: string; tableActions: string; moveTable: string; moveBlock: string; outline: string; outlineOff: string; outlineLeft: string; outlineRight: string; noHeadings: string; outlineResize: string; missingEmbed: string; openEmbed: string; findField: string; replaceField: string; findNext: string; findPrevious: string; matchCase: string; regexp: string; wholeWord: string; showReplace: string; replaceOne: string; replaceAll: string; findCount: string; findNone: string;
+  heading4: string; callout: string; mathBlock: string; math: string; image: string; plainText: string; resize: string; zoomPicture: string; editPicture: string; duplicatePicture: string; removePicture: string; replaceLink: string; zoomIn: string; zoomOut: string; fit: string; actualSize: string; tableActions: string; moveTable: string; moveBlock: string; outline: string; outlineOff: string; outlineLeft: string; outlineRight: string; noHeadings: string; outlineResize: string; missingEmbed: string; openEmbed: string; findField: string; replaceField: string; findNext: string; findPrevious: string; matchCase: string; regexp: string; wholeWord: string; showReplace: string; replaceOne: string; replaceAll: string; findCount: string; findNone: string;
   today: string; yesterday: string; tomorrow: string; now: string;
   rowGroup: string; colGroup: string; alignGroup: string; sortGroup: string; turnGroup: string; deleteTable: string;
   rowAbove: string; rowBelow: string; colBefore: string; colAfter: string; rowUp: string; rowDown: string; colLeft: string; colRight: string;
@@ -143,7 +144,7 @@ export const DEFAULT_LABELS: EditorLabels = {
   bulletList: "Bulleted list", orderedList: "Numbered list", taskList: "Task list", toggleTask: "Tick task", quote: "Quote", codeBlock: "Code block", table: "Table", rule: "Divider",
   picture: "Picture", find: "Find", save: "Save", task: "Done", placeholder: "Write, or press / for blocks", toolbar: "Formatting", format: "Format", insert: "Insert", heading: "Heading", list: "List", mode: "Mode", video: "Video", audio: "Audio", file: "File", diagram: "Diagram", taskState: "Task state", todo: "To do", codeNumbers: "Line numbers",
   turnInto: "Turn into", copyCode: "Copy code", copied: "Copied", codeLanguage: "Choose a language", addRow: "Add a row", addColumn: "Add a column",
-  heading4: "Heading 4", callout: "Callout", mathBlock: "Math block", math: "Math", image: "Image", plainText: "text", resize: "Drag to resize", zoomPicture: "View full size", editPicture: "Edit its Markdown", duplicatePicture: "Duplicate", removePicture: "Remove from the note", zoomIn: "Zoom in", zoomOut: "Zoom out", fit: "Fit to view", actualSize: "Actual size", tableActions: "Table", moveTable: "Drag to move the table", moveBlock: "Drag to move this block", outline: "Outline", outlineOff: "Outline: off (click: on the left)", outlineLeft: "Outline: on the left (click: on the right)", outlineRight: "Outline: on the right (click: off)", noHeadings: "No headings", outlineResize: "Drag to change its height", missingEmbed: "“{name}” could not be found.", openEmbed: "Show the file", findField: "Find", replaceField: "Replace with", findNext: "Next (Enter)", findPrevious: "Previous (Shift+Enter)", matchCase: "Match case", regexp: "Regular expression", wholeWord: "Whole words", showReplace: "Replace", replaceOne: "Replace this one", replaceAll: "Replace all", findCount: "{n} of {m}", findNone: "No results",
+  heading4: "Heading 4", callout: "Callout", mathBlock: "Math block", math: "Math", image: "Image", plainText: "text", resize: "Drag to resize", zoomPicture: "View full size", editPicture: "Edit its Markdown", duplicatePicture: "Duplicate", removePicture: "Remove from the note", replaceLink: "Replace…", zoomIn: "Zoom in", zoomOut: "Zoom out", fit: "Fit to view", actualSize: "Actual size", tableActions: "Table", moveTable: "Drag to move the table", moveBlock: "Drag to move this block", outline: "Outline", outlineOff: "Outline: off (click: on the left)", outlineLeft: "Outline: on the left (click: on the right)", outlineRight: "Outline: on the right (click: off)", noHeadings: "No headings", outlineResize: "Drag to change its height", missingEmbed: "“{name}” could not be found.", openEmbed: "Show the file", findField: "Find", replaceField: "Replace with", findNext: "Next (Enter)", findPrevious: "Previous (Shift+Enter)", matchCase: "Match case", regexp: "Regular expression", wholeWord: "Whole words", showReplace: "Replace", replaceOne: "Replace this one", replaceAll: "Replace all", findCount: "{n} of {m}", findNone: "No results",
   today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow", now: "Now",
   rowGroup: "Row", colGroup: "Column", alignGroup: "Align", sortGroup: "Sort", turnGroup: "Turn into", deleteTable: "Delete table",
   rowAbove: "Add row above", rowBelow: "Add row below", colBefore: "Add column before", colAfter: "Add column after", rowUp: "Move row up", rowDown: "Move row down",
@@ -297,7 +298,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     cellEditor: (parent: HTMLElement, text: string, events: CellEvents) => cellEditor(parent, text, events),
     ...(host.renderDiagram ? { renderDiagram: host.renderDiagram.bind(host) } : {}),
     taskLabel: labels.task, copyLabel: labels.copyCode, codeNumbersLabel: labels.codeNumbers, ...(opts.onCodeNumbers ? { onCodeNumbers: opts.onCodeNumbers } : {}), copiedLabel: labels.copied, languageLabel: labels.codeLanguage, addRowLabel: labels.addRow, addColumnLabel: labels.addColumn,
-    tableLabel: labels.tableActions, moveTableLabel: labels.moveTable, languages: host.languages ?? LANGUAGES, resizeLabel: labels.resize, missingLabel: labels.missingEmbed, ...(host.open ? { openMedia: (link: string, embed: boolean) => host.open!({ link, wiki: embed, media: true }) } : {}), pictureWords: { open: labels.openEmbed, duplicate: labels.duplicatePicture, remove: labels.removePicture }, zoomLabel: labels.zoomPicture, editPictureLabel: labels.editPicture, lightboxWords, plainLabel: labels.plainText, detectedLabel: labels.detected,
+    tableLabel: labels.tableActions, moveTableLabel: labels.moveTable, languages: host.languages ?? LANGUAGES, resizeLabel: labels.resize, missingLabel: labels.missingEmbed, ...(host.open ? { openMedia: (link: string, embed: boolean) => host.open!({ link, wiki: embed, media: true }) } : {}), pictureWords: { open: labels.openEmbed, duplicate: labels.duplicatePicture, remove: labels.removePicture, replace: labels.replaceLink }, ...(host.chooseItem ? { replaceAt: (v: EditorView, pos: number) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) } : {}), zoomLabel: labels.zoomPicture, editPictureLabel: labels.editPicture, lightboxWords, plainLabel: labels.plainText, detectedLabel: labels.detected,
     tableWords: { rowGroup: labels.rowGroup, colGroup: labels.colGroup, alignGroup: labels.alignGroup, sortGroup: labels.sortGroup, turnGroup: labels.turnGroup, deleteTable: labels.deleteTable, rowAbove: labels.rowAbove, rowBelow: labels.rowBelow, colBefore: labels.colBefore, colAfter: labels.colAfter, rowUp: labels.rowUp, rowDown: labels.rowDown, colLeft: labels.colLeft, colRight: labels.colRight, dupRow: labels.dupRow, dupCol: labels.dupCol, alignLeft: labels.alignLeft, alignCenter: labels.alignCenter, alignRight: labels.alignRight, sortUp: labels.sortUp, sortDown: labels.sortDown, delRow: labels.delRow, delCol: labels.delCol, copy: labels.copyTable, duplicate: labels.duplicateTable, toList: labels.tableToList, toNumbered: labels.tableToNumbered, toTasks: labels.tableToTasks, toLines: labels.tableToLines },
   };
   const liveExt = (): Extension => (mode === "live" ? [livePreview(liveCtx), on("block-drag") ? blockHandle(labels.moveBlock) : []] : []);
@@ -461,7 +462,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     // shortcut: no Vim keys in a table cell (its Escape and Enter move between cells); give cells Vim's modes if Vim users ask for them.
     if (opts.vim && !plain && !cell) out.unshift(Prec.highest(vim()));
     if (!plain) {
-      out.push(markdown({ base: markdownLanguage, extensions: EXTENSIONS, addKeymap: !cell }), markdownLook, selectionBar({ icons, labels: labels as unknown as Record<string, string>, ...(cell ? { turnInto: CELL_BLOCKS } : {}) }), autocompletion({ override: [complete], icons: false, activateOnTyping: true }));
+      out.push(markdown({ base: markdownLanguage, extensions: EXTENSIONS, addKeymap: !cell }), markdownLook, selectionBar({ icons, labels: labels as unknown as Record<string, string>, ...(cell ? { turnInto: CELL_BLOCKS } : {}), ...(host.chooseItem ? { replace: (v: EditorView, pos: number) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) } : {}) }), autocompletion({ override: [complete], icons: false, activateOnTyping: true }));
       if (host.codeSpans) out.push(codeColours(host.codeSpans));
       // (pictures: in a table cell's editor too, so a picture in a cell is selected, sized and opened as in the note)
       if (on("picture-select")) out.push(pictureSelect(lightboxWords, () => mode === "live"));
@@ -491,7 +492,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
         const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
         const sel = v.state.selection.main;
         if (pos !== null && (pos < sel.from || pos > sel.to)) v.dispatch({ selection: { anchor: pos } });
-        openContextMenu(v, { x: e.clientX, y: e.clientY }, menuWords, CALLOUTS.map(([t]) => t), (link, wiki) => host.open?.({ link, wiki, media: false }));
+        openContextMenu(v, { x: e.clientX, y: e.clientY }, menuWords, CALLOUTS.map(([t]) => t), (link, wiki) => host.open?.({ link, wiki, media: false }), host.chooseItem ? (pos) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) : undefined);
         return true;
       },
     }),
@@ -608,13 +609,13 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const menuWords = {
     open: labels.open, openNote: labels.openNote, copyLink: labels.copyLink, highlight: labels.highlight, highlightIn: labels.highlightIn, removeHighlight: labels.removeHighlight,
     cut: labels.cut, copy: labels.copy, paste: labels.paste, toCallout: labels.toCallout, calloutType: labels.calloutType, removeCallout: labels.removeCallout,
-    selectAll: labels.selectAll, undo: labels.undo, redo: labels.redo, menu: labels.menu, clearFormat: labels.clearFormat, taskState: labels.taskState, todo: labels.todo, done: labels.task,
+    selectAll: labels.selectAll, undo: labels.undo, redo: labels.redo, menu: labels.menu, clearFormat: labels.clearFormat, taskState: labels.taskState, todo: labels.todo, done: labels.task, replaceLink: labels.replaceLink,
     colours: Object.fromEntries(HIGHLIGHTS.map((c) => [c, labels[c]])),
   };
   /** The right-click menu opened from the keyboard, at the cursor. */
   const menuAtCursor = (v: EditorView): void => {
     const r = v.coordsAtPos(v.state.selection.main.head);
-    openContextMenu(v, { x: r?.left ?? 0, y: r?.bottom ?? 0 }, menuWords, CALLOUTS.map(([t]) => t), (link, wiki) => host.open?.({ link, wiki, media: false }));
+    openContextMenu(v, { x: r?.left ?? 0, y: r?.bottom ?? 0 }, menuWords, CALLOUTS.map(([t]) => t), (link, wiki) => host.open?.({ link, wiki, media: false }), host.chooseItem ? (pos) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) : undefined);
   };
   /** `@` → Date…: a date chosen in a small calendar, written where the `@` was. */
   const pickDate = (v: EditorView, at: number): void => {

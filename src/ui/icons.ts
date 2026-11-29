@@ -193,6 +193,7 @@ import eclipseIcon from "lucide-static/icons/eclipse.svg";
 import pinOffIcon from "lucide-static/icons/pin-off.svg";
 import folderUpIcon from "lucide-static/icons/folder-up.svg";
 import fileImageIcon from "lucide-static/icons/file-image.svg";
+import refreshCwIcon from "lucide-static/icons/refresh-cw.svg";
 import fileVideoIcon from "lucide-static/icons/file-video-camera.svg";
 import fileMusicIcon from "lucide-static/icons/file-music.svg";
 import workflowIcon from "lucide-static/icons/workflow.svg";
@@ -508,6 +509,7 @@ export const ICONS = {
   pinOff: clean(pinOffIcon),
   folderUp: clean(folderUpIcon),
   fileImage: clean(fileImageIcon),
+  replaceFile: clean(refreshCwIcon),
   fileVideo: clean(fileVideoIcon),
   fileAudio: clean(fileMusicIcon),
   diagram: clean(workflowIcon),
