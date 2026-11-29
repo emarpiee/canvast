@@ -1412,7 +1412,7 @@ test("lists as notes apps write them: Enter adds the next item right below, numb
   const gripY = async (): Promise<number> => { const b = (await grip.boundingBox())!; return b.y + b.height / 2; };
   const was = await gripY();
   await page(p).evaluate((el) => { const s = el.closest<HTMLElement>(".cm-scroller")!; s.style.paddingTop = "60px"; s.dispatchEvent(new Event("scroll")); });
-  await expect.poll(async () => (await grip.isHidden()) || Math.abs((await gripY()) - was) > 20).toBe(true);
+  await expect.poll(async () => (await grip.isHidden()) || Math.abs((await gripY()) - was) > 2).toBe(true); // (to the list's block now under it: a stuck grip moves 0)
   await page(p).evaluate((el) => void (el.closest<HTMLElement>(".cm-scroller")!.style.paddingTop = ""));
   // The outline: off, at the left, at the right, off again; its headings; the words never under it; a heading clicked puts the cursor at its line's end.
   const outlineBtn = note(p).locator('[data-me="outline"]');

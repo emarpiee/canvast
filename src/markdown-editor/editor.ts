@@ -725,7 +725,6 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     }
     host.rendered?.(page);
   };
-  // view-state: (preview mode's page: a click follows a link or ticks a task, which edits the text through the editor)
   // typing: (undo and redo in preview: the note's own history, the page drawn again by the change)
   preview.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -736,6 +735,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     e.stopPropagation();
     run(view);
   });
+  // view-state: (preview mode's page: a click follows a link or ticks a task, which edits the text through the editor)
   preview.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     // (a task in another state: its icon lists the states, as in live mode; the page is drawn again with the one picked)

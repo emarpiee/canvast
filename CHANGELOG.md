@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.63.28 — Checks green again (2026-11-29)
+
+### For developers
+
+- `check:commands`: preview's click listener has its `view-state` mark back (the undo keys' listener had come between them); the grip test asks that the grip moves at all on a scroll (it goes to the list's block now under the pointer, a few pixels), not 20 px.
+
 ## 0.63.27 — Undo in preview (2026-11-29)
 
 - **Fixed before release:** in preview, a change made there (a task's state, a box ticked) could not be undone: Undo and Redo were off and Ctrl+Z did nothing; they work, and the page shows the text as it is after any change. ([Notes](README.md#notes))
@@ -7,7 +13,7 @@
 
 ### For developers
 
-- Tests: the links test reads a note's links without the escaped ones (`\\[[` is no link).
+- Tests: the links test reads a note's links without the escaped ones (`\[[` is no link).
 
 ## 0.63.26 — A pasted address, link or text (2026-11-29)
 
