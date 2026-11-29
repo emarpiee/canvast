@@ -203,6 +203,7 @@ export const SETTINGS = {
   "ui.density": { scope: "device", default: "compact", validate: oneOf("comfortable", "compact", "dense"), effect: "immediate" } as Def<"comfortable" | "compact" | "dense">,
   "notes.writeProps": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.codeColours": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "notes.codeNumbers": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.wrapSelection": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   // (off: whatever changes what is typed by itself ships off)
   "notes.saveOnClose": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,

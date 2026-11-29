@@ -27,6 +27,9 @@ export interface LiveContext {
   /** Words for the task box (screen readers) and the code card's and table's buttons. */
   taskLabel: string;
   copyLabel: string;
+  /** The code cards' line-numbers button, and what is told when it is switched (to keep it). */
+  codeNumbersLabel: string;
+  onCodeNumbers?: (on: boolean) => void;
   copiedLabel: string;
   languageLabel: string;
   addRowLabel: string;
@@ -597,6 +600,9 @@ class CalloutFold extends WidgetType {
 const ICON = (d: string): string => `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const COPY_ICON = ICON('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>');
 const CHECK_ICON = ICON('<path d="M20 6 9 17l-5-5"/>');
+const NUMBERS_ICON = ICON('<path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>');
+/** Code cards' line numbers: one switch for every note on the page (the host keeps it: `onCodeNumbers`). */
+export const setCodeNumbers = (on: boolean): void => void document.documentElement.classList.toggle("me-code-numbers", on);
 
 /** A code card's corner: its language (a click puts the cursor on the fence, to change it) and a button that copies its code. */
 class CodeFlair extends WidgetType {
@@ -616,6 +622,18 @@ class CodeFlair extends WidgetType {
     lang.innerHTML = `<span></span>${ICON('<path d="m6 9 6 6 6-6"/>')}`;
     lang.firstElementChild!.textContent = this.detected ? `${this.language} · ${this.ctx.detectedLabel}` : this.language;
     lang.title = this.ctx.languageLabel;
+    const nums = document.createElement("button");
+    nums.type = "button";
+    nums.className = "me-code-copy me-code-numbers-btn";
+    nums.title = this.ctx.codeNumbersLabel;
+    nums.setAttribute("aria-label", this.ctx.codeNumbersLabel);
+    nums.innerHTML = NUMBERS_ICON;
+    // view-state: (shows or hides the line numbers of every code card; the note is unchanged)
+    nums.addEventListener("click", () => {
+      const on = !document.documentElement.classList.contains("me-code-numbers");
+      setCodeNumbers(on);
+      this.ctx.onCodeNumbers?.(on);
+    });
     const copy = document.createElement("button");
     copy.type = "button";
     copy.className = "me-code-copy";
@@ -623,7 +641,7 @@ class CodeFlair extends WidgetType {
     copy.setAttribute("aria-label", this.ctx.copyLabel);
     copy.innerHTML = COPY_ICON;
     // view-state: (a press on the card's buttons leaves the cursor where it was)
-    for (const b of [lang, copy]) b.addEventListener("mousedown", (e) => (e.preventDefault(), e.stopPropagation()));
+    for (const b of [lang, nums, copy]) b.addEventListener("mousedown", (e) => (e.preventDefault(), e.stopPropagation()));
     // view-state: (opens the list of languages; a choice writes it on the block's fence)
     lang.addEventListener("click", () => {
       const line = view.state.doc.lineAt(this.fenceEnd);
@@ -643,7 +661,7 @@ class CodeFlair extends WidgetType {
         setTimeout(() => ((copy.innerHTML = COPY_ICON), (copy.title = this.ctx.copyLabel)), 1100);
       }, () => undefined);
     });
-    bar.append(lang, copy);
+    bar.append(lang, nums, copy);
     return bar;
   }
   override ignoreEvent(): boolean {

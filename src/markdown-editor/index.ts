@@ -2,6 +2,7 @@
 export { createMarkdownEditor, cleanHtml, DEFAULT_LABELS } from "./editor";
 export type { EditorHost, EditorLabels, EditorMode, EditorOptions, FollowedLink, LinkChoice, MarkdownEditor, SlashItem } from "./editor";
 export { renderMarkdown, escapeHtml, frontmatterLength } from "./render";
+export { setCodeNumbers } from "./live";
 export type { RenderOptions } from "./render";
 export { htmlToMarkdown, pastedMarkdown } from "./html-to-markdown";
 export { COMMANDS } from "./commands";

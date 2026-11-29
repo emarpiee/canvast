@@ -102,6 +102,11 @@ export const EDITOR_CSS = `
 :where(.me-live) .me-code-card { position: relative; background: color-mix(in oklch, var(--me-code-bg) 80%, transparent); line-height: 1.7; border-left: var(--me-line-w) solid var(--me-line); border-right: var(--me-line-w) solid var(--me-line); padding-left: 16px !important; padding-right: 16px !important; }
 :where(.me-live) .me-code-begin { border-top: var(--me-line-w) solid var(--me-line); border-top-left-radius: 8px; border-top-right-radius: 8px; }
 :where(.me-live) .me-code-end { border-bottom: var(--me-line-w) solid var(--me-line); border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
+/* Line numbers of a code card (the corner's button; :root.me-code-numbers): counted on its lines, the fences not. */
+:root.me-code-numbers .me-live .me-code-begin { counter-reset: me-code; }
+:root.me-code-numbers .me-live .me-code-card:not(.me-code-begin, .me-code-end) { padding-left: 3.2em !important; }
+:root.me-code-numbers .me-live .me-code-card:not(.me-code-begin, .me-code-end)::before { counter-increment: me-code; content: counter(me-code); position: absolute; left: 0; width: 2.4em; text-align: right; color: var(--me-faint); font-family: var(--me-mono); font-size: 0.85em; user-select: none; }
+:root.me-code-numbers .me-code-numbers-btn { color: var(--me-fg); }
 :where(.me-live) .me-code-flair { position: absolute; top: 3px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; font-family: var(--me-font); font-size: 11px; line-height: 1.5; white-space: nowrap; }
 :where(.me-live) :is(.me-code-lang, .me-code-copy) { display: inline-flex; align-items: center; justify-content: center; border: var(--me-line-w) solid transparent; border-radius: 6px; background: transparent; color: var(--me-faint); font: inherit; cursor: pointer; }
 :where(.me-live) .me-code-lang { gap: 3px; padding: 0 5px 0 7px; } :where(.me-live) .me-code-lang svg { width: 11px; height: 11px; opacity: 0.7; } :where(.me-live) .me-code-copy { width: 20px; height: 18px; padding: 0; }

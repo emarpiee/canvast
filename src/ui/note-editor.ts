@@ -215,7 +215,7 @@ const NOTE_ICONS = {
 };
 
 /** Open a note in the notes editor inside `el`. Its links to library items show those items (pictures, videos, sounds); files added go into the library. */
-export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<NoteKind, "rich">; text: string; mode: EditorMode; host: NoteHost; /** A sign typed over selected words goes round them (Settings). */ wrapSelection?: boolean; /** Code blocks in a language are coloured (Settings). */ codeColours?: boolean; /** The note's name (no extension), for {{title}}. */ title: string; /** The whole place it is shown in (else the library's viewer). */ root?: HTMLElement | null; /** Shown at the top of the note (its properties, from the details panel). */ top?: HTMLElement; /** Where its outline floats, and where the person puts it (kept: Settings). */ outline?: { side: "off" | "left" | "right"; set(side: "off" | "left" | "right"): void } }): Promise<NoteEditor> {
+export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<NoteKind, "rich">; text: string; mode: EditorMode; host: NoteHost; /** A sign typed over selected words goes round them (Settings). */ wrapSelection?: boolean; /** Code blocks in a language are coloured (Settings). */ codeColours?: boolean; /** Code cards' line numbers, kept (Settings: notes.codeNumbers). */ codeNumbers?: { on: boolean; set(on: boolean): void }; /** The note's name (no extension), for {{title}}. */ title: string; /** The whole place it is shown in (else the library's viewer). */ root?: HTMLElement | null; /** Shown at the top of the note (its properties, from the details panel). */ top?: HTMLElement; /** Where its outline floats, and where the person puts it (kept: Settings). */ outline?: { side: "off" | "left" | "right"; set(side: "off" | "left" | "right"): void } }): Promise<NoteEditor> {
   const { host } = opts;
   const md = opts.kind === "md";
   /** Each library item shown, by its link as written: its temporary address (let go when the note closes). */
@@ -272,6 +272,7 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     value: md ? splitFrontmatter(opts.text).body : opts.text,
     mode: opts.mode,
     ...(opts.outline ? { outline: opts.outline.side, onOutline: (s: "off" | "left" | "right") => opts.outline!.set(s) } : {}),
+    ...(opts.codeNumbers ? { codeNumbers: opts.codeNumbers.on, onCodeNumbers: (on: boolean) => opts.codeNumbers!.set(on) } : {}),
     plain: !md,
     vim: host.vim,
     keyNames: keyNames(),

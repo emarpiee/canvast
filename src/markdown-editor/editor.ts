@@ -23,7 +23,7 @@ import { closePopover, openPopover, setMenuHost, type MenuHost, type PopItem } f
 import { vim } from "@replit/codemirror-vim";
 import { DEFAULT_ICONS, type IconName } from "./icons";
 import { markdownLook } from "./highlight";
-import { livePreview, refresh, type CellEditor, type CellEvents, type LiveContext } from "./live";
+import { livePreview, refresh, setCodeNumbers, type CellEditor, type CellEvents, type LiveContext } from "./live";
 
 /** The toolbar formats that act on words (so on a table cell's too). */
 const INLINE_FORMATS = new Set(["bold", "italic", "strike", "highlight", "code", "link", "math"]);
@@ -121,7 +121,7 @@ export interface EditorLabels {
   bold: string; italic: string; strike: string; highlight: string; code: string; link: string;
   heading1: string; heading2: string; heading3: string; paragraph: string;
   bulletList: string; orderedList: string; taskList: string; toggleTask: string; quote: string; codeBlock: string; table: string; rule: string;
-  picture: string; find: string; save: string; task: string; placeholder: string; toolbar: string; format: string; insert: string; heading: string; list: string; mode: string; video: string; audio: string; file: string; diagram: string; taskState: string; todo: string;
+  picture: string; find: string; save: string; task: string; placeholder: string; toolbar: string; format: string; insert: string; heading: string; list: string; mode: string; video: string; audio: string; file: string; diagram: string; taskState: string; todo: string; codeNumbers: string;
   turnInto: string; copyCode: string; copied: string; codeLanguage: string; addRow: string; addColumn: string;
   heading4: string; callout: string; mathBlock: string; math: string; image: string; plainText: string; resize: string; zoomPicture: string; editPicture: string; duplicatePicture: string; removePicture: string; zoomIn: string; zoomOut: string; fit: string; actualSize: string; tableActions: string; moveTable: string; moveBlock: string; outline: string; outlineOff: string; outlineLeft: string; outlineRight: string; noHeadings: string; outlineResize: string; missingEmbed: string; openEmbed: string; findField: string; replaceField: string; findNext: string; findPrevious: string; matchCase: string; regexp: string; wholeWord: string; showReplace: string; replaceOne: string; replaceAll: string; findCount: string; findNone: string;
   today: string; yesterday: string; tomorrow: string; now: string;
@@ -141,7 +141,7 @@ export const DEFAULT_LABELS: EditorLabels = {
   bold: "Bold", italic: "Italic", strike: "Strikethrough", highlight: "Highlight", code: "Code", link: "Link",
   heading1: "Heading 1", heading2: "Heading 2", heading3: "Heading 3", paragraph: "Text",
   bulletList: "Bulleted list", orderedList: "Numbered list", taskList: "Task list", toggleTask: "Tick task", quote: "Quote", codeBlock: "Code block", table: "Table", rule: "Divider",
-  picture: "Picture", find: "Find", save: "Save", task: "Done", placeholder: "Write, or press / for blocks", toolbar: "Formatting", format: "Format", insert: "Insert", heading: "Heading", list: "List", mode: "Mode", video: "Video", audio: "Audio", file: "File", diagram: "Diagram", taskState: "Task state", todo: "To do",
+  picture: "Picture", find: "Find", save: "Save", task: "Done", placeholder: "Write, or press / for blocks", toolbar: "Formatting", format: "Format", insert: "Insert", heading: "Heading", list: "List", mode: "Mode", video: "Video", audio: "Audio", file: "File", diagram: "Diagram", taskState: "Task state", todo: "To do", codeNumbers: "Line numbers",
   turnInto: "Turn into", copyCode: "Copy code", copied: "Copied", codeLanguage: "Choose a language", addRow: "Add a row", addColumn: "Add a column",
   heading4: "Heading 4", callout: "Callout", mathBlock: "Math block", math: "Math", image: "Image", plainText: "text", resize: "Drag to resize", zoomPicture: "View full size", editPicture: "Edit its Markdown", duplicatePicture: "Duplicate", removePicture: "Remove from the note", zoomIn: "Zoom in", zoomOut: "Zoom out", fit: "Fit to view", actualSize: "Actual size", tableActions: "Table", moveTable: "Drag to move the table", moveBlock: "Drag to move this block", outline: "Outline", outlineOff: "Outline: off (click: on the left)", outlineLeft: "Outline: on the left (click: on the right)", outlineRight: "Outline: on the right (click: off)", noHeadings: "No headings", outlineResize: "Drag to change its height", missingEmbed: "“{name}” could not be found.", openEmbed: "Show the file", findField: "Find", replaceField: "Replace with", findNext: "Next (Enter)", findPrevious: "Previous (Shift+Enter)", matchCase: "Match case", regexp: "Regular expression", wholeWord: "Whole words", showReplace: "Replace", replaceOne: "Replace this one", replaceAll: "Replace all", findCount: "{n} of {m}", findNone: "No results",
   today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow", now: "Now",
@@ -174,6 +174,9 @@ export interface EditorOptions {
   host?: EditorHost;
   labels?: Partial<EditorLabels>;
   icons?: Partial<Record<IconName, string>>;
+  /** Code cards show line numbers (one switch for every note on the page); told when the person switches it, to keep it. */
+  codeNumbers?: boolean;
+  onCodeNumbers?: (on: boolean) => void;
   /** Show the toolbar. Default true. */
   toolbar?: boolean;
   /** An element of the host's shown at the top of the note, above its first line, in every mode (a note's properties, as notes apps
@@ -250,6 +253,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const labels: EditorLabels = { ...DEFAULT_LABELS, ...opts.labels };
   const icons = { ...DEFAULT_ICONS, ...opts.icons };
   const plain = !!opts.plain;
+  if (opts.codeNumbers !== undefined) setCodeNumbers(opts.codeNumbers);
   /** Whether a behaviour is on (all are, unless the options turn one off; Auto-surround also follows `wrapSelection`). */
   const on = (id: BehaviorId): boolean => opts.behaviors?.[id] !== false && (id !== "wrap-selection" || opts.wrapSelection !== false);
   let mode: EditorMode = plain ? "source" : (opts.mode ?? "live");
@@ -292,7 +296,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     wrapSelection: opts.wrapSelection !== false,
     cellEditor: (parent: HTMLElement, text: string, events: CellEvents) => cellEditor(parent, text, events),
     ...(host.renderDiagram ? { renderDiagram: host.renderDiagram.bind(host) } : {}),
-    taskLabel: labels.task, copyLabel: labels.copyCode, copiedLabel: labels.copied, languageLabel: labels.codeLanguage, addRowLabel: labels.addRow, addColumnLabel: labels.addColumn,
+    taskLabel: labels.task, copyLabel: labels.copyCode, codeNumbersLabel: labels.codeNumbers, ...(opts.onCodeNumbers ? { onCodeNumbers: opts.onCodeNumbers } : {}), copiedLabel: labels.copied, languageLabel: labels.codeLanguage, addRowLabel: labels.addRow, addColumnLabel: labels.addColumn,
     tableLabel: labels.tableActions, moveTableLabel: labels.moveTable, languages: host.languages ?? LANGUAGES, resizeLabel: labels.resize, missingLabel: labels.missingEmbed, ...(host.open ? { openMedia: (link: string, embed: boolean) => host.open!({ link, wiki: embed, media: true }) } : {}), pictureWords: { open: labels.openEmbed, duplicate: labels.duplicatePicture, remove: labels.removePicture }, zoomLabel: labels.zoomPicture, editPictureLabel: labels.editPicture, lightboxWords, plainLabel: labels.plainText, detectedLabel: labels.detected,
     tableWords: { rowGroup: labels.rowGroup, colGroup: labels.colGroup, alignGroup: labels.alignGroup, sortGroup: labels.sortGroup, turnGroup: labels.turnGroup, deleteTable: labels.deleteTable, rowAbove: labels.rowAbove, rowBelow: labels.rowBelow, colBefore: labels.colBefore, colAfter: labels.colAfter, rowUp: labels.rowUp, rowDown: labels.rowDown, colLeft: labels.colLeft, colRight: labels.colRight, dupRow: labels.dupRow, dupCol: labels.dupCol, alignLeft: labels.alignLeft, alignCenter: labels.alignCenter, alignRight: labels.alignRight, sortUp: labels.sortUp, sortDown: labels.sortDown, delRow: labels.delRow, delCol: labels.delCol, copy: labels.copyTable, duplicate: labels.duplicateTable, toList: labels.tableToList, toNumbered: labels.tableToNumbered, toTasks: labels.tableToTasks, toLines: labels.tableToLines },
   };

@@ -1,6 +1,7 @@
 import { resizeEdges, resized } from "../ui/resize-edges";
 import { noteStyleVars } from "../notes/note-styles";
 import { setNoteKeyNames } from "../ui/note-editor";
+import { setCodeNumbers } from "../markdown-editor";
 import { moodboardsToCanvases } from "../pins/migrate";
 import { createCanvasView } from "../canvas/canvas-view";
 import { LIBRARY_DRAG } from "../ui/assets-view";
@@ -558,6 +559,9 @@ async function start(): Promise<void> {
   };
   applyNoteStyles();
   settings.subscribe((key) => key.startsWith("notes.style.") && applyNoteStyles());
+  // Code blocks' line numbers: one switch for every note (the button in a block's corner, or Settings)
+  setCodeNumbers(settings.get("notes.codeNumbers"));
+  settings.subscribe((key) => key === "notes.codeNumbers" && setCodeNumbers(settings.get("notes.codeNumbers")));
   setShownProps(settings.get("notes.cardProps"));
   settings.subscribe((key) => {
     if (key === "notes.cardProps" && setShownProps(settings.get("notes.cardProps"))) redrawNoteCards();
