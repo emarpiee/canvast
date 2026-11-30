@@ -1,3 +1,4 @@
+import { setSetting } from "../commands/settings-commands";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { playingFilter } from "../render/adjust-filter";
 import type { ViewState } from "../app/view-state";
@@ -582,7 +583,8 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
     const i = e.target as HTMLInputElement;
     const key = i.dataset["step"] as SettingKey | undefined;
     if (!key) return;
-    if (!settings.set(key, Number(i.value) as never)) i.value = String(settings.get(key));
+    setSetting(key, Number(i.value));
+    i.value = String(settings.get(key));
   });
   // view-state: (playing a video or a sound: what it shows)
   bar.addEventListener("click", (e) => {

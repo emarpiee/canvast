@@ -5,7 +5,7 @@ import type { ComicHandle, ComicHandles } from "./comic-handles";
 import { lookFromChoices } from "../doc/stroke-look";
 import type { NavDir } from "./item-navigation";
 import { canvasShortcutsActive } from "./shortcut-scope";
-import { pressCommand } from "../commands/registry";
+import { commands, pressCommand } from "../commands/registry";
 import { TOOL_COMMAND } from "../settings/shortcuts";
 import * as D from "../core/dyadic";
 import type { ScreenPoint, WorldPoint } from "../core/camera";
@@ -208,6 +208,28 @@ export interface ToolHooks {
   active?(): boolean;
 }
 
+/** The canvases the tools draw on, by a key of their own (the main view's, a Pins window's): what `canvas.gesture` changes. */
+const gestureDocs = new Map<string, DocumentStore>();
+let gestureKeys = 0;
+/**
+ * What a gesture made (a stroke drawn, a shape, a drag that moved, sized or turned what was picked, an erase): one command at its end, as
+ * every change is (ADR 0205), one undo step. Its options are the objects themselves, in the page: the person's alone (an outside caller makes
+ * and changes items with item.* instead), and no macro records it.
+ */
+commands.setProvider("canvas-gestures", () => [{
+  id: "canvas.gesture", group: "Canvas", kind: "canvas", title: "A gesture on the canvas", hint: "What a stroke, a shape or a drag made: one undo step", risk: "refused", record: false, why: () => null,
+  options: [{ name: "view", type: "text", doc: "the canvas view's key", required: true }, { name: "label", type: "text", doc: "the undo step's name", required: true }, { name: "put", type: "json", doc: "the objects as they are now" }, { name: "remove", type: "ids", doc: "the objects taken out" }],
+  exec: (o) => {
+    const doc = gestureDocs.get(String(o["view"]));
+    if (!doc) return { ok: false, error: "That canvas view is gone." };
+    const put = (o["put"] ?? []) as readonly CanvasObject[];
+    const remove = (o["remove"] ?? []) as readonly ObjectId[];
+    if (!Array.isArray(put)) return { ok: false, error: '"put" is a list of objects.' };
+    doc.commit(doc.transaction(String(o["label"]), put, remove));
+    return { ok: true, changed: put.map((x) => x.id), removed: remove };
+  },
+}]);
+
 export function attachTools(
   el: HTMLElement,
   view: ViewState,
@@ -218,6 +240,10 @@ export function attachTools(
 ): () => void {
   const pan = new PanGesture(view);
   let g: Gesture = { kind: "none" };
+  const gestureKey = `view-${++gestureKeys}`;
+  gestureDocs.set(gestureKey, doc);
+  /** What a gesture made, as the command `canvas.gesture` (ADR 0205). */
+  const commit = (label: string, put: readonly CanvasObject[], remove: readonly ObjectId[] = []): void => void pressCommand("canvas.gesture", { view: gestureKey, label, put, remove });
   /** The view, whatever panels float over it: a drag pans it where the pointer comes near one of its edges. */
   const viewArea = (): EdgeBox => ({ minX: 0, minY: 0, maxX: view.viewport.width, maxY: view.viewport.height });
   // Panning while dragging: with the pointer near an edge of the view, a drag of objects moves the view too, by where the pointer is (what is
@@ -400,7 +426,7 @@ export function attachTools(
     }
     editor.preview = { kind: "none" };
     editor.handleLabel = null;
-    if (far && next) doc.commit(doc.transaction(h.what === "corner" ? "Move the panel's corner" : h.what === "move" ? "Move the gutter" : h.what === "width" ? "Gutter width" : "Turn the gutter", next));
+    if (far && next) commit(h.what === "corner" ? "Move the panel's corner" : h.what === "move" ? "Move the gutter" : h.what === "width" ? "Gutter width" : "Turn the gutter", next);
     // a click on a gutter's middle handle chooses that gutter (again: lets it go): the Gutter field is then its alone
     if (!far && h.what === "move") {
       const gu = ch.gutters[h.gutter]!, ids = (es: readonly { panel: number }[]): string[] => [...new Set(es.map((x) => ch.panels[x.panel]!.id))];
@@ -459,7 +485,7 @@ export function attachTools(
       const next = cutAcross(doc, page, gc.start, to, inOne ? started : undefined);
       done();
       if (next) {
-        doc.commit(doc.transaction("Cut panels", next));
+        commit("Cut panels", next);
         editor.select(next.filter((o) => isContainer(o) && o.parent === page.id).map((o) => o.id));
       } else {
         editor.message = "That cut leaves no room for two panels.";
@@ -472,7 +498,7 @@ export function attachTools(
     const next = movedGutter(doc, page, gc.found, d);
     if (!final) return void (next && showReplaced(editor, next));
     done();
-    if (next) doc.commit(doc.transaction("Move the gutter", next));
+    if (next) commit("Move the gutter", next);
   };
   const nextSheetName = (): string => {
     let n = 0;
@@ -588,7 +614,7 @@ export function attachTools(
       for (const run of runs) puts.push(normalizeUnit({ ...flat, id: newObjectId(), points: run } as CanvasObject));
     }
     if (!removes.length) return;
-    doc.commit(doc.transaction("Erase part of a stroke", puts, removes));
+    commit("Erase part of a stroke", puts, removes);
     for (const id of removes) editor.selection.delete(id);
   };
 
@@ -690,7 +716,7 @@ export function attachTools(
     // Painting a brush mask: the strokes are part of the mask, in its ink, and cut nothing on their own.
     const m = editor.maskEdit;
     const made = m ? grouped.map((o) => ({ ...o, ...(o.kind === "stroke" ? { color: m.ink } : {}), isMask: true as const, groups: [...m.groups, ...(o.groups ?? [])] }) as CanvasObject) : grouped;
-    doc.commit(doc.transaction(m ? "Paint the mask" : "Draw stroke", made));
+    commit(m ? "Paint the mask" : "Draw stroke", made);
   };
 
   // ---- shapes and paths (ADR 0099) ---------------------------------------
@@ -813,7 +839,7 @@ export function attachTools(
       const sheet = homeObject(normalizeUnit(sheetStart && doc.get(sheetStart) ? { ...plain, shape: "rect", stroke: null, container: { clip: true }, name: nextPageName(), parent: sheetStart } : { ...plain, shape: "rect", stroke: null, container: { clip: true }, name: nextPageName() }), doc.space) as PathObject;
       // (its panels' border: the tool's outline, as the Appearance section sets it; ink when it has none)
       const made = editor.comicStyle ? newComicPageFrom(doc, sheet, editor.comicStyle) : newComicPage(doc, sheet, editor.comic, { stroke: paintOf(editor.shapeStroke) ?? newInk("#1f2329"), width: d.width });
-      doc.commit(doc.transaction("Make a comic page", made));
+      commit("Make a comic page", made);
       editor.selectMade([made[0]!.id]);
       return;
     }
@@ -836,7 +862,7 @@ export function attachTools(
         if (roots.length) return drawSheetOver(doc, editor, obj as PathObject, roots);
       }
     }
-    doc.commit(doc.transaction(editor.tool === "sheet" ? "Draw sheet" : `Draw ${SHAPE_NAMES[d.kind].toLowerCase()}`, [obj]));
+    commit(editor.tool === "sheet" ? "Draw sheet" : `Draw ${SHAPE_NAMES[d.kind].toLowerCase()}`, [obj]);
     editor.selectMade([obj.id]); // (the tool stays; its handles, a balloon's tail too, work on it: madeHandlePress)
   };
 
@@ -928,7 +954,7 @@ export function attachTools(
       ...(pathSheet && doc.get(pathSheet) ? { parent: pathSheet } : {}),
     };
     const made = homeObject(normalizeUnit(obj), doc.space);
-    doc.commit(doc.transaction(closed ? "Draw closed path" : "Draw path", [made]));
+    commit(closed ? "Draw closed path" : "Draw path", [made]);
     editor.selectMade([made.id]);
     editor.changed();
   };
@@ -979,7 +1005,7 @@ export function attachTools(
   };
   const commitSub = (o: PathObject, sub: readonly SubPath[], label: string): void => {
     const next = rebuilt(o, sub);
-    doc.commit(doc.transaction(label, [next]));
+    commit(label, [next]);
   };
 
   /** A press on a handle of the selected path's gradient takes it. */
@@ -1438,7 +1464,7 @@ export function attachTools(
       editor.nodeMulti.clear();
       if (!count) return false;
       for (const id of removes) editor.selection.delete(id);
-      doc.commit(doc.transaction(count === 1 ? "Delete node" : `Delete ${count} nodes`, upserts, removes));
+      commit(count === 1 ? "Delete node" : `Delete ${count} nodes`, upserts, removes);
       editor.changed();
       return true;
     }
@@ -2068,7 +2094,7 @@ export function attachTools(
       if (p.kind === "replace") {
         const made = remadePatterns(doc, [...p.objs.values()].map((o) => homeObject(o, doc.space))); // (patterns on resized sheets: made again at the new size)
         editor.preview = { kind: "none" };
-        doc.commit(doc.transaction(label, made.next, made.removed));
+        commit(label, made.next, made.removed);
         return;
       }
     }
@@ -2078,15 +2104,15 @@ export function attachTools(
     if (p.kind === "move" && !(p.dx.m === 0n && p.dy.m === 0n)) {
       const n = intoFrame(next(p.ids));
       editor.preview = { kind: "none" };
-      doc.commit(doc.transaction(n.length === 1 ? `Move ${n[0]!.kind}` : `Move ${n.length} objects`, n));
+      commit(n.length === 1 ? `Move ${n[0]!.kind}` : `Move ${n.length} objects`, n);
     } else if (p.kind === "rotate" && p.delta !== 0) {
       const n = next(p.ids);
       editor.preview = { kind: "none" };
-      doc.commit(doc.transaction(n.length === 1 ? "Rotate stroke" : `Rotate ${n.length} strokes`, n));
+      commit(n.length === 1 ? "Rotate stroke" : `Rotate ${n.length} strokes`, n);
     } else if (p.kind === "scale" && !(p.kx === 1 && p.ky === 1)) {
       const n = next(p.ids);
       editor.preview = { kind: "none" };
-      doc.commit(doc.transaction("Resize", n));
+      commit("Resize", n);
     }
     editor.preview = { kind: "none" };
   };
@@ -2557,7 +2583,7 @@ export function attachTools(
         editor.eraser = { at: s, boxes: [] };
         if (ids.size) {
           // One transaction for the whole swipe, so one undo brings everything back. Originals are never touched here.
-          doc.commit(doc.transaction(ids.size === 1 ? "Erase object" : `Erase ${ids.size} objects`, [], [...ids]));
+          commit(ids.size === 1 ? "Erase object" : `Erase ${ids.size} objects`, [], [...ids]);
           for (const id of ids) editor.selection.delete(id);
         }
         break;
@@ -2699,7 +2725,7 @@ export function attachTools(
           const o = doc.get(id);
           return o?.kind === "path" ? [rebuilt(o, sub)] : [];
         });
-        if (objs.length) doc.commit(doc.transaction(objs.length === 1 ? "Move nodes" : `Move nodes of ${objs.length} paths`, objs));
+        if (objs.length) commit(objs.length === 1 ? "Move nodes" : `Move nodes of ${objs.length} paths`, objs);
         break;
       }
       case "cornerlasso": {
@@ -2813,7 +2839,7 @@ export function attachTools(
       if (ch && h?.what === "move") {
         const r = mergeGutter(doc, ch.page, ch.panels, ch.gutters[h.gutter]!);
         if (r) {
-          doc.commit(doc.transaction("Merge two panels", r.next, r.removed));
+          commit("Merge two panels", r.next, r.removed);
           editor.select([r.next[0]!.id]);
         } else {
           editor.message = "This gutter runs along more than two panels: select the two to merge and use Merge panels.";
@@ -2827,7 +2853,7 @@ export function attachTools(
       if (hit && !hit.panel && !editor.blockEdit()) {
         const r = mergeAt(doc, hit.page, hit.at, 10 / hit.po.proj.ppu);
         if (r) {
-          doc.commit(doc.transaction("Merge two panels", r.next, r.removed));
+          commit("Merge two panels", r.next, r.removed);
           editor.select([r.next[0]!.id]);
         }
         return;
@@ -3004,11 +3030,12 @@ export function attachTools(
     if (e.key === " ") releaseSpace();
   };
 
-  // gesture: (the tools' gestures: a stroke, a shape, a drag; each is one undo step at its end)
+  // commands: canvas.gesture (each gesture's end runs it: a stroke, a shape, a drag)
   el.addEventListener("pointerdown", onPointerDown);
   el.addEventListener("pointermove", onPointerMove);
-  // gesture: (the tools' gestures: a stroke, a shape, a drag; each is one undo step at its end)
+  // commands: canvas.gesture (each gesture's end runs it)
   el.addEventListener("pointerup", onPointerUp);
+  // commands: canvas.gesture (a gesture the browser ends is cancelled, or runs it)
   el.addEventListener("pointercancel", onPointerUp);
   // If the browser takes the pointer away (a lost release, the window losing focus), end the gesture as cancelled.
   const onLostCapture = (e: PointerEvent): void => {
@@ -3048,6 +3075,7 @@ export function attachTools(
   // view-state: (Space or Ctrl let go: the hand and the reveal end)
   window.addEventListener("keyup", onKeyUp);
   // Away from the window (or back to it) a key's release may never come here: Space is up until its keydown comes again.
+  // view-state: (Space let go when the window loses the keys)
   window.addEventListener("blur", releaseSpace);
   window.addEventListener("focus", releaseSpace);
   document.addEventListener("visibilitychange", releaseSpace);

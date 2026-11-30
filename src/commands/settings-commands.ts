@@ -1,9 +1,12 @@
 import type { Command } from "./types";
+import { commandGuard } from "./guard";
+import { pressCommand } from "./registry";
 
 /** What this needs of a settings store and of the Settings view's rows (structural, so it does not import them). */
 interface Store {
   get(key: never): unknown;
   set(key: never, value: never): unknown;
+  reset?(key: never): unknown;
 }
 interface Row {
   readonly key: string;
@@ -42,4 +45,47 @@ export function settingCommands(tabs: readonly Tab[], store: Store, openTab: (ta
     }
   }
   return out;
+}
+
+/** The store the generic commands change (set by `settingsCore`, as the app starts). */
+let core: Required<Store> | null = null;
+
+/**
+ * Change any setting by its key (`settings.set`, `settings.reset`): there from the start, before any view is made, so every part of the app
+ * writes a setting through them (`setSetting`). `isKey` says whether a key is a setting; `refused`, which an outside caller may not change.
+ */
+export function settingsCore(store: Required<Store>, isKey: (key: string) => boolean, refused: (key: string) => boolean): Command[] {
+  core = store;
+  return [
+    { id: "settings.set", group: "Settings", kind: "settings", title: "Change a setting", hint: "Any setting, by its key", risk: "edit", why: () => null,
+      options: [{ name: "key", type: "text", doc: "the setting's key (Settings shows them)", required: true }, { name: "value", type: "json", doc: "its new value", required: true }],
+      exec: (o, ctx) => {
+        const key = String(o["key"]);
+        if (!isKey(key)) return { ok: false, error: `There is no setting "${key}".` };
+        if (ctx.caller === "agent" && refused(key)) return { ok: false, error: `"${key}" can only be changed by the person, in Settings.` };
+        return store.set(key as never, o["value"] as never) ? { ok: true } : { ok: false, error: `That is not a value for "${key}".` };
+      } },
+    { id: "settings.reset", group: "Settings", kind: "settings", title: "Reset a setting", hint: "Back to its usual value", risk: "edit", why: () => null,
+      options: [{ name: "key", type: "text", doc: "the setting's key", required: true }],
+      exec: (o, ctx) => {
+        const key = String(o["key"]);
+        if (!isKey(key)) return { ok: false, error: `There is no setting "${key}".` };
+        if (ctx.caller === "agent" && refused(key)) return { ok: false, error: `"${key}" can only be changed by the person, in Settings.` };
+        store.reset(key as never);
+      } },
+  ];
+}
+
+/** A setting changed by the person: through `settings.set` (a command, ADR 0205), or at once inside a command already running (so a macro
+ *  records the command the person ran, not this too). */
+export function setSetting(key: string, value: unknown): void {
+  if (!core) return;
+  if (commandGuard.busy) void core.set(key as never, value as never);
+  else pressCommand("settings.set", { key, value });
+}
+/** A setting back to its usual value, as `setSetting`. */
+export function resetSetting(key: string): void {
+  if (!core) return;
+  if (commandGuard.busy) void core.reset(key as never);
+  else pressCommand("settings.reset", { key });
 }

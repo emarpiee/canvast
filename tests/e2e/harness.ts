@@ -141,6 +141,9 @@ export const test = base.extend<{ app: App }>({
       },
     };
     await use(app);
+    // Every change of the person's data is a command's (ADR 0205): the app reports one made while no command ran (src/commands/guard.ts).
+    const outside = consoleErrors.filter((e) => e.startsWith("An edit outside a command"));
+    expect(outside, "every change is made by a command (ADR 0205): run one from the key, button or gesture that made it").toEqual([]);
   },
 });
 

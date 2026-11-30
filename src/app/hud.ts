@@ -324,6 +324,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
       status.notify("Canvas background: the app's own colour");
     }, BACKGROUND_HOLD_MS);
   });
+  // view-state: (the hold on the button ends)
   for (const ev of ["pointerup", "pointerleave", "pointercancel"]) bgButton.addEventListener(ev, () => window.clearTimeout(holdTimer));
   bgButton.addEventListener("contextmenu", (e) => e.preventDefault()); // view-state: (a long touch and a right click: the hold above is what they do)
   // view-state: (opens the colour chooser; what it picks runs canvas.setBackground)
@@ -375,6 +376,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
       });
     }
   });
+  // view-state: (the zoom field closes; Enter runs view.zoomTo)
   zoomInput.addEventListener("blur", closeInput);
 
   const update = (): void => {

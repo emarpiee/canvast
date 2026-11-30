@@ -57,5 +57,6 @@ export function followHost(view: ViewState, session: Sess, canvas: HTMLElement, 
   // view-state: (the view follows what is selected, or not)
   button.addEventListener("click", () => set(!on));
   // (the guest moving the view itself: it stops following)
+  // view-state: (the guest moving the view itself: it stops following)
   for (const type of ["pointerdown", "wheel", "keydown"] as const) canvas.addEventListener(type, () => on && set(false), { passive: true });
 }

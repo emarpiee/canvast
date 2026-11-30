@@ -1,3 +1,5 @@
+import { internal } from "../commands/guard";
+import { setSetting } from "../commands/settings-commands";
 import type { Session } from "../app/session";
 import type { AssetLibrary } from "../assets/asset-library";
 import type { CatalogEntry } from "../assets/asset-catalog";
@@ -83,7 +85,7 @@ export class OpenNote {
     const text = await blob.text();
     const note = new OpenNote(hash, kind, name, blob.type || "text/plain", null, wordsOf(kind, text), deps, place);
     const host = await note.host();
-    note.editor = await mountNoteEditor(el, { kind, text, mode: deps.settings.get("notes.editorMode"), wrapSelection: deps.settings.get("notes.wrapSelection"), codeColours: deps.settings.get("notes.codeColours"), codeNumbers: { on: deps.settings.get("notes.codeNumbers"), set: (on) => deps.settings.set("notes.codeNumbers", on) }, host, title: titleOf(name), root: place.root?.() ?? null, top: note.propsSlot, outline: { side: deps.settings.get("notes.outline"), set: (s) => deps.settings.set("notes.outline", s) } });
+    note.editor = await mountNoteEditor(el, { kind, text, mode: deps.settings.get("notes.editorMode"), wrapSelection: deps.settings.get("notes.wrapSelection"), codeColours: deps.settings.get("notes.codeColours"), codeNumbers: { on: deps.settings.get("notes.codeNumbers"), set: (on) => setSetting("notes.codeNumbers", on) }, host, title: titleOf(name), root: place.root?.() ?? null, top: note.propsSlot, outline: { side: deps.settings.get("notes.outline"), set: (s) => setSetting("notes.outline", s) } });
     open.add(note);
     await note.readWhole();
     if (!followed.has(deps.session)) {
@@ -276,7 +278,7 @@ export class OpenNote {
         return made ?? null;
       },
       newNote: () =>
-        void take([newNoteFile(newNoteName(session, this.deps.settings))]).then(async ([made]) => {
+        take([newNoteFile(newNoteName(session, this.deps.settings))]).then(async ([made]) => {
           if (made && (await this.leave())) await this.place.show(made.hash);
         }),
       whole: (words, pasted) => (this.kind === "txt" ? null : wholeMarkdown(this.fileNow, words, this.metaNow, pasted)),
@@ -381,7 +383,7 @@ export class OpenNote {
   async leave(): Promise<boolean> {
     if (this.pending) await this.pending.catch(() => false); // (a save on its way ends first: what it saved is no unsaved change)
     if (!this.dirty) return true;
-    if (this.deps.settings.get("notes.saveOnClose")) return this.save(); // (Settings > Notes; not saved, it stays open)
+    if (this.deps.settings.get("notes.saveOnClose")) return internal("a note saved as it closes, as Settings > Notes says", () => this.save()); // (not saved, it stays open)
     let remember = false;
     const how = await chooseDialog({
       title: "Unsaved changes",
@@ -394,9 +396,9 @@ export class OpenNote {
       // (ticked with Save them: Settings > Notes > Save notes on close is on, and the question is not asked again)
       remember: { label: "Don't ask again", set: (on) => void (remember = on) },
     });
-    if (how === "save" && remember) this.deps.settings.set("notes.saveOnClose", true);
+    if (how === "save" && remember) setSetting("notes.saveOnClose", true);
     if (how === "drop") this.editor?.saved();
-    return how === "save" ? this.save() : how === "drop";
+    return how === "save" ? (this.editor?.saveByCommand() ?? this.save()) : how === "drop";
   }
 
   /**

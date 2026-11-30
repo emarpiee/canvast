@@ -1,3 +1,4 @@
+import { internal } from "../commands/guard";
 import { formRows } from "./bar-sections";
 import { popHost } from "./modal";
 import type { AlignChoice, CapChoice, DashChoice, JoinChoice } from "../doc/stroke-look";
@@ -50,7 +51,7 @@ export function recentColours(): string[] {
 export function rememberColour(hex: string): void {
   if (!store) return;
   const h = hex.toLowerCase();
-  store.set("colour.recent", [h, ...recentColours().filter((c) => c !== h)].slice(0, RECENT_MAX).join(","));
+  internal("the recent colours, kept as one is used", () => store!.set("colour.recent", [h, ...recentColours().filter((c) => c !== h)].slice(0, RECENT_MAX).join(",")));
 }
 
 export interface ColourPopoverOptions {

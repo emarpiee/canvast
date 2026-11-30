@@ -191,13 +191,15 @@ import type { Adjust } from "../doc/adjust";
 import { downloadSelection, pickedFiles } from "./download";
 import { mountCommandPalette } from "../ui/command-palette";
 import { commands, pressCommand } from "../commands/registry";
+import { commandGuard, internal } from "../commands/guard";
+import { guardStorage } from "../storage/guarded";
 import { REASON } from "../commands/types";
 import { canvasCommands, ITEMS_MAX, OLD_CANVAS_IDS, type CanvasActions, type ItemRow } from "./canvas-commands";
 import type { ShapeKind } from "../doc/path";
 import { answer } from "./agent-link";
 import { Macros } from "../commands/macros";
 import { barCommands } from "../commands/from-bars";
-import { settingCommands } from "../commands/settings-commands";
+import { setSetting, settingCommands, settingsCore } from "../commands/settings-commands";
 import type { Command } from "../ui/command-palette";
 import { AssetNames } from "./asset-names";
 import { PRIVACY_KEYS, SETTINGS, SettingsStore, refusedToAgents } from "../settings/settings";
@@ -291,6 +293,8 @@ async function start(): Promise<void> {
   const notices = mountNotices(document.body, editor);
   // Device settings (ADR 0017): pen and select options come back after a reload.
   const settings = new SettingsStore();
+  // (any setting by its key, a command from the start: every part of the app writes a setting through it, setSetting)
+  commands.setProvider("settings-core", () => settingsCore(settings, (k) => k in SETTINGS, refusedToAgents));
   // The places of the bars are the app's own now, not settings (ADR 0198): the Properties bar near the selection, the Actions bar at the bottom,
   // its group names over its buttons. Their rows are hidden, so a value saved before is put to these, once (the debug hook can still change
   // them: the tests do).
@@ -308,6 +312,8 @@ async function start(): Promise<void> {
   // Developer tools (the panel, the diagnostics, the test hook): on for a session with #debug at the end of the address (the tests use
   // this), or always once switched on in Settings > Develop (applies after a reload). There is no separate debug build.
   const debug = location.hash.includes("debug") || settings.get("dev.tools");
+  // (the tests' build: every change of the person's data made outside a command is reported, and fails the test: commands/guard.ts)
+  if (location.hash.includes("debug")) commandGuard.enable();
   editor.penColor = settings.get("pen.color");
   editor.penWidthPx = settings.get("pen.widthPx");
   editor.penKind = settings.get("pen.kind");
@@ -502,7 +508,7 @@ async function start(): Promise<void> {
     };
     // (a page a host serves reads the host's workspace through it: ADR 0184)
     const guest = desktop ? null : await guestBridge();
-    storage = desktop ? await openDesktopStorage(desktop, opts) : guest ? await openDesktopStorage(guest, opts) : await openBrowserStorage(opts);
+    storage = guardStorage(desktop ? await openDesktopStorage(desktop, opts) : guest ? await openDesktopStorage(guest, opts) : await openBrowserStorage(opts));
     startStep("storage opened");
     // (the library folder's link is loaded too, before anything is drawn: an await later in this function lets a frame run early)
   } catch (e) {
@@ -950,7 +956,7 @@ async function start(): Promise<void> {
       return e ? { name: e.name, tags: e.tags ?? [] } : undefined;
     },
     focus: (ids) => focusObjects(doc, view, ids, settings.get("nav.arrive") === "focus"),
-    saved: { get: () => settings.get("search.saved.canvas"), set: (v) => void settings.set("search.saved.canvas", v) },
+    saved: { get: () => settings.get("search.saved.canvas"), set: (v) => setSetting("search.saved.canvas", v) },
     onScreen: (o) => {
       const fc = view.frameCamera;
       const oc = cameraIn(fc, o.frame ?? doc.space.world);
@@ -1197,7 +1203,7 @@ async function start(): Promise<void> {
   sideLeft.id = "side-panels-left";
   host.appendChild(sideLeft);
   const narrow = window.matchMedia("(max-width: 640px)");
-  const dock = new PanelDock(sideLeft, side, { initial: settings.get("ui.dock"), persist: (json) => void settings.set("ui.dock", json), narrow: () => narrow.matches, autoFold: () => ({ mode: settings.get("panel.autoFold"), keep: settings.get("panel.keep") }) });
+  const dock = new PanelDock(sideLeft, side, { initial: settings.get("ui.dock"), persist: (json) => setSetting("ui.dock", json), narrow: () => narrow.matches, autoFold: () => ({ mode: settings.get("panel.autoFold"), keep: settings.get("panel.keep") }) });
   settings.subscribe((key) => {
     if (key === "panel.autoFold" || key === "panel.keep") dock.apply();
   });
@@ -1369,7 +1375,7 @@ async function start(): Promise<void> {
     make: (g, values, seed) => (makePatternEach(doc, editor, view, g, values, seed) === null ? makePattern(doc, editor, view, patternSession, g, values, seed) : false),
     box: () => patternBox(doc, editor, patternSession),
     tab: () => settings.get("ui.patternTab"),
-    setTab: (t) => settings.set("ui.patternTab", t),
+    setTab: (t) => setSetting("ui.patternTab", t),
     history: (forward) => (forward ? redo : undo)(doc, editor),
     live: () => (patternSession.top !== null && doc.lastTransaction === patternSession.top) || foundPattern(doc, editor) !== null || sessionPattern(doc, editor, patternSession) !== null,
     found: () => { const f = foundPattern(doc, editor)?.info ?? sessionPattern(doc, editor, patternSession); return f ? { id: f.id, gid: f.gid, seed: f.seed, v: f.v } : null; },
@@ -1393,7 +1399,7 @@ async function start(): Promise<void> {
       if (cur) {
         const look = balloonLook(cur.spec);
         rememberBalloonLook(look);
-        settings.set("balloon.look", JSON.stringify(look));
+        setSetting("balloon.look", JSON.stringify(look));
       }
     },
     saveStyle: () => {
@@ -1627,7 +1633,7 @@ async function start(): Promise<void> {
   });
   // How the Properties bar shows (ADR 0198): the bar at the top, or value chips just above the selection.
   const PROPS_WHERE = { bar: "in the bar above", near: "under Look just above the selection" } as const;
-  const propsLayout = mountPropertiesLayout(document.getElementById("toolbar")!, host, editor, propsBar, () => settings.get("ui.properties"), { get: () => settings.get("ui.chipsGap"), set: (px) => settings.set("ui.chipsGap", px) });
+  const propsLayout = mountPropertiesLayout(document.getElementById("toolbar")!, host, editor, propsBar, () => settings.get("ui.properties"), { get: () => settings.get("ui.chipsGap"), set: (px) => setSetting("ui.chipsGap", px) });
   propsFollow = propsLayout.follow;
   const placeProps = (): void => {
     setPropsWhere(PROPS_WHERE[settings.get("ui.properties")]);
@@ -1829,23 +1835,23 @@ async function start(): Promise<void> {
     cameraForward: () => history.forward(),
     subscribeCamera: (fn) => history.subscribe(fn),
     hasSelection: () => editor.selection.size > 0,
-    toggleZen: () => void settings.set("ui.zen", !settings.get("ui.zen")),
+    toggleZen: () => setSetting("ui.zen", !settings.get("ui.zen")),
     randomView: () => goRandomView(),
     subscribeSelection: (fn) => void editor.subscribe(fn),
     saveText: () => SAVE_TEXT[persistence.state] + (persistence.state === "error" && persistence.lastError ? ` (${persistence.lastError})` : ""),
     saveState: () => persistence.state,
     subscribe: (fn) => void persistence.subscribe(fn),
     itemNames: () => settings.get("ui.names"),
-    setItemNames: (m) => void settings.set("ui.names", m),
+    setItemNames: (m) => setSetting("ui.names", m),
     subscribeItemNames: (fn) => void settings.subscribe((key) => key === "ui.names" && fn()),
     pattern: () => settings.get("ui.pattern"),
-    setPattern: (p) => void settings.set("ui.pattern", p),
+    setPattern: (p) => setSetting("ui.pattern", p),
     subscribePattern: (fn) => void settings.subscribe((key) => key === "ui.pattern" && fn()),
     background: () => settings.get("ui.background"),
-    setBackground: (hex) => void settings.set("ui.background", hex),
+    setBackground: (hex) => setSetting("ui.background", hex),
     subscribeBackground: (fn) => void settings.subscribe((key) => key === "ui.background" && fn()),
     infoMode: () => settings.get("ui.info"),
-    setInfoMode: (m) => void settings.set("ui.info", m),
+    setInfoMode: (m) => setSetting("ui.info", m),
     subscribeInfo: (fn) => void settings.subscribe((key) => key === "ui.info" && fn()),
     scene: () => ({ objects: doc.size, drawn: stats.last?.visibleCount ?? 0, indexing: indexSync.building() }),
     quality: () => quality.level,
@@ -2152,9 +2158,9 @@ async function start(): Promise<void> {
       gap: () => settings.get("arrange.gap"),
       laidOutOrder: () => { const s = laidOutSheetOfSelection(doc, editor); return s ? (s.container.layout.sort ?? "stack") : null; },
       keepTidy: () => view === mainView && settings.get("arrange.keepTidy"),
-      ...(view === mainView ? { setKeepTidy: (on: boolean) => settings.set("arrange.keepTidy", on) } : {}), // (no Keep it tidy in a Pins window)
+      ...(view === mainView ? { setKeepTidy: (on: boolean) => setSetting("arrange.keepTidy", on) } : {}), // (no Keep it tidy in a Pins window)
       setGap: (gap) => {
-        settings.set("arrange.gap", gap);
+        setSetting("arrange.gap", gap);
         // Choosing another space right after arranging the same items lays them out again with it (one more undo step).
         if (lastGrid && lastGrid.ids === [...editor.selection].sort().join()) void runLayout({ grid: lastGrid.cmd.grid });
       },
@@ -2282,7 +2288,7 @@ async function start(): Promise<void> {
       canvas.focus();
     }
     // The Settings view is not remembered: a reload opens the canvas or the Assets view.
-    if (v === "canvas" || v === "assets") settings.set("ui.view", v);
+    if (v === "canvas" || v === "assets") setSetting("ui.view", v);
   };
   const markTab = mountViewSwitch(document.getElementById("view-switch")!, setView, PHOTOCRAFT_FEATURES.entry.view && photoCraft.available);
   void followFrameSetting(settings);
@@ -2849,10 +2855,11 @@ async function start(): Promise<void> {
     canRedo: () => doc.canRedo,
     undo: () => undo(doc, editor),
     redo: () => redo(doc, editor),
-    copy: () => { if (!document.execCommand("copy")) copyOrCut("copy"); }, // (as the keys do: the copy event below puts it on the system clipboard too)
+    // (as the keys do: the copy event below puts it on the system clipboard too; that event's own run is given it)
+    copy: (e?: ClipboardEvent) => { if (e) return void (copyOrCut("copy", e) && e.preventDefault()); if (!document.execCommand("copy")) copyOrCut("copy"); },
     copyFile: desktopBridge() ? () => selectedFiles().then((ents) => (forgetCopiedPicture(), copyItemsAsFiles(copyOnCanvas, ents))) : null,
     canCopyFile: () => selectedHashes().length > 0,
-    cut: () => { if (!document.execCommand("cut")) copyOrCut("cut"); }, // (as Copy: the cut event below puts it on the system clipboard)
+    cut: (e?: ClipboardEvent) => { if (e) return void (copyOrCut("cut", e) && e.preventDefault()); if (!document.execCommand("cut")) copyOrCut("cut"); }, // (as Copy)
     paste: async () => void (await pasteObjects(doc, editor, view, null)),
     duplicate: () => duplicateSelection(doc, editor, view),
     canRename: () => selectedPictures().length > 0,
@@ -2935,7 +2942,7 @@ async function start(): Promise<void> {
     canForward: () => history.canForward(),
     forward: () => history.forward(),
     randomView: () => goRandomView(),
-    toggleZen: () => void settings.set("ui.zen", !settings.get("ui.zen")),
+    toggleZen: () => setSetting("ui.zen", !settings.get("ui.zen")),
     screenshot: () => takeScreenshot(),
     bookmarkCount: () => bookmarkList.items.length,
     tour: () => bookmarkTour.start(),
@@ -3032,13 +3039,13 @@ async function start(): Promise<void> {
     const a = document.activeElement;
     return a instanceof HTMLElement && a !== document.body && !a.checkVisibility() ? document.body : (a ?? e.target);
   };
-  const receive = (all: File[]): void => {
+  const receive = async (all: File[]): Promise<void> => {
     // Archives are imported (after confirmation); everything else is a media import.
-    for (const f of all.filter(isArchiveFile)) void runImport(session, f);
+    const archives = all.filter(isArchiveFile).map((f) => runImport(session, f));
     const files = all.filter((f) => !isArchiveFile(f));
-    if (!files.length) return;
     // (files that came from a folder are then put in library folders of the same names)
-    void (appView === "assets" ? assetsView.importFiles(files, true) : importFiles(files).then(() => fileByFolders(session, files))); // (the library files them itself)
+    if (files.length) await (appView === "assets" ? assetsView.importFiles(files, true) : importFiles(files).then(() => fileByFolders(session, files))); // (the library files them itself)
+    await Promise.all(archives);
   };
   /**
    * Library pictures placed on the open canvas (a reference window's, ADR 0207): each where it is let go (else in the middle of the view), one
@@ -3075,7 +3082,25 @@ async function start(): Promise<void> {
     return placeIn({ doc, view, editor, el: canvas }, hashes, at);
   };
   // Library items (a Library card, a Pins gallery's) dropped on a view of a canvas: placed where they are let go; files from another app go into the library first
+  /** The views of a canvas that take drops, by a key of their own: what `canvas.drop` places on. */
+  const dropViews = new Map<string, () => { doc: DocumentStore; view: ViewState; editor: EditorState; el: HTMLElement } | null>();
+  commands.setProvider("canvas-drops", () => [{
+    id: "canvas.drop", group: "Canvas", kind: "canvas", title: "Drop on a canvas", hint: "Library files placed where they are let go; files from another app put in the library first", risk: "refused", why: () => null,
+    options: [{ name: "view", type: "text", doc: "the canvas view's key", required: true }, { name: "x", type: "number", doc: "where, on the screen", required: true }, { name: "y", type: "number", doc: "where, on the screen", required: true }, { name: "hashes", type: "ids", doc: "library files" }, { name: "files", type: "json", doc: "files from another app (in the page)" }],
+    exec: async (o) => {
+      const t = dropViews.get(String(o["view"]))?.();
+      if (!t) return { ok: false, error: "That canvas view is gone." };
+      const at = { x: Number(o["x"]), y: Number(o["y"]) };
+      const files = o["files"] ?? [];
+      if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
+      const hashes = files.length ? await assetsView.importFiles(files) : ((o["hashes"] ?? []) as string[]);
+      await placeIn(t, hashes, at);
+    },
+  }]);
+  let dropKeys = 0;
   function takeDrops(el: HTMLElement, now: () => { doc: DocumentStore; view: ViewState; editor: EditorState; el: HTMLElement } | null, files: boolean): void {
+    const dropKey = `drop-${++dropKeys}`;
+    dropViews.set(dropKey, now);
     el.addEventListener("dragover", (e) => {
       const types = e.dataTransfer?.types ?? [];
       if (!types.includes(LIBRARY_DRAG) && !(files && types.includes("Files"))) return;
@@ -3091,10 +3116,9 @@ async function start(): Promise<void> {
       e.preventDefault();
       e.stopPropagation();
       internalDrag = false;
-      const at = { x: e.clientX, y: e.clientY };
-      if (dropped.length) return void assetsView.importFiles(dropped).then((hs) => placeIn(t, hs, at));
+      if (dropped.length) return void pressCommand("canvas.drop", { view: dropKey, x: e.clientX, y: e.clientY, files: dropped });
       try {
-        void placeIn(t, (JSON.parse(lib!) as unknown[]).filter((h): h is string => typeof h === "string"), at);
+        pressCommand("canvas.drop", { view: dropKey, x: e.clientX, y: e.clientY, hashes: (JSON.parse(lib!) as unknown[]).filter((h): h is string => typeof h === "string") });
       } catch {
         /* (not a list of library files) */
       }
@@ -3122,13 +3146,13 @@ async function start(): Promise<void> {
     hidden: () => assets.revealing,
     dpr: () => dpr,
     read: () => { try { return JSON.parse(settings.get("pins.windows")) as Array<{ c: string; o?: number; t?: boolean }>; } catch { return []; } },
-    write: (ws) => void settings.set("pins.windows", JSON.stringify(ws)),
+    write: (ws) => setSetting("pins.windows", JSON.stringify(ws)),
     place: (t, hashes, at) => placeIn(t, hashes, at),
     ...(desktopBridge()?.floatWindow ? { float: (title: string, html: string) => desktopBridge()!.floatWindow!(title, html), floatFrame: (id: string, picture: string) => desktopBridge()!.floatFrame?.(id, picture) ?? Promise.resolve(false) } : {}),
   });
   session.subscribe(() => pinsWindows?.refresh());
   // The moodboards of the old reference windows become canvases of a board "Pins", once (nothing is lost)
-  void moodboardsToCanvases({ session, assets, read: () => settings.get("reference.boards"), clear: () => void settings.set("reference.boards", "[]") }).then((n) => {
+  void moodboardsToCanvases({ session, assets, read: () => settings.get("reference.boards"), clear: () => void internal("an old version's mood boards, made canvases once", () => settings.set("reference.boards", "[]")) }).then((n) => {
     if (!n) return;
     editor.message = `Your ${n === 1 ? "moodboard is now a canvas" : `${n} moodboards are now canvases`} of the board Pins: pin ${n === 1 ? "it" : "one"} with Shift+R.`;
     editor.changed();
@@ -3139,13 +3163,14 @@ async function start(): Promise<void> {
   // the dragged thumbnail over as a new file and store it as an asset of its own.
   let internalDrag = false;
   window.addEventListener("dragstart", () => (internalDrag = true));
+  // view-state: (a drag from the page ends)
   window.addEventListener("dragend", () => (internalDrag = false));
   window.addEventListener("drop", (e) => {
     const entries = entriesOfDrop(e.dataTransfer);
     if (!internalDrag && hasFolder(entries)) {
       // a folder: every file in it comes in, in the library folders it had
       e.preventDefault();
-      void filesOfEntries(entries).then(receive);
+      pressCommand("library.receive", { entries });
       return;
     }
     const files = [...(e.dataTransfer?.files ?? [])];
@@ -3156,8 +3181,20 @@ async function start(): Promise<void> {
     }
     if (!files.length) return;
     e.preventDefault();
-    receive(files);
+    pressCommand("library.receive", { files });
   });
+  // Files and folders from another app, dropped on the window (or pasted): archives imported, the rest into the library (ADR 0205: a command).
+  commands.setProvider("library-receive", () => [{
+    id: "library.receive", group: "Library", kind: "library", title: "Take in files", hint: "Files or folders from another app: archives imported, the rest into the library", risk: "refused",
+    why: () => (session.readOnly ? REASON.readOnly : null),
+    options: [{ name: "files", type: "json", doc: "files (in the page)" }, { name: "entries", type: "json", doc: "a dropped folder's entries (in the page)" }],
+    exec: async (o) => {
+      if (o["entries"] !== undefined && !Array.isArray(o["entries"])) return { ok: false, error: '"entries" is a dropped folder\'s entries (in the page).' };
+      const files = o["entries"] ? await filesOfEntries(o["entries"] as Parameters<typeof filesOfEntries>[0]) : o["files"];
+      if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
+      await receive(files);
+    },
+  }]);
   // Where the pointer last was over the view: what is pasted lands under it, whatever floats over the canvas there, and after the pointer has left the
   // window (the middle of the view only before it has been over the view at all).
   const trackPointer = (e: PointerEvent): void => {
@@ -3170,6 +3207,7 @@ async function start(): Promise<void> {
   // A pointer held on the canvas (a drag pan): the tiles never take the view for resting while it is (a heavy canvas's slow frame is no rest).
   // view-state: (the tiles wait while a pointer is held)
   canvas.addEventListener("pointerdown", () => void (tiles.holding = true));
+  // view-state: (the tiles wait while a pointer is held)
   for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, (e) => void ((e as PointerEvent).buttons === 0 && (tiles.holding = false)), true);
   // view-state: (where the pointer is, for what is pasted or dropped there)
   window.addEventListener("pointerdown", trackPointer, true);
@@ -3177,6 +3215,7 @@ async function start(): Promise<void> {
   const PASTE_EVENT_WAIT_MS = 250;
   // On Linux a middle click is also a paste, of what is selected in any app: here the middle button pans, so what it ends is no paste. (In a field it stays one.)
   let middleUpAt = -Infinity;
+  // view-state: (a middle click is a pan, not the system's paste)
   for (const type of ["pointerdown", "pointerup", "auxclick"]) window.addEventListener(type, (e) => void ((e as MouseEvent).button === 1 && (middleUpAt = performance.now())), true);
   let pasteKeyAt = -Infinity;
   let pasteEventAt = -Infinity;
@@ -3192,7 +3231,7 @@ async function start(): Promise<void> {
       if (pasteEventAt >= at || pasteKeyAt !== at || document.querySelector("dialog:modal")) return;
       pasteEventAt = at; // (a paste event that comes later still is this one: not a second paste)
       if (inPins) void pressCommand("edit.paste", {}, "key");
-      else pasteObjects(doc, editor, view, null);
+      else pressCommand("edit.pasted", { copied: true }, "key");
     }, PASTE_EVENT_WAIT_MS);
   }, true);
   // (first, before anything on the page: Firefox sends the paste to a hidden editable box that holds a selection, whose own handler would take it)
@@ -3228,7 +3267,9 @@ async function start(): Promise<void> {
     else if (appView === "canvas" && !textEditor.isOpen && pasteObjects(doc, editor, view, e.clipboardData?.getData("text/plain") ?? null)) e.preventDefault();
     else if (appView === "canvas" && !textEditor.isOpen && pasteWords(e.clipboardData?.getData("text/plain") ?? "")) e.preventDefault();
   };
-  window.addEventListener("paste", (e) => {
+  /** A paste (its event: what is on the clipboard), as a command (ADR 0205): on a Pins window's canvas, PhotoCraft's view or the canvas;
+   *  `copied`: what was copied here, when the browser sent no event for the keys. */
+  const pasted = (e: ClipboardEvent): void => {
     // (a paste in a Pins window is its own, over any view, PhotoCraft's too: what was copied in the app goes on its canvas, and pictures copied in
     // another app are taken into the library and placed in its middle; never also on the main one. This listener runs first, in capture.)
     const pin = typing(clipTarget(e)) || document.querySelector("dialog:modal") ? null : pinsWindows.inUse(e.target);
@@ -3245,6 +3286,18 @@ async function start(): Promise<void> {
       return;
     }
     onPaste(e);
+  };
+  commands.setProvider("paste-event", () => [{
+    id: "edit.pasted", group: "Edit", kind: "edit", title: "Paste what is on the clipboard", hint: "The paste keys' paste: objects, pictures, words, a colour", risk: "refused", why: () => null,
+    options: [{ name: "event", type: "json", doc: "the paste (in the page)" }, { name: "copied", type: "boolean", doc: "what was copied here" }],
+    exec: (o) => {
+      if (o["copied"] === true) return void pasteObjects(doc, editor, view, null);
+      if (!(o["event"] instanceof ClipboardEvent)) return { ok: false, error: "A paste comes from the paste keys; run edit.paste instead." };
+      pasted(o["event"]);
+    },
+  }]);
+  window.addEventListener("paste", (e) => {
+    pressCommand("edit.pasted", { event: e }, "key");
     // (taken here, and sent to something that does not have the keys, Firefox's hidden editable box: it does not paste it a second time)
     if (e.defaultPrevented && typing(e.target) && e.target !== document.activeElement) e.stopPropagation();
   }, true);
@@ -3417,7 +3470,7 @@ async function start(): Promise<void> {
       clipEventAt = performance.now();
       // (by where the keys are, not the event's target: Firefox names a hidden editable box that holds a selection, while the keys are on the page)
       if (typing(clipTarget(e)) || inFilePanel(clipTarget(e)) || inFilePanel(document.activeElement) || appView !== "canvas" || textEditor.isOpen) return;
-      if (copyOrCut(kind, e)) e.preventDefault();
+      pressCommand(kind === "copy" ? "edit.copy" : "edit.cut", { event: e }, "key");
     });
   }
   // A browser may send no copy or cut event for the keys when nothing on the page is selected as text (Firefox): the selected objects are

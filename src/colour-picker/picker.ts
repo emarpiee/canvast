@@ -536,6 +536,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     };
     // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
     el.addEventListener("pointerup", end);
+    // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
     el.addEventListener("pointercancel", end);
   }
 
@@ -580,6 +581,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
         show();
         commit();
       });
+      // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
       n.addEventListener("blur", () => show());
     }),
   );
@@ -605,6 +607,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   // The # is in front of the field, not in it: a copy of the whole value takes it along, a paste leaves it out.
   const whole = (): boolean => hexInput.selectionStart === 0 && hexInput.selectionEnd === hexInput.value.length && /^[0-9a-f]+$/i.test(hexInput.value);
   for (const kind of ["copy", "cut"] as const)
+    // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
     hexInput.addEventListener(kind, (e) => {
       if (format !== "hex" || !whole()) return;
       e.clipboardData?.setData("text/plain", `#${hexInput.value.toUpperCase()}`);
@@ -614,6 +617,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
         hexInput.dispatchEvent(new Event("input"));
       }
     });
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   hexInput.addEventListener("paste", (e) => {
     const text = (e.clipboardData?.getData("text/plain") ?? "").trim();
     if (format !== "hex" || !/^#[0-9a-f]{3,8}$/i.test(text)) return;
@@ -628,6 +632,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       else show();
     }
   });
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   hexInput.addEventListener("blur", () => {
     if (!setText(hexInput.value)) show();
     else commit();

@@ -1,3 +1,4 @@
+import { setSetting } from "../../commands/settings-commands";
 import * as D from "../../core/dyadic";
 import { normalizeUnit, translate } from "../../doc/edit-ops";
 import { homeObject, newObjectId } from "../../doc/model";
@@ -225,7 +226,7 @@ export function createPhotoCraft(deps: PhotoCraftDeps): PhotoCraftApp {
       confirmLabel: "Save",
       remember: { label: "Always this type (Settings > ArtCraft > PhotoCraft)", set: (on) => { remember = on; } },
     });
-    if (answer && remember) settings.set("photocraft.saveType", answer as SaveType);
+    if (answer && remember) setSetting("photocraft.saveType", answer);
     return (answer as SaveType | null) ?? null;
   }
 
@@ -415,8 +416,8 @@ export function createPhotoCraft(deps: PhotoCraftDeps): PhotoCraftApp {
     }
     const choice = await chooseProjectSize({ title: `Open ${t.kind === "sheet" ? `the sheet “${name}”` : "the pictures"} in PhotoCraft`, ratio: t.ratio, world: t.world ?? null, layers, rule: settings.get("photocraft.sizeRule"), value: settings.get("photocraft.sizeValue"), sharpest });
     if (!choice) return;
-    settings.set("photocraft.sizeRule", choice.rule);
-    settings.set("photocraft.sizeValue", choice.value);
+    setSetting("photocraft.sizeRule", choice.rule);
+    setSetting("photocraft.sizeValue", choice.value);
     deps.enterView();
     making = true;
     view?.busy(true);

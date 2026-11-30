@@ -77,7 +77,7 @@ test("Styles: a gradient is saved from the fill picker, applied (the part asked 
   await pop.locator("[data-save-gradient]").click();
   await expect(pop.locator("[data-saved]")).toHaveCount(2);
 
-  await command(p, "panel.styles");
+  await p.getByRole("button", { name: "Styles panel", exact: true }).click(); // (a press: it also closes the fill chooser)
   const panel = p.getByTestId("styles-panel");
   const card = (name: string) => panel.locator(".style-card", { hasText: name });
   await styleKind(p, "gradient");

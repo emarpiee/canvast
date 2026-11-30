@@ -1,3 +1,4 @@
+import { internal } from "../commands/guard";
 import { desktopBridge } from "../storage/desktop-bridge";
 import type { SettingsStore } from "../settings/settings";
 import { ICONS } from "./icons";
@@ -112,6 +113,6 @@ export async function followFrameSetting(settings: SettingsStore): Promise<void>
   const bridge = desktopBridge();
   if (!bridge) return;
   const { saved } = await bridge.frame();
-  if (settings.get("ui.frame") !== saved) settings.set("ui.frame", saved);
+  if (settings.get("ui.frame") !== saved) internal("the desktop's own window frame, shown in the setting", () => settings.set("ui.frame", saved));
   settings.subscribe((key) => void (key === "ui.frame" && bridge.setFrame(settings.get("ui.frame"))));
 }

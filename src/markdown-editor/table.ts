@@ -246,7 +246,12 @@ class TableView {
   /** Write the model back (one change: one undo step), then edit `next`. */
   commit(next?: { row: number; col: number }): void {
     const text = writeTable(this.model);
-    if (text !== this.source) this.view.dispatch({ changes: { from: this.from, to: this.from + this.source.length, insert: text }, userEvent: "input.table" });
+    // (every change of the table's Markdown, its keys', buttons', menus' and drags', is the editor's command `change`)
+    if (text !== this.source) {
+      const change = { from: this.from, to: this.from + this.source.length, insert: text, label: "table" };
+      if (this.ctx.runCommand) this.ctx.runCommand("change", change);
+      else this.view.dispatch({ changes: change, userEvent: "input.table" });
+    }
     if (next) this.edit(next.row, next.col);
   }
 
@@ -516,6 +521,7 @@ class TableView {
         if (dragged) this.dom.focus({ preventScroll: true });
       };
       document.addEventListener("mousemove", move);
+      // view-state: (the cells chosen by a drag)
       document.addEventListener("mouseup", up, { once: true });
     });
   }
@@ -533,7 +539,7 @@ class TableView {
     // view-state: (moves the whole table in the note: one change of the file; the same drag as every block's grip)
     handle.addEventListener("pointerdown", (e) => {
       this.stopEditing();
-      dragBlock(this.view, handle, e, () => ({ from: this.from, to: this.from + this.source.length, item: false }));
+      dragBlock(this.view, handle, e, () => ({ from: this.from, to: this.from + this.source.length, item: false }), this.ctx.runCommand);
     });
     return handle;
   }

@@ -1,5 +1,7 @@
 // The Markdown editor: one CodeMirror view for live and source mode, a rendered page for preview mode, a toolbar, and the hooks a host fills in
 // (pictures, links, tags, files, saving). It knows nothing of the app it is in.
+import { moveBlock } from "./behaviors/block-drag";
+import { deletePicture, duplicatePicture, setPictureWidth } from "./behaviors/picture-select";
 import { mountOutline, type Outline, type OutlineSide } from "./outline";
 import { footnoteClick, footnoteHover } from "./footnotes";
 import { autocompletion, completionStatus, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
@@ -178,12 +180,22 @@ export const EDITOR_ACTIONS = [
   "bulletList", "orderedList", "taskList", "toggleTask", "quote", "codeBlock", "table", "rule", "callout", "mathBlock",
   "comment", "clearFormat", "reflow", "moveLineUp", "moveLineDown", "undo", "redo", "save",
   "picture", "video", "audio", "file", "diagram", "replaceLink", "replaceNext", "replaceAll", "toggleTaskAt", "cells",
+  "change", "moveBlock", "pictureWidth", "duplicatePicture", "removePicture", "copyCode",
 ] as const;
 export type EditorAction = (typeof EDITOR_ACTIONS)[number];
 /** What an action takes: where (`toggleTaskAt`: the task's place in the text), what (`cells`: what to do to a table's selected cells). */
 export interface ActionOptions {
   at?: number;
   cells?: CellsAction;
+  /** `change`, `moveBlock`, a picture's and a code block's: the part of the text it is about. */
+  from?: number;
+  to?: number;
+  /** `change`: the words put in its place, and the undo step's name. */
+  insert?: string;
+  label?: string;
+  /** `moveBlock`: whether the block is a list item. `pictureWidth`: its new width in pixels (none: its own). */
+  item?: boolean;
+  width?: number | null;
 }
 
 export interface EditorOptions {
@@ -222,8 +234,10 @@ export interface EditorOptions {
   onChange?(value: string): void;
   /** The person switched the mode. */
   onMode?(mode: EditorMode): void;
-  /** Every action of the editor's keys and buttons, to the host's commands: whether it ran (the host calls `act` back). */
+  /** Every action of the editor's keys, buttons and drags, to the host's commands: whether it ran (the host calls `act` back). */
   runCommand?(action: EditorAction, options?: ActionOptions): boolean;
+  /** The text was changed, how (CodeMirror's user event: `input.type` is typing): for a host that checks every change is a command's. */
+  onEdit?(userEvent: string | undefined): void;
   /** Where the note's outline floats at first ("off": not shown), and where the person put it (to keep it from note to note). */
   outline?: OutlineSide;
   onOutline?(side: OutlineSide): void;
@@ -240,8 +254,9 @@ export interface MarkdownEditor {
   setMode(mode: EditorMode): void;
   /** Run a format or insert command; whether it did something. */
   run(name: FormatName): boolean;
-  /** Do one of the editor's actions (what `runCommand` sends to the host), on the table cell being written in or the note. */
-  act(action: EditorAction, options?: ActionOptions): boolean;
+  /** Do one of the editor's actions (what `runCommand` sends to the host), on the table cell being written in or the note; one that asks
+   *  the person first (a picture chosen) gives a promise, kept until it is done. */
+  act(action: EditorAction, options?: ActionOptions): boolean | Promise<boolean>;
   /** Put Markdown in at the cursor (replacing the selection). */
   insert(markdown: string): void;
   /** The selected text, as written. */
@@ -329,7 +344,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     tableLabel: labels.tableActions, moveTableLabel: labels.moveTable, languages: host.languages ?? LANGUAGES, resizeLabel: labels.resize, missingLabel: labels.missingEmbed, ...(host.open ? { openMedia: (link: string, embed: boolean) => host.open!({ link, wiki: embed, media: true }) } : {}), pictureWords: { open: labels.openEmbed, duplicate: labels.duplicatePicture, remove: labels.removePicture, replace: labels.replaceLink }, ...(host.chooseItem ? { replaceAt: (v: EditorView, pos: number) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) } : {}), zoomLabel: labels.zoomPicture, editPictureLabel: labels.editPicture, lightboxWords, diagramLabel: labels.diagram, plainLabel: labels.plainText, detectedLabel: labels.detected,
     tableWords: { rowGroup: labels.rowGroup, colGroup: labels.colGroup, alignGroup: labels.alignGroup, sortGroup: labels.sortGroup, turnGroup: labels.turnGroup, deleteTable: labels.deleteTable, rowAbove: labels.rowAbove, rowBelow: labels.rowBelow, colBefore: labels.colBefore, colAfter: labels.colAfter, rowUp: labels.rowUp, rowDown: labels.rowDown, colLeft: labels.colLeft, colRight: labels.colRight, dupRow: labels.dupRow, dupCol: labels.dupCol, alignLeft: labels.alignLeft, alignCenter: labels.alignCenter, alignRight: labels.alignRight, sortUp: labels.sortUp, sortDown: labels.sortDown, delRow: labels.delRow, delCol: labels.delCol, copy: labels.copyTable, duplicate: labels.duplicateTable, toList: labels.tableToList, toNumbered: labels.tableToNumbered, toTasks: labels.tableToTasks, toLines: labels.tableToLines },
   };
-  const liveExt = (): Extension => (mode === "live" ? [livePreview(liveCtx), on("block-drag") ? blockHandle(labels.moveBlock) : []] : []);
+  const liveExt = (): Extension => (mode === "live" ? [livePreview(liveCtx), on("block-drag") ? blockHandle(labels.moveBlock, (a, o) => runCommand(a, o)) : []] : []);
 
   // `[[` → links, `#` → tags, `/` at a line's start or after a space → blocks.
   const complete = async (cx: CompletionContext): Promise<CompletionResult | null> => {
@@ -416,15 +431,15 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       } });
       if (host.choosePicture) own.push({ label: labels.picture, detail: "", type: "text", apply: (view, _c, _from, to) => {
         view.dispatch({ changes: { from: start, to } });
-        void pickPicture();
+        runCommand("picture");
       } });
       if (host.chooseItem) for (const k of ["video", "audio", "file"] as const) own.push({ label: labels[k], detail: "", type: "text", apply: (view, _c, _from, to) => {
         view.dispatch({ changes: { from: start, to } });
-        void pickItem(k);
+        runCommand(k);
       } });
       own.push({ label: labels.diagram, detail: "```mermaid", type: "text", apply: (view, _c, _from, to) => {
         view.dispatch({ changes: { from: start, to } });
-        insertBlockMarkdown(view, "```mermaid\n\n```");
+        runCommand("diagram");
       } });
       const extra = host.slash ? await host.slash() : [];
       for (const item of extra) own.push({ label: item.label, ...(item.detail ? { detail: item.detail } : {}), type: "text", apply: (view, _c, _from, to) => {
@@ -442,21 +457,21 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
 
   // (each key runs its action as a command: runCommand; what only moves, folds or opens a list is marked view-state)
   const formatKeys = [
-    { key: "Mod-b", run: () => runCommand("bold") },
-    { key: "Mod-/", run: () => runCommand("comment") },
-    { key: "Mod-i", run: () => runCommand("italic") },
-    { key: "Shift-Mod-s", run: () => runCommand("strike") },
-    { key: "Shift-Mod-h", run: () => runCommand("highlight") },
-    { key: "Shift-Mod-m", run: () => runCommand("math") },
-    { key: "Mod-k", run: () => runCommand("link") },
-    ...(on("task-toggle") ? [{ key: "Mod-l", run: () => runCommand("toggleTask") }] : []),
+    { key: "Mod-b", run: (v: EditorView) => runCommand("bold", undefined, v) },
+    { key: "Mod-/", run: (v: EditorView) => runCommand("comment", undefined, v) },
+    { key: "Mod-i", run: (v: EditorView) => runCommand("italic", undefined, v) },
+    { key: "Shift-Mod-s", run: (v: EditorView) => runCommand("strike", undefined, v) },
+    { key: "Shift-Mod-h", run: (v: EditorView) => runCommand("highlight", undefined, v) },
+    { key: "Shift-Mod-m", run: (v: EditorView) => runCommand("math", undefined, v) },
+    { key: "Mod-k", run: (v: EditorView) => runCommand("link", undefined, v) },
+    ...(on("task-toggle") ? [{ key: "Mod-l", run: (v: EditorView) => runCommand("toggleTask", undefined, v) }] : []),
     // view-state: (the cursor steps over the marks)
     ...(on("marker-hop") ? [{ key: "Alt-]", mac: "Ctrl-.", run: hopMarker(1) }, { key: "Alt-[", mac: "Ctrl-,", run: hopMarker(-1) }] : []),
     // view-state: (a fold: what is shown)
     { key: "Mod-Alt-f", run: foldAtCursor(true) },
     // view-state: (a fold: what is shown)
     { key: "Mod-Alt-u", run: foldAtCursor(false) },
-    ...(on("reflow") ? [{ key: "Alt-q", mac: "Ctrl-q", run: () => runCommand("reflow") }] : []),
+    ...(on("reflow") ? [{ key: "Alt-q", mac: "Ctrl-q", run: (v: EditorView) => runCommand("reflow", undefined, v) }] : []),
     // view-state: (opens the link's popover)
     { key: "Shift-Mod-k", run: () => popover?.atCursor() ?? false },
     // view-state: (opens the right-click menu: each of its rows is a command)
@@ -465,7 +480,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     { key: "ContextMenu", run: (v: EditorView) => (menuAtCursor(v), true) },
   ];
   const appKeys = keymap.of([
-    { key: "Mod-s", preventDefault: true, run: () => runCommand("save") },
+    { key: "Mod-s", preventDefault: true, run: (v: EditorView) => runCommand("save", undefined, v) },
     // (live editing and preview, one then the other; the source, or back to live: as notes apps switch them; a host may rebind them)
     // view-state: (the mode: how the note is shown)
     { key: opts.modeKeys?.liveOrPreview ?? "Mod-e", preventDefault: true, run: () => (plain ? false : (setModeBy(mode === "preview" ? "live" : "preview"), true)) },
@@ -519,6 +534,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     placeholderExt(labels.placeholder),
     EditorView.updateListener.of((u) => {
       if (u.docChanged && !silent) opts.onChange?.(u.state.sliceDoc());
+      if (u.docChanged && !silent) for (const tr of u.transactions) if (tr.docChanged) opts.onEdit?.(tr.annotation(Transaction.userEvent));
       // (the outline follows the headings and the cursor; its place follows the find bar and the editor's size)
       if (u.docChanged || u.selectionSet) outlineSoon();
       if (u.geometryChanged) outline?.place();
@@ -571,9 +587,9 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
             { key: "Shift-Enter", run: (v) => (v.dispatch(v.state.replaceSelection("\n"), { scrollIntoView: true, userEvent: "input" }), true) },
             // view-state: (Escape: out of the cell)
             { key: "Escape", run: (v) => (completionStatus(v.state) ? false : (events.move("out"), true)) },
-            { key: "Mod-z", preventDefault: true, run: () => (runCommand("undo"), true) },
-            { key: "Mod-y", preventDefault: true, run: () => (runCommand("redo"), true) },
-            { key: "Mod-Shift-z", preventDefault: true, run: () => (runCommand("redo"), true) },
+            { key: "Mod-z", preventDefault: true, run: (v) => (runCommand("undo", undefined, v), true) },
+            { key: "Mod-y", preventDefault: true, run: (v) => (runCommand("redo", undefined, v), true) },
+            { key: "Mod-Shift-z", preventDefault: true, run: (v) => (runCommand("redo", undefined, v), true) },
           ])),
           ...editorSetup(true),
           mode === "live" ? livePreview({ ...liveCtx, inline: true }) : [],
@@ -763,7 +779,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       } else {
         const flair = document.createElement("span");
         flair.className = "me-code-flair";
-        flair.append(copyButton(() => lines.join("\n"), { copy: labels.copyCode, copied: labels.copied }));
+        flair.append(copyButton(() => lines.join("\n"), { copy: labels.copyCode, copied: labels.copied }, () => runCommand("copyCode", { insert: lines.join("\n") })));
         pre.append(flair);
       }
       code.replaceChildren(...lines.flatMap((line, i) => {
@@ -924,8 +940,8 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
    * One of the editor's actions: on the table cell being written in (its words' formats), or on the note. What the host's commands run
    * (`act`), and what the editor does by itself without a host.
    */
-  const act = (name: EditorAction, o: ActionOptions = {}): boolean => {
-    const target = activeCell ?? view;
+  const act = (name: EditorAction, o: ActionOptions = {}): boolean | Promise<boolean> => {
+    const target = keyView ?? activeCell ?? view;
     switch (name) {
       case "save": return host.save ? (host.save(), true) : false;
       case "undo": return undo(view);
@@ -938,23 +954,49 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       case "replaceAll": return replaceAll(view);
       case "toggleTaskAt": return o.at === undefined ? false : toggleTask(view, o.at);
       case "cells": return o.cells ? actOnCells(o.cells) : false;
-      case "replaceLink": return host.chooseItem ? (void replaceLinkAt(target, target.state.selection.main.from, (k) => host.chooseItem!(k)), true) : false;
-      case "picture": return host.choosePicture ? (void pickPicture(), true) : false;
-      case "video": case "audio": case "file": return host.chooseItem ? (void pickItem(name), true) : false;
+      case "replaceLink": return host.chooseItem ? replaceLinkAt(target, target.state.selection.main.from, (k) => host.chooseItem!(k)) : false;
+      case "picture": return host.choosePicture ? pickPicture().then(() => true) : false;
+      case "video": case "audio": case "file": return host.chooseItem ? pickItem(name).then(() => true) : false;
+      case "change": {
+        if (o.from === undefined || o.to === undefined || o.from < 0 || o.to < o.from || o.to > view.state.doc.length) return false;
+        view.dispatch({ changes: { from: o.from, to: o.to, insert: o.insert ?? "" }, userEvent: `input.${o.label ?? "change"}` });
+        return true;
+      }
+      case "moveBlock": return o.from === undefined || o.to === undefined || o.at === undefined ? false : moveBlock(view, { from: o.from, to: o.to, item: !!o.item }, o.at);
+      case "pictureWidth": return o.from === undefined || o.to === undefined ? false : (setPictureWidth(target, { from: o.from, to: o.to }, o.width ?? null), true);
+      case "duplicatePicture": return o.from === undefined || o.to === undefined ? false : (duplicatePicture(target, { from: o.from, to: o.to }), true);
+      case "removePicture": return o.from === undefined || o.to === undefined ? false : (deletePicture(target, { from: o.from, to: o.to }), true);
+      // (a code block's words, or words given: a block the page cannot place in the text)
+      case "copyCode": {
+        const text = o.insert ?? (o.from !== undefined && o.to !== undefined ? view.state.sliceDoc(o.from, o.to) : null);
+        return text === null ? false : (void navigator.clipboard?.writeText(text).catch(() => undefined), true);
+      }
       case "diagram": return mode === "preview" || plain ? false : (insertBlockMarkdown(view, "```mermaid\n\n```"), view.focus(), true);
       case "clearFormat": return mode === "preview" || plain ? false : (clearFormat(target), target.focus(), true);
       default: {
         if (mode === "preview" || plain) return false;
         // (in a table cell the words' own formats act on the cell; a block's have no place on a cell's line)
-        const v = activeCell && INLINE_FORMATS.has(name) ? activeCell : view;
+        const cell = keyView && keyView !== view ? keyView : activeCell;
+        const v = cell && INLINE_FORMATS.has(name) ? cell : view;
         const done = COMMANDS[name](v);
         v.focus();
         return done;
       }
     }
   };
+  /** The view a key was pressed in (the note's, or a table cell's), while its action runs: what the action acts on. */
+  let keyView: EditorView | null = null;
   /** An action as a command: the host's (canvast's registry), which calls `act` back; with no host, done here. */
-  const runCommand = (name: EditorAction, o?: ActionOptions): boolean => (opts.runCommand ? opts.runCommand(name, o) : act(name, o));
+  const runCommand = (name: EditorAction, o?: ActionOptions, from?: EditorView): boolean => {
+    keyView = from ?? null;
+    try {
+      if (opts.runCommand) return opts.runCommand(name, o);
+      const r = act(name, o);
+      return r instanceof Promise ? (void r, true) : r;
+    } finally {
+      keyView = null;
+    }
+  };
   /** A choice of the bar's lists: its action (the list's row is the host's command already, so it acts here). */
   const runTool = (name: string): void => void act(name as EditorAction);
   const toolItem = (n: string): PopItem => ({ id: `tool.${n}`, label: (labels as unknown as Record<string, string>)[n] ?? n, ...(KEYS[n] ? { detail: KEYS[n] } : {}), pick: () => runTool(n) });

@@ -37,7 +37,10 @@ export function blocksOf(state: EditorState): Block[] {
  * Drag the block `of()` names from a press on its grip: a line shows where it would go (the start of the block under the pointer, or after the
  * last); let go, it is moved there, blank lines round it as Markdown needs them (none between list items).
  */
-export function dragBlock(view: EditorView, grip: HTMLElement, e: PointerEvent, of: () => Block): void {
+/** How a drag's end runs its action as a command (the editor's `runCommand`); absent, it moves the block itself. */
+export type MoveBlockCommand = (action: "moveBlock", options: { from: number; to: number; item: boolean; at: number }) => boolean;
+
+export function dragBlock(view: EditorView, grip: HTMLElement, e: PointerEvent, of: () => Block, runCommand?: MoveBlockCommand): void {
   e.preventDefault();
   e.stopPropagation();
   grip.setPointerCapture(e.pointerId);
@@ -67,30 +70,38 @@ export function dragBlock(view: EditorView, grip: HTMLElement, e: PointerEvent, 
     Object.assign(line.style, { left: `${content.left}px`, width: `${content.width}px`, top: `${(lower ? c.bottom : c.top) - 1}px` });
   };
   grip.addEventListener("pointermove", move);
-  // gesture: (a block dragged between two others: moved in the text at the end, one undo step)
+  // commands: moveBlock (at the end of the drag, the editor's command)
   grip.addEventListener("pointerup", () => {
     grip.removeEventListener("pointermove", move);
     grip.classList.remove("is-dragging");
     line.remove();
     if (at === null) return;
     const me = of();
-    const doc = view.state.doc;
-    const from = me.from, to = Math.min(doc.length, me.to + (doc.sliceString(me.to, me.to + 1) === "\n" ? 1 : 0));
-    const text = doc.sliceString(me.from, me.to);
-    // (beside a list item, a list item needs no blank line; anything else is a block of its own, a blank line round it)
-    const near = blocksOf(view.state).find((x) => x.from === at || x.to === at);
-    const sep = me.item && near?.item ? "\n" : "\n\n";
-    const before = doc.sliceString(Math.max(0, at - 2), at), after = doc.sliceString(at, at + 2);
-    const lead = at === 0 ? "" : before.endsWith(sep) ? "" : before.endsWith("\n") ? sep.slice(1) : sep;
-    const trail = at === doc.length ? "\n" : after.startsWith(sep) ? "" : after.startsWith("\n") ? sep.slice(1) : sep;
-    const changes = view.state.changes([{ from, to }, { from: at, insert: `${lead}${text}${trail}` }]);
-    view.dispatch({ changes, selection: { anchor: changes.mapPos(at, 1) }, scrollIntoView: true, userEvent: "move.block" });
-    view.focus();
+    if (runCommand) runCommand("moveBlock", { from: me.from, to: me.to, item: me.item, at });
+    else moveBlock(view, me, at);
   }, { once: true });
 }
 
+/** Move a block (`me`) to `at`, blank lines round it as Markdown needs them (none between list items): the editor's `moveBlock`. */
+export function moveBlock(view: EditorView, me: Block, at: number): boolean {
+  const doc = view.state.doc;
+  if (at < 0 || at > doc.length || me.from < 0 || me.to > doc.length || (at >= me.from && at <= me.to)) return false;
+  const from = me.from, to = Math.min(doc.length, me.to + (doc.sliceString(me.to, me.to + 1) === "\n" ? 1 : 0));
+  const text = doc.sliceString(me.from, me.to);
+  // (beside a list item, a list item needs no blank line; anything else is a block of its own, a blank line round it)
+  const near = blocksOf(view.state).find((x) => x.from === at || x.to === at);
+  const sep = me.item && near?.item ? "\n" : "\n\n";
+  const before = doc.sliceString(Math.max(0, at - 2), at), after = doc.sliceString(at, at + 2);
+  const lead = at === 0 ? "" : before.endsWith(sep) ? "" : before.endsWith("\n") ? sep.slice(1) : sep;
+  const trail = at === doc.length ? "\n" : after.startsWith(sep) ? "" : after.startsWith("\n") ? sep.slice(1) : sep;
+  const changes = view.state.changes([{ from, to }, { from: at, insert: `${lead}${text}${trail}` }]);
+  view.dispatch({ changes, selection: { anchor: changes.mapPos(at, 1) }, scrollIntoView: true, userEvent: "move.block" });
+  view.focus();
+  return true;
+}
+
 /** The grip at the left of the block the pointer is over (live editing; a table has its own, `TableView.mover`). */
-export function blockHandle(label: string) {
+export function blockHandle(label: string, runCommand?: MoveBlockCommand) {
   return ViewPlugin.fromClass(
     class {
       readonly grip = document.createElement("span");
@@ -105,7 +116,7 @@ export function blockHandle(label: string) {
         // view-state: (drags a block of the note to another place: one change of the file, as typing is)
         g.addEventListener("pointerdown", (e) => {
           const b = this.block;
-          if (b) dragBlock(view, g, e, () => this.block ?? b);
+          if (b) dragBlock(view, g, e, () => this.block ?? b, runCommand);
         });
         view.dom.append(g);
         // typing: (where the pointer is: the grip of the block under it)

@@ -386,6 +386,7 @@ export class PanelDock {
     window.addEventListener("pointermove", move);
     // view-state: (a panel moved: where the panels are)
     window.addEventListener("pointerup", up);
+    // view-state: (a panel moved: where the panels are)
     window.addEventListener("pointercancel", up);
   }
 

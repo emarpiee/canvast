@@ -67,8 +67,17 @@ other parts register theirs where their state lives (`commands.setProvider`), an
 The first pass left key and pointer listeners and the notes editor's own keys and buttons outside the check (200 of them, counted by
 `npm run audit:commands`). They follow the rule now, and the check fails on any new one; `npm run build` runs the check first, so a build,
 a test run and a release all stop on it. What is not an action says why on the line above it: `// view-state:` (a list's arrow keys, a
-menu closed by a press outside, a viewer's zoom), `// gesture:` (a drag or a stroke held down, its edit one undo step at its end) or
-`// typing:` (Enter, Tab, a new line in the words typed). The notes editor is a package that imports nothing of the app (ADR 0209): its
+menu closed by a press outside, a viewer's zoom, the order of a list's columns) or `// typing:` (Enter, Tab, a new line, a paste in the words
+typed). A gesture is an action: a stroke, a shape drawn, a drag that moves, sizes or turns runs `canvas.gesture` at its end (one undo step),
+a block, a picture's width or a table's change in a note runs its notes command, a property dragged `library.moveProperty`.
+
+The check reads the code; the app checks itself as it runs too (`src/commands/guard.ts`). The registry counts the commands running, until
+their work is done (a promise too); every store's write of the person's data (`src/storage/guarded.ts`: boards, canvases, the Library's
+names, tags, folders and properties, imports), a canvas's change (`DocumentStore.commit`, undo, redo), a setting (`SettingsStore.set`) and a
+note's words that are not typing call `edited`, which reports one made while none runs. With `#debug` it is on, so every end-to-end test
+checks it: the harness fails a test that made one. What the app writes by itself (a migration, an outside change of the folder, a note saved
+as it closes because Settings says so) runs in `internal(why, fn)`. A setting the person changes is written with `setSetting`, the command
+`settings.set` (there from the start: `commands/settings-commands.ts`). The notes editor is a package that imports nothing of the app (ADR 0209): its
 actions are a list (`EDITOR_ACTIONS`), every key and button of its own sends one to the host (`runCommand`), and canvast runs
 `notes.<action>`, whose `exec` calls the editor's `act` back. Without a host the editor acts itself.
 

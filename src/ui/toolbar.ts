@@ -467,7 +467,9 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     return [...root.querySelectorAll<E>(sel), ...away().flatMap((el) => [...el.querySelectorAll<E>(sel)])];
   }
   function listen<K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void, capture = false): void {
+    // commands: (the helper that adds the bar's listeners: each one given, listen(…), says what it runs where it is written)
     root.addEventListener(type, fn, capture);
+    // commands: (the same listeners, on the bar's own controls shown elsewhere: listen)
     for (const el of own) el.addEventListener(type, (e) => { if (!root.contains(el)) fn(e); }, capture);
   }
   // Each control's section (ADR 0198), for the ways the bar can be shown (value chips, the Properties panel, beside the selection): a control's

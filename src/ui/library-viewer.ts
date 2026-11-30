@@ -436,6 +436,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     clearTimeout(idleTimer);
     idleTimer = window.setTimeout(() => eng && ctx.viewer.classList.add("is-idle"), ctx.settings.get("assets.playerHideSeconds") * 1000);
   };
+  // view-state: (the viewer's bars shown)
   for (const type of ["pointermove", "pointerdown"]) ctx.viewer.addEventListener(type, wake, true);
   /** What a loaded file needs of the object the canvas player takes: where to start, and whether to loop. */
   const playOf = (repeat: boolean): ImageObject => ({ media: { t: 0, repeat } }) as unknown as ImageObject;
@@ -637,6 +638,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
   };
   // view-state: (the viewer's pan and pinch)
   stage.addEventListener("pointerup", endPointer);
+  // view-state: (the viewer's pan and pinch)
   stage.addEventListener("pointercancel", endPointer);
   // view-state: (the viewer's zoom)
   stage.addEventListener("dblclick", (e) => {
@@ -928,6 +930,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
       e.stopPropagation();
       stepSlide(edge.dataset["edge"] === "prev" ? -1 : 1);
     });
+    // view-state: (a press on the edge is not a press on the picture)
     for (const type of ["pointerdown", "dblclick"]) edge.addEventListener(type, (e) => e.stopPropagation());
   }
   const stepSlide = (d: number): void => {

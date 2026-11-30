@@ -115,6 +115,7 @@ export function mountPlayerControls(host: HTMLElement, settings: SettingsStore, 
   // view-state: (a button would take the space as a click)
   bar.addEventListener("keyup", (e) => e.key === " " && e.preventDefault()); // (a button would take the space as a click on key up)
   // The bar never starts a pan or a click on the picture under it.
+  // view-state: (a press on the bar is not a press on the picture)
   for (const type of ["pointerdown", "dblclick", "click"]) bar.addEventListener(type, (e) => e.stopPropagation());
 
   return {

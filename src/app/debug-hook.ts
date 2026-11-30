@@ -1,3 +1,4 @@
+import { commandGuard, internal } from "../commands/guard";
 import { clipboardState } from "./actions";
 import { commands } from "../commands/registry";
 import { ruleProblems } from "../commands/rule";
@@ -112,6 +113,8 @@ export interface DebugHook {
   runCommand(id: string, options?: Options, caller?: Caller): Promise<Result>;
   /** The ids of the commands run last (at most 50, the latest last): what a key or a button really ran. */
   commandsRun(): string[];
+  /** The changes of the person's data made while no command ran (commands/guard.ts): none, or a mistake. */
+  editsOutsideCommands(): string[];
   /** A command run as an AI agent's call: its answer, and the agent's pointer, button and list as a real link shows them. */
   agentRun(id: string, options?: Options): Promise<unknown>;
   /** The AI agent button shown as connected (true) or waiting (Settings > AI agents on). */
@@ -422,6 +425,7 @@ export function installDebugHook(
     commandList: (filter) => commands.list(filter),
     runCommand: (id, options = {}, caller = "test") => commands.execute(id, options, { caller }),
     commandsRun: () => [...ran],
+    editsOutsideCommands: () => commandGuard.outside(),
     agentRun: (id, options = {}) => deps.agentRun?.(id, options) ?? Promise.resolve(null),
     agentShown: (connected) => deps.agentShown?.(connected),
     commandRuleProblems: () => ruleProblems(commands.all()),
@@ -861,5 +865,8 @@ export function installDebugHook(
       r.onerror = () => rej(r.error);
     });
   }
-  (window as unknown as { __canvastDebug: DebugHook }).__canvastDebug = hook;
+  // (what a test sets up through the hook is the test's own, not an action of the person's: the command guard leaves it; its commands, run by
+  // runCommand, are commands as ever)
+  const guarded = Object.fromEntries(Object.entries(hook).map(([k, v]) => [k, typeof v === "function" ? (...a: unknown[]) => internal("the tests' hook", () => (v as (...x: unknown[]) => unknown)(...a)) : v])) as unknown as DebugHook;
+  (window as unknown as { __canvastDebug: DebugHook }).__canvastDebug = guarded;
 }

@@ -885,18 +885,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
   const KIND: OptionSpec = { name: "kind", type: "choice", doc: "the hidden items' password, or the workspace's", required: true, choices: ["hidden", "workspace"] };
   const setCmd = (id: string, title: string, hint: string, risk: Risk, options: readonly OptionSpec[], exec: NonNullable<Command["exec"]>, why: () => string | null = () => null): Command => ({ id, group: "Settings", kind: "settings", title, hint, risk, options, why, exec });
   commands.setProvider("settings-view", () => [
-    setCmd("settings.set", "Change a setting", "Any setting, by its key", "edit", [{ name: "key", type: "text", doc: "the setting's key (Settings shows them)", required: true }, { name: "value", type: "json", doc: "its new value", required: true }], (o, ctx) => {
-      const key = String(o["key"]) as SettingKey;
-      if (!(key in SETTINGS)) return { ok: false, error: `There is no setting "${key}".` };
-      if (ctx.caller === "agent" && refusedToAgents(key)) return { ok: false, error: `"${key}" can only be changed by the person, in Settings.` };
-      return settings.set(key, o["value"] as never) ? { ok: true } : { ok: false, error: `That is not a value for "${key}".` };
-    }),
-    setCmd("settings.reset", "Reset a setting", "Back to its usual value", "edit", [{ name: "key", type: "text", doc: "the setting's key", required: true }], (o, ctx) => {
-      const key = String(o["key"]) as SettingKey;
-      if (!(key in SETTINGS)) return { ok: false, error: `There is no setting "${key}".` };
-      if (ctx.caller === "agent" && refusedToAgents(key)) return { ok: false, error: `"${key}" can only be changed by the person, in Settings.` };
-      settings.reset(key);
-    }),
+    // (settings.set and settings.reset are there from the start: commands/settings-commands.ts, settingsCore)
     setCmd("keys.set", "Set a command's keys", "Settings > Shortcuts", "edit", [{ name: "id", type: "text", doc: "the command (a shortcut's id)", required: true }, { name: "keys", type: "json", doc: "its keys, as text: [\"Ctrl+Shift+F\"]", required: true }], (o) => {
       const keys = o["keys"];
       if (!Array.isArray(keys) || !keys.every((k) => typeof k === "string")) return { ok: false, error: '"keys" is a list of keys as text.' };

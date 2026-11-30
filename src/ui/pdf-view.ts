@@ -428,6 +428,7 @@ export async function openPdfView(el: HTMLElement, file: FileFacts, deps: ViewDe
   });
   // view-state: (pages, links, find and zoom: what the view shows)
   input.addEventListener("change", () => show(Number(input.value) || current));
+  // view-state: (the page field shows the page)
   input.addEventListener("blur", paintBar);
   const resized = new ResizeObserver(() => {
     if (zoom === "fit") layout();

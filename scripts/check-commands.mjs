@@ -204,9 +204,11 @@ function importProblems() {
 //
 //   // view-state: <why>   only what is shown changes (a list's arrow keys, a menu closed by a press outside, a viewer's zoom)
 //   // commands: <which>   a named handler that runs those commands (this check reads text: it cannot follow a name to its body)
-//   // gesture: <why>      (pointer, mouse and wheel listeners) a gesture held down, a drag, a pan, a stroke: its edit is one undo step at its
-//                          end (ADR 0205: gestures are not commands; what they make, an outside caller makes with commands)
+//   (a gesture held down, a drag, a stroke, runs its command at its end: canvas.gesture, library.moveProperty, notes.moveBlock)
 //   // typing: <why>       (key listeners and key bindings) keys that write or move in the words being typed: Enter, Tab, a newline
+//
+// The check reads the code; the app checks itself as it runs too: every change of the person's data made while no command runs is
+// reported (src/commands/guard.ts), and the end-to-end harness fails the test that made it.
 //
 // `npm run check:commands` runs it and fails (CI, `npm run build`, `npm run release`); `--audit` lists every one (`--list`: each line).
 function auditProblems(path) {
@@ -220,11 +222,18 @@ function auditProblems(path) {
     const body = src.slice(m.index, close(text, m.index + "addEventListener".length) + 1);
     if (!RUNS.test(body) && /\/\/\s*typing:/.test(near(m.index))) found.push({ line: lineOf(src, m.index), what: `a "${m[1]}" listener marked typing that edits without a command` });
   }
-  for (const m of src.matchAll(/addEventListener\(\s*"(keydown|keyup|mousedown|pointerdown|pointerup|wheel)"/g)) {
-    if (!text.startsWith("addEventListener", m.index)) continue;
-    const body = src.slice(m.index, close(text, m.index + "addEventListener".length) + 1);
-    const ok = /^key/.test(m[1]) ? /\/\/\s*(view-state|commands|typing):\s*\S/ : /\/\/\s*(view-state|commands|gesture):\s*\S/;
-    if (!RUNS.test(body) && !ok.test(near(m.index))) found.push({ line: lineOf(src, m.index), what: `a "${m[1]}" listener that runs no command` });
+  // (every listener of an action's events, by addEventListener or a helper of the same shape, onPanel("click", …), and one whose event is a
+  // name held in a variable: each runs a command or says why it is not one)
+  const EVENTS = "keydown|keyup|mousedown|mouseup|pointerdown|pointerup|pointercancel|wheel|focusout|blur|drop|paste|cut|copy|dragend|touchend|auxclick";
+  for (const m of src.matchAll(new RegExp(`(addEventListener|\\bon[A-Z]\\w*)\\(\\s*(?:"(${EVENTS}|click|dblclick|contextmenu|change|input|submit)"|([a-z]\\w*)\\s*,)`, "g"))) {
+    if (!text.startsWith(m[1], m.index)) continue;
+    if (m[3] && m[1] !== "addEventListener") continue; // (a helper called with a value is no listener: onChange(cols, …))
+    if (m[1] === "addEventListener" && m[2] && /^(click|dblclick|contextmenu|change|input|submit)$/.test(m[2])) continue; // (the check above's)
+    const body = src.slice(m.index, close(text, m.index + m[1].length) + 1);
+    const ev = m[2] ?? m[3];
+    // (typing: keys, and the clipboard's events in the words being typed)
+    const ok = /^(key|paste$|cut$|copy$)/.test(ev) ? /\/\/\s*(view-state|commands|typing):\s*\S/ : /\/\/\s*(view-state|commands):\s*\S/;
+    if (!RUNS.test(body) && !ok.test(near(m.index))) found.push({ line: lineOf(src, m.index), what: `a "${ev}" listener${m[3] ? " (its event a name held)" : ""} that runs no command` });
   }
   for (const m of text.matchAll(/(?<![\w$.])key\s*:/g)) {
     const open = openerOf(text, m.index - 1);

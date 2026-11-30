@@ -62,6 +62,7 @@ export function mountHintLine(editor: EditorState, doc: DocumentStore, mode: () 
       render();
     }
   });
+  // view-state: (the hint line follows the focus)
   document.addEventListener("focusout", () => {
     if (hover !== null) {
       hover = null;

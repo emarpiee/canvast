@@ -360,6 +360,15 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
           : item.kind === "gradient" ? !!v && Array.isArray((v as Gradient).stops) && (v as Gradient).stops.length >= 2
             : false;
   commands.setProvider("styles", () => [
+    { id: "style.pasteCss", group: "Styles", kind: "styles", title: "Save a colour or gradient from CSS", hint: "A colour in any notation, or a CSS gradient, as a style", risk: "edit", why: () => null,
+      options: [{ name: "css", type: "text", doc: "the CSS: #ff8800, oklch(…), linear-gradient(…)", required: true }],
+      exec: async (o) => {
+        const p = parseCssPaint(String(o["css"]));
+        if (!p) return { ok: false, error: "That is no colour or gradient." };
+        const kind = typeof p === "string" ? "colour" : "gradient";
+        const made = await styles.add(kind, "", p);
+        if (made) deps.notify(`Saved ${kind === "colour" ? (p as string).toUpperCase() : `the gradient “${made.name}”`}.`);
+      } },
     styleCmd("style.apply", "Apply a style", "On what is selected", "edit", [TO], (item, o) => applyItem(item, o["to"] as "fill" | "stroke" | undefined)),
     styleCmd("style.applyColour", "Apply a palette's colour", "One colour of a palette, on what is selected", "edit", [{ name: "index", type: "number", doc: "which colour, from 0", required: true, min: 0, max: MAX_PALETTE }, TO], (item, o) => {
       const c = item.kind === "palette" ? paletteOf(item)[Number(o["index"])] : undefined;
@@ -543,12 +552,11 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
   window.addEventListener("paste", (e) => {
     const t = e.target as Element | null;
     if (!editor.stylesOpen || t?.closest?.("input, textarea, [contenteditable]") || !(deps.paint.count() === 0 || panel.matches(":hover") || (document.activeElement && panel.contains(document.activeElement)))) return;
-    const p = parseCssPaint(e.clipboardData?.getData("text/plain") ?? "");
-    if (!p) return;
+    const css = e.clipboardData?.getData("text/plain") ?? "";
+    if (!parseCssPaint(css)) return;
     e.preventDefault();
     e.stopImmediatePropagation(); // (not also the fill of the picked shapes)
-    const kind = typeof p === "string" ? "colour" : "gradient";
-    void styles.add(kind, "", p).then((made) => made && deps.notify(`Saved ${kind === "colour" ? (p as string).toUpperCase() : `the gradient “${made.name}”`}.`));
+    pressCommand("style.pasteCss", { css }, "key");
   }, true);
   panel.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;

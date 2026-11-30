@@ -440,7 +440,7 @@ test("Styles: an adjustment is saved from the Adjust panel into the library's St
   await expect(pop.locator('[data-adj-num="contrast"]')).toHaveValue("0");
 
   // the Styles panel lists it, with what it does, and renames it
-  await command(p, "panel.styles");
+  await p.getByRole("button", { name: "Styles panel", exact: true }).click();
   const panel = p.getByTestId("styles-panel");
   const card = (name: string) => panel.locator(".style-card", { hasText: name });
   await expect(card("Punchy")).toContainText("Contrast +30");
@@ -453,7 +453,7 @@ test("Styles: an adjustment is saved from the Adjust panel into the library's St
   expect(await p.evaluate(() => window.__canvastDebug.flushSave())).toBe("saved");
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  if (!(await panel.isVisible())) await command(p, "panel.styles");
+  if (!(await panel.isVisible())) await p.getByRole("button", { name: "Styles panel", exact: true }).click();
   await expect(card("Punchy 2")).toBeVisible();
 
   const second = await place(app, "two.png", makePng(60, 60, () => [30, 80, 160, 255]));
@@ -994,7 +994,7 @@ test("objects repeat over a shape as a fill (ADR 0154): picked on the canvas, th
   expect([await px(app, 437, 487), await px(app, 475, 562)], "row one at 37, row two half a tile across").toEqual([blue, blue]);
   // the source is hidden (the usual way to use a shape as a tile): the fill still shows it
   await p.mouse.click(930, 330);
-  await command(p, "panel.layers");
+  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
   await p.getByTestId("layers-panel").locator('[data-do="hide"]').click();
   await p.mouse.click(60, 650);
   await app.frame();

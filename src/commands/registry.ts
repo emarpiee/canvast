@@ -1,3 +1,4 @@
+import { commandGuard } from "./guard";
 import type { Caller, Command, CommandProvider, CommandRow, Options, OptionSpec, ResolvedCommand, Result, RunContext } from "./types";
 import { REASON } from "./types";
 
@@ -149,10 +150,17 @@ export class CommandRegistry {
       if (result.ok) this.listeners.forEach((fn) => fn(c, options, ctx));
       return result;
     };
+    // (running until its work is done, a promise's too: what it writes is a command's, commandGuard)
+    commandGuard.begin();
+    let pending = false;
     try {
       if (c.exec) {
         const r = c.exec(options, ctx);
-        return r instanceof Promise ? r.then(done, fail) : done(r);
+        if (r instanceof Promise) {
+          pending = true;
+          return r.then(done, fail).finally(() => commandGuard.end());
+        }
+        return done(r);
       }
       if (c.takes) {
         const value = options[c.takes.option ?? "value"];
@@ -167,6 +175,8 @@ export class CommandRegistry {
       return { ok: false, error: `"${c.title}" does nothing yet.` };
     } catch (e) {
       return fail(e);
+    } finally {
+      if (!pending) commandGuard.end();
     }
   }
 

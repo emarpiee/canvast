@@ -14,6 +14,7 @@
  * Instance-specific state (a video's pause position, an image's adjustments)
  * is not a setting: it lives in the object itself.
  */
+import { edited } from "../commands/guard";
 import { DOCK_PANEL_IDS } from "./panels";
 import { paintFromText } from "../doc/paint";
 import { validPropTypes } from "../notes/prop-types";
@@ -473,6 +474,7 @@ export class SettingsStore {
     const v = def.validate(value);
     if (v === undefined) return false;
     if (this.get(key) === v) return true;
+    edited(`settings: ${key}`);
     this.values.set(key, v);
     this.touched(key);
     this.save([key]);
@@ -483,6 +485,7 @@ export class SettingsStore {
   /** Back to the default (a stored value is removed). */
   reset(key: SettingKey): void {
     if (!this.values.delete(key)) return;
+    edited(`settings: ${key}`);
     this.touched(key);
     this.save([key]);
     for (const fn of this.listeners) fn(key);

@@ -168,6 +168,7 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   });
   // ---- a picture pasted: its page takes only words from a paste (its web build reads no picture from the clipboard), so a picture
   // pasted is dropped on it, as a file dragged in: on the document open, a layer; with none open, a document of its own. Words go on.
+  // view-state: (PhotoCraft's own: the picture goes to its page as a file dropped on it, an action of PhotoCraft's)
   win.addEventListener("paste", (e) => {
     const pictures = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
     if (!pictures.length) return;
@@ -188,6 +189,7 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   // back, and whether anything was done in it since; nothing is done in it without a press or a key)
   // (the keys canvast presses itself, for its theme, are not something done in it)
   let pressing = false;
+  // view-state: (when the person last did something in PhotoCraft)
   for (const kind of ["pointerdown", "keydown"]) win.addEventListener(kind, () => void (pressing || (lastInput = performance.now())), true);
 
   // ---- its own messages: running, stopped, could not start

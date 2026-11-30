@@ -73,7 +73,7 @@ export interface LiveContext {
   plainLabel: string;
   detectedLabel: string;
   /** The editor's actions as commands (its `runCommand`): a task box ticked, keys on a table's cells. Absent: done here. */
-  runCommand?: (action: "undo" | "redo" | "cells" | "toggleTaskAt", options?: { at?: number; cells?: CellsAction }) => boolean;
+  runCommand?: (action: "undo" | "redo" | "cells" | "toggleTaskAt" | "change" | "moveBlock" | "pictureWidth" | "duplicatePicture" | "removePicture" | "copyCode", options?: { at?: number; cells?: CellsAction; from?: number; to?: number; insert?: string; label?: string; item?: boolean; width?: number | null }) => boolean;
 }
 
 /** What a table cell's editor reports. */
@@ -234,7 +234,7 @@ class MediaWidget extends WidgetType {
       b.innerHTML = icon;
       // view-state: (the button keeps the note's focus)
       b.addEventListener("mousedown", (e) => (e.preventDefault(), e.stopPropagation()));
-      // view-state: (full size changes nothing in the note; edit shows the picture's Markdown with the cursor in it)
+      // commands: (each button's run: duplicate and remove run their commands; open, full size and edit only change what is shown)
       b.addEventListener("click", (e) => (e.stopPropagation(), run()));
       return b;
     };
@@ -243,9 +243,9 @@ class MediaWidget extends WidgetType {
     // (what a picture can have done to it without its file changing: copied, taken out of the note)
     bar.append(
       ...(this.ctx.openMedia ? [button("me-media-open", this.ctx.pictureWords.open, ICON('<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'), () => this.ctx.openMedia!(now().link, now().embed))] : []),
-      button("me-media-copy", this.ctx.pictureWords.duplicate, ICON('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>'), () => duplicatePicture(view, at())),
+      button("me-media-copy", this.ctx.pictureWords.duplicate, ICON('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>'), () => void (this.ctx.runCommand && !this.ctx.inline ? this.ctx.runCommand("duplicatePicture", at()) : duplicatePicture(view, at()))),
       ...(this.ctx.replaceAt ? [button("me-media-replace", this.ctx.pictureWords.replace, ICON('<path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/>'), () => this.ctx.replaceAt!(view, at().from))] : []),
-      button("me-media-delete", this.ctx.pictureWords.remove, ICON('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'), () => deletePicture(view, at())),
+      button("me-media-delete", this.ctx.pictureWords.remove, ICON('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'), () => void (this.ctx.runCommand && !this.ctx.inline ? this.ctx.runCommand("removePicture", at()) : deletePicture(view, at()))),
     );
     bar.append(
       // (full size: a picture's; a video plays where it is)
@@ -263,7 +263,7 @@ class MediaWidget extends WidgetType {
     const h = document.createElement("span");
     h.className = "me-resize";
     h.title = this.ctx.resizeLabel;
-    // gesture: (the picture's width dragged: written into its Markdown at the end, one undo step)
+    // commands: pictureWidth (at the end of the drag, the editor's command)
     h.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -275,10 +275,12 @@ class MediaWidget extends WidgetType {
         img.style.width = `${w}px`;
       };
       h.addEventListener("pointermove", move);
-      // gesture: (the picture's width dragged: written into its Markdown at the end, one undo step)
+      // commands: pictureWidth (at the end of the drag, the editor's command)
       h.addEventListener("pointerup", () => {
         h.removeEventListener("pointermove", move);
-        setPictureWidth(view, now().at!, w);
+        const p = now().at!;
+        if (this.ctx.runCommand && !this.ctx.inline) this.ctx.runCommand("pictureWidth", { ...p, width: w });
+        else setPictureWidth(view, p, w); // (a table cell's editor: its own words, written as typed)
       }, { once: true });
     });
     return h;
@@ -628,20 +630,22 @@ const ICON = (d: string): string => `<svg width="13" height="13" viewBox="0 0 24
 const COPY_ICON = ICON('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>');
 const CHECK_ICON = ICON('<path d="M20 6 9 17l-5-5"/>');
 /** A code block's Copy button, in live mode and in preview: copies `code()`, says Copied for a moment; the note is unchanged. */
-export function copyButton(code: () => string, words: { copy: string; copied: string }): HTMLButtonElement {
+export function copyButton(code: () => string, words: { copy: string; copied: string }, runCommand?: () => boolean): HTMLButtonElement {
   const copy = document.createElement("button");
   copy.type = "button";
   copy.className = "me-code-copy";
   copy.title = words.copy;
   copy.setAttribute("aria-label", words.copy);
   copy.innerHTML = COPY_ICON;
-  // view-state: (copies the block's code to the clipboard; the note is unchanged)
+  const copied = (): void => {
+    copy.innerHTML = CHECK_ICON;
+    copy.title = words.copied;
+    setTimeout(() => ((copy.innerHTML = COPY_ICON), (copy.title = words.copy)), 1100);
+  };
+  // (Copy is the editor's command copyCode with a host's commands; alone, it copies here)
   copy.addEventListener("click", () => {
-    void navigator.clipboard?.writeText(code()).then(() => {
-      copy.innerHTML = CHECK_ICON;
-      copy.title = words.copied;
-      setTimeout(() => ((copy.innerHTML = COPY_ICON), (copy.title = words.copy)), 1100);
-    }, () => undefined);
+    if (runCommand) return void (runCommand() && copied());
+    void navigator.clipboard?.writeText(code()).then(copied, () => undefined);
   });
   return copy;
 }
@@ -683,7 +687,7 @@ export function codeFlair(view: EditorView, language: string, fenceEnd: number, 
     setCodeNumbers(on);
     ctx.onCodeNumbers?.(on);
   });
-  const copy = copyButton(() => view.state.sliceDoc(from, to), { copy: ctx.copyLabel, copied: ctx.copiedLabel });
+  const copy = copyButton(() => view.state.sliceDoc(from, to), { copy: ctx.copyLabel, copied: ctx.copiedLabel }, ctx.runCommand && !ctx.inline ? () => ctx.runCommand!("copyCode", { from, to }) : undefined);
   // view-state: (a press on the card's buttons leaves the cursor where it was)
   for (const b of [lang, nums, copy]) b.addEventListener("mousedown", (e) => (e.preventDefault(), e.stopPropagation()));
   // view-state: (opens the list of languages; a choice writes it on the block's fence)

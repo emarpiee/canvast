@@ -95,6 +95,7 @@ export function mountBookmarksPanel(host: HTMLElement, editor: EditorState, list
       if (k.key === "Enter") done(true);
       else if (k.key === "Escape") done(false);
     });
+    // commands: bookmark.rename (done presses it)
     input.addEventListener("blur", () => done(true));
     input.addEventListener("click", (c) => c.stopPropagation()); // view-state: (a click in the name box stays there)
   };
@@ -207,5 +208,6 @@ export function mountBookmarksPanel(host: HTMLElement, editor: EditorState, list
     e.preventDefault();
     pressCommand("bookmark.move", { bookmark: from, to: list.items.findIndex((b) => b.id === li.dataset["id"]) });
   });
+  // view-state: (a bookmark's drag ends)
   panel.addEventListener("dragend", () => (dragged = ""));
 }

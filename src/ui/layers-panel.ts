@@ -388,6 +388,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     if (e.key === "Enter") endRename(true);
     else if (e.key === "Escape") endRename(false);
   });
+  // commands: layer.rename (endRename presses it)
   panel.addEventListener("focusout", (e) => {
     const input = e.target as HTMLInputElement;
     if (!input.matches("[data-rename]")) return;
@@ -402,6 +403,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
   // view-state: (the panel waits while its opacity slider is held)
   panel.addEventListener("pointerdown", (e) => void ((e.target as Element).closest("[data-opacity]") && (sliding = true)));
   for (const type of ["pointerup", "pointercancel"])
+    // view-state: (the panel waits while its opacity slider is held)
     window.addEventListener(type, () => {
       if (!sliding) return;
       sliding = false;
@@ -453,6 +455,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
   panel.addEventListener("pointerover", revealOf);
   panel.addEventListener("focusin", revealOf);
   panel.addEventListener("pointerleave", () => revealRow(editor, null));
+  // view-state: (the row shown on the canvas goes)
   panel.addEventListener("focusout", () => revealRow(editor, null));
   panel.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
@@ -571,6 +574,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
   panel.addEventListener("dragleave", (e) => {
     if (!(e.relatedTarget instanceof Node && panel.contains(e.relatedTarget))) unmark();
   });
+  // view-state: (a layer's drag ends)
   panel.addEventListener("dragend", () => {
     unmark();
     draggedKey = null;

@@ -1,3 +1,4 @@
+import { edited } from "../commands/guard";
 import { ICONS } from "./icons";
 import { commands } from "../commands/registry";
 import { showContextMenu } from "./context-menu";
@@ -65,7 +66,7 @@ export interface NoteHost {
   /** A new note of this name in the library: its item, or null. */
   createNote(name: string): Promise<NoteItem | null>;
   /** A new note, named as Settings say, opened. */
-  newNote(): void;
+  newNote(): Promise<void>;
   /** Vim keys in notes (Settings). */
   vim: boolean;
   /** Play a video of the note (in `box`, under it) with the app's own player. */
@@ -73,6 +74,8 @@ export interface NoteHost {
 }
 
 export interface NoteEditor {
+  /** Save it as the person's Save does (the command notes.save, on this note): whether it was saved. */
+  saveByCommand(): Promise<boolean>;
   /** Properties pasted into the note and not saved yet. */
   pastedProps(): readonly Prop[];
   /** Edited since it was opened or last saved. */
@@ -196,6 +199,8 @@ commands.setProvider("note-editor", () => [
   { id: "notes.liveOrPreview", title: "Live editing or preview", group: "Note", hint: "The open note, one then the other", icon: ICONS.eye, risk: "read" as const, why: noNote, exec: () => void switchMode("liveOrPreview") },
   { id: "notes.source", title: "Source or live editing", group: "Note", hint: "The open note's Markdown as written, or back", icon: ICONS.fileCode, risk: "read" as const, why: noNote, exec: () => void switchMode("source") },
 ]);
+/** What typing changes in a note (CodeMirror's user events): keys, a paste, a drop, a completion chosen, Enter, a deletion. */
+const TYPED = /^(input(\.(type|paste|drop|complete)(\..*)?)?|delete(\.(backward|forward|selection|cut))?|move\.drop)$/;
 /** The editor's actions (its keys, toolbar, selection bar, task boxes, table cells): each a command `notes.<action>` (ADR 0205). */
 const ACTION_TEXT: Readonly<Record<EditorAction, readonly [title: string, hint: string, icon: string]>> = {
   bold: ["Bold", "Strong words", ICONS.bold], italic: ["Italic", "Words leaning", ICONS.italic], strike: ["Strikethrough", "A line through the words", ICONS.strikethrough],
@@ -212,6 +217,28 @@ const ACTION_TEXT: Readonly<Record<EditorAction, readonly [title: string, hint: 
   file: ["Link a file", "Any file of the library", ICONS.fileIcon], diagram: ["Insert a diagram", "Drawn from its code", ICONS.diagram], replaceLink: ["Replace the link", "Another file in its place", ICONS.replaceFile],
   replaceNext: ["Replace the match", "The one found, with the Replace words", ICONS.replace], replaceAll: ["Replace every match", "Every one found", ICONS.replace],
   toggleTaskAt: ["Tick a task", "The task at a place in the note", ICONS.listChecks], cells: ["Change the selected cells", "Clear, cut, copy or a format on each", ICONS.grid3x3],
+  change: ["Change the note's words", "A part of the text, written anew (a table's, as its tools change it)", ICONS.pencilLine],
+  moveBlock: ["Move a block", "A paragraph, list item or table, to another place", ICONS.arrowUpDown],
+  pictureWidth: ["Size a picture", "Its width in the note, in pixels", ICONS.image], duplicatePicture: ["Duplicate a picture", "Once more, after it", ICONS.image],
+  removePicture: ["Remove a picture", "Out of the note; its file stays", ICONS.trash2], copyCode: ["Copy the code", "A code block's lines, to paste elsewhere", ICONS.clipboardCopy],
+};
+/** The note's own work that writes to the library, as commands of this note (the editor's host): by the editor last used. */
+interface NoteWrites {
+  save(): Promise<boolean>;
+  createNote(name: string): Promise<boolean>;
+  newNote(): Promise<void>;
+  addFiles(files: File[]): Promise<string | null>;
+  saveLinked(hash: string, words: string): Promise<string | null>;
+}
+const writesOf = new WeakMap<MarkdownEditor, NoteWrites>();
+const NUM = (name: string, doc: string): OptionSpec => ({ name, type: "number", doc, min: 0 });
+const ACTION_OPTIONS: Partial<Record<EditorAction, readonly OptionSpec[]>> = {
+  change: [{ ...NUM("from", "where the part starts"), required: true }, { ...NUM("to", "where it ends"), required: true }, { name: "insert", type: "text", doc: "the words put there" }, { name: "label", type: "text", doc: "what it is (the undo step's name)" }],
+  moveBlock: [{ ...NUM("from", "where the block starts"), required: true }, { ...NUM("to", "where it ends"), required: true }, { ...NUM("at", "where it goes"), required: true }, { name: "item", type: "boolean", doc: "it is a list item" }],
+  pictureWidth: [{ ...NUM("from", "where the picture's Markdown starts"), required: true }, { ...NUM("to", "where it ends"), required: true }, { ...NUM("width", "its width in pixels (none: its own)") }],
+  duplicatePicture: [{ ...NUM("from", "where the picture's Markdown starts"), required: true }, { ...NUM("to", "where it ends"), required: true }],
+  removePicture: [{ ...NUM("from", "where the picture's Markdown starts"), required: true }, { ...NUM("to", "where it ends"), required: true }],
+  copyCode: [NUM("from", "where the code starts"), NUM("to", "where it ends"), { name: "insert", type: "text", doc: "or the words to copy" }],
 };
 const AT: OptionSpec = { name: "at", type: "number", doc: "where in the note's text (its task's place)", min: 0 };
 const CELLS: OptionSpec = { name: "cells", type: "choice", doc: "what to do to the table's selected cells", required: true, choices: ["clear", "cut", "copy", "bold", "italic", "code", "strike", "highlight"] };
@@ -219,12 +246,31 @@ commands.setProvider("note-actions", () => EDITOR_ACTIONS.map((a): Command => {
   const [title, hint, icon] = ACTION_TEXT[a];
   return {
     id: `notes.${a}`, title, group: "Note", kind: "note", hint, icon, risk: a === "save" ? "confirm" : "edit",
-    ...(a === "toggleTaskAt" ? { options: [{ ...AT, required: true }] } : a === "cells" ? { options: [CELLS] } : {}),
+    ...(a === "toggleTaskAt" ? { options: [{ ...AT, required: true }] } : a === "cells" ? { options: [CELLS] } : ACTION_OPTIONS[a] ? { options: ACTION_OPTIONS[a] } : {}),
+    ...(a === "copyCode" ? { risk: "read" as const } : {}),
     why: noNote,
-    // (a key with nothing to do where the cursor is, Alt+Up on the first line, is no error: it says so)
-    exec: (o) => (activeEditor!.act(a, o as ActionOptions) ? { ok: true } : { ok: true, note: "Nothing changed." }),
+    // (a key with nothing to do where the cursor is, Alt+Up on the first line, is no error: it says so; Save waits for the file written)
+    exec: async (o) => {
+      const ed = activeEditor!;
+      const done = a === "save" ? await (writesOf.get(ed)?.save() ?? false) : await ed.act(a, o as ActionOptions);
+      return done ? { ok: true } : { ok: true, note: "Nothing changed." };
+    },
   };
 }));
+const FILES: OptionSpec = { name: "files", type: "json", doc: "the files (in the page: a paste or a drop)", required: true };
+commands.setProvider("note-writes", () => {
+  const w = (): NoteWrites | undefined => (activeEditor ? writesOf.get(activeEditor) : undefined);
+  const nc = (id: string, title: string, hint: string, options: readonly OptionSpec[], run: (o: Readonly<Record<string, unknown>>, w: NoteWrites) => Promise<unknown>, risk: "edit" | "refused" = "edit"): Command => ({
+    id, title, group: "Note", kind: "note", hint, risk, options, why: () => noNote() ?? (w() ? null : "Not here."),
+    exec: async (o) => ({ ok: true, value: await run(o, w()!) }),
+  });
+  return [
+    nc("notes.createNote", "Make a linked note", "A new note of this name, as a [[link]] to nothing makes it", [{ name: "name", type: "text", doc: "its name", required: true }], (o, x) => x.createNote(String(o["name"]))),
+    nc("notes.newNote", "New note from the note", "A new note, opened here (/Page)", [], (_o, x) => x.newNote()),
+    nc("notes.addFiles", "Put files in the note", "Into the library, and linked or shown in the note", [FILES], (o, x) => (Array.isArray(o["files"]) && o["files"].every((f) => f instanceof File) ? x.addFiles(o["files"] as File[]) : Promise.reject(new Error('"files" is a list of files (in the page).'))), "refused"),
+    nc("notes.saveLinked", "Save a linked note", "The note a link's popover is writing in", [{ name: "hash", type: "id", doc: "the note", required: true }, { name: "words", type: "text", doc: "its words", required: true }], (o, x) => x.saveLinked(String(o["hash"]), String(o["words"]))),
+  ];
+});
 /** A note's modes in the mode list: each in its colour (the toolbar's mode button has the same). */
 const MODE_TONES: Readonly<Record<string, Tone>> = { "tool.live": "write", "tool.source": "markup", "tool.preview": "read" };
 /** The editor's menu host: its choices as the app's menu at a point. */
@@ -306,6 +352,11 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     editor?.refresh();
   }, () => undefined);
   let editor!: MarkdownEditor;
+  /** A write of this note's (a save, a note made, files put in) as its command, on this note: its value. */
+  const viaCommand = <T>(id: string, o: Record<string, unknown>): Promise<T | undefined> => {
+    activeEditor = editor;
+    return commands.execute(id, o, { caller: "ui" }).then((r) => (r.ok ? (r.value as T) : undefined));
+  };
   editor = createMarkdownEditor({
     parent: el,
     value: md ? splitFrontmatter(opts.text).body : opts.text,
@@ -322,6 +373,8 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     wrapSelection: opts.wrapSelection ?? true,
     injectStyles: true,
     onChange: () => void (dirty = true),
+    // (what is typed is typing; any other change is a command's, ADR 0205: the command guard reports one that is not)
+    onEdit: (ev) => void (!TYPED.test(ev ?? "") && edited(`note: ${ev ?? "a change"}`)),
     // (every key and button of the editor runs its command, on this note)
     runCommand: (a, o) => ((activeEditor = editor), commands.press(`notes.${a}`, { ...o })),
     host: {
@@ -333,11 +386,7 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
       wikiExists: (target) => (known ? known.has(target.toLowerCase()) || known.has(target.toLowerCase().split("/").pop()!) : undefined),
       languages: CODE_LANGUAGES.filter((l) => !/^(js|ts|py|sh|shell|yml|md|cs|c\+\+)$/.test(l)),
       tags: () => host.tags(),
-      files: async (files) => {
-        const items = await host.importFiles(files);
-        if (!items.length) return null;
-        return (await Promise.all(items.map(written))).join(items.some((i) => /^(image|video|audio)\//.test(i.type)) ? "\n\n" : " ");
-      },
+      files: (files) => viaCommand<string | null>("notes.addFiles", { files }).then((v) => v ?? null),
       // A note pasted from another notes app with its properties: they go in with the note's own at the next save.
       pasting: (text) => {
         const { props, body } = splitFrontmatter(text);
@@ -355,7 +404,7 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
       },
       slash: templateItems,
       ...(opts.codeColours !== false ? { codeSpans } : {}),
-      save: () => void host.save(),
+      save: () => void viaCommand("notes.save", {}),
       renderMath,
       renderDiagram,
       // The link popover: a linked note to read and write in (its properties kept by the save), a picture shown, or what is missing.
@@ -367,19 +416,30 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
           if (!blob) return null;
           const file = await blob.text();
           let hash = item.hash;
-          return { kind: "note", title: item.name.replace(/\.(md|markdown|txt)$/i, ""), text: noteKindOf(item.name) === "md" ? splitFrontmatter(file).body : file, save: async (words) => void (hash = (await host.saveOther(hash, words)) ?? hash) };
+          return { kind: "note", title: item.name.replace(/\.(md|markdown|txt)$/i, ""), text: noteKindOf(item.name) === "md" ? splitFrontmatter(file).body : file, save: async (words) => void (hash = (await viaCommand<string | null>("notes.saveLinked", { hash, words })) ?? hash) };
         }
         const shown = await media(target, true);
         return shown ? { kind: "media", title: item.name, ...shown } : { kind: "missing", title: item.name };
       },
-      createNote: async (target) => !!(await host.createNote(target.split("/").pop()!)),
-      newNote: () => host.newNote(),
+      createNote: (target) => viaCommand<boolean>("notes.createNote", { name: target.split("/").pop()! }).then((v) => !!v),
+      newNote: () => void viaCommand("notes.newNote", {}),
       menu: openChoices,
       rendered: (page) => void (opts.codeColours !== false && paintCode(el, page)),
     },
   });
   editor.el.dataset["testid"] = "note-editor";
   activeEditor = editor;
+  writesOf.set(editor, {
+    save: () => host.save(),
+    createNote: async (name) => !!(await host.createNote(name)),
+    newNote: () => host.newNote(),
+    addFiles: async (files) => {
+      const items = await host.importFiles(files);
+      if (!items.length) return null;
+      return (await Promise.all(items.map(written))).join(items.some((i) => /^(image|video|audio)\//.test(i.type)) ? "\n\n" : " ");
+    },
+    saveLinked: (h, words) => host.saveOther(h, words),
+  });
   // view-state: (which note the mode commands act on: the one last worked in)
   editor.el.addEventListener("focusin", () => void (activeEditor = editor));
 
@@ -440,6 +500,7 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     e.preventDefault();
     e.stopPropagation();
   };
+  // typing: (Ctrl+C on the whole note: its properties go along, as its file has them)
   el.addEventListener("copy", copyWhole, true);
 
   // The pointer resting on a link: a small card with the preview of what it points at (a note's page, a picture), like a tooltip.
@@ -483,6 +544,7 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
   editor.view.dom.addEventListener("keydown", () => void edits++);
 
   const self: NoteEditor = {
+    saveByCommand: () => viaCommand<unknown>("notes.save", {}).then(() => !self.dirty),
     get dirty() {
       return dirty && editor.value !== savedText;
     },

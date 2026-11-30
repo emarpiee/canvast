@@ -26,6 +26,7 @@ export function swipePages(pages: HTMLElement, turn: (dir: -1 | 1) => void): voi
     const t = e.touches[0];
     start = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null;
   }, { passive: true });
+  // view-state: (a swipe turns the page)
   pages.addEventListener("touchend", (e) => {
     const t = e.changedTouches[0];
     const s = start;

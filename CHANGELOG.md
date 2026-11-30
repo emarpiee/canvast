@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.63.38 — Every change a command (2026-11-30)
+
+- **Changed:** a stroke, a shape drawn and a drag on the canvas (move, size, turn, erase, a path's nodes, a comic page's panels) end in one command, as every change does: so a macro, the palette and an outside caller see them. Drops (files and Library items on a canvas, files on the window, items on the Library's sidebar and Place strip, a folder on another), a paste on the canvas, copy and cut, a CSS colour pasted on the Styles panel, a property moved or edited in the details, and the notes editor's drags, picture tools, table tools and code Copy are commands too. (B40) ([Commands](README.md#commands))
+- **Changed:** every setting the person changes, from any part of the app (a panel's place, the view open, a list's look, the player's volume), is written by the command `settings.set`. (B40) ([Commands](README.md#commands))
+- **Fixed before release:** Ctrl+B on a table cell of a note bolded the note at its cursor instead of the cell (0.63.37): a key's action acts on where the key was pressed. ([Notes](README.md#notes))
+
+### For developers
+
+- The app checks itself: `src/commands/guard.ts` reports every write of the person's data made while no command runs (the stores' writes, `src/storage/guarded.ts`; a canvas's change, undo and redo; settings; a note's words that are not typing), on with `#debug`; the E2E harness fails a test that made one, and the debug hook lists them (`editsOutsideCommands()`). The registry counts a command as running until its promise is done; the app's own writes run in `internal(why, fn)`. A unit test checks the guard. ADR 0205 and CLAUDE.md say how.
+- `check:commands` reads more listeners: mouseup, pointercancel, focusout, blur, drop, paste, cut, copy, dragend, touchend and auxclick, one whose event is a name held, and helpers of the same shape (`onPanel("click", …)`); the `// gesture:` mark is gone (a gesture runs its command at its end).
+- New commands: `canvas.gesture`, `canvas.drop`, `edit.pasted`, `library.receive`, `library.placeDragged`, `library.dropOn`, `library.moveFolderInto`, `library.moveProperty`, `library.saveProperties`, `style.pasteCss`, `notes.change`, `notes.moveBlock`, `notes.pictureWidth`, `notes.duplicatePicture`, `notes.removePicture`, `notes.copyCode`, `notes.createNote`, `notes.newNote`, `notes.addFiles`, `notes.saveLinked`; `settings.set` and `settings.reset` are there from the start (`settingsCore`), `edit.copy` and `edit.cut` take the keys' event. Tests: a few view and panel clicks the tests need as presses (they close a chooser or the search) are clicks again.
+
 ## 0.63.37 — Every key a command (2026-11-30)
 
 - **Changed:** every key and press that does something runs a command, as the buttons and menus already did: the Library's F2, O, Ctrl+Z and Ctrl+C, a file's F2 beside the canvas (and its Rename button), Enter and Ctrl+C in the Export dialog, Enter in the Tags panel, the Pattern panel's undo, the text being typed on the canvas (Ctrl+B, I, U, Ctrl+Shift+X, Escape and a press elsewhere to finish), the canvas background's long press, and Ctrl+C and Ctrl+X on the canvas when the browser sends no copy event. So the command palette, macros and AI agents can do each, and a macro records it. (B40) ([Commands](README.md#commands))

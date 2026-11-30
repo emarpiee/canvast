@@ -75,6 +75,7 @@ async function decodeWithElement(src: Blob | string, t: number): Promise<{ bitma
     document.body.append(v);
     const once = (ev: string): Promise<void> =>
       new Promise((res, rej) => {
+        // view-state: (a video read for its picture: no one's action)
         v.addEventListener(ev, () => res(), { once: true });
         v.addEventListener("error", () => rej(new Error("the video could not be decoded")), { once: true });
       });

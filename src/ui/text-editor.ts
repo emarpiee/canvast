@@ -520,6 +520,7 @@ export function mountTextEditor(
     }
   });
   // Pasting keeps only the plain text (a Markdown note is the place for formatted content).
+  // typing: (a paste in the text being typed: its words, as typed)
   box.addEventListener("paste", (e) => {
     e.preventDefault();
     document.execCommand("insertText", false, e.clipboardData?.getData("text/plain") ?? "");
@@ -529,7 +530,7 @@ export function mountTextEditor(
   const inside = (n: EventTarget | null): boolean => n instanceof Element && (box.contains(n) || bar.contains(n) || n.closest(OPTIONS) !== null);
   box.addEventListener("focusout", (e) => {
     if (inside(e.relatedTarget)) return;
-    commit();
+    pressCommand("text.format", { format: "done" });
   });
   // ...so what ends it is a press anywhere else, or Escape from the options bar.
   document.addEventListener("pointerdown", (e) => {

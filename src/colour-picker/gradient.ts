@@ -269,6 +269,7 @@ export function createGradientEditor(options: GradientEditorOptions = {}): Gradi
   };
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   bar.addEventListener("pointerup", end);
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   bar.addEventListener("pointercancel", end);
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   bar.addEventListener("keydown", (e) => {

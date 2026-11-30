@@ -4,6 +4,7 @@
  * in front of it (`installKeymap`) turns the key that is pressed into that internal key, and swallows an internal key whose command was given
  * another binding. So no handler needs to know about the person's choices.
  */
+import { internal } from "../commands/guard";
 import type { SettingsStore } from "./settings";
 
 /** A key chord as text: modifiers in the order Ctrl, Alt, Shift, then the key ("Ctrl+Shift+F", "Alt+Q", "F", "Space", "ArrowLeft"). Ctrl stands for Cmd too. */
@@ -248,7 +249,7 @@ export class Keymap {
 
   constructor(private readonly settings: SettingsStore) {
     this.load();
-    this.migrate();
+    internal("the keys chosen before the keymap, made bindings once", () => this.migrate());
     settings.subscribe((k) => {
       if (k === CUSTOM_KEY) {
         this.load();

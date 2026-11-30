@@ -112,6 +112,7 @@ export function installCombobox(): void {
   // A press in the list is the list's alone, before anything else hears it: it lies outside the popover, menu or picker its field is in,
   // whose "a press outside closes me" would close it (choosing the colour picker's kind closed the picker).
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "touchstart", "touchend"]) {
+    // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
     window.addEventListener(type, (e) => {
       if (!open || !open.pop.contains(e.target as Node)) return;
       e.stopPropagation();

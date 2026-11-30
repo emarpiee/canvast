@@ -48,10 +48,11 @@ export interface CanvasActions {
   redo(): void;
   canUndo(): boolean;
   canRedo(): boolean;
-  copy(): void;
+  /** With the copy event of the keys (it takes what is copied), or without (it asks the browser for one). */
+  copy(e?: ClipboardEvent): void;
   copyFile: (() => Promise<void>) | null;
   canCopyFile(): boolean;
-  cut(): void;
+  cut(e?: ClipboardEvent): void;
   paste(): Promise<void>;
   duplicate(): void;
   canRename(): boolean;
@@ -175,6 +176,9 @@ export function canvasCommands(a: CanvasActions): Command[] {
     const keys = a.keys(id);
     return { id, group, title, hint, risk, why, exec, ...(keys ? { keys } : {}), ...extra };
   };
+  /** The keys' copy or cut event, in the page (an outside caller has none: the browser is asked for one). */
+  const CLIP_EVENT: OptionSpec = { name: "event", type: "json", doc: "the copy event of the keys (in the page)" };
+  const clipEvent = (o: Options): ClipboardEvent | undefined => (typeof ClipboardEvent !== "undefined" && o["event"] instanceof ClipboardEvent ? o["event"] : undefined);
   const item = (id: string, group: string, title: string, hint: string, fn: () => void | Promise<void>, why: () => string | null = picked, extra: Partial<Command> = {}): Command =>
     cmd(id, group, title, hint, "edit", why, onItems(fn), { options: [IDS], ...extra });
 
@@ -183,9 +187,9 @@ export function canvasCommands(a: CanvasActions): Command[] {
     cmd("edit.undo", "Edit", "Undo", "Take back the last change", "edit", when(canvas, a.canUndo, "Nothing to undo: the history starts when the app is opened."), () => a.undo(), { keys: a.keys("edit.undo") || "Ctrl+Z", words: "back revert" }),
     cmd("edit.redo", "Edit", "Redo", "Do it again", "edit", when(canvas, a.canRedo, "Nothing to redo."), () => a.redo(), { keys: a.keys("edit.redo") || "Ctrl+Shift+Z", words: "again" }),
     cmd("edit.recolourOldInk", "Edit", "Change the old default ink to the canvas ink", "Old near-black drawings readable again", "edit", when(canvas, a.canRecolour, "Nothing has the old default ink."), () => a.recolour(), { words: "recolour near-black dark outline theme light old drawings readable" }),
-    item("edit.copy", "Edit", "Copy", "To paste elsewhere", () => a.copy(), picked, { keys: "Ctrl+C"}),
+    cmd("edit.copy", "Edit", "Copy", "To paste elsewhere", "edit", picked, (o) => (o["event"] !== undefined && !clipEvent(o) ? { ok: false, error: '"event" is the keys\' copy event.' } : onItems(() => a.copy(clipEvent(o)))(o)), { options: [IDS, CLIP_EVENT], keys: a.keys("edit.copy") ?? "Ctrl+C" }),
     ...(a.copyFile ? [item("edit.copyFile", "Edit", "Copy file", "The real file, for a file manager", () => a.copyFile!(), when(picked, a.canCopyFile, "No library file is selected."), { words: "real file clipboard file manager"})] : []),
-    item("edit.cut", "Edit", "Cut", "Copy, then remove", () => a.cut(), picked, { keys: "Ctrl+X" }),
+    cmd("edit.cut", "Edit", "Cut", "Copy, then remove", "edit", picked, (o) => (o["event"] !== undefined && !clipEvent(o) ? { ok: false, error: '"event" is the keys\' cut event.' } : onItems(() => a.cut(clipEvent(o)))(o)), { options: [IDS, CLIP_EVENT], keys: a.keys("edit.cut") ?? "Ctrl+X" }),
     cmd("edit.paste", "Edit", "Paste", "From the clipboard", "edit", canvas, onItems(() => a.paste()), { keys: "Ctrl+V" }),
     item("edit.duplicate", "Edit", "Duplicate", "A copy beside it", () => a.duplicate(), picked, { words: "copy" }),
     item("edit.rename", "Edit", "Rename", "Give it a new name", () => a.rename(), writable(when(canvas, a.canRename, "No picture is selected.")), { words: "file name picture image library layer" }),

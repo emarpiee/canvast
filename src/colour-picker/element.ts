@@ -54,6 +54,7 @@ export function defineColourPickerElement(name = "colour-picker"): void {
         });
         root.replaceChildren(style, this.picker.el);
         // The inner controls' own input and change events are composed and would reach the page as native events with no `detail`; the page gets ours only.
+        // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
         for (const type of ["input", "change"]) root.addEventListener(type, (e) => e.stopPropagation());
       }
 

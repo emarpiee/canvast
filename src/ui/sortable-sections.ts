@@ -85,9 +85,12 @@ export function sortableSections(host: HTMLElement, s: SortableSections): void {
       document.removeEventListener("drop", end, true);
     };
     // (on the document: a drop draws the sections again, and the one dragged may be gone before its own end comes)
+    // view-state: (a section's drag ends)
     document.addEventListener("dragend", end, true);
+    // view-state: (a section's drag ends)
     document.addEventListener("drop", end, true);
   });
+  // view-state: (a section's drag ends)
   host.addEventListener("dragend", () => {
     moving = null;
     for (const x of all()) x.classList.remove("drop-zone", "is-drop-target");
@@ -111,6 +114,7 @@ export function sortableSections(host: HTMLElement, s: SortableSections): void {
       e.dataTransfer!.dropEffect = "move";
     }
   });
+  // view-state: (the sections in another order: how the panel shows)
   host.addEventListener("drop", (e) => {
     if (!ours(e)) return;
     e.stopImmediatePropagation();

@@ -3,6 +3,7 @@
  * runs (the Zen mode, restored after); Right, Space or Page Down go on, Left or Page Up go back, Escape ends it. A small caption names
  * the stop and has the same buttons for touch.
  */
+import { setSetting } from "../commands/settings-commands";
 import type { BookmarkList } from "./bookmarks";
 import type { ViewState } from "./view-state";
 import type { SettingsStore } from "../settings/settings";
@@ -44,7 +45,7 @@ export function mountTour(host: HTMLElement, view: ViewState, list: BookmarkList
     clearTimeout(timer);
     caption.hidden = true;
     view.glideMs = glideBefore;
-    if (!zenBefore) void settings.set("ui.zen", false);
+    if (!zenBefore) setSetting("ui.zen", false);
     window.removeEventListener("keydown", onKey, true);
   };
   const onKey = (e: KeyboardEvent): void => {
@@ -69,7 +70,7 @@ export function mountTour(host: HTMLElement, view: ViewState, list: BookmarkList
       if (!list.items.length || at >= 0) return;
       zenBefore = settings.get("ui.zen");
       glideBefore = view.glideMs;
-      if (!zenBefore) void settings.set("ui.zen", true);
+      if (!zenBefore) setSetting("ui.zen", true);
       caption.hidden = false;
       // view-state: (the tour's keys step through its captions)
       window.addEventListener("keydown", onKey, true);

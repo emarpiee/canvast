@@ -1,3 +1,4 @@
+import { internal } from "../../commands/guard";
 import type { AssetLibrary } from "../../assets/asset-library";
 import type { SettingsStore } from "../../settings/settings";
 import type { Session } from "../../app/session";
@@ -100,7 +101,7 @@ export function createState(deps: StateDeps): { restore(): Promise<void>; keep(t
     const was = settings.get("photocraft.prefs");
     text = withoutHelperKeys(text, helperKeys);
     if (!touched && was) text = withThemeOf(text, was);
-    if (text !== was) settings.set("photocraft.prefs", text);
+    if (text !== was) internal("PhotoCraft's own preferences, kept as its page changes them", () => settings.set("photocraft.prefs", text));
   }
 
   /** What it keeps now, into the workspace (its preferences, and its presets when they changed). */
@@ -125,7 +126,7 @@ export function createState(deps: StateDeps): { restore(): Promise<void>; keep(t
         await concealFolder();
       }
       if (hash !== old) {
-        settings.set("photocraft.presets", hash);
+        internal("PhotoCraft's presets, kept as its page changes them", () => settings.set("photocraft.presets", hash));
         if (old) await session.deleteAssets([old]).catch(() => 0); // (the older pack: into the trash, as any deleted item)
       }
       lastSignature = sig;
@@ -144,7 +145,7 @@ export function createState(deps: StateDeps): { restore(): Promise<void>; keep(t
     } catch {
       ids = [];
     }
-    if (!ids.includes(folder.id)) settings.set("library.concealed", JSON.stringify([...ids, folder.id]));
+    if (!ids.includes(folder.id)) internal("PhotoCraft's own folder, concealed when it is made", () => settings.set("library.concealed", JSON.stringify([...ids, folder.id])));
   }
 
   return { restore, keep, keepPrefs };

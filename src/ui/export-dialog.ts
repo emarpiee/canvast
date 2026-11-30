@@ -533,12 +533,14 @@ function openDialog(deps: ExportDeps, again = false): void {
   minis?.addEventListener("dragover", (e) => {
     if (dragging >= 0 && (e.target as HTMLElement).closest("[data-mini]")) e.preventDefault();
   });
+  // view-state: (a choice of the export: the dialog's own, used when it runs export.dialogRun)
   minis?.addEventListener("drop", (e) => {
     const to = Number((e.target as HTMLElement).closest<HTMLElement>("[data-mini]")?.dataset["mini"] ?? -1);
     e.preventDefault();
     if (dragging >= 0 && to >= 0) moveTo(dragging, to);
     dragging = -1;
   });
+  // view-state: (a page's drag ends)
   minis?.addEventListener("dragend", () => (dragging = -1));
   // view-state: (a choice of the export: the dialog's own, used when it runs export.dialogRun)
   dlg.querySelector("[data-ex-minis]")?.addEventListener("click", (e) => {
@@ -952,6 +954,7 @@ function openDialog(deps: ExportDeps, again = false): void {
       if (k.key === "Enter") (k.preventDefault(), k.stopPropagation(), finish(true));
       else if (k.key === "Escape") (k.preventDefault(), k.stopPropagation(), finish(false));
     });
+    // view-state: (a choice of the export: the dialog's own, used when it runs export.dialogRun)
     field.addEventListener("blur", () => finish(true));
   });
 

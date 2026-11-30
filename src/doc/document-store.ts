@@ -1,3 +1,4 @@
+import { edited } from "../commands/guard";
 import { FrameSpace } from "../core/frames";
 import type { CanvasObject, ObjectId } from "./model";
 import { homeObject, validateObject, worldForm } from "./model";
@@ -141,6 +142,7 @@ export class DocumentStore {
   /** Validate and apply a transaction atomically, recording it for undo. */
   commit(tx: Transaction): void {
     if (tx.after.size === 0) return;
+    edited(`canvas: ${tx.label}`);
     this.applyStates(tx.after, tx.before);
     this.undoStack.push(tx);
     if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
@@ -186,6 +188,7 @@ export class DocumentStore {
   undo(): Transaction | null {
     const tx = this.undoStack.pop();
     if (!tx) return null;
+    edited(`canvas: undo ${tx.label}`);
     this.applyStates(tx.before, tx.after);
     this.redoStack.push(tx);
     this.emit("undo", new Set(tx.before.keys()));
@@ -195,6 +198,7 @@ export class DocumentStore {
   redo(): Transaction | null {
     const tx = this.redoStack.pop();
     if (!tx) return null;
+    edited(`canvas: redo ${tx.label}`);
     this.applyStates(tx.after, tx.before);
     this.undoStack.push(tx);
     this.emit("redo", new Set(tx.after.keys()));

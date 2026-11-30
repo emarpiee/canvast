@@ -150,6 +150,7 @@ export function bindContextMenu(el: HTMLElement, b: ContextBinding): void {
   el.addEventListener("pointermove", (e) => {
     if (start && e.pointerId === start.id && Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS_SLOP_PX) cancel();
   });
+  // view-state: (a long touch let go before the menu)
   for (const ev of ["pointerup", "pointercancel", "pointerleave"] as const) el.addEventListener(ev, cancel);
 }
 

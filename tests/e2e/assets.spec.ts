@@ -1798,7 +1798,7 @@ test("search the canvas: / by file name, # by tag, @ by bookmark; Enter goes the
   await box.fill("#sky XOR sky");
   await expect(results.getByRole("option")).toHaveCount(0);
   // "@": bookmarks. Save one, move away, and go back by name.
-  await command(p, "panel.bookmarks");
+  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click(); // (a press outside the search: it closes it)
   await expect(box).toBeHidden(); // a press outside closes it
   await p.getByRole("button", { name: "Add bookmark" }).click();
   await expect(p.getByTestId("bookmarks-panel")).toContainText("Bookmark 1");

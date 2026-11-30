@@ -425,6 +425,7 @@ export async function openArchiveView(el: HTMLElement, file: FileFacts, deps: Vi
   });
   // view-state: (pages and zoom: what the view shows)
   input.addEventListener("change", () => void showPage(Number(input.value) || current));
+  // view-state: (the page field shows the page)
   input.addEventListener("blur", paintBar);
   const resized = new ResizeObserver(() => {
     if (mode === "pages" && zoom === "fit") fitImg();

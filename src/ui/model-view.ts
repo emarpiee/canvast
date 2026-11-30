@@ -206,6 +206,7 @@ export async function openModelView(el: HTMLElement, file: FileFacts, deps: View
     changed();
   });
   for (const type of ["pointerup", "pointercancel"])
+    // view-state: (the model's camera)
     box.addEventListener(type, (e) => {
       pointers.delete((e as PointerEvent).pointerId);
       if (!pointers.size) drag = null;

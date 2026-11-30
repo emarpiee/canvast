@@ -212,3 +212,35 @@ describe("the link to AI agents, the app's side (ADR 0205)", () => {
     expect(log).toEqual(["edit", "edit", "edit", "edit", "edit", "edit"]);
   });
 });
+
+describe("the command guard (ADR 0205): every change of the person's data is a command's", () => {
+  it("reports a write made while no command runs; a command's (sync or until its promise is done) and the app's own are not", async () => {
+    const { commandGuard, edited, internal } = await import("../../src/commands/guard");
+    const errors: unknown[] = [];
+    const was = console.error;
+    console.error = (m: unknown) => void errors.push(m);
+    try {
+      commandGuard.enable();
+      commandGuard.clear();
+      const r = new CommandRegistry();
+      let later: () => void = () => undefined;
+      r.setProvider("t", () => [
+        { id: "t.now", group: "T", title: "Now", hint: "h", risk: "edit", exec: () => void edited("now") },
+        { id: "t.later", group: "T", title: "Later", hint: "h", risk: "edit", exec: () => new Promise<void>((done) => (later = () => (edited("later"), done()))) },
+      ]);
+      await r.execute("t.now");
+      const running = r.execute("t.later");
+      later(); // (while its promise is not done: still its command's)
+      await running;
+      internal("a test's own", () => edited("own"));
+      expect(commandGuard.outside()).toEqual([]);
+      edited("outside");
+      expect(commandGuard.outside().map((x) => x.split("\n")[0])).toEqual(["outside"]);
+      expect(String(errors[0])).toContain("An edit outside a command (ADR 0205): outside");
+      expect(commandGuard.busy).toBe(false);
+    } finally {
+      console.error = was;
+      commandGuard.clear();
+    }
+  });
+});
