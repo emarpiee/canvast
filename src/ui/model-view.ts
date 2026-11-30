@@ -412,7 +412,7 @@ export async function openModelView(el: HTMLElement, file: FileFacts, deps: View
     },
     key: (e) => {
       if (!place.setPreview || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== "s" && e.key !== "S")) return false;
-      showOnCard();
+      pressCommand("model.showOnCard");
       return true;
     },
     goTo: go,

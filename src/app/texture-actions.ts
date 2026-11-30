@@ -1,3 +1,4 @@
+import { commands } from "../commands/registry";
 /**
  * What the paint chooser needs for texture fills (ADR 0154) from the app: choosing the source on the canvas, taking a picture file into the
  * library, the average colour of a source, and words for it. The controls themselves are `ui/texture-editor.ts`.
@@ -46,6 +47,16 @@ export function createTextureHooks(deps: {
     },
     true,
   );
+  // (a picture file chosen for a fill or an outline is kept in the library: a command, as every change is, ADR 0205)
+  commands.setProvider("fill-import", () => [
+    { id: "fill.importPicture", group: "Properties", kind: "selection", title: "Import a picture for a fill", hint: "Into the library, for the fill", risk: "edit", why: () => null,
+      options: [{ name: "file", type: "json", doc: "the picture file (in the page)", required: true }],
+      exec: async (o) => {
+        if (!(o["file"] instanceof File)) return { ok: false, error: '"file" is a picture file (in the page).' };
+        const hash = await deps.importPicture(o["file"]);
+        return hash ? { ok: true, value: hash } : { ok: false, error: "That file could not be imported." };
+      } },
+  ]);
   return {
     pickSource: (kind) =>
       new Promise((resolve) => {
@@ -71,8 +82,8 @@ export function createTextureHooks(deps: {
       return hash ? { kind: "asset", hash } : null;
     },
     async importFile(file) {
-      const hash = await deps.importPicture(file);
-      return hash ? { kind: "asset", hash } : null;
+      const r = await commands.execute("fill.importPicture", { file });
+      return r.ok && typeof r.value === "string" ? { kind: "asset", hash: r.value } : null;
     },
     avg(src) {
       const source = src.kind === "asset" ? host.picture(src.hash, 64)?.source : host.objects(src.ids, 16)?.canvas;

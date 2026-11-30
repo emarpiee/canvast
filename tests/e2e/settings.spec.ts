@@ -1,4 +1,4 @@
-import { APP_URL, expect, settingsRowProblems, test, saveSettings } from "./harness";
+import { APP_URL, expect, settingsRowProblems, test, saveSettings, command } from "./harness";
 
 /** The Settings view (ADR 0048): tabs, rows that write the shared store, scope and reset, theme, and what is remembered. */
 
@@ -264,21 +264,21 @@ test("views: the Assets tab, the Settings button at the end of the dock and the 
   const p = app.page;
   const view = () => p.evaluate(() => window.__canvastDebug.appView());
   await expect(p.getByTestId("view-canvas")).toHaveAttribute("aria-current", "page");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   expect(await view()).toBe("assets");
   await expect(p.getByTestId("view-canvas")).not.toHaveAttribute("aria-current", "page");
   await p.getByTestId("view-settings").click();
   expect(await view()).toBe("settings");
   await expect(p.getByTestId("view-settings")).toHaveAttribute("aria-pressed", "true");
   await expect(p.getByTestId("view-assets")).toHaveAttribute("aria-selected", "false");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   expect(await view()).toBe("assets");
   await expect(p.getByTestId("view-settings")).toHaveAttribute("aria-pressed", "false");
   await p.getByTestId("view-settings").click();
-  await p.getByTestId("view-canvas").click(); // the infinity button is the way back to the canvas
+  await command(p, "go.canvas"); // the infinity button is the way back to the canvas
   expect(await view()).toBe("canvas");
   await p.getByTestId("view-settings").click();
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   expect(await view(), "Assets is reopened").toBe("assets");

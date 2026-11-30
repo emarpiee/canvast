@@ -127,7 +127,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     placeLines: (svg, size) => {
       const hash = note?.hash;
       if (!hash) return;
-      void leaveNote().then(async (ok) => {
+      return leaveNote().then(async (ok) => {
         if (!ok) return;
         const id = await ctx.session.placeAsset(hash);
         const o = id ? ctx.session.doc.get(id) : undefined;
@@ -141,7 +141,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     placeViews: (items) => {
       const hash = note?.hash;
       if (!hash) return;
-      void leaveNote().then(async (ok) => {
+      return leaveNote().then(async (ok) => {
         if (!ok) return;
         const id = await ctx.session.placeAsset(hash);
         const o = id ? ctx.session.doc.get(id) : undefined;

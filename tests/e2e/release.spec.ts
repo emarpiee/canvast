@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { chromium, firefox, test } from "@playwright/test";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { buildDir } from "./build-dir";
-import { exportWith, expect, outlineShapes, importMode } from "./harness";
+import { exportWith, expect, outlineShapes, importMode, command } from "./harness";
 import { makePng } from "./png";
 
 /**
@@ -113,13 +113,13 @@ async function exportAll(p: Page): Promise<void> {
 }
 
 async function exportWorkspace(p: Page): Promise<{ name: string; bytes: Buffer }> {
-  if (await p.getByTestId("set-export-full").isHidden()) await p.getByTestId("save-status").click();
+  if (await p.getByTestId("set-export-full").isHidden()) await command(p, "settings.tab:storage");
   await expect(p.getByTestId("set-export-full")).toBeVisible();
   return download(p, () => p.getByTestId("set-export-full").click());
 }
 
 async function importWorkspace(p: Page, name: string, bytes: Buffer): Promise<void> {
-  if (await p.getByTestId("set-export-full").isHidden()) await p.getByTestId("save-status").click();
+  if (await p.getByTestId("set-export-full").isHidden()) await command(p, "settings.tab:storage");
   await p.getByTestId("set-import-input").setInputFiles({ name, mimeType: "application/zip", buffer: bytes });
   await importMode(p);
   const dlg = p.getByTestId("confirm-dialog");

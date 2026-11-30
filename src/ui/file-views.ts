@@ -15,9 +15,9 @@ export type ViewPlace = NotePlace & {
   /** The object on a canvas it was opened from can show what is in view (doc/model.ts `preview`). */
   setPreview?(preview: string, size: { w: number; h: number }): void;
   /** Cards of this file put on the canvas, one showing each (a PDF's pages, a model's turnaround). */
-  placeViews?(items: ReadonlyArray<{ preview: string; size: { w: number; h: number } }>): void;
+  placeViews?(items: ReadonlyArray<{ preview: string; size: { w: number; h: number } }>): Promise<unknown> | void;
   /** A drawing (SVG text) as editable paths on the canvas, as large as a card of `size`. */
-  placeLines?(svg: string, size: { w: number; h: number }): void;
+  placeLines?(svg: string, size: { w: number; h: number }): Promise<unknown> | void;
   /** A picture made from the file (a PDF's page) placed beside the card it was opened from. */
   pictureBeside?(record: AssetRecord): void;
   /** Opened from a card: what it shows (doc/model.ts `preview`, "" its first look), where the view starts instead of where the file was left. */

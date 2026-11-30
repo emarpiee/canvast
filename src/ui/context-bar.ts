@@ -86,7 +86,7 @@ export interface ContextActions {
   copyRendered(): void;
   bake(): void;
   /** Edit in PhotoCraft (Settings > ArtCraft > PhotoCraft): the selected pictures or sheet (`offered`); null where it is not in the app. */
-  photoCraft: { run(anchor: HTMLElement): void; offered(): boolean } | null;
+  photoCraft: { run(anchor: HTMLElement, how?: "each" | "layers"): Promise<void> | void; offered(): boolean } | null;
   /** A picked SVG picture: its shapes can be made into vectors (a copy beside it). */
   svgPicture(): boolean;
   vectorise(): void;
@@ -255,7 +255,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
   // What the canvas has already (group, masks, paths, networks) is the canvas's command (src/app/canvas-commands.ts), not a second one.
   const sel = (): string | null => (editor.selection.size ? null : REASON.noSelection);
   const can = (f: () => boolean, no: string) => (): string | null => sel() ?? (f() ? null : no);
-  const cmd = (id: string, title: string, hint: string, icon: string, exec: () => void, why: () => string | null = sel, extra: Partial<Command> = {}): Command => ({ id, group: "Actions", kind: "selection", title, hint, icon, risk: "edit", why, exec, ...extra });
+  const cmd = (id: string, title: string, hint: string, icon: string, exec: NonNullable<Command["exec"]>, why: () => string | null = sel, extra: Partial<Command> = {}): Command => ({ id, group: "Actions", kind: "selection", title, hint, icon, risk: "edit", why, exec, ...extra });
   const layoutBlocked = (): string | null => sel() ?? (actions.laidOutOrder() !== null ? "Their sheet places them: see its alignment." : null);
   const picture = (): string | null => sel() ?? (actions.pictureTools() ? null : "Select a picture.");
   const barCommands = (): Command[] => [
@@ -309,7 +309,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     cmd("picture.pasteAdjust", "Paste adjustments", "The copied adjustments on these pictures", ICONS.clipboardPaste, () => actions.pasteAdjust(), can(() => !!actions.pictureTools()?.canPaste, "No adjustments were copied.")),
     cmd("picture.copyRendered", "Copy as a picture", "As it looks, to paste elsewhere", ICONS.clipboardPlain, () => actions.copyRendered(), can(() => !!actions.pictureTools()?.still, "Select a still picture.")),
     cmd("picture.bake", "Bake", "A new picture file with the changes in it", ICONS.copyPlus, () => actions.bake(), can(() => !!actions.pictureTools()?.still, "Select a still picture.")),
-    ...(actions.photoCraft ? [cmd("picture.photocraft", "Edit in PhotoCraft", "In the photo editor", ICONS.photoCraft, () => actions.photoCraft!.run(q("photocraft")), can(() => actions.photoCraft!.offered(), "Select pictures or a sheet."))] : []),
+    ...(actions.photoCraft ? [cmd("picture.photocraft", "Edit in PhotoCraft", "In the photo editor", ICONS.photoCraft, (o) => actions.photoCraft!.run(q("photocraft"), o["how"] as "each" | "layers" | undefined), can(() => actions.photoCraft!.offered(), "Select pictures or a sheet."), { options: [{ name: "how", type: "choice", doc: "several pictures: each in its own document, or as layers of one (none: asked)", choices: ["each", "layers"] }] })] : []),
     cmd("item.resetRotation", "Reset rotation", "Straight again", ICONS.rotateCcw, () => actions.resetRotation(), can(() => actions.resettable().turned, "It is not turned.")),
     cmd("item.applyRotation", "Make this the upright", "Its turn becomes its base", ICONS.rotateCwSquare, () => actions.applyRotation(), can(() => actions.resettable().bakeable, "Nothing to make the upright.")),
     cmd("item.resetProportions", "Reset proportions", "Its own width and height again", ICONS.ratio, () => actions.resetProportions(), can(() => actions.resettable().stretched, "It is not stretched.")),

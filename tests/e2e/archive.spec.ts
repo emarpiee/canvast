@@ -69,7 +69,7 @@ async function openMenu(p: Page): Promise<void> {
 }
 
 async function openPanel(p: Page): Promise<void> {
-  if (await p.getByTestId("set-export-full").isHidden()) await p.getByTestId("save-status").click();
+  if (await p.getByTestId("set-export-full").isHidden()) await command(p, "settings.tab:storage");
   await expect(p.getByTestId("set-export-full")).toBeVisible();
 }
 

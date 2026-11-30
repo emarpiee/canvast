@@ -370,7 +370,7 @@ test("hiding: a hidden item is in no list until the word is typed (and the passw
 
   // An export that would carry it asks; leaving it out keeps it out of the file.
   await command(p, "go.canvas");
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   const [dl] = await Promise.all([p.waitForEvent("download"), (async () => {
     await p.getByTestId("set-export-full").click();
     await expect(p.getByTestId("choose-dialog")).toContainText("1 hidden item");
@@ -430,7 +430,7 @@ test("hiding: a hidden item is in no list until the word is typed (and the passw
   // The password and these settings stay out of a backup unless the person includes them when asked.
   const backup = async (include: boolean): Promise<{ hiddenLock?: string; settings?: Record<string, unknown> }> => {
     await command(p, "go.canvas");
-    await p.getByTestId("save-status").click();
+    await command(p, "settings.tab:storage");
     const [d] = await Promise.all([p.waitForEvent("download"), (async () => {
       await p.getByTestId("set-export-full").click();
       await p.getByTestId("choose-ok").click(); // (hidden items: leave them out)
@@ -621,7 +621,7 @@ test("tags, favourites, folders, notes and fields travel in archives and merge o
   const thumb = await p.evaluate((h) => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.hash === h)!.thumb!), HASH);
 
   await command(p, "go.canvas");
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   const [dl] = await Promise.all([p.waitForEvent("download"), p.getByTestId("set-export-full").click()]);
   const bytes = await readFile((await dl.path())!);
   const zip = await readZip(new Blob([new Uint8Array(bytes)]));
@@ -642,7 +642,7 @@ test("tags, favourites, folders, notes and fields travel in archives and merge o
   await q.goto(APP_URL);
   await q.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   for (let i = 0; i < 2; i++) {
-    if (await q.getByTestId("set-export-full").isHidden()) await q.getByTestId("save-status").click();
+    if (await q.getByTestId("set-export-full").isHidden()) await command(q, "settings.tab:storage");
     await q.getByTestId("set-import-input").setInputFiles({ name: dl.suggestedFilename(), mimeType: "application/zip", buffer: bytes });
     await importMode(q);
     await q.getByTestId("confirm-ok").click();
@@ -760,7 +760,7 @@ test("the workspace menu exports the whole workspace as a backup or as plain fil
   await q.setViewportSize({ width: 1280, height: 800 });
   await q.goto(APP_URL);
   await q.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await q.getByTestId("view-canvas").click();
+  await command(q, "go.canvas");
   await q.getByTestId("nav-import-input").setInputFiles({ name: bk.suggestedFilename(), mimeType: "application/zip", buffer: bytes });
   await importMode(q);
   await q.getByTestId("confirm-ok").click();

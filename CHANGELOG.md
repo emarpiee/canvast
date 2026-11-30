@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.63.43 — Ctrl+L in notes, and the last changes outside commands (2026-11-30)
+
+- **Fixed before release:** Ctrl+L in a note made no task (it selected the line): the notes editor's task command was not there when its keys were made. ([Notes](README.md#notes))
+- **Changed:** more of what you do is a command: Make a new picture, Edit in PhotoCraft (each picture in its own document or as layers, `how`) and what PhotoCraft saves (`photocraft.saved`), a PDF's or ZIP's Extract, Place pages, Import and Ctrl+S (show on the card), a passwords' change, the library's split, a font file chosen (`text.importFont` with `file`), and a picture file chosen for a fill (`fill.importPicture`). ([Activity](README.md#activity))
+
+### For developers
+
+- Where a file was left (its page, zoom and place, kept as its view closes) and the names hidden items take off canvases are the app's own writes (`internal`), as the tools' options kept for next time.
+- Tests: the Storage status button's clicks that were not the subject run `settings.tab:storage`; two view-tab clicks run `go.library` and `go.canvas`.
+
 ## 0.63.42 — Activity button, its list, and changes that were not commands (2026-11-30)
 
 - **Fixed before release:** the **Activity** button at the top right did nothing when clicked; it opens Activity. ([Activity](README.md#activity))

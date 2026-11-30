@@ -1,4 +1,5 @@
 import { setSetting } from "../../commands/settings-commands";
+import { commands } from "../../commands/registry";
 import * as D from "../../core/dyadic";
 import { normalizeUnit, translate } from "../../doc/edit-ops";
 import { homeObject, newObjectId } from "../../doc/model";
@@ -75,7 +76,7 @@ export interface PhotoCraftApp {
   /** Whether the Actions bar offers Edit in PhotoCraft for what is selected: a sheet, or pictures of a kind it opens. */
   offered(): boolean;
   /** Edit what is selected (from the Actions bar's button, `anchor`, for the choice of several pictures). */
-  editSelection(anchor: HTMLElement | null): Promise<void>;
+  editSelection(anchor: HTMLElement | null, how?: "each" | "layers"): Promise<void>;
   /** Edit a library item. */
   editItem(hash: string): Promise<void>;
   /** A blank PhotoCraft (the command list). */
@@ -145,6 +146,12 @@ export function createPhotoCraft(deps: PhotoCraftDeps): PhotoCraftApp {
   // (one save at a time: a save that came while another was being written waits for it, so it replaces the version that one made, never
   // the one before it, which is gone by then: "not in the library", and two of the file)
   let saving: Promise<void> = Promise.resolve();
+  // (a save in PhotoCraft, kept in canvast: a command, as every change is (ADR 0205); PhotoCraft's own, so the person's alone and not recorded)
+  commands.setProvider("photocraft-save", () => [
+    { id: "photocraft.saved", group: "PhotoCraft", kind: "photocraft", title: "Keep what PhotoCraft saved", hint: "A new version, or a new item", risk: "refused", record: false, why: () => null,
+      options: [{ name: "name", type: "text", doc: "the file's name", required: true }, { name: "blob", type: "json", doc: "what it saved (in the page)", required: true }],
+      exec: (o) => (o["blob"] instanceof Blob ? saved(String(o["name"]), o["blob"]) : { ok: false, error: '"blob" is the file (in the page).' }) },
+  ]);
   function saved(name: string, blob: Blob): Promise<void> {
     const next = saving.then(() => saveNow(name, blob));
     saving = next.catch(() => undefined);
@@ -319,7 +326,7 @@ export function createPhotoCraft(deps: PhotoCraftDeps): PhotoCraftApp {
       await state.restore().catch(() => undefined);
       const started = startPhotoCraft(v.body, {
         pick: (accept) => pick(accept),
-        saved: (name, blob) => void saved(name, blob).catch((e: unknown) => say(`What PhotoCraft saved could not be kept: ${String(e)}`)),
+        saved: (name, blob) => void commands.execute("photocraft.saved", { name, blob }).then((r) => void (!r.ok && say(`What PhotoCraft saved could not be kept: ${r.error}`))),
         fonts: async () => (await deps.fonts()).map((f) => ({ family: f.family, style: f.style, ext: f.ext, blob: async () => (await assets.record(f.hash).catch(() => undefined))?.blob ?? null })),
         failed: (m) => {
           failed = m;
@@ -443,17 +450,19 @@ export function createPhotoCraft(deps: PhotoCraftDeps): PhotoCraftApp {
       if (F.entry.sheets && sel.length >= 1 && isContainer(sel[0])) return true;
       return sel.some((o) => o?.kind === "image" && !o.media && editableInPhotoCraft(deps.nameOf(o.assetId) ?? ""));
     },
-    async editSelection(anchor) {
+    async editSelection(anchor, how) {
       const t = exportTarget(doc, editor);
       if (t?.kind === "sheet" && F.entry.sheets) return asProject(t, t.name);
       const pics = await selectedPictures();
       const all = [...editor.selection].filter((id) => doc.get(id)?.kind === "image").length;
       if (!pics.length) return say("PhotoCraft opens pictures and art files that are not hidden: none is selected.");
       if (pics.length < all) say(`${plural(all - pics.length, "picture")} left out: PhotoCraft does not open ${all - pics.length === 1 ? "its" : "their"} kind of file, or ${all - pics.length === 1 ? "it is" : "they are"} hidden.`);
-      if (pics.length === 1 || !F.entry.layers || !anchor || !t) return eachInItsOwn(pics);
+      if (pics.length === 1 || !F.entry.layers || !t || how === "each") return eachInItsOwn(pics);
+      if (how === "layers") return asProject({ ...t, ids: new Set(pics.map((p) => p.o.id)) }, "pictures");
+      if (!anchor) return eachInItsOwn(pics);
       openMoreMenu(anchor, [
-        { id: "photocraft-each", label: "Each in its own document", hint: "A tab for each picture", icon: ICONS.files, command: "picture.photocraft", run: () => void eachInItsOwn(pics) },
-        { id: "photocraft-layers", label: "As layers of one document", hint: "Placed as on the canvas", icon: ICONS.layers, command: "picture.photocraft", run: () => void asProject({ ...t, ids: new Set(pics.map((p) => p.o.id)) }, "pictures") },
+        { id: "photocraft-each", label: "Each in its own document", hint: "A tab for each picture", icon: ICONS.files, command: "picture.photocraft", run: () => void commands.press("picture.photocraft", { how: "each" }) },
+        { id: "photocraft-layers", label: "As layers of one document", hint: "Placed as on the canvas", icon: ICONS.layers, command: "picture.photocraft", run: () => void commands.press("picture.photocraft", { how: "layers" }) },
       ], "Edit in PhotoCraft");
     },
     close: askClose,

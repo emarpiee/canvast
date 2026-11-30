@@ -3325,8 +3325,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         return openOriginalInTab(assets, hash);
         break;
       case "photocraft":
-        editInPhotoCraft?.(hash);
-        break;
+        return editInPhotoCraft?.(hash);
       case "thumb":
       case "thumb-all":
         return chooseThumbnail(b, action === "thumb-all" ? pickedGroup() : [hash]);

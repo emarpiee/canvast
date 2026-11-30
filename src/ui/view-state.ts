@@ -1,3 +1,4 @@
+import { internal } from "../commands/guard";
 import type { Session } from "../app/session";
 import type { CatalogEntry } from "../assets/asset-catalog";
 import { promptDialog } from "./confirm";
@@ -34,7 +35,9 @@ export function viewStateOf(e: Pick<CatalogEntry, "viewer"> | undefined | null):
 export async function keepViewState(session: Session, hash: string, s: ViewState): Promise<void> {
   if (session.readOnly || !session.catalog) return;
   const viewer = s.at || s.marks.length ? JSON.stringify(s) : "";
-  await session.catalog.updateMeta(hash, { viewer }).catch(() => undefined);
+  const catalog = session.catalog;
+  // (where the file was left, kept as it closes: what is shown, the app's own record; a bookmark set is its command's)
+  await internal("where a file was left", () => catalog.updateMeta(hash, { viewer })).catch(() => undefined);
 }
 
 /**

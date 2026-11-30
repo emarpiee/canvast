@@ -377,12 +377,11 @@ export async function openArchiveView(el: HTMLElement, file: FileFacts, deps: Vi
     av("archive.goTo", "Go to a page", "Of the open comic book", (o) => void showPage(Number(o["page"])), [{ name: "page", type: "number", doc: "the page, from 1", required: true, min: 1, max: 1000000 }]),
     av("archive.bookmark", "Bookmark this page", "Or take its bookmark away", () => void toggleMark()),
     av("archive.showOnCard", "Show this page on its card", "On the canvas", () => showOnCard()),
-    av("archive.import", "Import from the ZIP", "The page, the selected files or the folder", () => void importEntries(mode === "pages" ? [pages[current - 1]!] : picked.size ? [...picked].map(entryAt).filter((x): x is ArchiveEntry => !!x) : inFolder())),
+    av("archive.import", "Import from the ZIP", "The page, the selected files or the folder", () => importEntries(mode === "pages" ? [pages[current - 1]!] : picked.size ? [...picked].map(entryAt).filter((x): x is ArchiveEntry => !!x) : inFolder())),
     av("archive.importFile", "Import a file from the ZIP", "Into the library, opened or not", (o) => {
       const one = entryAt(String(o["path"]));
       if (!one) return { ok: false, error: `No file "${String(o["path"])}" in it.` };
-      void importEntries([one], o["open"] === true);
-      return { ok: true };
+      return importEntries([one], o["open"] === true).then(() => ({ ok: true }));
     }, [{ name: "path", type: "text", doc: "its path in the ZIP", required: true }, { name: "open", type: "boolean", doc: "open it once imported" }]),
   ]);
   // commands: (bookmarks, the card and importing run commands; the rest turns pages and zooms: what the view shows)
@@ -480,7 +479,7 @@ export async function openArchiveView(el: HTMLElement, file: FileFacts, deps: Vi
     zoom: setZoom,
     key: (e) => {
       if (place.setPreview && mode === "pages" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "s" || e.key === "S")) {
-        showOnCard();
+        pressCommand("archive.showOnCard");
         return true;
       }
       if ((e.target as HTMLElement).closest("input")) return false;

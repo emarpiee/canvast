@@ -396,15 +396,15 @@ export async function openPdfView(el: HTMLElement, file: FileFacts, deps: ViewDe
       return deps.session.editor.changed();
     }
     const items = await Promise.all(list.map(async (n) => ({ preview: String(n), size: pageFit(pageSize(await pdf.getPage(n)), PDF_CARD_EDGE) })));
-    place.placeViews?.(items);
+    await place.placeViews?.(items);
   };
   // The PDF view's commands (ADR 0205): its bar and its Go to menu run them, as the palette, a macro and an outside caller do.
   const pv = (id: string, title: string, hint: string, exec: NonNullable<Command["exec"]>, options: readonly OptionSpec[] = []): Command => ({ id, group: "PDF", kind: "pdf", title, hint, risk: "edit", options, why: () => (root.isConnected ? null : "No PDF is open."), exec });
   commands.setProvider("pdf-view", () => [
     pv("pdf.goTo", "Go to a page", "Of the open PDF", (o) => void show(Number(o["page"])), [{ name: "page", type: "number", doc: "the page, from 1", required: true, min: 1, max: 1000000 }]),
-    pv("pdf.bookmark", "Bookmark this page", "Or take its bookmark away", () => void toggleMark()),
-    pv("pdf.placePages", "Place pages on the canvas", "The open PDF's pages", () => void placePages()),
-    pv("pdf.extractPage", "Extract this page", "Into the library, as its own file", () => void extractPage()),
+    pv("pdf.bookmark", "Bookmark this page", "Or take its bookmark away", () => toggleMark()),
+    pv("pdf.placePages", "Place pages on the canvas", "The open PDF's pages", () => placePages()),
+    pv("pdf.extractPage", "Extract this page", "Into the library, as its own file", () => extractPage()),
     pv("pdf.showOnCard", "Show this page on its card", "On the canvas", () => showOnCard()),
   ]);
   const PDF_ACT: Readonly<Record<string, string>> = { mark: "pdf.bookmark", place: "pdf.placePages", extract: "pdf.extractPage", card: "pdf.showOnCard" };
@@ -457,7 +457,7 @@ export async function openPdfView(el: HTMLElement, file: FileFacts, deps: ViewDe
     zoom: setZoom,
     key: (e) => {
       if (place.setPreview && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "s" || e.key === "S")) {
-        showOnCard();
+        pressCommand("pdf.showOnCard");
         return true;
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "f" || e.key === "F")) {

@@ -656,7 +656,13 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
       await actions.importFiles(files);
     }, () => null),
-    prop("text.importFont", "Add a font file", "Import a font and set the text in it", [], () => fontInput.click()),
+    prop("text.importFont", "Add a font file", "Import a font and set the text in it", [{ name: "file", type: "json", doc: "the font file chosen (in the page); none: the file picker opens" }], async (o) => {
+      if (o["file"] === undefined) return void fontInput.click();
+      if (!(o["file"] instanceof File)) return { ok: false, error: '"file" is a font file (in the page).' };
+      const hash = await actions.importFont(o["file"]);
+      if (hash) pressCommand("text.setStyle", { style: { assetId: hash } });
+      askFonts();
+    }),
   ]);
   // (the file picker of canvas.importFiles: the files chosen are imported by the same command)
   input.addEventListener("change", () => {
@@ -774,13 +780,11 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     } else pressCommand("text.setStyle", { style: { assetId: fontSelect.value || null } });
   });
   // view-state: (the file picker of text.importFont)
+  // commands: text.importFont (the file chosen)
   fontInput.addEventListener("change", () => {
     const f = fontInput.files?.[0];
     fontInput.value = "";
-    if (f) void actions.importFont(f).then((hash) => {
-      if (hash) pressCommand("text.setStyle", { style: { assetId: hash } });
-      askFonts();
-    });
+    if (f) pressCommand("text.importFont", { file: f });
   });
   const textStyle = (style: TextLook, final = true): boolean => pressCommand("text.setStyle", { style, live: !final });
   liveNumber(q<HTMLInputElement>("[data-text-size]")!, (v, final) => v > 0 && textStyle({ sizePx: v }, final));

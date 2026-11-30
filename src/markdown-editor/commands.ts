@@ -142,7 +142,7 @@ export const COMMANDS: Readonly<Record<FormatName, Command>> = {
   bulletList,
   orderedList,
   taskList,
-  toggleTask: toggleCheckbox,
+  toggleTask: (view) => toggleCheckbox(view), // (looked up when run: task-toggle.ts imports this file, so at this point it is not there yet)
   quote,
   codeBlock,
   table,

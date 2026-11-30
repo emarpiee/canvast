@@ -287,7 +287,7 @@ test("work at 2^10^12 and 10^15 saves, reopens after a reload, and travels in an
   expect(await where(p, deep.id)).toEqual(before);
 
   // Export the workspace and import it into an empty profile.
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   const [dl] = await Promise.all([p.waitForEvent("download"), p.getByTestId("set-export-full").click()]);
   const bytes = await readFile((await dl.path())!);
   const context = await browser.newContext();
@@ -295,7 +295,7 @@ test("work at 2^10^12 and 10^15 saves, reopens after a reload, and travels in an
   await q.setViewportSize({ width: 1280, height: 800 });
   await q.goto(APP_URL);
   await q.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await q.getByTestId("save-status").click();
+  await command(q, "settings.tab:storage");
   await q.getByTestId("set-import-input").setInputFiles({ name: "deep.canvast", mimeType: "application/zip", buffer: bytes });
   await importMode(q);
   await q.getByTestId("confirm-ok").click();

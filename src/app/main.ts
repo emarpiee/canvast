@@ -768,7 +768,8 @@ async function start(): Promise<void> {
       // (newly hidden: at the start every hidden item, a batch at a time, for an item hidden on another device)
       const fresh = [...hidden].filter((h) => !namesForgotten.has(h));
       for (const h of fresh) namesForgotten.add(h);
-      for (let at = 0; at < fresh.length; at += 1000) void session.forgetPlacedNames(fresh.slice(at, at + 1000)).catch(() => undefined);
+      // (what follows an item hidden, here or on another device: the app's own)
+      for (let at = 0; at < fresh.length; at += 1000) void internal("hidden items keep no name on a canvas", () => session.forgetPlacedNames(fresh.slice(at, at + 1000))).catch(() => undefined);
     }
     if (hidden && assets.setHidden(hidden)) {
       assetNames.clear();
@@ -1633,7 +1634,7 @@ async function start(): Promise<void> {
     pasteAdjust: () => pasteAdjustments(doc, editor),
     canPasteAdjust: () => canPasteAdjustments(),
     copyRendered: () => void copyAsShown(),
-    bake: () => void bakePicture(doc, editor, filesAssets, (shot) => storeFrame(assets, session, settings, shot)),
+    bake: () => bakePicture(doc, editor, filesAssets, (shot) => storeFrame(assets, session, settings, shot)),
     selectedShape: () => {
       const o = selectedShape(doc, editor);
       return o ? { shape: o.shape, sides: o.sides, tips: o.tips, inner: o.inner } : null;
@@ -2098,8 +2099,8 @@ async function start(): Promise<void> {
       copyAdjust: () => void copyAdjustments(doc, editor),
       pasteAdjust: () => pasteAdjustments(doc, editor),
       copyRendered: () => void copyAsShown(),
-      bake: () => void bakePicture(doc, editor, filesAssets, (shot) => storeFrame(assets, session, settings, shot)),
-      photoCraft: PHOTOCRAFT_FEATURES.entry.canvasPictures && photoCraft.available ? { run: (anchor) => void photoCraft.editSelection(anchor), offered: () => photoCraft.offered() } : null,
+      bake: () => bakePicture(doc, editor, filesAssets, (shot) => storeFrame(assets, session, settings, shot)),
+      photoCraft: PHOTOCRAFT_FEATURES.entry.canvasPictures && photoCraft.available ? { run: (anchor, how) => photoCraft.editSelection(anchor, how), offered: () => photoCraft.offered() } : null,
       svgPicture: () => {
         const ids = [...editor.selection];
         const o = ids.length === 1 ? doc.get(ids[0]!) : undefined;

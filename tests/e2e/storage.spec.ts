@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { BrowserContext, Page } from "@playwright/test";
-import { APP_URL, expect, openActions, rowAction, test } from "./harness";
+import { APP_URL, expect, openActions, rowAction, test, command } from "./harness";
 import { makePng } from "./png";
 
 /**
@@ -321,7 +321,7 @@ test("pressing the save indicator opens Settings > Storage: space, library folde
   const p = app.page;
   await draw(p, [[300, 300], [400, 350]]);
   await saved(p);
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   await expect(p.getByTestId("storage-save-state")).toHaveText("verified");
   await expect(p.getByTestId("storage-role")).toContainText("editing (writer)");
   await expect(p.getByTestId("set-last-backup")).toContainText("No backup made yet");
@@ -372,7 +372,7 @@ test("Start from scratch: a warning with what to do first, a word to type, then 
   await draw(p, [[300, 300], [400, 350]]);
   await saved(p);
   await p.evaluate(() => localStorage.setItem("other-page", "keep"));
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   await p.getByTestId("reset-all").click();
   const dlg = p.getByTestId("reset-dialog");
   await expect(dlg).toContainText("cannot be undone");

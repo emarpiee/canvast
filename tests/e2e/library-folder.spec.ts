@@ -55,7 +55,7 @@ test("with a library folder an import is a file there and a stub in the browser;
   expect(await present(p, hash)).toBe(true);
 
   // A backup holds the bytes of an original that lives in the folder.
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   const [dl] = await Promise.all([p.waitForEvent("download"), p.getByTestId("set-export-full").click()]);
   const z = await readZip(new Blob([new Uint8Array(await readFile((await dl.path())!))]));
   expect((await z.get(`assets/${hash}`)!.data.arrayBuffer()).byteLength).toBe(PNG.length);
@@ -73,7 +73,7 @@ test("files move into the folder and back from the storage panel, each one prove
   const hash = await importPng(p);
   expect(await record(p, hash)).toEqual({ ext: 0, blob: PNG.length });
   await p.evaluate(() => window.__canvastDebug.useTestFolder("lib-b"));
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   await expect(p.getByTestId("browser-count")).toHaveText("1");
   await p.getByRole("button", { name: "Move into folder" }).click();
   await expect.poll(() => record(p, hash)).toEqual({ ext: 1, blob: 0 });
@@ -107,7 +107,7 @@ test("files stored before names had extensions are written again as hash.ext fro
   await p.evaluate((h) => window.__canvastDebug.makeBareName(h), hash);
   expect(await p.evaluate(() => window.__canvastDebug.testFolderFiles())).toEqual([hash]);
   expect(await present(p, hash)).toBe(true); // (a bare name is still read)
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   await p.getByRole("button", { name: "Add extensions" }).click();
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.testFolderFiles())).toEqual([`${hash}.png`]);
   expect(await present(p, hash)).toBe(true);
@@ -119,7 +119,7 @@ test("the library index: saved into the folder, and opened from it, it adds the 
   await p.evaluate(() => window.__canvastDebug.useTestFolder("lib-e"));
   const hash = await importPng(p);
   await expect.poll(() => p.evaluate(async () => (await window.__canvastDebug.session()).tree!.length)).toBe(1);
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   await expect(p.getByTestId("library-file")).toHaveText("not saved yet");
   await expect(p.getByRole("button", { name: "Open index", exact: true })).toBeDisabled();
   await p.getByRole("button", { name: "Save index" }).click();
@@ -159,7 +159,7 @@ test("Start from scratch never touches the files of the library folder and says 
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.useTestFolder("lib-f"));
   const hash = await importPng(p);
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   await p.getByTestId("reset-all").click();
   await expect(p.getByTestId("reset-kept")).toContainText("1 file in the library folder is not touched");
   await p.getByTestId("reset-word").fill("DELETE");
@@ -174,13 +174,13 @@ test("choosing a folder that already holds a library offers to open it at once",
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.useTestFolder("lib-g"));
   const hash = await importPng(p);
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   await p.getByRole("button", { name: "Save index" }).click();
   await expect(p.getByTestId("library-file")).toContainText(".canvast-index (hidden), saved"); // ("not saved yet" also contains "saved")
   // Like another device: no files of its own in the browser, no folder set.
   await p.evaluate((h) => window.__canvastDebug.removeAssetBytes(h), hash);
   await command(p, "go.canvas"); // (the card is drawn again when the page is opened: the record was removed behind its back)
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   await expect(p.getByTestId("folder-count")).toHaveText("0");
   await p.getByRole("button", { name: "Stop using folder" }).click();
   await expect(p.getByTestId("storage-folder")).toContainText("Not set");
@@ -198,7 +198,7 @@ test("the library index follows the workspace by itself while a folder is in use
   expect(await p.evaluate(() => window.__canvastDebug.testFolderFiles())).toEqual([`${hash}.png`]); // (nothing saved by hand)
   await p.evaluate(() => window.__canvastDebug.flushAutoIndex()); // (what the timer does a little after the last change)
   expect(await p.evaluate(() => window.__canvastDebug.testFolderFiles())).toContain(".canvast-index");
-  await p.getByTestId("save-status").click();
+  await command(p, "settings.tab:storage");
   await expect(p.getByTestId("library-file")).toContainText(".canvast-index (hidden), saved"); // ("not saved yet" also contains "saved")
   // Switched off: a change writes nothing.
   await p.evaluate((n) => window.__canvastDebug.testFolderDelete(n), ".canvast-index");
