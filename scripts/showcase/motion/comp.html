@@ -541,6 +541,8 @@ function build() {
     .from($('.b1', big), { x: 120, duration: .45, ease: 'back.out(2)' }, T.notes + .4).from($('.b2', big), { x: -120, duration: .45, ease: 'back.out(2)' }, T.notes + .4);
   cue(T.notes + .55, 'click', .8);
   play(P.notes, T.notes + .1, T.exp - .2);
+  // (in on the note's panel once it is open: its words readable)
+  tl.fromTo(P.notes, { S: 1, fx: 720, fy: 450 }, { S: 1.75, fx: 450, fy: 480, duration: .7, ease: 'power3.inOut', immediateRender: false }, T.notes + .7);
   tl.to(P.notes.el, { rotationY: 81, duration: .25, ease: 'power2.in' }, T.exp - .25);
   cue(T.exp - .25, 'flip', .8);
 
@@ -615,6 +617,8 @@ function build() {
   tl.from(P.activity.el, { x: 2200, filter: 'blur(10px)', duration: .45, ease: 'expo.out' }, T.act - .05);
   labelIn(label($('#act'), { num: '09 — ACTIVITY', h: 'Every action,', big: 'again.', sub: 'What you and AI agents did: run it again, or keep it as a macro.' }), T.act + .1, T.pc - .2);
   play(P.activity, T.act + .05, T.pc - .2);
+  // (in on the Activity window once it is open, the copies beside it)
+  tl.fromTo(P.activity, { S: 1, fx: 720, fy: 450 }, { S: 1.5, fx: 480, fy: 330, duration: .5, ease: 'power3.inOut', immediateRender: false }, T.act + 1.1);
   tl.to(P.activity.el, { autoAlpha: 0, scale: .7, duration: .25 }, T.pc - .25);
 
   // ---- 10 · PhotoCraft, inside: a study opened in it from the canvas, painted over, saved back into its file ----
