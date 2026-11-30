@@ -2622,9 +2622,9 @@ See what was done, by you and by AI agents, and do it again or keep it: the **Ac
 | --- | --- |
 | Its window | Over everything, in every view, as a [Pins](#pins) window is: moved by its title, sized from its edges, kept where you put it; × closes it |
 | Two tabs | It opens on **You**: your actions (and your macros' steps). **AI agents**, there while **Settings > AI agents** is on: theirs, each row naming the agent that did it (as its program calls itself: Claude Code, Codex…) |
-| A row | One line, newest first: its state in a word: **DONE**, **FAILED**, **REFUSED** (not allowed, or yours only), **UNKNOWN** (no such command); what was done, in the colour of its kind of action as in the menus (Add, Delete, Move…); who did it when it was not plainly you (a key, the palette, a macro, an agent) and why it failed beside it; its time at the right. Hold the pointer on it for all of it |
+| A row | Newest first, under when it was done (Just now, minutes ago, the hour): its command's icon in the colour of its kind of action as in the menus (Add, Delete, Move…), what was done, who did it when it was not plainly you (a key, the palette, a macro, an agent) and why it failed under it, and its state at the right: **DONE**, **FAILED**, **REFUSED** (not allowed, or yours only), **UNKNOWN** (no such command). The same action done again and again is one row with how many times. Hold the pointer on it for all of it |
 | On a row | Its buttons show under the pointer: the target shows what it made or changed on the canvas; the circling arrows do it again |
-| Choose rows | Tick them, or the box at the top for all: **Run again** does them in order, **Save as a macro…** keeps them as a [macro](#macros). A step that cannot be done again (a stroke, a drop) has no box |
+| Choose rows | A row's box takes its icon's place under the pointer: tick them, or the box at the top for all: **Run again** does them in order, **Save as a macro…** keeps them as a [macro](#macros). A step that cannot be done again (a stroke, a drop) has no box |
 | Macros, Clear | At the top right: the play button opens the [macros](#macros); the bin clears all of this tab, the last hour, or what is older than an hour. Only the list is cleared: what was done stays done |
 | How long | Until canvast closes, or **Settings > AI agents > Activity keeps** an hour, a day or a week (older actions go by themselves). The last 500 at most |
 
@@ -3135,6 +3135,7 @@ The build is deterministic: the same source produces the same `canvast.html`, an
 | `npm run check:components` | Fail if a shared interface component is copied instead of used |
 | `npm run check:picker` | Fail if the colour picker imports from outside its folder |
 | `npm run check:tokens` | Fail on a hard-coded colour, size, space or radius in the CSS |
+| `npm run check:spacing` | Fail on a field's wrapper with no style (no room between its name and its field) and on spacing that is not a Density token; `npm run build` and `npm run release` stop on it. `tests/e2e/spacing.spec.ts` measures the room between, inside and around every part as drawn, at each Density |
 | `npm run check:storage` | Fail if code outside the storage implementation uses IndexedDB instead of the storage interfaces |
 | `npm run check:names` | Fail if certain other products' names appear in the app's source or the built file |
 | `npm run check:groups` | Fail if an end-to-end spec is in no test group |

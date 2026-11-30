@@ -34,6 +34,7 @@ jobs:
       - run: npm run check:offline
       - run: npm run check:names
       - run: npm run check:tokens
+      - run: npm run check:spacing
       - run: npm run check:storage
       - run: npm run check:name-rules
       - run: npm run check:components

@@ -3,6 +3,10 @@ import { esc } from "./format";
 import { ICONS } from "./icons";
 
 /** A password input with a button that shows what was typed and hides it again (`attrs`: the input's own attributes). */
+/** A dialog's labelled field (the one look of a field in every dialog): its name over its control, or beside it (`inline`), with room after it. */
+export function fieldHtml(label: string, control: string, inline = false): string {
+  return `<label class="dlg-field${inline ? " is-inline" : ""}"><span class="dlg-label">${esc(label)}</span>${control}</label>`;
+}
 export function secretFieldHtml(attrs: string): string {
   return `<span class="secret-field"><input type="password" class="prompt-input" ${attrs}><button type="button" class="secret-reveal" data-testid="secret-reveal" aria-pressed="false" aria-label="Show the password" title="Show the password">${ICONS.passwordShow}</button></span>`;
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.48 — Activity redesigned, and room to breathe everywhere (2026-11-30)
+
+- **Changed:** Activity is grouped by time (Just now, minutes ago, the hour), each action a row with its command's icon in the colour of its kind, what was done and who, and its state at the right; the same action done again in a row is one row with how many times; a row's box takes its icon's place to choose it; the tabs count their actions. ([Activity](README.md#activity))
+- **Fixed before release:** a macro's dialogs: each field's name stands above it with room between them and after them, and the steps are a box of several lines (it was squeezed to one). ([Macros](README.md#macros))
+
+### For developers
+
+- `npm run check:spacing` (build, release, CI): a field's wrapper with no style, a textarea with a one-line field's class, and spacing that is not a Density token stop the build. `tests/e2e/spacing.spec.ts` (`spacingProblems`): room between, inside and around every part as drawn, at every Density; the release waits for it. `fieldHtml` (`ui/confirm.ts`): a dialog's labelled field.
+
 ## 0.63.47 — Activity names a command that is gone (2026-11-30)
 
 - **Fixed before release:** Activity showed a command's id (`text.format`) for one that is there only for a moment (formatting while text is edited), when it was gone by the time it was done: it names it as it was when it ran. ([Activity](README.md#activity))

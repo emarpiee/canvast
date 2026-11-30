@@ -46,19 +46,60 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
   const picked = new Set<number>(); // (by the entries' numbers: they never move)
   const tabNow = (): ActivityTab => (tab === "agents" && d.agentsOn() ? "agents" : "you");
   const entries = (): ActivityEntry[] => commands.activity.filter((e) => (tabNow() === "agents") === isAgents(e));
-  // (one line an action, the shared panel row (.layer): box, state, what was done and who when not plainly you, time; its buttons on hover)
-  const row = (e: ActivityEntry): string => {
+  /** A row's icon: its command's (its kind's family, as the menus show it), else the canvas's pointer for a gesture, else the clock. */
+  const iconOf = (e: ActivityEntry): string => {
+    const own = commands.get(e.id)?.icon;
+    if (own) return own;
+    const exact: Readonly<Record<string, string>> = { "edit.undo": ICONS.undo, "edit.redo": ICONS.redo, "canvas.gesture": ICONS.pointer };
+    if (exact[e.id]) return exact[e.id]!;
+    const byArea: ReadonlyArray<readonly [RegExp, string]> = [
+      [/^(view|zoom)\./, ICONS.focus], [/^(select\.|edit\.select)/, ICONS.boxSelect], [/^tools?\./, ICONS.shapes], [/^edit\.(copy|cut)/, ICONS.copy], [/^edit\.paste/, ICONS.clipboardPaste],
+      [/^(library|folder)\./, ICONS.library], [/^notes?\./, ICONS.notebookPen], [/^tag\./, ICONS.tag], [/^bookmark\./, ICONS.bookmark], [/^settings?\./, ICONS.settings],
+      [/^(style|styles|palette)\./, ICONS.slidersHorizontal], [/^panel\./, ICONS.layers], [/^hidden\./, ICONS.lock], [/^macro\./, ICONS.play], [/^go\./, ICONS.house],
+    ];
+    const area = byArea.find(([re]) => re.test(e.id));
+    if (area) return area[1];
+    const tone = toneOf({ label: e.title });
+    return tone === "remove" ? ICONS.trash2 : tone === "create" ? ICONS.plus : tone === "clipboard" ? ICONS.copy : ICONS.history;
+  };
+  /** When, as a heading: a minute is one group. */
+  const whenOf = (at: number, now: number): string => {
+    const min = Math.floor((now - at) / 60_000);
+    const clock = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (min < 1) return "Just now";
+    if (min < 60) return `${plural(min, "minute")} ago · ${clock}`;
+    const day = new Date(at).toDateString() === new Date(now).toDateString();
+    return day ? clock : `${new Date(at).toLocaleDateString([], { month: "short", day: "numeric" })} · ${clock}`;
+  };
+  /** One row: the same action done again and again in a row, by the same, folds into one with how many times. */
+  interface Row { e: ActivityEntry; all: ActivityEntry[] }
+  const rowHtml = ({ e, all }: Row): string => {
     const state = stateOf(e);
     const tone = toneOf({ label: e.title });
     const who = whoOf(e);
     const sub = [who === "You" ? "" : who, e.error ?? ""].filter(Boolean).join(" · ");
-    return `<li class="layer activity-row${picked.has(e.n) ? " is-picked" : ""}" title="${esc(`${e.title} · ${who}${e.error ? ` · ${e.error}` : ""}`)}">
-      <input type="checkbox" data-pick="${e.n}"${picked.has(e.n) ? " checked" : ""}${e.repeatable ? "" : " disabled"} aria-label="Choose: ${esc(e.title)}">
-      <span class="agent-state" data-state="${state.toLowerCase()}">${state}</span>
-      <span class="layer-name"><span class="agent-log-title"${tone ? ` data-tone="${tone}"` : ""}>${esc(e.title)}</span>${sub ? ` <span class="agent-log-why">${esc(sub)}</span>` : ""}</span>
-      <time>${new Date(e.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
-      <span class="activity-acts">${e.ids.length && d.canGo(e.ids) ? `<button type="button" class="layer-btn" data-go="${e.n}" data-command="select.items" aria-label="Go there" title="Go there: select it on the canvas">${ICONS.locate}</button>` : ""}${e.repeatable ? `<button type="button" class="layer-btn" data-again="${e.n}" data-command="${esc(e.id)}" aria-label="Run again" title="Run again">${ICONS.repeat}</button>` : ""}</span>
+    const on = all.some((x) => picked.has(x.n));
+    return `<li class="act-row${on ? " is-picked" : ""}${state === "DONE" ? "" : " is-not-done"}"${tone ? ` data-tone="${tone}"` : ""} title="${esc(`${e.title} · ${who}${e.error ? ` · ${e.error}` : ""}`)}">
+      <span class="act-lead${e.repeatable ? " can-pick" : ""}"><span class="act-icon" aria-hidden="true">${iconOf(e)}</span><input type="checkbox" data-pick="${all.map((x) => x.n).join(" ")}"${on ? " checked" : ""}${e.repeatable ? "" : " disabled"} aria-label="Choose: ${esc(e.title)}"></span>
+      <span class="act-text"><span class="act-title">${esc(e.title)}${all.length > 1 ? ` <span class="act-times">×${all.length}</span>` : ""}</span>${sub ? `<span class="act-sub">${esc(sub)}</span>` : ""}</span>
+      <span class="act-acts">${e.ids.length && d.canGo(e.ids) ? `<button type="button" class="layer-btn" data-go="${e.n}" data-command="select.items" aria-label="Go there" title="Go there: select it on the canvas">${ICONS.locate}</button>` : ""}${e.repeatable ? `<button type="button" class="layer-btn" data-again="${e.n}" data-command="${esc(e.id)}" aria-label="Run again" title="Run again">${ICONS.repeat}</button>` : ""}</span>
+      <span class="act-state" data-state="${state.toLowerCase()}">${state}</span>
     </li>`;
+  };
+  /** Newest first, in groups of a minute; in a group, the same action repeated in a row is one row. */
+  const groupsOf = (list: readonly ActivityEntry[]): Array<{ when: string; rows: Row[] }> => {
+    const now = Date.now();
+    const out: Array<{ when: string; rows: Row[] }> = [];
+    for (const e of [...list].reverse()) {
+      const when = whenOf(e.at, now);
+      let g = out[out.length - 1];
+      if (!g || g.when !== when) out.push((g = { when, rows: [] }));
+      const last = g.rows[g.rows.length - 1];
+      const same = last && last.e.title === e.title && whoOf(last.e) === whoOf(e) && last.e.ok === e.ok && !e.ids.length && !last.e.ids.length && JSON.stringify(last.e.options ?? null) === JSON.stringify(e.options ?? null);
+      if (same) last.all.push(e);
+      else g.rows.push({ e, all: [e] });
+    }
+    return out;
   };
   const bodyHtml = (): string => {
     const all = entries();
@@ -66,19 +107,20 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
     const n = choosable.filter((e) => picked.has(e.n)).length;
     const state = d.agentState();
     const allOn = n > 0 && n === choosable.length;
-    return `${tabNow() === "agents" ? `<p class="layers-note">${state === "connected" ? "An AI agent is connected." : "No AI agent is connected now."}</p>` : ""}
-      <div class="agent-log-bar activity-bar">
-        <label class="activity-all" data-view-state><input type="checkbox" data-all${allOn ? " checked" : ""}${choosable.length ? "" : " disabled"} aria-label="${allOn ? "Choose none" : "Choose all"}"> ${n ? `${plural(n, "action")} chosen` : "Choose"}</label>
-        ${n ? `<button type="button" class="set-done" data-run data-command="macro.run">Run again</button><button type="button" class="set-done" data-save data-command="macro.set">Save as a macro…</button>` : ""}
-        <span class="activity-tools">
+    const list = groupsOf(all).map((g) => `<li class="act-when" role="presentation">${esc(g.when)}</li>${g.rows.map(rowHtml).join("")}`).join("");
+    return `${tabNow() === "agents" ? `<p class="act-note"><span class="act-dot" data-on="${state === "connected"}"></span>${state === "connected" ? "An AI agent is connected." : "No AI agent is connected now."}</p>` : ""}
+      <div class="act-bar${n ? " is-picking" : ""}">
+        <label class="act-all" data-view-state><input type="checkbox" data-all${allOn ? " checked" : ""}${choosable.length ? "" : " disabled"} aria-label="${allOn ? "Choose none" : "Choose all"}"><span>${n ? `${plural(n, "action")} chosen` : `${plural(all.length, "action")}`}</span></label>
+        ${n ? `<span class="act-picked"><button type="button" class="set-done" data-run data-command="macro.run">${ICONS.repeat}<span>Run again</span></button><button type="button" class="set-done" data-save data-command="macro.set">${ICONS.play}<span>Save as a macro…</span></button></span>` : ""}
+        <span class="act-tools">
           <button type="button" class="layer-btn" data-macros data-command="macro.manage" aria-label="Macros" title="Macros: run, edit or save lists of commands">${ICONS.play}</button>
           <button type="button" class="layer-btn" data-clear data-command="activity.clear"${all.length ? "" : " disabled"} aria-label="Clear…" title="Clear the list…">${ICONS.trash2}</button>
         </span>
       </div>
-      ${all.length ? `<ul class="agent-log activity-list">${all.slice().reverse().map(row).join("")}</ul>` : `<p class="layers-empty">${tabNow() === "agents" ? "Nothing done by AI agents yet." : "Nothing done yet. What you do shows here."}</p>`}`;
+      ${all.length ? `<ul class="agent-log act-list${n ? " is-picking" : ""}">${list}</ul>` : `<div class="act-empty"><span class="act-empty-icon" aria-hidden="true">${ICONS.history}</span><p>${tabNow() === "agents" ? "Nothing done by AI agents yet." : "Nothing done yet."}</p><p class="act-sub">${tabNow() === "agents" ? "What an AI agent does in canvast shows here, step by step." : "What you do shows here, newest first, to do again or keep as a macro."}</p></div>`}`;
   };
   const tabsHtml = (): string =>
-    d.agentsOn() ? `<div class="seg activity-tabs" role="tablist" aria-label="Whose actions" data-view-state>${tabHtml("you", "Your actions", tabNow() === "you", "You")}${tabHtml("agents", "AI agents' actions", tabNow() === "agents", "AI agents")}</div>` : "";
+    d.agentsOn() ? `<div class="seg activity-tabs" role="tablist" aria-label="Whose actions" data-view-state>${tabHtml("you", "Your actions", tabNow() === "you", `You <span class="act-count">${commands.activity.filter((e) => !isAgents(e)).length}</span>`)}${tabHtml("agents", "AI agents' actions", tabNow() === "agents", `AI agents <span class="act-count">${commands.activity.filter(isAgents).length}</span>`)}</div>` : "";
   let win: TopWindow | null = null;
   const refresh = (): void => {
     if (!win?.open) return;
@@ -100,8 +142,8 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
       }
       const n = t.dataset?.["pick"];
       if (n === undefined) return;
-      if (t.checked) picked.add(Number(n));
-      else picked.delete(Number(n));
+      for (const x of n.split(" ").map(Number)) if (t.checked) picked.add(x);
+      else picked.delete(x);
       refresh();
     });
     // commands: activity.show (a tab), macro.set, macro.run (the rows chosen, as a batch), activity.clear, macro.manage, select.items, a row's own command

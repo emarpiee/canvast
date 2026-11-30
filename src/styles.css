@@ -789,6 +789,14 @@ dialog.confirm .confirm-list li { display: grid; gap: var(--s-1); padding: var(-
 dialog.confirm .confirm-list span { font-size: var(--text-sm); color: var(--hud-muted); }
 dialog.confirm .confirm-warn { margin: 0 0 var(--s-6); padding: var(--s-4) var(--s-6); border: var(--line-w) solid var(--hud-danger); border-radius: var(--r-md); background: color-mix(in oklch, var(--hud-danger) 10%, transparent); }
 dialog.confirm .confirm-warn p:last-child { margin-bottom: 0; }
+/* A dialog's labelled field (fieldHtml): its name over its control with room between, and room before the next; inline: side by side. */
+dialog.confirm .dlg-field { display: grid; gap: var(--s-2); margin: 0 0 var(--s-6); }
+dialog.confirm .dlg-field.is-inline { display: flex; align-items: center; gap: var(--s-4); }
+.dlg-label { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--hud-muted); }
+dialog.confirm .prompt-input.is-short { width: calc(var(--ctl) * 2.5); }
+dialog.confirm textarea.prompt-input { height: auto; min-height: calc(var(--ctl) * 4); padding: var(--s-4) var(--s-6); line-height: 1.5; resize: vertical; }
+dialog.confirm .prompt-input.is-code { font-family: var(--font-mono); font-size: var(--text-sm); }
+dialog.confirm [role="alert"]:not([hidden]) { margin: 0 0 var(--s-6); color: var(--hud-danger); font-size: var(--text-sm); }
 /* the field of a prompt (and of the lock screen): the same as a field in Settings */
 dialog.confirm .prompt-input { box-sizing: border-box; display: block; width: 100%; height: var(--ctl); color: inherit; }
 /* A password field: the eye button inside its right end shows what was typed. */
@@ -3650,21 +3658,51 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .agent-log-title[data-tone="privacy"] { color: var(--tone-privacy); }
 .agent-log-why { color: var(--hud-muted); font-size: var(--text-xs); }
 
-/* Activity (ui/activity-panel.ts), in the shared window over everything (ui/top-window.ts) */
-.activity-panel .activity-tabs { display: flex; margin: var(--s-4) var(--s-4) 0; }
-.activity-panel .activity-tabs button { flex: 1; }
+/* Activity (ui/activity-panel.ts), in the shared window over everything (ui/top-window.ts): groups of a minute, one row an action, each
+   with its command's icon in its kind's colour, what it was and who, its state at the right; its box takes the icon's place to choose it. */
+.activity-panel .activity-tabs { display: flex; margin: var(--s-4) var(--s-6) 0; }
+.activity-panel .activity-tabs button { flex: 1; gap: var(--s-4); }
+.act-count { padding: 0 var(--s-4); border-radius: var(--r-pill); font-size: var(--text-xs); font-variant-numeric: tabular-nums; background: var(--hud-hover); }
 .activity-panel .panel-body { display: flex; flex-direction: column; padding: 0; }
-.activity-panel .activity-bar { display: flex; align-items: center; gap: var(--s-4); min-height: var(--bar-h); margin: 0; padding: var(--s-2) var(--s-4); background: var(--hud-bg); border-bottom: var(--line-w) solid var(--hud-border); }
-.activity-panel .activity-all { display: inline-flex; align-items: center; gap: var(--s-4); color: var(--hud-muted); font-size: var(--text-sm); }
-.activity-panel .activity-tools { display: inline-flex; margin-left: auto; color: var(--hud-muted); }
-.activity-panel .activity-list { padding: var(--s-2); }
-.activity-row { gap: var(--s-4); }
-.activity-row input[type="checkbox"] { flex: none; }
-.activity-row.is-picked { background: var(--text-chosen); }
-.activity-row .agent-state { min-width: 10ch; }
-.activity-row .layer-name { font-size: var(--text-sm); }
-.activity-row .agent-log-why { margin-left: var(--s-2); }
-.activity-row time { flex: none; color: var(--hud-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
-.activity-row .activity-acts { display: inline-flex; flex: none; min-width: calc(var(--row-btn) * 2); justify-content: flex-end; visibility: hidden; }
-.activity-row:hover .activity-acts, .activity-row:focus-within .activity-acts { visibility: visible; }
-@media (hover: none) { .activity-row .activity-acts { visibility: visible; } }
+.act-note { display: flex; align-items: center; gap: var(--s-4); margin: var(--s-6) var(--s-8) 0; font-size: var(--text-sm); color: var(--hud-muted); }
+.act-dot { width: var(--s-6); height: var(--s-6); border-radius: var(--r-dot); background: var(--hud-muted); }
+.act-dot[data-on="true"] { background: var(--tone-create); }
+.act-bar { display: flex; align-items: center; gap: var(--s-6); min-height: var(--bar-h); padding: var(--s-4) var(--s-6) var(--s-4) var(--s-8); border-bottom: var(--line-w) solid var(--hud-border); }
+.act-all { display: inline-flex; align-items: center; gap: var(--s-6); font-size: var(--text-sm); color: var(--hud-muted); }
+.act-picked { display: inline-flex; gap: var(--s-4); }
+.act-picked .set-done { display: inline-flex; align-items: center; gap: var(--s-2); }
+.act-picked .set-done svg { width: var(--icon-sm); height: var(--icon-sm); }
+.act-tools { display: inline-flex; gap: var(--s-2); margin-left: auto; color: var(--hud-muted); }
+.act-list { margin: 0; padding: var(--s-2) var(--s-4) var(--s-8); list-style: none; }
+.act-when { position: sticky; top: 0; z-index: var(--z-item); padding: var(--s-8) var(--s-4) var(--s-4); font-size: var(--text-xs); font-weight: var(--weight-semibold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--hud-muted); background: var(--hud-bg); }
+.act-row { display: flex; align-items: center; gap: var(--s-6); min-height: var(--list-h); padding: var(--s-4); border-radius: var(--r-md); }
+.act-row:hover { background: var(--hud-hover); }
+.act-row.is-picked { background: var(--text-chosen); }
+.act-lead { position: relative; flex: none; display: grid; place-items: center; width: calc(var(--row-btn) + var(--s-2)); height: calc(var(--row-btn) + var(--s-2)); }
+.act-icon { display: grid; place-items: center; width: 100%; height: 100%; border-radius: var(--r-sm); color: var(--tone, var(--hud-muted)); background: color-mix(in oklch, var(--tone, var(--hud-muted)) 16%, transparent); }
+.act-icon svg { width: var(--icon-sm); height: var(--icon-sm); }
+.act-lead input { position: absolute; inset: 0; margin: auto; opacity: 0; }
+.act-row:hover .act-lead input:not(:disabled), .act-row:focus-within .act-lead input:not(:disabled), .act-list.is-picking .act-lead input:not(:disabled) { opacity: 1; }
+.act-row:hover .act-lead.can-pick .act-icon, .act-row:focus-within .act-lead.can-pick .act-icon, .act-list.is-picking .act-lead.can-pick .act-icon { visibility: hidden; }
+.act-row[data-tone="create"] { --tone: var(--tone-create); }
+.act-row[data-tone="remove"] { --tone: var(--tone-remove); }
+.act-row[data-tone="move"] { --tone: var(--tone-move); }
+.act-row[data-tone="clipboard"] { --tone: var(--tone-clipboard); }
+.act-row[data-tone="privacy"] { --tone: var(--tone-privacy); }
+.act-text { flex: 1; min-width: 0; display: grid; gap: var(--s-1); }
+.act-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.act-times { margin-left: var(--s-2); font-size: var(--text-xs); font-weight: var(--weight-regular); color: var(--hud-muted); }
+.act-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); color: var(--hud-muted); }
+.act-row.is-not-done .act-sub { color: var(--tone-remove); }
+.act-acts { flex: none; display: inline-flex; gap: var(--s-1); visibility: hidden; }
+.act-row:hover .act-acts, .act-row:focus-within .act-acts { visibility: visible; }
+@media (hover: none) { .act-acts { visibility: visible; } }
+.act-state { flex: none; padding: var(--s-1) var(--s-4); border-radius: var(--r-pill); font-size: var(--text-xs); font-weight: var(--weight-semibold); letter-spacing: 0.04em; color: var(--tone); background: color-mix(in oklch, var(--tone) 14%, transparent); }
+.act-state[data-state="done"] { --tone: var(--tone-create); }
+.act-state[data-state="failed"], .act-state[data-state="unknown"] { --tone: var(--tone-remove); }
+.act-state[data-state="refused"] { --tone: var(--tone-move); }
+.act-empty { display: grid; justify-items: center; gap: var(--s-4); padding: var(--s-14) var(--s-12); text-align: center; color: var(--hud-muted); }
+.act-empty p { margin: 0; }
+.act-empty p:first-of-type { font-weight: var(--weight-medium); color: var(--hud-fg); }
+.act-empty-icon { display: grid; place-items: center; width: var(--s-14); height: var(--s-14); border-radius: var(--r-dot); background: var(--hud-hover); }
+.act-empty-icon svg { width: var(--icon-lg); height: var(--icon-lg); }

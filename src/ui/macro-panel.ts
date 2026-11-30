@@ -3,7 +3,7 @@
 import { commands, pressCommand } from "../commands/registry";
 import { RECENT_KEPT, type Macro, type Macros, type MacroStep } from "../commands/macros";
 import { plural } from "../doc/plural";
-import { listDialog, promptDialog } from "./confirm";
+import { fieldHtml, listDialog, promptDialog } from "./confirm";
 import { esc } from "./format";
 import { ICONS } from "./icons";
 import { makeModal, showModal } from "./modal";
@@ -42,10 +42,10 @@ export async function saveRecentAsMacro(by: "any" | "person" | "agent", ticked =
     html: `
     <h2 id="macro-recent-title">Save actions as a macro</h2>
     <p>${by === "agent" ? "What the AI agent did" : "What was done"} lately, oldest first: tick the steps to keep, to run them again or give them to an AI agent.</p>
-    <label class="macro-field"><span>The last</span><input type="number" class="prompt-input" data-recent-count min="1" max="${recent.length}" value="${n0}"><span>of ${plural(recent.length, "action")}</span></label>
+    <label class="dlg-field is-inline"><span class="dlg-label">The last</span><input type="number" class="prompt-input is-short" data-recent-count min="1" max="${recent.length}" value="${n0}"><span class="dlg-label">of ${plural(recent.length, "action")}</span></label>
     <ul class="confirm-list agent-log macro-recent">${recent.map((r, i) => `<li><label><input type="checkbox" data-recent="${i}"${i >= recent.length - n0 ? " checked" : ""}> <time>${new Date(r.at).toLocaleTimeString()}</time> <span class="agent-log-what">${esc(r.title)} <small>${esc(r.id)}${r.by === "agent" ? " · AI agent" : ""}</small></span></label></li>`).join("")}</ul>
-    <label class="macro-field"><span>Name</span><input type="text" class="prompt-input" data-macro-name maxlength="120" spellcheck="false"></label>
-    <label class="macro-field"><span>What it does</span><input type="text" class="prompt-input" data-macro-description maxlength="300"></label>
+    ${fieldHtml("Name", `<input type="text" class="prompt-input" data-macro-name maxlength="120" spellcheck="false">`)}
+    ${fieldHtml("What it does", `<input type="text" class="prompt-input" data-macro-description maxlength="300" placeholder="Optional">`)}
     <p class="macro-error" data-macro-error role="alert" hidden></p>
     <div class="confirm-actions"><button type="button" value="cancel">Cancel</button><button type="button" class="is-primary" value="ok" data-command="macro.set">${ICONS.save}<span>Save</span></button></div>`,
   });
@@ -91,9 +91,9 @@ function editMacro(m: Macro | null): Promise<void> {
     html: `
     <h2 id="macro-editor-title">${m ? `Edit the macro “${esc(m.name)}”` : "New macro"}</h2>
     <p>One step a line: a command's id, then its options as JSON (as <code>macro.get</code> gives them). The palette and <em>List the commands</em> give the ids.</p>
-    <label class="macro-field"><span>Name</span><input type="text" class="prompt-input" data-macro-name value="${esc(m?.name ?? "")}" maxlength="120" spellcheck="false"></label>
-    <label class="macro-field"><span>What it does</span><input type="text" class="prompt-input" data-macro-description value="${esc(m?.description ?? "")}" maxlength="300"></label>
-    <textarea class="prompt-input macro-steps" data-macro-steps rows="10" spellcheck="false" aria-label="Its steps">${esc((m?.steps ?? []).map(stepLine).join("\n"))}</textarea>
+    ${fieldHtml("Name", `<input type="text" class="prompt-input" data-macro-name value="${esc(m?.name ?? "")}" maxlength="120" spellcheck="false">`)}
+    ${fieldHtml("What it does", `<input type="text" class="prompt-input" data-macro-description value="${esc(m?.description ?? "")}" maxlength="300" placeholder="Optional">`)}
+    ${fieldHtml("Steps", `<textarea class="prompt-input is-code" data-macro-steps rows="10" spellcheck="false" placeholder="view.home&#10;edit.selectAll">${esc((m?.steps ?? []).map(stepLine).join("\n"))}</textarea>`)}
     <p class="macro-error" data-macro-error role="alert" hidden></p>
     <div class="confirm-actions">
       <button type="button" value="cancel">Cancel</button>

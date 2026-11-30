@@ -18,6 +18,11 @@ if (spawnSync(process.execPath, [resolve(root, "scripts/check-commands.mjs")], {
   console.error("build: stopped, an action is not a command (above). The rule: CLAUDE.md, UI rules, Every action is a command.");
   process.exit(1);
 }
+// Every part has room to breathe, by Density's spacing (scripts/check-spacing.mjs; what is drawn is measured by tests/e2e/spacing.spec.ts).
+if (spawnSync(process.execPath, [resolve(root, "scripts/check-spacing.mjs")], { cwd: root, stdio: "inherit" }).status !== 0) {
+  console.error("build: stopped, a part has no room to breathe (above). The rule: CLAUDE.md, UI rules, Spacing follows Density.");
+  process.exit(1);
+}
 
 const result = await build({
   entryPoints: [resolve(root, "src/app/main.ts")],
