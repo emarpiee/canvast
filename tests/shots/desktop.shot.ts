@@ -103,3 +103,15 @@ test("sharing", async () => {
   await settle();
   await shot("sharing");
 });
+
+test("window-settings", async () => {
+  // (Settings is open from the sharing picture: the window's own rows, under Appearance)
+  await p.getByRole("tab", { name: "Appearance" }).click();
+  const rows = ['[data-row="ui.frame"]', '[data-row="ui.rememberSize"]'];
+  await p.locator(rows[1]!).scrollIntoViewIfNeeded();
+  await settle();
+  const boxes = await Promise.all(rows.map((r) => p.locator(r).boundingBox()));
+  const x0 = Math.min(...boxes.map((b) => b!.x)) - 16, y0 = Math.min(...boxes.map((b) => b!.y)) - 16;
+  const x1 = Math.max(...boxes.map((b) => b!.x + b!.width)) + 16, y1 = Math.max(...boxes.map((b) => b!.y + b!.height)) + 16;
+  await shot("window-settings", { x: Math.round(x0), y: Math.round(y0), width: Math.round(x1 - x0), height: Math.round(y1 - y0) });
+});

@@ -2131,6 +2131,8 @@ Illustration studio/
 
 Settings > Appearance > **Window frame**: *System* (the default) is the title bar your desktop draws; *Off* has none, for more room.
 
+![Settings, Appearance in the desktop app: Window frame set to Off and Remember window size on](docs/screenshots/window-settings.webp)
+
 | With the frame off | |
 | --- | --- |
 | The row | Move the pointer to the very top edge and a row comes over the app, with the workspace's name, minimise, maximise and close |
@@ -2531,6 +2533,8 @@ Run any command by name: typing flip finds the flip commands for the selected pr
 
 Keep a series of actions as a named list, to do it again in one step or to give it to an AI agent to repeat: a study set-up, an export routine, what an agent did well.
 
+![Macros: Mirror check and Tidy references, two steps each with what they do, each with Run, Edit, Rename and Delete, under New macro… and Save actions done lately…](docs/screenshots/macros.webp)
+
 | | |
 | --- | --- |
 | Record | **Record a macro** (the palette), do it with the buttons, menus, keys or the palette, then **Save the macro**. A slider's steps are left out, the value it ends on is kept |
@@ -2620,6 +2624,8 @@ Make the app yours: theme, theme colour, density and the canvas.
 
 See what was done, by you and by AI agents, and do it again or keep it: the **Activity** button at the top right (a clock), the palette's **Activity**, or the AI agent button.
 
+![Activity on its You tab: Put the selection on a sheet, Move ×3 by a key, Flip horizontally, Tag items and Select items under Just now, each with its icon in its kind's colour and DONE](docs/screenshots/activity.webp)
+
 | | |
 | --- | --- |
 | Its window | Over everything, in every view, as a [Pins](#pins) window is: moved by its title, sized from its edges, kept where you put it, closed and opened again or after a restart; × closes it |
@@ -2654,9 +2660,11 @@ Watch an agent work as you would watch someone at your desk: where it is, what i
 
 ![Two paintings on a dark canvas and, under them, a note an AI agent has just written, outlined, with the agent's pointer on it labelled AI agent: Make an item](docs/screenshots/agent-pointer.webp)
 
-![The AI agent button left of the Settings button at the top right, its dot green: an agent is connected](docs/screenshots/agent-button.webp)
+![The AI agent's pointer on the Pen button of the tools at the left, labelled with what it ran: the Pen tool](docs/screenshots/agent-control.webp)
 
-![What the AI agent did: its last actions newest first, each with its time: Zoom to the selection, Tag items, Put the selection on a sheet and Select items, with Go there beside those whose items are still there](docs/screenshots/agent-activity.webp)
+![The AI agent button first of the buttons at the top right, before Activity, New note, Pins and Settings, its dot green: an agent is connected](docs/screenshots/agent-button.webp)
+
+![Activity on its AI agents tab: what the agent did, newest first under Just now: Zoom to the selection, Tag items, Put the selection on a sheet and Select items, each with its icon, the agent's name and DONE](docs/screenshots/agent-activity.webp)
 
 | | |
 | --- | --- |
@@ -2664,7 +2672,7 @@ Watch an agent work as you would watch someone at your desk: where it is, what i
 | On the interface | When a command it runs is a control on the screen (a bar's button, a menu row, the Library's details, a note's toolbar), its pointer glides there with the command's name and shows a press; a batch's steps one after another. It is over every panel and dialog and never takes a click |
 | Work off the view | The pointer waits at the edge of the view, turned toward the place, with a ring pulsing round it |
 | The info bar | Says each action as it happens |
-| The AI agent button | Left of the Settings button while **Let AI agents use canvast** is on; its dot is green while an agent is connected, grey while it waits for one |
+| The AI agent button | First of the buttons at the top right while **Let AI agents use canvast** is on; its dot is green while an agent is connected, grey while it waits for one |
 | What it did | The button opens the [Activity](#activity) list at its **AI agents** tab: each action, which agent did it, its state, **Go there** and **Run again**, and rows to save as a macro |
 | Reduced motion | The pointer jumps instead of gliding, and the ring stays still |
 

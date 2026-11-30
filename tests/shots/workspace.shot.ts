@@ -185,9 +185,54 @@ test("agent-activity", async ({ scene: s }) => {
   await s.settle(300);
   await s.shot("agent-button", await s.around({ els: [".view-settings"], pad: 16 }));
   await s.p.getByTestId("agent-chip").click();
-  await expect(s.p.getByTestId("agent-activity-dialog")).toBeVisible();
+  await expect(s.p.getByTestId("activity")).toBeVisible();
+  await s.p.locator('[data-testid="activity"] [data-tab="agents"]').click();
   await s.settle();
-  await s.shot("agent-activity", await s.around({ els: ['[data-testid="agent-activity-dialog"]'], pad: 12 }));
+  await s.shot("agent-activity", await s.around({ els: ['[data-testid="activity"]'], pad: 12 }));
+});
+
+test("agent-control", async ({ scene: s }) => {
+  await s.look({ theme: "dark", hue: 220 });
+  await agentScene(s);
+  await s.p.evaluate(() => window.__canvastDebug.agentShown(true));
+  // (the agent picks the Pen to draw the line of action: its pointer glides to the Pen's button and presses it)
+  await s.p.evaluate(() => window.__canvastDebug.agentRun("tool.pen", {}));
+  await expect(s.p.locator(".agent-pointer")).toBeVisible();
+  await s.settle(700);
+  await s.shot("agent-control", await s.around({ els: ['.rail [data-tool="pen"]', ".agent-pointer-label"], pad: 40 }));
+});
+
+// (what an artist did on a mood board: picked prints, tagged them, mirrored one, nudged it into place by keys, put them on a sheet)
+test("activity", async ({ scene: s }) => {
+  await s.look({ theme: "light", hue: 220 });
+  const art = await s.art("hokusai-under", "hokusai-seaside", "vangogh");
+  await s.canvas("Moodboard");
+  const placed = await s.placeRow(art);
+  await s.fit(placed, 0.55, [0.3, 0.5]);
+  const run = (id: string, options: Record<string, unknown> = {}) => s.p.evaluate(({ id, options }) => window.__canvastDebug.runCommand(id, options as never, "ui"), { id, options });
+  await run("activity.clear");
+  await run("select.items", { ids: placed });
+  await run("tag.add", { tag: "seascape", ids: placed.slice(0, 2) });
+  await run("select.items", { ids: [placed[2]!] });
+  await run("edit.flipH");
+  for (let i = 0; i < 3; i++) await s.p.keyboard.press("ArrowRight");
+  await run("select.items", { ids: placed });
+  await run("edit.sheet");
+  await run("activity.show");
+  await expect(s.p.getByTestId("activity")).toBeVisible();
+  await s.settle();
+  await s.shot("activity", await s.around({ els: ['[data-testid="activity"]'], pad: 12 }));
+});
+
+test("macros", async ({ scene: s }) => {
+  await s.look({ theme: "light", hue: 260 });
+  const set = (name: string, description: string, steps: unknown[]) => s.p.evaluate((o) => window.__canvastDebug.runCommand("macro.set", o as never, "ui"), { name, description, steps });
+  await set("Mirror check", "Flip the selection to see its proportions fresh, and zoom to it", [{ id: "edit.flipH" }, { id: "view.fitSelection" }]);
+  await set("Tidy references", "Put the selection on a sheet and tag it reference", [{ id: "edit.sheet" }, { id: "tag.add", options: { tag: "reference" } }]);
+  await s.p.evaluate(() => window.__canvastDebug.runCommand("macro.manage", {}, "ui"));
+  await expect(s.p.getByTestId("macro-list-dialog")).toBeVisible();
+  await s.settle();
+  await s.shot("macros", await s.around({ els: ['[data-testid="macro-list-dialog"]'], pad: 12 }));
 });
 
 test("paste-name", async ({ scene: s }) => {
