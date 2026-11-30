@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CommandRegistry, findCommands, kindOf, parseQuery } from "../../src/commands/registry";
+import { CommandRegistry, clearWhich, findCommands, kindOf, parseQuery } from "../../src/commands/registry";
 import { keysIn, shortTitle } from "../../src/commands/from-bars";
 import { settingCommands } from "../../src/commands/settings-commands";
 import type { Command } from "../../src/commands/types";
@@ -262,5 +262,29 @@ describe("the command guard (ADR 0205): every change of the person's data is a c
       console.error = was;
       commandGuard.clear();
     }
+  });
+});
+
+describe("the activity: what was done, by whom (ADR 0205)", () => {
+  it("keeps each action but reads, its state, who did it (an agent by its name) and its options; and clears what is asked", async () => {
+    const r = new CommandRegistry();
+    r.setProvider("t", () => [
+      { id: "t.edit", group: "T", title: "Edit", hint: "h", risk: "edit", options: [{ name: "n", type: "number", doc: "a number" }], exec: () => ({ ok: true, made: ["a"] }) },
+      { id: "t.read", group: "T", title: "Read", hint: "h", risk: "read", exec: () => ({ ok: true, value: 1 }) },
+      { id: "t.no", group: "T", title: "No", hint: "h", risk: "edit", exec: () => ({ ok: false, error: "not now" }) },
+    ]);
+    await r.execute("t.edit", { n: 1 });
+    await r.execute("t.read");
+    await r.execute("t.no", {}, { caller: "agent", agent: "Claude Code" });
+    await r.execute("t.missing", {}, { caller: "agent" });
+    expect(r.activity.map((e) => [e.id, e.caller, e.agent ?? "", e.ok, e.repeatable])).toEqual([["t.edit", "ui", "", true, true], ["t.no", "agent", "Claude Code", false, true], ["t.missing", "agent", "", false, false]]);
+    expect(r.activity[0]!.options).toEqual({ n: 1 });
+    expect(r.activity[0]!.ids).toEqual(["a"]);
+    const now = Date.now();
+    expect(clearWhich({ caller: "agent", at: now - 5 * 60_000 }, "you", "all", 60, now)).toBe(false);
+    expect(clearWhich({ caller: "ui", at: now - 5 * 60_000 }, "you", "recent", 60, now)).toBe(true);
+    expect(clearWhich({ caller: "ui", at: now - 5 * 60_000 }, "all", "older", 60, now)).toBe(false);
+    expect(r.clearActivity((e) => clearWhich(e, "agents", "all", 60))).toBe(2);
+    expect(r.activity.map((e) => e.id)).toEqual(["t.edit"]);
   });
 });

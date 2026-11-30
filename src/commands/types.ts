@@ -45,6 +45,8 @@ export type Caller = "ui" | "key" | "palette" | "macro" | "test" | "agent";
 
 export interface RunContext {
   caller: Caller;
+  /** An outside caller's name, as its program gives it (Claude Code, Codex…): shown beside what it did. */
+  agent?: string;
   /** A long command (`job`) tells how far it is, 0 to 1. */
   progress?: (fraction: number, message?: string) => void;
   /** A long command stops when this is aborted, leaving things as they were. */

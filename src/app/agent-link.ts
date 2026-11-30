@@ -39,6 +39,9 @@ export interface AgentLink {
 }
 
 /** How a request is answered: the one place an agent's call becomes a command's run. */
+/** The agent's name its calls carry (the canvast tools give it, from the agent's own program). */
+const agentOf = (p: Record<string, unknown>): { agent?: string } => (typeof p["agent"] === "string" && p["agent"].trim() ? { agent: p["agent"].trim().slice(0, 60) } : {});
+
 export async function answer(registry: CommandRegistry, method: string, params: unknown, readOnly: boolean, watch?: Watch): Promise<unknown> {
   registry.readOnlyCallers = readOnly;
   const p = (params ?? {}) as { id?: unknown; options?: unknown; steps?: unknown; filter?: unknown; stopOnError?: unknown; details?: unknown };
@@ -55,12 +58,12 @@ export async function answer(registry: CommandRegistry, method: string, params: 
   };
   if (method === "run") {
     if (typeof p.id !== "string") throw new Error('"run" needs the id of a command.');
-    return told(registry.execute(p.id, (p.options ?? {}) as Options, { caller: "agent" }));
+    return told(registry.execute(p.id, (p.options ?? {}) as Options, { caller: "agent", ...agentOf(p as Record<string, unknown>) }));
   }
   if (method === "batch") {
     if (!Array.isArray(p.steps)) throw new Error('"batch" needs its steps: [{ id, options }].');
     if (p.steps.length > MAX_BATCH) throw new Error(`A batch has at most ${MAX_BATCH} steps.`);
-    const r = await told(registry.batch(p.steps as Array<{ id: string; options?: Options }>, { caller: "agent" }, p.stopOnError !== false));
+    const r = await told(registry.batch(p.steps as Array<{ id: string; options?: Options }>, { caller: "agent", ...agentOf(p as Record<string, unknown>) }, p.stopOnError !== false));
     if (p.details === true) return r;
     // (short by default: only the steps that failed or have something to say, by their number; what was made is told once for the batch)
     const { results, ...rest } = r as typeof r & { results: Array<Record<string, unknown>> };

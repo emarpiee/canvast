@@ -1,4 +1,4 @@
-import type { CommandRegistry } from "./registry";
+import { ACTIVITY_KEPT, plainOptions as plain, type CommandRegistry } from "./registry";
 import type { Caller, Command, Options } from "./types";
 
 /**
@@ -30,13 +30,15 @@ export interface MacroStore {
 export interface RecentStep extends MacroStep {
   /** Who did it: the person (a button, a key, the palette), an AI agent, a macro. */
   by: "person" | "agent" | "macro";
+  /** An AI agent's name, as its program gives it. */
+  agent?: string;
   at: number;
   title: string;
 }
 
 /** The longest macro, and how many actions done lately are remembered. */
 export const MAX_STEPS = 256;
-export const RECENT_KEPT = 100;
+export const RECENT_KEPT = ACTIVITY_KEPT;
 const KEY = "canvast.macros";
 
 const isMacro = (m: unknown): m is Macro =>
@@ -72,14 +74,6 @@ export const forgetDeviceMacros = (): void => {
   }
 };
 
-/** Options a macro can keep: plain values only (an in-page file, event or object is the moment's, never a step to replay). */
-const plain = (o: Options): boolean => {
-  try {
-    return JSON.stringify(JSON.parse(JSON.stringify(o))) === JSON.stringify(o) && !Object.values(o).some((v) => typeof v === "object" && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype);
-  } catch {
-    return false;
-  }
-};
 const whoOf = (caller: Caller): RecentStep["by"] => (caller === "agent" ? "agent" : caller === "macro" ? "macro" : "person");
 
 /** The steps given, checked: each an id the registry knows (or an old id), its options an object of plain values. An error in plain words, or the steps. */
@@ -102,8 +96,6 @@ export class Macros {
   private list: Macro[];
   private steps: MacroStep[] | null = null;
   private playing = false;
-  /** The actions done lately, newest last (every recordable command, whoever ran it). */
-  private readonly recentSteps: RecentStep[] = [];
 
   constructor(private readonly registry: CommandRegistry, private readonly tell: (text: string) => void, private readonly store: MacroStore = deviceMacros) {
     this.list = store.load();
@@ -111,10 +103,6 @@ export class Macros {
       if (c.kind === "macro" || c.record === false || (c.risk === "read" && c.record !== true) || options["live"] === true || !plain(options)) return; // (a live step is a preview: the kept one follows)
       if (c.id === "settings.set" && /^(ui\.|macros\.|pins\.)/.test(String(options["key"]))) return; // (how the interface is laid out: no action to repeat)
       const step: MacroStep = Object.keys(options).length ? { id: c.id, options } : { id: c.id };
-      if (!this.playing) {
-        this.recentSteps.push({ ...step, by: whoOf(ctx.caller), at: Date.now(), title: c.title });
-        if (this.recentSteps.length > RECENT_KEPT) this.recentSteps.shift();
-      }
       if (this.steps && !this.playing) this.steps.push(step);
     });
     registry.setProvider("macros", () => this.commands());
@@ -128,7 +116,11 @@ export class Macros {
   }
   /** The actions done lately, newest last; `by`: only the person's or an agent's. */
   recent(count = RECENT_KEPT, by: "any" | "person" | "agent" = "any"): RecentStep[] {
-    const mine = this.recentSteps.filter((s) => by === "any" || s.by === by);
+    // (from what was done, the registry's activity: what was done and can be done again)
+    const mine = this.registry.activity
+      .filter((e) => e.ok && e.repeatable)
+      .map((e): RecentStep => ({ id: e.id, ...(e.options ? { options: e.options } : {}), by: whoOf(e.caller), ...(e.agent ? { agent: e.agent } : {}), at: e.at, title: e.title }))
+      .filter((s) => by === "any" || s.by === by);
     return mine.slice(Math.max(0, mine.length - count));
   }
   /** Read the store again (the workspace's macros changed: another device, an archive). */
@@ -196,14 +188,14 @@ export class Macros {
       out.push({ id: "macro.cancel", group: "Macro", kind: "macro", title: "Cancel the recording", hint: "Stop without keeping it", risk: "edit", exec: () => { this.steps = null; } });
     }
     out.push(
-      { id: "macro.list", group: "Macro", kind: "macro", title: "List the macros", hint: "Every saved list of commands, with what it does", risk: "read", words: "recipes saved actions",
+      { id: "macro.list", group: "Macro", kind: "macro", title: "List the macros", hint: "The saved lists of commands", risk: "read", words: "recipes saved actions",
         exec: () => ({ ok: true, value: this.list.map((m) => ({ name: m.name, ...(m.description ? { description: m.description } : {}), steps: m.steps.length })) }) },
       { id: "macro.get", group: "Macro", kind: "macro", title: "Read a macro", hint: "Its steps: each command's id and options", risk: "read", options: [NAME],
         exec: (o) => {
           const m = has(o);
           return m ? { ok: true, value: m } : missing(o);
         } },
-      { id: "macro.set", group: "Macro", kind: "macro", title: "Write a macro", hint: "A new one, or one of that name written anew, step by step", risk: "edit", words: "edit recipe",
+      { id: "macro.set", group: "Macro", kind: "macro", title: "Write a macro", hint: "A new one, or one written anew", risk: "edit", words: "edit recipe",
         options: [NAME, { name: "steps", type: "json", doc: "its steps: [{ id, options }], the commands in order", required: true }, { name: "description", type: "text", doc: "what it does, in a line" }],
         exec: (o) => {
           const name = named(o);
@@ -214,7 +206,7 @@ export class Macros {
           this.put({ name, ...(description ? { description } : {}), steps });
           return { ok: true, note: `Macro "${name}": ${steps.length} steps.` };
         } },
-      { id: "macro.recent", group: "Macro", kind: "macro", title: "What was done lately", hint: "The last actions, the person's and an AI agent's, as steps", risk: "read", words: "history activity log",
+      { id: "macro.recent", group: "Macro", kind: "macro", title: "What was done lately", hint: "The last actions, yours and an agent's", risk: "read", words: "history activity log",
         options: [{ name: "count", type: "number", doc: `how many, newest last (default: all remembered, at most ${RECENT_KEPT})`, min: 1, max: RECENT_KEPT }, { name: "by", type: "choice", doc: "whose: any (default), person or agent", choices: ["any", "person", "agent"] }],
         exec: (o) => {
           // (each with its place in the whole list of that by, as macro.fromRecent's pick reads it)
@@ -238,7 +230,7 @@ export class Macros {
           this.put({ name, ...(description ? { description } : {}), steps });
           return { ok: true, note: `Macro "${name}": ${steps.length} steps.` };
         } },
-      { id: "macro.run", group: "Macro", kind: "macro", title: "Run a macro", hint: "Its steps in order, each a command of its own", risk: "edit", options: [NAME], why: () => (this.playing ? "A macro is running." : null),
+      { id: "macro.run", group: "Macro", kind: "macro", title: "Run a macro", hint: "Its steps in order", risk: "edit", options: [NAME], why: () => (this.playing ? "A macro is running." : null),
         exec: async (o, ctx) => {
           const m = has(o);
           if (!m) return missing(o);

@@ -3104,7 +3104,7 @@ async function start(): Promise<void> {
   };
   // Library items (a Library card, a Pins gallery's) dropped on a view of a canvas: placed where they are let go; files from another app go into the library first
   commands.setProvider("canvas-drops", () => [{
-    id: "canvas.drop", group: "Canvas", kind: "canvas", title: "Drop on a canvas", hint: "Library files placed where they are let go; files from another app put in the library first", risk: "refused", why: () => null,
+    id: "canvas.drop", group: "Canvas", kind: "canvas", title: "Drop on a canvas", hint: "Files placed where they are let go", risk: "refused", why: () => null,
     options: [{ name: "view", type: "text", doc: "the canvas view's key", required: true }, { name: "x", type: "number", doc: "where, on the screen", required: true }, { name: "y", type: "number", doc: "where, on the screen", required: true }, { name: "hashes", type: "ids", doc: "library files" }, { name: "files", type: "json", doc: "files from another app (in the page)" }],
     exec: async (o) => {
       const t = dropViews.get(String(o["view"]))?.();
@@ -3203,7 +3203,7 @@ async function start(): Promise<void> {
   });
   // Files and folders from another app, dropped on the window (or pasted): archives imported, the rest into the library (ADR 0205: a command).
   commands.setProvider("library-receive", () => [{
-    id: "library.receive", group: "Library", kind: "library", title: "Take in files", hint: "Files or folders from another app: archives imported, the rest into the library", risk: "refused",
+    id: "library.receive", group: "Library", kind: "library", title: "Take in files", hint: "Files or folders from another app", risk: "refused",
     why: () => (session.readOnly ? REASON.readOnly : null),
     options: [{ name: "files", type: "json", doc: "files (in the page)" }, { name: "entries", type: "json", doc: "a dropped folder's entries (in the page)" }],
     exec: async (o) => {
@@ -3306,7 +3306,7 @@ async function start(): Promise<void> {
     onPaste(e);
   };
   commands.setProvider("paste-event", () => [{
-    id: "edit.pasted", group: "Edit", kind: "edit", title: "Paste what is on the clipboard", hint: "The paste keys' paste: objects, pictures, words, a colour", risk: "refused", why: () => null,
+    id: "edit.pasted", group: "Edit", kind: "edit", title: "Paste what is on the clipboard", hint: "Objects, pictures, words or a colour", risk: "refused", why: () => null,
     options: [{ name: "event", type: "json", doc: "the paste (in the page)" }, { name: "copied", type: "boolean", doc: "what was copied here" }],
     exec: (o) => {
       if (o["copied"] === true) return void pasteObjects(doc, editor, view, null);

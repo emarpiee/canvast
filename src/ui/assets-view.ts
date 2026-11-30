@@ -3957,7 +3957,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         session.editor.message = `Placed ${plural(n, "item")} on ${session.current && session.tree ? crumbOf(session.current.canvasId) : "the open canvas"}.`;
         session.editor.changed();
       } },
-    { id: "library.dropOn", group: "Library", kind: "library", title: "Drop items on the sidebar", hint: "Into a folder or out of them, a tag, the favourites", risk: "edit",
+    { id: "library.dropOn", group: "Library", kind: "library", title: "Drop items on the sidebar", hint: "Into a folder, a tag or the favourites", risk: "edit",
       options: [{ name: "hashes", type: "ids", doc: "the items", required: true }, { name: "scope", type: "text", doc: "the sidebar's row: folder:<id>, tag:<name>, unfiled or favorites", required: true }],
       why: () => (session.readOnly ? REASON.readOnly : null),
       exec: async (o) => {

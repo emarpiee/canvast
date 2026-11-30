@@ -217,7 +217,7 @@ let gestureKeys = 0;
  * and changes items with item.* instead), and no macro records it.
  */
 commands.setProvider("canvas-gestures", () => [{
-  id: "canvas.gesture", group: "Canvas", kind: "canvas", title: "A gesture on the canvas", hint: "What a stroke, a shape or a drag made: one undo step", risk: "refused", record: false, why: () => null,
+  id: "canvas.gesture", group: "Canvas", kind: "canvas", title: "A gesture on the canvas", hint: "A stroke, shape or drag: one undo step", risk: "refused", record: false, why: () => null,
   options: [{ name: "view", type: "text", doc: "the canvas view's key", required: true }, { name: "label", type: "text", doc: "the undo step's name", required: true }, { name: "put", type: "json", doc: "the objects as they are now" }, { name: "remove", type: "ids", doc: "the objects taken out" }],
   exec: (o) => {
     const doc = gestureDocs.get(String(o["view"]));

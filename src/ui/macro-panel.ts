@@ -157,7 +157,7 @@ export function mountMacroPanel(macros: Macros): void {
     });
   };
   commands.setProvider("macro-panel", () => [
-    { id: "macro.manage", group: "Macro", kind: "macro", title: "Macros", hint: "The workspace's lists of commands: run, edit, save what was done", icon: ICONS.play, risk: "read", words: "recipes saved actions history", exec: () => void open() },
+    { id: "macro.manage", group: "Macro", kind: "macro", title: "Macros", hint: "Run, edit or save lists of commands", icon: ICONS.play, risk: "read", words: "recipes saved actions history", exec: () => void open() },
     { id: "macro.edit", group: "Macro", kind: "macro", title: "Edit a macro", hint: "Its steps, one a line; no name: a new one", icon: ICONS.play, risk: "edit", record: false,
       options: [{ name: "name", type: "text", doc: "the macro (none: a new one)" }],
       exec: async (o) => {

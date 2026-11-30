@@ -98,6 +98,8 @@ export const SETTINGS = {
   "agents.code": { scope: "device", default: "", validate: text(32), effect: "immediate" } as Def<string>,
   /** Agents may only read (list, search, look): every other command is refused to them. */
   "agents.readOnly": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** How long the Activity list keeps what was done: until the app closes, or an hour, a day, a week of it (older entries go by themselves). */
+  "activity.keep": { scope: "device", default: "session", validate: oneOf("session", "hour", "day", "week"), effect: "immediate" } as Def<"session" | "hour" | "day" | "week">,
   /** The desktop build (ADR 0177): where a file the app deletes from the workspace folder goes. */
   "storage.deleteTo": { scope: "workspace", default: "trash", validate: oneOf("trash", "system", "erase"), effect: "immediate" } as Def<"trash" | "system" | "erase">,
   // The desktop app: a file deleted from the library leaves the folder at once, even while undo on the open canvas could still bring an instance back.

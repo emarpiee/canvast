@@ -360,7 +360,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
           : item.kind === "gradient" ? !!v && Array.isArray((v as Gradient).stops) && (v as Gradient).stops.length >= 2
             : false;
   commands.setProvider("styles", () => [
-    { id: "style.pasteCss", group: "Styles", kind: "styles", title: "Save a colour or gradient from CSS", hint: "A colour in any notation, or a CSS gradient, as a style", risk: "edit", why: () => null,
+    { id: "style.pasteCss", group: "Styles", kind: "styles", title: "Save a colour or gradient from CSS", hint: "A colour or a CSS gradient, as a style", risk: "edit", why: () => null,
       options: [{ name: "css", type: "text", doc: "the CSS: #ff8800, oklch(…), linear-gradient(…)", required: true }],
       exec: async (o) => {
         const p = parseCssPaint(String(o["css"]));

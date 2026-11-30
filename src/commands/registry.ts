@@ -119,8 +119,49 @@ export class CommandRegistry {
     return await this.start(id, options, ctx);
   }
 
+  /**
+   * What was done, oldest first (the last ACTIVITY_KEPT): every command run but reads, by whom (the person, a macro, an AI agent by its name),
+   * done or not and why, with its options when they are plain values (so it can be run again or kept as a macro). The Activity list shows it.
+   */
+  readonly activity: ActivityEntry[] = [];
+  private activitySeq = 0;
+  private readonly activityListeners = new Set<() => void>();
+  /** Take entries out of the activity (`drop` says which): how many went. */
+  clearActivity(drop: (e: ActivityEntry) => boolean): number {
+    const before = this.activity.length;
+    const keep = this.activity.filter((e) => !drop(e));
+    this.activity.splice(0, this.activity.length, ...keep);
+    if (keep.length !== before) this.activityListeners.forEach((fn) => fn());
+    return before - keep.length;
+  }
+  /** Told after each entry of the activity. */
+  onActivity(fn: () => void): () => void {
+    this.activityListeners.add(fn);
+    return () => this.activityListeners.delete(fn);
+  }
+  private note(id: string, options: Options, ctx: RunContext, r: Result): void {
+    const c = this.get(id);
+    if (c && (c.risk ?? "edit") === "read" && r.ok) return; // (a read changes nothing: not an action)
+    if (c?.id === "settings.set" && /^(ui\.|macros\.|pins\.)/.test(String(options["key"]))) return; // (how the interface is laid out)
+    const keep = plainOptions(options);
+    this.activity.push({
+      n: ++this.activitySeq, at: Date.now(), id: c?.id ?? id, title: c?.title ?? id, caller: ctx.caller, ...(ctx.agent ? { agent: ctx.agent } : {}),
+      ok: r.ok, ...(r.ok ? {} : { error: r.error }), ...(keep && Object.keys(options).length ? { options } : {}),
+      repeatable: !!c && c.record !== false && keep && c.kind !== "macro",
+      ids: r.ok ? [...(r.made ?? []), ...(r.changed ?? [])] : [],
+    });
+    if (this.activity.length > ACTIVITY_KEPT) this.activity.splice(0, this.activity.length - ACTIVITY_KEPT);
+    this.activityListeners.forEach((fn) => fn());
+  }
+
   /** `execute`, but done at once when the command is: a button's command has done its work when the click returns. */
   private start(id: string, options: Options, ctx: RunContext): Result | Promise<Result> {
+    const r = this.startRun(id, options, ctx);
+    if (r instanceof Promise) void r.then((x) => this.note(id, options, ctx, x));
+    else this.note(id, options, ctx, r);
+    return r;
+  }
+  private startRun(id: string, options: Options, ctx: RunContext): Result | Promise<Result> {
     const c = this.get(id);
     if (!c) {
       const suggest = closest(id, this.all().map((x) => x.id));
@@ -245,6 +286,40 @@ export const commands = new CommandRegistry();
 export const runCommand = (id: string, options: Options = {}, caller: Caller = "ui"): Promise<Result> => commands.execute(id, options, { caller });
 
 /** Run a command of the app now, without waiting (what a click handler or a key does): false when it cannot run now. */
+/** One entry of what was done (`CommandRegistry.activity`). */
+export interface ActivityEntry {
+  /** Its number, never reused (the list keeps the last ACTIVITY_KEPT). */
+  n: number;
+  at: number;
+  id: string;
+  title: string;
+  caller: Caller;
+  /** An AI agent's name, as its program gives it. */
+  agent?: string;
+  ok: boolean;
+  error?: string;
+  options?: Options;
+  /** It can be run again or kept in a macro (a command that records, with plain options). */
+  repeatable: boolean;
+  /** What it made or changed (canvas items, library files). */
+  ids: string[];
+}
+export const ACTIVITY_KEPT = 500;
+/** What `activity.clear` takes out: whose (all, yours, the agents'), and which (all, the last `minutes`, or older than that). */
+export function clearWhich(e: Pick<ActivityEntry, "caller" | "at">, whose: "all" | "you" | "agents", which: "all" | "recent" | "older", minutes: number, now = Date.now()): boolean {
+  if (whose !== "all" && (whose === "agents") !== (e.caller === "agent")) return false;
+  const recent = now - e.at <= minutes * 60_000;
+  return which === "all" || (which === "recent" ? recent : !recent);
+}
+/** Options a list can keep: plain values only (an in-page file, event or object is the moment's, never a step to replay). */
+export function plainOptions(o: Options): boolean {
+  try {
+    return JSON.stringify(JSON.parse(JSON.stringify(o))) === JSON.stringify(o) && !Object.values(o).some((v) => typeof v === "object" && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype);
+  } catch {
+    return false;
+  }
+}
+
 export const pressCommand = (id: string, options: Options = {}, caller: Caller = "ui"): boolean => commands.press(id, options, caller);
 
 export const MAX_BATCH = 256;

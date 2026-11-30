@@ -2480,6 +2480,7 @@ node scripts/hidden-items.mjs encrypt ~/Art/my-workspace ~/decrypted/sketch.png
 | [The interface](#the-interface) | The bars, panels and menus |
 | [The command palette](#the-command-palette) | Any command by name |
 | [Macros](#macros) | Lists of commands the workspace keeps: recorded, made of what was done lately, edited, run again, given to an AI agent |
+| [Activity](#activity) | What you and AI agents did: run it again, keep it as a macro, clear it |
 | [Context menus](#context-menus) | What fits where you are |
 | [The info bar](#the-info-bar) | Zoom, position, saving, and what the app is doing |
 | [Settings](#settings) | Where each is kept, and the groups |
@@ -2531,7 +2532,7 @@ Keep a series of actions as a named list, to do it again in one step or to give 
 | | |
 | --- | --- |
 | Record | **Record a macro** (the palette), do it with the buttons, menus, keys or the palette, then **Save the macro**. A slider's steps are left out, the value it ends on is kept |
-| From what was done | **Macros > Save actions done lately…**, or **Save its actions as a macro…** in [what the AI agent did](#seeing-what-an-agent-does): every recent action is listed, oldest first, all ticked; **The last** ticks only the newest ones, and any can be ticked or not. Up to the last 100 actions are remembered while the app is open |
+| From what was done | **Macros > Save actions done lately…** (every recent action listed, oldest first, all ticked; **The last** ticks only the newest ones, and any can be ticked or not), or rows chosen in [Activity](#activity) |
 | Edit | **Macros > Edit**: its name, what it does, and its steps, one a line: a command's name, then its options as written (`library.tag {"tag":"study"}`). A step that is no command is refused, with its line |
 | Run | **Run** in **Macros**, or **Run** and its name in the palette. Each step runs as its own command: one an agent runs still asks you where its command asks |
 | Rename, delete | In **Macros** |
@@ -2613,6 +2614,19 @@ Make the app yours: theme, theme colour, density and the canvas.
 | About and diagnostics | Version and diagnostics |
 | Develop | Developer tools (see [Building from source](#building-from-source)) |
 
+### Activity
+
+See what was done, by you and by AI agents, and do it again or keep it: the palette's **Activity**, or the AI agent button.
+
+| | |
+| --- | --- |
+| Two tabs | **You**: your actions (and your macros' steps). **AI agents**: theirs, each row naming the agent that did it (as its program calls itself: Claude Code, Codex…) |
+| A row | Its time; its state in a word: **DONE**, **FAILED**, **REFUSED** (not allowed, or yours only), **UNKNOWN** (no such command); what was done, in the colour of its kind of action as in the menus (Add, Delete, Move…); who did it and why it failed under it |
+| On a row | **Go there** shows what it made or changed on the canvas; **Run again** does it again |
+| Choose rows | Tick them, or **Choose all**: **Run again** does them in order, **Save as a macro…** keeps them as a [macro](#macros). A step that cannot be done again (a stroke, a drop) has no box |
+| Clear | **Clear…**: all of this tab, the last hour, or what is older than an hour. Only the list is cleared: what was done stays done |
+| How long | Until canvast closes, or **Settings > AI agents > Activity keeps** an hour, a day or a week (older actions go by themselves). The last 500 at most |
+
 ### AI agents
 
 Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Code) arrange a board, tag a folder of references or export pictures for you, while you watch and allow what matters.
@@ -2648,7 +2662,7 @@ Watch an agent work as you would watch someone at your desk: where it is, what i
 | Work off the view | The pointer waits at the edge of the view, turned toward the place, with a ring pulsing round it |
 | The info bar | Says each action as it happens |
 | The AI agent button | Left of the Settings button while **Let AI agents use canvast** is on; its dot is green while an agent is connected, grey while it waits for one |
-| What it did | The button opens the agent's last actions, newest first: the time, its state in a word (**DONE**, **FAILED**, **REFUSED** when you did not allow it or it is yours only, **UNKNOWN** for a command that is not there), what it did in the colour of its kind of action as in the menus (a batch as one line, its steps counted), why under it, **Go there** to select and show what it touched, and **Run again**. Tick rows (or **Choose all**) to run them again together or **Save as a macro…** ([Macros](#macros)) |
+| What it did | The button opens the [Activity](#activity) list at its **AI agents** tab: each action, which agent did it, its state, **Go there** and **Run again**, and rows to save as a macro |
 | Reduced motion | The pointer jumps instead of gliding, and the ring stays still |
 
 ### Accessibility

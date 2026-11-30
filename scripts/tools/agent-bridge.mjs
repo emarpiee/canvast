@@ -84,12 +84,19 @@ export const TOOLS = [
   },
 ];
 
-/** The answer to one MCP request (null for a notification). `app(method, params)` asks canvast. */
-export async function handleMcp(msg, app, version = "0") {
+/** The answer to one MCP request (null for a notification). `app(method, params)` asks canvast. `session` keeps what the agent said of
+ *  itself at `initialize` (its name, as its program gives it): canvast shows it beside each action it does. */
+export async function handleMcp(msg, app, version = "0", session = {}) {
   const { id, method, params } = msg ?? {};
   const reply = (result) => (id === undefined ? null : { jsonrpc: "2.0", id, result });
   const fail = (code, message) => (id === undefined ? null : { jsonrpc: "2.0", id, error: { code, message } });
   if (typeof method !== "string") return fail(-32600, "Not a request.");
+  if (method === "initialize") {
+    const info = params?.clientInfo;
+    const name = typeof info?.title === "string" && info.title.trim() ? info.title : typeof info?.name === "string" ? info.name : "";
+    if (name.trim()) session.agent = name.trim().slice(0, 60);
+  }
+  const who = session.agent ? { agent: session.agent } : {};
   if (method === "initialize") return reply({ protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: "canvast", title: "canvast", version }, instructions: "canvast is an endless canvas and a library of files. Call command_list first: every action of canvast is a command with an id. Risky commands wait for the person to allow them in canvast." });
   if (method === "ping") return reply({});
   if (method.startsWith("notifications/")) return null;
@@ -104,14 +111,14 @@ export async function handleMcp(msg, app, version = "0") {
   if (extra.length) return fail(-32602, `${name} takes no ${extra.join(", ")}.`);
   const text = (value, isError = false) => reply({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 1) }], isError });
   try {
-    if (name === "command_list") return text(await app("list", { filter: typeof args.filter === "string" ? args.filter : "" }));
+    if (name === "command_list") return text(await app("list", { filter: typeof args.filter === "string" ? args.filter : "", ...who }));
     if (name === "command_run") {
       if (typeof args.id !== "string") return text("command_run needs id.", true);
-      const r = await app("run", { id: args.id, options: args.options ?? {} });
+      const r = await app("run", { id: args.id, options: args.options ?? {}, ...who });
       return text(r, !r?.ok);
     }
     if (!Array.isArray(args.steps)) return text("command_batch needs steps.", true);
-    const r = await app("batch", { steps: args.steps, stopOnError: args.stop_on_error !== false, details: args.details === true });
+    const r = await app("batch", { steps: args.steps, stopOnError: args.stop_on_error !== false, details: args.details === true, ...who });
     return text(r, !r?.ok);
   } catch (e) {
     return text(e.message, true);
@@ -123,6 +130,7 @@ export async function handleMcp(msg, app, version = "0") {
  * standard error (the agent's log), never to the output, which is the protocol's. Resolves with `close()`.
  */
 export function startBridge({ code, port = AGENT_PORT, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(`${s}\n`), version = "0" }) {
+  const session = {}; // (the agent's name, from its initialize)
   let page = null; // { send(obj), close() }
   const waiting = new Map();
   let next = 1;
@@ -219,7 +227,7 @@ export function startBridge({ code, port = AGENT_PORT, input = process.stdin, ou
         write({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Not JSON." } });
         continue;
       }
-      void handleMcp(msg, app, version).then(write);
+      void handleMcp(msg, app, version, session).then(write);
     }
   });
   return new Promise((resolve, reject) => {

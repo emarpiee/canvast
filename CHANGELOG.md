@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.40 — Activity (2026-11-30)
+
+- **Added:** **Activity** lists what was done, in two tabs: **You** and **AI agents**, each agent's row naming the agent (as its program calls itself). Each row: its state (DONE, FAILED, REFUSED, UNKNOWN) in the menus' colours, what was done in its kind's colour, who and why under it, **Go there** and **Run again**; rows to choose and run again together or save as a macro; **Clear…** this tab, the last hour or what is older. The AI agent button opens its agents' tab. ([Activity](README.md#activity))
+- **Added:** **Settings > AI agents > Activity keeps**: until canvast closes (the default), or the last hour, day or week. ([Activity](README.md#activity))
+
+### For developers
+
+- The registry keeps the activity (`commands.activity`, `onActivity`, `clearActivity`, `clearWhich`): every run but reads, its caller, an agent's name (`RunContext.agent`, from the agent's MCP `initialize`, which the canvast tools now send with each call), its result and its options when plain. Macros' recent steps read it. Commands `activity.show`, `activity.clear`. Unit tests: the activity and its clearing; the tools send the agent's name.
+
 ## 0.63.39 — Macros for people and agents (2026-11-30)
 
 - **Added:** macros are the workspace's: they move with it and its archives, and the ones made on this device before go there once. **Macros** (the palette) lists them, with Run, Edit (its steps one a line, each checked), Rename and Delete; **Save actions done lately…** keeps any of the recent actions (yours and an AI agent's, up to the last 100, all ticked at first, or the last N, or any you tick). An agent reads and writes them as commands: `macro.list`, `macro.get`, `macro.recent`, `macro.fromRecent` (a count or the steps it picks), `macro.set`, `macro.run`, `macro.rename`, `macro.delete`. (B44) ([Macros](README.md#macros))

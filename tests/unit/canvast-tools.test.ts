@@ -143,6 +143,11 @@ describe("canvast tools: the link to AI agents (mcp, ADR 0205)", () => {
     expect((await handleMcp({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "command_run", arguments: { id: "a", evil: 1 } } }, app))?.error.code).toBe(-32602);
     expect((await handleMcp({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "nope" } }, app))?.error.code).toBe(-32602);
     expect((await handleMcp({ jsonrpc: "2.0", id: 9, method: "nope" }, app))?.error.code).toBe(-32601);
+    // (the agent's name, from its initialize, goes with each of its calls: canvast shows who did what)
+    const session = {};
+    await handleMcp({ jsonrpc: "2.0", id: 10, method: "initialize", params: { clientInfo: { name: "claude-code", title: "Claude Code" } } }, app, "0", session);
+    await handleMcp({ jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "command_run", arguments: { id: "edit.undo" } } }, app, "0", session);
+    expect(calls.at(-1)).toEqual(["run", { id: "edit.undo", options: {}, agent: "Claude Code" }]);
   });
 
   it("reads and writes WebSocket frames, and lets only a page with the code connect", () => {
