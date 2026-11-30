@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.63.46 — Activity names what a gesture did (2026-11-30)
+
+- **Changed:** Activity lists a stroke, a shape, a drag or a handle let go by what it did, as Undo names it ("Draw stroke", "Move 2 objects", "Add text to balloon"), not as "A gesture on the canvas". ([Activity](README.md#activity))
+
+### For developers
+
+- `Result.title`: a command's name in the activity in place of its title, for one run; `canvas.gesture` gives its undo step's name.
+
 ## 0.63.45 — Notes' keys and paste as commands (2026-11-30)
 
 - **Changed:** in a note, undo, redo, Alt+Up and Alt+Down, a picture's size keys (+, −, 0) and a task ticked in preview run the note's commands; pasting a picture waits until it is in the library and placed; Make vector copy and the developer panel's Clear are commands. ([Notes](README.md#notes))

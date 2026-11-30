@@ -227,13 +227,13 @@ commands.setProvider("canvas-gestures", () => [{
       const rev = doc.revision, seen = commands.activity.length;
       (o["apply"] as () => void)();
       if (doc.revision === rev || commands.activity.length !== seen) return { ok: true, unseen: true };
-      return { ok: true, what: doc.lastTransaction?.label ?? String(o["label"]) };
+      return { ok: true, title: doc.lastTransaction?.label ?? String(o["label"]) };
     }
     const put = (o["put"] ?? []) as readonly CanvasObject[];
     const remove = (o["remove"] ?? []) as readonly ObjectId[];
     if (!Array.isArray(put)) return { ok: false, error: '"put" is a list of objects.' };
     doc.commit(doc.transaction(String(o["label"]), put, remove));
-    return { ok: true, changed: put.map((x) => x.id), removed: remove };
+    return { ok: true, changed: put.map((x) => x.id), removed: remove, title: String(o["label"]) }; // (listed by its undo step's name: Draw stroke, Move 2 objects)
   },
 }]);
 
