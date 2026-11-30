@@ -1,4 +1,4 @@
-import { expect, test } from "./harness";
+import { expect, test, command } from "./harness";
 
 /**
  * Bookmark pictures (ADR 0124): bookmarks that have none (made by a script or an import) are filled in, and all of them can be updated, by
@@ -11,7 +11,7 @@ test("the bookmark pictures are filled in and updated by visiting each place, an
   await app.drag({ x: 450, y: 300 }, { x: 800, y: 560 }, 8);
   await p.keyboard.press("v");
   await p.mouse.click(60, 700);
-  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+  await command(p, "panel.bookmarks");
   await p.getByRole("button", { name: "Add bookmark" }).click();
   await p.keyboard.press("0"); // (home is where it is)
   for (let i = 0; i < 6; i++) await p.keyboard.press("Shift+ArrowRight");
@@ -44,7 +44,7 @@ test("the bookmark pictures are filled in and updated by visiting each place, an
 /** Camera travel (ADR 0163): near and far trips, the three travel choices, and the keys and order of the bookmarks. */
 test("a far trip to a bookmark flies smoothly (a dive when too far to compute); Glide near only and Cut arrive at once", async ({ app }) => {
   const p = app.page;
-  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+  await command(p, "panel.bookmarks");
   await p.getByRole("button", { name: "Add bookmark" }).click(); // at home
   const home = await p.evaluate(() => window.__canvastDebug.camera());
   const level = () => p.evaluate(() => Number(window.__canvastDebug.depth()));
@@ -91,7 +91,7 @@ test("a far trip to a bookmark flies smoothly (a dive when too far to compute); 
 
 test("a short trip still glides and linear easing reaches the same place; fixed time ends with it", async ({ app }) => {
   const p = app.page;
-  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+  await command(p, "panel.bookmarks");
   await p.getByRole("button", { name: "Add bookmark" }).click();
   const home = await p.evaluate(() => window.__canvastDebug.camera());
   await p.evaluate(() => window.__canvastDebug.setSetting("nav.ease", "linear"));
@@ -107,7 +107,7 @@ test("bookmark keys, reorder, a bookmark of the picked things, and a tour that m
   const p = app.page;
   const names = () => p.locator("li.bookmark .bookmark-name").allTextContents();
   const zoom = async () => Number(await p.evaluate(() => window.__canvastDebug.depth()));
-  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+  await command(p, "panel.bookmarks");
   await p.getByRole("button", { name: "Add bookmark" }).click(); // 1 at zoom 0
   await p.evaluate(() => window.__canvastDebug.jump(4));
   await p.getByRole("button", { name: "Add bookmark" }).click(); // 2 at zoom 4

@@ -1,4 +1,4 @@
-import { expect, test } from "./harness";
+import { expect, test, command } from "./harness";
 import type { App } from "./harness";
 
 /**
@@ -154,7 +154,7 @@ test("Settings > Panels: minimize all inactive panels keeps only the active one 
   const set = (key: string) => p.locator(`[data-set="${key}"]`);
   await expect(set("panel.keep")).toHaveAttribute("max", "5"); // up to the panels the app has
   await set("panel.autoFold").selectOption("all");
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   // left stack, last used first: Styles, Bookmarks, Tags: only the active one (Styles) stays open; the right stack's only panel stays open
   expect(await folded("styles")).toBeNull();
   expect(await folded("bookmarks")).toBe("");
@@ -169,7 +169,7 @@ test("Settings > Panels: minimize all inactive panels keeps only the active one 
   await p.locator("#set-tab-appearance").click();
   await set("panel.autoFold").selectOption("latest");
   await set("panel.keep").fill("2");
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await titleOf(app, "bookmarks").click(); // Bookmarks is used: Bookmarks and Tags stay open, Styles stays folded
   expect(await folded("bookmarks")).toBeNull();
   expect(await folded("tags")).toBeNull();

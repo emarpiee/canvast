@@ -1,4 +1,4 @@
-import { stateWith, alignWith, boolWith, expect, exportWith, maskWith, outlineShapes, pathWith, test, saveSettings } from "./harness";
+import { stateWith, alignWith, boolWith, expect, exportWith, maskWith, outlineShapes, pathWith, test, saveSettings, command } from "./harness";
 import type { App } from "./harness";
 
 /**
@@ -408,7 +408,7 @@ test("shapes work with the rest of the canvas: duplicate, copy and paste, group,
   expect(await objs(app)).toHaveLength(2);
 
   // Layers: named by what they are, with their colour
-  await p.getByRole("button", { name: "Layers panel" }).click();
+  await command(p, "panel.layers");
   await expect.poll(async () => (await p.getByTestId("layers-panel").locator("li.layer .layer-name").allTextContents()).sort()).toEqual(["Ellipse", "Rectangle"]);
 
   // duplicate (Ctrl+D) the selected ellipse, then copy and paste it
@@ -708,7 +708,7 @@ test("Boolean groups: enter one to edit its shapes, the result follows as you dr
   const gid = (await res()).result!;
 
   // Layers: one row, named by the operation, with the shapes inside it and no row for the result
-  await p.getByRole("button", { name: "Layers panel" }).click();
+  await command(p, "panel.layers");
   const rows = p.getByTestId("layers-panel").locator("li.layer");
   await expect.poll(async () => (await rows.locator(".layer-name").allTextContents()).join("|")).toContain("Union");
   await expect(rows.first()).toHaveAttribute("data-group", "true");
@@ -2994,7 +2994,7 @@ test("Save to library puts the picked shapes in the library as an SVG picture", 
   await key(app, "v");
   await key(app, "Control+a");
   await exportWith(p, "svglibrary");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(p.getByTestId("asset-card")).toHaveCount(1);
   await expect(p.getByTestId("asset-card")).toContainText("canvast-shapes");
 });
@@ -3894,7 +3894,7 @@ test("speech balloon: a double-click makes its words, kept in the body; nothing 
 
 test("a balloon's words and connector belong to it: in its group and sheet, in front of it, and its Layers row stands for them", async ({ app }) => {
   const p = app.page;
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   const panel = p.getByTestId("layers-panel");
   for (const [a, b, words] of [[[400, 250], [560, 360], "One"], [[700, 250], [860, 360], "Two"]] as const) {
     await key(app, "k");

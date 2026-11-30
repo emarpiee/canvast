@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { expect, test, command } from "./harness";
 import { makePng } from "./png";
 import { readZip } from "../../src/storage/zip";
 
@@ -179,7 +179,7 @@ test("choosing a folder that already holds a library offers to open it at once",
   await expect(p.getByTestId("library-file")).toContainText(".canvast-index (hidden), saved"); // ("not saved yet" also contains "saved")
   // Like another device: no files of its own in the browser, no folder set.
   await p.evaluate((h) => window.__canvastDebug.removeAssetBytes(h), hash);
-  await p.getByTestId("view-canvas").click(); // (the card is drawn again when the page is opened: the record was removed behind its back)
+  await command(p, "go.canvas"); // (the card is drawn again when the page is opened: the record was removed behind its back)
   await p.getByTestId("save-status").click();
   await expect(p.getByTestId("folder-count")).toHaveText("0");
   await p.getByRole("button", { name: "Stop using folder" }).click();
@@ -203,7 +203,7 @@ test("the library index follows the workspace by itself while a folder is in use
   // Switched off: a change writes nothing.
   await p.evaluate((n) => window.__canvastDebug.testFolderDelete(n), ".canvast-index");
   await p.getByLabel("Keep the library index up to date automatically").uncheck();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.keyboard.press("p");
   await p.mouse.move(300, 300);
   await p.mouse.down();

@@ -1,4 +1,4 @@
-import { alignWith, arrangeWith, boolWith, contextChoose, expect, outlineShapes, recordMetric, setPenColour, test, importMode } from "./harness";
+import { alignWith, arrangeWith, boolWith, contextChoose, expect, outlineShapes, recordMetric, setPenColour, test, importMode, command } from "./harness";
 import type { App } from "./harness";
 import { blockyFixture, makePng } from "./png";
 import { readFile } from "node:fs/promises";
@@ -1132,7 +1132,7 @@ test("layers panel: lists objects front to back, selects, hides and locks from i
   const p = app.page;
   const panel = p.getByTestId("layers-panel");
   await expect(panel).toBeHidden();
-  await p.getByRole("button", { name: "Layers panel" }).click();
+  await command(p, "panel.layers");
   await expect(panel).toBeVisible();
   await expect(panel.locator("li.layer")).toHaveCount(0);
   await p.keyboard.press("p");
@@ -1228,7 +1228,7 @@ test("layers panel: lists objects front to back, selects, hides and locks from i
   // Hide the panel with its close button; the state is kept after a reload.
   await panel.getByRole("button", { name: "Hide the Layers panel" }).click();
   await expect(panel).toBeHidden();
-  await p.getByRole("button", { name: "Layers panel" }).click();
+  await command(p, "panel.layers");
   await expect(panel).toBeVisible();
   expect(await p.evaluate(() => window.__canvastDebug.flushSave())).toBe("saved");
   await p.reload();
@@ -1244,7 +1244,7 @@ test("bookmarks: save the current place and zoom, go back to it exactly (a trill
   const p = app.page;
   const panel = p.getByTestId("bookmarks-panel");
   await expect(panel).toBeHidden();
-  await p.getByRole("button", { name: "Bookmarks panel" }).click();
+  await command(p, "panel.bookmarks");
   await expect(panel).toBeVisible();
   await expect(panel.locator("li.bookmark")).toHaveCount(0);
   // Bookmark 1: home. Bookmark 2: far in, off the origin.
@@ -1619,7 +1619,7 @@ test("a marquee takes a group whole only when all of it is inside, else what it 
   await p.keyboard.press("v");
   await p.keyboard.press("Escape");
   // (with the Layers panel open: a marquee's moves only redraw the canvas, the panel is not drawn again at each one)
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   await p.evaluate(() => {
     const w = window as unknown as { panelChanges: number };
     w.panelChanges = 0;
@@ -1634,7 +1634,7 @@ test("a marquee takes a group whole only when all of it is inside, else what it 
   await app.frame();
   expect(await p.evaluate(() => (window as unknown as { panelChanges: number }).panelChanges), "the Layers panel is not drawn again while the marquee moves").toBe(before);
   await p.mouse.up();
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   expect(await sel(), "only the shape inside it, not its group").toEqual([a]);
   await p.keyboard.press("Escape");
   await app.drag({ x: 385, y: 280 }, { x: 620, y: 380 }, 6);
@@ -1953,8 +1953,8 @@ test("phone layout (360 px wide): the bars stack in rows, the tools sit below th
   const p = app.page;
   await p.setViewportSize({ width: 360, height: 780 });
   await p.keyboard.press("v");
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
-  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+  await command(p, "panel.layers");
+  await command(p, "panel.bookmarks");
   await app.frame();
   const rect = (sel: string) => p.locator(sel).first().boundingBox();
   const nav = (await rect("#nav .view-switch"))!;
@@ -2001,7 +2001,7 @@ test("medium screen (800 px wide): the tool options share the top row between th
 test("bookmarks on a phone (360 px): each card has its ⋯ button, always shown, large enough to touch and inside the panel; the name keeps its room (ADR 0065, 0068)", async ({ app }) => {
   const p = app.page;
   await p.setViewportSize({ width: 360, height: 700 });
-  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+  await command(p, "panel.bookmarks");
   await p.getByRole("button", { name: "Add bookmark" }).click();
   const panel = p.getByTestId("bookmarks-panel");
   const card = panel.locator("li.bookmark").first();
@@ -2025,7 +2025,7 @@ test("bookmarks on a phone (360 px): each card has its ⋯ button, always shown,
 
 test("layers panel: a row dragged into a group or a sheet goes inside it, dragged next to a row it goes to that row's level; one undo step each", async ({ app }) => {
   const p = app.page;
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   const panel = p.getByTestId("layers-panel");
   await p.keyboard.press("u");
   for (const y of [250, 350, 450]) await app.drag({ x: 450, y }, { x: 550, y: y + 60 }, 4);
@@ -2078,9 +2078,9 @@ test("panels stack without squeezing each other; many layers get a filter, the l
   await p.keyboard.press("p");
   for (let i = 0; i < 18; i++) await app.drag({ x: 480 + (i % 6) * 90, y: 380 + Math.floor(i / 6) * 110 }, { x: 520 + (i % 6) * 90, y: 410 + Math.floor(i / 6) * 110 }, 3);
   await p.keyboard.press("v");
-  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+  await command(p, "panel.bookmarks");
   await p.getByRole("button", { name: "Add bookmark" }).click();
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   const bookmarks = p.getByTestId("bookmarks-panel");
   const layers = p.getByTestId("layers-panel");
   const bb = (await bookmarks.boundingBox())!;
@@ -2124,7 +2124,7 @@ test("Layers panel selection: Ctrl toggles a row, Shift takes the range from the
   await p.keyboard.press("p");
   for (let i = 0; i < 8; i++) await app.drag({ x: 480 + (i % 4) * 90, y: 380 + Math.floor(i / 4) * 110 }, { x: 520 + (i % 4) * 90, y: 410 + Math.floor(i / 4) * 110 }, 3);
   await p.keyboard.press("v");
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   const rows = p.getByTestId("layers-panel").locator("li.layer");
   const ids = () => p.evaluate(() => window.__canvastDebug.selection());
   await expect(rows).toHaveCount(8);
@@ -2153,7 +2153,7 @@ test("Layers: Hide, Lock and Rename sit with the selection's other settings and 
   await p.keyboard.press("p");
   for (let i = 0; i < 6; i++) await app.drag({ x: 480 + (i % 3) * 90, y: 400 + Math.floor(i / 3) * 110 }, { x: 520 + (i % 3) * 90, y: 430 + Math.floor(i / 3) * 110 }, 3);
   await p.keyboard.press("v");
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   const panel = p.getByTestId("layers-panel");
   const rows = panel.locator("li.layer");
   await expect(rows).toHaveCount(6);
@@ -2190,7 +2190,7 @@ test("Layers: a group's guide line runs under its chevron and stops at its last 
   await p.keyboard.press("p");
   for (let i = 0; i < 6; i++) await app.drag({ x: 480 + (i % 3) * 90, y: 400 + Math.floor(i / 3) * 110 }, { x: 520 + (i % 3) * 90, y: 430 + Math.floor(i / 3) * 110 }, 3);
   await p.keyboard.press("v");
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   const panel = p.getByTestId("layers-panel");
   const rows = panel.locator("li.layer");
   await expect(rows).toHaveCount(6);
@@ -2295,7 +2295,7 @@ test("Reveal also shows what cannot be picked (a locked thing, a hidden one) as 
   await expect(hint).not.toContainText("locked");
   await release();
   // locked: it is shown, and the words say why a click would not take it
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   const panel = p.getByTestId("layers-panel");
   await panel.locator("li.layer").first().click();
   await panel.locator('[data-do="lock"]').click();
@@ -2432,7 +2432,7 @@ test("Ctrl+Shift+click adds the very thing under the pointer to what is picked (
   expect(await sel(), "Ctrl+Alt+click goes down").toEqual([big.id]);
   // a Layers row reveals its thing: take the paint off the big one so nothing of it shows, then point at its row
   await p.mouse.click(120, 650);
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   const edge = async () => p.evaluate(() => window.__canvastDebug.pixelAt(550, 300)); // the big ellipse's top
   const before = await edge();
   const rows = p.locator(".layers-panel li.layer");

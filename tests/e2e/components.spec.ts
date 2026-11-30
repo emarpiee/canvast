@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, sliderDragProblems, test, themeProblems } from "./harness";
+import { expect, sliderDragProblems, test, themeProblems, command } from "./harness";
 import { blockyFixture } from "./png";
 
 /** The component audit on the real thing: every menu that opens has rows with an icon, a name and a short line; dialogs come from the one shell. */
@@ -30,7 +30,7 @@ test("menus of the library, the sidebar, the workspace and the canvas: an icon, 
   await p.getByRole("button", { name: /^More actions for canvas/ }).first().click();
   await menuIsWhole(p, "workspace, a canvas's More");
   await p.keyboard.press("Escape");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("asset-card").first().click({ button: "right" });
   await menuIsWhole(p, "library, on a card");
   await p.locator(".assets-scroll").click({ button: "right", position: { x: 4, y: 4 } });
@@ -47,7 +47,7 @@ test("menus of the library, the sidebar, the workspace and the canvas: an icon, 
 
 test("the sidebar's tags are a tree on /, a parent finds what is nested and counts each item once, and a row with whole names is one press away", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "b.png", mimeType: "image/png", buffer: blockyFixture() });
   await p.getByTestId("asset-card").first().click();
   await p.getByTestId("asset-tag-input").fill("art/ink, art/oil, ref");
@@ -70,7 +70,7 @@ test("the sidebar's tags are a tree on /, a parent finds what is nested and coun
   await expect(tags.locator(".tag-cloud, .side-item").filter({ hasText: "#art/ink" })).toHaveCount(1);
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(tags.getByRole("button", { name: /^#art\/oil/ })).toBeVisible();
   // O opens Organize for what is selected.
   await p.getByTestId("asset-card").first().click();
@@ -82,7 +82,7 @@ test("the sidebar's tags are a tree on /, a parent finds what is nested and coun
 
 test("a folder folds, stays folded after a reload, and Organize moves to a folder and sets tags, tree or row, with search, at one Apply", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "b.png", mimeType: "image/png", buffer: blockyFixture() });
   await expect(p.getByTestId("asset-card")).toHaveCount(1);
   const name = async (words: string): Promise<void> => {
@@ -111,7 +111,7 @@ test("a folder folds, stays folded after a reload, and Organize moves to a folde
   await expect(tree.getByText("Ink")).toHaveCount(0);
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(tree.getByText("Art")).toBeVisible();
   await expect(tree.getByText("Ink")).toHaveCount(0);
   // (folders start folded and open as they are opened, remembered: B35)
@@ -119,7 +119,7 @@ test("a folder folds, stays folded after a reload, and Organize moves to a folde
   await expect(tree.getByText("Ink")).toBeVisible();
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(tree.getByText("Ink"), "an opened folder stays open").toBeVisible();
   await tree.getByRole("button", { name: /^Art/ }).click({ position: { x: 24, y: 8 } }); // (on its name: under the pointer, Pin and More sit over the name's end) // (folded again, as what follows expects)
   await expect(tree.getByText("Ink")).toHaveCount(0);
@@ -235,7 +235,7 @@ test("a folder folds, stays folded after a reload, and Organize moves to a folde
   await sortFolders.click();
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(folderOrder).toHaveText(["Bee", "Plain", "Art"]);
   // Pins: first in the list, a subfolder too, sorted among themselves; a search shows the tree as it is; Unpin puts it back.
   const pinFolder = async (word: string, folder: string): Promise<void> => {
@@ -254,7 +254,7 @@ test("a folder folds, stays folded after a reload, and Organize moves to a folde
   await findFolder.fill("");
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(folderOrder).toHaveText(["Ink", "Art", "Bee", "Plain"]);
   await expect(tree.locator(".is-pinned")).toHaveCount(2);
   await pinFolder("Unpin", "Ink");
@@ -311,7 +311,7 @@ test("a folder folds, stays folded after a reload, and Organize moves to a folde
 });
 
 test("a select's arrow is the app's chevron, not the browser's", async ({ app, browserName }) => {
-  await app.page.getByTestId("view-assets").click();
+  await command(app.page, "go.library");
   const select = app.page.getByTestId("assets-usage");
   await expect(select).toBeVisible();
   const arrow = await select.evaluate((e) => (CSS.supports("appearance: base-select") ? getComputedStyle(e, "::picker-icon").maskImage : getComputedStyle(e).backgroundImage));
@@ -346,7 +346,7 @@ test("a focus ring is the accent, also on what has no look of its own", async ({
 
 test("a list column made wider: the rows hold every column, with no empty room after them", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "b.png", mimeType: "image/png", buffer: blockyFixture() });
   await p.locator('[data-testid="asset-card"]').first().waitFor();
   await p.locator('[data-layout="list"]').click();
@@ -422,7 +422,7 @@ test("no right click anywhere opens the browser's menu: the canvas, the Library,
   await p.getByTestId("import-input").setInputFiles({ name: "b.png", mimeType: "image/png", buffer: blockyFixture() });
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.objects().length)).toBe(1);
   expect(await browserMenus(p), "the canvas").toEqual([]);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "n.md", mimeType: "text/markdown", buffer: Buffer.from("# Note\n\nWords and [[n]].\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n") });
   await p.locator('[data-testid="asset-card"][title="n.md"]').click();
   expect(await browserMenus(p), "the Library with an item's details").toEqual([]);
@@ -435,7 +435,7 @@ test("no right click anywhere opens the browser's menu: the canvas, the Library,
   await p.locator(".viewer-back").click();
   await p.locator('[data-testid="asset-card"][title="n.md"]').click();
   await p.getByTestId("asset-place").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.objects().length)).toBe(2);
   const b = await p.evaluate(() => { const d = window.__canvastDebug; return d.objectScreen(d.objects().at(-1)!.id)!.box; });
   await p.mouse.dblclick((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2);
@@ -447,7 +447,7 @@ test("no right click anywhere opens the browser's menu: the canvas, the Library,
 
 test("the notes editor's menus and a text field's menu are the app's menu: an icon, a name and a short line on every row", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "m.md", mimeType: "text/markdown", buffer: Buffer.from("# Menus\n\nSome words here.\n\n```js\nlet a = 1;\n```\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n") });
   await p.locator('[data-testid="asset-card"][title="m.md"]').dblclick();
   const words = p.getByTestId("note-editor").locator(".cm-line", { hasText: "Some words here." });

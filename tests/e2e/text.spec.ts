@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { BrowserContext, Page } from "@playwright/test";
-import { APP_URL, boolWith, exportWith, expect, pathWith, recordMetric, test } from "./harness";
+import { APP_URL, boolWith, exportWith, expect, pathWith, recordMetric, test, command } from "./harness";
 import type { App } from "./harness";
 import { blockyFixture } from "./png";
 
@@ -285,7 +285,7 @@ test("a font file is imported from the options bar, a text is set in it, and it 
   await p.mouse.click(310, 308);
   await expect(p.getByRole("combobox", { name: "Font" }).locator("option:checked")).toHaveText("Inter-Black");
   // In the library the font shows its letters: an "Aa" thumbnail in that font, not the file tile.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(p.locator('[data-testid="asset-card"] img.is-font-thumb')).toHaveClass(/is-loaded/);
   // The picture fills its card, so it is not cut at the bottom and sits in the middle.
   const fit = await p.locator('[data-testid="asset-card"] img.is-font-thumb').evaluate((i) => i.getBoundingClientRect().height - i.closest<HTMLElement>('[data-testid="asset-card"]')!.getBoundingClientRect().height);
@@ -473,7 +473,7 @@ test("the text box starts in a readable ink on the dark canvas, chosen once when
 test("Layers panel: sort by name (A to Z, Z to A; a group by its name, then what is inside), nothing moves, groups show guides and open for a selected member (ADR 0059)", async ({ app }) => {
   const p = app.page;
   const panel = p.getByTestId("layers-panel");
-  await p.getByRole("button", { name: "Layers panel" }).click();
+  await command(p, "panel.layers");
   const words = ["pear", "apple", "kiwi"];
   for (const [i, w] of words.entries()) {
     await newText(p, 300 + (i % 2) * 400, 400 + Math.floor(i / 2) * 200);
@@ -1237,7 +1237,7 @@ test("a text on a card (Paragraph and box options): the card is part of its box,
 
 test("a font's sample sentence is kept over a reload", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "Sample.ttf", mimeType: "font/ttf", buffer: readFileSync("node_modules/@expo-google-fonts/inter/900Black/Inter_900Black.ttf") });
   await p.locator('[data-testid="asset-card"]').dblclick();
   await p.getByTestId("viewer-sample").click();
@@ -1250,7 +1250,7 @@ test("a font's sample sentence is kept over a reload", async ({ app }) => {
   expect(await p.getByTestId("font-try").evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/canvast-font-/);
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.locator('[data-testid="asset-card"]').dblclick();
   await expect(p.locator(".viewer-tile .font-sample-line").first()).toHaveText("Pack my box with five dozen liquor jugs");
   await expect(p.getByTestId("font-try")).toHaveValue("fi quiz");

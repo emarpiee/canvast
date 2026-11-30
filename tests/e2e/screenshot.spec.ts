@@ -1,4 +1,4 @@
-import { expect, test } from "./harness";
+import { expect, test, command } from "./harness";
 
 /** Screenshots (ADR 0080): the canvas saved to the library with a name, folder and tags from Settings > Screenshot. */
 
@@ -42,7 +42,7 @@ test("Settings > Screenshot: format, name, folder and tags are used; the pattern
   await panel.getByLabel("Tag: the board's name", { exact: true }).check();
   await panel.getByLabel("Include the canvas pattern", { exact: true }).uncheck();
   await panel.getByLabel("Include the interface", { exact: true }).check();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.getByRole("button", { name: "Screenshot", exact: true }).click();
   await expect(p.getByTestId("toast")).toContainText("Screenshot saved");
   await expect.poll(async () => (await names(p)).length).toBe(1);

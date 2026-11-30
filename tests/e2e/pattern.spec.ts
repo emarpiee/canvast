@@ -1,4 +1,4 @@
-import { exportWith, expect, test, styleKind } from "./harness";
+import { exportWith, expect, test, styleKind, command } from "./harness";
 import type { App } from "./harness";
 
 /**
@@ -204,7 +204,7 @@ test("Saved to the library, each kind has its own folder and tags: a pattern, a 
   await p.locator("#settings-view").getByRole("tab", { name: "Saving to the library" }).click();
   const panel = p.locator("#set-panel-saving");
   for (const [label, v] of [["Patterns: library folder", "Mine"], ["Patterns: tags", "a, b"], ["Exports: library folder", "Out"], ["Shapes: tags", "vec"]] as const) await panel.getByLabel(label, { exact: true }).fill(v);
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.keyboard.press("Control+a"); // the shape and the pattern: it holds a pattern, so it is filed as one
   await exportWith(p, "svglibrary");
   await expect.poll(async () => (await filed()).find((f) => f.folder === "Mine")?.tags).toEqual(["a", "b"]);

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { expect, test, command } from "./harness";
 import { makePng } from "./png";
 import { writeZip } from "../../src/storage/zip";
 import { ZIPS } from "./zips";
@@ -37,7 +37,7 @@ const HASH = createHash("sha256").update(PDF).digest("hex");
 const card = (p: Page) => p.locator(`[data-testid="asset-card"][data-hash="${HASH}"]`);
 const view = (p: Page) => p.getByTestId("pdf-view");
 const importPdf = async (p: Page): Promise<void> => {
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "book.pdf", mimeType: "application/pdf", buffer: PDF });
   await expect(card(p)).toHaveCount(1, { timeout: 15_000 });
 };
@@ -269,7 +269,7 @@ function makeGlb(moving = false): Buffer {
 const hasGl = (p: Page) => p.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
 const modelView = (p: Page) => p.getByTestId("model-view");
 const importModel = async (p: Page, name: string, buffer: Buffer): Promise<ReturnType<Page["locator"]>> => {
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name, mimeType: "application/octet-stream", buffer });
   const c = p.locator(`[data-testid="asset-card"][title="${name}"]`);
   await expect(c).toHaveCount(1, { timeout: 15_000 });
@@ -435,7 +435,7 @@ function lockedPdf(password: string): Buffer {
 }
 
 const openPdfNamed = async (p: Page, name: string, buffer: Buffer): Promise<void> => {
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name, mimeType: "application/pdf", buffer });
   const c = p.locator(`[data-testid="asset-card"][title="${name}"]`);
   await expect(c).toHaveCount(1, { timeout: 15_000 });
@@ -489,7 +489,7 @@ const pageColour = (p: Page) => p.getByTestId("archive-page-img").evaluate((i: H
 
 test("a comic book (CBZ) opens on its pages in natural order, its cover on the card; a ZIP opens on its files: a text read inside, a file imported; a password asked for, a wrong one refused", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "issue.cbz", mimeType: "application/vnd.comicbook+zip", buffer: await makeCbz() });
   const comic = p.locator('[data-testid="asset-card"][title="issue.cbz"]');
   await expect(comic).toHaveCount(1, { timeout: 15_000 });
@@ -714,7 +714,7 @@ test("a large 3D model (over 64 MB, read off the page): a picture in the library
   expect(big.length).toBeGreaterThan(64 * 2 ** 20);
   const file = test.info().outputPath("big.stl");
   writeFileSync(file, big);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles(file);
   const c = p.locator('[data-testid="asset-card"][title="big.stl"]');
   await expect(c).toHaveCount(1, { timeout: 120_000 });

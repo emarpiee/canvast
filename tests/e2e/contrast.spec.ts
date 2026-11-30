@@ -1,4 +1,4 @@
-import { expect, lowContrast, test } from "./harness";
+import { expect, lowContrast, test, command } from "./harness";
 import { blockyFixture } from "./png";
 
 /**
@@ -15,7 +15,7 @@ for (const theme of ["light", "dark"] as const) {
       for (const line of await lowContrast(p, scope)) found.push(`${where}: ${line}`);
     };
     await look("canvas");
-    await p.getByTestId("view-assets").click();
+    await command(p, "go.library");
     await p.getByTestId("assets-import-input").setInputFiles({ name: "b.png", mimeType: "image/png", buffer: blockyFixture() });
     await expect(p.getByTestId("asset-card")).toHaveCount(1);
     await p.getByTestId("folder-new").click();
@@ -42,7 +42,7 @@ for (const theme of ["light", "dark"] as const) {
 
 test("code in a note: every colour keeps 4.5:1 on a code block, and inline code on the page, in both themes", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "code.md", mimeType: "text/markdown", buffer: Buffer.from("```python\ndef f(): pass\n```\n\nSome `code` here\n") });
   await p.locator('[data-testid="asset-card"][title="code.md"]').dblclick();
   await expect(p.locator(".me-code-line").first()).toBeVisible();

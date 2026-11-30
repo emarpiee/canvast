@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
-import { chooseInMenu, expect, outOfView, test } from "./harness";
+import { chooseInMenu, expect, outOfView, test, command } from "./harness";
 import { makePng } from "./png";
 
 /** The notes editor (src/markdown-editor/) in the library viewer and beside a canvas: markdown and plain text notes, their links to library items. */
@@ -49,7 +49,7 @@ const shows = (p: Page) => page(p).locator(".me-media img").evaluateAll((l) => l
 
 test("a markdown note opens in live mode with its library links, saves exactly what was typed, takes templates and pictures, and asks before changes are lost", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([
     { name: "cat.png", mimeType: "image/png", buffer: CAT },
     { name: "plan.md", mimeType: "text/markdown", buffer: Buffer.from(MD) },
@@ -164,7 +164,7 @@ test("a markdown note opens in live mode with its library links, saves exactly w
 
 test("New note makes a markdown note in the open folder and opens it to write in; the toolbar's Table puts a table in, whose cells are edited in place", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("new-note").click(); // (the Library's button beside Pins)
   await expect(heading(p)).toHaveText(/^Note \d{4}-\d\d-\d\d \d{6}$/);
   await expect(p.getByTestId("asset-card")).toHaveCount(1);
@@ -187,7 +187,7 @@ test("New note makes a markdown note in the open folder and opens it to write in
 test("a table cell is the note's own words: one selection, the note's keys, its one undo (a sort too), cells selected together", async ({ app }) => {
   const p = app.page;
   const FILE = "Above the table.\n\n| Tool | Use |\n| --- | --- |\n| Ink | lines |\n| Brush | washes |\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "tools.md", mimeType: "text/markdown", buffer: Buffer.from(FILE) });
   await p.locator('[data-testid="asset-card"][title="tools.md"]').dblclick();
   const cell = (i: number) => page(p).locator(".me-table td .me-cell").nth(i);
@@ -293,7 +293,7 @@ test("a note's properties (YAML, as notes apps write them) are its item's tags, 
   await p.locator('[data-set="notes.writeProps"]').click({ force: true });
   const NOTE = "---\ntags:\n  - design\nauthor: Ana\ndescription: The cover plan\nnested:\n  a: 1\n---\n# Cover\n\nText.\n";
   const entry = () => p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.filter((e) => e.name === "cover.md").map((e) => ({ tags: e.tags ?? [], note: e.note ?? "", fields: e.fields ?? [] }))[0]));
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "cover.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   // Read in: its tags, its note (description) and its fields (the nested map is kept in the file, not shown).
   await expect.poll(entry).toEqual({ tags: ["design"], note: "The cover plan", fields: [{ key: "author", value: "Ana" }] });
@@ -350,7 +350,7 @@ test("a note's properties (YAML, as notes apps write them) are its item's tags, 
 test("[[links]] between notes: shown by their words, Ctrl+click opens the note, [[ offers the library's notes and canvases, kept as written", async ({ app }) => {
   const p = app.page;
   const PLAN = "# Plan\n\nSee [[Brief|the brief]].\n\nNot links: [plain words], \\[[escaped]]; keys <kbd>Ctrl</kbd>.\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([
     { name: "Plan.md", mimeType: "text/markdown", buffer: Buffer.from(PLAN) },
     { name: "Brief.md", mimeType: "text/markdown", buffer: Buffer.from("# Brief\n") },
@@ -403,7 +403,7 @@ test("a note's preview shows the pictures it links to (and an ![[embed]]), on th
   const p = app.page;
   const PIC = makePng(300, 180, (x) => [220, 40 + (x % 60), 30, 255]);
   const NOTE = "# Moodboard\n\n![](pic.png)\n\n![[pic.png]]\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "pic.png", mimeType: "image/png", buffer: PIC });
   await expect(p.getByTestId("asset-card")).toHaveCount(1);
   await p.getByTestId("assets-import-input").setInputFiles({ name: "board.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
@@ -431,7 +431,7 @@ test("a note's preview shows the pictures it links to (and an ![[embed]]), on th
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.look"] select').selectOption("dark");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect.poll(() => read(hashOf(NOTE), "corner"), { timeout: 10_000 }).toBeLessThan(80);
   const LONG = `# Long\n\n${"A line of the note.\n\n".repeat(200)}`;
   await p.getByTestId("assets-import-input").setInputFiles({ name: "long.md", mimeType: "text/markdown", buffer: Buffer.from(LONG) });
@@ -450,12 +450,12 @@ test("a note's preview shows the pictures it links to (and an ![[embed]]), on th
 test("a note on a canvas opens in the note panel (a double-click, or Edit note): the same editor, saved in place, the card follows, renamed, undo never returns an old version", async ({ app }) => {
   const p = app.page;
   const NOTE = `# On the canvas\n\nFirst words.\n\n## Part two\n\n${"More of the page.\n\n".repeat(30)}`; // (long enough to cover the middle of the view, where it is pressed)
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "pic.png", mimeType: "image/png", buffer: makePng(60, 40, () => [200, 60, 40, 255]) });
   await p.getByTestId("assets-import-input").setInputFiles({ name: "board note.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   await card(p, hashOf(NOTE)).click();
   await p.getByTestId("asset-place").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   const placed = () => p.evaluate(() => (window.__canvastDebug.objects() as unknown as Array<{ assetId?: string }>).map((o) => o.assetId));
   await expect.poll(placed).toEqual([hashOf(NOTE)]);
   // A double-click on its card opens the panel, with the note in the notes editor.
@@ -585,11 +585,11 @@ test("a note's card lays its page out at its own size: a side handle flows the w
   type Card = { assetId: string; w: number; h: number; pixelW: number; pixelH: number; page?: true };
   const cardNow = () => p.evaluate(() => window.__canvastDebug.objects()[0] as unknown as Card);
   const NOTE = `# Flowing\n\n${"Words that wrap at the width of the page they are laid out on. ".repeat(30)}\n`;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "flow.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   await card(p, hashOf(NOTE)).click();
   await p.getByTestId("asset-place").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   // Whole note, the default: as tall as the note, never stretched.
   await expect.poll(async () => (await cardNow()).page).toBe(true);
   const unstretched = (c: Card): void => expect(Math.abs(c.w / c.h / (c.pixelW / c.pixelH) - 1)).toBeLessThan(0.02);
@@ -623,7 +623,7 @@ test("a note's card lays its page out at its own size: a side handle flows the w
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.cardShows"] select').selectOption("part");
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   c = await frame();
   const before = await cardNow();
   await drag([(c[2]![0] + c[3]![0]) / 2, c[2]![1]], 0, -60);
@@ -636,7 +636,7 @@ test("a note's card lays its page out at its own size: a side handle flows the w
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.cardShows"] select').selectOption("whole");
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect.poll(async () => (await cardNow()).pixelH).toBe(before.pixelH);
   // Saved longer: it follows the new version, as wide as it was, taller.
   await p.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
@@ -654,11 +654,11 @@ test("a note's card lays its page out at its own size: a side handle flows the w
 test("the note keeps what is done at it: Undo and Redo with the focus off its words are the note's, not the canvas's; nothing typed while it saves is lost", async ({ app }) => {
   const p = app.page;
   const NOTE = `# Keys\n\n${"Words on the page.\n\n".repeat(25)}`;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "keys.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   await card(p, hashOf(NOTE)).click();
   await p.getByTestId("asset-place").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.objects().length)).toBe(1);
   const left = () => p.evaluate(async () => { const d = window.__canvastDebug; const o = d.objects()[0]; return o ? d.objectScreen(o.id)!.box.minX : null; });
   // A step on the canvas (the card moved), then the note open beside it.
@@ -707,7 +707,7 @@ test("live, source and preview: a file is kept exactly as written; source shows 
   const p = app.page;
   const SAME = "# Same\n\nfirst line\nsecond line\n\n==marked== and <kbd>Ctrl</kbd>\n\n> [!note] Title\n> body\n\n```c++ x\nint a;\n\n  int b;\n```\n\n````md\n```x\ny\n```\n````\n\n| a | b |\n| :--- | ---: |\n| *i* **b** | 2 |\n\n[[Foo (bar)]] and [x](obsidian://open?f=1)\n\n- [ ] to do\n";
   const FIXED = "T\n===\n\n* star   list\n\n2 * 3 * 4 ![c](cat%20(2).png)\n\n![[cat (2).png]]\n\n1. a\n\n   para\n\n| a |\n|:--|\n| 1 | 2 |\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([
     { name: "cat (2).png", mimeType: "image/png", buffer: CAT },
     { name: "same.md", mimeType: "text/markdown", buffer: Buffer.from(SAME) },
@@ -774,7 +774,7 @@ test("a note copied from another notes app: its source, or the page it drew, sho
   const p = app.page;
   const SOURCE = "---\ntitle: Sample\nstatus: new\ntags:\n  - alpha\n---\n# Sample\n\n| One | Two |\n| --- | --- |\n| ![[Mix (RGB) One.png]] | text |\n";
   const DRAWN = '<pre class="frontmatter language-yaml"><code class="language-yaml"><span class="token key">kind</span>: drawn\n<span class="token key">tags</span>:\n  - beta\n</code></pre><h1>Sample</h1><table><tbody><tr><td><span alt="Mix (RGB) One.png" src="Mix (RGB) One.png" class="internal-embed">Mix (RGB) One.png</span></td><td><img src="app://0abc/some/where/Mix%20(RGB)%20One.png?123"></td></tr></tbody></table>';
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([{ name: "Mix (RGB) One.png", mimeType: "image/png", buffer: CAT }, { name: "to.md", mimeType: "text/markdown", buffer: Buffer.from("---\nstatus: mine\ntags:\n  - own\n---\n# To\n") }]);
   await p.locator('[data-testid="asset-card"][title="to.md"]').dblclick();
   await expect(heading(p)).toBeVisible();
@@ -819,7 +819,7 @@ test("copying the whole note takes its properties, as the file's YAML; a part is
   test.skip(browserName === "firefox", "Firefox does not let a test give a copy its data, or read the clipboard");
   const p = app.page;
   const FILE = '---\ntitle: "Sample"\ncast:\n  - "Smith, John"\n---\n# Words\n\nMore **words**\n\n- one\n- two\n';
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "c.md", mimeType: "text/markdown", buffer: Buffer.from(FILE) });
   await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await p.locator('[data-testid="asset-card"][title="c.md"]').click({ button: "right" });
@@ -850,7 +850,7 @@ test("copying the whole note takes its properties, as the file's YAML; a part is
 test("a note's created and modified are automatic: a save writes them, under the names and in the format of the settings, and the panel does not edit them", async ({ app }) => {
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.setSetting("notes.autoDates", true));
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "d.md", mimeType: "text/markdown", buffer: Buffer.from("---\ncreated: 2000-01-02T03:04\nmodified: 2000-01-02T03:04\n---\n# Dated\n") });
   await p.locator('[data-testid="asset-card"][title="d.md"]').dblclick();
   await expect(heading(p)).toBeVisible();
@@ -904,7 +904,7 @@ test("Copy, by kind of file: words of notes, joined when several; only a name wh
   test.skip(browserName === "firefox", "Firefox does not let a test read the clipboard");
   const p = app.page;
   await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const FILE = "---\nstatus: new\n---\n# One\n";
   await p.getByTestId("assets-import-input").setInputFiles([
     { name: "one.md", mimeType: "text/markdown", buffer: Buffer.from(FILE) },
@@ -934,7 +934,7 @@ test("Copy, by kind of file: words of notes, joined when several; only a name wh
   // On a canvas.
   await card("one.md").click();
   await p.getByTestId("asset-place").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   const objects = () => p.evaluate(() => window.__canvastDebug.objects().length);
   await expect.poll(objects).toBe(1);
   await p.keyboard.press("Control+a");
@@ -947,11 +947,11 @@ test("Copy, by kind of file: words of notes, joined when several; only a name wh
 
 test("Note cards show properties: a card shows the note's chosen properties, at once", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "b.md", mimeType: "text/markdown", buffer: Buffer.from("---\nstatus: done\n---\n# Words\n") });
   await p.locator('[data-testid="asset-card"][title="b.md"]').click();
   await p.getByTestId("asset-place").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   const tall = () => p.evaluate(() => (window.__canvastDebug.objects().at(-1) as unknown as { pixelH: number }).pixelH);
   await expect.poll(tall).toBeGreaterThan(0);
   await p.waitForTimeout(400);
@@ -964,13 +964,13 @@ test("Note cards show properties: a card shows the note's chosen properties, at 
   await p.evaluate(() => window.__canvastDebug.setSetting("notes.cardProps", "reviewer"));
   await p.waitForTimeout(400);
   expect(await tall(), "nothing to show yet").toBe(plain);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.locator('[data-testid="asset-card"][title="b.md"]').click();
   await p.getByTestId("asset-field-add").click();
   await p.locator(".field-key").last().fill("reviewer");
   await p.locator(".field-value").last().fill("Ana");
   await p.locator(".field-value").last().blur();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect.poll(tall, "its label takes a line of the page").toBeGreaterThan(plain);
 });
 
@@ -980,7 +980,7 @@ test("Settings > Notes: Save notes on close saves without asking; Notes open in 
   await p.getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-set="notes.saveOnClose"]').click({ force: true });
   await p.locator('[data-row="notes.editorMode"] select').selectOption("source");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "keep.md", mimeType: "text/markdown", buffer: Buffer.from("# Keep\n\nWords.\n") });
   await p.locator('[data-testid="asset-card"][title="keep.md"]').dblclick();
   await expect(note(p).locator('[data-me="modes"]')).toHaveAttribute("aria-label", /: Source$/i);
@@ -1014,7 +1014,7 @@ test("the Note tool (M) makes a note file in the Notes folder, places its card a
   await p.getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.name"] input').fill("Idea {yyyy}");
   await p.locator('[data-row="notes.name"] input').press("Tab");
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.keyboard.press("m");
   await p.mouse.click(420, 260);
   const panel = p.getByTestId("note-panel");
@@ -1039,7 +1039,7 @@ test("the Note tool (M) makes a note file in the Notes folder, places its card a
   const made = (await objs()).find((o) => o.id === made0.id)!;
   expect(made.z).toBe(made0.z);
   // Both are in the Notes folder of the library; the converted one is named by its words.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-side").getByRole("button", { name: /^Notes/ }).click();
   await expect(p.getByTestId("asset-card")).toHaveCount(2);
   await expect(card(p, made.assetId!)).toContainText("Buy paper");
@@ -1047,7 +1047,7 @@ test("the Note tool (M) makes a note file in the Notes folder, places its card a
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.panelMode"] select').selectOption("window");
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   const mb = (await p.evaluate((i) => window.__canvastDebug.objectScreen(i), made.id))!.box;
   await p.mouse.dblclick(Math.round((mb.minX + mb.maxX) / 2), Math.round((mb.minY + mb.maxY) / 2));
   const win = p.getByTestId("note-window");
@@ -1075,11 +1075,11 @@ test("a hidden note open in the Note panel closes when hidden items are no longe
     await expect(p.getByTestId("hidden-mode-bar")).toBeVisible();
   };
   const NOTE = "# Secret plan\n\nFirst words.\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "secret.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   await card(p, hashOf(NOTE)).click();
   await p.getByTestId("asset-place").click();
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await card(p, hashOf(NOTE)).click();
   await p.getByTestId("asset-hide").click();
   // A password; hidden mode, kept on outside the library (Stay), with remembering the password off.
@@ -1090,11 +1090,11 @@ test("a hidden note open in the Note panel closes when hidden items are no longe
     await p.getByTestId("prompt-input").fill("secret");
     await p.getByTestId("prompt-ok").click();
   }
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await enter();
   await p.getByTestId("hidden-mode-stay").click();
   // On the canvas it opens in the Note panel and is edited, not saved.
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   const placedAt = await p.evaluate(async () => { const d = window.__canvastDebug; return d.objectScreen(d.objects()[0]!.id)!.box; });
   await p.mouse.dblclick((placedAt.minX + placedAt.maxX) / 2, (placedAt.minY + placedAt.maxY) / 2);
   const panel = p.getByTestId("note-panel");
@@ -1102,12 +1102,12 @@ test("a hidden note open in the Note panel closes when hidden items are no longe
   await endOf(p, words(p, panel));
   await p.keyboard.type(" More.");
   // Exit hidden mode in the library: the panel is gone (it would let a hidden note be read and written with hidden items locked).
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("hidden-mode-exit").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect(panel).toBeHidden();
   // Its changes were saved as it closed: shown again (hidden mode), it has them.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-search").fill(""); // (the search as it was before hidden mode: the word)
   await enter();
   await card(p, hashOf("# Secret plan\n\nFirst words. More.\n")).dblclick(); // (the saved version's own card: the old one may still be in the list)
@@ -1120,7 +1120,7 @@ test("a data file opens as plain text: its spaces, tabs and line ends come back 
   const JSON_TEXT = '{\n  "a": [\n    1,\n\t\t2\n  ],\n  "b":   "x  y",\n\n    "c": "<&>"\n}\n';
   const YAML_TEXT = "a:\r\n  b: 1\r\n";
   const LATIN = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([
     { name: "data.json", mimeType: "application/json", buffer: Buffer.from(JSON_TEXT) },
     { name: "conf.yaml", mimeType: "text/yaml", buffer: Buffer.from(YAML_TEXT) },
@@ -1163,7 +1163,7 @@ test("a note's Links card lists what it links to, pictures too, and links that f
   const p = app.page;
   const NOTE = "# Note\n\nSee [[Other]], [[Gone]] and ![cat](cat.png).\n";
   const OTHER = "# Other\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([
     { name: "cat.png", mimeType: "image/png", buffer: CAT },
     { name: "Note.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) },
@@ -1193,7 +1193,7 @@ test("Ctrl+F in an open note finds in that note with the focus off its words, in
   const p = app.page;
   const NOTE = `# Find here\n\n${"Some words of the page.\n\n".repeat(30)}`;
   const inFind = () => p.evaluate(() => !!document.activeElement?.closest(".me-find"));
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "find.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   await card(p, hashOf(NOTE)).dblclick();
   await expect(heading(p)).toHaveText("Find here");
@@ -1211,7 +1211,7 @@ test("Ctrl+F in an open note finds in that note with the focus off its words, in
   await p.locator(".viewer-back").click();
   await card(p, hashOf(NOTE)).click();
   await p.getByTestId("asset-place").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   const box = (await p.locator("canvas").first().boundingBox())!;
   await p.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   const panel = p.getByTestId("note-panel");
@@ -1223,7 +1223,7 @@ test("Ctrl+F in an open note finds in that note with the focus off its words, in
 
 test("selected words: a sign typed over them goes round them as Markdown marks; Ctrl+B and Ctrl+I wrap and unwrap, or make an empty pair to type in", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "signs.md", mimeType: "text/markdown", buffer: Buffer.from("first\n\nsecond\n\nthird\n\nfourth word here\n") });
   await p.locator('[data-testid="asset-card"][title="signs.md"]').dblclick();
   const line = (n: number) => page(p).locator(".cm-line").filter({ hasText: /\S/ }).nth(n);
@@ -1276,7 +1276,7 @@ test("selected words: a sign typed over them goes round them as Markdown marks; 
 test("a code block with a language is coloured over its words, and the note is as it was", async ({ app }) => {
   const p = app.page;
   const FILE = "```python\ndef f():\n    return 'x'\n```\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "code.md", mimeType: "text/markdown", buffer: Buffer.from(FILE) });
   await p.locator('[data-testid="asset-card"][title="code.md"]').dblclick();
   await expect(page(p)).toContainText("return");
@@ -1294,7 +1294,7 @@ test("a code block with a language is coloured over its words, and the note is a
 
 test("in the library's viewer the arrows go to the next note unless the cursor is in the words", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([{ name: "one.md", mimeType: "text/markdown", buffer: Buffer.from("# One\n") }, { name: "two.md", mimeType: "text/markdown", buffer: Buffer.from("# Two\n") }]);
   await p.locator('[data-testid="asset-card"][title="one.md"]').dblclick();
   await expect(heading(p)).toHaveText("One");
@@ -1324,11 +1324,11 @@ test("in the library's viewer the arrows go to the next note unless the cursor i
 test("Escape closes a note open on a canvas, in the panel and in the window: the first one right after it opens, from its words, and from the canvas with nothing selected; the editor's open list closes first", async ({ app }) => {
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.setSetting("notes.saveOnClose", true)); // (a change is saved on close, not asked about)
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "esc.md", mimeType: "text/markdown", buffer: Buffer.from("# Esc\n\nWords.\n") });
   await p.locator('[data-testid="asset-card"][title="esc.md"]').click();
   await p.getByTestId("asset-place").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.objects().length)).toBe(1);
   await p.waitForTimeout(300);
   const at = await p.evaluate(() => { const d = window.__canvastDebug; return d.objectScreen(d.objects()[0]!.id)!.box; });
@@ -1375,7 +1375,7 @@ test("Escape closes a note open on a canvas, in the panel and in the window: the
 
 test("lists as notes apps write them: Enter adds the next item right below, numbers follow a moved line, Ctrl+L makes and ticks a task, Alt+Up moves a line; every block is dragged by its grip", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "lists.md", mimeType: "text/markdown", buffer: Buffer.from("# Lists\n\n1. one\n\n2. two\n3. three\n\nplain\n") });
   await p.locator('[data-testid="asset-card"][title="lists.md"]').dblclick();
   await expect(heading(p)).toBeVisible();
@@ -1437,7 +1437,7 @@ test("lists as notes apps write them: Enter adds the next item right below, numb
 test("lists in a callout and in a table cell are drawn as lists; Turn into keeps the selected words (code block, table: a row per line)", async ({ app }) => {
   const p = app.page;
   const FILE = "> [!tip] Kit\n> - ink\n> - paper\n\n| What | Notes |\n| --- | --- |\n| Kit | - ink<br>- paper |\n\nlet a = 1;\nlet b = 2;\n\nInk\nPaper\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "kit.md", mimeType: "text/markdown", buffer: Buffer.from(FILE) });
   await p.locator('[data-testid="asset-card"][title="kit.md"]').dblclick();
   // In the callout: each item has its bullet, inside the card's padding.
@@ -1469,7 +1469,7 @@ test("lists in a callout and in a table cell are drawn as lists; Turn into keeps
 test("callouts are cards (typed with [! and its list), a heading folds what is under it, and a table cell's menu acts on its row and column", async ({ app }) => {
   const p = app.page;
   const FILE = "# Folds\n\nUnder the heading.\n\n> [!warning] Mind\n> the step\n\n> [!faq]- Hidden\n> secret\n\n| a | b |\n| --- | --- |\n| 2 | x |\n| 1 | y |\n\n- [*] Star\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "folds.md", mimeType: "text/markdown", buffer: Buffer.from(FILE) });
   await p.locator('[data-testid="asset-card"][title="folds.md"]').dblclick();
   await expect(page(p).locator(".me-callout-orange.me-callout-head")).toContainText("Mind");
@@ -1523,7 +1523,7 @@ test("a long note opened in preview: a code block at its end has its whole corne
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.setSetting("notes.editorMode", "preview"));
   const NOTE = "# Long\n\n" + Array.from({ length: 300 }, (_, i) => `Line ${i + 1} with **bold** words.`).join("\n\n") + "\n\n```javascript\nlet a = 1;\n```\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "Long.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   await card(p, hashOf(NOTE)).dblclick();
   await expect(note(p).locator(".me-preview pre .me-code-lang")).toHaveText("javascript");
@@ -1534,7 +1534,7 @@ test("the right-click menu highlights in colours; the link popover opens a linke
   const p = app.page;
   const OTHER = "# Other\n\nIts words.\n";
   const NOTE = "# Note\n\nSee [[Other]] here.\n\nArea $a^2$ found.\n\n```mermaid\ngraph TD; A-->B\n```\n\n```js\nconst a = 1;\nconst b = 2;\n```\n\nlast\n";
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([{ name: "Other.md", mimeType: "text/markdown", buffer: Buffer.from(OTHER) }, { name: "Note.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) }]);
   await card(p, hashOf(NOTE)).dblclick();
   await expect(page(p).locator(".me-math .katex")).toHaveCount(1);
@@ -1606,7 +1606,7 @@ test("the right-click menu highlights in colours; the link popover opens a linke
 test("no menu, toolbar or popup runs out of the app's window: Turn into and the right-click menu at a note's last line, the canvas's menu at its corner", async ({ app }) => {
   const p = app.page;
   const NOTE = `# Edge\n\n${"A line of words.\n\n".repeat(40)}Last words here.\n`;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "edge.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   await card(p, hashOf(NOTE)).dblclick();
   await expect(heading(p)).toHaveText("Edge");
@@ -1626,7 +1626,7 @@ test("no menu, toolbar or popup runs out of the app's window: Turn into and the 
   expect(await outOfView(p), "the note's right-click menu at the bottom").toEqual([]);
   await p.keyboard.press("Escape");
   await p.getByTestId("slide-view").locator('[data-act="close"]').click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   const c = (await p.locator("canvas").first().boundingBox())!;
   await p.mouse.click(c.x + c.width - 6, c.y + c.height - 60, { button: "right" });
   await expect(p.locator(".pop-menu")).toBeVisible();
@@ -1636,7 +1636,7 @@ test("no menu, toolbar or popup runs out of the app's window: Turn into and the 
 test("Preview opens where the cursor is, not at the top, and finds in its page without going back to writing", async ({ app }) => {
   const p = app.page;
   const NOTE = `# Long\n\n${Array.from({ length: 80 }, (_, i) => `Line ${i + 1}`).join("\n\n")}\n`;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "long.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
   await p.getByTestId("asset-card").first().dblclick();
   // (the editor draws the lines on screen only: the cursor goes by keys to "Line 78", 5 lines up from the end: the note ends with an

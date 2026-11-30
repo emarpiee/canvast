@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { BrowserContext, Page } from "@playwright/test";
-import { APP_URL, expect, openActions, rowAction, test, saveSettings } from "./harness";
+import { APP_URL, expect, openActions, rowAction, test, saveSettings, command } from "./harness";
 import { blockyFixture, makePng } from "./png";
 import { encodeGif } from "./gif";
 import { makeFakeMp4 } from "./mp4";
@@ -51,7 +51,7 @@ async function importOnCanvas(p: Page, buffer = BLOCKS, name = "blocks.png"): Pr
 }
 
 async function toAssets(p: Page): Promise<void> {
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   // The viewer stays open when the library is left (placing an asset, say); these specs start from the gallery.
   const viewer = p.getByTestId("slide-view");
   if (await viewer.isVisible()) await p.keyboard.press("Escape");
@@ -59,7 +59,7 @@ async function toAssets(p: Page): Promise<void> {
 }
 
 async function toCanvas(p: Page): Promise<void> {
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect(p.locator("#canvas")).toBeVisible();
 }
 
@@ -707,7 +707,7 @@ test("a video is placed paused; its player steps, repeats, plays and keeps the p
   await expectSlow.poll(async () => (await objects(p)).length).toBe(2);
   expectSlow((await objects(p))[1]!["media"]).toBeUndefined();
   // Layers name the files, not "Image WxH".
-  await p.getByRole("button", { name: "Layers panel" }).click();
+  await command(p, "panel.layers");
   await expectSlow(p.getByTestId("layers-panel").locator(".layer-name")).toHaveText([/^clip-\d+m\d{2}s\.png$/, "clip.webm"]);
   // The slide view plays the original video (it is not "missing or damaged").
   await toAssets(p);
@@ -746,7 +746,7 @@ test("each player has its own volume: setting one leaves the other, and a new on
   await saved(p);
   const [first, second] = await objects(p);
   await p.keyboard.press("v");
-  await p.getByRole("button", { name: "Layers panel" }).click();
+  await command(p, "panel.layers");
   const row = (id: string) => p.getByTestId("layers-panel").locator(`li.layer[data-key="${id}"]`);
   const bar = p.getByTestId("media-bar");
   await row(first!.id).click();
@@ -1127,7 +1127,7 @@ test("the viewer is still open when you come back from placing an asset (ADR 005
   // On the canvas, the image is placed; back in Assets the viewer shows the same asset.
   await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.objects())).length).toBe(1);
   expect(await p.evaluate(() => window.__canvastDebug.appView())).toBe("canvas");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(viewer).toBeVisible();
   await expect(viewer.locator(".viewer-pos")).toHaveText("2 of 2");
   expect(app.consoleErrors).toEqual([]);
@@ -1536,7 +1536,7 @@ test("list columns: each can be hidden or moved, the header follows, and the cho
   // Kept over a reload; Reset puts the columns back.
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(head("pixels")).toBeHidden();
   expect(await order("tags")).toBe("2");
   await p.getByTestId("assets-columns").click();
@@ -1588,7 +1588,7 @@ test("list columns: each can be hidden or moved, the header follows, and the cho
   await expect.poll(rowH).toBeGreaterThan(slim * 2);
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   expect(Math.abs((await head("width").boundingBox())!.width - w1)).toBeLessThan(2);
   await expect(p.locator(".assets-size input")).toHaveValue("240");
   await p.locator('[data-layout="grid"]').click();
@@ -1728,7 +1728,7 @@ test("search the canvas: / by file name, # by tag, @ by bookmark; Enter goes the
   await p.getByTestId("asset-tag-input").fill("sky");
   await p.keyboard.press("Enter");
   await expect(p.getByTestId("asset-tags")).toContainText("#sky");
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.keyboard.press("Escape");
   const box = p.getByRole("combobox", { name: "Search the canvas" });
   const results = p.getByTestId("canvas-search");
@@ -1798,12 +1798,12 @@ test("search the canvas: / by file name, # by tag, @ by bookmark; Enter goes the
   await box.fill("#sky XOR sky");
   await expect(results.getByRole("option")).toHaveCount(0);
   // "@": bookmarks. Save one, move away, and go back by name.
-  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+  await command(p, "panel.bookmarks");
   await expect(box).toBeHidden(); // a press outside closes it
   await p.getByRole("button", { name: "Add bookmark" }).click();
   await expect(p.getByTestId("bookmarks-panel")).toContainText("Bookmark 1");
   const at = await p.evaluate(() => window.__canvastDebug.camera());
-  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+  await command(p, "panel.bookmarks");
   for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
   await app.frame();
   expect(await p.evaluate(() => window.__canvastDebug.camera())).not.toEqual(at);
@@ -1901,7 +1901,7 @@ test("View in the library: the selection bar takes the selected pictures' origin
   await toAssets(p);
   await p.getByTestId("assets-search").fill("zzz-nothing");
   await expect(p.getByTestId("asset-card")).toHaveCount(0);
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.keyboard.press("Control+a");
   await show.click();
   expect(await p.evaluate(() => window.__canvastDebug.appView())).toBe("assets");
@@ -1916,7 +1916,7 @@ test("tags follow Obsidian's rules: formatted as typed, nested tags are found by
   const p = app.page;
   const objs = () => p.evaluate(() => window.__canvastDebug.objects()) as Promise<Array<Record<string, unknown>>>;
   const id = await importOnCanvas(p);
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   await p.locator(`[data-testid="layers-panel"] li.layer[data-key="${id}"]`).click();
   await p.getByRole("button", { name: "Tags panel", exact: true }).click();
   await p.getByLabel("Add a tag to the selection").fill("My Tag!, project/design, 1984");
@@ -1943,7 +1943,7 @@ test("tags follow Obsidian's rules: formatted as typed, nested tags are found by
   await expect(p.getByTestId("asset-card")).toHaveCount(1);
   await p.getByTestId("assets-search").fill("");
   // Tags stored in an older form (spaces, punctuation) are formatted once at start-up, in the library and on the canvases.
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await saved(p);
   await p.evaluate(
     () =>
@@ -1989,7 +1989,7 @@ test("in-canvas tags: rename and delete a tag on every canvas, from the Tags pan
   const p = app.page;
   const tagsOf = async (id: string) => ((await objects(p)) as Array<{ id: string; tags?: string[] }>).find((o) => o.id === id)?.tags;
   const tagIt = async (id: string, text: string): Promise<void> => {
-    if (!(await p.getByTestId("layers-panel").isVisible())) await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+    if (!(await p.getByTestId("layers-panel").isVisible())) await command(p, "panel.layers");
     await p.locator(`[data-testid="layers-panel"] li.layer[data-key="${id}"]`).click();
     if (!(await p.getByTestId("tags-panel").isVisible())) await p.getByRole("button", { name: "Tags panel", exact: true }).click();
     await p.getByLabel("Add a tag to the selection").fill(text);
@@ -2038,7 +2038,7 @@ test("in-canvas tags: rename and delete a tag on every canvas, from the Tags pan
   await p.getByRole("menuitem", { name: "Delete canvas tag keep" }).click();
   await p.getByRole("button", { name: "Delete tag" }).click();
   await expect(ctags.getByRole("button", { name: /^#keep/ })).toHaveCount(0);
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect.poll(() => tagsOf(second)).toBeUndefined();
   await openCanvas(p, /Canvas 1/, "Board 1 › Canvas 1");
   await expect.poll(() => tagsOf(first)).toBeUndefined();
@@ -2050,7 +2050,7 @@ test("in-canvas tags: tag items on the canvas, list them across the workspace, a
   const objs = () => p.evaluate(() => window.__canvastDebug.objects()) as Promise<Array<Record<string, unknown>>>;
   const id = await importOnCanvas(p);
   // Tag the selected item from the Tags panel (they belong to this instance, not to the library).
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   await p.locator(`[data-testid="layers-panel"] li.layer[data-key="${id}"]`).click();
   await p.getByRole("button", { name: "Tags panel", exact: true }).click();
   const tagBox = p.getByLabel("Add a tag to the selection");
@@ -2511,7 +2511,7 @@ test("wide screen: the library and details panels are resized by their edges (dr
   expect(await w(insp)).toBe(insp0 + 66);
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.locator('[data-testid="asset-card"]').first().click();
   expect(await w(side), "kept over a reload").toBe(side0 + 60);
   const sg2 = (await p.getByTestId("side-grip").boundingBox())!; // the grip has no width of its own: its hit area is a pseudo-element
@@ -2634,7 +2634,7 @@ test("a folder is imported with every file in it, and the files are put in libra
   writeFileSync(resolve(root, "pics/a.png"), a);
   writeFileSync(resolve(root, "pics/sub/b.png"), b);
   writeFileSync(resolve(root, "pics/.hidden/c.png"), c); // hidden: left out
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-folder-input").setInputFiles(resolve(root, "pics"));
   await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.filter((e) => (e.folderIds ?? []).length).length).toBe(2); // (imported, then filed)
   const listing = await p.evaluate(() => window.__canvastDebug.assetListing());
@@ -2689,7 +2689,7 @@ test("what a file says about itself is shown in its details (camera, settings, o
   const img = ((await p.evaluate(() => window.__canvastDebug.objects())) as unknown as Array<{ w: number; h: number; pixelW: number; pixelH: number }>)[0]!;
   expect(img.h, "shown turned: taller than wide").toBeGreaterThan(img.w);
   expect(img.pixelH).toBeGreaterThan(img.pixelW);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.locator('[data-testid="asset-card"]').first().click();
   const meta = p.getByTestId("asset-metadata");
   await expect(meta).toBeVisible();
@@ -2711,7 +2711,7 @@ test("what a file says about itself is shown in its details (camera, settings, o
 
 test("the viewer's header and its buttons follow Density", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "a.md", mimeType: "text/markdown", buffer: Buffer.from("# A\n") });
   await p.locator('[data-testid="asset-card"]').dblclick();
   const back = p.getByTestId("slide-view").locator('[data-act="close"]');
@@ -2766,7 +2766,7 @@ test("library Copy of an SVG puts the SVG itself beside its PNG, and Paste keeps
   test.skip(browserName !== "chromium", "reading and writing the clipboard in the test harness is Chromium's");
   const p = app.page;
   await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><circle cx="20" cy="15" r="9" fill="#123456"/></svg>';
   await p.getByTestId("assets-import-input").setInputFiles({ name: "mark.svg", mimeType: "image/svg+xml", buffer: Buffer.from(SVG) });
   const card = p.locator('[data-testid="asset-card"]');
@@ -2785,7 +2785,7 @@ test("library Copy puts the picture on the system clipboard and Copy file name i
   test.skip(browserName !== "chromium", "reading and writing the clipboard in the test harness is Chromium's");
   const p = app.page;
   await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const names = async (): Promise<string[]> => (await p.evaluate(async () => (await window.__canvastDebug.assetListing()).entries.map((e) => e.name))).sort();
   const put = (text: string | null, shade: string) =>
     p.evaluate(async ([t, shade]) => {

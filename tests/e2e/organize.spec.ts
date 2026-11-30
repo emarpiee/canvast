@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { APP_URL, expect, test, importMode } from "./harness";
+import { APP_URL, expect, test, importMode, command } from "./harness";
 import { blockyFixture, makePng } from "./png";
 import { readZip } from "../../src/storage/zip";
 
@@ -23,7 +23,7 @@ const side = (p: Page, label: RegExp) => p.getByTestId("assets-side").getByRole(
 const onName = { position: { x: 24, y: 8 } };
 
 async function libraryWithTwo(p: Page): Promise<void> {
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([
     { name: "blocks.png", mimeType: "image/png", buffer: BLOCKS },
     { name: "green.png", mimeType: "image/png", buffer: GREEN },
@@ -181,7 +181,7 @@ test("tags and favourites: edit in the inspector, filter by sidebar and search, 
   await expect(recent.getByTestId("search-saved")).toContainText("/ green");
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await box.focus();
   await recent.getByRole("button", { name: "/ green", exact: true }).click();
   await expect(box).toHaveValue("green");
@@ -258,7 +258,7 @@ test("tags and favourites: edit in the inspector, filter by sidebar and search, 
   // Everything survives a reload.
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await pick(p, HASH);
   await expect(p.getByTestId("asset-tags")).toHaveText(/#Hands/);
   await expect(p.getByTestId("asset-favorite")).toHaveAttribute("aria-pressed", "true");
@@ -300,7 +300,7 @@ test("hiding: a hidden item is in no list until the word is typed (and the passw
   await expect(p.locator('[data-pw-card="hidden"] [data-pw-state]')).toContainText(/The password was set|A password is set/);
 
   // The word opens the list, after the password; a wrong one asks again.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   // A filter left on outside hidden mode is kept for its end, and the reset button inside says only hidden mode's own (it showed and did nothing).
   const reset = p.getByTestId("assets-reset-filters");
   await side(p, /^Favourites/).click(onName);
@@ -322,8 +322,8 @@ test("hiding: a hidden item is in no list until the word is typed (and the passw
   const stay = p.getByTestId("hidden-mode-stay");
   await stay.click();
   await expect(stay).toHaveAttribute("aria-pressed", "true");
-  await p.getByTestId("view-canvas").click();
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.canvas");
+  await command(p, "go.library");
   await expect(bar).toBeVisible();
   await expect(cards(p)).toHaveCount(1);
   await stay.click();
@@ -369,7 +369,7 @@ test("hiding: a hidden item is in no list until the word is typed (and the passw
   await expect(cards(p)).toHaveCount(1);
 
   // An export that would carry it asks; leaving it out keeps it out of the file.
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.getByTestId("save-status").click();
   const [dl] = await Promise.all([p.waitForEvent("download"), (async () => {
     await p.getByTestId("set-export-full").click();
@@ -383,20 +383,20 @@ test("hiding: a hidden item is in no list until the word is typed (and the passw
   expect(manifest.assets.map((a) => a.hash)).toEqual([GREEN_HASH]);
 
   // Hidden mode ends when the library is left; with "remember the password" on, it begins again without asking until the tab closes.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(bar).toBeHidden();
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: /Privacy/ }).click();
   await p.locator('[data-row="library.hiddenRemember"] input').check();
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await search.fill("hidden:");
   await p.getByTestId("prompt-input").fill("secret");
   await p.getByTestId("prompt-ok").click();
   await expect(side(p, /^All hidden items/)).toContainText("1");
   // Remembered: its pictures on canvases show (the screen only; files and copies keep the padlock).
   await expect.poll(locked).toBe(false);
-  await p.getByTestId("view-canvas").click();
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.canvas");
+  await command(p, "go.library");
   await expect(bar).toBeHidden();
   await search.fill("hidden:");
   await expect(side(p, /^All hidden items/)).toContainText("1");
@@ -407,21 +407,21 @@ test("hiding: a hidden item is in no list until the word is typed (and the passw
   await p.locator('[data-row="library.hiddenRemember"] input').uncheck();
   await expect.poll(locked).toBe(true);
   // Stay in hidden mode (remembering off): while hidden mode stays on outside the library, its pictures show on canvases; Exit locks them.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await search.fill("hidden:");
   await p.getByTestId("prompt-input").fill("secret");
   await p.getByTestId("prompt-ok").click();
   await p.getByTestId("hidden-mode-stay").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect.poll(locked).toBe(false);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("hidden-mode-exit").click();
   await expect.poll(locked).toBe(true);
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: /Privacy/ }).click();
   await p.locator('[data-row="library.hiddenStay"] input').uncheck();
   await p.locator('[data-row="library.hiddenRemember"] input').check();
-  await p.getByTestId("view-assets").click(); // (the password given again, now remembered)
+  await command(p, "go.library"); // (the password given again, now remembered)
   await search.fill("hidden:");
   await p.getByTestId("prompt-input").fill("secret");
   await p.getByTestId("prompt-ok").click();
@@ -429,7 +429,7 @@ test("hiding: a hidden item is in no list until the word is typed (and the passw
 
   // The password and these settings stay out of a backup unless the person includes them when asked.
   const backup = async (include: boolean): Promise<{ hiddenLock?: string; settings?: Record<string, unknown> }> => {
-    await p.getByTestId("view-canvas").click();
+    await command(p, "go.canvas");
     await p.getByTestId("save-status").click();
     const [d] = await Promise.all([p.waitForEvent("download"), (async () => {
       await p.getByTestId("set-export-full").click();
@@ -452,7 +452,7 @@ test("hiding: a hidden item is in no list until the word is typed (and the passw
   expect(await locked()).toBe(false); // (the password given again with remembering on: shown on the screen)
 
   // Shown again (from hidden mode, begun without the password now): its pictures are drawn again.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await search.fill("hidden:");
   await pick(p, HASH);
   await p.getByTestId("asset-hide").click();
@@ -480,7 +480,7 @@ test("a long sidebar list shows its first rows and a button for the rest; the op
   await p.getByTestId("tag-list").getByTestId("side-show-all").click();
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(tags).toHaveCount(15); // (shown in full again, as it was left)
   expect(app.consoleErrors).toEqual([]);
 });
@@ -620,7 +620,7 @@ test("tags, favourites, folders, notes and fields travel in archives and merge o
   await expect.poll(() => p.evaluate((h) => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.hash === h)?.thumb ?? null), HASH)).toMatch(/^[0-9a-f]{64}$/);
   const thumb = await p.evaluate((h) => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.hash === h)!.thumb!), HASH);
 
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.getByTestId("save-status").click();
   const [dl] = await Promise.all([p.waitForEvent("download"), p.getByTestId("set-export-full").click()]);
   const bytes = await readFile((await dl.path())!);
@@ -648,7 +648,7 @@ test("tags, favourites, folders, notes and fields travel in archives and merge o
     await q.getByTestId("confirm-ok").click();
     await expect(q.getByTestId("toast")).toContainText("Imported");
   }
-  await q.getByTestId("view-assets").click();
+  await command(q, "go.library");
   await expect(q.getByTestId("folder-tree").getByRole("button", { name: /^Refs/ })).toHaveCount(1);
   await q.getByTestId("folder-tree").getByRole("button", { name: /^Refs/ }).click(onName); // (folders start folded: Refs opened to show Hands)
   await expect(q.getByTestId("folder-tree").getByRole("button", { name: /^Hands/ })).toHaveCount(1);
@@ -673,7 +673,7 @@ test("a read-only tab sees the writer's changes and cannot edit organization", a
   await p2.setViewportSize({ width: 1280, height: 800 });
   await p2.goto(APP_URL);
   await p2.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p2.getByTestId("view-assets").click();
+  await command(p2, "go.library");
   await card(p2, HASH).click();
   await expect(p2.getByTestId("asset-tag-input")).toBeDisabled();
   await expect(p2.getByTestId("asset-favorite")).toBeDisabled();
@@ -733,7 +733,7 @@ test("the workspace menu exports the whole workspace as a backup or as plain fil
   await newFolder(p, "Refs");
   await pick(p, HASH);
   await fileInto(p, "Refs");
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   const crumb = p.getByTestId("view-canvas");
   const zipPaths = async (choice: RegExp): Promise<string[]> => {
     await crumb.click();
@@ -760,12 +760,12 @@ test("the workspace menu exports the whole workspace as a backup or as plain fil
   await q.setViewportSize({ width: 1280, height: 800 });
   await q.goto(APP_URL);
   await q.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await q.getByTestId("view-canvas").click();
+  await command(q, "go.canvas");
   await q.getByTestId("nav-import-input").setInputFiles({ name: bk.suggestedFilename(), mimeType: "application/zip", buffer: bytes });
   await importMode(q);
   await q.getByTestId("confirm-ok").click();
   await expect(q.getByTestId("toast")).toContainText("Imported");
-  await q.getByTestId("view-assets").click();
+  await command(q, "go.library");
   await expect(cards(q)).toHaveCount(2);
   await expect(q.getByTestId("folder-tree").getByRole("button", { name: /^Refs/ })).toHaveCount(1);
   await context.close();
@@ -784,7 +784,7 @@ test("the library's filters are kept over a reload, are said over the grid, and 
   await expect(reset).toBeVisible();
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(p.getByTestId("assets-usage")).toHaveValue("unused");
   await expect(p.getByTestId("assets-sort")).toHaveValue("name");
   await expect(p.getByTestId("assets-sort-dir")).toHaveAttribute("aria-pressed", "true");
@@ -834,7 +834,7 @@ test("sidebar: one More menu per row (Escape closes only it, one click elsewhere
   await expect(p.getByTestId("folder-tree")).toHaveCount(0);
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(p.getByTestId("folder-tree")).toHaveCount(0);
   await p.getByRole("button", { name: "Folders", exact: true }).click();
   await expect(p.getByTestId("folder-tree")).toBeVisible();
@@ -848,7 +848,7 @@ test("sidebar: one More menu per row (Escape closes only it, one click elsewhere
   await expect.poll(order).toEqual(["ctags", "folders", "tags", "types"]);
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect.poll(order).toEqual(["ctags", "folders", "tags", "types"]);
   // Small screen: a strip naming the current choice; opening it shows the lists; choosing folds it again.
   await p.setViewportSize({ width: 390, height: 800 });
@@ -884,7 +884,7 @@ test("the workspace menu's ⋯ menu opens right beside its button, even though t
 
 test("a property's type belongs to its name: the value's control follows it, and a value that does not fit is kept and warned about", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const png = (c: number) => makePng(8, 8, () => [c, 90, 200, 255]);
   await p.getByTestId("assets-import-input").setInputFiles(["a", "b"].map((n, i) => ({ name: `${n}.png`, mimeType: "image/png", buffer: png(40 + i * 40) })));
   const card = (n: string) => p.locator(`[data-testid="asset-card"][title="${n}.png"]`);
@@ -984,14 +984,14 @@ test("a property's type belongs to its name: the value's control follows it, and
   // Kept over a restart.
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await card("b").click();
   await expect(p.getByLabel("Value of when")).toHaveAttribute("type", "date");
 });
 
 test("properties: a column, a sort, typed search, suggested values; a saved search brings its look back", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const png = (c: number) => makePng(8, 8, () => [c, 90, 200, 255]);
   await p.getByTestId("assets-import-input").setInputFiles(["a", "b", "c"].map((n, i) => ({ name: `${n}.png`, mimeType: "image/png", buffer: png(40 + i * 40) })));
   const card = (n: string) => p.locator(`[data-testid="asset-card"][title="${n}.png"]`);
@@ -1074,7 +1074,7 @@ test("properties: a column, a sort, typed search, suggested values; a saved sear
   await p.evaluate(() => localStorage.removeItem("canvast.assets.ui"));
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("side-saved").locator("button", { hasText: "kind:picture" }).first().click();
   await expect(p.getByTestId("assets-sort")).toHaveValue("name");
   await expect(head).toBeVisible();
@@ -1091,7 +1091,7 @@ test("properties: a column, a sort, typed search, suggested values; a saved sear
   // Kept over a restart; unticked, it is gone.
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(p.locator('.assets-list-head [data-col="prop:created"]')).toBeVisible();
   await p.getByTestId("assets-columns").click();
   await p.locator('[data-col-show="prop:created"]').click(); // (the panel is drawn again without it)
@@ -1102,7 +1102,7 @@ test("the library's details panel: its sections move as the sidebar's do, and st
   const p = app.page;
   // (tall enough that every section is in view: a drag that has to scroll the panel on its way is lost by the browser, not by the app)
   await p.setViewportSize({ width: 1280, height: 1100 });
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "d.png", mimeType: "image/png", buffer: makePng(8, 8, () => [40, 90, 200, 255]) });
   await p.locator('[data-testid="asset-card"]').first().click();
   const details = () => p.locator("[data-dsec]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["dsec"]));
@@ -1117,7 +1117,7 @@ test("the library's details panel: its sections move as the sidebar's do, and st
   await p.keyboard.press("Escape");
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.locator('[data-testid="asset-card"]').first().click();
   await expect.poll(details).toEqual(["file", "where", "notes", "organize", "links"]);
 });
@@ -1202,7 +1202,7 @@ test("canvases and boards can be duplicated, moved up and down, and a canvas mov
 
 test("several picked: each tag with how many have it, removed from all or added to the rest at once; tags typed with commas and a new folder go to all; a mixed folder shows counts, nothing ticked", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const files = [0, 1, 2, 3].map((i) => ({ name: `p${i}.png`, mimeType: "image/png", buffer: makePng(4, 4, () => [40 * i, 90, 160, 255]) }));
   await p.getByTestId("assets-import-input").setInputFiles(files);
   await expect(cards(p)).toHaveCount(4);
@@ -1250,7 +1250,7 @@ test("several picked: each tag with how many have it, removed from all or added 
 
 test("two folders a disk would take for one: the person chooses to merge or keep them separate, when naming and when renaming", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const label = (t: string) => p.locator(".side-label", { hasText: new RegExp(`^${t}$`) });
   await newFolder(p, "A: B");
   await expect(label("A: B")).toBeVisible();
@@ -1330,7 +1330,7 @@ test("on a canvas Delete everywhere asks as the library does and goes from every
 
 test("the library's own undo and redo; items dragged onto a folder or a tag; a plain click picks one alone after Ctrl+A; picks a search hides are shown and can be dropped", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const files = [0, 1, 2].map((i) => ({ name: `q${i}.png`, mimeType: "image/png", buffer: makePng(4, 4, () => [60 * i, 120, 90, 255]) }));
   await p.getByTestId("assets-import-input").setInputFiles(files);
   await expect(cards(p)).toHaveCount(3);
@@ -1392,7 +1392,7 @@ test("the library's own undo and redo; items dragged onto a folder or a tag; a p
 
 test("a plain click picks without opening or closing the details panel, so nothing moves under the pointer; toggling the panel keeps the picked item where it is", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const files = Array.from({ length: 40 }, (_, i) => ({ name: `g${i}.png`, mimeType: "image/png", buffer: makePng(8 + (i % 5) * 4, 8 + (i % 3) * 6, () => [6 * i, 100, 200, 255]) }));
   await p.getByTestId("assets-import-input").setInputFiles(files);
   await expect(p.getByTestId("assets-count")).toHaveText("40 items"); // (only the cards near the view are in the page)
@@ -1425,7 +1425,7 @@ test("Delete everywhere: an item in use on two canvases goes from both and from 
   await p.getByRole("button", { name: /^\+ New canvas/ }).click();
   await expect(p.getByTestId("workspace-nav")).toHaveText("Board 1 › Canvas 2");
   await place(); // the same original again, on Canvas 2 (open)
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await pick(p, HASH);
   await p.getByTestId("asset-delete").click(); // (in use: it asks to delete it everywhere)
   await expect(p.getByTestId("confirm-dialog")).toContainText("used 2 times");
@@ -1439,7 +1439,7 @@ test("Delete everywhere: an item in use on two canvases goes from both and from 
   });
   await expect.poll(images, { message: "off both canvases" }).toBe(0);
   // on the open canvas, Undo brings its instance back, and with it the item
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.keyboard.press("Control+z");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.objects().filter((o) => o.kind === "image").length)).toBe(1);
   await expect.poll(active).toBe("active");
@@ -1496,7 +1496,7 @@ test("custom thumbnails: a picture of the library, an uploaded one (its own cate
   // Kept over a reload; Automatic gives it its own picture again.
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(file.locator("img")).toHaveCount(1);
   await pick(p, fileHash);
   await choose(/^Original/);
@@ -1544,7 +1544,7 @@ test("a hidden picture shown on the canvas (its password remembered) never reach
   const red = () => p.evaluate(() => window.__canvastDebug.pixelAt(innerWidth / 2, innerHeight / 2)).then(([r, g]) => r > 180 && g < 80);
   await expect.poll(red).toBe(true);
   // Hidden, with a password remembered and given: the screen shows it.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await pick(p, hash);
   await p.getByTestId("asset-hide").click();
   // Hiding takes its file name off the open canvas: that canvas saves it itself, so its next save is not refused as changed elsewhere.
@@ -1558,17 +1558,17 @@ test("a hidden picture shown on the canvas (its password remembered) never reach
   }
   await expect(p.locator('[data-pw-card="hidden"] [data-pw-state]')).toContainText(/The password was set|A password is set/);
   await p.locator('[data-row="library.hiddenRemember"] input').check();
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-search").fill("hidden:");
   await p.getByTestId("prompt-input").fill("pw");
   await p.getByTestId("prompt-ok").click();
   await p.getByTestId("hidden-mode-exit").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect.poll(red).toBe(true);
   const label = () => p.evaluate(() => window.__canvastDebug.itemLabels().map((l) => l.text).join());
   await expect.poll(label).toBe("red.png"); // (shown with its picture)
   // A bookmark's picture is kept in the canvas file: drawn with the padlock, never the picture.
-  await p.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+  await command(p, "panel.bookmarks");
   await p.getByRole("button", { name: "Add bookmark" }).click();
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.bookmarkThumbs()[0] ?? "")).toMatch(/^data:image\/jpeg/);
   const reds = await p.evaluate(async () => {
@@ -1590,7 +1590,7 @@ test("a hidden picture shown on the canvas (its password remembered) never reach
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: /Privacy/ }).click();
   await p.locator('[data-row="library.hiddenRemember"] input').uncheck();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect.poll(red).toBe(false);
   await expect.poll(label).toBe("Hidden item.png");
 });
@@ -1598,7 +1598,7 @@ test("a hidden picture shown on the canvas (its password remembered) never reach
 test("a file imported with a folder open goes into it, dropped from outside or by Import; one the library had stays where it is", async ({ app }) => {
   const p = app.page;
   const first = makePng(5, 5, () => [10, 200, 30, 255]);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "had.png", mimeType: "image/png", buffer: first });
   await expect(p.getByTestId("asset-card")).toHaveCount(1);
   await p.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "box", "Box"));

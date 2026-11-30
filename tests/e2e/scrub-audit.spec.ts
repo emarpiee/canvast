@@ -1,4 +1,4 @@
-import { exportWith, expect, fieldLooks, test } from "./harness";
+import { exportWith, expect, fieldLooks, test, command } from "./harness";
 import type { App } from "./harness";
 import { makePng } from "./png";
 
@@ -84,7 +84,7 @@ test("audit: every number field of the app scrubs (lists the ones that do not)",
   const seen = new Set<string>();
   // A PDF's and a 3D model's views (their settings, where this machine has 3D graphics).
   await p.keyboard.press("Escape");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const tinyPdf = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n";
   await p.getByTestId("assets-import-input").setInputFiles({ name: "audit.pdf", mimeType: "application/pdf", buffer: Buffer.from(tinyPdf, "latin1") });
   await p.locator('[data-testid="asset-card"][title="audit.pdf"]').dblclick({ timeout: 15_000 });

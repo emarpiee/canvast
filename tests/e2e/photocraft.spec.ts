@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { expect, test, command } from "./harness";
 import type { App } from "./harness";
 import { makePng, makePsd } from "./png";
 
@@ -115,7 +115,7 @@ test("PhotoCraft opens a selected picture; its File > Open asks the library, and
   });
   expect(moves).toEqual([10, 20, 30]);
   // a view of its own: the Library shown, then PhotoCraft again, still running (its frame kept)
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(p.getByTestId("photocraft-view")).toBeHidden();
   await p.getByTestId("view-photocraft").click();
   await running(p);
@@ -124,7 +124,7 @@ test("PhotoCraft opens a selected picture; its File > Open asks the library, and
   await p.evaluate(() => document.querySelector<HTMLIFrameElement>(".photocraft-frame")!.contentWindow!.localStorage.setItem("photocraft.preferences", '{"version":2,"probe":7}'));
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.getSetting("photocraft.prefs"))).toContain('"probe":7');
   // a PSD of the library saved as PSD is a new version of that item, in its place: no copy, and no question of its type
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "sketch.psd", mimeType: "image/vnd.adobe.photoshop", buffer: Buffer.from("8BPS not a real one") });
   await p.getByTestId("asset-card").filter({ hasText: "sketch.psd" }).click();
   await p.getByTestId("asset-photocraft").click();
@@ -228,14 +228,14 @@ test("a file of any kind saved in PhotoCraft goes back into that file, session a
     { name: "sketch.psd", type: "image/vnd.adobe.photoshop", back: (n) => ({ name: "sketch.psd", bytes: makePsd(40, 30, [n * 30, n * 30, 10]), type: "image/vnd.adobe.photoshop" }) },
     { name: "paint.ora", type: "image/openraster", back: (n) => ({ name: "paint.ora", bytes: Buffer.concat([png, Buffer.from([n])]), type: "image/openraster" }) },
   ];
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   // (each its own bytes: the library keeps one item for the same bytes)
   for (const [i, k] of kinds.entries()) await p.getByTestId("assets-import-input").setInputFiles({ name: k.name, mimeType: k.type, buffer: k.name.endsWith(".psd") ? makePsd(40, 30, [5, 5, 5]) : makePng(40, 30, () => [20 * i, 200 - 20 * i, 90, 255]) });
   const names = kinds.map((k) => k.name).sort();
   await expect.poll(() => itemNames(p)).toEqual(names);
   for (const session of [1, 2]) {
     for (const k of kinds) {
-      await p.getByTestId("view-assets").click();
+      await command(p, "go.library");
       await p.getByTestId("asset-card").filter({ hasText: k.name }).first().click();
       await p.getByTestId("asset-photocraft").click();
       await running(p);

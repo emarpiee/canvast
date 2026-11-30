@@ -2,7 +2,7 @@ import { createHash, scrypt as nodeScrypt } from "node:crypto";
 import { createVault, nameKeys, sealFile, sealName, sealText, useScrypt } from "../../src/storage/hidden-vault";
 import { readFile } from "node:fs/promises";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { APP_URL, expect, openActions, rowAction, test, importMode, styleKind, saveSettings } from "./harness";
+import { APP_URL, expect, openActions, rowAction, test, importMode, styleKind, saveSettings, command } from "./harness";
 import { blockyFixture, makePng } from "./png";
 import { encodeGif } from "./gif";
 import { readZip, writeZip } from "../../src/storage/zip";
@@ -98,7 +98,7 @@ async function importArchive(p: Page, name: string, bytes: Buffer, accept = true
   await expect(dlg).toHaveCount(0);
   // Wait for the outcome, not the dialog: a fresh profile already shows "Board 1 › Canvas 1".
   if (accept) await expect(p.getByTestId("toast")).toContainText(/Imported|Import failed/);
-  await p.getByTestId("view-canvas").click(); // (the backup tools are in Settings > Storage; the canvas is read from here)
+  await command(p, "go.canvas"); // (the backup tools are in Settings > Storage; the canvas is read from here)
   return text;
 }
 
@@ -125,7 +125,7 @@ async function buildWorkspace(p: Page): Promise<void> {
   await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "123456789p-1590", cy: "-98765p-1590", zi: 1600, zf: 0.25, pz: 1600 }));
   await stroke(p, 640, 400);
   // A bookmark 1,600 levels in (its frame must be kept, exported and imported with the canvas).
-  await p.getByRole("button", { name: "Bookmarks panel" }).click();
+  await command(p, "panel.bookmarks");
   await p.getByRole("button", { name: "Add bookmark" }).click();
   await expect(p.getByTestId("bookmarks-panel").locator("li.bookmark")).toHaveCount(1);
   await p.getByRole("button", { name: "Hide the Bookmarks panel" }).click();
@@ -139,10 +139,10 @@ async function buildWorkspace(p: Page): Promise<void> {
   await expect(p.getByTestId("workspace-nav")).toHaveText("Board 2 › Canvas 1");
   await stroke(p, 500, 500);
   // An unused library asset.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "green.png", mimeType: "image/png", buffer: GREEN });
   await expect(p.locator(`[data-testid="asset-card"][data-hash="${GREEN_HASH}"]`)).toHaveCount(1);
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
 }
 
 test("a workspace backup round-trips to another browser profile exactly", async ({ app, browser }) => {
@@ -264,7 +264,7 @@ test("canvas, board and asset exports contain only what their scope needs", asyn
   m = await manifestOf(boardFile.bytes);
   expect([m["scope"], m.boards.map((b) => b.name), m.assets.length]).toEqual(["board", ["Board 2"], 0]);
   // Asset scope, from the Assets view inspector: the original and no canvases.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.locator(`[data-testid="asset-card"][data-hash="${GREEN_HASH}"]`).click();
   const assetFile = await download(p, () => p.getByTestId("asset-export").click());
   m = await manifestOf(assetFile.bytes);
@@ -339,12 +339,12 @@ test("away and back: a backup updates a workspace elsewhere and comes home: one 
   // A hidden item at home, left out of the backup (the default): coming back, it is not taken for one deleted away.
   const SECRET = makePng(3, 3, () => [90, 20, 160, 255]);
   const SECRET_HASH = createHash("sha256").update(SECRET).digest("hex");
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "secret.png", mimeType: "image/png", buffer: SECRET });
   await expect.poll(() => p.evaluate((h) => window.__canvastDebug.assetListing().then((l) => l.entries.some((e) => e.hash === h)), SECRET_HASH)).toBe(true);
   expect((await p.evaluate(() => window.__canvastDebug.hiddenOp("set", "pw"))).ok).toBe(true);
   await p.evaluate((h) => window.__canvastDebug.libraryOp("hide", h, "1"), SECRET_HASH);
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await openPanel(p);
   const home = await download(p, async () => {
     await p.getByTestId("set-export-full").click();
@@ -369,7 +369,7 @@ test("away and back: a backup updates a workspace elsewhere and comes home: one 
     await context.close();
   }
   // Home, meanwhile: a canvas of its own changed since its backup.
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   const drawn = (await objects(p)).length;
   await stroke(p, 300, 300);
   expect((await objects(p)).length).toBe(drawn + 1);
@@ -632,7 +632,7 @@ test("an incremental backup holds only what changed, a chain of backups restores
   const p = app.page;
   await buildWorkspace(p);
   // a saved style: an empty palette
-  await p.getByRole("button", { name: "Styles panel", exact: true }).click();
+  await command(p, "panel.styles");
   const panel = p.getByTestId("styles-panel");
   await styleKind(p, "palette");
   await panel.locator('[data-new-from="empty"]').click();
@@ -650,14 +650,14 @@ test("an incremental backup holds only what changed, a chain of backups restores
   expect(fullM["incremental"]).toBeUndefined();
   expect((fullM["styles"] as unknown[]).length).toBe(2);
 
-  await p.getByTestId("view-canvas").click(); // (Settings > Storage was open for the backup)
+  await command(p, "go.canvas"); // (Settings > Storage was open for the backup)
   // one canvas changes (a stroke on the open one) and one original is added
   const before = (await sess(p)).current!.canvasId;
   await stroke(p, 700, 300);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const NEW = makePng(5, 5, () => [200, 40, 40, 255]);
   await p.getByTestId("assets-import-input").setInputFiles({ name: "red.png", mimeType: "image/png", buffer: NEW });
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await saved(p);
 
   await openPanel(p);
@@ -751,7 +751,7 @@ test("a workspace password travels in a backup only when included, and an import
     await p.getByTestId("prompt-ok").click();
   }
   await expect(p.locator('[data-pw-card="workspace"] [data-pw-state]')).toContainText(/The password was set|A password is set/);
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await openPanel(p);
   // Left out (asked, and the first choice is to leave it out): no trace in the file.
   const left = await download(p, async () => {

@@ -1,4 +1,4 @@
-import { expect, test } from "./harness";
+import { expect, test, command } from "./harness";
 import { makePng } from "./png";
 
 import type { Locator } from "@playwright/test";
@@ -65,7 +65,7 @@ test("Pins (ADR 0208): Shift+R pins the open canvas in a window above every view
   await p.keyboard.up("d");
   expect(await p.evaluate(() => window.__canvastDebug.camera()), "the main view did not move with a key pressed in Pins").toEqual(cam);
   // above every view: still shown over the Library
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(pins).toBeVisible();
   // and its canvas's keys and commands work there too (Delete, Ctrl+Z): a Pins window is on its canvas over any view
   await p.mouse.click(at.x + 30, at.y + 20);
@@ -82,13 +82,13 @@ test("Pins (ADR 0208): Shift+R pins the open canvas in a window above every view
 
 test("a Pins window shows pictures of the library as the Library's own grid, then its viewer (its filmstrip, zoom and slideshow), for all of them or a folder; the Library view is left as it was", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").first().setInputFiles([
     { name: "red.png", mimeType: "image/png", buffer: makePng(60, 40, () => [200, 40, 40, 255]) },
     { name: "teal.png", mimeType: "image/png", buffer: makePng(40, 60, () => [30, 160, 150, 255]) },
   ]);
   await expect(p.locator("#assets-view").getByTestId("asset-card")).toHaveCount(2);
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.evaluate(() => window.__canvastDebug.runCommand("pins.open", { source: "all" }, "test"));
   const pins = p.getByTestId("pins");
   // the Library's own grid of the folder's pictures first (no bar, sidebar or details)

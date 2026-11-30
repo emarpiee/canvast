@@ -1,4 +1,4 @@
-import { exportWith, expect, test } from "./harness";
+import { exportWith, expect, test, command } from "./harness";
 import { readFileSync } from "node:fs";
 import { blockyFixture, makePng, makePsd } from "./png";
 import { writeZip } from "../../src/storage/zip";
@@ -61,7 +61,7 @@ test("any file imports: a 3D model becomes a card on the canvas and in the libra
   expect(zbytes).toContain("robot.glb");
   expect(zbytes).toContain("notes.txt");
   // The library: a card for each, the chip and what to do in the details, download there too.
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(p.getByTestId("asset-card")).toHaveCount(2);
   await p.locator('[data-testid="asset-card"][aria-label^="robot.glb"]').click();
   const info = p.getByTestId("asset-file-info");
@@ -92,7 +92,7 @@ test("an art file shows the picture it keeps, in that picture's shape, on the ca
   await expect(p.getByTestId("toast")).not.toContainText("no preview");
   await p.getByTestId("import-input").setInputFiles({ name: "fake.kra", mimeType: "", buffer: Buffer.from("no zip in here") });
   await expect.poll(async () => (await objects(p)).length).toBe(2);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const thumb = (name: string) => p.locator(`[data-testid="asset-card"][aria-label^="${name}"] .asset-thumb img`);
   const shape = (name: string) => thumb(name).evaluate((i: HTMLImageElement) => [i.naturalWidth, i.naturalHeight]);
   await expect.poll(() => shape("art.ora")).toEqual([80, 40]);
@@ -161,7 +161,7 @@ test("files with an unknown extension, none, or a picture the browser cannot rea
     { name: "ok.png", mimeType: "image/png", buffer: blockyFixture() },
   ]);
   await expect.poll(async () => (await objects(p)).length).toBe(4);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(p.getByTestId("asset-card")).toHaveCount(4);
   const chipOf = async (name: string, expected: string): Promise<void> => {
     await p.locator(`[data-testid="asset-card"][aria-label^="${name}"]`).click();
@@ -176,7 +176,7 @@ test("files with an unknown extension, none, or a picture the browser cannot rea
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await expect.poll(async () => (await objects(p)).length).toBe(4);
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(p.getByTestId("asset-card")).toHaveCount(4);
   expect(app.consoleErrors).toEqual([]);
 });
@@ -184,7 +184,7 @@ test("files with an unknown extension, none, or a picture the browser cannot rea
 test("an SVG keeps its real preview (not a card), and the extension chip shows only while a library card is pointed at (ADR 0078)", async ({ app }) => {
   const p = app.page;
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#c33"/></svg>');
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "logo.svg", mimeType: "image/svg+xml", buffer: svg });
   await expect(p.getByTestId("asset-card")).toHaveCount(1);
   const card = p.getByTestId("asset-card");
@@ -217,7 +217,7 @@ test("an SVG keeps its real preview (not a card), and the extension chip shows o
 
 test("opening the Assets view does not move the focus into the search box; only Ctrl+Shift+F does", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await expect(p.getByTestId("assets-search")).not.toBeFocused();
   await p.keyboard.press("Control+Shift+f");
   await expect(p.getByTestId("assets-search")).toBeFocused();
@@ -226,7 +226,7 @@ test("opening the Assets view does not move the focus into the search box; only 
 
 test("rename assets: one (a new name, even a new extension) and many (enumerate, replace text, add text, change the extension), with a preview (ADR 0085)", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([
     { name: "robot.glb", mimeType: "model/gltf-binary", buffer: Buffer.from("glTF-bytes-1") },
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("some notes") },
@@ -330,13 +330,13 @@ test("rename assets: one (a new name, even a new extension) and many (enumerate,
 
 test("an item placed from the library keeps the file's name of that moment as its layer name", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   const png = makePng(4, 4, () => [30, 160, 70, 255]);
   await p.getByTestId("assets-import-input").setInputFiles({ name: "green.png", mimeType: "image/png", buffer: Buffer.from(png) });
   const card = p.locator('[data-testid="asset-card"]').first();
   await expect(card).toBeVisible();
   const hash = await card.getAttribute("data-hash");
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.evaluate((h) => window.__canvastDebug.placeFromLibrary(h), hash!);
   await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.objects())).at(-1)?.["name"]).toBe("green.png");
   // hidden later: no name of it stays on the canvas

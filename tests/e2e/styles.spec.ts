@@ -1,4 +1,4 @@
-import { expect, outlineShapes, test, styleKind, openAdjust } from "./harness";
+import { expect, outlineShapes, test, styleKind, openAdjust, command } from "./harness";
 import type { App } from "./harness";
 import { makePng } from "./png";
 import { serializeAco } from "../../src/assets/aco";
@@ -36,7 +36,7 @@ test("Styles: a shape painted with a saved colour follows it when the colour is 
   const fill = async () => (await objs(app)).find((o) => o.id === a.id)!.fill;
   await p.keyboard.press("v");
   await p.mouse.click(...(await centre(app, a.id)));
-  await p.getByRole("button", { name: "Styles panel", exact: true }).click();
+  await command(p, "panel.styles");
   const panel = p.getByTestId("styles-panel");
   await styleKind(p, "colour");
   await expect(panel.locator("[data-kind-pick] .menu-count")).toHaveText("0");
@@ -77,7 +77,7 @@ test("Styles: a gradient is saved from the fill picker, applied (the part asked 
   await pop.locator("[data-save-gradient]").click();
   await expect(pop.locator("[data-saved]")).toHaveCount(2);
 
-  await p.getByRole("button", { name: "Styles panel", exact: true }).click();
+  await command(p, "panel.styles");
   const panel = p.getByTestId("styles-panel");
   const card = (name: string) => panel.locator(".style-card", { hasText: name });
   await styleKind(p, "gradient");
@@ -160,7 +160,7 @@ test("Styles: a palette from the selection's colours is opened, a colour of it a
   const shape = (await objs(app)).at(-1)!;
   await p.keyboard.press("v");
   await p.mouse.click(...(await centre(app, shape.id)));
-  await p.getByRole("button", { name: "Styles panel", exact: true }).click();
+  await command(p, "panel.styles");
   const panel = p.getByTestId("styles-panel");
   await styleKind(p, "palette");
   await expect(panel.getByTestId("palette-empty")).toContainText("A palette is a set of colours"); // a first-time person is told what to do
@@ -238,7 +238,7 @@ test("Styles: a text style is saved from a picked text and put on another one (s
   await p.getByRole("radio", { name: "Align right" }).click();
   await p.getByRole("spinbutton", { name: "Text size (px at this zoom)" }).fill("30");
   await p.getByRole("spinbutton", { name: "Text size (px at this zoom)" }).press("Enter");
-  await p.getByRole("button", { name: "Styles panel" }).click();
+  await command(p, "panel.styles");
   await styleKind(p, "text");
   await p.getByRole("button", { name: "Save from the text" }).click();
   await expect(p.getByTestId("styles-panel").locator(".style-card")).toHaveCount(1);
@@ -257,7 +257,7 @@ test("Styles: a text style is saved from a picked text and put on another one (s
 
 test("Styles: a gradient map on a picture maps its brightness onto a saved gradient, by an amount, in one undo step", async ({ app }) => {
   const p = app.page;
-  await p.getByRole("button", { name: "Styles panel", exact: true }).click();
+  await command(p, "panel.styles");
   await p.getByTestId("styles-import").setInputFiles({ name: "sunset.ggr", mimeType: "text/plain", buffer: Buffer.from(SUNSET) });
   await styleKind(p, "gradient");
   await expect(p.getByTestId("styles-panel").locator(".style-card", { hasText: "Sunset" })).toBeVisible();

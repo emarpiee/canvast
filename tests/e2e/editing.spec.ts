@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import * as D from "../../src/core/dyadic";
-import { LIMITS, boolWith, chooseInMenu, distance, expect, maskWith, pathWith, recordMetric, reps, setPenColour, sheetWith, test, saveSettings } from "./harness";
+import { LIMITS, boolWith, chooseInMenu, distance, expect, maskWith, pathWith, recordMetric, reps, setPenColour, sheetWith, test, saveSettings, command } from "./harness";
 import { encodeGif } from "./gif";
 import { makeWav } from "./video";
 import type { App } from "./harness";
@@ -717,11 +717,11 @@ test("resize with side handles: corners and sides follow the pointer; Shift keep
 
 test("panning while dragging goes by the pointer: near an edge of the view it pans while the pointer rests there; the object past the edge with the pointer away pans nothing; its switch turns it off", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-assets").click();
+  await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "o.png", mimeType: "image/png", buffer: makePng(480, 80, () => [200, 60, 40, 255]) });
   await p.locator('[data-testid="asset-card"][title="o.png"]').click();
   await p.getByTestId("asset-place").click();
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.objects().length)).toBe(1);
   const box = () => p.evaluate(() => { const d = window.__canvastDebug; return d.objectScreen(d.objects()[0]!.id)!.box; });
   const centerX = () => p.evaluate(() => window.__canvastDebug.camera().cx);
@@ -756,7 +756,7 @@ test("panning while dragging goes by the pointer: near an edge of the view it pa
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: "Navigation", exact: true }).click();
   await p.locator('[data-set="nav.edgePanOn"]').click({ force: true });
-  await p.getByTestId("view-canvas").click();
+  await command(p, "go.canvas");
   await p.keyboard.press("f");
   await expect.poll(() => p.evaluate(() => { const d = window.__canvastDebug; return !!d.objectScreen(d.objects()[0]!.id); })).toBe(true);
   await p.waitForTimeout(600);
@@ -1029,7 +1029,7 @@ test("F after selecting another item focuses that item (the cycle goes on only f
     expect(Math.abs((nb.minX + nb.maxX) / 2 - 640), "and is in the middle").toBeLessThan(60);
   } else {
     // b is off screen at this zoom: select it by its layer row instead.
-    await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+    await command(p, "panel.layers");
     await p.getByTestId("layers-panel").locator(`li.layer[data-key="${b.id}"]`).click();
     expect(await selection(app)).toEqual([b.id]);
     await alt();
@@ -1491,11 +1491,11 @@ test("every kind of object snaps when resized by a handle: to another object's e
   /** A large picture placed from the library, as one usually is. */
   const libraryPicture = async () => {
     const n = await count();
-    await p.getByTestId("view-assets").click();
+    await command(p, "go.library");
     await p.getByTestId("assets-import-input").setInputFiles({ name: "big.png", mimeType: "image/png", buffer: bigPng });
     await p.locator('[data-testid="asset-card"][title="big.png"]').click();
     await p.getByTestId("asset-place").click();
-    await p.getByTestId("view-canvas").click();
+    await command(p, "go.canvas");
     await expect.poll(count).toBe(n + 1);
     await key(app, "v");
     const id = (await objects(app)).find((o) => o.kind === "image")!.id;
@@ -1505,11 +1505,11 @@ test("every kind of object snaps when resized by a handle: to another object's e
   /** A note's card placed from the library: it is laid out again to its new shape as it is resized. */
   const noteCard = async () => {
     const n = await count();
-    await p.getByTestId("view-assets").click();
+    await command(p, "go.library");
     await p.getByTestId("assets-import-input").setInputFiles({ name: "a-note.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
     await p.locator(`[data-testid="asset-card"][data-hash="${createHash("sha256").update(NOTE).digest("hex")}"]`).click();
     await p.getByTestId("asset-place").click();
-    await p.getByTestId("view-canvas").click();
+    await command(p, "go.canvas");
     await expect.poll(count).toBe(n + 1);
     await key(app, "v");
     const id = (await objects(app)).find((o) => o.kind === "image")!.id;
@@ -1729,7 +1729,7 @@ test("Ctrl+click where nothing can be picked opens the list to choose from: a gr
   await row(a!).click();
   expect(await sel()).toEqual([a]);
   // a hidden thing under the pointer, nothing else there: its row shows it again
-  await p.getByRole("button", { name: "Layers panel", exact: true }).click();
+  await command(p, "panel.layers");
   await p.getByTestId("layers-panel").locator('[data-do="hide"]').click();
   await expect.poll(async () => (await objects(app)).find((o) => o.id === a)!["hidden"]).toBe(true);
   await key(app, "Escape");
