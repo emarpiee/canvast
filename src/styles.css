@@ -3637,9 +3637,6 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
    Delete; refused: as Move), what it did in its own action's colour, why under it; rows chosen to run again or keep as a macro. */
 .agent-log-bar { justify-content: flex-start; flex-wrap: wrap; margin-bottom: var(--s-6); }
 .agent-log-bar [data-agent-macros] { margin-left: auto; }
-dialog.confirm .confirm-list.agent-log li.agent-row { align-items: flex-start; }
-.agent-row input[type="checkbox"] { flex: none; }
-.agent-row.is-picked { background: var(--text-chosen); }
 .agent-state { flex: none; min-width: 9ch; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.04em; color: var(--tone, var(--hud-muted)); }
 .agent-state[data-state="done"] { --tone: var(--tone-create); }
 .agent-state[data-state="failed"] { --tone: var(--tone-remove); }
@@ -3656,5 +3653,18 @@ dialog.confirm .confirm-list.agent-log li.agent-row { align-items: flex-start; }
 /* Activity (ui/activity-panel.ts), in the shared window over everything (ui/top-window.ts) */
 .activity-panel .activity-tabs { display: flex; margin: var(--s-4) var(--s-4) 0; }
 .activity-panel .activity-tabs button { flex: 1; }
-.activity-panel .panel-body { padding: var(--s-6); }
-.activity-panel .agent-log-bar { display: flex; flex-wrap: wrap; gap: var(--s-4); }
+.activity-panel .panel-body { display: flex; flex-direction: column; padding: 0; }
+.activity-panel .activity-bar { display: flex; align-items: center; gap: var(--s-4); min-height: var(--bar-h); margin: 0; padding: var(--s-2) var(--s-4); background: var(--hud-bg); border-bottom: var(--line-w) solid var(--hud-border); }
+.activity-panel .activity-all { display: inline-flex; align-items: center; gap: var(--s-4); color: var(--hud-muted); font-size: var(--text-sm); }
+.activity-panel .activity-tools { display: inline-flex; margin-left: auto; color: var(--hud-muted); }
+.activity-panel .activity-list { padding: var(--s-2); }
+.activity-row { gap: var(--s-4); }
+.activity-row input[type="checkbox"] { flex: none; }
+.activity-row.is-picked { background: var(--text-chosen); }
+.activity-row .agent-state { min-width: 10ch; }
+.activity-row .layer-name { font-size: var(--text-sm); }
+.activity-row .agent-log-why { margin-left: var(--s-2); }
+.activity-row time { flex: none; color: var(--hud-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.activity-row .activity-acts { display: inline-flex; flex: none; min-width: calc(var(--row-btn) * 2); justify-content: flex-end; visibility: hidden; }
+.activity-row:hover .activity-acts, .activity-row:focus-within .activity-acts { visibility: visible; }
+@media (hover: none) { .activity-row .activity-acts { visibility: visible; } }

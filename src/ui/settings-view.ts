@@ -841,13 +841,13 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     const split = (e.target as HTMLElement).closest<HTMLSelectElement>("[data-library-split]");
     if (split && backup?.librarySplit) pressCommand("settings.librarySplit", { split: split.value });
   });
-  // view-state: (the file picker of settings.importBackup)
+  // commands: settings.importBackup (the files chosen)
   root.addEventListener("change", (e) => {
     const input = e.target as HTMLInputElement;
     if (input.dataset["testid"] !== "set-import-input" || !backup) return;
     const files = [...(input.files ?? [])];
     input.value = "";
-    if (files.length) void backup.importFiles(files).then(() => storage());
+    if (files.length) pressCommand("settings.importBackup", { files });
   });
 
   /** The command waiting for its keys (Change replaces what it has, Add puts another beside it). */
@@ -900,7 +900,12 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     setCmd("keys.resetAll", "Reset every shortcut", "All back to their own keys", "edit", [], () => settings.reset("keys.custom" as SettingKey)),
     ...(["set", "remove", "lock", "newkey"] as const).map((action) => setCmd(`password.${action}`, { set: "Set a password", remove: "Remove a password", lock: "Lock now", newkey: "A new key" }[action], { set: "Of the hidden items or the workspace", remove: "Of the hidden items or the workspace", lock: "Nothing opens until the password is typed", newkey: "Encrypt again with a new key" }[action], action === "lock" ? "edit" : "refused", [KIND], (o) => void passwordCard(o["kind"] as "hidden" | "workspace", action), () => (backup ? null : "Not in this build."))),
     setCmd("settings.librarySplit", "Split the library's index", "Into more, smaller files", "edit", [{ name: "split", type: "choice", doc: "1, 2 or 3", required: true, choices: ["1", "2", "3"] }], (o) => void backup?.librarySplit?.set(Number(o["split"]) as 1 | 2 | 3).then(() => fillSplit()), () => (backup?.librarySplit ? null : "Not in this build.")),
-    setCmd("settings.importBackup", "Import a backup", "A .canvast file into this workspace", "confirm", [], () => root.querySelector<HTMLInputElement>('[data-testid="set-import-input"]')?.click(), () => (backup ? null : "Not in this build.")),
+    setCmd("settings.importBackup", "Import a backup", "A .canvast file into this workspace", "confirm", [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the file picker opens" }], (o) => {
+      if (o["files"] === undefined) return void root.querySelector<HTMLInputElement>('[data-testid="set-import-input"]')?.click();
+      const files = o["files"];
+      if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
+      return backup?.importFiles(files).then(() => storage());
+    }, () => (backup ? null : "Not in this build.")),
     setCmd("notes.repairLinks", "Repair links in notes", "Broken links written again to the items they meant", "edit", [], async () => {
       const r = await backup?.repairNoteLinks?.();
       const note = root.querySelector<HTMLElement>("[data-repair-note]");

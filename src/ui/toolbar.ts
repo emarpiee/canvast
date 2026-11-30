@@ -992,14 +992,14 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   liveNumber(outlineWInput, (v, final) => v >= 0 && pressCommand("item.setStrokeWidth", { px: v, live: !final }));
   shapeInput("[data-sel-inner]", (v) => (v >= 5 && v <= 95 ? { inner: v / 100 } : null));
 
-  // Drag a number's field to change it, live (one undo step when released): the quick way to a radius, a count, a ratio.
+  // Drag a number's field to change it, live (one undo step when released): the quick way to a radius, a count, a ratio. Each runs the field's own command.
   const scrubs: Record<string, { to(start: number, dx: number): number; apply(v: number, final: boolean): void }> = {
-    radius: { to: (v, dx) => Math.max(0, v + dx), apply: (v, f) => actions.cornersSelected([v], f) },
-    smooth: { to: (v, dx) => Math.max(0, Math.min(100, Math.round(v + dx / 2))), apply: (v, f) => actions.setSmoothing(v, f) },
-    sides: { to: (v, dx) => Math.max(3, Math.min(24, Math.round(v + dx / 12))), apply: (v, f) => actions.shapeSelected({ sides: v }, f) },
-    tips: { to: (v, dx) => Math.max(3, Math.min(24, Math.round(v + dx / 12))), apply: (v, f) => actions.shapeSelected({ tips: v }, f) },
-    inner: { to: (v, dx) => Math.max(5, Math.min(95, Math.round(v + dx / 2))), apply: (v, f) => actions.shapeSelected({ inner: v / 100 }, f) },
-    "outline-w": { to: (v, dx) => Math.max(0, Math.round((v + dx / 4) * 2) / 2), apply: (v, f) => actions.setSelectedWidth(v, f) },
+    radius: { to: (v, dx) => Math.max(0, v + dx), apply: (v, f) => void pressCommand("shape.setCorners", { radii: [v], live: !f }) },
+    smooth: { to: (v, dx) => Math.max(0, Math.min(100, Math.round(v + dx / 2))), apply: (v, f) => void pressCommand("path.setSmoothing", { value: v, live: !f }) },
+    sides: { to: (v, dx) => Math.max(3, Math.min(24, Math.round(v + dx / 12))), apply: (v, f) => void pressCommand("shape.set", { shape: { sides: v }, live: !f }) },
+    tips: { to: (v, dx) => Math.max(3, Math.min(24, Math.round(v + dx / 12))), apply: (v, f) => void pressCommand("shape.set", { shape: { tips: v }, live: !f }) },
+    inner: { to: (v, dx) => Math.max(5, Math.min(95, Math.round(v + dx / 2))), apply: (v, f) => void pressCommand("shape.set", { shape: { inner: v / 100 }, live: !f }) },
+    "outline-w": { to: (v, dx) => Math.max(0, Math.round((v + dx / 4) * 2) / 2), apply: (v, f) => void pressCommand("item.setStrokeWidth", { px: v, live: !f }) },
   };
   let scrub: { label: HTMLElement; input: HTMLInputElement; key: string; start: number; x: number; moved: boolean; last: number } | null = null;
   listen("pointerdown", (e) => {

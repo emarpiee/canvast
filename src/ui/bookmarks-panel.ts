@@ -15,7 +15,7 @@ import type { Command, Options, OptionSpec, Result, Risk } from "../commands/typ
  */
 export interface BookmarkThumbs {
   /** Give bookmarks fresh pictures by visiting their places (ADR 0124): the ones named, or all of them. */
-  update(ids?: readonly string[]): void;
+  update(ids?: readonly string[]): Promise<unknown> | void;
 }
 
 export function mountBookmarksPanel(host: HTMLElement, editor: EditorState, list: BookmarkList, capture: () => string | undefined, tour: () => void = () => undefined, thumbs: BookmarkThumbs = { update: () => undefined }, addSelection: () => void = () => undefined): void {
@@ -113,13 +113,13 @@ export function mountBookmarksPanel(host: HTMLElement, editor: EditorState, list
       return made ? { ok: true, made: [made.id] } : { ok: true };
     }),
     bm("bookmark.go", "Go to a bookmark", "Its place and zoom", [BM], withBm((id) => (list.go(id) ? { ok: true } : { ok: false, error: "That bookmark's place no longer exists." }))),
-    bm("bookmark.rename", "Rename a bookmark", "Give it a new name", [BM, { name: "name", type: "text", doc: "the new name", required: true }], withBm((id, o) => void list.rename(id, String(o["name"])))),
-    bm("bookmark.update", "Update a bookmark to this view", "Where you are now", [BM], withBm((id) => void list.update(id, capture()).then(() => { editor.message = "Bookmark updated to this view."; editor.changed(); }))),
-    bm("bookmark.move", "Move a bookmark", "Its place in the list and the tour", [BM, { name: "to", type: "number", doc: "its new place, from 0", required: true, min: 0, max: 100000 }], withBm((id, o) => void list.move(id, Number(o["to"])))),
-    bm("bookmark.delete", "Delete a bookmark", "Remove it from the list", [BM], withBm((id) => void list.remove(id)), "confirm"),
+    bm("bookmark.rename", "Rename a bookmark", "Give it a new name", [BM, { name: "name", type: "text", doc: "the new name", required: true }], withBm((id, o) => list.rename(id, String(o["name"])))),
+    bm("bookmark.update", "Update a bookmark to this view", "Where you are now", [BM], withBm((id) => list.update(id, capture()).then(() => { editor.message = "Bookmark updated to this view."; editor.changed(); }))),
+    bm("bookmark.move", "Move a bookmark", "Its place in the list and the tour", [BM, { name: "to", type: "number", doc: "its new place, from 0", required: true, min: 0, max: 100000 }], withBm((id, o) => list.move(id, Number(o["to"])))),
+    bm("bookmark.delete", "Delete a bookmark", "Remove it from the list", [BM], withBm((id) => list.remove(id)), "confirm"),
     bm("bookmark.pictures", "Update the bookmarks' pictures", "Draw them again, or only the missing", [{ name: "bookmarks", type: "ids", doc: "which (default: all)" }, { name: "missing", type: "boolean", doc: "only those with no picture" }], (o) => {
       const ids = (o["bookmarks"] as string[] | undefined) ?? (o["missing"] === true ? list.items.filter((b) => !b.thumb).map((b) => b.id) : undefined);
-      thumbs.update(ids);
+      return thumbs.update(ids)?.then(() => undefined);
     }),
   ]);
   const go = (li: HTMLElement): void => void pressCommand("bookmark.go", { bookmark: li.dataset["id"]! });

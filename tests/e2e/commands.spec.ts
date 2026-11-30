@@ -130,3 +130,13 @@ test("every control on the canvas, in the Library and in Settings runs a command
   await look("settings");
   for (const [view, n] of Object.entries(counts)) expect(n, `${view}: a new control must run a command (ADR 0205)`).toBeLessThanOrEqual(live.screens?.[view] ?? 0);
 });
+
+test("each button at the top right runs its own command when pressed (a data-command alone wires nothing)", async ({ app }) => {
+  const p = app.page;
+  for (const id of ["activity-open", "reference-open", "new-note"]) {
+    const want = await p.getByTestId(id).getAttribute("data-command");
+    await p.getByTestId(id).click();
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.commandsRun()), `${id} runs ${want}`).toContain(want);
+  }
+  await expect(p.getByTestId("activity")).toBeVisible();
+});

@@ -181,7 +181,7 @@ import { descendantsOf, isContainer, rootsOf } from "../doc/containers";
 import { isResult } from "../doc/boolean-group";
 import { CameraHistory } from "./camera-history";
 import { mountTour } from "./tour";
-import { EXPORT_KIND, EXPORT_NAME_KIND, LAYOUT_STYLE_KIND, RATIO_KIND } from "../assets/styles";
+import { EXPORT_KIND, EXPORT_NAME_KIND, LAYOUT_STYLE_KIND, RATIO_KIND, type StyleItem } from "../assets/styles";
 import type { SheetLayout } from "../doc/model";
 import { formatRatio, parseRatio } from "./export-size";
 import { setColourStyles } from "../ui/colour-popover";
@@ -365,7 +365,8 @@ async function start(): Promise<void> {
   editor.eraserPx = settings.get("eraser.diameterPx");
   editor.eraseWholeGroups = settings.get("eraser.wholeGroups");
   editor.eraseParts = settings.get("eraser.parts");
-  editor.subscribe(() => {
+  // (the tools' options and the panels open, kept for next time as they change: the app's own record, the action that changed them is checked itself)
+  editor.subscribe(() => internal("the tools' options kept", () => {
     settings.set("pen.color", editor.penColor);
     settings.set("pen.widthPx", editor.penWidthPx);
     settings.set("pen.kind", editor.penKind);
@@ -393,7 +394,7 @@ async function start(): Promise<void> {
     settings.set("eraser.diameterPx", editor.eraserPx);
     settings.set("eraser.wholeGroups", editor.eraseWholeGroups);
     settings.set("eraser.parts", editor.eraseParts);
-  });
+  }));
   // Theme chosen in Settings (ui.theme): "system" leaves the attribute off so the operating system decides.
   const applyThemeAttribute = (): void => {
     const t = settings.get("ui.theme");
@@ -1224,7 +1225,7 @@ async function start(): Promise<void> {
     if (key === "panel.autoFold" || key === "panel.keep") dock.apply();
   });
   const bookmarkTour = mountTour(document.body, view, bookmarkList, settings);
-  mountBookmarksPanel(side, editor, bookmarkList, () => (assets.revealing ? padlocked(() => (renderNow(), captureThumb(canvas))) : captureThumb(canvas)), () => bookmarkTour.start(), { update: (ids) => void refreshThumbs(ids) }, () => void bookmarkPicked());
+  mountBookmarksPanel(side, editor, bookmarkList, () => (assets.revealing ? padlocked(() => (renderNow(), captureThumb(canvas))) : captureThumb(canvas)), () => bookmarkTour.start(), { update: (ids) => refreshThumbs(ids) }, () => void bookmarkPicked());
   mountMediaPlayer(host, view, doc, editor, assets, settings, { setMedia: (id, patch, label) => setMedia(doc, editor, id, patch, label), extract: (id, png, label) => void extractFrame(doc, editor, assets, id, png, label, (shot) => storeFrame(assets, session, settings, shot)), repaint: (id) => { tiles.invalidate(new Set([id])); invalidate(); }, mediaUrl: (h) => session.storage?.originals.mediaUrl(h) ?? Promise.resolve(null) });
   mountLayersPanel(side, editor, doc, {
     setFlagOn: (ids, flag, on) => setFlagOn(doc, editor, ids, flag, on),
@@ -1256,7 +1257,7 @@ async function start(): Promise<void> {
     if (!got) return;
     const name = await promptDialog({ title: "Name the ratio", lines: ["It is listed under Custom in the Shapes… list."], value: got.typed, confirmLabel: "Save" });
     if (name === null) return;
-    const made = await session.styles.add(RATIO_KIND.id, name, got.ratio);
+    const made = await saveStyle(RATIO_KIND.id, name, got.ratio);
     editor.message = made ? `Saved the ratio “${made.name}”.` : "Could not save the ratio.";
     editor.changed();
   };
@@ -1359,10 +1360,20 @@ async function start(): Promise<void> {
         confirmLabel: "Delete tag",
       }).then((ok) => (ok ? session.changeCanvasTag(tag, null) : 0)),
   });
+  // Saving a style is a command (ADR 0205), from whichever panel or dialog it is saved: what it made comes back as its value.
+  commands.setProvider("style-save", () => [
+    { id: "style.save", group: "Styles", kind: "styles", title: "Save a style", hint: "A colour, gradient, adjustment or any kind", risk: "edit", why: () => (session.readOnly ? readOnlyLine() : null),
+      options: [{ name: "kind", type: "text", doc: "its kind (colour, gradient, palette, adjustment, ratio, pattern, balloon, comic…)", required: true }, { name: "name", type: "text", doc: "its name (none: the next free one)" }, { name: "value", type: "json", doc: "what it keeps, as that kind keeps it", required: true }],
+      exec: async (o) => {
+        const made = await session.styles.add(String(o["kind"]), String(o["name"] ?? ""), o["value"]);
+        return made ? { ok: true, value: made, note: `Saved “${made.name}” in Styles.` } : { ok: false, error: "It could not be saved as that kind of style." };
+      } },
+  ]);
+  const saveStyle = (kind: string, name: string, value: unknown): Promise<StyleItem | null> => commands.execute("style.save", { kind, name, value }).then((r) => (r.ok ? (r.value as StyleItem) : null));
   const adjustStylesApi = () => ({
       gradients: () => session.styles.of("gradient").map((s) => ({ name: s.name, stops: (s.data as Gradient).stops })),
       save: async (name: string, a: Adjust) => {
-        if (!(await session.styles.add("adjustment", name, a))) {
+        if (!(await saveStyle("adjustment", name, a))) {
           editor.message = session.readOnly ? readOnlyLine() : "Nothing to save: no adjustment is set.";
           editor.changed();
         }
@@ -1399,7 +1410,7 @@ async function start(): Promise<void> {
     target: () => patternTargetLabel(doc, editor, patternSession),
     hasTarget: () => patternTargetLabel(doc, editor, patternSession) !== "A new sheet" && patternTargets(doc, editor).length < 2,
     saveStyle: (g, values, seed) => {
-      void session.styles.add("pattern", "", { id: g.id, seed, v: values }).then((made) => {
+      void saveStyle("pattern", "", { id: g.id, seed, v: values }).then((made) => {
         editor.message = made ? `Saved the pattern style “${made.name}”. It is in the Styles panel.` : session.readOnly ? readOnlyLine() : "The pattern could not be saved as a style.";
         editor.changed();
       });
@@ -1420,7 +1431,7 @@ async function start(): Promise<void> {
     },
     saveStyle: () => {
       const look = balloonStyle(doc, editor);
-      if (look) void session.styles.add("balloon", "", look).then((made) => {
+      if (look) void saveStyle("balloon", "", look).then((made) => {
         editor.message = made ? `Saved the balloon style “${made.name}”. It is in the Styles panel.` : "The balloon could not be saved as a style.";
         editor.changed();
       });
@@ -1497,7 +1508,7 @@ async function start(): Promise<void> {
       saveStyle: () => {
         const st = comicStyleOf(doc, editor);
         if (!st) return;
-        void session.styles.add("comic", "", st).then((made) => {
+        void saveStyle("comic", "", st).then((made) => {
           editor.message = made ? `Saved the comic page style “${made.name}”. It is in the Styles panel and the Panel tool's Layout.` : "The page could not be saved as a style.";
           editor.changed();
         });
@@ -1605,7 +1616,7 @@ async function start(): Promise<void> {
       void libraryDates(doc.ordered().filter((o) => o.parent === got.sheet.id)).then((dates) => patchAutoLayout(doc, editor, patch, final, dates));
     },
     layoutStyles: () => session.styles.of(LAYOUT_STYLE_KIND.id).map((st) => ({ name: st.name, summary: LAYOUT_STYLE_KIND.summary(st.data), data: st.data as SheetLayout })),
-    saveLayoutStyle: (l) => void session.styles.add(LAYOUT_STYLE_KIND.id, "", l).then((made) => { editor.message = made ? `Saved the layout “${made.name}” in Styles.` : "The layout could not be saved."; editor.changed(); }),
+    saveLayoutStyle: (l) => void saveStyle(LAYOUT_STYLE_KIND.id, "", l).then((made) => { editor.message = made ? `Saved the layout “${made.name}” in Styles.` : "The layout could not be saved."; editor.changed(); }),
     inLayout: () => selectedInLayout(doc, editor),
     setInLayout: (patch) => setInLayout(doc, editor, patch),
     croppable: () => croppablePicture(doc, editor) !== null,
@@ -1694,7 +1705,7 @@ async function start(): Promise<void> {
         save: async (data) => {
           const name = await promptDialog({ title: "Name the export preset", lines: [exportPresetSummary(data)], value: "", confirmLabel: "Save" });
           if (name === null) return null;
-          const made = await session.styles.add(EXPORT_KIND.id, name, data);
+          const made = await saveStyle(EXPORT_KIND.id, name, data);
           return made && { id: made.id, name: made.name };
         },
         update: (id, data) => session.styles.update(id, data),
@@ -1710,7 +1721,7 @@ async function start(): Promise<void> {
         save: async (pattern) => {
           const name = await promptDialog({ title: "Name the name format", lines: [pattern], value: pattern, confirmLabel: "Save" });
           if (name === null) return null;
-          const made = await session.styles.add(EXPORT_NAME_KIND.id, name, { pattern });
+          const made = await saveStyle(EXPORT_NAME_KIND.id, name, { pattern });
           return made && { id: made.id, name: made.name };
         },
         manage: () => {
@@ -1784,14 +1795,14 @@ async function start(): Promise<void> {
   }));
   setColourStyles({
     gradients: () => session.styles.of("gradient").map((s) => ({ name: s.name, gradient: s.data as Gradient })),
-    saveGradient: (g) => session.styles.add("gradient", "", g).then((made) => { if (made) { editor.message = "Saved the gradient to the Styles."; editor.changed(); } }),
+    saveGradient: (g) => saveStyle("gradient", "", g).then((made) => { if (made) { editor.message = "Saved the gradient to the Styles."; editor.changed(); } }),
     showGradients: () => {
       editor.stylesTab = "gradient";
       editor.stylesOpen = true;
       editor.changed();
     },
     colours: () => session.styles.of("colour").map((s) => String(s.data)),
-    save: (hex) => session.styles.add("colour", "", hex).then((made) => { if (made) { editor.message = `Saved ${hex.toUpperCase()} to the Styles of the library.`; editor.changed(); } }),
+    save: (hex) => saveStyle("colour", "", hex).then((made) => { if (made) { editor.message = `Saved ${hex.toUpperCase()} to the Styles of the library.`; editor.changed(); } }),
   });
   const history = new CameraHistory(view);
   // A bookmark of the picked things: the view that brings them into the window, saved while the camera stays where it is; its picture follows.
@@ -2482,6 +2493,8 @@ async function start(): Promise<void> {
   // (the button by Settings and Shift+R: a Pins window of the canvas open)
   document.querySelector('[data-testid="reference-open"]')?.addEventListener("click", () => void pressCommand("pins.open", {}));
   // (from any view: the Library, where the new note opens to write in)
+  // (the button by Settings: what you and AI agents did)
+  document.querySelector('[data-testid="activity-open"]')?.addEventListener("click", () => void pressCommand("activity.show"));
   document.querySelector('[data-testid="new-note"]')?.addEventListener("click", () => (setView("assets"), void pressCommand("library.newNote")));
   window.addEventListener("keydown", (e) => {
     if (e.repeat || typing(e.target) || (e.target as HTMLElement | null)?.closest?.("dialog") || comboOfEvent(e) !== "Shift+R") return;

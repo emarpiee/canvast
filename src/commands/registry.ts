@@ -142,10 +142,11 @@ export class CommandRegistry {
   private note(id: string, options: Options, ctx: RunContext, r: Result): void {
     const c = this.get(id);
     if (c && (c.risk ?? "edit") === "read" && r.ok) return; // (a read changes nothing: not an action)
+    if (r.ok && r.unseen) return;
     if (c?.id === "settings.set" && /^(ui\.|macros\.|pins\.)/.test(String(options["key"]))) return; // (how the interface is laid out)
     const keep = plainOptions(options);
     this.activity.push({
-      n: ++this.activitySeq, at: Date.now(), id: c?.id ?? id, title: c ? (typeof options["what"] === "string" ? `${c.title}: ${options["what"]}` : c.title) : id, caller: ctx.caller, ...(ctx.agent ? { agent: ctx.agent } : {}),
+      n: ++this.activitySeq, at: Date.now(), id: c?.id ?? id, title: c ? (r.ok && r.what ? `${c.title}: ${r.what}` : typeof options["what"] === "string" ? `${c.title}: ${options["what"]}` : c.title) : id, caller: ctx.caller, ...(ctx.agent ? { agent: ctx.agent } : {}),
       ok: r.ok, ...(r.ok ? {} : { error: r.error }), ...(keep && Object.keys(options).length ? { options } : {}),
       repeatable: !!c && c.record !== false && keep && c.kind !== "macro",
       ids: r.ok ? [...(r.made ?? []), ...(r.changed ?? [])] : [],
@@ -199,7 +200,7 @@ export class CommandRegistry {
         const r = c.exec(options, ctx);
         if (r instanceof Promise) {
           pending = true;
-          return r.then(done, fail).finally(() => commandGuard.end());
+          return r.then(done, fail).finally(() => commandGuard.end(c.id));
         }
         return done(r);
       }
@@ -217,7 +218,7 @@ export class CommandRegistry {
     } catch (e) {
       return fail(e);
     } finally {
-      if (!pending) commandGuard.end();
+      if (!pending) commandGuard.end(c.id);
     }
   }
 

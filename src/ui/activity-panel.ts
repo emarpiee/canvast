@@ -9,6 +9,7 @@ import type { PanelDock } from "./panel-dock";
 import { redraw } from "./redraw";
 import { topWindow, type TopWindow } from "./top-window";
 import { esc } from "./format";
+import { ICONS } from "./icons";
 import { saveStepsAsMacro } from "./macro-panel";
 import { toneOf } from "./more-menu";
 import { tabHtml } from "./tabs";
@@ -45,16 +46,18 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
   const picked = new Set<number>(); // (by the entries' numbers: they never move)
   const tabNow = (): ActivityTab => (tab === "agents" && d.agentsOn() ? "agents" : "you");
   const entries = (): ActivityEntry[] => commands.activity.filter((e) => (tabNow() === "agents") === isAgents(e));
+  // (one line an action, the shared panel row (.layer): box, state, what was done and who when not plainly you, time; its buttons on hover)
   const row = (e: ActivityEntry): string => {
     const state = stateOf(e);
     const tone = toneOf({ label: e.title });
-    return `<li class="agent-row${picked.has(e.n) ? " is-picked" : ""}">
+    const who = whoOf(e);
+    const sub = [who === "You" ? "" : who, e.error ?? ""].filter(Boolean).join(" · ");
+    return `<li class="layer activity-row${picked.has(e.n) ? " is-picked" : ""}" title="${esc(`${e.title} · ${who}${e.error ? ` · ${e.error}` : ""}`)}">
       <input type="checkbox" data-pick="${e.n}"${picked.has(e.n) ? " checked" : ""}${e.repeatable ? "" : " disabled"} aria-label="Choose: ${esc(e.title)}">
-      <time>${new Date(e.at).toLocaleTimeString()}</time>
       <span class="agent-state" data-state="${state.toLowerCase()}">${state}</span>
-      <span class="agent-log-what"><span class="agent-log-title"${tone ? ` data-tone="${tone}"` : ""}>${esc(e.title)}</span><span class="agent-log-why">${esc(whoOf(e))}${e.error ? ` · ${esc(e.error)}` : ""}</span></span>
-      ${e.ids.length && d.canGo(e.ids) ? `<button type="button" class="set-done" data-go="${e.n}" data-command="select.items">Go there</button>` : ""}
-      ${e.repeatable ? `<button type="button" class="set-done" data-again="${e.n}" data-command="${esc(e.id)}">Run again</button>` : ""}
+      <span class="layer-name"><span class="agent-log-title"${tone ? ` data-tone="${tone}"` : ""}>${esc(e.title)}</span>${sub ? ` <span class="agent-log-why">${esc(sub)}</span>` : ""}</span>
+      <time>${new Date(e.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
+      <span class="activity-acts">${e.ids.length && d.canGo(e.ids) ? `<button type="button" class="layer-btn" data-go="${e.n}" data-command="select.items" aria-label="Go there" title="Go there: select it on the canvas">${ICONS.locate}</button>` : ""}${e.repeatable ? `<button type="button" class="layer-btn" data-again="${e.n}" data-command="${esc(e.id)}" aria-label="Run again" title="Run again">${ICONS.repeat}</button>` : ""}</span>
     </li>`;
   };
   const bodyHtml = (): string => {
@@ -62,15 +65,17 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
     const choosable = all.filter((e) => e.repeatable);
     const n = choosable.filter((e) => picked.has(e.n)).length;
     const state = d.agentState();
-    return `${tabNow() === "agents" ? `<p class="agent-log-why">${state === "connected" ? "An AI agent is connected." : "No AI agent is connected now."}</p>` : ""}
-      <div class="agent-log-bar">
-        <button type="button" class="set-done" data-all data-view-state${choosable.length ? "" : " disabled"}>${n && n === choosable.length ? "Choose none" : "Choose all"}</button>
-        <button type="button" class="set-done" data-save data-command="macro.set"${n ? "" : " disabled"}>${n ? `Save ${plural(n, "action")} as a macro…` : "Save as a macro…"}</button>
-        <button type="button" class="set-done" data-run data-command="macro.run"${n ? "" : " disabled"}>Run again</button>
-        <button type="button" class="set-done" data-clear data-command="activity.clear"${all.length ? "" : " disabled"}>Clear…</button>
-        <button type="button" class="set-done" data-macros data-command="macro.manage">Macros</button>
+    const allOn = n > 0 && n === choosable.length;
+    return `${tabNow() === "agents" ? `<p class="layers-note">${state === "connected" ? "An AI agent is connected." : "No AI agent is connected now."}</p>` : ""}
+      <div class="agent-log-bar activity-bar">
+        <label class="activity-all" data-view-state><input type="checkbox" data-all${allOn ? " checked" : ""}${choosable.length ? "" : " disabled"} aria-label="${allOn ? "Choose none" : "Choose all"}"> ${n ? `${plural(n, "action")} chosen` : "Choose"}</label>
+        ${n ? `<button type="button" class="set-done" data-run data-command="macro.run">Run again</button><button type="button" class="set-done" data-save data-command="macro.set">Save as a macro…</button>` : ""}
+        <span class="activity-tools">
+          <button type="button" class="layer-btn" data-macros data-command="macro.manage" aria-label="Macros" title="Macros: run, edit or save lists of commands">${ICONS.play}</button>
+          <button type="button" class="layer-btn" data-clear data-command="activity.clear"${all.length ? "" : " disabled"} aria-label="Clear…" title="Clear the list…">${ICONS.trash2}</button>
+        </span>
       </div>
-      <ul class="confirm-list agent-log">${all.slice().reverse().map(row).join("") || "<li>Nothing yet.</li>"}</ul>`;
+      ${all.length ? `<ul class="agent-log activity-list">${all.slice().reverse().map(row).join("")}</ul>` : `<p class="layers-empty">${tabNow() === "agents" ? "Nothing done by AI agents yet." : "Nothing done yet. What you do shows here."}</p>`}`;
   };
   const tabsHtml = (): string =>
     d.agentsOn() ? `<div class="seg activity-tabs" role="tablist" aria-label="Whose actions" data-view-state>${tabHtml("you", "Your actions", tabNow() === "you", "You")}${tabHtml("agents", "AI agents' actions", tabNow() === "agents", "AI agents")}</div>` : "";
@@ -87,6 +92,12 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
     // view-state: (a box chosen: what Save and Run again take)
     w.el.addEventListener("change", (e) => {
       const t = e.target as HTMLInputElement;
+      if (t.matches?.("[data-all]")) {
+        const choosable = entries().filter((x) => x.repeatable);
+        if (choosable.every((x) => picked.has(x.n))) picked.clear();
+        else choosable.forEach((x) => picked.add(x.n));
+        return refresh();
+      }
       const n = t.dataset?.["pick"];
       if (n === undefined) return;
       if (t.checked) picked.add(Number(n));
@@ -98,12 +109,6 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
       const t = e.target as HTMLElement;
       const tabEl = t.closest<HTMLElement>("[data-tab]");
       if (tabEl) return void pressCommand("activity.show", { tab: tabEl.dataset["tab"] });
-      if (t.closest("[data-all]")) {
-        const choosable = entries().filter((x) => x.repeatable);
-        if (choosable.every((x) => picked.has(x.n))) picked.clear();
-        else choosable.forEach((x) => picked.add(x.n));
-        return refresh();
-      }
       // (the rows chosen, oldest first, as steps; one of a command no longer there is left out)
       const chosen = () => entries().filter((x) => picked.has(x.n) && x.repeatable && commands.get(x.id)).map((x) => (x.options ? { id: x.id, options: x.options } : { id: x.id }));
       if (t.closest("[data-save]")) return void saveStepsAsMacro(chosen(), tabNow() === "agents" ? "What AI agents did" : "What was done").then(() => (picked.clear(), refresh()));

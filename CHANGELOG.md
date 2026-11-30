@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.63.42 — Activity button, its list, and changes that were not commands (2026-11-30)
+
+- **Fixed before release:** the **Activity** button at the top right did nothing when clicked; it opens Activity. ([Activity](README.md#activity))
+- **Changed:** Activity's list is one line an action (its state, what was done, who when not plainly you, its time), with its buttons under the pointer; a box at the top chooses them all, and Macros and Clear are buttons at its top right. A press on the canvas that changed nothing is no longer listed. ([Activity](README.md#activity))
+- **Changed:** more of what you do is a command, so Activity, macros and AI agents see it: a folder made or renamed by typing its name, the sidebar's tag and saved-search actions, the details panel's buttons and the Place on… menu (until their dialogs are answered and the work is done), the media player's buttons and speed (`media.control`), the viewer's Extract frame and ground, importing a backup or a style file, saving any kind of style (`style.save`), a palette from a colour, the bookmarks' pictures, the colour picker's model and layout, and dragging a number field (radius, sides, points, ratio, line width, smoothing). ([Activity](README.md#activity))
+
+### For developers
+
+- `canvas.gesture` takes `apply` (the tools' own end of a gesture, in the page): the tools' pointer-down, pointer-up, double-click and keys run inside it, so a handle let go, a balloon's words, an Alt-drag's copy, a node or a gap filled are a command's. Listed in the activity by what it changed (`Result.what`), not at all when it changed nothing (`Result.unseen`).
+- The command guard's report says the person's last input (and what it was on) and the last command that ended, to find where an edit outside a command came from in a minified build.
+- `tests/e2e/commands.spec.ts`: each button at the top right runs its own command when pressed.
+
 ## 0.63.41 — Activity in its own window (2026-11-30)
 
 - **Changed:** **Activity** has its own button at the top right (a clock), there with AI agents off too, and opens in a window over everything, as a Pins window does; it opens on **You**, and its **AI agents** tab is there only while AI agents are on. The AI agent button opens it too. ([Activity](README.md#activity))

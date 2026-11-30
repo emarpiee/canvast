@@ -218,10 +218,17 @@ let gestureKeys = 0;
  */
 commands.setProvider("canvas-gestures", () => [{
   id: "canvas.gesture", group: "Canvas", kind: "canvas", title: "A gesture on the canvas", hint: "A stroke, shape or drag: one undo step", risk: "refused", record: false, why: () => null,
-  options: [{ name: "view", type: "text", doc: "the canvas view's key", required: true }, { name: "label", type: "text", doc: "the undo step's name", required: true }, { name: "put", type: "json", doc: "the objects as they are now" }, { name: "remove", type: "ids", doc: "the objects taken out" }],
+  options: [{ name: "view", type: "text", doc: "the canvas view's key", required: true }, { name: "label", type: "text", doc: "the undo step's name", required: true }, { name: "put", type: "json", doc: "the objects as they are now" }, { name: "remove", type: "ids", doc: "the objects taken out" }, { name: "apply", type: "json", doc: "the gesture's end itself (in the page): what it changes, by the tools' own steps" }],
   exec: (o) => {
     const doc = gestureDocs.get(String(o["view"]));
     if (!doc) return { ok: false, error: "That canvas view is gone." };
+    if (typeof o["apply"] === "function") {
+      // (listed in the activity by what it changed; nothing, or only commands of its own that are listed themselves: not listed)
+      const rev = doc.revision, seen = commands.activity.length;
+      (o["apply"] as () => void)();
+      if (doc.revision === rev || commands.activity.length !== seen) return { ok: true, unseen: true };
+      return { ok: true, what: doc.lastTransaction?.label ?? String(o["label"]) };
+    }
     const put = (o["put"] ?? []) as readonly CanvasObject[];
     const remove = (o["remove"] ?? []) as readonly ObjectId[];
     if (!Array.isArray(put)) return { ok: false, error: '"put" is a list of objects.' };
@@ -244,6 +251,8 @@ export function attachTools(
   gestureDocs.set(gestureKey, doc);
   /** What a gesture made, as the command `canvas.gesture` (ADR 0205). */
   const commit = (label: string, put: readonly CanvasObject[], remove: readonly ObjectId[] = []): void => void pressCommand("canvas.gesture", { view: gestureKey, label, put, remove });
+  /** A handler whose changes are the gesture's (ADR 0205): a handle let go, a double-click's words, Alt-drag's copy, a node, a key that ends a mode. */
+  const asGesture = <E extends Event>(fn: (e: E) => void) => (e: E): void => void pressCommand("canvas.gesture", { view: gestureKey, label: "A gesture on the canvas", apply: () => fn(e) });
   /** The view, whatever panels float over it: a drag pans it where the pointer comes near one of its edges. */
   const viewArea = (): EdgeBox => ({ minX: 0, minY: 0, maxX: view.viewport.width, maxY: view.viewport.height });
   // Panning while dragging: with the pointer near an edge of the view, a drag of objects moves the view too, by where the pointer is (what is
@@ -1720,7 +1729,7 @@ export function attachTools(
     const draggable = (!!t && editor.selection.has(t.id) && !editor.readOnly) || inGaps;
     if (draggable) {
       // Alt held as the drag starts: the drag carries a copy (placed exactly on the original) and the original stays.
-      if (alt && !editor.blockEdit()) duplicateSelection(doc, editor, view, 0);
+      if (alt && !editor.blockEdit()) asGesture(() => duplicateSelection(doc, editor, view, 0))(new Event("alt-drag"));
       // A sheet always carries what is on it, picked with it or not.
       const picked = [...editor.selection].filter((id) => doc.get(id));
       const carried = descendantsOf(doc.all(), new Set(picked.filter((id) => isContainer(doc.get(id)))));
@@ -3030,20 +3039,24 @@ export function attachTools(
     if (e.key === " ") releaseSpace();
   };
 
+  const onDown = asGesture(onPointerDown); // (a click that fills a gap or attaches: the gesture's too)
+  const onUp = asGesture(onPointerUp);
+  const onDouble = asGesture(onDoubleClick);
+  const onKey = asGesture(onKeyDown);
   // commands: canvas.gesture (each gesture's end runs it: a stroke, a shape, a drag)
-  el.addEventListener("pointerdown", onPointerDown);
+  el.addEventListener("pointerdown", onDown);
   el.addEventListener("pointermove", onPointerMove);
   // commands: canvas.gesture (each gesture's end runs it)
-  el.addEventListener("pointerup", onPointerUp);
+  el.addEventListener("pointerup", onUp);
   // commands: canvas.gesture (a gesture the browser ends is cancelled, or runs it)
-  el.addEventListener("pointercancel", onPointerUp);
+  el.addEventListener("pointercancel", onUp);
   // If the browser takes the pointer away (a lost release, the window losing focus), end the gesture as cancelled.
   const onLostCapture = (e: PointerEvent): void => {
-    if ("pointerId" in g && g.pointerId === e.pointerId) onPointerUp(new PointerEvent("pointercancel", { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }));
+    if ("pointerId" in g && g.pointerId === e.pointerId) onUp(new PointerEvent("pointercancel", { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY }));
   };
   el.addEventListener("lostpointercapture", onLostCapture);
-  // view-state: (a double-click on the canvas edits what is under it: the tools' own gesture)
-  el.addEventListener("dblclick", onDoubleClick);
+  // commands: canvas.gesture (a double-click on the canvas edits what is under it: its words, a tail, its nodes)
+  el.addEventListener("dblclick", onDouble);
   // Moving onto a bar or panel over the canvas ends the hover (the resize cursor must not stay on the canvas).
   const onLeave = (): void => {
     reveal.move(null, false);
@@ -3071,7 +3084,7 @@ export function attachTools(
     }
   });
   // commands: edit.*, view.focus, find.*, nav.*, the tools (onKeyDown presses them); Space holds the hand, Enter and Escape finish what is drawn
-  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keydown", onKey);
   // view-state: (Space or Ctrl let go: the hand and the reveal end)
   window.addEventListener("keyup", onKeyUp);
   // Away from the window (or back to it) a key's release may never come here: Space is up until its keydown comes again.
@@ -3080,15 +3093,15 @@ export function attachTools(
   window.addEventListener("focus", releaseSpace);
   document.addEventListener("visibilitychange", releaseSpace);
   return () => {
-    el.removeEventListener("pointerdown", onPointerDown);
+    el.removeEventListener("pointerdown", onDown);
     edgePan.stop();
     el.removeEventListener("pointermove", onPointerMove);
-    el.removeEventListener("pointerup", onPointerUp);
-    el.removeEventListener("pointercancel", onPointerUp);
+    el.removeEventListener("pointerup", onUp);
+    el.removeEventListener("pointercancel", onUp);
     el.removeEventListener("lostpointercapture", onLostCapture);
-    el.removeEventListener("dblclick", onDoubleClick);
+    el.removeEventListener("dblclick", onDouble);
     el.removeEventListener("pointerleave", onLeave);
-    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keydown", onKey);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("blur", releaseSpace);
     window.removeEventListener("focus", releaseSpace);

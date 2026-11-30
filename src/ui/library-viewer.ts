@@ -394,8 +394,15 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
   const avEng = avEngine(slideMedia);
   const gifEng = gifEngine(slideGif);
   const controls = mountPlayerControls(stage, ctx.settings, {
-    extract: () => void extractFrame(),
+    extract: () => void commands.press("viewer.extractFrame"),
   });
+  commands.setProvider("viewer-media", () => [
+    { id: "viewer.extractFrame", group: "Library", kind: "library", title: "Extract frame", hint: "The frame shown, as a new picture", risk: "edit",
+      why: () => (eng && slideHash ? null : "Open a video or a GIF in the viewer."), exec: () => extractFrame() },
+    { id: "viewer.ground", group: "Library", kind: "library", title: "Ground under see-through pictures", hint: "Chequered, grey, black or white", risk: "edit",
+      options: [{ name: "ground", type: "choice", doc: "which", required: true, choices: [...VIEW_GROUNDS] }],
+      why: () => null, exec: (o) => ctx.session.setViewGround(o["ground"] as (typeof VIEW_GROUNDS)[number]).then(() => paintVector()) },
+  ]);
   let eng: Engine | null = null;
   const unloadMedia = (): void => {
     eng?.pause();
@@ -1019,7 +1026,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     }
     else if (act === "ground") {
       const now = ctx.session.viewGround;
-      void ctx.session.setViewGround(VIEW_GROUNDS[(VIEW_GROUNDS.indexOf(now) + 1) % VIEW_GROUNDS.length]!);
+      void commands.press("viewer.ground", { ground: VIEW_GROUNDS[(VIEW_GROUNDS.indexOf(now) + 1) % VIEW_GROUNDS.length]! });
       ctx.session.onFontLook?.();
       paintVector();
     }

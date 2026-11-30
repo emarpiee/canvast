@@ -308,11 +308,11 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     const said = [gradients ? `${gradients} gradient${gradients === 1 ? "" : "s"}` : "", palettes ? `${palettes} palette${palettes === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ");
     deps.notify(said ? `Imported ${said}${skipped ? `; ${skipped} file${skipped === 1 ? " was" : "s were"} not a gradient or palette file` : ""}${notes.size ? ` (${[...notes].join("; ")})` : ""}.` : "Nothing imported: choose GIMP gradient (.ggr), GIMP palette (.gpl), Adobe swatch (.ase) or Adobe colour (.aco) files.");
   };
-  // view-state: (the file picker of styles.import)
+  // commands: styles.import (the files chosen)
   fileInput.addEventListener("change", () => {
     const files = [...(fileInput.files ?? [])];
     fileInput.value = "";
-    void importFiles(files);
+    if (files.length) pressCommand("styles.import", { files });
   });
 
   // ---- Menus ------------------------------------------------------------------------------------------------------------------
@@ -327,7 +327,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
   };
   const editColour = (anchor: HTMLElement, name: string, value: string, change: (hex: string) => void): void =>
     openColourPopover(anchor, { name, value, alpha: true, onInput: () => undefined, onChange: change });
-  const remove = (item: StyleItem): void => void confirmDialog({ title: `Delete “${item.name}”?`, lines: ["It is removed from the saved styles. What it was used on keeps its look."], confirmLabel: "Delete" }).then((ok) => { if (ok) void styles.remove(item.id); });
+  const remove = (item: StyleItem): Promise<void> => confirmDialog({ title: `Delete “${item.name}”?`, lines: ["It is removed from the saved styles. What it was used on keeps its look."], confirmLabel: "Delete" }).then((ok) => (ok ? styles.remove(item.id) : undefined));
   // The Styles panel's commands (ADR 0205): its rows, menus and buttons run them by id, as the palette, a macro and an outside caller do.
   const STYLE: OptionSpec = { name: "style", type: "id", doc: "the saved style", required: true };
   const TO: OptionSpec = { name: "to", type: "choice", doc: "the fill or the outline (default: the panel's choice)", choices: ["fill", "stroke"] };
@@ -378,12 +378,12 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     }),
     styleCmd("style.copy", "Copy a style", "As CSS or a colour code", "edit", [], (item) => (copyItem(item) ? { ok: true } : { ok: false, error: "This kind of style has no text to copy." })),
     styleCmd("style.rename", "Rename a style", "Give it a new name", "edit", [{ name: "name", type: "text", doc: "the new name", required: true }], async (item, o) => void (await styles.rename(item.id, String(o["name"])), render())),
-    styleCmd("style.duplicate", "Duplicate a style", "Make a copy", "edit", [], (item) => void styles.duplicate(item.id)),
-    styleCmd("style.delete", "Delete a style", "What used it keeps its look", "confirm", [], (item, _o, ctx) => (ctx.caller === "agent" ? void styles.remove(item.id) : remove(item))),
+    styleCmd("style.duplicate", "Duplicate a style", "Make a copy", "edit", [], (item) => styles.duplicate(item.id).then(() => undefined)),
+    styleCmd("style.delete", "Delete a style", "What used it keeps its look", "confirm", [], (item, _o, ctx) => (ctx.caller === "agent" ? styles.remove(item.id) : remove(item))),
     styleCmd("style.export", "Export a style", "As a GIMP or Adobe file", "confirm", [{ name: "format", type: "choice", doc: "ggr for a gradient; gpl, ase or aco for a palette", choices: ["ggr", "gpl", "ase", "aco"] }], (item, o) => {
       if (item.kind !== "gradient" && item.kind !== "palette") return { ok: false, error: "Only gradients and palettes are exported as files." };
       const f = o["format"] as "gpl" | "ase" | "aco" | "ggr" | undefined;
-      void exportItems(item.kind, [item], f === "ase" || f === "aco" ? f : "gpl");
+      return exportItems(item.kind, [item], f === "ase" || f === "aco" ? f : "gpl");
     }),
     styleCmd("style.set", "Change a style", "Its colour, ratio, palette colours or gradient", "edit", [{ name: "value", type: "json", doc: "a colour (#rrggbb), a ratio, { colours: [{ c, name? }] } or a gradient", required: true }], async (item, o) => {
       if (!fits(item, o["value"])) return { ok: false, error: `That is not a value for a ${item.kind} style.` };
@@ -397,13 +397,13 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     styleCmd("palette.sort", "Sort a palette", "By hue, or by lightness", "edit", [{ name: "by", type: "choice", doc: "hue or lightness", required: true, choices: ["hue", "lightness"] }], (item, o) => {
       if (item.kind !== "palette") return { ok: false, error: "That is not a palette." };
       const by = o["by"] === "hue" ? 0 : 1;
-      void setPalette(item, paletteOf(item).sort((a, b) => hueLightness(a.c)[by] - hueLightness(b.c)[by]));
+      return setPalette(item, paletteOf(item).sort((a, b) => hueLightness(a.c)[by] - hueLightness(b.c)[by])).then(() => undefined);
     }),
     styleCmd("palette.addSelection", "Add the selection's colours", "To the palette", "edit", [], (item) => {
       const cols = paletteOf(item);
       const fromSel = deps.selectionColours();
       if (item.kind !== "palette" || !fromSel.length) return { ok: false, error: "Select shapes with colours, and a palette." };
-      void setPalette(item, [...cols, ...fromSel.filter((c) => !cols.some((x) => x.c === c)).map((c) => ({ c }))].slice(0, MAX_PALETTE));
+      return setPalette(item, [...cols, ...fromSel.filter((c) => !cols.some((x) => x.c === c)).map((c) => ({ c }))].slice(0, MAX_PALETTE)).then(() => undefined);
     }),
     { id: "styles.new", group: "Styles", kind: "styles", title: "New style", hint: "A colour, gradient, palette or text style", risk: "edit", why: () => null,
       options: [{ name: "kind", type: "choice", doc: "what to make", required: true, choices: ["colour", "gradient", "palette", "text"] }, { name: "from", type: "choice", doc: "a palette: empty, the selection's colours or the selected picture's", choices: ["empty", "selection", "picture"] }, { name: "value", type: "colour", doc: "a colour's value" }],
@@ -432,9 +432,24 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
         await addPalette(styles.nextName("palette"), ["#808080"], (m) => { editing = m.id; render(); });
       } },
     { id: "styles.exportAll", group: "Styles", kind: "styles", title: "Export every gradient or palette", hint: "As GIMP files", risk: "confirm", why: () => null, options: [{ name: "kind", type: "choice", doc: "gradient or palette", required: true, choices: ["gradient", "palette"] }],
-      exec: (o) => { const kind = o["kind"] as "gradient" | "palette"; const items = styles.of(kind); if (!items.length) return { ok: false, error: `There are no saved ${kind}s.` }; void exportItems(kind, items); } },
-    { id: "styles.import", group: "Styles", kind: "styles", title: "Import style files", hint: "GIMP palettes and gradients, Adobe swatches", risk: "edit", why: () => null, exec: () => fileInput.click() },
-    { id: "styles.harmony", group: "Styles", kind: "styles", title: "Palette from a colour", hint: "Colours that go together", risk: "edit", why: () => null, exec: () => harmonyPalette(panel.querySelector<HTMLElement>("[data-new]") ?? panel) },
+      exec: (o) => { const kind = o["kind"] as "gradient" | "palette"; const items = styles.of(kind); if (!items.length) return { ok: false, error: `There are no saved ${kind}s.` }; return exportItems(kind, items); } },
+    { id: "styles.import", group: "Styles", kind: "styles", title: "Import style files", hint: "GIMP palettes and gradients, Adobe swatches", risk: "edit", why: () => null,
+      options: [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the file picker opens" }],
+      exec: (o) => {
+        if (o["files"] === undefined) return void fileInput.click();
+        const files = o["files"];
+        if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
+        return importFiles(files);
+      } },
+    { id: "styles.harmony", group: "Styles", kind: "styles", title: "Palette from a colour", hint: "Colours that go together", risk: "edit", why: () => null,
+      options: [{ name: "kind", type: "choice", doc: "how the colours follow (none: asked)", choices: ["analogous", "complementary", "split", "triad", "tetrad"] }, { name: "colour", type: "colour", doc: "the colour it is built on (with kind)" }],
+      exec: (o) => {
+        const kind = o["kind"] as Harmony | undefined, base = o["colour"] as string | undefined;
+        if (!kind || !base) return void harmonyPalette(panel.querySelector<HTMLElement>("[data-new]") ?? panel); // (asks, then runs this again with both)
+        const rgb = parseHex(base);
+        if (!rgb) return { ok: false, error: "That colour is not #rrggbb." };
+        return addPalette(`${kind[0]!.toUpperCase()}${kind.slice(1)} ${base.toUpperCase()}`, [base, ...harmonies(rgb as [number, number, number], kind).map((c) => rgbToHex(c as [number, number, number]))]);
+      } },
   ]);
   const press = (id: string, o: Options = {}): boolean => pressCommand(id, o);
   const common = (item: StyleItem): MenuItem[] => [
@@ -526,7 +541,8 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
         const rgb = parseHex(base);
         if (!rgb) return;
         const hex = (c: readonly number[]): string => rgbToHex(c as [number, number, number]);
-        void addPalette(`${kind[0]!.toUpperCase()}${kind.slice(1)} ${base.slice(0, 7).toUpperCase()}`, [base.slice(0, 7), ...harmonies(rgb as [number, number, number], kind as Harmony).map(hex)]);
+        void hex;
+        pressCommand("styles.harmony", { kind, colour: base.slice(0, 7) }); // (the palette is made by the command, with the colour chosen)
       },
     });
   };

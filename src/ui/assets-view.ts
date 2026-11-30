@@ -1020,6 +1020,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const narrow = window.matchMedia("(max-width: 900px)");
   let sideOpen = !narrow.matches;
   let naming: { kind: "new"; parent: string | null } | { kind: "rename"; id: string } | null = null;
+  /** The work a sidebar row's action started (its dialog and what it writes), taken by its command (library.sideAction, sideDelete). */
+  let sideWork: Promise<unknown> | undefined;
   /** What is typed in the sidebar's search boxes, for this sitting only. */
   const sideFind = { folders: "", tag: "", ctag: "" };
   type SideFind = keyof typeof sideFind;
@@ -2010,7 +2012,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     /** A row's "more" button: it opens the shared menu with these rows, and a right click on the row does too. */
     const more = (kind: SideKind, id: string, name: string, items: SideRow[]): string => {
       if (ro) return "";
-      sideRows.set(`${kind}:${id}`, { label: `Actions for ${kindWord[kind]} ${name}`, items: items.map((i) => ({ label: i.label, hint: i.hint, icon: i.icon, aria: i.aria, ...(i.danger ? { danger: true } : {}), command: i.attr === "data-folder-action" ? (FOLDER_COMMANDS[i.value]?.[0] ?? "library.sideAction") : i.value === "delete" ? "library.sideDelete" : "library.sideAction", run: () => pressAs(side, { [i.attr]: i.value, "data-id": id, "data-key": id }) })) });
+      sideRows.set(`${kind}:${id}`, { label: `Actions for ${kindWord[kind]} ${name}`, items: items.map((i) => ({ label: i.label, hint: i.hint, icon: i.icon, aria: i.aria, ...(i.danger ? { danger: true } : {}), command: i.attr === "data-folder-action" ? (FOLDER_COMMANDS[i.value]?.[0] ?? "library.sideAction") : i.value === "delete" ? "library.sideDelete" : "library.sideAction", run: () => (i.attr === "data-folder-action" ? pressAs(side, { [i.attr]: i.value, "data-id": id, "data-key": id }) : void pressCommand(i.value === "delete" ? "library.sideDelete" : "library.sideAction", { kind, id, ...(i.value === "delete" ? {} : { action: i.value }) })) })) });
       return `<button type="button" class="side-more" data-side-more data-kind="${kind}" data-id="${esc(id)}" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for ${kindWord[kind]} ${esc(name)}" title="More">${ICONS.ellipsis}</button>`;
     };
     const picked = pickedKeys(scope);
@@ -3110,46 +3112,46 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (ok && scope === `tag:${label.toLowerCase()}`) scope = `tag:${name.replace(/\s+/g, " ").trim().replace(/^#+/, "").toLowerCase()}`;
     renderSide();
   };
-  // view-state: (opens the rename dialog, which runs library.rename)
+  // commands: library.sideAction (a tag's rename), library.rename
   onPanel("dblclick", (e) => {
     const target = e.target as HTMLElement;
     const chip = target.closest<HTMLElement>(".tag-chip[data-tag-label]");
-    if (chip && !target.closest("button") && !session.readOnly) return void renameTagDialog(chip.dataset["tagLabel"]!);
-    if (selected && !session.readOnly && (e.target as HTMLElement).closest(".asset-insp-head h2") && entryOf(selected)) void renameAssetsDialog([selected]);
+    if (chip && !target.closest("button") && !session.readOnly) return void pressCommand("library.sideAction", { kind: "tag", action: "rename", id: chip.dataset["tagLabel"]! });
+    if (selected && !session.readOnly && (e.target as HTMLElement).closest(".asset-insp-head h2") && entryOf(selected)) void pressCommand("library.rename", { hash: selected });
   });
   /** What a button of the details panel works on (ADR 0205): the same whether it is clicked or run by id. */
   interface PanelCtx { hash: string; group: string[]; data: Readonly<Record<string, string | undefined>>; pressed: boolean; anchor: HTMLElement }
-  const panelAct = (action: string, c: PanelCtx): void => {
+  const panelAct = (action: string, c: PanelCtx): Promise<unknown> | void => {
     const { hash, group } = c;
     const b = c.anchor; // (the button, or the panel when it runs by id: where a menu or a dialog opens)
     /** What the panel is about: every picked asset, or the one shown. */
     const pickedGroup = (): string[] => (picked.size > 1 ? group : [hash]);
     switch (action) {
       case "clear":
-        void select(null);
+        return select(null);
         break;
       case "place-all-menu":
         openPlaceMenu(b, group.filter((h) => entryOf(h)?.present === true));
         break;
       case "place-all": {
         const ok = group.filter((h) => entryOf(h)?.present === true);
-        void askPlaceTags(ok).then((withTags) => {
+        return askPlaceTags(ok).then((withTags) => {
           if (withTags === null) return;
           showCanvas();
-          void session.placeAssets(ok, withTags);
+          return session.placeAssets(ok, withTags);
         });
         break;
       }
       case "favorite-all": {
         const on = !c.pressed;
-        void session.organize((c) => c.updateMetaEach(group.map((hash) => ({ hash, change: { favorite: on } }))), on ? "Favourites" : "Not favourites");
+        return session.organize((c) => c.updateMetaEach(group.map((hash) => ({ hash, change: { favorite: on } }))), on ? "Favourites" : "Not favourites");
         break;
       }
       case "export-files-all":
-        void runExportFiles(session, { kind: "assets", hashes: group.filter((h) => entryOf(h)?.present === true) });
+        return runExportFiles(session, { kind: "assets", hashes: group.filter((h) => entryOf(h)?.present === true) });
         break;
       case "export-all":
-        void runExport(session, { kind: "assets", hashes: group.filter((h) => entryOf(h)?.present === true) });
+        return runExport(session, { kind: "assets", hashes: group.filter((h) => entryOf(h)?.present === true) });
         break;
       case "slideshow-all": {
         const order = filtered().filter((h) => picked.has(h));
@@ -3158,7 +3160,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       }
       case "delete-all": {
         const gone = group.filter((h) => entryOf(h)?.instances === 0);
-        void confirmDialog({
+        return confirmDialog({
           title: `Delete ${gone.length} item${gone.length === 1 ? "" : "s"} from the library?`,
           lines: [desktopBridge() ? "Their files go to the workspace's .trash once nothing can use them any more. Items in use are kept." : "Their files are erased from this browser's storage once nothing can use them any more. Items in use are kept."],
           confirmLabel: `Delete ${gone.length}`,
@@ -3170,22 +3172,22 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         break;
       }
       case "slide":
-        void vw.showSlide(hash);
+        return vw.showSlide(hash);
         break;
       case "show": {
         const p = places.find((x) => x.canvasId === c.data["canvas"]);
         if (p) {
           showCanvas();
-          void session.reveal(p.canvasId, p.ids);
+          return session.reveal(p.canvasId, p.ids);
         }
         break;
       }
       case "place": {
         const card = vw.cardInView(hash);
-        void askPlaceTags([hash]).then((withTags) => {
+        return askPlaceTags([hash]).then((withTags) => {
           if (withTags === null) return;
           showCanvas();
-          void session.placeAsset(hash, withTags, card);
+          return session.placeAsset(hash, withTags, card);
         });
         break;
       }
@@ -3194,7 +3196,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         break;
       case "hide-all": {
         const on = !c.pressed;
-        void readyForHidden(session, on).then((ready) => void (ready && session.organize((c) => c.updateMetaEach(group.map((h) => ({ hash: h, change: { hidden: on } }))), on ? "Hidden" : "Not hidden").then((ok) => {
+        return readyForHidden(session, on).then((ready) => void (ready && session.organize((c) => c.updateMetaEach(group.map((h) => ({ hash: h, change: { hidden: on } }))), on ? "Hidden" : "Not hidden").then((ok) => {
           if (ok) void moveThumbs(group, on);
           if (ok) void select(null); // (they leave the list, hidden or shown: nothing stays picked)
         })));
@@ -3202,7 +3204,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       }
       case "hide": {
         const on = !c.pressed;
-        void readyForHidden(session, on).then((ready) => void (ready && session.organize((c) => c.updateMeta(hash, { hidden: on }), on ? "Hidden" : "Not hidden").then((ok) => {
+        return readyForHidden(session, on).then((ready) => void (ready && session.organize((c) => c.updateMeta(hash, { hidden: on }), on ? "Hidden" : "Not hidden").then((ok) => {
           if (ok) void moveThumbs([hash], on);
           if (ok) void select(null);
         })));
@@ -3215,7 +3217,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       case "favorite": {
         // The button shows the stored state it would change; set the opposite explicitly.
         const on = !c.pressed;
-        void session.organize((c) => c.updateMeta(hash, { favorite: on }));
+        return session.organize((c) => c.updateMeta(hash, { favorite: on }));
         break;
       }
       case "field-add": {
@@ -3227,7 +3229,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         break;
       }
       case "go-copy":
-        void view.reveal([c.data["hash"]!]);
+        return view.reveal([c.data["hash"]!]);
         break;
       case "go-footnote": {
         // (a footnote of the open note: its words, in the editor; a note not open opens first)
@@ -3259,7 +3261,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         break;
       }
       case "add-mark":
-        void vw.note?.toggleMark?.();
+        return vw.note?.toggleMark?.();
         break;
       case "field-type": {
         const now = notesNow().fields[Number(c.data["index"])];
@@ -3283,7 +3285,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       }
       case "adopt-tag": {
         const tag = c.data["tag"]!;
-        void session.organize((c) => c.updateMeta(hash, { addTags: [tag] }));
+        return session.organize((c) => c.updateMeta(hash, { addTags: [tag] }));
         break;
       }
       case "untag":
@@ -3291,7 +3293,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         // one asset, or every picked one (the panel is about all of them), in one write
         const tag = c.data["tag"]!;
         const change = action === "untag" ? { removeTags: [tag] } : { addTags: [tag] };
-        void session.organize((c) => c.updateMetaEach(pickedGroup().map((h) => ({ hash: h, change }))), `${action === "untag" ? "Removed" : "Added"} #${tag}`);
+        return session.organize((c) => c.updateMetaEach(pickedGroup().map((h) => ({ hash: h, change }))), `${action === "untag" ? "Removed" : "Added"} #${tag}`);
         break;
       }
       case "drop-hidden": {
@@ -3303,16 +3305,16 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         break;
       }
       case "organize":
-        void organizeItems(pickedGroup());
+        return organizeItems(pickedGroup());
         break;
       case "download":
-        void downloadOriginal(assets, hash);
+        return downloadOriginal(assets, hash);
         break;
       case "rename":
-        void renameAssetsDialog([hash]);
+        return renameAssetsDialog([hash]);
         break;
       case "rename-all":
-        void renameAssetsDialog(filtered().filter((h) => picked.has(h)));
+        return renameAssetsDialog(filtered().filter((h) => picked.has(h)));
         break;
       case "open-linked":
         // (beside a file on a canvas, a linked item opens there, in its panel or window: never in the library's viewer, out of sight)
@@ -3320,18 +3322,18 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         else void vw.showSlide(c.data["hash"]!);
         break;
       case "open-tab":
-        void openOriginalInTab(assets, hash);
+        return openOriginalInTab(assets, hash);
         break;
       case "photocraft":
         editInPhotoCraft?.(hash);
         break;
       case "thumb":
       case "thumb-all":
-        void chooseThumbnail(b, action === "thumb-all" ? pickedGroup() : [hash]);
+        return chooseThumbnail(b, action === "thumb-all" ? pickedGroup() : [hash]);
         break;
       case "open-app":
         // The desktop app: the item's file in the workspace folder, in the system's app for it (a file canvast cannot play or show, too).
-        void (async () => {
+        return (async () => {
           const e = entryOf(hash);
           let problem: string;
           if (e && meta(e).hidden) {
@@ -3349,14 +3351,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         break;
       case "show-file":
         // The desktop app: the item's file, selected in its folder in the system's file manager (never a hidden item's: no button).
-        void (async () => {
+        return (async () => {
           const file = await session.storage?.originals.fileOf(hash).catch(() => null);
           if (file) await desktopBridge()!.showFile(file);
           else if (visible) status.textContent = "Could not show it: its file is not in the workspace folder yet; try again in a moment.";
         })();
         break;
       case "export":
-        void runExport(session, { kind: "assets", hashes: [hash] });
+        return runExport(session, { kind: "assets", hashes: [hash] });
         break;
       case "show-more": {
         const list = c.data["list"]!;
@@ -3369,7 +3371,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         const hashes = pickedGroup();
         const ents = hashes.map(entryOf).filter((x): x is CatalogListing["entries"][number] => !!x);
         const canvases = new Set(hashes.length === 1 ? places.map((pl) => pl.canvasId) : []).size || ents.reduce((t, x) => Math.max(t, x.canvases), 0);
-        void deleteEverywhere(session, { hashes, name: ents[0]?.name, uses: ents.reduce((t, x) => t + x.instances, 0), canvases, places: places.map((pl) => `${pl.boardName} › ${pl.canvasName}`) }).then(async () => {
+        return deleteEverywhere(session, { hashes, name: ents[0]?.name, uses: ents.reduce((t, x) => t + x.instances, 0), canvases, places: places.map((pl) => `${pl.boardName} › ${pl.canvasName}`) }).then(async () => {
           await refresh();
           focusList();
         });
@@ -3377,7 +3379,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       }
       case "delete": {
         const e = entryOf(hash);
-        void confirmDialog({
+        return confirmDialog({
           title: `Delete “${e?.name || "Untitled"}” from the library?`,
           lines: [desktopBridge() ? `Its file (${fmtBytes(e?.size ?? 0)}) goes to the workspace's .trash once nothing can use it any more.` : `Its file (${fmtBytes(e?.size ?? 0)}) is erased from this browser's storage once nothing can use it any more.`],
           confirmLabel: "Delete item",
@@ -3434,7 +3436,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       const hash = (o["hash"] as string | undefined) ?? selected!;
       const anchor = pq<HTMLElement>(`[data-action="${action}"]`) ?? inspector;
       const pressed = o["on"] === undefined ? anchor.getAttribute("aria-pressed") === "true" : o["on"] !== true;
-      panelAct(action, { hash, group: (o["hashes"] as string[] | undefined) ?? [...picked], data: { ...anchor.dataset, ...((o["data"] as Record<string, string>) ?? {}) }, pressed, anchor });
+      return panelAct(action, { hash, group: (o["hashes"] as string[] | undefined) ?? [...picked], data: { ...anchor.dataset, ...((o["data"] as Record<string, string>) ?? {}) }, pressed, anchor })?.then(() => undefined);
     },
   })));
   onPanel("click", (e) => {
@@ -3780,13 +3782,13 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     closePlaceMenu();
     pressCommand("library.placeOn", { hashes, where: b.dataset["pm"]!, id: b.dataset["id"] ?? "" });
   });
-  const placeOn = (hashes: string[], kind: string, id: string): void => {
+  const placeOn = (hashes: string[], kind: string, id: string): Promise<unknown> => {
     const card = hashes.length === 1 ? vw.cardInView(hashes[0]!) : undefined;
     const target = kind === "canvas" ? { canvasId: id } : kind === "new-canvas" ? { newCanvasIn: id } : ({ newBoard: true } as const);
-    void askPlaceTags(hashes).then((withTags) => {
+    return askPlaceTags(hashes).then((withTags) => {
       if (withTags === null) return;
       showCanvas();
-      void session.placeAssetsOn(hashes, target, withTags, card);
+      return session.placeAssetsOn(hashes, target, withTags, card);
     });
   };
   // view-state: (a press outside closes the Place menu)
@@ -4130,12 +4132,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       return;
     }
     if (b.dataset["tagAction"]) {
-      const key = b.dataset["key"]!;
+      const key = b.dataset["key"] ?? b.dataset["id"]!;
       const label = sideTagLabels.get(`tag:${key}`) ?? key;
       if (b.dataset["tagAction"] === "rename") {
-        void renameTagDialog(label);
+        sideWork = renameTagDialog(label);
       } else {
-        void confirmDialog({
+        sideWork = confirmDialog({
           title: `Delete the tag “${label}”?`,
           lines: ["It is taken off every item that has it. The items stay in the library."],
           confirmLabel: "Delete tag",
@@ -4146,10 +4148,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       return;
     }
     if (b.dataset["ctagAction"]) {
-      const key = b.dataset["key"]!;
+      const key = b.dataset["key"] ?? b.dataset["id"]!;
       const label = sideTagLabels.get(`ctag:${key}`) ?? key;
       if (b.dataset["ctagAction"] === "rename") {
-        void askTagName(label, "canvases").then(async (name) => {
+        sideWork = askTagName(label, "canvases").then(async (name) => {
           if (name === null) return;
           // (with the tags nested under it, as a library tag)
           let changed = 0;
@@ -4159,7 +4161,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         });
       } else {
         const c = canvasTags.get(key);
-        void confirmDialog({
+        sideWork = confirmDialog({
           title: `Delete the canvas tag “${label}”?`,
           lines: [`It is taken off ${plural(c?.objects ?? 0, "item")} on ${plural(c?.canvases.size ?? 0, "canvas", "canvases")}. The items stay. On the open canvas Undo brings it back; on the others it cannot be undone.`],
           confirmLabel: "Delete tag",
@@ -4223,7 +4225,34 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (action && FOLDER_COMMANDS[action]) pressCommand(FOLDER_COMMANDS[action]![0], { id: b.dataset["id"] ?? "" });
   });
   /** A folder's actions (ADR 0205): its menu's rows, the palette and an outside caller run them by id. "" is the top, for a new folder. */
-  const folderAct = (action: string, id: string): void => {
+  /** A folder made or renamed with the name typed; two side by side that a disk would take for one: the person chooses (outside hidden mode). */
+  const nameFolder = async (name: string, kind: "new" | "rename", at: string | null): Promise<void> => {
+    warnName(name);
+    const folders = listing?.folders ?? [];
+    const parent = kind === "new" ? at : (folders.find((f) => f.id === at)?.parentId ?? null);
+    const except = kind === "rename" ? (at ?? undefined) : undefined;
+    const clash = !hiddenMode && name.trim() ? folderClash(folders, parent, name, except) : undefined;
+    const way = clash ? await askFolderClash(clash.name, name, kind === "new" ? "Continue" : "Rename") : null;
+    if (clash && way !== "separate" && !(way === "merge" && kind === "rename")) return renderSide();
+    if (clash && way === "merge") {
+      await session.organize((c) => mergeFolderInto(c, at!, clash.id), "Merged folders");
+      if (scope === `folder:${at}`) scope = `folder:${clash.id}`;
+      return renderSide();
+    }
+    const named = clash ? freeFolderName(folders, parent, name, except) : name;
+    if (kind === "rename") {
+      await session.organize((c) => c.renameFolder(at!, named));
+      return renderSide();
+    }
+    const id = newObjectId();
+    const ok = await session.organize(async (c) => {
+      await c.createFolder(named, parent, id);
+      if (hiddenMode) await c.hideFolder(id); // (a folder made in hidden mode is hidden)
+    });
+    if (!ok || clash) renderSide();
+  };
+  // (its work's promise, a dialog's answer too: what it writes is the command's, which runs until it is done)
+  const folderAct = (action: string, id: string, name?: string): Promise<unknown> | void => {
     const f = listing?.folders.find((x) => x.id === id);
     switch (action) {
       case "conceal":
@@ -4234,20 +4263,21 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         settings.set("library.pinned", JSON.stringify(ui.pinned.includes(id) ? ui.pinned.filter((x) => x !== id) : [...ui.pinned, id]));
         break;
       case "new":
+        if (name !== undefined) return nameFolder(name, "new", id || null);
         naming = { kind: "new", parent: id || null };
         if (id) setOpen(id, true); // (where the new one will show)
         renderSide();
         break;
       case "rename":
+        if (name !== undefined) return nameFolder(name, "rename", id);
         naming = { kind: "rename", id };
         renderSide();
         break;
       case "move":
-        void moveFolderDialog(id);
-        break;
+        return moveFolderDialog(id);
       case "hide":
         if (!f) break;
-        void confirmDialog({
+        return confirmDialog({
           title: `Hide folder “${f.name}”?`,
           lines: [
             "The folder, its subfolders and every item in them are hidden: they leave every list and are listed only in hidden mode.",
@@ -4261,11 +4291,11 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         });
         break;
       case "export":
-        if (f) void folderHashes(f.id).then((hashes) => runExportFolder(session, f, hashes, hiddenMode));
+        if (f) return folderHashes(f.id).then((hashes) => runExportFolder(session, f, hashes, hiddenMode));
         break;
       case "show":
         if (!f) break;
-        void confirmDialog({
+        return confirmDialog({
           title: `Unhide folder “${f.name}”?`,
           lines: ["The folder, its subfolders and every item in them are shown again, also the items in it you hid one by one. The folders above it are shown too."],
           confirmLabel: "Unhide folder",
@@ -4288,7 +4318,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         break;
       case "delete":
         if (!f) break;
-        void confirmDialog({
+        return confirmDialog({
           title: `Delete folder “${f.name}”?`,
           lines: ["Its subfolders are deleted too. The items in them stay in the library; they are only taken out of these folders."],
           confirmLabel: "Delete folder",
@@ -4311,13 +4341,13 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   provideLibraryCommands(root, "library-folders", () => Object.entries(FOLDER_COMMANDS).map(([action, [id, title, hint, risk]]): Command => ({
     id, group: "Library", kind: "library", title, hint, risk, ...(action === "hide" || action === "show" || action === "delete" ? { asks: true } : {}),
-    options: [{ name: "id", type: "id", doc: "the folder", required: action !== "new" }],
+    options: [{ name: "id", type: "id", doc: "the folder", required: action !== "new" }, ...(action === "new" || action === "rename" ? [{ name: "name", type: "text" as const, doc: "its name (none: type it in the list)" }] : [])],
     why: () => (!listing ? "The Library is not open yet." : session.readOnly && action !== "conceal" && action !== "pin" && action !== "export" ? REASON.readOnly : null),
     exec: (o) => {
       const fid = String(o["id"] ?? "");
       if (fid && !listing?.folders.some((x) => x.id === fid)) return { ok: false, error: `There is no folder "${fid}".` };
-      folderAct(action, fid);
-      return { ok: true };
+      const work = folderAct(action, fid, o["name"] === undefined ? undefined : String(o["name"]));
+      return work ? work.then(() => ({ ok: true })) : { ok: true };
     },
   })));
   // view-state: (the sidebar's filter)
@@ -4355,40 +4385,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     } else if (e.key === "Enter") {
       e.preventDefault();
       const n = naming;
-      const name = input.value;
       naming = null;
-      if (n.kind === "new" || n.kind === "rename") warnName(name);
-      const folders = listing?.folders ?? [];
-      const parent = n.kind === "new" ? n.parent : (folders.find((f) => f.id === n.id)?.parentId ?? null);
-      const except = n.kind === "rename" ? n.id : undefined;
-      // (two folders side by side that a disk would take for one: the person chooses)
-      const clash = !hiddenMode && name.trim() ? folderClash(folders, parent, name, except) : undefined;
-      const make = (named: string): void => {
-        const id = newObjectId();
-        void session.organize(async (c) => {
-          await c.createFolder(named, parent, id);
-          if (hiddenMode) await c.hideFolder(id); // (a folder made in hidden mode is hidden)
-        }).then((ok) => {
-          if (!ok) renderSide();
-        });
-      };
-      const rename = (id: string, named: string): void => void session.organize((c) => c.renameFolder(id, named)).then(() => renderSide());
-      if (!clash) {
-        if (n.kind === "new") make(name);
-        else rename(n.id, name);
-        return;
-      }
-      void askFolderClash(clash.name, name, n.kind === "new" ? "Continue" : "Rename").then(async (way) => {
-        if (way === "separate") {
-          const free = freeFolderName(folders, parent, name, except);
-          if (n.kind === "new") make(free);
-          else rename(n.id, free);
-        } else if (way === "merge" && n.kind === "rename") {
-          await session.organize((c) => mergeFolderInto(c, n.id, clash.id), "Merged folders");
-          if (scope === `folder:${n.id}`) scope = `folder:${clash.id}`;
-        }
-        renderSide();
-      });
+      // (the name typed: the folder is made or renamed by its command, which asks about a clash)
+      void (n.kind === "new" ? pressCommand("folder.new", { id: n.parent ?? "", name: input.value }) : pressCommand("folder.rename", { id: n.id, name: input.value }));
     }
   });
 
@@ -5046,6 +5045,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
     await take(files);
   };
+  /** A sidebar row's action, done by the sidebar's own handler: the work it started (a dialog, then a write), for its command to wait on. */
+  const sideRow = (kind: string, action: string, id: string): Promise<Result> | Result => {
+    sideWork = undefined;
+    pressAs(side, { [`data-${kind}-action`]: action, "data-id": id, "data-key": id });
+    const w = sideWork as Promise<unknown> | undefined;
+    sideWork = undefined;
+    return w ? w.then(() => ({ ok: true })) : { ok: true };
+  };
   const lib = (id: string, title: string, hint: string, risk: Risk, exec: NonNullable<Command["exec"]>, why: () => string | null = inLibrary, extra: Partial<Command> = {}): Command => ({ id, group: "Library", kind: "library", title, hint, risk, why, exec, ...extra });
   provideLibraryCommands(root, "library", () => [
     lib("library.import", "Import files", "Pictures, video, audio and other files", "edit", (o) => importChosen(o, () => fileInput.click(), (files) => view.importFiles(files, true)), writable, { options: CHOSEN }),
@@ -5070,8 +5077,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     lib("library.placeOn", "Place on a canvas", "On a canvas, or a new canvas or board", "edit", (o) => {
       const hashes = itemsOf(o);
       if (!hashes.length) return { ok: false, error: REASON.noSelection };
-      placeOn(hashes, String(o["where"]), String(o["id"] ?? ""));
-      return { ok: true };
+      return placeOn(hashes, String(o["where"]), String(o["id"] ?? "")).then(() => ({ ok: true }));
     }, writable, { options: [HASHES, { name: "where", type: "choice", doc: "a canvas, a new canvas on a board, or a new board", required: true, choices: ["canvas", "new-canvas", "new-board"] }, { name: "id", type: "id", doc: "the canvas, or the board of the new canvas" }] }),
     lib("library.copy", "Copy", "To paste elsewhere", "edit", (o) => copyItems(itemsOf(o)), () => inLibrary() ?? (picked.size || selected ? null : REASON.noSelection), { options: [HASHES]}),
     lib("library.copyNames", "Copy names", "The file names, as text", "read", (o) => copyItems(itemsOf(o), "name"), () => inLibrary() ?? (picked.size || selected ? null : REASON.noSelection), { options: [HASHES] }),
@@ -5088,10 +5094,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     // (a row of the sidebar: a tag, a canvas tag or a saved search: what its ⋯ menu offers, run as its own button does)
     lib("library.sideAction", "A sidebar row's action", "Rename, move or look at a tag, canvas tag or saved search", "edit", (o) => {
       if (o["action"] === "delete") return { ok: false, error: "Deleting is library.sideDelete." };
-      pressAs(side, { [`data-${String(o["kind"])}-action`]: String(o["action"]), "data-id": String(o["id"]) });
-      return { ok: true };
+      return sideRow(String(o["kind"]), String(o["action"]), String(o["id"]));
     }, inLibrary, { options: [{ name: "kind", type: "choice", doc: "tag, ctag (a canvas tag) or saved (a saved search)", required: true, choices: ["tag", "ctag", "saved"] }, { name: "action", type: "choice", doc: "what to do", required: true, choices: ["rename", "look", "up", "down"] }, { name: "id", type: "text", doc: "the row's id", required: true }] }),
-    lib("library.sideDelete", "Delete a sidebar row", "A tag, a canvas tag or a saved search", "confirm", (o) => void pressAs(side, { [`data-${String(o["kind"])}-action`]: "delete", "data-id": String(o["id"]) }), writable,
+    lib("library.sideDelete", "Delete a sidebar row", "A tag, a canvas tag or a saved search", "confirm", (o) => sideRow(String(o["kind"]), "delete", String(o["id"])), writable,
       { asks: true, options: [{ name: "kind", type: "choice", doc: "tag, ctag (a canvas tag) or saved (a saved search)", required: true, choices: ["tag", "ctag", "saved"] }, { name: "id", type: "text", doc: "the row's id", required: true }] }),
     lib("library.propertyType", "Set a property's type", "How a note's property is read", "edit", (o) => void pinType(String(o["key"]), o["type"] as never), writable,
       { options: [{ name: "key", type: "text", doc: "the property's name", required: true }, { name: "type", type: "choice", doc: "its type", required: true, choices: PROP_TYPES.map((t) => t.id) }] }),

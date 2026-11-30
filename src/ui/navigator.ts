@@ -170,7 +170,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     if (!menu.hidden && !root.contains(e.target as Node) && !(e.target as HTMLElement).closest?.(".pop-menu")) setOpen(false);
   });
 
-  // view-state: (the file picker of workspace.import)
+  // commands: workspace.import (the files chosen)
   menu.addEventListener("change", (e) => {
     const input = e.target as HTMLInputElement;
     if (input.dataset["testid"] !== "nav-import-input") return;
@@ -178,7 +178,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     input.value = "";
     if (!files.length) return;
     setOpen(false);
-    void runImport(session, files);
+    pressCommand("workspace.import", { files });
   });
   menu.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button");
@@ -255,7 +255,12 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     nav("canvas.exportFiles", "Export a canvas's files", "A ZIP of its library files", "confirm", [ID], (o) => runExportFiles(session, { kind: "canvas", canvasId: String(o["id"]) }), hasCanvas),
     nav("board.exportFiles", "Export a board's files", "A ZIP of its library files", "confirm", [ID], (o) => runExportFiles(session, { kind: "board", boardId: String(o["id"]) }), hasBoard),
     nav("workspace.exportFiles", "Export the workspace's files", "A ZIP of every library file", "confirm", [], () => runExportFiles(session, { kind: "workspace" })),
-    nav("workspace.import", "Import a .canvast archive", "Boards, canvases and files from a backup", "confirm", [], () => menu.querySelector<HTMLInputElement>('[data-testid="nav-import-input"]')?.click()),
+    nav("workspace.import", "Import a .canvast archive", "Boards, canvases and files from a backup", "confirm", [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the file picker opens" }], (o) => {
+      if (o["files"] === undefined) return void menu.querySelector<HTMLInputElement>('[data-testid="nav-import-input"]')?.click();
+      const files = o["files"];
+      if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
+      return runImport(session, files);
+    }),
   ]);
   const KEPT = "Pictures placed on it stay in the library. This cannot be undone.";
   const confirmDeleteCanvas = async (id: string): Promise<void> => {

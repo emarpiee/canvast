@@ -1,4 +1,6 @@
 import { setSetting } from "../commands/settings-commands";
+import { commands, pressCommand } from "../commands/registry";
+import { internal } from "../commands/guard";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { playingFilter } from "../render/adjust-filter";
 import type { ViewState } from "../app/view-state";
@@ -302,10 +304,8 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
     </div>`;
   scrubNumbers(bar);
   host.append(bar);
-  // view-state: (playing a video or a sound: what it shows)
-  bar.querySelector<HTMLSelectElement>("[data-speed]")!.addEventListener("change", (e) => {
-    if (sel) actions.setMedia(sel.o.id, { speed: Number((e.target as HTMLSelectElement).value) }, "Playing speed");
-  });
+  // commands: media.control (speed)
+  bar.querySelector<HTMLSelectElement>("[data-speed]")!.addEventListener("change", (e) => void pressCommand("media.control", { action: "speed", speed: Number((e.target as HTMLSelectElement).value) }));
   const $ = <T extends HTMLElement>(sel: string): T => bar.querySelector<T>(sel)!;
   const scrub = $<HTMLInputElement>(".media-scrub");
   const time = $<HTMLOutputElement>(".media-time");
@@ -364,7 +364,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
       sel = null;
       bar.hidden = true;
     }
-    if (write) actions.setMedia(p.o.id, { t }, "Pause media");
+    if (write) internal("a player put away keeps its place", () => actions.setMedia(p.o.id, { t }, "Pause media"));
     p.eng.unload();
     (p.eng.el.parentElement?.classList.contains("media-clip") ? p.eng.el.parentElement : p.eng.el).remove();
   };
@@ -476,7 +476,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
       });
     };
     eng.onEnded = () => {
-      if (!p.o.media!.repeat) actions.setMedia(p.o.id, { t: p.eng.len() }, "Pause media");
+      if (!p.o.media!.repeat) internal("a file played to its end", () => actions.setMedia(p.o.id, { t: p.eng.len() }, "Pause media"));
       if (p !== sel) release(p);
       else refresh();
     };
@@ -586,11 +586,16 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
     setSetting(key, Number(i.value));
     i.value = String(settings.get(key));
   });
-  // view-state: (playing a video or a sound: what it shows)
+  // commands: media.control (each button of the bar)
   bar.addEventListener("click", (e) => {
     const cmd = (e.target as HTMLElement).closest<HTMLElement>("[data-cmd]")?.dataset["cmd"];
-    if (!sel || !cmd) return;
+    if (cmd) void pressCommand("media.control", { action: cmd });
+  });
+  /** A button of the player's bar, on the selected player: its work (Extract frame's), or why it cannot. */
+  const control = (cmd: string, speed?: number): Promise<unknown> | string | void => {
+    if (!sel) return "Select a video, a sound or a GIF.";
     const { eng, o } = sel;
+    if (cmd === "speed") return void actions.setMedia(o.id, { speed: speed ?? 1 }, "Playing speed");
     if (cmd === "play") {
       if (!eng.playing()) {
         // A few at once: starting one more stops the one that has played longest.
@@ -636,17 +641,27 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
     } else if (cmd === "extract") {
       const id = o.id;
       // The picture may not be presented yet (a seek just landed, the machine is busy): try a few times instead of doing nothing.
-      void (async () => {
+      return (async () => {
         for (let i = 0; i < 4; i++) {
           if (!players.get(id) || players.get(id)!.eng !== eng) return;
           const png = await eng.frame().catch(() => null);
           if (png) return actions.extract(id, png, eng.label());
           await new Promise((r) => setTimeout(r, 250));
         }
-      })();
+      })().finally(refresh);
     }
     refresh();
-  });
+  };
+  const MEDIA_ACTIONS = ["play", "back", "fwd", "rin", "rout", "rclear", "repeat", "download", "mute", "settings", "extract", "speed"] as const;
+  commands.setProvider("media", () => [
+    { id: "media.control", group: "Media", kind: "selection", title: "Media player", hint: "Play, step, range, repeat, speed, a frame", risk: "edit", words: "play pause step video audio gif frame speed range repeat",
+      options: [{ name: "action", type: "choice", required: true, doc: "play (or pause), back, fwd, rin (start here), rout (end here), rclear (the whole file), repeat, download, mute, settings, extract (a frame), speed", choices: [...MEDIA_ACTIONS] }, { name: "speed", type: "number", doc: "for speed: 0.25 to 4", min: 0.25, max: 4 }],
+      why: () => (sel ? null : "Select a video, a sound or a GIF."),
+      exec: (o) => {
+        const r = control(String(o["action"]), o["speed"] === undefined ? undefined : Number(o["speed"]));
+        return typeof r === "string" ? { ok: false, error: r } : r ? r.then(() => ({ ok: true })) : { ok: true };
+      } },
+  ]);
   // A playing instance with a range stops, or goes back to its start, when it reaches the end of the range (the element only reports
   // its time a few times a second, so this looks at it often).
   window.setInterval(() => {
@@ -658,7 +673,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
       if (p.o.media!.repeat || t < r[0]) p.eng.seek(r[0]);
       else {
         p.eng.pause();
-        actions.setMedia(p.o.id, { t: r[1] }, "Pause media");
+        internal("a range played to its end", () => actions.setMedia(p.o.id, { t: r[1] }, "Pause media"));
       }
       if (p === sel) refresh();
     }

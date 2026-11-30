@@ -1,3 +1,4 @@
+import { setSetting } from "../commands/settings-commands";
 import { internal } from "../commands/guard";
 import { formRows } from "./bar-sections";
 import { popHost } from "./modal";
@@ -264,10 +265,10 @@ export function openColourPopover(anchor: HTMLElement, o: ColourPopoverOptions):
       o.onChange?.(hex);
       picker.setGroups(groups());
     },
-    onModel: (m) => void store?.set("colour.model", m),
-    onFormat: (f) => void store?.set("colour.format", f),
+    onModel: (m) => void (store && setSetting("colour.model", m)),
+    onFormat: (f) => void (store && setSetting("colour.format", f)),
     onView: (v) => {
-      void store?.set("colour.view", v);
+      void (store && setSetting("colour.view", v));
       place(pop, anchor); // the two layouts differ in height
     },
   });
@@ -367,10 +368,10 @@ function editorPicker(relayout: () => void) {
     format: store?.get("colour.format") ?? "hex",
     groups: swatchGroups(),
     display: swatchBackground,
-    onModel: (m: "okhsl" | "okhsv" | "oklch") => void store?.set("colour.model", m),
-    onFormat: (f: "hex" | "rgb" | "oklch") => void store?.set("colour.format", f),
+    onModel: (m: "okhsl" | "okhsv" | "oklch") => void (store && setSetting("colour.model", m)),
+    onFormat: (f: "hex" | "rgb" | "oklch") => void (store && setSetting("colour.format", f)),
     onView: (v: "wheel" | "plane" | "sliders" | "mixer") => {
-      void store?.set("colour.view", v);
+      void (store && setSetting("colour.view", v));
       relayout();
     },
   } as const;
@@ -509,10 +510,10 @@ export function openPaintPopover(anchor: HTMLElement, o: PaintPopoverOptions): v
     format: store?.get("colour.format") ?? "hex",
     groups: groups(),
     display: swatchBackground,
-    onModel: (m: "okhsl" | "okhsv" | "oklch") => void store?.set("colour.model", m),
-    onFormat: (f: "hex" | "rgb" | "oklch") => void store?.set("colour.format", f),
+    onModel: (m: "okhsl" | "okhsv" | "oklch") => void (store && setSetting("colour.model", m)),
+    onFormat: (f: "hex" | "rgb" | "oklch") => void (store && setSetting("colour.format", f)),
     onView: (v: "wheel" | "plane" | "sliders" | "mixer") => {
-      void store?.set("colour.view", v);
+      void (store && setSetting("colour.view", v));
       place(pop, anchor);
     },
   } as const;
