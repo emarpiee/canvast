@@ -139,8 +139,8 @@ export class CommandRegistry {
     this.activityListeners.add(fn);
     return () => this.activityListeners.delete(fn);
   }
-  private note(id: string, options: Options, ctx: RunContext, r: Result): void {
-    const c = this.get(id);
+  private note(id: string, options: Options, ctx: RunContext, r: Result, was?: ResolvedCommand): void {
+    const c = was ?? this.get(id);
     if (c && (c.risk ?? "edit") === "read" && r.ok) return; // (a read changes nothing: not an action)
     if (r.ok && r.unseen) return;
     if (c?.id === "settings.set" && /^(ui\.|macros\.|pins\.)/.test(String(options["key"]))) return; // (how the interface is laid out)
@@ -157,9 +157,10 @@ export class CommandRegistry {
 
   /** `execute`, but done at once when the command is: a button's command has done its work when the click returns. */
   private start(id: string, options: Options, ctx: RunContext): Result | Promise<Result> {
+    const was = this.get(id); // (as it was when it ran: a command of a moment, text.format while text is edited, may be gone when it is done)
     const r = this.startRun(id, options, ctx);
-    if (r instanceof Promise) void r.then((x) => this.note(id, options, ctx, x));
-    else this.note(id, options, ctx, r);
+    if (r instanceof Promise) void r.then((x) => this.note(id, options, ctx, x, was));
+    else this.note(id, options, ctx, r, was);
     return r;
   }
   private startRun(id: string, options: Options, ctx: RunContext): Result | Promise<Result> {

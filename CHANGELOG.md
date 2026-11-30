@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.47 — Activity names a command that is gone (2026-11-30)
+
+- **Fixed before release:** Activity showed a command's id (`text.format`) for one that is there only for a moment (formatting while text is edited), when it was gone by the time it was done: it names it as it was when it ran. ([Activity](README.md#activity))
+
 ## 0.63.46 — Activity names what a gesture did (2026-11-30)
 
 - **Changed:** Activity lists a stroke, a shape, a drag or a handle let go by what it did, as Undo names it ("Draw stroke", "Move 2 objects", "Add text to balloon"), not as "A gesture on the canvas". ([Activity](README.md#activity))
