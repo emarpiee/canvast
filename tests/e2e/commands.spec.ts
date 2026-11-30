@@ -131,6 +131,20 @@ test("every control on the canvas, in the Library and in Settings runs a command
   for (const [view, n] of Object.entries(counts)) expect(n, `${view}: a new control must run a command (ADR 0205)`).toBeLessThanOrEqual(live.screens?.[view] ?? 0);
 });
 
+test("a key's command is one row in Activity, its repeats folded: not listed again as the press it came in", async ({ app }) => {
+  const p = app.page;
+  await command(p, "item.create", { kind: "text", x: 0, y: 0, w: 200, text: "copy me" });
+  await command(p, "select.items", { ids: await p.evaluate(() => window.__canvastDebug.objects().map((o: { id: string }) => o.id)) });
+  await p.mouse.move(640, 400);
+  await p.keyboard.press("Control+d");
+  await p.keyboard.press("Control+d");
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.objects().length)).toBe(3);
+  await command(p, "activity.show");
+  const rows = p.getByTestId("activity").locator(".act-row", { hasText: "Duplicate" });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("×2");
+});
+
 test("an AI agent's pointer goes to the control of the command it runs: the tool's button, never the canvas", async ({ app }) => {
   const p = app.page;
   await command(p, "settings.set", { key: "agents.on", value: true });

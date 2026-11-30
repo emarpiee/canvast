@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.53 — A key's action once in Activity (2026-12-01)
+
+- **Fixed:** a key pressed on the canvas (Ctrl+D) was listed twice in Activity, as Duplicate and again as Duplicate 1 object, so its repeats were never folded: it is one row (Duplicate ×3). ([Activity](README.md#activity))
+- **Docs:** the picture of an AI agent's pointer pressing the Pen's button.
+
+### For developers
+
+- `commands.started` counts the commands begun; `canvas.gesture` leaves its change to a command begun inside it, one whose promise ends later too. `commands.spec`: a key's command is one row in Activity.
+
 ## 0.63.52 — The README's pictures brought up to date; an agent's pointer on the right button (2026-12-01)
 
 - **Fixed:** an AI agent's pointer went to the canvas's edge for a tool it picked (the canvas carries its tool's command): it goes to the tool's button. ([Seeing what an agent does](README.md#seeing-what-an-agent-does))

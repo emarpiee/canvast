@@ -15,6 +15,8 @@ export class CommandRegistry {
   private confirmer: ((c: ResolvedCommand, options: Options, caller: Caller) => Promise<boolean>) | null = null;
   /** Outside callers may only read (the control channel's read-only switch). */
   readOnlyCallers = false;
+  /** How many commands have started running (one that finishes later, a promise's, counts at once: `canvas.gesture` leaves a change to it). */
+  started = 0;
 
   /** Add or replace the commands of one source. Sources keep their order of first adding: earlier ones win a tie on a title. */
   setProvider(source: string, provider: CommandProvider): void {
@@ -194,6 +196,7 @@ export class CommandRegistry {
       return result;
     };
     // (running until its work is done, a promise's too: what it writes is a command's, commandGuard)
+    this.started++;
     commandGuard.begin();
     let pending = false;
     try {

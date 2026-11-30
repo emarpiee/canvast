@@ -224,9 +224,10 @@ commands.setProvider("canvas-gestures", () => [{
     if (!doc) return { ok: false, error: "That canvas view is gone." };
     if (typeof o["apply"] === "function") {
       // (listed in the activity by what it changed; nothing, or only commands of its own that are listed themselves: not listed)
-      const rev = doc.revision, seen = commands.activity.length;
+      // (a command started inside it, as a key's: its change is that command's, even one listed only when its promise ends)
+      const rev = doc.revision, seen = commands.started;
       (o["apply"] as () => void)();
-      if (doc.revision === rev || commands.activity.length !== seen) return { ok: true, unseen: true };
+      if (doc.revision === rev || commands.started !== seen) return { ok: true, unseen: true };
       return { ok: true, title: doc.lastTransaction?.label ?? String(o["label"]) };
     }
     const put = (o["put"] ?? []) as readonly CanvasObject[];
