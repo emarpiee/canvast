@@ -111,7 +111,7 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
     return `${tabNow() === "agents" ? `<p class="act-note"><span class="act-dot" data-on="${state === "connected"}"></span>${state === "connected" ? "An AI agent is connected." : "No AI agent is connected now."}</p>` : ""}
       <div class="act-bar${n ? " is-picking" : ""}">
         <label class="act-all" data-view-state><input type="checkbox" data-all${allOn ? " checked" : ""}${choosable.length ? "" : " disabled"} aria-label="${allOn ? "Choose none" : "Choose all"}"><span>${n ? `${plural(n, "action")} chosen` : `${plural(all.length, "action")}`}</span></label>
-        ${n ? `<span class="act-picked"><button type="button" class="set-done" data-run data-command="macro.run">${ICONS.repeat}<span>Run again</span></button><button type="button" class="set-done" data-save data-command="macro.set">${ICONS.play}<span>Save as a macro…</span></button></span>` : ""}
+        ${n ? `<span class="act-picked"><button type="button" class="set-done" data-run data-command="macro.run">${ICONS.repeat}<span>Run again</span></button><button type="button" class="set-done" data-save data-command="macro.set">${ICONS.save}<span>Save as a macro…</span></button></span>` : ""}
         <span class="act-tools">
           <button type="button" class="layer-btn" data-macros data-command="macro.manage" aria-label="Macros" title="Macros: run, edit or save lists of commands">${ICONS.play}</button>
           <button type="button" class="layer-btn" data-clear data-command="activity.clear"${all.length ? "" : " disabled"} aria-label="Clear…" title="Clear the list…">${ICONS.trash2}</button>

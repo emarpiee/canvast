@@ -510,7 +510,7 @@ input[type="range"], .media-scrub, .tb-count[data-scrub] input, input[data-scrub
 [data-off], [data-sec-off] { display: none !important; }
 .toolbar .tb-chip { display: inline-flex; align-items: center; gap: var(--pair-gap); width: auto; padding: 0 var(--pair-pad); font: var(--font-meta); }
 .toolbar .tb-chip svg { width: var(--icon-sm); height: var(--icon-sm); }
-.tb-group { display: flex; gap: var(--s-1); align-items: center; }
+.tb-group { display: flex; gap: var(--s-2); align-items: center; } /* (room between a group's controls, as between any two: the spacing audit) */
 .tb-group[hidden] { display: none; }
 /* The one separator of every bar of groups (the options bar, the dock, any new one): a line before a group that follows a group that is shown,
    never before the first one shown, whatever hidden groups come before it. */
@@ -560,8 +560,8 @@ input[type="range"], .media-scrub, .tb-count[data-scrub] input, input[data-scrub
   all: unset;
   cursor: text;
   border-radius: var(--r-xs);
-  padding: 0 var(--s-1);
-  margin: 0 -2px;
+  padding: 0 var(--s-2);
+  margin: 0 calc(-1 * var(--s-2)); /* (its room inside, its words where they were) */
 }
 .hud-zoom:hover { background: var(--hud-hover); }
 .hud-zoom:focus-visible { outline: var(--ring-w) solid var(--edge-focus); }
@@ -2716,7 +2716,7 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 @media (max-width: 640px) { .ctx-wrap:not(.is-following) { bottom: calc(var(--hud-bottom-h, 0px) + var(--near)); } }
 @media (max-width: 640px) { .hint-float { left: var(--edge); right: var(--edge); bottom: calc(4 * var(--s-14)); text-align: center; } }
 .hud-readout .hud-diag { display: contents; margin: 0; font: inherit; }
-.hud-readout .hud-save { padding: 0; text-align: left; }
+.hud-readout .hud-save { padding: 0 var(--s-2); text-align: left; }
 
 /* More properties as columns, and headers that sort (ADR 0091). */
 .asset-width, .asset-height, .asset-canvases, .asset-prop { display: none; }
@@ -2738,7 +2738,7 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 /* "Back to canvas" and Reset are the shared button (see .assets-btn). */
 .set-done, .set-reset { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-4); min-height: var(--ctl); padding: 0 var(--s-6); font: var(--weight-medium) var(--text-md) var(--font-ui); color: inherit; background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); cursor: pointer; }
 .set-done:hover, .set-reset:hover:not(:disabled) { background: var(--hud-hover); border-color: var(--hud-border); }
-.set-reset { height: auto; font-size: var(--text-md); }
+.set-reset { height: auto; padding-inline: var(--s-4); font-size: var(--text-md); }
 /* The tabs are a framed panel of rows like the library sidebar's. */
 .set-tabs { align-self: flex-start; width: 232px; padding: var(--s-6); gap: var(--s-1); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); }
 /* (a short window: the tabs scroll in their card, as the page beside them does) */
@@ -3303,7 +3303,7 @@ dialog.reset-dialog h3 { margin: var(--s-6) 0 var(--s-4); font-size: var(--text-
 .set-tab-icon svg, .set-row .set-reset svg { width: var(--icon-md); height: var(--icon-md); }
 .set-tab-label { flex: 1; text-align: left; }
 .set-tabs-h { color: var(--hud-fg); }
-.set-row .set-reset { min-width: var(--ctl); padding: 0; }
+.set-row .set-reset { min-width: var(--ctl); padding: 0 var(--s-4); } /* (an icon alone stays square; a word has room inside) */
 @media (max-width: 720px) { .set-tabs button { margin-left: 0; } }
 
 /* Pattern panel (ADR 0162): built from the settings a generator declares; shares the Adjust panel's rows and fields. */

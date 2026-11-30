@@ -1,3 +1,4 @@
+import { spacingAudit } from "./spacing-audit";
 import { expect, test as base } from "@playwright/test";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -457,70 +458,9 @@ export async function outOfView(p: Page): Promise<string[]> {
  * Not measured: what is drawn on the canvas, a frame (PhotoCraft), a note's own page, and a group joined on purpose (`.seg`, tabs,
  * `[data-joined]`). Each problem names both parts as a person finds them (testid, name or class) and how far apart they are.
  */
-export async function spacingProblems(page: Page, where: string): Promise<string[]> {
-  return page.evaluate((where) => {
-    const out: string[] = [];
-    const px = (v: string): number => {
-      const probe = document.createElement("div");
-      probe.style.width = v;
-      document.body.appendChild(probe);
-      const w = probe.getBoundingClientRect().width;
-      probe.remove();
-      return w;
-    };
-    const min = px("var(--s-2)");
-    const edge = px("var(--s-6)");
-    const skip = (el: Element): boolean => !!el.closest("canvas, iframe, .cm-content, [hidden], [inert], [data-spacing-ok], .seg, [role=tablist], [data-joined]");
-    const shown = (el: Element): boolean => {
-      if (skip(el)) return false;
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2 || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) return false;
-      const cs = getComputedStyle(el);
-      return cs.visibility !== "hidden" && cs.display !== "none" && Number(cs.opacity) > 0.05;
-    };
-    const name = (el: Element): string => {
-      const a = (k: string): string | null => el.getAttribute(k);
-      const t = el.textContent?.trim().replace(/\s+/g, " ").slice(0, 24);
-      return `${el.tagName.toLowerCase()}${a("data-testid") ? `[${a("data-testid")}]` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 2).join(".")}` : ""}${a("aria-label") ? ` "${a("aria-label")!.slice(0, 30)}"` : t ? ` "${t}"` : ""}`;
-    };
-    const FIELD = "input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]), textarea, select";
-    const fields = [...document.querySelectorAll(FIELD)].filter(shown);
-    // (a text button: one with words of its own, not an icon alone)
-    const textButtons: Element[] = [...document.querySelectorAll("button")].filter((b) => shown(b) && (b.textContent ?? "").trim().length > 1 && !b.closest("[role=menu], .pop-menu, [role=listbox]"));
-    // (a field's name: the words of a label beside it)
-    const labels = [...document.querySelectorAll("label > span, .dlg-label, .set-label, legend")].filter((l) => shown(l) && (l.textContent ?? "").trim() && !l.querySelector(FIELD));
-    const parts = [...new Set([...fields, ...textButtons, ...labels])];
-    const box = new Map(parts.map((e) => [e, e.getBoundingClientRect()]));
-    const seen = new Set<string>();
-    for (const a of fields.concat(textButtons)) {
-      const ra = box.get(a)!;
-      for (const b of parts) {
-        if (a === b || a.contains(b) || b.contains(a)) continue;
-        if (textButtons.includes(a) && textButtons.includes(b) && a.parentElement !== b.parentElement) continue; // (buttons: only those of one row)
-        const rb = box.get(b)!;
-        const xOver = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
-        const yOver = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
-        const gap = xOver > 1 ? Math.max(rb.top - ra.bottom, ra.top - rb.bottom) : yOver > 1 ? Math.max(rb.left - ra.right, ra.left - rb.right) : Infinity;
-        if (gap < -0.5 || gap >= min - 0.5) continue; // (one inside the other, as a button in a field's end, is not two parts side by side)
-        const key = [name(a), name(b)].sort().join(" | ");
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push(`${where}: between ${name(a)} and ${name(b)}: ${Math.round(gap * 10) / 10} px, needs ${Math.round(min * 10) / 10}`);
-      }
-    }
-    for (const el of fields.concat(textButtons)) {
-      if (el.tagName === "SELECT") continue; // (the list's arrow and its words are the browser's: the app's own list is ui/combobox.ts)
-      const cs = getComputedStyle(el);
-      const pad = Math.min(parseFloat(cs.paddingLeft), parseFloat(cs.paddingRight));
-      if (pad < min - 0.5) out.push(`${where}: inside ${name(el)}: ${Math.round(pad * 10) / 10} px from its edge to its words, needs ${Math.round(min * 10) / 10}`);
-    }
-    for (const d of document.querySelectorAll("dialog[open]")) {
-      const cs = getComputedStyle(d);
-      const pad = Math.min(parseFloat(cs.paddingTop), parseFloat(cs.paddingLeft), parseFloat(cs.paddingRight), parseFloat(cs.paddingBottom));
-      if (pad < edge - 0.5) out.push(`${where}: around ${name(d)}: ${Math.round(pad * 10) / 10} px from its edge, needs ${Math.round(edge * 10) / 10}`);
-    }
-    return out;
-  }, where);
+/** The spacing audit (tests/e2e/spacing-audit.ts): room between, inside and around every part shown, by the Density's spacing. */
+export function spacingProblems(page: Page, where: string): Promise<string[]> {
+  return page.evaluate(spacingAudit, where);
 }
 
 export async function floatingProblems(page: Page): Promise<string[]> {

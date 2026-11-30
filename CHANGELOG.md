@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.49 — Room to breathe: what the audit found (2026-11-30)
+
+- **Changed:** room between the controls of a bar's group (the Properties bar's fill and outline, flips, fields and their names), inside the status bar's zoom and save buttons, and inside the Shortcuts' Change, Add and Reset buttons, at every Density. ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+- **Fixed before release:** Activity's Save as a macro… shows the save icon.
+
+### For developers
+
+- The spacing audit's measure is `tests/e2e/spacing-audit.ts` (`spacingAudit`, run in the page by `spacingProblems`): only words shown count as a text button's, a picture's card and the developer panel are not measured.
+
 ## 0.63.48 — Activity redesigned, and room to breathe everywhere (2026-11-30)
 
 - **Changed:** Activity is grouped by time (Just now, minutes ago, the hour), each action a row with its command's icon in the colour of its kind, what was done and who, and its state at the right; the same action done again in a row is one row with how many times; a row's box takes its icon's place to choose it; the tabs count their actions. ([Activity](README.md#activity))
