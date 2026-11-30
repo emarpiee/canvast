@@ -442,7 +442,14 @@ export function mountTextEditor(
   // The text being typed: its format as a command (ADR 0205), for the bar's menus, a macro and an outside caller while a text is open.
   commands.setProvider("text-editor", () => (!target ? [] : [{ id: "text.format", group: "Text", kind: "text", title: "Format the text being typed", hint: "Bold, a heading, a list and more", risk: "edit", why: () => null,
     options: [{ name: "format", type: "text", doc: "what to do (bold, italic, h1, ul and the rest of the bar's; done: the text is written)", required: true }],
-    exec: (o) => void run(String(o["format"]), bar) }]));
+    exec: (o) => {
+      const f = String(o["format"]);
+      if (f !== "done") return void run(f, bar);
+      // (done: listed by what it did, Add, Edit or Delete text; nothing changed, not listed)
+      const rev = doc.revision;
+      run(f, bar);
+      return doc.revision === rev ? { ok: true, unseen: true } : { ok: true, title: doc.lastTransaction?.label ?? "Write the text" };
+    } }]));
   // view-state: (keeps the text selection)
   bar.addEventListener("mousedown", (e) => {
     if (!(e.target as HTMLElement).closest("select")) e.preventDefault(); // keep the text selection

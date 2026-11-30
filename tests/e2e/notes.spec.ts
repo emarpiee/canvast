@@ -480,7 +480,7 @@ test("a note on a canvas opens in the note panel (a double-click, or Edit note):
     expect(bar).toBeLessThan(z.float);
     expect(bar).toBeLessThan(z.toolbar);
   }
-  await expect(heading(p, 1, panel)).toHaveText("On the canvas");
+  await expect(heading(p, 1, panel)).toHaveText(/^(# )?On the canvas$/); // (its mark shows while the cursor is on it, as Firefox puts it)
   // A dock panel like the others: as wide as its place in the dock whatever it holds, its header the same as theirs.
   const widths = () => panel.evaluate((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.closest(".dock-item")!.getBoundingClientRect().width)]);
   await expect.poll(async () => { const [a, b] = await widths(); return a === b; }).toBe(true);

@@ -269,7 +269,7 @@ test("a Pins window over PhotoCraft: a press in it takes the keys back from Phot
   expect(await p.evaluate(() => document.activeElement?.tagName)).toBe("IFRAME");
   // a press in the Pins window takes them: Ctrl+A, Delete and Ctrl+Z act on its canvas
   const r = (await pins.locator("canvas").boundingBox())!;
-  await p.mouse.click(r.x + 6, r.y + 6);
+  await p.mouse.click(r.x + 30, r.y + 30); // (inside the canvas, clear of the window's resize grips)
   expect(await p.evaluate(() => document.activeElement?.tagName), "the keys left PhotoCraft's frame").not.toBe("IFRAME");
   await p.keyboard.press("Control+a");
   await p.keyboard.press("Delete");

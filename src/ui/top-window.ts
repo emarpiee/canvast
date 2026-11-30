@@ -23,6 +23,8 @@ export interface TopWindowSpec {
   width: number;
   height: number;
   maxWidth?: number;
+  /** Opens again where it was closed, at its size (a window that is always this one: Activity). */
+  keepPlace?: boolean;
 }
 
 export interface TopWindow {
@@ -59,7 +61,7 @@ export function topWindow(dock: PanelDock, spec: TopWindowSpec): TopWindow {
     remove: () => {
       if (!placed) return;
       placed = false;
-      dock.remove(spec.id);
+      dock.remove(spec.id, spec.keepPlace);
     },
     get open() {
       return placed;

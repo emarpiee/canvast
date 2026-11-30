@@ -1,4 +1,4 @@
-import { expect, test } from "./harness";
+import { command, expect, test } from "./harness";
 import type { App } from "./harness";
 import { KEY_COMMANDS } from "../../src/settings/keymap";
 
@@ -139,4 +139,16 @@ test("each button at the top right runs its own command when pressed (a data-com
     await expect.poll(() => p.evaluate(() => window.__canvastDebug.commandsRun()), `${id} runs ${want}`).toContain(want);
   }
   await expect(p.getByTestId("activity")).toBeVisible();
+  // Activity opens again where it was put (its place is kept when it closes)
+  const win = p.getByTestId("activity");
+  const head = (await win.locator("header").first().boundingBox())!;
+  await p.mouse.move(head.x + 40, head.y + head.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(head.x + 40 + 160, head.y + head.height / 2 + 120, { steps: 6 });
+  await p.mouse.up();
+  const moved = (await win.boundingBox())!;
+  await command(p, "activity.close");
+  await expect(win).toBeHidden();
+  await command(p, "activity.show");
+  await expect.poll(async () => { const b = (await win.boundingBox())!; return [Math.round(b.x - moved.x), Math.round(b.y - moved.y)]; }).toEqual([0, 0]);
 });

@@ -95,7 +95,8 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
       let g = out[out.length - 1];
       if (!g || g.when !== when) out.push((g = { when, rows: [] }));
       const last = g.rows[g.rows.length - 1];
-      const same = last && last.e.title === e.title && whoOf(last.e) === whoOf(e) && last.e.ok === e.ok && !e.ids.length && !last.e.ids.length && JSON.stringify(last.e.options ?? null) === JSON.stringify(e.options ?? null);
+      // (one row for the same action done again in a row, on whatever it was done to: the row keeps every one of them, to run or save)
+      const same = last && last.e.title === e.title && whoOf(last.e) === whoOf(e) && last.e.ok === e.ok;
       if (same) last.all.push(e);
       else g.rows.push({ e, all: [e] });
     }
@@ -130,7 +131,7 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
   };
   commands.onActivity(refresh);
   const make = (): TopWindow => {
-    const w = topWindow(d.dock, { id: "activity", title: "Activity", className: "activity-panel", testid: "activity", closeCommand: "activity.close", width: 520, height: 460, parts: { sub: `<div data-activity-tabs></div>`, body: "" } });
+    const w = topWindow(d.dock, { id: "activity", title: "Activity", className: "activity-panel", testid: "activity", closeCommand: "activity.close", keepPlace: true, width: 520, height: 460, parts: { sub: `<div data-activity-tabs></div>`, body: "" } });
     // view-state: (a box chosen: what Save and Run again take)
     w.el.addEventListener("change", (e) => {
       const t = e.target as HTMLInputElement;

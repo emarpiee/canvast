@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.63.51 — Activity keeps its place; room in tabs and lists; the old test failures fixed (2026-12-01)
+
+- **Fixed:** Activity opens again where it was put, after it is closed and after a restart. ([Activity](README.md#activity))
+- **Changed:** Activity folds the same action done again in a row (Move path ×4) whatever it was done to; the row still holds every one, to run again or save. Pressing Escape or clicking off a text is listed as what it did (Add text, Edit text), and not at all when nothing changed. ([Activity](README.md#activity))
+- **Fixed:** room between choices side by side (Activity's You and AI agents, Export's units and formats) and between the pages of Settings, at every Density; Rename's "Change the extension too" has room around it. ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+- **Fixed:** on a phone-sized window, the Library's bar no longer keeps room for the top-right buttons (they are on the row above): it takes 2 rows instead of 5, and the first pictures stay above the details sheet. ([The Library](README.md#the-library))
+
+### For developers
+
+- The spacing audit measures choices side by side (`.seg`, tabs) too, a dialog's room from its edge to what is drawn in it (a dialog whose sections pad themselves, Export, passes), and opens Export, Rename, Rename them and Organize. `tests/e2e/spacing-audit.ts`, `spacing.spec.ts`.
+- Tests fixed that failed before: `assets.spec` phone layout and small screens (the bar's fix), `organize.spec` workspace import (opens the workspace menu again: its Import is the subject), `notes.spec` note on a canvas (a heading's mark shows while the cursor is on it in Firefox), `photocraft.spec` Pins over PhotoCraft (the press was on the window's resize grip). `desktop.spec` opens the Library by `go.library`. `PanelDock.remove(id, keepPlace)`, `topWindow({ keepPlace })`. B45 added (app-drawn tooltips).
+
 ## 0.63.50 — The desktop window remembers its size (2026-12-01)
 
 - **Added:** Settings > Appearance > Remember window size (desktop, on by default): the window opens at the size and place it had when it closed, maximised if it was; off, it opens at its first size. ([The workspace folder](README.md#the-workspace-folder-desktop-app))

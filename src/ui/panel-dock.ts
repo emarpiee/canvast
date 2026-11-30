@@ -192,12 +192,13 @@ export class PanelDock {
   }
 
   /** Take a panel out of the dock (it is closed for good: a pinned view's window); its place is forgotten. */
-  remove(id: string): void {
+  /** Take a panel away; `keepPlace`: its place and size stay saved for the next time it is added (a window that always has this id). */
+  remove(id: string, keepPlace = false): void {
     const it = this.items.get(id);
     if (!it) return;
     it.box.remove();
     this.items.delete(id);
-    this.state.delete(id);
+    if (!keepPlace) this.state.delete(id);
     this.order = this.order.filter((x) => x !== id);
     this.save();
   }

@@ -4,9 +4,10 @@
  * `--s-6`), measured as drawn:
  *   between  two fields, a field and its label or a button, or two text buttons of one row, less than --s-2 apart
  *   inside   a field's or a text button's room between its edge and its words (padding) less than --s-2
- *   around   a dialog's room between its edge and what is in it less than --s-6
- * Not measured: the canvas, a frame (PhotoCraft), a note's own page, the developer panel, and a group joined on purpose (`.seg`, tabs,
- * `[data-joined]`). Each problem names both parts as a person finds them (testid, name or class) and how far apart they are.
+ *   around   a dialog's room between a dialog's edge and what is drawn in it less than --s-6
+ * Choices side by side (`.seg`, tabs) are measured too: the one chosen never touches the next. Not measured: the canvas, a frame
+ * (PhotoCraft), a note's own page, the developer panel, and a group joined on purpose (`[data-joined]`). Each problem names both parts as a
+ * person finds them (testid, name or class) and how far apart they are.
  */
 export const spacingAudit = (where: string): string[] => {
     const out: string[] = [];
@@ -20,7 +21,7 @@ export const spacingAudit = (where: string): string[] => {
     };
     const min = px("var(--s-2)");
     const edge = px("var(--s-6)");
-    const skip = (el: Element): boolean => !!el.closest("canvas, iframe, .cm-content, [hidden], [inert], [data-spacing-ok], .seg, [role=tablist], [data-joined], .hud-dev");
+    const skip = (el: Element): boolean => !!el.closest("canvas, iframe, .cm-content, [hidden], [inert], [data-spacing-ok], [data-joined], .hud-dev");
     const shown = (el: Element): boolean => {
       if (skip(el)) return false;
       const r = el.getBoundingClientRect();
@@ -65,9 +66,18 @@ export const spacingAudit = (where: string): string[] => {
       const pad = Math.min(parseFloat(cs.paddingLeft), parseFloat(cs.paddingRight));
       if (pad < min - 0.5) out.push(`${where}: inside ${name(el)}: ${Math.round(pad * 10) / 10} px from its edge to its words, needs ${Math.round(min * 10) / 10}`);
     }
-    for (const d of document.querySelectorAll("dialog[open]")) {
+    // around: from a dialog's edge to what is drawn in it (its own padding or its sections'), at the sides, and at the top and bottom
+    // unless it scrolls (then what is cut at its edge is meant to be)
+    for (const d of document.querySelectorAll<HTMLElement>("dialog[open]")) {
+      const inner = [...d.querySelectorAll<HTMLElement>(`${FIELD}, button, h1, h2, h3, p, label, legend, img, ul, table`)].filter((e) => shown(e) && (/^(INPUT|SELECT|TEXTAREA|BUTTON|IMG)$/.test(e.tagName) || e.innerText.trim() !== "")); // (an empty line shows nothing)
+      if (!inner.length) continue;
+      const r = d.getBoundingClientRect();
       const cs = getComputedStyle(d);
-      const pad = Math.min(parseFloat(cs.paddingTop), parseFloat(cs.paddingLeft), parseFloat(cs.paddingRight), parseFloat(cs.paddingBottom));
+      const b = (k: string): number => parseFloat(cs.getPropertyValue(`border-${k}-width`)) || 0;
+      const boxes = inner.map((e) => e.getBoundingClientRect());
+      const scrolls = d.scrollHeight > d.clientHeight + 1;
+      const room = [Math.min(...boxes.map((x) => x.left)) - r.left - b("left"), r.right - b("right") - Math.max(...boxes.map((x) => x.right)), ...(scrolls ? [] : [Math.min(...boxes.map((x) => x.top)) - r.top - b("top"), r.bottom - b("bottom") - Math.max(...boxes.map((x) => x.bottom))])];
+      const pad = Math.min(...room);
       if (pad < edge - 0.5) out.push(`${where}: around ${name(d)}: ${Math.round(pad * 10) / 10} px from its edge, needs ${Math.round(edge * 10) / 10}`);
     }
     return out;

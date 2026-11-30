@@ -1027,7 +1027,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .set-head { display: flex; align-items: center; gap: var(--s-6); max-width: 1600px; width: 100%; margin: 0 auto var(--s-6); }
 .set-title { margin: 0; font-size: var(--text-3xl); font-weight: 600; flex: 1; }
 .set-body { display: flex; gap: var(--s-10); max-width: 1600px; width: 100%; margin: 0 auto; min-height: 0; flex: 1; }
-.set-tabs { display: flex; flex-direction: column; gap: var(--s-1); width: 210px; flex: none; }
+.set-tabs { display: flex; flex-direction: column; gap: var(--s-2); width: 210px; flex: none; }
 .set-tabs button { text-align: left; font: inherit; color: inherit; padding: var(--s-4) var(--s-6); background: none; border: 0; border-radius: var(--r-sm); cursor: pointer; }
 .set-tabs button:hover { background: var(--hud-hover); }
 .set-tabs button[aria-selected="true"] { background: var(--hud-accent); color: var(--hud-accent-fg); }
@@ -1803,7 +1803,7 @@ button.asset-preview { display: flex; align-items: center; justify-content: cent
 @media (max-width: 1380px) { .assets-bar [data-action="import"] span { display: none; } .assets-bar [data-action="import"] { width: var(--ctl); padding: 0; } .assets-size input { width: calc(var(--size-slider-w) * 0.75); } }
 @media (max-width: 1180px) { .assets-size input { width: calc(var(--size-slider-w) * 0.6); } }
 /* Nothing in the bar is hidden on a narrow window: what does not fit in one row wraps to a second (the thumbnail size included). Down to 960 px the bar shares the row of the view tabs (the search gives way first). */
-@media (max-width: 960px) { .assets-bar .assets-sep { display: none; } .assets-bar { flex-wrap: wrap; padding-left: 0; padding-top: calc(var(--ctl) + 2 * var(--pad) + var(--near) + var(--s-1)); } }
+@media (max-width: 960px) { .assets-bar .assets-sep { display: none; } .assets-bar { flex-wrap: wrap; padding-left: 0; padding-right: 0; padding-top: calc(var(--ctl) + 2 * var(--pad) + var(--near) + var(--s-1)); } }
 
 /* In the viewer the library bar is not needed and the view tabs are away (body[data-viewing]): the viewer gets the whole page. */
 .library-view.is-viewing .assets-bar { display: none; }
@@ -2558,7 +2558,7 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 .rn-name .rn-input { flex: 1; min-width: 0; }
 .rn-name .rn-ext { color: var(--hud-muted); font-size: var(--text-md); }
 .rn-name .rn-ext[hidden] { display: none; }
-.rn-link { justify-self: start; margin-bottom: var(--s-4); padding: 0; color: var(--hud-muted); font-size: var(--text-sm); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.rn-link { justify-self: start; margin: var(--s-2) 0 var(--s-4) calc(-1 * var(--s-2)); padding: var(--s-1) var(--s-2); color: var(--hud-muted); font-size: var(--text-sm); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .rn-link:hover { color: var(--hud-fg); }
 .rn-link[hidden] { display: none; }
 .rn-field > span, .rn-inline > span { color: var(--hud-muted); font-size: var(--text-sm); }
@@ -2740,7 +2740,7 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 .set-done:hover, .set-reset:hover:not(:disabled) { background: var(--hud-hover); border-color: var(--hud-border); }
 .set-reset { height: auto; padding-inline: var(--s-4); font-size: var(--text-md); }
 /* The tabs are a framed panel of rows like the library sidebar's. */
-.set-tabs { align-self: flex-start; width: 232px; padding: var(--s-6); gap: var(--s-1); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); }
+.set-tabs { align-self: flex-start; width: 232px; padding: var(--s-6); gap: var(--s-2); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); }
 /* (a short window: the tabs scroll in their card, as the page beside them does) */
 .set-tabs { max-height: 100%; overflow-y: auto; box-sizing: border-box; }
 .set-tabs button { min-height: var(--list-h); padding: 0 var(--s-6); font: var(--font-control); border-radius: var(--r-md); }
@@ -3157,7 +3157,7 @@ dialog.export-dlg { width: min(var(--dlg-3xl), calc(100vw - 2 * var(--edge))); m
 .ex-times { align-self: end; padding-bottom: var(--s-4); color: var(--hud-muted); }
 .ex-label { color: var(--hud-muted); font: var(--font-meta); align-self: center; }
 /* One segmented control (a row of choices, one of them on): the export dialog, the paint modes and options of the colour picker, the Styles panel's target. */
-.seg { display: inline-flex; gap: var(--s-1); padding: var(--s-1); background: var(--hud-hover); border-radius: var(--r-sm); }
+.seg { display: inline-flex; gap: var(--s-2); padding: var(--s-1); background: var(--hud-hover); border-radius: var(--r-sm); }
 .seg button { display: inline-flex; align-items: center; justify-content: center; gap: var(--pair-gap); height: var(--field-h); padding: 0 var(--pair-pad); color: var(--hud-muted); background: transparent; border: 0; border-radius: var(--r-xs); font: var(--font-value); cursor: pointer; }
 .seg button:hover:not(:disabled) { color: var(--hud-fg); }
 .seg button[aria-checked="true"], .seg button[aria-selected="true"] { color: var(--hud-accent-fg); background: var(--hud-accent); }
