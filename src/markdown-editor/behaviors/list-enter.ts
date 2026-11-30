@@ -28,4 +28,5 @@ export const tightListEnter: StateCommand = ({ state, dispatch }) => {
 };
 
 /** The behaviour, for the editor: before the stock Markdown keys. */
+// typing: (Enter on a list's line: the next item, as typed)
 export const listEnter = Prec.high(keymap.of([{ key: "Enter", run: tightListEnter }]));

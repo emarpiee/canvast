@@ -98,6 +98,7 @@ export function syncScroll(row: HTMLElement): void {
     row.dataset["scrollBound"] = "1";
     row.addEventListener("scroll", () => measureScroll(row), { passive: true });
     // A plain wheel scrolls the row sideways too (Shift+wheel already does, natively), on every bar that uses this.
+    // view-state: (the wheel scrolls the bar sideways)
     row.addEventListener("wheel", (e) => {
       if (e.shiftKey || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || row.scrollWidth <= row.clientWidth + 1) return;
       const before = row.scrollLeft;

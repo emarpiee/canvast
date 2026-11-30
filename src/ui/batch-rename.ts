@@ -165,6 +165,7 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
       if (b.value === "ok" && !b.disabled) finish();
       else if (b.value === "cancel") dlg.close();
     });
+    // view-state: (a dialog's own key: its answer goes to the command that opened it)
     dlg.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT" && !ok.disabled) {
         e.preventDefault();

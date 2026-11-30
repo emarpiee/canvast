@@ -242,6 +242,7 @@ export async function openPdfView(el: HTMLElement, file: FileFacts, deps: ViewDe
     found.textContent = "Not found";
     paintFound();
   };
+  // view-state: (find in the PDF)
   finder.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -315,6 +316,7 @@ export async function openPdfView(el: HTMLElement, file: FileFacts, deps: ViewDe
     layout();
   };
   // Ctrl+wheel: zooms about the pointer. (In the viewer and in the panel alike: neither the page nor the canvas behind gets it.)
+  // view-state: (Ctrl+wheel zooms the pages)
   pages.addEventListener("wheel", (e) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();

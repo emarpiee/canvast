@@ -237,6 +237,7 @@ export function createGradientEditor(options: GradientEditorOptions = {}): Gradi
     const r = bar.getBoundingClientRect();
     return clamp((e.clientX - r.left) / r.width, 0, 1);
   };
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   bar.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     const h = (e.target as HTMLElement).closest<HTMLElement>(".cg-stop");
@@ -266,8 +267,10 @@ export function createGradientEditor(options: GradientEditorOptions = {}): Gradi
     drag = null;
     change();
   };
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   bar.addEventListener("pointerup", end);
   bar.addEventListener("pointercancel", end);
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   bar.addEventListener("keydown", (e) => {
     const h = (e.target as HTMLElement).closest<HTMLElement>(".cg-stop");
     if (!h) return;
@@ -362,6 +365,7 @@ export function createGradientEditor(options: GradientEditorOptions = {}): Gradi
     input();
     change();
   });
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("keydown", (e) => {
     const seg = (e.target as HTMLElement).closest<HTMLElement>(".cp-seg");
     if (!seg || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;

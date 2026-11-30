@@ -106,7 +106,9 @@ export function mountDevPanel(root: HTMLElement, view: ViewState, doc: DocumentS
     }
   });
   // The wheel (a manual zoom) and Escape stop auto-zoom; drawing and tool keys do not.
+  // view-state: (the dev panel: the wheel stops its auto-zoom)
   window.addEventListener("wheel", (e) => dir && !panel.contains(e.target as Node) && stop(), { capture: true });
+  // view-state: (the dev panel: Escape stops its auto-zoom)
   window.addEventListener("keydown", (e) => e.key === "Escape" && dir && stop(), { capture: true });
   render();
 }

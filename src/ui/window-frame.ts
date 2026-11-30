@@ -60,6 +60,7 @@ export async function mountWindowRow(): Promise<void> {
   };
   edge.addEventListener("pointerenter", show);
   // (a finger has no way of leaving: the row goes by itself)
+  // view-state: (the window's top row shown)
   edge.addEventListener("pointerdown", (e) => void (e.pointerType !== "mouse" && (show(), (heldUntil = Date.now() + SHOW_AT_START_MS), hideSoon(SHOW_AT_START_MS))));
   document.addEventListener("pointermove", (e) => {
     if (!row.classList.contains("is-shown")) {

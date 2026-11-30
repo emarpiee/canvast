@@ -464,6 +464,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     }
   });
   // The bar must not start a drag or a selection change on the canvas below it.
+  // view-state: (a press on the bar is not a press on the canvas)
   bar.addEventListener("pointerdown", (e) => e.stopPropagation());
 
   // "Follows the selection": just under the selection box (above it when there is no room), kept inside the window; at the bottom (the default) the stylesheet places it.

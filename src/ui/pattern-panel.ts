@@ -263,6 +263,8 @@ export function mountPatternPanel(host: HTMLElement, editor: EditorState, action
   commands.setProvider("pattern-panel", () => [
     pc("pattern.choose", "Choose a pattern generator", "Waves, blobs, tiles, guides and more", (o) => { if (!generatorById(String(o["generator"]))) return { ok: false, error: `No generator "${String(o["generator"])}".` }; choose(String(o["generator"])); return { ok: true }; }, [{ name: "generator", type: "text", doc: "the generator's id", required: true }]),
     pc("pattern.make", "Make the pattern", "On the canvas, at the view", () => run()),
+    pc("pattern.undo", "Undo in the pattern", "Its settings as they were", () => actions.history(false)),
+    pc("pattern.redo", "Redo in the pattern", "The settings undone last", () => actions.history(true)),
     pc("pattern.seed", "Set the seed", "The same seed makes the same pattern", (o) => { seed = Math.min(SEED_MAX, Math.max(1, Math.round(Number(o["seed"])))); seedBox.value = String(seed); again(); }, [{ name: "seed", type: "number", doc: "1 or more", required: true, min: 1, max: SEED_MAX }]),
     pc("pattern.newSeed", "A new seed", "Another pattern with the same settings", () => newSeedNow()),
     pc("pattern.random", "Random settings", "And a new seed; locked settings stay", () => randomNow()),
@@ -302,7 +304,7 @@ export function mountPatternPanel(host: HTMLElement, editor: EditorState, action
     // (undo here is the pattern's, not the field's: a number field would keep it to itself)
     if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) {
       e.preventDefault();
-      actions.history(e.key.toLowerCase() === "y" || e.shiftKey);
+      pressCommand(e.key.toLowerCase() === "y" || e.shiftKey ? "pattern.redo" : "pattern.undo", {}, "key");
     }
   });
   return {

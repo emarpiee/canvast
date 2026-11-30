@@ -176,6 +176,7 @@ export async function openModelView(el: HTMLElement, file: FileFacts, deps: View
     stage.moving = false;
     paint();
   };
+  // view-state: (the model's camera)
   box.addEventListener("pointerdown", (e) => {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     drag = { pan: e.shiftKey || e.button !== 0 };
@@ -212,6 +213,7 @@ export async function openModelView(el: HTMLElement, file: FileFacts, deps: View
     });
   box.addEventListener("contextmenu", (e) => e.preventDefault()); // view-state: (no browser menu over the model)
   let wheelTimer: ReturnType<typeof setTimeout> | undefined;
+  // view-state: (the model's camera)
   box.addEventListener("wheel", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -387,6 +389,7 @@ export async function openModelView(el: HTMLElement, file: FileFacts, deps: View
   paint();
   const front = { useLineStyle };
   setModelViewInFront(front);
+  // view-state: (the model view in front)
   root.addEventListener("pointerdown", () => setModelViewInFront(front), true);
   return {
     hash,

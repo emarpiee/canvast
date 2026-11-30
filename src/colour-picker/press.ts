@@ -73,6 +73,7 @@ export function onLongPress(root: HTMLElement, selector: string, action: (el: HT
       action(el);
     }
   };
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("pointerdown", down);
   root.addEventListener("pointermove", move);
   for (const t of ["pointerup", "pointercancel", "pointerleave"] as const) root.addEventListener(t, stop);
@@ -80,6 +81,7 @@ export function onLongPress(root: HTMLElement, selector: string, action: (el: HT
   root.addEventListener("click", click, true);
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("contextmenu", menu);
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("keydown", key);
   return () => {
     stop();

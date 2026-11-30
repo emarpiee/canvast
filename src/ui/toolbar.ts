@@ -757,6 +757,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     askFonts();
   };
   fontSelect.addEventListener("pointerenter", askFonts);
+  // view-state: (the fonts are asked for when the list opens)
   fontSelect.addEventListener("pointerdown", askFonts);
   fontSelect.addEventListener("focus", askFonts);
   fontSelect.addEventListener("change", () => {
@@ -777,6 +778,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   const textStyle = (style: TextLook, final = true): boolean => pressCommand("text.setStyle", { style, live: !final });
   liveNumber(q<HTMLInputElement>("[data-text-size]")!, (v, final) => v > 0 && textStyle({ sizePx: v }, final));
   // (these buttons keep the focus where it is, so a text being edited stays open and takes the change)
+  // view-state: (keeps the focus in the text)
   for (const b of qa<HTMLElement>("[data-text-align], [data-text-fit]")) b.addEventListener("mousedown", (e) => e.preventDefault());
   for (const b of qa<HTMLElement>("[data-text-align]")) b.addEventListener("click", () => void pressCommand("text.setStyle", { style: { align: b.dataset["textAlign"] } }));
   for (const b of qa<HTMLElement>("[data-text-fit]")) b.addEventListener("click", () => void pressCommand("text.setStyle", { style: { autoWidth: b.dataset["textFit"] === "width" } }));

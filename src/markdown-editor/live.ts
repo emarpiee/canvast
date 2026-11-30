@@ -12,7 +12,7 @@ import { toggleTask } from "./behaviors/task-toggle";
 import { deletePicture, duplicatePicture, pictureEdit, selectedPicture, setPictureEdit, setPictureWidth, viewPicture } from "./behaviors/picture-select";
 import { readAlt } from "./picture-alt";
 import { openLightbox, type LightboxWords } from "./lightbox";
-import { tableField } from "./table";
+import { tableField, type CellsAction } from "./table";
 import { openPopover } from "./popover";
 import { guessLanguage } from "./detect";
 import { CALLOUT_HEAD, FOLD_ICON, calloutLook, defaultTitle } from "./callouts";
@@ -72,6 +72,8 @@ export interface LiveContext {
   diagramLabel: string;
   plainLabel: string;
   detectedLabel: string;
+  /** The editor's actions as commands (its `runCommand`): a task box ticked, keys on a table's cells. Absent: done here. */
+  runCommand?: (action: "undo" | "redo" | "cells" | "toggleTaskAt", options?: { at?: number; cells?: CellsAction }) => boolean;
 }
 
 /** What a table cell's editor reports. */
@@ -261,6 +263,7 @@ class MediaWidget extends WidgetType {
     const h = document.createElement("span");
     h.className = "me-resize";
     h.title = this.ctx.resizeLabel;
+    // gesture: (the picture's width dragged: written into its Markdown at the end, one undo step)
     h.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -272,6 +275,7 @@ class MediaWidget extends WidgetType {
         img.style.width = `${w}px`;
       };
       h.addEventListener("pointermove", move);
+      // gesture: (the picture's width dragged: written into its Markdown at the end, one undo step)
       h.addEventListener("pointerup", () => {
         h.removeEventListener("pointermove", move);
         setPictureWidth(view, now().at!, w);
@@ -367,7 +371,7 @@ class HighlightMark extends WidgetType {
 
 /** A task's box: a click ticks it in the text. */
 class TaskWidget extends WidgetType {
-  constructor(readonly on: boolean, readonly at: number, readonly label: string) {
+  constructor(readonly on: boolean, readonly at: number, readonly label: string, readonly runCommand?: LiveContext["runCommand"]) {
     super();
   }
   override eq(o: TaskWidget): boolean {
@@ -381,10 +385,10 @@ class TaskWidget extends WidgetType {
     box.className = "me-task";
     box.checked = this.on;
     box.setAttribute("aria-label", this.label);
-    // typing: (ticking the box is writing the note's text)
     box.addEventListener("mousedown", (e) => {
       e.preventDefault();
-      toggleTask(view, this.at);
+      if (this.runCommand) this.runCommand("toggleTaskAt", { at: this.at });
+      else toggleTask(view, this.at); // (a table cell's editor: its own words, written as typed)
     });
     wrap.append(box);
     return wrap;
@@ -410,7 +414,7 @@ class TaskState extends WidgetType {
     s.setAttribute("role", "button");
     s.setAttribute("aria-label", `${st.name}: ${this.label}`);
     s.title = st.name;
-    // typing: (a press lists the states: the one chosen is written in the box)
+    // view-state: (a press lists the states: each is a command of the host's menu)
     s.addEventListener("mousedown", (e) => {
       e.preventDefault();
       openPopover(s, taskStateItems(view, this.at, { todo: this.todo, done: this.label }), st.name);
@@ -945,7 +949,7 @@ function decorations(view: EditorView, ctx: LiveContext): DecorationSet {
             const on = /x/i.test(text(n));
             const line = lineOf(n.from);
             if (on && n.to < line.to) out.push(Decoration.mark({ class: "me-done" }).range(n.to, line.to));
-            if (!active.has(line.number)) out.push(Decoration.replace({ widget: new TaskWidget(on, n.from, ctx.taskLabel) }).range(n.from, n.to));
+            if (!active.has(line.number)) out.push(Decoration.replace({ widget: new TaskWidget(on, n.from, ctx.taskLabel, ctx.inline ? undefined : ctx.runCommand) }).range(n.from, n.to));
             return;
           }
           case "HorizontalRule":

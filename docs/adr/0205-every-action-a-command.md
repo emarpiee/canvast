@@ -38,7 +38,7 @@ own, so a macro an outside caller runs cannot skip what asks the person.
 
 | Check | Where | Fails when |
 | --- | --- | --- |
-| `npm run check:commands` | CI, every push and pull request | A click, change, input or submit listener that does not run a command and is not marked as view state; a menu row without `command:`; a command without a fixed id, a hint, a risk and `exec`; a file of `src/commands/` that imports the interface |
+| `npm run check:commands` | CI, every push and pull request; `npm run build` (so every test run and the AppImage) and `npm run release` | A click, change, input or submit listener that does not run a command and is not marked as view state; a key or pointer listener or a key binding that runs no command and is not marked `view-state`, `gesture` (pointer and wheel) or `typing` (keys); a button marked typing; a menu row without `command:`; a command without a fixed id, a hint, a risk and `exec`; a file of `src/commands/` that imports the interface |
 | `tests/unit/commands.test.ts` | CI | The registry breaks the contract (options, reasons, callers, batches, macros) |
 | `tests/e2e/commands.spec.ts` | `Tests`, every run | A command that breaks the rule; a key without a command; a command that takes wrong options or throws; an outside caller running what only the person may; a control shown on the canvas, in the Library or in Settings that runs no command |
 
@@ -61,3 +61,14 @@ outside the rule, 0 keys, 0 controls without a command on the canvas, in the Lib
 (`markCommands` puts each control's command id on it from one table); a menu row does not compile without `command`; a `confirm` command
 that shows its own dialog says `asks`, so an agent's run is asked once. The canvas's commands are in `src/app/canvas-commands.ts`; the
 other parts register theirs where their state lives (`commands.setProvider`), and none of them clicks a button to act.
+
+## Keys and pointers (0.63.37)
+
+The first pass left key and pointer listeners and the notes editor's own keys and buttons outside the check (200 of them, counted by
+`npm run audit:commands`). They follow the rule now, and the check fails on any new one; `npm run build` runs the check first, so a build,
+a test run and a release all stop on it. What is not an action says why on the line above it: `// view-state:` (a list's arrow keys, a
+menu closed by a press outside, a viewer's zoom), `// gesture:` (a drag or a stroke held down, its edit one undo step at its end) or
+`// typing:` (Enter, Tab, a new line in the words typed). The notes editor is a package that imports nothing of the app (ADR 0209): its
+actions are a list (`EDITOR_ACTIONS`), every key and button of its own sends one to the host (`runCommand`), and canvast runs
+`notes.<action>`, whose `exec` calls the editor's `act` back. Without a host the editor acts itself.
+

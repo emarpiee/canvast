@@ -26,6 +26,7 @@ export function mountSuggest(box: HTMLElement, input: HTMLInputElement, sources:
     refresh();
   };
   // The press must not take the focus from the box, or the pop that holds the chips would close.
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   box.addEventListener("pointerdown", (e) => e.preventDefault());
   // view-state: (a dialog's or chooser's own control: what it gives goes to the command that opened it)
   box.addEventListener("click", (e) => {
@@ -37,9 +38,11 @@ export function mountSuggest(box: HTMLElement, input: HTMLInputElement, sources:
   // view-state: (a dialog's or chooser's own control: what it gives goes to the command that opened it)
   input.addEventListener("click", refresh);
   input.addEventListener("focus", refresh);
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   input.addEventListener("keyup", (e) => {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") refresh();
   });
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   input.addEventListener("keydown", (e) => {
     if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && current.items.length) {
       e.preventDefault();

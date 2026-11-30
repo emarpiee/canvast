@@ -51,7 +51,7 @@ export function openPopover(anchor: HTMLElement | DOMRect, items: readonly PopIt
     if (item.detail) b.lastElementChild!.textContent = item.detail;
     // view-state: (a press keeps the focus where it was)
     b.addEventListener("mousedown", (e) => e.preventDefault());
-    // typing: (each choice writes the note's Markdown through the editor)
+    // view-state: (the editor's own list, used only without a host's menu: in canvast each choice is a command of the app's menu)
     b.addEventListener("click", () => {
       closePopover();
       item.pick();
@@ -81,7 +81,9 @@ export function openPopover(anchor: HTMLElement | DOMRect, items: readonly PopIt
       buttons[(at + (e.key === "ArrowDown" ? 1 : buttons.length - 1)) % buttons.length]?.focus(); // (a long list scrolls to it)
     }
   };
+  // view-state: (a press outside closes the list)
   setTimeout(() => document.addEventListener("pointerdown", outside, true));
+  // view-state: (the list's keys: move, Escape closes)
   document.addEventListener("keydown", keys, true);
   close = () => {
     close = null;

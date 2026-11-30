@@ -101,6 +101,7 @@ export function mountPlayerControls(host: HTMLElement, settings: SettingsStore, 
   // own arrows, and while the focus is anywhere in the player (also once it has faded away) Left and Right step the file back and
   // forward and Space plays or pauses it (not the button that has the focus).
   const PLAYER_KEYS = ["ArrowLeft", "ArrowRight", " "];
+  // view-state: (playing, pausing and stepping the video: what is shown)
   bar.addEventListener("keydown", (e) => {
     if ((e.target as HTMLElement).matches("input[type=range]") && e.key !== " ") return void e.stopPropagation();
     if (!PLAYER_KEYS.includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || !eng) return;
@@ -111,6 +112,7 @@ export function mountPlayerControls(host: HTMLElement, settings: SettingsStore, 
     } else step(e.key === "ArrowLeft" ? -1 : 1);
     refresh();
   });
+  // view-state: (a button would take the space as a click)
   bar.addEventListener("keyup", (e) => e.key === " " && e.preventDefault()); // (a button would take the space as a click on key up)
   // The bar never starts a pan or a click on the picture under it.
   for (const type of ["pointerdown", "dblclick", "click"]) bar.addEventListener(type, (e) => e.stopPropagation());

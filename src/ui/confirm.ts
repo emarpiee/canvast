@@ -12,6 +12,7 @@ export function wireSecretFields(root: HTMLElement): void {
   for (const field of root.querySelectorAll<HTMLElement>(".secret-field")) {
     const input = field.querySelector<HTMLInputElement>("input")!;
     const btn = field.querySelector<HTMLButtonElement>(".secret-reveal")!;
+    // view-state: (the password field keeps the focus)
     btn.addEventListener("pointerdown", (e) => e.preventDefault()); // (the input keeps the focus)
     // view-state: (a dialog's or chooser's own control: what it gives goes to the command that opened it)
     btn.addEventListener("click", () => {
@@ -221,6 +222,7 @@ export function promptDialog(opts: PromptOptions): Promise<string | null> {
       if (b.value === "ok") answer = input.value;
       dlg.close();
     });
+    // view-state: (a dialog's own key: its answer goes to the command that opened it)
     input.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       e.preventDefault();

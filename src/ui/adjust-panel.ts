@@ -125,6 +125,7 @@ export function mountAdjustPanel(host: HTMLElement, editor: EditorState, actions
     if ((e.target as HTMLElement).closest("[data-reset]")) return void pressCommand("adjust.reset");
     if ((e.target as HTMLElement).closest("[data-close]")) pressCommand("panel.adjust");
   });
+  // view-state: (typing in a field never reaches the canvas keys)
   panel.addEventListener("keydown", (e) => {
     const t = e.target as HTMLElement;
     if (t.matches("input, select, textarea")) e.stopPropagation(); // typing here never reaches the canvas shortcuts

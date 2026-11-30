@@ -170,6 +170,7 @@ export function openTreeChooser(opts: ChooserOptions): Promise<Map<string, Choic
     };
     // view-state: (a dialog's or chooser's own control: what it gives goes to the command that opened it)
     search.addEventListener("input", draw);
+    // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
     search.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       e.preventDefault();

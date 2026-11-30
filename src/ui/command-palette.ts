@@ -141,6 +141,7 @@ export function mountCommandPalette(registry: CommandRegistry): { open(): void; 
       for (const x of list.children) x.classList.toggle("is-active", (x as HTMLElement).dataset["i"] === String(active));
     }
   });
+  // view-state: (a press outside closes the palette)
   document.addEventListener("pointerdown", (e) => {
     if (!root.hidden && !root.contains(e.target as Node)) close();
   });

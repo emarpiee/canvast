@@ -5,13 +5,19 @@ import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { execSync } from "node:child_process";
+import { execSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sourceHash } from "./lib/source-hash.mjs";
 import { photocraftBlock } from "./artcraft/photocraft/package.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
+
+// Every action is a command (ADR 0205): no build, so no test run and no release, while one is not (scripts/check-commands.mjs says which).
+if (spawnSync(process.execPath, [resolve(root, "scripts/check-commands.mjs")], { cwd: root, stdio: "inherit" }).status !== 0) {
+  console.error("build: stopped, an action is not a command (above). The rule: CLAUDE.md, UI rules, Every action is a command.");
+  process.exit(1);
+}
 
 const result = await build({
   entryPoints: [resolve(root, "src/app/main.ts")],

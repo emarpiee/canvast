@@ -138,11 +138,13 @@ export function openLightbox(pictures: readonly LightboxPicture[], index: number
       place();
     };
     img.addEventListener("pointermove", move);
+    // view-state: (the full-size view's pan and zoom)
     img.addEventListener("pointerup", (ev) => {
       img.removeEventListener("pointermove", move);
       if (!moved) (scale > fit + 1e-6 ? toFit() : zoomTo(1, ev.clientX, ev.clientY));
     }, { once: true });
   });
+  // view-state: (the full-size view's keys: zoom, the next picture, close)
   document.addEventListener("keydown", keys, true);
   document.body.append(box);
   show(index);

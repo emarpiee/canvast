@@ -3023,6 +3023,8 @@ Every action of canvast is a command with a fixed name (`edit.undo`, `library.mo
 | `command_run` | One command by id with its options; the answer says what it made or changed, or why not |
 | `command_batch` | Several in order, stopping at the first that fails (or not); not one undo step |
 
+The notes editor's keys and buttons are commands too (`notes.bold`, `notes.undo`, `notes.cells` for a table's selected cells), on the note used last.
+
 **From this repository**, an agent needs no setup of its own. Each of these clients reads a file of the repository that starts `node scripts/mcp.mjs`, which builds the canvast tools when they are missing or older than their source and runs `canvast-tools mcp`:
 
 | Client | Its file | |
@@ -3089,6 +3091,7 @@ The build is deterministic: the same source produces the same `canvast.html`, an
 | `npm test` | Typecheck, unit tests, the end-to-end **groups the changes need** (`test:affected`), token, storage, picker and pattern-generator checks |
 | `npm run test:affected` | Only the end-to-end groups needed by what changed since `origin/main` (`-- --dry` shows which, and how long); `npm run test:group -- <group…>` runs named groups; `npm run test:all` every group (about an hour). Groups and the change map: [docs/testing/README.md](docs/testing/README.md) |
 | `npm run check:patterns` | Fail if the pattern generators import from, or touch, anything outside their folder |
+| `npm run check:commands` | Fail if an action (a button, a menu row, a key, a pointer, a key binding) runs no command and does not say why it is not one: it only changes the view, is a gesture held down, or is typing. `npm run build` and `npm run release` stop on it too; `npm run audit:commands -- --list` lists each one |
 | `npm run test:full` | The full suite with long stress loops (about 1.5 hours) |
 | `npm run test:snap -- <files or -g pattern>` | Run chosen end-to-end specs |
 | `npm run test:status` | List test builds with their result and how far each is behind the source |

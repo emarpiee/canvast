@@ -153,6 +153,7 @@ export class PanelDock {
       box.hidden = el.hidden;
       if (!el.hidden) this.used(spec.id, true); // shown again: opened, last used
     }).observe(el, { attributes: true, attributeFilter: ["hidden"] });
+    // view-state: (a panel moved: where the panels are)
     box.addEventListener("pointerdown", (e) => this.press(item, e));
     // the title bar by keyboard: Tab reaches it, Enter or Space folds or unfolds (a header the panel redrew is made reachable again)
     const reach = (): void => {
@@ -161,6 +162,7 @@ export class PanelDock {
     };
     reach();
     new MutationObserver(reach).observe(el, { childList: true, subtree: true });
+    // view-state: (a panel folded or unfolded)
     box.addEventListener("keydown", (e) => {
       const head = (e.target as HTMLElement).closest("header");
       if (e.target !== head || (e.key !== "Enter" && e.key !== " ")) return;
@@ -168,6 +170,7 @@ export class PanelDock {
       this.fold(spec.id, !this.state.get(spec.id)!.c);
       if (!this.state.get(spec.id)!.c) this.used(spec.id);
     });
+    // view-state: (a panel's width)
     grip.addEventListener("pointerdown", (e) => this.resize(item, e));
     // Floating, it sizes from every side and corner (its place moves with the left and top edges); docked, by its grip toward the canvas.
     let r0 = { x: 0, y: 0, w: 0, h: 0 };
@@ -381,6 +384,7 @@ export class PanelDock {
       this.save();
     };
     window.addEventListener("pointermove", move);
+    // view-state: (a panel moved: where the panels are)
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   }
@@ -409,6 +413,7 @@ export class PanelDock {
       this.save();
     };
     window.addEventListener("pointermove", move);
+    // view-state: (a panel's width)
     window.addEventListener("pointerup", up);
   }
 }

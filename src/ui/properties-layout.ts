@@ -56,6 +56,7 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
       settle();
     };
     lift.addEventListener("pointermove", move);
+    // view-state: (the chips' bar moved)
     lift.addEventListener("pointerup", () => lift.removeEventListener("pointermove", move), { once: true });
   });
   near.append(lift, nearRow);
@@ -185,6 +186,7 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
   // view-state: (a chip opens its popover; what it changes is a command)
   for (const el of [top.row, nearRow]) el.addEventListener("click", onChip);
   // (a press on the chips is not a press on the canvas under them)
+  // view-state: (a press on the chips is not a press on the canvas)
   near.addEventListener("pointerdown", (e) => e.stopPropagation());
 
   // The command palette finds every control, also one in a closed chip: its chip is opened first.

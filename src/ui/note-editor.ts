@@ -4,6 +4,8 @@ import { showContextMenu } from "./context-menu";
 import type { MenuItem, Tone } from "./more-menu";
 import type { PopItem } from "../markdown-editor";
 import { createMarkdownEditor, type EditorMode, type FollowedLink, type MarkdownEditor, type SlashItem } from "../markdown-editor";
+import { EDITOR_ACTIONS, type ActionOptions, type EditorAction } from "../markdown-editor";
+import type { Command, OptionSpec } from "../commands/types";
 import { CODE_LANGUAGES, codeSpans, dropCode, paintCode } from "../notes/code-colours";
 import { renderMath } from "../notes/math";
 import { noteKindOf } from "../notes/note-file";
@@ -194,6 +196,35 @@ commands.setProvider("note-editor", () => [
   { id: "notes.liveOrPreview", title: "Live editing or preview", group: "Note", hint: "The open note, one then the other", icon: ICONS.eye, risk: "read" as const, why: noNote, exec: () => void switchMode("liveOrPreview") },
   { id: "notes.source", title: "Source or live editing", group: "Note", hint: "The open note's Markdown as written, or back", icon: ICONS.fileCode, risk: "read" as const, why: noNote, exec: () => void switchMode("source") },
 ]);
+/** The editor's actions (its keys, toolbar, selection bar, task boxes, table cells): each a command `notes.<action>` (ADR 0205). */
+const ACTION_TEXT: Readonly<Record<EditorAction, readonly [title: string, hint: string, icon: string]>> = {
+  bold: ["Bold", "Strong words", ICONS.bold], italic: ["Italic", "Words leaning", ICONS.italic], strike: ["Strikethrough", "A line through the words", ICONS.strikethrough],
+  highlight: ["Highlight", "Mark the words in a colour", ICONS.highlighter], code: ["Code", "Words as code", ICONS.fileCode], math: ["Math", "A formula in the line", ICONS.type],
+  link: ["Link", "Make the words a link", ICONS.link], heading1: ["Heading 1", "The largest title", ICONS.heading1], heading2: ["Heading 2", "A part's title", ICONS.heading2],
+  heading3: ["Heading 3", "A smaller part's title", ICONS.heading3], heading4: ["Heading 4", "The smallest title", ICONS.type], paragraph: ["Text", "Back to plain words", ICONS.type],
+  bulletList: ["Bulleted list", "A line per point", ICONS.list], orderedList: ["Numbered list", "Numbered lines", ICONS.listOrdered], taskList: ["Task list", "Lines to tick", ICONS.listChecks],
+  toggleTask: ["Task: make or tick", "The line a task, or ticked", ICONS.listChecks], quote: ["Quote", "Words from elsewhere", ICONS.speechBalloon], codeBlock: ["Code block", "Lines of code", ICONS.fileCode],
+  table: ["Table", "Rows and columns", ICONS.grid3x3], rule: ["Line across", "A line across", ICONS.minus], callout: ["Callout", "A box that stands out", ICONS.speechBalloon],
+  mathBlock: ["Math block", "A formula on its own line", ICONS.type], comment: ["Comment", "Hidden words: %% around them", ICONS.eyeClosed], clearFormat: ["Clear formatting", "Every mark off the words", ICONS.eraser],
+  reflow: ["Join the paragraph", "Its wrapped lines as one", ICONS.type], moveLineUp: ["Move the line up", "The line or lines selected", ICONS.arrowUp], moveLineDown: ["Move the line down", "The line or lines selected", ICONS.arrowDown],
+  undo: ["Undo in the note", "The note's last change", ICONS.undo], redo: ["Redo in the note", "The change undone last", ICONS.redo], save: ["Save the note", "Its file, now", ICONS.save],
+  picture: ["Insert a picture", "From the library", ICONS.image], video: ["Insert a video", "From the library, to play here", ICONS.fileVideo], audio: ["Insert a sound", "From the library, to play here", ICONS.fileAudio],
+  file: ["Link a file", "Any file of the library", ICONS.fileIcon], diagram: ["Insert a diagram", "Drawn from its code", ICONS.diagram], replaceLink: ["Replace the link", "Another file in its place", ICONS.replaceFile],
+  replaceNext: ["Replace the match", "The one found, with the Replace words", ICONS.replace], replaceAll: ["Replace every match", "Every one found", ICONS.replace],
+  toggleTaskAt: ["Tick a task", "The task at a place in the note", ICONS.listChecks], cells: ["Change the selected cells", "Clear, cut, copy or a format on each", ICONS.grid3x3],
+};
+const AT: OptionSpec = { name: "at", type: "number", doc: "where in the note's text (its task's place)", min: 0 };
+const CELLS: OptionSpec = { name: "cells", type: "choice", doc: "what to do to the table's selected cells", required: true, choices: ["clear", "cut", "copy", "bold", "italic", "code", "strike", "highlight"] };
+commands.setProvider("note-actions", () => EDITOR_ACTIONS.map((a): Command => {
+  const [title, hint, icon] = ACTION_TEXT[a];
+  return {
+    id: `notes.${a}`, title, group: "Note", kind: "note", hint, icon, risk: a === "save" ? "confirm" : "edit",
+    ...(a === "toggleTaskAt" ? { options: [{ ...AT, required: true }] } : a === "cells" ? { options: [CELLS] } : {}),
+    why: noNote,
+    // (a key with nothing to do where the cursor is, Alt+Up on the first line, is no error: it says so)
+    exec: (o) => (activeEditor!.act(a, o as ActionOptions) ? { ok: true } : { ok: true, note: "Nothing changed." }),
+  };
+}));
 /** A note's modes in the mode list: each in its colour (the toolbar's mode button has the same). */
 const MODE_TONES: Readonly<Record<string, Tone>> = { "tool.live": "write", "tool.source": "markup", "tool.preview": "read" };
 /** The editor's menu host: its choices as the app's menu at a point. */
@@ -291,6 +322,8 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     wrapSelection: opts.wrapSelection ?? true,
     injectStyles: true,
     onChange: () => void (dirty = true),
+    // (every key and button of the editor runs its command, on this note)
+    runCommand: (a, o) => ((activeEditor = editor), commands.press(`notes.${a}`, { ...o })),
     host: {
       media,
       ...(host.player ? { player: host.player.bind(host) } : {}),
@@ -357,6 +390,7 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     const t = e.target as Element | null;
     atNote = !!t && (root.contains(t) || !!t.closest(".lib-pick, .cm-tooltip"));
   };
+  // view-state: (which note was pressed last, for its keys)
   window.addEventListener("pointerdown", pressed, true);
   const keys = (e: KeyboardEvent): void => {
     // (the mode keys, as the keymap sends them on (settings/keymap.ts), with the focus elsewhere in the note, the preview's page: the same commands as in its words)
@@ -376,15 +410,15 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     if (!typing && (e.code === "KeyZ" || (e.code === "KeyY" && !e.shiftKey))) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (e.code === "KeyZ" && !e.shiftKey) editor.undo();
-      else editor.redo();
-      return;
+      activeEditor = editor;
+      return void commands.press(e.code === "KeyZ" && !e.shiftKey ? "notes.undo" : "notes.redo", {}, "key");
     }
     if (e.shiftKey) return;
     if (e.code === "KeyS") {
       e.preventDefault();
       e.stopImmediatePropagation();
-      void host.save();
+      activeEditor = editor;
+      commands.press("notes.save", {}, "key");
     } else if (e.code === "KeyF") {
       // (the note's own find, never the library's or the canvas's behind it; in preview it finds in the page, which stays the preview)
       e.preventDefault();
@@ -392,6 +426,7 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
       editor.find();
     }
   };
+  // commands: notes.undo, notes.redo, notes.save, notes.liveOrPreview, notes.source (keys presses them); Ctrl+F opens the note's find
   window.addEventListener("keydown", keys, true);
 
   // Copying the whole note takes its properties along, as the markdown file it is: pasted at the top of a note elsewhere, they are properties there.
@@ -442,8 +477,9 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
   let savedText = editor.value;
   let edits = 0;
   let editsAtCurrent = 0;
-  // typing: (writing the note: it is saved as it is typed)
+  // view-state: (counts what was typed, for saving)
   el.addEventListener("input", () => void edits++, true);
+  // view-state: (counts what was typed, for saving)
   editor.view.dom.addEventListener("keydown", () => void edits++);
 
   const self: NoteEditor = {

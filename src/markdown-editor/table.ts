@@ -138,6 +138,14 @@ const toFile = (text: string): string => text.replace(/\r?\n/g, "<br>").replace(
  * window onto that cell's words in the note, its every change written there at once (`ctx.cellEditor`), so the note keeps one document and
  * one history. The table's own actions (rows, columns, sort, widths) write the whole table back as one change.
  */
+/** What keys do on cells selected together (the editor's `cells` action). */
+export type CellsAction = "clear" | "cut" | "copy" | "bold" | "italic" | "code" | "strike" | "highlight";
+const CELL_FORMATS: Record<Exclude<CellsAction, "clear" | "cut" | "copy">, [string, string]> = { bold: ["**", "**"], italic: ["*", "*"], code: ["`", "`"], strike: ["~~", "~~"], highlight: ["==", "=="] };
+/** The table whose selected cells the keys were last pressed on: what the `cells` action acts on. */
+let cellsTable: TableView | null = null;
+/** The `cells` action (what the editor's `act` runs): on the table whose cells were selected; whether there was one. */
+export const actOnCells = (what: CellsAction): boolean => !!cellsTable?.dom.isConnected && cellsTable.cellsAct(what);
+
 class TableView {
   readonly dom = document.createElement("div");
   model: Model;
@@ -406,55 +414,68 @@ class TableView {
     return [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.slice(1).map((r) => `| ${r.join(" | ")} |`)].join("\n");
   }
 
+  /** What the keys do on cells selected together (`cells`, the editor's action): clear, cut, copy, a format on each; whether it was this table's. */
+  cellsAct(what: CellsAction): boolean {
+    if ((!this.range && !this.lines) || this.editing) return false;
+    // (whole rows or columns selected: clearing removes them; the heading row stays, and the last column)
+    if (this.lines && what === "clear") {
+      const { kind, set } = this.lines;
+      if (kind === "row") this.model.rows = this.model.rows.filter((_r, i) => !set.has(i + 1));
+      else if (set.size < this.model.head.length) {
+        const keep = (_x: unknown, i: number): boolean => !set.has(i);
+        this.model.head = this.model.head.filter(keep);
+        this.model.aligns = this.model.aligns.filter(keep);
+        this.model.widths = this.model.widths.filter(keep);
+        this.model.rows = this.model.rows.map((r) => r.filter(keep));
+      }
+      this.lines = null;
+      this.commit();
+      return true;
+    }
+    if (what === "copy") {
+      void navigator.clipboard?.writeText(this.selectedTable()).catch(() => undefined); // (the cells, and nothing else: not the note, not the canvas)
+      return true;
+    }
+    if (what === "clear" || what === "cut") {
+      if (what === "cut") void navigator.clipboard?.writeText(this.selectedTable()).catch(() => undefined);
+      this.eachSelected((r, c) => this.set(r, c, ""));
+    } else {
+      const [a, b] = CELL_FORMATS[what];
+      let all = true;
+      this.eachSelected((r, c) => void (all &&= this.mdAt(r, c).startsWith(a) && this.mdAt(r, c).endsWith(b) && this.mdAt(r, c).length >= a.length + b.length));
+      this.eachSelected((r, c) => {
+        const md = this.mdAt(r, c);
+        if (md) this.set(r, c, all ? md.slice(a.length, md.length - b.length) : `${a}${md}${b}`);
+      });
+    }
+    const keep = this.range, lines = this.lines;
+    this.commit();
+    this.range = keep;
+    this.lines = lines;
+    this.paintRange();
+    return true;
+  }
+
   private listen(): void {
-    const FORMAT_KEYS: Record<string, [string, string]> = { b: ["**", "**"], i: ["*", "*"], e: ["`", "`"], S: ["~~", "~~"], H: ["==", "=="] };
-    // typing: (keys on cells selected together write the table: clear, cut, a format on each; Ctrl+Z is the note's)
+    const FORMAT_KEYS: Record<string, CellsAction> = { b: "bold", i: "italic", e: "code", S: "strike", H: "highlight" };
+    // (keys on cells selected together: each a command, the editor's `cells` action; Escape lets go of the cells)
     this.dom.addEventListener("keydown", (e) => {
       if ((!this.range && !this.lines) || this.editing) return;
       const mod = e.ctrlKey || e.metaKey;
       const key = e.shiftKey && mod ? e.key.toUpperCase() : e.key.toLowerCase();
       if (e.key === "Escape") return void (this.clearCells(), this.view.focus(), e.preventDefault());
-      if (mod && (key === "z" || key === "y" || key === "Z")) return void (e.preventDefault(), (key === "z" ? undo : redo)(this.view));
-      // (whole rows or columns selected: Backspace or Delete removes them; the heading row stays, and the last column)
-      if (this.lines && (e.key === "Delete" || e.key === "Backspace")) {
-        const { kind, set } = this.lines;
-        if (kind === "row") this.model.rows = this.model.rows.filter((_r, i) => !set.has(i + 1));
-        else if (set.size < this.model.head.length) {
-          const keep = (_x: unknown, i: number): boolean => !set.has(i);
-          this.model.head = this.model.head.filter(keep);
-          this.model.aligns = this.model.aligns.filter(keep);
-          this.model.widths = this.model.widths.filter(keep);
-          this.model.rows = this.model.rows.map((r) => r.filter(keep));
-        }
-        e.preventDefault();
-        e.stopPropagation();
-        this.lines = null;
-        return void this.commit();
-      }
-      if (e.key === "Delete" || e.key === "Backspace" || (mod && key === "x")) {
-        if (mod) void navigator.clipboard?.writeText(this.selectedTable()).catch(() => undefined);
-        this.eachSelected((r, c) => this.set(r, c, ""));
-      } else if (mod && key === "c") return void (navigator.clipboard?.writeText(this.selectedTable()).catch(() => undefined), e.preventDefault(), e.stopPropagation()); // (the cells, and nothing else: not the note, not the canvas)
-      else if (mod && FORMAT_KEYS[key]) {
-        const [a, b] = FORMAT_KEYS[key]!;
-        let all = true;
-        this.eachSelected((r, c) => void (all &&= this.mdAt(r, c).startsWith(a) && this.mdAt(r, c).endsWith(b) && this.mdAt(r, c).length >= a.length + b.length));
-        this.eachSelected((r, c) => {
-          const md = this.mdAt(r, c);
-          if (md) this.set(r, c, all ? md.slice(a.length, md.length - b.length) : `${a}${md}${b}`);
-        });
-      } else return;
+      const what: CellsAction | "undo" | "redo" | null = mod && key === "z" ? "undo" : mod && (key === "y" || key === "Z") ? "redo" : e.key === "Delete" || e.key === "Backspace" ? "clear" : mod && key === "x" ? "cut" : mod && key === "c" ? "copy" : mod ? FORMAT_KEYS[key] ?? null : null;
+      if (!what) return;
       e.preventDefault();
       e.stopPropagation();
-      const keep = this.range, lines = this.lines;
-      this.commit();
-      this.range = keep;
-      this.lines = lines;
-      this.paintRange();
+      cellsTable = this;
+      if (what === "undo" || what === "redo") this.ctx.runCommand ? this.ctx.runCommand(what) : (what === "undo" ? undo : redo)(this.view);
+      else this.ctx.runCommand ? this.ctx.runCommand("cells", { cells: what }) : this.cellsAct(what);
     });
     const cellOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? t.closest<HTMLElement>(".me-cell") : null);
-    // view-state: (a press on a cell edits it; dragged on to other cells, or with Shift, it selects cells instead; presses in the cell being
-    // edited place its cursor. mousedown, not pointerdown: only that keeps the browser from a text selection of its own in the table)
+    // (a press on a cell edits it; dragged on to other cells, or with Shift, it selects cells instead; presses in the cell being edited
+    // place its cursor. mousedown, not pointerdown: only that keeps the browser from a text selection of its own in the table)
+    // view-state: (which cell is edited or selected)
     this.dom.addEventListener("mousedown", (e) => {
       const cell = cellOf(e.target);
       if (!cell || e.button !== 0 || (e.target as HTMLElement).closest(".me-col-resize")) return;

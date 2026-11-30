@@ -77,9 +77,11 @@ export function wireSearchHelp(button: HTMLElement, input: HTMLInputElement, not
     });
   });
   // Escape closes only the card; a press elsewhere closes it too.
+  // view-state: (Escape closes the search help)
   document.addEventListener("keydown", (e) => {
     if (current && e.key === "Escape") { e.stopPropagation(); e.preventDefault(); closeSearchHelp(); button.focus(); }
   }, true);
+  // view-state: (a press outside closes the search help)
   document.addEventListener("pointerdown", (e) => {
     if (current && !current.card.contains(e.target as Node) && !button.contains(e.target as Node)) closeSearchHelp();
   });

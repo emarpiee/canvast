@@ -124,6 +124,7 @@ export function installCombobox(): void {
       closeCombobox();
     }, true);
   }
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   document.addEventListener("pointerdown", (e) => {
     const t = e.target as HTMLElement;
     if (open && !open.pop.contains(t) && t !== open.select) closeCombobox();
@@ -134,10 +135,12 @@ export function installCombobox(): void {
     else openFor(t);
   }, true);
   // (a press may still open the browser's list on a platform that does so on mousedown only)
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   document.addEventListener("mousedown", (e) => {
     if (e.button === 0 && usable(e.target)) e.preventDefault();
   }, true);
   // (before anything else hears them, and alone: Escape or Enter in the list is not also the popover's or the picker's around it)
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   window.addEventListener("keydown", (e) => {
     const s = e.target;
     if (!usable(s)) return;

@@ -162,6 +162,7 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   // ---- its keys are its own: a shortcut of it (Ctrl+= zooms its document) never also does what the browser or the app window does with it
   // (zoom the page, save it, print, find, go back). Seen last, after PhotoCraft has read it; copy, cut and paste keep the browser's way,
   // which its clipboard needs. (Keys a browser never lets a page have, Ctrl+W or Ctrl+T, stay the browser's.)
+  // view-state: (the browser's own keys are kept from PhotoCraft's page)
   win.addEventListener("keydown", (e) => {
     if (browserKey(e)) e.preventDefault();
   });

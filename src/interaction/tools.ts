@@ -3004,8 +3004,10 @@ export function attachTools(
     if (e.key === " ") releaseSpace();
   };
 
+  // gesture: (the tools' gestures: a stroke, a shape, a drag; each is one undo step at its end)
   el.addEventListener("pointerdown", onPointerDown);
   el.addEventListener("pointermove", onPointerMove);
+  // gesture: (the tools' gestures: a stroke, a shape, a drag; each is one undo step at its end)
   el.addEventListener("pointerup", onPointerUp);
   el.addEventListener("pointercancel", onPointerUp);
   // If the browser takes the pointer away (a lost release, the window losing focus), end the gesture as cancelled.
@@ -3041,7 +3043,9 @@ export function attachTools(
       hadSelection = has; // (not while a gesture runs: a lasso that clears the selection ends the mode when it is over)
     }
   });
+  // commands: edit.*, view.focus, find.*, nav.*, the tools (onKeyDown presses them); Space holds the hand, Enter and Escape finish what is drawn
   window.addEventListener("keydown", onKeyDown);
+  // view-state: (Space or Ctrl let go: the hand and the reveal end)
   window.addEventListener("keyup", onKeyUp);
   // Away from the window (or back to it) a key's release may never come here: Space is up until its keydown comes again.
   window.addEventListener("blur", releaseSpace);

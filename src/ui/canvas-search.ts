@@ -274,6 +274,7 @@ export function mountCanvasSearch(host: HTMLElement, deps: SearchDeps): { open(p
     compute();
     input.focus();
   });
+  // view-state: (the search's keys: through its results, Escape closes)
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       close();
@@ -341,6 +342,7 @@ export function mountCanvasSearch(host: HTMLElement, deps: SearchDeps): { open(p
   );
   // A press outside closes the search. If it lands on the canvas while items are selected (the ones just picked here), that first press
   // only closes the search: it does not also clear the selection. The next press works as usual.
+  // view-state: (a press outside closes the search)
   document.addEventListener(
     "pointerdown",
     (e) => {

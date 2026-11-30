@@ -92,6 +92,7 @@ export function sortableSections(host: HTMLElement, s: SortableSections): void {
     moving = null;
     for (const x of all()) x.classList.remove("drop-zone", "is-drop-target");
   });
+  // view-state: (Alt+arrows move a section of the panel: its layout)
   host.addEventListener("keydown", (e) => {
     const head = (e.target as HTMLElement).closest<HTMLElement>(s.keyHead ?? s.head);
     const id = nameOf(head);

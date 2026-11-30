@@ -51,6 +51,7 @@ export function mountViewSwitch(root: HTMLElement, onSelect: (v: AppView) => voi
   document.addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest('[data-view="settings"]')) onSelect("settings");
   });
+  // view-state: (the tabs' arrow keys: which view shows, as the clicks above)
   root.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     const i = tabs.findIndex((t) => t === document.activeElement);

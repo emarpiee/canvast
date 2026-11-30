@@ -313,6 +313,7 @@ const COL_W_MAX = 900;
 const libraryRoots = new Set<HTMLElement>();
 let lastPress: Element | null = null;
 // (a press in a menu or dialog leaves it: a row of a Pins window's menu acts for that window's Library)
+// view-state: (which Library the last press was in)
 if (typeof window !== "undefined") window.addEventListener("pointerdown", (e) => { const t = e.target as Element | null; if (!t?.closest?.(".pop-menu, dialog")) lastPress = t; }, { capture: true });
 /** The Library in use: an embedded one the last press was in, else the main one. */
 const libraryInUse = (root: HTMLElement): boolean => (libraryRoots.has(root) ? !!lastPress && root.contains(lastPress) : ![...libraryRoots].some((r) => !!lastPress && r.contains(lastPress)));
@@ -2846,6 +2847,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       if (ul.isConnected && [...ul.children].indexOf(li) !== was) fieldsMoved(hash!, ul);
     }
     window.addEventListener("pointermove", move);
+    // gesture: (a property dragged to its place: the new order is saved at the end)
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
   });
@@ -3007,6 +3009,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   });
   // A phone sends no double-click for a double tap (and the first tap moves the page under the finger, with the details sheet): two taps on one card in a short time open the viewer.
   let lastTap: { hash: string; at: number } | null = null;
+  // view-state: (two taps open the viewer)
   grid.addEventListener("pointerup", (e) => {
     if (e.pointerType !== "touch") return;
     const card = (e.target as HTMLElement).closest<HTMLElement>(".asset-card");
@@ -3592,6 +3595,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     grip.setAttribute("aria-valuenow", String(ui.sheetH ?? inspector.offsetHeight));
     if (save) saveUi();
   };
+  // view-state: (the details sheet's height)
   grip.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     const startY = e.clientY;
@@ -3605,12 +3609,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       saveUi();
     };
     grip.addEventListener("pointermove", move);
+    // view-state: (the details sheet's height)
     grip.addEventListener("pointerup", up);
     grip.addEventListener("pointercancel", up);
   });
   grip.addEventListener("dblclick", () => setSheet(null, true)); // view-state: (the panel's size)
   // On a phone the sheet sits on the bottom edge and the grip on its top: keep the grip where the sheet really is, whatever its content.
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => body.style.setProperty("--sheet-now", `${inspector.offsetHeight}px`)).observe(inspector);
+  // view-state: (the details sheet's height)
   grip.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
     setSheet(inspector.offsetHeight + (e.key === "ArrowUp" ? 48 : -48), true);
@@ -3637,6 +3643,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     };
     g.setAttribute("aria-valuemin", String(range.min));
     g.setAttribute("aria-valuemax", String(range.max));
+    // view-state: (a panel's width)
     g.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       const startX = e.clientX;
@@ -3677,6 +3684,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         relayout();
       };
       g.addEventListener("pointermove", move);
+      // view-state: (a panel's width)
       g.addEventListener("pointerup", up);
       g.addEventListener("pointercancel", up);
     });
@@ -3734,9 +3742,11 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       void session.placeAssetsOn(hashes, target, withTags, card);
     });
   };
+  // view-state: (a press outside closes the Place menu)
   document.addEventListener("pointerdown", (e) => {
     if (!placeMenu.hidden && !(e.target as HTMLElement).closest?.(".place-menu, [data-action$='-menu']")) closePlaceMenu();
   });
+  // view-state: (Escape closes the Place menu)
   placeMenu.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closePlaceMenu();
@@ -3757,6 +3767,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const rels = shown.map((h) => outPaths.get(h)).filter((p): p is string => !!p && !p.startsWith(".hidden/"));
     return shown.length && rels.length === shown.length ? rels : null;
   };
+  // view-state: (the files' paths read ahead, for a drag out of the window)
   grid.addEventListener("pointerdown", (e) => {
     const bridge = desktopBridge();
     const hash = (e.target as HTMLElement).closest<HTMLElement>(".asset-card")?.dataset["hash"];
@@ -4248,6 +4259,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   side.addEventListener("input", findTyped); // view-state: (typing a filter)
   side.addEventListener("compositionend", findTyped);
+  // view-state: (Escape empties the sidebar's filter)
   side.addEventListener("keydown", (e) => {
     const input = e.target as HTMLInputElement;
     if (input.dataset["sideFind"] && input.value && e.key === "Escape") {
@@ -4364,10 +4376,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       void select(null);
       e.stopPropagation();
     } else if (e.key === "F2" && !(e.target as HTMLElement).closest(TYPING) && (picked.size || selected)) {
-      void renameAssetsDialog(picked.size ? filtered().filter((h) => picked.has(h)) : [selected!]);
+      pressCommand(picked.size ? "library.renameAll" : "library.rename", {}, "key");
       e.preventDefault();
     } else if ((e.key === "o" || e.key === "O") && !(e.target as HTMLElement).closest(TYPING) && !e.ctrlKey && !e.metaKey && !e.altKey && !session.readOnly && viewer.hidden && (picked.size || selected)) {
-      void organizeItems(picked.size ? filtered().filter((h) => picked.has(h)) : [selected!]);
+      pressCommand("library.organize", {}, "key");
       e.preventDefault();
     } else if ((e.key === "i" || e.key === "I") && !(e.target as HTMLElement).closest(TYPING) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       vw.toggleDetails();
@@ -4407,11 +4419,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     } else if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z" || e.key === "y" || e.key === "Y")) {
       // the library's own undo: tags, favourites, folders and names (Ctrl+Shift+Z or Ctrl+Y: redo)
       e.preventDefault();
-      const redo = e.key === "y" || e.key === "Y" || e.shiftKey;
-      void session.undoLibrary(redo).then((label) => {
-        session.editor.message = label ? `${redo ? "Redone" : "Undone"}: ${label}.` : `Nothing to ${redo ? "redo" : "undo"} in the library.`;
-        session.editor.changed();
-      });
+      pressCommand(e.key === "y" || e.key === "Y" || e.shiftKey ? "library.redo" : "library.undo", {}, "key");
     } else if (e.key === "Enter" && selected && picked.size <= 1 && !target?.closest?.(".assets-bar, .assets-side, .asset-inspector")) {
       // One item selected: Enter opens it in the viewer (as a double-click does).
       e.preventDefault();
@@ -4499,8 +4507,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     // (one press is both a key and, usually, a copy event: it copies once)
     if (e.type === "copy" && performance.now() - copyKeyAt < 500) return;
     if (e.type === "keydown") copyKeyAt = performance.now();
-    void copyItems(hashes);
+    pressCommand("library.copy", { hashes }, "key");
   };
+  // commands: library.copy (copyShortcut presses it)
   window.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "c" || e.key === "C") && mine()) copyShortcut(e);
   });
@@ -4710,9 +4719,11 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       renderColumns();
     }
   });
+  // view-state: (a press outside closes the columns)
   document.addEventListener("pointerdown", (e) => {
     if (!colPop.hidden && !colPop.contains(e.target as Node) && !colBtn.contains(e.target as Node)) closeColumns();
   });
+  // view-state: (the list's columns: Enter adds a property's column, Escape closes)
   colPop.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && (e.target as HTMLElement).hasAttribute("data-col-prop")) {
       e.preventDefault();
@@ -4781,6 +4792,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   const searchHelpLine = pop.querySelector<HTMLElement>("[data-search-help]")!;
   // Esc leaves the search box (its panel closes; what was typed stays), as Esc closes the canvas search.
+  // view-state: (Escape leaves the search box)
   search.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     e.preventDefault();
@@ -4963,6 +4975,11 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       const found = all.entries.filter((e) => inScopeOf(withUsage(e), "all", { concealed }, hiddenMode) && matchesQuery(e, words, "all", "all"));
       return { ok: true, value: { total: found.length, items: found.slice(0, max).map((e) => ({ hash: e.hash, name: e.name, type: e.type, size: e.size, tags: meta(e).tags })) } };
     }, () => (session.catalog ? null : REASON.noWorkspace), { options: [{ name: "query", type: "text", doc: "words, #tag or a property, as typed in the Library's search", required: true }, { name: "limit", type: "number", doc: "at most this many (default 50)", min: 1, max: 500 }] }),
+    ...(["undo", "redo"] as const).map((way) => lib(`library.${way}`, way === "undo" ? "Undo in the library" : "Redo in the library", "Tags, favourites, folders and names", "edit", async () => {
+      const label = await session.undoLibrary(way === "redo");
+      session.editor.message = label ? `${way === "redo" ? "Redone" : "Undone"}: ${label}.` : `Nothing to ${way} in the library.`;
+      session.editor.changed();
+    }, writable)),
     lib("library.reload", "Reload the library", "Read it again and draw every card anew", "read", () => { relistAll = true; void refresh(); }),
     lib("library.placeOn", "Place on a canvas", "On a canvas, or a new canvas or board", "edit", (o) => {
       const hashes = itemsOf(o);
@@ -5036,6 +5053,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       void askHiddenPassword(session, "Enter the password to open the Hidden items.", settings.get("library.hiddenRemember")).then((ok) => (ok ? enterHidden() : searchChanged()));
     }
   });
+  // view-state: (Enter keeps the search among the recent ones; Backspace on an empty box searches everything)
   search.addEventListener("keydown", (e) => {
     if (e.key === "Enter") rememberNow();
     else if (e.key === "Backspace" && !search.value && way !== "all") {
@@ -5093,6 +5111,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   applyThumbSize();
   // A column of the list is resized by dragging its header's right edge (double-click: back to its usual width); kept with the layout.
   let resizedAt = 0;
+  // view-state: (a column's width)
   listHead.addEventListener("pointerdown", (e) => {
     const grip = (e.target as HTMLElement).closest<HTMLElement>("[data-resize]");
     if (!grip || e.button !== 0) return;
@@ -5118,6 +5137,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       saveUi();
     };
     grip.addEventListener("pointermove", move);
+    // view-state: (a column's width)
     grip.addEventListener("pointerup", up);
     grip.addEventListener("pointercancel", up);
   });

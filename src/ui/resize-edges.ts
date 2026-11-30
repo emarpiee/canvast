@@ -30,6 +30,7 @@ export function resizeEdges(box: HTMLElement, opts: { start(): void; move(dx: nu
         opts.end?.();
       };
       h.addEventListener("pointermove", move);
+      // view-state: (a panel's size)
       h.addEventListener("pointerup", up, { once: true });
       h.addEventListener("pointercancel", up, { once: true });
     });

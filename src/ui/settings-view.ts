@@ -719,6 +719,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     search();
     searchEl.focus();
   });
+  // view-state: (Escape empties the search)
   searchEl.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && searchEl.value) {
       e.stopPropagation(); // the first Escape clears the search; the next closes Settings
@@ -727,6 +728,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     }
   });
   // "/" starts a search from anywhere in Settings that is not a field.
+  // view-state: (/ starts a search)
   root.addEventListener("keydown", (e) => {
     const t = e.target as HTMLElement;
     if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !t.closest("input, select, textarea")) {
@@ -1062,10 +1064,12 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     keymap.capturing = false;
     renderKeys();
   };
+  // view-state: (a press elsewhere stops waiting for keys)
   root.addEventListener("pointerdown", (e) => {
     if (capturing && !(e.target as HTMLElement).closest(`[data-change-key="${capturing.id}"]`)) cancelCapture();
   });
   // While waiting for keys every key press is for the command being changed, wherever the focus is (a click elsewhere cancels).
+  // commands: keys.set (bind presses it)
   window.addEventListener(
     "keydown",
     (e) => {
@@ -1100,6 +1104,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     },
     true,
   );
+  // view-state: (the tabs' arrow keys)
   root.addEventListener("keydown", (e) => {
     const tab = (e.target as HTMLElement).closest<HTMLElement>('[role="tab"]');
     if (tab && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End")) {

@@ -64,6 +64,7 @@ export async function updateThumbs(job: ThumbJob): Promise<ThumbResult> {
       e.stopPropagation();
     }
   };
+  // view-state: (Escape stops drawing the bookmarks' pictures)
   window.addEventListener("keydown", key, true);
   // view-state: (stops drawing the bookmarks' pictures)
   veil.addEventListener("click", () => (stopped = true));

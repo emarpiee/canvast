@@ -119,9 +119,9 @@ export function findBarDom(w: FindWords, a: FindActions): { dom: HTMLElement; fi
   dom.append(row1);
   if (a.replaceNext) dom.append(row2);
   for (const i of [search, replace]) {
-    // typing: (what is looked for, as it is typed)
+    // view-state: (what is looked for, as it is typed)
     i.addEventListener("input", commit);
-    // typing: (Enter and Shift+Enter go through the matches, Escape closes)
+    // commands: (Enter in Replace runs replaceNext, the editor's action); Enter and Shift+Enter go through the matches, Escape closes
     i.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
@@ -141,7 +141,7 @@ export function findBarDom(w: FindWords, a: FindActions): { dom: HTMLElement; fi
 }
 
 /** The find bar, for `search({ createPanel })`. */
-export const findBar = (w: FindWords) => (view: EditorView): Panel => {
+export const findBar = (w: FindWords, runCommand?: (action: "replaceNext" | "replaceAll") => boolean) => (view: EditorView): Panel => {
   const bar = findBarDom(w, {
     query: getSearchQuery(view.state),
     set: (q) => {
@@ -151,8 +151,8 @@ export const findBar = (w: FindWords) => (view: EditorView): Panel => {
     next: () => void findNext(view),
     previous: () => void findPrevious(view),
     close: () => (closeSearchPanel(view), view.focus()),
-    replaceNext: () => void replaceNext(view),
-    replaceAll: () => void replaceAll(view),
+    replaceNext: () => void (runCommand ? runCommand("replaceNext") : replaceNext(view)),
+    replaceAll: () => void (runCommand ? runCommand("replaceAll") : replaceAll(view)),
   });
   /** How many there are and which one is selected. */
   const recount = (): void => {

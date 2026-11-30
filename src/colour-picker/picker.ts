@@ -499,6 +499,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       setTriple({ s: (e.clientX - a.left) / a.width, x: 1 - (e.clientY - a.top) / a.height });
     }
   };
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   wheel.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     const r = wheel.getBoundingClientRect();
@@ -514,6 +515,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     e.preventDefault();
     apply(e);
   });
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   plane.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     mode = "area";
@@ -532,11 +534,13 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       mode = null;
       commit();
     };
+    // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
     el.addEventListener("pointerup", end);
     el.addEventListener("pointercancel", end);
   }
 
   const step = (e: KeyboardEvent, unit: number): number => (e.shiftKey ? unit * 10 : e.altKey ? unit / 10 : unit);
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   hueEl.addEventListener("keydown", (e) => {
     const dir = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : e.key === "PageUp" ? 15 : e.key === "PageDown" ? -15 : 0;
     if (!dir) return;
@@ -545,6 +549,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     commit();
   });
   for (const el of [area, planeArea]) {
+    // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
     el.addEventListener("keydown", (e) => {
       const dx = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       const dy = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
@@ -616,6 +621,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     hexInput.setRangeText(text.slice(1).toUpperCase(), hexInput.selectionStart ?? 0, hexInput.selectionEnd ?? 0, "end");
     hexInput.dispatchEvent(new Event("input"));
   });
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   hexInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       if (setText(hexInput.value)) commit();
@@ -698,6 +704,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-model]");
     if (b) setModel(b.dataset["model"] as Model, true);
   });
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("keydown", (e) => {
     const seg = (e.target as HTMLElement).closest<HTMLElement>(".cp-seg");
     if (!seg || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;

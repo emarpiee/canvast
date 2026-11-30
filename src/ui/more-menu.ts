@@ -238,6 +238,7 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
     menu.addEventListener("focusin", (e) => opts.onActive!(at(e)));
   }
   let armed = !opts.needPress;
+  // view-state: (a press arms the menu's rows)
   menu.addEventListener("pointerdown", () => { armed = true; });
   /** A group's rows beside the row that holds them (a submenu); a row of it runs its command. */
   const openSub = (from: HTMLElement, items: readonly MenuItem[], label: string, long = false): void => {
@@ -349,6 +350,7 @@ let installed = false;
 export function installMenuKeys(): void {
   if (installed) return;
   installed = true;
+  // view-state: (the menu's keys move and open groups; a row runs its command)
   document.addEventListener("keydown", (e) => {
     const inMenu = (e.target as HTMLElement | null)?.closest?.(".pop-menu");
     if (!inMenu) {
@@ -381,6 +383,7 @@ export function installMenuKeys(): void {
       e.stopPropagation();
     }
   }, true);
+  // view-state: (a press outside closes the menu)
   document.addEventListener("pointerdown", (e) => {
     // (capture: before the canvas sees the press)
     if (open?.menu.dataset["consume"] === "true" && !(e.target as HTMLElement).closest(".pop-menu") && !open.anchor.contains(e.target as Node)) {
@@ -389,6 +392,7 @@ export function installMenuKeys(): void {
       e.stopPropagation();
     }
   }, true);
+  // view-state: (a press outside closes the menu)
   document.addEventListener("pointerdown", (e) => {
     if (open && !(e.target as HTMLElement).closest(".pop-menu") && !open.anchor.contains(e.target as Node)) closeMoreMenu();
   });

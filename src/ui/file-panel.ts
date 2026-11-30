@@ -6,6 +6,8 @@ import { FileHistory, navButtonsHtml, wireNav } from "./file-history";
 import type { CardActions, FileViewKind, OpenView, ViewDeps, ViewPlace } from "./file-views";
 import { OpenNote } from "./note-session";
 import { panelHtml } from "./panel";
+import { commands, pressCommand } from "../commands/registry";
+import { REASON } from "../commands/types";
 
 /** What the canvas's file panel needs besides what every open file reads. */
 export interface FilePanelDeps extends ViewDeps {
@@ -60,6 +62,7 @@ export function mountFilePanel(
         side.style.width = `${detailsW}px`;
       };
       grip.addEventListener("pointermove", move);
+      // view-state: (the details' width)
       grip.addEventListener("pointerup", () => (grip.removeEventListener("pointermove", move), grip.classList.remove("is-dragging")), { once: true });
     });
     grip.addEventListener("dblclick", () => void ((detailsW = null), side.style.removeProperty("width"))); // view-state: (back to its own share)
@@ -129,7 +132,7 @@ export function mountFilePanel(
     el.querySelector(".panel-head h2")?.setAttribute("title", name0);
     // view-state: (closes the panel)
     el.querySelector("[data-close]")!.addEventListener("click", () => void leave());
-    el.querySelector("[data-rename]")?.addEventListener("click", () => void rename()); // view-state: (opens the rename dialog of this file)
+    el.querySelector("[data-rename]")?.addEventListener("click", () => void pressCommand("file.rename"));
     el.querySelector("[data-details]")?.addEventListener("click", () => showDetails(!detailsShown)); // view-state: (shows or hides its details beside it)
     sizeDetails(el.querySelector<HTMLElement>(".file-panel-details")!);
     history.visit(hash);
@@ -173,6 +176,10 @@ export function mountFilePanel(
     deps.session.editor.message = `Renamed to “${name}”.`;
     deps.session.editor.changed();
   };
+  commands.setProvider("file-panel", () => [{
+    id: "file.rename", title: "Rename the file", group: "File", kind: "file", hint: "The file open beside the canvas", risk: "edit",
+    why: () => (!note ? "No file is open beside the canvas." : deps.session.readOnly ? REASON.readOnly : null), exec: () => void rename(),
+  }]);
   /** The file's zoom, as in the library's viewer: a view's own (a PDF, a model), else a note's text size. */
   let noteZoom = 1;
   const zoomFile = (dir: 1 | -1 | 0): void => {
@@ -189,7 +196,7 @@ export function mountFilePanel(
       zoomFile(e.deltaY < 0 ? 1 : -1);
     }, { passive: false });
     host.addEventListener("keydown", (e) => {
-      if (e.key === "F2" && !e.ctrlKey && !e.altKey && !e.metaKey) return e.preventDefault(), void rename();
+      if (e.key === "F2" && !e.ctrlKey && !e.altKey && !e.metaKey) return e.preventDefault(), void pressCommand("file.rename", {}, "key");
       // (Ctrl+= and Ctrl+- zoom the file, Ctrl+0 back to 100%, as in the library's viewer)
       if ((e.ctrlKey || e.metaKey) && !e.altKey && ["=", "+", "-", "0"].includes(e.key)) return e.preventDefault(), e.stopPropagation(), zoomFile(e.key === "0" ? 0 : e.key === "-" ? -1 : 1);
       // (a view's own keys: its pages, Ctrl+S; they stop here, and do not reach the canvas behind)
@@ -205,6 +212,7 @@ export function mountFilePanel(
   // (only what opens over the words: the editor's suggestions and its find bar, a menu, a dialog)
   const POPUPS = ".cm-tooltip-autocomplete, .cm-panel.cm-search, .pop-menu, dialog[open]";
   const showing = (q: Element): boolean => (q as HTMLElement).getClientRects().length > 0 && getComputedStyle(q).visibility !== "hidden";
+  // view-state: (Escape closes the file's panel; a note is saved as it is typed)
   window.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing) return;
     if (el.hidden) return void (hosts.panel.dataset["escape"] = `its host hidden (${el === hosts.window ? "window" : "panel"})`);

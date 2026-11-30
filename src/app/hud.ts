@@ -320,7 +320,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
     window.clearTimeout(holdTimer);
     holdTimer = window.setTimeout(() => {
       held = true;
-      if (status.background()) status.setBackground("");
+      if (status.background()) pressCommand("canvas.setBackground", { colour: "" });
       status.notify("Canvas background: the app's own colour");
     }, BACKGROUND_HOLD_MS);
   });

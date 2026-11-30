@@ -34,6 +34,7 @@ export function createTextureHooks(deps: {
     deps.say("");
     done(src);
   };
+  // view-state: (Escape leaves choosing a texture, nothing changed)
   document.addEventListener(
     "keydown",
     (e) => {

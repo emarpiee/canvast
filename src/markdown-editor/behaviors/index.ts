@@ -40,12 +40,12 @@ export const BEHAVIORS = [
 export type BehaviorId = (typeof BEHAVIORS)[number]["id"];
 
 /** The behaviours that are extensions of their own (the keys' ones are in the editor's key table), each unless turned off. */
-export function behaviorExtensions(on: (id: BehaviorId) => boolean, plain: boolean): Extension[] {
+export function behaviorExtensions(on: (id: BehaviorId) => boolean, plain: boolean, runCommand: (action: "moveLineUp" | "moveLineDown") => boolean): Extension[] {
   return [
     on("wrap-selection") ? wrapSelection(plain) : [],
     !plain && on("auto-pair") ? autoPairs : [],
     !plain && on("list-enter") ? listEnter : [],
     !plain && on("renumber-lists") ? renumberLists : [],
-    on("move-lines") ? moveLines : [],
+    on("move-lines") ? moveLines(runCommand) : [],
   ];
 }

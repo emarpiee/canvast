@@ -973,6 +973,7 @@ async function start(): Promise<void> {
   noteWindow.append(noteWindowEl);
   document.body.append(noteWindow);
   classWhen(noteWindow, "is-empty", () => !!noteWindowEl.hidden, [noteWindowEl], ["hidden"]); // (no scrim while its panel is closed)
+  // view-state: (a press beside the note's window closes it)
   noteWindow.addEventListener("pointerdown", (e) => void (e.target === noteWindow && notePanel.close()));
   // The window sizes from every side and corner, staying centred (as the floating panels do: ui/resize-edges.ts)
   let windowSize = { w: 0, h: 0 };
@@ -1087,6 +1088,7 @@ async function start(): Promise<void> {
       return true;
   };
   // The wheel scrolls the list beside the pointer while it is open and longer than it shows (Ctrl+wheel zooms again once Ctrl is let go).
+  // view-state: (the wheel scrolls the list beside the pointer)
   window.addEventListener("wheel", (e) => {
     if (e.target !== canvas || !scrollReveal(editor, Math.sign(e.deltaY) * (Math.abs(e.deltaY) > 150 ? 3 : 1))) return;
     e.preventDefault();
@@ -2847,10 +2849,10 @@ async function start(): Promise<void> {
     canRedo: () => doc.canRedo,
     undo: () => undo(doc, editor),
     redo: () => redo(doc, editor),
-    copy: () => { if (!document.execCommand("copy")) copySelection(doc, editor, view); }, // (as the keys do: the copy event below puts it on the system clipboard too)
+    copy: () => { if (!document.execCommand("copy")) copyOrCut("copy"); }, // (as the keys do: the copy event below puts it on the system clipboard too)
     copyFile: desktopBridge() ? () => selectedFiles().then((ents) => (forgetCopiedPicture(), copyItemsAsFiles(copyOnCanvas, ents))) : null,
     canCopyFile: () => selectedHashes().length > 0,
-    cut: () => { if (!document.execCommand("cut")) cutSelection(doc, editor, view); }, // (as Copy: the cut event below puts it on the system clipboard)
+    cut: () => { if (!document.execCommand("cut")) copyOrCut("cut"); }, // (as Copy: the cut event below puts it on the system clipboard)
     paste: async () => void (await pasteObjects(doc, editor, view, null)),
     duplicate: () => duplicateSelection(doc, editor, view),
     canRename: () => selectedPictures().length > 0,
@@ -3166,8 +3168,10 @@ async function start(): Promise<void> {
   };
   window.addEventListener("pointermove", trackPointer, true);
   // A pointer held on the canvas (a drag pan): the tiles never take the view for resting while it is (a heavy canvas's slow frame is no rest).
+  // view-state: (the tiles wait while a pointer is held)
   canvas.addEventListener("pointerdown", () => void (tiles.holding = true));
   for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, (e) => void ((e as PointerEvent).buttons === 0 && (tiles.holding = false)), true);
+  // view-state: (where the pointer is, for what is pasted or dropped there)
   window.addEventListener("pointerdown", trackPointer, true);
   /** How long after the paste keys a paste event is waited for before what was copied here is pasted without one (see the keydown below). */
   const PASTE_EVENT_WAIT_MS = 250;
@@ -3422,7 +3426,7 @@ async function start(): Promise<void> {
     const k = e.key.toLowerCase();
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (k !== "c" && k !== "x") || typing(e.target) || inFilePanel(e.target) || appView !== "canvas" || focusedCanvasView() !== "main" || textEditor.isOpen || !editor.selection.size) return;
     const at = performance.now();
-    setTimeout(() => { if (clipEventAt < at && !document.querySelector("dialog:modal")) copyOrCut(k === "c" ? "copy" : "cut"); }, 0);
+    setTimeout(() => { if (clipEventAt < at && !document.querySelector("dialog:modal")) pressCommand(k === "c" ? "edit.copy" : "edit.cut", {}, "key"); }, 0);
   }, true);
   // Best-effort flush when the page is hidden; saves are already debounced to 150 ms.
   document.addEventListener("visibilitychange", () => {

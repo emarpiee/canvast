@@ -1,6 +1,6 @@
 // A Markdown editor with live, source and preview modes (README.md). It imports nothing of the app it was made in.
-export { createMarkdownEditor, cleanHtml, DEFAULT_LABELS } from "./editor";
-export type { EditorHost, EditorLabels, EditorMode, EditorOptions, FollowedLink, LinkChoice, MarkdownEditor, SlashItem } from "./editor";
+export { createMarkdownEditor, cleanHtml, DEFAULT_LABELS, EDITOR_ACTIONS } from "./editor";
+export type { ActionOptions, EditorAction, EditorHost, EditorLabels, EditorMode, EditorOptions, FollowedLink, LinkChoice, MarkdownEditor, SlashItem } from "./editor";
 export { renderMarkdown, escapeHtml, frontmatterLength } from "./render";
 export { setCodeNumbers } from "./live";
 export type { RenderOptions } from "./render";

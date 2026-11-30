@@ -169,8 +169,9 @@ export function mountTagsPanel(host: HTMLElement, editor: EditorState, doc: Docu
         const list = t.value.split(",");
         t.value = "";
         refocus = "data-tag-add";
-        if (list.join("").trim()) actions.tag([...editor.selection], { add: list });
-        else render();
+        const tags = list.map((t) => t.trim()).filter(Boolean);
+        for (const tag of tags) pressCommand("tag.add", { tag });
+        if (!tags.length) render();
       } else if (e.key === "Escape") {
         t.value = "";
         t.blur();

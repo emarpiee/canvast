@@ -1249,6 +1249,8 @@ test("selected words: a sign typed over them goes round them as Markdown marks; 
   await select(3);
   await p.keyboard.press("Control+b");
   await expect.poll(() => text(p)).toContain("\n**fourth word here**");
+  // (the key ran the editor's command, as its button and an outside caller do: ADR 0205)
+  expect(await p.evaluate(() => window.__canvastDebug.commandsRun())).toContain("notes.bold");
   await p.keyboard.press("Control+b");
   await expect.poll(() => text(p)).toContain("\nfourth word here");
   // With the cursor inside a word: the word takes the format, the cursor staying where it was; inside the format, it comes off.

@@ -40,6 +40,7 @@ export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or r
     const s = Number(i.step);
     return Number.isFinite(s) && s > 0 ? s : 0; // "any": decided from the range
   };
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("pointerdown", (e) => {
     const t = e.target as HTMLElement;
     if (opts.units && t instanceof HTMLInputElement && t.matches(opts.units)) {
@@ -105,6 +106,7 @@ export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or r
     if (cancelled) d.input.value = String(d.start) + d.unit;
     d.input.dispatchEvent(new Event("change", { bubbles: true }));
   };
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("pointerup", (e) => end(e, false));
   root.addEventListener("pointercancel", (e) => end(e, true));
   // the click that ends a drag on a name would focus its field

@@ -71,6 +71,7 @@ export function mountTour(host: HTMLElement, view: ViewState, list: BookmarkList
       glideBefore = view.glideMs;
       if (!zenBefore) void settings.set("ui.zen", true);
       caption.hidden = false;
+      // view-state: (the tour's keys step through its captions)
       window.addEventListener("keydown", onKey, true);
       show(0);
     },

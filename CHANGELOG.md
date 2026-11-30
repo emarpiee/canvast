@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.63.37 — Every key a command (2026-11-30)
+
+- **Changed:** every key and press that does something runs a command, as the buttons and menus already did: the Library's F2, O, Ctrl+Z and Ctrl+C, a file's F2 beside the canvas (and its Rename button), Enter and Ctrl+C in the Export dialog, Enter in the Tags panel, the Pattern panel's undo, the text being typed on the canvas (Ctrl+B, I, U, Ctrl+Shift+X, Escape and a press elsewhere to finish), the canvas background's long press, and Ctrl+C and Ctrl+X on the canvas when the browser sends no copy event. So the command palette, macros and AI agents can do each, and a macro records it. (B40) ([Commands](README.md#commands))
+- **Changed:** the notes editor's keys and buttons are commands (`notes.bold`, `notes.undo`, `notes.save`, `notes.moveLineUp`, `notes.cells` for a table's selected cells and the rest): its toolbar, its selection bar, a task box ticked, Replace in its find bar and the keys on a table's selected cells. (B40) ([Commands](README.md#commands))
+
+### For developers
+
+- `npm run check:commands` now fails on a key or pointer listener or a key binding (CodeMirror's `{ key, run }`) that runs no command and does not say why it is not one: `// view-state:`, `// gesture:` (pointer and wheel, a gesture held down) or `// typing:` (keys); a button marked typing fails. It runs in CI, and `npm run build` runs it first, so a build, a test run and `npm run release` all stop on it (the CI step that only warned is gone). `npm run audit:commands -- --list` lists each. (B40) ([Building from source](README.md#building-from-source))
+- The notes editor package (ADR 0209) has `EDITOR_ACTIONS`, an `act(action, options)` method and a `runCommand` option: every key and button of its own sends its action to the host, which runs `notes.<action>`; without a host it acts itself. ADR 0205 has a section on it. New commands: `library.undo`, `library.redo`, `file.rename`, `pattern.undo`, `pattern.redo` and the `notes.*` ones. The debug hook's `commandsRun()` lists the commands run last; `notes.spec` checks that Ctrl+B ran `notes.bold`.
+- BACKLOG: B42 (thumbnails and previews on an older, slower computer with a large workspace), high.
+
 ## 0.63.36 — The README for the new notes (2026-11-29)
 
 - **Docs:** the Notes part of the README describes canvast's own Markdown editor (the rich text editor's text is gone): writing, the toolbar, the selection bar, the `/` menu, keys, the outline and Note styles; Live, Source and Preview with their colours and the double-click; callouts, task states and comments; code cards, math and diagrams full size; pictures, pasted addresses, HTML tags and escapes; the link popover and properties at the top of the note. Settings > Notes, Limitations, the Library's sort and viewer, menus' colours and buttons follow. ([Notes](README.md#notes))

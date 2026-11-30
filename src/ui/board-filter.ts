@@ -148,7 +148,9 @@ export function openPickList(anchor: HTMLElement, o: { html: string; label: stri
     close();
     o.pick(b);
   });
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   document.addEventListener("pointerdown", outside, true);
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   document.addEventListener("keydown", keys, true);
   popHost().appendChild(menu);
   placeMenu(menu, anchor);

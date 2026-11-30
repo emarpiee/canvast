@@ -348,6 +348,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     if (source === "load") lastPress = null;
   });
   let renameOpenedAt = 0;
+  // view-state: (two presses on a name open its rename box)
   panel.addEventListener("pointerdown", (e) => {
     startRename = null;
     const name = (e.target as HTMLElement).closest(".layer-name");
@@ -362,6 +363,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     } else lastPress = { key, at: now };
   });
   // Not on `click`: Firefox sends none when the rows were redrawn between press and release.
+  // view-state: (two presses on a name open its rename box)
   panel.addEventListener("pointerup", () => {
     if (!startRename) return;
     renaming = startRename;
@@ -369,6 +371,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     renameOpenedAt = performance.now();
     render();
   });
+  // commands: layer.rename (endRename presses it); Escape empties the filter
   panel.addEventListener("keydown", (e) => {
     const filterInput = e.target as HTMLInputElement;
     if (filterInput.matches?.("[data-layers-filter]")) {
@@ -396,6 +399,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     endRename(true);
   });
   // The opacity slider held: the panel waits for it (see render).
+  // view-state: (the panel waits while its opacity slider is held)
   panel.addEventListener("pointerdown", (e) => void ((e.target as Element).closest("[data-opacity]") && (sliding = true)));
   for (const type of ["pointerup", "pointercancel"])
     window.addEventListener(type, () => {

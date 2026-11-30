@@ -130,6 +130,7 @@ export function bindContextMenu(el: HTMLElement, b: ContextBinding): void {
     timer = null;
     start = null;
   };
+  // view-state: (a long touch opens the menu)
   el.addEventListener("pointerdown", (e) => {
     if (e.pointerType !== "touch" || !e.isPrimary) return cancel();
     const t = e.target as HTMLElement;

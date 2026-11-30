@@ -122,7 +122,9 @@ export function openLibraryPicker(anchor: HTMLElement | null, items: readonly Li
       pop.popover = "manual";
       pop.showPopover();
     }
+    // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
     document.addEventListener("pointerdown", outside, true);
+    // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
     document.addEventListener("keydown", keys, true);
     pop.querySelector<HTMLInputElement>("[data-lib-search]")!.focus();
   });

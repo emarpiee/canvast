@@ -3,11 +3,11 @@
 import { mountOutline, type Outline, type OutlineSide } from "./outline";
 import { footnoteClick, footnoteHover } from "./footnotes";
 import { autocompletion, completionStatus, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp, redo, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
-import { SearchQuery, getSearchQuery, openSearchPanel, search, searchKeymap, setSearchQuery } from "@codemirror/search";
+import { SearchQuery, getSearchQuery, openSearchPanel, replaceAll, replaceNext, search, searchKeymap, setSearchQuery } from "@codemirror/search";
 import { findBar, previewFind, type FindWords } from "./search-panel";
 import { openLightbox } from "./lightbox";
 import { Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField, Transaction, type Extension } from "@codemirror/state";
@@ -35,6 +35,7 @@ const CELL_BLOCKS: FormatName[] = ["paragraph", "bulletList", "orderedList", "ta
 /** A list's line in a cell. */
 const CELL_LIST = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
 import { selectionBar } from "./selection-bar";
+import { actOnCells, type CellsAction } from "./table";
 import { renderMarkdown } from "./render";
 import { cleanHtml } from "./clean";
 export { cleanHtml };
@@ -168,6 +169,23 @@ const CALLOUTS = CALLOUT_TYPES;
 /** The languages a code block offers when the host gives none. */
 const LANGUAGES = ["bash", "c", "cpp", "csharp", "css", "go", "html", "java", "javascript", "json", "kotlin", "markdown", "php", "python", "ruby", "rust", "sql", "swift", "typescript", "xml", "yaml"];
 
+/**
+ * What the editor does, by name: every edit made by a key or a button of its own (not the typing of words). With `runCommand` in the
+ * options each goes to the host first (canvast runs its commands, ADR 0205, and they call `act` back); alone, the editor does it itself.
+ */
+export const EDITOR_ACTIONS = [
+  "bold", "italic", "strike", "highlight", "code", "math", "link", "heading1", "heading2", "heading3", "heading4", "paragraph",
+  "bulletList", "orderedList", "taskList", "toggleTask", "quote", "codeBlock", "table", "rule", "callout", "mathBlock",
+  "comment", "clearFormat", "reflow", "moveLineUp", "moveLineDown", "undo", "redo", "save",
+  "picture", "video", "audio", "file", "diagram", "replaceLink", "replaceNext", "replaceAll", "toggleTaskAt", "cells",
+] as const;
+export type EditorAction = (typeof EDITOR_ACTIONS)[number];
+/** What an action takes: where (`toggleTaskAt`: the task's place in the text), what (`cells`: what to do to a table's selected cells). */
+export interface ActionOptions {
+  at?: number;
+  cells?: CellsAction;
+}
+
 export interface EditorOptions {
   /** The element the editor fills. */
   parent: HTMLElement;
@@ -204,6 +222,8 @@ export interface EditorOptions {
   onChange?(value: string): void;
   /** The person switched the mode. */
   onMode?(mode: EditorMode): void;
+  /** Every action of the editor's keys and buttons, to the host's commands: whether it ran (the host calls `act` back). */
+  runCommand?(action: EditorAction, options?: ActionOptions): boolean;
   /** Where the note's outline floats at first ("off": not shown), and where the person put it (to keep it from note to note). */
   outline?: OutlineSide;
   onOutline?(side: OutlineSide): void;
@@ -220,6 +240,8 @@ export interface MarkdownEditor {
   setMode(mode: EditorMode): void;
   /** Run a format or insert command; whether it did something. */
   run(name: FormatName): boolean;
+  /** Do one of the editor's actions (what `runCommand` sends to the host), on the table cell being written in or the note. */
+  act(action: EditorAction, options?: ActionOptions): boolean;
   /** Put Markdown in at the cursor (replacing the selection). */
   insert(markdown: string): void;
   /** The selected text, as written. */
@@ -295,6 +317,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const lightboxWords = { close: labels.close, zoomIn: labels.zoomIn, zoomOut: labels.zoomOut, fit: labels.fit, actualSize: labels.actualSize };
   /** What live mode draws with (the note's and its tables' cells alike). */
   const liveCtx: LiveContext = {
+    runCommand: (a, o) => runCommand(a, o),
     ...(host.media ? { media: host.media.bind(host) } : {}),
     ...(host.wikiExists ? { exists: host.wikiExists.bind(host) } : {}),
     ...(host.renderMath ? { renderMath: host.renderMath.bind(host) } : {}),
@@ -417,30 +440,42 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     return false;
   };
 
+  // (each key runs its action as a command: runCommand; what only moves, folds or opens a list is marked view-state)
   const formatKeys = [
-    { key: "Mod-b", run: COMMANDS.bold },
-    { key: "Mod-/", run: toggleComment },
-    { key: "Mod-i", run: COMMANDS.italic },
-    { key: "Shift-Mod-s", run: COMMANDS.strike },
-    { key: "Shift-Mod-h", run: COMMANDS.highlight },
-    { key: "Shift-Mod-m", run: COMMANDS.math },
-    { key: "Mod-k", run: COMMANDS.link },
-    ...(on("task-toggle") ? [{ key: "Mod-l", run: toggleCheckbox }] : []),
+    { key: "Mod-b", run: () => runCommand("bold") },
+    { key: "Mod-/", run: () => runCommand("comment") },
+    { key: "Mod-i", run: () => runCommand("italic") },
+    { key: "Shift-Mod-s", run: () => runCommand("strike") },
+    { key: "Shift-Mod-h", run: () => runCommand("highlight") },
+    { key: "Shift-Mod-m", run: () => runCommand("math") },
+    { key: "Mod-k", run: () => runCommand("link") },
+    ...(on("task-toggle") ? [{ key: "Mod-l", run: () => runCommand("toggleTask") }] : []),
+    // view-state: (the cursor steps over the marks)
     ...(on("marker-hop") ? [{ key: "Alt-]", mac: "Ctrl-.", run: hopMarker(1) }, { key: "Alt-[", mac: "Ctrl-,", run: hopMarker(-1) }] : []),
+    // view-state: (a fold: what is shown)
     { key: "Mod-Alt-f", run: foldAtCursor(true) },
+    // view-state: (a fold: what is shown)
     { key: "Mod-Alt-u", run: foldAtCursor(false) },
-    ...(on("reflow") ? [{ key: "Alt-q", mac: "Ctrl-q", run: reflowParagraph }] : []),
+    ...(on("reflow") ? [{ key: "Alt-q", mac: "Ctrl-q", run: () => runCommand("reflow") }] : []),
+    // view-state: (opens the link's popover)
     { key: "Shift-Mod-k", run: () => popover?.atCursor() ?? false },
+    // view-state: (opens the right-click menu: each of its rows is a command)
     { key: "Shift-F10", run: (v: EditorView) => (menuAtCursor(v), true) },
+    // view-state: (opens the right-click menu: each of its rows is a command)
     { key: "ContextMenu", run: (v: EditorView) => (menuAtCursor(v), true) },
   ];
   const appKeys = keymap.of([
-    { key: "Mod-s", preventDefault: true, run: () => (host.save?.(), true) },
+    { key: "Mod-s", preventDefault: true, run: () => runCommand("save") },
     // (live editing and preview, one then the other; the source, or back to live: as notes apps switch them; a host may rebind them)
+    // view-state: (the mode: how the note is shown)
     { key: opts.modeKeys?.liveOrPreview ?? "Mod-e", preventDefault: true, run: () => (plain ? false : (setModeBy(mode === "preview" ? "live" : "preview"), true)) },
+    // view-state: (the mode: how the note is shown)
     { key: opts.modeKeys?.source ?? "Mod-Shift-e", preventDefault: true, run: () => (plain ? false : (setModeBy(mode === "source" ? "live" : "source"), true)) },
+    // view-state: (the mode: how the note is shown)
     { key: "Mod-4", preventDefault: true, run: () => (plain ? false : (setModeBy("live"), true)) },
+    // view-state: (the mode: how the note is shown)
     { key: "Mod-5", preventDefault: true, run: () => (plain ? false : (setModeBy("source"), true)) },
+    // view-state: (the mode: how the note is shown)
     { key: "Mod-6", preventDefault: true, run: () => (plain ? false : (setModeBy("preview"), true)) },
   ]);
 
@@ -460,14 +495,14 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       ...(cell ? [EditorView.scrollHandler.of((v) => (v.dom.closest("td, th")?.scrollIntoView({ block: "nearest", inline: "nearest" }), true))] : []),
       appKeys,
       keymap.of([...(plain ? [] : formatKeys), ...(cell ? [] : searchKeymap), ...historyKeymap, ...defaultKeymap, ...(cell ? [] : [indentWithTab])]),
-      ...behaviorExtensions(on, plain),
+      ...behaviorExtensions(on, plain, (a) => runCommand(a)),
       ...(on("paste-rules") ? [pasteRules(host, plain, { link: labels.pasteLink, text: labels.pasteText, menu: labels.pasteMenu })] : []),
       ...(on("link-follow") ? [linkFollow((t) => (host.open ? (host.open(followed(t)), true) : false), () => mode === "live")] : []),
     ];
     // shortcut: no Vim keys in a table cell (its Escape and Enter move between cells); give cells Vim's modes if Vim users ask for them.
     if (opts.vim && !plain && !cell) out.unshift(Prec.highest(vim()));
     if (!plain) {
-      out.push(markdown({ base: markdownLanguage, extensions: EXTENSIONS, addKeymap: !cell }), markdownLook, selectionBar({ icons, labels: labels as unknown as Record<string, string>, ...(cell ? { turnInto: CELL_BLOCKS } : {}), ...(host.chooseItem ? { replace: (v: EditorView, pos: number) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) } : {}) }), autocompletion({ override: [complete], icons: false, activateOnTyping: true }));
+      out.push(markdown({ base: markdownLanguage, extensions: EXTENSIONS, addKeymap: !cell }), markdownLook, selectionBar({ icons, labels: labels as unknown as Record<string, string>, runCommand: (a) => runCommand(a), ...(cell ? { turnInto: CELL_BLOCKS } : {}), ...(host.chooseItem ? { replace: (v: EditorView, pos: number) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) } : {}) }), autocompletion({ override: [complete], icons: false, activateOnTyping: true }));
       if (host.codeSpans) out.push(codeColours(host.codeSpans));
       // (pictures: in a table cell's editor too, so a picture in a cell is selected, sized and opened as in the note)
       if (on("picture-select")) out.push(pictureSelect(lightboxWords, () => mode === "live"));
@@ -480,7 +515,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const outlineSoon = (): void => void (outline?.side !== "off" && (window.clearTimeout(outlineTimer), (outlineTimer = window.setTimeout(() => outline?.update(), 120))));
   const extensions: Extension[] = [
     history(),
-    search({ top: true, createPanel: findBar(findWords) }),
+    search({ top: true, createPanel: findBar(findWords, (a) => runCommand(a)) }),
     placeholderExt(labels.placeholder),
     EditorView.updateListener.of((u) => {
       if (u.docChanged && !silent) opts.onChange?.(u.state.sliceDoc());
@@ -524,16 +559,21 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
         doc: text,
         extensions: [
           Prec.highest(keymap.of([
+            // typing: (Tab and Shift+Tab: the next or previous cell)
             { key: "Tab", run: () => (events.move("next"), true) },
+            // typing: (Tab and Shift+Tab: the next or previous cell)
             { key: "Shift-Tab", run: () => (events.move("prev"), true) },
             // (Enter on a list's line adds the next item, as in the note; elsewhere it goes down a row. Shift+Enter: a new line in the cell)
             // (with suggestions open, Enter and Escape are theirs: a [[ link chosen, or the list closed)
+            // typing: (Enter: a row down, or the next item of a list)
             { key: "Enter", run: (v) => (completionStatus(v.state) === "active" || CELL_LIST.test(v.state.doc.lineAt(v.state.selection.main.head).text) ? false : (events.move("down"), true)) },
+            // typing: (a new line in the cell)
             { key: "Shift-Enter", run: (v) => (v.dispatch(v.state.replaceSelection("\n"), { scrollIntoView: true, userEvent: "input" }), true) },
+            // view-state: (Escape: out of the cell)
             { key: "Escape", run: (v) => (completionStatus(v.state) ? false : (events.move("out"), true)) },
-            { key: "Mod-z", preventDefault: true, run: () => (undo(view), true) },
-            { key: "Mod-y", preventDefault: true, run: () => (redo(view), true) },
-            { key: "Mod-Shift-z", preventDefault: true, run: () => (redo(view), true) },
+            { key: "Mod-z", preventDefault: true, run: () => (runCommand("undo"), true) },
+            { key: "Mod-y", preventDefault: true, run: () => (runCommand("redo"), true) },
+            { key: "Mod-Shift-z", preventDefault: true, run: () => (runCommand("redo"), true) },
           ])),
           ...editorSetup(true),
           mode === "live" ? livePreview({ ...liveCtx, inline: true }) : [],
@@ -644,8 +684,9 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       box.remove();
       v.focus();
     };
-    // typing: (writes the chosen date into the note)
+    // view-state: (the @ date's own Insert: it ends the completion being typed, written as the typing is, as a [[ link chosen is)
     ok.addEventListener("click", () => done(true));
+    // typing: (Enter and Escape of the @ date's box, as its Insert)
     input.addEventListener("keydown", (e) => (e.key === "Enter" ? (e.preventDefault(), done(true)) : e.key === "Escape" ? (e.preventDefault(), done(false)) : undefined));
     box.append(input, ok);
     document.body.append(box);
@@ -744,15 +785,15 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     }
     host.rendered?.(page);
   };
-  // typing: (undo and redo in preview: the note's own history, the page drawn again by the change)
+  // (undo and redo in preview: the note's own history, the page drawn again by the change)
   preview.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
-    const run = k === "z" ? (e.shiftKey ? redo : undo) : k === "y" && !e.shiftKey ? redo : null;
-    if (!run) return;
+    const way = k === "z" ? (e.shiftKey ? "redo" : "undo") : k === "y" && !e.shiftKey ? "redo" : null;
+    if (!way) return;
     e.preventDefault();
     e.stopPropagation();
-    run(view);
+    runCommand(way);
   });
   /** Where in the note's text a point of the page stands: the page's words up to it, found in order in the block's Markdown (its signs,
    *  `**`, a link's address, skipped over); null when they cannot be followed. */
@@ -879,16 +920,43 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       else if (name !== "save" && name !== "find" && name !== "undo" && name !== "redo") b.disabled = mode === "preview";
     }
   };
-  /** A format or block chosen from the bar or one of its lists: on the table cell being written in (its words' formats), or on the note. */
-  const runTool = (name: string): void => {
-    if (name === "picture") return void pickPicture();
-    if (name === "video" || name === "audio" || name === "file") return void pickItem(name);
-    if (name === "diagram") return void (insertBlockMarkdown(view, "```mermaid\n\n```"), view.focus());
-    if (name === "clearFormat") return void (clearFormat(activeCell ?? view), (activeCell ?? view).focus());
-    if (activeCell && INLINE_FORMATS.has(name)) return void (COMMANDS[name as FormatName]?.(activeCell), activeCell.focus());
-    COMMANDS[name as FormatName]?.(view);
-    view.focus();
+  /**
+   * One of the editor's actions: on the table cell being written in (its words' formats), or on the note. What the host's commands run
+   * (`act`), and what the editor does by itself without a host.
+   */
+  const act = (name: EditorAction, o: ActionOptions = {}): boolean => {
+    const target = activeCell ?? view;
+    switch (name) {
+      case "save": return host.save ? (host.save(), true) : false;
+      case "undo": return undo(view);
+      case "redo": return redo(view);
+      case "comment": return toggleComment(target);
+      case "reflow": return reflowParagraph(target);
+      case "moveLineUp": return moveLineUp(target);
+      case "moveLineDown": return moveLineDown(target);
+      case "replaceNext": return replaceNext(view);
+      case "replaceAll": return replaceAll(view);
+      case "toggleTaskAt": return o.at === undefined ? false : toggleTask(view, o.at);
+      case "cells": return o.cells ? actOnCells(o.cells) : false;
+      case "replaceLink": return host.chooseItem ? (void replaceLinkAt(target, target.state.selection.main.from, (k) => host.chooseItem!(k)), true) : false;
+      case "picture": return host.choosePicture ? (void pickPicture(), true) : false;
+      case "video": case "audio": case "file": return host.chooseItem ? (void pickItem(name), true) : false;
+      case "diagram": return mode === "preview" || plain ? false : (insertBlockMarkdown(view, "```mermaid\n\n```"), view.focus(), true);
+      case "clearFormat": return mode === "preview" || plain ? false : (clearFormat(target), target.focus(), true);
+      default: {
+        if (mode === "preview" || plain) return false;
+        // (in a table cell the words' own formats act on the cell; a block's have no place on a cell's line)
+        const v = activeCell && INLINE_FORMATS.has(name) ? activeCell : view;
+        const done = COMMANDS[name](v);
+        v.focus();
+        return done;
+      }
+    }
   };
+  /** An action as a command: the host's (canvast's registry), which calls `act` back; with no host, done here. */
+  const runCommand = (name: EditorAction, o?: ActionOptions): boolean => (opts.runCommand ? opts.runCommand(name, o) : act(name, o));
+  /** A choice of the bar's lists: its action (the list's row is the host's command already, so it acts here). */
+  const runTool = (name: string): void => void act(name as EditorAction);
   const toolItem = (n: string): PopItem => ({ id: `tool.${n}`, label: (labels as unknown as Record<string, string>)[n] ?? n, ...(KEYS[n] ? { detail: KEYS[n] } : {}), pick: () => runTool(n) });
   /** The Mode, Format and Insert lists. The note keeps its selection while one is open (the bar never takes the focus), so what is chosen acts on the words selected. */
   const openToolList = (anchor: HTMLElement, name: "modes" | "formats" | "blocks"): void => {
@@ -916,15 +984,14 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
             ];
     openPopover(anchor, items, name === "modes" ? labels.mode : name === "formats" ? labels.format : labels.insert);
   };
-  // typing: (the toolbar's buttons write the note's Markdown; the mode buttons only change how it is shown)
+  // commands: (the toolbar's buttons run their actions, runCommand; the mode buttons, its lists, find and the outline only change what is shown)
   bar.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-me]");
     if (!b || b.disabled) return;
     const name = b.dataset["me"]!;
     if (name.startsWith("mode:")) return setModeBy(name.slice(5) as EditorMode);
     if (name === "modes" || name === "formats" || name === "blocks") return openToolList(b, name);
-    if (name === "save") return host.save?.();
-    if (name === "undo" || name === "redo") return void ((name === "undo" ? undo : redo)(view), mode === "preview" ? preview.focus({ preventScroll: true }) : view.focus());
+    if (name === "undo" || name === "redo") return void (runCommand(name), mode === "preview" ? preview.focus({ preventScroll: true }) : view.focus());
     if (name === "find") return void (mode === "preview" ? pageFind.open() : openSearchPanel(view));
     if (name === "outline" && outline) {
       // (off, at the left, at the right, off again)
@@ -933,8 +1000,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       opts.onOutline?.(next);
       return syncBar();
     }
-    // (in a table cell the words' own formats act on the cell; a block's have no place on a cell's line)
-    runTool(name);
+    if ((EDITOR_ACTIONS as readonly string[]).includes(name)) runCommand(name as EditorAction);
   });
   // (pressing a button keeps the focus, and the selection, in the text)
   // view-state: (only keeps the focus where it was)
@@ -1056,6 +1122,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       if (mode === "preview" || plain) return false;
       return COMMANDS[name](view);
     },
+    act,
     insert(md) {
       insertAt(view, md);
     },

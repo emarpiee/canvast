@@ -42,12 +42,9 @@ jobs:
       - run: npm run check:patterns
       - run: npm run check:shots
       - run: npm run check:repro
+      # (every action is a command, its keys and pointer listeners too: ADR 0205; npm run build stops on it as well)
       - if: always()
         run: npm run check:commands
-      # (a warning until every action is a command, BACKLOG B40; then it runs with --strict and fails the build)
-      - if: always()
-        name: Command-first audit (warns)
-        run: npm run audit:commands
       # (every view a file opens in is made without an error: a note that throws while its editor is made opens nothing)
       - run: npx playwright install --with-deps chromium
       - name: Views open

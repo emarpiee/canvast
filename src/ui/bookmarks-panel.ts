@@ -89,6 +89,7 @@ export function mountBookmarksPanel(host: HTMLElement, editor: EditorState, list
       input.remove();
       schedule();
     };
+    // commands: bookmark.rename (done presses it)
     input.addEventListener("keydown", (k) => {
       k.stopPropagation(); // typing a name is not a canvas shortcut
       if (k.key === "Enter") done(true);
@@ -172,6 +173,7 @@ export function mountBookmarksPanel(host: HTMLElement, editor: EditorState, list
       go(li);
     }
   });
+  // commands: bookmark.go (go presses it); F2 opens the rename box
   panel.addEventListener("keydown", (e) => {
     const go_ = (e.target as HTMLElement).closest<HTMLElement>(".bookmark-go");
     if (go_ && (e.key === "Enter" || e.key === " ")) {

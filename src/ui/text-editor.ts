@@ -440,9 +440,10 @@ export function mountTextEditor(
   });
   view.subscribe(position);
   // The text being typed: its format as a command (ADR 0205), for the bar's menus, a macro and an outside caller while a text is open.
-  commands.setProvider("text-editor", () => (bar.hidden ? [] : [{ id: "text.format", group: "Text", kind: "text", title: "Format the text being typed", hint: "Bold, a heading, a list and more", risk: "edit", why: () => null,
-    options: [{ name: "format", type: "text", doc: "what to do (bold, italic, h1, ul and the rest of the bar's)", required: true }],
+  commands.setProvider("text-editor", () => (!target ? [] : [{ id: "text.format", group: "Text", kind: "text", title: "Format the text being typed", hint: "Bold, a heading, a list and more", risk: "edit", why: () => null,
+    options: [{ name: "format", type: "text", doc: "what to do (bold, italic, h1, ul and the rest of the bar's; done: the text is written)", required: true }],
     exec: (o) => void run(String(o["format"]), bar) }]));
+  // view-state: (keeps the text selection)
   bar.addEventListener("mousedown", (e) => {
     if (!(e.target as HTMLElement).closest("select")) e.preventDefault(); // keep the text selection
   });
@@ -470,9 +471,9 @@ export function mountTextEditor(
     return null;
   };
   const run = (cmd: string, from: HTMLElement): void => {
+    if (cmd === "done") return commit(); // (ends the edit: from a press elsewhere too, so the focus is left where it went)
     box.focus({ preventScroll: true });
-    if (cmd === "done") commit();
-    else if (cmd === "copy") {
+    if (cmd === "copy") {
       void copyText(serialize(domToBlocks(box))).then(() => {
         editor.message = "Copied Markdown";
         editor.changed();
@@ -493,14 +494,15 @@ export function mountTextEditor(
     // Handled here: not every browser binds these in editable content.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (k === "b" || k === "i" || k === "u")) {
       e.preventDefault();
-      document.execCommand(k === "b" ? "bold" : k === "i" ? "italic" : "underline");
+      pressCommand("text.format", { format: k === "b" ? "bold" : k === "i" ? "italic" : "underline" }, "key");
       return;
     }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && k === "x") {
       e.preventDefault();
-      document.execCommand("strikeThrough");
+      pressCommand("text.format", { format: "strike" }, "key");
       return;
     }
+    // (typing: Tab in a list is a level deeper, as a word processor's)
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // In a list, Tab makes the item a level deeper and Shift+Tab a level shallower; elsewhere the key leaves the box as usual.
       const at = getSelection()?.anchorNode;
@@ -513,7 +515,7 @@ export function mountTextEditor(
     }
     if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
       e.preventDefault();
-      commit();
+      pressCommand("text.format", { format: "done" }, "key");
       host.querySelector<HTMLElement>("canvas")?.focus({ preventScroll: true });
     }
   });
@@ -531,11 +533,11 @@ export function mountTextEditor(
   });
   // ...so what ends it is a press anywhere else, or Escape from the options bar.
   document.addEventListener("pointerdown", (e) => {
-    if (target && !inside(e.target)) commit();
+    if (target && !inside(e.target)) pressCommand("text.format", { format: "done" });
   }, true);
   document.addEventListener("keydown", (e) => {
     if (!target || e.key !== "Escape" || box.contains(e.target as Node)) return;
-    commit();
+    pressCommand("text.format", { format: "done" }, "key");
     host.querySelector<HTMLElement>("canvas")?.focus({ preventScroll: true });
   });
 

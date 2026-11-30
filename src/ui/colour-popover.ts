@@ -306,10 +306,12 @@ let installed = false;
 function installCloseRules(): void {
   if (installed) return;
   installed = true;
+  // view-state: (a press outside closes the colour chooser)
   document.addEventListener("pointerdown", (e) => {
     const t = e.target as HTMLElement;
     if (open && !picking && !t.closest(".colour-pop") && !open.anchor.contains(t)) closeColourPopover();
   });
+  // view-state: (Escape closes the colour chooser)
   document.addEventListener(
     "keydown",
     (e) => {
@@ -1415,6 +1417,7 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
   const curveInput = (): void => {
     schedulePreview();
   };
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   cv.addEventListener("pointerdown", (e) => {
     const [px, py] = local(e);
     let i = hit(px, py);
@@ -1442,6 +1445,7 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
     drawCurve();
     curveInput();
   });
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   cv.addEventListener("pointerup", () => {
     if (picked < 0) return;
     cancelPreview();
@@ -1458,6 +1462,7 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
     drawCurve();
     emitChange("Adjust picture");
   });
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   cv.addEventListener("keydown", (e) => {
     const pts = points();
     if (e.key === "[" || e.key === "]") {

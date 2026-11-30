@@ -4,7 +4,6 @@ import { StateField, type EditorState, type Extension } from "@codemirror/state"
 import { EditorView, ViewPlugin, showTooltip, type Tooltip, type ViewUpdate } from "@codemirror/view";
 import { COMMANDS, type FormatName } from "./commands";
 import { HIGHLIGHTS, highlightItems } from "./context-menu";
-import { clearFormat } from "./behaviors/clear-format";
 import { linkTargetAt } from "./behaviors/replace-link";
 import { openPopover, type PopItem } from "./popover";
 
@@ -15,6 +14,8 @@ export interface SelectionBarOptions {
   turnInto?: readonly FormatName[] | false;
   /** Replace… for a selection in a link or an embed (behaviors/replace-link.ts); absent: not offered. */
   replace?: (view: EditorView, pos: number) => void;
+  /** The editor's actions as commands (its `runCommand`): each button runs its own. */
+  runCommand: (action: FormatName | "clearFormat" | "replaceLink") => boolean;
 }
 
 /** A selection that is one embed and nothing else: `![[file]]` or `![alt](src)`. */
@@ -50,7 +51,7 @@ function bar(opts: SelectionBarOptions): (view: EditorView) => { dom: HTMLElemen
     dom.append(...(opts.turnInto === false ? [] : [turn]), ...INLINE.map((n) => btn(n, opts.icons[n] ?? n, opts.labels[n] ?? n)), ...(inLink ? [btn("replaceLink", opts.icons["replaceLink"] ?? "", opts.labels["replaceLink"] ?? "Replace…")] : []), clear);
     // view-state: (a press on the bar keeps the selection in the text)
     dom.addEventListener("mousedown", (e) => e.preventDefault());
-    // typing: (the bar's buttons write the note's Markdown; Turn into only opens its list)
+    // (each button runs its action as a command; Turn into and Highlight only open their lists, each row a command of the host's menu)
     dom.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-me]");
       if (!b) return;
@@ -58,10 +59,7 @@ function bar(opts: SelectionBarOptions): (view: EditorView) => { dom: HTMLElemen
       if (name === "turn") return void openPopover(turn, turnItems(), opts.labels["turnInto"] ?? "Turn into");
       // (Highlight: its colours, as notes apps offer them; Clear formatting: the words' marks off)
       if (name === "highlight") return void openPopover(b, highlightItems(view, { highlight: opts.labels["highlight"] ?? "Highlight", removeHighlight: opts.labels["removeHighlight"] ?? "Remove highlight", colours: Object.fromEntries(HIGHLIGHTS.map((c) => [c, opts.labels[c] ?? c])) }), opts.labels["highlight"] ?? "Highlight");
-      if (name === "clearFormat") return void (clearFormat(view), view.focus());
-      if (name === "replaceLink") return void opts.replace?.(view, view.state.selection.main.from);
-      COMMANDS[name as FormatName]?.(view);
-      view.focus();
+      if (name === "clearFormat" || name === "replaceLink" || name in COMMANDS) opts.runCommand(name as FormatName);
     });
     return { dom };
   };

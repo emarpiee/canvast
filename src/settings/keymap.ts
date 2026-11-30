@@ -405,7 +405,9 @@ export function installKeymap(map: Keymap, win: Window = window): void {
       sending = false;
     }
   };
+  // commands: (sends each key on as the key of its command, from the keymap)
   win.addEventListener("keydown", onDown, true);
+  // commands: (sends each key's release on, as its press)
   win.addEventListener("keyup", onUp, true);
   // view-state: (Ctrl with the wheel never zooms the app's page: the canvas, a viewer and a note zoom by it themselves)
   win.addEventListener("wheel", (e) => void (e.ctrlKey && e.preventDefault()), { capture: true, passive: false });

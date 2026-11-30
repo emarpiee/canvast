@@ -147,6 +147,7 @@ export function mountOutline(body: HTMLElement, view: EditorView, opts: { previe
       place();
     };
     grip.addEventListener("pointermove", move);
+    // view-state: (the outline's width)
     grip.addEventListener("pointerup", () => (grip.removeEventListener("pointermove", move), box.classList.remove("is-resizing")), { once: true });
   });
   const sizes = new ResizeObserver(() => side !== "off" && place());

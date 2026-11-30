@@ -165,6 +165,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
       e.stopPropagation();
     }
   });
+  // view-state: (a press outside closes the menu)
   document.addEventListener("pointerdown", (e) => {
     if (!menu.hidden && !root.contains(e.target as Node) && !(e.target as HTMLElement).closest?.(".pop-menu")) setOpen(false);
   });

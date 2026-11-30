@@ -3,6 +3,7 @@ import { logoSvg } from "./brand";
 import { secretFieldHtml, wireSecretFields } from "./confirm";
 import { desktopBridge } from "../storage/desktop-bridge";
 import { ICONS } from "./icons";
+import { pressCommand } from "../commands/registry";
 
 /**
  * The screen in front of a workspace that has a password: nothing is read or drawn until the right one is typed. It cannot be closed (Escape does
@@ -28,10 +29,9 @@ export function openLockScreen(check: (typed: string) => Promise<boolean>): Prom
   const openButton = dlg.querySelector<HTMLButtonElement>("[data-testid=lock-ok]")!;
   wireSecretFields(dlg);
   // (the desktop app: another workspace, as the workspace switcher goes there; this one stays locked)
-  // typing: (the password, typed by the person: never an agent's)
   dlg.querySelector(".lock-other")?.addEventListener("click", (e) => {
     const to = (e.target as HTMLElement).closest<HTMLElement>("[data-go]")?.dataset["go"];
-    if (to) void desktopBridge()?.switchWorkspace(to);
+    if (to) pressCommand("workspace.open", { path: to });
   });
   return new Promise((resolve) => {
     let busy = false;
@@ -55,8 +55,9 @@ export function openLockScreen(check: (typed: string) => Promise<boolean>): Prom
       input.value = "";
       input.focus();
     };
-    // typing: (the password, typed by the person: never an agent's)
+    // view-state: (the gate's own Open: the password goes to what opened it; it is the person's alone, never a command's option)
     openButton.addEventListener("click", () => void submit());
+    // view-state: (the gate's own Enter, as its Open)
     input.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       e.preventDefault();

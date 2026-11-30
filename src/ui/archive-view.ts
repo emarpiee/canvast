@@ -339,6 +339,7 @@ export async function openArchiveView(el: HTMLElement, file: FileFacts, deps: Vi
     void showPage(current + (e.clientX - r.left < r.width / 3 ? -1 : 1));
   });
   swipePages(pagesBox, (dir) => void showPage(current + dir));
+  // view-state: (Ctrl+wheel zooms the pages)
   pagesBox.addEventListener("wheel", (e) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();

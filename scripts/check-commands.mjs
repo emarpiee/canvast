@@ -198,11 +198,17 @@ function importProblems() {
   return out;
 }
 
-// ---- the audit (warnings for now) ----------------------------------------------------------------------------------------------------
-// `--audit` lists every action that is not a command yet, which the check above lets through: what is marked as typing (an edit made in the
-// page, as a format button of the notes editor), key and pointer listeners that run no command, and key bindings that run code (CodeMirror's
-// `{ key, run }`). It only warns, so the app moves to commands one part at a time (BACKLOG B40); `--strict` fails on any, and CI runs it so
-// once none is left.
+// ---- the audit (part of the check: it fails on any) ---------------------------------------------------------------------------------
+// It finds what the check above lets through: what is marked as typing but is a button (an edit made in the page), key and pointer
+// listeners that run no command, and key bindings that run code (CodeMirror's `{ key, run }`). What is not an action is marked with why:
+//
+//   // view-state: <why>   only what is shown changes (a list's arrow keys, a menu closed by a press outside, a viewer's zoom)
+//   // commands: <which>   a named handler that runs those commands (this check reads text: it cannot follow a name to its body)
+//   // gesture: <why>      (pointer, mouse and wheel listeners) a gesture held down, a drag, a pan, a stroke: its edit is one undo step at its
+//                          end (ADR 0205: gestures are not commands; what they make, an outside caller makes with commands)
+//   // typing: <why>       (key listeners and key bindings) keys that write or move in the words being typed: Enter, Tab, a newline
+//
+// `npm run check:commands` runs it and fails (CI, `npm run build`, `npm run release`); `--audit` lists every one (`--list`: each line).
 function auditProblems(path) {
   const src = readFileSync(path, "utf8");
   const text = blank(src);
@@ -217,13 +223,14 @@ function auditProblems(path) {
   for (const m of src.matchAll(/addEventListener\(\s*"(keydown|keyup|mousedown|pointerdown|pointerup|wheel)"/g)) {
     if (!text.startsWith("addEventListener", m.index)) continue;
     const body = src.slice(m.index, close(text, m.index + "addEventListener".length) + 1);
-    if (!RUNS.test(body) && !/\/\/\s*(view-state|commands):/.test(near(m.index))) found.push({ line: lineOf(src, m.index), what: `a "${m[1]}" listener that runs no command` });
+    const ok = /^key/.test(m[1]) ? /\/\/\s*(view-state|commands|typing):\s*\S/ : /\/\/\s*(view-state|commands|gesture):\s*\S/;
+    if (!RUNS.test(body) && !ok.test(near(m.index))) found.push({ line: lineOf(src, m.index), what: `a "${m[1]}" listener that runs no command` });
   }
   for (const m of text.matchAll(/(?<![\w$.])key\s*:/g)) {
     const open = openerOf(text, m.index - 1);
     if (open < 0) continue;
     const keys = topKeys(text, open, close(text, open));
-    if (keys.has("key") && keys.has("run") && !RUNS.test(src.slice(open, close(text, open) + 1))) found.push({ line: lineOf(src, open), what: "a key binding that runs code, not a command" });
+    if (keys.has("key") && keys.has("run") && !RUNS.test(src.slice(open, close(text, open) + 1)) && !/\/\/\s*(view-state|commands|typing):\s*\S/.test(near(open))) found.push({ line: lineOf(src, open), what: "a key binding that runs code, not a command" });
   }
   return found;
 }
@@ -239,12 +246,8 @@ if (process.argv.includes("--audit")) {
     if (process.argv.includes("--list")) for (const f of found) console.log(`${rel}:${f.line}: ${f.what}`);
   }
   for (const [rel, k] of rows) console.log(`  ${String(k).padStart(4)}  ${rel}`);
-  const say = n ? `audit:commands: ${n} actions are not commands yet, in ${rows.length} files (ADR 0205, BACKLOG B40; --list shows each).` : "audit:commands: every action is a command: CI can run this with --strict now.";
+  const say = n ? `audit:commands: ${n} actions are not commands, in ${rows.length} files (ADR 0205; --list shows each).` : "audit:commands: every action is a command.";
   console.log(say);
-  if (process.env.GITHUB_ACTIONS && n) {
-    console.log(`::warning title=Command-first audit::${n} actions are not commands yet, in ${rows.length} files (BACKLOG B40)`);
-    if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### Command-first audit\n\n${n} actions are not commands yet (BACKLOG B40).\n\n| File | Actions |\n| --- | --- |\n${rows.map(([f, k]) => `| \`${f}\` | ${k} |`).join("\n")}\n`, { flag: "a" });
-  }
   process.exit(strict && n ? 1 : 0);
 }
 
@@ -271,6 +274,8 @@ for (const rel of all) {
     for (const f of found) errors.push(`  ${rel}:${f.line}: ${f.kind}: ${f.what}`);
   }
 }
+// (the audit's: every key, pointer and key binding is a command or says why it is not)
+for (const rel of all) for (const f of auditProblems(join(ROOT, rel))) errors.push(`${rel}:${f.line}: ${f.what} (mark it // view-state:, // gesture:, // typing: or // commands: with why, when it is not an action)`);
 const stale = Object.entries(listed).filter(([f, n]) => (counts[f] ?? 0) < n);
 if (shrink) {
   const next = { ...todo, files: Object.fromEntries(Object.entries(listed).map(([f, n]) => [f, Math.min(n, counts[f] ?? 0)]).filter(([, n]) => n > 0)) };

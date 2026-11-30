@@ -111,6 +111,7 @@ export function linkPopover(view: EditorView, opts: LinkPopoverOptions): { atCur
     box.style.top = `${anchor.bottom + 6 + h > innerHeight - 8 ? Math.max(8, anchor.top - h - 6) : anchor.bottom + 6}px`;
     box.addEventListener("pointerenter", () => clearTimeout(closeTimer));
     box.addEventListener("pointerleave", () => !box?.contains(document.activeElement) && soonClose());
+    // view-state: (Escape closes the link's popover)
     box.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -144,6 +145,7 @@ export function linkPopover(view: EditorView, opts: LinkPopoverOptions): { atCur
   };
   view.dom.addEventListener("pointermove", move);
   view.dom.addEventListener("pointerleave", () => box && soonClose());
+  // view-state: (a press outside closes the link's popover)
   document.addEventListener("pointerdown", outside, true);
 
   return {

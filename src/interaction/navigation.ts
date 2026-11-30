@@ -130,7 +130,9 @@ export function attachNavigation(el: HTMLElement, view: ViewState, /** This view
     e.preventDefault();
   };
 
+  // view-state: (the wheel zooms the view about the pointer)
   el.addEventListener("wheel", onWheel, { passive: false });
+  // commands: view.zoomIn, view.zoomOut, view.panLeft/Right/Up/Down, view.home (onKeyDown presses them)
   window.addEventListener("keydown", onKeyDown);
   return () => {
     el.removeEventListener("wheel", onWheel);

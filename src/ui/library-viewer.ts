@@ -588,6 +588,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     if (zoom.s === 1) zoomAt(z.nw / z.fw, cx, cy);
     else resetZoom();
   };
+  // view-state: (the viewer's zoom)
   stage.addEventListener(
     "wheel",
     (e) => {
@@ -604,6 +605,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
   );
   const pointers = new Map<number, { x: number; y: number }>();
   let pinch = 0;
+  // view-state: (the viewer's pan and pinch)
   stage.addEventListener("pointerdown", (e) => {
     if ((e.target as HTMLElement).closest("button, .viewer-zoom, .media-bar")) return; // (the video itself pans and zooms like a picture: it has no controls of its own)
     if (!shownMedia()) return;
@@ -633,6 +635,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     pointers.delete(e.pointerId);
     pinch = 0;
   };
+  // view-state: (the viewer's pan and pinch)
   stage.addEventListener("pointerup", endPointer);
   stage.addEventListener("pointercancel", endPointer);
   // view-state: (the viewer's zoom)
@@ -1067,8 +1070,10 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     e.preventDefault();
     e.stopPropagation();
   };
+  // view-state: (the viewer's keys: the next item, zoom, details, close)
   ctx.viewer.addEventListener("keydown", viewerKey);
   // (with the focus on nothing, a press having left the words, a key reaches no element of the viewer)
+  // view-state: (the viewer's keys: the next item, zoom, details, close)
   document.addEventListener("keydown", (e) => {
     if (e.target === document.body && ctx.visible && ctx.mine() && !ctx.viewer.hidden && !document.querySelector("dialog[open]")) viewerKey(e);
   });

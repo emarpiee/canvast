@@ -110,6 +110,8 @@ export interface DebugHook {
   commandList(filter?: string): CommandRow[];
   /** Run a command by id as this caller, with its result. */
   runCommand(id: string, options?: Options, caller?: Caller): Promise<Result>;
+  /** The ids of the commands run last (at most 50, the latest last): what a key or a button really ran. */
+  commandsRun(): string[];
   /** A command run as an AI agent's call: its answer, and the agent's pointer, button and list as a real link shows them. */
   agentRun(id: string, options?: Options): Promise<unknown>;
   /** The AI agent button shown as connected (true) or waiting (Settings > AI agents on). */
@@ -391,6 +393,8 @@ export function installDebugHook(
 ): void {
   const { doc, editor, session, renderNow } = deps;
   const writer = session.persistence;
+  const ran: string[] = [];
+  commands.onRun((c) => void (ran.push(c.id) > 50 && ran.shift()));
   const heapMB = (): number | null => {
     const m = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     return m ? Math.round((m.usedJSHeapSize / 2 ** 20) * 10) / 10 : null;
@@ -417,6 +421,7 @@ export function installDebugHook(
   const hook: DebugHook = {
     commandList: (filter) => commands.list(filter),
     runCommand: (id, options = {}, caller = "test") => commands.execute(id, options, { caller }),
+    commandsRun: () => [...ran],
     agentRun: (id, options = {}) => deps.agentRun?.(id, options) ?? Promise.resolve(null),
     agentShown: (connected) => deps.agentShown?.(connected),
     commandRuleProblems: () => ruleProblems(commands.all()),

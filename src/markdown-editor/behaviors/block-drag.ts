@@ -67,6 +67,7 @@ export function dragBlock(view: EditorView, grip: HTMLElement, e: PointerEvent, 
     Object.assign(line.style, { left: `${content.left}px`, width: `${content.width}px`, top: `${(lower ? c.bottom : c.top) - 1}px` });
   };
   grip.addEventListener("pointermove", move);
+  // gesture: (a block dragged between two others: moved in the text at the end, one undo step)
   grip.addEventListener("pointerup", () => {
     grip.removeEventListener("pointermove", move);
     grip.classList.remove("is-dragging");

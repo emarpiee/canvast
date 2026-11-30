@@ -647,6 +647,7 @@ function openDialog(deps: ExportDeps, again = false): void {
   hIn.addEventListener("input", () => fromField("h"));
   // view-state: (a choice of the export: the dialog's own, used when it runs export.dialogRun)
   for (const el of [wIn, hIn]) el.addEventListener("change", () => { refresh(); void refreshThumb(); });
+  // view-state: (a choice of the export: the dialog's own, used when it runs export.dialogRun)
   dlg.addEventListener("keydown", (e) => {
     // arrows step a field by what is natural for its unit (shift: ten times)
     const el = e.target as HTMLElement;
@@ -879,6 +880,7 @@ function openDialog(deps: ExportDeps, again = false): void {
   // clicked to this one as the last one is now. The arrows, the name and dragging keep their own jobs.
   let anchor = -1;
   const minisBox = dlg.querySelector<HTMLElement>("[data-ex-minis]");
+  // view-state: (no words selected by a Shift+click)
   minisBox?.addEventListener("mousedown", (e) => {
     if (e.shiftKey && (e.target as HTMLElement).closest("[data-mini]")) e.preventDefault(); // (no text selected by a Shift+click)
   });
@@ -897,6 +899,7 @@ function openDialog(deps: ExportDeps, again = false): void {
     }
     ticked();
   });
+  // view-state: (a choice of the export: the dialog's own, used when it runs export.dialogRun)
   dlg.querySelector("[data-ex-minis]")?.addEventListener("keydown", (e) => {
     const f = e as KeyboardEvent;
     const fig = (f.target as HTMLElement).closest<HTMLElement>("[data-mini]");
@@ -944,6 +947,7 @@ function openDialog(deps: ExportDeps, again = false): void {
       refresh();
       void refreshThumb();
     };
+    // view-state: (a choice of the export: the dialog's own, used when it runs export.dialogRun)
     field.addEventListener("keydown", (k) => {
       if (k.key === "Enter") (k.preventDefault(), k.stopPropagation(), finish(true));
       else if (k.key === "Escape") (k.preventDefault(), k.stopPropagation(), finish(false));
@@ -1093,13 +1097,13 @@ function openDialog(deps: ExportDeps, again = false): void {
       if (el === wIn || el === hIn) fromField(el === wIn ? "w" : "h");
       refresh();
       const action = prefs.action === "copy" && (multi || prefs.format === "pdf") ? "download" : prefs.action;
-      void run(action);
+      pressCommand("export.dialogRun", { action }, "key");
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && !e.shiftKey && !e.altKey) {
       const field = el as HTMLInputElement;
       if (el.matches("input, textarea") && field.selectionStart !== field.selectionEnd) return;
       if (q<HTMLButtonElement>('[data-ex="copy"]').disabled) return;
       e.preventDefault();
-      void run("copy");
+      pressCommand("export.dialogRun", { action: "copy" }, "key");
     }
   });
   if (last?.name) packIn.value = last.name;
