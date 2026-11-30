@@ -203,7 +203,7 @@ export function mountSharing(host: HTMLElement, share: ShareCalls, row: SettingR
   commands.setProvider("sharing", () => [
     { id: "share.set", group: "Sharing", kind: "share", title: "Share on this network", hint: "Turn a kind of sharing on or off", risk: "refused", why: () => null,
       options: [{ name: "what", type: "choice", doc: SHARE_WHAT.join(", "), required: true, choices: SHARE_WHAT }, { name: "on", type: "boolean", doc: "on or off", required: true }],
-      exec: (o) => void act(o["what"] as (typeof SHARE_WHAT)[number], o["on"] === true) },
+      exec: (o) => act(o["what"] as (typeof SHARE_WHAT)[number], o["on"] === true) },
     { id: "share.newCode", group: "Sharing", kind: "share", title: "A new sharing code", hint: "Devices sign in again", risk: "refused", why: () => null, exec: () => void act("newCode") },
   ]);
   host.addEventListener("change", (e) => {

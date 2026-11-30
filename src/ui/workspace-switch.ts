@@ -23,7 +23,7 @@ commands.setProvider("workspace-switch", () => {
   return [
     { id: "workspace.open", group: "Workspace", kind: "workspace", title: "Open a workspace", hint: "A recent one by its folder, or choose one", risk: "confirm", why: () => null,
       options: [{ name: "path", type: "text", doc: "the workspace's folder; open: choose one; new: make one", required: true }],
-      exec: (o) => void bridge.switchWorkspace(String(o["path"])) },
+      exec: async (o) => void (await bridge.switchWorkspace(String(o["path"]))) },
     { id: "workspace.connectShared", group: "Workspace", kind: "workspace", title: "Connect to a shared workspace", hint: "Another computer's, on this network", risk: "confirm", why: () => (bridge.guest ? null : "Not here."), exec: () => connectShared() },
     { id: "workspace.clearRecent", group: "Workspace", kind: "workspace", title: "Clear the recent workspaces", hint: "No folder is touched", risk: "edit", why: () => null,
       exec: async () => {

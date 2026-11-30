@@ -195,7 +195,7 @@ const switchMode = (to: "liveOrPreview" | "source"): void => {
 };
 const noNote = (): string | null => (activeEditor?.el.isConnected ? null : "Open a note first.");
 commands.setProvider("note-editor", () => [
-  ...shownChoices.map((c) => ({ id: `note.${c.id}`, title: c.label, group: "Note", hint: lookOf(c.id)[1], icon: lookOf(c.id)[0], risk: "edit" as const, why: () => (c.disabled ? "Not available here" : null), exec: () => void c.pick() })),
+  ...shownChoices.map((c) => ({ id: `note.${c.id}`, title: c.label, group: "Note", hint: lookOf(c.id)[1], icon: lookOf(c.id)[0], risk: "edit" as const, why: () => (c.disabled ? "Not available here" : null), exec: () => c.pick() as unknown as Promise<void> | void })),
   { id: "notes.liveOrPreview", title: "Live editing or preview", group: "Note", hint: "The open note, one then the other", icon: ICONS.eye, risk: "read" as const, why: noNote, exec: () => void switchMode("liveOrPreview") },
   { id: "notes.source", title: "Source or live editing", group: "Note", hint: "The open note's Markdown as written, or back", icon: ICONS.fileCode, risk: "read" as const, why: noNote, exec: () => void switchMode("source") },
 ]);

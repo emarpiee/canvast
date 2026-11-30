@@ -998,7 +998,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     }
   };
   /** A choice of the bar's lists: its action (the list's row is the host's command already, so it acts here). */
-  const runTool = (name: string): void => void act(name as EditorAction);
+  const runTool = (name: string): boolean | Promise<boolean> => act(name as EditorAction); // (a promise while a choice is asked: its command waits)
   const toolItem = (n: string): PopItem => ({ id: `tool.${n}`, label: (labels as unknown as Record<string, string>)[n] ?? n, ...(KEYS[n] ? { detail: KEYS[n] } : {}), pick: () => runTool(n) });
   /** The Mode, Format and Insert lists. The note keeps its selection while one is open (the bar never takes the focus), so what is chosen acts on the words selected. */
   const openToolList = (anchor: HTMLElement, name: "modes" | "formats" | "blocks"): void => {

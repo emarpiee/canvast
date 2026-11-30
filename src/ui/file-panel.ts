@@ -178,7 +178,7 @@ export function mountFilePanel(
   };
   commands.setProvider("file-panel", () => [{
     id: "file.rename", title: "Rename the file", group: "File", kind: "file", hint: "The file open beside the canvas", risk: "edit",
-    why: () => (!note ? "No file is open beside the canvas." : deps.session.readOnly ? REASON.readOnly : null), exec: () => void rename(),
+    why: () => (!note ? "No file is open beside the canvas." : deps.session.readOnly ? REASON.readOnly : null), exec: () => rename(),
   }]);
   /** The file's zoom, as in the library's viewer: a view's own (a PDF, a model), else a note's text size. */
   let noteZoom = 1;

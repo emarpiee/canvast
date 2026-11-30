@@ -77,7 +77,7 @@ export function mountLibraryFolderCard(host: HTMLElement, session: Session): () 
       exec: (o) => { session.settingsHook?.setAuto(o["on"] === true); if (o["on"] === true) session.autoIndex?.poke(); } },
     { id: "libraryFolder.act", group: "Library folder", kind: "library", title: "The library folder", hint: "Choose, reconnect, forget, or move files", risk: "refused", why: () => null,
       options: [{ name: "act", type: "text", doc: "what the card's button says (choose, reconnect, forget, save-library, open-library, names, in, out)", required: true }],
-      exec: (o) => void folderAct(String(o["act"])) },
+      exec: (o) => folderAct(String(o["act"])) },
   ] : []);
   host.addEventListener("change", (e) => {
     const box = (e.target as HTMLElement).closest<HTMLInputElement>("[data-auto-index]");

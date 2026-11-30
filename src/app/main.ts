@@ -314,6 +314,9 @@ async function start(): Promise<void> {
   const debug = location.hash.includes("debug") || settings.get("dev.tools");
   // (the tests' build: every change of the person's data made outside a command is reported, and fails the test: commands/guard.ts)
   if (location.hash.includes("debug")) commandGuard.enable();
+  /** The views of a canvas that take drops, by a key of their own: what `canvas.drop` places on (takeDrops, a function used early: here first). */
+  const dropViews = new Map<string, () => { doc: DocumentStore; view: ViewState; editor: EditorState; el: HTMLElement } | null>();
+  let dropKeys = 0;
   editor.penColor = settings.get("pen.color");
   editor.penWidthPx = settings.get("pen.widthPx");
   editor.penKind = settings.get("pen.kind");
@@ -3082,8 +3085,6 @@ async function start(): Promise<void> {
     return placeIn({ doc, view, editor, el: canvas }, hashes, at);
   };
   // Library items (a Library card, a Pins gallery's) dropped on a view of a canvas: placed where they are let go; files from another app go into the library first
-  /** The views of a canvas that take drops, by a key of their own: what `canvas.drop` places on. */
-  const dropViews = new Map<string, () => { doc: DocumentStore; view: ViewState; editor: EditorState; el: HTMLElement } | null>();
   commands.setProvider("canvas-drops", () => [{
     id: "canvas.drop", group: "Canvas", kind: "canvas", title: "Drop on a canvas", hint: "Library files placed where they are let go; files from another app put in the library first", risk: "refused", why: () => null,
     options: [{ name: "view", type: "text", doc: "the canvas view's key", required: true }, { name: "x", type: "number", doc: "where, on the screen", required: true }, { name: "y", type: "number", doc: "where, on the screen", required: true }, { name: "hashes", type: "ids", doc: "library files" }, { name: "files", type: "json", doc: "files from another app (in the page)" }],
@@ -3097,7 +3098,6 @@ async function start(): Promise<void> {
       await placeIn(t, hashes, at);
     },
   }]);
-  let dropKeys = 0;
   function takeDrops(el: HTMLElement, now: () => { doc: DocumentStore; view: ViewState; editor: EditorState; el: HTMLElement } | null, files: boolean): void {
     const dropKey = `drop-${++dropKeys}`;
     dropViews.set(dropKey, now);

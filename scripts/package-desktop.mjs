@@ -165,7 +165,13 @@ async function starts(label, executablePath) {
     const app = await electron.launch({ executablePath, args: [`--workspace=${dir}`, `--user-data-dir=${dir}-data`, ...(process.env.CI ? ["--no-sandbox"] : [])], env: { ...process.env, TMPDIR: work, APPIMAGE_EXTRACT_AND_RUN: "1", CANVAST_HIDDEN: "1", CANVAST_HASH: "#debug" } });
     try {
       const page = await app.firstWindow();
-      await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined" && typeof window.canvastDesktop === "object", null, { timeout: 60_000 });
+      // (what the page said, when it does not start: its errors are why)
+      const said = [];
+      page.on("pageerror", (e) => said.push(String(e.stack ?? e)));
+      page.on("console", (m) => void (m.type() === "error" && said.push(m.text())));
+      await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined" && typeof window.canvastDesktop === "object", null, { timeout: 60_000 }).catch((e) => {
+        throw new Error(`${e.message.split("\n")[0]}${said.length ? `; the page said: ${said.slice(0, 5).join(" | ").replace(/\s*\n\s*/g, " ⏎ ").slice(0, 2000)}` : ""}`);
+      });
       await page.evaluate(() => window.__canvastDebug.flushStorage());
     } finally {
       await app.close();
