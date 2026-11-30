@@ -32,7 +32,8 @@ const shown = (e: Element): boolean => e.getClientRects().length > 0 && !e.close
 export function controlOf(id: string): Element | null {
   const pick = (sel: string): Element | null => [...document.querySelectorAll(sel)].find(shown) ?? null;
   const esc = CSS.escape(id);
-  return pick(`[data-command="${esc}"]`) ?? pick(`[data-id="${esc}"]`) ?? (id.startsWith("notes.") ? pick(`[data-me="${CSS.escape(id.slice(6))}"]`) : null) ?? (id.startsWith("note.") ? pick(`[data-id="${CSS.escape(id.slice(5))}"]`) : null);
+  // (not the canvas: it carries its tool's command, and is no control to press)
+  return pick(`[data-command="${esc}"]:not(canvas)`) ?? pick(`[data-id="${esc}"]`) ?? (id.startsWith("notes.") ? pick(`[data-me="${CSS.escape(id.slice(6))}"]`) : null) ?? (id.startsWith("note.") ? pick(`[data-id="${CSS.escape(id.slice(5))}"]`) : null);
 }
 
 /** Glide the agent's pointer to `to` (a control, or a point), press there, and say `label`. `glide`: false with reduced motion (it jumps). */

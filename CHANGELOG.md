@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.63.52 — The README's pictures brought up to date; an agent's pointer on the right button (2026-12-01)
+
+- **Fixed:** an AI agent's pointer went to the canvas's edge for a tool it picked (the canvas carries its tool's command): it goes to the tool's button. ([Seeing what an agent does](README.md#seeing-what-an-agent-does))
+- **Fixed:** Arrange by name, date, size or type, and choosing its Space right after, were done after their command had ended, so Activity, macros and the command check missed the change: the command ends when the objects are placed. ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Docs:** new pictures of Activity, Macros, an agent's pointer pressing a button, and the desktop window's settings (Window frame, Remember window size); the pictures that show the top right buttons (Activity's is new), the Export dialog, Settings, Rename, the info bar and the bars with more room taken again; the AI agent button's place corrected.
+
+### For developers
+
+- Tests fixed: `desktop.spec` window size compares with the window's first size (the runner's screen is 1280 wide, so 1400 is cut), `notes.spec` reads a picture's zoom once it is written. `commands.spec`: an agent's pointer goes to the tool's button. New shots: `activity`, `macros`, `agent-control`, `window-settings`.
+
 ## 0.63.51 — Activity keeps its place; room in tabs and lists; the old test failures fixed (2026-12-01)
 
 - **Fixed:** Activity opens again where it was put, after it is closed and after a restart. ([Activity](README.md#activity))

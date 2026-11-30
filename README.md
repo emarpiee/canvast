@@ -2642,7 +2642,7 @@ Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Cod
 
 > **Alpha.** AI agents are new and still changing. Every action is a command, but many commands still work only on what is selected, some answers are still being made clearer, and canvast must be open for an agent to use it. Options and answers may change between versions; a command that is renamed keeps answering to its old name.
 
-![Settings, AI agents: Let AI agents use canvast turned on, a pairing code typed, and Agents may only look off](docs/screenshots/ai-agents.webp)
+![Settings, AI agents: Let AI agents use canvast turned on, a pairing code typed, Agents may only look off, and Activity keeps until canvast closes](docs/screenshots/ai-agents.webp)
 
 | | |
 | --- | --- |
@@ -2664,7 +2664,7 @@ Watch an agent work as you would watch someone at your desk: where it is, what i
 
 ![The AI agent button first of the buttons at the top right, before Activity, New note, Pins and Settings, its dot green: an agent is connected](docs/screenshots/agent-button.webp)
 
-![Activity on its AI agents tab: what the agent did, newest first under Just now: Zoom to the selection, Tag items, Put the selection on a sheet and Select items, each with its icon, the agent's name and DONE](docs/screenshots/agent-activity.webp)
+![Activity on its AI agents tab, an agent connected: what it did, newest first under Just now: Zoom to the selection, Tag items, Put the selection on a sheet and Select items, each with its icon, An AI agent under it and DONE](docs/screenshots/agent-activity.webp)
 
 | | |
 | --- | --- |

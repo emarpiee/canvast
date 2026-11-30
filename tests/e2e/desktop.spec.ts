@@ -2397,6 +2397,7 @@ test("the window frame off: a row from the top edge has the window's buttons and
     await expect.poll(() => readFileSync(`${ws}-userdata/window.json`, "utf8")).toContain("off");
     await expect(page.getByTestId("win-close")).toHaveCount(0); // (a window's frame cannot change: at the next start)
     // Remember window size (on by default): the next start opens at the size it closed at.
+    const firstSize = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize()); // (1400 × 900, or less on a smaller screen)
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1000, 700));
     await app.close();
     ({ app, page } = await launch(ws, "userdata", true));
@@ -2430,7 +2431,7 @@ test("the window frame off: a row from the top edge has the window's buttons and
     await app.close();
     ({ app, page } = await launch(ws, "userdata", true));
     await expect(page.getByTestId("win-close")).toHaveCount(0);
-    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize())).toEqual([1400, 900]);
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize())).toEqual(firstSize);
     expect(await page.evaluate(() => window.__canvastDebug.getSetting("ui.rememberSize"))).toBe(false);
   } finally {
     await app.close();

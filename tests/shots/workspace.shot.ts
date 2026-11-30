@@ -202,7 +202,7 @@ test("agent-control", async ({ scene: s }) => {
   await s.shot("agent-control", await s.around({ els: ['.rail [data-tool="pen"]', ".agent-pointer-label"], pad: 40 }));
 });
 
-// (what an artist did on a mood board: picked prints, tagged them, mirrored one, nudged it into place by keys, put them on a sheet)
+// (what an artist did on a mood board: tagged the prints, mirrored one, and made three copies of it by a key for value studies)
 test("activity", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 220 });
   const art = await s.art("hokusai-under", "hokusai-seaside", "vangogh");
@@ -211,13 +211,10 @@ test("activity", async ({ scene: s }) => {
   await s.fit(placed, 0.55, [0.3, 0.5]);
   const run = (id: string, options: Record<string, unknown> = {}) => s.p.evaluate(({ id, options }) => window.__canvastDebug.runCommand(id, options as never, "ui"), { id, options });
   await run("activity.clear");
-  await run("select.items", { ids: placed });
   await run("tag.add", { tag: "seascape", ids: placed.slice(0, 2) });
   await run("select.items", { ids: [placed[2]!] });
   await run("edit.flipH");
-  for (let i = 0; i < 3; i++) await s.p.keyboard.press("ArrowRight");
-  await run("select.items", { ids: placed });
-  await run("edit.sheet");
+  for (let i = 0; i < 3; i++) await s.p.keyboard.press("Control+d");
   await run("activity.show");
   await expect(s.p.getByTestId("activity")).toBeVisible();
   await s.settle();

@@ -2182,7 +2182,7 @@ async function start(): Promise<void> {
       canReleaseSheet: () => [...editor.selection].some((id) => isContainer(doc.get(id))),
       ungroup: () => ungroupSelection(doc, editor),
       arrange: (to) => arrangeSelection(doc, editor, to),
-      layout: (cmd) => void runLayout(cmd, { doc, editor, view }),
+      layout: (cmd) => runLayout(cmd, { doc, editor, view }),
       gap: () => settings.get("arrange.gap"),
       laidOutOrder: () => { const s = laidOutSheetOfSelection(doc, editor); return s ? (s.container.layout.sort ?? "stack") : null; },
       keepTidy: () => view === mainView && settings.get("arrange.keepTidy"),
@@ -2190,7 +2190,7 @@ async function start(): Promise<void> {
       setGap: (gap) => {
         setSetting("arrange.gap", gap);
         // Choosing another space right after arranging the same items lays them out again with it (one more undo step).
-        if (lastGrid && lastGrid.ids === [...editor.selection].sort().join()) void runLayout({ grid: lastGrid.cmd.grid });
+        return lastGrid && lastGrid.ids === [...editor.selection].sort().join() ? runLayout({ grid: lastGrid.cmd.grid }, { doc, editor, view }) : undefined;
       },
       setFlag: (flag) => setFlag(doc, editor, flag),
       deleteSelection: () => deleteSelection(doc, editor),

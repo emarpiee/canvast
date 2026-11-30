@@ -83,6 +83,7 @@ test("a markdown note opens in live mode with its library links, saves exactly w
   await p.keyboard.press(" ");
   await expect(p.locator(".me-lightbox img")).toBeVisible();
   const level = p.locator(".me-lightbox-level");
+  await expect(level).toHaveText(/\d+%/); // (written once the picture is fitted)
   const fitted = await level.textContent();
   await p.locator(".me-lightbox-in").click();
   await expect(level).not.toHaveText(fitted!);

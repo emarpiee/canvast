@@ -131,6 +131,19 @@ test("every control on the canvas, in the Library and in Settings runs a command
   for (const [view, n] of Object.entries(counts)) expect(n, `${view}: a new control must run a command (ADR 0205)`).toBeLessThanOrEqual(live.screens?.[view] ?? 0);
 });
 
+test("an AI agent's pointer goes to the control of the command it runs: the tool's button, never the canvas", async ({ app }) => {
+  const p = app.page;
+  await command(p, "settings.set", { key: "agents.on", value: true });
+  await p.evaluate(() => window.__canvastDebug.agentShown(true));
+  await p.evaluate(() => window.__canvastDebug.agentRun("tool.pen", {}));
+  const pen = (await p.locator('.rail [data-tool="pen"]').boundingBox())!;
+  // (its tip: the button's middle, from the top layer)
+  await expect.poll(async () => {
+    const r = await p.locator(".agent-pointer").boundingBox();
+    return !!r && Math.abs(r.y - (pen.y + pen.height / 2)) < 2 && r.x >= pen.x && r.x <= pen.x + pen.width;
+  }).toBe(true);
+});
+
 test("each button at the top right runs its own command when pressed (a data-command alone wires nothing)", async ({ app }) => {
   const p = app.page;
   for (const id of ["activity-open", "reference-open", "new-note"]) {

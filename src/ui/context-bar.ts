@@ -168,10 +168,10 @@ export interface ContextActions {
   takeOffPath(): void;
   canTakeOffPath(): boolean;
   /** Arrange in a grid, align or distribute the selection. */
-  layout(cmd: LayoutCommand): void;
+  layout(cmd: LayoutCommand): Promise<void> | void; // (its work's promise: the command ends when the objects are placed)
   /** The space between objects in a grid (ADR 0074), and choosing another one (a grid just made is laid out again with it). */
   gap(): GapKey;
-  setGap(gap: GapKey): void;
+  setGap(gap: GapKey): Promise<void> | void;
   /** The order rule of the sheet with auto layout every selected thing is on (ADR 0194): null when they are not on one; "stack" for none. */
   laidOutOrder(): string | null;
   /** Arrange in a grid keeps it tidy: the grid made as a sheet with auto layout, its order a rule. */
@@ -262,7 +262,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     ...LAYOUT_MENU.find((g) => g.head.startsWith("Align"))!.items.map((i) => cmd(`layout.${i.id}`, `Align ${i.label}`, i.hint, i.icon, () => actions.layout({ align: i.id.split(":")[1] as AlignKey }), layoutBlocked)),
     ...LAYOUT_MENU.find((g) => g.head.startsWith("Distribute"))!.items.map((i) => cmd(`layout.${i.id}`, `Distribute ${i.label}`, i.hint, i.icon, () => actions.layout({ distribute: i.id.split(":")[1] as "x" | "y" }), () => layoutBlocked() ?? (editor.selection.size < 3 ? "Select three or more." : null))),
     ...LAYOUT_MENU.find((g) => g.head.startsWith("Arrange"))!.items.map((i) => cmd(`layout.${i.id}`, i.label, i.hint, i.icon, () => actions.layout({ grid: i.id.split(":")[1] as SortKey }))),
-    ...GAP_ORDER.map((g) => cmd(`layout.gap:${g}`, `Space: ${GAP_LABEL[g].toLowerCase()}`, GAP_HINT[g], `<span class="menu-gap">${GAP_SHORT[g]}</span>`, () => { actions.setGap(g); update(); }, () => (actions.laidOutOrder() !== null ? "Their sheet sets the space." : null))),
+    ...GAP_ORDER.map((g) => cmd(`layout.gap:${g}`, `Space: ${GAP_LABEL[g].toLowerCase()}`, GAP_HINT[g], `<span class="menu-gap">${GAP_SHORT[g]}</span>`, async () => { await actions.setGap(g); update(); }, () => (actions.laidOutOrder() !== null ? "Their sheet sets the space." : null))),
     cmd("layout.keepTidy", "Keep it tidy", "As auto layout: it stays a grid", ICONS.autoLayout, () => { actions.setKeepTidy?.(!actions.keepTidy()); update(); }, () => (!actions.setKeepTidy ? "Only on the main canvas." : actions.laidOutOrder() !== null ? "Their sheet keeps it." : null)),
     cmd("size.reset", "Reset size", "As placed, at this zoom", ICONS.imageUpscale, () => actions.resetSize(), () => sel() ?? (actions.canResetSize() ? null : actions.resetSizeBlock())),
     ...(["w", "h"] as const).flatMap((axis) => (["smallest", "medium", "largest"] as const).map((pick) => {
