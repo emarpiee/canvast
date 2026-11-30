@@ -165,6 +165,7 @@ html, body { background: #000; overflow: hidden; }
   <div id="hid" class="layer scene"></div>
   <div id="lk" class="layer scene"></div>
   <div id="themes" class="layer scene"><div class="sw"></div></div>
+  <div id="act" class="layer scene"></div>
   <div id="pc" class="layer scene"></div>
 
   <div class="chip" id="chip"><i></i>Recorded in canvast</div>
@@ -276,8 +277,8 @@ class Zoomer extends Player {
 }
 
 // ---------- the timeline (bars of 2 s: the music runs at 120 bpm) ----------
-const T = { refs: 4, values: 8, cl: 10, draw: 12, shp: 16, vec: 18, col: 20, comic: 22, lett: 26, lib: 28, vw: 30.5, fv: 32, notes: 34, exp: 36,
-  endless: 38, hid: 46, lk: 48, themes: 50, pc: 52, slams: 62, end: 66, out: 70 };
+const T = { refs: 4, values: 8, cl: 10, draw: 12, shp: 16, vec: 18, col: 20, comic: 22, lett: 26, lib: 28, vw: 30.5, fv: 32, notes: 34, exp: 39,
+  endless: 41, hid: 49, lk: 51, themes: 53, act: 55, pc: 58, slams: 62, end: 66, out: 70 };
 const tl = gsap.timeline({ paused: true });
 const CUES = []; const cue = (t, k, v = 1) => CUES.push({ t, k, v });
 window.CUES = CUES;
@@ -329,7 +330,7 @@ function cards(scene, names, caps, t0, t1, title, { scale = .39, play: plays = [
 let P = {};
 const NAMES = { refs: 'refs', values: 'refs', crop: 'cl', autolayout: 'cl', adjust: 'cl', draw: 'draw', shapes: 'shp', boolean: 'vec', pattern: 'vec', guides: 'vec',
   mask: 'col', gradient: 'col', picker: 'col', comic: 'comic', title: 'lettering', library: 'lib', viewer: 'vw', pdf: 'fv', model: 'fv', notes: 'notes',
-  export: 'exp', hide: 'hid', lock: 'lk', themes: 'themes', photocraft: 'pc' };
+  export: 'exp', hide: 'hid', lock: 'lk', themes: 'themes', activity: 'act', photocraft: 'pc' };
 function players() {
   for (const [n, scene] of Object.entries(NAMES)) {
     const s = document.getElementById(scene); P[n] = new Player(n, s);
@@ -532,7 +533,7 @@ function build() {
   gsap.set(P.notes.el, SIDE);
   tl.from(P.notes.el, { x: 2200, filter: 'blur(10px)', duration: .45, ease: 'expo.out' }, T.notes - .05);
   cue(T.notes - .05, 'whoosh', .6);
-  const nl = label($('#notes'), { num: '05 — NOTES', h: 'Notes that', sub: 'Markdown, backlinks and properties, as cards beside your references.' });
+  const nl = label($('#notes'), { num: '05 — NOTES', h: 'Notes that', sub: 'canvast\'s own Markdown editor: write live, then read. Tasks, callouts, links.' });
   const big = el('div', 'big sg', '<span class="br b1">[[</span>link<span class="br b2">]]</span>');
   nl.insertBefore(big, $('.sub', nl));
   labelIn(nl, T.notes + .1, T.exp - .2);
@@ -595,11 +596,11 @@ function build() {
   labelIn(label($('#lk'), { num: '07 — PRIVACY', h: 'Locked with your password.', sub: 'In the desktop app, hidden files are encrypted on disk.', corner: true }), T.lk + .15, T.themes - .2);
 
   // ---- 9 · make it yours ----
-  show('#themes', T.themes - .1, T.pc + .3);
-  run(P.themes, T.themes - .1, T.pc + .3);
+  show('#themes', T.themes - .1, T.act + .3);
+  run(P.themes, T.themes - .1, T.act + .3);
   gsap.set(P.themes.el, { scale: 1.34, borderRadius: 0 });
-  play(P.themes, T.themes - .1, T.pc - .2);
-  tl.to('#themes', { autoAlpha: 0, scale: .94, duration: .3, ease: 'power2.in' }, T.pc - .3);
+  play(P.themes, T.themes - .1, T.act - .2);
+  tl.to('#themes', { autoAlpha: 0, scale: .94, duration: .3, ease: 'power2.in' }, T.act - .3);
   el('div', 'layer shade', null, $('#themes'));
   labelIn(label($('#themes'), { num: '08 — YOUR WORKSPACE', h: 'Your colours,', big: 'dark or light.', bigCls: 'cav', corner: true }), T.themes + .05);
   const sw = $('#themes .sw');
@@ -607,7 +608,16 @@ function build() {
   for (const [k, [h, c]] of [[70, .03], [178, .14], [265, .14], [310, .14], [15, .14], [80, .14]].entries()) { const i = el('i', null, null, sw); i.style.background = `oklch(.68 ${c} ${h})`; tl.from(i, { scale: 0, duration: .35, ease: 'back.out(3)' }, T.themes + .2 + k * .06); }
   tl.fromTo(P.themes, { S: 1.15, fx: 720, fy: 440 }, { S: 1, duration: 2, ease: 'power1.inOut', immediateRender: false }, T.themes - .1);
 
-  // ---- 9b · PhotoCraft, inside: a study opened in it from the canvas, painted over, saved back into its file ----
+  // ---- 9 · Activity: what was done, folded, run again ----
+  show('#act', T.act - .05, T.pc + .1);
+  run(P.activity, T.act - .05, T.pc + .1);
+  gsap.set(P.activity.el, SIDE);
+  tl.from(P.activity.el, { x: 2200, filter: 'blur(10px)', duration: .45, ease: 'expo.out' }, T.act - .05);
+  labelIn(label($('#act'), { num: '09 — ACTIVITY', h: 'Every action,', big: 'again.', sub: 'What you and AI agents did: run it again, or keep it as a macro.' }), T.act + .1, T.pc - .2);
+  play(P.activity, T.act + .05, T.pc - .2);
+  tl.to(P.activity.el, { autoAlpha: 0, scale: .7, duration: .25 }, T.pc - .25);
+
+  // ---- 10 · PhotoCraft, inside: a study opened in it from the canvas, painted over, saved back into its file ----
   show('#pc', T.pc - .1, T.slams + .3);
   run(P.photocraft, T.pc - .1, T.slams + .3);
   gsap.set(P.photocraft.el, { scale: 1.34, borderRadius: 0 });
@@ -615,8 +625,8 @@ function build() {
   cue(T.pc - .1, 'whoosh', .8);
   play(P.photocraft, T.pc, T.slams - .3);
   el('div', 'layer shade', null, $('#pc'));
-  labelIn(label($('#pc'), { num: '09 — INTEGRATION', h: 'PhotoCraft,', big: 'inside.', sub: 'A full photo editor on your files: Save puts the edit back.', corner: true }), T.pc + .2, T.pc + 3.4);
-  tl.fromTo(P.photocraft, { S: 1, fx: 720, fy: 450 }, { S: 1.08, duration: 9, ease: 'none', immediateRender: false }, T.pc);
+  labelIn(label($('#pc'), { num: '10 — INTEGRATION', h: 'PhotoCraft,', big: 'inside.', sub: 'A full photo editor on your files: Save puts the edit back.', corner: true }), T.pc + .2, T.slams - .4);
+  tl.fromTo(P.photocraft, { S: 1, fx: 720, fy: 450 }, { S: 1.08, duration: T.slams - T.pc, ease: 'none', immediateRender: false }, T.pc);
   tl.to(P.photocraft.el, { autoAlpha: 0, scale: 1.2, duration: .3, ease: 'power3.in' }, T.slams - .3);
 
   // the "recorded in canvast" chip while the app is on screen

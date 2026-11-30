@@ -45,6 +45,25 @@ class Rec {
     await this.s.p.mouse.move(x, y);
     this.ptr = [x, y];
   }
+  /** The pointer carried to `to` in `n` frames. */
+  async glide(to: Pt, n = 6): Promise<void> {
+    const [x0, y0] = this.ptr ?? to;
+    for (let i = 1; i <= n; i++) { const t = i / n, e = t * t * (3 - 2 * t); await this.move(x0 + (to[0] - x0) * e, y0 + (to[1] - y0) * e); await this.snap(); }
+  }
+  /** What holds `el` scrolled to its end in `n` frames (the editor's or the page's own scroller). */
+  async scrollEnd(el: ReturnType<Scene["p"]["locator"]>, n = 8): Promise<void> {
+    for (let i = 1; i <= n; i++) {
+      await el.first().evaluate((x, k) => {
+        let e: HTMLElement | null = x as HTMLElement;
+        while (e && !(e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement;
+        if (!e) return;
+        const from = Number(e.dataset["from"] ?? (e.dataset["from"] = String(e.scrollTop)));
+        e.scrollTop = from + (e.scrollHeight - e.clientHeight - from) * (k * k * (3 - 2 * k));
+        if (k === 1) delete e.dataset["from"];
+      }, i / n);
+      await this.snap();
+    }
+  }
   /** A drag in `steps`, one frame every `every` steps. */
   async drag(a: Pt, b: Pt, steps = 12, every = 1): Promise<void> {
     await this.move(a[0], a[1]);
@@ -454,6 +473,9 @@ From the series *Thirty-six Views of Mount Fuji*, a woodblock print of about 183
 - [ ] Mount Fuji, small and low, framed by the trough of the wave
 - [ ] The three boats, their rowers bent low
 
+> [!tip] Read the values first
+> The trough of the wave is as dark as the boats: squint before drawing.
+
 > Compare the snow and sea of [[Seaside Village in Winter - notes]].
 `);
 const VILLAGE_NOTE = md("Seaside Village in Winter - notes.md", `---
@@ -479,9 +501,72 @@ test("notes", async ({ scene: s }) => {
   const c: Pt = [Math.round((b.minX + b.maxX) / 2), Math.round((b.minY + b.maxY) / 2)];
   for (let i = 1; i <= 6; i++) { await r.move(1250 + (c[0] - 1250) * i / 6, 820 + (c[1] - 820) * i / 6); await r.snap(); }
   await s.p.mouse.dblclick(c[0], c[1]);
-  await s.p.getByTestId("note-panel").locator(".cm-line.me-h1").first().waitFor();
+  const panel = s.p.getByTestId("note-panel");
+  await panel.locator(".cm-line.me-h1").first().waitFor();
   r.down = true; await r.snap({}, 400); r.down = false;
+  await r.hold(3);
+  // canvast's own editor, live: down to the checklist, and a new task written (Enter on a task starts the next; the Markdown drawn as typed)
+  const last = panel.locator(".cm-line", { hasText: "The three boats" });
+  await r.scrollEnd(last, 6);
+  const lb = (await last.boundingBox())!;
+  await r.glide([lb.x + Math.min(lb.width, 420), lb.y + lb.height / 2], 5);
+  await s.p.mouse.click(lb.x + Math.min(lb.width, 420), lb.y + lb.height / 2);
+  r.down = true; await r.snap(); r.down = false;
+  await s.p.keyboard.press("End");
+  await s.p.keyboard.press("Enter");
+  await r.snap();
+  await r.type("The foam: small claws of white", 2);
   await r.hold(4);
+  // the same note to read (Ctrl+E): the picture, the tasks, the callout and the link as a page
+  await r.glide([lb.x + lb.width + 60, lb.y + 140], 3);
+  await s.p.keyboard.press("Control+e");
+  await panel.locator(".me-preview .callout").first().waitFor();
+  await r.snap({ pop: 1 }, 300);
+  await r.hold(3);
+  await r.scrollEnd(panel.locator(".me-preview .callout"), 8);
+  await r.hold(6);
+  r.save();
+});
+
+// ---------- Activity: what was done, folded and run again ----------
+test("activity", async ({ scene: s }) => {
+  await look(s, { theme: "dark", hue: 220 });
+  const art = await s.art("hokusai-under", "hokusai-seaside", "vangogh");
+  await s.canvas("Moodboard");
+  const ids = await s.placeRow(art);
+  await s.fit(ids, 0.5, [0.36, 0.55]);
+  await s.select([ids[2]!]);
+  await s.p.evaluate(() => window.__canvastDebug.runCommand("activity.clear", {}, "ui"));
+  const r = new Rec(s, "activity");
+  await r.quiet();
+  await r.move(760, 760);
+  await r.hold(2);
+  // a print flipped, then copied three times by a key, for value studies
+  await s.p.keyboard.press("Shift+H");
+  await r.snap({ pop: 1 }, 200);
+  await r.hold(2);
+  for (let i = 0; i < 3; i++) { await s.p.keyboard.press("Control+d"); await r.snap({ pop: 1 }, 150); await r.hold(1); }
+  // Activity, at the top right: the copies are one row, Duplicate ×3
+  const btn = (await s.p.getByTestId("activity-open").boundingBox())!;
+  await r.glide([btn.x + btn.width / 2, btn.y + btn.height / 2], 7);
+  await s.p.getByTestId("activity-open").click();
+  await s.p.getByTestId("activity").locator(".act-row").first().waitFor();
+  r.down = true; await r.snap({ pop: 1 }, 300); r.down = false;
+  await r.hold(4);
+  // its Run again: one more copy, listed on top
+  const row = s.p.getByTestId("activity").locator(".act-row").first();
+  const rb = (await row.boundingBox())!;
+  await r.glide([rb.x + rb.width * 0.5, rb.y + rb.height / 2], 5);
+  await row.hover();
+  await r.hold(2);
+  const again = row.locator("[data-again]");
+  const ab = (await again.boundingBox())!;
+  await r.glide([ab.x + ab.width / 2, ab.y + ab.height / 2], 3);
+  const before = (await s.objects()).length;
+  await again.click();
+  await expect.poll(async () => (await s.objects()).length).toBe(before + 1);
+  r.down = true; await r.snap({ pop: 1 }, 300); r.down = false;
+  await r.hold(8);
   r.save();
 });
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.63.54 — The animation at the top, made again (2026-12-01)
+
+- **Docs:** the animation at the top of the README made again from the current app: the notes part is longer and shows the editor (a task written live, then read with its callout and link), Activity is in it (three copies by a key in one row, run again), PhotoCraft takes 4 seconds instead of 10. ([The showcase and the screenshots](README.md#the-showcase-and-the-screenshots))
+
+### For developers
+
+- `scripts/showcase/motion`: the `activity` clip and a longer `notes` clip (`Rec.glide`, `Rec.scrollEnd`); the video is rendered with no sound (`audio.mjs` removed).
+
 ## 0.63.53 — A key's action once in Activity (2026-12-01)
 
 - **Fixed:** a key pressed on the canvas (Ctrl+D) was listed twice in Activity, as Duplicate and again as Duplicate 1 object, so its repeats were never folded: it is one row (Duplicate ×3). ([Activity](README.md#activity))
