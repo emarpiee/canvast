@@ -89,7 +89,7 @@ export interface ContextActions {
   photoCraft: { run(anchor: HTMLElement, how?: "each" | "layers"): Promise<void> | void; offered(): boolean } | null;
   /** A picked SVG picture: its shapes can be made into vectors (a copy beside it). */
   svgPicture(): boolean;
-  vectorise(): void;
+  vectorise(): Promise<void> | void;
   /** Picked paths can be saved as an SVG file. */
   canExportSvg(): boolean;
   saveSvgToLibrary(): void;

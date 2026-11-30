@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.63.45 — Notes' keys and paste as commands (2026-11-30)
+
+- **Changed:** in a note, undo, redo, Alt+Up and Alt+Down, a picture's size keys (+, −, 0) and a task ticked in preview run the note's commands; pasting a picture waits until it is in the library and placed; Make vector copy and the developer panel's Clear are commands. ([Notes](README.md#notes))
+
+### For developers
+
+- A note's file rewritten by the app (tags and properties written back by Settings > Notes, links that follow a rename or a move) and a note closed by the app with its words unsaved are the app's own writes (`internal`). `dev.clearCanvas` (#debug).
+
 ## 0.63.44 — Tags, hiding, patterns, notes and bookmarks as commands (2026-11-30)
 
 - **Changed:** more of what you do is a command: tags typed in the details (`library.addTags`), Hide and Unhide until the items are hidden, the bookmark of the selected objects with its picture, a pattern made again as its settings change (`pattern.make`, not listed in Activity), a canvas player's Extract frame, Make a note file, the Note tool's note (`canvas.newNoteAt`), an in-canvas tag renamed or deleted on every canvas, and Exit hidden mode until the library is listed again. ([Activity](README.md#activity))

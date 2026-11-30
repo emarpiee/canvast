@@ -81,7 +81,8 @@ export function viewPicture(view: EditorView, from: number, words: LightboxWords
 }
 
 /** The behaviour (live mode only). */
-export const pictureSelect = (words: LightboxWords, live: () => boolean): Extension => [
+/** `resize`: how a key's new width is set (the host's command, `pictureWidth`); none: here, as typed. */
+export const pictureSelect = (words: LightboxWords, live: () => boolean, resize?: (p: { from: number; to: number }, width: number | null) => void): Extension => [
   pictureEdit,
   Prec.high(
     EditorView.domEventHandlers({
@@ -101,11 +102,12 @@ export const pictureSelect = (words: LightboxWords, live: () => boolean): Extens
         }
         if (mod) return false;
         const img = view.contentDOM.querySelector<HTMLImageElement>(`.me-media[data-from="${p.from}"] img`);
-        const step = (k: number): void => void (img && setPictureWidth(view, p, img.getBoundingClientRect().width * k));
+        const size = (w: number | null): void => (resize ? resize(p, w) : setPictureWidth(view, p, w));
+        const step = (k: number): void => void (img && size(img.getBoundingClientRect().width * k));
         switch (e.key) {
           case "+": case "=": step(1.1); break;
           case "-": case "_": step(1 / 1.1); break;
-          case "0": setPictureWidth(view, p, null); break;
+          case "0": size(null); break;
           case " ": viewPicture(view, p.from, words); break;
           case "ArrowRight": case "ArrowDown": view.dispatch({ selection: { anchor: p.to } }); break;
           case "ArrowLeft": case "ArrowUp": view.dispatch({ selection: { anchor: p.from } }); break;

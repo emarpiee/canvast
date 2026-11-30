@@ -1,3 +1,4 @@
+import { internal } from "../commands/guard";
 import { contentOf } from "../assets/library-match";
 import { isGuestPage, readOnlyLine } from "../storage/guest-page";
 import { WS_AT } from "../settings/settings";
@@ -485,7 +486,7 @@ export class Session {
         const written = withFileMeta(kind, text, item);
         if (written !== text) {
           this.ownWrites++;
-          await this.saveVersion(hash, new File([stampNote(kind, written, e.importedAt, Date.now())], e.name, { type: rec.type })).finally(() => void this.ownWrites--);
+          await internal("a note's file follows the library (Settings > Notes, links)", () => this.saveVersion(hash, new File([stampNote(kind, written, e.importedAt, Date.now())], e.name, { type: rec.type }))).finally(() => void this.ownWrites--);
         }
       } catch (err) {
         console.warn(`canvast: the properties of a note could not be written into its file: ${(err as Error).message}`);
@@ -685,7 +686,7 @@ export class Session {
       }
       if (out !== text) {
         this.ownWrites++;
-        await this.saveVersion(e.hash, new File([out], e.name, { type: rec.type })).finally(() => void this.ownWrites--);
+        await internal("a note's file follows the library (Settings > Notes, links)", () => this.saveVersion(e.hash, new File([out], e.name, { type: rec.type }))).finally(() => void this.ownWrites--);
       }
     }
   }
@@ -797,7 +798,7 @@ export class Session {
         if (next !== text) {
           out.notes++;
           this.ownWrites++;
-          await this.saveVersion(e.hash, new File([next], e.name, { type: rec.type })).finally(() => void this.ownWrites--);
+          await internal("a note's file follows the library (Settings > Notes, links)", () => this.saveVersion(e.hash, new File([next], e.name, { type: rec.type }))).finally(() => void this.ownWrites--);
         }
       }
       return out;

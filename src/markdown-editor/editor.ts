@@ -455,6 +455,14 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     return false;
   };
 
+  // (undo, redo and moving a line: the note's own, as its commands, before CodeMirror's keys for them; a table cell keeps its own)
+  const historyKeys = [
+    { key: "Mod-z", run: (v: EditorView) => runCommand("undo", undefined, v) },
+    { key: "Mod-y", mac: "Mod-Shift-z", run: (v: EditorView) => runCommand("redo", undefined, v) },
+    { key: "Shift-Mod-z", run: (v: EditorView) => runCommand("redo", undefined, v) },
+    { key: "Alt-ArrowUp", run: (v: EditorView) => runCommand("moveLineUp", undefined, v) },
+    { key: "Alt-ArrowDown", run: (v: EditorView) => runCommand("moveLineDown", undefined, v) },
+  ];
   // (each key runs its action as a command: runCommand; what only moves, folds or opens a list is marked view-state)
   const formatKeys = [
     { key: "Mod-b", run: (v: EditorView) => runCommand("bold", undefined, v) },
@@ -509,7 +517,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       // measure of itself, which jumped the note when a format or a menu choice was applied in a cell)
       ...(cell ? [EditorView.scrollHandler.of((v) => (v.dom.closest("td, th")?.scrollIntoView({ block: "nearest", inline: "nearest" }), true))] : []),
       appKeys,
-      keymap.of([...(plain ? [] : formatKeys), ...(cell ? [] : searchKeymap), ...historyKeymap, ...defaultKeymap, ...(cell ? [] : [indentWithTab])]),
+      keymap.of([...(plain ? [] : formatKeys), ...(cell ? [] : searchKeymap), ...(cell ? [] : historyKeys), ...historyKeymap, ...defaultKeymap, ...(cell ? [] : [indentWithTab])]),
       ...behaviorExtensions(on, plain, (a) => runCommand(a)),
       ...(on("paste-rules") ? [pasteRules(host, plain, { link: labels.pasteLink, text: labels.pasteText, menu: labels.pasteMenu })] : []),
       ...(on("link-follow") ? [linkFollow((t) => (host.open ? (host.open(followed(t)), true) : false), () => mode === "live")] : []),
@@ -520,7 +528,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       out.push(markdown({ base: markdownLanguage, extensions: EXTENSIONS, addKeymap: !cell }), markdownLook, selectionBar({ icons, labels: labels as unknown as Record<string, string>, runCommand: (a) => runCommand(a), ...(cell ? { turnInto: CELL_BLOCKS } : {}), ...(host.chooseItem ? { replace: (v: EditorView, pos: number) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) } : {}) }), autocompletion({ override: [complete], icons: false, activateOnTyping: true }));
       if (host.codeSpans) out.push(codeColours(host.codeSpans));
       // (pictures: in a table cell's editor too, so a picture in a cell is selected, sized and opened as in the note)
-      if (on("picture-select")) out.push(pictureSelect(lightboxWords, () => mode === "live"));
+      if (on("picture-select")) out.push(pictureSelect(lightboxWords, () => mode === "live", (p, width) => void runCommand("pictureWidth", { from: p.from, to: p.to, width })));
     }
     return out;
   };
@@ -857,7 +865,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     setModeBy("live");
     view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: Math.max(0, y) }) });
   });
-  // view-state: (preview mode's page: a click follows a link or ticks a task, which edits the text through the editor)
+  // commands: toggleTaskAt (a task ticked); a link followed or a picture shown is what the view shows
   preview.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     // (a task in another state: its icon lists the states, as in live mode; the page is drawn again with the one picked)
@@ -870,7 +878,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     const box = t.closest<HTMLInputElement>("input[data-task]");
     if (box) {
       e.preventDefault();
-      toggleTask(view, Number(box.getAttribute("data-task")));
+      runCommand("toggleTaskAt", { at: Number(box.getAttribute("data-task")) });
       drawPreview();
       preview.focus({ preventScroll: true }); // (the box clicked is gone with the page drawn again: the keys stay the note's)
       return;

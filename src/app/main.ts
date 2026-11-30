@@ -2116,7 +2116,7 @@ async function start(): Promise<void> {
       vectorise: () => {
         const o = [...editor.selection].map((id) => doc.get(id)).find((x) => x?.kind === "image");
         if (o?.kind !== "image") return;
-        void assets.record(o.assetId).then(async (rec) => {
+        return assets.record(o.assetId).then(async (rec) => {
           if (rec) importSvg(doc, editor, view, await rec.blob.text(), o); // (in the picture's place; the file stays in the library)
         });
       },
@@ -3302,7 +3302,7 @@ async function start(): Promise<void> {
     }, PASTE_EVENT_WAIT_MS);
   }, true);
   // (first, before anything on the page: Firefox sends the paste to a hidden editable box that holds a selection, whose own handler would take it)
-  const onPaste = (e: ClipboardEvent): void => {
+  const onPaste = (e: ClipboardEvent): Promise<void> | void => {
     // (PhotoCraft's view is shown: what is pasted is PhotoCraft's, never put on the canvas behind it)
     if (appView === "photocraft") {
       // (a field or dialog of the app's own, the library chooser's search, keeps its paste)
@@ -3328,7 +3328,7 @@ async function start(): Promise<void> {
     }
     if (files.length) {
       e.preventDefault();
-      receive(files);
+      return receive(files);
     } else if (appView === "canvas" && !textEditor.isOpen && /^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(e.clipboardData?.getData("text/plain") ?? "") && importSvg(doc, editor, view, e.clipboardData!.getData("text/plain"))) e.preventDefault();
     else if (appView === "canvas" && !textEditor.isOpen && pasteCssPaint(doc, editor, e.clipboardData?.getData("text/plain") ?? "")) e.preventDefault();
     else if (appView === "canvas" && !textEditor.isOpen && pasteObjects(doc, editor, view, e.clipboardData?.getData("text/plain") ?? null)) e.preventDefault();
@@ -3336,7 +3336,7 @@ async function start(): Promise<void> {
   };
   /** A paste (its event: what is on the clipboard), as a command (ADR 0205): on a Pins window's canvas, PhotoCraft's view or the canvas;
    *  `copied`: what was copied here, when the browser sent no event for the keys. */
-  const pasted = (e: ClipboardEvent): void => {
+  const pasted = (e: ClipboardEvent): Promise<void> | void => {
     // (a paste in a Pins window is its own, over any view, PhotoCraft's too: what was copied in the app goes on its canvas, and pictures copied in
     // another app are taken into the library and placed in its middle; never also on the main one. This listener runs first, in capture.)
     const pin = typing(clipTarget(e)) || document.querySelector("dialog:modal") ? null : pinsWindows.inUse(e.target);
@@ -3348,11 +3348,11 @@ async function start(): Promise<void> {
       const own = e.clipboardData?.getData("text/plain") ?? "";
       if (files.length && own === "" && !isCopiedPicture()) {
         const r = pin.canvas.el.getBoundingClientRect(), t = pin.canvas;
-        void assetsView.importFiles(files).then((hs) => placeIn(t, hs, { x: r.left + r.width / 2, y: r.top + r.height / 2 }));
+        return assetsView.importFiles(files).then((hs) => placeIn(t, hs, { x: r.left + r.width / 2, y: r.top + r.height / 2 })).then(() => undefined);
       } else void pressCommand("edit.paste", {}, "key");
       return;
     }
-    onPaste(e);
+    return onPaste(e);
   };
   commands.setProvider("paste-event", () => [{
     id: "edit.pasted", group: "Edit", kind: "edit", title: "Paste what is on the clipboard", hint: "Objects, pictures, words or a colour", risk: "refused", why: () => null,
@@ -3360,7 +3360,7 @@ async function start(): Promise<void> {
     exec: (o) => {
       if (o["copied"] === true) return void pasteObjects(doc, editor, view, null);
       if (!(o["event"] instanceof ClipboardEvent)) return { ok: false, error: "A paste comes from the paste keys; run edit.paste instead." };
-      pasted(o["event"]);
+      return pasted(o["event"]);
     },
   }]);
   window.addEventListener("paste", (e) => {

@@ -3,6 +3,7 @@ import { zoomByStep } from "../interaction/navigation";
 import type { DocumentStore } from "../doc/document-store";
 import type { Notice } from "./notices";
 import { ICONS } from "./icons";
+import { commands, pressCommand } from "../commands/registry";
 
 /**
  * Developer navigation panel (shown only with #debug): fixed-size zoom jumps
@@ -73,7 +74,16 @@ export function mountDevPanel(root: HTMLElement, view: ViewState, doc: DocumentS
     raf = requestAnimationFrame(tick);
   };
 
-  // view-state: (the developer panel, #debug only)
+  // (Clear: every object of this canvas gone, one undoable step, saved like any edit; the developer panel's, #debug only)
+  commands.setProvider("dev-panel", () => [
+    { id: "dev.clearCanvas", group: "Developer", kind: "canvas", title: "Clear the canvas", hint: "Every object, one undo step", risk: "confirm", why: () => null,
+      exec: () => {
+        const ids = [...doc.all()].map((o) => o.id);
+        if (ids.length) doc.commit(doc.transaction("Clear canvas", [], ids));
+        onCleared();
+      } },
+  ]);
+  // commands: dev.clearCanvas; the rest is the developer panel's view (#debug only)
   panel.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button");
     if (!b) return;
@@ -85,10 +95,7 @@ export function mountDevPanel(root: HTMLElement, view: ViewState, doc: DocumentS
       };
       for (let n = (e as MouseEvent).shiftKey ? 4 : 1; n > 0; n--) notify(pick());
     } else if (b.dataset["clear"] !== undefined) {
-      // One undoable transaction, saved like any edit.
-      const ids = [...doc.all()].map((o) => o.id);
-      if (ids.length) doc.commit(doc.transaction("Clear canvas", [], ids));
-      onCleared();
+      pressCommand("dev.clearCanvas");
     } else if (b.dataset["jump"]) {
       stop();
       zoomByStep(view, Number(b.dataset["jump"]));
