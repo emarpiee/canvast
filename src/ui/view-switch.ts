@@ -11,7 +11,7 @@ export type AppView = "canvas" | "assets" | "settings" | "photocraft";
 export function mountViewSwitch(root: HTMLElement, onSelect: (v: AppView) => void, /** The PhotoCraft tab beside Library (Settings > ArtCraft > PhotoCraft). */ photoCraft = false): (v: AppView) => void {
   root.innerHTML = `
     <div class="view-switch" data-cmd-group="Navigate" role="tablist" aria-label="View" data-view-state>
-      <button type="button" role="tab" data-view="assets" data-testid="view-assets" title="Library">${ICONS.images}<span>Library</span></button>
+      <button type="button" role="tab" data-view="assets" data-command="go.library" data-testid="view-assets" title="Library">${ICONS.images}<span>Library</span></button>
     </div>
     <div class="view-settings" data-cmd-group="Navigate" data-view-state><button type="button" class="agent-chip" data-command="agents.activity" data-testid="agent-chip" data-state="waiting" hidden aria-label="AI agent: waiting for one" title="AI agent: waiting for one">${ICONS.tabAgents}</button><button type="button" data-command="library.newNote" data-testid="new-note" aria-label="New note" title="New note: a markdown note, opened to write in">${ICONS.notebookPen}</button><button type="button" data-command="pins.open" data-testid="reference-open" aria-label="Pins" title="Pins: the canvas in a window above every view (Shift+R)">${ICONS.pin}</button><button type="button" data-view="settings" data-testid="view-settings" aria-pressed="false" aria-label="Settings" title="Settings">${ICONS.settings}</button></div>`;
   // PhotoCraft's set, after the canvas's (#photocraft-switch): its tab, and its × while it runs

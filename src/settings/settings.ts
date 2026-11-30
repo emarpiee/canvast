@@ -128,6 +128,9 @@ export const SETTINGS = {
   /** Concealed library folders, by id: their items are listed only when one of them is opened (a view filter: the folders and items are not changed). */
   "library.concealed": { scope: "workspace", default: "[]", validate: idList, effect: "immediate" } as Def<string>,
   "search.saved.canvas": { scope: "workspace", default: "[]", validate: validSaved, effect: "immediate" } as Def<string>,
+  /** Saved lists of commands (macros, ADR 0205): the workspace's, so they move with it and its archives; the person and an agent read,
+   *  edit and run them by commands (commands/macros.ts). Not shown in Settings: the macro commands manage them. */
+  "macros.list": { scope: "workspace", default: "[]", validate: objectList(500, (m) => typeof m["name"] === "string" && (m["name"] as string).length <= 120 && Array.isArray(m["steps"]) && (m["steps"] as unknown[]).length <= 256 && (m["steps"] as Array<Record<string, unknown>>).every((st) => typeof st === "object" && st !== null && typeof st["id"] === "string")), effect: "immediate" } as Def<string>,
   // Shapes and paths (ADR 0099): what the Shape and Path tools make. The outline is not remembered: every session starts with none.
   "shape.kind": { scope: "device", default: "rect", validate: oneOf("rect", "ellipse", "line", "polygon", "star"), effect: "immediate" } as Def<"rect" | "ellipse" | "line" | "polygon" | "star">,
   "shape.fill": { scope: "device", default: "#2563eb", validate: paint, effect: "immediate" } as Def<string>,

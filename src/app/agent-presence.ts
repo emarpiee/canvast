@@ -8,6 +8,9 @@ import { desktopBridge } from "../storage/desktop-bridge";
 import { confirmDialog, listDialog } from "../ui/confirm";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
+import { saveStepsAsMacro } from "../ui/macro-panel";
+import { toneOf } from "../ui/more-menu";
+import { controlOf, showAgentPointer } from "../ui/agent-pointer";
 import type { Touched } from "./agent-link";
 import { mountAgentLink } from "./agent-link";
 import type { EditorState } from "./editor-state";
@@ -59,11 +62,12 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
     };
   };
   /** What agents did, newest last (Settings never grows with it: the AI agent button opens it in a list). */
-  const agentLog: Array<{ at: number; title: string; ok: boolean; error?: string; ids: string[] }> = [];
+  /** What the agent did, oldest first: one row a call, with its steps (to run again or keep as a macro). */
+  const agentLog: Array<{ at: number; title: string; ok: boolean; error?: string; ids: string[]; steps: Array<{ id: string; options?: Record<string, unknown> }> }> = [];
   let agentLoop = 0;
   /** Its pointer moves to what it touched, or to the selection; the info bar says what it did. */
   const agentRan = (method: string, params: unknown, result: unknown): void => {
-    const p = (params ?? {}) as { id?: unknown; steps?: Array<{ id?: unknown }> };
+    const p = (params ?? {}) as { id?: unknown; options?: Record<string, unknown>; steps?: Array<{ id?: unknown; options?: Record<string, unknown> }> };
     const r = (result ?? {}) as { ok?: boolean; error?: string; made?: string[]; changed?: string[]; results?: Array<{ ok: boolean; error?: string; step?: number }> };
     const title = (id: unknown): string => registry.get(String(id))?.title ?? String(id);
     const ids = [...(r.made ?? []), ...(r.changed ?? [])];
@@ -77,12 +81,19 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
     const counts = new Map<string, number>();
     for (const st of steps) counts.set(st.title, (counts.get(st.title) ?? 0) + 1);
     const failed = steps.find((st) => st.res.ok === false);
-    agentLog.push({ at: Date.now(), title: [...counts].map(([t, n]) => (n > 1 ? `${t} ×${n}` : t)).join(" · "), ok: r.ok !== false && !failed, ...((failed?.res.error ?? r.error) ? { error: failed?.res.error ?? r.error } : {}), ids });
-    if (agentLog.length > 500) agentLog.splice(0, agentLog.length - 500);
+    const asSteps = (method === "run" ? [{ id: p.id, options: p.options }] : (p.steps ?? []).slice(0, done.length || MAX_BATCH)).map((st) => ({ id: String(st.id), ...(st.options && Object.keys(st.options).length ? { options: st.options } : {}) }));
+    agentLog.push({ at: Date.now(), title: [...counts].map(([t, n]) => (n > 1 ? `${t} ×${n}` : t)).join(" · "), ok: r.ok !== false && !failed, ...((failed?.res.error ?? r.error) ? { error: failed?.res.error ?? r.error } : {}), ids, steps: asSteps });
+    if (agentLog.length > 500) (agentLog.splice(0, agentLog.length - 500), picked.clear()); // (the rows chosen are by place: they move)
     agentList?.refresh();
     const last = steps[steps.length - 1];
     const words = steps.length > 1 ? `${last?.title ?? ""} (${plural(steps.length, "step")})` : (last?.title ?? "");
     editor.message = r.ok === false ? `AI agent: ${words}: ${r.error ?? last?.res.error ?? "not done"}` : `AI agent: ${words}`;
+    // (its pointer on the interface: to the control of each command it ran that is on the screen, a batch's one after another; what it made
+    // or changed on the canvas, the canvas's own pointer shows)
+    const ran = (method === "run" ? [String(p.id)] : (p.steps ?? []).slice(0, done.length || MAX_BATCH).map((st) => String(st.id))).map((id) => ({ id, title: title(id) }));
+    const onScreen = ran.map((x) => ({ ...x, el: controlOf(x.id) })).filter((x) => x.el).slice(-12);
+    if (!ids.length || d.appView() !== "canvas")
+      onScreen.forEach((x, i) => void window.setTimeout(() => x.el!.isConnected && showAgentPointer(x.el!, x.title, !!view.glideMs), i * 600));
     const at = performance.now();
     const shown = ids.length ? ids : d.appView() === "canvas" ? [...editor.selection] : [];
     editor.agentMark = { ids: shown, title: words, at, until: at + 4000, from: view.glideMs ? d.agentPointerAt() : null }; // (reduced motion: it jumps)
@@ -101,6 +112,11 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
     editor.changed();
   };
   let agentList: { refresh(): void } | null = null;
+  /** The rows chosen in the list (by their place in the log). */
+  const picked = new Set<number>();
+  /** A row's state, in one word: done, failed, refused (the person did not allow it, or it is the person's only), unknown (no such command). */
+  const stateOf = (e: { ok: boolean; error?: string }): "DONE" | "FAILED" | "REFUSED" | "UNKNOWN" =>
+    e.ok ? "DONE" : /^There is no command/.test(e.error ?? "") ? "UNKNOWN" : /did not allow|can only be done by the person|may only read|only be changed by the person/.test(e.error ?? "") ? "REFUSED" : "FAILED";
   const agentChip = document.querySelector<HTMLButtonElement>('[data-testid="agent-chip"]');
   const showAgentChip = (connected: boolean): void => {
     if (!agentChip) return;
@@ -119,8 +135,48 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
         title: "What the AI agent did",
         testid: "agent-activity-dialog",
         lines: [agentChip?.dataset["state"] === "connected" ? "An AI agent is connected. Turn it off in Settings > AI agents." : "No AI agent is connected now (Settings > AI agents)."], // (as the button shows it)
-        body: () => `<ul class="confirm-list agent-log">${agentLog.map((e, i) => ({ e, i })).reverse().map(({ e, i }) => `<li><time>${new Date(e.at).toLocaleTimeString()}</time><span class="agent-log-what">${e.ok ? "" : "❌ "}${esc(e.title)}${e.error ? `: ${esc(e.error)}` : ""}</span>${e.ids.length && e.ids.some((id) => doc.get(id)) ? `<button type="button" class="set-done" data-agent-go="${i}">Go there</button>` : ""}</li>`).join("") || "<li>Nothing yet.</li>"}</ul>`,
-        onClick: (t, _refresh, close) => {
+        body: () => {
+          const rows = agentLog.map((e, i) => ({ e, i })).reverse().map(({ e, i }) => {
+            const state = stateOf(e);
+            const tone = toneOf({ label: e.title });
+            const go = e.ids.length && e.ids.some((id) => doc.get(id));
+            return `<li class="agent-row${picked.has(i) ? " is-picked" : ""}" data-agent-row="${i}">
+              <input type="checkbox" data-agent-pick="${i}"${picked.has(i) ? " checked" : ""} aria-label="Choose: ${esc(e.title)}">
+              <time>${new Date(e.at).toLocaleTimeString()}</time>
+              <span class="agent-state" data-state="${state.toLowerCase()}">${state}</span>
+              <span class="agent-log-what"><span class="agent-log-title"${tone ? ` data-tone="${tone}"` : ""}>${esc(e.title)}</span>${e.error ? `<span class="agent-log-why">${esc(e.error)}</span>` : ""}</span>
+              ${go ? `<button type="button" class="set-done" data-agent-go="${i}" data-command="select.items">Go there</button>` : ""}
+              <button type="button" class="set-done" data-agent-again="${i}" data-command="${esc(e.steps[0]?.id ?? "")}">Run again</button>
+            </li>`;
+          });
+          const n = picked.size;
+          return `<div class="confirm-actions agent-log-bar">
+              <button type="button" class="set-done" data-agent-all>${n === agentLog.length && n ? "Choose none" : "Choose all"}</button>
+              <button type="button" class="set-done" data-agent-save data-command="macro.set"${n ? "" : " disabled"}>${n ? `Save ${plural(n, "action")} as a macro…` : "Save as a macro…"}</button>
+              <button type="button" class="set-done" data-agent-run data-command="macro.run"${n ? "" : " disabled"}>Run again</button>
+              <button type="button" class="set-done" data-agent-macros data-command="macro.manage">Macros</button>
+            </div><ul class="confirm-list agent-log">${rows.join("") || "<li>Nothing yet.</li>"}</ul>`;
+        },
+        onChange: (t, refresh) => {
+          const i = t.dataset?.["agentPick"];
+          if (i === undefined) return;
+          if (t.checked) picked.add(Number(i));
+          else picked.delete(Number(i));
+          refresh();
+        },
+        onClick: (t, refresh, close) => {
+          if (t.closest("[data-agent-all]")) {
+            if (picked.size === agentLog.length) picked.clear();
+            else agentLog.forEach((_e, i) => picked.add(i));
+            return refresh();
+          }
+          // (the rows chosen, oldest first, as steps: those of a command that is no longer there are left out)
+          const chosen = (): Array<{ id: string; options?: Record<string, unknown> }> => [...picked].sort((a, b) => a - b).flatMap((i) => agentLog[i]?.steps ?? []).filter((st) => registry.get(st.id));
+          if (t.closest("[data-agent-save]")) return void saveStepsAsMacro(chosen(), "What the AI agent did").then(() => (picked.clear(), refresh()));
+          if (t.closest("[data-agent-run]")) return void registry.batch(chosen(), { caller: "ui" }).then(refresh);
+          if (t.closest("[data-agent-macros]")) return void (close(), pressCommand("macro.manage"));
+          const again = t.closest<HTMLElement>("[data-agent-again]")?.dataset["agentAgain"];
+          if (again !== undefined) return void registry.batch((agentLog[Number(again)]?.steps ?? []).filter((st) => registry.get(st.id)), { caller: "ui" }).then(refresh);
           const i = t.closest<HTMLElement>("[data-agent-go]")?.dataset["agentGo"];
           const e = i === undefined ? undefined : agentLog[Number(i)];
           if (!e) return;

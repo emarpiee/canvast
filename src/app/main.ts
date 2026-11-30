@@ -197,7 +197,8 @@ import { REASON } from "../commands/types";
 import { canvasCommands, ITEMS_MAX, OLD_CANVAS_IDS, type CanvasActions, type ItemRow } from "./canvas-commands";
 import type { ShapeKind } from "../doc/path";
 import { answer } from "./agent-link";
-import { Macros } from "../commands/macros";
+import { mountMacroPanel } from "../ui/macro-panel";
+import { Macros, forgetDeviceMacros, loadMacros, type Macro, type MacroStore } from "../commands/macros";
 import { barCommands } from "../commands/from-bars";
 import { setSetting, settingCommands, settingsCore } from "../commands/settings-commands";
 import type { Command } from "../ui/command-palette";
@@ -3002,7 +3003,24 @@ async function start(): Promise<void> {
     ...KEY_COMMANDS.map((c): Command => ({ id: `shortcut.show:${c.id}`, group: "Shortcut", kind: "shortcut", quiet: true, title: c.name, hint: "See or change its key", risk: "read", record: false, keys: keymap.bindings(c.id).map(displayCombo).join(", ") || "none", words: c.group, exec: showKeys })),
     ...FIXED_SHORTCUTS.flatMap((g, gi) => g.items.map((i, ii): Command => ({ id: `shortcut.fixed:${gi}.${ii}`, group: "Shortcut", kind: "shortcut", quiet: true, title: i.does, hint: "A key that is always this one", risk: "read", record: false, keys: i.keys, words: g.group, exec: showKeys }))),
   ]);
-  const macros = new Macros(registry, (text) => { editor.message = text; editor.changed(); });
+  // Macros are the workspace's (a setting of its own: they move with it and its archives); this device's of before go there once.
+  const workspaceMacros: MacroStore = {
+    load: () => {
+      try {
+        const a = JSON.parse(settings.get("macros.list")) as unknown;
+        return Array.isArray(a) ? (a as Macro[]) : [];
+      } catch {
+        return [];
+      }
+    },
+    save: (list) => setSetting("macros.list", JSON.stringify(list)),
+  };
+  const macros = new Macros(registry, (text) => { editor.message = text; editor.changed(); }, workspaceMacros);
+  const olderMacros = loadMacros();
+  if (olderMacros.length && !macros.macros.length) internal("this device's macros of before, the workspace's once", () => { for (const m of olderMacros) macros.put(m); });
+  if (olderMacros.length) forgetDeviceMacros();
+  settings.subscribe((key) => void (key === "macros.list" && macros.reload()));
+  mountMacroPanel(macros);
   const palette = mountCommandPalette(registry);
   window.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.key.toLowerCase() !== "k" && !(e.shiftKey && e.key.toLowerCase() === "p"))) return;

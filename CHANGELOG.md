@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.63.39 — Macros for people and agents (2026-11-30)
+
+- **Added:** macros are the workspace's: they move with it and its archives, and the ones made on this device before go there once. **Macros** (the palette) lists them, with Run, Edit (its steps one a line, each checked), Rename and Delete; **Save actions done lately…** keeps any of the recent actions (yours and an AI agent's, up to the last 100, all ticked at first, or the last N, or any you tick). An agent reads and writes them as commands: `macro.list`, `macro.get`, `macro.recent`, `macro.fromRecent` (a count or the steps it picks), `macro.set`, `macro.run`, `macro.rename`, `macro.delete`. (B44) ([Macros](README.md#macros))
+- **Added:** an AI agent's pointer on the whole interface: when a command it runs is a control on the screen (a bar's button, a menu row, the Library's details, a note's toolbar), the pointer glides there with the command's name and shows a press, a batch's steps one after another, over every panel and dialog. (B43) ([Seeing what an agent does](README.md#seeing-what-an-agent-does))
+- **Changed:** what the AI agent did reads as a list of actions: each row's state in a word (DONE, FAILED, REFUSED, UNKNOWN) in the colours of the menus' actions, what it did in its kind's colour and why under it, **Run again** on each, and rows to tick to run again together or save as a macro. ([Seeing what an agent does](README.md#seeing-what-an-agent-does))
+
+### For developers
+
+- `Macros` takes a store (`MacroStore`; the app's is the workspace setting `macros.list`) and remembers the recent recordable actions with who ran them; `checkSteps` checks a macro's steps. `ui/macro-panel.ts` (Macros, the editor, the picker of recent actions), `ui/agent-pointer.ts` (`controlOf`, `showAgentPointer`). The view tabs carry `data-command` (`go.library`, `go.canvas`). Unit test: macros read, written and made of picked recent steps.
+
 ## 0.63.38 — Every change a command (2026-11-30)
 
 - **Changed:** a stroke, a shape drawn and a drag on the canvas (move, size, turn, erase, a path's nodes, a comic page's panels) end in one command, as every change does: so a macro, the palette and an outside caller see them. Drops (files and Library items on a canvas, files on the window, items on the Library's sidebar and Place strip, a folder on another), a paste on the canvas, copy and cut, a CSS colour pasted on the Styles panel, a property moved or edited in the details, and the notes editor's drags, picture tools, table tools and code Copy are commands too. (B40) ([Commands](README.md#commands))

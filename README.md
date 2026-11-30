@@ -2478,7 +2478,8 @@ node scripts/hidden-items.mjs encrypt ~/Art/my-workspace ~/decrypted/sketch.png
 | Section | What is in it |
 | --- | --- |
 | [The interface](#the-interface) | The bars, panels and menus |
-| [The command palette](#the-command-palette) | Any command by name, and macros |
+| [The command palette](#the-command-palette) | Any command by name |
+| [Macros](#macros) | Lists of commands the workspace keeps: recorded, made of what was done lately, edited, run again, given to an AI agent |
 | [Context menus](#context-menus) | What fits where you are |
 | [The info bar](#the-info-bar) | Zoom, position, saving, and what the app is doing |
 | [Settings](#settings) | Where each is kept, and the groups |
@@ -2517,11 +2518,25 @@ Open the panels from the right edge: they dock beside the column of their button
 
 ### The command palette
 
-`Ctrl/⌘+K` runs any command by name, takes a value where one is needed (`@kind` narrows the list), and records and replays **macros**: **Record a macro**, then do it with the buttons, menus, keys or the palette, then **Save the macro**; a slider's steps are left out, the value it ends on is kept. `/` on the canvas opens it too.
+`Ctrl/⌘+K` runs any command by name, takes a value where one is needed (`@kind` narrows the list), and runs [macros](#macros). `/` on the canvas opens it too.
 
 Run any command by name: typing flip finds the flip commands for the selected print.
 
 ![The command palette with flip typed, listing the flip commands, Hokusai's Great Wave selected behind it](docs/screenshots/command-palette.webp)
+
+### Macros
+
+Keep a series of actions as a named list, to do it again in one step or to give it to an AI agent to repeat: a study set-up, an export routine, what an agent did well.
+
+| | |
+| --- | --- |
+| Record | **Record a macro** (the palette), do it with the buttons, menus, keys or the palette, then **Save the macro**. A slider's steps are left out, the value it ends on is kept |
+| From what was done | **Macros > Save actions done lately…**, or **Save its actions as a macro…** in [what the AI agent did](#seeing-what-an-agent-does): every recent action is listed, oldest first, all ticked; **The last** ticks only the newest ones, and any can be ticked or not. Up to the last 100 actions are remembered while the app is open |
+| Edit | **Macros > Edit**: its name, what it does, and its steps, one a line: a command's name, then its options as written (`library.tag {"tag":"study"}`). A step that is no command is refused, with its line |
+| Run | **Run** in **Macros**, or **Run** and its name in the palette. Each step runs as its own command: one an agent runs still asks you where its command asks |
+| Rename, delete | In **Macros** |
+| Where they are kept | In the workspace, with its settings: they move with it, its copies and its archives. Macros made on this device before are moved into the workspace once |
+| For AI agents | An agent lists them (`macro.list`), reads one step by step (`macro.get`), reads what was done lately (`macro.recent`, yours and its own), saves any of it (`macro.fromRecent`, a count or the steps it picks) or writes one (`macro.set`), and runs one (`macro.run`) |
 
 ### Context menus
 
@@ -2629,10 +2644,11 @@ Watch an agent work as you would watch someone at your desk: where it is, what i
 | | |
 | --- | --- |
 | Its pointer | Labelled **AI agent** and what it did, it goes to what the agent made or changed (or to the selection) and fades after a few seconds; those items are outlined for a moment. Your view never moves for it |
+| On the interface | When a command it runs is a control on the screen (a bar's button, a menu row, the Library's details, a note's toolbar), its pointer glides there with the command's name and shows a press; a batch's steps one after another. It is over every panel and dialog and never takes a click |
 | Work off the view | The pointer waits at the edge of the view, turned toward the place, with a ring pulsing round it |
 | The info bar | Says each action as it happens |
 | The AI agent button | Left of the Settings button while **Let AI agents use canvast** is on; its dot is green while an agent is connected, grey while it waits for one |
-| What it did | The button opens the agent's last actions, newest first: the time, what it did (a batch as one line, its steps counted), why not when it failed, and **Go there** to select and show what it touched |
+| What it did | The button opens the agent's last actions, newest first: the time, its state in a word (**DONE**, **FAILED**, **REFUSED** when you did not allow it or it is yours only, **UNKNOWN** for a command that is not there), what it did in the colour of its kind of action as in the menus (a batch as one line, its steps counted), why under it, **Go there** to select and show what it touched, and **Run again**. Tick rows (or **Choose all**) to run them again together or **Save as a macro…** ([Macros](#macros)) |
 | Reduced motion | The pointer jumps instead of gliding, and the ring stays still |
 
 ### Accessibility

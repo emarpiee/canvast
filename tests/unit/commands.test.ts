@@ -183,6 +183,26 @@ describe("the command contract (ADR 0205)", () => {
     expect(await m.play("two", "agent")).toBe(1); // (an outside caller's macro: the risky step is not allowed, no one was asked)
     expect(log).toEqual(["rename A"]);
   });
+
+  it("a macro is read, written step by step and made of any of the actions done lately, the person's or an agent's; a bad step is refused", async () => {
+    const { r } = mk();
+    const saved: unknown[] = [];
+    const m = new Macros(r, () => undefined, { load: () => [], save: (list) => void saved.push(list) });
+    r.press("item.rename", { name: "A" }, "ui");
+    r.press("item.rename", { name: "B" }, "agent");
+    r.press("item.rename", { name: "C" }, "agent");
+    const recent = (await r.execute("macro.recent", { by: "agent" })) as { ok: true; value: Array<{ place: number; id: string; options: { name: string } }> };
+    expect(recent.value.map((x) => [x.place, x.options.name])).toEqual([[0, "B"], [1, "C"]]);
+    // (any of them, in any order: not a fixed count)
+    expect((await r.execute("macro.fromRecent", { name: "picked", by: "agent", pick: [1, 0] })).ok).toBe(true);
+    expect(m.macros.find((x) => x.name === "picked")!.steps).toEqual([{ id: "item.rename", options: { name: "C" } }, { id: "item.rename", options: { name: "B" } }]);
+    expect((await r.execute("macro.fromRecent", { name: "all" })).ok).toBe(true);
+    expect(m.macros.find((x) => x.name === "all")!.steps.length).toBe(3);
+    expect((await r.execute("macro.set", { name: "bad", steps: [{ id: "no.such" }] })).ok).toBe(false);
+    expect((await r.execute("macro.set", { name: "two", steps: [{ id: "item.delete" }, { id: "item.rename", options: { name: "D" } }], description: "rename after" })).ok).toBe(true);
+    expect(await r.execute("macro.get", { name: "two" })).toEqual({ ok: true, value: { name: "two", description: "rename after", steps: [{ id: "item.delete" }, { id: "item.rename", options: { name: "D" } }] } });
+    expect(saved.length).toBe(3);
+  });
 });
 
 describe("the link to AI agents, the app's side (ADR 0205)", () => {
