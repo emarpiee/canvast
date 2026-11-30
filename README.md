@@ -2624,7 +2624,7 @@ Make the app yours: theme, theme colour, density and the canvas.
 
 See what was done, by you and by AI agents, and do it again or keep it: the **Activity** button at the top right (a clock), the palette's **Activity**, or the AI agent button.
 
-![Activity on its You tab: Put the selection on a sheet, Move ×3 by a key, Flip horizontally, Tag items and Select items under Just now, each with its icon in its kind's colour and DONE](docs/screenshots/activity.webp)
+![Activity on its You tab, 7 actions under Just now: Duplicate ×3 by a key with its icon in the colour of adding, then Flip horizontally, Select items, Tag items and Clear the activity, each DONE](docs/screenshots/activity.webp)
 
 | | |
 | --- | --- |

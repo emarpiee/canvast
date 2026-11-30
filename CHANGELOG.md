@@ -3,7 +3,7 @@
 ## 0.63.53 — A key's action once in Activity (2026-12-01)
 
 - **Fixed:** a key pressed on the canvas (Ctrl+D) was listed twice in Activity, as Duplicate and again as Duplicate 1 object, so its repeats were never folded: it is one row (Duplicate ×3). ([Activity](README.md#activity))
-- **Docs:** the picture of an AI agent's pointer pressing the Pen's button.
+- **Docs:** the pictures of an AI agent's pointer pressing the Pen's button, and of Activity with a key's repeats folded.
 
 ### For developers
 
