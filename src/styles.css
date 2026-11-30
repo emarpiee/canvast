@@ -119,7 +119,7 @@
   --r-md: 8px;
   --r-lg: 12px;
   --r-pill: 999px;
-  --gear-w: calc(3 * var(--bar-h) + 2 * var(--s-4)); /* (New note, Pins and Settings, side by side, at the top right: the bars stop short of it) */
+  --gear-w: calc(4 * var(--bar-h) + 3 * var(--s-4)); /* (Activity, New note, Pins and Settings, side by side, at the top right: the bars stop short of it) */
   --menu-columns-w: 440px; /* (a menu in two columns, a long list to choose from: about twice a menu's width) */
   --r-dot: 50%; /* (a round dot, a swatch, a round button: a square in sharp corners) */
 
@@ -1228,7 +1228,7 @@ input[type="radio"]:checked::before { content: ""; width: var(--sp-3); height: v
 .view-settings .agent-chip[hidden] { display: none; }
 .agent-chip::after { content: ""; position: absolute; right: var(--sp-2); bottom: var(--sp-2); width: var(--sp-4); height: var(--sp-4); border-radius: var(--r-dot); background: var(--hud-muted); outline: var(--sp-1) solid var(--hud-bg); }
 .agent-chip[data-state="connected"]::after { background: var(--hud-success); }
-:root.has-agent-chip { --gear-w: calc(4 * var(--bar-h) + 3 * var(--s-4)); }
+:root.has-agent-chip { --gear-w: calc(5 * var(--bar-h) + 4 * var(--s-4)); }
 .view-settings button { display: inline-flex; align-items: center; justify-content: center; width: var(--bar-h); height: var(--bar-h); padding: 0; box-sizing: border-box; color: inherit; background: var(--hud-bg); box-shadow: var(--hud-lift); /* (its border and corners: the one rule of the top bar's view buttons, above) */ backdrop-filter: blur(8px); cursor: pointer; }
 .view-settings button svg { width: 18px; height: 18px; }
 .view-settings button:hover { background: var(--hud-hover); }
@@ -3652,3 +3652,9 @@ dialog.confirm .confirm-list.agent-log li.agent-row { align-items: flex-start; }
 .agent-log-title[data-tone="clipboard"] { color: var(--tone-clipboard); }
 .agent-log-title[data-tone="privacy"] { color: var(--tone-privacy); }
 .agent-log-why { color: var(--hud-muted); font-size: var(--text-xs); }
+
+/* Activity (ui/activity-panel.ts), in the shared window over everything (ui/top-window.ts) */
+.activity-panel .activity-tabs { display: flex; margin: var(--s-4) var(--s-4) 0; }
+.activity-panel .activity-tabs button { flex: 1; }
+.activity-panel .panel-body { padding: var(--s-6); }
+.activity-panel .agent-log-bar { display: flex; flex-wrap: wrap; gap: var(--s-4); }

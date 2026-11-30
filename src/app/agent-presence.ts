@@ -7,7 +7,6 @@ import type { SettingsStore } from "../settings/settings";
 import { desktopBridge } from "../storage/desktop-bridge";
 import { confirmDialog } from "../ui/confirm";
 import { ICONS } from "../ui/icons";
-import { mountActivity } from "../ui/activity-panel";
 import { commands } from "../commands/registry";
 import { controlOf, showAgentPointer } from "../ui/agent-pointer";
 import type { Touched } from "./agent-link";
@@ -31,7 +30,7 @@ export interface AgentPresenceDeps {
   agentPointerAt(): ScreenPoint | null;
 }
 
-export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => () => Touched; agentRan(method: string, params: unknown, result: unknown): void; showAgentChip(connected: boolean): void } {
+export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => () => Touched; agentRan(method: string, params: unknown, result: unknown): void; showAgentChip(connected: boolean): void; agentState(): "connected" | "waiting" | "off" } {
   const { registry, settings, doc, editor, view } = d;
   // An outside caller's risky run asks the person here (ADR 0205); only the person answers. The link to AI agents opens while it is on.
   registry.setConfirmer((c, options) => confirmDialog({
@@ -110,25 +109,12 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
     agentChip.title = words;
   };
   agentChip?.addEventListener("click", () => void pressCommand("agents.activity"));
-  // What the agents did is a tab of the one Activity list (ui/activity-panel.ts): the chip opens it there.
+  // What the agents did is a tab of the one Activity list (ui/activity-panel.ts, made by the app): the chip opens Activity.
   registry.setProvider("agents", () => [{
     id: "agents.activity", group: "AI agents", kind: "settings", title: "What the AI agent did", hint: "Its last actions, newest first", icon: ICONS.tabAgents, risk: "read",
     why: () => null,
-    exec: () => commands.execute("activity.show", { tab: "agents" }, { caller: "ui" }),
+    exec: () => commands.execute("activity.show", {}, { caller: "ui" }), // (Activity opens on your actions; its AI agents' tab is beside)
   }]);
-  mountActivity({
-    agentState: () => (!settings.get("agents.on") ? "off" : agentChip?.dataset["state"] === "connected" ? "connected" : "waiting"),
-    canGo: (ids) => ids.some((id) => doc.get(id)),
-    keepFor: () => ({ session: null, hour: 3_600_000, day: 86_400_000, week: 604_800_000 })[settings.get("activity.keep")],
-    goTo: (ids) => {
-      const there = ids.filter((id) => doc.get(id));
-      if (!there.length) return false;
-      d.setView("canvas");
-      void pressCommand("select.items", { ids: there });
-      void pressCommand("view.fitSelection");
-      return true;
-    },
-  });
   const agentLink = mountAgentLink({
     registry,
     on: () => settings.get("agents.on"),
@@ -146,5 +132,6 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
     showAgentChip(agentLink.connected);
   });
   if (settings.get("agents.on")) readToolsCode();
-  return { watchItems, agentRan, showAgentChip };
+  const agentState = (): "connected" | "waiting" | "off" => (!settings.get("agents.on") ? "off" : agentChip?.dataset["state"] === "connected" ? "connected" : "waiting");
+  return { watchItems, agentRan, showAgentChip, agentState };
 }

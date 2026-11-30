@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.63.41 — Activity in its own window (2026-11-30)
+
+- **Changed:** **Activity** has its own button at the top right (a clock), there with AI agents off too, and opens in a window over everything, as a Pins window does; it opens on **You**, and its **AI agents** tab is there only while AI agents are on. The AI agent button opens it too. ([Activity](README.md#activity))
+- **Changed:** importing files (the Library's Import and Import a folder, the canvas's Import files) is one command from the picker to the files kept, so Activity, macros and the command guard see it. ([Activity](README.md#activity))
+- **Changed:** the Properties bar's, the chips' and the panels' changes to what is selected (outline, corners, dashes, fill, line thickness, adjustments, a speech balloon, a style applied) are a command each (`edit.property`); the bottom bar's undo and redo run `edit.undo` and `edit.redo`. ([Commands](README.md#commands))
+
+### For developers
+
+- `ui/top-window.ts` (`topWindow`): the one window over everything (the dock's free layer, a floating panel with its close command); Pins windows and Activity use it, and any new one should. `ICONS.history`.
+
 ## 0.63.40 — Activity (2026-11-30)
 
 - **Added:** **Activity** lists what was done, in two tabs: **You** and **AI agents**, each agent's row naming the agent (as its program calls itself). Each row: its state (DONE, FAILED, REFUSED, UNKNOWN) in the menus' colours, what was done in its kind's colour, who and why under it, **Go there** and **Run again**; rows to choose and run again together or save as a macro; **Clear…** this tab, the last hour or what is older. The AI agent button opens its agents' tab. ([Activity](README.md#activity))

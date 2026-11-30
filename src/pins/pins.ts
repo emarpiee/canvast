@@ -1,3 +1,4 @@
+import { topWindow } from "../ui/top-window";
 import type { CanvasActions } from "../app/canvas-commands";
 import type { Session } from "../app/session";
 import { EditorState } from "../app/editor-state";
@@ -253,17 +254,14 @@ export function mountPins(deps: PinsDeps): { open(source?: PinSource): void; ref
 
   const open = (source: PinSource = deps.session.current ? `canvas:${deps.session.current.canvasId}` : "all", prefs: Omit<WindowPrefs, "c"> = {}): void => {
     const id = newObjectId();
-    const el = document.createElement("aside");
-    el.className = "layers-panel pins-panel";
-    el.dataset["testid"] = "pins";
-    el.setAttribute("aria-label", "Pins");
-    el.innerHTML = panelHtml({
-      title: "Pins",
+    // (a window over everything: the shared one, ui/top-window.ts)
+    const win = topWindow(deps.dock, { id: `pins:${id}`, title: "Pins", className: "pins-panel", testid: "pins", closeCommand: "pins.close", closeOptions: { window: id }, width: canvasOf(source) ? 360 : 640, height: canvasOf(source) ? 300 : 480, parts: {
       heading: `<span class="pins-mark" role="img" aria-label="Pins" title="Pins">${ICONS.pin}</span><button type="button" class="pins-source" data-pins-source data-testid="pins-source" aria-haspopup="menu" aria-expanded="false" aria-label="What it shows" title="What it shows: a canvas, or pictures of the library"></button>`,
       tools: `<button type="button" class="layer-btn" data-pins-more aria-haspopup="menu" aria-label="More" title="More: opacity, clicks through, float over other apps">${ICONS.ellipsis}</button>`,
       sub: `<div class="pins-look" data-pins-look hidden></div>`,
       body: `<div class="pins-view" data-pins-view><canvas class="pins-canvas" tabindex="0" aria-label="A pinned canvas: the canvas's tools, keys and menus"></canvas></div><div class="pins-library" data-pins-library hidden></div><div class="pins-bar" data-pins-bar></div>`,
-    });
+    } });
+    const el = win.el;
     const host = el.querySelector<HTMLElement>("[data-pins-view]")!;
     const canvas = el.querySelector<HTMLCanvasElement>("canvas")!;
     const ctx = canvas.getContext("2d", { alpha: false })!;
@@ -291,7 +289,7 @@ export function mountPins(deps: PinsDeps): { open(source?: PinSource): void; ref
         pin.unfloat?.();
         focusCanvasView("main"); // (closed: its keys go back to the main view)
         pins.delete(id);
-        deps.dock.remove(`pins:${id}`);
+        win.remove();
         keep();
       },
     };
@@ -386,8 +384,6 @@ export function mountPins(deps: PinsDeps): { open(source?: PinSource): void; ref
     }, true);
     // commands: pins.show
     picker.addEventListener("click", () => void (picking ? picking() : openPick(pin, picker))); // view-state: (opens the list; what is chosen in it runs pins.show)
-    // commands: pins.close
-    el.querySelector("[data-close]")!.addEventListener("click", () => void pressCommand("pins.close", { window: id }));
     // ---- the window's own options: its opacity (the shared settings rows), clicks through it, and floated above other apps
     const lookHost = el.querySelector<HTMLElement>("[data-pins-look]")!;
     const look = mountSettings(lookHost, {
@@ -410,8 +406,7 @@ export function mountPins(deps: PinsDeps): { open(source?: PinSource): void; ref
       { label: "Let clicks through", icon: ICONS.clickThrough, hint: "To what is under it; not its title", command: "pins.window", checked: pin.through, run: () => void pressCommand("pins.window", { window: id, through: !pin.through }) },
       ...(deps.float ? [{ label: "Float over other apps", icon: ICONS.floatOnTop, hint: "Live, in a window above every app", command: "pins.float", run: () => void pressCommand("pins.float", { window: id }) }] : []),
     ], "More"));
-    document.body.append(el);
-    deps.dock.add(el, { id: `pins:${id}`, title: "Pins", side: "float", everywhere: true, ownWidth: true, maxWidth: 1400, width: canvasOf(source) ? 360 : 640, height: canvasOf(source) ? 300 : 480 });
+    win.place();
     pin.apply();
     void show(source);
   };

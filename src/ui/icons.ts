@@ -256,6 +256,7 @@ import arrowDown10 from "lucide-static/icons/arrow-down-1-0.svg";
 import copy from "lucide-static/icons/copy.svg";
 import bringToFront from "lucide-static/icons/bring-to-front.svg";
 import activity from "lucide-static/icons/activity.svg";
+import historySvg from "lucide-static/icons/history.svg";
 import boxSelect from "lucide-static/icons/box-select.svg";
 import bookmarkCheck from "lucide-static/icons/bookmark-check.svg";
 import bookmarkPlus from "lucide-static/icons/bookmark-plus.svg";
@@ -594,6 +595,7 @@ export const ICONS = {
   group: clean(group),
   eraser: clean(eraser),
   activity: clean(activity),
+  history: clean(historySvg),
   boxSelect: clean(boxSelect),
   swatchBook: clean(swatchBookSvg),
   wandSparkles: clean(wandSparklesSvg),

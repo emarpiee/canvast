@@ -52,7 +52,7 @@ import type { MenuItem } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
 import { markCommands } from "../commands/from-bars";
 import { REASON } from "../commands/types";
-import type { Command, Options, OptionSpec, Risk } from "../commands/types";
+import type { Command, Options, OptionSpec, Result, Risk } from "../commands/types";
 import { bindContextMenu, grouped as groupedMenu } from "./context-menu";
 import { openTreeChooser } from "./tree-chooser";
 import type { ChoiceNode, ChoiceState, ChoiceTab, ChooserView } from "./tree-chooser";
@@ -5038,10 +5038,18 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const writable = (): string | null => inLibrary() ?? (session.readOnly ? REASON.readOnly : null);
   const HASHES: OptionSpec = { name: "hashes", type: "ids", doc: "the items (default: the selected)" };
   const itemsOf = (o: Options): string[] => (o["hashes"] as string[] | undefined) ?? (picked.size ? [...picked] : selected ? [selected] : []);
+  /** The files a picker gave (in the page): imported; none given, the picker opens (and gives them to the same command). */
+  const CHOSEN: OptionSpec[] = [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the picker opens" }];
+  const importChosen = async (o: Options, pick: () => void, take: (files: File[]) => Promise<unknown>): Promise<Result | void> => {
+    if (o["files"] === undefined) return void pick();
+    const files = o["files"];
+    if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
+    await take(files);
+  };
   const lib = (id: string, title: string, hint: string, risk: Risk, exec: NonNullable<Command["exec"]>, why: () => string | null = inLibrary, extra: Partial<Command> = {}): Command => ({ id, group: "Library", kind: "library", title, hint, risk, why, exec, ...extra });
   provideLibraryCommands(root, "library", () => [
-    lib("library.import", "Import files", "Pictures, video, audio and other files", "edit", () => fileInput.click(), writable),
-    lib("library.importFolder", "Import a folder", "With its subfolders", "edit", () => folderInput.click(), writable),
+    lib("library.import", "Import files", "Pictures, video, audio and other files", "edit", (o) => importChosen(o, () => fileInput.click(), (files) => view.importFiles(files, true)), writable, { options: CHOSEN }),
+    lib("library.importFolder", "Import a folder", "With its subfolders", "edit", (o) => importChosen(o, () => folderInput.click(), (files) => view.importFiles(files)), writable, { options: CHOSEN }),
     lib("library.newNote", "New note", "A markdown note, opened to write in", "edit", () => newNote(), writable),
     lib("library.slideshowShown", "Slideshow", "The selected items, or everything listed", "edit", () => slideshow(), () => inLibrary() ?? (filtered().length ? null : "Nothing is listed.")),
     lib("library.search", "Search the library", "Files whose name, tags or words match, as the search box finds them", "read", async (o) => {
@@ -5320,17 +5328,16 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     await refresh();
     await vw.showSlide(hash);
   };
-  // view-state: (the folder picker of library.importFolder)
+  // (the pickers of library.import and library.importFolder: what is chosen is imported by the same commands)
   folderInput.addEventListener("change", () => {
     const files = filesOfPicker(folderInput.files);
     folderInput.value = "";
-    void view.importFiles(files);
+    if (files.length) pressCommand("library.importFolder", { files });
   });
-  // view-state: (the file picker of library.import)
   fileInput.addEventListener("change", () => {
     const files = [...(fileInput.files ?? [])];
     fileInput.value = "";
-    void view.importFiles(files, true);
+    if (files.length) pressCommand("library.import", { files });
   });
 
   // Notices are shown by the notice stack over every view; the view keeps the last one as text for screen readers and tests.

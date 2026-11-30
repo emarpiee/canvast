@@ -42,7 +42,7 @@ import { newInk, swatchBackground } from "../render/ink";
 import { penFromSlider, sliderFromPen } from "../interaction/pen-width";
 
 export interface ToolbarActions {
-  importFiles(files: File[]): void;
+  importFiles(files: File[]): Promise<unknown> | void;
   /** Save a screenshot of the canvas to the library (ADR 0080). */
   screenshot(): void;
   /** Open the canvas search (ADR 0060). */
@@ -650,12 +650,17 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     prop("picture.crop", "Crop", "Start cropping the selected picture, or finish", [], () => { const id = [...editor.selection][0]; editor.cropId = editor.cropId ? null : (id ?? null); editor.changed(); }),
     prop("picture.uncrop", "Uncrop", "The whole picture again", [], () => actions.uncrop()),
     prop("item.unflip", "Unflip", "Not mirrored any more", [], () => actions.unflip()),
-    prop("canvas.importFiles", "Import files", "Pictures, fonts, notes and more: into the library and onto the canvas", [], () => input.click(), () => null),
+    prop("canvas.importFiles", "Import files", "Pictures, fonts, notes and more: into the library and onto the canvas", [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the file picker opens" }], async (o) => {
+      if (o["files"] === undefined) return void input.click();
+      const files = o["files"];
+      if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
+      await actions.importFiles(files);
+    }, () => null),
     prop("text.importFont", "Add a font file", "Import a font and set the text in it", [], () => fontInput.click()),
   ]);
-  // view-state: (the file picker of canvas.importFiles: it takes the files chosen)
+  // (the file picker of canvas.importFiles: the files chosen are imported by the same command)
   input.addEventListener("change", () => {
-    if (input.files?.length) actions.importFiles([...input.files]);
+    if (input.files?.length) pressCommand("canvas.importFiles", { files: [...input.files] });
     input.value = "";
   });
 

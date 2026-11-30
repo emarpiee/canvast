@@ -2616,11 +2616,12 @@ Make the app yours: theme, theme colour, density and the canvas.
 
 ### Activity
 
-See what was done, by you and by AI agents, and do it again or keep it: the palette's **Activity**, or the AI agent button.
+See what was done, by you and by AI agents, and do it again or keep it: the **Activity** button at the top right (a clock), the palette's **Activity**, or the AI agent button.
 
 | | |
 | --- | --- |
-| Two tabs | **You**: your actions (and your macros' steps). **AI agents**: theirs, each row naming the agent that did it (as its program calls itself: Claude Code, Codex…) |
+| Its window | Over everything, in every view, as a [Pins](#pins) window is: moved by its title, sized from its edges, kept where you put it; × closes it |
+| Two tabs | It opens on **You**: your actions (and your macros' steps). **AI agents**, there while **Settings > AI agents** is on: theirs, each row naming the agent that did it (as its program calls itself: Claude Code, Codex…) |
 | A row | Its time; its state in a word: **DONE**, **FAILED**, **REFUSED** (not allowed, or yours only), **UNKNOWN** (no such command); what was done, in the colour of its kind of action as in the menus (Add, Delete, Move…); who did it and why it failed under it |
 | On a row | **Go there** shows what it made or changed on the canvas; **Run again** does it again |
 | Choose rows | Tick them, or **Choose all**: **Run again** does them in order, **Save as a macro…** keeps them as a [macro](#macros). A step that cannot be done again (a stroke, a drop) has no box |

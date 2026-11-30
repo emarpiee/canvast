@@ -198,6 +198,7 @@ import { canvasCommands, ITEMS_MAX, OLD_CANVAS_IDS, type CanvasActions, type Ite
 import type { ShapeKind } from "../doc/path";
 import { answer } from "./agent-link";
 import { mountMacroPanel } from "../ui/macro-panel";
+import { mountActivity } from "../ui/activity-panel";
 import { Macros, forgetDeviceMacros, loadMacros, type Macro, type MacroStore } from "../commands/macros";
 import { barCommands } from "../commands/from-bars";
 import { setSetting, settingCommands, settingsCore } from "../commands/settings-commands";
@@ -315,6 +316,17 @@ async function start(): Promise<void> {
   const debug = location.hash.includes("debug") || settings.get("dev.tools");
   // (the tests' build: every change of the person's data made outside a command is reported, and fails the test: commands/guard.ts)
   if (location.hash.includes("debug")) commandGuard.enable();
+  /**
+   * A change the bars, chips and panels make to what is selected (an outline, corners, a fill, an adjustment): the command edit.property
+   * (ADR 0205), when it is final; a live preview while a value is dragged changes nothing kept. Its options are the change itself, in the page:
+   * the person's own (an outside caller sets the same with item.* and style.* commands), and no macro records it.
+   */
+  const asChange = (what: string, run: () => void, final = true): void => void (final ? pressCommand("edit.property", { what, run }) : run());
+  commands.setProvider("edit-property", () => [{
+    id: "edit.property", group: "Edit", kind: "edit", title: "Change a property", hint: "Of what is selected, from a bar or a panel", risk: "refused", record: false, why: () => null,
+    options: [{ name: "what", type: "text", doc: "the property", required: true }, { name: "run", type: "json", doc: "the change (in the page)", required: true }],
+    exec: (o) => (typeof o["run"] === "function" ? void (o["run"] as () => void)() : { ok: false, error: "A property is changed from its control in the app." }),
+  }]);
   /** The views of a canvas that take drops, by a key of their own: what `canvas.drop` places on (takeDrops, a function used early: here first). */
   const dropViews = new Map<string, () => { doc: DocumentStore; view: ViewState; editor: EditorState; el: HTMLElement } | null>();
   let dropKeys = 0;
@@ -1289,7 +1301,7 @@ async function start(): Promise<void> {
     },
     adjustment: {
       can: () => !!selectedAdjust(doc, editor),
-      apply: (s) => commitAdjust(doc, editor, s.data as Adjust, `Apply the adjustment “${s.name}”`, s.id),
+      apply: (s) => asChange(`Apply the adjustment “${s.name}”`, () => commitAdjust(doc, editor, s.data as Adjust, `Apply the adjustment “${s.name}”`, s.id)),
       current: () => selectedAdjust(doc, editor)?.adjust ?? null,
     },
     paint: {
@@ -1314,7 +1326,7 @@ async function start(): Promise<void> {
             where = choice as typeof where;
           }
           const link = styleId === undefined ? undefined : where === "both" ? { fill: styleId, stroke: styleId } : where === "stroke" ? { stroke: styleId } : { fill: styleId };
-          commitPaint(doc, editor, where === "both" ? { fill: paint, stroke: paint } : where === "stroke" ? { stroke: paint } : { fill: paint }, link);
+          asChange("Apply a style", () => commitPaint(doc, editor, where === "both" ? { fill: paint, stroke: paint } : where === "stroke" ? { stroke: paint } : { fill: paint }, link));
         })(),
     },
     map: { count: () => pictureCount(doc, editor), apply: (stops, label) => applyGradientMap(doc, editor, stops, `Gradient map “${label}”`) },
@@ -1368,7 +1380,7 @@ async function start(): Promise<void> {
   mountAdjustPanel(side, editorInUse, {
     selectedAdjust: () => selectedAdjust(docInUse, editorInUse),
     previewAdjust: (a) => previewAdjust(docInUse, editorInUse, a),
-    commitAdjust: (a, label) => commitAdjust(docInUse, editorInUse, a, label),
+    commitAdjust: (a, label) => asChange(label ?? "Adjust", () => commitAdjust(docInUse, editorInUse, a, label)),
     adjustStyles: adjustStylesApi,
     backdropState: () => backdropState(docInUse, editorInUse),
     setBackdrop: (on) => setBackdrop(docInUse, editorInUse, on),
@@ -1398,7 +1410,7 @@ async function start(): Promise<void> {
   const balloonActions: BalloonActions = {
     selected: () => selectedBalloon(doc, editor),
     change: (f, final) => {
-      commitShape(doc, editor, { balloon: f }, final);
+      asChange("Speech balloon", () => commitShape(doc, editor, { balloon: f }, final), final);
       const cur = final ? selectedBalloon(doc, editor) : null;
       if (cur) {
         const look = balloonLook(cur.spec);
@@ -1499,8 +1511,8 @@ async function start(): Promise<void> {
     },
     openSearch: (prefix) => canvasSearch.open(prefix),
     screenshot: () => void takeScreenshot(),
-    undo: () => undo(doc, editor),
-    redo: () => redo(doc, editor),
+    undo: () => void pressCommand("edit.undo"),
+    redo: () => void pressCommand("edit.redo"),
     clearFlag: (flag) => clearFlag(doc, editor, flag),
     depth: () => depthOf(view.frameCamera),
     setSelectedWidth: (px, final = true) => {
@@ -1519,7 +1531,7 @@ async function start(): Promise<void> {
       });
       if (!final) return showReplaced(editor, next);
       editor.preview = { kind: "none" };
-      if (next.length) doc.commit(doc.transaction(next.length === 1 ? "Line thickness" : `Thickness of ${next.length} lines`, next));
+      if (next.length) asChange("Line thickness", () => doc.commit(doc.transaction(next.length === 1 ? "Line thickness" : `Thickness of ${next.length} lines`, next)));
       editor.changed();
     },
     selectedPaint: () => selectedPaint(doc, editor),
@@ -1533,14 +1545,14 @@ async function start(): Promise<void> {
       const wLocal = first?.kind === "image" ? (first.stroke === undefined ? 0 : (first.width ?? 0)) : first && (first.stroke === null ? 0 : first.width);
       return { ...o, widthPx: ppu > 0 && ppu < Infinity && wLocal !== undefined ? wLocal * ppu : null };
     },
-    outlineSelected: (patch) => commitOutline(doc, editor, patch),
+    outlineSelected: (patch) => asChange("Outline", () => commitOutline(doc, editor, patch)),
     selectedDashNumbers: () => selectedDashNumbers(doc, editor),
-    setDashNumbers: (n) => commitDashNumbers(doc, editor, n),
+    setDashNumbers: (n) => asChange("Dash pattern", () => commitDashNumbers(doc, editor, n)),
     paintMask: (ink) => paintMask(editor, ink),
     selectedMiterAngle: () => selectedMiterAngle(doc, editor),
-    setMiterAngle: (deg) => commitMiterAngle(doc, editor, deg),
+    setMiterAngle: (deg) => asChange("Miter angle", () => commitMiterAngle(doc, editor, deg)),
     selectedArrows: () => selectedArrows(doc, editor),
-    setArrows: (patch) => commitArrows(doc, editor, patch),
+    setArrows: (patch) => asChange("Arrows", () => commitArrows(doc, editor, patch)),
     selectionPaints: () => selectionPaints(doc, editor),
     recolourSelected: (from, to, final) => recolour(doc, editor, from, to, final),
     balloon: balloonActions,
@@ -1605,7 +1617,7 @@ async function start(): Promise<void> {
     selectedAdjust: () => selectedAdjust(doc, editor),
     adjustStyles: adjustStylesApi,
     previewAdjust: (a) => previewAdjust(doc, editor, a),
-    commitAdjust: (a, label) => commitAdjust(doc, editor, a, label),
+    commitAdjust: (a, label) => asChange(label ?? "Adjust", () => commitAdjust(doc, editor, a, label)),
     copyAdjust: () => void copyAdjustments(doc, editor),
     pasteAdjust: () => pasteAdjustments(doc, editor),
     canPasteAdjust: () => canPasteAdjustments(),
@@ -1615,9 +1627,9 @@ async function start(): Promise<void> {
       const o = selectedShape(doc, editor);
       return o ? { shape: o.shape, sides: o.sides, tips: o.tips, inner: o.inner } : null;
     },
-    shapeSelected: (change, final = true) => commitShape(doc, editor, change, final),
+    shapeSelected: (change, final = true) => asChange("Shape", () => commitShape(doc, editor, change, final), final),
     selectedSmoothing: () => selectedSmoothing(doc, editor),
-    setSmoothing: (pct, final = true) => commitSmoothing(doc, editor, pct, final),
+    setSmoothing: (pct, final = true) => asChange("Smoothing", () => commitSmoothing(doc, editor, pct, final), final),
     selectedCorners: () => {
       const o = selectedCorners(doc, editor);
       if (!o) return null;
@@ -1628,12 +1640,12 @@ async function start(): Promise<void> {
     },
     cornersSelected: (px, final = true) => {
       const visible = visibleObjects(doc, index, null, view.frameCamera, view.viewport);
-      commitCorners(doc, editor, px, (id) => {
+      asChange("Corner radius", () => commitCorners(doc, editor, px, (id) => {
         const po = visible.find((p) => p.obj.id === id);
         return po && !po.cover ? po.proj.ppu : 0;
-      }, final);
+      }, final), final);
     },
-    paintSelected: (patch, final) => (final ? commitPaint(doc, editor, patch) : previewPaint(doc, editor, patch, true)),
+    paintSelected: (patch, final) => (final ? asChange("Fill and outline", () => commitPaint(doc, editor, patch)) : previewPaint(doc, editor, patch, true)),
   });
   // How the Properties bar shows (ADR 0198): the bar at the top, or value chips just above the selection.
   const PROPS_WHERE = { bar: "in the bar above", near: "under Look just above the selection" } as const;
@@ -2071,7 +2083,7 @@ async function start(): Promise<void> {
         editor.adjustOpen = !editor.adjustOpen; // the Adjust panel (ui/adjust-panel.ts, ADR 0123)
         editor.changed();
       },
-      resetAdjust: () => commitAdjust(doc, editor, {}, "Reset adjustments"),
+      resetAdjust: () => asChange("Reset adjustments", () => commitAdjust(doc, editor, {}, "Reset adjustments")),
       copyAdjust: () => void copyAdjustments(doc, editor),
       pasteAdjust: () => pasteAdjustments(doc, editor),
       copyRendered: () => void copyAsShown(),
@@ -2971,7 +2983,24 @@ async function start(): Promise<void> {
   for (const [old, now] of Object.entries(OLD_CANVAS_IDS)) registry.alias(old, now);
   registry.onFail((_c, error) => { editor.message = error; editor.changed(); });
   // The link to AI agents as the person sees it (src/app/agent-presence.ts)
-  const { watchItems, agentRan, showAgentChip } = mountAgentPresence({ registry, settings, doc, editor, view, appView: () => appView, setView, agentPointerAt: () => engine.agentPointerAt() });
+  const { watchItems, agentRan, showAgentChip, agentState } = mountAgentPresence({ registry, settings, doc, editor, view, appView: () => appView, setView, agentPointerAt: () => engine.agentPointerAt() });
+  // Activity: what you and AI agents did, in a window over everything (ui/activity-panel.ts)
+  const activity = mountActivity({
+    dock,
+    agentsOn: () => settings.get("agents.on"),
+    agentState,
+    canGo: (ids) => ids.some((id) => doc.get(id)),
+    goTo: (ids) => {
+      const there = ids.filter((id) => doc.get(id));
+      if (!there.length) return false;
+      setView("canvas");
+      void pressCommand("select.items", { ids: there });
+      void pressCommand("view.fitSelection");
+      return true;
+    },
+    keepFor: () => ({ session: null, hour: 3_600_000, day: 86_400_000, week: 604_800_000 })[settings.get("activity.keep")],
+  });
+  settings.subscribe((key) => void (key === "agents.on" && activity.refresh()));
   // The context menu (right click, or the menu key): the commands that fit what is under the pointer and what is picked, from the same registry.
   registry.setProvider("panels", () => dock.commands().map((c): Command => ({ ...c, why: () => (appView === "canvas" ? (c.why?.() ?? null) : REASON.notOnCanvas) })));
   registry.setProvider("settings", () => [
