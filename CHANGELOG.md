@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.63.50 — The desktop window remembers its size (2026-12-01)
+
+- **Added:** Settings > Appearance > Remember window size (desktop, on by default): the window opens at the size and place it had when it closed, maximised if it was; off, it opens at its first size. ([The workspace folder](README.md#the-workspace-folder-desktop-app))
+
+### For developers
+
+- `window.json` in the desktop's settings folder keeps `remember`, `bounds` and `maximized` beside `frame`; the bridge's `frame()` gives `remember`, `setRememberSize` sets it. `desktop.spec.ts`'s window frame test checks both ways.
+
 ## 0.63.49 — Room to breathe: what the audit found (2026-11-30)
 
 - **Changed:** room between the controls of a bar's group (the Properties bar's fill and outline, flips, fields and their names), inside the status bar's zoom and save buttons, and inside the Shortcuts' Change, Add and Reset buttons, at every Density. ([The interface, settings and keys](README.md#the-interface-settings-and-keys))

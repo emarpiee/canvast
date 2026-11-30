@@ -186,6 +186,7 @@ Outside your workspace folders, in the app's data folder (above):
 | A working copy of each workspace | `Partitions/`, `library-db/`, `library-looks/` | Boards, canvases and the library, so the app opens fast. Hidden items' pictures and thumbnails are encrypted there; their names, tags and notes are readable there unless *Keep hidden items' names off this device while locked* is on (Settings > Privacy) |
 | This device's settings | `Partitions/` | Theme, shortcuts, panels, tools and the other *This device* settings (the workspace's are in its folder, with a copy here). Deleting it resets them; a backup restores them |
 | Recent workspaces | `workspaces.json`, `partitions.json` | Their folders' paths |
+| The window | `window.json` | Its frame, and its last size and place while *Remember window size* is on |
 | Hidden items opened in another app | the system's temporary folder, `canvast-opened-…` | Readable copies, deleted when the hidden items are locked, when the app closes, and at the next start |
 
 **For full privacy:**
@@ -2124,6 +2125,7 @@ Illustration studio/
 | Opening | A start screen shows what is being done. Each step and its time also go to the developer tools' console (`Ctrl`+`Shift`+`I`) |
 | One window | A workspace is open in one window at a time: starting it while it is still closing waits for it, and one open in another window is asked about |
 | Closing while files are written | When the app is still writing many files into the folder (an import's), closing asks first: *Close anyway* keeps your work safe in the app and writes the rest the next time you open the workspace |
+| Window size | Settings > Appearance > **Remember window size** (on by default): the window opens at the size and place it had when it closed, maximised if it was. A place on a screen no longer there is left to the system. Off: the first size each time |
 
 #### The window's frame
 

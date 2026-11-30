@@ -2388,7 +2388,7 @@ test("the Trash is a state of the library: this workspace's .trash for the mode,
   }
 });
 
-test("the window frame off: a row from the top edge has the window's buttons and moves it; after a restart, and back", async () => {
+test("the window frame off: a row from the top edge has the window's buttons and moves it; after a restart, and back; the window's size remembered, or not", async () => {
   const ws = tempDir("cv-frame-");
   let { app, page } = await launch(ws, "userdata", true);
   try {
@@ -2396,8 +2396,12 @@ test("the window frame off: a row from the top edge has the window's buttons and
     await page.evaluate(() => window.__canvastDebug.setSetting("ui.frame", "off"));
     await expect.poll(() => readFileSync(`${ws}-userdata/window.json`, "utf8")).toContain("off");
     await expect(page.getByTestId("win-close")).toHaveCount(0); // (a window's frame cannot change: at the next start)
+    // Remember window size (on by default): the next start opens at the size it closed at.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1000, 700));
     await app.close();
     ({ app, page } = await launch(ws, "userdata", true));
+    const size = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize());
+    expect(await size()).toEqual([1000, 700]);
     // It shows for a moment at the start, goes, comes from the very top edge, and goes when the pointer leaves.
     const row = page.getByTestId("win-row");
     await expect(row).toHaveClass(/is-shown/);
@@ -2421,9 +2425,13 @@ test("the window frame off: a row from the top edge has the window's buttons and
     await expect(row).not.toHaveClass(/is-shown/);
     await page.evaluate(() => window.__canvastDebug.setSetting("ui.frame", "system"));
     await expect.poll(() => readFileSync(`${ws}-userdata/window.json`, "utf8")).toContain("system");
+    await page.evaluate(() => window.__canvastDebug.setSetting("ui.rememberSize", false)); // (off: the first size again, the kept one forgotten)
+    await expect.poll(() => readFileSync(`${ws}-userdata/window.json`, "utf8")).toContain('"remember":false');
     await app.close();
     ({ app, page } = await launch(ws, "userdata", true));
     await expect(page.getByTestId("win-close")).toHaveCount(0);
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize())).toEqual([1400, 900]);
+    expect(await page.evaluate(() => window.__canvastDebug.getSetting("ui.rememberSize"))).toBe(false);
   } finally {
     await app.close();
   }

@@ -112,7 +112,11 @@ export async function mountWindowRow(): Promise<void> {
 export async function followFrameSetting(settings: SettingsStore): Promise<void> {
   const bridge = desktopBridge();
   if (!bridge) return;
-  const { saved } = await bridge.frame();
+  const { saved, remember } = await bridge.frame();
   if (settings.get("ui.frame") !== saved) internal("the desktop's own window frame, shown in the setting", () => settings.set("ui.frame", saved));
-  settings.subscribe((key) => void (key === "ui.frame" && bridge.setFrame(settings.get("ui.frame"))));
+  if (settings.get("ui.rememberSize") !== remember) internal("the desktop's own window size choice, shown in the setting", () => settings.set("ui.rememberSize", remember));
+  settings.subscribe((key) => {
+    if (key === "ui.frame") void bridge.setFrame(settings.get("ui.frame"));
+    if (key === "ui.rememberSize") void bridge.setRememberSize(settings.get("ui.rememberSize"));
+  });
 }

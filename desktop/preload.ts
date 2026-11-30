@@ -35,6 +35,7 @@ const bridge: DesktopBridge = {
   startDrag: (files) => ipcRenderer.send("canvast:startDrag", files),
   frame: () => ipcRenderer.invoke("canvast:frame"),
   setFrame: (mode) => ipcRenderer.invoke("canvast:setFrame", mode),
+  setRememberSize: (on) => ipcRenderer.invoke("canvast:setRememberSize", on),
   windowAct: (act) => ipcRenderer.send("canvast:windowAct", act),
   dropOpened: () => ipcRenderer.invoke("canvast:dropOpened"),
   forgetHiddenCopy: () => ipcRenderer.invoke("canvast:forgetHiddenCopy"),

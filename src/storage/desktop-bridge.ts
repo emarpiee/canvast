@@ -168,9 +168,10 @@ export interface DesktopBridge {
   forgetHiddenCopy(): Promise<boolean>;
   /** A real file drag out of the app, of these files of the workspace. Starts while the pointer is held. */
   startDrag(files: readonly string[]): void;
-  /** The window's frame: `saved` is for the next start, `window` what this window has. */
-  frame(): Promise<{ saved: WindowFrame; window: WindowFrame }>;
+  /** The window's frame: `saved` is for the next start, `window` what this window has; `remember`: the window opens at its last size. */
+  frame(): Promise<{ saved: WindowFrame; window: WindowFrame; remember: boolean }>;
   setFrame(mode: WindowFrame): Promise<void>;
+  setRememberSize(on: boolean): Promise<void>;
   windowAct(act: "minimize" | "maximize" | "close"): void;
   dropOpened(): Promise<void>;
   /** Show a file of the workspace folder in the system's file manager (its folder opened, the file selected). */

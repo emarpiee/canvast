@@ -7,7 +7,7 @@
  * one opened, else the one chosen in the start dialog (recent ones, open a folder, a new workspace).
  */
 import { COPY_MARK, clipboardEntries, type ClipboardAlso } from "./clipboard-entries";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, session, shell, clipboard, ClipboardItem } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, screen, session, shell, clipboard, ClipboardItem } from "electron";
 import { execFile } from "node:child_process";
 import { createHash, randomBytes, randomUUID, scrypt } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
@@ -46,18 +46,45 @@ interface Recent {
 }
 
 const recentFile = (): string => join(app.getPath("userData"), "workspaces.json");
-/** The window's frame (Settings > Appearance), read when a window is made: it cannot change on an open one. */
+/**
+ * The window's own settings (Settings > Appearance), read when a window is made: its frame (it cannot change on an open one), whether it
+ * remembers its size, and the size and place it had when it last closed.
+ */
 const frameFile = (): string => join(app.getPath("userData"), "window.json");
-function readFrame(): "system" | "off" {
+interface WindowFile { frame?: unknown; remember?: unknown; bounds?: unknown; maximized?: unknown }
+function readWindowFile(): WindowFile {
   try {
-    return (JSON.parse(readFileSync(frameFile(), "utf8")) as { frame?: unknown }).frame === "off" ? "off" : "system";
+    const v = JSON.parse(readFileSync(frameFile(), "utf8")) as unknown;
+    return v && typeof v === "object" ? (v as WindowFile) : {};
   } catch {
-    return "system";
+    return {};
   }
 }
-function saveFrame(frame: "system" | "off"): void {
+function writeWindowFile(change: WindowFile): void {
   mkdirSync(app.getPath("userData"), { recursive: true });
-  writeFileSync(frameFile(), JSON.stringify({ frame }));
+  writeFileSync(frameFile(), JSON.stringify({ ...readWindowFile(), ...change }));
+}
+const readFrame = (): "system" | "off" => (readWindowFile().frame === "off" ? "off" : "system");
+const saveFrame = (frame: "system" | "off"): void => writeWindowFile({ frame });
+const readRemember = (): boolean => readWindowFile().remember !== false;
+/** The size (and place, when it is still on a screen) the window had when it last closed, when it remembers it; else the first size. */
+function windowBounds(): { width: number; height: number; x?: number; y?: number; maximized: boolean } {
+  const first = { width: 1400, height: 900, maximized: false };
+  const f = readWindowFile();
+  const b = f.bounds as { x?: unknown; y?: unknown; width?: unknown; height?: unknown } | undefined;
+  if (f.remember === false || !b || typeof b.width !== "number" || typeof b.height !== "number" || !(b.width >= 400 && b.height >= 300)) return first;
+  const size = { width: Math.round(b.width), height: Math.round(b.height), maximized: f.maximized === true };
+  if (typeof b.x !== "number" || typeof b.y !== "number") return size;
+  const rect = { x: Math.round(b.x), y: Math.round(b.y), width: size.width, height: size.height };
+  // (a place on a screen that is not there any more, or mostly off every screen, is dropped: the system places the window)
+  const area = screen.getDisplayMatching(rect).workArea;
+  const seen = Math.max(0, Math.min(rect.x + rect.width, area.x + area.width) - Math.max(rect.x, area.x)) * Math.max(0, Math.min(rect.y + rect.height, area.y + area.height) - Math.max(rect.y, area.y));
+  return seen >= (rect.width * rect.height) / 4 ? { ...size, x: rect.x, y: rect.y } : size;
+}
+/** Keep the window's size and place for the next start (its size before it was maximised, and whether it was). */
+function keepBounds(win: BrowserWindow): void {
+  if (!readRemember() || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+  writeWindowFile({ bounds: win.getNormalBounds(), maximized: win.isMaximized() });
 }
 let frameAtStart: "system" | "off" = "system";
 
@@ -843,7 +870,11 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
   });
   ipcMain.handle("canvast:frame", (e) => {
     own(e);
-    return { saved: readFrame(), window: frameAtStart };
+    return { saved: readFrame(), window: frameAtStart, remember: readRemember() };
+  });
+  ipcMain.handle("canvast:setRememberSize", (e, on: unknown) => {
+    own(e);
+    if (typeof on === "boolean") writeWindowFile(on ? { remember: true } : { remember: false, bounds: undefined, maximized: undefined });
   });
   ipcMain.handle("canvast:setFrame", (e, mode: unknown) => {
     own(e);
@@ -1326,10 +1357,10 @@ async function openWindow(workspace: string): Promise<void> {
 
   const hidden = process.env["CANVAST_HIDDEN"] === "1"; // (tests: no window on the screen)
   frameAtStart = readFrame();
+  const { maximized, ...bounds } = windowBounds();
   const win = new BrowserWindow({
     frame: frameAtStart !== "off",
-    width: 1400,
-    height: 900,
+    ...bounds,
     show: !hidden,
     title: `${basename(workspace)} — canvast ${app.getVersion()}`, // (the version, as the browser tab shows it)
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#171615" : "#f1f0ee", // (the app's own background before the page paints; Electron takes no oklch())
@@ -1343,6 +1374,7 @@ async function openWindow(workspace: string): Promise<void> {
       backgroundThrottling: !hidden,
     },
   });
+  if (maximized && !hidden) win.maximize(); // (maximising shows a hidden window)
   win.setMenuBarVisibility(false); // (no bar and no Alt to bring it back, as Alt is one of the canvas's keys; its keys still work, and the workspace switcher has its commands)
   // The page asks which workspace it is in; only this window's own page is answered.
   ipcMain.handle("canvast:workspace", (e) => (e.sender === win.webContents ? { path: workspace, name: basename(workspace) } : null));
@@ -1356,6 +1388,7 @@ async function openWindow(workspace: string): Promise<void> {
   let closing = false;
   let closeTimer: ReturnType<typeof setTimeout> | undefined;
   win.on("close", (e) => {
+    if (!closing) keepBounds(win);
     if (closing || win.webContents.isDestroyed()) return;
     e.preventDefault();
     closing = true;
