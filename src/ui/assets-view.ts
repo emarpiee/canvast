@@ -3196,18 +3196,18 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         break;
       case "hide-all": {
         const on = !c.pressed;
-        return readyForHidden(session, on).then((ready) => void (ready && session.organize((c) => c.updateMetaEach(group.map((h) => ({ hash: h, change: { hidden: on } }))), on ? "Hidden" : "Not hidden").then((ok) => {
-          if (ok) void moveThumbs(group, on);
+        return readyForHidden(session, on).then((ready) => !ready ? undefined : session.organize((c) => c.updateMetaEach(group.map((h) => ({ hash: h, change: { hidden: on } }))), on ? "Hidden" : "Not hidden").then((ok) => {
           if (ok) void select(null); // (they leave the list, hidden or shown: nothing stays picked)
-        })));
+          return ok ? moveThumbs(group, on) : undefined;
+        }));
         break;
       }
       case "hide": {
         const on = !c.pressed;
-        return readyForHidden(session, on).then((ready) => void (ready && session.organize((c) => c.updateMeta(hash, { hidden: on }), on ? "Hidden" : "Not hidden").then((ok) => {
-          if (ok) void moveThumbs([hash], on);
+        return readyForHidden(session, on).then((ready) => !ready ? undefined : session.organize((c) => c.updateMeta(hash, { hidden: on }), on ? "Hidden" : "Not hidden").then((ok) => {
           if (ok) void select(null);
-        })));
+          return ok ? moveThumbs([hash], on) : undefined;
+        }));
         break;
       }
       case "props-in-note":
@@ -3489,13 +3489,23 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const seq = ++inputs;
     // One asset, or every picked one.
     const group = input.classList.contains("bulk-tag-input") ? [...picked] : [selected];
-    void session
-      .organize((c) => c.updateMetaEach(group.map((hash) => ({ hash, change: { addTags: add } }))), `Added ${add.map((t) => `#${t.trim()}`).join(", ")}`)
-      .then(() => {
-        // back to the field for the next tag, unless something else was clicked or pressed meanwhile (the focus is not taken from it)
-        if (inputs === seq) pq<HTMLInputElement>(".tag-input")?.focus();
-      });
+    void commands.execute("library.addTags", { hashes: group, tags: add }).then(() => {
+      // back to the field for the next tag, unless something else was clicked or pressed meanwhile (the focus is not taken from it)
+      if (inputs === seq) pq<HTMLInputElement>(".tag-input")?.focus();
+    });
   });
+  // Tags typed in the details (one item, or every picked one): a command, as every change is (ADR 0205).
+  provideLibraryCommands(root, "library-tags", () => [
+    { id: "library.addTags", group: "Library", kind: "library", title: "Add tags", hint: "To the items, as typed", risk: "edit",
+      options: [{ name: "hashes", type: "ids", doc: "the items", required: true }, { name: "tags", type: "json", doc: "the tags, a list of words", required: true }],
+      why: () => (session.readOnly ? REASON.readOnly : null),
+      exec: async (o) => {
+        const add = o["tags"];
+        if (!Array.isArray(add) || !add.every((t) => typeof t === "string")) return { ok: false, error: '"tags" is a list of words.' };
+        const hashes = o["hashes"] as string[];
+        await session.organize((c) => c.updateMetaEach(hashes.map((hash) => ({ hash, change: { addTags: add } }))), `Added ${add.map((t) => `#${t.trim()}`).join(", ")}`);
+      } },
+  ]);
   // A property's value suggests what the others of that name say.
   onPanel("focusin", (e) => {
     const box = e.target as HTMLElement;
@@ -4999,7 +5009,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     listing = null;
     void refresh();
   };
-  const exitHidden = (): void => {
+  const exitHidden = (): Promise<void> | void => {
     if (!hiddenMode) return;
     // Every hidden item's picture and look goes now (they were made from its file, opened with the key).
     for (const h of [...thumbs.keys(), ...looks.keys()]) {
@@ -5026,7 +5036,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     paintHiddenMode();
     paintSearchUi();
     listing = null;
-    void refresh().then(() => was && visible && (scroller.scrollTop = was.top));
+    return refresh().then(() => void (was && visible && (scroller.scrollTop = was.top)));
   };
   hiddenBar.querySelector('[data-action="exit-hidden"]')!.addEventListener("click", () => void pressCommand("hidden.exit"));
   hiddenBar.querySelector('[data-action="lock-hidden"]')!.addEventListener("click", () => void pressCommand("hidden.lock")); // (hidden mode ends with it: below)

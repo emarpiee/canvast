@@ -407,7 +407,7 @@ export class OpenNote {
   close(stillThere: boolean): void {
     const editor = this.editor;
     if (!editor || !open.delete(this)) return;
-    if (editor.dirty && stillThere) void this.write(editor.text(), editor.current());
+    if (editor.dirty && stillThere) void internal("a note closed by something else keeps its words", () => this.write(editor.text(), editor.current()));
     editor.destroy();
   }
 }

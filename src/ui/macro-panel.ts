@@ -47,7 +47,7 @@ export async function saveRecentAsMacro(by: "any" | "person" | "agent", ticked =
     <label class="macro-field"><span>Name</span><input type="text" class="prompt-input" data-macro-name maxlength="120" spellcheck="false"></label>
     <label class="macro-field"><span>What it does</span><input type="text" class="prompt-input" data-macro-description maxlength="300"></label>
     <p class="macro-error" data-macro-error role="alert" hidden></p>
-    <div class="confirm-actions"><button type="button" value="cancel">Cancel</button><button type="button" class="is-primary" value="ok" data-command="macro.set">Save</button></div>`,
+    <div class="confirm-actions"><button type="button" value="cancel">Cancel</button><button type="button" class="is-primary" value="ok" data-command="macro.set">${ICONS.save}<span>Save</span></button></div>`,
   });
   const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector<T>(sel)!;
   const boxes = [...dlg.querySelectorAll<HTMLInputElement>("[data-recent]")];
@@ -97,7 +97,7 @@ function editMacro(m: Macro | null): Promise<void> {
     <p class="macro-error" data-macro-error role="alert" hidden></p>
     <div class="confirm-actions">
       <button type="button" value="cancel">Cancel</button>
-      <button type="button" class="is-primary" value="ok" data-command="macro.set">Save</button>
+      <button type="button" class="is-primary" value="ok" data-command="macro.set">${ICONS.save}<span>Save</span></button>
     </div>`,
   });
   const q = <T extends HTMLElement>(s: string): T => dlg.querySelector<T>(s)!;
@@ -134,7 +134,7 @@ export function mountMacroPanel(macros: Macros): void {
     <button type="button" class="set-done" data-macro-act="run" data-macro="${esc(m.name)}" data-command="macro.run">Run</button>
     <button type="button" class="set-done" data-macro-act="edit" data-macro="${esc(m.name)}" data-command="macro.edit">Edit</button>
     <button type="button" class="set-done" data-macro-act="rename" data-macro="${esc(m.name)}" data-command="macro.rename">Rename</button>
-    <button type="button" class="set-done" data-macro-act="delete" data-macro="${esc(m.name)}" data-command="macro.delete">Delete</button></li>`;
+    <button type="button" class="set-done" data-macro-act="delete" data-macro="${esc(m.name)}" data-command="macro.delete">${ICONS.trash2}<span>Delete</span></button></li>`;
   const open = (): void => {
     listDialog({
       title: "Macros",

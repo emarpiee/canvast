@@ -32,7 +32,7 @@ import { ICONS } from "./icons";
 export interface MediaPlayerActions {
   setMedia(id: string, patch: { t?: number; repeat?: boolean; range?: readonly [number, number] | null; speed?: number }, label: string): void;
   /** The picture shown now, as a PNG, to become a new image next to the instance. */
-  extract(id: string, png: Blob, label: string): void;
+  extract(id: string, png: Blob, label: string): Promise<unknown> | void;
   /** Draw the instance again (its picture was replaced). */
   repaint(id: string): void;
   /** Where a video or sound plays from a part at a time (`OriginalStore.mediaUrl`), or null: its file is read whole. */

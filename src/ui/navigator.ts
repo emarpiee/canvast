@@ -257,10 +257,8 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     nav("workspace.exportFiles", "Export the workspace's files", "A ZIP of every library file", "confirm", [], () => runExportFiles(session, { kind: "workspace" })),
     nav("workspace.import", "Import a .canvast archive", "Boards, canvases and files from a backup", "confirm", [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the file picker opens" }], (o) => {
       if (o["files"] === undefined) return void menu.querySelector<HTMLInputElement>('[data-testid="nav-import-input"]')?.click();
-      const files = o["files"];
-      if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
-      return runImport(session, files);
-    }),
+      return runImport(session, o["files"] as File[]);
+    }, (o) => (o["files"] === undefined || (Array.isArray(o["files"]) && o["files"].every((f) => f instanceof File)) ? null : '"files" is a list of files (in the page).')),
   ]);
   const KEPT = "Pictures placed on it stay in the library. This cannot be undone.";
   const confirmDeleteCanvas = async (id: string): Promise<void> => {

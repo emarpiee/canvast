@@ -105,7 +105,7 @@ export function mountPatternPanel(host: HTMLElement, editor: EditorState, action
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      if (started && actions.live()) run();
+      if (started && actions.live()) pressCommand("pattern.make", { live: true }); // (the result follows a setting: its command's, not listed)
     });
   };
   const set = (k: string, v: number | string | boolean): void => {
@@ -262,7 +262,10 @@ export function mountPatternPanel(host: HTMLElement, editor: EditorState, action
   const pc = (id: string, title: string, hint: string, exec: NonNullable<Command["exec"]>, options: readonly OptionSpec[] = []): Command => ({ id, group: "Pattern", kind: "pattern", title, hint, risk: "edit", options, why: () => null, exec });
   commands.setProvider("pattern-panel", () => [
     pc("pattern.choose", "Choose a pattern generator", "Waves, blobs, tiles, guides and more", (o) => { if (!generatorById(String(o["generator"]))) return { ok: false, error: `No generator "${String(o["generator"])}".` }; choose(String(o["generator"])); return { ok: true }; }, [{ name: "generator", type: "text", doc: "the generator's id", required: true }]),
-    pc("pattern.make", "Make the pattern", "On the canvas, at the view", () => run()),
+    pc("pattern.make", "Make the pattern", "On the canvas, at the view", (o) => {
+      run();
+      return o["live"] === true ? { ok: true, unseen: true } : { ok: true };
+    }, [{ name: "live", type: "boolean", doc: "made again because a setting changed (not listed in the activity)" }]),
     pc("pattern.undo", "Undo in the pattern", "Its settings as they were", () => actions.history(false)),
     pc("pattern.redo", "Redo in the pattern", "The settings undone last", () => actions.history(true)),
     pc("pattern.seed", "Set the seed", "The same seed makes the same pattern", (o) => { seed = Math.min(SEED_MAX, Math.max(1, Math.round(Number(o["seed"])))); seedBox.value = String(seed); again(); }, [{ name: "seed", type: "number", doc: "1 or more", required: true, min: 1, max: SEED_MAX }]),

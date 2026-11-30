@@ -135,7 +135,7 @@ export interface CanvasActions {
   screenshot(): Promise<void>;
   bookmarkCount(): number;
   tour(): void;
-  bookmarkSelection(): void;
+  bookmarkSelection(): Promise<void> | void;
   togglePanel(p: Panel): void;
   goTo(view: "canvas" | "assets"): void;
   showShortcuts(): void;

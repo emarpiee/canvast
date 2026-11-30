@@ -19,10 +19,10 @@ import type { Command, OptionSpec, Risk } from "../commands/types";
  */
 export interface TagsActions {
   /** Add or remove in-canvas tags on objects. */
-  tag(ids: readonly string[], change: { add?: readonly string[]; remove?: readonly string[] }): void;
+  tag(ids: readonly string[], change: { add?: readonly string[]; remove?: readonly string[] }): Promise<void> | void;
   /** Rename or delete an in-canvas tag on every canvas of the workspace (ADR 0070); delete asks first. */
-  renameTag(from: string, to: string): void;
-  deleteTag(tag: string): void;
+  renameTag(from: string, to: string): Promise<void> | void;
+  deleteTag(tag: string): Promise<void> | void;
 }
 
 const SUGGESTIONS = 8;

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.63.44 — Tags, hiding, patterns, notes and bookmarks as commands (2026-11-30)
+
+- **Changed:** more of what you do is a command: tags typed in the details (`library.addTags`), Hide and Unhide until the items are hidden, the bookmark of the selected objects with its picture, a pattern made again as its settings change (`pattern.make`, not listed in Activity), a canvas player's Extract frame, Make a note file, the Note tool's note (`canvas.newNoteAt`), an in-canvas tag renamed or deleted on every canvas, and Exit hidden mode until the library is listed again. ([Activity](README.md#activity))
+- **Fixed before release:** `workspace.import` refused a wrong `files` option only after starting; it is checked first. ([Activity](README.md#activity))
+
+### For developers
+
+- A completion chosen in a note (a link, a callout, a slash command, a property value) is typing (`input.complete`); a note closed by the app with its words unsaved is saved as the app's own write (`internal`).
+- Macros' Save and Delete buttons carry their icons (the icon audit).
+
 ## 0.63.43 — Ctrl+L in notes, and the last changes outside commands (2026-11-30)
 
 - **Fixed before release:** Ctrl+L in a note made no task (it selected the line): the notes editor's task command was not there when its keys were made. ([Notes](README.md#notes))

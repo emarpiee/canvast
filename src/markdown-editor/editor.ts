@@ -361,7 +361,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
         filter: false,
         options: [...hits].sort((x, y) => starts(x) - starts(y)).slice(0, 200).map((l): Completion => ({ label: l.target, displayLabel: l.label ?? l.target, ...(l.detail ? { detail: l.detail } : {}), apply: (view, _c, from, to) => {
           const close = view.state.sliceDoc(to, to + 2) === "]]" ? "" : "]]";
-          view.dispatch({ changes: { from, to, insert: `${l.target}${close}` }, selection: { anchor: from + l.target.length + 2 } });
+          view.dispatch({ changes: { from, to, insert: `${l.target}${close}` }, selection: { anchor: from + l.target.length + 2 }, userEvent: "input.complete" });
         } })),
       };
     }
@@ -379,7 +379,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
         from: callout.from + at,
         options: CALLOUTS.map(([type, what]): Completion => ({ label: type, displayLabel: type.charAt(0).toUpperCase() + type.slice(1), detail: what, type: "keyword", apply: (view, _c, from, to) => {
           const close = view.state.sliceDoc(to, to + 1) === "]" ? 1 : 0;
-          view.dispatch({ changes: { from, to: to + close, insert: `${type}] ` }, selection: { anchor: from + type.length + 2 } });
+          view.dispatch({ changes: { from, to: to + close, insert: `${type}] ` }, selection: { anchor: from + type.length + 2 }, userEvent: "input.complete" });
         } })),
         validFor: /^\w*$/,
       };
@@ -396,8 +396,8 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       const query = date.text.slice(at + 1).toLowerCase();
       const options = rows.filter(([l, v, k]) => !query || `${l} ${v} ${k}`.toLowerCase().includes(query)).map(([l, v]): Completion => ({ label: l, detail: v, type: "text", apply: (view, _c, _from, to) => {
         const from = date.from + at;
-        if (l === labels.pickDate) return void (view.dispatch({ changes: { from, to }, selection: { anchor: from } }), pickDate(view, from));
-        view.dispatch({ changes: { from, to, insert: v }, selection: { anchor: from + v.length } });
+        if (l === labels.pickDate) return void (view.dispatch({ changes: { from, to }, selection: { anchor: from }, userEvent: "input.complete" }), pickDate(view, from));
+        view.dispatch({ changes: { from, to, insert: v }, selection: { anchor: from + v.length }, userEvent: "input.complete" });
       } }));
       if (options.length) return { from: date.from + at + 1, options, filter: false };
     }
@@ -413,7 +413,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
           const before = pad && view.state.sliceDoc(view.state.doc.lineAt(start).from, start).trim() ? "\n\n" : pad && view.state.doc.lineAt(start).number > 1 && view.state.doc.line(view.state.doc.lineAt(start).number - 1).text.trim() ? "\n" : "";
           const after = pad && view.state.sliceDoc(to, view.state.doc.lineAt(to).to).trim() ? "\n\n" : pad ? "\n" : "";
           const text = before + insert + after;
-          view.dispatch({ changes: { from: start, to, insert: text }, selection: { anchor: start + text.length - back - (pad ? 0 : 0) } });
+          view.dispatch({ changes: { from: start, to, insert: text }, selection: { anchor: start + text.length - back - (pad ? 0 : 0) }, userEvent: "input.complete" });
         },
       });
       const own: Completion[] = [
@@ -426,24 +426,24 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
         block(labels.link, "[]", "[]()", 3), block(labels.image, "![]", "![]()", 3),
       ];
       if (host.newNote) own.push({ label: `${labels.page} new note`, displayLabel: labels.page, detail: "new note", type: "text", apply: (view, _c, _from, to) => {
-        view.dispatch({ changes: { from: start, to } });
+        view.dispatch({ changes: { from: start, to }, userEvent: "input.complete" });
         host.newNote!();
       } });
       if (host.choosePicture) own.push({ label: labels.picture, detail: "", type: "text", apply: (view, _c, _from, to) => {
-        view.dispatch({ changes: { from: start, to } });
+        view.dispatch({ changes: { from: start, to }, userEvent: "input.complete" });
         runCommand("picture");
       } });
       if (host.chooseItem) for (const k of ["video", "audio", "file"] as const) own.push({ label: labels[k], detail: "", type: "text", apply: (view, _c, _from, to) => {
-        view.dispatch({ changes: { from: start, to } });
+        view.dispatch({ changes: { from: start, to }, userEvent: "input.complete" });
         runCommand(k);
       } });
       own.push({ label: labels.diagram, detail: "```mermaid", type: "text", apply: (view, _c, _from, to) => {
-        view.dispatch({ changes: { from: start, to } });
+        view.dispatch({ changes: { from: start, to }, userEvent: "input.complete" });
         runCommand("diagram");
       } });
       const extra = host.slash ? await host.slash() : [];
       for (const item of extra) own.push({ label: item.label, ...(item.detail ? { detail: item.detail } : {}), type: "text", apply: (view, _c, _from, to) => {
-        view.dispatch({ changes: { from: start, to } });
+        view.dispatch({ changes: { from: start, to }, userEvent: "input.complete" });
         void item.pick(self);
       } });
       return { from: start + 1, options: own, validFor: /^[^\s]*$/ };

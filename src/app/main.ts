@@ -1122,7 +1122,7 @@ async function start(): Promise<void> {
   const toolHooksFor = (doc: DocumentStore, editor: EditorState, view: ViewState, focusCycle: { tap(): void }, labels: () => ItemLabel[]): ToolHooks => ({ autoLayout: () => autoLayoutShortcut(doc, editor), listAutoScroll: () => settings.get("select.listAutoScroll"), edgePanSpeed: () => (settings.get("nav.edgePanOn") ? settings.get("nav.edgePan") / 100 : 0), editText: (t, at, box) => textEditor.open(t, at, box), openItem: (h, id) => {
         const o = doc.get(id);
         void notePanel.open(h, o?.kind === "image" ? cardActions(o) : undefined);
-      }, newNote: (at, w) => void newNoteAt(at, w), toolForKey: (k) => toolForKey(k), navForKey: (k) => navForKey(k),
+      }, newNote: (at, w) => void pressCommand("canvas.newNoteAt", { x: at.x, y: at.y, ...(w === undefined ? {} : { width: w }) }), toolForKey: (k) => toolForKey(k), navForKey: (k) => navForKey(k),
     navigate: (dir) =>
       void stepToNeighbour(doc, view, editor, dir, settings.get("nav.mode"), settings.get("nav.arrive") === "focus", (o, unit) => {
         // the name the Layers list shows: a group's own, else the item's
@@ -1227,7 +1227,7 @@ async function start(): Promise<void> {
   });
   const bookmarkTour = mountTour(document.body, view, bookmarkList, settings);
   mountBookmarksPanel(side, editor, bookmarkList, () => (assets.revealing ? padlocked(() => (renderNow(), captureThumb(canvas))) : captureThumb(canvas)), () => bookmarkTour.start(), { update: (ids) => refreshThumbs(ids) }, () => void bookmarkPicked());
-  mountMediaPlayer(host, view, doc, editor, assets, settings, { setMedia: (id, patch, label) => setMedia(doc, editor, id, patch, label), extract: (id, png, label) => void extractFrame(doc, editor, assets, id, png, label, (shot) => storeFrame(assets, session, settings, shot)), repaint: (id) => { tiles.invalidate(new Set([id])); invalidate(); }, mediaUrl: (h) => session.storage?.originals.mediaUrl(h) ?? Promise.resolve(null) });
+  mountMediaPlayer(host, view, doc, editor, assets, settings, { setMedia: (id, patch, label) => setMedia(doc, editor, id, patch, label), extract: (id, png, label) => extractFrame(doc, editor, assets, id, png, label, (shot) => storeFrame(assets, session, settings, shot)), repaint: (id) => { tiles.invalidate(new Set([id])); invalidate(); }, mediaUrl: (h) => session.storage?.originals.mediaUrl(h) ?? Promise.resolve(null) });
   mountLayersPanel(side, editor, doc, {
     setFlagOn: (ids, flag, on) => setFlagOn(doc, editor, ids, flag, on),
     setClip: (id, clip) => setSheetClip(doc, editor, id, clip),
@@ -1352,14 +1352,14 @@ async function start(): Promise<void> {
     },
   });
   const tagsPanel = mountTagsPanel(side, editor, doc, {
-    tag: (ids, change) => void tagObjects(doc, editor, ids, change),
-    renameTag: (from, to) => void session.changeCanvasTag(from, to),
+    tag: async (ids, change) => void (await tagObjects(doc, editor, ids, change)),
+    renameTag: async (from, to) => void (await session.changeCanvasTag(from, to)),
     deleteTag: (tag) =>
-      void confirmDialog({
+      confirmDialog({
         title: `Delete the tag “${tag}” from every canvas?`,
         lines: ["The items stay. On this canvas Undo brings it back; on the other canvases it cannot be undone."],
         confirmLabel: "Delete tag",
-      }).then((ok) => (ok ? session.changeCanvasTag(tag, null) : 0)),
+      }).then(async (ok) => void (ok && (await session.changeCanvasTag(tag, null)))),
   });
   // Saving a style is a command (ADR 0205), from whichever panel or dialog it is saved: what it made comes back as its value.
   commands.setProvider("style-save", () => [
@@ -1807,15 +1807,15 @@ async function start(): Promise<void> {
   });
   const history = new CameraHistory(view);
   // A bookmark of the picked things: the view that brings them into the window, saved while the camera stays where it is; its picture follows.
-  const bookmarkPicked = (): void => {
+  const bookmarkPicked = (): Promise<void> | void => {
     if (!editor.selection.size) return;
     const before = view.frameCamera;
     focusObjects(doc, view, [...editor.selection], true);
     const saved = bookmarkList.add();
     view.setFrameCamera(before);
-    void saved.then((b) => {
+    return saved.then((b) => {
       if (!b) return void (editor.message = "The bookmark limit is reached.", editor.changed());
-      void refreshThumbs([b.id]);
+      return refreshThumbs([b.id]);
     });
   };
   // Fresh pictures for the bookmarks (ADR 0124): the canvas visits each place, one at a time, and comes back.
@@ -2132,7 +2132,7 @@ async function start(): Promise<void> {
       canDownload: () => pickedFiles(doc, editor).length > 0,
       downloadFile: () => void downloadSelection(doc, editor, assets, session, settings),
       canMakeNoteFiles: () => [...editor.selection].some((id) => { const o = doc.get(id); return o?.kind === "text" && !!o.card; }),
-      makeNoteFiles: () => void makeNoteFiles(),
+      makeNoteFiles: () => makeNoteFiles(),
       editNote: () => {
         const o = doc.get([...editor.selection][0] ?? "");
         if (o?.kind === "image") void notePanel.open(o.assetId, cardActions(o));
@@ -2352,6 +2352,12 @@ async function start(): Promise<void> {
     if (rec) await fileInLibrary(session, rec.hash, settings.get("notes.folder"), []);
     return rec;
   };
+  // The Note tool's click or box (ADR 0205: a command, which waits for the note's file).
+  commands.setProvider("note-tool", () => [
+    { id: "canvas.newNoteAt", group: "Canvas", kind: "canvas", title: "New note on the canvas", hint: "A note file, its card where you click", risk: "edit", why: () => null,
+      options: [{ name: "x", type: "number", doc: "where, in px from the canvas's left", required: true }, { name: "y", type: "number", doc: "where, in px from its top", required: true }, { name: "width", type: "number", doc: "its card's width in px", min: 1, max: 100000 }],
+      exec: (o) => newNoteAt({ x: Number(o["x"]), y: Number(o["y"]) }, o["width"] === undefined ? undefined : Number(o["width"])) },
+  ]);
   // The Note tool (M): a new markdown note, its card placed where the canvas was clicked (as wide as a box dragged), opened in the note panel.
   newNoteAt = async (at, widthPx = settings.get("notes.cardWidth")) => {
     if (editor.blockEdit() || !session.catalog) return;
