@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0 — canvast 1.0: its own notes editor, and every action a command (2026-12-01)
+
+Notes are written in canvast's own Markdown editor: live, source or preview, with tasks, callouts, tables, code, math and diagrams. Every action of the app is now a command, so **Activity** lists what you and AI agents did, to run again or keep as a **macro**, and an agent's pointer is seen on every button it presses.
+
+### Highlights
+
+- **canvast's own notes editor:** a note reads as it will look while you write it (live), as Markdown (source) or as a page (preview); task states, callouts, tables, code, math and Mermaid diagrams. ([Notes](README.md#notes))
+- **Activity:** what you and AI agents did, grouped by time, the same action in a row folded into one (Duplicate ×3), each to run again; in its own window, kept where you put it. ([Activity](README.md#activity))
+- **Macros:** keep actions as a named list in the workspace, from a recording or from what was done lately, and run them again, or give them to an AI agent. ([Macros](README.md#macros))
+- **See an AI agent work:** its pointer glides to each button, menu row or field it uses and presses it. ([Seeing what an agent does](README.md#seeing-what-an-agent-does))
+- **Room to breathe:** fields, buttons, tabs and dialogs have room between and around them at every Density, checked by the build and the tests. ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+- **The desktop window remembers its size** and place (Settings > Appearance). ([The workspace folder](README.md#the-workspace-folder-desktop-app))
+
 ## 0.63.54 — The animation at the top, made again (2026-12-01)
 
 - **Docs:** the animation at the top of the README made again from the current app: the notes part is longer and shows the editor (a task written live, then read with its callout and link), Activity is in it (three copies by a key in one row, run again), PhotoCraft takes 4 seconds instead of 10. ([The showcase and the screenshots](README.md#the-showcase-and-the-screenshots))
