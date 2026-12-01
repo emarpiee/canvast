@@ -59,6 +59,16 @@ await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
 let traced = false;
 /** One pan: the pointer dragged across and back for `seconds`, `perFrame` moves each ~16 ms. */
 async function pan(label, perFrame, seconds = 4, fraction = 0, input = null) {
+  // The profiler (and a trace) start first: starting it stops the page for a moment (CpuProfiler::StartProfiling, ~0.5 s on a runner,
+  // longer as the file grows), which counted as a frozen frame of the app when frames were counted already. Then a frame settles.
+  // (PAN_TRACE=1: a Chromium trace of the first run, every thread: what the page waits on when no script runs)
+  const tracing = process.env.PAN_TRACE === "1" && !traced;
+  if (tracing) {
+    traced = true;
+    await browser.startTracing(page, { path: resolve(out, `${label}.trace.json`), categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "disabled-by-default-devtools.timeline.frame", "toplevel", "blink", "cc", "gpu", "viz", "v8", "disabled-by-default-v8.gc", "benchmark", "rail"] });
+  }
+  await cdp.send("Profiler.start");
+  await H(() => window.__canvastDebug.nextFrame());
   await H(() => {
     // (one counter of frames at a time: the last run's stops)
     window.__panRun = (window.__panRun ?? 0) + 1;
@@ -74,13 +84,6 @@ async function pan(label, perFrame, seconds = 4, fraction = 0, input = null) {
   });
   const s0 = await H(() => window.__canvastDebug.tileStats());
   const rendered0 = s0.renderedTotal;
-  // (PAN_TRACE=1: a Chromium trace of the first run, every thread: what the page waits on when no script runs)
-  const tracing = process.env.PAN_TRACE === "1" && !traced;
-  if (tracing) {
-    traced = true;
-    await browser.startTracing(page, { path: resolve(out, `${label}.trace.json`), categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "disabled-by-default-devtools.timeline.frame", "toplevel", "blink", "cc", "gpu", "viz", "v8", "disabled-by-default-v8.gc", "benchmark", "rail"] });
-  }
-  await cdp.send("Profiler.start");
   await page.mouse.move(720, 450);
   const steps = Math.round(seconds * 60);
   if (input) await input(steps);
