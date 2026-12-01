@@ -320,15 +320,18 @@ export class StyleLibrary {
     for (const fn of this.listeners) fn();
   }
 
-  private async set(next: StyleItem[]): Promise<void> {
+  /** Whether it was stored: one not stored (a read-only tab, a storage error) is not kept on screen either, and its caller says so. */
+  private async set(next: StyleItem[]): Promise<boolean> {
     const before = this.list;
     this.list = next;
     this.emit();
     try {
       await this.persist(next);
+      return true;
     } catch {
-      this.list = before; // not stored (a read-only tab, a storage error): not kept on screen either
+      this.list = before;
       this.emit();
+      return false;
     }
   }
 
@@ -346,8 +349,7 @@ export class StyleLibrary {
     const clean = k?.validate(data);
     if (!k || clean === null || clean === undefined) return null;
     const item: StyleItem = { id: this.newId(), kind, name: name.trim().slice(0, MAX_STYLE_NAME) || this.nextName(kind), at: Date.now(), data: clean };
-    await this.set([...this.list, item]);
-    return item;
+    return (await this.set([...this.list, item])) ? item : null; // (not stored: not "saved")
   }
 
   /** Replace the data of a style (a palette edited, a colour changed); not data of its kind: nothing happens. */
@@ -355,8 +357,7 @@ export class StyleLibrary {
     const item = this.list.find((s) => s.id === id);
     const clean = item && kindById(item.kind)?.validate(data);
     if (!item || clean === null || clean === undefined) return false;
-    await this.set(this.list.map((s) => (s.id === id ? { ...s, data: clean } : s)));
-    return true;
+    return this.set(this.list.map((s) => (s.id === id ? { ...s, data: clean } : s)));
   }
 
   /** A copy of a style right after it, named "… copy". */
@@ -365,8 +366,7 @@ export class StyleLibrary {
     if (i < 0) return null;
     const s = this.list[i]!;
     const copy: StyleItem = { ...s, id: this.newId(), name: `${s.name} copy`.slice(0, MAX_STYLE_NAME), at: Date.now() };
-    await this.set([...this.list.slice(0, i + 1), copy, ...this.list.slice(i + 1)]);
-    return copy;
+    return (await this.set([...this.list.slice(0, i + 1), copy, ...this.list.slice(i + 1)])) ? copy : null;
   }
 
   async rename(id: string, name: string): Promise<void> {

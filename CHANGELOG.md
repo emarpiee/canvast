@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.2 — Saving a custom ratio, in one dialog (2026-12-02)
+
+- **Changed:** *Save this ratio…* asks for the name and the ratio in one dialog, the name first: the ratio, already the sheet's, was asked first in a dialog of its own, so a name typed there was taken for a ratio and nothing was saved. ([Sheets](README.md#sheets))
+- **Fixed:** a style that could not be stored (a read-only tab, a storage error) said it was saved: it says it could not be. ([Styles](README.md#styles))
+
+### For developers
+
+- `promptFields` (`ui/confirm.ts`): the shared prompt with several labelled lines (`fieldHtml`), for a dialog that asks two things at once. `StyleLibrary`'s `add`, `update` and `duplicate` report a style not stored (null, false). `sheets.spec`: the one dialog.
+
 ## 1.0.1 — The cursor where typing goes (2026-12-01)
 
 A fix for writing notes: the cursor is drawn where typing goes again, where scrollbars take room.

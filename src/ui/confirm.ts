@@ -198,6 +198,55 @@ export interface PromptOptions {
   secret?: boolean;
 }
 
+/** A labelled line of a prompt with several (`promptFields`). */
+export interface PromptField {
+  label: string;
+  value: string;
+  placeholder?: string;
+}
+
+/**
+ * Modal question with several labelled lines to type in (a name and a ratio): the one prompt's look, a field each (fieldHtml). Resolves with
+ * what was typed in each, in order (possibly empty), when confirmed, or null when cancelled. Enter in any line confirms.
+ */
+export function promptFields(opts: { title: string; lines: string[]; fields: readonly PromptField[]; confirmLabel: string; focus?: number }): Promise<string[] | null> {
+  const dlg = makeModal({
+    className: "confirm",
+    testid: "prompt-dialog",
+    titleId: "prompt-title",
+    html: `
+    <h2 id="prompt-title">${esc(opts.title)}</h2>
+    ${opts.lines.map((l) => `<p>${esc(l)}</p>`).join("")}
+    ${opts.fields.map((f, i) => fieldHtml(f.label, `<input type="text" class="prompt-input" data-testid="prompt-input-${i}" autocomplete="off" spellcheck="false" value="${esc(f.value)}"${f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : ""}>`)).join("")}
+    <div class="confirm-actions">
+      <button type="button" data-testid="prompt-cancel" value="cancel">Cancel</button>
+      <button type="button" class="is-primary" data-testid="prompt-ok" value="ok">${esc(opts.confirmLabel)}</button>
+    </div>`,
+  });
+  const inputs = [...dlg.querySelectorAll<HTMLInputElement>(".prompt-input")];
+  return new Promise((resolve) => {
+    let answer: string[] | null = null;
+    // view-state: (a dialog's own control: what it gives goes to the command that opened it)
+    dlg.addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest("button");
+      if (!b) return;
+      if (b.value === "ok") answer = inputs.map((x) => x.value);
+      dlg.close();
+    });
+    // view-state: (a dialog's own key: its answer goes to the command that opened it)
+    dlg.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || !(e.target as HTMLElement).matches(".prompt-input")) return;
+      e.preventDefault();
+      answer = inputs.map((x) => x.value);
+      dlg.close();
+    });
+    showModal(dlg, () => resolve(answer));
+    const first = inputs[opts.focus ?? 0];
+    first?.focus();
+    first?.select();
+  });
+}
+
 /** Modal question with one line to type in. Resolves with the text (possibly empty) when confirmed, or null when cancelled. */
 export function promptDialog(opts: PromptOptions): Promise<string | null> {
   const dlg = makeModal({

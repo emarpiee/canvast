@@ -135,7 +135,7 @@ import { mountPropertiesLayout } from "../ui/properties-layout";
 import { setPropsWhere } from "../ui/tool-hint";
 import { installCombobox } from "../ui/combobox";
 import { installMenuKeys } from "../ui/more-menu";
-import { chooseDialog, confirmDialog, promptDialog } from "../ui/confirm";
+import { chooseDialog, confirmDialog, promptDialog, promptFields } from "../ui/confirm";
 import { busyProgress, currentBusy, openBusyScreen, openStartScreen } from "../ui/busy-screen";
 import { canSwitchWorkspace, openWorkspaceSwitcher } from "../ui/workspace-switch";
 import type { BusyScreen } from "../ui/busy-screen";
@@ -1254,11 +1254,26 @@ async function start(): Promise<void> {
   };
   /** Save a custom ratio (a saved style of its own kind, so it is kept in the workspace and goes with every backup), then its name. */
   const saveCustomRatio = async (): Promise<void> => {
-    const got = await askRatio("Save a custom ratio", sheetRatio(doc, editor));
+    // (one dialog, its name and its ratio side by side: the ratio is the sheet's, the name is first to type)
+    const now = sheetRatio(doc, editor);
+    const got = await promptFields({
+      title: "Save a custom ratio",
+      lines: ["It is listed under Custom in the Shapes… list, and in Styles."],
+      fields: [
+        { label: "Name", value: "", placeholder: session.styles.nextName(RATIO_KIND.id) },
+        { label: "Ratio: 16:9, 3/2, 1.5, A4, or a size in px (1920 x 1080)", value: now === null ? "" : formatRatio(now) },
+      ],
+      confirmLabel: "Save",
+    });
     if (!got) return;
-    const name = await promptDialog({ title: "Name the ratio", lines: ["It is listed under Custom in the Shapes… list."], value: got.typed, confirmLabel: "Save" });
-    if (name === null) return;
-    const made = await saveStyle(RATIO_KIND.id, name, got.ratio);
+    const [name = "", typed = ""] = got;
+    const ratio = parseRatio(typed);
+    if (ratio === null || !(ratio > 0.01 && ratio < 100)) {
+      editor.message = `“${typed}” is not a ratio. Try 16:9, 3/2, 1.5, A4 or 1920 x 1080.`;
+      editor.changed();
+      return;
+    }
+    const made = await saveStyle(RATIO_KIND.id, name, ratio);
     editor.message = made ? `Saved the ratio “${made.name}”.` : "Could not save the ratio.";
     editor.changed();
   };
