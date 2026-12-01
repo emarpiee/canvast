@@ -3195,7 +3195,7 @@ Every change is held to how smoothly the canvas pans and zooms. The `Pan and zoo
 | Tiles drawn | 150 in a pan, 300 in a wheel zoom |
 | Tile sets thrown away | 2 for a pan not of whole pixels, 2 for a pan or 12 for a wheel zoom from a change of zoom |
 
-The budget is never loosened to let a change pass. A time over it once is run again before it counts (shared machines vary); the counts of tiles and sets do not depend on the machine.
+The budget is never loosened to let a change pass. A time over it once is run again before it counts (shared machines vary); the counts of tiles and sets do not depend on the machine. Chrome's profiler is started before the frames are counted (its own start stops the page for about half a second). *Run workflow* with `trace` set to `1` also keeps a Chromium trace of the first run, every thread, in the artifact.
 
 ---
 
