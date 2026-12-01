@@ -1675,12 +1675,12 @@ test("Vim and Helix keys: their mode under the note, Escape is the editor's (nev
   for (const keys of ["vim", "helix"] as const) {
     await command(p, "settings.set", { key: "notes.keys", value: keys });
     await p.getByTestId("asset-card").first().dblclick();
-    await expect(note(p).locator("[data-keys]")).toHaveAttribute("data-keys", keys);
+    await expect(note(p).first().locator("[data-keys]")).toHaveAttribute("data-keys", keys);
     const before = lines(await page(p).innerText());
     await endOf(p, words(p));
     await p.keyboard.press("Escape");
-    await expect(note(p)).toBeVisible(); // (Escape left insert mode only)
-    await expect(note(p).locator(".cm-vim-panel, .cm-hx-status-panel")).toContainText(keys === "vim" ? "NORMAL" : "NOR");
+    await expect(note(p).first()).toBeVisible(); // (Escape left insert mode only)
+    await expect(note(p).first().locator(".cm-vim-panel, .cm-hx-status-panel")).toContainText(keys === "vim" ? "NORMAL" : "NOR");
     // an edit by the mode's keys (Vim: the line copied below it; Helix: the line selected, copied, pasted) is typing: no command, no report
     await p.keyboard.type(keys === "vim" ? "yyp" : "xyp");
     await expect.poll(async () => lines(await page(p).innerText())).toBe(before + 1);
@@ -1689,7 +1689,7 @@ test("Vim and Helix keys: their mode under the note, Escape is the editor's (nev
     await expect.poll(async () => lines(await text(p))).toBe(before + 1);
     await p.keyboard.type(":q");
     await p.keyboard.press("Enter");
-    await expect(note(p)).toBeHidden();
+    await expect(note(p).first()).toBeHidden();
   }
 });
 
@@ -1711,9 +1711,9 @@ test("hiding the note open in the viewer leaves it first: its changes asked abou
       await p.keyboard.press("Control+s");
       await expect.poll(() => text(p)).toContain("and more");
       await p.keyboard.press("Escape");
-      await expect(note(p)).toBeHidden();
+      await expect(note(p).first()).toBeHidden();
     } else {
-      await expect(note(p)).toBeHidden();
+      await expect(note(p).first()).toBeHidden();
       await expect.poll(entries).toContainEqual({ name, hidden: true }); // (the version saved on leaving is the one hidden)
     }
   }

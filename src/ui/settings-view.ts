@@ -619,7 +619,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
   const panelsEl = root.querySelector<HTMLElement>(".set-panels")!;
   // (a page of cards only, `is-cards`, is laid out in columns: marked once, as its parts are fixed)
   for (const sec of panelsEl.querySelectorAll<HTMLElement>(":scope > section")) sec.classList.toggle("is-cards", [...sec.children].every((c) => c.matches("h2, .set-card")));
-  const noneEl = root.querySelector<HTMLElement>(".set-none")!;
+  const noneEl = root.querySelector<HTMLElement>('[data-testid="settings-none"]')!;
   const panels = [...root.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
   let current = "drawing";
   // A tab's panel is wired (its listeners) once; a later visit only draws it again. Wiring at every visit stacked the listeners: one press, two dialogs.
@@ -888,16 +888,19 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
   };
   /** Shortcuts' own search: a command by its name or group, or by its keys, typed (ctrl+z) or pressed (Press keys). */
   let keysPressing = false;
+  /** The keys pressed to find a shortcut (Press keys): only shortcuts with those keys match, not names (a "p" is no name's "p"). */
+  let keysPressed: string | null = null;
   const findKeys = (): void => {
     const input = root.querySelector<HTMLInputElement>("[data-keys-find]");
     if (!input) return;
     const q = input.value.trim().toLowerCase();
+    const pressed = keysPressed;
     const combo = q.replace(/\s+/g, "");
     const keyHit = (b: string): boolean => [b, displayCombo(b)].some((k) => { const s = k.toLowerCase().replace(/\s+/g, ""); return s === combo || (combo.includes("+") && s.includes(combo)); });
     let shown = 0;
     for (const row of root.querySelectorAll<HTMLElement>("[data-key-row]")) {
       const c = KEY_COMMANDS.find((x) => x.id === row.dataset["keyRow"]);
-      const hit = !q || !c || c.name.toLowerCase().includes(q) || c.group.toLowerCase().includes(q) || keymap.bindings(c.id).some(keyHit);
+      const hit = !q || !c || (pressed ? keymap.bindings(c.id).includes(pressed) : c.name.toLowerCase().includes(q) || c.group.toLowerCase().includes(q) || keymap.bindings(c.id).some(keyHit));
       row.hidden = !hit;
       if (hit) shown++;
     }
@@ -910,7 +913,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     for (const dt of root.querySelectorAll<HTMLElement>(".set-keys > .set-card dt")) {
       const dd = dt.nextElementSibling as HTMLElement | null;
       const text = `${dt.textContent} ${dd?.textContent ?? ""}`.toLowerCase();
-      const hit = !q || text.includes(q) || keyHit(dt.textContent ?? "");
+      const hit = !q || (pressed ? keyHit(dt.textContent ?? "") : text.includes(q) || keyHit(dt.textContent ?? ""));
       dt.hidden = !hit;
       if (dd) dd.hidden = !hit;
       if (hit && q) shown++;
@@ -929,7 +932,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
   };
   // view-state: (the shortcuts shown: a search, not a setting)
   root.addEventListener("input", (e) => {
-    if ((e.target as HTMLElement).matches?.("[data-keys-find]")) findKeys();
+    if ((e.target as HTMLElement).matches?.("[data-keys-find]")) (keysPressed = null), findKeys();
   });
   // view-state: (Press keys: the next keys pressed are searched for, not run)
   root.addEventListener("click", (e) => {
@@ -947,6 +950,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     if (!combo) return; // (a modifier alone: wait for the key it goes with)
     const input = root.querySelector<HTMLInputElement>("[data-keys-find]");
     if (input) input.value = displayCombo(combo);
+    keysPressed = combo;
     pressToFind(false);
     findKeys();
   }, true);
