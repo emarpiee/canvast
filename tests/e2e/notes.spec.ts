@@ -1735,3 +1735,27 @@ test("the cursor is drawn where typing goes: where a scrollbar takes room, not a
   });
   await expect.poll(gap).toBeLessThan(2);
 });
+
+test("in a note's window on a canvas, a table cell's selection bar floats whole over it: no panel keeps its opening rise (a frame for what floats inside)", async ({ app }) => {
+  const p = app.page;
+  await command(p, "settings.set", { key: "notes.panelMode", value: "window" });
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles({ name: "cells.md", mimeType: "text/markdown", buffer: Buffer.from("# Cells\n\n| Column 1 | Column 2 |\n| --- | --- |\n|  |  |\n") });
+  await expect(p.getByTestId("asset-card")).toHaveCount(1);
+  const hash = await p.evaluate(async () => (await window.__canvastDebug.catalogEntries())[0]!.hash);
+  await command(p, "go.canvas");
+  await p.evaluate((h) => window.__canvastDebug.placeFromLibrary(h), hash);
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.objects().length)).toBe(1);
+  const box = await p.evaluate(() => window.__canvastDebug.objectScreen(window.__canvastDebug.objects()[0]!.id)!.box);
+  await p.mouse.dblclick((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2);
+  const th = p.locator(".note-window .cm-content table th").first();
+  await expect(th).toBeVisible();
+  // (the window's panel, once open, keeps no translate: one kept made it the frame of fixed parts, and CodeMirror then laid its bars out in it)
+  await expect.poll(() => p.locator(".note-window .note-dock").evaluate((e) => getComputedStyle(e).translate)).toBe("none");
+  const b = (await th.boundingBox())!;
+  await p.mouse.dblclick(b.x + b.width - 14, b.y + b.height / 2);
+  const bar = p.locator(".me-selbar").filter({ visible: true });
+  await expect(bar).toBeVisible();
+  expect(await bar.evaluate((e) => getComputedStyle(e).position)).toBe("fixed");
+  expect((await bar.boundingBox())!.height).toBeLessThan(60); // (one row of buttons, not a word wrapped a letter a line)
+});

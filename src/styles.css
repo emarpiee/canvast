@@ -2810,8 +2810,10 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 :root[data-motion="subtle"] { --anim-move: 0; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes pop-in { from { opacity: 0; translate: 0 calc(var(--sp-3) * var(--anim-move)); } }
-/* Menus, popovers, panels and dialogs come in with a short fade and rise. */
-.pop-menu, .nav-menu, .place-menu, .assets-columns, .assets-search-pop, .layers-panel, .bookmarks-panel, .tags-panel, .search-help, .ctx-bar, .ctx-wrap > .toolbar, dialog.confirm[open] { animation: pop-in var(--dur-base) var(--ease-out) both; }
+/* Menus, popovers, panels and dialogs come in with a short fade and rise. `backwards`, never `both`: a rise kept after it ends
+   (translate: 0) makes the panel the frame of every fixed part inside it, and a note's bars and lists (CodeMirror's) were then laid out
+   in the panel's room, squeezed and cut (the selection bar of a table cell, one letter a line). */
+.pop-menu, .nav-menu, .place-menu, .assets-columns, .assets-search-pop, .layers-panel, .bookmarks-panel, .tags-panel, .search-help, .ctx-bar, .ctx-wrap > .toolbar, dialog.confirm[open] { animation: pop-in var(--dur-base) var(--ease-out) backwards; }
 dialog.confirm[open]::backdrop { animation: fade-in var(--dur-base) var(--ease-out) both; }
 /* A view fades in when it opens; so does a settings tab. */
 .library-view:not([hidden]), #settings-view:not([hidden]), .set-panels > section:not([hidden]), .viewer:not([hidden]) { animation: fade-in var(--dur-base) var(--ease-out) both; }
@@ -2900,7 +2902,7 @@ button, select, input, textarea, summary, [role="tab"] { transition: background-
 .colour-pop .cp :is(.cp-num, .cp-hex, .cp-select) { height: var(--field-h); min-height: var(--field-h); color: var(--hud-fg); background: var(--hud-bg); border: var(--line-w) solid var(--hud-edge); border-radius: var(--r-sm); font: var(--font-value); font-variant-numeric: tabular-nums; }
 .colour-pop .cp :is(.cp-num, .cp-select) { padding: 0 var(--s-4); }
 .colour-pop .cp .cp-hex :is(input, span) { font: var(--font-value); }
-.colour-pop, .pop-menu { animation: pop-in var(--dur-base) var(--ease-out) both; }
+.colour-pop, .pop-menu { animation: pop-in var(--dur-base) var(--ease-out) backwards; }
 /* Settings: the colour row is a button showing the colour and its hex; it opens the picker. */
 .set-colour { display: inline-flex; align-items: center; gap: var(--s-4); height: var(--ctl); padding: 0 var(--s-6); font: var(--font-control); color: inherit; background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); cursor: pointer; }
 .set-colour:hover { background: var(--hud-hover); }
