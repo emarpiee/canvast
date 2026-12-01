@@ -7,6 +7,7 @@ Notes are written in canvast's own Markdown editor: live, source or preview, wit
 - **Added:** Settings > Notes > **Keys in notes**: Normal, Vim or Helix (new), with the mode under the note and `:w` to save, `:q` to close, `:wq` and `:x` to save and close. Was the Vim keys switch: on is Vim. ([Writing](README.md#writing))
 - **Fixed:** with Vim keys, Escape (which leaves insert mode) closed the note, in the Library's viewer and on a canvas: Escape is the editor's in its words. Vim's own edits (undo, an indent, a line deleted) were taken for changes outside a command. ([Writing](README.md#writing))
 - **Fixed:** hiding the note or file open in the viewer, or in its panel on a canvas, left it on screen and editable, and a note's unsaved words were not saved: it is closed first, its changes asked about, and the version saved then is the one hidden; Cancel hides nothing. Hide folder does the same. ([Hidden items and passwords](README.md#hidden-items-and-passwords))
+- **Changed:** the Note tool goes back to Select (`V`) after making a note, the new card selected: a second click no longer makes another note file by accident. ([Writing](README.md#writing))
 - **Changed:** the board and canvas menu starts with the workspace, one row: its name, Rename and its ⋯ (Back up the workspace, Export the files as ZIP, Import a .canvast or ZIP…, Switch workspace…), then the boards and their canvases. ([Boards and canvases](README.md#boards-and-canvases))
 - **Changed:** backups and exports are named the same everywhere: **Back up the workspace** and **Back up the changes** (the whole workspace, the way back), **Export as .canvast** (a board, a canvas, items: to keep or share), **Export the files as ZIP** (the original files), **Import a .canvast or ZIP…**. A folder's **Export the files…** said it made a .canvast; it writes the files. ([Backups](README.md#backups))
 - **Changed:** Settings: the search is at the top of the list of pages; **Back to canvas** is gone (the view buttons at the top left go back). ([Settings](README.md#settings))
@@ -856,7 +857,7 @@ Pins keep your references in sight while you work: any canvas, or a folder of th
 
 ## 0.61.12 — Esc closes a note wherever the focus is (2026-11-22)
 
-- **Fixed before release:** the first `Esc` after a note opened still did not close it when the focus was somewhere other than the canvas itself; from anywhere but a field, a dialog or another panel, it now closes the note when nothing, or only the note's card, is selected. ([Notes on a canvas](README.md#notes-on-a-canvas))
+- **Fixed before release:** the first `Esc` after a note opened still did not close it when the focus was somewhere other than the canvas itself; from anywhere but a field, a dialog or another panel, it now closes the note when nothing, or only the note's card, is selected. ([Writing](README.md#writing))
 
 ### For developers
 
@@ -865,7 +866,7 @@ Pins keep your references in sight while you work: any canvas, or a folder of th
 ## 0.61.11 — A chosen gutter's width grips, Esc and the reference window fixed (2026-11-22)
 
 - **Added:** a chosen gutter (a click on its middle handle) is drawn solid with a grip on each side: drag one to widen or narrow that gutter alone. ([Comics and storyboards](README.md#comics-and-storyboards))
-- **Fixed before release:** the first `Esc` after a note opened from its card still did not close it in some styles: with only that card selected on the canvas, `Esc` now closes the note. ([Notes on a canvas](README.md#notes-on-a-canvas))
+- **Fixed before release:** the first `Esc` after a note opened from its card still did not close it in some styles: with only that card selected on the canvas, `Esc` now closes the note. ([Writing](README.md#writing))
 - **Fixed before release:** a reference window reopened after a reload could show a gallery instead of its board (what it showed was kept half a second late); it is kept at once. Fields in floating panels take the theme's text size. ([The Library](README.md#the-library))
 - **Fixed before release:** turning off *Keep file names* again left notes' path links to a tidied folder unchanged (the rename was reported before the move). ([Notes](README.md#notes))
 
@@ -879,14 +880,14 @@ Pins keep your references in sight while you work: any canvas, or a folder of th
 
 ## 0.61.9 — Esc closes a note the first time (2026-11-22)
 
-- **Fixed:** the first `Esc` after a note opened on a canvas did not close it: the focus was still on the canvas with the note's card selected, so it cleared the selection. A note now opens with the caret in its words; in the window, and with no focus anywhere, `Esc` closes it at once. ([Notes on a canvas](README.md#notes-on-a-canvas))
+- **Fixed:** the first `Esc` after a note opened on a canvas did not close it: the focus was still on the canvas with the note's card selected, so it cleared the selection. A note now opens with the caret in its words; in the window, and with no focus anywhere, `Esc` closes it at once. ([Writing](README.md#writing))
 
 ## 0.61.8 — Comic panels with their own handles, a reference window of the theme, Esc in every note style (2026-11-22)
 
 - **Changed:** comic panels have their own handles, as a balloon has: on each gutter a bar to move it (double-click: merge the two panels) and a handle at each end to turn it to any angle; the selected panel's corners move one by one. A cut shows only its line and the gutter it will leave until it is let go. Panels are their own kind (Layers, outline, no sheet handles) and follow their page when it is resized. ([Comics and storyboards](README.md#comics-and-storyboards))
 - **Fixed before release:** the Panel tool's Gutter, Margin and Border fields always failed (*the value of Set a comic option is text*). ([Comics and storyboards](README.md#comics-and-storyboards))
 - **Fixed before release:** the reference window now uses the theme's own parts: the Styles panel's chooser for what it shows (one menu: boards, all pictures, folders), its search field, the picture count by its title, the panels' spacing and corners at every density. ([The Library](README.md#the-library))
-- **Fixed:** `Esc` did not close a note on a canvas in the editor styles that show a toolbar (the toolbar was taken for an open menu); it closes it in every style, in the panel and in the window. ([Notes on a canvas](README.md#notes-on-a-canvas))
+- **Fixed:** `Esc` did not close a note on a canvas in the editor styles that show a toolbar (the toolbar was taken for an open menu); it closes it in every style, in the panel and in the window. ([Writing](README.md#writing))
 
 ### For developers
 
@@ -898,7 +899,7 @@ Pins keep your references in sight while you work: any canvas, or a folder of th
 - **Fixed before release:** the reference window lagged: it blurred the canvas behind it at every frame, built its board again at every change and read the whole library each time. It is now opaque, moves pictures in place, reads the library once and builds a gallery 200 pictures at a time. ([The Library](README.md#the-library))
 - **Fixed before release:** keys and pastes in a reference window reached the canvas or the Library behind it (Ctrl+V pasted there); they now stay in the window, which has the canvas's controls on a board: wheel zoom, Shift+wheel and middle-button or Space pan, a box to select, arrows, Delete, copy, cut, paste, duplicate, undo and redo. ([The Library](README.md#the-library))
 - **Fixed:** links like `![[Hard Edges.png]]` in notes did not follow a file renamed to its tidy name (`hard_edges.png`) in the desktop app: the item was renamed before the notes were told its old name. *Repair links in notes* now also repairs such links. ([Notes](README.md#notes))
-- **Fixed:** `Esc` did not close a note open on a canvas (the editor took it); it closes it now, after the editor's own menus, and also from the canvas when nothing is selected. ([Notes on a canvas](README.md#notes-on-a-canvas))
+- **Fixed:** `Esc` did not close a note open on a canvas (the editor took it); it closes it now, after the editor's own menus, and also from the canvas when nothing is selected. ([Writing](README.md#writing))
 - **Fixed before release:** the Panel tool cuts as a knife: a line drawn at any angle across the page cuts every panel it crosses (Alt starts one on a gutter). ([Comics and storyboards](README.md#comics-and-storyboards))
 
 ## 0.61.6 — Reference window controls marked as view state (2026-11-22)
@@ -939,7 +940,7 @@ Pins keep your references in sight while you work: any canvas, or a folder of th
 - **Changed:** a closed path (drawn with the Path tool, a lasso, an edited shape) can be an adjustment shape too, and a shape made a path stays one. ([Adjust](README.md#adjust))
 - **Fixed:** turning off *Keep file names* in the desktop app broke links to pictures in notes when the folders' spelling changed on disk too (`My Pictures` to `my_pictures`); every file the app moves or renames now has the links to it follow, and so do the items in a library folder that is renamed, moved or deleted. Two link updates no longer overlap and undo each other. ([Notes](README.md#notes))
 - **Added:** *Repair links in notes* (Settings > Notes): links to pictures and files that find nothing are written again to the item they meant, by its name as written or as a disk spells it. ([Notes](README.md#notes))
-- **Changed:** `Esc` closes a note, PDF or other file open in the panel or window on a canvas, as its ✕ does (asking about unsaved changes); the editor's own menus close first. ([Notes on a canvas](README.md#notes-on-a-canvas))
+- **Changed:** `Esc` closes a note, PDF or other file open in the panel or window on a canvas, as its ✕ does (asking about unsaved changes); the editor's own menus close first. ([Writing](README.md#writing))
 - **Changed:** a PDF's page taken out with *Extract this page*, and pages or files imported from a ZIP or comic book, are filed in the folder the PDF or ZIP is in (in none when it is in none), not in no folder or the extracted frames' folder; *Extracted pages go to* (Settings > Saving to the library) chooses. ([ZIPs and comic books](README.md#zips-and-comic-books))
 
 ## 0.61.1 — ZIPs and comic books, a faster Library (2026-11-17)

@@ -2365,6 +2365,9 @@ async function start(): Promise<void> {
     if (!rec) return;
     const o = imageAt(rec, doc, view, at.x, at.y, widthPx, (widthPx * rec.pixelH) / rec.pixelW, doc.topZ() + 1);
     doc.commit(doc.transaction("New note", [o]));
+    // (back to Select, the card selected: each note is a file, so a second click must not make another one by accident; the owner's ask,
+    // the one tool that does not stay after making something)
+    editor.setTool("select");
     editor.select([o.id]);
     editor.changed();
     void notePanel.open(rec.hash);

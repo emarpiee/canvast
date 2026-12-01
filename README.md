@@ -1423,7 +1423,7 @@ Make a note's headings easy to scan: each level in its own colour of a rainbow.
 | New notes | |
 | --- | --- |
 | Name | *New note name* (Settings > Notes; `Note {yyyy}-{mm}-{dd} {hhmmss}` at first), which is also its title |
-| From the Note tool | The note goes in the Notes folder, its card is placed where you clicked and it opens in the Note panel |
+| From the Note tool | The note goes in the Notes folder, its card is placed where you clicked and it opens in the Note panel; the tool goes back to Select (`V`), the card selected, so a second click makes no second note |
 | From texts on a card | Texts on a card (what the Note tool made before notes were files; a card is also one of a text's box options) become notes with **Make note files** in their Actions bar: the same place, width and stacking, the text in a `.md` file named by its first line |
 
 ### Live, Source and Preview

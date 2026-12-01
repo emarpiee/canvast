@@ -1022,6 +1022,8 @@ test("the Note tool (M) makes a note file in the Notes folder, places its card a
   await expect(heading(p, 1, panel)).toHaveText(/^(# )?Idea \d{4}$/); // (opened to write in: its line may show its mark)
   await expect(panel.locator(".panel-head h2")).toHaveText(/^Idea \d{4}\.md$/);
   await expect.poll(async () => (await objs()).map((o) => o.kind)).toEqual(["image"]);
+  // The tool is Select again: a second click makes no second note by accident
+  expect(await p.evaluate(() => window.__canvastDebug.tool())).toBe("select");
   // A text on a card (made before notes were files) becomes a note: the same place and stacking, its words in the file.
   await panel.locator("[data-close]").click();
   await p.keyboard.press("t");
