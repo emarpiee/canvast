@@ -316,6 +316,7 @@ test("notes-styles", async ({ scene: s }) => {
 test("notes-keys", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 150 });
   await s.p.evaluate(() => window.__canvastDebug.setSetting("notes.keys", "vim"));
+  await s.p.setViewportSize({ width: 1100, height: 520 }); // (a short window: the note's last lines and Vim's line under them, close together)
   await open(s, CHECKLIST);
   await away(s);
   // (out of insert mode, then Vim's command line, :w typed: saves the note)
