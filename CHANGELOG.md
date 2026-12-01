@@ -2,6 +2,8 @@
 
 ## 1.0.1 — The cursor where typing goes (2026-12-01)
 
+A fix for writing notes: the cursor is drawn where typing goes again, where scrollbars take room.
+
 - **Fixed:** in a note, the cursor was drawn about a letter ahead of where typing goes (the selection too) where scrollbars take room (Firefox, classic scrollbars): a Backspace took the letter before the one it seemed to. ([Writing](README.md#writing))
 
 ### For developers
