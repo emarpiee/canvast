@@ -312,16 +312,3 @@ test("notes-styles", async ({ scene: s }) => {
   await s.settle(500);
   await s.shot("notes-styles", await s.around({ els: [".set-card:has([data-reset-styles]) .set-card-head", '[data-testid="note-style-sample"]'], pad: 12 }));
 });
-
-test("notes-keys", async ({ scene: s }) => {
-  await s.look({ theme: "dark", hue: 150 });
-  await s.p.evaluate(() => window.__canvastDebug.setSetting("notes.keys", "vim"));
-  await open(s, CHECKLIST);
-  await away(s);
-  // (out of insert mode, then Vim's command line, :w typed: saves the note)
-  await s.p.keyboard.press("Escape");
-  await s.p.keyboard.type(":w");
-  await ed(s).locator(".cm-vim-panel input").waitFor();
-  await s.settle();
-  await s.shot("notes-keys", await s.around({ els: [".viewer-note .cm-line.me-h1", ".cm-vim-panel"], pad: 16 }));
-});

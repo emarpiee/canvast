@@ -25,8 +25,6 @@ import { CALLOUT_TYPES, calloutLook } from "./callouts";
 import { linkPopover, type LinkTarget } from "./link-popover";
 import { closePopover, openPopover, setMenuHost, type MenuHost, type PopItem } from "./popover";
 import { taskStateItems } from "./task-states";
-import { Vim, vim } from "@replit/codemirror-vim";
-import { commands as helixCommands, helix } from "codemirror-helix";
 import { DEFAULT_ICONS, type IconName } from "./icons";
 import { markdownLook } from "./highlight";
 import { codeBlockOf, codeFlair, copyButton, livePreview, refresh, setCodeNumbers, type CellEditor, type CellEvents, type LiveContext } from "./live";
@@ -223,12 +221,6 @@ export interface EditorOptions {
   modeKeys?: { liveOrPreview?: string; source?: string };
   /** How the host's bindings of those keys read, for the toolbar's tooltips ("Ctrl+E"). */
   keyNames?: { liveOrPreview?: string; source?: string };
-  /** A modal editor's keys: Vim's (`@replit/codemirror-vim`) or Helix's (`codemirror-helix`), with their mode shown under the note and
-   *  :w (save), :q (`onQuit`), :wq and :x. Escape is then the editor's: the editor's root carries `data-keys` so a host leaves it alone.
-   *  Default: the usual keys. */
-  keys?: "vim" | "helix";
-  /** :q, or :wq and :x (`save`): the host closes the note, saving it first for `save`. */
-  onQuit?(save: boolean): void;
   /** Behaviours turned off by their id (behaviors/index.ts): every one is on unless set to false here. */
   behaviors?: Partial<Record<BehaviorId, boolean>>;
   /** A sign typed over selected words goes round them (`*`, `` ` ``, brackets, quotes). Default true. */
@@ -294,19 +286,6 @@ const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt
 const isMac = typeof navigator !== "undefined" && /Mac|iP(hone|ad)/.test(navigator.platform);
 
 /** Make an editor in `opts.parent`. */
-/** What Vim's :w, :q, :wq and :x do in each editor (Vim's ex commands are global: each finds its editor by its view). */
-const vimQuit = new WeakMap<EditorView, (what: "write" | "quit" | "wq") => void>();
-let vimExDefined = false;
-function defineVimEx(): void {
-  if (vimExDefined) return;
-  vimExDefined = true;
-  const on = (what: "write" | "quit" | "wq") => (cm: { cm6?: EditorView }): void => void (cm.cm6 && vimQuit.get(cm.cm6)?.(what));
-  Vim.defineEx("write", "w", on("write"));
-  Vim.defineEx("quit", "q", on("quit"));
-  Vim.defineEx("wq", "wq", on("wq"));
-  Vim.defineEx("xit", "x", on("wq"));
-}
-
 export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   if (opts.injectStyles !== false) injectStyles(opts.parent.ownerDocument);
   const host: EditorHost = opts.host ?? {};
@@ -540,23 +519,6 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       ...(on("paste-rules") ? [pasteRules(host, plain, { link: labels.pasteLink, text: labels.pasteText, menu: labels.pasteMenu })] : []),
       ...(on("link-follow") ? [linkFollow((t) => (host.open ? (host.open(followed(t)), true) : false), () => mode === "live")] : []),
     ];
-    // shortcut: no Vim or Helix keys in a table cell (its Escape and Enter move between cells); give cells the modes if their users ask.
-    if (opts.keys && !plain && !cell) {
-      const quit = (what: "write" | "quit" | "wq"): void => void (what === "write" ? runCommand("save") : opts.onQuit?.(what === "wq"));
-      out.unshift(
-        // (a key the modal editor acts on in the words is typing, whatever it changes: an undo, an indent, a line deleted; marked for onEdit)
-        Prec.highest(EditorView.domEventHandlers({ keydown: () => void ((modalKey = true), window.setTimeout(() => (modalKey = false))) })),
-        EditorView.editorAttributes.of({ "data-keys": opts.keys }),
-        ...(opts.keys === "vim"
-          ? [Prec.highest(vim({ status: true }))]
-          : [Prec.highest(helix()), helixCommands.of([
-              { name: "write", aliases: ["w"], help: "Save the note", handler: () => quit("write") },
-              { name: "quit", aliases: ["q"], help: "Close the note", handler: () => quit("quit") },
-              { name: "write-quit", aliases: ["wq", "x"], help: "Save the note and close it", handler: () => quit("wq") },
-            ])]),
-      );
-      if (opts.keys === "vim") defineVimEx();
-    }
     if (!plain) {
       out.push(markdown({ base: markdownLanguage, extensions: EXTENSIONS, addKeymap: !cell }), markdownLook, selectionBar({ icons, labels: labels as unknown as Record<string, string>, runCommand: (a) => runCommand(a), ...(cell ? { turnInto: CELL_BLOCKS } : {}), ...(host.chooseItem ? { replace: (v: EditorView, pos: number) => void replaceLinkAt(v, pos, (k) => host.chooseItem!(k)) } : {}) }), autocompletion({ override: [complete], icons: false, activateOnTyping: true }));
       if (host.codeSpans) out.push(codeColours(host.codeSpans));
@@ -565,8 +527,6 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     }
     return out;
   };
-  /** A key of Vim or Helix is being handled now (its edits are typing: onEdit). */
-  let modalKey = false;
   /** The note's outline (outline.ts): made with the view, below. */
   let outline: Outline | null = null;
   let outlineTimer = 0;
@@ -577,7 +537,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     placeholderExt(labels.placeholder),
     EditorView.updateListener.of((u) => {
       if (u.docChanged && !silent) opts.onChange?.(u.state.sliceDoc());
-      if (u.docChanged && !silent) for (const tr of u.transactions) if (tr.docChanged) opts.onEdit?.(modalKey ? "input.modal" : tr.annotation(Transaction.userEvent));
+      if (u.docChanged && !silent) for (const tr of u.transactions) if (tr.docChanged) opts.onEdit?.(tr.annotation(Transaction.userEvent));
       // (the outline follows the headings and the cursor; its place follows the find bar and the editor's size)
       if (u.docChanged || u.selectionSet) outlineSoon();
       if (u.geometryChanged) outline?.place();
@@ -684,7 +644,6 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const lineEnds = (text: string): Extension => (/\r\n/.test(text) && !/(^|[^\r])\n/.test(text) ? EditorState.lineSeparator.of("\r\n") : []);
   const stateOf = (text: string): EditorState => EditorState.create({ doc: text, extensions: [extensions, lineEnds(text)] });
   const view = new EditorView({ state: stateOf(opts.value ?? ""), parent: body });
-  if (opts.keys === "vim") vimQuit.set(view, (what) => void (what === "write" ? runCommand("save", undefined, view) : opts.onQuit?.(what === "wq")));
   if (!plain) initialFolds(view);
   outline = plain ? null : mountOutline(body, view, { previewing: () => mode === "preview", page, labels: { outline: labels.outline, noHeadings: labels.noHeadings, resize: labels.outlineResize } });
   outline?.set(opts.outline ?? "off");

@@ -4,14 +4,12 @@
 
 Notes are written in canvast's own Markdown editor: live, source or preview, with tasks, callouts, tables, code, math and diagrams. Every action of the app is now a command, so **Activity** lists what you and AI agents did, to run again or keep as a **macro**, and an agent's pointer is seen on every button it presses.
 
-- **Added:** Settings > Notes > **Keys in notes**: Normal, Vim or Helix (new), with the mode under the note and `:w` to save, `:q` to close, `:wq` and `:x` to save and close. Was the Vim keys switch: on is Vim. ([Writing](README.md#writing))
-- **Fixed:** with Vim keys, Escape (which leaves insert mode) closed the note, in the Library's viewer and on a canvas: Escape is the editor's in its words. Vim's own edits (undo, an indent, a line deleted) were taken for changes outside a command. ([Writing](README.md#writing))
 - **Fixed:** hiding the note or file open in the viewer, or in its panel on a canvas, left it on screen and editable, and a note's unsaved words were not saved: it is closed first, its changes asked about, and the version saved then is the one hidden; Cancel hides nothing. Hide folder does the same. ([Hidden items and passwords](README.md#hidden-items-and-passwords))
 - **Changed:** the board and canvas menu starts with the workspace, one row: its name, Rename and its ⋯ (Back up the workspace, Export the files as ZIP, Import a .canvast or ZIP…, Switch workspace…), then the boards and their canvases. ([Boards and canvases](README.md#boards-and-canvases))
 - **Changed:** backups and exports are named the same everywhere: **Back up the workspace** and **Back up the changes** (the whole workspace, the way back), **Export as .canvast** (a board, a canvas, items: to keep or share), **Export the files as ZIP** (the original files), **Import a .canvast or ZIP…**. A folder's **Export the files…** said it made a .canvast; it writes the files. ([Backups](README.md#backups))
 - **Changed:** Settings: the search is at the top of the list of pages; **Back to canvas** is gone (the view buttons at the top left go back). ([Settings](README.md#settings))
 - **Changed:** Settings > Shortcuts: a key is a chip, pressed to change it (the others stay), its × takes it away, two keys read "A or B"; **+** adds one, ↺ resets; a clash is asked about under its row; *This device* is said once. Its own search finds a shortcut by its name or its keys, typed or pressed (**Press keys**). ([Keyboard and pointer reference](README.md#keyboard-and-pointer-reference))
-- **Docs:** pictures taken again for Settings, Shortcuts, Storage, the board and canvas menu and the desktop app; a new one of Vim's command line in a note.
+- **Docs:** pictures taken again for Settings, Shortcuts, Storage, the board and canvas menu and the desktop app.
 
 ### Highlights
 
@@ -24,8 +22,8 @@ Notes are written in canvast's own Markdown editor: live, source or preview, wit
 
 ### For developers
 
-- `src/ui/export-words.ts` (`EXPORT_WORDS`) holds every backup, export and import wording; `npm run check:components` refuses the old ones elsewhere. `codemirror-helix` (MPL-2.0, unmodified, its source linked in the notices) is the editor package's second modal option (`keys: "vim" | "helix"`, `onQuit`, `data-keys` on the editor); a key it handles in the words is typing (`input.modal`).
-- Tests: `notes.spec` (Vim and Helix keys; hiding the open note), `settings.spec` (the shortcut chips and search), `organize.spec`, `desktop.spec` and the shots follow the workspace row and the new words. The command guard enables without a page (unit tests had failed on `window` since 0.63.42); `desktop.spec`'s window size compares with the window's first size; `notes.spec` waits for a picture's zoom to be written.
+- `src/ui/export-words.ts` (`EXPORT_WORDS`) holds every backup, export and import wording; `npm run check:components` refuses the old ones elsewhere.
+- Tests: `notes.spec` (hiding the open note), `settings.spec` (the shortcut chips and search), `organize.spec`, `desktop.spec` and the shots follow the workspace row and the new words. The command guard enables without a page (unit tests had failed on `window` since 0.63.42); `desktop.spec`'s window size compares with the window's first size; `notes.spec` waits for a picture's zoom to be written.
 
 ## 0.63.54 — The animation at the top, made again (2026-12-01)
 
@@ -204,7 +202,7 @@ Notes are written in canvast's own Markdown editor: live, source or preview, wit
 
 ### For developers
 
-- `THIRD_PARTY_NOTICES.md` and the README's licences list CodeMirror and Lezer, KaTeX, Pele and codemirror-vim (SunEditor is gone); the notes editor package's READMEs (`src/markdown-editor/`) follow its features. Shots: `ShotSpec.selection` keeps the selection in a picture.
+- `THIRD_PARTY_NOTICES.md` and the README's licences list CodeMirror and Lezer, KaTeX and Pele (SunEditor is gone); the notes editor package's READMEs (`src/markdown-editor/`) follow its features. Shots: `ShotSpec.selection` keeps the selection in a picture.
 
 ## 0.63.35 — Callout cards (2026-11-29)
 
@@ -339,7 +337,7 @@ Notes are written in canvast's own Markdown editor: live, source or preview, wit
 
 - **Changed:** notes are written in canvast's own Markdown editor, in place of the rich text editor: live mode shows a note as it reads while you write (its marks only where the cursor is, pictures, task boxes and tables drawn in place), source mode shows the Markdown as written, preview mode draws the page; Settings > Notes > Notes open in sets the default and each note's toolbar switches (Ctrl+E: preview and back). What is saved is exactly what was typed (B37). ([Notes](README.md#notes))
 - **Changed:** in live mode the lines being written show their marks once the note has been clicked into (links, wiki links and highlights only under the cursor); code blocks are cards with their language and a Copy button, `> [!note]` callouts are coloured cards, tables are edited in place (Tab, Enter, add a row or a column), and selected words get a bar with Turn into and the formats. Source mode shows the Markdown styled as it reads. (B37) ([Notes](README.md#notes))
-- **Added:** math (`$…$`, `$$…$$`) and Mermaid diagrams drawn in notes; a `[[link]]`'s note opens in a popover to read and write in (or to make it); a right-click menu (link, highlight colours, cut, copy, paste, callouts, select all, undo, redo); folding of headings, lists and callouts; Vim keys as a setting; a guessed language for code blocks that name none; tables' columns resized and dragged; `@` Date… and `/Page` (B12). ([Notes](README.md#notes))
+- **Added:** math (`$…$`, `$$…$$`) and Mermaid diagrams drawn in notes; a `[[link]]`'s note opens in a popover to read and write in (or to make it); a right-click menu (link, highlight colours, cut, copy, paste, callouts, select all, undo, redo); folding of headings, lists and callouts; a guessed language for code blocks that name none; tables' columns resized and dragged; `@` Date… and `/Page` (B12). ([Notes](README.md#notes))
 - **Changed:** a page pasted into a note becomes Markdown (a notes app's front matter, embeds and pictures too); a web address or a `[[link]]` pasted over words makes them the link; pictures pasted, dropped or chosen go on a line of their own. ([Notes](README.md#notes))
 - **Removed:** rich text notes and the editor styles: a `.note.html` file is now a page of the library, not a note. ([Notes](README.md#notes))
 

@@ -26,7 +26,6 @@ A Markdown editor for the web with three modes: **live** (the text shown as it r
 | Right-click menu | The link (open, copy, replace), highlights in eight colours, cut, copy, paste, clear formatting, a callout (make, change, remove), a task's state, select all (also the Menu key, Shift+F10) |
 | Callouts, task states, comments | `> [!type]` callouts with their icons and colours (`-` folded, `+` open), task states (`[/]`, `[!]`, `[*]` and others) with their icons, `%%comments%%` left out of the preview; `<kbd>` and the simple HTML tags drawn in live mode; escapes as notes apps read them |
 | Folding | Headings, list items with children, callouts (`> [!type]-` starts folded) |
-| Vim, Helix | A modal editor's keys, as an option (`keys: "vim"`, `@replit/codemirror-vim`; `keys: "helix"`, `codemirror-helix`), with :w, :q (`onQuit`), :wq and :x; the editor's root carries `data-keys` so the host leaves Escape to it |
 
 ## Use it
 
