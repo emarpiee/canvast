@@ -1385,6 +1385,9 @@ Format selected words, or turn their block into a list or a heading, from the ba
 | **Find** | `Ctrl+F` finds (and replaces) in the note, with match case, whole words and regular expressions; in Preview it finds in the page |
 | **Outline** | The outline button floats the note's headings at the left or the right (kept from note to note); a heading clicked goes to it |
 | **Zoom** | The viewer's **−**, **+** and percentage, `+`, `-` and `0` (or with `Ctrl` while typing) and `Ctrl` + wheel: only the words grow, the file does not change |
+| **Vim or Helix keys** | **Keys in notes** (Settings > Notes): Normal, **Vim** (normal, insert and visual modes, counts, registers, marks) or **Helix** (select, then act: normal, insert and select modes, the space and goto menus). The mode shows under the note; `:w` saves, `:q` closes, `:wq` and `:x` save and close. Escape is the editor's there: it never closes the note (its × or `:q` does). A table's cells keep the usual keys |
+
+![A note written with Vim keys: its checklist, and under it Vim's command line with :w typed, to save it](docs/screenshots/notes-keys.webp)
 
 | Keys | |
 | --- | --- |
@@ -2609,7 +2612,7 @@ Make the app yours: theme, theme colour, density and the canvas.
 | Drawing and selection | Pen, colour picker model and layout, pen width and stabilizer, lasso filter, snapping, align to the selection box, grid spacing for Arrange, initial shape and paint, the distance Fill gaps closes openings by, eraser |
 | Navigation | How `W` `A` `S` `D` choose the next object (nearest in view or anywhere, by layer or by name A to Z, in view or anywhere); focus on the object or keep the zoom; camera travel (style, time, longest trip, easing) and the wait at each tour stop; whether dragging near an edge pans the view, and how fast (Pan at the edge while dragging, Edge panning speed) |
 | Shortcuts | Rebind any shortcut to a key or a chord; the full list is also on `?` |
-| Notes | On a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Auto-surround selected text; Save notes on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Note cards show properties); light or dark previews (Preview look); Write tags and properties into note files, automatic dates, titles and renames on save; Repair links in notes; Note styles (headings, words, lists, tasks, tables) |
+| Notes | On a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Keys in notes (Normal, Vim or Helix), Auto-surround selected text; Save notes on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Note cards show properties); light or dark previews (Preview look); Write tags and properties into note files, automatic dates, titles and renames on save; Repair links in notes; Note styles (headings, words, lists, tasks, tables) |
 | Media and playback | Players: starting volume and step sizes. The library viewer: its edges (a click on the left or right goes to the previous or next item), how long the player stays while a video plays, slideshow time |
 | Saving to the library | Extracted frames and PDF pages (format, quality, a page's resolution, folder, name, tags) and edited pictures (format, quality, folder, name, tags), and the folder and tags of what is saved to the library from the canvas, one pair for each kind: pictures from Export… (*Exports*, `export`), patterns (*Patterns*, `pattern`) and shapes saved as SVG (*Shapes*, `shape`); screenshots have theirs in the Screenshot group. **Pasted picture name**: a picture pasted from another app has no name of its own (browsers call it `image.png`), so it is named by this pattern, `pasted-{yyyy}-{mm}-{dd}-{hhmmss}` by default, with the words of a screenshot's name; a file copied in a file manager keeps its own. In the desktop app, Keep file names and Sort files by kind |
 | Screenshot | Format, quality, pattern, transparency, interface, clipboard, folder, name and tags |
@@ -3319,7 +3322,8 @@ The colour picker in `src/colour-picker/` is also published on its own and keeps
 | Lucide icons, in the built file | ISC |
 | Inter font, in the built file | SIL Open Font License 1.1 |
 | CodeMirror and Lezer (the notes editor), in the built file | MIT |
-| KaTeX (math in notes) and Pele (diagrams in notes), in the built file | MIT |
+| KaTeX (math in notes), Pele (diagrams in notes) and codemirror-vim (Vim keys in notes), in the built file | MIT |
+| codemirror-helix (Helix keys in notes), in the built file, unmodified ([its source](https://gitlab.com/_rvidal/codemirror-helix)) | MPL-2.0 |
 | pdf.js (draws PDFs), in the built file | Apache-2.0 |
 | three.js (draws 3D models), in the built file | MIT |
 | PhotoCraft (its released web build, unchanged), in the built file | MIT or Apache-2.0 |

@@ -103,6 +103,7 @@ export function mountFilePanel(
       else if (await leave()) deps.showInLibrary(hash);
     },
     showCanvas: () => shut(),
+    close: () => void leave(),
     moved: () => undefined, // (the card on the canvas follows the new version by itself)
     refresh: async () => undefined,
     hidden: () => deps.hidden(),
@@ -229,6 +230,8 @@ export function mountFilePanel(
     if (!inside && el !== hosts.window && (elsewhere || !onlyItsCard || ed.editingText)) return why(elsewhere ? "a field or another panel" : ed.editingText ? "editing text" : "something else selected");
     const pop = [...document.querySelectorAll(POPUPS)].find(showing);
     if (pop) return why(`a menu open: ${pop.className}`);
+    // (Vim's or Helix's keys: Escape leaves their insert or select mode, never the note; :q or the × closes it)
+    if (t?.closest("[data-keys]")) return why("the note's Vim or Helix keys");
     e.preventDefault();
     e.stopImmediatePropagation();
     why("closing");

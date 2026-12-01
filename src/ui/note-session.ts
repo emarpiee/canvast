@@ -40,6 +40,8 @@ export interface NotePlace {
   refresh(): Promise<void>;
   /** Hidden items are listed (hidden mode). */
   hidden(): boolean;
+  /** Close the note as its × does (the editor's :q), asking about changes not saved. */
+  close?(): void;
 }
 
 /** What every open note reads. */
@@ -251,6 +253,12 @@ export class OpenNote {
       },
       save: () => this.save(),
       refreshWhole: () => this.readWhole(),
+      keys: this.deps.settings.get("notes.keys"),
+      // (the editor's :q and :wq, :x: closed as its × does, saved first for :wq)
+      quit: async (save) => {
+        if (save && !(await this.save())) return;
+        this.place.close?.();
+      },
       // A video in the note plays in the app's own player (the canvas's and the viewer's controls, its device settings).
       player: (video, box, url) => {
         const controls = mountPlayerControls(box, this.deps.settings, { extract: () => undefined });

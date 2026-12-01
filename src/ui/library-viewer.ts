@@ -117,6 +117,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     importFiles: (files) => ctx.view.importFiles(files),
     show: (hash) => showSlide(hash),
     showCanvas: ctx.showCanvas,
+    close: () => void leaveNote().then((ok) => ok && closeSlide()),
     moved: (from, to) => {
       if (slideHash === from) slideHash = to;
       if (ctx.selected === from) ctx.selected = ctx.anchor = to;
@@ -1060,7 +1061,8 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
       // Escape the file did not use itself (its list, its find bar, a popover closed first) closes the viewer, from its words too, as it
       // does for a picture: the selection stays, so its details stay.
       if (e.key === "Escape") {
-        if (e.defaultPrevented) return;
+        // (Vim's or Helix's keys: Escape leaves their insert or select mode, never the note; :q or the × closes it)
+        if (e.defaultPrevented || (e.target as HTMLElement).closest("[data-keys]")) return;
       } else if (typing || (e.target as HTMLElement).isContentEditable || (e.target as HTMLElement).closest('[contenteditable="true"]') || !/^(ArrowLeft|ArrowRight|i|I|f|F)$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return; // (Alt with an arrow: back and forward, file-history.ts)
       // (with the cursor out of the words, as on a button of its toolbar, the viewer's own keys are still the viewer's)
     }

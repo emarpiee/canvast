@@ -231,6 +231,8 @@ export const SETTINGS = {
   "notes.folder": { scope: "workspace", default: "Notes", validate: text(60), effect: "immediate" } as Def<string>,
   "notes.look": { scope: "device", default: "auto", validate: oneOf("auto", "light", "dark"), effect: "immediate" } as Def<"auto" | "light" | "dark">,
   "notes.panelMode": { scope: "device", default: "panel", validate: oneOf("panel", "window"), effect: "immediate" } as Def<"panel" | "window">,
+  /** The keys notes are written with: the usual ones, or a modal editor's (Vim, Helix). Was `notes.vim` (on: "vim"). */
+  "notes.keys": { scope: "device", default: "normal", validate: oneOf("normal", "vim", "helix"), effect: "immediate" } as Def<"normal" | "vim" | "helix">,
   // Note styles (Settings > Notes): what the note's words, links, tables and headings look like in the editor, its preview and its card;
   // a colour left empty is the theme's.
   "notes.outline": { scope: "device", default: "off", validate: oneOf("off", "left", "right"), effect: "immediate" } as Def<"off" | "left" | "right">,
@@ -387,6 +389,8 @@ export class SettingsStore {
       const parsed: unknown = text ? JSON.parse(text) : {};
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>;
       // Before settings existed, the last view was stored on its own.
+      // (Vim keys were a switch before: on is "vim")
+      if (raw["notes.keys"] === undefined && raw["notes.vim"] === true) raw["notes.keys"] = "vim";
       if (raw["ui.view"] === undefined) {
         const legacy = storage?.getItem(LEGACY_VIEW_KEY);
         if (legacy) raw["ui.view"] = legacy;

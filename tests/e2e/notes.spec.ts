@@ -1665,6 +1665,32 @@ test("Preview opens where the cursor is, not at the top, and finds in its page w
 });
 
 
+test("Vim and Helix keys: their mode under the note, Escape is the editor's (never closes the note), :w saves, :q closes; their edits are typing", async ({ app }) => {
+  const p = app.page;
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles({ name: "keys.md", mimeType: "text/markdown", buffer: Buffer.from("# Keys\n\nalpha beta\n") });
+  const lines = (s: string): number => (s.match(/alpha beta/g) ?? []).length;
+  for (const keys of ["vim", "helix"] as const) {
+    await command(p, "settings.set", { key: "notes.keys", value: keys });
+    await p.getByTestId("asset-card").first().dblclick();
+    await expect(note(p).locator("[data-keys]")).toHaveAttribute("data-keys", keys);
+    const before = lines(await page(p).innerText());
+    await endOf(p, words(p));
+    await p.keyboard.press("Escape");
+    await expect(note(p)).toBeVisible(); // (Escape left insert mode only)
+    await expect(note(p).locator(".cm-vim-panel, .cm-hx-status-panel")).toContainText(keys === "vim" ? "NORMAL" : "NOR");
+    // an edit by the mode's keys (Vim: the line copied below it; Helix: the line selected, copied, pasted) is typing: no command, no report
+    await p.keyboard.type(keys === "vim" ? "yyp" : "xyp");
+    await expect.poll(async () => lines(await page(p).innerText())).toBe(before + 1);
+    await p.keyboard.type(":w");
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => lines(await text(p))).toBe(before + 1);
+    await p.keyboard.type(":q");
+    await p.keyboard.press("Enter");
+    await expect(note(p)).toBeHidden();
+  }
+});
+
 test("hiding the note open in the viewer leaves it first: its changes asked about and saved, the saved version hidden; Cancel keeps it open and shown", async ({ app }) => {
   const p = app.page;
   await command(p, "go.library");
