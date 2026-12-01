@@ -48,6 +48,9 @@ const KNOWN = [
   // no address (scripts/artcraft/photocraft/package.mjs), and its frame keeps this page's policy: connect-src 'none'.
   /^https:\/\/github\.com\/(storytold|PolyMeilex|jslegers|LaurenzV)\/[\w./#-]*,?$/,
   /^http:\/\/www\.apache\.org\/licenses\/$/,
+  // codemirror-helix's notice (Helix keys in notes): where its source is, and its licence's own text (MPL 2.0, exhibit A)
+  /^https:\/\/gitlab\.com\/_rvidal\/codemirror-helix$/,
+  /^http:\/\/mozilla\.org\/MPL\/2\.0\/\.?$/,
   /^https:\/\/(katex\.org\/docs\/supported\.html|www\.mathjax\.org\/|lucide\.dev|tabler\.io\/icons|player\.vimeo\.com\/video\/)$/,
 ];
 for (const m of html.matchAll(/(?:https?|wss?):\/\/[^\s"'`)<>]+/gi)) {

@@ -25,6 +25,7 @@ Notes are written in canvast's own Markdown editor: live, source or preview, wit
 ### For developers
 
 - `src/ui/export-words.ts` (`EXPORT_WORDS`) holds every backup, export and import wording; `npm run check:components` refuses the old ones elsewhere. `codemirror-helix` (MPL-2.0, unmodified, its source linked in the notices) is the editor package's second modal option (`keys: "vim" | "helix"`, `onQuit`, `data-keys` on the editor); a key it handles in the words is typing (`input.modal`).
+- `check:offline` knows the two addresses in codemirror-helix's licence notice (text, never fetched).
 - Tests: `notes.spec` (Vim and Helix keys; hiding the open note), `settings.spec` (the shortcut chips and search), `organize.spec`, `desktop.spec` and the shots follow the workspace row and the new words. The command guard enables without a page (unit tests had failed on `window` since 0.63.42); `desktop.spec`'s window size compares with the window's first size; `notes.spec` waits for a picture's zoom to be written.
 
 ## 0.63.54 — The animation at the top, made again (2026-12-01)

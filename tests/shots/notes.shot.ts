@@ -323,5 +323,5 @@ test("notes-keys", async ({ scene: s }) => {
   await s.p.keyboard.type(":w");
   await ed(s).locator(".cm-vim-panel input").waitFor();
   await s.settle();
-  await s.shot("notes-keys", await s.around({ els: [".viewer-note .cm-line.me-h1", ".cm-vim-panel"], pad: 16 }));
+  await s.shot("notes-keys", await s.around({ els: [".viewer-note .cm-line >> nth=-4", ".cm-vim-panel"], pad: 16 }));
 });
