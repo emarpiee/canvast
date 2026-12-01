@@ -56,6 +56,7 @@ const cdp = await page.context().newCDPSession(page);
 await cdp.send("Profiler.enable");
 await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
 
+let traced = false;
 /** One pan: the pointer dragged across and back for `seconds`, `perFrame` moves each ~16 ms. */
 async function pan(label, perFrame, seconds = 4, fraction = 0, input = null) {
   await H(() => {
@@ -73,6 +74,12 @@ async function pan(label, perFrame, seconds = 4, fraction = 0, input = null) {
   });
   const s0 = await H(() => window.__canvastDebug.tileStats());
   const rendered0 = s0.renderedTotal;
+  // (PAN_TRACE=1: a Chromium trace of the first run, every thread: what the page waits on when no script runs)
+  const tracing = process.env.PAN_TRACE === "1" && !traced;
+  if (tracing) {
+    traced = true;
+    await browser.startTracing(page, { path: resolve(out, `${label}.trace.json`), categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "disabled-by-default-devtools.timeline.frame", "toplevel", "blink", "cc", "gpu", "viz", "v8", "disabled-by-default-v8.gc", "benchmark", "rail"] });
+  }
   await cdp.send("Profiler.start");
   await page.mouse.move(720, 450);
   const steps = Math.round(seconds * 60);
@@ -86,6 +93,7 @@ async function pan(label, perFrame, seconds = 4, fraction = 0, input = null) {
   }
   if (!input) await page.mouse.up();
   const { profile } = await cdp.send("Profiler.stop");
+  if (tracing) await browser.stopTracing();
   const frames = await H(() => window.__panFrames.slice());
   const draws = await H(() => window.__canvastDebug.frameTimes());
   const s1 = await H(() => window.__canvastDebug.tileStats());
@@ -94,6 +102,7 @@ async function pan(label, perFrame, seconds = 4, fraction = 0, input = null) {
   writeFileSync(resolve(out, `${label}.cpuprofile`), JSON.stringify(profile));
   // frame intervals
   const gaps = frames.slice(1).map((t, i) => t - frames[i]);
+  { const w = gaps.indexOf(Math.max(...gaps)); console.log(`   (${label}: worst gap ${Math.round(gaps[w] ?? 0)} ms after frame ${w} of ${gaps.length}, ${Math.round((frames[w] ?? 0) - (frames[0] ?? 0))} ms into the run; rAF time ${Math.round(frames[w] ?? 0)})`); }
   const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] : 0; };
   // self time by function
   const byId = new Map(profile.nodes.map((nd) => [nd.id, nd]));

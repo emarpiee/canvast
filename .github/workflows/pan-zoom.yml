@@ -8,6 +8,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      trace:
+        description: "1: also a Chromium trace of the first run (every thread), in the artifact"
+        default: "0"
 
 permissions:
   contents: read
@@ -33,6 +37,8 @@ jobs:
       - name: Draw the showcase
         run: xvfb-run -a node scripts/showcase/build.mjs showcase.canvast
       - name: Pan and zoom, held to the standard
+        env:
+          PAN_TRACE: ${{ inputs.trace || '0' }}
         run: xvfb-run -a node scripts/bench-pan.mjs showcase.canvast pan-zoom --check
       - uses: actions/upload-artifact@v4
         if: always()
