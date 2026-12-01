@@ -1720,3 +1720,18 @@ test("hiding the note open in the viewer leaves it first: its changes asked abou
     }
   }
 });
+
+test("the cursor is drawn where typing goes: where a scrollbar takes room, not a letter ahead (a Backspace takes the letter before it)", async ({ app }) => {
+  const p = app.page;
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles({ name: "caret.md", mimeType: "text/markdown", buffer: Buffer.from(`# Caret\n\n${"A higher-order f), which returns more. ".repeat(3)}\n`) });
+  await p.getByTestId("asset-card").first().dblclick();
+  await endOf(p, words(p));
+  for (let i = 0; i < 40; i++) await p.keyboard.press("ArrowLeft");
+  // (CodeMirror draws the cursor in a layer from the scroller's edge: room kept for a scrollbar at the left moved it that far right)
+  const gap = () => p.evaluate(() => {
+    const c = document.querySelector(".viewer-note .cm-cursor")!.getBoundingClientRect();
+    return Math.abs(c.left - getSelection()!.getRangeAt(0).getBoundingClientRect().left);
+  });
+  await expect.poll(gap).toBeLessThan(2);
+});

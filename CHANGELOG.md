@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 — The cursor where typing goes (2026-12-01)
+
+- **Fixed:** in a note, the cursor was drawn about a letter ahead of where typing goes (the selection too) where scrollbars take room (Firefox, classic scrollbars): a Backspace took the letter before the one it seemed to. ([Writing](README.md#writing))
+
+### For developers
+
+- `src/markdown-editor/style.ts`: the editor's scroller keeps scrollbar room on the scrollbar's side only (`scrollbar-gutter: stable`); `both-edges` moved CodeMirror's cursor and selection layers by the left room. The preview keeps both edges. `notes.spec`: the cursor is drawn at the caret.
+
 ## 1.0.0 — canvast 1.0: its own notes editor, and every action a command (2026-12-01)
 
 Notes are written in canvast's own Markdown editor: live, source or preview, with tasks, callouts, tables, code, math and diagrams. Every action of the app is now a command, so **Activity** lists what you and AI agents did, to run again or keep as a **macro**, and an agent's pointer is seen on every button it presses.
