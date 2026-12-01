@@ -1287,7 +1287,7 @@ Take a reference out of the app: download it or export it.
 | Find it on disk | **Show in file manager** (desktop app) | Its folder, with the file selected |
 | A `.canvast` archive, or download files | **Export** | |
 | All files as a plain ZIP | **Export**: sorted by file type or by folder | |
-| One folder and its subfolders | **Export folder…** (its ⋯ menu): a ZIP, or a folder in the desktop app | |
+| One folder and its subfolders | **Export the files…** (its ⋯ menu): a ZIP, or a folder in the desktop app | |
 
 | In detail | |
 | --- | --- |
@@ -1297,7 +1297,7 @@ Take a reference out of the app: download it or export it.
 | **Dragging out** | Desktop app: drag a card onto a file manager or another program, as a copy; several selected go together, up to 1,000. If a program refuses it, hold `Alt` as you start the drag for a real file drag, which nothing inside the app receives. Hidden items stay in: use **Copy file** |
 | **Open in default app** | Desktop app; in the details, the right-click menu, and a file card's Actions bar on a canvas: opens an item's file in your system's app for that kind of file, for a file canvast cannot show, or to edit a picture elsewhere |
 | **Show in file manager** | Desktop app; in the details of one item, and its right-click menu: opens the item's folder with its file selected |
-| **Export folder…** | Writes the folder's files and those of its subfolders, under their names in the library: as a ZIP, or in the desktop app as a folder where you choose (outside the workspace), either keeping its folders (from the folder itself down) or with all the files together (two of the same name are numbered). Each file written to a folder is read back and checked against its SHA-256. In hidden mode it exports the hidden items in it, written readable after you confirm; outside hidden mode, only the shown ones |
+| **Export the files…** | Writes the folder's files and those of its subfolders, under their names in the library: as a ZIP, or in the desktop app as a folder where you choose (outside the workspace), either keeping its folders (from the folder itself down) or with all the files together (two of the same name are numbered). Each file written to a folder is read back and checked against its SHA-256. In hidden mode it exports the hidden items in it, written readable after you confirm; outside hidden mode, only the shown ones |
 | **Hidden items** | No *Show in file manager*; *Open in default app* (in hidden mode, after asking once per session) opens a readable copy written to the app's own temporary folder, deleted when the hidden items are locked or canvast closes. Copying one to the system's clipboard, or **Copy file**, asks first, once a session: other programs can see and keep what is there. They cannot be dragged out. Outside hidden mode, hidden items' property names and values are never offered as suggestions, columns or sorts |
 
 A picture pasted with no file name of its own (copied in a browser or another app) takes **Pasted picture name** (Settings > Saving to the library), with the same words in braces as a screenshot's name.
@@ -1385,7 +1385,9 @@ Format selected words, or turn their block into a list or a heading, from the ba
 | **Find** | `Ctrl+F` finds (and replaces) in the note, with match case, whole words and regular expressions; in Preview it finds in the page |
 | **Outline** | The outline button floats the note's headings at the left or the right (kept from note to note); a heading clicked goes to it |
 | **Zoom** | The viewer's **−**, **+** and percentage, `+`, `-` and `0` (or with `Ctrl` while typing) and `Ctrl` + wheel: only the words grow, the file does not change |
-| **Vim keys** | **Vim keys in notes** (Settings > Notes): normal, insert and visual modes |
+| **Vim or Helix keys** | **Keys in notes** (Settings > Notes): Normal, **Vim** (normal, insert and visual modes, counts, registers, marks) or **Helix** (select, then act: normal, insert and select modes, the space and goto menus). The mode shows under the note; `:w` saves, `:q` closes, `:wq` and `:x` save and close. Escape is the editor's there: it never closes the note (its × or `:q` does). A table's cells keep the usual keys |
+
+![A note written with Vim keys: its checklist, and under it Vim's command line with :w typed, to save it](docs/screenshots/notes-keys.webp)
 
 | Keys | |
 | --- | --- |
@@ -1866,13 +1868,14 @@ The board and canvas menu (the name at the top left) switches between them, and 
 
 Keep a project's boards and canvases in one place and jump between them.
 
-![The board and canvas menu: a Picture book board with Cover, Spread 1 and Spread 2, and a References board with Horses and Landscapes](docs/screenshots/switcher.webp)
+![The board and canvas menu: the workspace at the top with Rename and its ⋯, then a Picture book board with Cover, Spread 1 and Spread 2, and a References board with Horses and Landscapes](docs/screenshots/switcher.webp)
 
 | | |
 | --- | --- |
 | Finding one | It and *Place on…* have a search field, *Find a board or canvas* |
 | Many boards | With more than four, each is folded to its name except the open one (click a name to unfold it) |
-| Commands | New, rename, export, move or delete a board or a canvas, from their ⋯ menus |
+| The workspace | Its row at the top (Workspace > Board > Canvas): its name, **Rename**, and its ⋯: **Back up the workspace**, **Export the files as ZIP**, **Import a .canvast or ZIP…**, and in the desktop app **Switch workspace…** |
+| Commands | New, rename, duplicate, move or delete a board or a canvas, **Export as .canvast** or **Export the files as ZIP**, from their ⋯ menus |
 
 ### Bookmarks and tours
 
@@ -1968,7 +1971,7 @@ Zoom out as far as in: the multiverse a thousand levels above.
 | Other universes, **1,000 levels up** | Inside a proton (+60), the Planck length (+116) |
 | | Universes again at **+1,000**, and a last scene **one million levels down** |
 
-To open it: click the save indicator at the bottom left, choose **Import archive…** and choose the file (or drop it on the page). Open the canvas *Powers of two*, then either scroll, or open **Bookmarks** and click **Play the bookmarks as a tour** (`→` and `←` step through its 19 stops).
+To open it: click the save indicator at the bottom left, choose **Import a .canvast or ZIP…** and choose the file (or drop it on the page). Open the canvas *Powers of two*, then either scroll, or open **Bookmarks** and click **Play the bookmarks as a tour** (`→` and `←` step through its 19 stops).
 
 How the showcase and its pictures are made is in [Releasing and project scripts](#releasing-and-project-scripts).
 
@@ -2014,9 +2017,10 @@ A backup is one `.canvast` file: a standard, uncompressed ZIP you can open with 
 
 | Kind | What it holds |
 | --- | --- |
-| **Export a backup** (Settings > Storage) | Every board, canvas, object and view, plus every file once, and your settings (the workspace's and this device's: theme, shortcuts, panel layout). When you import it, only the settings this device has not set itself are restored; the ones you changed here are kept, and the import dialog says how many it will restore |
-| **Export changes** | An incremental backup, after the first full one |
-| A board, a canvas, a library item | Exported on its own, with only the files it uses |
+| **Back up the workspace** (Settings > Storage, or the workspace's ⋯ at the top of the board and canvas menu) | Every board, canvas, object and view, plus every file once, and your settings (the workspace's and this device's: theme, shortcuts, panel layout). When you import it, only the settings this device has not set itself are restored; the ones you changed here are kept, and the import dialog says how many it will restore |
+| **Back up the changes** | An incremental backup, after the first full one |
+| A board, a canvas, a library item | **Export as .canvast** (its ⋯ menu): it alone, with only the files it uses. To keep or share, not a backup |
+| **Export the files as ZIP** | Only the original files, as they are, of a board, a canvas, the selected items or the whole workspace |
 | **Advanced export** (Settings > Storage) | Only what you choose (below) |
 
 #### Advanced export
@@ -2031,11 +2035,11 @@ Back up only part of a collection: three prints, ticked.
 | Hidden items | Asked about first, so their password is asked once |
 | *Also the canvases* | Every file a canvas shows goes too |
 | *Saved styles* | On by default: the styles and the fonts and pictures they use; custom ratios go either way |
-| Limits | A partial backup can only be added, never used to update a workspace, and does not count as the last backup for *Export changes*. Links in notes to items left out stay as they are and find nothing until those items are there |
+| Limits | A partial backup can only be added, never used to update a workspace, and does not count as the last backup for *Back up the changes*. Links in notes to items left out stay as they are and find nothing until those items are there |
 
 #### Importing a backup
 
-**Import archive…** (or drop a `.canvast` file on the page) verifies every checksum first, asks how to import a workspace backup, shows what it contains and any problems, and only then writes, in a single transaction. Files you already have are not stored twice.
+**Import a .canvast or ZIP…** (or drop a `.canvast` file on the page) verifies every checksum first, asks how to import a workspace backup, shows what it contains and any problems, and only then writes, in a single transaction. Files you already have are not stored twice.
 
 Bring a backup back: update this workspace, or add its boards beside what is here.
 
@@ -2115,7 +2119,7 @@ Illustration studio/
 
 #### Switching workspaces
 
-*Switch workspace…* is in the board and canvas menu (under *Whole workspace*), in Settings > Storage and in the command palette, with its choices to open a folder or make a new workspace; the lock screen of a workspace with a password has those two as well, and the workspace stays locked. `Ctrl`+`Shift`+`O` opens a workspace folder.
+*Switch workspace…* is in the board and canvas menu (the workspace's ⋯, at its top), in Settings > Storage and in the command palette, with its choices to open a folder or make a new workspace; the lock screen of a workspace with a password has those two as well, and the workspace stays locked. `Ctrl`+`Shift`+`O` opens a workspace folder.
 
 | | |
 | --- | --- |
@@ -2345,6 +2349,7 @@ A hidden drawing already placed on a canvas shows a padlock, not its picture.
 | On a canvas | Where it is already placed, its picture shows a padlock at once (with or without a password) until it is shown again, and it is named *Hidden item* there (its label, the Layers panel): its name shows only with its picture. Canvas files hold no name of a hidden item: the file name a placed item took as its layer name goes when the item is hidden (a name you typed yourself stays). A hidden video or sound does not play |
 | Remembered password | With *Remember the Hidden password* on (Settings > Privacy), once the password is given its picture shows on the canvas until the tab or app closes, the hidden items are locked, or remembering is turned off. That is the screen only: exports, copies, pattern fills, baked pictures, screenshots and bookmark pictures still draw the padlock, so nothing readable of it leaves the app |
 | The file | Hiding does not move, delete or change the file. In hidden mode, the same button shows the item again |
+| Open while hidden | An item open in the viewer, or in its panel on a canvas, is closed first (a note asks about its unsaved changes, and what is saved then is what is hidden); **Cancel** keeps it open and nothing is hidden. **Hide folder** does the same for a file of the folder |
 | **Hide folder** | A library folder's ⋯ menu: hides the folder, its subfolders and every item in them. An item filed into a hidden folder later is hidden with it, and a folder made inside one is hidden too. Showing one item again shows its folder (and the ones above it) again; its other items stay hidden. In the desktop app a hidden folder's name is kept only encrypted, and its real folder leaves `library/` |
 
 #### Hidden mode
@@ -2584,7 +2589,7 @@ See what the app is doing: zoom, frame times and memory, with Information shown 
 
 ### Settings
 
-Open Settings with the gear button. Each setting says what it is on one line; **More** under it has the whole explanation, and the search box finds words in both. Each says where it is kept, at the end of its row: *This device* or *This workspace*. On a wide screen a tab's cards sit in two columns. Settings can be reset one by one (the undo-arrow icon at the end of a row) or together. Every group has an icon in the list on the left, and the groups are indented under their heading. All of them travel in a workspace backup (see [Backups](#backups)).
+Open Settings with the gear button. Each setting says what it is on one line; **More** under it has the whole explanation, and the search box (at the top of the list of pages) finds words in both. The view buttons at the top left go back to the canvas or the Library. Each says where it is kept, at the end of its row: *This device* or *This workspace*. On a wide screen a tab's cards sit in two columns. Settings can be reset one by one (the undo-arrow icon at the end of a row) or together. Every group has an icon in the list on the left, and the groups are indented under their heading. All of them travel in a workspace backup (see [Backups](#backups)).
 
 Make the app yours: theme, theme colour, density and the canvas.
 
@@ -2607,7 +2612,7 @@ Make the app yours: theme, theme colour, density and the canvas.
 | Drawing and selection | Pen, colour picker model and layout, pen width and stabilizer, lasso filter, snapping, align to the selection box, grid spacing for Arrange, initial shape and paint, the distance Fill gaps closes openings by, eraser |
 | Navigation | How `W` `A` `S` `D` choose the next object (nearest in view or anywhere, by layer or by name A to Z, in view or anywhere); focus on the object or keep the zoom; camera travel (style, time, longest trip, easing) and the wait at each tour stop; whether dragging near an edge pans the view, and how fast (Pan at the edge while dragging, Edge panning speed) |
 | Shortcuts | Rebind any shortcut to a key or a chord; the full list is also on `?` |
-| Notes | On a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Vim keys, Auto-surround selected text; Save notes on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Note cards show properties); light or dark previews (Preview look); Write tags and properties into note files, automatic dates, titles and renames on save; Repair links in notes; Note styles (headings, words, lists, tasks, tables) |
+| Notes | On a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Keys in notes (Normal, Vim or Helix), Auto-surround selected text; Save notes on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Note cards show properties); light or dark previews (Preview look); Write tags and properties into note files, automatic dates, titles and renames on save; Repair links in notes; Note styles (headings, words, lists, tasks, tables) |
 | Media and playback | Players: starting volume and step sizes. The library viewer: its edges (a click on the left or right goes to the previous or next item), how long the player stays while a video plays, slideshow time |
 | Saving to the library | Extracted frames and PDF pages (format, quality, a page's resolution, folder, name, tags) and edited pictures (format, quality, folder, name, tags), and the folder and tags of what is saved to the library from the canvas, one pair for each kind: pictures from Export… (*Exports*, `export`), patterns (*Patterns*, `pattern`) and shapes saved as SVG (*Shapes*, `shape`); screenshots have theirs in the Screenshot group. **Pasted picture name**: a picture pasted from another app has no name of its own (browsers call it `image.png`), so it is named by this pattern, `pasted-{yyyy}-{mm}-{dd}-{hhmmss}` by default, with the words of a screenshot's name; a file copied in a file manager keeps its own. In the desktop app, Keep file names and Sort files by kind |
 | Screenshot | Format, quality, pattern, transparency, interface, clipboard, folder, name and tags |
@@ -2687,7 +2692,7 @@ Watch an agent work as you would watch someone at your desk: where it is, what i
 
 ### Keyboard and pointer reference
 
-Every shortcut can be changed in **Settings > Shortcuts**: a single key or a chord, with several keys per command, and warnings when a key clashes with another command or the browser. `?` opens the full list. Defaults:
+Every shortcut can be changed in **Settings > Shortcuts**: press a key to change it (one key or a chord), **+** gives a command another key (two read *A or B*), its **×** takes one away, and ↺ puts back its own; a key that clashes with another command or the browser is asked about under its row. Its search box finds a shortcut by its name or its keys, typed or pressed (**Press keys**). `?` opens the full list. Defaults:
 
 Change any shortcut, with a warning when two clash.
 
@@ -2865,7 +2870,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 
 | Area | Limitation |
 | --- | --- |
-| ⚠️ Storage | Browsers cap it; when full, imports are refused and edits wait. **Export backups regularly** |
+| ⚠️ Storage | Browsers cap it; when full, imports are refused and edits wait. **Back up the workspace regularly** |
 | Library size | Not for a very large archive; a Chromium library folder removes the limit |
 | What to do about it | Keep long-term collections in your own folders |
 | ⚠️ Library folder | Files removed there show as missing, outside the browser's protection |
@@ -3279,7 +3284,7 @@ node scripts/brand/cover.mjs social.png 800         # the same cover at 2:1, sca
 node scripts/brand/header.mjs docs/brand/            # the README's header: the logo with the wordmark (dark and light)
 ```
 
-The made files are kept in `docs/brand/`: the board (`canvast-brand-guidelines.canvast`, open it with **Import archive…**), the logo files in `icons/`, the page pictures in `previews/`, the cover and `social-preview.png` (the cover drawn at 2:1 and scaled to 1280 × 640 for the repository).
+The made files are kept in `docs/brand/`: the board (`canvast-brand-guidelines.canvast`, open it with **Import a .canvast or ZIP…**), the logo files in `icons/`, the page pictures in `previews/`, the cover and `social-preview.png` (the cover drawn at 2:1 and scaled to 1280 × 640 for the repository).
 
 | | |
 | --- | --- |
@@ -3318,6 +3323,7 @@ The colour picker in `src/colour-picker/` is also published on its own and keeps
 | Inter font, in the built file | SIL Open Font License 1.1 |
 | CodeMirror and Lezer (the notes editor), in the built file | MIT |
 | KaTeX (math in notes), Pele (diagrams in notes) and codemirror-vim (Vim keys in notes), in the built file | MIT |
+| codemirror-helix (Helix keys in notes), in the built file, unmodified ([its source](https://gitlab.com/_rvidal/codemirror-helix)) | MPL-2.0 |
 | pdf.js (draws PDFs), in the built file | Apache-2.0 |
 | three.js (draws 3D models), in the built file | MIT |
 | PhotoCraft (its released web build, unchanged), in the built file | MIT or Apache-2.0 |

@@ -1,5 +1,6 @@
 import { mountSharing } from "./share-panel";
 import { confirmDialog, listDialog } from "./confirm";
+import { EXPORT_WORDS } from "./export-words";
 import type { SettingRow } from "./share-panel";
 import { DOCK_PANEL_IDS } from "../settings/panels";
 import type { SettingKey, SettingValue, SettingsStore } from "../settings/settings";
@@ -218,7 +219,7 @@ export const SETTINGS_TABS: readonly Tab[] = [
       { key: "notes.editorMode", label: "Notes open in", help: "Live: as it reads, marks where you write. Source: the Markdown as written. Preview: the page.", more: "Live shows the note as it reads while you write: its marks (#, **, a link's address) show only where the cursor is, and pictures, task boxes and tables are drawn in place. Source shows the Markdown exactly as written. Preview shows the page, to read. Each note's toolbar switches between them; so do Ctrl+E (live editing or preview, one then the other) and Ctrl+Shift+E (the source, or back), which Settings > Shortcuts can change. Plain text notes always open as text.", control: { kind: "select", options: [["live", "Live"], ["source", "Source"], ["preview", "Preview"]] } },
       { key: "notes.codeColours", label: "Colour code in notes", help: "On: code blocks with a language are coloured. Nothing in the note changes.", more: "For the languages a code block offers. A block with no language, or of more than 200,000 characters, stays plain. Applies to the next note opened.", control: { kind: "toggle" } },
       { key: "notes.codeNumbers", label: "Line numbers in code blocks", help: "On: every code block in a note numbers its lines. Nothing in the note changes.", more: "The same switch as the button in a code block's corner, beside Copy.", control: { kind: "toggle" } },
-      { key: "notes.vim", label: "Vim keys in notes", help: "On: notes are written with Vim's keys (normal, insert and visual modes). Applies to the next note opened.", control: { kind: "toggle" } },
+      { key: "notes.keys", label: "Keys in notes", help: "Normal, or the keys of Vim or Helix, with their modes. Applies to the next note opened.", more: "Vim: normal, insert and visual modes, counts, registers, marks, and :w to save, :q to close, :wq or :x to save and close. Helix: select first, then act (w selects a word, d deletes it), its normal, insert and select modes, the space and goto menus, and the same :w, :q, :wq and :x. In both, Escape is the editor's: it leaves insert mode and never closes the note (close it with its × or :q). The mode shows at the bottom of the note. Not in a table's cells, which keep the usual keys.", control: { kind: "select", options: [["normal", "Normal"], ["vim", "Vim"], ["helix", "Helix"]] } },
       { key: "notes.wrapSelection", label: "Auto-surround selected text", help: "On: a sign typed over selected text goes round it. Off: it replaces it.", more: "The signs are \" ' ( [ { < * _ ~ ` = and curly quotes: Markdown's marks go round the words as they do in the file (* twice: bold). Applies to the next note opened.", control: { kind: "toggle" } },
       { key: "notes.saveOnClose", label: "Save notes on close", help: "On: leaving a note with changes saves them without asking. Off (the default): it asks.", control: { kind: "toggle" } },
       { key: "notes.name", label: "New note name", help: "Words in braces are replaced. It is also the note's title.", more: "Words in braces are replaced: {board} {canvas} {workspace} {yyyy} {mm} {dd} {ddmmyyyy} {yyyymmdd} {hhmmss} {hhmm}. It is also the note's title; the extension is added.", control: { kind: "text", max: 120, placeholder: "Note {yyyy}-{mm}-{dd} {hhmmss}" } },
@@ -559,9 +560,9 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
       : t.id === "sharing"
         ? ""
       : t.id === "shortcuts"
-        ? `<div class="set-info set-keys"><p>Every shortcut can be changed, to one key or to several together (Ctrl+Shift+F, Alt+Q). Click <strong>Change</strong>, then the keys you want; <strong>Add</strong> gives the command another key; the <strong>×</strong> takes a key away; Escape cancels. You are warned when a key is already used, or when the browser or the system may take it.</p>
-           <p><button type="button" class="set-reset" data-keys-reset-all>Reset every shortcut</button></p>
-           <div data-tool-keys></div><div class="set-note" data-key-note role="status" aria-live="polite"></div><h3 class="set-sub">Fixed shortcuts</h3>${FIXED_SHORTCUTS.map((g) => `<div class="set-card"><h4>${esc(g.group)}</h4><dl>${g.items.map((i) => `<dt><kbd>${esc(i.keys)}</kbd></dt><dd>${esc(i.does)}</dd>`).join("")}</dl></div>`).join("")}</div>`
+        ? `<div class="set-info set-keys"><p>Press a key to change it, to one key or several together (Ctrl+Shift+F); <strong>+</strong> gives a command another key, its <strong>×</strong> takes one away, Escape cancels. A key already used, or one the browser or the system may take, is asked about first. Shortcuts are kept on this device.</p>
+           <div class="set-keys-bar"><div class="set-searchbox set-keys-find">${ICONS.search}<input type="search" class="set-search" data-keys-find placeholder="Find a shortcut by its name or keys" aria-label="Find a shortcut by its name or its keys" autocomplete="off" spellcheck="false"></div><button type="button" class="set-reset" data-keys-press aria-pressed="false" title="Press the keys to find what they do">${ICONS.tabShortcuts}<span>Press keys</span></button><button type="button" class="set-reset" data-keys-reset-all>Reset every shortcut</button></div>
+           <div data-key-note-top></div><div data-tool-keys></div><p class="set-none" data-keys-none hidden>No shortcut has that name or those keys.</p><h3 class="set-sub">Fixed shortcuts</h3>${FIXED_SHORTCUTS.map((g) => `<div class="set-card"><h4>${esc(g.group)}</h4><dl>${g.items.map((i) => `<dt><kbd>${esc(i.keys)}</kbd></dt><dd>${esc(i.does)}</dd>`).join("")}</dl></div>`).join("")}</div>`
       : t.id === "storage"
         ? (DESKTOP
             ? `<div class="set-info set-card" data-folder-card><h3>Workspace folder</h3><div data-folder-host></div>
@@ -579,14 +580,14 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
           `<div class="set-info set-card" data-saving><h3>Saving</h3>
              <dl><dt>Status</dt><dd data-testid="storage-save-state" data-save-state>…</dd><dt>Last verified save</dt><dd data-save-verified>…</dd><dt>${DESKTOP ? "This window" : "This tab"}</dt><dd data-testid="storage-role" data-save-role>…</dd></dl>
              <p class="set-help">Every change is saved within a fraction of a second and read back to check${DESKTOP ? "; the workspace folder is written about 2 seconds after editing pauses, and when the app closes" : ""}. The indicator at the bottom shows the state; clicking it brings you here.</p></div>
-           <div class="set-info set-card" data-backup><h3>Backup</h3>
+           <div class="set-info set-card" data-backup><h3>Backups and exports</h3>
              <p data-testid="set-last-backup" data-last-backup>…</p>
              <div class="action-rows">
-               <div class="action-row"><button type="button" data-backup-action="full" data-testid="set-export-full">Export backup</button><span>One <code>.canvast</code> file with everything, including the files. Checked before it is handed over.</span></div>
-               <div class="action-row"><button type="button" data-backup-action="advanced" data-testid="set-export-advanced">Advanced export</button><span>Choose what goes in it: items and folders, with or without the canvases.</span></div>
-               <div class="action-row"><button type="button" data-backup-action="changes" data-testid="set-export-changes">Export changes</button><span>Only what changed since the last backup: small. Keep it with the full backup and the earlier ones; restoring takes them all together. Needs a full backup first.</span></div>
-               <div class="action-row"><button type="button" data-backup-action="files" data-testid="set-export-files">Export files</button><span>Just your original files as a ZIP, sorted by type or by your folders.</span></div>
-               <div class="action-row"><button type="button" data-backup-action="import" data-testid="set-import">Import backup…</button><span>Add a backup (or a full one with its incremental ones, chosen together) to this workspace; nothing existing is replaced.</span></div>
+               <div class="action-row"><button type="button" data-backup-action="full" data-testid="set-export-full">${EXPORT_WORDS.backup.label}</button><span>One <code>.canvast</code> file with everything, including the files: the way back. Checked before it is handed over.</span></div>
+               <div class="action-row"><button type="button" data-backup-action="changes" data-testid="set-export-changes">${EXPORT_WORDS.changes.label}</button><span>Only what changed since the last backup: small. Keep it with the full backup and the earlier ones; restoring takes them all together. Needs a full backup first.</span></div>
+               <div class="action-row"><button type="button" data-backup-action="advanced" data-testid="set-export-advanced">Advanced export</button><span>A <code>.canvast</code> file of what you choose: items and folders, with or without the canvases. Not a backup.</span></div>
+               <div class="action-row"><button type="button" data-backup-action="files" data-testid="set-export-files">${EXPORT_WORDS.zip("workspace").label}</button><span>Just your original files, as they are, sorted by type or by your folders.</span></div>
+               <div class="action-row"><button type="button" data-backup-action="import" data-testid="set-import">${EXPORT_WORDS.import.label}</button><span>Add a backup (or a full one with its incremental ones, chosen together) to this workspace; nothing existing is replaced.</span></div>
                <input type="file" multiple accept=".canvast,.zip,application/zip" hidden data-testid="set-import-input">
              </div>
              <p class="set-help">${DESKTOP ? "Each export asks where to save the file." : "The browser does not report whether a download finished, so keep the file somewhere safe."}</p></div>` +
@@ -608,10 +609,8 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
            <p>Nothing you draw, import or write leaves this browser unless you export it yourself.</p></div>`;
     return `<section role="tabpanel" id="set-panel-${t.id}" aria-labelledby="set-tab-${t.id}" data-panel="${t.id}" hidden><h2>${esc(t.label)}</h2>${body}</section>`;
   }).join("");
-  root.innerHTML = `<div class="set-head"><h1 class="set-title">Settings</h1>
-    <div class="set-searchbox">${ICONS.search}<input type="search" class="set-search" data-testid="settings-search" placeholder="Search settings" aria-label="Search settings" title="Search settings (press / to start)" autocomplete="off" spellcheck="false"><button type="button" class="cs-clear" data-search-clear aria-label="Clear the search" title="Clear the search" hidden>${ICONS.x}</button></div>
-    <button type="button" class="set-done" data-done>Back to canvas</button></div>
-    <div class="set-body"><div class="set-tabs" role="tablist" aria-label="Settings" aria-orientation="vertical" data-view-state>${tabsHtml}</div><div class="set-panels">${panelsHtml}<p class="set-none" data-testid="settings-none" role="status" hidden></p></div></div>`;
+  root.innerHTML = `<div class="set-head"><h1 class="set-title">Settings</h1></div>
+    <div class="set-body"><div class="set-side"><div class="set-searchbox">${ICONS.search}<input type="search" class="set-search" data-testid="settings-search" placeholder="Search settings" aria-label="Search settings" title="Search settings (press / to start)" autocomplete="off" spellcheck="false"><button type="button" class="cs-clear" data-search-clear aria-label="Clear the search" title="Clear the search" hidden>${ICONS.x}</button></div><div class="set-tabs" role="tablist" aria-label="Settings" aria-orientation="vertical" data-view-state>${tabsHtml}</div></div><div class="set-panels">${panelsHtml}<p class="set-none" data-testid="settings-none" role="status" hidden></p></div></div>`;
 
   drawNoteSample(root);
   const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
@@ -851,10 +850,18 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     if (files.length) pressCommand("settings.importBackup", { files });
   });
 
-  /** The command waiting for its keys (Change replaces what it has, Add puts another beside it). */
-  let capturing: { id: string; mode: "replace" | "add" } | null = null;
+  /** The command waiting for its keys: a key chip pressed replaces that key (`from`; none: all of them), + puts another beside them. */
+  let capturing: { id: string; mode: "replace" | "add"; from?: string } | null = null;
   /** A choice that needs a word from the person first: a warning, or a key another command has. */
-  let pending: { id: string; mode: "replace" | "add"; combo: string; owners: KeyCommand[]; why: string } | null = null;
+  let pending: { id: string; mode: "replace" | "add"; from?: string; combo: string; owners: KeyCommand[]; why: string } | null = null;
+  /** What the last change of keys said, under the row it was about (null: under Reset every shortcut), with its buttons when it asks. */
+  let note: { row: string | null; html: string } = { row: null, html: "" };
+  const placeNote = (): void => {
+    root.querySelector("[data-key-note]")?.remove();
+    if (!note.html) return;
+    const at = (note.row && root.querySelector<HTMLElement>(`[data-key-row="${note.row}"]`)) || root.querySelector<HTMLElement>("[data-key-note-top]");
+    at?.insertAdjacentHTML("beforeend", `<div class="set-note set-key-note" data-key-note role="status">${note.html}</div>`);
+  };
   const nameOf = (id: string): string => KEY_COMMANDS.find((c) => c.id === id)!.name;
   const renderKeys = (): void => {
     const host = root.querySelector<HTMLElement>("[data-tool-keys]");
@@ -863,24 +870,97 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     host.innerHTML = KEY_COMMANDS.map((c) => {
       const head = c.group !== group ? `${group ? "</div>" : ""}<div class="set-card"><h3>${esc(c.group)}</h3>` : "";
       group = c.group;
-      const chips = keymap.bindings(c.id).length
-        ? keymap.bindings(c.id).map((b) => `<span class="set-chip"><kbd class="set-key">${esc(displayCombo(b))}</kbd><button type="button" class="set-chip-x" data-key-remove="${c.id}" data-combo="${esc(b)}" aria-label="Take ${esc(displayCombo(b))} away from ${esc(c.name)}">×</button></span>`).join("")
-        : `<span class="set-none">no key</span>`;
-      const waiting = capturing?.id === c.id ? `<kbd class="set-key is-waiting">press the keys…</kbd>` : "";
+      // Each key a chip: pressed, it waits for the keys that replace it (the others stay); its × takes it away. Two keys read "A or B".
+      const keys = keymap.bindings(c.id);
+      const one = keys.length === 1;
+      const chips = keys.length
+        ? keys.map((b) => capturing?.id === c.id && capturing.from === b
+            ? `<kbd class="set-key is-waiting">press the keys…</kbd>`
+            : `<span class="set-chip"><button type="button" class="set-key" data-change-key="${c.id}" data-mode="replace" data-combo="${esc(b)}" aria-label="${one ? `Change the keys for ${esc(c.name)}` : `Change ${esc(displayCombo(b))} for ${esc(c.name)}`}" title="Change: press the new keys">${esc(displayCombo(b))}</button><button type="button" class="set-chip-x" data-key-remove="${c.id}" data-combo="${esc(b)}" aria-label="Take ${esc(displayCombo(b))} away from ${esc(c.name)}" title="Take this key away">${ICONS.x}</button></span>`).join(`<span class="set-or">or</span>`)
+        : capturing?.id === c.id && capturing.mode === "replace" ? `<kbd class="set-key is-waiting">press the keys…</kbd>`
+        : `<button type="button" class="set-key is-none" data-change-key="${c.id}" data-mode="replace" aria-label="Change the keys for ${esc(c.name)}" title="Give it a key: press the keys">no key</button>`;
+      const adding = capturing?.id === c.id && capturing.mode === "add" ? `<span class="set-or">or</span><kbd class="set-key is-waiting">press the keys…</kbd>` : "";
       return `${head}<div class="set-row set-keyrow" data-key-row="${c.id}"><span class="set-label">${esc(c.name)}</span>
-        <div class="set-control">${chips}${waiting}<button type="button" class="set-reset" data-change-key="${c.id}" data-mode="replace" aria-label="Change the keys for ${esc(c.name)}">Change</button><button type="button" class="set-reset" data-change-key="${c.id}" data-mode="add" aria-label="Add a key for ${esc(c.name)}">Add</button>
-        <span class="set-scope">This device</span><button type="button" class="set-reset" data-key-reset="${c.id}" aria-label="Reset the keys for ${esc(c.name)} to their default"${keymap.isDefault(c.id) ? " disabled" : ""}>Reset</button></div></div>`;
+        <div class="set-control"><span class="set-chips">${chips}${adding}</span><button type="button" class="set-reset" data-change-key="${c.id}" data-mode="add" aria-label="Add a key for ${esc(c.name)}" title="Add another key">${ICONS.plus}</button><button type="button" class="set-reset" data-key-reset="${c.id}" aria-label="Reset the keys for ${esc(c.name)} to their default" title="Back to its own keys"${keymap.isDefault(c.id) ? " disabled" : ""}>${ICONS.settingReset}</button></div></div>`;
     }).join("") + "</div>";
+    placeNote();
+    findKeys();
   };
-  const keyNote = (text: string): void => {
-    const n = root.querySelector<HTMLElement>("[data-key-note]");
-    if (n) n.textContent = text;
+  /** Shortcuts' own search: a command by its name or group, or by its keys, typed (ctrl+z) or pressed (Press keys). */
+  let keysPressing = false;
+  const findKeys = (): void => {
+    const input = root.querySelector<HTMLInputElement>("[data-keys-find]");
+    if (!input) return;
+    const q = input.value.trim().toLowerCase();
+    const combo = q.replace(/\s+/g, "");
+    const keyHit = (b: string): boolean => [b, displayCombo(b)].some((k) => { const s = k.toLowerCase().replace(/\s+/g, ""); return s === combo || (combo.includes("+") && s.includes(combo)); });
+    let shown = 0;
+    for (const row of root.querySelectorAll<HTMLElement>("[data-key-row]")) {
+      const c = KEY_COMMANDS.find((x) => x.id === row.dataset["keyRow"]);
+      const hit = !q || !c || c.name.toLowerCase().includes(q) || c.group.toLowerCase().includes(q) || keymap.bindings(c.id).some(keyHit);
+      row.hidden = !hit;
+      if (hit) shown++;
+    }
+    for (const card of root.querySelectorAll<HTMLElement>("[data-tool-keys] > .set-card")) {
+      const rows = [...card.querySelectorAll<HTMLElement>("[data-key-row]:not([hidden])")];
+      card.hidden = !rows.length;
+      for (const r of card.querySelectorAll<HTMLElement>("[data-key-row]")) r.classList.toggle("is-last", r === rows.at(-1));
+    }
+    // (the fixed shortcuts: each key and what it does)
+    for (const dt of root.querySelectorAll<HTMLElement>(".set-keys > .set-card dt")) {
+      const dd = dt.nextElementSibling as HTMLElement | null;
+      const text = `${dt.textContent} ${dd?.textContent ?? ""}`.toLowerCase();
+      const hit = !q || text.includes(q) || keyHit(dt.textContent ?? "");
+      dt.hidden = !hit;
+      if (dd) dd.hidden = !hit;
+      if (hit && q) shown++;
+    }
+    for (const card of root.querySelectorAll<HTMLElement>(".set-keys > .set-card")) card.hidden = !!q && !card.querySelector("dt:not([hidden])");
+    const none = root.querySelector<HTMLElement>("[data-keys-none]");
+    if (none) none.hidden = !q || shown > 0;
+  };
+  const pressToFind = (on: boolean): void => {
+    keysPressing = on;
+    keymap.capturing = on || !!capturing;
+    const b = root.querySelector<HTMLElement>("[data-keys-press]");
+    b?.setAttribute("aria-pressed", String(on));
+    const input = root.querySelector<HTMLInputElement>("[data-keys-find]");
+    if (input) input.placeholder = on ? "Press the keys…" : "Find a shortcut by its name or keys";
+  };
+  // view-state: (the shortcuts shown: a search, not a setting)
+  root.addEventListener("input", (e) => {
+    if ((e.target as HTMLElement).matches?.("[data-keys-find]")) findKeys();
+  });
+  // view-state: (Press keys: the next keys pressed are searched for, not run)
+  root.addEventListener("click", (e) => {
+    if (!(e.target as HTMLElement).closest?.("[data-keys-press]")) return;
+    cancelCapture();
+    pressToFind(!keysPressing);
+  });
+  // view-state: (the keys pressed to find a shortcut fill its search: nothing runs)
+  window.addEventListener("keydown", (e) => {
+    if (!keysPressing || root.hidden) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Escape") return pressToFind(false);
+    const combo = comboOfEvent(e);
+    if (!combo) return; // (a modifier alone: wait for the key it goes with)
+    const input = root.querySelector<HTMLInputElement>("[data-keys-find]");
+    if (input) input.value = displayCombo(combo);
+    pressToFind(false);
+    findKeys();
+  }, true);
+  const keyNote = (text: string, row: string | null = note.row): void => {
+    note = { row, html: esc(text) };
+    placeNote();
     pending = null;
   };
   /** Give `combo` to a command (replacing its keys, or beside them), taking it from the commands in `owners`. */
-  const bind = (id: string, mode: "replace" | "add", combo: string, owners: readonly KeyCommand[]): void => {
+  const bind = (id: string, mode: "replace" | "add", combo: string, owners: readonly KeyCommand[], from?: string): void => {
     for (const o of owners) pressCommand("keys.set", { id: o.id, keys: keymap.bindings(o.id).filter((c) => c !== combo) });
-    pressCommand("keys.set", { id, keys: mode === "replace" ? [combo] : [...keymap.bindings(id), combo] });
+    const now = keymap.bindings(id);
+    const keys = mode === "add" ? [...now, combo] : from && now.includes(from) ? now.map((c) => (c === from ? combo : c)) : [combo];
+    pressCommand("keys.set", { id, keys: [...new Set(keys)] });
   };
   // Settings' commands (ADR 0205): every row, key and button of this view runs one; an agent never gets the settings of its own link,
   // the hidden items' or a password's (refusedToAgents, and the password commands are the person's only).
@@ -901,7 +981,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     setCmd("keys.resetAll", "Reset every shortcut", "All back to their own keys", "edit", [], () => settings.reset("keys.custom" as SettingKey)),
     ...(["set", "remove", "lock", "newkey"] as const).map((action) => setCmd(`password.${action}`, { set: "Set a password", remove: "Remove a password", lock: "Lock now", newkey: "A new key" }[action], { set: "Of the hidden items or the workspace", remove: "Of the hidden items or the workspace", lock: "Nothing opens until the password is typed", newkey: "Encrypt again with a new key" }[action], action === "lock" ? "edit" : "refused", [KIND], (o) => passwordCard(o["kind"] as "hidden" | "workspace", action), () => (backup ? null : "Not in this build."))),
     setCmd("settings.librarySplit", "Split the library's index", "Into more, smaller files", "edit", [{ name: "split", type: "choice", doc: "1, 2 or 3", required: true, choices: ["1", "2", "3"] }], (o) => backup?.librarySplit?.set(Number(o["split"]) as 1 | 2 | 3).then(() => fillSplit()), () => (backup?.librarySplit ? null : "Not in this build.")),
-    setCmd("settings.importBackup", "Import a backup", "A .canvast file into this workspace", "confirm", [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the file picker opens" }], (o) => {
+    setCmd("settings.importBackup", EXPORT_WORDS.import.label, EXPORT_WORDS.import.hint, "confirm", [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the file picker opens" }], (o) => {
       if (o["files"] === undefined) return void root.querySelector<HTMLInputElement>('[data-testid="set-import-input"]')?.click();
       const files = o["files"];
       if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
@@ -934,9 +1014,8 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     }),
   ]);
   const askNote = (text: string, yes: string): void => {
-    const n = root.querySelector<HTMLElement>("[data-key-note]");
-    if (!n) return;
-    n.innerHTML = `<span>${esc(text)}</span> <button type="button" class="set-reset" data-key-yes>${esc(yes)}</button> <button type="button" class="set-reset" data-key-no>Cancel</button>`;
+    note = { row: note.row, html: `<span>${esc(text)}</span> <button type="button" class="set-reset" data-key-yes>${esc(yes)}</button> <button type="button" class="set-reset" data-key-no>Cancel</button>` };
+    placeNote();
   };
   const all = [...SETTINGS_TABS.flatMap((t) => t.rows ?? []), ...(DESKTOP ? [DELETE_TO_ROW, TRASH_DAYS_ROW] : [])];
   /** Show the stored values in the controls (never while one is being typed into: only called on a change). */
@@ -944,7 +1023,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
   const SETTINGS_CONTROLS: ReadonlyArray<readonly [string, string]> = [["[data-set]", "settings.set"], ["[data-colour]", "settings.set"], ["[data-adaptive]", "settings.set"], ["[data-preset]", "settings.set"], ["[data-reset]", "settings.reset"], ["[data-change-key]", "keys.set"], ["[data-key-remove]", "keys.set"], ["[data-key-yes]", "keys.set"], ["[data-key-reset]", "keys.reset"], ["[data-keys-reset-all]", "keys.resetAll"], ["[data-reset-styles]", "notes.resetStyles"], ["[data-pw]", "password.set"], ["[data-library-split]", "settings.librarySplit"], ["[data-photocraft-reset]", "photocraft.resetPrefs"], ["[data-repair-links]", "notes.repairLinks"], ["[data-switch-workspace]", "workspace.switch"]];
   const refresh = (): void => {
     markCommands(root, SETTINGS_CONTROLS);
-    for (const b of root.querySelectorAll<HTMLElement>("[data-done], [data-key-no], [data-concealed-show], [data-about], [data-reload]")) b.dataset["viewState"] = "";
+    for (const b of root.querySelectorAll<HTMLElement>("[data-key-no], [data-concealed-show], [data-about], [data-reload]")) b.dataset["viewState"] = "";
     renderKeys();
     search();
     // Privacy › Concealed folders: how many, and the list (a list that grows opens in a dialog, never on the page).
@@ -1015,31 +1094,32 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     if (preset) return void pressCommand("settings.set", { key: preset.dataset["preset"]!, value: Number(preset.dataset["value"]) });
     const change = t.closest<HTMLElement>("[data-change-key]");
     if (change) {
-      capturing = { id: change.dataset["changeKey"]!, mode: change.dataset["mode"] === "add" ? "add" : "replace" };
+      if (keysPressing) pressToFind(false);
+      capturing = { id: change.dataset["changeKey"]!, mode: change.dataset["mode"] === "add" ? "add" : "replace", ...(change.dataset["combo"] ? { from: change.dataset["combo"] } : {}) };
       keymap.capturing = true;
-      keyNote("");
+      keyNote("", capturing.id);
       renderKeys();
-      root.querySelector<HTMLElement>(`[data-change-key="${capturing.id}"][data-mode="${capturing.mode}"]`)?.focus();
+      root.querySelector<HTMLElement>(`[data-change-key="${capturing.id}"][data-mode="add"]`)?.focus();
       return;
     }
     const drop = t.closest<HTMLElement>("[data-key-remove]");
     if (drop) {
       const id = drop.dataset["keyRemove"]!;
       pressCommand("keys.set", { id, keys: keymap.bindings(id).filter((c) => c !== drop.dataset["combo"]) });
-      return keyNote(`${nameOf(id)}: ${drop.dataset["combo"]} taken away.${keymap.bindings(id).length ? "" : " It has no key now."}`);
+      return keyNote(`${nameOf(id)}: ${displayCombo(drop.dataset["combo"]!)} taken away.${keymap.bindings(id).length ? "" : " It has no key now."}`, id);
     }
     const resetKey = t.closest<HTMLElement>("[data-key-reset]");
     if (resetKey) {
       pressCommand("keys.reset", { id: resetKey.dataset["keyReset"]! });
-      return keyNote(`${nameOf(resetKey.dataset["keyReset"]!)}: back to its own keys.`);
+      return keyNote(`${nameOf(resetKey.dataset["keyReset"]!)}: back to its own keys.`, resetKey.dataset["keyReset"]!);
     }
     if (t.closest("[data-keys-reset-all]")) {
       pressCommand("keys.resetAll");
-      return keyNote("Every shortcut is back to its own keys.");
+      return keyNote("Every shortcut is back to its own keys.", null);
     }
     if (t.closest("[data-key-yes]") && pending) {
       const p = pending;
-      bind(p.id, p.mode, p.combo, p.owners);
+      bind(p.id, p.mode, p.combo, p.owners, p.from);
       return keyNote(`${nameOf(p.id)}: ${displayCombo(p.combo)}.${p.owners.length ? ` ${p.owners.map((o) => o.name).join(" and ")} has no longer that key.` : ""}`);
     }
     if (t.closest("[data-key-no]")) return keyNote("Cancelled: nothing changed.");
@@ -1051,7 +1131,6 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     if (t.closest<HTMLButtonElement>("[data-photocraft-reset]")) pressCommand("photocraft.resetPrefs");
     if (t.closest<HTMLButtonElement>("[data-repair-links]")) pressCommand("notes.repairLinks");
     if (t.closest<HTMLElement>("[data-switch-workspace]")) pressCommand("workspace.switch");
-    if (t.closest("[data-done]")) onClose();
   });
   /** Stop waiting for keys (focus moved away, another tab, or the view closed): nothing changes. */
   const cancelCapture = (): void => {
@@ -1079,7 +1158,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
       }
       const combo = comboOfEvent(e);
       if (!combo) return; // (a modifier alone: wait for the key it goes with)
-      const { id, mode } = capturing;
+      const { id, mode, from } = capturing;
       capturing = null;
       keymap.capturing = false;
       const v = judge(combo, id);
@@ -1089,14 +1168,14 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
       else if (v.level === "warn" || owners.length) {
         keyNote("");
         const why = [v.level === "warn" ? v.why : "", owners.length ? `${shown} is already the key for ${owners.map((o) => o.name).join(" and ")}.` : ""].filter(Boolean).join(" ");
-        pending = { id, mode, combo, owners, why };
+        pending = { id, mode, ...(from ? { from } : {}), combo, owners, why };
         askNote(why, owners.length ? `Use ${shown} for ${nameOf(id)}, not for ${owners.map((o) => o.name).join(" and ")}` : `Use ${shown} anyway`);
       } else {
-        bind(id, mode, combo, []);
+        bind(id, mode, combo, [], from);
         keyNote(`${nameOf(id)}: ${shown}.${v.level === "note" ? " " + v.why : ""}`);
       }
       renderKeys();
-      root.querySelector<HTMLElement>(`[data-change-key="${id}"]`)?.focus();
+      root.querySelector<HTMLElement>(`[data-change-key="${id}"][data-mode="add"]`)?.focus();
     },
     true,
   );

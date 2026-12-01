@@ -34,8 +34,9 @@ own that it can change as it likes, made as a package like the colour picker: ea
   the tokens. Its buttons write the note (`// typing:`), the mode buttons only change what is shown.
 
 - **Libraries the host brings**: math (KaTeX) and diagrams (Pele, which draws Mermaid's syntax) are the host's (`renderMath`, `renderDiagram`), so the package
-  carries none; KaTeX's fonts are registered from bytes in the file (the page's policy loads no font from an address). Vim keys
-  (`@replit/codemirror-vim`) are the package's own option (Settings > Notes > Vim keys, off). The package's own lists of choices (a
+  carries none; KaTeX's fonts are registered from bytes in the file (the page's policy loads no font from an address). Vim's and Helix's keys
+  (`@replit/codemirror-vim`, `codemirror-helix`) are the package's own option `keys` (Settings > Notes > Keys in notes, Normal at first), with
+  their :w, :q, :wq and :x, and a `data-keys` mark on the editor so a host leaves Escape to them. The package's own lists of choices (a
   table's actions, a code block's language, the right-click menu) are groups of buttons, not the app's menus, and their rows `pick`
   (they write the note, as typing does).
 - **Behaviours apart**: how typing, keys, clicks and pastes act (format keys, wrapping a selection, closing brackets, list Enter, list

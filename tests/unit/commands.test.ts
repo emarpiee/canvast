@@ -255,7 +255,7 @@ describe("the command guard (ADR 0205): every change of the person's data is a c
       internal("a test's own", () => edited("own"));
       expect(commandGuard.outside()).toEqual([]);
       edited("outside");
-      expect(commandGuard.outside().map((x) => x.split("\n")[0])).toEqual(["outside"]);
+      expect(commandGuard.outside().map((x) => x.split("\n")[0]!.split(" | ")[0])).toEqual(["outside"]);
       expect(String(errors[0])).toContain("An edit outside a command (ADR 0205): outside");
       expect(commandGuard.busy).toBe(false);
     } finally {

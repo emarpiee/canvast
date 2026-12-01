@@ -4,6 +4,15 @@
 
 Notes are written in canvast's own Markdown editor: live, source or preview, with tasks, callouts, tables, code, math and diagrams. Every action of the app is now a command, so **Activity** lists what you and AI agents did, to run again or keep as a **macro**, and an agent's pointer is seen on every button it presses.
 
+- **Added:** Settings > Notes > **Keys in notes**: Normal, Vim or Helix (new), with the mode under the note and `:w` to save, `:q` to close, `:wq` and `:x` to save and close. Was the Vim keys switch: on is Vim. ([Writing](README.md#writing))
+- **Fixed:** with Vim keys, Escape (which leaves insert mode) closed the note, in the Library's viewer and on a canvas: Escape is the editor's in its words. Vim's own edits (undo, an indent, a line deleted) were taken for changes outside a command. ([Writing](README.md#writing))
+- **Fixed:** hiding the note or file open in the viewer, or in its panel on a canvas, left it on screen and editable, and a note's unsaved words were not saved: it is closed first, its changes asked about, and the version saved then is the one hidden; Cancel hides nothing. Hide folder does the same. ([Hidden items and passwords](README.md#hidden-items-and-passwords))
+- **Changed:** the board and canvas menu starts with the workspace, one row: its name, Rename and its ⋯ (Back up the workspace, Export the files as ZIP, Import a .canvast or ZIP…, Switch workspace…), then the boards and their canvases. ([Boards and canvases](README.md#boards-and-canvases))
+- **Changed:** backups and exports are named the same everywhere: **Back up the workspace** and **Back up the changes** (the whole workspace, the way back), **Export as .canvast** (a board, a canvas, items: to keep or share), **Export the files as ZIP** (the original files), **Import a .canvast or ZIP…**. A folder's **Export the files…** said it made a .canvast; it writes the files. ([Backups](README.md#backups))
+- **Changed:** Settings: the search is at the top of the list of pages; **Back to canvas** is gone (the view buttons at the top left go back). ([Settings](README.md#settings))
+- **Changed:** Settings > Shortcuts: a key is a chip, pressed to change it (the others stay), its × takes it away, two keys read "A or B"; **+** adds one, ↺ resets; a clash is asked about under its row; *This device* is said once. Its own search finds a shortcut by its name or its keys, typed or pressed (**Press keys**). ([Keyboard and pointer reference](README.md#keyboard-and-pointer-reference))
+- **Docs:** pictures taken again for Settings, Shortcuts, Storage, the board and canvas menu and the desktop app; a new one of Vim's command line in a note.
+
 ### Highlights
 
 - **canvast's own notes editor:** a note reads as it will look while you write it (live), as Markdown (source) or as a page (preview); task states, callouts, tables, code, math and Mermaid diagrams. ([Notes](README.md#notes))
@@ -12,6 +21,11 @@ Notes are written in canvast's own Markdown editor: live, source or preview, wit
 - **See an AI agent work:** its pointer glides to each button, menu row or field it uses and presses it. ([Seeing what an agent does](README.md#seeing-what-an-agent-does))
 - **Room to breathe:** fields, buttons, tabs and dialogs have room between and around them at every Density, checked by the build and the tests. ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
 - **The desktop window remembers its size** and place (Settings > Appearance). ([The workspace folder](README.md#the-workspace-folder-desktop-app))
+
+### For developers
+
+- `src/ui/export-words.ts` (`EXPORT_WORDS`) holds every backup, export and import wording; `npm run check:components` refuses the old ones elsewhere. `codemirror-helix` (MPL-2.0, unmodified, its source linked in the notices) is the editor package's second modal option (`keys: "vim" | "helix"`, `onQuit`, `data-keys` on the editor); a key it handles in the words is typing (`input.modal`).
+- Tests: `notes.spec` (Vim and Helix keys; hiding the open note), `settings.spec` (the shortcut chips and search), `organize.spec`, `desktop.spec` and the shots follow the workspace row and the new words. The command guard enables without a page (unit tests had failed on `window` since 0.63.42); `desktop.spec`'s window size compares with the window's first size; `notes.spec` waits for a picture's zoom to be written.
 
 ## 0.63.54 — The animation at the top, made again (2026-12-01)
 

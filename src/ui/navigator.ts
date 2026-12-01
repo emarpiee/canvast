@@ -5,6 +5,7 @@ import { plural } from "../doc/plural";
 import { confirmDialog } from "./confirm";
 import { esc } from "./format";
 import { closeMoreMenu, openMoreMenu, pressAs } from "./more-menu";
+import { EXPORT_WORDS } from "./export-words";
 import type { MenuItem } from "./more-menu";
 import { ARCHIVE_ACCEPT, runExport, runExportFiles, runImport } from "./archive-ui";
 import { ICONS } from "./icons";
@@ -73,15 +74,32 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
           ...(kind === "canvas" && boards.length > 1
             ? boards.filter((b) => b.board.id !== here).map((b) => row("to-board", `Move to ${b.board.name}`, "Another board", ICONS.squareStack, `Move canvas ${name} to board ${b.board.name}`, {}, { "data-board": b.board.id }))
             : []),
-          row(`export-${kind}`, "Export to a file", "A file to keep or share", ICONS.fileOutput, `Export ${kind} ${name}`),
-          row(`export-files-${kind}`, "Export files as ZIP", "The files it uses", ICONS.fileArchive, `Export the files of ${kind} ${name} as a ZIP`),
+          row(`export-${kind}`, EXPORT_WORDS.canvast(kind).label, EXPORT_WORDS.canvast(kind).hint, ICONS.fileOutput, `Export ${kind} ${name} as .canvast`),
+          row(`export-files-${kind}`, EXPORT_WORDS.zip(kind).label, EXPORT_WORDS.zip(kind).hint, ICONS.fileArchive, `Export the files of ${kind} ${name} as ZIP`),
           row(`delete-${kind}`, "Delete", canDelete ? "Remove it" : why, ICONS.trash2, `Delete ${kind} ${name}`, { danger: true, disabled: !canDelete }),
         ],
       });
       return `<button type="button" class="nav-more" data-action="more" data-kind="${kind}" data-id="${id}" aria-haspopup="menu" aria-expanded="false"
           aria-label="More actions for ${kind} ${esc(name)}" title="More: rename, export, delete">${ICONS.ellipsis}</button>`;
     };
+    // The workspace first, one row: its name, Rename, and its ⋯ (backup, files as ZIP, import, switch): Workspace > Board > Canvas.
+    const wsName = tree.workspace.displayName;
+    rowMenus.set(`workspace:${tree.workspace.id}`, {
+      label: `Actions for the workspace ${wsName}`,
+      items: [
+        { id: "nav-export-workspace", ...EXPORT_WORDS.backup, icon: ICONS.hardDriveDownload, command: "workspace.backup", run: () => pressAs(menu, { "data-action": "export-workspace" }) },
+        { id: "nav-export-files", label: EXPORT_WORDS.zip("workspace").label, hint: EXPORT_WORDS.zip("workspace").hint, icon: ICONS.fileArchive, command: "workspace.exportFiles", run: () => pressAs(menu, { "data-action": "export-files-workspace" }) },
+        { id: "nav-import", ...EXPORT_WORDS.import, icon: ICONS.arrowDownToLine, command: "workspace.import", ...(session.readOnly ? { disabled: true, hint: `Read-only: ${readOnlyWhy()}` } : {}), run: () => pressAs(menu, { "data-action": "import-archive" }) },
+        ...(canSwitchWorkspace() ? [{ id: "nav-switch-workspace", label: "Switch workspace…", hint: "Another folder, a recent one", icon: ICONS.arrowLeftRight, command: "workspace.switch", sep: true, run: () => void openWorkspaceSwitcher(menu.querySelector<HTMLElement>('[data-testid="nav-ws-more"]') ?? menu) }] : []),
+      ],
+    });
+    const wsRow = `<section class="nav-ws" aria-label="Workspace ${esc(wsName)}">${
+      renaming?.kind === "workspace"
+        ? `<input class="nav-rename" data-rename="workspace" data-id="${tree.workspace.id}" value="${esc(wsName)}" aria-label="New workspace name" maxlength="120">`
+        : `<div class="nav-ws-head"><span class="nav-board-icon" title="The workspace: its boards and their canvases">${ICONS.folderRoot}</span><span class="nav-ws-name">${esc(wsName)}</span>${session.readOnly ? "" : `<button type="button" class="nav-ws-rename" data-action="rename-workspace" data-id="${tree.workspace.id}" aria-label="Rename the workspace ${esc(wsName)}" title="Rename the workspace">${ICONS.textCursorInput}</button>`}<button type="button" class="nav-more" data-action="more" data-kind="workspace" data-id="${tree.workspace.id}" data-testid="nav-ws-more" aria-haspopup="menu" aria-expanded="false" aria-label="More actions for the workspace ${esc(wsName)}" title="More: backup, files as ZIP, import">${ICONS.ellipsis}</button></div>`
+    }<input type="file" multiple accept="${ARCHIVE_ACCEPT}" hidden data-testid="nav-import-input"></section>`;
     menu.innerHTML =
+      wsRow +
       boardFilterHtml(filter, "nav-find") +
       tree.boards
         .map(({ board, canvases }) => {
@@ -111,19 +129,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
           </section>`;
         })
         .join("") +
-      `<button type="button" class="nav-add nav-add-board" data-action="new-board">+ New board</button>
-       <section class="nav-ws" aria-label="The whole workspace">
-         ${
-           renaming?.kind === "workspace"
-             ? `<input class="nav-rename" data-rename="workspace" data-id="${tree.workspace.id}" value="${esc(tree.workspace.displayName)}" aria-label="New workspace name" maxlength="120">`
-             : `<h3><span class="nav-ws-name">Whole workspace “${esc(tree.workspace.displayName)}”</span>${session.readOnly ? "" : `<button type="button" class="nav-ws-rename" data-action="rename-workspace" data-id="${tree.workspace.id}" aria-label="Rename the workspace ${esc(tree.workspace.displayName)}" title="Rename the workspace">${ICONS.textCursorInput}</button>`}</h3>`
-         }
-         <button type="button" data-action="export-workspace" data-testid="nav-export-workspace">${ICONS.hardDriveDownload}<span>Export a backup (.canvast)</span></button>
-         <button type="button" data-action="export-files-workspace" data-testid="nav-export-files">${ICONS.fileArchive}<span>Export all files as ZIP</span></button>
-         <button type="button" data-action="import-archive" data-testid="nav-import"${session.readOnly ? ` disabled title="Read-only: ${readOnlyWhy()}"` : ""}>${ICONS.arrowDownToLine}<span>Import a file…</span></button>
-         <input type="file" multiple accept="${ARCHIVE_ACCEPT}" hidden data-testid="nav-import-input">
-         ${canSwitchWorkspace() ? `<button type="button" data-action="switch-workspace" data-testid="nav-switch-workspace" aria-haspopup="menu">${ICONS.arrowLeftRight}<span>Switch workspace…</span></button>` : ""}
-       </section>`;
+      `<button type="button" class="nav-add nav-add-board" data-action="new-board">+ New board</button>`;
     wireBoardFilter(menu, { board: ".nav-board", head: ".nav-board-head", row: ".nav-canvas-row", current: (s) => !!s.querySelector(".nav-canvas.is-active") }, filter);
     const input = menu.querySelector<HTMLInputElement>(".nav-rename");
     if (input) {
@@ -250,12 +256,12 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     }, (o) => hasCanvas(o) ?? (session.tree?.boards.some((bd) => bd.board.id === o["board"]) ? null : `There is no board "${String(o["board"])}".`)),
     nav("canvas.delete", "Delete a canvas", "Its pictures stay in the library", "confirm", [ID], (o, ctx) => (ctx.caller === "agent" ? session.deleteCanvas(String(o["id"])) : confirmDeleteCanvas(String(o["id"]))), hasCanvas),
     nav("board.delete", "Delete a board", "With its canvases", "confirm", [ID], (o, ctx) => (ctx.caller === "agent" ? session.deleteBoard(String(o["id"])) : confirmDeleteBoard(String(o["id"]))), hasBoard),
-    nav("canvas.export", "Export a canvas", "As a .canvast archive", "confirm", [ID], (o) => runExport(session, { kind: "canvas", canvasId: String(o["id"]) }), hasCanvas),
-    nav("board.export", "Export a board", "As a .canvast archive", "confirm", [ID], (o) => runExport(session, { kind: "board", boardId: String(o["id"]) }), hasBoard),
-    nav("canvas.exportFiles", "Export a canvas's files", "A ZIP of its library files", "confirm", [ID], (o) => runExportFiles(session, { kind: "canvas", canvasId: String(o["id"]) }), hasCanvas),
-    nav("board.exportFiles", "Export a board's files", "A ZIP of its library files", "confirm", [ID], (o) => runExportFiles(session, { kind: "board", boardId: String(o["id"]) }), hasBoard),
-    nav("workspace.exportFiles", "Export the workspace's files", "A ZIP of every library file", "confirm", [], () => runExportFiles(session, { kind: "workspace" })),
-    nav("workspace.import", "Import a .canvast archive", "Boards, canvases and files from a backup", "confirm", [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the file picker opens" }], (o) => {
+    nav("canvas.export", EXPORT_WORDS.canvast("canvas").title, EXPORT_WORDS.canvast("canvas").hint, "confirm", [ID], (o) => runExport(session, { kind: "canvas", canvasId: String(o["id"]) }), hasCanvas),
+    nav("board.export", EXPORT_WORDS.canvast("board").title, EXPORT_WORDS.canvast("board").hint, "confirm", [ID], (o) => runExport(session, { kind: "board", boardId: String(o["id"]) }), hasBoard),
+    nav("canvas.exportFiles", EXPORT_WORDS.zip("canvas").title, EXPORT_WORDS.zip("canvas").hint, "confirm", [ID], (o) => runExportFiles(session, { kind: "canvas", canvasId: String(o["id"]) }), hasCanvas),
+    nav("board.exportFiles", EXPORT_WORDS.zip("board").title, EXPORT_WORDS.zip("board").hint, "confirm", [ID], (o) => runExportFiles(session, { kind: "board", boardId: String(o["id"]) }), hasBoard),
+    nav("workspace.exportFiles", EXPORT_WORDS.zip("workspace").title, EXPORT_WORDS.zip("workspace").hint, "confirm", [], () => runExportFiles(session, { kind: "workspace" })),
+    nav("workspace.import", EXPORT_WORDS.import.label, EXPORT_WORDS.import.hint, "confirm", [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the file picker opens" }], (o) => {
       if (o["files"] === undefined) return void menu.querySelector<HTMLInputElement>('[data-testid="nav-import-input"]')?.click();
       return runImport(session, o["files"] as File[]);
     }, (o) => (o["files"] === undefined || (Array.isArray(o["files"]) && o["files"].every((f) => f instanceof File)) ? null : '"files" is a list of files (in the page).')),

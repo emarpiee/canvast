@@ -376,6 +376,10 @@ export const CM_THEME: Record<string, Record<string, string>> = {
   "& .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, & .cm-editor .cm-selectionLayer .cm-selectionBackground": { backgroundColor: "var(--me-select)" },
   ".cm-panels": { backgroundColor: "var(--me-bg)", color: "var(--me-fg)", borderColor: "var(--me-line)" },
   ".cm-panels-top": { borderBottom: "var(--me-line-w) solid var(--me-line)" },
+  // (Vim's and Helix's line under the note: the mode, the keys pending, the : command line; in the note's colours, kept to its width)
+  ".cm-panels-bottom": { borderTop: "var(--me-line-w) solid var(--me-line)" },
+  ".cm-vim-panel, .cm-hx-status-panel, .cm-hx-command-panel": { padding: "2px var(--me-gap)", fontFamily: "var(--me-mono)", fontSize: "0.85em", color: "var(--me-faint)", minWidth: "0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  ".cm-vim-panel input, .cm-hx-command-input": { fontFamily: "var(--me-mono)", color: "var(--me-fg)", background: "transparent" },
   ".cm-panel.me-find": { padding: "var(--me-gap)", fontFamily: "var(--me-font)" },
   ".cm-searchMatch": { backgroundColor: "var(--me-mark-bg)" },
   ".cm-tooltip": { backgroundColor: "var(--me-bg)", color: "var(--me-fg)", border: "var(--me-line-w) solid var(--me-line)", borderRadius: "var(--me-radius)" },

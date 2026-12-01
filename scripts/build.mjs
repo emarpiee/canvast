@@ -75,6 +75,7 @@ const lezer = await pkgOf("@lezer/markdown");
 const katexPkg = await pkgOf("katex");
 const pelePkg = await pkgOf("pele");
 const vimPkg = await pkgOf("@replit/codemirror-vim");
+const helixPkg = await pkgOf("codemirror-helix");
 const pdfjs = await pkgOf("pdfjs-dist");
 const threejs = await pkgOf("three");
 // PhotoCraft's released web build (scripts/artcraft/photocraft/): an inert data block, read only when PhotoCraft is first opened.
@@ -87,6 +88,7 @@ const notices =
   `KaTeX (katex ${katexPkg.version}, math in notes, with its fonts)\n${await licence("katex/LICENSE")}\n\n` +
   `Pele (pele ${pelePkg.version}, diagrams in notes)\n${await licence("pele/LICENSE")}\n\n` +
   `codemirror-vim (@replit/codemirror-vim ${vimPkg.version}, Vim keys in notes)\n${await licence("@replit/codemirror-vim/LICENSE")}\n\n` +
+  `codemirror-helix (codemirror-helix ${helixPkg.version}, Helix keys in notes, unmodified), Mozilla Public License 2.0; its source: https://gitlab.com/_rvidal/codemirror-helix\n${await licence("codemirror-helix/LICENSE")}\n\n` +
   `pdf.js (pdfjs-dist ${pdfjs.version}, draws PDFs), Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0\n\n` +
   `three.js (three ${threejs.version}, draws 3D models)\n${await licence("three/LICENSE")}\n` +
   (photocraft ? `\nPhotoCraft ${photocraft.version} (its released web build, unmodified; the photo editor opened from canvast), MIT OR Apache-2.0\n${photocraft.notice.replace(/--/g, "- -")}\n` : "") +

@@ -59,7 +59,7 @@ test("settings view: tabs, a row reaches the tools, reset, theme and reload (ADR
   const reset = panel.getByRole("button", { name: "Reset Pen to its default" });
   await expect(reset).toBeEnabled();
   expect(await p.evaluate(() => JSON.parse(localStorage.getItem("canvast.settings")!)["pen.kind"])).toBe("marker");
-  await panel.getByRole("button", { name: "Back to canvas" }).click();
+  await command(p, "go.canvas");
   expect(await p.evaluate(() => window.__canvastDebug.appView())).toBe("canvas");
   await p.keyboard.press("p");
   await app.drag({ x: 400, y: 300 }, { x: 700, y: 360 }, 6);
@@ -74,13 +74,13 @@ test("settings view: tabs, a row reaches the tools, reset, theme and reload (ADR
   await panel.getByRole("tab", { name: "Appearance" }).click();
   await panel.getByLabel("Theme", { exact: true }).selectOption("dark");
   await expect(p.locator("html")).toHaveAttribute("data-theme", "dark");
-  await panel.getByRole("button", { name: "Back to canvas" }).click();
+  await command(p, "go.canvas");
   await app.frame();
   const bg = async () => (await p.evaluate(() => window.__canvastDebug.pixelAt(6, 6))).join(",");
   const dark = await bg();
   await view.click();
   await panel.getByLabel("Theme", { exact: true }).selectOption("light");
-  await panel.getByRole("button", { name: "Back to canvas" }).click();
+  await command(p, "go.canvas");
   await app.frame();
   expect(await bg(), "the canvas background follows the theme").not.toBe(dark);
   await view.click();
@@ -108,7 +108,7 @@ test("shortcuts: every key can be changed, to a key or a chord, with warnings; t
   await expect(panel).toBeVisible();
   await expect(panel.locator("#set-panel-shortcuts")).toBeVisible();
   await expect(panel.locator("#set-panel-shortcuts")).toContainText("Ctrl+Z");
-  await expect(panel.locator('[data-key-row="view.focus"] kbd')).toHaveText("F"); // (the focus is F, not an Alt tap)
+  await expect(panel.locator('[data-key-row="view.focus"] .set-chip .set-key')).toHaveText("F"); // (the focus is F, not an Alt tap)
   // Pen to Y: Y works on the canvas, P no longer does, the button says Y.
   await change("Pen").click();
   await p.keyboard.press("y");
@@ -118,13 +118,13 @@ test("shortcuts: every key can be changed, to a key or a chord, with warnings; t
   await p.keyboard.press("y");
   await expect(note).toContainText("already the key for Pen");
   await note.getByRole("button", { name: "Cancel" }).click();
-  await expect(panel.locator('[data-key-row="tool.lasso"] kbd')).toHaveText("L");
+  await expect(panel.locator('[data-key-row="tool.lasso"] .set-chip .set-key')).toHaveText("L");
   // A chord with Alt: warned (a menu may open), and used when confirmed.
   await change("Lasso").click();
   await p.keyboard.press("Alt+q");
   await expect(note).toContainText("can open a menu");
   await note.getByRole("button", { name: /Use Alt\+Q anyway/ }).click();
-  await expect(panel.locator('[data-key-row="tool.lasso"] kbd')).toHaveText("Alt+Q");
+  await expect(panel.locator('[data-key-row="tool.lasso"] .set-chip .set-key')).toHaveText("Alt+Q");
   // A chord with Ctrl and Shift: no warning. A second key is added beside the first, and a key can be taken away.
   await change("Undo").click();
   await p.keyboard.press("Control+Shift+u");
@@ -133,9 +133,9 @@ test("shortcuts: every key can be changed, to a key or a chord, with warnings; t
   await p.keyboard.press("F7");
   await expect(note).toContainText("caret browsing"); // (a key the browser may take is asked about)
   await note.getByRole("button", { name: /Use F7 anyway/ }).click();
-  await expect(panel.locator('[data-key-row="edit.undo"] kbd')).toHaveText(["Ctrl+Shift+U", "F7"]);
+  await expect(panel.locator('[data-key-row="edit.undo"] .set-chip .set-key')).toHaveText(["Ctrl+Shift+U", "F7"]);
   await panel.getByRole("button", { name: "Take F7 away from Undo" }).click();
-  await expect(panel.locator('[data-key-row="edit.undo"] kbd')).toHaveText(["Ctrl+Shift+U"]);
+  await expect(panel.locator('[data-key-row="edit.undo"] .set-chip .set-key')).toHaveText(["Ctrl+Shift+U"]);
   // What can never work is refused with the reason; Escape cancels.
   await change("Pen").click();
   await p.keyboard.press("Control+w");
@@ -154,7 +154,7 @@ test("shortcuts: every key can be changed, to a key or a chord, with warnings; t
   await change("Pen").click();
   await p.mouse.click(5, 5); // the focus leaves the panel
   await expect(waiting).toHaveCount(0);
-  await panel.getByRole("button", { name: "Back to canvas" }).click();
+  await command(p, "go.canvas");
   await expect(p.getByRole("radio", { name: "Pen" })).toHaveAttribute("title", "Pen (Y)");
   // The tool tooltips belong to the tool buttons only; the canvas (which also carries the current tool) has none.
   await expect(p.locator("#canvas")).not.toHaveAttribute("title", /.+/);
@@ -189,8 +189,18 @@ test("shortcuts: every key can be changed, to a key or a chord, with warnings; t
   expect(await tool()).toBe("pen");
   await p.keyboard.press("?");
   await panel.getByRole("button", { name: "Reset every shortcut" }).click();
-  await expect(panel.locator('[data-key-row="tool.pen"] kbd')).toHaveText("P");
-  await panel.getByRole("button", { name: "Back to canvas" }).click();
+  await expect(panel.locator('[data-key-row="tool.pen"] .set-chip .set-key')).toHaveText("P");
+  // Found by its name, or by pressing its keys (Press keys: the keys are searched for, nothing runs)
+  const find = panel.locator("[data-keys-find]");
+  await find.fill("lasso");
+  await expect(panel.locator("[data-key-row]:not([hidden])")).toHaveCount(1);
+  await find.fill("");
+  await panel.getByRole("button", { name: "Press keys" }).click();
+  await p.keyboard.press("p");
+  await expect(find).toHaveValue("P");
+  await expect(panel.locator("[data-key-row]:not([hidden])")).toHaveText([/Pen/]);
+  await expect(panel).toBeVisible(); // (the key pressed to find it ran nothing)
+  await command(p, "go.canvas");
   await p.keyboard.press("v");
   await p.keyboard.press("p");
   expect(await tool()).toBe("pen");

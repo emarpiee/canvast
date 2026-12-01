@@ -1,5 +1,6 @@
 import { chooseExport } from "./advanced-export";
 import { isDisk, pipeInto } from "../storage/disk-file";
+import { EXPORT_WORDS } from "./export-words";
 import { saveFile } from "./file-actions";
 import { LIBRARY_FILE, externalFolder } from "../storage/external-folder";
 import type { FolderFiles } from "../storage/archive";
@@ -63,7 +64,7 @@ export async function runAdvancedExport(session: Session): Promise<boolean> {
 }
 
 async function exportScope(session: Session, scope: ExportScope): Promise<boolean> {
-  const p = beginProgress(session.editor, "export", scope.kind === "workspace" && scope.since !== undefined ? "Exporting the changes" : scope.kind === "workspace" && scope.noBytes ? "Saving the library index" : "Exporting the backup");
+  const p = beginProgress(session.editor, "export", scope.kind === "workspace" && scope.since !== undefined ? EXPORT_WORDS.changes.progress : scope.kind === "workspace" && scope.noBytes ? "Saving the library index" : scope.kind === "workspace" && !scope.only ? EXPORT_WORDS.backup.progress : EXPORT_WORDS.canvast("items").progress);
   try {
     const r = await session.exportArchive(scope, stages(p));
     p.update(null, "handing the file over");
@@ -87,16 +88,16 @@ export async function runExportFiles(session: Session, asked: ExportScope): Prom
   const scope = await scopeWithHiddenChoice(session, asked);
   if (!scope) return false;
   const layout = await chooseDialog({
-    title: "Export the files as a ZIP",
+    title: EXPORT_WORDS.zip(asked.kind === "assets" ? "items" : asked.kind === "workspace" ? "workspace" : asked.kind).title,
     lines: ["Every file keeps its original name. Choose how they are grouped inside the ZIP."],
     choices: [
       { value: "type", label: "By file type", help: "A folder for each extension: item.obj goes in obj, photo.png in png. Files with no extension go in other." },
       { value: "folder", label: "By my folders", help: "The folders you made in the Library; files with no folder go in the folder of their file type." },
     ],
-    confirmLabel: "Export ZIP",
+    confirmLabel: EXPORT_WORDS.zip("items").label,
   });
   if (layout !== "type" && layout !== "folder") return false;
-  const p = beginProgress(session.editor, "export", "Exporting the files");
+  const p = beginProgress(session.editor, "export", EXPORT_WORDS.zip("items").progress);
   try {
     const r = await session.exportFiles(scope, layout, stages(p));
     if (r.files === 0) {
@@ -210,7 +211,7 @@ export async function runImport(session: Session, picked: File | readonly File[]
     return;
   }
   if (!plan.libraryFile && folder) {
-    tell(session, `${file.name} is a backup (it holds the files), not a library index. Use Import archive instead.`);
+    tell(session, `${file.name} is a backup (it holds the files), not a library index. Use ${EXPORT_WORDS.import.label} instead.`);
     return;
   }
   const canvases = plan.boards.reduce((n, b) => n + b.canvases.length, 0);

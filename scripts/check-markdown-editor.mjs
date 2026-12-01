@@ -12,7 +12,7 @@ for (const f of await files(dir)) {
   for (const m of src.matchAll(/(?<=^|[\s;}])(?:from|import)\s*\(?\s*["']([^"']+)["']/gm)) {
     const spec = m[1];
     const inside = spec.startsWith(".") && !relative(dir, resolve(dirname(f), spec)).startsWith("..");
-    if (!inside && !/^@(codemirror|lezer)\/|^@replit\/codemirror-vim$/.test(spec)) {
+    if (!inside && !/^@(codemirror|lezer)\/|^(@replit\/codemirror-vim|codemirror-helix)$/.test(spec)) {
       bad++;
       console.error(`FAIL markdown-editor: ${relative(dir, f).split(sep).join("/")} imports "${spec}"; it may import only its own folder and @codemirror/ or @lezer/ packages.`);
     }

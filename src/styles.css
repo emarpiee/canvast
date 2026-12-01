@@ -1057,9 +1057,20 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
   .set-tabs { width: auto; flex-direction: row; flex-wrap: wrap; }
   .set-row { grid-template-columns: 1fr; gap: var(--s-4); }
 }
-.set-chip { display: inline-flex; align-items: center; gap: var(--s-1); }
-.set-chip-x { padding: 0 var(--s-2); color: var(--hud-muted); background: transparent; border: 0; cursor: pointer; font: var(--text-md) var(--font-ui); }
-.set-chip-x:hover { color: var(--hud-fg); }
+/* Settings > Shortcuts: each key one chip, pressed to change it, its × inside to take it away; two keys read "A or B". */
+.set-chips { display: inline-flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; justify-content: flex-end; }
+.set-chip { display: inline-flex; align-items: stretch; background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-xs); }
+.set-chip > .set-key { border: 0; background: none; border-radius: var(--r-xs) 0 0 var(--r-xs); cursor: pointer; color: inherit; }
+.set-chip > .set-key:hover, .set-key.is-none:hover { background: var(--hud-hover); }
+.set-chip-x { display: inline-flex; align-items: center; padding: 0 var(--s-2); color: var(--hud-muted); background: transparent; border: 0; border-left: var(--line-w) solid var(--hud-border); border-radius: 0 var(--r-xs) var(--r-xs) 0; cursor: pointer; }
+.set-chip-x svg { width: var(--icon-sm); height: var(--icon-sm); }
+.set-chip-x:hover { color: var(--hud-fg); background: var(--hud-hover); }
+.set-key.is-none { color: var(--hud-muted); font-weight: var(--weight-regular); border-style: dashed; cursor: pointer; }
+.set-or { color: var(--hud-muted); font: var(--text-xs) var(--font-ui); }
+.set-keys-bar { display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; margin: var(--s-6) 0; }
+.set-keys-bar .set-keys-find { flex: 1 1 320px; }
+.set-keys-bar [data-keys-press][aria-pressed="true"] { color: var(--hud-accent-fg); background: var(--hud-accent); border-color: var(--hud-accent); }
+.set-keyrow > [data-key-note] { grid-column: 1 / -1; margin: 0; }
 .set-none { color: var(--hud-muted); font: var(--text-sm) var(--font-ui); }
 .set-key.is-waiting { color: var(--hud-accent-fg); background: var(--hud-accent); }
 [data-key-note] { margin: var(--s-4) 0; }
@@ -1908,10 +1919,9 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .viewer.is-actual .viewer-stage { overflow: hidden; }
 
 /* Whole-workspace actions at the foot of the workspace menu, and the export choice dialog */
-.nav-ws { margin-top: var(--s-4); padding-top: var(--s-4); border-top: var(--line-w) solid var(--hud-border); display: grid; gap: var(--s-1); }
-.nav-ws h3 { margin: 0 0 var(--s-2); font-size: var(--text-sm); font-weight: 600; color: var(--hud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-ws button { display: flex; align-items: center; gap: var(--pair-gap); width: 100%; min-height: var(--list-h); padding: 0 var(--pair-pad); text-align: left; background: transparent; border: 0; border-radius: var(--r-md); color: inherit; font: inherit; cursor: pointer; }
-.nav-ws button:hover:not(:disabled) { background: var(--hud-hover); }
+/* The workspace, first in the board and canvas menu (Workspace > Board > Canvas): one row, its name, Rename and its ⋯. */
+.nav-ws { margin: 0 0 var(--s-4); padding-bottom: var(--s-4); border-bottom: var(--line-w) solid var(--hud-border); }
+.nav-ws-head { display: flex; align-items: center; gap: var(--s-4); min-height: var(--ctl); padding: 0 var(--s-1) 0 var(--s-4); }
 .nav-ws svg { width: 16px; height: 16px; flex: none; }
 .choose-list { display: grid; gap: var(--s-4); margin: var(--s-6) 0; }
 .choose-item { display: flex; gap: var(--s-6); align-items: flex-start; padding: var(--s-6); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); cursor: pointer; }
@@ -2002,8 +2012,7 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 /* "+ New board": a button of its own, apart from the boards */
 .nav-menu .nav-add-board, .place-menu .nav-add-board { width: 100%; margin: 0; min-height: var(--ctl); justify-content: center; font-weight: 600; color: var(--hud-accent-text); border: var(--line-w) solid color-mix(in oklch, var(--hud-accent) 55%, transparent); background: transparent; border-radius: var(--r-lg); }
 .nav-menu .nav-add-board:hover, .place-menu .nav-add-board:hover { background: color-mix(in oklch, var(--hud-accent) 12%, transparent); border-color: var(--hud-accent); color: var(--hud-accent-text); }
-.nav-menu .nav-ws, .place-menu .nav-ws { margin-top: 0; padding: var(--s-4) var(--s-2) 0; }
-.nav-menu .nav-ws h3, .place-menu .nav-ws h3 { padding: 0 var(--s-2); }
+.nav-menu .nav-ws, .place-menu .nav-ws { padding-inline: var(--s-2); }
 
 /* ---- Tags as chips: on cards, in the list and in the sidebar ---- */
 .asset-tags { display: flex; gap: var(--s-2); overflow: hidden; }
@@ -2518,8 +2527,7 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .asset-file { padding: var(--s-4); background: color-mix(in oklch, var(--hud-accent) 10%, transparent); border-radius: var(--r-md); }
 
 /* Rename the workspace, in the menu's whole-workspace section (ADR 0079). */
-.nav-ws h3 { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
-.nav-ws-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-ws-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
 .nav-ws .nav-ws-rename { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--row-btn); height: var(--row-btn); padding: 0; color: var(--hud-muted); background: transparent; border: 0; border-radius: var(--ctl-r); cursor: pointer; }
 .nav-ws .nav-ws-rename:hover { color: var(--hud-fg); background: var(--hud-hover); }
 .nav-ws .nav-ws-rename svg { width: var(--icon-md); height: var(--icon-md); }
@@ -2735,12 +2743,14 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 /* ---- Settings, brought in line with the library and the details (ADR 0092): the same panels, rows, buttons and fields, from the tokens ---- */
 .set-head { align-items: center; }
 .set-title { font-size: var(--text-4xl); font-weight: var(--weight-semibold); }
-/* "Back to canvas" and Reset are the shared button (see .assets-btn). */
+/* Reset and the cards' buttons are the shared button (see .assets-btn). */
 .set-done, .set-reset { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-4); min-height: var(--ctl); padding: 0 var(--s-6); font: var(--weight-medium) var(--text-md) var(--font-ui); color: inherit; background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); cursor: pointer; }
 .set-done:hover, .set-reset:hover:not(:disabled) { background: var(--hud-hover); border-color: var(--hud-border); }
 .set-reset { height: auto; padding-inline: var(--s-4); font-size: var(--text-md); }
-/* The tabs are a framed panel of rows like the library sidebar's. */
-.set-tabs { align-self: flex-start; width: 232px; padding: var(--s-6); gap: var(--s-2); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); }
+/* The left column: the search, then the tabs, a framed panel of rows like the library sidebar's. */
+.set-side { display: flex; flex-direction: column; gap: var(--s-4); align-self: flex-start; width: 232px; flex: none; max-height: 100%; min-height: 0; }
+.set-side .set-searchbox { flex: none; }
+.set-tabs { width: auto; padding: var(--s-6); gap: var(--s-2); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); }
 /* (a short window: the tabs scroll in their card, as the page beside them does) */
 .set-tabs { max-height: 100%; overflow-y: auto; box-sizing: border-box; }
 .set-tabs button { min-height: var(--list-h); padding: 0 var(--s-6); font: var(--font-control); border-radius: var(--r-md); }
@@ -2761,6 +2771,9 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 [data-tool-keys] { display: grid; gap: var(--s-6); }
 .set-row { grid-template-columns: minmax(0, 1fr) 220px auto auto; gap: var(--s-6); padding: var(--s-6) 0; }
 .set-row:last-child { border-bottom: 0; }
+/* (a search hides rows: the last row still shown has no line under it, `is-last` from the search) */
+.set-row.is-last { border-bottom: 0; }
+[data-key-note-top]:empty { display: none; }
 .set-row.is-plain { grid-template-columns: minmax(0, 1fr) auto; } /* (a row that is not a stored setting: no scope, no reset; its controls on one line) */
 .set-row.is-plain .set-control { flex-wrap: nowrap; }
 .set-label { font-weight: var(--weight-medium); }
@@ -2776,6 +2789,7 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 .set-info { max-width: none; }
 .set-info dt { opacity: 1; color: var(--hud-muted); }
 @media (max-width: 720px) {
+  .set-side { align-self: stretch; width: auto; }
   .set-tabs { align-self: stretch; width: auto; flex-direction: row; flex-wrap: wrap; }
   .set-row, .set-keyrow, .set-row.is-plain { grid-template-columns: 1fr; }
   .set-row.is-plain .set-control, .set-keyrow .set-control { flex-wrap: wrap; }
@@ -3292,7 +3306,7 @@ dialog.reset-dialog h3 { margin: var(--s-6) 0 var(--s-4); font-size: var(--text-
 .action-row button { justify-self: stretch; }
 .action-row span { opacity: 0.8; font-size: var(--text-sm); }
 @media (max-width: 640px) { .action-row { grid-template-columns: 1fr; gap: var(--s-2); } }
-/* Settings: the buttons of the Storage and About cards look like the app's other buttons (the same as Reset every shortcut and Back to canvas). */
+/* Settings: the buttons of the Storage and About cards look like the app's other buttons (the same as Reset every shortcut). */
 #settings-view .action-row button, #settings-view .storage-actions button, #settings-view [data-persist] { display: inline-flex; align-items: center; justify-content: center; min-height: var(--ctl); padding: 0 var(--s-6); font: var(--weight-medium) var(--text-md) var(--font-ui); color: inherit; background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); cursor: pointer; }
 #settings-view .action-row button[hidden], #settings-view .storage-actions button[hidden], #settings-view [data-persist][hidden] { display: none; }
 #settings-view .action-row button:hover:not(:disabled), #settings-view .storage-actions button:hover:not(:disabled), #settings-view [data-persist]:hover { background: var(--hud-hover); }

@@ -1,5 +1,6 @@
 import { makeModal, showModal } from "./modal";
 import { plural } from "../doc/plural";
+import { EXPORT_WORDS } from "./export-words";
 import { esc } from "./format";
 
 export interface ResetDeps {
@@ -33,8 +34,8 @@ export function confirmReset(d: ResetDeps): Promise<boolean> {
     <ul class="reset-list">${d.summary.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
     <h3>Before you delete</h3>
     <p class="reset-last">Last backup: ${esc(d.lastBackup)}. A backup and the library index also keep your settings (theme, shortcuts, panel layout).</p>
-    ${step("full", "Export a backup (.canvast)", "Everything, including the files: the way back.")}
-    ${step("files", "Export all files as ZIP", "Just your original files, as they were.")}
+    ${step("full", EXPORT_WORDS.backup.label, `${EXPORT_WORDS.backup.hint}.`)}
+    ${step("files", EXPORT_WORDS.zip("workspace").label, `${EXPORT_WORDS.zip("workspace").hint}.`)}
     ${d.saveLibrary ? step("library", "Save library index to the folder", "Your canvases and the library's names and tags, in a small hidden file beside the files in the library folder (not a backup).") : ""}
     ${d.folderFiles !== null ? `<p class="reset-kept" data-testid="reset-kept"><strong>The ${plural(d.folderFiles, "file")} in the library folder ${d.folderFiles === 1 ? "is" : "are"} not touched.</strong> canvast never deletes files from your disk in bulk. They stay where they are; to remove them, delete the folder yourself.</p>` : ""}
     <label class="reset-type"><span>Type <strong>${RESET_WORD}</strong> to confirm</span><input type="text" data-testid="reset-word" autocomplete="off" spellcheck="false"></label>

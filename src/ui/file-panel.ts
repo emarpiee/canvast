@@ -18,7 +18,7 @@ export interface FilePanelDeps extends ViewDeps {
   /** Hidden items are listed (hidden mode, kept on outside the library). */
   hidden(): boolean;
   /** The library's details panel of this file shown in `host` (null: back in the library): AssetsView.detailsIn. */
-  details?(host: HTMLElement | null, hash?: string, view?: { readonly hash: string; goToText?(text: string): boolean; show?(hash: string): Promise<unknown> }): Promise<void>;
+  details?(host: HTMLElement | null, hash?: string, view?: { readonly hash: string; goToText?(text: string): boolean; show?(hash: string): Promise<unknown>; leave?(): Promise<boolean> }): Promise<void>;
 }
 
 /**
@@ -76,7 +76,7 @@ export function mountFilePanel(
     if (side) side.hidden = !on;
     const n = note;
     // (what the details open, a linked item, opens here: in this panel or window, a step of its history)
-    void deps.details?.(on && side && n ? side : null, n?.hash, n ? { hash: n.hash, goToText: (t) => n.goToText?.(t) ?? false, show: (h) => place.show(h) } : undefined);
+    void deps.details?.(on && side && n ? side : null, n?.hash, n ? { hash: n.hash, goToText: (t) => n.goToText?.(t) ?? false, show: (h) => place.show(h), leave: () => leave() } : undefined);
   };
   /** Close the file open (`end`: the panel or window is closed, its back and forward history with it; else another file takes its place). */
   const shut = (end = true): void => {
@@ -103,6 +103,7 @@ export function mountFilePanel(
       else if (await leave()) deps.showInLibrary(hash);
     },
     showCanvas: () => shut(),
+    close: () => void leave(),
     moved: () => undefined, // (the card on the canvas follows the new version by itself)
     refresh: async () => undefined,
     hidden: () => deps.hidden(),
@@ -229,6 +230,8 @@ export function mountFilePanel(
     if (!inside && el !== hosts.window && (elsewhere || !onlyItsCard || ed.editingText)) return why(elsewhere ? "a field or another panel" : ed.editingText ? "editing text" : "something else selected");
     const pop = [...document.querySelectorAll(POPUPS)].find(showing);
     if (pop) return why(`a menu open: ${pop.className}`);
+    // (Vim's or Helix's keys: Escape leaves their insert or select mode, never the note; :q or the × closes it)
+    if (t?.closest("[data-keys]")) return why("the note's Vim or Helix keys");
     e.preventDefault();
     e.stopImmediatePropagation();
     why("closing");

@@ -1,5 +1,6 @@
 import type { Command, Options, OptionSpec, Result, Risk } from "../commands/types";
 import { REASON } from "../commands/types";
+import { EXPORT_WORDS } from "../ui/export-words";
 import { isPaint, type Paint } from "../doc/paint";
 
 /**
@@ -337,7 +338,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
 
     cmd("workspace.newCanvas", "Workspace", "New canvas", "On this board", "edit", () => (a.canvasOpen() ? null : REASON.noCanvas), () => a.newCanvas(), { words: "add" }),
     cmd("workspace.newBoard", "Workspace", "New board", "With its first canvas", "edit", () => null, () => a.newBoard(), { words: "add" }),
-    cmd("workspace.backup", "Workspace", "Export a backup (.canvast)", "The whole workspace in one file", "confirm", () => null, () => a.backup(), { words: "save archive", job: true }),
+    cmd("workspace.backup", "Workspace", EXPORT_WORDS.backup.label, EXPORT_WORDS.backup.hint, "confirm", () => null, () => a.backup(), { words: "save archive", job: true }),
   ];
   if (a.switchWorkspace) {
     const sw = a.switchWorkspace;

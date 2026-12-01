@@ -53,7 +53,7 @@ const visible = (root: string): string[] => files(root).filter((f) => !f.startsW
 const files = (root: string, dir = root): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(root, join(dir, e.name)) : [relative(root, join(dir, e.name))])).sort();
 
-/** Settings > Storage > Export backup, as a person would: Electron hands the download over (to a save dialog; here, to `to`). */
+/** Settings > Storage > Back up the workspace, as a person would: Electron hands the download over (to a save dialog; here, to `to`). */
 async function exportBackup(app: ElectronApplication, page: Page, to: string, asked?: () => Promise<void>): Promise<Buffer> {
   await app.evaluate(({ BrowserWindow }, to) => {
     const g = globalThis as { saved?: Promise<string> };
@@ -942,7 +942,8 @@ test("switching workspace from the app: the recent ones (a gone one left out), t
     const items = () => page.locator(".pop-menu [data-i]").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-id")}:${el.getAttribute("aria-label")}`));
     const openSwitcher = async () => {
       if (await page.getByTestId("workspace-menu").isHidden()) await page.getByTestId("workspace-chevron").click();
-      await page.getByTestId("nav-switch-workspace").click();
+      await page.getByTestId("nav-ws-more").click();
+      await page.locator('.pop-menu [data-id="nav-switch-workspace"]').click();
       await expect(page.locator(".pop-menu")).toBeVisible();
     };
     await openSwitcher();
@@ -1084,7 +1085,7 @@ test("hidden items are encrypted: sealed into .hidden/ with nothing readable lef
     cpSync(join(ws, ".hidden"), join(old, ".hidden"), { recursive: true });
     writeFileSync(join(old, ".canvast", "hidden.json"), before);
     expect(await decryptHidden(old, `${old}-out`, "pw2"), "the old key file opens nothing now").toBe(0);
-    await page.locator("[data-done]").click(); // (back to the canvas)
+    await command(page, "go.canvas"); // (back to the canvas)
     // Locked (from the command palette): the picture on the canvas leaves memory and is drawn with a padlock; the password opens it again.
     await page.keyboard.press("Control+k");
     await page.locator(".palette-input").fill("lock hidden");
@@ -1537,7 +1538,7 @@ test("a hidden item's picture is not read while locked, so after a restart its c
     await page.waitForTimeout(1000);
     mkdirSync(`${ws}-exports`, { recursive: true });
     await page.getByRole("button", { name: "More actions for folder Private", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Export folder Private and what is in it", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Export the files of folder Private", exact: true }).click();
     await expect(page.getByTestId("confirm-dialog")).toContainText("1 hidden item will be written readable");
     await page.getByTestId("confirm-ok").click();
     await page.getByTestId("choose-ok").click(); // (the first way: a folder, keeping its folders)

@@ -1,5 +1,6 @@
 import { internal } from "../commands/guard";
 import { setSetting } from "../commands/settings-commands";
+import { EXPORT_WORDS } from "./export-words";
 import { navButtonsHtml } from "./file-history";
 import { readOnlyWhy } from "../storage/guest-page";
 import { sectionOrder, sortableSections } from "./sortable-sections";
@@ -128,7 +129,7 @@ export interface AssetsView {
    * The details panel of one item shown in `host` (a file open on a canvas: its panel's Properties), the panel itself moved there, not a
    * copy; `view` is that open file, for what the details go to in it (a footnote). `null`: the panel goes back to the library.
    */
-  detailsIn(host: HTMLElement | null, hash?: string, view?: { readonly hash: string; goToText?(text: string): boolean; show?(hash: string): Promise<unknown> }): Promise<void>;
+  detailsIn(host: HTMLElement | null, hash?: string, view?: { readonly hash: string; goToText?(text: string): boolean; show?(hash: string): Promise<unknown>; leave?(): Promise<boolean> }): Promise<void>;
   /** A Pins window's Library (embedded): the grid of the pictures of a folder ("folder:<id>") or of all ("all"); a card opens the viewer. */
   viewIn(scope: string): Promise<void>;
 }
@@ -480,7 +481,26 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const inspector = root.querySelector<HTMLElement>(".asset-inspector")!;
   const inspectorHome = { parent: inspector.parentElement!, next: inspector.nextSibling };
   /** The file open on a canvas whose panel holds the details now (detailsIn), else null. */
-  let elsewhere: { readonly hash: string; goToText?(text: string): boolean; show?(hash: string): Promise<unknown> } | null = null;
+  /**
+   * Before items leave what is shown (hidden, a folder hidden): what shows one of them now, the viewer or its file's panel on a canvas,
+   * is left first, as its × does: an open note asks about its changes, so nothing unsaved stays on screen editing a hidden file. Whether
+   * it was left (Cancel keeps it, and the items stay as they are).
+   */
+  const leaveOpen = async (shows: (hash: string) => boolean): Promise<boolean> => {
+    if (elsewhere?.leave && shows(elsewhere.hash) && !(await elsewhere.leave())) return false;
+    if (!viewer.hidden && vw.slideHash && shows(vw.slideHash)) {
+      if (!(await vw.leaveNote())) return false;
+      vw.closeSlide();
+    }
+    return true;
+  };
+  /** An item's newest version: a note left by leaveOpen may have been saved meanwhile, a new version under a new hash. */
+  const latest = (hash: string): string => {
+    let h = hash;
+    for (let i = 0; i < 20 && vw.versionOf.has(h); i++) h = vw.versionOf.get(h)!;
+    return h;
+  };
+  let elsewhere: { readonly hash: string; goToText?(text: string): boolean; show?(hash: string): Promise<unknown>; leave?(): Promise<boolean> } | null = null;
   // view-state: (the body says whether the details panel shows, `has-inspector`, for its rules: a class, kept with the panel's own
   // hidden attribute whatever shows or hides it, where a selector asking the body about the panel restyled the whole grid at each change)
   const markInspector = (): void => void body.classList.toggle("has-inspector", !inspector.hidden);
@@ -2079,7 +2099,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
                 hiddenMode
                   ? { attr: "data-folder-action", value: "show", label: "Unhide folder", hint: "And everything in it", icon: ICONS.eye, aria: `Unhide folder ${f.name} and everything in it` }
                   : { attr: "data-folder-action", value: "hide", label: "Hide folder", hint: "And everything in it", icon: ICONS.eyeClosed, aria: `Hide folder ${f.name} and everything in it` },
-                { attr: "data-folder-action", value: "export", label: "Export folder…", hint: "An archive of what is in it", icon: ICONS.fileArchive, aria: `Export folder ${f.name} and what is in it` },
+                { attr: "data-folder-action", value: "export", label: EXPORT_WORDS.folderFiles.label, hint: EXPORT_WORDS.folderFiles.hint, icon: ICONS.fileArchive, aria: `Export the files of folder ${f.name}` },
                 { attr: "data-folder-action", value: "delete", label: "Delete", hint: "The items stay in the library", icon: ICONS.trash2, aria: `Delete folder ${f.name}`, danger: true },
               ]),
             })) + (naming?.kind === "new" && naming.parent === f.id ? nameInput("", `Name of the new folder inside ${f.name}`) : ""),
@@ -2304,8 +2324,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         <button type="button" class="assets-btn" data-action="rename-all" data-testid="bulk-rename" title="Rename them together: enumerate, replace text, add text, change the extension (F2)"${dis}>${ICONS.textCursorInput}<span>Rename ${n}…</span></button>
         ${session.readOnly ? "" : `<button type="button" class="assets-btn" data-action="thumb-all" data-testid="bulk-thumb" aria-haspopup="dialog" title="Give the selected items one custom thumbnail, or their own pictures again">${ICONS.fileImage}<span>Thumbnail…</span></button>`}
         <button type="button" class="assets-btn" data-action="slideshow-all" data-testid="bulk-slideshow" title="Play the selected items as a slideshow">${ICONS.presentation}<span>Slideshow of these</span></button>
-        <button type="button" class="assets-btn" data-action="export-files-all" data-testid="bulk-export-files" title="Save the selected items' files as a plain ZIP that any tool opens"${placeable ? "" : " disabled"}>${ICONS.fileArchive}<span>Export ${plural(placeable, "file")} as ZIP</span></button>
-        <button type="button" class="assets-btn" data-action="export-all" data-testid="bulk-export" title="Save the selected items as a .canvast archive, with their tags, notes and folders, to import into canvast"${placeable ? "" : " disabled"}>${ICONS.fileOutput}<span>Export ${placeable} as archive</span></button>
+        <button type="button" class="assets-btn" data-action="export-files-all" data-testid="bulk-export-files" title="${EXPORT_WORDS.zip("items").hint}: a plain ZIP that any tool opens"${placeable ? "" : " disabled"}>${ICONS.fileArchive}<span>${EXPORT_WORDS.zip("items").label}</span></button>
+        <button type="button" class="assets-btn" data-action="export-all" data-testid="bulk-export" title="The selected items with their tags, notes and folders: ${EXPORT_WORDS.canvast("items").hint}"${placeable ? "" : " disabled"}>${ICONS.fileOutput}<span>${EXPORT_WORDS.canvast("items").label}</span></button>
         <button type="button" class="assets-btn is-danger" data-action="delete-all" data-testid="bulk-delete" title="Delete the selected items that are on no canvas from the library"${unused ? "" : " disabled"}${dis}>${ICONS.trash2}<span>Delete ${unused} unused</span></button>
         ${unused < n ? `<p class="asset-note">${n - unused} in use ${n - unused === 1 ? "is" : "are"} kept: remove their instances from the canvases first, or delete them everywhere.</p>
           <button type="button" class="assets-btn is-danger" data-action="delete-everywhere" data-testid="bulk-delete-everywhere"${dis}>${ICONS.trash2}<span>Delete ${n} everywhere…</span></button>` : ""}
@@ -2415,7 +2435,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           : ""
         }
         ${e?.present && editInPhotoCraft && !meta(e).hidden && editableInPhotoCraft(e.name, e.type) ? `<button type="button" class="assets-btn" data-action="photocraft" data-testid="asset-photocraft" title="Open it in PhotoCraft, the photo editor; what it saves becomes a new library item (this file is not written over)">${ICONS.photoCraft}<span>Edit in PhotoCraft</span></button>` : ""}
-        ${e?.present ? `<button type="button" class="assets-btn" data-action="export" data-testid="asset-export" title="Save it as a .canvast archive, with its tags, notes and folder, to import into canvast">${ICONS.fileOutput}<span>Export</span></button>` : ""}
+        ${e?.present ? `<button type="button" class="assets-btn" data-action="export" data-testid="asset-export" title="With its tags, notes and folder: ${EXPORT_WORDS.canvast("item").hint}">${ICONS.fileOutput}<span>${EXPORT_WORDS.canvast("item").label}</span></button>` : ""}
         ${e ? `<button type="button" class="assets-btn is-danger" data-action="${instances > 0 ? "delete-everywhere" : "delete"}" data-testid="asset-delete" title="${instances > 0 ? "Delete it from the library and from every canvas it is on" : "Delete it from the library"}"${ro}>${ICONS.trash2}<span>Delete…</span></button>` : ""}
       </div>`;
     for (const h of pqa<HTMLElement>("[data-dsec] h3")) {
@@ -3196,17 +3216,17 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         break;
       case "hide-all": {
         const on = !c.pressed;
-        return readyForHidden(session, on).then((ready) => !ready ? undefined : session.organize((c) => c.updateMetaEach(group.map((h) => ({ hash: h, change: { hidden: on } }))), on ? "Hidden" : "Not hidden").then((ok) => {
+        return readyForHidden(session, on).then(async (ready) => !ready || (on && !(await leaveOpen((h) => group.includes(h)))) ? undefined : session.organize((c) => c.updateMetaEach(group.map((h) => ({ hash: latest(h), change: { hidden: on } }))), on ? "Hidden" : "Not hidden").then((ok) => {
           if (ok) void select(null); // (they leave the list, hidden or shown: nothing stays picked)
-          return ok ? moveThumbs(group, on) : undefined;
+          return ok ? moveThumbs(group.map(latest), on) : undefined;
         }));
         break;
       }
       case "hide": {
         const on = !c.pressed;
-        return readyForHidden(session, on).then((ready) => !ready ? undefined : session.organize((c) => c.updateMeta(hash, { hidden: on }), on ? "Hidden" : "Not hidden").then((ok) => {
+        return readyForHidden(session, on).then(async (ready) => !ready || (on && !(await leaveOpen((h) => h === hash))) ? undefined : session.organize((c) => c.updateMeta(latest(hash), { hidden: on }), on ? "Hidden" : "Not hidden").then((ok) => {
           if (ok) void select(null);
-          return ok ? moveThumbs([hash], on) : undefined;
+          return ok ? moveThumbs([latest(hash)], on) : undefined;
         }));
         break;
       }
@@ -3399,9 +3419,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     "favorite-all": ["library.favoriteAll", "Favourites", "Add them to the favourites, or take them out", "edit"],
     "hide": ["library.hide", "Hide", "Into the hidden items, or back out", "confirm"],
     "hide-all": ["library.hideAll", "Hide them", "Into the hidden items, or back out", "confirm"],
-    "export-files-all": ["library.exportFiles", "Export the files as ZIP", "A plain ZIP of the selected items' files", "confirm"],
-    "export-all": ["library.exportArchive", "Export as archive", "A .canvast archive of the selected items", "confirm"],
-    "export": ["library.export", "Export the item", "A .canvast archive of this item", "confirm"],
+    "export-files-all": ["library.exportFiles", EXPORT_WORDS.zip("items").title, EXPORT_WORDS.zip("items").hint, "confirm"],
+    "export-all": ["library.exportArchive", EXPORT_WORDS.canvast("items").title, EXPORT_WORDS.canvast("items").hint, "confirm"],
+    "export": ["library.export", EXPORT_WORDS.canvast("item").title, EXPORT_WORDS.canvast("item").hint, "confirm"],
     "slideshow-all": ["library.slideshow", "Slideshow of these", "The selected items one after another", "edit"],
     "delete-all": ["library.deleteUnused", "Delete the unused", "The selected that no canvas uses", "confirm"],
     "delete-everywhere": ["library.deleteEverywhere", "Delete everywhere", "The items and every use of them", "confirm"],
@@ -4296,6 +4316,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           danger: false,
         }).then(async (ok) => {
           if (!ok || !(await readyForHidden(session, true))) return;
+          // (a file of the folder open in the viewer or on a canvas is left first: it is about to be hidden)
+          const inside = folderSubtree(listing?.folders ?? [], id);
+          if (!(await leaveOpen((h) => { const e = entryOf(h); return !!e && meta(e).folderIds.some((x) => inside.has(x)); }))) return;
           if ((await session.organize((c) => c.hideFolder(id), "Hidden")) && scope.startsWith("folder:")) scope = "all";
         });
         break;
@@ -4345,7 +4368,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     move: ["folder.move", "Move the folder", "Into another folder, or to the top", "edit"],
     hide: ["folder.hide", "Hide the folder", "It and all in it, into the hidden items", "confirm"],
     show: ["folder.unhide", "Unhide the folder", "It and everything in it, shown again", "confirm"],
-    export: ["folder.export", "Export the folder", "Its items as a .canvast archive", "confirm"],
+    export: ["folder.export", EXPORT_WORDS.folderFiles.title, EXPORT_WORDS.folderFiles.hint, "confirm"],
     delete: ["folder.delete", "Delete the folder", "Its items stay in the library", "confirm"],
   };
   provideLibraryCommands(root, "library-folders", () => Object.entries(FOLDER_COMMANDS).map(([action, [id, title, hint, risk]]): Command => ({
@@ -4516,7 +4539,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   // The item rows are read from the panel's buttons (their words, icon and state) and press them, so the menu and the panel can never disagree.
   const PANEL_GROUPS: ReadonlyArray<ReadonlyArray<readonly [action: string, hint: string, icon: string, label?: string]>> = [
     [["slide", "See it large", ICONS.maximize, "Open in the viewer"], ["place", "On the canvas in view", ICONS.imagePlus], ["place-all", "On the canvas in view", ICONS.imagePlus], ["slideshow-all", "One after another", ICONS.play], ["favorite", "Find it under Favourites", ICONS.star], ["favorite-all", "Find them under Favourites", ICONS.star], ["organize", "Move to a folder, add tags", ICONS.folderTree], ["hide", "Only with the password", ICONS.eyeClosed], ["hide-all", "Only with the password", ICONS.eyeClosed]],
-    [["rename", "Give it a new name", ICONS.textCursorInput, "Rename…"], ["rename-all", "Give them new names", ICONS.textCursorInput], ["download", "Save a copy", ICONS.download, "Download"], ["photocraft", "The photo editor; saves a new item", ICONS.photoCraft], ["open-tab", "In a new browser tab", ICONS.externalLink], ["open-app", "In your usual program", ICONS.externalLink], ["show-file", "In your file manager", ICONS.folderOpen], ["export", "A file to keep or share", ICONS.fileArchive, "Export as archive"], ["export-all", "A file to keep or share", ICONS.fileArchive], ["export-files-all", "The files, in a ZIP", ICONS.fileArchive]],
+    [["rename", "Give it a new name", ICONS.textCursorInput, "Rename…"], ["rename-all", "Give them new names", ICONS.textCursorInput], ["download", "Save a copy", ICONS.download, "Download"], ["photocraft", "The photo editor; saves a new item", ICONS.photoCraft], ["open-tab", "In a new browser tab", ICONS.externalLink], ["open-app", "In your usual program", ICONS.externalLink], ["show-file", "In your file manager", ICONS.folderOpen], ["export", EXPORT_WORDS.canvast("item").hint, ICONS.fileOutput], ["export-all", EXPORT_WORDS.canvast("items").hint, ICONS.fileOutput], ["export-files-all", EXPORT_WORDS.zip("items").hint, ICONS.fileArchive]],
     [["delete", "From the library", ICONS.trash2], ["delete-all", "From the library", ICONS.trash2], ["delete-everywhere", "Library and every canvas", ICONS.trash2]],
   ];
   /** The item rows a Pins window's viewer keeps (ADR 0208): favourite, copy, and open it in another program. */

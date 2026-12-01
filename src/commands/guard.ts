@@ -42,6 +42,7 @@ export const commandGuard = {
   enable(): void {
     if (on) return;
     on = true;
+    if (typeof window === "undefined") return; // (no page, as in unit tests: nothing to note the last input from)
     for (const type of ["pointerdown", "pointerup", "dblclick", "keydown", "change", "drop", "paste"])
       window.addEventListener(type, (e) => void ((lastInput = `${type}${e instanceof KeyboardEvent ? ` ${e.key}` : ""} on ${describe(e.target)}`), (lastInputAt = performance.now())), { capture: true }); // view-state: (only noted, for the reports)
   },

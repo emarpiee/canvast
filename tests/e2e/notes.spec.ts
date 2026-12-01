@@ -1664,3 +1664,55 @@ test("Preview opens where the cursor is, not at the top, and finds in its page w
   await expect(note(p).locator('[data-me="modes"]')).toHaveAttribute("aria-label", /: Preview$/i);
 });
 
+
+test("Vim and Helix keys: their mode under the note, Escape is the editor's (never closes the note), :w saves, :q closes; their edits are typing", async ({ app }) => {
+  const p = app.page;
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles({ name: "keys.md", mimeType: "text/markdown", buffer: Buffer.from("# Keys\n\nalpha beta\n") });
+  const lines = (s: string): number => (s.match(/alpha beta/g) ?? []).length;
+  for (const keys of ["vim", "helix"] as const) {
+    await command(p, "settings.set", { key: "notes.keys", value: keys });
+    await p.getByTestId("asset-card").first().dblclick();
+    await expect(note(p).locator("[data-keys]")).toHaveAttribute("data-keys", keys);
+    const before = lines(await page(p).innerText());
+    await endOf(p, words(p));
+    await p.keyboard.press("Escape");
+    await expect(note(p)).toBeVisible(); // (Escape left insert mode only)
+    await expect(note(p).locator(".cm-vim-panel, .cm-hx-status-panel")).toContainText(keys === "vim" ? "NORMAL" : "NOR");
+    // an edit by the mode's keys (Vim: the line copied below it; Helix: the line selected, copied, pasted) is typing: no command, no report
+    await p.keyboard.type(keys === "vim" ? "yyp" : "xyp");
+    await expect.poll(async () => lines(await page(p).innerText())).toBe(before + 1);
+    await p.keyboard.type(":w");
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => lines(await text(p))).toBe(before + 1);
+    await p.keyboard.type(":q");
+    await p.keyboard.press("Enter");
+    await expect(note(p)).toBeHidden();
+  }
+});
+
+test("hiding the note open in the viewer leaves it first: its changes asked about and saved, the saved version hidden; Cancel keeps it open and shown", async ({ app }) => {
+  const p = app.page;
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles([{ name: "keep.md", mimeType: "text/markdown", buffer: Buffer.from("# Keep\n\nwords\n") }, { name: "hide.md", mimeType: "text/markdown", buffer: Buffer.from("# Hide\n\nwords\n") }]);
+  const entries = () => p.evaluate(async () => (await window.__canvastDebug.catalogEntries()).map((e) => ({ name: e.name, hidden: !!(e as { hidden?: boolean }).hidden })));
+  for (const [name, answer] of [["keep.md", "Cancel"], ["hide.md", "Go on"]] as const) {
+    await p.locator('[data-testid="asset-card"]', { hasText: name.replace(".md", "") }).first().dblclick();
+    await endOf(p, words(p));
+    await p.keyboard.type(" and more");
+    await p.getByTestId("asset-hide").click();
+    await expect(p.locator("dialog[open]")).toContainText("not saved");
+    await p.locator("dialog[open] button", { hasText: answer }).click();
+    if (answer === "Cancel") {
+      await expect(page(p)).toContainText("and more"); // (still open, still shown)
+      await expect.poll(entries).toContainEqual({ name, hidden: false });
+      await p.keyboard.press("Control+s");
+      await expect.poll(() => text(p)).toContain("and more");
+      await p.keyboard.press("Escape");
+      await expect(note(p)).toBeHidden();
+    } else {
+      await expect(note(p)).toBeHidden();
+      await expect.poll(entries).toContainEqual({ name, hidden: true }); // (the version saved on leaving is the one hidden)
+    }
+  }
+});

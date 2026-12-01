@@ -67,8 +67,10 @@ export interface NoteHost {
   createNote(name: string): Promise<NoteItem | null>;
   /** A new note, named as Settings say, opened. */
   newNote(): Promise<void>;
-  /** Vim keys in notes (Settings). */
-  vim: boolean;
+  /** The keys of notes (Settings > Notes > Keys in notes). */
+  keys: "normal" | "vim" | "helix";
+  /** The editor's :q (and :wq, :x with `save`): the note closed as its × does. */
+  quit?(save: boolean): void;
   /** Play a video of the note (in `box`, under it) with the app's own player. */
   player?(video: HTMLVideoElement, box: HTMLElement, url: string): void;
 }
@@ -199,8 +201,9 @@ commands.setProvider("note-editor", () => [
   { id: "notes.liveOrPreview", title: "Live editing or preview", group: "Note", hint: "The open note, one then the other", icon: ICONS.eye, risk: "read" as const, why: noNote, exec: () => void switchMode("liveOrPreview") },
   { id: "notes.source", title: "Source or live editing", group: "Note", hint: "The open note's Markdown as written, or back", icon: ICONS.fileCode, risk: "read" as const, why: noNote, exec: () => void switchMode("source") },
 ]);
-/** What typing changes in a note (CodeMirror's user events): keys, a paste, a drop, a completion chosen, Enter, a deletion. */
-const TYPED = /^(input(\.(type|paste|drop|complete)(\..*)?)?|delete(\.(backward|forward|selection|cut))?|move\.drop)$/;
+/** What typing changes in a note (CodeMirror's user events): keys, a paste, a drop, a completion chosen, Enter, a deletion, and whatever a key of
+ * Vim or Helix does in the words (`input.modal`: an undo, an indent, a line deleted are its keys there, as typing is). */
+const TYPED = /^(input(\.(type|paste|drop|complete|modal)(\..*)?)?|delete(\.(backward|forward|selection|cut))?|move\.drop)$/;
 /** The editor's actions (its keys, toolbar, selection bar, task boxes, table cells): each a command `notes.<action>` (ADR 0205). */
 const ACTION_TEXT: Readonly<Record<EditorAction, readonly [title: string, hint: string, icon: string]>> = {
   bold: ["Bold", "Strong words", ICONS.bold], italic: ["Italic", "Words leaning", ICONS.italic], strike: ["Strikethrough", "A line through the words", ICONS.strikethrough],
@@ -364,7 +367,8 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     ...(opts.outline ? { outline: opts.outline.side, onOutline: (s: "off" | "left" | "right") => opts.outline!.set(s) } : {}),
     ...(opts.codeNumbers ? { codeNumbers: opts.codeNumbers.on, onCodeNumbers: (on: boolean) => opts.codeNumbers!.set(on) } : {}),
     plain: !md,
-    vim: host.vim,
+    ...(host.keys !== "normal" ? { keys: host.keys } : {}),
+    ...(host.quit ? { onQuit: (save: boolean) => host.quit!(save) } : {}),
     keyNames: keyNames(),
     // (the keys the keymap sends a binding on as: the person's own keys for these are set in Settings > Shortcuts)
     modeKeys: { liveOrPreview: "Ctrl-Alt-Shift-F9", source: "Ctrl-Alt-Shift-F10" },

@@ -529,7 +529,7 @@ test("folders nest, an asset is in one folder at a time, and deleting a folder n
   // Export folder: its files and its subfolders', as a ZIP that keeps its folders (from the folder itself) or puts them all together.
   const exported = async (flat: boolean): Promise<string[]> => {
     const [dl] = await Promise.all([p.waitForEvent("download"), (async () => {
-      await sideAct(p, "folder", "Refs", "Export folder Refs and what is in it");
+      await sideAct(p, "folder", "Refs", "Export the files of folder Refs");
       if (flat) await p.getByRole("radio", { name: /A ZIP, all files together/ }).check();
       await p.getByTestId("choose-ok").click();
     })()]);
@@ -738,7 +738,8 @@ test("the workspace menu exports the whole workspace as a backup or as plain fil
   const zipPaths = async (choice: RegExp): Promise<string[]> => {
     await crumb.click();
     const [dl] = await Promise.all([p.waitForEvent("download"), (async () => {
-      await p.getByTestId("nav-export-files").click();
+      await p.getByTestId("nav-ws-more").click(); // (the workspace's ⋯, at the top of the menu)
+      await p.locator('.pop-menu [data-id="nav-export-files"]').click();
       await p.getByRole("radio", { name: choice }).check();
       await p.getByTestId("choose-ok").click();
     })()]);
@@ -752,7 +753,8 @@ test("the workspace menu exports the whole workspace as a backup or as plain fil
   expect(await zipPaths(/By my folders/)).toEqual(["Refs/blocks.png", "png/green.png"]);
   // A backup of the whole workspace, imported into a fresh profile from the same menu.
   await crumb.click();
-  const [bk] = await Promise.all([p.waitForEvent("download"), p.getByTestId("nav-export-workspace").click()]);
+  await p.getByTestId("nav-ws-more").click();
+  const [bk] = await Promise.all([p.waitForEvent("download"), p.locator('.pop-menu [data-id="nav-export-workspace"]').click()]);
   expect(bk.suggestedFilename()).toMatch(/\.canvast$/);
   const bytes = await readFile((await bk.path())!);
   const context = await browser.newContext();
@@ -1122,18 +1124,18 @@ test("the library's details panel: its sections move as the sidebar's do, and st
   await expect.poll(details).toEqual(["file", "where", "notes", "organize", "links"]);
 });
 
-test("the workspace can be renamed from the menu's whole-workspace section, and the name is kept (ADR 0079)", async ({ app }) => {
+test("the workspace can be renamed from its row at the top of the menu, and the name is kept (ADR 0079)", async ({ app }) => {
   const p = app.page;
   await p.getByTestId("workspace-chevron").click();
-  await expect(p.locator(".nav-ws h3")).toContainText("My workspace");
+  await expect(p.locator(".nav-ws-name")).toContainText("My workspace");
   await p.getByRole("button", { name: /^Rename the workspace/ }).click();
   await p.getByLabel("New workspace name").fill("Studio 2026");
   await p.keyboard.press("Enter");
-  await expect(p.locator(".nav-ws h3")).toContainText("Studio 2026");
+  await expect(p.locator(".nav-ws-name")).toContainText("Studio 2026");
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await p.getByTestId("workspace-chevron").click();
-  await expect(p.locator(".nav-ws h3")).toContainText("Studio 2026");
+  await expect(p.locator(".nav-ws-name")).toContainText("Studio 2026");
   expect(app.consoleErrors).toEqual([]);
 });
 

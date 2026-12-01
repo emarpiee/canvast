@@ -75,7 +75,8 @@ test.afterAll(async () => {
 
 test("desktop", async () => {
   await p.getByTestId("workspace-nav").click();
-  await p.getByTestId("nav-switch-workspace").click();
+  await p.getByTestId("nav-ws-more").click();
+  await p.locator('.pop-menu [data-id="nav-switch-workspace"]').click();
   await p.mouse.move(1000, 700);
   await settle();
   await shot("desktop");

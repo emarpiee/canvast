@@ -26,6 +26,9 @@ const RETIRED_CSS = [".side-menu", ".nav-actions", ".layer-twist"];
 const files = (dir) => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? files(p) : p.endsWith(".ts") ? [p] : []; });
 const all = files("src").map((p) => relative(".", p).split(sep).join("/"));
 const failed = [];
+// The words of backups and exports (ui/export-words.ts): the old, mixed wordings never come back.
+const OLD_EXPORT_WORDS = /"(Export (a backup|all files|files as ZIP|to a file|as archive|backup|ZIP|changes|files|the item|the folder|a board|a canvas)|Import (backup|a backup|a file…|a \.canvast archive|archive))\b/;
+for (const f of all) if (f !== "src/ui/export-words.ts" && OLD_EXPORT_WORDS.test(readFileSync(f, "utf8"))) failed.push(`Export words: ${f} names a backup, an export or an import in its own words. Take them from src/ui/export-words.ts (EXPORT_WORDS).`);
 for (const r of RULES) {
   const inUse = new Set();
   for (const f of all) {
