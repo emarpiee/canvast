@@ -1687,6 +1687,7 @@ test("Vim and Helix keys: their mode under the note, Escape is the editor's (nev
     await p.keyboard.type(":w");
     await p.keyboard.press("Enter");
     await expect.poll(async () => lines(await text(p))).toBe(before + 1);
+    await expect(p.getByText(/^Saved “keys\.md”/).first()).toBeVisible(); // (saved: :q leaves without asking)
     await p.keyboard.type(":q");
     await p.keyboard.press("Enter");
     await expect(note(p).first()).toBeHidden();
@@ -1708,9 +1709,10 @@ test("hiding the note open in the viewer leaves it first: its changes asked abou
     if (answer === "Cancel") {
       await expect(page(p)).toContainText("and more"); // (still open, still shown)
       await expect.poll(entries).toContainEqual({ name, hidden: false });
+      await endOf(p, words(p)); // (the focus back in its words: Ctrl+S is the note's)
       await p.keyboard.press("Control+s");
-      await expect.poll(() => text(p)).toContain("and more");
-      await p.keyboard.press("Escape");
+      await expect(p.getByText(/^Saved “keep\.md”/).first()).toBeVisible();
+      await p.getByTestId("slide-view").locator('[data-act="close"]').click();
       await expect(note(p).first()).toBeHidden();
     } else {
       await expect(note(p).first()).toBeHidden();
