@@ -648,16 +648,51 @@ class TableView {
         e.preventDefault();
         e.stopPropagation();
         grip.setPointerCapture(e.pointerId);
-        const x0 = e.clientX, w0 = th.getBoundingClientRect().width;
+        const x0 = e.clientX;
         const cols = [...colgroup.children] as HTMLElement[];
-        // (every column at its width now, so only this one changes)
-        [...htr.cells].forEach((h, i) => (cols[i]!.style.width = `${Math.round(h.getBoundingClientRect().width)}px`));
-        Object.assign(table.style, { tableLayout: "fixed", width: "" }); // (while dragged, each column at the width the pointer gives it)
-        const move = (ev: PointerEvent): void => void (cols[c]!.style.width = `${Math.max(48, Math.round(w0 + ev.clientX - x0))}px`);
+        // (the room the page gives it: its box as wide as it goes, read and put back before anything is drawn)
+        const frame = table.closest<HTMLElement>(".me-table-box")!, had = frame.classList.contains("me-table-fill");
+        frame.classList.add("me-table-fill");
+        const page = table.parentElement!.clientWidth;
+        frame.classList.toggle("me-table-fill", had);
+        const fills = table.offsetWidth <= page + 1; // (it fills the page, or is narrower: not scrolling sideways)
+        const shown = [...htr.cells].map((h) => h.getBoundingClientRect().width);
+        let moved = false;
+        const move = (ev: PointerEvent): void => {
+          const dx = ev.clientX - x0;
+          if (!moved && Math.abs(dx) < 3) return; // (a click on the grip changes nothing)
+          if (!moved) {
+            moved = true;
+            // (a table narrower than the page fills it once its widths are set, as it is drawn after, so letting go moves nothing; the room
+            // goes to the columns right of the grabbed border, which stays under the pointer: the last one's is the page's edge)
+            const extra = page - shown.reduce((a, w) => a + w, 0);
+            if (fills && extra > 1) {
+              const right = c + 1 < shown.length ? shown.slice(c + 1).reduce((a, w) => a + w, 0) : 0;
+              if (right) for (let i = c + 1; i < shown.length; i++) shown[i]! += (extra * shown[i]!) / right;
+              else shown[c]! += extra;
+            }
+            // (every column at its width now, so only the dragged ones change)
+            shown.forEach((w, i) => (cols[i]!.style.width = `${w}px`));
+            Object.assign(table.style, { tableLayout: "fixed", width: `${shown.reduce((a, w) => a + w, 0)}px` });
+          }
+          const w = shown.slice();
+          if (fills && c + 1 < w.length) {
+            // (a table as wide as the page keeps that width: the border moves width between the two columns beside it)
+            const d = Math.max(48 - w[c]!, Math.min(w[c + 1]! - 48, dx));
+            w[c]! += d;
+            w[c + 1]! -= d;
+          } else {
+            const rest = w.reduce((a, x) => a + x, 0) - w[c]!;
+            w[c] = Math.max(48, w[c]! + dx, fills ? page - rest : 0); // (the last column: the table never narrower than the page it fills)
+          }
+          w.forEach((x, i) => (cols[i]!.style.width = `${x}px`));
+          table.style.width = `${w.reduce((a, x) => a + x, 0)}px`;
+        };
         grip.addEventListener("pointermove", move);
         grip.addEventListener("pointerup", () => {
           grip.removeEventListener("pointermove", move);
-          model.widths = cols.map((col) => parseInt(col.style.width) || null);
+          if (!moved) return;
+          model.widths = cols.map((col) => Math.floor(parseFloat(col.style.width)) || null); // (down: their sum never past the page they fill)
           commit();
         }, { once: true });
       });

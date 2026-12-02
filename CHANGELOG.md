@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.8 — Resizing a table's columns without jumps (2026-12-02)
+
+- **Fixed:** resizing a note table's column jumped: a click on its grip set every column's width and the table then filled the page, and letting go of a drag moved the columns again. A click changes nothing; a drag keeps the grabbed border under the pointer, the table fills the page from the start of the drag (the room going to the columns right of it), a border between two columns moves width between them, and letting go moves nothing. In the library's viewer, the note panel and window alike. ([Writing](README.md#writing))
+
+### For developers
+
+- `table.ts`: the column grip measures the page's room (its box stretched and put back before drawing), starts after 3 px, and saves floored widths. `notes.spec`: click, drag and release of a column grip.
+
 ## 1.0.7 — Tables fill the page, and stay still while edited (2026-12-02)
 
 - **Fixed:** a table whose columns were resized kept those exact widths in Live, Preview and on a note's card, however narrow, beside empty room. It fills the page, its columns in proportion, and scrolls sideways only when they add up to more than the page. ([Writing](README.md#writing))

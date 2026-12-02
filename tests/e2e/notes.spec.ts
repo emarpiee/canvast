@@ -1796,3 +1796,29 @@ test("live: an italic in a quote or a callout is italic, and a bold or a link th
   expect(await look("heavy")).toBe("normal 700");
   expect(await look("plain")).toBe("normal 400");
 });
+
+test("live: a click on a column's resize grip moves nothing; a drag keeps the grabbed border under the pointer, the table fills the page, and letting go moves nothing", async ({ app }) => {
+  const p = app.page;
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles({ name: "cols.md", mimeType: "text/markdown", buffer: Buffer.from("# C\n\n| Phase | Step | Notes | Result |\n| --- | --- | --- | --- |\n| A | 1 | a few words | ok |\n\nend\n") });
+  await p.getByTestId("asset-card").first().dblclick();
+  const doc = page(p);
+  const edges = () => doc.locator(".cm-content table th").evaluateAll((ths) => ths.map((t) => Math.round(t.getBoundingClientRect().right)));
+  await expect.poll(async () => (await edges()).length).toBe(4);
+  const start = await edges();
+  const g = (await doc.locator(".cm-content table th .me-col-resize").nth(1).boundingBox())!;
+  const x = g.x + g.width / 2, y = g.y + 10;
+  await p.mouse.move(x, y);
+  await p.mouse.down();
+  await p.mouse.up();
+  expect(await edges(), "a click").toEqual(start);
+  await p.mouse.down();
+  for (let i = 1; i <= 8; i++) await p.mouse.move(x + i * 5, y);
+  await expect.poll(async () => (await edges())[1]).toBe(start[1]! + 40);
+  const dragged = await edges();
+  expect(dragged[3], "the narrow table fills the page").toBeGreaterThan(start[3]! + 50);
+  expect(await doc.locator(".cm-content .me-table-scroll").evaluate((s) => s.scrollWidth - s.clientWidth), "and does not scroll").toBe(0);
+  await p.mouse.up();
+  await p.waitForTimeout(300);
+  (await edges()).forEach((e, i) => expect(Math.abs(e - dragged[i]!), `column ${i + 1} after letting go`).toBeLessThanOrEqual(1));
+});
