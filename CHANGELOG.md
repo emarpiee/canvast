@@ -2,6 +2,7 @@
 
 ## 1.0.6 — Italic in quotes and callouts (2026-12-02)
 
+- **Docs:** the notes pictures taken again for the preview's spacing and a card drawn as the preview.
 - **Fixed:** in live editing, an italic in a quote or a callout was upright, and a bold, a highlight, code, a strikethrough or a link there was italic: a quote's own words are upright (as the preview draws them), its formats keep their own look. ([Writing](README.md#writing))
 
 ### For developers
