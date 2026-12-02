@@ -1381,7 +1381,7 @@ Format selected words, or turn their block into a list or a heading, from the ba
 | **The word under the cursor** | `Ctrl+B`, `Ctrl+I` and the other format keys inside a word format the whole word, or take a format off when the cursor is in one; elsewhere they make an empty pair to type in |
 | **Lists** | Enter adds the next item right below (Backspace at its mark takes it off), numbered lists keep counting, `Alt+↑` and `Alt+↓` move lines, `Tab` and `Shift+Tab` indent |
 | **Moving a block** | The grip beside a block (on the pointer's line) drags it to another place in the note; it follows the block under the pointer while the note scrolls |
-| **Tables** | Drawn as tables in Live, their cells edited in place (`Tab`, `Shift+Tab`, `Enter`, `Escape`), a row or a column added by its button; columns resized and dragged; a cell's right-click menu sorts and acts on its row and column |
+| **Tables** | Drawn as tables in Live, their cells edited in place (`Tab`, `Shift+Tab`, `Enter`, `Escape`), a row or a column added by its button; columns resized and dragged (a table with resized columns fills the page, its columns in proportion, and scrolls sideways when they add up to more); a cell's right-click menu sorts and acts on its row and column |
 | **Find** | `Ctrl+F` finds (and replaces) in the note, with match case, whole words and regular expressions; in Preview it finds in the page |
 | **Outline** | The outline button floats the note's headings at the left or the right (kept from note to note); a heading clicked goes to it |
 | **Zoom** | The viewer's **−**, **+** and percentage, `+`, `-` and `0` (or with `Ctrl` while typing) and `Ctrl` + wheel: only the words grow, the file does not change |

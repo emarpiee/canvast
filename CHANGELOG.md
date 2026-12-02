@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.7 — Tables fill the page, and stay still while edited (2026-12-02)
+
+- **Fixed:** a table whose columns were resized kept those exact widths in Live, Preview and on a note's card, however narrow, beside empty room. It fills the page, its columns in proportion, and scrolls sideways only when they add up to more than the page. ([Writing](README.md#writing))
+- **Fixed:** a table could shake while a cell was edited: a column's resize grip stood past the table for a frame as a row got shorter, and the table's own scrollbar then wrapped its cells again. A table scrolls only sideways. ([Writing](README.md#writing))
+
+### For developers
+
+- `render.ts` and the live table (`table.ts`): set widths give the table `width: max(100%, their sum)` and `.me-table-fill`; `.me-table-scroll` has `overflow-y: hidden`. Unit test of the rendered table.
+
 ## 1.0.6 — Italic in quotes and callouts (2026-12-02)
 
 - **Docs:** the notes pictures taken again for the preview's spacing and a card drawn as the preview.

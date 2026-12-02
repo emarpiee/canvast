@@ -145,9 +145,14 @@ export const EDITOR_CSS = `
 :where(.me-table) { padding: 4px 0; cursor: default; }
 :where(.me-table-box) { position: relative; display: inline-grid; grid-template-columns: minmax(0, auto) 14px; grid-template-rows: 12px auto 14px; gap: 2px; max-width: 100%; vertical-align: top; }
 :where(.me-table) .me-table-scroll { grid-column: 1; grid-row: 2; }
-:where(.me-table-scroll) { overflow-x: auto; border: var(--me-line-w) solid var(--me-line); border-radius: 6px; }
+/* (only sideways: a column's resize grip, as tall as the table, stood past it for a frame when a row got shorter, and the box's own scrollbar
+   then narrowed the cells, which wrapped again: the table shook while a cell was edited) */
+:where(.me-table-scroll) { overflow-x: auto; overflow-y: hidden; border: var(--me-line-w) solid var(--me-line); border-radius: 6px; }
 :where(.me-table, .me-doc) table { border-collapse: collapse; margin: 0; }
 :where(.me-doc) .me-table-scroll { display: inline-block; max-width: 100%; margin: 4px 0; vertical-align: top; }
+/* A table with set column widths fills the page, its columns kept in proportion, and scrolls sideways only when they add up to more. */
+:where(.me-doc) .me-table-scroll.me-table-fill { display: block; }
+:where(.me-table-box.me-table-fill) { display: grid; }
 :where(.me-table-scroll) :is(th, td) { border: var(--me-line-w) solid var(--me-line); padding: 8px 12px; min-width: 6em; height: 2.4em; box-sizing: border-box; text-align: left; vertical-align: top; }
 :where(.me-table-scroll) tr:first-child > * { border-top: 0; } :where(.me-table-scroll) tr:last-child > * { border-bottom: 0; }
 :where(.me-table-scroll) tr > :first-child { border-left: 0; } :where(.me-table-scroll) tr > :last-child { border-right: 0; }

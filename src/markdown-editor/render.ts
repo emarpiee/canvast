@@ -370,7 +370,8 @@ export function renderMarkdown(md: string, opts: RenderOptions = {}): string {
     const w = next?.name === "CommentBlock" ? WIDTHS_LINE.exec(text(next.from, next.to).trim()) : null;
     const widths = w ? w[1]!.split(",").map((x) => (/^\s*\d+\s*$/.test(x) ? `${Number(x)}px` : "")) : [];
     const cols = widths.some(Boolean) ? `<colgroup>${widths.map((x) => (x ? `<col style="width:${x}">` : "<col>")).join("")}</colgroup>` : "";
-    return `<div class="me-table-scroll"><table${cols ? ' style="table-layout:fixed"' : ""}>${cols}${head ? `<thead>${row(head, "th")}</thead>` : ""}${body.length ? `<tbody>${body.map((r) => row(r, "td")).join("")}</tbody>` : ""}</table></div>`;
+    const sum = widths.reduce((a, x) => a + (parseInt(x) || 96), 0); // (a column with no width set: about its least, 6em)
+    return `<div class="me-table-scroll${cols ? " me-table-fill" : ""}"><table${cols ? ` style="table-layout:fixed;width:max(100%, ${sum}px)"` : ""}>${cols}${head ? `<thead>${row(head, "th")}</thead>` : ""}${body.length ? `<tbody>${body.map((r) => row(r, "td")).join("")}</tbody>` : ""}</table></div>`;
   };
 
   const body = blocks(tree.topNode);

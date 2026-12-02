@@ -21,6 +21,12 @@ describe("the Markdown editor's renderer", () => {
     expect(html).not.toContain("title: x");
   });
 
+  it("a table with set column widths fills the page in proportion, and is as wide as they add up to when that is more", () => {
+    const html = renderMarkdown("| a | b | c |\n| - | - | - |\n| 1 | 2 | 3 |\n<!-- table-cols: 60,auto,80 -->\n");
+    expect(html).toContain('<div class="me-table-scroll me-table-fill"><table style="table-layout:fixed;width:max(100%, 236px)"><colgroup><col style="width:60px"><col><col style="width:80px"></colgroup>');
+    expect(renderMarkdown("| a |\n| - |\n| 1 |\n")).toContain('<div class="me-table-scroll"><table>');
+  });
+
   it("escapes raw HTML and script addresses unless asked", () => {
     expect(renderMarkdown("<b>x</b> [a](javascript:alert(1))")).toBe('<p>&lt;b&gt;x&lt;/b&gt; <a href="#">a</a></p>');
     expect(renderMarkdown("<b>x</b>", { html: true })).toBe("<p><b>x</b></p>");

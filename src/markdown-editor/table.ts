@@ -634,7 +634,9 @@ class TableView {
       if (w) c.style.width = `${w}px`;
       colgroup.append(c);
     }
-    if (model.widths.some((w) => w)) table.style.tableLayout = "fixed";
+    // (set widths fill the page in proportion, as the preview draws them; a column with none counts as about its least, 6em)
+    const fill = model.widths.some((w) => w);
+    if (fill) Object.assign(table.style, { tableLayout: "fixed", width: `max(100%, ${model.widths.reduce<number>((a, w) => a + (w || 96), 0)}px)` });
     table.append(colgroup, thead, tbody);
     [...htr.cells].forEach((th, c) => {
       const grip = document.createElement("span");
@@ -650,7 +652,7 @@ class TableView {
         const cols = [...colgroup.children] as HTMLElement[];
         // (every column at its width now, so only this one changes)
         [...htr.cells].forEach((h, i) => (cols[i]!.style.width = `${Math.round(h.getBoundingClientRect().width)}px`));
-        table.style.tableLayout = "fixed";
+        Object.assign(table.style, { tableLayout: "fixed", width: "" }); // (while dragged, each column at the width the pointer gives it)
         const move = (ev: PointerEvent): void => void (cols[c]!.style.width = `${Math.max(48, Math.round(w0 + ev.clientX - x0))}px`);
         grip.addEventListener("pointermove", move);
         grip.addEventListener("pointerup", () => {
@@ -687,7 +689,7 @@ class TableView {
     });
     // (the table framed, a bar on its right edge adds a column and one under it a row, as wide and tall as the table)
     const box = document.createElement("div");
-    box.className = "me-table-box";
+    box.className = fill ? "me-table-box me-table-fill" : "me-table-box";
     const mover = this.mover();
     const scroll = document.createElement("div");
     scroll.className = "me-table-scroll";
