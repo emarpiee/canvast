@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.5 — A note's card drawn as its preview (2026-12-02)
+
+- **Fixed:** a note's card on a canvas missed some of the preview's styles: a callout's icon had no room before its title and no colour, a task state's icon no size, a table's borders were doubled, and task boxes were the browser's. They are drawn as in the preview. ([Writing](README.md#writing))
+- **Changed:** a code block is the same card in the preview and on a note's card (its edge, rounded corners and line height); lists are indented the same in both. ([Writing](README.md#writing))
+
+### For developers
+
+- `DOC_CSS` (the rules of a drawn page, `markdown-editor/style.ts`) takes every rule that names `.me-doc` anywhere in its selectors; it took only rules starting `:where(.me-doc)`. A task's box on a drawn page is the app's checkbox from the note's own tokens. The unit test checks that every rule naming `.me-doc` reaches a card.
+
 ## 1.0.4 — Headings with the words they head (2026-12-02)
 
 - **Changed:** in a note's preview (and its card) a heading belongs to what follows it: much room above it, little below (as notes apps read), where every block had room only below, the largest under a heading. Paragraphs, lists, quotes, callouts and code are a paragraph's gap apart. ([Writing](README.md#writing))

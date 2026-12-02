@@ -128,8 +128,7 @@ export const EDITOR_CSS = `
 :root.me-code-numbers .me-preview .me-code-line::before { counter-increment: me-code; content: counter(me-code); position: absolute; left: 0; width: 2.4em; text-align: right; color: var(--me-faint); font-family: var(--me-mono); font-size: 0.85em; user-select: none; }
 /* In preview: the block is the corner's place; its Copy button always shows (a phone has no pointer to rest on it). */
 :where(.me-preview) pre { position: relative; } /* (the card of live mode: its edge, its corners, room above the code for the corner's buttons, its sides) */
-:where(.me-preview) pre:has(> .me-code-flair) { border: var(--me-line-w) solid var(--me-line); border-radius: 8px; padding: 1.7em 16px; background: color-mix(in oklch, var(--me-code-bg) 80%, transparent); font-size: 1em; line-height: 1.7; }
-:where(.me-preview) pre:has(> .me-code-flair) > code { font-size: 1em; } /* (as live mode's card: the words at the page's size, a line's room above and below, the corner's buttons in the top one) */
+:where(.me-preview) pre:has(> .me-code-flair) { padding-block: 1.7em; } /* (the card itself is every page's: here a line's room above and below, the corner's buttons in the top one) */
 /* The mode button of the toolbar, in its mode's colour (its icon and name): the view the note is in, at a glance. */
 :where(.me) .me-btn[data-me="modes"][data-mode="live"] { color: var(--me-mode-live); }
 :where(.me) .me-btn[data-me="modes"][data-mode="source"] { color: var(--me-mode-source); }
@@ -334,14 +333,19 @@ export const EDITOR_CSS = `
 :where(.me-doc) em { color: var(--me-em-fg, inherit); }
 :where(.me-doc) :is(strong em, em strong) { color: var(--me-strong-em-fg, var(--me-strong-fg, var(--me-em-fg, inherit))); }
 :where(.me-doc) code { font-family: var(--me-mono); font-size: 0.9em; background: var(--me-code-bg); border-radius: 3px; padding: 0 2px; }
-:where(.me-doc) pre { background: var(--me-code-bg); border-radius: var(--me-radius); padding: 10px 12px; overflow-x: auto; }
-:where(.me-doc) pre code { background: none; padding: 0; }
+:where(.me-doc) pre { border: var(--me-line-w) solid var(--me-line); border-radius: 8px; padding: 1em 16px; background: color-mix(in oklch, var(--me-code-bg) 80%, transparent); font-size: 1em; line-height: 1.7; overflow-x: auto; } /* (the card live mode draws, on every drawn page: the preview, a note's card) */
+:where(.me-doc) pre code { background: none; padding: 0; font-size: 1em; }
 :where(.me-doc) blockquote { border-left: 3px solid var(--me-line); margin: 0 0 var(--me-p-gap, 1em); padding-left: 12px; color: var(--me-muted); }
 :where(.me-doc) mark { background: var(--me-mark-bg); color: var(--me-mark-fg); }
 :where(.me-doc) img, :where(.me-doc) video { max-width: 100%; height: auto; border-radius: var(--me-radius); }
 :where(.me-preview) img { cursor: zoom-in; } :where(.me-preview) a[href] img { cursor: pointer; }
 :where(.me-doc) li.task { list-style: none; margin-left: -1.3em; }
 :where(.me-doc) li.task > input { margin-right: 0.4em; cursor: pointer; accent-color: var(--me-check, var(--me-accent)); }
+/* A task's box as the app draws its checkbox, from the note's own tokens (its colour and roundness in Note styles): a note's card, drawn apart
+   from the page, has it too. In the app the page's own checkbox rule draws it the same. */
+:where(.me-doc) li.task > input[type="checkbox"] { appearance: none; display: inline-grid; place-content: center; box-sizing: border-box; width: 1.05em; height: 1.05em; vertical-align: -0.15em; background: var(--me-bg); border: var(--me-line-w) solid var(--me-faint); border-radius: var(--me-check-radius, 4px); }
+:where(.me-doc) li.task > input[type="checkbox"]:checked { background: var(--me-check, var(--me-accent)); border-color: var(--me-check, var(--me-accent)); }
+:where(.me-doc) li.task > input[type="checkbox"]:checked::before { content: ""; width: 0.75em; height: 0.75em; background: var(--me-bg); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat; }
 :where(.me-doc) ul { list-style-type: var(--me-ul-type, disc); } :where(.me-doc) ol { list-style-type: var(--me-ol-type, decimal); }
 :where(.me-doc) li.done { color: var(--me-faint); text-decoration: line-through; }
 :where(.me-doc) hr { border: 0; border-top: var(--me-line-w) solid var(--me-line); }
@@ -409,7 +413,10 @@ let injected = false;
  * rules of \`.me-doc\` and of a table's frame, taken from the editor's own sheet so there is one set. A page outside the editor sets its
  * colours and sizes with \`DOC_TOKENS\` on its \`.me-doc\` element.
  */
-export const DOC_CSS = EDITOR_CSS.split("\n").filter((l) => /^:where\(\.me-doc\)|^:where\(\.me-table-scroll\)/.test(l)).join("\n");
+// (every rule that names a drawn page, `.me-doc`, wherever in its selectors: `:where(.me-doc, .me-live)`, `:where(.me-live, .me-doc)`,
+// `:where(.me) x, :where(.me-doc) x` too. A card took only rules starting `:where(.me-doc)`, and its callouts' icons had no room before
+// their words and no colour, its task states' icons no size, its tables no collapsed borders)
+export const DOC_CSS = EDITOR_CSS.split("\n").filter((l) => /:where\([^)]*\.me-doc\b|^:where\(\.me-table-scroll\)/.test(l)).join("\n");
 export const DOC_TOKENS = { light: LIGHT + SIZES, dark: DARK };
 
 export function injectStyles(doc: Document = document): void {

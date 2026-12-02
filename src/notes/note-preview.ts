@@ -28,7 +28,6 @@ const css = (): string => `
 .page.dark{${DOC_TOKENS.dark}}
 .page.me-doc{${styleVars}}
 ${DOC_CSS}
-ul,ol{padding-left:1.4em}
 .media{position:relative;display:inline-block;max-width:100%}.media img{display:block;max-width:100%;height:auto;border-radius:var(--me-radius)}.is-video::after,.is-audio::after{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:2.4em;height:2.4em;border-radius:50%;background:oklch(0.2 0 0 / .6);color:#fff;font-size:1.4em;line-height:2.4em;text-align:center}.is-video::after{content:"▶"}.is-audio::after{content:"♪"}.pic{display:inline-block;padding:.7em 1.1em;border-radius:var(--me-radius);background:var(--me-code-bg);color:var(--me-muted);font-size:.85em}
 .props{display:flex;flex-wrap:wrap;gap:.35em;margin:0 0 .7em}.prop{padding:.1em .6em;border-radius:1em;background:var(--me-code-bg);color:var(--me-muted);font-size:.8em}`;
 /** Light or dark paper (Settings > Notes > Preview look); a change is drawn by whoever shows the cards. */

@@ -214,6 +214,13 @@ describe("a drawn page takes every note style", () => {
     const { DOC_CSS } = await import("../../src/markdown-editor/style");
     for (let n = 1; n <= 6; n++) expect(DOC_CSS, `h${n}`).toContain(`:where(.me-doc) h${n} { font-size: var(--me-h${n}); color: var(--me-h${n}-fg, inherit); }`);
   });
+  it("every rule written for a drawn page reaches a card, a shared one too (a callout's icon has its room before its words)", async () => {
+    const { DOC_CSS, EDITOR_CSS } = await import("../../src/markdown-editor/style");
+    const forPages = EDITOR_CSS.split("\n").filter((l) => /:where\([^)]*\.me-doc\b/.test(l));
+    expect(forPages.length).toBeGreaterThan(10);
+    for (const l of forPages) expect(DOC_CSS, l.slice(0, 80)).toContain(l);
+    expect(DOC_CSS).toContain(":where(.me-doc, .me-live) :is(.me-callout-icon, .me-state-icon) {");
+  });
 });
 
 describe("callouts as notes apps draw them", () => {
