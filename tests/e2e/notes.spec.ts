@@ -1780,6 +1780,7 @@ test("in preview a heading belongs to what follows it: more room above than belo
 
 test("live: an italic in a quote or a callout is italic, and a bold or a link there upright (a quote's own words are upright, as preview draws them)", async ({ app }) => {
   const p = app.page;
+  await command(p, "settings.set", { key: "notes.editorMode", value: "live" });
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "quote.md", mimeType: "text/markdown", buffer: Buffer.from("# Q\n\n> plain *slanted* **heavy**\n\n> [!note] T\n> words *leaning*\n\nend\n") });
   await p.getByTestId("asset-card").first().dblclick();
@@ -1799,14 +1800,15 @@ test("live: an italic in a quote or a callout is italic, and a bold or a link th
 
 test("live: a click on a column's resize grip moves nothing; a drag keeps the grabbed border under the pointer, the table fills the page, and letting go moves nothing", async ({ app }) => {
   const p = app.page;
+  await command(p, "settings.set", { key: "notes.editorMode", value: "live" });
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "cols.md", mimeType: "text/markdown", buffer: Buffer.from("# C\n\n| Phase | Step | Notes | Result |\n| --- | --- | --- | --- |\n| A | 1 | a few words | ok |\n\nend\n") });
   await p.getByTestId("asset-card").first().dblclick();
   const doc = page(p);
-  const edges = () => doc.locator(".cm-content table th").evaluateAll((ths) => ths.map((t) => Math.round(t.getBoundingClientRect().right)));
+  const edges = () => doc.locator("table th").evaluateAll((ths) => ths.map((t) => Math.round(t.getBoundingClientRect().right)));
   await expect.poll(async () => (await edges()).length).toBe(4);
   const start = await edges();
-  const g = (await doc.locator(".cm-content table th .me-col-resize").nth(1).boundingBox())!;
+  const g = (await doc.locator("table th .me-col-resize").nth(1).boundingBox())!;
   const x = g.x + g.width / 2, y = g.y + 10;
   await p.mouse.move(x, y);
   await p.mouse.down();
@@ -1817,7 +1819,7 @@ test("live: a click on a column's resize grip moves nothing; a drag keeps the gr
   await expect.poll(async () => (await edges())[1]).toBe(start[1]! + 40);
   const dragged = await edges();
   expect(dragged[3], "the narrow table fills the page").toBeGreaterThan(start[3]! + 50);
-  expect(await doc.locator(".cm-content .me-table-scroll").evaluate((s) => s.scrollWidth - s.clientWidth), "and does not scroll").toBe(0);
+  expect(await doc.locator(".me-table-scroll").evaluate((s) => s.scrollWidth - s.clientWidth), "and does not scroll").toBe(0);
   await p.mouse.up();
   await p.waitForTimeout(300);
   (await edges()).forEach((e, i) => expect(Math.abs(e - dragged[i]!), `column ${i + 1} after letting go`).toBeLessThanOrEqual(1));
