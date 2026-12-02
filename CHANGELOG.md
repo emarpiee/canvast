@@ -2,13 +2,15 @@
 
 ## 1.0.2 — Saving a custom ratio, in one dialog (2026-12-02)
 
+- **Changed:** in a note's preview (and its card) a heading belongs to what follows it: much room above it, little below (as notes apps read), where every block had room only below, the largest under a heading. Paragraphs, lists, quotes, callouts and code are a paragraph's gap apart. ([Writing](README.md#writing))
+- **Added:** Settings > Notes > Note styles: **Space between paragraphs**, **Space above headings** and **Space below headings**, in times the text's size. ([Writing](README.md#writing))
 - **Fixed:** in a note's window on a canvas (and other panels), the bar over words selected in a table cell was squeezed into the cell, a letter a line, and cut: menus, panels and dialogs kept their opening rise after it ended, which made them the frame of what floats inside. ([Writing](README.md#writing))
 - **Changed:** *Save this ratio…* asks for the name and the ratio in one dialog, the name first: the ratio, already the sheet's, was asked first in a dialog of its own, so a name typed there was taken for a ratio and nothing was saved. ([Sheets](README.md#sheets))
 - **Fixed:** a style that could not be stored (a read-only tab, a storage error) said it was saved: it says it could not be. ([Styles](README.md#styles))
 
 ### For developers
 
-- `promptFields` (`ui/confirm.ts`): the shared prompt with several labelled lines (`fieldHtml`), for a dialog that asks two things at once. `StyleLibrary`'s `add`, `update` and `duplicate` report a style not stored (null, false). `sheets.spec`: the one dialog. The opening rise (`pop-in`) of menus, panels and dialogs fills `backwards`, not `both`, so it leaves no `translate` behind; `notes.spec`: a table cell's bar in a note's window.
+- `promptFields` (`ui/confirm.ts`): the shared prompt with several labelled lines (`fieldHtml`), for a dialog that asks two things at once. `StyleLibrary`'s `add`, `update` and `duplicate` report a style not stored (null, false). `sheets.spec`: the one dialog. The opening rise (`pop-in`) of menus, panels and dialogs fills `backwards`, not `both`, so it leaves no `translate` behind; `notes.spec`: a table cell's bar in a note's window; the preview's spacing. `--me-p-gap`, `--me-h-above`, `--me-h-below` and each heading's size as a number (`--me-hN-k`) in `noteStyleVars`.
 
 ## 1.0.1 — The cursor where typing goes (2026-12-01)
 

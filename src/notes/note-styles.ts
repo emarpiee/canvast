@@ -44,11 +44,12 @@ export function noteStyleVars(get: Get): string {
   out.push(`--me-ol-type: ${/^(decimal|lower-alpha|upper-alpha|lower-roman|upper-roman)$/.test(String(get("notes.style.numbering"))) ? String(get("notes.style.numbering")) : "decimal"};`);
   out.push(`--me-strong-weight: ${Number(get("notes.style.boldWeight")) || 700};`);
   out.push(`--me-list-gap: ${Number(get("notes.style.listGap") ?? 0.3)}em;`);
+  out.push(`--me-p-gap: ${Number(get("notes.style.paragraphGap") ?? 1)}em; --me-h-above: ${Number(get("notes.style.headingAbove") ?? 2)}; --me-h-below: ${Number(get("notes.style.headingBelow") ?? 0.5)};`);
   const rainbow = get("notes.style.headingColours") === "rainbow";
   for (let i = 1; i <= 6; i++) {
     if (rainbow) out.push(`--me-h${i}-fg: ${RAINBOW[i - 1]};`);
     else colour(`h${i}-fg`, `notes.style.h${i}Colour` as SettingKey);
   }
-  headingSizes(Number(get("notes.style.h1Size")) || 1.9, get("notes.style.headingSizes") === "same" ? "same" : "steps").forEach((em, i) => out.push(`--me-h${i + 1}: ${em.toFixed(3)}em;`));
+  headingSizes(Number(get("notes.style.h1Size")) || 1.9, get("notes.style.headingSizes") === "same" ? "same" : "steps").forEach((em, i) => out.push(`--me-h${i + 1}: ${em.toFixed(3)}em; --me-h${i + 1}-k: ${em.toFixed(3)};`));
   return out.join(" ");
 }

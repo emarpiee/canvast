@@ -1415,6 +1415,7 @@ Make a note's headings easy to scan: each level in its own colour of a rainbow.
 | Note styles (Settings > Notes) | |
 | --- | --- |
 | Headings | Their sizes (in steps or all one), the first's size, their colours (each its own, or rainbow) |
+| Spacing | In Preview and on a note's card: the space between paragraphs (1 × the text's size at first), above headings (2 ×) and below them (0.5 ×), so a heading reads with what follows it. The note's first heading has none above. Live shows the file's blank lines as they are |
 | Words | The weight of bold; the colours of bold, italic, bold italic, links inside the library and web links |
 | Lists and tasks | The bullet (disc, circle, square, dash, arrow), the numbering (1, a, A, i, I), the room between items, the task boxes' colour and roundness |
 | Tables | The colours of the header, cells, rows and columns, and of their words |

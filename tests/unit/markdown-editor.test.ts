@@ -158,6 +158,10 @@ describe("note styles", () => {
     expect(vars).toContain("--me-h1-fg: #e5484d;");
     expect(vars).toContain("--me-strong-fg: #112233;");
     expect(vars).not.toContain("--me-em-fg");
+    // the preview's spacing: paragraphs a gap apart, headings with more room above than below, each heading's size as a number to divide by
+    const spaced = noteStyleVars((k) => ({ "notes.style.paragraphGap": 1.2, "notes.style.headingAbove": 2.5, "notes.style.headingBelow": 0.4, "notes.style.h1Size": 1.9 } as Record<string, unknown>)[k] ?? "");
+    expect(spaced).toContain("--me-p-gap: 1.2em; --me-h-above: 2.5; --me-h-below: 0.4;");
+    expect(spaced).toContain("--me-h1: 1.900em; --me-h1-k: 1.900;");
   });
 });
 

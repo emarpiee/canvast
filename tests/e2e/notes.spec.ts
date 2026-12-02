@@ -1759,3 +1759,21 @@ test("in a note's window on a canvas, a table cell's selection bar floats whole 
   expect(await bar.evaluate((e) => getComputedStyle(e).position)).toBe("fixed");
   expect((await bar.boundingBox())!.height).toBeLessThan(60); // (one row of buttons, not a word wrapped a letter a line)
 });
+
+test("in preview a heading belongs to what follows it: more room above than below, a paragraph's gap between paragraphs, the first heading flush at the top", async ({ app }) => {
+  const p = app.page;
+  await command(p, "settings.set", { key: "notes.editorMode", value: "preview" });
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles({ name: "spaced.md", mimeType: "text/markdown", buffer: Buffer.from("# Plan\n\nWords.\n\n## Next\n\nMore words.\n\nAnd more.\n") });
+  await p.getByTestId("asset-card").first().dblclick();
+  const page = note(p).first().locator(".me-preview .me-page");
+  await expect(page.locator("h2")).toBeVisible();
+  const m = (sel: string) => page.locator(sel).first().evaluate((e) => { const cs = getComputedStyle(e); return { top: parseFloat(cs.marginTop), bottom: parseFloat(cs.marginBottom), size: parseFloat(getComputedStyle(e.closest(".me-page")!).fontSize) }; });
+  const h1 = await m("h1"), h2 = await m("h2"), para = await m("p");
+  expect(h1.top).toBe(0);
+  expect(h2.top).toBeCloseTo(2 * h2.size, 0); // (Space above headings: 2 × the text's size, whatever the heading's own size)
+  expect(h2.bottom).toBeCloseTo(0.5 * h2.size, 0);
+  expect(para.bottom).toBeCloseTo(para.size, 0);
+  await command(p, "settings.set", { key: "notes.style.headingAbove", value: 3 });
+  await expect.poll(async () => (await m("h2")).top).toBeCloseTo(3 * h2.size, 0);
+});

@@ -19,7 +19,8 @@ const DARK = `
 /** The sizes a drawn page needs besides its colours. */
 const SIZES = `
   --me-font: system-ui, sans-serif; --me-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; --me-size: 16px; --me-line-height: 1.6;
-  --me-radius: 6px; --me-h1: 1.9em; --me-h2: 1.5em; --me-h3: 1.25em; --me-h4: 1.1em; --me-h5: 1em; --me-h6: 0.95em;`;
+  --me-radius: 6px; --me-h1: 1.9em; --me-h2: 1.5em; --me-h3: 1.25em; --me-h4: 1.1em; --me-h5: 1em; --me-h6: 0.95em;
+  --me-h1-k: 1.9; --me-h2-k: 1.5; --me-h3-k: 1.25; --me-h4-k: 1.1; --me-h5-k: 1; --me-h6-k: 0.95; --me-p-gap: 1em; --me-h-above: 2; --me-h-below: 0.5;`;
 
 export const EDITOR_CSS = `
 :where(.me) {${LIGHT}${SIZES}
@@ -266,7 +267,7 @@ export const EDITOR_CSS = `
 :where(.me-live) .me-diagram { position: relative; }
 :where(.me-live) .me-diagram:hover > .me-media-tools { opacity: 1; pointer-events: auto; }
 :where(.me-preview) .me-diagram { cursor: zoom-in; }
-:where(.me-doc) .math-block { display: block; text-align: center; margin: 0.6em 0; overflow-x: auto; }
+:where(.me-doc) .math-block { display: block; text-align: center; margin: 0 0 var(--me-p-gap, 1em); overflow-x: auto; }
 /* the link popover */
 :where(.me-link-pop) { position: fixed; z-index: 1000; display: flex; flex-direction: column; height: auto; min-height: 0; width: min(30rem, calc(100vw - 16px)); max-height: min(22rem, 60vh); background: var(--me-bg); color: var(--me-fg); border: var(--me-line-w) solid var(--me-line); border-radius: 8px; box-shadow: 0 10px 30px color-mix(in oklch, var(--me-fg) 22%, transparent); overflow: hidden; font-family: var(--me-font); }
 :where(.me-link-pop-head) { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: var(--me-line-w) solid var(--me-line); font-size: 13px; }
@@ -315,7 +316,16 @@ export const EDITOR_CSS = `
 :where(.me-preview > .me-page) { max-width: var(--me-width); margin: 0 auto; padding: 0 var(--me-pad); }
 :where(.me-doc) :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; }
 /* (a block's gap is one line, as a blank line between blocks is in the editor) */
-:where(.me-doc) > * { margin-top: 0; margin-bottom: calc(1em * var(--me-line-height)); }
+:where(.me-doc) > * { margin-top: 0; margin-bottom: var(--me-p-gap, 1em); }
+/* A heading belongs to what follows it: much room above, little below (as notes apps read), in times the text's size whatever the heading's
+   own size (--me-hN-k: its size in times the text's). The page's first block has none above. */
+:where(.me-doc) > h1 { margin-top: calc(var(--me-h-above, 2) / var(--me-h1-k, 1.9) * 1em); margin-bottom: calc(var(--me-h-below, 0.5) / var(--me-h1-k, 1.9) * 1em); }
+:where(.me-doc) > h2 { margin-top: calc(var(--me-h-above, 2) / var(--me-h2-k, 1.5) * 1em); margin-bottom: calc(var(--me-h-below, 0.5) / var(--me-h2-k, 1.5) * 1em); }
+:where(.me-doc) > h3 { margin-top: calc(var(--me-h-above, 2) / var(--me-h3-k, 1.25) * 1em); margin-bottom: calc(var(--me-h-below, 0.5) / var(--me-h3-k, 1.25) * 1em); }
+:where(.me-doc) > h4 { margin-top: calc(var(--me-h-above, 2) / var(--me-h4-k, 1.1) * 1em); margin-bottom: calc(var(--me-h-below, 0.5) / var(--me-h4-k, 1.1) * 1em); }
+:where(.me-doc) > h5 { margin-top: calc(var(--me-h-above, 2) / var(--me-h5-k, 1) * 1em); margin-bottom: calc(var(--me-h-below, 0.5) / var(--me-h5-k, 1) * 1em); }
+:where(.me-doc) > h6 { margin-top: calc(var(--me-h-above, 2) / var(--me-h6-k, 0.95) * 1em); margin-bottom: calc(var(--me-h-below, 0.5) / var(--me-h6-k, 0.95) * 1em); }
+:where(.me-doc) > :first-child { margin-top: 0; }
 :where(.me-doc) h1 { font-size: var(--me-h1); color: var(--me-h1-fg, inherit); } :where(.me-doc) h2 { font-size: var(--me-h2); color: var(--me-h2-fg, inherit); } :where(.me-doc) h3 { font-size: var(--me-h3); color: var(--me-h3-fg, inherit); }
 :where(.me-doc) h4 { font-size: var(--me-h4); color: var(--me-h4-fg, inherit); } :where(.me-doc) h5 { font-size: var(--me-h5); color: var(--me-h5-fg, inherit); } :where(.me-doc) h6 { font-size: var(--me-h6); color: var(--me-h6-fg, inherit); } /* (every heading of a drawn page takes the note styles, as live editing does: H4 to H6 had neither size nor colour here) */
 :where(.me-doc) a { color: var(--me-link-fg, var(--me-accent)); cursor: pointer; }
@@ -326,7 +336,7 @@ export const EDITOR_CSS = `
 :where(.me-doc) code { font-family: var(--me-mono); font-size: 0.9em; background: var(--me-code-bg); border-radius: 3px; padding: 0 2px; }
 :where(.me-doc) pre { background: var(--me-code-bg); border-radius: var(--me-radius); padding: 10px 12px; overflow-x: auto; }
 :where(.me-doc) pre code { background: none; padding: 0; }
-:where(.me-doc) blockquote { border-left: 3px solid var(--me-line); margin: 0.6em 0; padding-left: 12px; color: var(--me-muted); }
+:where(.me-doc) blockquote { border-left: 3px solid var(--me-line); margin: 0 0 var(--me-p-gap, 1em); padding-left: 12px; color: var(--me-muted); }
 :where(.me-doc) mark { background: var(--me-mark-bg); color: var(--me-mark-fg); }
 :where(.me-doc) img, :where(.me-doc) video { max-width: 100%; height: auto; border-radius: var(--me-radius); }
 :where(.me-preview) img { cursor: zoom-in; } :where(.me-preview) a[href] img { cursor: pointer; }
@@ -335,7 +345,7 @@ export const EDITOR_CSS = `
 :where(.me-doc) ul { list-style-type: var(--me-ul-type, disc); } :where(.me-doc) ol { list-style-type: var(--me-ol-type, decimal); }
 :where(.me-doc) li.done { color: var(--me-faint); text-decoration: line-through; }
 :where(.me-doc) hr { border: 0; border-top: var(--me-line-w) solid var(--me-line); }
-:where(.me-doc) .callout { --me-callout: var(--me-blue); margin: 0.8em 0; padding: 8px 14px; border: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-radius: 8px; background: color-mix(in oklch, var(--me-callout) 8%, transparent); }
+:where(.me-doc) .callout { --me-callout: var(--me-blue); margin: 0 0 var(--me-p-gap, 1em); padding: 8px 14px; border: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-radius: 8px; background: color-mix(in oklch, var(--me-callout) 8%, transparent); }
 :where(.me-doc) .callout-title { font-weight: 600; color: var(--me-callout); }
 :where(.me-doc) .callout-content { margin-top: 0.3em; } :where(.me-doc) .callout-content > * { margin: 0.3em 0 0; } :where(.me-doc) .callout-content > :first-child { margin-top: 0; } /* (as live mode: 8px, the title, 0.3em, the words, 8px) */
 :where(.me-doc) .callout-blue { --me-callout: var(--me-blue); } :where(.me-doc) .callout-cyan { --me-callout: var(--me-cyan); } :where(.me-doc) .callout-green { --me-callout: var(--me-green); } :where(.me-doc) .callout-yellow { --me-callout: var(--me-yellow); } :where(.me-doc) .callout-orange { --me-callout: var(--me-orange); } :where(.me-doc) .callout-red { --me-callout: var(--me-red); } :where(.me-doc) .callout-purple { --me-callout: var(--me-purple); } :where(.me-doc) .callout-grey { --me-callout: var(--me-grey); }
