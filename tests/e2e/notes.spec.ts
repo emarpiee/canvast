@@ -1777,3 +1777,22 @@ test("in preview a heading belongs to what follows it: more room above than belo
   await command(p, "settings.set", { key: "notes.style.headingAbove", value: 3 });
   await expect.poll(async () => (await m("h2")).top).toBeCloseTo(3 * h2.size, 0);
 });
+
+test("live: an italic in a quote or a callout is italic, and a bold or a link there upright (a quote's own words are upright, as preview draws them)", async ({ app }) => {
+  const p = app.page;
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles({ name: "quote.md", mimeType: "text/markdown", buffer: Buffer.from("# Q\n\n> plain *slanted* **heavy**\n\n> [!note] T\n> words *leaning*\n\nend\n") });
+  await p.getByTestId("asset-card").first().dblclick();
+  await page(p).locator(".cm-line").last().click();
+  const look = (w: string) => page(p).evaluate((el, w) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let n: Node | null;
+    while ((n = walk.nextNode())) if (n.textContent?.includes(w)) break;
+    const cs = getComputedStyle(n!.parentElement!);
+    return `${cs.fontStyle} ${cs.fontWeight}`;
+  }, w);
+  await expect.poll(() => look("slanted")).toBe("italic 400");
+  expect(await look("leaning")).toBe("italic 400");
+  expect(await look("heavy")).toBe("normal 700");
+  expect(await look("plain")).toBe("normal 400");
+});

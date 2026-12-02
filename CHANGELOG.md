@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.6 — Italic in quotes and callouts (2026-12-02)
+
+- **Fixed:** in live editing, an italic in a quote or a callout was upright, and a bold, a highlight, code, a strikethrough or a link there was italic: a quote's own words are upright (as the preview draws them), its formats keep their own look. ([Writing](README.md#writing))
+
+### For developers
+
+- `markdown-editor/style.ts`: in live quotes and callouts the upright rule leaves an italic alone (`.me-t-quote:not(.me-t-em)`), and the page's colour is for a quote's plain words only. `notes.spec`: formats in a quote and a callout.
+
 ## 1.0.5 — A note's card drawn as its preview (2026-12-02)
 
 - **Fixed:** a note's card on a canvas missed some of the preview's styles: a callout's icon had no room before its title and no colour, a task state's icon no size, a table's borders were doubled, and task boxes were the browser's. They are drawn as in the preview. ([Writing](README.md#writing))

@@ -97,7 +97,10 @@ export const EDITOR_CSS = `
 /* live mode */
 :where(.me-live) .me-link { color: var(--me-link-fg, var(--me-accent)); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--me-accent) 40%, transparent); text-underline-offset: 2px; cursor: text; }
 :where(.me-live) .me-quote { border-left: 3px solid color-mix(in oklch, var(--me-accent) 45%, transparent); padding-left: 16px !important; color: var(--me-muted); }
-:where(.me-live) .me-quote .me-t-quote, :where(.me-live) .me-callout .me-t-quote { font-style: normal; color: inherit; }
+/* (a quote's or callout's words upright, as the preview draws them, but an italic in it: the rule took every quote span, an italic too; and
+   the page's colour for its plain words only, so a link or a highlight in it keeps its own) */
+:where(.me-live) :is(.me-quote, .me-callout) .me-t-quote:not(.me-t-em) { font-style: normal; }
+:where(.me-live) :is(.me-quote, .me-callout) [class="me-t-quote"] { color: inherit; }
 :where(.me-live) .me-callout { --me-callout: var(--me-grey); background: color-mix(in oklch, var(--me-callout) 8%, transparent); border-left: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-right: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); padding-left: 14px !important; padding-right: 14px !important; }
 :where(.me-live) .me-callout-blue { --me-callout: var(--me-blue); } :where(.me-live) .me-callout-cyan { --me-callout: var(--me-cyan); } :where(.me-live) .me-callout-green { --me-callout: var(--me-green); } :where(.me-live) .me-callout-yellow { --me-callout: var(--me-yellow); } :where(.me-live) .me-callout-orange { --me-callout: var(--me-orange); } :where(.me-live) .me-callout-red { --me-callout: var(--me-red); } :where(.me-live) .me-callout-purple { --me-callout: var(--me-purple); } :where(.me-live) .me-callout-grey { --me-callout: var(--me-grey); }
 :where(.me-live) .me-callout-head { border-top: var(--me-line-w) solid color-mix(in oklch, var(--me-callout) 35%, transparent); border-top-left-radius: 8px; border-top-right-radius: 8px; padding-top: 8px !important; font-weight: 600; color: var(--me-callout); } /* (!important: CodeMirror's own line padding outweighs a :where rule, as for the sides) */
