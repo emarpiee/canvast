@@ -101,8 +101,10 @@ test("Start now, on the first start: the workspace canvast in Documents is made 
   const app = await electron.launch({ args: [join(buildDir(), "desktop"), `--user-data-dir=${join(home, ".data")}`], env: { ...process.env, CANVAST_HIDDEN: "1", HOME: home, XDG_CONFIG_HOME: join(home, ".config") } });
   try {
     const page = await app.firstWindow();
+    const docs = await app.evaluate(({ app: a }) => a.getPath("documents")); // (where the system says Documents is)
     await page.getByTestId("welcome-start").click({ timeout: 30_000 });
-    await expect.poll(() => existsSync(join(home, "Documents", "canvast", ".canvast", "workspace.json")), { timeout: 30_000 }).toBe(true);
+    // (opened: the app keeps its own files in the folder's .canvast from the moment a workspace opens)
+    await expect.poll(() => existsSync(join(docs, "canvast", ".canvast")), { timeout: 30_000 }).toBe(true);
   } finally {
     await app.close().catch(() => {});
   }

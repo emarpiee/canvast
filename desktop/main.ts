@@ -151,7 +151,7 @@ async function defaultWorkspaceFolder(): Promise<string | null> {
     for (let i = 1; i < 100; i++) {
       const p = join(docs, i === 1 ? "canvast" : `canvast ${i}`);
       if (!existsSync(p)) return mkdirSync(p, { recursive: true }), p;
-      if (isFolder(p) && (existsSync(join(p, ".canvast", "workspace.json")) || readdirSync(p).length === 0)) return p;
+      if (isFolder(p) && (isFolder(join(p, ".canvast")) || readdirSync(p).length === 0)) return p; // (a workspace: its .canvast, made when it first opens)
     }
   } catch (err) {
     await dialog.showMessageBox({ type: "error", message: "The workspace could not be made", detail: `In ${docs}: ${err instanceof Error ? err.message : String(err)}\n\nChoose New workspace… or Open a folder… to put it somewhere else.`, buttons: ["OK"] });

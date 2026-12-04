@@ -6,7 +6,7 @@
 
 ### For developers
 
-- `welcome.start` (refused to outside callers, as the other welcome choices); `defaultWorkspaceFolder` in `desktop/main.ts`. `desktop.spec`: Start now first among the choices, and a first start that makes and opens `Documents/canvast`.
+- `welcome.start` (refused to outside callers, as the other welcome choices); `defaultWorkspaceFolder` in `desktop/main.ts`. `desktop.spec`: Start now first among the choices, and a first start that makes and opens `Documents/canvast`. A folder is a workspace when it has its `.canvast` folder (made when it first opens), not only once `workspace.json` is written.
 
 ## 1.0.11 — Balloons white with a black outline (2026-12-04)
 
