@@ -847,8 +847,9 @@ export function attachTools(
       // a comic page: a sheet, laid out in panels as the tool's options say (ADR 0206)
       const { shape: _s, params: _p, ...plain } = drawn;
       const sheet = homeObject(normalizeUnit(sheetStart && doc.get(sheetStart) ? { ...plain, shape: "rect", stroke: null, container: { clip: true }, name: nextPageName(), parent: sheetStart } : { ...plain, shape: "rect", stroke: null, container: { clip: true }, name: nextPageName() }), doc.space) as PathObject;
-      // (its panels' border: the tool's outline, as the Appearance section sets it; ink when it has none)
-      const made = editor.comicStyle ? newComicPageFrom(doc, sheet, editor.comicStyle) : newComicPage(doc, sheet, editor.comic, { stroke: paintOf(editor.shapeStroke) ?? newInk("#1f2329"), width: d.width });
+      // (its panels' border: the tool's outline, as the Appearance section sets it; black when it has none, as comic panels are, on any
+      // canvas: they lie on a white page, where the dark canvas's light ink would be grey)
+      const made = editor.comicStyle ? newComicPageFrom(doc, sheet, editor.comicStyle) : newComicPage(doc, sheet, editor.comic, { stroke: paintOf(editor.shapeStroke) ?? "#000000", width: d.width });
       commit("Make a comic page", made);
       editor.selectMade([made[0]!.id]);
       return;

@@ -205,6 +205,34 @@ export function layOutPage(doc: DocumentStore, editor: EditorState, layout: stri
   return true;
 }
 
+/** The selected page's margin made `k` thousandths of its shorter side: the panels' edges along the page's outer border move there, the
+ *  gutters between panels stay as they are. False (with a message) when a panel would vanish. */
+export function setPageMargin(doc: DocumentStore, editor: EditorState, k: number): boolean {
+  const page = selectedComicPage(doc, editor);
+  if (!isComicPage(page) || editor.blockEdit() || !(k >= 0 && k <= 300)) return false;
+  const panels = panelsOf(doc, page), polys = panels.map((p) => panelPoly(doc, page, p));
+  if (!polys.length) return false;
+  const s = pageSize(page), m = per(page, k), eps = per(page, 2), min = minOf(page);
+  const xs = polys.flat().map((p) => p[0]), ys = polys.flat().map((p) => p[1]);
+  const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
+  const nl = s.x + m, nr = s.x + s.w - m, nt = s.y + m, nb = s.y + s.h - m;
+  // (a corner on the border goes to the new border; one inside stays)
+  const to = (v: number, lo: number, hi: number, nlo: number, nhi: number): number => (Math.abs(v - lo) < eps ? nlo : Math.abs(v - hi) < eps ? nhi : v);
+  const next = polys.map((p) => p.map(([x, y]): Pt => [to(x, l, r, nl, nr), to(y, t, b, nt, nb)]));
+  const fits = next.every((p) => {
+    const px = p.map((q) => q[0]), py = p.map((q) => q[1]);
+    return Math.min(...px) >= nl - eps && Math.max(...px) <= nr + eps && Math.min(...py) >= nt - eps && Math.max(...py) <= nb + eps && Math.max(...px) - Math.min(...px) >= min && Math.max(...py) - Math.min(...py) >= min;
+  });
+  if (!fits) {
+    editor.message = "The margin cannot be that wide: a panel would vanish.";
+    editor.changed();
+    return false;
+  }
+  doc.commit(doc.transaction("Page margin", panels.map((p, i) => withSpace(panelObject(doc, page, next[i]!, p, p.z, {}, ""), doc.space))));
+  editor.changed();
+  return true;
+}
+
 /** The selected page's gutters made `k` thousandths of its shorter side: every gutter between panels widens or narrows by half on each side. */
 export function setPageGutter(doc: DocumentStore, editor: EditorState, k: number): boolean {
   const page = selectedComicPage(doc, editor);
@@ -280,6 +308,7 @@ export function setComicOption(doc: DocumentStore, editor: EditorState, name: ke
       if (next) doc.commit(doc.transaction("Gutter width", next));
       else editor.message = "That gutter cannot be so wide: a panel would vanish.";
     } else if (name === "gutter") setPageGutter(doc, editor, Number(value));
+    else if (name === "margin") setPageMargin(doc, editor, Number(value));
   }
   editor.changed();
   return true;

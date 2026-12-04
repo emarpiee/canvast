@@ -1043,6 +1043,16 @@ test("comic page (ADR 0206): the Panel tool makes a page laid out in panels; a d
   expect(page!.name).toMatch(/^Page \d+$/);
   await expect.poll(async () => (await panels()).length, { message: "Six, the default layout" }).toBe(6);
   for (const o of await panels()) expect(o.parent).toBe(page!.id);
+  for (const o of await panels()) expect((o as unknown as { stroke: unknown }).stroke, "black borders, on any canvas").toBe("#000000");
+  // Margin on the selected page: the panels' outer edges move in, the gutters between them stay; one undo step.
+  await p.evaluate((id) => window.__canvastDebug.select([id]), page!.id);
+  const [m1, m2] = await Promise.all(["Panel 1", "Panel 2"].map(async (n) => boxOf((await panels()).find((o) => o.name === n)!.id)));
+  await p.evaluate(() => window.__canvastDebug.runCommand("comic.setOption", { name: "margin", value: "100" }, "test"));
+  await expect.poll(async () => Math.round((await boxOf((await panels()).find((o) => o.name === "Panel 1")!.id)).minX - m1!.minX), { message: "the margin moved panel 1's outer edge in" }).toBeGreaterThan(4);
+  const [n1, n2] = await Promise.all(["Panel 1", "Panel 2"].map(async (n) => boxOf((await panels()).find((o) => o.name === n)!.id)));
+  expect(Math.abs((n2!.minX - n1!.maxX) - (m2!.minX - m1!.maxX)), "the gutter between them stays").toBeLessThan(1);
+  await key(app, "Control+z");
+  await expect.poll(async () => Math.round((await boxOf((await panels()).find((o) => o.name === "Panel 1")!.id)).minX)).toBe(Math.round(m1!.minX));
   // A cut: Shift down the middle of the first panel, as a knife does.
   const first = (await panels()).find((o) => o.name === "Panel 1")!;
   const b = await boxOf(first.id);

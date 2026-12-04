@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.9 — Comic page margin and black panel borders (2026-12-04)
+
+- **Fixed:** the Comic page's **Margin** did nothing to the selected page (it was only for the next one). It moves the page's outer panel edges in or out, the gutters between panels staying as they are; one undo step, and a message when a panel would vanish. ([Comics and storyboards](README.md#comics-and-storyboards))
+- **Fixed:** a new comic page's panel borders were the canvas's ink, light grey on a dark canvas, though panels lie on a white page. They are black unless the tool's outline sets another colour. ([Comics and storyboards](README.md#comics-and-storyboards))
+
+### For developers
+
+- `setPageMargin` (`app/comic.ts`), run by `comic.setOption` with `margin`. `sheets.spec`: the comic page test checks black borders and the margin (gutter kept, one undo step).
+
 ## 1.0.8 — Resizing a table's columns without jumps (2026-12-02)
 
 - **Fixed:** resizing a note table's column jumped: a click on its grip set every column's width and the table then filled the page, and letting go of a drag moved the columns again. A click changes nothing; a drag keeps the grabbed border under the pointer, the table fills the page from the start of the drag (the room going to the columns right of it), a border between two columns moves width between them, and letting go moves nothing. In the library's viewer, the note panel and window alike. ([Writing](README.md#writing))
