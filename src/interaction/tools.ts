@@ -782,7 +782,7 @@ export function attachTools(
       sides: editor.shapeSides,
       tips: editor.shapeTips,
       fill: editor.tool === "sheet" || editor.tool === "panel" ? "#ffffff" : editor.tool === "balloon" ? (paintOf(editor.shapeFill) ?? "#ffffff") : editor.shapeKind === "line" ? null : paintOf(editor.shapeFill),
-      stroke: editor.tool === "sheet" ? null : editor.tool === "panel" ? (paintOf(editor.shapeStroke) ?? newInk("#1f2329")) : editor.tool === "balloon" && editor.shapeStroke === null ? newInk("#1f2329") : editor.shapeKind === "line" && editor.shapeStroke === null ? newInk("#1f2329") : paintOf(editor.shapeStroke),
+      stroke: editor.tool === "sheet" ? null : editor.tool === "panel" || (editor.tool === "balloon" && editor.shapeStroke === null) ? (paintOf(editor.shapeStroke) ?? "#000000") : editor.shapeKind === "line" && editor.shapeStroke === null ? newInk("#1f2329") : paintOf(editor.shapeStroke),
       width,
     };
     sheetStart = sheetAt(s.x, s.y)?.id;

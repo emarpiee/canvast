@@ -335,6 +335,7 @@ async function start(): Promise<void> {
   editor.penKind = settings.get("pen.kind");
   editor.shapeKind = settings.get("shape.kind");
   editor.shapeFill = paintFromText(settings.get("shape.fill")) ?? null;
+  editor.otherPaint = { fill: paintFromText(settings.get("balloon.fill")) ?? null, stroke: paintFromText(settings.get("balloon.stroke")) ?? null }; // (the app starts with Select: the Balloon's colours wait here)
   editor.shapeWidthPx = settings.get("shape.widthPx");
   editor.shapeJoin = settings.get("shape.join") === "default" ? null : settings.get("shape.join") as JoinChoice;
   editor.shapeCap = settings.get("shape.cap");
@@ -371,7 +372,11 @@ async function start(): Promise<void> {
     settings.set("pen.widthPx", editor.penWidthPx);
     settings.set("pen.kind", editor.penKind);
     settings.set("shape.kind", editor.shapeKind);
-    settings.set("shape.fill", paintToText(editor.shapeFill));
+    // (the Shape tool's fill and the Balloon's colours, whichever is swapped in now: EditorState.otherPaint)
+    const balloon = editor.tool === "balloon" ? { fill: editor.shapeFill, stroke: editor.shapeStroke } : editor.otherPaint;
+    settings.set("shape.fill", paintToText(editor.tool === "balloon" ? editor.otherPaint.fill : editor.shapeFill));
+    settings.set("balloon.fill", paintToText(balloon.fill));
+    settings.set("balloon.stroke", paintToText(balloon.stroke));
     settings.set("shape.widthPx", editor.shapeWidthPx);
     settings.set("shape.join", editor.shapeJoin ?? "default");
     settings.set("shape.cap", editor.shapeCap);

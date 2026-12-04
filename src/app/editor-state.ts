@@ -122,7 +122,7 @@ export const PEN_WIDTHS = [1.5, 3, 8] as const;
  */
 export const TOOL_OPTIONS = [
   "tool", "lassoFilter", "penColor", "textLook", "penWidthPx", "penKind", "lock", "eraserPx", "eraseWholeGroups", "eraseParts", "snap", "gridStep",
-  "shapeKind", "shapeFill", "shapeStroke", "shapeWidthPx", "lockRadius", "shapeJoin", "shapeCap", "shapeAlign", "shapeDash", "shapeSides", "comic", "comicStyle", "shapeTips", "attachMode",
+  "shapeKind", "shapeFill", "shapeStroke", "otherPaint", "shapeWidthPx", "lockRadius", "shapeJoin", "shapeCap", "shapeAlign", "shapeDash", "shapeSides", "comic", "comicStyle", "shapeTips", "attachMode",
 ] as const;
 
 /** The tools' choices of `from` given to `to` (the main view's to a pinned one); whether any changed. */
@@ -192,6 +192,9 @@ export class EditorState {
   shapeKind: Exclude<ShapeKind, "balloon"> = "rect";
   shapeFill: Paint | null = "#2563eb";
   shapeStroke: Paint | null = null; // (shapes start with no outline; a line or an open path gets the ink when it has none)
+  /** The colours of the tools not in use: the Balloon tool keeps its own (white with a black outline, as comic balloons are), the Shape and
+   *  Path tools theirs; the fill and outline above are the tool in use's, swapped with these when the tool changes to or from the Balloon. */
+  otherPaint: { fill: Paint | null; stroke: Paint | null } = { fill: "#ffffff", stroke: "#000000" };
   shapeWidthPx = 2;
   /** Resizing keeps the corner radius its size (off: the radius scales with the shape, so it keeps its look). */
   lockRadius = false;
@@ -330,6 +333,11 @@ export class EditorState {
 
   setTool(t: Tool): void {
     if (t !== this.tool) this.made.clear(); // (another tool: what the last one made is no longer being worked on)
+    if ((t === "balloon") !== (this.tool === "balloon")) {
+      const now = { fill: this.shapeFill, stroke: this.shapeStroke };
+      ({ fill: this.shapeFill, stroke: this.shapeStroke } = this.otherPaint);
+      this.otherPaint = now;
+    }
     this.tool = t;
     this.eraser = null;
     this.heldTool = null;

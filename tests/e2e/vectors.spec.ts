@@ -3819,6 +3819,7 @@ test("speech balloon: drawn with its key; its tail tip follows the handle, in on
   const made = (await last(app)) as B;
   expect(made.shape).toBe("balloon");
   expect(made.params?.balloon?.body).toBe("oval");
+  expect([made.fill, made.stroke], "white with a black outline, its own colours (the Shape tool's fill is blue)").toEqual(["#ffffff", "#000000"]);
   expect(made.sub[0]!.closed).toBe(true);
   const dots = () => p.evaluate(() => window.__canvastDebug.balloonDots());
   const tip = (await dots()).find((d) => d.part === "tip")!;

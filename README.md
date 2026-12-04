@@ -827,7 +827,7 @@ Plan a page by cutting it into panels at any angle, as you would with a knife, a
 
 ### Speech balloons
 
-Press `K`, drag to draw a balloon, and double-click it to type its words.
+Press `K`, drag to draw a balloon, and double-click it to type its words. A balloon starts as a white oval with a black outline; the colours and body you set are the tool's for the next one, apart from the Shape tool's.
 
 Pick the balloon that fits the line: speech, thought, a shout or a caption box.
 

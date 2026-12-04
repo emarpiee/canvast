@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.11 — Balloons white with a black outline (2026-12-04)
+
+- **Fixed:** the Balloon tool took the Shape tool's colours: a new balloon was blue (the Shape tool's fill) with the canvas's ink as its outline (light grey on a dark canvas). The Balloon tool keeps colours of its own, white with a black outline at first, and what you set for balloons stays theirs, apart from the Shape tool's. A new balloon is an oval until you set another body, which the next one keeps. ([Comics and storyboards](README.md#comics-and-storyboards))
+
+### For developers
+
+- `EditorState.otherPaint`: the colours of whichever of the Balloon and Shape tools is not in use, swapped in `setTool`; settings `balloon.fill` and `balloon.stroke`. `vectors.spec`: a new balloon's colours.
+
 ## 1.0.10 — The Panel tool's cursor shows a cut (2026-12-04)
 
 - **Changed:** the Panel tool's cursor says what a drag does where it is: the Cut icon (as the Actions bar's Cut across) over a comic page, where a drag cuts its panels; the move cursor on a gutter, where a drag moves it; the tool's page icon off a page, where a drag makes a new page. ([Comics and storyboards](README.md#comics-and-storyboards))
