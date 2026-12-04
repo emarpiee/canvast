@@ -32,7 +32,7 @@ export async function openWelcomeScreen(bridge: WelcomeBridge): Promise<void> {
     <div class="lock-brand"><span class="lock-logo">${logoSvg()}</span><span class="lock-name">canvast</span><span class="lock-tagline">${TAGLINE}</span></div>
     <h2 id="welcome-title">${gone ? `The workspace folder “${esc(gone)}” is not there any more` : "Choose a workspace"}</h2>
     <p class="lock-text">${gone ? `It was at ${esc(missing!)}. It may have been moved or deleted (a deleted folder may still be in the system trash).` : "A workspace is a folder: your boards, canvases and library are files in it."}</p>
-    <div class="lock-other is-first"><button type="button" class="assets-btn is-primary" data-go="new" data-testid="welcome-new">${ICONS.folderPlus}<span>New workspace…</span></button><button type="button" class="assets-btn" data-go="open" data-testid="welcome-open">${ICONS.folderOpen}<span>Open a folder…</span></button></div>
+    <div class="lock-other is-first"><button type="button" class="assets-btn is-primary" data-go="start" data-testid="welcome-start" title="The workspace “canvast” in your Documents folder, made there the first time">${ICONS.play}<span>Start now</span></button><button type="button" class="assets-btn" data-go="new" data-testid="welcome-new">${ICONS.folderPlus}<span>New workspace…</span></button><button type="button" class="assets-btn" data-go="open" data-testid="welcome-open">${ICONS.folderOpen}<span>Open a folder…</span></button></div>
     ${recent.length ? `<div class="lock-other" aria-label="Recent workspaces">${recent.map((w, i) => `<button type="button" class="assets-btn" data-go="recent-${i}" data-testid="welcome-recent" title="${esc(w.path)}">${ICONS.folderOpen}<span>${esc(w.name)}</span></button>`).join("")}</div>` : ""}
     <div class="lock-other"><button type="button" class="assets-btn" data-go="quit" data-testid="welcome-quit">${ICONS.x}<span>Quit</span></button></div>`,
   });
@@ -50,6 +50,7 @@ export async function openWelcomeScreen(bridge: WelcomeBridge): Promise<void> {
   };
   const INDEX: OptionSpec = { name: "index", type: "number", doc: "which recent workspace, from 0", required: true };
   commands.setProvider("welcome", () => [
+    { id: "welcome.start", group: "Welcome", kind: "settings", title: "Start now", hint: "The workspace canvast in Documents", risk: "refused", why: () => null, exec: () => choose("start") },
     { id: "welcome.new", group: "Welcome", kind: "settings", title: "New workspace…", hint: "An empty folder you name", risk: "refused", why: () => null, exec: () => choose("new") },
     { id: "welcome.open", group: "Welcome", kind: "settings", title: "Open a folder…", hint: "An existing workspace, or a new one in it", risk: "refused", why: () => null, exec: () => choose("open") },
     { id: "welcome.recent", group: "Welcome", kind: "settings", title: "Open a recent workspace", hint: "One of the last ones", risk: "refused", options: [INDEX], why: () => (recent.length ? null : "No recent workspace."), exec: (o) => choose(`recent-${Number(o["index"])}`) },

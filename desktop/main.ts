@@ -141,6 +141,24 @@ async function newWorkspaceFolder(near: string | null): Promise<string | null> {
   return p;
 }
 
+/**
+ * Start now (the welcome): the workspace "canvast" in the person's Documents folder, made there the first time and opened after; a folder
+ * of that name that holds something else is left alone ("canvast 2", … then). Null, with a message, when it cannot be made.
+ */
+async function defaultWorkspaceFolder(): Promise<string | null> {
+  const docs = app.getPath("documents");
+  try {
+    for (let i = 1; i < 100; i++) {
+      const p = join(docs, i === 1 ? "canvast" : `canvast ${i}`);
+      if (!existsSync(p)) return mkdirSync(p, { recursive: true }), p;
+      if (isFolder(p) && (existsSync(join(p, ".canvast", "workspace.json")) || readdirSync(p).length === 0)) return p;
+    }
+  } catch (err) {
+    await dialog.showMessageBox({ type: "error", message: "The workspace could not be made", detail: `In ${docs}: ${err instanceof Error ? err.message : String(err)}\n\nChoose New workspace… or Open a folder… to put it somewhere else.`, buttons: ["OK"] });
+  }
+  return null;
+}
+
 /** While the welcome page is between its window and the workspace's: the app does not quit when its last window closes. */
 let starting = false;
 
@@ -175,7 +193,7 @@ async function startDialog(missing: string | null): Promise<string | null> {
         if (e.sender !== win.webContents || typeof choice !== "string") return false;
         if (choice === "quit") return done(null), true;
         const r = /^recent-(\d)$/.exec(choice);
-        const p = r ? recent()[Number(r[1])]?.path ?? null : choice === "open" ? await pickFolder() : choice === "new" ? await newWorkspaceFolder(missing) : null;
+        const p = r ? recent()[Number(r[1])]?.path ?? null : choice === "open" ? await pickFolder() : choice === "new" ? await newWorkspaceFolder(missing) : choice === "start" ? await defaultWorkspaceFolder() : null;
         if (!p) return false;
         done(p);
         return true;

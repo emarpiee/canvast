@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.12 — Start now on the desktop app (2026-12-04)
+
+- **Added:** **Start now** at the top of the desktop app's welcome: it opens the workspace *canvast* in your Documents folder, made there the first time, so the app can be used without choosing a folder first. A folder of that name holding other files is left alone (*canvast 2* then). ([The desktop app](README.md#the-desktop-app-linux))
+
+### For developers
+
+- `welcome.start` (refused to outside callers, as the other welcome choices); `defaultWorkspaceFolder` in `desktop/main.ts`. `desktop.spec`: Start now first among the choices, and a first start that makes and opens `Documents/canvast`.
+
 ## 1.0.11 — Balloons white with a black outline (2026-12-04)
 
 - **Fixed:** the Balloon tool took the Shape tool's colours: a new balloon was blue (the Shape tool's fill) with the canvas's ink as its outline (light grey on a dark canvas). The Balloon tool keeps colours of its own, white with a black outline at first, and what you set for balloons stays theirs, apart from the Shape tool's. A new balloon is an oval until you set another body, which the next one keeps. ([Comics and storyboards](README.md#comics-and-storyboards))

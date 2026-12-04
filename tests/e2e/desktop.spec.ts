@@ -79,13 +79,14 @@ test("a first start, with no workspace to open, shows the app itself with the we
   await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card.getByRole("heading")).toHaveText("Choose a workspace");
   await expect(card.locator(".lock-logo svg")).toHaveCount(1); // (the app's logo)
+  await expect(card.locator(".lock-other.is-first button").first(), "Start now first").toHaveAttribute("data-testid", "welcome-start");
   await expect(page.getByTestId("welcome-new")).toBeVisible();
   await expect(page.getByTestId("welcome-open")).toBeVisible();
   // (the app behind it, seen through the dimming: its canvas and its bars, an empty canvas of this window only)
   await expect(page.locator("#canvas")).toBeVisible();
   expect(await card.evaluate((d) => getComputedStyle(d, "::backdrop").backgroundColor), "the app shows through").toMatch(/\/ 0\.\d+\)|, 0\.\d+\)$/);
   // (one column of choices, each as wide as the others)
-  const widths = await Promise.all(["welcome-new", "welcome-open", "welcome-quit"].map(async (t) => Math.round((await page.getByTestId(t).boundingBox())!.width)));
+  const widths = await Promise.all(["welcome-start", "welcome-new", "welcome-open", "welcome-quit"].map(async (t) => Math.round((await page.getByTestId(t).boundingBox())!.width)));
   expect(new Set(widths).size, `the choices are one column (${widths.join(", ")})`).toBe(1);
   await expect(page.getByRole("button", { name: "Settings" })).toBeAttached();
   // (it cannot be closed: Escape leaves it)
@@ -93,6 +94,18 @@ test("a first start, with no workspace to open, shows the app itself with the we
   await expect(card).toBeVisible();
   await page.getByTestId("welcome-quit").click();
   await closed; // (Quit ends the app: no window of a workspace opens)
+});
+
+test("Start now, on the first start: the workspace canvast in Documents is made and opened, with no folder to choose", async () => {
+  const home = tempDir("canvast-home-");
+  const app = await electron.launch({ args: [join(buildDir(), "desktop"), `--user-data-dir=${join(home, ".data")}`], env: { ...process.env, CANVAST_HIDDEN: "1", HOME: home, XDG_CONFIG_HOME: join(home, ".config") } });
+  try {
+    const page = await app.firstWindow();
+    await page.getByTestId("welcome-start").click({ timeout: 30_000 });
+    await expect.poll(() => existsSync(join(home, "Documents", "canvast", ".canvast", "workspace.json")), { timeout: 30_000 }).toBe(true);
+  } finally {
+    await app.close().catch(() => {});
+  }
 });
 
 test("the desktop page is sandboxed: no Node, no path outside the workspace folder, nothing from the network; media plays a part at a time from library/ only", async () => {
