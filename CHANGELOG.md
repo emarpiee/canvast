@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.10 — The Panel tool's cursor shows a cut (2026-12-04)
+
+- **Changed:** the Panel tool's cursor says what a drag does where it is: the Cut icon (as the Actions bar's Cut across) over a comic page, where a drag cuts its panels; the move cursor on a gutter, where a drag moves it; the tool's page icon off a page, where a drag makes a new page. ([Comics and storyboards](README.md#comics-and-storyboards))
+
+### For developers
+
+- `editor.comicPointer` (`page`, `cut` or `gutter`), set on pointer move by the Panel tool; the canvas's `data-tool-cursor` names it. `sheets.spec`: the comic page test checks the three cursors.
+
 ## 1.0.9 — Comic page margin and black panel borders (2026-12-04)
 
 - **Fixed:** the Comic page's **Margin** did nothing to the selected page (it was only for the next one). It moves the page's outer panel edges in or out, the gutters between panels staying as they are; one undo step, and a message when a panel would vanish. ([Comics and storyboards](README.md#comics-and-storyboards))

@@ -818,7 +818,7 @@ Plan a page by cutting it into panels at any angle, as you would with a knife, a
 | | |
 | --- | --- |
 | A page | The **Panel** tool (`J`, beside the speech balloon): drag on the canvas, in the layout chosen in its options (one panel, or the guides' layouts), inside a margin |
-| Cutting | Drag across the page: every panel the line crosses is cut, at any angle (`Shift`: straight or at 45°); the line and the gutter it leaves show until you let go |
+| Cutting | Drag across the page: every panel the line crosses is cut, at any angle (`Shift`: straight or at 45°); the line and the gutter it leaves show until you let go. The Panel tool's cursor says what a drag does: the cut icon on a page, the move cursor on a gutter, the page icon off a page |
 | Gutters | Each gutter has a handle in its middle (drag to move it, double-click to merge the two panels) and one at each end (drag to turn it, `Shift` by 15°); the one under the pointer shows a grip on each side to change its width |
 | Corners | A selected panel has a handle at each corner; panels stay convex |
 | Width and margin | The **Comic page** options: the gutter of the whole page, or of the gutter you clicked; the margin of the next page and of the selected one (its outer panel edges move, the gutters stay). Panels have black borders unless the tool's outline sets another |

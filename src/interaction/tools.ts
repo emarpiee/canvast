@@ -2329,6 +2329,15 @@ export function attachTools(
       editor.comicHover = null;
       editor.changed();
     }
+    // the Panel tool: on a comic page a drag cuts, on a gutter it moves it, elsewhere it makes a page (the cursor says which)
+    if (g.kind === "none" && !e.buttons) {
+      const hit = effectiveTool() === "panel" ? comicAt(local(e)) : null;
+      const what = !hit ? "page" : hit.panel || !gutterOf(doc, hit.page, hit.at, 10 / hit.po.proj.ppu) ? "cut" : "gutter";
+      if (what !== editor.comicPointer) {
+        editor.comicPointer = what;
+        editor.changed();
+      }
+    }
     if (g.kind === "none" && effectiveTool() === "select" && !e.buttons) {
       // A rotate cursor where a press would turn the selection (near a corner outside the box, or on the handle).
       const b = editor.selectionBoxOnScreen;

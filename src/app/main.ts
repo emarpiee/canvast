@@ -1180,10 +1180,13 @@ async function start(): Promise<void> {
       let cursorFor = "";
       const showTool = (): void => {
         el.dataset["tool"] = p.editor.tool;
-        const key = `${p.editor.tool}|${p.editor.shapeKind}|${p.editor.penKind}`;
+        // (the Panel tool on a comic page: a drag cuts, the Actions bar's Cut icon; on a gutter it moves it, the move cursor from CSS)
+        const comic = p.editor.tool === "panel" ? p.editor.comicPointer : "page";
+        const key = `${p.editor.tool}|${p.editor.shapeKind}|${p.editor.penKind}|${comic}`;
         if (key === cursorFor) return;
         cursorFor = key;
-        const icon = toolIcon(p.editor.tool, p.editor.shapeKind, p.editor.penKind);
+        el.dataset["toolCursor"] = comic === "page" ? p.editor.tool : comic;
+        const icon = comic === "cut" ? ICONS.cutAcross : toolIcon(p.editor.tool, p.editor.shapeKind, p.editor.penKind);
         if (icon) el.style.setProperty("--tool-cursor", toolCursor(icon));
         else el.style.removeProperty("--tool-cursor");
       };

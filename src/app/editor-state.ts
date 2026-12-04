@@ -220,6 +220,8 @@ export class EditorState {
   comicKnife: { a: readonly [number, number]; b: readonly [number, number]; half: number } | null = null;
   /** The gutter chosen on a comic page (a click on its middle handle): its two sides' panels. The Gutter field and its grips are its alone. */
   comicGutter: { page: string; a: string[]; b: string[] } | null = null;
+  /** What a drag of the Panel tool does where its pointer is, which its cursor shows: on a comic page it cuts the panels, on a gutter it moves it, elsewhere it makes a page. */
+  comicPointer: "page" | "cut" | "gutter" = "page";
   /** The gutter under the pointer (with nothing pressed): it shows its width grips too, as the chosen one does. */
   comicHover: { page: string; a: string[]; b: string[] } | null = null;
   /** A comic page style chosen in the Panel tool's Layout: what the next page is made of (its shape too). */

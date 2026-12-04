@@ -1044,6 +1044,18 @@ test("comic page (ADR 0206): the Panel tool makes a page laid out in panels; a d
   await expect.poll(async () => (await panels()).length, { message: "Six, the default layout" }).toBe(6);
   for (const o of await panels()) expect(o.parent).toBe(page!.id);
   for (const o of await panels()) expect((o as unknown as { stroke: unknown }).stroke, "black borders, on any canvas").toBe("#000000");
+  // The cursor says what a drag does: on a panel it cuts, on a gutter it moves it, off the page it makes a page.
+  {
+    const [c1, c2] = await Promise.all(["Panel 1", "Panel 2"].map(async (n) => boxOf((await panels()).find((o) => o.name === n)!.id)));
+    const cursorAt = async (x: number, y: number) => {
+      await p.mouse.move(x - 4, y);
+      await p.mouse.move(x, y);
+      return p.locator(".canvas-surface[data-tool-cursor]").first().getAttribute("data-tool-cursor");
+    };
+    await expect.poll(() => cursorAt((c1!.minX + c1!.maxX) / 2, (c1!.minY + c1!.maxY) / 2)).toBe("cut");
+    await expect.poll(() => cursorAt((c1!.maxX + c2!.minX) / 2, (c1!.minY + c1!.maxY) / 2)).toBe("gutter");
+    await expect.poll(() => cursorAt(c2!.maxX + 120, (c1!.minY + c1!.maxY) / 2)).toBe("panel");
+  }
   // Margin on the selected page: the panels' outer edges move in, the gutters between them stay; one undo step.
   await p.evaluate((id) => window.__canvastDebug.select([id]), page!.id);
   const [m1, m2] = await Promise.all(["Panel 1", "Panel 2"].map(async (n) => boxOf((await panels()).find((o) => o.name === n)!.id)));
