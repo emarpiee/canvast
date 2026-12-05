@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.17 — Library cards, one layer for all (2026-12-06)
+
+- **Improved:** at small thumbnails the Library scrolled at 16 to 34 frames a second: each card's selection ring was placed among the view's floating buttons, which made every card a layer of its own (about 350), sorted again each frame. A card now keeps its ring inside it (B2). ([The Library](README.md#the-library))
+- **Fixed before release:** the guesses of 1.1.12 and 1.1.16 (the cards' containment, their hidden details, the single clip) are undone: they did not help.
+
+### For developers
+
+- The views' fade-in (`fade-in`) no longer holds its end (`backwards`, was `both`): a held one kept the whole view a composited effect. It ends where the view is anyway.
+- The library bench says why each layer is one (`LayerTree.compositingReasons`).
+
 ## 1.1.16 — Library cards with fewer pieces to draw (2026-12-06)
 
 - **Improved:** at small thumbnails the Library scrolled at 20 to 30 frames a second, most of it spent sorting what each card draws into layers: a card's hidden name and details are now not drawn at all until shown (as they look, fading in), and its picture is clipped once, not twice (B2). ([The Library](README.md#the-library))

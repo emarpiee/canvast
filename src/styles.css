@@ -1411,10 +1411,6 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 .library-view .assets-grid.is-virtual { position: relative; display: block; height: var(--grid-h, 0px); }
 .library-view .assets-grid.is-virtual::after { display: none; }
 .library-view .assets-grid.is-virtual > .asset-cell { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); min-width: 0; margin: 0; aspect-ratio: auto; }
-/* (only the cards in view are in the page: each card's own visibility check cost a style pass per card a frame at small sizes; B2) */
-.library-view .assets-grid.is-virtual .asset-card { content-visibility: visible; }
-/* (a card already clips its picture: a second clip was one more piece for the browser to sort into layers each frame, per card; B2) */
-.library-view .assets-grid.is-virtual .asset-card > .thumb-slot { overflow: visible; }
 .asset-card { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; overflow: hidden; content-visibility: auto; color: inherit; text-align: left; background: var(--hud-hover); border: 0; border-radius: var(--r-md); cursor: pointer; }
 .asset-thumb { position: absolute; inset: 0; display: block; }
 .asset-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -1434,9 +1430,8 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .thumb-slot.is-waiting::after { display: none; } }
 .asset-card:hover { box-shadow: 0 0 0 var(--ring-w) var(--hud-muted); }
 .asset-card[aria-pressed="true"] { box-shadow: 0 0 0 var(--ring-w-strong) var(--edge-active); }
-.asset-info { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 1px; padding: var(--s-12) var(--s-6) var(--s-4); color: var(--media-fg); background: linear-gradient(to top, var(--media-fade), transparent); opacity: 0; visibility: hidden; transition: opacity var(--dur-fast) var(--ease-out), visibility var(--dur-fast); pointer-events: none; }
-/* (hidden, not only clear: a clear one was still drawn, one more piece a card each frame while scrolling; B2) */
-.asset-card:hover .asset-info, .asset-card:focus-visible .asset-info, .asset-card[aria-pressed="true"] .asset-info { opacity: 1; visibility: visible; }
+.asset-info { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 1px; padding: var(--s-12) var(--s-6) var(--s-4); color: var(--media-fg); background: linear-gradient(to top, var(--media-fade), transparent); opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); pointer-events: none; }
+.asset-card:hover .asset-info, .asset-card:focus-visible .asset-info, .asset-card[aria-pressed="true"] .asset-info { opacity: 1; }
 .asset-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-meta, .asset-uses, .asset-tags { font-size: var(--text-sm); color: var(--media-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-star { position: absolute; top: var(--near); right: var(--near); pointer-events: none; display: inline-flex; color: var(--hud-star); filter: drop-shadow(0 1px 2px var(--black-a50)); }
@@ -1787,7 +1782,7 @@ button.asset-preview { display: flex; align-items: center; justify-content: cent
 .assets-body.is-list .asset-card[aria-pressed="true"] { background: color-mix(in oklch, var(--hud-accent) 18%, transparent); box-shadow: none; }
 .assets-body.is-list .asset-card[aria-pressed="true"]::after { display: none; }
 .assets-body.is-list .asset-thumb { position: static; width: 56px; height: 40px; overflow: hidden; border-radius: var(--r-sm); background: var(--hud-hover); }
-.assets-body.is-list .asset-info { position: static; display: contents; opacity: 1; visibility: visible; padding: 0; background: none; }
+.assets-body.is-list .asset-info { position: static; display: contents; opacity: 1; padding: 0; background: none; }
 .assets-body.is-list .asset-name { color: inherit; }
 .assets-body.is-list .asset-meta, .assets-body.is-list .asset-uses, .assets-body.is-list .asset-tags { color: var(--hud-muted); font-variant-numeric: tabular-nums; }
 
@@ -1878,6 +1873,9 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 /* Hover and selection rings are drawn inside the card (an outline, above the picture), so the cards at the edges are not clipped by the scroll area. */
 /* The rings sit on a layer above the picture (an outline or inset shadow on the card itself is painted under its image). */
 .asset-card:hover, .asset-card[aria-pressed="true"] { box-shadow: none; outline: none; }
+/* (isolated: its ring's layer order stays inside the card; without it every card's ring was placed among the view's floating buttons, which
+   made each card a layer of its own, about 350 of them at the smallest size, sorted again every frame of a scroll; B2) */
+.asset-card { isolation: isolate; }
 .asset-card::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit; }
 .asset-card:hover::after { box-shadow: inset 0 0 0 var(--ring-w) var(--hud-muted); }
 .asset-card[aria-pressed="true"]::after { box-shadow: inset 0 0 0 var(--ring-w-strong) var(--edge-active); background: color-mix(in oklch, var(--hud-accent) 14%, transparent); }
@@ -2822,7 +2820,8 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 .pop-menu, .nav-menu, .place-menu, .assets-columns, .assets-search-pop, .layers-panel, .bookmarks-panel, .tags-panel, .search-help, .ctx-bar, .ctx-wrap > .toolbar, dialog.confirm[open] { animation: pop-in var(--dur-base) var(--ease-out) backwards; }
 dialog.confirm[open]::backdrop { animation: fade-in var(--dur-base) var(--ease-out) both; }
 /* A view fades in when it opens; so does a settings tab. */
-.library-view:not([hidden]), #settings-view:not([hidden]), .set-panels > section:not([hidden]), .viewer:not([hidden]) { animation: fade-in var(--dur-base) var(--ease-out) both; }
+/* (backwards, not both: a finished fade that holds its end keeps the whole view a composited effect for good; its end is the view's own look) */
+.library-view:not([hidden]), #settings-view:not([hidden]), .set-panels > section:not([hidden]), .viewer:not([hidden]) { animation: fade-in var(--dur-base) var(--ease-out) backwards; }
 /* Buttons and fields change colour smoothly instead of switching. Anything with its own transition keeps it. */
 button, select, input, textarea, summary, [role="tab"] { transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
 .hud-readout .hud-fps:not(.hud-diag):empty { display: none; }
