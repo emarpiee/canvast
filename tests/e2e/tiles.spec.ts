@@ -116,7 +116,10 @@ test("panning reuses tiles; a still camera renders none; the zoom changing rende
   // Still camera: every tile reused, no visibility query at all.
   expect(await renderedDuring(p, async () => undefined)).toBe(0);
   expect((await stats(p)).last).toMatchObject({ rendered: 0, visible: 0 });
+  // At rest, the ring of tiles round the view is built in idle time (B38): a pan shows tiles built before, none in the frame that uncovers it.
+  await expect.poll(() => stats(p).then((s) => s.ringLeft), { message: "the ring round the view built at rest" }).toBe(0);
   // Pan 40 px right in 8 steps of whole pixels: only newly exposed tiles render.
+  let uncovered = 0;
   const panned = await renderedDuring(p, async () => {
     for (let i = 0; i < 8; i++) {
       await p.evaluate(() => {
@@ -126,9 +129,11 @@ test("panning reuses tiles; a still camera renders none; the zoom changing rende
         h.setCamera({ ...h.camera(), cx: w.x, cy: w.y });
       });
       await app.frame();
+      uncovered = Math.max(uncovered, (await stats(p)).last?.rendered ?? 0);
     }
   });
-  expect(panned).toBeLessThanOrEqual(2 * Math.ceil(800 / 256 + 1)); // at most a new column or two
+  expect(uncovered, "no frame of the pan drew a tile it uncovered").toBe(0);
+  expect(panned).toBeLessThanOrEqual(2 * Math.ceil(800 / 256 + 1)); // at most a new column or two (the ring moving on)
   expect(panned).toBeLessThan(full);
   // While the zoom changes every frame (a wheel or pinch gesture), frames are rendered
   // directly: no tile is built, scaled or reused at a stale zoom.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.6 — Pans over many objects without stalls (2026-12-06)
+
+- **Fixed:** panning over a canvas of many objects (20,000 or more in view) no longer stalls each time it uncovers a new part: a ring of tiles round the view is prepared while the view rests, and while it moves on frames that have time to spare, the side it moves towards first (B38). ([The endless canvas](README.md#the-endless-canvas))
+
+### For developers
+
+- `TileCache`: `RING` tiles round the view in the idle slices (before the neighbouring zoom levels) and on moving frames that built nothing (within `BUILD_MS`); eviction keeps them; `tileStats().ringLeft`. The pan check in `tiles.spec.ts` waits for the ring and asserts no frame of the pan draws a tile it uncovers. The Bench pan baseline (20,000 hatching strokes) showed the cost was drawing new tiles (worst 1.6–2.9 s), not the visibility query; the Pan and zoom budget was never changed since it was set.
+
 ## 1.1.5 — Settings kept when a reload loses them (2026-12-06)
 
 - **Fixed before release:** a page opened from a file can lose its last settings over a reload (Chromium dropped every write since the page began in about one reload in 40); the settings and the Library's look now have a copy in the workspace's database, taken back when it is newer (B24). ([Settings](README.md#settings))

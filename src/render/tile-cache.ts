@@ -72,6 +72,12 @@ const REFINE_MS = 150;
  */
 const IDLE_MS = 200;
 const SLICE_MS = 6;
+/**
+ * In a dense scene, the tiles of this many rings round the view are built before a pan shows them (B38): while the view rests, in idle
+ * slices before the neighbouring zoom levels; while it moves, on a frame that had nothing to build, within BUILD_MS, the side it moves
+ * towards first. Without it every tile a pan uncovered was drawn in the frame that showed it: a row of them at once on a heavy canvas.
+ */
+const RING = 1;
 // Out first: a set scaled down while zooming out leaves a bare border that the shallower set covers; zooming in only blurs.
 const AHEAD_LEVELS = [-1, 1] as const;
 
@@ -170,6 +176,10 @@ export class TileCache {
   /** A tile drawn with more room round it (an adjustment shape's blur reads beyond the tile), kept for the next one. */
   private roomy: HTMLCanvasElement | null = null;
   private aheadArgs: { source: AheadSource; vp: Viewport; dpr: number; reach: Reach } | null = null;
+  /** What the last frame needs to build the ring round its view in idle time (its set, offset and drawing), and how the view last moved. */
+  private ringArgs: { g: Generation; dx: number; dy: number; vp: Viewport; dpr: number; query: QueryVisible; draw: DrawObjects; reach: Reach } | null = null;
+  private lastOff: { g: Generation; dx: number; dy: number } | null = null;
+  private moveDir = { x: 0, y: 0 };
   /** Build the neighbouring zoom levels in idle time (turned off on the lower quality levels). */
   idleBuild = true;
   private lastKey = "";
@@ -195,6 +205,8 @@ export class TileCache {
   clear(): void {
     if (this.gen) for (const t of this.gen.tiles.values()) this.release(t);
     this.gen = null;
+    this.ringArgs = null;
+    this.lastOff = null;
     this.dropBack();
     this.dropAhead();
     this.dirty.clear();
@@ -232,6 +244,12 @@ export class TileCache {
       this.release(t);
       this.gen.tiles.delete(k);
     }
+  }
+
+  /** Tiles of the ring round the view (RING) still to build: 0 once a pan of up to a tile shows only tiles built before (tests). */
+  get ringLeft(): number {
+    const r = this.ringArgs;
+    return r && r.g === this.gen ? this.ringMissing(r.g, r.dx, r.dy, r.vp, r.dpr).length : 0;
   }
 
   get tileCount(): number {
@@ -433,12 +451,23 @@ export class TileCache {
 
     // Keep a ring of recently seen tiles for panning back; drop the rest.
     if (g.tiles.size > 3 * needed.length + 16) {
-      const keep = new Set(needed.map(([i, j]) => `${i},${j}`));
+      const keep = new Set<string>();
+      for (let j = j0 - RING; j <= j1 + RING; j++) for (let i = i0 - RING; i <= i1 + RING; i++) keep.add(`${i},${j}`);
       for (const [k, t] of g.tiles) {
         if (keep.has(k)) continue;
         this.release(t);
         g.tiles.delete(k);
       }
+    }
+    // The ring round the view (RING): while moving, on a frame that built nothing, the side the view moves towards first.
+    const movedNow = this.lastOff?.g === g && (dx !== this.lastOff.dx || dy !== this.lastOff.dy);
+    if (movedNow) this.moveDir = { x: dx - this.lastOff!.dx, y: dy - this.lastOff!.dy };
+    this.lastOff = { g, dx, dy };
+    const ringDense = this.lastFullMs > this.denseMs || this.lastFullObjects > DENSE_OBJECTS;
+    this.ringArgs = ringDense && !this.back && !stillMissing.length ? { g, dx, dy, vp, dpr, query, draw: drawObjects, reach } : null;
+    if (this.ringArgs && movedNow && !missing.length && this.idleBuild) {
+      const ring = this.ringMissing(g, dx, dy, vp, dpr);
+      if (ring.length) this.renderedTotal += this.buildTiles(g, ring, dx, dy, vp, dpr, query, drawObjects, reach, BUILD_MS, RING).built;
     }
     // What the view costs, judged again by every set started for it once its view is whole, built in one frame or a few tiles a frame
     // over a backdrop. (Judged only from sets built in one frame, a view once found dense stayed dense: its sets are built in slices, so
@@ -451,11 +480,22 @@ export class TileCache {
         this.lastFullMs = g.buildMs!;
       }
     }
-    if (ahead && this.idleBuild && (this.lastFullMs > this.denseMs || this.lastFullObjects > DENSE_OBJECTS) && !this.refineTimer) {
+    if (ahead && this.idleBuild && ringDense && !this.refineTimer) {
       this.aheadArgs = { source: ahead, vp, dpr, reach };
       this.idleTimer = setTimeout(() => this.stepAhead(), IDLE_MS);
     }
     return { tiles: needed.length, rendered: missing.length, visible, preview: false };
+  }
+
+  /** The tiles of the ring round the view (RING) not built yet, the side the view last moved towards first. */
+  private ringMissing(g: Generation, dx: number, dy: number, vp: Viewport, dpr: number): Array<[number, number]> {
+    const { i0, i1, j0, j1 } = this.range(dx, dy, vp, dpr);
+    const out: Array<[number, number]> = [];
+    for (let j = j0 - RING; j <= j1 + RING; j++)
+      for (let i = i0 - RING; i <= i1 + RING; i++) if ((i < i0 || i > i1 || j < j0 || j > j1) && !g.tiles.has(`${i},${j}`)) out.push([i, j]);
+    // (content moving right on the screen uncovers the left: the tiles away from the move's direction come first)
+    const ci = (i0 + i1) / 2, cj = (j0 + j1) / 2, { x, y } = this.moveDir;
+    return out.sort((a, b) => ((a[0] - ci) * x + (a[1] - cj) * y) - ((b[0] - ci) * x + (b[1] - cj) * y));
   }
 
   /** The tile range of a set seen from a camera offset by (dx, dy) device px. */
@@ -484,10 +524,11 @@ export class TileCache {
     drawObjects: DrawObjects,
     reach: Reach,
     budgetMs: number,
+    rings = 0,
   ): { built: number; visible: number } {
     const td = TILE_CSS * dpr;
     const gd = GUARD_CSS * dpr; // guard in device px (an integer whenever td is)
-    const m = TILE_CSS; // query margin: every tile touching the viewport lies within it
+    const m = TILE_CSS * (1 + rings); // query margin: every tile touching the viewport (grown by `rings` tiles) lies within it
     const infl: Viewport = { width: vp.width + 2 * m, height: vp.height + 2 * m };
     const start = performance.now();
     const list = query(infl);
@@ -546,6 +587,15 @@ export class TileCache {
     const a = this.aheadArgs;
     const cur = this.gen;
     if (!a || !cur || this.dirty.size || !this.idleBuild) return;
+    const r = this.ringArgs;
+    if (r && r.g === cur) {
+      const ring = this.ringMissing(cur, r.dx, r.dy, r.vp, r.dpr);
+      if (ring.length) {
+        this.buildTiles(cur, ring, r.dx, r.dy, r.vp, r.dpr, r.query, r.draw, r.reach, SLICE_MS, RING);
+        this.idleTimer = setTimeout(() => this.stepAhead(), 0);
+        return;
+      }
+    }
     for (const dz of AHEAD_LEVELS) {
       let g = this.ahead.get(dz);
       if (!g) {
