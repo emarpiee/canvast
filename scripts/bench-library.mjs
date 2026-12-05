@@ -55,7 +55,18 @@ async function open(device) {
   // What a person sees: the Library view open, its count saying every item is there (asked of the view, never of the whole library
   // again and again, which at a million items would be the benchmark loading the app).
   await page.evaluate(() => window.__canvastDebug.setView("assets"));
-  const listed = (n) => page.locator('[data-testid="assets-count"]').filter({ hasText: new RegExp(`^${n} items?$`) }).waitFor({ timeout: 1_800_000 });
+  // (the count is logged as it changes, and a count that stays the same for 3 minutes stops the run with what it says)
+  const listed = async (n) => {
+    const want = new RegExp(`^${n} items?$`);
+    let last = null, since = Date.now();
+    for (const end = Date.now() + 1_800_000; Date.now() < end; await page.waitForTimeout(2000)) {
+      const text = ((await page.locator('[data-testid="assets-count"]').textContent().catch(() => "")) ?? "").trim();
+      if (want.test(text)) return;
+      if (text !== last) (last = text, since = Date.now(), console.log(`  library count: "${text}" after ${ms(t)}`));
+      else if (Date.now() - since > 180_000) throw new Error(`the Library's count stayed at "${text}" for 3 minutes (waiting for ${n} items)`);
+    }
+    throw new Error(`the Library never counted ${n} items`);
+  };
   await listed(N);
   return { app, page, ready, listed: ms(t), until: listed };
 }
