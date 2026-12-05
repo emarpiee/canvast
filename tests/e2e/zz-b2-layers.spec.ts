@@ -1,14 +1,16 @@
 // A probe (B2), not kept: how many composited layers the Library's smallest-thumbnail grid makes, and why, under a few CSS variants.
-import { test } from "./harness";
+import { command, test } from "./harness";
 import { makePng } from "./png";
 
 test("probe: Library grid layers at size 96", async ({ app }) => {
   test.setTimeout(600_000);
   const p = app.page;
-  await p.evaluate(() => window.__canvastDebug.setView("assets"));
+  await command(p, "go.library");
+  await p.getByTestId("assets-grid").waitFor();
   const files = Array.from({ length: 400 }, (_, i) => ({ name: `p${i}.png`, mimeType: "image/png", buffer: makePng(48 + (i % 4) * 8, 48, (x, y) => [(i * 37) & 255, (i * 91 + x) & 255, (y * 3 + i) & 255, 255]) }));
   await p.getByTestId("assets-import-input").setInputFiles(files);
-  await p.waitForFunction(() => /^400 items$/.test(document.querySelector('.library-view:not(.is-embedded) [data-testid="assets-count"]')?.textContent?.trim() ?? ""), null, { timeout: 300_000 });
+  await p.waitForFunction(() => /^400 items$/.test(document.querySelector('.library-view:not(.is-embedded) [data-testid="assets-count"]')?.textContent?.trim() ?? ""), null, { timeout: 120_000 }).catch(() => undefined);
+  console.log(`B2 PROBE count: ${await p.locator('.library-view:not(.is-embedded) [data-testid="assets-count"]').textContent()}, cards ${await p.getByTestId("asset-card").count()}, status ${await p.getByTestId("assets-status").textContent().catch(() => "")}`);
   await p.locator(".assets-size input").evaluate((el: HTMLInputElement) => { el.value = "96"; el.dispatchEvent(new Event("input", { bubbles: true })); });
   await p.waitForTimeout(3000);
   const cdp = await p.context().newCDPSession(p);
