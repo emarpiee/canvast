@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0 — Tables that fill the page, comics in black and white, Start now (2026-12-05)
+
+Note tables fill the page and resize without jumps, a note's card is drawn as its preview, and comic pages and balloons start black on white. The desktop app can start at once, with no folder to choose.
+
+### Highlights
+
+- **Tables fill the page:** resized columns keep their proportions across the page, a drag on a column's border stays under the pointer, and a table no longer shakes while a cell is edited. ([Writing](README.md#writing))
+- **A note's card is its preview:** spacing, headings, quotes, tasks and code look the same on the card as in the preview, and italic shows in quotes and callouts while you write. ([Writing](README.md#writing))
+- **Comics in black and white:** panel borders are black, balloons white with a black outline, the Margin moves the selected page's panels, and the Panel tool's cursor shows a cut. ([Comics and storyboards](README.md#comics-and-storyboards))
+- **Start now:** the desktop welcome opens the workspace *canvast* in your Documents folder, made the first time. ([The desktop app](README.md#the-desktop-app-linux))
+- **A custom ratio** is saved in one dialog, its name first. ([Sheets](README.md#sheets))
+
 ## 1.0.12 — Start now on the desktop app (2026-12-04)
 
 - **Added:** **Start now** at the top of the desktop app's welcome: it opens the workspace *canvast* in your Documents folder, made there the first time, so the app can be used without choosing a folder first. A folder of that name holding other files is left alone (*canvast 2* then). ([The desktop app](README.md#the-desktop-app-linux))
