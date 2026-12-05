@@ -752,7 +752,8 @@ test("pen and select options come back after a reload (device settings, ADR 0017
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await p.keyboard.press("p");
-  expect(await p.evaluate(() => JSON.parse(localStorage.getItem("canvast.settings")!)["pen.color"])).toBe("#2563eb");
+  // (the leaving page's last write can reach the storage after the reload read it: it comes in a moment, B24)
+  await expect.poll(() => p.evaluate(() => JSON.parse(localStorage.getItem("canvast.settings")!)["pen.color"])).toBe("#2563eb");
   await expect(p.getByRole("button", { name: "Pen size 8 px" })).toHaveClass(/is-on/);
   await expect(p.getByRole("button", { name: "Stabilizer", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
@@ -2457,7 +2458,7 @@ test("canvas background: the button beside the pattern one opens a picker that c
   expect(await bg()).toBe("#336699");
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  expect(await bg(), "kept over a reload").toBe("#336699");
+  await expect.poll(bg, { message: "kept over a reload" }).toBe("#336699");
   const box = (await button.boundingBox())!;
   await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await p.mouse.down({ button: "right" });

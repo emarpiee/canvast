@@ -4828,6 +4828,27 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       renderColumns();
     }
   });
+  // view-state: the list's columns as the page before a reload stored them last: that write can reach the browser's storage after this page
+  // read it (Chromium), and the columns came back as they were (B24). Only what that page changed is taken.
+  if (!opts.embedded) window.addEventListener("storage", (e) => {
+    if (e.key !== UI_KEY || e.storageArea !== localStorage || e.newValue === null) return;
+    const parse = (t: string | null): Partial<typeof ui> => { try { return (JSON.parse(t ?? "{}") ?? {}) as Partial<typeof ui>; } catch { return {}; } };
+    const was = parse(e.oldValue), now = parse(e.newValue);
+    const differs = (k: "order" | "hidden" | "colW" | "layout"): boolean => now[k] !== undefined && JSON.stringify(was[k]) !== JSON.stringify(now[k]);
+    let changed = false;
+    if (differs("order") && Array.isArray(now.order)) {
+      const order = now.order.filter((c, i, a) => (isPropColumn(c) || (DEFAULT_COLUMN_ORDER as readonly string[]).includes(c)) && a.indexOf(c) === i);
+      ui.order = [...order, ...DEFAULT_COLUMN_ORDER.filter((c) => !order.includes(c))];
+      changed = true;
+    }
+    if (differs("hidden") && Array.isArray(now.hidden)) (ui.hidden = now.hidden.filter((c) => (DEFAULT_COLUMN_ORDER as readonly string[]).includes(c) && c !== "name")), (changed = true);
+    if (differs("colW") && now.colW && typeof now.colW === "object") (ui.colW = { ...now.colW }), (changed = true);
+    if (differs("layout") && (now.layout === "grid" || now.layout === "list")) (ui.layout = now.layout), (changed = true);
+    if (!changed) return;
+    applyUi();
+    columnsChanged();
+    renderColumns();
+  });
   // view-state: (a press outside closes the columns)
   document.addEventListener("pointerdown", (e) => {
     if (!colPop.hidden && !colPop.contains(e.target as Node) && !colBtn.contains(e.target as Node)) closeColumns();

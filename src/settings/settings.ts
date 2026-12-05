@@ -14,7 +14,7 @@
  * Instance-specific state (a video's pause position, an image's adjustments)
  * is not a setting: it lives in the object itself.
  */
-import { edited } from "../commands/guard";
+import { edited, internal } from "../commands/guard";
 import { DOCK_PANEL_IDS } from "./panels";
 import { paintFromText } from "../doc/paint";
 import { validPropTypes } from "../notes/prop-types";
@@ -413,12 +413,54 @@ export class SettingsStore {
     } catch {
       // none
     }
+    if (storage && typeof window !== "undefined" && storage === safeLocalStorage()) {
+      // view-state: another document's write of the stored settings (another tab, or the page this one was reloaded from), taken as it is
+      window.addEventListener("storage", (e) => {
+        if (e.storageArea === storage && e.key === DEVICE_KEY) this.takeOutside(e.oldValue, e.newValue);
+      });
+    }
+  }
+
+  /**
+   * Another document of canvast wrote the settings: the keys it changed (between what it had and what it wrote) are taken. On a reload,
+   * the leaving page's last write can reach the browser's storage after this page read it (Chromium): without this, a setting changed just
+   * before the reload came back as it was (B24). Keys this page changed since are not in that diff, so they are kept.
+   */
+  takeOutside(before: string | null, after: string | null): void {
+    if (after === null) return; // (cleared: Start from scratch, which reloads)
+    const parse = (t: string | null): Record<string, unknown> => {
+      try {
+        const v: unknown = t ? JSON.parse(t) : {};
+        return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+      } catch {
+        return {};
+      }
+    };
+    const was = parse(before), now = parse(after);
+    const taken: SettingKey[] = [];
+    for (const key of Object.keys(SETTINGS) as SettingKey[]) {
+      const def = SETTINGS[key] as Def<unknown>;
+      if (def.scope === "board" || JSON.stringify(was[key]) === JSON.stringify(now[key])) continue;
+      const v = def.validate(now[key]);
+      const next = v === undefined || v === def.default ? undefined : v;
+      if (next === (this.values.has(key) ? this.values.get(key) : undefined)) continue;
+      if (next === undefined) this.values.delete(key);
+      else this.values.set(key, next);
+      taken.push(key);
+    }
+    if (!taken.length) return;
+    internal("settings another page of canvast stored (another tab, or the page before a reload)", () => {
+      for (const key of taken) this.touched(key);
+      this.save(taken);
+      for (const key of taken) for (const fn of this.listeners) fn(key);
+    });
   }
 
   /** A workspace setting changed here: its time, so this device's newer values are not covered by older ones read back. */
   private touched(key: SettingKey): void {
     if ((SETTINGS[key] as Def<unknown>).scope !== "workspace" || this.adopting) return;
-    this.setWsAt(Date.now());
+    // (always after the time last taken: a change in the same millisecond, or a workspace stamped by a clock ahead, is never covered by it)
+    this.setWsAt(Math.max(Date.now(), this.wsAt + 1));
   }
 
   private setWsAt(at: number): void {

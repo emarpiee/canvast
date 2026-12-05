@@ -30,6 +30,17 @@ describe("settings (device scope)", () => {
     expect([now.get("ui.info"), now.get("pen.widthPx")]).toEqual(["hidden", 8]);
     b.reset("pen.widthPx");
     expect(new SettingsStore(st).get("ui.info"), "a reset elsewhere keeps it too").toBe("hidden");
+    // A reload that read the storage before the leaving page's last write: that write, when it comes, is taken; what changed here since stays.
+    const stale = JSON.stringify({ "ui.info": "hidden" });
+    const late = new SettingsStore(memory({ "canvast.settings": stale }));
+    late.set("pen.widthPx", 12);
+    const seen: string[] = [];
+    late.subscribe((k) => seen.push(k));
+    late.takeOutside(stale, JSON.stringify({ "ui.info": "hidden", "pen.color": "#2563eb", "pen.widthPx": 3 }));
+    expect([late.get("pen.color"), late.get("pen.widthPx"), seen]).toEqual(["#2563eb", 3, ["pen.color", "pen.widthPx"]]);
+    late.set("pen.widthPx", 12);
+    late.takeOutside(JSON.stringify({ "pen.color": "#2563eb" }), JSON.stringify({ "pen.color": "#2563eb" }));
+    expect(late.get("pen.widthPx"), "a key the other page did not change is kept").toBe(12);
   });
 
   it("falls back to the default for damaged or hand-edited stored values", () => {

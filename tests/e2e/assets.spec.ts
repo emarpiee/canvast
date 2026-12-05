@@ -1538,7 +1538,7 @@ test("list columns: each can be hidden or moved, the header follows, and the cho
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await command(p, "go.library");
   await expect(head("pixels")).toBeHidden();
-  expect(await order("tags")).toBe("2");
+  await expect.poll(() => order("tags")).toBe("2");
   await p.getByTestId("assets-columns").click();
   await p.getByTestId("columns-panel").getByRole("button", { name: "Reset the columns" }).click();
   await expect(head("pixels")).toBeVisible();

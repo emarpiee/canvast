@@ -2599,7 +2599,7 @@ Make the app yours: theme, theme colour, density and the canvas.
 | Kept in | Settings |
 | --- | --- |
 | This workspace (in its folder, `.canvast/workspace.json`, on desktop) | How notes are written and named (properties, dates, names, titles, saving, their folder) and what their cards show; file names and placement (keep file names, sort files, the folder, name, tags, format and quality of saved edits, frames, screenshots, exports, patterns and SVGs); where deleted files go and for how long; property types; saved searches; pinned folders; PhotoCraft's own preferences and presets |
-| This device | Everything else: theme, density, panels, shortcuts, tools, colours, motion, media, the Hidden items' privacy settings, memory and indexing |
+| This device | Everything else: theme, density, panels, shortcuts, tools, colours, motion, media, the Hidden items' privacy settings, memory and indexing. A change in one tab is taken by the app's other tabs in that browser |
 
 | Workspace settings | |
 | --- | --- |

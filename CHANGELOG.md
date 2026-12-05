@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.1 — Settings kept over a reload (2026-12-06)
+
+- **Fixed:** a setting changed just before a reload (the pen's colour, the canvas background, the Library's list columns) no longer comes back as it was: the browser could hand the reloaded page its storage before the last write of the page that left, and that write is now taken when it arrives. A device setting changed in one tab is taken by the other tabs too (B24). ([Settings](README.md#settings))
+
+### For developers
+
+- `SettingsStore.takeOutside` takes the keys another document changed (from the `storage` event's old and new value); a workspace setting's change time is always after the one last taken. The reload checks of the pen options, the canvas background and the list columns wait for the late write; the B24 unit test covers it.
+
 ## 1.1.0 — Tables that fill the page, comics in black and white, Start now (2026-12-05)
 
 Note tables fill the page and resize without jumps, a note's card is drawn as its preview, and comic pages and balloons start black on white. The desktop app can start at once, with no folder to choose.
