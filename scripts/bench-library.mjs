@@ -130,8 +130,8 @@ async function scrollPass(page, mode, size, pass) {
   const tracing = profiling && (await cdp.send("Tracing.start", { categories: "devtools.timeline,disabled-by-default-devtools.timeline,cc,blink,gpu,skia", transferMode: "ReportEvents" }).then(() => true, (e) => (console.log(`  (no trace: ${e.message})`), false)));
   if (tracing) cdp.on("Tracing.dataCollected", ({ value }) => traced.push(...value));
   // (how many composited layers the page has while it scrolls: what Layerize sorts the painted pieces into)
-  let layers = 0;
-  if (profiling) await cdp.send("LayerTree.enable").then(() => cdp.on("LayerTree.layerTreeDidChange", (e) => (layers = Math.max(layers, e.layers?.length ?? 0))), () => undefined);
+  let layers = 0, lastLayers = [];
+  if (profiling) await cdp.send("LayerTree.enable").then(() => cdp.on("LayerTree.layerTreeDidChange", (e) => { if ((e.layers?.length ?? 0) >= layers) (layers = e.layers.length), (lastLayers = e.layers); }), () => undefined);
   if (profiling) {
     await cdp.send("Profiler.enable");
     await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
@@ -161,6 +161,17 @@ async function scrollPass(page, mode, size, pass) {
     for (const e of traced) if (e.ph === "X" && e.dur) { const k = `${e.name} @ ${threads.get(`${e.pid}:${e.tid}`) ?? e.tid}`; by.set(k, (by.get(k) ?? 0) + e.dur / 1000); }
     console.log(`  trace, ${pass} (total time by event and thread, ms; nested events counted in their parents too); at most ${layers} layers:`);
     for (const [k, v] of [...by].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`    ${v.toFixed(0).padStart(7)}  ${k}`);
+    // why the layers are layers (Chromium's own reasons, counted over the most layers seen), and on which elements
+    const why = new Map();
+    for (const l of lastLayers) {
+      const r = await cdp.send("LayerTree.compositingReasons", { layerId: l.layerId }).catch(() => null);
+      let node = "";
+      if (l.backendNodeId) node = await cdp.send("DOM.describeNode", { backendNodeId: l.backendNodeId }).then(({ node: n }) => `${n.localName}${(n.attributes ?? []).reduce((a, v, i, all) => (i % 2 === 0 && v === "class" ? `${a}.${all[i + 1].split(" ").join(".")}` : a), "")}`, () => "");
+      const k = `${(r?.compositingReasonIds ?? r?.compositingReasons ?? ["?"]).join(",")} ${node}`.trim();
+      why.set(k, (why.get(k) ?? 0) + 1);
+    }
+    console.log(`  layers, ${pass} (count, reasons, element):`);
+    for (const [k, n] of [...why].sort((a, b) => b[1] - a[1]).slice(0, 15)) console.log(`    ${String(n).padStart(5)}  ${k}`);
   }
   if (profiling) {
     const { profile } = await cdp.send("Profiler.stop");
