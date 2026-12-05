@@ -146,6 +146,8 @@ export class TileCache {
   ringTotal = 0;
   /** What one tile has cost to build lately (ms): a moving frame builds the ring only while a tile fits in its spare time. */
   private tileMs = 0;
+  /** A pan left uncovered tiles to build a few a frame: the next frames go on so, until the view is whole. */
+  private spreading = false;
   /** Why tile sets were thrown away and built again, counted (benchmarks and tests read them): a move that was not whole device pixels, a new zoom or frame. */
   readonly restarts = { offset: 0, key: 0, lastOffset: null as null | { ax: number; ay: number } };
   /** Cost of the last full tile-set build (about one exact frame of committed objects). */
@@ -211,6 +213,7 @@ export class TileCache {
     this.gen = null;
     this.ringArgs = null;
     this.lastOff = null;
+    this.spreading = false;
     this.dropBack();
     this.dropAhead();
     this.dirty.clear();
@@ -418,13 +421,20 @@ export class TileCache {
       const far = ([i, j]: [number, number]): number => ((i + 0.5) * td - ci) ** 2 + ((j + 0.5) * td - cj) ** 2;
       missing.sort((a, b) => far(a) - far(b));
     }
-    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge ? BUILD_MS : Infinity) : { built: 0, visible: 0 };
+    // A pan over tiles that cost more than half a frame each (B38): the ones it uncovers are built a few a frame, the edge left bare
+    // meanwhile, rather than all in the one frame that uncovers them (a whole row at 47 ms a tile stalled the pan for half a second).
+    const panning = this.lastOff?.g === g && (dx !== this.lastOff.dx || dy !== this.lastOff.dy);
+    const spread = !backEdge && (panning || this.spreading) && this.tileMs > BUILD_MS / 2;
+    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread ? BUILD_MS : Infinity) : { built: 0, visible: 0 };
     // (the tiles built, not the ones missing: over a backdrop a frame builds only what its time allows, and the rest is still missing next frame)
     this.renderedTotal += done.built;
     const visible = done.visible;
     // The backdrop, scaled, under the tiles still to build (clipped to them: nothing shows twice), and what it does not reach (zooming
     // out) drawn exactly there; gone once the set is whole.
     const stillMissing = needed.filter(([i, j]) => !g.tiles.has(`${i},${j}`));
+    // (the rest next frame, a few at a time also once the pan stops)
+    this.spreading = spread && stillMissing.length > 0;
+    if (this.spreading) this.requestFrame();
     if (this.back) {
       if (stillMissing.length && backEdge) {
         const t0 = ctx.getTransform();

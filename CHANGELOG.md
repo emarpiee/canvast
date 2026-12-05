@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.8 — Heavy tiles a few a frame while panning (2026-12-06)
+
+- **Fixed before release:** on a canvas where one tile takes longer than half a frame to draw, a pan no longer stalls on every new row of tiles: what it uncovers is drawn a few tiles a frame (the edge bare meanwhile), as a zoom already did (B38). ([Limitations](README.md#limitations))
+
+### For developers
+
+- `TileCache`: `tileMs` (what a tile costs lately) decides; `spreading` carries the slices on after the pan stops. Light canvases (every test scene) build as before.
+
 ## 1.1.7 — The tile ring only where it fits (2026-12-06)
 
 - **Fixed before release:** the ring of tiles round the view is built while moving only on whole-pixel moves and only while a tile fits in the frame's spare time (on 20,000 long strokes, one tile took about 47 ms and made the pan's frames slower); otherwise it waits for the view to rest (B38). ([The endless canvas](README.md#the-endless-canvas))
