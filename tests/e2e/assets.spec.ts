@@ -1589,7 +1589,8 @@ test("list columns: each can be hidden or moved, the header follows, and the cho
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await command(p, "go.library");
-  expect(Math.abs((await head("width").boundingBox())!.width - w1)).toBeLessThan(2);
+  // (the leaving page's last write can come a moment after the start: B24)
+  await expect.poll(async () => Math.abs(((await head("width").boundingBox())?.width ?? -1e6) - w1)).toBeLessThan(2);
   await expect(p.locator(".assets-size input")).toHaveValue("240");
   await p.locator('[data-layout="grid"]').click();
   await expect(p.locator(".assets-size input")).toHaveValue("216");

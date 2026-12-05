@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.4 — List columns check waits after its second reload (2026-12-06)
+
+### For developers
+
+- The list columns spec waits for the late write after its second reload too (a column's width read once at the start failed 1 run in 10).
+
 ## 1.1.3 — The Library's look kept over a reload (2026-12-06)
 
 - **Fixed before release:** every choice of the Library's look changed just before a reload (tags shown in a row, the sidebar's sections and sorting, the details panel) is kept too, not only its list columns (B24). ([Settings](README.md#settings))
