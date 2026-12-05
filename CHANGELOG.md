@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.18 — The Library's list, one group to draw (2026-12-06)
+
+- **Improved:** what the Library scrolls is drawn as one group: its cards, rings and names were placed among the view's blurred buttons, and each became a layer of its own (350 to 560 at the smallest size); 1.1.17 isolated each card instead, which made more (B2). ([The Library](README.md#the-library))
+
 ## 1.1.17 — Library cards, one layer for all (2026-12-06)
 
 - **Improved:** at small thumbnails the Library scrolled at 16 to 34 frames a second: each card's selection ring was placed among the view's floating buttons, which made every card a layer of its own (about 350), sorted again each frame. A card now keeps its ring inside it (B2). ([The Library](README.md#the-library))

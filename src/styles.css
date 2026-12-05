@@ -1392,7 +1392,9 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 .assets-btn.is-danger:not(:disabled) { color: var(--hud-danger); }
 .assets-body { flex: 1; min-height: 0; display: flex; gap: var(--s-8); padding-top: var(--s-6); }
 .assets-main { position: relative; flex: 1; min-width: 0; }
-.assets-scroll { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); }
+/* (isolated: what it scrolls is one group in the view's layer order; without it the cards, their rings and names were placed among the
+   view's blurred buttons, and each became a layer of its own, 350 to 560 at the smallest size, sorted again every frame of a scroll; B2) */
+.assets-scroll { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); isolation: isolate; }
 .assets-body.is-viewing .assets-scroll, .assets-body.is-viewing .assets-side { display: none; }
 .assets-trash { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); }
 .assets-body.is-trash .assets-scroll { display: none; }
@@ -1873,9 +1875,6 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 /* Hover and selection rings are drawn inside the card (an outline, above the picture), so the cards at the edges are not clipped by the scroll area. */
 /* The rings sit on a layer above the picture (an outline or inset shadow on the card itself is painted under its image). */
 .asset-card:hover, .asset-card[aria-pressed="true"] { box-shadow: none; outline: none; }
-/* (isolated: its ring's layer order stays inside the card; without it every card's ring was placed among the view's floating buttons, which
-   made each card a layer of its own, about 350 of them at the smallest size, sorted again every frame of a scroll; B2) */
-.asset-card { isolation: isolate; }
 .asset-card::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit; }
 .asset-card:hover::after { box-shadow: inset 0 0 0 var(--ring-w) var(--hud-muted); }
 .asset-card[aria-pressed="true"]::after { box-shadow: inset 0 0 0 var(--ring-w-strong) var(--edge-active); background: color-mix(in oklch, var(--hud-accent) 14%, transparent); }
