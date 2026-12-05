@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.11 — Smoother Library scrolling at small thumbnails (2026-12-06)
+
+- **Improved:** scrolling the Library at small thumbnails no longer waits for each new card's picture: while the view scrolls, a picture shows as soon as it is ready, a frame or so after its card; at rest, cards still show their picture at once (B2). ([The Library](README.md#the-library))
+
+### For developers
+
+- The library bench reports a step that never ends (the file put in from outside) and goes on, so its tables are printed.
+
 ## 1.1.10 — A steadier zoom check, a library bench of real items (2026-12-06)
 
 ### For developers

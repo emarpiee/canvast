@@ -302,8 +302,9 @@ note("second open: page heap", await heap(s.page));
 let t = performance.now();
 // (an outside file is imported: it is decoded, so it must be a picture; a tiny PNG)
 writeFileSync(join(dir, "library", "bench_00000", "outside.png"), Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005fe02fe0d1d71e40000000049454e44ae426082", "hex"));
-await s.until(N + 1);
-note("a file put into library/ from outside, until the Library view shows it", ms(t));
+// (a step that never ends is reported, and the rest still runs: the tables are printed)
+const outside = await s.until(N + 1).then(() => ms(t), (e) => `not shown: ${e.message.split("\n")[0]}`);
+note("a file put into library/ from outside, until the Library view shows it", outside);
 const hash = await s.page.locator('[data-testid="asset-card"]').first().getAttribute("data-hash");
 t = performance.now();
 await s.page.evaluate((h) => window.__canvastDebug.libraryOp("rename", h, "renamed in the bench.png"), hash);

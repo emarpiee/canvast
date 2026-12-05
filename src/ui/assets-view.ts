@@ -1052,6 +1052,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   type SideFind = keyof typeof sideFind;
   let sideFindHidden = false;
   const scroller = root.querySelector<HTMLElement>(".assets-scroll")!;
+  /** When the view last scrolled: a card that comes in while it scrolls does not hold the frame for its picture (B2). */
+  let scrolledAt = -Infinity;
   /**
    * After an action that took away the focused card (a delete): the keyboard stays in the list, on the first card in view, or the list
    * itself, never the search box (focusing it opens its menu, as if the person had asked to search).
@@ -1299,8 +1301,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const known = thumbUrls.get(hash);
     if (!known) slotState(img, "waiting"); // (a known one shows at once: no shimmer)
     if (known) {
-      // Loaded before: decoded before the card is painted, so it shows at once (no blank card, no shimmer, while it decodes).
-      img.decoding = "sync";
+      // Loaded before: decoded before the card is painted, so it shows at once (no blank card, no shimmer, while it decodes). Not while the
+      // view scrolls: at the smallest size a fast scroll brings in a row of ten cards a frame, and waiting for each picture held the frames
+      // (about 30 a second); then the picture shows as soon as it is decoded, a frame or so after its card (B2).
+      img.decoding = performance.now() - scrolledAt < 200 ? "async" : "sync";
       img.src = known;
       if (img.parentElement?.classList.contains("thumb-slot")) slotState(img, "loaded");
       return;
@@ -5313,7 +5317,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   scroller.addEventListener(
     "scroll",
     () =>
-      (scrollFrame ||= requestAnimationFrame(() => {
+      ((scrolledAt = performance.now()), scrollFrame ||= requestAnimationFrame(() => {
         scrollFrame = 0;
         remember(); // (first: it only reads, so the page is not laid out twice)
         windowGrid();
