@@ -641,8 +641,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   // What the user chose to hide (the details panel, the viewer's controls) is remembered on this device.
   const UI_KEY = "canvast.assets.ui";
   const ui: { details: boolean; bar: boolean; layout: "grid" | "list"; order: ColumnId[]; hidden: ColumnId[]; closed: string[]; folded: string[]; opened: string[]; chooser: ChooserView; tagsInline: boolean; sideSort: Record<keyof typeof SIDE_SORTS, SideSort>; pinned: string[]; expanded: string[]; sections: string[]; detailSections: string[]; views: Record<string, SavedLook>; filters: { usage: string; sort: string; reversed: boolean; scope: string }; colW: Partial<Record<ColumnId, number>>; thumb: number | null; listThumb: number; fontSample: number; fontTry: string; sheetH: number | null; sideW: number | null; inspW: number | null } = { details: true, bar: true, layout: "grid", order: [...DEFAULT_COLUMN_ORDER], hidden: [...DEFAULT_HIDDEN], closed: [], folded: [], opened: [], chooser: "tree", tagsInline: false, sideSort: { folders: "az", tag: "az", ctag: "az", types: "many", saved: "own" }, pinned: [], expanded: [], sections: [...SIDE_SECTIONS], detailSections: [...DETAIL_SECTIONS], views: {}, filters: { ...NO_FILTERS }, colW: {}, thumb: null, listThumb: 96, fontSample: 0, fontTry: "", sheetH: null, sideW: null, inspW: null };
-  try {
-    const saved = JSON.parse(localStorage.getItem(UI_KEY) ?? "{}") as Partial<typeof ui>;
+  /** What was stored, checked, onto `ui`: only the keys it has (at the start, all; later, what another page changed: see the storage listener). */
+  const takeSaved = (saved: Partial<typeof ui>): void => {
     if (typeof saved.details === "boolean") ui.details = saved.details;
     if (typeof saved.bar === "boolean") ui.bar = saved.bar;
     if (saved.layout === "grid" || saved.layout === "list") ui.layout = saved.layout;
@@ -666,8 +666,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (Array.isArray(saved.closed)) ui.closed = saved.closed.filter((c) => typeof c === "string").slice(0, 8);
     if (Array.isArray(saved.folded)) ui.folded = saved.folded.filter((c) => typeof c === "string").slice(0, 20000);
     if (Array.isArray(saved.opened)) ui.opened = saved.opened.filter((c) => typeof c === "string").slice(0, 20000);
-    if (saved.chooser === "inline") ui.chooser = "inline";
-    if (saved.tagsInline === true) ui.tagsInline = true;
+    if (saved.chooser === "inline" || saved.chooser === "tree") ui.chooser = saved.chooser;
+    if (typeof saved.tagsInline === "boolean") ui.tagsInline = saved.tagsInline;
     if (Array.isArray(saved.pinned)) ui.pinned = saved.pinned.filter((c) => typeof c === "string").slice(0, 2000); // (where pins were kept before 0.54.47: taken once, below)
     for (const id of Object.keys(SIDE_SORTS) as Array<keyof typeof SIDE_SORTS>) {
       const way = saved.sideSort?.[id];
@@ -697,6 +697,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       const had = new Set(Array.isArray(saved.order) ? saved.order : DEFAULT_COLUMN_ORDER);
       for (const c of DEFAULT_HIDDEN) if (!had.has(c) && !ui.hidden.includes(c)) ui.hidden.push(c);
     }
+  };
+  try {
+    takeSaved(JSON.parse(localStorage.getItem(UI_KEY) ?? "{}") as Partial<typeof ui>);
   } catch {
     // unreadable: shown
   }
@@ -4828,26 +4831,19 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       renderColumns();
     }
   });
-  // view-state: the list's columns as the page before a reload stored them last: that write can reach the browser's storage after this page
-  // read it (Chromium), and the columns came back as they were (B24). Only what that page changed is taken.
+  // view-state: the Library's look as the page before a reload stored it last: that write can reach the browser's storage after this page read
+  // it (Chromium), and the columns or the tags' row came back as they were (B24). Only the keys that page changed are taken, checked as at the start.
   if (!opts.embedded) window.addEventListener("storage", (e) => {
     if (e.key !== UI_KEY || e.storageArea !== localStorage || e.newValue === null) return;
-    const parse = (t: string | null): Partial<typeof ui> => { try { return (JSON.parse(t ?? "{}") ?? {}) as Partial<typeof ui>; } catch { return {}; } };
+    const parse = (t: string | null): Record<string, unknown> => { try { const v: unknown = JSON.parse(t ?? "{}"); return v && typeof v === "object" ? (v as Record<string, unknown>) : {}; } catch { return {}; } };
     const was = parse(e.oldValue), now = parse(e.newValue);
-    const differs = (k: "order" | "hidden" | "colW" | "layout"): boolean => now[k] !== undefined && JSON.stringify(was[k]) !== JSON.stringify(now[k]);
-    let changed = false;
-    if (differs("order") && Array.isArray(now.order)) {
-      const order = now.order.filter((c, i, a) => (isPropColumn(c) || (DEFAULT_COLUMN_ORDER as readonly string[]).includes(c)) && a.indexOf(c) === i);
-      ui.order = [...order, ...DEFAULT_COLUMN_ORDER.filter((c) => !order.includes(c))];
-      changed = true;
-    }
-    if (differs("hidden") && Array.isArray(now.hidden)) (ui.hidden = now.hidden.filter((c) => (DEFAULT_COLUMN_ORDER as readonly string[]).includes(c) && c !== "name")), (changed = true);
-    if (differs("colW") && now.colW && typeof now.colW === "object") (ui.colW = { ...now.colW }), (changed = true);
-    if (differs("layout") && (now.layout === "grid" || now.layout === "list")) (ui.layout = now.layout), (changed = true);
-    if (!changed) return;
+    const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => JSON.stringify(was[k]) !== JSON.stringify(v)));
+    if (!Object.keys(changed).length) return;
+    takeSaved(changed as Partial<typeof ui>);
     applyUi();
     columnsChanged();
     renderColumns();
+    renderSide();
   });
   // view-state: (a press outside closes the columns)
   document.addEventListener("pointerdown", (e) => {

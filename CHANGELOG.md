@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.3 — The Library's look kept over a reload (2026-12-06)
+
+- **Fixed before release:** every choice of the Library's look changed just before a reload (tags shown in a row, the sidebar's sections and sorting, the details panel) is kept too, not only its list columns (B24). ([Settings](README.md#settings))
+
 ## 1.1.2 — Reload checks wait for the settings (2026-12-06)
 
 ### For developers
