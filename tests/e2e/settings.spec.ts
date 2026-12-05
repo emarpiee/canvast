@@ -1,4 +1,4 @@
-import { APP_URL, expect, settingsRowProblems, test, saveSettings, command } from "./harness";
+import { APP_URL, expect, settingsRowProblems, test, saveSettings, settingsTaken, command } from "./harness";
 
 /** The Settings view (ADR 0048): tabs, rows that write the shared store, scope and reset, theme, and what is remembered. */
 
@@ -455,6 +455,7 @@ test("Adaptive theme colour: the hue follows the canvas background colour, and t
   await saveSettings(p, { "ui.hue": 40, "ui.background": "#2a6fdb", "ui.hueAdaptive": true });
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await settingsTaken(p, { "ui.hue": 40, "ui.background": "#2a6fdb", "ui.hueAdaptive": true });
   const adaptive = Number(await hue());
   expect(adaptive, "the hue of a blue background (OKLCH about 260), not the 40 set by hand").toBeGreaterThan(240);
   expect(adaptive).toBeLessThan(280);
@@ -483,6 +484,7 @@ test("a custom canvas background is what the canvas draws, and the grid and the 
   await saveSettings(p, { "ui.background": "#d98c5f" });
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await settingsTaken(p, { "ui.background": "#d98c5f" });
   await expect(p.locator("html")).toHaveAttribute("data-custom-bg", "");
   expect(await p.evaluate(() => document.documentElement.style.getPropertyValue("--canvas-bg"))).toBe("#d98c5f");
   expect(await grid(), "the grid is made from the background").not.toBe(plain);

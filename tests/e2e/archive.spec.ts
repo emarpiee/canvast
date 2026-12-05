@@ -2,7 +2,7 @@ import { createHash, scrypt as nodeScrypt } from "node:crypto";
 import { createVault, nameKeys, sealFile, sealName, sealText, useScrypt } from "../../src/storage/hidden-vault";
 import { readFile } from "node:fs/promises";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { APP_URL, expect, openActions, rowAction, test, importMode, styleKind, saveSettings, command } from "./harness";
+import { APP_URL, expect, openActions, rowAction, test, importMode, styleKind, saveSettings, settingsTaken, command } from "./harness";
 import { blockyFixture, makePng } from "./png";
 import { encodeGif } from "./gif";
 import { readZip, writeZip } from "../../src/storage/zip";
@@ -152,6 +152,7 @@ test("a workspace backup round-trips to another browser profile exactly", async 
   await saveSettings(p, { "nav.mode": "anywhere", "nav.arrive": "keep" });
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await settingsTaken(p, { "nav.mode": "anywhere", "nav.arrive": "keep" });
   const src = (await sess(p)).tree!;
   const srcDumps = await Promise.all(src.flatMap((b) => b.canvases.map((c) => dump(p, c.id))));
   const srcUsage = await usage(p);
@@ -186,6 +187,7 @@ test("a workspace backup round-trips to another browser profile exactly", async 
   await saveSettings(q, { "nav.mode": "layer" });
   await q.reload();
   await q.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await settingsTaken(q, { "nav.mode": "layer" });
   const text = await importArchive(q, file.name, file.bytes);
   expect(text).toContain("3 canvases · 5 objects · 2 files");
   expect(text).toContain("Your settings");

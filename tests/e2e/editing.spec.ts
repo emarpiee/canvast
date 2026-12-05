@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import * as D from "../../src/core/dyadic";
-import { LIMITS, boolWith, chooseInMenu, distance, expect, maskWith, pathWith, recordMetric, reps, setPenColour, sheetWith, test, saveSettings, command } from "./harness";
+import { LIMITS, boolWith, chooseInMenu, distance, expect, maskWith, pathWith, recordMetric, reps, setPenColour, sheetWith, test, saveSettings, settingsTaken, command } from "./harness";
 import { encodeGif } from "./gif";
 import { makeWav } from "./video";
 import type { App } from "./harness";
@@ -360,6 +360,7 @@ test("Actions bar set to follow the selection: it sits just under the picked thi
   await saveSettings(p, { "ui.actions": "follow" });
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await settingsTaken(p, { "ui.actions": "follow" });
   await key(app, "p");
   await app.drag({ x: 500, y: 300 }, { x: 700, y: 320 }, 4);
   await key(app, "v");
@@ -464,6 +465,7 @@ test("W A S D step the selection between items (nearest in view, by layer) and f
   await saveSettings(p, { "nav.mode": "layer" });
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await settingsTaken(p, { "nav.mode": "layer" });
   await key(app, "Escape");
   expect(await selection(app)).toEqual([]);
   // Nothing selected: the first step lands on the top-most layer; then down the order and back up.
@@ -500,6 +502,7 @@ test("W A S D by name A to Z, anywhere and in view: in the order of the names in
     await saveSettings(p, { "nav.mode": m, "nav.arrive": "keep" });
     await p.reload();
     await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+    await settingsTaken(p, { "nav.mode": m, "nav.arrive": "keep" });
   };
   await mode("az");
   await key(app, "s"); // (nothing picked: the first by name)
@@ -560,6 +563,7 @@ test("W A S D: 'nearest in view' skips an item too small to see at this zoom, 'n
   await saveSettings(p, { "nav.mode": "anywhere" });
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await settingsTaken(p, { "nav.mode": "anywhere" });
   await key(app, "v");
   await pick();
   await key(app, "d");
@@ -588,6 +592,7 @@ test("W A S D on arriving: 'Focus on the item' zooms to it, 'Keep the zoom level
   await saveSettings(p, { "nav.arrive": "keep" });
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await settingsTaken(p, { "nav.arrive": "keep" });
   await key(app, "v");
   await p.evaluate((c) => window.__canvastDebug.setCamera(c), zoom0);
   await app.frame();

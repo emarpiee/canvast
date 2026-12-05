@@ -1,4 +1,4 @@
-import { stateWith, alignWith, boolWith, expect, exportWith, maskWith, outlineShapes, pathWith, test, saveSettings, command } from "./harness";
+import { stateWith, alignWith, boolWith, expect, exportWith, maskWith, outlineShapes, pathWith, test, saveSettings, settingsTaken, command } from "./harness";
 import type { App } from "./harness";
 
 /**
@@ -3223,6 +3223,7 @@ test("initial shape with the setting on keeps the fill and outline, and Reset pu
   const p = app.page;
   await saveSettings(p, { "shape.initialPaint": true });
   await reload(app);
+  await settingsTaken(p, { "shape.initialPaint": true });
   await key(app, "u");
   await drag(app, [500, 300], [740, 440]);
   await key(app, "v");

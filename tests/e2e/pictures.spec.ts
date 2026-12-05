@@ -1,4 +1,4 @@
-import { exportWith, expect, outlineShapes, test, styleKind, openAdjust, saveSettings, command } from "./harness";
+import { exportWith, expect, outlineShapes, test, styleKind, openAdjust, saveSettings, settingsTaken, command } from "./harness";
 import type { App } from "./harness";
 import { makePng } from "./png";
 import { encodeGif } from "./gif";
@@ -320,6 +320,7 @@ test("the player stays right under its video, whatever else is on screen; the Ac
   await saveSettings(p, { "ui.actions": "follow" });
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await settingsTaken(p, { "ui.actions": "follow" });
   await p.getByTestId("import-input").setInputFiles({ name: "clip.webm", mimeType: "video/webm", buffer: await makeWebm(p, 2) });
   await slow.poll(async () => (await objs(app)).length).toBe(1);
   const [v] = await objs(app);

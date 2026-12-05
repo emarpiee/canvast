@@ -217,6 +217,12 @@ export async function barControl(page: Page, sel: string): Promise<Locator> {
 export const saveSettings = (page: Page, values: Record<string, unknown>): Promise<void> =>
   page.evaluate((v) => localStorage.setItem("canvast.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("canvast.settings") ?? "{}"), ...v })), values);
 
+/** After a reload, until the page has the settings `saveSettings` wrote: the leaving page's write can reach the storage after the new page read
+ *  it, and the app takes it a moment later (B24). A test acts only once they are in. */
+export async function settingsTaken(page: Page, values: Record<string, unknown>): Promise<void> {
+  for (const [k, v] of Object.entries(values)) await expect.poll(() => page.evaluate((key) => window.__canvastDebug.getSetting(key), k), { message: `setting ${k} after the reload` }).toEqual(v);
+}
+
 export async function outlineShapes(page: Page): Promise<void> {
   await page.keyboard.press("u");
   await (await barControl(page, "[data-shape-width]")).fill("25");

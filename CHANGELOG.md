@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2 — Reload checks wait for the settings (2026-12-06)
+
+### For developers
+
+- `settingsTaken` (harness): after a reload, a spec that wrote its own settings with `saveSettings` waits until the page has them (the late write of B24 comes a moment after the start), in the 12 places that reload so.
+
 ## 1.1.1 — Settings kept over a reload (2026-12-06)
 
 - **Fixed:** a setting changed just before a reload (the pen's colour, the canvas background, the Library's list columns) no longer comes back as it was: the browser could hand the reloaded page its storage before the last write of the page that left, and that write is now taken when it arrives. A device setting changed in one tab is taken by the other tabs too (B24). ([Settings](README.md#settings))

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { BrowserContext, Page } from "@playwright/test";
-import { APP_URL, expect, openActions, rowAction, test, saveSettings, command } from "./harness";
+import { APP_URL, expect, openActions, rowAction, test, saveSettings, settingsTaken, command } from "./harness";
 import { blockyFixture, makePng } from "./png";
 import { encodeGif } from "./gif";
 import { makeFakeMp4 } from "./mp4";
@@ -2176,6 +2176,7 @@ test("viewer edges: a click on the invisible left or right side goes to the prev
   await saveSettings(p, { "assets.edgeWidth": 0 });
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await settingsTaken(p, { "assets.edgeWidth": 0 });
   await toAssets(p);
   await p.getByTestId("asset-card").first().dblclick();
   await expect(pos).toHaveText("1 of 3");
