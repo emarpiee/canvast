@@ -5,13 +5,17 @@
 - **Fixed before release:** a panel left open (Layers, Bookmarks, Tags, Styles) and the Shape tool's options, when the browser lost them over a reload and they were taken back from the database copy, now reach the tools: before, the tools kept the old ones and wrote them back (B24). ([Settings](README.md#settings))
 - **Fixed before release:** the Library's list no longer has a background of its own (1.1.14): it made scrolling slower, not faster (B2).
 
+### For developers
+
+- The library bench reads the Library view's own count: the Pins gallery it opened, back after a reload, has one too, and the two together read as none.
+
 ## 1.1.14 — The Library scrolled without painting it again (2026-12-06)
 
 - **Improved:** the Library's list has its own background (the view's colour), so the browser can move it as a whole when it scrolls instead of drawing every card again each frame (B2). ([The Library](README.md#the-library))
 
 ## 1.1.13 — The Library's list after an outside change (2026-12-06)
 
-- **Fixed:** in a library listed a page at a time (a very large one), a file added from outside while a list was being read could leave the view on the old answer, or blank, until the next change: an answer asked before the change is now dropped and the list asked again (B2). ([The Library](README.md#the-library))
+- **Fixed:** in a library listed a page at a time (a very large one), a file added from outside while a list was being read could leave the view on the list from before it until the next change: an answer asked before the change is now dropped and the list asked again (B2). ([The Library](README.md#the-library))
 
 ## 1.1.12 — Library cards drawn with less work (2026-12-06)
 

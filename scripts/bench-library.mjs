@@ -60,7 +60,7 @@ async function open(device) {
     const want = new RegExp(`^${n} items?$`);
     let last = null, since = Date.now();
     for (const end = Date.now() + 1_800_000; Date.now() < end; await page.waitForTimeout(2000)) {
-      const text = ((await page.locator('[data-testid="assets-count"]').textContent().catch(() => "")) ?? "").trim();
+      const text = ((await page.locator('.library-view:not(.is-embedded) [data-testid="assets-count"]').textContent().catch(() => "")) ?? "").trim();
       if (want.test(text)) return;
       if (text !== last) (last = text, since = Date.now(), console.log(`  library count: "${text}" after ${ms(t)}`));
       else if (Date.now() - since > 180_000) throw new Error(`the Library's count stayed at "${text}" for 3 minutes (waiting for ${n} items)`);
