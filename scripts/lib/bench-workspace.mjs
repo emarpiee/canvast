@@ -18,6 +18,8 @@ export function benchPicture(i) {
     const o = y * (w * 3 + 1), shade = 0.55 + 0.45 * (y / h);
     for (let x = 0; x < w; x++) { const q = o + 1 + x * 3, d = ((x ^ y ^ i) & 15) - 8; raw[q] = Math.max(0, Math.min(255, r * shade + d)); raw[q + 1] = Math.max(0, Math.min(255, g * shade + d)); raw[q + 2] = Math.max(0, Math.min(255, b * shade + d)); }
   }
+  // (the colours repeat every 144 pictures and the same bytes are one item in the library: the first pixel holds the number, so each is its own)
+  raw[1] = i & 255; raw[2] = (i >> 8) & 255; raw[3] = (i >> 16) & 255;
   const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
   return { bytes: Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]), w, h };
 }

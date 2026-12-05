@@ -272,7 +272,8 @@ async function zoomBy(p: Page, dz: number) {
 test("dense scenes: zoom frames show a scaled preview, then refine to the exact picture on their own", async ({ app }) => {
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.benchLoad({ kind: "dense", n: 10000 }));
-  await renderedDuring(p, async () => undefined); // exact tile set built (its cost marks the scene as dense)
+  // (the exact set built whole, however many frames a slower machine needs: its cost marks the scene as dense; two frames were not always enough)
+  await settled(p);
   expect((await zoomBy(p, 0.25)).last).toMatchObject({ preview: true, rendered: 0 });
   expect((await zoomBy(p, 0.25)).last).toMatchObject({ preview: true });
   // With no further input, an exact frame follows (about 150 ms later)...

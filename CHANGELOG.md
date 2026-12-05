@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.10 — A steadier zoom check, a library bench of real items (2026-12-06)
+
+### For developers
+
+- `tiles.spec.ts` (zoom preview): waits for the whole first set (`settled`) before zooming; two frames were not always enough on a slow machine, so the scene was not yet known to be dense (failed now and then before this branch too).
+- The library bench's pictures are each their own (their colours repeated every 144, and the library keeps the same bytes once: 100,000 files made 144 items).
+
 ## 1.1.9 — The settings' copy made at once (2026-12-06)
 
 - **Fixed before release:** the copy of a changed setting in the database is made at once, not a tenth of a second later: a reload right after the change, with the browser losing its local write, brought the setting back as it was (seen in the info readout and pens checks) (B24). ([Settings](README.md#settings))
