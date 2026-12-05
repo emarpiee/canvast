@@ -125,6 +125,10 @@ async function scrollPass(page, mode, size, pass) {
   await cdp.send("Performance.enable");
   const before = Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
   const profiling = mode === "grid" && size === 96;
+  // (and a trace of the same: which of painting, decoding, rastering or the rest takes the time, by thread; ignored where it cannot run)
+  const traced = [];
+  const tracing = profiling && (await cdp.send("Tracing.start", { categories: "devtools.timeline,disabled-by-default-devtools.timeline,cc,blink,gpu,skia", transferMode: "ReportEvents" }).then(() => true, (e) => (console.log(`  (no trace: ${e.message})`), false)));
+  if (tracing) cdp.on("Tracing.dataCollected", ({ value }) => traced.push(...value));
   if (profiling) {
     await cdp.send("Profiler.enable");
     await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
@@ -145,6 +149,16 @@ async function scrollPass(page, mode, size, pass) {
   const task = d("TaskDuration"), script = d("ScriptDuration"), style = d("RecalcStyleDuration"), lay = d("LayoutDuration");
   console.log(`  time in ${secs.toFixed(1)} s of scrolling: tasks ${task.toFixed(0)} ms = script ${script.toFixed(0)}, style ${style.toFixed(0)} (${after.RecalcStyleCount - before.RecalcStyleCount}x), layout ${lay.toFixed(0)} (${after.LayoutCount - before.LayoutCount}x), the rest (paint, decoding, other) ${(task - script - style - lay).toFixed(0)}; nodes ${after.Nodes}`);
   timeRows.push([`${mode === "grid" ? "Thumbnails" : "List"}, size ${size}`, pass, task.toFixed(0), script.toFixed(0), style.toFixed(0), lay.toFixed(0), (task - script - style - lay).toFixed(0)]);
+  if (tracing) {
+    const done = new Promise((ok) => cdp.once("Tracing.tracingComplete", ok));
+    await cdp.send("Tracing.end");
+    await done;
+    const threads = new Map(traced.filter((e) => e.ph === "M" && e.name === "thread_name").map((e) => [`${e.pid}:${e.tid}`, e.args.name]));
+    const by = new Map();
+    for (const e of traced) if (e.ph === "X" && e.dur) { const k = `${e.name} @ ${threads.get(`${e.pid}:${e.tid}`) ?? e.tid}`; by.set(k, (by.get(k) ?? 0) + e.dur / 1000); }
+    console.log(`  trace, ${pass} (total time by event and thread, ms; nested events counted in their parents too):`);
+    for (const [k, v] of [...by].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`    ${v.toFixed(0).padStart(7)}  ${k}`);
+  }
   if (profiling) {
     const { profile } = await cdp.send("Profiler.stop");
     printProfile(profile, pass);
