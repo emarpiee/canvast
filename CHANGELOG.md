@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.13 — The Library's list after an outside change (2026-12-06)
+
+- **Fixed:** in a library listed a page at a time (a very large one), a file added from outside while a list was being read could leave the view on the old answer, or blank, until the next change: an answer asked before the change is now dropped and the list asked again (B2). ([The Library](README.md#the-library))
+
 ## 1.1.12 — Library cards drawn with less work (2026-12-06)
 
 - **Improved:** the Library's cards no longer check on their own whether they are in view (only the ones in view are in the page): less work a frame while scrolling at small thumbnails (B2). ([The Library](README.md#the-library))

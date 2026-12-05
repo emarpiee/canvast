@@ -1392,6 +1392,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     sortProps(keys);
     pagedCache.clear();
     paged = null; // (listed again for what changed)
+    querying = ""; // (a query still running was asked of the old data: its answer is dropped, and the next draw asks again)
+    queryNo++;
     // The cards on the screen (and the one described) are fetched again before the list is drawn: none goes blank for a moment.
     const onScreen = [...mounted.keys(), ...(selected ? [selected] : [])];
     for (const e of await pages.listed(onScreen.slice(0, 2000))) pagedCache.set(e.hash, withUsage(e));
@@ -1831,10 +1833,13 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   /** What the page-at-a-time list depends on: the scope, the search and how, the usage filter, the sort. */
   const queryKey = (): string => [search.value, way, usageSel.value, sortSel.value, reversed, scope, durationsGen, hiddenMode, concealedIds.join(",")].join("\u0001");
   let querying = "";
+  /** Counts the queries asked: an answer to an older one (or to one asked before the data changed) is dropped. */
+  let queryNo = 0;
   const requery = async (pages: LibraryPages): Promise<void> => {
     const key = queryKey();
     if (querying === key) return;
     querying = key;
+    const ask = ++queryNo;
     const used: LibraryQuery["used"] = {};
     for (const [h, u] of usageMap) used[h] = [u.instances, u.canvases.size, [...u.canvases]];
     const canvasNames: LibraryQuery["canvasNames"] = {};
@@ -1854,7 +1859,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       ...(concealedIds.length ? { concealed: concealedIds } : {}),
     };
     const r = await pages.query(q).catch(() => null);
-    if (querying !== key) return; // (another was asked for meanwhile)
+    if (queryNo !== ask) return; // (another was asked for meanwhile, or the data changed)
     querying = "";
     if (!r) return;
     paged = { key, ...r };
