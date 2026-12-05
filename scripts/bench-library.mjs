@@ -129,6 +129,9 @@ async function scrollPass(page, mode, size, pass) {
   const traced = [];
   const tracing = profiling && (await cdp.send("Tracing.start", { categories: "devtools.timeline,disabled-by-default-devtools.timeline,cc,blink,gpu,skia", transferMode: "ReportEvents" }).then(() => true, (e) => (console.log(`  (no trace: ${e.message})`), false)));
   if (tracing) cdp.on("Tracing.dataCollected", ({ value }) => traced.push(...value));
+  // (how many composited layers the page has while it scrolls: what Layerize sorts the painted pieces into)
+  let layers = 0;
+  if (profiling) await cdp.send("LayerTree.enable").then(() => cdp.on("LayerTree.layerTreeDidChange", (e) => (layers = Math.max(layers, e.layers?.length ?? 0))), () => undefined);
   if (profiling) {
     await cdp.send("Profiler.enable");
     await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
@@ -156,7 +159,7 @@ async function scrollPass(page, mode, size, pass) {
     const threads = new Map(traced.filter((e) => e.ph === "M" && e.name === "thread_name").map((e) => [`${e.pid}:${e.tid}`, e.args.name]));
     const by = new Map();
     for (const e of traced) if (e.ph === "X" && e.dur) { const k = `${e.name} @ ${threads.get(`${e.pid}:${e.tid}`) ?? e.tid}`; by.set(k, (by.get(k) ?? 0) + e.dur / 1000); }
-    console.log(`  trace, ${pass} (total time by event and thread, ms; nested events counted in their parents too):`);
+    console.log(`  trace, ${pass} (total time by event and thread, ms; nested events counted in their parents too); at most ${layers} layers:`);
     for (const [k, v] of [...by].sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log(`    ${v.toFixed(0).padStart(7)}  ${k}`);
   }
   if (profiling) {

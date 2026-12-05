@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.16 — Library cards with fewer pieces to draw (2026-12-06)
+
+- **Improved:** at small thumbnails the Library scrolled at 20 to 30 frames a second, most of it spent sorting what each card draws into layers: a card's hidden name and details are now not drawn at all until shown (as they look, fading in), and its picture is clipped once, not twice (B2). ([The Library](README.md#the-library))
+- **Fixed before release:** the cards' containment of 1.1.12 is undone (one more piece a card to sort).
+
+### For developers
+
+- The library bench traces its smallest-thumbnail pass (time by event and thread, and the most layers).
+
 ## 1.1.15 — Panels and shape options taken back after a reload (2026-12-06)
 
 - **Fixed before release:** a panel left open (Layers, Bookmarks, Tags, Styles) and the Shape tool's options, when the browser lost them over a reload and they were taken back from the database copy, now reach the tools: before, the tools kept the old ones and wrote them back (B24). ([Settings](README.md#settings))
