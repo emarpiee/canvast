@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.14 — The Library scrolled without painting it again (2026-12-06)
+
+- **Improved:** the Library's list has its own background (the view's colour), so the browser can move it as a whole when it scrolls instead of drawing every card again each frame (B2). ([The Library](README.md#the-library))
+
 ## 1.1.13 — The Library's list after an outside change (2026-12-06)
 
 - **Fixed:** in a library listed a page at a time (a very large one), a file added from outside while a list was being read could leave the view on the old answer, or blank, until the next change: an answer asked before the change is now dropped and the list asked again (B2). ([The Library](README.md#the-library))

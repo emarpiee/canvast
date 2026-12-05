@@ -1392,7 +1392,8 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 .assets-btn.is-danger:not(:disabled) { color: var(--hud-danger); }
 .assets-body { flex: 1; min-height: 0; display: flex; gap: var(--s-8); padding-top: var(--s-6); }
 .assets-main { position: relative; flex: 1; min-width: 0; }
-.assets-scroll { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); }
+/* (its own opaque background, the view's: Chromium scrolls an opaque box on the compositor instead of painting the cards again each frame; B2) */
+.assets-scroll { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); background: var(--theme-bg); }
 .assets-body.is-viewing .assets-scroll, .assets-body.is-viewing .assets-side { display: none; }
 .assets-trash { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); }
 .assets-body.is-trash .assets-scroll { display: none; }
