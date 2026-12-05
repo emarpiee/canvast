@@ -137,6 +137,19 @@ export class WorkspaceRepo implements WorkspaceStore {
     await done(tx);
   }
 
+  async deviceCopy(): Promise<unknown> {
+    return idbGet<unknown>(this.db, "meta", "deviceCopy");
+  }
+
+  async saveDeviceCopy(key: string, at: number, text: string): Promise<void> {
+    const tx = this.db.transaction("meta", "readwrite");
+    const meta = tx.objectStore("meta");
+    const was = (await req(meta.get("deviceCopy") as IDBRequest<Record<string, { at: number; text: string }> | undefined>)) ?? {};
+    // (a newer copy, from another tab, is kept)
+    if (!(was[key] && was[key]!.at > at)) meta.put({ ...was, [key]: { at, text } }, "deviceCopy");
+    await done(tx);
+  }
+
   async setCurrent(cur: CurrentMeta): Promise<void> {
     const tx = this.db.transaction("meta", "readwrite");
     tx.objectStore("meta").put(cur, "current");

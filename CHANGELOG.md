@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.5 — Settings kept when a reload loses them (2026-12-06)
+
+- **Fixed before release:** a page opened from a file can lose its last settings over a reload (Chromium dropped every write since the page began in about one reload in 40); the settings and the Library's look now have a copy in the workspace's database, taken back when it is newer (B24). ([Settings](README.md#settings))
+
+### For developers
+
+- `src/settings/local-copy.ts`: `localWrote` stamps a write (`<key>@at`) and copies it; `startLocalCopy` takes a newer copy back and tells it as a `storage` event. `WorkspaceStore.deviceCopy` / `saveDeviceCopy` keep it in the `meta` store (never in a workspace folder). The B24 probe (temporary spec) measured the loss: 1 of 40 reloads lost localStorage, 7 of 40 lost sessionStorage, IndexedDB kept.
+
 ## 1.1.4 — List columns check waits after its second reload (2026-12-06)
 
 ### For developers

@@ -15,6 +15,7 @@
  * is not a setting: it lives in the object itself.
  */
 import { edited, internal } from "../commands/guard";
+import { localWrote } from "./local-copy";
 import { DOCK_PANEL_IDS } from "./panels";
 import { paintFromText } from "../doc/paint";
 import { validPropTypes } from "../notes/prop-types";
@@ -610,6 +611,7 @@ export class SettingsStore {
       // (a fresh start's first save says its bars were never elsewhere: nothing to move at the next start)
       this.storage?.setItem(DEVICE_KEY, JSON.stringify({ ...(this.fresh ? { "ui.barPlaces": 1 } : {}), ...stored }));
       this.storage?.removeItem(LEGACY_VIEW_KEY);
+      if (this.storage) localWrote(DEVICE_KEY, this.storage); // (and a copy in the workspace's database: local-copy.ts)
     } catch {
       // storage full or blocked: the value stays for this session
     }

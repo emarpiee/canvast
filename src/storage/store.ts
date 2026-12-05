@@ -40,6 +40,9 @@ export interface WorkspaceStore {
   /** The workspace's settings as kept (`SettingsStore.workspaceValues`); undefined when it has none yet. */
   settings(): Promise<unknown>;
   saveSettings(values: Record<string, unknown>): Promise<void>;
+  /** This device's copy of what it keeps in localStorage (settings/local-copy.ts), by key: `{ at, text }`. Never written to a workspace folder. */
+  deviceCopy(): Promise<unknown>;
+  saveDeviceCopy(key: string, at: number, text: string): Promise<void>;
 
   workspace(id: string): Promise<WorkspaceRecord | undefined>;
   board(id: string): Promise<BoardRecord | undefined>;

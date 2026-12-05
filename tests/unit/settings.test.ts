@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SettingsStore } from "../../src/settings/settings";
+import { localWrote, startLocalCopy } from "../../src/settings/local-copy";
 
 function memory(initial: Record<string, string> = {}) {
   const m = new Map(Object.entries(initial));
@@ -41,6 +42,27 @@ describe("settings (device scope)", () => {
     late.set("pen.widthPx", 12);
     late.takeOutside(JSON.stringify({ "pen.color": "#2563eb" }), JSON.stringify({ "pen.color": "#2563eb" }));
     expect(late.get("pen.widthPx"), "a key the other page did not change is kept").toBe(12);
+  });
+
+  it("a copy in the database newer than localStorage's is taken back at the start, and what is written is copied (B24)", async () => {
+    const saved = new Map<string, { at: number; text: string }>();
+    const db = { deviceCopy: async () => Object.fromEntries(saved), saveDeviceCopy: async (k: string, at: number, text: string) => void saved.set(k, { at, text }) };
+    // Written before the database is open: stamped, and copied once it is.
+    const st = memory({ "canvast.settings": JSON.stringify({ "pen.color": "#2563eb" }) });
+    localWrote("canvast.settings", st);
+    await startLocalCopy(db, st, () => undefined);
+    await Promise.resolve();
+    expect(saved.get("canvast.settings")?.text).toContain("#2563eb");
+    // A reload that lost localStorage's writes: the newer copy is written back and told.
+    const lost = memory({ "canvast.settings": "{}", "canvast.settings@at": "1" });
+    const told: string[] = [];
+    expect(await startLocalCopy(db, lost, (e) => told.push(e.newValue))).toEqual(["canvast.settings"]);
+    expect(new SettingsStore(lost).get("pen.color")).toBe("#2563eb");
+    expect(told).toHaveLength(1);
+    // A copy older than what localStorage has is not taken.
+    const newer = memory({ "canvast.settings": JSON.stringify({ "pen.color": "#ff0000" }), "canvast.settings@at": String(Date.now() + 60_000) });
+    expect(await startLocalCopy(db, newer, () => undefined)).toEqual([]);
+    expect(new SettingsStore(newer).get("pen.color")).toBe("#ff0000");
   });
 
   it("falls back to the default for damaged or hand-edited stored values", () => {

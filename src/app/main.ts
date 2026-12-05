@@ -94,6 +94,7 @@ import { cameraIn, isCoarse } from "../scene/frame-index";
 import { depthOf } from "../core/frames";
 import { AssetLibrary, MAX_IMPORT_BYTES } from "../assets/asset-library";
 import { openBrowserStorage } from "../storage/idb-storage";
+import { startLocalCopy } from "../settings/local-copy";
 import { openDesktopStorage } from "../storage/desktop-storage";
 import { desktopBridge } from "../storage/desktop-bridge";
 import { folderPath, meta } from "../assets/asset-catalog";
@@ -532,6 +533,8 @@ async function start(): Promise<void> {
     const guest = desktop ? null : await guestBridge();
     storage = guardStorage(desktop ? await openDesktopStorage(desktop, opts) : guest ? await openDesktopStorage(guest, opts) : await openBrowserStorage(opts));
     startStep("storage opened");
+    // (this device's settings and the Library's look, copied in the database too: a newer copy than localStorage's is taken back, B24)
+    if (!guest) void startLocalCopy(storage.workspace);
     // (the library folder's link is loaded too, before anything is drawn: an await later in this function lets a frame run early)
   } catch (e) {
     storageError = (e as Error).message;

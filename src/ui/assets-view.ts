@@ -1,4 +1,5 @@
 import { internal } from "../commands/guard";
+import { localWrote } from "../settings/local-copy";
 import { setSetting } from "../commands/settings-commands";
 import { EXPORT_WORDS } from "./export-words";
 import { navButtonsHtml } from "./file-history";
@@ -739,6 +740,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (opts.embedded) return; // (a Pins window's Library keeps its folder and its look to itself: the Library view's stay as they are)
     try {
       localStorage.setItem(UI_KEY, JSON.stringify(ui));
+      localWrote("canvast.assets.ui"); // (and a copy in the workspace's database: local-copy.ts)
     } catch {
       // blocked: kept for this session
     }
