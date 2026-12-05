@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.7 — The tile ring only where it fits (2026-12-06)
+
+- **Fixed before release:** the ring of tiles round the view is built while moving only on whole-pixel moves and only while a tile fits in the frame's spare time (on 20,000 long strokes, one tile took about 47 ms and made the pan's frames slower); otherwise it waits for the view to rest (B38). ([The endless canvas](README.md#the-endless-canvas))
+
+### For developers
+
+- Ring tiles are counted in `tileStats().ringTotal`, not in `renderedTotal` (what a frame had to show, which the sub-pixel pan check and the Pan and zoom standard count); their cost still shows in the frame times.
+
 ## 1.1.6 — Pans over many objects without stalls (2026-12-06)
 
 - **Fixed:** panning over a canvas of many objects (20,000 or more in view) no longer stalls each time it uncovers a new part: a ring of tiles round the view is prepared while the view rests, and while it moves on frames that have time to spare, the side it moves towards first (B38). ([The endless canvas](README.md#the-endless-canvas))

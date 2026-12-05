@@ -142,6 +142,10 @@ export class TileCache {
   enabled = true;
   /** Tiles rendered since the page loaded (diagnostics and tests). */
   renderedTotal = 0;
+  /** Tiles of the ring round the view (RING) built ahead of a pan: not counted in `renderedTotal`, which counts what a frame had to show. */
+  ringTotal = 0;
+  /** What one tile has cost to build lately (ms): a moving frame builds the ring only while a tile fits in its spare time. */
+  private tileMs = 0;
   /** Why tile sets were thrown away and built again, counted (benchmarks and tests read them): a move that was not whole device pixels, a new zoom or frame. */
   readonly restarts = { offset: 0, key: 0, lastOffset: null as null | { ax: number; ay: number } };
   /** Cost of the last full tile-set build (about one exact frame of committed objects). */
@@ -465,9 +469,10 @@ export class TileCache {
     this.lastOff = { g, dx, dy };
     const ringDense = this.lastFullMs > this.denseMs || this.lastFullObjects > DENSE_OBJECTS;
     this.ringArgs = ringDense && !this.back && !stillMissing.length ? { g, dx, dy, vp, dpr, query, draw: drawObjects, reach } : null;
-    if (this.ringArgs && movedNow && !missing.length && this.idleBuild) {
+    // (not while the move is not whole pixels: that set is built again once the view rests; not when one tile would overrun the frame)
+    if (this.ringArgs && movedNow && off.whole && !missing.length && this.idleBuild && this.tileMs <= BUILD_MS / 2) {
       const ring = this.ringMissing(g, dx, dy, vp, dpr);
-      if (ring.length) this.renderedTotal += this.buildTiles(g, ring, dx, dy, vp, dpr, query, drawObjects, reach, BUILD_MS, RING).built;
+      if (ring.length) this.ringTotal += this.buildTiles(g, ring, dx, dy, vp, dpr, query, drawObjects, reach, BUILD_MS, RING).built;
     }
     // What the view costs, judged again by every set started for it once its view is whole, built in one frame or a few tiles a frame
     // over a backdrop. (Judged only from sets built in one frame, a view once found dense stayed dense: its sets are built in slices, so
@@ -578,6 +583,7 @@ export class TileCache {
       }
       g.tiles.set(`${i},${j}`, tile);
     }
+    if (built) this.tileMs = 0.7 * this.tileMs + 0.3 * ((performance.now() - start) / built);
     return { built, visible: list.length };
   }
 
@@ -591,7 +597,7 @@ export class TileCache {
     if (r && r.g === cur) {
       const ring = this.ringMissing(cur, r.dx, r.dy, r.vp, r.dpr);
       if (ring.length) {
-        this.buildTiles(cur, ring, r.dx, r.dy, r.vp, r.dpr, r.query, r.draw, r.reach, SLICE_MS, RING);
+        this.ringTotal += this.buildTiles(cur, ring, r.dx, r.dy, r.vp, r.dpr, r.query, r.draw, r.reach, SLICE_MS, RING).built;
         this.idleTimer = setTimeout(() => this.stepAhead(), 0);
         return;
       }
