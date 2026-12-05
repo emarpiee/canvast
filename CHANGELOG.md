@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.9 — The settings' copy made at once (2026-12-06)
+
+- **Fixed before release:** the copy of a changed setting in the database is made at once, not a tenth of a second later: a reload right after the change, with the browser losing its local write, brought the setting back as it was (seen in the info readout and pens checks) (B24). ([Settings](README.md#settings))
+
 ## 1.1.8 — Heavy tiles a few a frame while panning (2026-12-06)
 
 - **Fixed before release:** on a canvas where one tile takes longer than half a frame to draw, a pan no longer stalls on every new row of tiles: what it uncovers is drawn a few tiles a frame (the edge bare meanwhile), as a zoom already did (B38). ([Limitations](README.md#limitations))

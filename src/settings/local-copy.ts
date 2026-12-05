@@ -3,7 +3,7 @@
  *
  * A page opened from `file://` can lose its localStorage writes over a reload in Chromium (all of them since the page began: measured
  * on the test machines, about one reload in 40), while IndexedDB keeps them. So each write is stamped (`<key>@at`) and copied there
- * a moment later; at the start, a copy newer than what localStorage has is written back and announced as a `storage` event, which the
+ * at once; at the start, a copy newer than what localStorage has is written back and announced as a `storage` event, which the
  * settings and the Library already take (their late-write listeners).
  */
 export const COPIED_KEYS = ["canvast.settings", "canvast.assets.ui"] as const;
@@ -18,7 +18,7 @@ type Area = Pick<Storage, "getItem" | "setItem">;
 
 let store: LocalCopyStore | null = null;
 let area: Area | null = null;
-const due = new Map<string, ReturnType<typeof setTimeout>>();
+const due = new Set<string>();
 /** Written before the store was there: copied once it is. */
 const early = new Set<string>();
 
@@ -27,7 +27,7 @@ const stampOf = (a: Area, key: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** `key` was just written to localStorage: stamped now, copied a moment later (many writes in a row make one copy). */
+/** `key` was just written to localStorage: stamped now, and copied at once (the writes of one task make one copy: a reload can follow at once). */
 export function localWrote(key: CopiedKey, a: Area | null = safeArea()): void {
   if (!a) return;
   try {
@@ -36,9 +36,9 @@ export function localWrote(key: CopiedKey, a: Area | null = safeArea()): void {
     return; // (storage blocked or full: nothing to copy either)
   }
   if (!store) return void early.add(key);
-  const t = due.get(key);
-  if (t) clearTimeout(t);
-  due.set(key, setTimeout(() => copyNow(key), 100));
+  if (due.has(key)) return;
+  due.add(key);
+  queueMicrotask(() => copyNow(key));
 }
 
 function copyNow(key: string): void {
