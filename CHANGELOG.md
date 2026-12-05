@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.15 — Panels and shape options taken back after a reload (2026-12-06)
+
+- **Fixed before release:** a panel left open (Layers, Bookmarks, Tags, Styles) and the Shape tool's options, when the browser lost them over a reload and they were taken back from the database copy, now reach the tools: before, the tools kept the old ones and wrote them back (B24). ([Settings](README.md#settings))
+- **Fixed before release:** the Library's list no longer has a background of its own (1.1.14): it made scrolling slower, not faster (B2).
+
 ## 1.1.14 — The Library scrolled without painting it again (2026-12-06)
 
 - **Improved:** the Library's list has its own background (the view's colour), so the browser can move it as a whole when it scrolls instead of drawing every card again each frame (B2). ([The Library](README.md#the-library))

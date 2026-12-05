@@ -2787,6 +2787,20 @@ async function start(): Promise<void> {
       case "eraser.diameterPx": editor.eraserPx = settings.get(key); break;
       case "eraser.wholeGroups": editor.eraseWholeGroups = settings.get(key); break;
       case "eraser.parts": editor.eraseParts = settings.get(key); break;
+      // (also what another page of canvast stored, or the database copy taken back after a reload: B24)
+      case "ui.layersOpen": editor.layersOpen = settings.get(key); break;
+      case "ui.bookmarksOpen": editor.bookmarksOpen = settings.get(key); break;
+      case "ui.tagsOpen": editor.tagsOpen = settings.get(key); break;
+      case "ui.stylesOpen": editor.stylesOpen = settings.get(key); break;
+      case "shape.kind": editor.shapeKind = settings.get(key); break;
+      case "shape.widthPx": editor.shapeWidthPx = settings.get(key); break;
+      case "shape.join": editor.shapeJoin = settings.get(key) === "default" ? null : settings.get(key) as JoinChoice; break;
+      case "shape.cap": editor.shapeCap = settings.get(key); break;
+      case "shape.align": editor.shapeAlign = settings.get(key); break;
+      case "shape.dash": editor.shapeDash = settings.get(key); break;
+      case "shape.lockRadius": editor.lockRadius = settings.get(key); break;
+      case "shape.sides": editor.shapeSides = settings.get(key); break;
+      case "shape.tips": editor.shapeTips = settings.get(key); break;
       case "quality.auto": quality.pinned = !settings.get("quality.auto") || debug; if (settings.get("quality.auto")) quality.force(0); else applyHeldQuality(); break;
       case "quality.level": applyHeldQuality(); break;
       case "cache.decodedMb": assets?.setBudget(Number(settings.get("cache.decodedMb")) * 2 ** 20); break;
