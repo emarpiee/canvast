@@ -3634,6 +3634,11 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .combo-pop .combo-item[aria-selected="true"]::before { background: currentColor; mask: var(--check-mask) center / contain no-repeat; }
 .combo-pop .combo-item[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 .combo-pop .combo-group { padding: var(--s-4) var(--s-6) var(--s-2); color: var(--hud-muted); font: var(--font-meta); }
+.combo-pop .combo-item[hidden], .combo-pop .combo-group[hidden] { display: none; }
+/* (a searched list: its field stays at the top while the rows scroll; a font's row in its own letters, its file name quieter after it) */
+.combo-pop .combo-search { position: sticky; top: calc(-1 * var(--s-2)); z-index: 1; margin: calc(-1 * var(--s-2)) calc(-1 * var(--s-2)) 0; padding: var(--s-4); background: inherit; }
+.combo-pop .combo-item[style] { font-size: var(--text-md); overflow: hidden; }
+.combo-pop .combo-hint { margin-left: auto; padding-left: var(--s-8); color: var(--hud-muted); font: var(--font-meta); }
 
 
 /* ---- Reference windows (ADR 0207): a floating panel of the theme (its header, the Styles panel's chooser and search, its spacing),

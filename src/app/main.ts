@@ -112,6 +112,7 @@ import { installAutoIndex } from "../storage/auto-index";
 import { fmtBytes } from "../ui/format";
 import { runSaveLibraryFile } from "../ui/archive-ui";
 import { mountToolbar, toolIcon } from "../ui/toolbar";
+import type { FontChoice } from "../ui/font-choice";
 import { initColourPopover, openColourPopover } from "../ui/colour-popover";
 import { toolCursor } from "../ui/tool-cursor";
 import { groupLabel, labelOf, mountLayersPanel } from "../ui/layers-panel";
@@ -921,11 +922,18 @@ async function start(): Promise<void> {
 
   const importFiles = (files: File[]): Promise<unknown> => importImages(files, assets, doc, view, editor);
   /** The fonts in the library, loaded: for the font choices of the toolbar and of the words selected in a text. */
-  const libraryFonts = async (): Promise<Array<{ hash: string; name: string; unusable: string }>> => {
+  // (each named as the font names itself, its family and style, "Regular" left out; the file name when the font cannot be read)
+  const libraryFonts = async (): Promise<FontChoice[]> => {
     const list = (await session.catalog?.list())?.entries ?? [];
-    const fonts = list.filter((e) => e.present && !e.hidden && describeFile(e.name, e.type).category === "Font").sort((a, b) => a.name.localeCompare(b.name));
+    const fonts = list.filter((e) => e.present && !e.hidden && describeFile(e.name, e.type).category === "Font");
     await Promise.all(fonts.map((e) => fontLoader.ensure(e.hash)));
-    return fonts.map((e) => ({ hash: e.hash, name: e.name.replace(/\.[A-Za-z0-9]{1,5}$/, ""), unusable: fontLoader.state(e.hash) === "failed" ? fontLoader.reason(e.hash) : "" }));
+    return fonts.map((e) => {
+      const file = e.name.replace(/\.[A-Za-z0-9]{1,5}$/, "");
+      const failed = fontLoader.state(e.hash) === "failed";
+      const n = failed ? null : fontFor(e.hash).names;
+      const name = n?.family ? (/^(regular|normal|book|roman)$/i.test(n.style) || !n.style ? n.family : `${n.family} ${n.style}`) : file;
+      return { hash: e.hash, name, file, unusable: failed ? fontLoader.reason(e.hash) : "" };
+    }).sort((a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file));
   };
   // PhotoCraft (src/artcraft/photocraft/): ArtCraft's photo editor, its released build, a view of its own; closing it goes back where it came from.
   let viewBeforePhotoCraft: AppView = "canvas";

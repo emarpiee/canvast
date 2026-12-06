@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.31 — A font list to search and try fonts in (2026-12-06)
+
+- **Changed:** the font lists (the Text tool's, and the format bar's for selected words) show each font in its own letters and by the name the font gives itself, with its file name after it; a search field at the top finds a font by name or file; a click tries a font with the list left open, and `Enter` takes one and closes it (B50) ([Text](README.md#text))
+- **Fixed:** a font added to the library shows in the open font list without reloading the app, and while the library's fonts are still being read at the start, the list says *Reading the fonts…* instead of *A font that is not in this library* (B50) ([Text](README.md#text))
+
+### For developers
+
+- `ui/combobox.ts`: `data-search` (a search field at the top), `data-keep-open` (a click applies and leaves the list open; a choice the field does not keep closes it), an option's `data-style` and `data-hint`, and `refreshCombobox(select)` for options that changed while open. The font lists build their options with `ui/font-choice.ts` (`fontOption`); `libraryFonts` gives `{ hash, name, file, unusable }`, `name` from the font's own names. Tests read a font option by its `data-hint` (the file name).
+
 ## 1.1.30 — Settings kept over a reload, again (2026-12-06)
 
 - **Fixed before release:** a setting changed just before a reload could still be lost when the app saved its settings at the start, before the copy in the workspace was read: that save no longer counts as newer than the copy ([Your workspace and data](README.md#your-workspace-and-data))

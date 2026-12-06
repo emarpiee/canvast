@@ -20,11 +20,13 @@ import { MAX_MARKDOWN_LENGTH, isLinkUrl, linkUrlOf, parse, serialize } from "../
 import { layoutOf } from "../text/layout";
 import { NEW_TEXT_PX, fitWidth, lookOf, withLook } from "../text/text-style";
 import type { TextLook } from "../text/text-style";
-import { BUNDLED_FONT_NAME, FALLBACK_FAMILY, faceStyleOf, familyFor, hashOfFamily } from "../text/fonts";
+import { FALLBACK_FAMILY, faceStyleOf, familyFor, hashOfFamily } from "../text/fonts";
 import { ICONS } from "./icons";
 import { openMoreMenu } from "./more-menu";
 import type { MenuItem } from "./more-menu";
 import { esc } from "./format";
+import { FONT_LIST, fontOption, type FontChoice } from "./font-choice";
+import { refreshCombobox } from "./combobox";
 import { openColourPopover } from "./colour-popover";
 import { promptDialog } from "./confirm";
 import { boxOfElementIn, placeAbove } from "./near-selection";
@@ -105,7 +107,7 @@ export function mountTextEditor(
   view: ViewState,
   doc: DocumentStore,
   editor: EditorState,
-  fonts: () => Promise<Array<{ hash: string; name: string; unusable: string }>> = async () => [],
+  fonts: () => Promise<FontChoice[]> = async () => [],
   /** Where the Properties bar is (the setting): the format bar of the words being typed stands there too. */
   place: () => "bar" | "near" = () => "bar",
 ): TextEditor {
@@ -129,6 +131,8 @@ export function mountTextEditor(
   bar.innerHTML = FORMAT_GROUPS.map((g) => `<div class="tb-group" role="group" aria-label="${g.name}">${[...g.buttons.map(button), ...g.menus.map((m) => button({ menu: m.id, icon: m.icon, label: m.label }))].join("")}</div>`).join("");
   const fontSelect = document.createElement("select");
   fontSelect.dataset["fontOfWords"] = "";
+  fontSelect.dataset["search"] = FONT_LIST.search;
+  fontSelect.dataset["keepOpen"] = FONT_LIST.keepOpen;
   fontSelect.setAttribute("aria-label", "Font of the selected text");
   fontSelect.title = "Font of the selected text";
   bar.querySelector('[aria-label="Text"]')!.append(fontSelect);
@@ -389,27 +393,33 @@ export function mountTextEditor(
     });
   };
 
-  /** The fonts of the library for the words selected, filled when an edit starts (a font added meanwhile shows at the next one). */
-  let fontList: Array<{ hash: string; name: string; unusable: string }> = [];
+  /** The fonts of the library for the words selected: read when an edit starts and again when the list is opened (a font added meanwhile). */
+  let fontList: FontChoice[] = [];
+  let fontsRead = false;
   const fillFonts = (): void => {
     void fonts().then((list) => {
       fontList = list;
-      fontSelect.hidden = list.every((f) => f.unusable);
-      paintFont();
+      fontsRead = true;
+      fontSelect.hidden = list.every((f) => f.unusable) && !target?.assetId;
+      paintFont(true);
     });
   };
+  fontSelect.addEventListener("pointerdown", fillFonts); // view-state: (the fonts are read again as the list opens)
+  fontSelect.addEventListener("focus", fillFonts); // view-state: (the same, from the keys)
   /**
    * The select says the font the caret (or the selected words) is set in, by name: the text's own font is the first choice (choosing it puts the
    * words back in it), then the other fonts of the library. It is a list to choose from and a readout in one, so it never says "font of the text".
    */
-  const paintFont = (): void => {
-    if (!target || document.activeElement === fontSelect) return; // (a list being used is not rebuilt under the pointer)
+  const paintFont = (read = false): void => {
+    if (!target || (!read && document.activeElement === fontSelect)) return; // (a list being used is not rebuilt under the pointer, unless fonts were just read)
     const own = target.assetId;
-    const ownName = own ? (fontList.find((f) => f.hash === own)?.name ?? "A font that is not in this library") : BUNDLED_FONT_NAME;
-    const html = `<option value="">${esc(ownName)}</option>` + fontList.filter((f) => !f.unusable && f.hash !== own).map((f) => `<option value="${esc(f.hash)}">${esc(f.name)}</option>`).join("");
+    const ownFont = own ? fontList.find((f) => f.hash === own) : undefined;
+    const ownName = own && !ownFont ? { name: fontsRead ? "A font that is not in this library" : "Reading the fonts…", file: "" } : (ownFont ?? null);
+    const html = fontOption("", ownName, false, own ?? "") + fontList.filter((f) => !f.unusable && f.hash !== own).map((f) => fontOption(f.hash, f)).join("");
     if (fontSelect.dataset["html"] !== html) {
       fontSelect.dataset["html"] = html;
       fontSelect.innerHTML = html;
+      refreshCombobox(fontSelect);
     }
     const a = getSelection()?.anchorNode ?? null;
     const el = a instanceof HTMLElement ? a : (a?.parentElement ?? null);
@@ -437,6 +447,7 @@ export function mountTextEditor(
     sel?.addRange(r);
     document.execCommand("styleWithCSS", false, "true");
     document.execCommand("fontName", false, hash ? familyFor(hash) : (getComputedStyle(box).fontFamily.split(",")[0] ?? "").trim().replace(/^["']|["']$/g, ""));
+    wordsRange = selectedRange()?.cloneRange() ?? r; // (the list stays open for the next font: the same words take it)
   });
   view.subscribe(position);
   // The text being typed: its format as a command (ADR 0205), for the bar's menus, a macro and an outside caller while a text is open.

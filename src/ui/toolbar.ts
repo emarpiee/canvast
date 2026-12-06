@@ -4,6 +4,8 @@ import { mountBalloonBar, type BalloonActions } from "./balloon-bar";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { RATIO_PRESETS, formatRatio, parseRatio } from "../app/export-size";
 import { esc } from "./format";
+import { FONT_LIST, fontOption, type FontChoice } from "./font-choice";
+import { refreshCombobox } from "./combobox";
 import { openMoreMenu } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
 import { markCommands } from "../commands/from-bars";
@@ -29,7 +31,7 @@ import { isTexture } from "../doc/texture";
 import type { Arrow, ShapeKind } from "../doc/path";
 import type { GradientStop } from "../doc/paint";
 import { openColourPopover, openFontOptionsPopover, openOutlinePopover, openPaintPopover, openTextBoxPopover, openTracksPopover } from "./colour-popover";
-import { BUNDLED_FONT_NAME, fontFor } from "../text/fonts";
+import { fontFor } from "../text/fonts";
 import type { Adjust } from "../doc/adjust";
 import { setAdjustPreviewing } from "../render/adjust-image";
 import type { DocumentStore } from "../doc/document-store";
@@ -71,7 +73,7 @@ export interface ToolbarActions {
   selectedTextStyle(): ReturnType<typeof lookOf> | null;
   setTextStyle(look: TextLook, final?: boolean): void;
   /** The fonts in the library a text can be set in (ADR 0127), and importing a font file into it (null: it was refused, and the person was told why). */
-  fonts(): Promise<Array<{ hash: string; name: string; unusable: string }>>;
+  fonts(): Promise<FontChoice[]>;
   importFont(file: File): Promise<string | null>;
   setPin(patch: { h?: string; v?: string }): void;
   /** The shape (width ÷ height) of the one picked sheet, and giving it another, keeping its area (ADR 0147). */
@@ -391,7 +393,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       <div class="tb-group tb-options" data-for="text note select node" data-kind="text">
         <button type="button" data-text-box data-text-wrap hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Paragraph and box options" title="Paragraph and box: space between paragraphs, first line, case, most lines, set height">${ICONS.textBox}</button>
         <button type="button" class="swatch swatch-paint" data-text-colour data-text-wrap hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Text colour" title="Text colour: open the colour picker (with transparency)"><span data-paint-chip></span></button>
-        <label class="tb-count" data-text-wrap hidden title="Font: the bundled one, or a font file from the library (import one here)"><select data-text-font aria-label="Font"></select></label>
+        <label class="tb-count" data-text-wrap hidden title="Font: the bundled one, or a font file from the library (import one here)"><select data-text-font data-search="${FONT_LIST.search}" data-keep-open aria-label="Font"></select></label>
         <button type="button" data-text-font-options data-text-wrap hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Font options" title="Font options: kerning, the features of the font (ligatures, small capitals, numerals...) and the axes of a variable font">${ICONS.fontOptions}</button>
         <input type="file" hidden accept=".ttf,.otf,.woff,.woff2" data-testid="font-input">
         <label class="tb-count" data-text-wrap hidden title="Text size, in px at this zoom. Drag the field to change it.">Size <input type="number" data-text-size min="1" max="2000" step="any" inputmode="decimal" aria-label="Text size (px at this zoom)"></label>
@@ -743,24 +745,31 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   // The font list is read from the library when the menu is opened (and after an import); the selected font is always shown.
   const fontSelect = q<HTMLSelectElement>("[data-text-font]")!;
   const fontInput = q<HTMLInputElement>("[data-testid=font-input]")!;
-  let fontList: Array<{ hash: string; name: string; unusable: string }> = [];
+  let fontList: FontChoice[] = [];
+  /** The library's fonts have been read once: until then a font not in the list is still being read, not missing. */
+  let fontsRead = false;
   let fontHtml = "";
   const paintFonts = (): void => {
     const now = actions.selectedTextStyle()?.assetId ?? "";
     const known = new Set(fontList.map((f) => f.hash));
-    const html = [`<option value="">${BUNDLED_FONT_NAME}</option>`]
-      .concat(fontList.map((f) => `<option value="${f.hash}"${f.unusable ? " disabled" : ""}>${esc(f.name)}${f.unusable ? " (cannot be read)" : ""}</option>`))
-      .concat(now && !known.has(now) ? [`<option value="${now}">A font that is not in this library</option>`] : [])
+    const html = [fontOption("", null)]
+      .concat(fontList.map((f) => fontOption(f.hash, f.unusable ? { ...f, name: `${f.name} (cannot be read)` } : f, !!f.unusable)))
+      .concat(now && !known.has(now) ? [`<option value="${esc(now)}">${fontsRead ? "A font that is not in this library" : "Reading the fonts…"}</option>`] : [])
+      .concat(fontsRead ? [] : [`<option value="__reading" disabled>Reading the fonts of the library…</option>`])
       .concat([`<option value="__import">Add a font file…</option>`])
       .join("");
-    if (html !== fontHtml) fontSelect.innerHTML = fontHtml = html;
-    fontSelect.value = now;
+    if (html !== fontHtml) {
+      fontSelect.innerHTML = fontHtml = html;
+      fontSelect.value = now;
+      refreshCombobox(fontSelect); // (a list already open shows the fonts read meanwhile: one just added, or all of them at start)
+    } else fontSelect.value = now;
   };
   const askedFor = new Set<string>();
   const askFonts = (): void => void actions.fonts().then((l) => {
     fontList = l;
+    fontsRead = true;
     askedFor.add("");
-    if (document.activeElement !== fontSelect) paintFonts();
+    paintFonts();
   });
   // The list is read before the menu opens (a menu already open is not rebuilt under the pointer): the first time a text is shown, when the
   // font it is set in is not in the list yet, and when the pointer comes near.
@@ -777,7 +786,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     if (fontSelect.value === "__import") {
       fontSelect.value = actions.selectedTextStyle()?.assetId ?? "";
       pressCommand("text.importFont");
-    } else pressCommand("text.setStyle", { style: { assetId: fontSelect.value || null } });
+    } else if (fontSelect.value !== "__reading") pressCommand("text.setStyle", { style: { assetId: fontSelect.value || null } });
   });
   // view-state: (the file picker of text.importFont)
   // commands: text.importFont (the file chosen)

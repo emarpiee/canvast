@@ -9,26 +9,34 @@ import { placeMenu } from "./more-menu";
  * - It is placed as every menu (`placeMenu`): by its field, inside the window and off the selected things; it is as tall as its room allows,
  *   at most a set number of rows, and scrolls.
  * - A field with `data-native` keeps the browser's own list (none does today).
+ * - A field with `data-search` has a search field at the top of its list (its value is the placeholder): typed words keep the choices that
+ *   have them all, in the name or the hint. With `data-keep-open` a click applies a choice and leaves the list open (a font tried, then
+ *   the next); a choice the field does not keep (an action such as "Add a font file") closes it.
+ * - An option's `data-style` is its row's own look (a font in its own letters), its `data-hint` a quieter word after the name.
  */
 const DWELL_MS = 900;
 
-let open: { select: HTMLSelectElement; pop: HTMLElement; items: HTMLElement[]; at: number; timer: number; typed: string; typedAt: number } | null = null;
+let open: {
+  select: HTMLSelectElement; pop: HTMLElement; all: HTMLElement[]; items: HTMLElement[]; at: number; timer: number; typed: string; typedAt: number;
+  search: HTMLInputElement | null;
+} | null = null;
 
 const usable = (s: EventTarget | null): s is HTMLSelectElement =>
   s instanceof HTMLSelectElement && !s.multiple && s.size <= 1 && !s.disabled && !s.hasAttribute("data-native");
 
-/** Choose option `i` of the open list: the field takes it, with the events a choice by hand sends. */
-function apply(i: number): void {
-  if (!open) return;
+/** Choose option `i` of the open list: the field takes it, with the events a choice by hand sends. Whether the field kept it. */
+function apply(i: number): boolean {
+  if (!open) return false;
   const item = open.items[i];
-  if (!item) return;
+  if (!item) return false;
   const s = open.select;
   const index = Number(item.dataset["index"]);
-  if (s.selectedIndex === index) return;
+  if (s.selectedIndex === index) return true;
   s.selectedIndex = index;
   s.dispatchEvent(new Event("input", { bubbles: true }));
   s.dispatchEvent(new Event("change", { bubbles: true }));
-  for (const it of open?.items ?? []) it.setAttribute("aria-selected", String(it === item));
+  for (const it of open?.all ?? []) it.setAttribute("aria-selected", String(Number(it.dataset["index"]) === s.selectedIndex));
+  return s.selectedIndex === index;
 }
 
 function highlight(i: number, dwell: boolean): void {
@@ -40,7 +48,8 @@ function highlight(i: number, dwell: boolean): void {
   // (within the list only: scrollIntoView also scrolls the panel or page around it, and a scroll outside the list closes it)
   const it = open.items[open.at]!;
   const pop = open.pop;
-  if (it.offsetTop < pop.scrollTop) pop.scrollTop = it.offsetTop;
+  const head = open.search?.parentElement?.offsetHeight ?? 0; // (the search field stays at the top, over the rows)
+  if (it.offsetTop - head < pop.scrollTop) pop.scrollTop = it.offsetTop - head;
   else if (it.offsetTop + it.offsetHeight > pop.scrollTop + pop.clientHeight) pop.scrollTop = it.offsetTop + it.offsetHeight - pop.clientHeight;
   clearTimeout(open.timer);
   // (a choice the keys rest on is taken after a moment, the list staying open: a font tried without closing anything)
@@ -50,27 +59,60 @@ function highlight(i: number, dwell: boolean): void {
 export function closeCombobox(): void {
   if (!open) return;
   clearTimeout(open.timer);
+  if (open.search && document.activeElement === open.search) open.select.focus({ preventScroll: true }); // (the keys go back to the field)
   open.pop.remove();
   open.select.setAttribute("aria-expanded", "false");
   open = null;
 }
 
-function openFor(select: HTMLSelectElement): void {
+/** Draw the open list of this field again from its options (they changed: a font was added), keeping what was searched. */
+export function refreshCombobox(select: HTMLSelectElement): void {
+  if (open?.select !== select) return;
+  const q = open.search?.value ?? "";
+  const typing = document.activeElement === open.search;
+  const scroll = open.pop.scrollTop;
+  openFor(select, q);
+  open!.pop.scrollTop = scroll;
+  if (typing) open!.search?.focus({ preventScroll: true });
+}
+
+function openFor(select: HTMLSelectElement, query = ""): void {
   closeCombobox();
   const pop = document.createElement("div");
   pop.className = "pop-menu combo-pop"; // (the look of every menu, and what treats a press in a menu as inside it treats this one so too)
   pop.setAttribute("role", "listbox");
   pop.setAttribute("aria-label", select.getAttribute("aria-label") ?? select.title ?? "Choices");
-  const items: HTMLElement[] = [];
+  const all: HTMLElement[] = [];
+  let search: HTMLInputElement | null = null;
+  if (select.hasAttribute("data-search")) {
+    const head = document.createElement("div");
+    head.className = "layers-filter combo-search";
+    search = document.createElement("input");
+    search.type = "search";
+    search.autocomplete = "off";
+    search.spellcheck = false;
+    search.placeholder = select.dataset["search"] || "Search";
+    search.setAttribute("aria-label", search.placeholder);
+    search.value = query;
+    head.append(search);
+    pop.append(head);
+  }
   const row = (o: HTMLOptionElement, index: number): HTMLElement => {
     const it = document.createElement("div");
     it.setAttribute("role", "option");
     it.className = "combo-item";
     it.dataset["index"] = String(index);
     it.textContent = o.textContent;
+    if (o.dataset["style"]) it.style.cssText = o.dataset["style"]; // (a font shown in its own letters)
+    if (o.dataset["hint"]) {
+      const h = document.createElement("span");
+      h.className = "combo-hint";
+      h.textContent = o.dataset["hint"];
+      it.append(h);
+    }
     it.setAttribute("aria-selected", String(index === select.selectedIndex));
     if (o.disabled) it.setAttribute("aria-disabled", "true");
-    else items.push(it);
+    all.push(it);
     return it;
   };
   let index = 0;
@@ -90,16 +132,34 @@ function openFor(select: HTMLSelectElement): void {
       index++;
     }
   }
+  const none = document.createElement("div");
+  none.className = "combo-group";
+  none.textContent = "Nothing matches";
+  none.hidden = true;
+  pop.append(none);
   pop.style.minWidth = `${select.getBoundingClientRect().width}px`;
   // (inside a modal dialog the list belongs to it: what is outside a modal cannot be used)
   (select.closest("dialog") ?? document.body).append(pop);
-  open = { select, pop, items, at: 0, timer: 0, typed: "", typedAt: 0 };
+  // shortcut: a group's heading stays when none of its choices match; hide it once a searched list has groups.
+  const filter = (q: string): void => {
+    if (!open) return;
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const it of all) it.hidden = !words.every((w) => (it.textContent ?? "").toLowerCase().includes(w));
+    open.items = all.filter((it) => !it.hidden && it.getAttribute("aria-disabled") !== "true");
+    none.hidden = all.some((it) => !it.hidden);
+    const now = open.items.findIndex((it) => Number(it.dataset["index"]) === select.selectedIndex);
+    highlight(words.length ? 0 : Math.max(0, now), false);
+  };
+  open = { select, pop, all, items: [], at: 0, timer: 0, typed: "", typedAt: 0, search };
   select.setAttribute("aria-expanded", "true");
+  filter(query);
   placeMenu(pop, select);
-  highlight(Math.max(0, items.findIndex((it) => Number(it.dataset["index"]) === select.selectedIndex)), false);
+  highlight(open.at, false); // (in view now that the list has its size)
+  search?.addEventListener("input", () => filter(search!.value)); // view-state: (what the list shows)
+  if (search && !query) search.focus({ preventScroll: true });
   pop.addEventListener("pointermove", (e) => {
     const it = (e.target as HTMLElement).closest<HTMLElement>(".combo-item");
-    const i = it ? items.indexOf(it) : -1;
+    const i = it && open ? open.items.indexOf(it) : -1;
     if (i >= 0 && i !== open?.at) highlight(i, false);
   });
 }
@@ -116,13 +176,16 @@ export function installCombobox(): void {
     window.addEventListener(type, (e) => {
       if (!open || !open.pop.contains(e.target as Node)) return;
       e.stopPropagation();
-      if (type === "pointerdown" || type === "mousedown") e.preventDefault(); // (the field keeps the focus, and with it the keys)
+      // (the field keeps the focus, and with it the keys; the search field takes it)
+      if ((type === "pointerdown" || type === "mousedown") && e.target !== open.search) e.preventDefault();
       if (type !== "click") return;
       const it = (e.target as HTMLElement).closest<HTMLElement>(".combo-item");
       const i = it ? open.items.indexOf(it) : -1;
       if (i < 0) return;
-      apply(i);
-      closeCombobox();
+      const keep = open.select.hasAttribute("data-keep-open");
+      if (!apply(i) || !keep || !open) return closeCombobox();
+      highlight(i, false);
+      (open.search ?? open.select).focus({ preventScroll: true }); // (a choice may have moved the focus: the keys stay the list's)
     }, true);
   }
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
@@ -143,9 +206,12 @@ export function installCombobox(): void {
   // (before anything else hears them, and alone: Escape or Enter in the list is not also the popover's or the picker's around it)
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   window.addEventListener("keydown", (e) => {
-    const s = e.target;
+    const inSearch = !!open?.search && e.target === open.search;
+    const s = inSearch ? open!.select : e.target;
     if (!usable(s)) return;
     const k = e.key;
+    // (the search field types its words: letters, a space, Home and End are its own)
+    if (inSearch && (k.length === 1 || k === "Home" || k === "End" || k === "Backspace" || k === "Delete")) return;
     if (!open || open.select !== s) {
       if (k === "ArrowDown" || k === "ArrowUp" || k === " " || k === "Enter" || k === "F4") {
         e.preventDefault();

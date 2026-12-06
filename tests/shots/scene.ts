@@ -237,7 +237,7 @@ export class Scene {
   async font(part: string): Promise<void> {
     const sel = await this.control("select[data-text-font]");
     const norm = (x: string): string => x.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const label = await sel.evaluate((s: HTMLSelectElement, w: string) => [...s.options].find((o) => o.text.toLowerCase().replace(/[^a-z0-9]/g, "").includes(w))?.text ?? null, norm(part));
+    const label = await sel.evaluate((s: HTMLSelectElement, w: string) => [...s.options].find((o) => `${o.text} ${o.dataset["hint"] ?? ""}`.toLowerCase().replace(/[^a-z0-9]/g, "").includes(w))?.text ?? null, norm(part));
     expect(label, `a font named like "${part}" in the library`).not.toBeNull();
     await sel.selectOption({ label: label! });
   }
