@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.28 — Commands on named items (2026-12-06)
+
+- **Fixed:** a command given the items to act on (`ids`), from an AI agent or a script, no longer stops with "Nothing is selected" when nothing is selected: it selects them and runs ([AI agents](README.md#ai-agents))
+
+### For developers
+
+- A command's `why` gets the run's options (`registry.reasonOf(c, options)`); `picked` in `canvas-commands.ts` counts `ids` as a selection. Checks after it that read the selection (a kind that fits) still read the one there was before.
+
 ## 1.1.27 — Export and agents with no window (2026-12-06)
 
 - **Added:** `canvast-tools export` writes the canvas as a picture file with no window, and `mcp --headless` gives an AI agent canvast with no window on a workspace (B29) ([canvast with no window](README.md#canvast-with-no-window))

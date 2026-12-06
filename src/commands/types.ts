@@ -98,8 +98,8 @@ export interface Command {
   paletteOf?: string;
   /** A `confirm` command that shows the person its own dialog first (Delete the item?): an outside caller's run is asked there, not twice. */
   asks?: boolean;
-  /** Why it cannot run now, or null when it can. */
-  why?: () => string | null;
+  /** Why it cannot run now, or null when it can; given the options of a run (its `ids` are targets even when nothing is selected). */
+  why?: (options?: Options) => string | null;
   /** (Old form of `why`) false when it cannot be done now. */
   enabled?: () => boolean;
   /** A command that needs one value typed in the palette (a name): the palette asks for it, then calls `takes.run`. */

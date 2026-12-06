@@ -155,9 +155,10 @@ const LEVELS: OptionSpec = { name: "levels", type: "number", doc: "how far: one 
 
 export function canvasCommands(a: CanvasActions): Command[] {
   const canvas = (): string | null => (a.onCanvas() ? null : REASON.notOnCanvas);
-  const picked = (): string | null => canvas() ?? (a.selectionSize() > 0 ? null : REASON.noSelection);
-  const when = (base: () => string | null, ok: () => boolean, no: string) => (): string | null => base() ?? (ok() ? null : no);
-  const writable = (base: () => string | null) => (): string | null => base() ?? (a.readOnly() ? REASON.readOnly : null);
+  // (a run given `ids` has its targets: onItems selects them first, so nothing need be selected before)
+  const picked = (o?: Options): string | null => canvas() ?? (a.selectionSize() > 0 || (Array.isArray(o?.["ids"]) && o["ids"].length > 0) ? null : REASON.noSelection);
+  const when = (base: (o?: Options) => string | null, ok: () => boolean, no: string) => (o?: Options): string | null => base(o) ?? (ok() ? null : no);
+  const writable = (base: (o?: Options) => string | null) => (o?: Options): string | null => base(o) ?? (a.readOnly() ? REASON.readOnly : null);
 
   /** A command on the selected items: `ids` picks them first; what it made is told by the ids that are new after it. */
   const onItems = (fn: () => void | Promise<void>) => async (o: Options): Promise<Result> => {

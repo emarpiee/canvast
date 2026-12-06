@@ -79,9 +79,9 @@ export class CommandRegistry {
   }
 
   /** Why the command cannot run now, or null. */
-  reasonOf(c: Command): string | null {
+  reasonOf(c: Command, options?: Options): string | null {
     try {
-      if (c.why) return c.why();
+      if (c.why) return c.why(options);
       if (c.enabled && !c.enabled()) return "It cannot be done now.";
     } catch (e) {
       return `It cannot be checked now: ${(e as Error).message}`;
@@ -173,7 +173,7 @@ export class CommandRegistry {
     }
     const bad = checkOptions(optionsOf(c), options, c);
     if (bad) return { ok: false, error: bad };
-    const reason = this.reasonOf(c);
+    const reason = this.reasonOf(c, options);
     if (reason) return { ok: false, error: reason };
     const risk = c.risk ?? "edit";
     if (ctx.caller === "agent") {
