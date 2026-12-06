@@ -584,8 +584,10 @@ export function attachTools(
       if (!at || g.kind !== "none") return setHover(null);
       const named = itemLabelAt(hooks.labels(), at.x, at.y);
       const o = named ? doc.get(named.id) : clickPick(visible(), at);
-      const ids = o && !editor.selection.has(o.id) ? expandToUnits(doc.ordered(), [maskAbove(o) ?? o], editor.entered) : [];
-      setHover(ids.length && !ids.every((id) => editor.selection.has(id)) ? new Set(ids) : null);
+      // (what a selected sheet carries is selected with it but has no box of its own: it is outlined as anything else)
+      const own = (id: ObjectId): boolean => { const x = doc.get(id); return editor.selection.has(id) && !(x && ancestorsOf((i) => doc.get(i), x).some((a) => editor.selection.has(a.id))); };
+      const ids = o && !own(o.id) ? expandToUnits(doc.ordered(), [maskAbove(o) ?? o], editor.entered) : [];
+      setHover(ids.length && !ids.every(own) ? new Set(ids) : null);
     });
   };
   /** Enter: from a sheet to what is on it (a mask is gone into). Shift+Enter: from what is on a sheet back to the sheet. */

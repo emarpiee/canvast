@@ -246,11 +246,11 @@ test("a sheet on a sheet is picked first, as a frame in a frame; a double click 
   await p.mouse.move(500, 400);
   await expect.poll(async () => JSON.stringify(await px(app, 400, 470)), { message: "the inner sheet outlined" }).not.toBe(JSON.stringify(edge));
   await click(app, 500, 400);
-  expect(await selection(app), "the inner sheet, not the shape on it").toEqual([inner.id]);
+  expect(await selection(app), "the inner sheet (with what is on it), not the outer one").toEqual([inner.id, r.id].sort());
   await p.mouse.dblclick(500, 400);
   expect(await selection(app), "a double click goes into it").toEqual([r.id]);
   await key(app, "Shift+Enter");
-  expect(await selection(app), "Shift+Enter: back to its sheet").toEqual([inner.id]);
+  expect(await selection(app), "Shift+Enter: back to its sheet").toEqual([inner.id, r.id].sort());
   expect(app.consoleErrors).toEqual([]);
 });
 
@@ -285,7 +285,9 @@ test("an object larger than its sheet fills it, fits in it or stretches to it (t
   // as in design tools: a thing that covers its whole sheet gives the sheet to a click; the sheet selected, a click picks the thing on it
   await click(app, 150, 650);
   await click(app, 550, 400);
-  expect(await selection(app), "the covered sheet").toEqual([sheet.id]);
+  expect(await selection(app), "the covered sheet (with what is on it)").toContain(sheet.id);
+  // its box is the sheet's own, not one stretched over what passes its edges
+  await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.selectionBox()))?.bottom ?? 0, { message: "the box ends at the sheet" }).toBeLessThan(sb.maxY + 4);
   await click(app, 550, 400);
   expect(await selection(app), "then what covers it").toEqual([r.id]);
   await key(app, "Control+z");

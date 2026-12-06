@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.37 — A selected sheet's box is its own (2026-12-06)
+
+- **Fixed before release:** a selected sheet's box and handles took in the whole of a picture larger than it, far past its edges; they are the sheet's own now, as a frame's, and the pointer still outlines the picture on it (B53) ([Sheets](README.md#sheets))
+
 ## 1.1.36 — A covered sheet is picked first (2026-12-06)
 
 - **Changed:** a sheet wholly covered by what is on it (a picture larger than it) is picked by the first click, whole, as a frame is in design tools; a second click picks the picture. A click on the empty part of a selected sheet keeps it selected (B53) ([Sheets](README.md#sheets))

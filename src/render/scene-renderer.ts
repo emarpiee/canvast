@@ -1,4 +1,4 @@
-import { isContainer, isMaskSheet } from "../doc/containers";
+import { isContainer } from "../doc/containers";
 import { newInk } from "./ink";
 import { lookFromChoices } from "../doc/stroke-look";
 import type { Viewport } from "../core/camera";
@@ -862,8 +862,11 @@ function clampBox(b: ScreenBox, vp: Viewport): ScreenBox {
   };
 }
 
-/** What a picked clipping mask cuts is part of the mask: the box of the mask is the box of the output, so the cut things get none of their own. */
-const underPickedMask = (po: ProjectedObject, editor: EditorState): boolean => !!po.clip?.some((c) => isMaskSheet(c.obj) && editor.selection.has(c.obj.id));
+/**
+ * What a picked clipping mask or sheet cuts is part of it: the box is the mask's or the sheet's own (as a frame's in design tools), not one
+ * stretched over a picture far past its edges, so the cut things get none of their own.
+ */
+const underPickedMask = (po: ProjectedObject, editor: EditorState): boolean => !!po.clip?.some((c) => editor.selection.has(c.obj.id));
 
 /** A comic page's panel (ADR 0206): a sheet on a page; it has its own handles (corners and gutters), not a sheet's box. */
 export const isPanelPo = (po: ProjectedObject): boolean => isContainer(po.obj) && !!po.clip?.some((c) => c.obj.id === po.obj.parent && !!(c.obj as PathObject).container?.comic);
