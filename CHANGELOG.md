@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.30 — Settings kept over a reload, again (2026-12-06)
+
+- **Fixed before release:** a setting changed just before a reload could still be lost when the app saved its settings at the start, before the copy in the workspace was read: that save no longer counts as newer than the copy ([Your workspace and data](README.md#your-workspace-and-data))
+
+### For developers
+
+- `local-copy.ts` compares the copy with the stamp localStorage had before the page's first write (`stampBefore`), not with the one that write made; a unit test starts a fresh module for it.
+
 ## 1.1.29 — Pen options test waits for its save (2026-12-06)
 
 - **Docs:** AI agents' alpha note and Limitations say an agent can use canvast with no window through the desktop app ([AI agents](README.md#ai-agents))

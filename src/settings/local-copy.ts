@@ -23,6 +23,8 @@ const due = new Set<string>();
 let writing: Promise<unknown> = Promise.resolve();
 /** Written before the store was there: copied once it is. */
 const early = new Set<string>();
+/** The stamp each key had before this page first wrote it: a write at the start (on what may be a stale localStorage) never outdates the copy. */
+const stampBefore = new Map<string, number>();
 
 const stampOf = (a: Area, key: string): number => {
   const n = Number(a.getItem(`${key}@at`));
@@ -32,6 +34,7 @@ const stampOf = (a: Area, key: string): number => {
 /** `key` was just written to localStorage: stamped now, and copied at once (the writes of one task make one copy: a reload can follow at once). */
 export function localWrote(key: CopiedKey, a: Area | null = safeArea()): void {
   if (!a) return;
+  if (!store && !stampBefore.has(key)) stampBefore.set(key, stampOf(a, key));
   try {
     a.setItem(`${key}@at`, String(Math.max(Date.now(), stampOf(a, key) + 1)));
   } catch {
@@ -69,7 +72,7 @@ export async function startLocalCopy(s: LocalCopyStore, a: Area | null = safeAre
   if (copies && typeof copies === "object") {
     for (const key of COPIED_KEYS) {
       const c = (copies as Record<string, unknown>)[key] as { at?: unknown; text?: unknown } | undefined;
-      if (!c || typeof c.at !== "number" || typeof c.text !== "string" || c.at <= stampOf(a, key)) continue;
+      if (!c || typeof c.at !== "number" || typeof c.text !== "string" || c.at <= (stampBefore.get(key) ?? stampOf(a, key))) continue;
       const before = a.getItem(key);
       if (before === c.text) continue;
       try {
@@ -82,6 +85,7 @@ export async function startLocalCopy(s: LocalCopyStore, a: Area | null = safeAre
       tell({ key, oldValue: before, newValue: c.text });
     }
   }
+  stampBefore.clear();
   store = s;
   area = a;
   for (const key of early) copyNow(key);

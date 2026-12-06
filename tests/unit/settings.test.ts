@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SettingsStore } from "../../src/settings/settings";
 import { localWrote, startLocalCopy } from "../../src/settings/local-copy";
 
@@ -63,6 +63,18 @@ describe("settings (device scope)", () => {
     const newer = memory({ "canvast.settings": JSON.stringify({ "pen.color": "#ff0000" }), "canvast.settings@at": String(Date.now() + 60_000) });
     expect(await startLocalCopy(db, newer, () => undefined)).toEqual([]);
     expect(new SettingsStore(newer).get("pen.color")).toBe("#ff0000");
+  });
+
+  it("a write at the start, before the copy is read, does not outdate a newer copy (a reload that lost localStorage's writes, B24)", async () => {
+    vi.resetModules();
+    const lc = await import("../../src/settings/local-copy");
+    const copy = { "canvast.settings": { at: 5_000, text: JSON.stringify({ "pen.color": "#2563eb" }) } };
+    const db = { deviceCopy: async () => copy, saveDeviceCopy: async () => undefined };
+    const st = memory({ "canvast.settings": "{}", "canvast.settings@at": "1000" });
+    st.setItem("canvast.settings", JSON.stringify({ "ui.view": "canvas" })); // (the page's own save at its start, on the stale value)
+    lc.localWrote("canvast.settings", st);
+    expect(await lc.startLocalCopy(db, st, () => undefined)).toEqual(["canvast.settings"]);
+    expect(new SettingsStore(st).get("pen.color")).toBe("#2563eb");
   });
 
   it("falls back to the default for damaged or hand-edited stored values", () => {
