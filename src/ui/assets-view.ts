@@ -217,6 +217,8 @@ export function syncChildren(parent: HTMLElement, els: readonly HTMLElement[]): 
 }
 /** Thumbnails made at once: one per core, 2 to 6 (an older computer with two cores decoded six big pictures at once: B42). */
 const THUMB_MAKERS = Math.min(6, Math.max(2, (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4));
+/** The thumbnail queue as it stands, for the debug hook (`thumbQueue`, B42): read by the library bench, never by the app. */
+export const thumbQueueStats = { makers: THUMB_MAKERS, making: 0, mostMaking: 0, waiting: 0, urgentWaiting: 0, made: 0, readMs: 0, makeMs: 0 };
 /** "Where it is used" lists this many canvases, then a button for the rest. */
 const PLACES_SHOWN = 5;
 /** How many tags, properties and notes linking to it the details panel lists before Show more. */
@@ -1078,7 +1080,15 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const waiting: Array<{ job: ThumbJob; go: () => void; drop: () => void }> = [];
   let making = 0;
   let quietTurn = false, quietWait = false;
+  const tally = (): void => {
+    const q = thumbQueueStats;
+    q.making = making;
+    q.mostMaking = Math.max(q.mostMaking, making);
+    q.waiting = waiting.length;
+    q.urgentWaiting = waiting.filter((w) => w.job.urgent).length;
+  };
   const pump = (): void => {
+    queueMicrotask(tally);
     while (making < THUMB_MAKERS && waiting.length) {
       let i = waiting.length - 1;
       while (i >= 0 && !waiting[i]!.job.urgent) i--;
@@ -1143,9 +1153,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         pump();
       });
       try {
+        const readAt = performance.now();
         const rec = await assets.record(hash);
+        thumbQueueStats.readMs += performance.now() - readAt;
         if (!rec) throw new Error("missing");
+        const makeAt = performance.now();
         const made = await makeThumb(rec);
+        thumbQueueStats.makeMs += performance.now() - makeAt;
+        thumbQueueStats.made++;
         if (made) {
           // A PDF or a comic book imported before its pages were drawn: its item takes its first page's shape.
           if (!made.notKept && (isPdfFile(rec) || isArchiveFile(rec.name)) && rec.pixelW === FILE_CARD_W && rec.pixelH === FILE_CARD_H && !session.readOnly) {

@@ -101,7 +101,7 @@ async function thumbsPass({ app, page }) {
     const state = (c) => (c.querySelector("img.is-broken") ? "broken" : c.querySelector(".thumb-slot.is-waiting") ? "waiting" : c.querySelector("img.is-loaded") ? "shown" : "other");
     const n = { shown: 0, waiting: 0, broken: 0, other: 0 };
     for (const c of inView) n[state(c)]++;
-    return { inView: inView.length, ...n, heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 2 ** 20) };
+    return { inView: inView.length, ...n, heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 2 ** 20), queue: window.__canvastDebug.thumbQueue?.() };
   });
   const rows = [];
   for (const [i, where] of ["the top", "one screen down", "three screens down", "back at the top"].entries()) {
@@ -114,6 +114,8 @@ async function thumbsPass({ app, page }) {
       await page.waitForTimeout(500);
       last = await look();
       heapMax = Math.max(heapMax, last.heap);
+      // (how it fills in: the cards shown, and the queue, every 2 s)
+      if (Math.round((performance.now() - t) / 500) % 4 === 0) console.log(`  ${ms(t)}: shown ${last.shown}/${last.inView}, queue ${JSON.stringify(last.queue)}`);
       if (!last.waiting && last.inView) break;
     }
     if (i === 1) printProfile((await cdp.send("Profiler.stop")).profile, "thumbnails one screen down");

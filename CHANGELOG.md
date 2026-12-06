@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.23 — The thumbnail queue measured (2026-12-06)
+
+### For developers
+
+- `__canvastDebug.thumbQueue()`: the Library's thumbnail queue (makers, making now and at most, waiting and how many urgent, made, time reading originals and making); the library bench's `--thumbs` logs it every 2 s while a screen fills in (B42: 1.1.22 did not make a screen of big pictures faster either, the page idle most of the time).
+
 ## 1.1.22 — Thumbnails of cards scrolled into view hurried (2026-12-06)
 
 - **Fixed before release:** 1.1.21 did not make a screen of big pictures faster (measured again: 41 s): the cards it was about had been put in the page beyond the view, their pictures asked for once as not urgent, and never asked again when scrolled into view. Now such a card's picture is hurried when it comes into view (B42). ([The gallery](README.md#the-gallery))
