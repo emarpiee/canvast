@@ -242,6 +242,16 @@ function runningCanvast(pid: number): boolean {
   }
 }
 
+/** `full`, or `name (2).ext`, `name (3).ext`… when it is taken: a file saved never replaces one already there. */
+function freeFile(full: string): string {
+  const dot = basename(full).lastIndexOf(".");
+  const stem = dot > 0 ? full.slice(0, full.length - (basename(full).length - dot)) : full;
+  const ext = dot > 0 ? basename(full).slice(dot) : "";
+  let out = full;
+  for (let n = 2; existsSync(out); n++) out = `${stem} (${n})${ext}`;
+  return out;
+}
+
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /**
@@ -658,14 +668,6 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
     const id = randomUUID();
     streams.set(id, { tmp, target, fh: await open(tmp, "w", copy ? 0o600 : 0o666), replace, copy });
     return id;
-  };
-  const freeFile = (full: string): string => {
-    const dot = basename(full).lastIndexOf(".");
-    const stem = dot > 0 ? full.slice(0, full.length - (basename(full).length - dot)) : full;
-    const ext = dot > 0 ? basename(full).slice(dot) : "";
-    let out = full;
-    for (let n = 2; existsSync(out); n++) out = `${stem} (${n})${ext}`;
-    return out;
   };
   ipcMain.handle("canvast:stream", async (e, op: unknown, ...args: unknown[]) => {
     own(e);
@@ -1385,6 +1387,16 @@ async function openWindow(workspace: string): Promise<void> {
   const allowed = new Set(["clipboard-read", "clipboard-sanitized-write", "persistent-storage"]);
   ses.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)));
   ses.setPermissionCheckHandler((_wc, permission) => allowed.has(permission));
+  // A file the page downloads (Export's Download): into the export folder when one is named (tests, the canvast tools), never asking with no
+  // window; otherwise the system's save dialog, as usual. The tools read the line said when it is written.
+  ses.on("will-download", (_e, item) => {
+    const dir = process.env["CANVAST_EXPORT_DIR"];
+    if (!dir) return void (HEADLESS && item.cancel());
+    mkdirSync(dir, { recursive: true });
+    const to = freeFile(join(dir, cleanWholeName(item.getFilename(), "file")));
+    item.setSavePath(to);
+    item.once("done", (_d, state) => console.error(`canvast: ${state === "completed" ? "saved" : "could not save"} ${to}`));
+  });
   ses.webRequest.onBeforeRequest((details, done) => {
     // (and the AI agents' link, on this computer only: Settings > AI agents, ADR 0205)
     const ok = /^(app|data|blob|devtools|chrome-extension):/.test(details.url) || details.url.startsWith(`ws://127.0.0.1:${AGENT_PORT}/canvast?`);

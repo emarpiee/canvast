@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.27 — Export and agents with no window (2026-12-06)
+
+- **Added:** `canvast-tools export` writes the canvas as a picture file with no window, and `mcp --headless` gives an AI agent canvast with no window on a workspace (B29) ([canvast with no window](README.md#canvast-with-no-window))
+
+### For developers
+
+- The desktop app saves a page's download into `CANVAST_EXPORT_DIR` when it is set (never a dialog with no window), and says each file on its standard error; `freeFile` is shared at the top of `desktop/main.ts`. The desktop test of no-window runs exports a PNG.
+
 ## 1.1.26 — canvast with no window (2026-12-06)
 
 - **Added:** the canvast tools run the desktop app with no window on a workspace: `commands` lists what it can do, `run` runs a script of commands and prints what they answered; commands that would ask you are refused unless `--allow` (B29, first part) ([canvast with no window](README.md#canvast-with-no-window))

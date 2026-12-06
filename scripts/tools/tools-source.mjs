@@ -6,7 +6,7 @@
 //   node canvast-tools.mjs share <folder> [--hidden] [--write] [--devices | --only-devices] [--port N] [--password P] [--dotfiles]
 //   node canvast-tools.mjs devices              the saved devices that may sign in to a shared folder
 //   node canvast-tools.mjs mcp                  the link to AI agents: an MCP server for canvast (ADR 0205)
-//   node canvast-tools.mjs commands|run …       canvast with no window: its commands listed, or run from a script (B29)
+//   node canvast-tools.mjs commands|run|export … canvast with no window: its commands listed, run from a script, a canvas exported (B29)
 // ⚠️ This is the tools' SOURCE: it needs the rest of the repository and does not run on its own. The file to run (or give anyone) is
 // the built one, dist-tools/canvast-tools.mjs (`npm run build:tools`), or canvast-tools.mjs from a release.
 // The released file is built from this one and the app's own code (desktop/share-dav.ts, desktop/self-cert.ts) by
@@ -366,11 +366,14 @@ const HELP = `canvast tools: your canvast workspace (or any folder) without the 
       --dotfiles       names starting with a dot are shared too
   devices                                        add, rename, change or delete the saved devices
   mcp                                            the link to AI agents (an MCP server for canvast; the menu's Connect an AI agent says how)
+  mcp --headless <workspace> [--allow]           the same, to canvast with no window on the workspace (started and closed with the agent)
   canvast with no window (the desktop app, run hidden on a workspace; close it on that workspace first):
   commands <workspace> [--filter WORDS]          the commands canvast can run, with their options
   run <workspace> <script.json> [--allow]        the commands of a script, in order: [{"id": "…", "options": {…}}, …]; what they
                                                  answered is printed as JSON. --allow lets the commands that ask you first run
                                                  (deleting, writing files…); without it they are refused
+  export <workspace> <output folder> [--format png|webp|jpeg|svg|pdf] [--background transparent|white|black|#rrggbb]
+                                                 the canvas open in the workspace, as a picture file in the folder
       --app PROGRAM    the canvast desktop app (its AppImage, or the program); or set CANVAST_APP`;
 /** This build's version (written in by the build; "dev" from the source). */
 const TOOLS_VERSION = typeof __TOOLS_VERSION__ === "string" ? __TOOLS_VERSION__ : "dev";
@@ -409,26 +412,39 @@ function agentFlow() {
  * Start the desktop app with no window on `workspace`, linked to these tools with a code of this run only; `fn` gets the call to it
  * (`list`, `run`, `batch`, as an agent's). The app is closed afterwards as a window is (its last writes saved), whatever `fn` did.
  */
-export async function withHeadless({ workspace, app = process.env.CANVAST_APP, allow = false, waitMs = 120_000, log = () => undefined, args = [] }, fn) {
+export async function withHeadless({ workspace, app = process.env.CANVAST_APP, allow = false, waitMs = 120_000, log = () => undefined, args = [], exportDir, input = null, output = new PassThrough() }, fn) {
   if (!app) throw new Error("say where the canvast desktop app is: --app <its AppImage or program>, or set CANVAST_APP.");
   if (!existsSync(workspace) || !lstatSync(workspace).isDirectory()) throw new Error(`there is no folder ${workspace}.`);
   const code = newCode();
-  const bridge = await startBridge({ code, input: null, output: new PassThrough(), log, waitMs });
+  const bridge = await startBridge({ code, input, output, log, waitMs, version: TOOLS_VERSION });
   // (a folder is a build of the app run with Electron, as in development; anything else is the program itself)
   const dir = lstatSync(app).isDirectory();
   const program = dir ? (await import("electron")).default : app;
   const child = spawn(program, [...(dir ? [app] : []), "--headless", `--workspace=${resolve(workspace)}`, ...args], {
-    env: { ...process.env, CANVAST_AGENT_CODE: code, CANVAST_AGENT_ALLOW: allow ? "1" : "" },
+    env: { ...process.env, CANVAST_AGENT_CODE: code, CANVAST_AGENT_ALLOW: allow ? "1" : "", ...(exportDir ? { CANVAST_EXPORT_DIR: resolve(exportDir) } : {}) },
     stdio: ["ignore", "ignore", "pipe"],
   });
   let said = "";
-  child.stderr.on("data", (d) => (said = `${said}${d}`.slice(-4000)));
+  const saved = [];
+  const onSaved = new Set();
+  child.stderr.on("data", (d) => {
+    said = `${said}${d}`.slice(-4000);
+    for (const m of String(d).matchAll(/^canvast: (saved|could not save) (.+)$/gm)) saved.push({ ok: m[1] === "saved", path: m[2] });
+    for (const f of onSaved) f();
+  });
+  /** The files the app wrote into the export folder, once `n` are told (or after `ms`). */
+  const files = (n, ms = 120_000) => new Promise((done) => {
+    const check = () => saved.length >= n && (onSaved.delete(check), clearTimeout(t), done(saved.slice()));
+    const t = setTimeout(() => (onSaved.delete(check), done(saved.slice())), ms);
+    onSaved.add(check);
+    check();
+  });
   const gone = new Promise((done) => child.once("exit", (code) => done(code)));
   // (the app stopping before it linked is said at once, with what it wrote, not after the wait)
   const early = gone.then((code) => { throw new Error(`canvast stopped (${code}) before it linked: ${said.trim().split("\n").filter((l) => l.startsWith("canvast")).pop() ?? "see its output above"}`); });
   try {
     await Promise.race([bridge.app("list", { filter: "" }), early]);
-    return await fn(bridge.app);
+    return await fn(bridge.app, files);
   } finally {
     early.catch(() => undefined);
     if (child.exitCode === null) {
@@ -463,11 +479,35 @@ async function main(args) {
     printShare({ ...s, devices: o.devices || o.only }, resolve(folder), o.write);
     return new Promise(() => {});
   }
+  if (mode === "mcp" && flag("--headless")) {
+    // (an agent's canvast with no window: the agent starts the tools, the tools start canvast on the workspace; both stop with the agent)
+    const o = { app: value("--app"), allow: flag("--allow") };
+    const [ws] = rest;
+    if (!ws) return (console.error(HELP), process.exit(2));
+    const log = (s) => process.stderr.write(`${s}\n`);
+    await withHeadless({ workspace: resolve(ws), app: o.app, allow: o.allow, input: process.stdin, output: process.stdout, log }, () => new Promise((done) => process.stdin.once("end", done)));
+    return process.exit(0);
+  }
   if (mode === "mcp") {
     // (the agent's: the standard output is the protocol's, so everything said goes to the standard error)
     await startBridge({ code: agentCode(), version: TOOLS_VERSION });
     process.stderr.write(`canvast tools: waiting for canvast on 127.0.0.1:${AGENT_PORT} (Settings > AI agents, pairing code ${agentCode()}).\n`);
     return new Promise(() => {});
+  }
+  if (mode === "export") {
+    const o = { app: value("--app"), format: value("--format") ?? "png", background: value("--background") };
+    const [ws, out] = rest;
+    if (!ws || !out) return (console.error(HELP), process.exit(2));
+    const options = { action: "download", format: o.format, ...(o.background ? { background: o.background } : {}) };
+    const r = await withHeadless({ workspace: resolve(ws), app: o.app, allow: true, exportDir: out }, async (call, files) => {
+      // (Export takes what is selected: everything on the canvas)
+      const ran = await call("batch", { steps: [{ id: "edit.selectAll" }, { id: "export.picture", options }], stopOnError: true });
+      const failed = ran?.ok === false ? ran : ran?.results?.find((x) => x?.ok === false);
+      return failed ? { ok: false, error: failed.error, files: [] } : { ok: true, files: await files(1) };
+    });
+    for (const f of r.files) console.log(f.ok ? f.path : `could not save ${f.path}`);
+    if (r.ok === false || !r.files.some((f) => f.ok)) throw new Error(r.error ?? "nothing was exported.");
+    return;
   }
   if (mode === "commands" || mode === "run") {
     const o = { app: value("--app"), filter: value("--filter"), allow: flag("--allow") };
