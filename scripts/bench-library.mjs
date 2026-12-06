@@ -104,6 +104,50 @@ function printProfile(profile, title) {
   }
 }
 
+// ---- why the smallest thumbnails make layers (B2): the layers, their reasons and the frame time under a few CSS variants ----
+async function layerProbe(page) {
+  await page.locator('[data-layout="grid"]').first().click();
+  await page.locator(".assets-size input").evaluate((el) => { el.value = "96"; el.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.waitForTimeout(2000);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("DOM.getDocument", { depth: -1 });
+  let latest = [];
+  cdp.on("LayerTree.layerTreeDidChange", (e) => { if (e.layers) latest = e.layers; });
+  await cdp.send("LayerTree.enable");
+  const variants = [
+    ["as it is", ""],
+    ["no ring", ".asset-card::after { display: none !important; }"],
+    ["no name, no chip", ".asset-info, .asset-thumb .ext-chip { display: none !important; }"],
+    ["no pictures", ".asset-thumb img { display: none !important; }"],
+    ["card not clipped", ".asset-card, .thumb-slot { overflow: visible !important; }"],
+    ["no blurred buttons", "* { backdrop-filter: none !important; }"],
+    ["cards not positioned", ".asset-info, .asset-thumb .ext-chip, .asset-card::after { position: static !important; }"],
+  ];
+  for (const [name, css] of variants) {
+    await page.evaluate((c) => { let st = document.getElementById("b2-probe"); if (!st) { st = document.createElement("style"); st.id = "b2-probe"; document.head.append(st); } st.textContent = c; }, css);
+    await page.evaluate(() => { document.querySelector(".assets-scroll").scrollTop = 20000; });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { document.querySelector(".assets-scroll").scrollTop += 50; });
+    await page.waitForTimeout(500);
+    const layers = latest, why = new Map();
+    for (const l of layers) {
+      const r = await cdp.send("LayerTree.compositingReasons", { layerId: l.layerId }).catch((e) => ({ compositingReasonIds: [`(gone)`] }));
+      const node = l.backendNodeId ? await cdp.send("DOM.describeNode", { backendNodeId: l.backendNodeId }).then(({ node: n }) => `${n.localName}${n.pseudoType ? `::${n.pseudoType}` : ""}${(n.attributes ?? []).reduce((a, v, i, all) => (i % 2 === 0 && v === "class" ? `.${all[i + 1].split(" ").join(".")}` : a), "")}`, () => "(node?)") : "";
+      const k = `${(r.compositingReasonIds ?? r.compositingReasons ?? []).join(",") || "(no reason)"} ${node}${l.drawsContent ? "" : " [empty]"}`;
+      why.set(k, (why.get(k) ?? 0) + 1);
+    }
+    const box = await page.locator(".assets-scroll").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.evaluate(() => { const w = window; w.__f = []; w.__on = true; let last = performance.now(); const t = (n) => { w.__f.push(n - last); last = n; if (w.__on) requestAnimationFrame(t); }; requestAnimationFrame(t); });
+    for (let i = 0; i < 60; i++) { await page.mouse.wheel(0, 200); await page.waitForTimeout(16); }
+    const ms = await page.evaluate(() => { const w = window; w.__on = false; const f = w.__f.slice(1); return f.reduce((a, b) => a + b, 0) / f.length; });
+    console.log(`layer probe, ${name}: ${layers.length} layers, ${(1000 / ms).toFixed(0)} FPS`);
+    for (const [k, n] of [...why].sort((a, b) => b[1] - a[1]).slice(0, 6)) console.log(`    ${String(n).padStart(4)}  ${k}`);
+  }
+  await page.evaluate(() => document.getElementById("b2-probe")?.remove());
+  await cdp.detach();
+}
+
 // ---- scrolling the Library view (--scroll) ----
 const scrollRows = [];
 const timeRows = [];
@@ -316,6 +360,7 @@ if (SCROLL) {
   for (const pass of ["first time", "again"])
     for (const mode of ["grid", "list"])
       for (const size of [96, 240]) await scrollPass(s.page, mode, size, pass);
+  await layerProbe(s.page).catch((e) => console.log(`layer probe stopped: ${e.message.split("\n")[0]}`));
   for (const grip of ["side", "insp"]) for (const size of [96, 240]) await resizePass(s.page, grip, size);
   await dragPasses(s.page).catch((e) => console.log(`drag passes stopped: ${e.message.split("\n")[0]}`));
   note("after scrolling: page heap", await heap(s.page));
