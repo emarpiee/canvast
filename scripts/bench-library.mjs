@@ -105,6 +105,8 @@ async function thumbsPass({ app, page }) {
   });
   const rows = [];
   for (const [i, where] of ["the top", "one screen down", "three screens down", "back at the top"].entries()) {
+    // (the first screen down is profiled: where the time of making its thumbnails goes)
+    if (i === 1) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 500 }); await cdp.send("Profiler.start"); }
     if (i) await page.evaluate((k) => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop = k ? sc.clientHeight * k : 0; }, [0, 1, 3, 0][i]);
     const t = performance.now();
     let last = await look(), heapMax = last.heap;
@@ -114,6 +116,7 @@ async function thumbsPass({ app, page }) {
       heapMax = Math.max(heapMax, last.heap);
       if (!last.waiting && last.inView) break;
     }
+    if (i === 1) printProfile((await cdp.send("Profiler.stop")).profile, "thumbnails one screen down");
     const [rss, peak] = mem();
     const row = [where, last.inView, last.shown, last.broken, last.other, last.waiting, ms(t), `${heapMax} MB`, rss, peak];
     console.log(`thumbs, ${where}: ${JSON.stringify(last)} in ${ms(t)}; page memory ${rss}, at most ${peak}`);
