@@ -244,13 +244,17 @@ test("a sheet on a sheet is picked first, as a frame in a frame; a double click 
   await expect.poll(async () => JSON.stringify(await px(app, 500, 470)), { message: "the inner sheet outlined" }).not.toBe(JSON.stringify(edge));
   await click(app, 600, 400);
   expect(await selection(app), "the inner sheet (with what is on it), not the outer one").toEqual([inner.id, r.id].sort());
-  await p.mouse.dblclick(600, 400);
-  expect(await selection(app), "a double click goes into it").toEqual([r.id]);
+  // the sheet selected, a click picks what is on it; Shift+Enter goes back to the sheet
+  await click(app, 600, 400);
+  expect(await selection(app), "a click in the selected sheet picks what is on it").toEqual([r.id]);
   await key(app, "Shift+Enter");
-  // (the sheet, gone into, is picked alone; it still moves with what is on it)
   const back = await selection(app);
   expect(back, "Shift+Enter: back to its sheet").toContain(inner.id);
   expect(back, "not the outer one").not.toContain(outer.id);
+  // with nothing selected, a double click goes straight to what is on the inner sheet (a double click on it then edits its points, as in design tools)
+  await click(app, 150, 650);
+  await p.mouse.dblclick(600, 400);
+  expect(await selection(app), "a double click goes into it").toEqual([r.id]);
   expect(app.consoleErrors).toEqual([]);
 });
 

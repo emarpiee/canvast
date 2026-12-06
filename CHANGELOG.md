@@ -6,7 +6,7 @@
 
 ### For developers
 
-- A pictures test moves the pointer off the shape before reading its pixels (the pointer outlines what is under it), and the sheet-in-a-sheet test starts its presses right of the dev panel and takes Shift+Enter's sheet alone (a sheet gone into is picked without what is on it).
+- A pictures test moves the pointer off the shape before reading its pixels (the pointer outlines what is under it), and the sheet-in-a-sheet test starts its presses right of the dev panel and presses Shift+Enter before a double click (a double click on a picked shape edits its points).
 
 ## 1.1.38 — A sheet's adjustments, as a frame's (2026-12-06)
 
