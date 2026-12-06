@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.21 — Library thumbnails in view made at once (2026-12-06)
+
+- **Fixed:** a card scrolled into view whose thumbnail was already waiting in the background queue waited its turn there, one at a time: a screen of big pictures could take most of a minute on a slower computer (measured, processor slowed 4 times: 15 photos of 12 megapixels in 38 s, the page idle most of it). It is now made at once, beside the others in view (B42). ([The gallery](README.md#the-gallery))
+- **Fixed:** a thumbnail whose file could not be read (a file still arriving in a synced folder) is tried again after 10, 30 and 90 seconds while its card is on screen; before, it stayed blank until the library was read again (B42).
+- **Changed:** thumbnails are made as many at once as the computer has cores (2 to 6; it was always 6), so an older computer decodes fewer big pictures at the same time (B42).
+
+### For developers
+
+- The library bench's `--thumbs` (workflow input *thumbs*): big pictures with no thumbnails yet on a slowed processor; time until the cards in view are shown, failures, memory, and a profile of the slow screen.
+
 ## 1.1.20 — Tests set settings as the app does (2026-12-06)
 
 ### For developers

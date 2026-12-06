@@ -215,8 +215,8 @@ export function syncChildren(parent: HTMLElement, els: readonly HTMLElement[]): 
   }
   if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
-/** How many thumbnails are made from their originals at once. */
-const THUMB_MAKERS = 6;
+/** Thumbnails made at once: one per core, 2 to 6 (an older computer with two cores decoded six big pictures at once: B42). */
+const THUMB_MAKERS = Math.min(6, Math.max(2, (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4));
 /** "Where it is used" lists this many canvases, then a button for the rest. */
 const PLACES_SHOWN = 5;
 /** How many tags, properties and notes linking to it the details panel lists before Show more. */
@@ -1111,7 +1111,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const had = thumbs.get(hash);
     if (had) {
       had.wants.push(wanted);
-      had.urgent ||= urgent;
+      // Already waiting in the background queue (made one at a time) and now in view: the queue is told, so it is made at once beside the
+      // others in view; before, it waited its turn, and a screen of big pictures took one after another (B42: 15 in 38 s, slowed 4 times).
+      if (urgent && !had.urgent) (had.urgent = true), pump();
       return had.p;
     }
     const custom = (entryOf(hash) && meta(entryOf(hash)!).thumb) || null;
@@ -1161,10 +1163,13 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       }
     })();
     job.p.then(
-      () => (job.wants = []),
+      () => ((job.wants = []), tries.delete(hash)),
       (e) => {
         if (e instanceof ThumbSkipped && thumbs.get(hash) === job) thumbs.delete(hash); // asked again later, it is made then
-        else job.failed = true; // tried again when the library is read again (the file may have been mid-move, or the hidden items locked)
+        else {
+          job.failed = true; // tried again when the library is read again (the file may have been mid-move, or the hidden items locked)
+          retryLater(hash, job);
+        }
       },
     );
     thumbs.set(hash, job);
@@ -1318,6 +1323,24 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         if (!(e instanceof ThumbSkipped)) slotState(img, "broken");
       },
     );
+  };
+  /**
+   * A thumbnail whose file could not be read (still arriving in a synced folder, a slow disk, moved meanwhile) is asked for again a few
+   * times while its card is on the screen (after 10 s, 30 s and 90 s): before, it stayed broken until the library was read again (B42).
+   */
+  const RETRY_MS = [10_000, 30_000, 90_000];
+  const tries = new Map<string, number>();
+  const retryLater = (hash: string, job: ThumbJob): void => {
+    const n = tries.get(hash) ?? 0;
+    if (n >= RETRY_MS.length) return;
+    tries.set(hash, n + 1);
+    window.setTimeout(() => {
+      if (thumbs.get(hash) !== job) return; // (asked again meanwhile)
+      const img = mounted.get(hash)?.el.querySelector<HTMLImageElement>("img.is-broken");
+      if (!img) return void tries.delete(hash); // (off the screen: asked again, from the start, when it is back)
+      thumbs.delete(hash);
+      loadThumb(img);
+    }, RETRY_MS[n]);
   };
   const dropStaleThumbs = (): void => {
     const live = pagesNow() ? null : new Set(listing?.entries.map((e) => e.hash)); // (listed a page at a time: only failed ones are made again)
