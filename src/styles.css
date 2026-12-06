@@ -971,6 +971,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .adj-map-bar[hidden], .adj-row[hidden], .adj-map-edit[hidden] { display: none; }
 .adj-map-edit, .adj-row button { height: var(--field-h); padding: 0 var(--s-6); background: none; color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); cursor: pointer; font: var(--font-value); }
 .adj-map-edit:hover, .adj-row button:hover { background: var(--hud-hover); }
+.adj-row > .set-colour { grid-column: 2 / -1; justify-self: end; } /* (a shadow's colour: the settings' colour button, its dot and hex, at the row's right edge) */
 .adj-map-out { text-align: right; font: var(--font-value); color: var(--hud-fg); }
 .adj-foot { display: grid; gap: var(--s-4); padding: var(--s-4) var(--s-6) var(--s-4); }
 .panel-sub .adj-layers { padding: var(--s-4) var(--s-6) var(--s-4); border-bottom: var(--line-w) solid var(--hud-border); }

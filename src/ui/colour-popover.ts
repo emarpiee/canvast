@@ -1107,7 +1107,7 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
   const SHADOW_COLOUR: Record<string, "dropColor" | "innerColor"> = { "Drop shadow": "dropColor", "Inner shadow": "innerColor" };
   const colourRow = (name: string): string => {
     const k = SHADOW_COLOUR[name];
-    return k ? `<div class="adj-row"><label class="adj-label" for="adj-${k}">Colour</label><button type="button" class="swatch swatch-paint" id="adj-${k}" data-adj-colour="${k}" data-name="${name} colour" aria-haspopup="dialog" aria-expanded="false" aria-label="${name} colour" title="${name} colour: open the colour picker"><span data-paint-chip style="background:${esc((cur[k] ?? "#000000").slice(0, 7))}"></span></button></div>` : "";
+    return k ? `<div class="adj-row"><label class="adj-label" for="adj-${k}">Colour</label><button type="button" class="set-colour" id="adj-${k}" data-adj-colour="${k}" data-name="${name} colour" aria-haspopup="dialog" aria-expanded="false" aria-label="${name} colour" title="${name} colour: open the colour picker"><span class="set-colour-dot" style="background:${esc((cur[k] ?? "#000000").slice(0, 7))}"></span><span class="set-colour-hex">${esc((cur[k] ?? "#000000").slice(0, 7))}</span></button></div>` : "";
   };
   /** What each group holds, so its Reset can take it all off (a shadow's colour with it). */
   const GROUP_FIELDS: Record<string, readonly (keyof Adjust)[]> = {
@@ -1328,13 +1328,15 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
       // a shadow's colour: the app's picker beside the panel (a second press closes it)
       const k = b.dataset["adjColour"] as "dropColor" | "innerColor";
       if (child && b.getAttribute("aria-expanded") === "true") return closeChild();
-      const chip = b.querySelector<HTMLElement>("[data-paint-chip]")!;
+      const chip = b.querySelector<HTMLElement>(".set-colour-dot")!;
+      const hexText = b.querySelector<HTMLElement>(".set-colour-hex")!;
       openChildColour(pop, {
         name: b.dataset["name"]!,
         value: (cur[k] ?? "#000000").slice(0, 7),
         onInput: (hex) => {
           cur = { ...cur, [k]: hex };
           chip.style.background = hex;
+          hexText.textContent = hex;
           schedulePreview();
         },
         onChange: (hex) => {

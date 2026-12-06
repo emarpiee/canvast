@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.34 — Shadow colour button (2026-12-06)
+
+- **Fixed before release:** the Adjust panel's shadow colour shows its colour and hex code, as a colour in Settings does, at the right edge of its row (it showed an empty box) ([Adjust](README.md#adjust))
+
 ## 1.1.33 — Sheets adjusted with what is on them; crop snaps (2026-12-06)
 
 - **Added:** a sheet's adjustments can be made on everything on it: the Adjust panel's switch reads *Adjust what is on it* for a sheet that clips, and an inner shadow on the sheet then falls over the pictures in it (as a frame's would), with its colours, blur and drop shadow taking them in too (B51) ([Adjust](README.md#adjust))
