@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.22 — Thumbnails of cards scrolled into view hurried (2026-12-06)
+
+- **Fixed before release:** 1.1.21 did not make a screen of big pictures faster (measured again: 41 s): the cards it was about had been put in the page beyond the view, their pictures asked for once as not urgent, and never asked again when scrolled into view. Now such a card's picture is hurried when it comes into view (B42). ([The gallery](README.md#the-gallery))
+
 ## 1.1.21 — Library thumbnails in view made at once (2026-12-06)
 
 - **Fixed:** a card scrolled into view whose thumbnail was already waiting in the background queue waited its turn there, one at a time: a screen of big pictures could take most of a minute on a slower computer (measured, processor slowed 4 times: 15 photos of 12 megapixels in 38 s, the page idle most of it). It is now made at once, beside the others in view (B42). ([The gallery](README.md#the-gallery))

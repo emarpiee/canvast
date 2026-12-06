@@ -1795,6 +1795,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       const img = el.querySelector<HTMLImageElement>("img[data-hash]");
       if (img) loadThumb(img, dist(el) <= vh / 2);
     }
+    // A card kept from before (made beyond the view, its picture asked for as not urgent) that is now in view: its picture is hurried, so
+    // it is made beside the others in view and not one at a time in the background queue (B42: a screen of big pictures took 40 s).
+    for (const [h, m] of keep) {
+      const job = thumbs.get(h);
+      if (job && !job.urgent && !made.includes(m.el) && dist(m.el) <= vh / 2) (job.urgent = true), pump();
+    }
     // A card drawn again (its tags changed, say) keeps the keyboard.
     if (focused?.hash && !focused.el.isConnected) mounted.get(focused.hash)?.el.querySelector<HTMLElement>(".asset-card")?.focus({ preventScroll: true });
   };
