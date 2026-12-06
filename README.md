@@ -303,7 +303,7 @@ Give a print rounded corners and a thin outline, as a card on a mood board.
 
 | Feature | What it does |
 | --- | --- |
-| **Crop** | The **Crop** button of the Properties bar: the picture's handles move its window, what stays does not move, and pulling back out restores it. On a flipped picture, crop cuts the side you drag |
+| **Crop** | The **Crop** button of the Properties bar: the picture's handles move its window, what stays does not move, and pulling back out restores it. The edge being cropped snaps to the lines near it (its sheet's edges, other objects, the grid) as a resized one does; `Ctrl` while dragging turns that off. On a flipped picture, crop cuts the side you drag |
 | **Flip horizontally**, **Flip vertically** | In the **Flip** chip, or `Shift+H` and `Shift+V`: mirrored in the same box; **Reset flip** turns it back. Several selected objects are mirrored as one: they change sides too |
 | **Corners and outline** | Rounded corners and an outline, as shapes have, on pictures, video and GIFs |
 | **Masks** | By a shape, by opacity or by brightness, or a brush mask painted with the Pen (see [Masks](#masks)) |
@@ -344,6 +344,7 @@ Give prints a soft drop shadow so they read as paper laid on a table.
 | Exporting | A selection leaves room for a blur or a drop shadow. An exported SVG carries them as a filter on the shape, and making the SVG into shapes again brings them back. A vector PDF draws such a shape as a picture instead (see [Limitations](#limitations)) |
 | On a sheet that clips | The sheet cuts what a blur or a shadow spreads past its edge too |
 | **Adjust what is under it** | For shapes (rectangle, ellipse, polygon, star, speech balloon) and closed paths (a lasso drawn with the Pen, an edited shape); not a line, an open path, a sheet or a vector network: the adjustments are made on what lies under it, inside its outline, not on itself. A circle with no fill and a blur of 100 over a picture blurs that part of it; move it and the effect follows. Objects only (not the grid); its own fill and outline stay plain over it; its opacity is the strength. Selected anywhere inside; *Adjustment ellipse* in Layers. Editing its nodes or making it a path keeps it |
+| **Adjust what is on it** | The same switch for a sheet that clips what is on it: its adjustments are made on the sheet and everything on it as one picture. An inner shadow on a sheet falls over the pictures in it, as a frame's would; its colours, blur and drop shadow take in what is on it too. Off, a sheet's adjustments are its own |
 
 ### Video, audio and GIFs
 

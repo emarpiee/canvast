@@ -70,6 +70,16 @@ test("crop: the picture's handles move its window, what stays does not move, pul
   const bw = await boxOf(app, pic.id);
   expect(bw.maxX - bw.minX).toBeCloseTo(b0.maxX - b0.minX, 0);
   expect(bw.minX).toBeCloseTo(b0.minX, 0);
+  // a cropped edge snaps to a line near it (here a shape's side under the picture), as a resized one does
+  await p.keyboard.press("u");
+  await app.drag({ x: Math.round(bw.minX) + 10, y: Math.round(bw.maxY) + 40 }, { x: Math.round(bw.minX) + 63, y: Math.round(bw.maxY) + 90 }, 4);
+  const shape = (await objs(app)).at(-1)!;
+  const sb = await boxOf(app, shape.id);
+  await p.keyboard.press("v");
+  await p.mouse.click(Math.round(bw.minX + 10), midY);
+  await p.getByRole("button", { name: "Crop the picture" }).click();
+  await app.drag({ x: Math.round(bw.maxX), y: midY }, { x: Math.round(sb.maxX) + 3, y: midY }, 6);
+  expect(Math.abs((await boxOf(app, pic.id)).maxX - sb.maxX), "the edge is on the shape's side").toBeLessThan(1);
   expect(app.consoleErrors).toEqual([]);
 });
 

@@ -468,11 +468,27 @@ export function exportSvg(
   };
   let pad = 0; // room round the drawing for a blur, which spreads past the shapes (the file's box would cut it)
   const body: string[] = [];
+  // A sheet that adjusts what is on it: it and what is on it in one group, through its filter (closed at the first object not on it).
+  let group: { sheet: string; start: number; filter: string } | null = null;
+  const closeGroup = (): void => {
+    if (!group) return;
+    const inner = body.splice(group.start);
+    body.push(`  <g filter="url(#${group.filter})">\n${inner.join("\n")}\n  </g>`);
+    group = null;
+  };
   for (const p of placed) {
+    if (group && !lay.clips(p).some((c) => c.o.id === group!.sheet)) closeGroup();
     const m = p.o.mask ? maskFor(p.o.mask.by, p.o.mask.mode, p.o.mask.invert === true) : null;
     let out = render(p);
     const adj = p.o.adjust;
-    if (adj && !isNeutral(adj) && isBackdrop(p.o)) {
+    if (adj && !isNeutral(adj) && !group && p.o.container?.clip && p.o.container.adjustAll) {
+      const bb = geometryBounds(mapSubs(p.subs, (x, y) => [(x - minX) * sc, (y - minY) * sc]));
+      const id = `a${defs.length}`;
+      const ref = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY);
+      pad = Math.max(pad, svgAdjustReach(adj, ref));
+      defs.push(svgAdjustFilter(adj, id, ref));
+      group = { sheet: p.o.id, start: body.length, filter: id };
+    } else if (adj && !isNeutral(adj) && isBackdrop(p.o)) {
       // An adjustment shape (ADR 0188): SVG cannot read what is behind, so what is drawn before it is written again, through its adjustments,
       // cut by its outline (marked derived: this app does not read it back as shapes); then the shape itself, plain.
       if (body.length) {
@@ -495,5 +511,6 @@ export function exportSvg(
     for (const c of lay.clips(p)) out = `  <g clip-path="url(#${clipFor(c)})">\n${out}\n  </g>`;
     body.push(out);
   }
+  closeGroup();
   return `<svg xmlns="http://www.w3.org/2000/svg"${usesXlink ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : ""} viewBox="0 0 ${num(w + 2 * pad)} ${num(h + 2 * pad)}" width="${size ? esc(size.w) : num(w + 2 * pad)}" height="${size ? esc(size.h) : num(h + 2 * pad)}">\n${defs.length ? `  <defs>${defs.join("")}</defs>\n` : ""}${pad ? `  <g transform="translate(${num(pad)} ${num(pad)})">\n` : ""}${body.join("\n")}${pad ? "\n  </g>" : ""}\n</svg>\n`;
 }

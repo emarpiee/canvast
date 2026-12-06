@@ -194,7 +194,26 @@ export function drawObjects(
     }
     if (clipped) c.restore();
   };
+  // A sheet that adjusts what is on it: the sheet and everything on it are drawn as one picture, then adjusted (its inner shadow falls over the
+  // pictures in it, its colours change theirs); what is on it is drawn there, not again in its own place in the list.
+  const groups = new Map<ProjectedObject, ProjectedObject[]>();
+  const taken = new Set<ProjectedObject>();
+  const adjustsAll = (po: ProjectedObject): boolean => isContainer(po.obj) && po.obj.container.clip && po.obj.container.adjustAll === true && !!po.obj.adjust && !isNeutral(po.obj.adjust);
+  if (list.some(adjustsAll)) {
+    const byId = new Map(list.map((p) => [p.obj.id, p]));
+    const onSheet = (k: ProjectedObject, id: string): boolean => {
+      for (let p = k.obj.parent; p !== undefined; p = byId.get(p)?.obj.parent) if (p === id) return true;
+      return false;
+    };
+    list.forEach((po, i) => {
+      if (taken.has(po) || !adjustsAll(po)) return;
+      const kids = list.slice(i + 1).filter((k) => !taken.has(k) && onSheet(k, po.obj.id));
+      for (const k of kids) taken.add(k);
+      groups.set(po, kids);
+    });
+  }
   for (const po of list) {
+    if (taken.has(po)) continue;
     if (batchable(po)) {
       const r = runs.get(po) ?? -1;
       if (run.length && r !== runId) flush();
@@ -208,6 +227,16 @@ export function drawObjects(
     // (what a blur or a shadow spreads past the object is cut by its sheets too: the cut goes round the whole of it, adjusted and masked)
     const paintAdj = (c: CanvasRenderingContext2D): void => {
       const a = po.obj.adjust;
+      const kids = groups.get(po);
+      if (kids && a) {
+        // (a sheet that covers the view is adjusted as far as the view goes)
+        const box = po.cover ? { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height } : po.box;
+        drawAdjusted(c, { ...po, box }, a, (g) => {
+          paintOne(g, po, false);
+          if (drawObjects(g, kids, assets, vp, dpr, theme)) pending = true;
+        });
+        return;
+      }
       if (isBackdrop(po.obj)) {
         // An adjustment shape (ADR 0188): what is under it is adjusted inside its outline, then its own fill and outline go over that, plain.
         const ev = !!po.obj.evenodd;

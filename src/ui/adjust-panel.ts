@@ -18,8 +18,11 @@ export interface AdjustPanelActions {
   previewAdjust(a: Adjust): void;
   commitAdjust(a: Adjust, label: string): void;
   adjustStyles(): { save(name: string, a: Adjust): Promise<void>; gradients(): Array<{ name: string; stops: readonly GradientStop[] }> };
-  /** Adjustment shapes (ADR 0188): whether the selected shapes adjust what is under them (null: the selection is not only shapes that can). */
-  backdropState(): { on: boolean; mixed: boolean } | null;
+  /**
+   * Adjustment shapes (ADR 0188): whether the selected shapes adjust what is under them, or the selected sheets what is on them (`sheets`)
+   * (null: the selection is not only shapes or sheets that can).
+   */
+  backdropState(): { on: boolean; mixed: boolean; sheets: boolean } | null;
   setBackdrop(on: boolean): void;
 }
 
@@ -32,7 +35,7 @@ export function mountAdjustPanel(host: HTMLElement, editor: EditorState, actions
   panel.innerHTML = panelHtml({
     title: "Adjust",
     tools: `<button type="button" class="layer-btn" data-reset aria-label="Reset the adjustments" title="Reset the adjustments of the selected pictures">${ICONS.listRestart}</button>`,
-    sub: `<label class="adj-backdrop" data-adj-backdrop hidden title="The adjustments are made on what is under the shape, inside its outline, not on the shape itself"><input type="checkbox" data-testid="adjust-backdrop">${ICONS.adjustShape}<span>Adjust what is under it</span></label><div data-adj-sub></div>`,
+    sub: `<label class="adj-backdrop" data-adj-backdrop hidden title="The adjustments are made on what is under the shape, inside its outline, not on the shape itself"><input type="checkbox" data-testid="adjust-backdrop">${ICONS.adjustShape}<span data-adj-backdrop-label>Adjust what is under it</span></label><div data-adj-sub></div>`,
     body: `<div class="adjust-body"></div>`,
     foot: `<div data-adj-foot></div>`,
   });
@@ -47,7 +50,7 @@ export function mountAdjustPanel(host: HTMLElement, editor: EditorState, actions
   const backdropBox = backdropRow.querySelector<HTMLInputElement>("input")!;
   // The Adjust panel's commands (ADR 0205): its backdrop switch and its Reset (its sliders are the adjustments' own popover).
   commands.setProvider("adjust-panel", () => [
-    { id: "adjust.setBackdrop", group: "Adjust", kind: "adjust", title: "Adjust what is behind", hint: "The shape adjusts what is under it, or not", risk: "edit", why: () => null, options: [{ name: "on", type: "boolean", doc: "on or off", required: true }], exec: (o) => actions.setBackdrop(o["on"] === true) },
+    { id: "adjust.setBackdrop", group: "Adjust", kind: "adjust", title: "Adjust what is behind or on it", hint: "A shape: what is under it; a sheet: on it", risk: "edit", why: () => null, options: [{ name: "on", type: "boolean", doc: "on or off", required: true }], exec: (o) => actions.setBackdrop(o["on"] === true) },
     { id: "adjust.reset", group: "Adjust", kind: "adjust", title: "Reset the adjustments shown", hint: "In the Adjust panel", risk: "edit", why: () => (shown?.handle ? null : "Nothing is being adjusted."), exec: () => shown?.handle?.reset() },
   ]);
   backdropBox.addEventListener("change", () => void pressCommand("adjust.setBackdrop", { on: backdropBox.checked }));
@@ -78,6 +81,9 @@ export function mountAdjustPanel(host: HTMLElement, editor: EditorState, actions
     const bd = actions.backdropState();
     backdropRow.hidden = !bd;
     if (bd) {
+      // (one switch: a shape adjusts what is under it, a sheet what is on it)
+      backdropRow.querySelector<HTMLElement>("[data-adj-backdrop-label]")!.textContent = bd.sheets ? "Adjust what is on it" : "Adjust what is under it";
+      backdropRow.title = bd.sheets ? "The adjustments are made on the sheet and everything on it, as one picture: an inner shadow falls over the pictures in it" : "The adjustments are made on what is under the shape, inside its outline, not on the shape itself";
       backdropBox.checked = bd.on;
       backdropBox.indeterminate = bd.mixed;
     }

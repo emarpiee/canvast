@@ -30,10 +30,13 @@ const SMOOTH_PX = 24;
 /** The most a shadow is grown or shrunk by at the layer's own resolution (the filter that does it is slower the wider it is). */
 const MAX_SPREAD_PX = 48;
 const layers: HTMLCanvasElement[] = [];
+/** Where this drawing's scratch layers start: a sheet adjusted with what is on it draws adjusted objects inside its own, on layers of their own. */
+let base = 0;
+const NESTED = 10;
 
 /** A scratch canvas of this size, cleared (the context is plain: the pixels stay on the graphics card). */
 function layer(i: number, w: number, h: number): CanvasRenderingContext2D {
-  const c = (layers[i] ??= document.createElement("canvas"));
+  const c = (layers[base + i] ??= document.createElement("canvas"));
   c.width = w; // (also clears it, and resets the state)
   c.height = h;
   return c.getContext("2d")!;
@@ -86,7 +89,12 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   const refDev = refFull / s; // (the size every blur and offset is a share of, at the layer's resolution)
   const draw = (g: CanvasRenderingContext2D): void => {
     g.setTransform(t.a / s, 0, 0, t.d / s, (t.e - x0) / s, (t.f - y0) / s);
-    withClipExtra(pad, () => body(g));
+    base += NESTED;
+    try {
+      withClipExtra(pad, () => body(g));
+    } finally {
+      base -= NESTED;
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
   };
   let out: HTMLCanvasElement;
@@ -110,7 +118,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
     }
   } else {
     // (no canvas filter here: the same adjustments are made on the pixels)
-    const c = (layers[0] ??= document.createElement("canvas"));
+    const c = (layers[base] ??= document.createElement("canvas"));
     c.width = w;
     c.height = h;
     if (!adjustInto(c, draw, a, refDev)) return body(ctx);

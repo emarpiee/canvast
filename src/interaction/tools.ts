@@ -97,7 +97,7 @@ type Gesture =
   | { kind: "lasso"; pointerId: number }
   | { kind: "erase"; pointerId: number; last: ScreenPoint; picked: Set<ObjectId>; trail: ScreenPoint[] }
   /** Cropping the picked picture (ADR 0118): a side or corner of its box moves its window of the source. */
-  | { kind: "crop"; pointerId: number; base: ImageObject; sides: { l: boolean; r: boolean; t: boolean; b: boolean }; start: ScreenPoint; ppu: number }
+  | { kind: "crop"; pointerId: number; base: ImageObject; sides: { l: boolean; r: boolean; t: boolean; b: boolean }; start: ScreenPoint; ppu: number; /** The handle's place, and the edges and lines a cropped edge snaps to (null: snapping off). */ at: ScreenPoint; snap: SnapContext | null }
   | { kind: "press"; pointerId: number; start: ScreenPoint; target: CanvasObject | null; additive: boolean; click?: CanvasObject | null; exact?: boolean }
   | { kind: "move"; pointerId: number; frame: Frame; startWorld: WorldPoint; startScreen: ScreenPoint; ids: ObjectId[]; snap: SnapContext | null }
   | { kind: "marquee"; pointerId: number; start: ScreenPoint; additive: boolean }
@@ -1594,7 +1594,7 @@ export function attachTools(
         if (pic?.kind === "image" && po && po.proj.ppu > 0 && Number.isFinite(po.proj.ppu)) {
           const [cx, cy] = sel.frame.centre;
           const sides = h.edge ? { l: h.edge === "w", r: h.edge === "e", t: h.edge === "n", b: h.edge === "s" } : { l: h.at[0] < cx, r: h.at[0] > cx, t: h.at[1] < cy, b: h.at[1] > cy };
-          g = { kind: "crop", pointerId: e.pointerId, base: pic, sides, start: s, ppu: po.proj.ppu };
+          g = { kind: "crop", pointerId: e.pointerId, base: pic, sides, start: s, ppu: po.proj.ppu, at: { x: h.at[0], y: h.at[1] }, snap: editor.snap ? snapContext([pic.id], view.frame) : null };
           return;
         }
         const words = ids.length === 1 ? doc.get(ids[0]!) : undefined;
@@ -2523,7 +2523,12 @@ export function attachTools(
         updateNode(s, keys(e).alt);
         break;
       case "crop": {
-        const dx = (s.x - g.start.x) / g.ppu, dy = (s.y - g.start.y) / g.ppu; // (local units: an upright picture's box is aligned with the screen)
+        // The edge being cropped snaps to the lines round it (its sheet's edges, other objects, the grid), as a resized one does; Ctrl: no snapping.
+        const ex = g.at.x + s.x - g.start.x, ey = g.at.y + s.y - g.start.y;
+        const moveX = g.sides.l || g.sides.r, moveY = g.sides.t || g.sides.b;
+        const sn = g.snap && !(e.ctrlKey || e.metaKey) ? lineSnap(ex, ey, g.snap, moveX, moveY) : { x: null, y: null };
+        editor.guides = sn.x !== null || sn.y !== null ? { ...(sn.x !== null ? { x: sn.x } : {}), ...(sn.y !== null ? { y: sn.y } : {}) } : null;
+        const dx = ((sn.x ?? ex) - g.at.x) / g.ppu, dy = ((sn.y ?? ey) - g.at.y) / g.ppu; // (local units: an upright picture's box is aligned with the screen)
         const next = cropEdges(g.base, g.sides.l ? dx : 0, g.sides.t ? dy : 0, g.sides.r ? -dx : 0, g.sides.b ? -dy : 0);
         editor.preview = { kind: "replace", ids: [next.id], objs: new Map([[next.id, next]]) };
         replaceCommit = "Crop picture";
@@ -2677,6 +2682,7 @@ export function attachTools(
       }
       case "crop": {
         const p = editor.preview;
+        editor.guides = null;
         if (cancelled || p.kind !== "replace" || !replaceCommit) editor.preview = { kind: "none" };
         else commitPreview();
         break;

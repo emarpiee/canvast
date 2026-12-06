@@ -95,6 +95,40 @@ test("a sheet holds what is drawn on it and cuts it at its edge; the Layers clip
   expect(await px(app, 800, 425)).not.toEqual(blue);
 });
 
+test("a sheet's adjustments made on what is on it too: its inner shadow falls over the shape that fills it, in one undo step", async ({ app }) => {
+  const p = app.page;
+  await key(app, "c");
+  await drag(app, [400, 300], [700, 500]);
+  const sheet = (await objs(app)).at(-1)!;
+  await key(app, "u");
+  await drag(app, [402, 302], [720, 520]); // fills the sheet (cut at its edge)
+  await key(app, "v");
+  await click(app, 150, 650);
+  const top = [550, 305] as const; // (just inside the top edge, where the inner shadow gathers)
+  const plain = await px(app, top[0], top[1]);
+  await pickSheet(app);
+  expect(await selection(app)).toEqual([sheet.id]);
+  await openAdjust(p);
+  await p.locator('.adjust-pop [data-adj-num="innerOpacity"]').fill("100");
+  await p.locator('.adjust-pop [data-adj-num="innerOpacity"]').blur();
+  await expect.poll(async () => ((await objs(app)).find((o) => o.id === sheet.id) as unknown as { adjust?: { innerOpacity?: number } }).adjust?.innerOpacity).toBe(100);
+  await click(app, 150, 650);
+  await app.frame();
+  expect(await px(app, top[0], top[1]), "on the sheet itself: under the shape, not seen").toEqual(plain);
+  await pickSheet(app);
+  await expect(p.getByTestId("adjust-panel").locator("[data-adj-backdrop]")).toContainText("Adjust what is on it");
+  await p.getByTestId("adjust-backdrop").check();
+  const all = async () => ((await objs(app)).find((o) => o.id === sheet.id)!.container as { adjustAll?: boolean }).adjustAll;
+  await expect.poll(all).toBe(true);
+  await click(app, 150, 650);
+  await expect.poll(async () => { await app.frame(); return JSON.stringify(await px(app, top[0], top[1])); }, { message: "over the shape: darker at the edge" }).not.toBe(JSON.stringify(plain));
+  await key(app, "Control+z");
+  expect(await all(), "one undo step").toBeUndefined();
+  await key(app, "Control+Shift+z");
+  expect(await all()).toBe(true);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("moving onto and off a sheet changes what holds it; Ctrl+Alt+G puts picked objects on a new sheet and Release takes it away; a sheet moves with what is on it", async ({ app }) => {
   const p = app.page;
   await key(app, "c");

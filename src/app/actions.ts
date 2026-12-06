@@ -2859,16 +2859,42 @@ function backdropTargets(doc: DocumentStore, editor: EditorState): PathObject[] 
   return sel as PathObject[];
 }
 
-/** Whether the selected shapes adjust what is under them: on for all, on for some (mixed), or null when the selection is not only such shapes. */
-export function backdropState(doc: DocumentStore, editor: EditorState): { on: boolean; mixed: boolean } | null {
+/** The selected sheets that cut what is on them: their adjustments can be made on all of it (the sheet and what is on it, as one picture). */
+function contentSheets(doc: DocumentStore, editor: EditorState): Array<PathObject & { container: NonNullable<PathObject["container"]> }> | null {
+  const sel = [...editor.selection].map((id) => doc.get(id));
+  return sel.length && sel.every((o) => isContainer(o) && o.container.clip && !o.locked) ? (sel as Array<PathObject & { container: NonNullable<PathObject["container"]> }>) : null;
+}
+
+/**
+ * Whether the selected shapes adjust what is under them, or the selected sheets what is on them (`sheets`): on for all, on for some (mixed),
+ * or null when the selection is not only such shapes or sheets.
+ */
+export function backdropState(doc: DocumentStore, editor: EditorState): { on: boolean; mixed: boolean; sheets: boolean } | null {
+  const sh = contentSheets(doc, editor);
+  if (sh) {
+    const on = sh.filter((o) => o.container.adjustAll === true).length;
+    return { on: on === sh.length, mixed: on > 0 && on < sh.length, sheets: true };
+  }
   const t = backdropTargets(doc, editor);
   if (!t) return null;
   const on = t.filter((o) => o.backdrop === true).length;
-  return { on: on === t.length, mixed: on > 0 && on < t.length };
+  return { on: on === t.length, mixed: on > 0 && on < t.length, sheets: false };
 }
 
 /** The selected shapes adjust what is under them (or stop): one undo step (ADR 0188). */
 export function setBackdrop(doc: DocumentStore, editor: EditorState, on: boolean): void {
+  const sh = contentSheets(doc, editor);
+  if (sh) {
+    // a sheet: its adjustments are made on it and what is on it, as one picture (a frame's inner shadow over the pictures in it)
+    if (editor.blockEdit()) return;
+    const next = sh.filter((o) => (o.container.adjustAll === true) !== on).map((o): PathObject => {
+      const { adjustAll: _a, ...rest } = o.container;
+      return { ...o, container: on ? { ...rest, adjustAll: true } : rest };
+    });
+    if (next.length) doc.commit(doc.transaction(on ? "Adjust what is on the sheet" : "Adjust the sheet itself", next));
+    editor.changed();
+    return;
+  }
   const t = backdropTargets(doc, editor);
   if (!t || editor.blockEdit()) return;
   const next = t.filter((o) => (o.backdrop === true) !== on).map((o): PathObject => {

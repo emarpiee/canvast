@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.33 — Sheets adjusted with what is on them; crop snaps (2026-12-06)
+
+- **Added:** a sheet's adjustments can be made on everything on it: the Adjust panel's switch reads *Adjust what is on it* for a sheet that clips, and an inner shadow on the sheet then falls over the pictures in it (as a frame's would), with its colours, blur and drop shadow taking them in too (B51) ([Adjust](README.md#adjust))
+- **Changed:** the edge of a picture being cropped snaps to the lines near it, its sheet's edges among them, as a resized one does; `Ctrl` turns it off (B52) ([Pictures](README.md#pictures))
+
+### For developers
+
+- `container.adjustAll` (a clipping sheet): the renderer draws the sheet and what is on it through one `drawAdjusted`, its contents with `drawObjects` inside it; `adjust-shape.ts`'s scratch layers move up by a set step while a body draws (`base`), so an adjusted object inside works. SVG export wraps the sheet and its contents in the sheet's filter. A crop gesture snaps with `lineSnap` on the axes it moves.
+
 ## 1.1.32 — Shadow colours in the app's picker (2026-12-06)
 
 - **Fixed:** the colour of a drop or inner shadow in the Adjust panel is chosen in the app's colour picker, beside the panel and always whole in the window, instead of the browser's own picker, which could open off the screen ([Adjust](README.md#adjust))
