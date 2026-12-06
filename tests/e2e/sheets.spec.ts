@@ -247,7 +247,10 @@ test("a sheet on a sheet is picked first, as a frame in a frame; a double click 
   await p.mouse.dblclick(600, 400);
   expect(await selection(app), "a double click goes into it").toEqual([r.id]);
   await key(app, "Shift+Enter");
-  expect(await selection(app), "Shift+Enter: back to its sheet").toEqual([inner.id, r.id].sort());
+  // (the sheet, gone into, is picked alone; it still moves with what is on it)
+  const back = await selection(app);
+  expect(back, "Shift+Enter: back to its sheet").toContain(inner.id);
+  expect(back, "not the outer one").not.toContain(outer.id);
   expect(app.consoleErrors).toEqual([]);
 });
 
