@@ -120,6 +120,8 @@ export interface DesktopBridge {
   memory?(): Promise<Array<{ type: string; mb: number }>>;
   /** The pairing code the canvast tools made on this computer, for the link to AI agents (null: none yet). */
   agentCode?(): Promise<string | null>;
+  /** Run by the canvast tools with no window (B29): their pairing code, and whether commands that ask the person may run. Null otherwise. */
+  headless?(): Promise<{ code: string; allow: boolean } | null>;
   /** The workspace folder this window is open on. */
   workspace(): Promise<DesktopWorkspace | null>;
   /** A file's bytes, or null when there is no such file. */

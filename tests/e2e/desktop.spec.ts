@@ -96,6 +96,28 @@ test("a first start, with no workspace to open, shows the app itself with the we
   await closed; // (Quit ends the app: no window of a workspace opens)
 });
 
+test("canvast with no window (the canvast tools' commands and run): a script's item is made and kept after the app closes; deleting is refused unless allowed (B29)", async () => {
+  test.setTimeout(240_000);
+  const ws = tempDir("canvast-headless-");
+  const tools = "../../scripts/tools/tools-source.mjs"; // (plain JavaScript, no types: imported by its path)
+  const { withHeadless } = (await import(tools)) as { withHeadless: (o: Record<string, unknown>, fn: (call: (m: string, p: unknown) => Promise<any>) => Promise<any>) => Promise<any> };
+  const run = (fn: (call: (m: string, p: unknown) => Promise<any>) => Promise<any>, allow = false) => withHeadless({ workspace: ws, app: join(buildDir(), "desktop"), args: [`--user-data-dir=${ws}-userdata`], allow }, fn);
+  // The commands, as an agent reads them; then an item made by a script.
+  expect(JSON.stringify(await run((call) => call("list", { filter: "item.create" })))).toContain("item.create");
+  const made = await run((call) => call("run", { id: "item.create", options: { kind: "rect", w: 120, h: 80 } }));
+  expect(made.ok, JSON.stringify(made)).toBe(true);
+  const id = made.made[0] as string;
+  // Kept: the app was closed by the tools as a window is (its last writes saved), and opened again on the workspace.
+  const read = await run((call) => call("run", { id: "read.items", options: { all: true } }));
+  expect(read.value.items.map((i: { id: string }) => i.id)).toEqual([id]);
+  // A command that asks the person first: refused with no one to ask, done when the tools allow it.
+  const refused = await run((call) => call("run", { id: "edit.delete", options: { ids: [id] } }));
+  expect(refused.ok).toBe(false);
+  expect(refused.error).toMatch(/did not allow/);
+  expect((await run((call) => call("run", { id: "edit.delete", options: { ids: [id] } }), true)).ok).toBe(true);
+  expect((await run((call) => call("run", { id: "read.items", options: { all: true } }))).value.items).toEqual([]);
+});
+
 test("Start now, on the first start: the workspace canvast in Documents is made and opened, with no folder to choose", async () => {
   const home = tempDir("canvast-home-");
   const app = await electron.launch({ args: [join(buildDir(), "desktop"), `--user-data-dir=${join(home, ".data")}`], env: { ...process.env, CANVAST_HIDDEN: "1", HOME: home, XDG_CONFIG_HOME: join(home, ".config") } });

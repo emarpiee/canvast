@@ -6,6 +6,7 @@
 //   node canvast-tools.mjs share <folder> [--hidden] [--write] [--devices | --only-devices] [--port N] [--password P] [--dotfiles]
 //   node canvast-tools.mjs devices              the saved devices that may sign in to a shared folder
 //   node canvast-tools.mjs mcp                  the link to AI agents: an MCP server for canvast (ADR 0205)
+//   node canvast-tools.mjs commands|run …       canvast with no window: its commands listed, or run from a script (B29)
 // ⚠️ This is the tools' SOURCE: it needs the rest of the repository and does not run on its own. The file to run (or give anyone) is
 // the built one, dist-tools/canvast-tools.mjs (`npm run build:tools`), or canvast-tools.mjs from a release.
 // The released file is built from this one and the app's own code (desktop/share-dav.ts, desktop/self-cert.ts) by
@@ -16,6 +17,8 @@ import { mkdir, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:https";
 import { networkInterfaces } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
+import { spawn } from "node:child_process";
+import { PassThrough } from "node:stream";
 import readline from "node:readline/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { davHandle, READ_ONLY } from "../../desktop/share-dav.ts";
@@ -362,7 +365,13 @@ const HELP = `canvast tools: your canvast workspace (or any folder) without the 
       --port N         the port (8484, or a free one); --password P: this run's password (a new one without it)
       --dotfiles       names starting with a dot are shared too
   devices                                        add, rename, change or delete the saved devices
-  mcp                                            the link to AI agents (an MCP server for canvast; the menu's Connect an AI agent says how)`;
+  mcp                                            the link to AI agents (an MCP server for canvast; the menu's Connect an AI agent says how)
+  canvast with no window (the desktop app, run hidden on a workspace; close it on that workspace first):
+  commands <workspace> [--filter WORDS]          the commands canvast can run, with their options
+  run <workspace> <script.json> [--allow]        the commands of a script, in order: [{"id": "…", "options": {…}}, …]; what they
+                                                 answered is printed as JSON. --allow lets the commands that ask you first run
+                                                 (deleting, writing files…); without it they are refused
+      --app PROGRAM    the canvast desktop app (its AppImage, or the program); or set CANVAST_APP`;
 /** This build's version (written in by the build; "dev" from the source). */
 const TOOLS_VERSION = typeof __TOOLS_VERSION__ === "string" ? __TOOLS_VERSION__ : "dev";
 
@@ -395,6 +404,43 @@ function agentFlow() {
   A new code: delete ${join(configDir(), "agents.json")} and choose this again.`);
 }
 
+// ---- canvast with no window (B29): the desktop app run hidden on a workspace, driven over the same link as an AI agent ----
+/**
+ * Start the desktop app with no window on `workspace`, linked to these tools with a code of this run only; `fn` gets the call to it
+ * (`list`, `run`, `batch`, as an agent's). The app is closed afterwards as a window is (its last writes saved), whatever `fn` did.
+ */
+export async function withHeadless({ workspace, app = process.env.CANVAST_APP, allow = false, waitMs = 120_000, log = () => undefined, args = [] }, fn) {
+  if (!app) throw new Error("say where the canvast desktop app is: --app <its AppImage or program>, or set CANVAST_APP.");
+  if (!existsSync(workspace) || !lstatSync(workspace).isDirectory()) throw new Error(`there is no folder ${workspace}.`);
+  const code = newCode();
+  const bridge = await startBridge({ code, input: null, output: new PassThrough(), log, waitMs });
+  // (a folder is a build of the app run with Electron, as in development; anything else is the program itself)
+  const dir = lstatSync(app).isDirectory();
+  const program = dir ? (await import("electron")).default : app;
+  const child = spawn(program, [...(dir ? [app] : []), "--headless", `--workspace=${resolve(workspace)}`, ...args], {
+    env: { ...process.env, CANVAST_AGENT_CODE: code, CANVAST_AGENT_ALLOW: allow ? "1" : "" },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let said = "";
+  child.stderr.on("data", (d) => (said = `${said}${d}`.slice(-4000)));
+  const gone = new Promise((done) => child.once("exit", (code) => done(code)));
+  // (the app stopping before it linked is said at once, with what it wrote, not after the wait)
+  const early = gone.then((code) => { throw new Error(`canvast stopped (${code}) before it linked: ${said.trim().split("\n").filter((l) => l.startsWith("canvast")).pop() ?? "see its output above"}`); });
+  try {
+    await Promise.race([bridge.app("list", { filter: "" }), early]);
+    return await fn(bridge.app);
+  } finally {
+    early.catch(() => undefined);
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      const t = setTimeout(() => child.kill("SIGKILL"), 30_000); // (it saves and closes; never forever)
+      await gone;
+      clearTimeout(t);
+    }
+    bridge.close();
+  }
+}
+
 async function main(args) {
   const [mode, ...rest] = args;
   const flag = (f) => (rest.includes(f) ? (rest.splice(rest.indexOf(f), 1), true) : false);
@@ -422,6 +468,21 @@ async function main(args) {
     await startBridge({ code: agentCode(), version: TOOLS_VERSION });
     process.stderr.write(`canvast tools: waiting for canvast on 127.0.0.1:${AGENT_PORT} (Settings > AI agents, pairing code ${agentCode()}).\n`);
     return new Promise(() => {});
+  }
+  if (mode === "commands" || mode === "run") {
+    const o = { app: value("--app"), filter: value("--filter"), allow: flag("--allow") };
+    const [ws, script] = rest;
+    if (!ws || (mode === "run" && !script)) return (console.error(HELP), process.exit(2));
+    let steps = null;
+    if (mode === "run") {
+      steps = JSON.parse(readFileSync(resolve(script), "utf8"));
+      steps = Array.isArray(steps) ? steps : steps?.steps;
+      if (!Array.isArray(steps) || steps.some((st) => typeof st?.id !== "string")) throw new Error(`${script}: a script is a list of steps, each {"id": "…", "options": {…}}.`);
+    }
+    const out = await withHeadless({ workspace: resolve(ws), app: o.app, allow: o.allow }, (call) => (mode === "commands" ? call("list", { filter: o.filter ?? "" }) : call("batch", { steps, stopOnError: true })));
+    console.log(JSON.stringify(out, null, 2));
+    // (a run that did not do everything says so in its exit code, for scripts that call the tools)
+    return mode === "run" && (out?.ok === false || (Array.isArray(out?.results) && out.results.some((r) => r?.ok === false))) ? process.exit(1) : undefined;
   }
   const t = terminal();
   if (mode === "devices") return (await devicesFlow(t), t.rl.close());

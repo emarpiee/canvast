@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.26 — canvast with no window (2026-12-06)
+
+- **Added:** the canvast tools run the desktop app with no window on a workspace: `commands` lists what it can do, `run` runs a script of commands and prints what they answered; commands that would ask you are refused unless `--allow` (B29, first part) ([canvast with no window](README.md#canvast-with-no-window))
+
+### For developers
+
+- The desktop app's `--headless` (with `--workspace` and the pairing code in `CANVAST_AGENT_CODE`): no window, no recent workspace, no dialog; it stops on SIGTERM as a window closes. `withHeadless` in the tools drives it; a desktop test runs it.
+
 ## 1.1.25 — B42 closed (2026-12-06)
 
 - **Fixed before release:** measured on 1.1.24: a screen of big pictures scrolled to is shown in 0.6 s (was 41 s, processor slowed 4 times); closes B42.

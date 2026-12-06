@@ -33,7 +33,10 @@ export interface AgentPresenceDeps {
 export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => () => Touched; agentRan(method: string, params: unknown, result: unknown): void; showAgentChip(connected: boolean): void; agentState(): "connected" | "waiting" | "off" } {
   const { registry, settings, doc, editor, view } = d;
   // An outside caller's risky run asks the person here (ADR 0205); only the person answers. The link to AI agents opens while it is on.
-  registry.setConfirmer((c, options) => confirmDialog({
+  // Run by the canvast tools with no window (B29): linked at once with their code, and nothing asks (no one is there): what would ask the
+  // person runs only when the tools were told to allow it.
+  let headless: { code: string; allow: boolean } | null = null;
+  registry.setConfirmer((c, options) => headless ? Promise.resolve(headless.allow) : confirmDialog({
     title: `An AI agent wants to: ${c.title}`,
     lines: [c.hint ?? "", ...(Object.keys(options).length ? [`With: ${JSON.stringify(options).slice(0, 300)}`] : []), "Allow it only if you asked the agent for this."],
     confirmLabel: "Allow",
@@ -117,8 +120,8 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
   }]);
   const agentLink = mountAgentLink({
     registry,
-    on: () => settings.get("agents.on"),
-    code: () => settings.get("agents.code") || toolsCode, // (typed, or the desktop app's: the code the canvast tools made on this computer)
+    on: () => !!headless || settings.get("agents.on"),
+    code: () => headless?.code || settings.get("agents.code") || toolsCode, // (typed, or the desktop app's: the code the canvast tools made on this computer)
     readOnly: () => settings.get("agents.readOnly"),
     say: (text) => { editor.message = text; editor.changed(); },
     changed: showAgentChip,
@@ -132,6 +135,11 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
     showAgentChip(agentLink.connected);
   });
   if (settings.get("agents.on")) readToolsCode();
+  void desktopBridge()?.headless?.().then((h) => {
+    if (!h) return;
+    headless = h;
+    agentLink.sync();
+  }, () => undefined);
   const agentState = (): "connected" | "waiting" | "off" => (!settings.get("agents.on") ? "off" : agentChip?.dataset["state"] === "connected" ? "connected" : "waiting");
   return { watchItems, agentRan, showAgentChip, agentState };
 }

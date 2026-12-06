@@ -129,7 +129,7 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
  * Start the link: the WebSocket server canvast connects to, and the MCP server on `input`/`output` (the agent's). `log` goes to the
  * standard error (the agent's log), never to the output, which is the protocol's. Resolves with `close()`.
  */
-export function startBridge({ code, port = AGENT_PORT, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(`${s}\n`), version = "0" }) {
+export function startBridge({ code, port = AGENT_PORT, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(`${s}\n`), version = "0", waitMs = WAIT_FOR_APP_MS }) {
   const session = {}; // (the agent's name, from its initialize)
   let page = null; // { send(obj), close() }
   const waiting = new Map();
@@ -197,7 +197,7 @@ export function startBridge({ code, port = AGENT_PORT, input = process.stdin, ou
   const app = async (method, params) => {
     if (!page) {
       await new Promise((ok, no) => {
-        const t = setTimeout(() => (pageWaiters.delete(go), no(new Error(`canvast is not connected. Open canvast, then Settings > AI agents: turn on "Let AI agents use canvast" and type the pairing code ${code}.`))), WAIT_FOR_APP_MS);
+        const t = setTimeout(() => (pageWaiters.delete(go), no(new Error(`canvast is not connected. Open canvast, then Settings > AI agents: turn on "Let AI agents use canvast" and type the pairing code ${code}.`))), waitMs);
         const go = () => (clearTimeout(t), ok());
         pageWaiters.add(go);
       });
@@ -212,8 +212,8 @@ export function startBridge({ code, port = AGENT_PORT, input = process.stdin, ou
   // MCP over the standard input and output: one JSON message a line
   let pending = "";
   const write = (obj) => obj && output.write(`${JSON.stringify(obj)}\n`);
-  input.setEncoding?.("utf8");
-  input.on("data", (chunk) => {
+  input?.setEncoding?.("utf8");
+  input?.on("data", (chunk) => {
     pending += chunk;
     let nl;
     while ((nl = pending.indexOf("\n")) >= 0) {
@@ -232,6 +232,6 @@ export function startBridge({ code, port = AGENT_PORT, input = process.stdin, ou
   });
   return new Promise((resolve, reject) => {
     server.once("error", (e) => reject(e.code === "EADDRINUSE" ? new Error(`port ${port} is in use: is another canvast-tools mcp running?`) : e));
-    server.listen(port, "127.0.0.1", () => resolve({ close: () => (page?.close(), server.close()), port: server.address().port }));
+    server.listen(port, "127.0.0.1", () => resolve({ close: () => (page?.close(), server.close()), port: server.address().port, app }));
   });
 }

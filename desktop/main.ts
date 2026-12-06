@@ -217,6 +217,7 @@ async function chooseWorkspace(): Promise<string | null> {
     mkdirSync(p, { recursive: true });
     return p;
   }
+  if (HEADLESS) return void console.error("canvast: --headless needs --workspace=<folder>."), null; // (never the last one, never a dialog)
   const last = readRecent().workspaces[0];
   if (last && isFolder(last.path)) return last.path;
   return startDialog(last?.path ?? null);
@@ -244,6 +245,17 @@ function runningCanvast(pid: number): boolean {
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /**
+ * Run with no window for the canvast tools (B29): `--headless` with `--workspace=<folder>`, the pairing code in `CANVAST_AGENT_CODE` (never
+ * on the command line, where other users of the computer can read it). The page links to the tools at once with that code, without
+ * changing Settings > AI agents, and asks nothing: a command that would ask the person runs only when `CANVAST_AGENT_ALLOW=1`.
+ */
+const HEADLESS = process.argv.includes("--headless");
+const headlessLink = (): { code: string; allow: boolean } | null => {
+  const code = process.env["CANVAST_AGENT_CODE"] ?? "";
+  return HEADLESS && /^[A-Z0-9-]{4,32}$/.test(code) ? { code, allow: process.env["CANVAST_AGENT_ALLOW"] === "1" } : null;
+};
+
+/**
  * Take the workspace for this process. Another canvast that has it open (or is still closing: the window is gone while it
  * finishes writing to the storage) is waited for, quietly for up to 20 s, then with a question, never opened beside it: the
  * second would find the storage taken and open with nothing. False when the person chose to quit.
@@ -258,6 +270,8 @@ async function holdWorkspace(workspace: string): Promise<boolean> {
     }
   };
   for (let i = 0; i < 40 && other(); i++) await pause(500);
+  // (with no window there is no one to ask: the tools say it and stop)
+  if (HEADLESS && other()) return void console.error(`canvast: "${basename(workspace)}" is open in another canvast window: close it first.`), false;
   while (other()) {
     const { response } = await dialog.showMessageBox({
       type: "info",
@@ -590,6 +604,10 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
     } catch {
       return null;
     }
+  });
+  ipcMain.handle("canvast:headless", (e) => {
+    own(e);
+    return headlessLink();
   });
   ipcMain.handle("canvast:memory", (e) => {
     own(e);
@@ -1373,7 +1391,7 @@ async function openWindow(workspace: string): Promise<void> {
     done({ cancel: !ok });
   });
 
-  const hidden = process.env["CANVAST_HIDDEN"] === "1"; // (tests: no window on the screen)
+  const hidden = process.env["CANVAST_HIDDEN"] === "1" || HEADLESS; // (tests, and the canvast tools: no window on the screen)
   frameAtStart = readFrame();
   const { maximized, ...bounds } = windowBounds();
   const win = new BrowserWindow({
@@ -1481,6 +1499,8 @@ app.on("web-contents-created", (_e, contents) => {
   contents.on("will-attach-webview", (e) => e.preventDefault());
 });
 
+// (the canvast tools stop a run with no window by a signal: it closes as a window does, its last writes saved first, then quits)
+if (HEADLESS) for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => (BrowserWindow.getAllWindows().length ? BrowserWindow.getAllWindows().forEach((w) => w.close()) : app.quit()));
 app.on("window-all-closed", () => void (!starting && app.quit())); // (the welcome page's window closing before the workspace's opens: not the end)
 app.on("will-quit", (e) => {
   rmSync(OPENED_DIR, { recursive: true, force: true });
@@ -1499,7 +1519,7 @@ void app.whenReady().then(async () => {
   const workspace = await chooseWorkspace();
   if (!workspace) return (starting = false), app.quit();
   if (!(await holdWorkspace(workspace))) return (starting = false), app.quit();
-  remember(workspace);
+  if (!HEADLESS) remember(workspace); // (a run of the tools is not one of the person's recent workspaces)
   await openWindow(workspace);
   starting = false;
   void sweepOldCaches().catch(() => undefined);

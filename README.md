@@ -2302,6 +2302,22 @@ node canvast-tools.mjs devices                                        # add, ren
 node canvast-tools.mjs --help
 ```
 
+#### canvast with no window
+
+The tools can run the desktop app hidden on a workspace, for scripts and AI agents that need no open window: it opens the workspace, runs the commands and closes it as a window closes, its last changes saved. Close canvast on that workspace first.
+
+```sh
+node canvast-tools.mjs commands ~/Art/my-workspace --app ~/canvast.AppImage            # every command and its options, as JSON
+node canvast-tools.mjs run ~/Art/my-workspace steps.json --app ~/canvast.AppImage       # a script of commands, in order
+```
+
+| | |
+| --- | --- |
+| **A script** | A JSON list of steps, each `{"id": "item.create", "options": {"kind": "rect"}}`, the ids and options `commands` lists. It stops at the first step that fails; what the steps answered is printed as JSON, and the exit code is 1 when one failed |
+| **The app** | `--app` names the desktop app (its AppImage or program), or set `CANVAST_APP` once |
+| **Asking first** | Commands that ask you in the app (deleting, hidden items, writing files) are refused with no window, unless `--allow` lets them run. The password and the AI agent settings are never the tools' |
+| **Pairing** | Each run makes a pairing code of its own and gives it to the app it starts; Settings > AI agents is not changed |
+
 ⚠️ Anyone on your network with a password can read what is shared (hidden items too, when you share them), and their device may keep copies or thumbnails of what it opened. Stop sharing when you are done.
 
 ---
@@ -2759,6 +2775,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | AI agents | In alpha: command options and answers may change between versions; many commands work only on what is selected |
 | AI agents | canvast must be open: an agent cannot use it without a window |
 | AI agents | The canvast tools need Node.js 20 or later; one agent at a time; a command that waits for you times out for the agent after two minutes |
+| AI agents | canvast with no window needs the desktop app and a workspace not open in another canvast; it lists and runs commands, it does not yet render or export a canvas to a file of your choice |
 | AI agents | Off the view, the pointer finds only items in the canvas's own space, not items deep inside a nested frame (the info bar and the list still say what it did) |
 | Concealed folders | A view filter, not privacy: no password, nothing encrypted, the files stay readable on the disk. The canvas's font list and texture picker still offer their items |
 | Adjustment shapes | In an SVG, what is under one is written again through its filter; made into shapes again, it comes back as a plain path |
