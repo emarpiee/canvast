@@ -12,6 +12,7 @@ One icon per function: two buttons that do different things never share an icon,
 | `arrow-down-to-line` | Import: every import button and menu row, the Import tool of the rail, Import styles (nothing else carries it) |
 | `refresh-cw` | Update: Update from the picked picture, from the Pattern panel, to the current view, the bookmark pictures, the initial state, a saved search to the look shown now (nothing else carries it) |
 | `expand` | Scale contents with the sheet (the sheet's size field) |
+| `scaling` | Stretch to the sheet (an object on a sheet takes its width and height) |
 | `chart-spline` | Simplify the picked paths: fewer nodes, the same shape (Actions bar) |
 | `pencil-ruler` | Turn the picked pen strokes into editable paths (Actions bar) |
 | `proportions` | Ratios: the tab of custom ratios in the Styles panel |

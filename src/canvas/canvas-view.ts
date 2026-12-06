@@ -280,6 +280,11 @@ export function createCanvasView(d: CanvasViewDeps) {
       const ch = editor.selection.size && (editor.tool === "select" || editor.tool === "panel") && editor.preview.kind === "none" && !editor.comicKnife ? comicHandles(doc, editor, selected.some((po) => isComicPage(po.obj)) ? selected : (visible ??= visibleObjects(doc, index, editor, fc, vp))) : null;
       drawOverlays(ctx, selected, editor, fc, vp, theme, members, labels, owner, lh && { handles: lh.handles, flow: lh.sheet.container.layout.flow }, ch?.handles);
     }
+    // What a click would pick, outlined under the pointer (a thing on a sheet: its whole outline, cut part too).
+    if (editor.hoverIds && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {
+      const all = (visible ??= visibleObjects(doc, index, editor, fc, vp));
+      drawRevealOutlines(ctx, all.filter((po) => editor.hoverIds!.has(po.obj.id)), theme, true);
+    }
     if ((editor.revealAt || editor.revealIds) && (!shot || shot.overlays)) {
       const all = (visible ??= visibleObjects(doc, index, editor, fc, vp));
       if (editor.revealIds) drawRevealOutlines(ctx, all.filter((po) => editor.revealIds!.has(po.obj.id)), theme, true);

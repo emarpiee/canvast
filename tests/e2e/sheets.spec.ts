@@ -227,6 +227,70 @@ test("resizing a sheet moves and stretches what is on it by its pin; Fit to cont
   expect(fit.maxX).toBeCloseTo(Math.max(ba.maxX, bb.maxX), 0);
 });
 
+test("a sheet on a sheet is picked first, as a frame in a frame; a double click goes into it; the pointer outlines what a click picks", async ({ app }) => {
+  const p = app.page;
+  await key(app, "c");
+  await drag(app, [300, 250], [800, 600]);
+  const outer = (await objs(app)).at(-1)!;
+  await drag(app, [400, 300], [700, 500]);
+  const inner = (await objs(app)).at(-1)!;
+  expect(inner.parent).toBe(outer.id);
+  await key(app, "u");
+  await drag(app, [450, 350], [600, 450]);
+  const r = (await objs(app)).at(-1)!;
+  expect(r.parent).toBe(inner.id);
+  await key(app, "v");
+  await click(app, 150, 650);
+  // resting over the shape outlines the inner sheet, which a click picks (its left edge is drawn in the selection colour)
+  const edge = await px(app, 400, 470);
+  await p.mouse.move(500, 400);
+  await expect.poll(async () => JSON.stringify(await px(app, 400, 470)), { message: "the inner sheet outlined" }).not.toBe(JSON.stringify(edge));
+  await click(app, 500, 400);
+  expect(await selection(app), "the inner sheet, not the shape on it").toEqual([inner.id]);
+  await p.mouse.dblclick(500, 400);
+  expect(await selection(app), "a double click goes into it").toEqual([r.id]);
+  await key(app, "Shift+Enter");
+  expect(await selection(app), "Shift+Enter: back to its sheet").toEqual([inner.id]);
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("an object larger than its sheet fills it, fits in it or stretches to it (the Sheets menu), centred, one undo step each", async ({ app }) => {
+  const p = app.page;
+  const box = async (id: string) => (await p.evaluate((i) => window.__canvastDebug.objectScreen(i), id))!.box;
+  const near = (a: number, b: number, what: string) => expect(Math.abs(a - b), what).toBeLessThan(4); // (a shape's outline widens its box a little)
+  await key(app, "c");
+  await drag(app, [400, 300], [700, 500]); // 3 : 2
+  const sheet = (await objs(app)).at(-1)!;
+  await key(app, "u");
+  await drag(app, [450, 350], [850, 650]); // 4 : 3, past the sheet's edges
+  const r = (await objs(app)).at(-1)!;
+  expect(r.parent).toBe(sheet.id);
+  await key(app, "v");
+  await click(app, 500, 400);
+  expect(await selection(app)).toEqual([r.id]);
+  const sb = await box(sheet.id);
+  const mid = (b: { minX: number; maxX: number; minY: number; maxY: number }) => [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2] as const;
+  await sheetWith(p, "sheet.fitObject:stretch");
+  let b = await box(r.id);
+  near(b.minX, sb.minX, "stretch: left");
+  near(b.maxX, sb.maxX, "stretch: right");
+  near(b.minY, sb.minY, "stretch: top");
+  near(b.maxY, sb.maxY, "stretch: bottom");
+  await key(app, "Control+z");
+  await sheetWith(p, "sheet.fitObject:fill");
+  b = await box(r.id);
+  near(b.maxX - b.minX, sb.maxX - sb.minX, "fill: as wide as the sheet");
+  expect(b.maxY - b.minY, "and taller, its shape kept").toBeGreaterThan(sb.maxY - sb.minY + 10);
+  near(mid(b)[1], mid(sb)[1], "fill: centred");
+  await key(app, "Control+z");
+  await sheetWith(p, "sheet.fitObject:fit");
+  b = await box(r.id);
+  near(b.maxY - b.minY, sb.maxY - sb.minY, "fit: as tall as the sheet");
+  expect(b.maxX - b.minX, "and narrower, its shape kept").toBeLessThan(sb.maxX - sb.minX - 10);
+  near(mid(b)[0], mid(sb)[0], "fit: centred");
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("Attach: the picked objects follow the object clicked next when it moves; Detach lets them go (ADR 0109)", async ({ app }) => {
   const p = app.page;
   const left = async (id: string) => (await p.evaluate((i) => window.__canvastDebug.objectScreen(i), id))!.box.minX;

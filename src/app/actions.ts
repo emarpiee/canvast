@@ -3091,6 +3091,37 @@ function sheetLocalSize(sheet: CanvasObject): { w: number; h: number } | null {
   return Number.isFinite(w + h) && w > 0 && h > 0 ? { w, h } : null;
 }
 
+export type SheetFit = "fill" | "fit" | "stretch";
+
+/** Whether the one picked object on a sheet can be fitted to it (`stretch`: given the sheet's own width and height, which a stroke or text cannot). */
+export function canFitOnSheet(doc: DocumentStore, editor: EditorState, mode: SheetFit): boolean {
+  const b = boxOnSheet(doc, editor);
+  const t = pickedOnSheet(doc, editor);
+  return !!b && !!t && !t.o.rot && b.w > 0 && b.h > 0 && (mode !== "stretch" || b.resizable);
+}
+
+/**
+ * The one picked object on a sheet fitted to it, centred, as a picture fill's modes in design tools: `fill` covers the sheet keeping its shape
+ * (what passes the edge is cut by a sheet that clips), `fit` shows all of it inside, `stretch` takes the sheet's width and height. One undo step.
+ */
+export function fitOnSheet(doc: DocumentStore, editor: EditorState, mode: SheetFit): void {
+  const now = boxOnSheet(doc, editor);
+  const t = pickedOnSheet(doc, editor);
+  const sz = t && sheetLocalSize(t.sheet);
+  if (!now || !t || !sz || editor.blockEdit() || !canFitOnSheet(doc, editor, mode)) return;
+  const u = mode === "fill" ? Math.max(100 / now.w, 100 / now.h) : Math.min(100 / now.w, 100 / now.h);
+  const kx = mode === "stretch" ? 100 / now.w : u, ky = mode === "stretch" ? 100 / now.h : u;
+  const group = [t.o, ...descendantsOf(doc.all(), new Set([t.o.id])).map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o)];
+  const plan = Math.abs(kx - 1) < 1e-9 && Math.abs(ky - 1) < 1e-9 ? new Map(group.map((o) => [o.id, o])) : planSheetScale(group, worldBounds(t.o).min, kx, ky, false, false);
+  // (scaled from its top-left corner, then moved to the middle of the sheet)
+  const x = (100 - now.w * kx) / 2, y = (100 - now.h * ky) / 2;
+  const dx = D.shift(D.fromNumber(((x - now.x) / 100) * sz.w), t.sheet.unit), dy = D.shift(D.fromNumber(((y - now.y) / 100) * sz.h), t.sheet.unit);
+  const made = remadePatterns(doc, [...plan.values()].map((o) => homeObject(translate(o, dx, dy), doc.space)));
+  editor.preview = { kind: "none" };
+  doc.commit(doc.transaction(mode === "fill" ? "Fill the sheet" : mode === "fit" ? "Fit in the sheet" : "Stretch to the sheet", made.next, made.removed));
+  editor.changed();
+}
+
 /**
  * Where the one picked object on a sheet is and how big it is, as percentages of the sheet (X and Y from its top-left corner, W and H of
  * its width and height; ADR 0147: a sheet has a shape, not a size); `resizable`: it may be given another width and height of its own

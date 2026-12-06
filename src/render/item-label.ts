@@ -58,7 +58,10 @@ export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet
     const o = po.obj;
     if (!isLabelled(o) || o.hidden || po.cover) continue;
     if ((show === "picked" || o.parent !== undefined || !(isContainer(o) || o.kind === "image")) && !picked.has(o.id)) continue;
-    const b = po.box;
+    // (a thing cut by its sheets is named at the corner of what shows of it, not of its whole box far past the sheet)
+    let b = po.box;
+    for (const c of po.clip ?? []) b = { minX: Math.max(b.minX, c.box.minX), minY: Math.max(b.minY, c.box.minY), maxX: Math.min(b.maxX, c.box.maxX), maxY: Math.min(b.maxY, c.box.maxY) };
+    if (b.maxX <= b.minX || b.maxY <= b.minY) continue;
     if (!Number.isFinite(b.minX + b.maxX + b.minY) || b.maxX - b.minX < MIN_SHEET_PX || b.maxX < 0 || b.minX > vp.width || b.maxY < 0 || b.minY > vp.height) continue;
     const text = itemName(o, fileName);
     if (!text) continue;
@@ -67,7 +70,9 @@ export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet
     const label = { id: o.id, x: Math.max(0, b.minX), y: y < 0 ? Math.min(b.minY + GAP, vp.height - LABEL_H) : y, w, h: LABEL_H, text };
     if (picked.has(o.id)) {
       // Several picked items that start at one corner (a group, a sheet and what is on it) would write their names over each other: the first, the outermost, keeps the place.
-      if (shown.some((l) => label.x < l.x + l.w && l.x < label.x + label.w && label.y < l.y + l.h && l.y < label.y + label.h)) continue;
+      // (and a thing on a sheet named where its sheet's name already is leaves the place to the sheet, as design tools name the frame)
+      const sheets = new Set((po.clip ?? []).map((c) => c.obj.id));
+      if ([...shown, ...out.filter((l) => sheets.has(l.id))].some((l) => label.x < l.x + l.w && l.x < label.x + label.w && label.y < l.y + l.h && l.y < label.y + label.h)) continue;
       shown.push(label);
     }
     out.push(label);

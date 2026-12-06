@@ -47,7 +47,7 @@ import type { FrameIndex } from "../scene/frame-index";
 import { cameraIn } from "../scene/frame-index";
 import { boxSelect, edgeDistancePx, hitsObject, insideBody, lassoSelect, pickAll, sweepHits } from "../render/hit-test";
 import { EDGE_PICK_PX, createReveal, deepPick, isDeepPress, revealHits, revealRowAt } from "./reveal";
-import { descendantsOf, isContainer, isMaskSheet, rootsOf } from "../doc/containers";
+import { ancestorsOf, descendantsOf, isContainer, isMaskSheet, rootsOf } from "../doc/containers";
 import { cutStroke } from "../doc/stroke-cut";
 import { planSheetScale } from "../doc/constraints";
 import { cropEdges } from "../doc/crop";
@@ -527,6 +527,55 @@ export function attachTools(
   const hasThingsOn = (sheet: CanvasObject): boolean => {
     for (const k of doc.all()) if (k.parent === sheet.id && !k.hidden) return true;
     return false;
+  };
+  /**
+   * What a plain click picks, and what the pointer outlines before it (as design tools do with frames): the thing on top. A sheet on the canvas
+   * itself lets the click through to what is on it (its empty body is ground). A sheet on another sheet is picked first, as a frame in a frame
+   * is, unless something on it is picked already (the click stays at that level); a double click goes one sheet deeper (`into`). A comic
+   * page's panels and a mask sheet keep their own rules.
+   */
+  const clickPick = (vis: readonly ProjectedObject[], s: ScreenPoint, into?: ObjectId): CanvasObject | null => {
+    const hit = pickAll(unlocked(vis), s.x, s.y)[0]?.obj ?? null;
+    if (!hit) return null;
+    const get = (id: ObjectId): CanvasObject | undefined => doc.get(id);
+    const open = new Set<ObjectId>(into ? [into] : []);
+    for (const id of editor.selection) {
+      const o = doc.get(id);
+      if (o) for (const a of ancestorsOf(get, o)) open.add(a.id);
+    }
+    const chain = [...ancestorsOf(get, hit).reverse(), ...(isContainer(hit) ? [hit] : [])]; // (outermost first)
+    const panel = (c: CanvasObject): boolean => c.parent !== undefined && !!(doc.get(c.parent) as PathObject | undefined)?.container?.comic;
+    for (let i = 1; i < chain.length; i++) {
+      const c = chain[i]!;
+      if (!open.has(c.id) && !isMaskSheet(c) && !panel(c)) return c;
+    }
+    return isContainer(hit) && !isMaskSheet(hit) && hasThingsOn(hit) ? null : hit;
+  };
+  /** What a click would pick under the pointer, outlined (worked out once a frame, not on every move); nothing while something else goes on. */
+  const setHover = (ids: ReadonlySet<ObjectId> | null): void => {
+    const same = ids === editor.hoverIds || (!!ids && !!editor.hoverIds && ids.size === editor.hoverIds.size && [...ids].every((i) => editor.hoverIds!.has(i)));
+    if (same) return;
+    editor.hoverIds = ids;
+    editor.redraw();
+  };
+  let hoverPoint: ScreenPoint | null = null;
+  let hoverFrame = 0;
+  const hoverAt = (p: ScreenPoint | null): void => {
+    hoverPoint = p;
+    if (!p) {
+      cancelAnimationFrame(hoverFrame);
+      hoverFrame = 0;
+      return setHover(null);
+    }
+    hoverFrame ||= requestAnimationFrame(() => {
+      hoverFrame = 0;
+      const at = hoverPoint;
+      if (!at || g.kind !== "none") return setHover(null);
+      const named = itemLabelAt(hooks.labels(), at.x, at.y);
+      const o = named ? doc.get(named.id) : clickPick(visible(), at);
+      const ids = o && !editor.selection.has(o.id) ? expandToUnits(doc.ordered(), [maskAbove(o) ?? o], editor.entered) : [];
+      setHover(ids.length && !ids.every((id) => editor.selection.has(id)) ? new Set(ids) : null);
+    });
   };
   /** Enter: from a sheet to what is on it (a mask is gone into). Shift+Enter: from what is on a sheet back to the sheet. */
   const intoSheet = (): boolean => {
@@ -1647,11 +1696,10 @@ export function attachTools(
       return;
     }
     const hits = pickAll(unlocked(vis), s.x, s.y);
-    let target: CanvasObject | null = hits[0]?.obj ?? null;
     // The empty body of a sheet that has things on it is ground, not the sheet: a click there clears, a drag draws the selection box, so
     // the sheet is not moved or picked by accident. It is picked by its name, its Layers row, or a box over it; a sheet with nothing on it
-    // is picked by a click, as there is nothing else to pick there.
-    if (target && isContainer(target) && !isMaskSheet(target) && hasThingsOn(target)) target = null;
+    // is picked by a click, as there is nothing else to pick there. A sheet on a sheet is picked first (`clickPick`).
+    let target: CanvasObject | null = clickPick(vis, s);
     // Ctrl (or Cmd) and a click picks the very thing under the pointer, however deep it is in a group or a mask, ground or not (what the outlines show).
     // (Shift adds the thing to what is picked or takes it away; Alt goes on to the one below the one already picked)
     const deep = isDeepPress({ ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey }) ? deepPick(revealHits(vis, s.x, s.y), editor.selection, e.altKey, s) : null;
@@ -2130,6 +2178,7 @@ export function attachTools(
 
   // ---- pointer events ----------------------------------------------------
   const onPointerDown = (e: PointerEvent): void => {
+    hoverAt(null); // (a press: what was outlined is picked, or something else starts)
     const s = local(e);
     if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
     e.preventDefault();
@@ -2317,6 +2366,7 @@ export function attachTools(
       return;
     }
     reveal.move(local(e), e.ctrlKey || e.metaKey, e.buttons !== 0);
+    hoverAt(g.kind === "none" && !e.buttons && !(e.ctrlKey || e.metaKey) && e.pointerType !== "touch" && effectiveTool() === "select" ? local(e) : null);
     // a comic page's gutter under the pointer shows its width grips (ADR 0206)
     if (g.kind === "none" && !e.buttons && (effectiveTool() === "select" || effectiveTool() === "panel") && editor.selection.size) {
       const ch = comicHandles(doc, editor, visible());
@@ -2900,6 +2950,16 @@ export function attachTools(
         return;
       }
     }
+    // A double-click on a picked sheet that is on another sheet goes one level into it: what is on it under the pointer is picked.
+    const only = editor.selection.size === 1 ? doc.get([...editor.selection][0]!) : undefined;
+    const onlyId = only?.id;
+    if (onlyId !== undefined && isContainer(only) && only.parent !== undefined && !only.container.mask) {
+      const next = clickPick(visible(), s, onlyId);
+      if (next && next.id !== onlyId && inside(next, onlyId)) {
+        pick([next.id]);
+        return;
+      }
+    }
     // A double-click on what a clipping mask cuts goes into the mask: from then on its things are picked one by one.
     const hit = pickAll(unlocked(visible()), s.x, s.y)[0]?.obj;
     const mask = hit ? maskAbove(hit) : null;
@@ -3077,6 +3137,7 @@ export function attachTools(
   // Moving onto a bar or panel over the canvas ends the hover (the resize cursor must not stay on the canvas).
   const onLeave = (): void => {
     reveal.move(null, false);
+    setHover(null);
     delete el.dataset["hover"];
     el.classList.remove("is-add", "is-node");
     if (g.kind === "none" && editor.handleLabel) {

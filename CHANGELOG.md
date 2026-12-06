@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.35 — Sheets picked as frames are (2026-12-06)
+
+- **Added:** the pointer outlines what a click will pick before you click (the Select tool), as design tools do (B53) ([Sheets](README.md#sheets))
+- **Added:** *Fill the sheet*, *Fit in the sheet* and *Stretch to the sheet* in the Sheets menu, for one object on a sheet: a picture or shape larger than its sheet takes the sheet's size in one click, centred (B53) ([Sheets](README.md#sheets))
+- **Changed:** a sheet on another sheet is picked first by a click, whole, as a frame in a frame; a double click goes into it (B53) ([Sheets](README.md#sheets))
+- **Changed:** a selected object cut by its sheet is named at the corner of what shows of it, not of its whole box past the sheet, and gives way to its sheet's name (B53) ([Pictures](README.md#pictures))
+- **Docs:** the Sheets *Picking* row said a click on a sheet's empty part picks it; it is ground, as the app does ([Sheets](README.md#sheets))
+
+### For developers
+
+- `clickPick` in `tools.ts` is what a click picks and what the hover outline (`editor.hoverIds`, drawn with `drawRevealOutlines`) shows; a comic page's panels and mask sheets keep their own rules. `fitOnSheet` scales with `planSheetScale` and centres with `translate`; commands `sheet.fitObject:fill|fit|stretch`. New icon `scaling` (Stretch to the sheet).
+
 ## 1.1.34 — Shadow colour button (2026-12-06)
 
 - **Fixed before release:** the Adjust panel's shadow colour shows its colour and hex code, as a colour in Settings does, at the right edge of its row (it showed an empty box) ([Adjust](README.md#adjust))

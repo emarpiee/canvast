@@ -66,6 +66,9 @@ export interface ContextActions {
   sheetEach(): void;
   fitSheet(): void;
   canFitSheet(): boolean;
+  /** The one picked object on a sheet: fitted to it (fill, fit or stretch), and whether it can be. */
+  fitOnSheet(mode: "fill" | "fit" | "stretch"): void;
+  canFitOnSheet(mode: "fill" | "fit" | "stretch"): boolean;
   /** Comic pages (ADR 0206): how many panels of one page are selected (-1: a page itself, none of its panels), and what to do to them. */
   comicPanels(): number;
   cutPanels(dir: "across" | "down"): void;
@@ -274,6 +277,9 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     cmd("comic.cutDown", "Cut down", "Each selected panel in two, a gutter down its middle", ICONS.cutDown, () => actions.cutPanels("down"), can(() => actions.comicPanels() > 0, "Select panels of a comic page.")),
     cmd("comic.merge", "Merge panels", "The selected panels become one", ICONS.comicPanel, () => actions.mergePanels(), can(() => actions.comicPanels() > 1, "Select two or more panels of one comic page.")),
     cmd("sheet.fit", "Fit the sheet to its contents", "The sheet shrinks or grows to what is on it", ICONS.shrink, () => actions.fitSheet(), can(() => actions.canFitSheet(), "Select a sheet with something on it.")),
+    cmd("sheet.fitObject:fill", "Fill the sheet", "Covers it, keeps its shape; the rest is cut", ICONS.maximize, () => actions.fitOnSheet("fill"), can(() => actions.canFitOnSheet("fill"), "Select one object on a sheet.")),
+    cmd("sheet.fitObject:fit", "Fit in the sheet", "All of it inside, keeps its shape", ICONS.frame, () => actions.fitOnSheet("fit"), can(() => actions.canFitOnSheet("fit"), "Select one object on a sheet.")),
+    cmd("sheet.fitObject:stretch", "Stretch to the sheet", "Takes the sheet's width and height", ICONS.stretchToSheet, () => actions.fitOnSheet("stretch"), can(() => actions.canFitOnSheet("stretch"), "Select one shape or picture on a sheet.")),
     cmd("sheet.autoLayout", "Auto layout", "A row, a column, a wrap or a grid (Shift+A)", ICONS.autoLayout, () => actions.setAutoLayout(actions.autoLayout() !== true), can(() => actions.autoLayout() !== null, "Select a sheet.")),
     cmd("sheet.autoLayoutNew", "Auto layout on a new sheet", "Round them, laid out as a row (Shift+A)", ICONS.autoLayout, () => { closeMoreMenu(); actions.layoutOnSheet(); }),
     cmd("export.again", "Export again", "As last time, no dialog", ICONS.repeat2, () => { closeMoreMenu(); actions.exportAgain(); }, can(() => actions.canExport() && actions.canExportAgain(), "Nothing was exported yet."), { risk: "confirm"}),
@@ -382,6 +388,8 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
           ...(actions.canSheetEach() ? ["sheet.each"] : []),
           ...(actions.canReleaseSheet() ? [["edit.releaseSheet", { hint: "Keeps what is on it", icon: ICONS.releaseSheet }] as const] : []),
           ...(actions.canFitSheet() ? ["sheet.fit"] : []),
+          // (one object on a sheet: fitted to it, as a picture fill's modes in design tools)
+          ...(["fill", "fit", "stretch"] as const).filter((m) => actions.canFitOnSheet(m)).map((m) => `sheet.fitObject:${m}`),
           // (a comic page's panels: cut and merge, as the Panel tool does by hand)
           ...(actions.comicPanels() > 0 ? ["comic.cutAcross", "comic.cutDown"] : []),
           ...(actions.comicPanels() > 1 ? ["comic.merge"] : []),
