@@ -749,6 +749,7 @@ test("pen and select options come back after a reload (device settings, ADR 0017
   await setPenColour(p, "#2563eb");
   await p.getByRole("button", { name: "Pen size 8 px" }).click();
   await p.getByRole("button", { name: "Stabilizer", exact: true }).click();
+  await p.evaluate(() => window.__canvastDebug.flushStorage()); // (saved before the reload, as a person's choices are a moment after: B24)
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await p.keyboard.press("p");

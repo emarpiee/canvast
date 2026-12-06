@@ -2666,7 +2666,7 @@ See what was done, by you and by AI agents, and do it again or keep it: the **Ac
 
 Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Code) arrange a board, tag a folder of references or export pictures for you, while you watch and allow what matters.
 
-> **Alpha.** AI agents are new and still changing. Every action is a command, but many commands still work only on what is selected, some answers are still being made clearer, and canvast must be open for an agent to use it. Options and answers may change between versions; a command that is renamed keeps answering to its old name.
+> **Alpha.** AI agents are new and still changing. Every action is a command, but many commands still work only on what is selected, some answers are still being made clearer,, and an agent uses canvast open, or the desktop app with no window through the [canvast tools](#canvast-with-no-window). Options and answers may change between versions; a command that is renamed keeps answering to its old name.
 
 ![Settings, AI agents: Let AI agents use canvast turned on, a pairing code typed, Agents may only look off, and Activity keeps until canvast closes](docs/screenshots/ai-agents.webp)
 
@@ -2777,7 +2777,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Pins | A pinned canvas is for looking and arranging: a text is written or edited, the list of what is under the pointer opened and the canvas searched in the main view; Float over other apps is a picture of the window, updated as it changes, not a window you can work in |
 | Comic pages | Panels are convex: an L-shaped panel is two panels |
 | AI agents | In alpha: command options and answers may change between versions; many commands work only on what is selected |
-| AI agents | canvast must be open: an agent cannot use it without a window |
+| AI agents | With no window only through the desktop app and the canvast tools; in a browser, canvast must be open |
 | AI agents | The canvast tools need Node.js 20 or later; one agent at a time; a command that waits for you times out for the agent after two minutes |
 | AI agents | canvast with no window needs the desktop app and a workspace not open in another canvast; `export` exports the canvas the workspace opens on, all of it |
 | AI agents | Off the view, the pointer finds only items in the canvas's own space, not items deep inside a nested frame (the info bar and the list still say what it did) |

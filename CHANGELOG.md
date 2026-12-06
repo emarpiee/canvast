@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.29 — Pen options test waits for its save (2026-12-06)
+
+- **Docs:** AI agents' alpha note and Limitations say an agent can use canvast with no window through the desktop app ([AI agents](README.md#ai-agents))
+
+### For developers
+
+- `frames.spec.ts`: the pen and select options are saved (`flushStorage`) before the reload, as the other reload specs (B24).
+
 ## 1.1.28 — Commands on named items (2026-12-06)
 
 - **Fixed:** a command given the items to act on (`ids`), from an AI agent or a script, no longer stops with "Nothing is selected" when nothing is selected: it selects them and runs ([AI agents](README.md#ai-agents))
