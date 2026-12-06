@@ -10,6 +10,7 @@ import type { ObjectId } from "../doc/model";
 import type { CanvasObject } from "../doc/model";
 import { isContainer } from "../doc/containers";
 import type { ProjectedObject } from "./projection";
+import { shownBox } from "./projection";
 
 export interface ItemLabel {
   id: ObjectId;
@@ -59,9 +60,8 @@ export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet
     if (!isLabelled(o) || o.hidden || po.cover) continue;
     if ((show === "picked" || o.parent !== undefined || !(isContainer(o) || o.kind === "image")) && !picked.has(o.id)) continue;
     // (a thing cut by its sheets is named at the corner of what shows of it, not of its whole box far past the sheet)
-    let b = po.box;
-    for (const c of po.clip ?? []) b = { minX: Math.max(b.minX, c.box.minX), minY: Math.max(b.minY, c.box.minY), maxX: Math.min(b.maxX, c.box.maxX), maxY: Math.min(b.maxY, c.box.maxY) };
-    if (b.maxX <= b.minX || b.maxY <= b.minY) continue;
+    const b = shownBox(po);
+    if (!b) continue;
     if (!Number.isFinite(b.minX + b.maxX + b.minY) || b.maxX - b.minX < MIN_SHEET_PX || b.maxX < 0 || b.minX > vp.width || b.maxY < 0 || b.minY > vp.height) continue;
     const text = itemName(o, fileName);
     if (!text) continue;

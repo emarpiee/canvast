@@ -1,4 +1,4 @@
-import { isContainer } from "../doc/containers";
+import { adjustsContents, isContainer } from "../doc/containers";
 import { newInk } from "./ink";
 import { lookFromChoices } from "../doc/stroke-look";
 import type { Viewport } from "../core/camera";
@@ -10,7 +10,7 @@ import type { LayoutHandle } from "../interaction/layout-handles";
 import { handleLies } from "../interaction/layout-handles";
 import type { ComicHandle } from "../interaction/comic-handles";
 import type { ProjectedObject, ScreenBox } from "./projection";
-import { projectObject, projectionFor } from "./projection";
+import { projectObject, projectionFor, shownBox } from "./projection";
 import type { RasterSource } from "./draw-objects";
 import { drawMasked } from "./mask";
 import { addFillPath, batchable, drawCover, drawImageObject, drawLockMark, drawPath, drawStroke, strokeBatch, strokeLineWidth } from "./draw-objects";
@@ -194,19 +194,18 @@ export function drawObjects(
     }
     if (clipped) c.restore();
   };
-  // A sheet that adjusts what is on it: the sheet and everything on it are drawn as one picture, then adjusted (its inner shadow falls over the
-  // pictures in it, its colours change theirs); what is on it is drawn there, not again in its own place in the list.
+  // A sheet with adjustments (`adjustsContents`): the sheet and everything on it are drawn as one picture, then adjusted (its inner shadow falls
+  // over the pictures in it, its colours change theirs); what is on it is drawn there, not again in its own place in the list.
   const groups = new Map<ProjectedObject, ProjectedObject[]>();
   const taken = new Set<ProjectedObject>();
-  const adjustsAll = (po: ProjectedObject): boolean => isContainer(po.obj) && po.obj.container.clip && po.obj.container.adjustAll === true && !!po.obj.adjust && !isNeutral(po.obj.adjust);
-  if (list.some(adjustsAll)) {
+  if (list.some((po) => adjustsContents(po.obj))) {
     const byId = new Map(list.map((p) => [p.obj.id, p]));
     const onSheet = (k: ProjectedObject, id: string): boolean => {
       for (let p = k.obj.parent; p !== undefined; p = byId.get(p)?.obj.parent) if (p === id) return true;
       return false;
     };
     list.forEach((po, i) => {
-      if (taken.has(po) || !adjustsAll(po)) return;
+      if (taken.has(po) || !adjustsContents(po.obj)) return;
       const kids = list.slice(i + 1).filter((k) => !taken.has(k) && onSheet(k, po.obj.id));
       for (const k of kids) taken.add(k);
       groups.set(po, kids);
@@ -229,8 +228,14 @@ export function drawObjects(
       const a = po.obj.adjust;
       const kids = groups.get(po);
       if (kids && a) {
-        // (a sheet that covers the view is adjusted as far as the view goes)
-        const box = po.cover ? { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height } : po.box;
+        // (the box takes in what shows of the things on it: a sheet that does not cut them is adjusted as far as they go; one that covers the
+        // view as far as the view goes)
+        let box = po.box;
+        for (const k of kids) {
+          const b = shownBox(k);
+          if (b) box = { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) };
+        }
+        if (po.cover) box = { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height };
         drawAdjusted(c, { ...po, box }, a, (g) => {
           paintOne(g, po, false);
           if (drawObjects(g, kids, assets, vp, dpr, theme)) pending = true;

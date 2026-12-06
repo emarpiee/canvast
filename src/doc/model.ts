@@ -369,7 +369,7 @@ export interface PathObject extends ObjectBase {
   /** Present: this path is a sheet (ADR 0108): a rectangle that holds objects (they name it as their `parent`) and, with `clip`, hides what lies outside it. */
   /** A sheet (ADR 0108). `scale`: when the sheet is resized, everything on it grows with it, whatever its pins say (ADR 0133). `layout`: auto layout (ADR 0186). */
   /** `comic`: a comic page (ADR 0206), its panels the sheets on it; its gutter between them, in thousandths of its shorter side. */
-  readonly container?: { readonly clip: boolean; readonly scale?: true; /** Its adjustments are made on it and what is on it, as one picture (a clipping sheet). */ readonly adjustAll?: true; readonly mask?: true; readonly was?: { readonly fill: Paint | null; readonly stroke: Paint | null }; readonly layout?: SheetLayout; readonly comic?: { readonly gutter: number } };
+  readonly container?: { readonly clip: boolean; readonly scale?: true; /** No longer read (a sheet's adjustments are always on what is on it, `adjustsContents`); kept so files that have it still open. */ readonly adjustAll?: true; readonly mask?: true; readonly was?: { readonly fill: Paint | null; readonly stroke: Paint | null }; readonly layout?: SheetLayout; readonly comic?: { readonly gutter: number } };
   /** Absent: a solid outline. Dash and gap, in widths of the outline (ADR 0107). */
   readonly dash?: Dash;
   /** Corners sharper than this many degrees (1 to 90) are cut to a bevel instead of a point; absent = the default (29°). */

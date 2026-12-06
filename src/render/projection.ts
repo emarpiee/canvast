@@ -151,6 +151,13 @@ export interface ProjectedObject {
   maskPos?: readonly ProjectedObject[] | undefined;
 }
 
+/** What shows of an object on screen: its box cut by the sheets that clip it (null when none of it shows). */
+export function shownBox(po: ProjectedObject): ScreenBox | null {
+  let b = po.box;
+  for (const c of po.clip ?? []) b = { minX: Math.max(b.minX, c.box.minX), minY: Math.max(b.minY, c.box.minY), maxX: Math.min(b.maxX, c.box.maxX), maxY: Math.min(b.maxY, c.box.maxY) };
+  return b.maxX > b.minX && b.maxY > b.minY ? b : null;
+}
+
 export interface RotatedView {
   readonly inner: ProjectedObject;
   /** Size of the widened viewport `inner` was projected for. */

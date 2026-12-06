@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.38 — A sheet's adjustments, as a frame's (2026-12-06)
+
+- **Changed:** every adjustment of a sheet (colours, blur, grain, pixelate, inner and drop shadow) is made on the sheet and everything on it as one picture, always, as a frame's effects are; the *Adjust what is on it* switch is gone, and a sheet that does not cut what is on it is adjusted as far as what is on it reaches (B51) ([Adjust](README.md#adjust))
+
+### For developers
+
+- One rule, `adjustsContents` (`src/doc/containers.ts`), decides it for the canvas (`scene-renderer.ts` draws the sheet and what is on it on one layer) and the SVG export (one filter group per adjusted sheet, nested as on the canvas, cut by the sheets around it). `container.adjustAll` is no longer read. `shownBox` (`render/projection.ts`) is what shows of an object, cut by its sheets (names and adjusted sheets use it).
+
 ## 1.1.37 — A selected sheet's box is its own (2026-12-06)
 
 - **Fixed before release:** a selected sheet's box and handles took in the whole of a picture larger than it, far past its edges; they are the sheet's own now, as a frame's, and the pointer still outlines the picture on it (B53) ([Sheets](README.md#sheets))
@@ -26,7 +34,7 @@
 
 ## 1.1.33 — Sheets adjusted with what is on them; crop snaps (2026-12-06)
 
-- **Added:** a sheet's adjustments can be made on everything on it: the Adjust panel's switch reads *Adjust what is on it* for a sheet that clips, and an inner shadow on the sheet then falls over the pictures in it (as a frame's would), with its colours, blur and drop shadow taking them in too (B51) ([Adjust](README.md#adjust))
+- **Added:** a sheet's adjustments are made on everything on it: an inner shadow on a sheet falls over the pictures in it, as a frame's does (B51) ([Adjust](README.md#adjust))
 - **Changed:** the edge of a picture being cropped snaps to the lines near it, its sheet's edges among them, as a resized one does; `Ctrl` turns it off (B52) ([Pictures](README.md#pictures))
 
 ### For developers

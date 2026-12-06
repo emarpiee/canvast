@@ -8,7 +8,8 @@
 import { outlineOf } from "../doc/outline-stroke";
 import type { FrameSpace } from "../core/frames";
 import * as D from "../core/dyadic";
-import type { PathObject } from "../doc/model";
+import type { CanvasObject, PathObject } from "../doc/model";
+import { adjustsContents } from "../doc/containers";
 import { alignOf, expressObjectIn, inkStyle, isBackdrop, pathSubs } from "../doc/model";
 import type { Gradient, Paint } from "../doc/paint";
 import { isGradient, solidOf } from "../doc/paint";
@@ -468,26 +469,36 @@ export function exportSvg(
   };
   let pad = 0; // room round the drawing for a blur, which spreads past the shapes (the file's box would cut it)
   const body: string[] = [];
-  // A sheet that adjusts what is on it: it and what is on it in one group, through its filter (closed at the first object not on it).
-  let group: { sheet: string; start: number; filter: string } | null = null;
+  // A sheet with adjustments (`adjustsContents`, as on the canvas): it and what is on it in one group, through its filter (closed at the first
+  // object not on it).
+  const parentOf = new Map(placed.map((p) => [p.o.id, p.o.parent]));
+  const onSheet = (o: CanvasObject, id: string): boolean => {
+    for (let q = o.parent; q !== undefined; q = parentOf.get(q)) if (q === id) return true;
+    return false;
+  };
+  // (one group per adjusted sheet, a sheet on one inside its group, as the canvas draws them; each cut by the sheets around it, as it is there)
+  const groups: Array<{ sheet: string; start: number; filter: string; clips: string[] }> = [];
   const closeGroup = (): void => {
-    if (!group) return;
-    const inner = body.splice(group.start);
-    body.push(`  <g filter="url(#${group.filter})">\n${inner.join("\n")}\n  </g>`);
-    group = null;
+    const g = groups.pop()!;
+    let out = `  <g filter="url(#${g.filter})">\n${body.splice(g.start).join("\n")}\n  </g>`;
+    for (const c of g.clips) out = `  <g clip-path="url(#${c})">\n${out}\n  </g>`;
+    body.push(out);
   };
   for (const p of placed) {
-    if (group && !lay.clips(p).some((c) => c.o.id === group!.sheet)) closeGroup();
+    while (groups.length && !onSheet(p.o, groups[groups.length - 1]!.sheet)) closeGroup();
     const m = p.o.mask ? maskFor(p.o.mask.by, p.o.mask.mode, p.o.mask.invert === true) : null;
     let out = render(p);
     const adj = p.o.adjust;
-    if (adj && !isNeutral(adj) && !group && p.o.container?.clip && p.o.container.adjustAll) {
+    if (adj && adjustsContents(p.o)) {
       const bb = geometryBounds(mapSubs(p.subs, (x, y) => [(x - minX) * sc, (y - minY) * sc]));
       const id = `a${defs.length}`;
       const ref = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY);
       pad = Math.max(pad, svgAdjustReach(adj, ref));
       defs.push(svgAdjustFilter(adj, id, ref));
-      group = { sheet: p.o.id, start: body.length, filter: id };
+      groups.push({ sheet: p.o.id, start: body.length, filter: id, clips: lay.clips(p).map((c) => clipFor(c)) });
+      // (the sheet itself goes in its group plain: the group is cut by the sheets around it)
+      body.push(m ? `  <g mask="url(#${m})">\n${out}\n  </g>` : out);
+      continue;
     } else if (adj && !isNeutral(adj) && isBackdrop(p.o)) {
       // An adjustment shape (ADR 0188): SVG cannot read what is behind, so what is drawn before it is written again, through its adjustments,
       // cut by its outline (marked derived: this app does not read it back as shapes); then the shape itself, plain.
@@ -508,9 +519,11 @@ export function exportSvg(
       out = `  <g filter="url(#${id})" data-canvast-adjust="${esc(JSON.stringify(adj))}">\n${out}\n  </g>`;
     }
     if (m) out = `  <g mask="url(#${m})">\n${out}\n  </g>`;
-    for (const c of lay.clips(p)) out = `  <g clip-path="url(#${clipFor(c)})">\n${out}\n  </g>`;
+    // (inside an adjusted sheet's group, what the group is already cut by is not cut again)
+    const inGroup = new Set(groups.flatMap((g) => g.clips));
+    for (const c of lay.clips(p)) if (!inGroup.has(clipFor(c))) out = `  <g clip-path="url(#${clipFor(c)})">\n${out}\n  </g>`;
     body.push(out);
   }
-  closeGroup();
+  while (groups.length) closeGroup();
   return `<svg xmlns="http://www.w3.org/2000/svg"${usesXlink ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : ""} viewBox="0 0 ${num(w + 2 * pad)} ${num(h + 2 * pad)}" width="${size ? esc(size.w) : num(w + 2 * pad)}" height="${size ? esc(size.h) : num(h + 2 * pad)}">\n${defs.length ? `  <defs>${defs.join("")}</defs>\n` : ""}${pad ? `  <g transform="translate(${num(pad)} ${num(pad)})">\n` : ""}${body.join("\n")}${pad ? "\n  </g>" : ""}\n</svg>\n`;
 }
