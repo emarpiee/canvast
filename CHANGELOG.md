@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.20 — Tests set settings as the app does (2026-12-06)
+
+### For developers
+
+- `saveSettings` (E2E) sets each setting through the app (`setSetting`) and flushes, so the settings' database copy (B24) is made too: written straight into localStorage, a setting could still be lost over the reload that follows (the Actions bar check, once). The debug hook's `flushSave` and `flushStorage` also wait for that copy.
+- The note properties check makes sure *Write properties into the file* is on before it goes on (its file write timed out twice in Firefox).
+- The library bench has a layer probe (layers, their reasons and the frame rate under a few CSS variants), which found what 1.1.19 fixed.
+
 ## 1.1.19 — Library cards' names drawn only when shown (2026-12-06)
 
 - **Improved:** scrolling the Library at small thumbnails: a card's name, details and type, hidden until the card is pointed at or selected, were still laid out and drawn for every card each frame. Now they are made only when shown, and still fade in (measured: about 22 → 38 frames a second on the test machine) (B2). ([The Library](README.md#the-library))

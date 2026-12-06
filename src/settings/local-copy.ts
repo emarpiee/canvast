@@ -19,6 +19,8 @@ type Area = Pick<Storage, "getItem" | "setItem">;
 let store: LocalCopyStore | null = null;
 let area: Area | null = null;
 const due = new Set<string>();
+/** The copies being written: `copiesWritten` waits for them (a test's save before a reload, the debug hook's flushes). */
+let writing: Promise<unknown> = Promise.resolve();
 /** Written before the store was there: copied once it is. */
 const early = new Set<string>();
 
@@ -46,7 +48,14 @@ function copyNow(key: string): void {
   const a = area, s = store;
   const text = a?.getItem(key);
   if (!a || !s || text == null) return;
-  void s.saveDeviceCopy(key, stampOf(a, key), text).catch(() => undefined); // (a failed copy leaves localStorage as the only one, as before)
+  const w = s.saveDeviceCopy(key, stampOf(a, key), text).catch(() => undefined); // (a failed copy leaves localStorage as the only one, as before)
+  writing = Promise.all([writing, w]);
+}
+
+/** Once every copy asked for so far is written (those still due this task included). */
+export async function copiesWritten(): Promise<void> {
+  await Promise.resolve(); // (the copies due in a microtask start first)
+  await writing;
 }
 
 /**

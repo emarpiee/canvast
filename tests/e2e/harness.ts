@@ -214,8 +214,12 @@ export async function barControl(page: Page, sel: string): Promise<Locator> {
 }
 
 /** Settings for the page's next load, added to what is saved (the bar places the specs use stay as they are): a test's own settings before a reload. */
+/** Set settings as the app does (so their database copy is made too: Chromium can lose a page's localStorage over a reload, B24), then flush. */
 export const saveSettings = (page: Page, values: Record<string, unknown>): Promise<void> =>
-  page.evaluate((v) => localStorage.setItem("canvast.settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("canvast.settings") ?? "{}"), ...v })), values);
+  page.evaluate(async (v) => {
+    for (const [k, x] of Object.entries(v)) window.__canvastDebug.setSetting(k, x);
+    await window.__canvastDebug.flushStorage();
+  }, values);
 
 /** After a reload, until the page has the settings `saveSettings` wrote: the leaving page's write can reach the storage after the new page read
  *  it, and the app takes it a moment later (B24). A test acts only once they are in. */

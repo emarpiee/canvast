@@ -1,4 +1,5 @@
 import { commandGuard, internal } from "../commands/guard";
+import { copiesWritten } from "../settings/local-copy";
 import { clipboardState } from "./actions";
 import { commands } from "../commands/registry";
 import { ruleProblems } from "../commands/rule";
@@ -543,6 +544,7 @@ export function installDebugHook(
     flushSave: async () => {
       await writer.flush();
       await writer.saveCamera();
+      await copiesWritten(); // (the settings' copy too: a reload follows)
       return writer.state === "verified" || writer.state === "committed" ? "saved" : writer.state;
     },
     saveStatus: () => writer.state,
@@ -616,6 +618,7 @@ export function installDebugHook(
     flushStorage: async () => {
       await session.persistence.flush();
       await session.storage?.flush();
+      await copiesWritten();
     },
     benchStore: async (scene) => {
       const t0 = performance.now();

@@ -292,6 +292,8 @@ test("a note's properties (YAML, as notes apps write them) are its item's tags, 
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-set="notes.writeProps"]').click({ force: true });
+  // (on before the note is read: a tag later written into its file depends on it; failed twice in Firefox at that write)
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.getSetting("notes.writeProps"))).toBe(true);
   const NOTE = "---\ntags:\n  - design\nauthor: Ana\ndescription: The cover plan\nnested:\n  a: 1\n---\n# Cover\n\nText.\n";
   const entry = () => p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.filter((e) => e.name === "cover.md").map((e) => ({ tags: e.tags ?? [], note: e.note ?? "", fields: e.fields ?? [] }))[0]));
   await command(p, "go.library");
