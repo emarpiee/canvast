@@ -282,6 +282,12 @@ test("an object larger than its sheet fills it, fits in it or stretches to it (t
   near(b.maxX - b.minX, sb.maxX - sb.minX, "fill: as wide as the sheet");
   expect(b.maxY - b.minY, "and taller, its shape kept").toBeGreaterThan(sb.maxY - sb.minY + 10);
   near(mid(b)[1], mid(sb)[1], "fill: centred");
+  // as in design tools: a thing that covers its whole sheet gives the sheet to a click; the sheet selected, a click picks the thing on it
+  await click(app, 150, 650);
+  await click(app, 550, 400);
+  expect(await selection(app), "the covered sheet").toEqual([sheet.id]);
+  await click(app, 550, 400);
+  expect(await selection(app), "then what covers it").toEqual([r.id]);
   await key(app, "Control+z");
   await sheetWith(p, "sheet.fitObject:fit");
   b = await box(r.id);

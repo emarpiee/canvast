@@ -46,7 +46,7 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 | B50 | The font lists can be searched, show each font in its own letters by its real name, stay open while fonts are tried, and show a font added to the library at once | medium | closed | 1.1.31; asked by the owner 2026-12-06 (priority to confirm) |
 | B51 | A sheet's adjustments can be made on everything on it, so an inner shadow on a sheet falls over the pictures in it | medium | closed | 1.1.33; asked by the owner 2026-12-06 (priority to confirm) |
 | B52 | The edge of a picture being cropped snaps to its sheet's edges and other lines, for an exact crop to a sheet | medium | closed | 1.1.33; asked by the owner 2026-12-06 (priority to confirm) |
-| B53 | Sheets are picked as frames are in design tools: an outline shows what a click picks, a sheet in a sheet is picked first, and an object larger than its sheet fills, fits or stretches to it in one click | medium | closed | 1.1.35; asked by the owner 2026-12-06 (compare with Figma; priority to confirm) |
+| B53 | Sheets are picked as frames are in design tools: an outline shows what a click picks, a sheet in a sheet is picked first, and an object larger than its sheet fills, fits or stretches to it in one click | medium | closed | 1.1.35–1.1.36; asked by the owner 2026-12-06 (compare with Figma; priority to confirm) |
 | B14 | Choose what goes in a backup (Advanced export) | medium | removed | Found done: 0.55.34 |
 | B15 | A font's "Aa" on its card on a canvas | low | removed | Found done: 0.50.40 |
 | B16 | Search keywords in the library and on the canvas | medium | removed | Found done: 0.50.40 |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.36 — A covered sheet is picked first (2026-12-06)
+
+- **Changed:** a sheet wholly covered by what is on it (a picture larger than it) is picked by the first click, whole, as a frame is in design tools; a second click picks the picture. A click on the empty part of a selected sheet keeps it selected (B53) ([Sheets](README.md#sheets))
+
 ## 1.1.35 — Sheets picked as frames are (2026-12-06)
 
 - **Added:** the pointer outlines what a click will pick before you click (the Select tool), as design tools do (B53) ([Sheets](README.md#sheets))

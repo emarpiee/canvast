@@ -391,7 +391,7 @@ Put a print and its label on a sheet: the sheet holds them, moves them as one an
 | **Pins** | Each object on a sheet has pins per axis (left, right, both, centre or scale) that decide what it does when the sheet is resized |
 | **Scale contents** | Everything on the sheet grows with it, whatever its pins say |
 | **On sheet** | X, Y, W and H of something on a sheet are per cent of the sheet, so they read the same at any zoom |
-| **Picking** | As frames in design tools. A click on an object on a sheet selects that object alone, and the pointer outlines what a click will pick before you click. The empty part of a sheet with things on it is ground: a click there selects nothing and a drag draws a selection box (a sheet with nothing on it is picked by a click). The name above a sheet picks it, and `Shift+Enter` goes from what is on it to the sheet (`Enter` back). A sheet on another sheet is picked first, whole; a double click goes into it, to what is on it. Hold `Ctrl` to move a selected sheet by dragging on it |
+| **Picking** | As frames in design tools. A click on an object on a sheet selects that object alone, and the pointer outlines what a click will pick before you click. The empty part of a sheet with things on it is ground: a click there selects nothing and a drag draws a selection box (a sheet with nothing on it is picked by a click). The name above a sheet picks it, and `Shift+Enter` goes from what is on it to the sheet (`Enter` back). A sheet on another sheet, or one wholly covered by what is on it (a picture larger than it), is picked first, whole; a second click (or a double click) picks what is on it. A drag inside a selected sheet moves it, and a click on its empty part keeps it selected |
 
 ### Auto layout
 

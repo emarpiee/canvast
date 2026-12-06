@@ -538,9 +538,11 @@ export function attachTools(
     const hit = pickAll(unlocked(vis), s.x, s.y)[0]?.obj ?? null;
     if (!hit) return null;
     const get = (id: ObjectId): CanvasObject | undefined => doc.get(id);
+    // (a selected sheet is opened too: a click on what is on it picks that thing, as in a selected frame)
     const open = new Set<ObjectId>(into ? [into] : []);
     for (const id of editor.selection) {
       const o = doc.get(id);
+      if (o && isContainer(o)) open.add(o.id);
       if (o) for (const a of ancestorsOf(get, o)) open.add(a.id);
     }
     const chain = [...ancestorsOf(get, hit).reverse(), ...(isContainer(hit) ? [hit] : [])]; // (outermost first)
@@ -549,7 +551,16 @@ export function attachTools(
       const c = chain[i]!;
       if (!open.has(c.id) && !isMaskSheet(c) && !panel(c)) return c;
     }
-    return isContainer(hit) && !isMaskSheet(hit) && hasThingsOn(hit) ? null : hit;
+    // A thing that covers the whole of its unopened sheet (a picture larger than it) picks the sheet: there is no sheet left to click.
+    const sheet = hit.parent !== undefined ? doc.get(hit.parent) : undefined;
+    const sid = sheet?.id;
+    if (sheet && sid !== undefined && isContainer(sheet) && !open.has(sid) && !sheet.container.mask && !panel(sheet)) {
+      const hb = vis.find((po) => po.obj.id === hit.id)?.box, sb = vis.find((po) => po.obj.id === sid)?.box;
+      if (hb && sb && hb.minX <= sb.minX + 1 && hb.minY <= sb.minY + 1 && hb.maxX >= sb.maxX - 1 && hb.maxY >= sb.maxY - 1) return sheet;
+    }
+    // (the empty part of a sheet with things on it is ground, unless the sheet is the one selected: a click there keeps it)
+    const picked = editor.selection.has(hit.id);
+    return isContainer(hit) && !isMaskSheet(hit) && hasThingsOn(hit) && !picked ? null : hit;
   };
   /** What a click would pick under the pointer, outlined (worked out once a frame, not on every move); nothing while something else goes on. */
   const setHover = (ids: ReadonlySet<ObjectId> | null): void => {
