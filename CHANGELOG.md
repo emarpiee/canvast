@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.25 — B42 closed (2026-12-06)
+
+- **Fixed before release:** measured on 1.1.24: a screen of big pictures scrolled to is shown in 0.6 s (was 41 s, processor slowed 4 times); closes B42.
+
+### For developers
+
+- The appearance check saves before its reload (`flushStorage`), as the other reload checks do (failed once: the setting lost over the reload).
+
 ## 1.1.24 — Cards cut by the view's edge count as in view (2026-12-06)
 
 - **Fixed:** a Library card cut by the edge of the view (half of it showing) waited for its picture behind every thumbnail still to be made in the background: with a large library just imported, it stayed blank for most of a minute while the cards around it were shown. Any card the view shows a part of now has its picture made first (B42). ([The gallery](README.md#the-gallery))

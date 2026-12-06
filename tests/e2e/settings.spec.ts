@@ -245,6 +245,7 @@ test("appearance: motion, density and corners apply at once, persist, and the to
   expect(await spacing()).toEqual([12, 16, 30, 12, 12, 30, 18, 24]);
   expect(await dockHeight(), "comfortable: a larger dock").toBeGreaterThan(compact);
   await expect(root).toHaveAttribute("data-motion", "reduce");
+  await p.evaluate(() => window.__canvastDebug.flushStorage()); // (saved, its database copy too, before the reload: B24)
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await expect(root).toHaveAttribute("data-density", "comfortable"); // kept over the reload
