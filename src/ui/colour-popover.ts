@@ -421,6 +421,7 @@ export interface ChildGradientOptions {
 /** The floating gradient editor beside the open popover `parent`: the same picker panel as everywhere, not a copy inside another panel. */
 function openChildGradient(parent: HTMLElement, o: ChildGradientOptions): void {
   closeChild();
+  installCloseRules(); // (Escape closes it, also where no main chooser was opened first: the Adjust panel's shadow colour)
   let g: Gradient = { type: "linear", x0: 0, y0: 0.5, x1: 1, y1: 0.5, stops: o.stops };
   const pop = document.createElement("div");
   pop.className = "colour-pop";
@@ -485,6 +486,7 @@ export interface ChildColourOptions {
 /** The colour picker beside the open panel `parent` (a shadow's colour in the Adjust panel): the app's picker, never the browser's. */
 function openChildColour(parent: HTMLElement, o: ChildColourOptions): void {
   closeChild();
+  installCloseRules(); // (Escape closes it, also where no main chooser was opened first: the Adjust panel's shadow colour)
   const pop = document.createElement("div");
   pop.className = "colour-pop";
   pop.setAttribute("role", "dialog");

@@ -226,25 +226,25 @@ test("resizing a sheet moves and stretches what is on it by its pin; Fit to cont
 
 test("a sheet on a sheet is picked first, as a frame in a frame; a double click goes into it; the pointer outlines what a click picks", async ({ app }) => {
   const p = app.page;
-  await key(app, "c");
-  await drag(app, [300, 250], [800, 600]);
+  await key(app, "c"); // (every press right of the dev panel)
+  await drag(app, [400, 250], [900, 600]);
   const outer = (await objs(app)).at(-1)!;
-  await drag(app, [400, 300], [700, 500]);
+  await drag(app, [500, 300], [800, 500]);
   const inner = (await objs(app)).at(-1)!;
   expect(inner.parent).toBe(outer.id);
   await key(app, "u");
-  await drag(app, [450, 350], [600, 450]);
+  await drag(app, [550, 350], [700, 450]);
   const r = (await objs(app)).at(-1)!;
   expect(r.parent).toBe(inner.id);
   await key(app, "v");
   await click(app, 150, 650);
   // resting over the shape outlines the inner sheet, which a click picks (its left edge is drawn in the selection colour)
-  const edge = await px(app, 400, 470);
-  await p.mouse.move(500, 400);
-  await expect.poll(async () => JSON.stringify(await px(app, 400, 470)), { message: "the inner sheet outlined" }).not.toBe(JSON.stringify(edge));
-  await click(app, 500, 400);
+  const edge = await px(app, 500, 470);
+  await p.mouse.move(600, 400);
+  await expect.poll(async () => JSON.stringify(await px(app, 500, 470)), { message: "the inner sheet outlined" }).not.toBe(JSON.stringify(edge));
+  await click(app, 600, 400);
   expect(await selection(app), "the inner sheet (with what is on it), not the outer one").toEqual([inner.id, r.id].sort());
-  await p.mouse.dblclick(500, 400);
+  await p.mouse.dblclick(600, 400);
   expect(await selection(app), "a double click goes into it").toEqual([r.id]);
   await key(app, "Shift+Enter");
   expect(await selection(app), "Shift+Enter: back to its sheet").toEqual([inner.id, r.id].sort());

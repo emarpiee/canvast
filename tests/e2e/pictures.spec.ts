@@ -1272,6 +1272,7 @@ test("a sparse objects fill (small shapes far apart) far out is the colour of it
   await p.mouse.click(60, 650);
   // far out the tiles are below 2 px and the shape is one flat colour: that of the ellipses (blue), whatever little of the tile they cover
   await app.wheel(550, 525, 4500);
+  await p.mouse.move(60, 650); // (off the shape: the pointer over it outlines it)
   await app.frame();
   const seen = new Set<string>();
   for (let y = 505; y <= 545; y += 4) for (let x = 530; x <= 570; x += 4) seen.add((await px(app, x, y)).join());

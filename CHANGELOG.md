@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.39 — Escape closes the shadow colour (2026-12-06)
+
+- **Fixed before release:** Escape did not close the drop or inner shadow's colour picker opened from the Adjust panel; it closes it now, as every colour picker ([Adjust](README.md#pictures))
+
+### For developers
+
+- A pictures test moves the pointer off the shape before reading its pixels (the pointer outlines what is under it), and the sheet-in-a-sheet test starts its presses right of the dev panel.
+
 ## 1.1.38 — A sheet's adjustments, as a frame's (2026-12-06)
 
 - **Changed:** every adjustment of a sheet (colours, blur, grain, pixelate, inner and drop shadow) is made on the sheet and everything on it as one picture, always, as a frame's effects are; the *Adjust what is on it* switch is gone, and a sheet that does not cut what is on it is adjusted as far as what is on it reaches (B51) ([Adjust](README.md#adjust))
