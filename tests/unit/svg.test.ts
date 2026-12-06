@@ -44,6 +44,17 @@ describe("SVG path data", () => {
 
 describe("SVG export", () => {
   const doc = new DocumentStore();
+  it("draws an adjusted sheet and what is on it through the sheet's filter, a sheet in it inside it, as the canvas does", () => {
+    const outer = rect(0, 0, 100, 100, { container: { clip: true }, adjust: { innerOpacity: 100 } as NonNullable<PathObject["adjust"]>, z: 1 });
+    const inner = rect(10, 10, 60, 60, { container: { clip: true }, adjust: { exposure: -100 } as NonNullable<PathObject["adjust"]>, parent: outer.id, z: 2 });
+    const kid = rect(20, 20, 200, 200, { parent: inner.id, z: 3, fill: "#ff0000" });
+    const svg = exportSvg([outer, inner, kid], doc.space)!;
+    const first = svg.indexOf("<g filter="), second = svg.indexOf("<g filter=", first + 1), red = svg.indexOf('fill="#ff0000"');
+    expect(first).toBeGreaterThan(-1);
+    expect(second, "the inner sheet's own group").toBeGreaterThan(first);
+    expect(red, "the shape is in both groups").toBeGreaterThan(second);
+    expect(svg.slice(red).match(/<\/g>/g)!.length).toBeGreaterThanOrEqual(2);
+  });
   it("writes a path, its paint, width, dashes and rule, scaled to a 1000-unit box", () => {
     const a = rect(0, 0, 100, 50, { fill: "#ff000080", stroke: "#00ff00", width: 4, dash: [3, 2], join: "miter", evenodd: true, name: "my box" });
     const svg = exportSvg([a], doc.space)!;
