@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.24 — Cards cut by the view's edge count as in view (2026-12-06)
+
+- **Fixed:** a Library card cut by the edge of the view (half of it showing) waited for its picture behind every thumbnail still to be made in the background: with a large library just imported, it stayed blank for most of a minute while the cards around it were shown. Any card the view shows a part of now has its picture made first (B42). ([The gallery](README.md#the-gallery))
+
+### For developers
+
+- Measured with `thumbQueue` (1.1.23): 15 cards scrolled to, 12 shown at once, the 3 at the view's edge after 28 s (the whole queue of 280 made first, one at a time); making one thumbnail of 12 megapixels takes about 65 ms on the processor slowed 4 times, reading it 7 ms.
+
 ## 1.1.23 — The thumbnail queue measured (2026-12-06)
 
 ### For developers

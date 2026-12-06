@@ -1806,15 +1806,17 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     // beyond it wait behind them, so what is seen fills in first while scrolling)
     const mid = top + vh / 2;
     const dist = (el: HTMLElement): number => Math.abs((parseFloat(el.style.getPropertyValue("--y")) || 0) + (parseFloat(el.style.getPropertyValue("--h")) || 0) / 2 - mid);
+    // (in view: any part of it, a card cut by the view's edge too; by its middle, such a card waited behind the whole background queue: B42)
+    const seen = (el: HTMLElement): boolean => dist(el) <= (vh + (parseFloat(el.style.getPropertyValue("--h")) || 0)) / 2;
     for (const el of made.sort((p, q) => dist(p) - dist(q))) {
       const img = el.querySelector<HTMLImageElement>("img[data-hash]");
-      if (img) loadThumb(img, dist(el) <= vh / 2);
+      if (img) loadThumb(img, seen(el));
     }
     // A card kept from before (made beyond the view, its picture asked for as not urgent) that is now in view: its picture is hurried, so
     // it is made beside the others in view and not one at a time in the background queue (B42: a screen of big pictures took 40 s).
     for (const [h, m] of keep) {
       const job = thumbs.get(h);
-      if (job && !job.urgent && !made.includes(m.el) && dist(m.el) <= vh / 2) (job.urgent = true), pump();
+      if (job && !job.urgent && !made.includes(m.el) && seen(m.el)) (job.urgent = true), pump();
     }
     // A card drawn again (its tags changed, say) keeps the keyboard.
     if (focused?.hash && !focused.el.isConnected) mounted.get(focused.hash)?.el.querySelector<HTMLElement>(".asset-card")?.focus({ preventScroll: true });
