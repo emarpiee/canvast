@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.32 — Shadow colours in the app's picker (2026-12-06)
+
+- **Fixed:** the colour of a drop or inner shadow in the Adjust panel is chosen in the app's colour picker, beside the panel and always whole in the window, instead of the browser's own picker, which could open off the screen ([Adjust](README.md#adjust))
+
+### For developers
+
+- `check:components` fails on any `<input type="color">` (the browser's colour picker) in `src/` or `desktop/`, and `npm run build` now runs `check:components`, so such a field stops the build. A child panel beside another (`putBeside` in `colour-popover.ts`) stays whole in the window; the Adjust panel's colour opens with `openChildColour`.
+
 ## 1.1.31 — A font list to search and try fonts in (2026-12-06)
 
 - **Changed:** the font lists (the Text tool's, and the format bar's for selected words) show each font in its own letters and by the name the font gives itself, with its file name after it; a search field at the top finds a font by name or file; a click tries a font with the list left open, and `Enter` takes one and closes it (B50) ([Text](README.md#text))

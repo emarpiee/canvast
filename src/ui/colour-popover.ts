@@ -456,18 +456,53 @@ function openChildGradient(parent: HTMLElement, o: ChildGradientOptions): void {
     ),
   );
   popHost().appendChild(pop);
-  const put = (): void => {
-    const p = parent.getBoundingClientRect();
-    const w = pop.offsetWidth, h = pop.offsetHeight;
-    const right = p.right + 8;
-    const left = right + w <= window.innerWidth - 8 ? right : Math.max(8, p.left - 8 - w);
-    pop.style.position = "fixed";
-    pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(Math.max(8, Math.min(p.top, window.innerHeight - h - 8)))}px`;
-    pop.style.maxHeight = `${window.innerHeight - 16}px`;
-  };
+  const put = (): void => putBeside(pop, parent);
   put();
   child = { pop, destroy: () => ed.destroy() };
+}
+
+/** A child panel beside its parent, on the side with room, always whole in the window (over the parent when neither side has room). */
+function putBeside(pop: HTMLElement, parent: HTMLElement): void {
+  const edge = 8;
+  pop.style.position = "fixed";
+  pop.style.maxHeight = `${window.innerHeight - 2 * edge}px`;
+  const p = parent.getBoundingClientRect();
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  const right = p.right + MENU_GAP, left = p.left - MENU_GAP - w;
+  const x = right + w <= window.innerWidth - edge ? right : left >= edge ? left : window.innerWidth - edge - w;
+  pop.style.left = `${Math.round(Math.max(edge, x))}px`;
+  pop.style.top = `${Math.round(Math.max(edge, Math.min(p.top, window.innerHeight - h - edge)))}px`;
+}
+
+export interface ChildColourOptions {
+  name: string;
+  value: string;
+  onInput(hex: string): void;
+  onChange(hex: string): void;
+  onClose?(): void;
+}
+
+/** The colour picker beside the open panel `parent` (a shadow's colour in the Adjust panel): the app's picker, never the browser's. */
+function openChildColour(parent: HTMLElement, o: ChildColourOptions): void {
+  closeChild();
+  const pop = document.createElement("div");
+  pop.className = "colour-pop";
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", o.name);
+  const picker = createColourPicker({
+    ...editorPicker(() => putBeside(pop, parent)),
+    value: o.value,
+    alpha: false,
+    onInput: o.onInput,
+    onChange: (hex) => {
+      rememberColour(hex);
+      o.onChange(hex);
+    },
+  });
+  pop.append(picker.el);
+  popHost().appendChild(pop);
+  putBeside(pop, parent);
+  child = { pop, destroy: () => (picker.destroy(), o.onClose?.()) };
 }
 
 export interface PaintPopoverOptions {
@@ -1072,7 +1107,7 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
   const SHADOW_COLOUR: Record<string, "dropColor" | "innerColor"> = { "Drop shadow": "dropColor", "Inner shadow": "innerColor" };
   const colourRow = (name: string): string => {
     const k = SHADOW_COLOUR[name];
-    return k ? `<div class="adj-row"><label class="adj-label" for="adj-${k}">Colour</label><input type="color" id="adj-${k}" data-adj-colour="${k}" value="${(cur[k] ?? "#000000").slice(0, 7)}" aria-label="${name} colour"></div>` : "";
+    return k ? `<div class="adj-row"><label class="adj-label" for="adj-${k}">Colour</label><button type="button" class="swatch swatch-paint" id="adj-${k}" data-adj-colour="${k}" data-name="${name} colour" aria-haspopup="dialog" aria-expanded="false" aria-label="${name} colour" title="${name} colour: open the colour picker"><span data-paint-chip style="background:${esc((cur[k] ?? "#000000").slice(0, 7))}"></span></button></div>` : "";
   };
   /** What each group holds, so its Reset can take it all off (a shadow's colour with it). */
   const GROUP_FIELDS: Record<string, readonly (keyof Adjust)[]> = {
@@ -1253,14 +1288,6 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
     emitChange("Adjust picture");
   });
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
-  pop.addEventListener("input", (e) => {
-    const t = e.target as HTMLInputElement;
-    const k = t.dataset["adjColour"] as "dropColor" | "innerColor" | undefined;
-    if (!k) return;
-    cur = { ...cur, [k]: t.value };
-    schedulePreview();
-  });
-  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   pop.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     if (t.hasAttribute("data-adj-blur-type")) {
@@ -1276,11 +1303,6 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
       cur = t.value === "dots" ? { ...rest, pixelShape: "dots" } : rest;
       cancelPreview();
       emitChange("Pixelate shape");
-      return;
-    }
-    if (t.dataset["adjColour"]) {
-      cancelPreview();
-      emitChange("Adjust picture");
       return;
     }
     if (t.dataset["adj"] || t.dataset["adjNum"]) {
@@ -1300,6 +1322,29 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
       saveAdvOpen();
       b.setAttribute("aria-expanded", String(open));
       pop.querySelector<HTMLElement>(`[data-adv-of="${k}"]`)!.hidden = !open;
+      return;
+    }
+    if (b.dataset["adjColour"]) {
+      // a shadow's colour: the app's picker beside the panel (a second press closes it)
+      const k = b.dataset["adjColour"] as "dropColor" | "innerColor";
+      if (child && b.getAttribute("aria-expanded") === "true") return closeChild();
+      const chip = b.querySelector<HTMLElement>("[data-paint-chip]")!;
+      openChildColour(pop, {
+        name: b.dataset["name"]!,
+        value: (cur[k] ?? "#000000").slice(0, 7),
+        onInput: (hex) => {
+          cur = { ...cur, [k]: hex };
+          chip.style.background = hex;
+          schedulePreview();
+        },
+        onChange: (hex) => {
+          cur = { ...cur, [k]: hex };
+          cancelPreview();
+          emitChange("Adjust picture");
+        },
+        onClose: () => b.setAttribute("aria-expanded", "false"),
+      });
+      b.setAttribute("aria-expanded", "true");
       return;
     }
     if (b.dataset["groupReset"]) {

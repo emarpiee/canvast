@@ -330,7 +330,7 @@ Give prints a soft drop shadow so they read as paper laid on a table.
 | Colour | Temperature, tint, saturation, vibrance, red, green and blue |
 | Tone | Levels, curves, gradient map |
 | Detail | Blur (soft, motion along an angle, zoom out from the middle, spin round it), sharpen, grain, pixelate |
-| Shadows | **Drop shadow** and **inner shadow**: opacity, across, down, blur, spread and a colour each |
+| Shadows | **Drop shadow** and **inner shadow**: opacity, across, down, blur, spread and a colour each (chosen in the colour picker, which opens beside the panel) |
 
 | How it works | |
 | --- | --- |

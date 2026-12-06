@@ -3712,6 +3712,19 @@ test("shadows in the Adjust panel: a drop shadow is drawn below the shape (start
   await p.locator('.adjust-pop [data-adj-num="dropSpread"]').blur();
   await app.frame();
     expect(await px(above[0], above[1]), "the spread shows it all round").not.toEqual(bgAbove);
+  // its colour is chosen in the app's picker (never the browser's), beside the panel and whole in the window
+  await p.getByRole("button", { name: "Drop shadow colour" }).click();
+  const picker = p.getByRole("dialog", { name: "Drop shadow colour" });
+  await expect(picker).toBeVisible();
+  const pb = (await picker.boundingBox())!;
+  const vp = p.viewportSize()!;
+  expect(pb.x >= 0 && pb.y >= 0 && pb.x + pb.width <= vp.width && pb.y + pb.height <= vp.height, "inside the window").toBe(true);
+  const hex = picker.locator("[data-hex]").filter({ visible: true }).first();
+  await hex.fill("ff0000");
+  await hex.press("Enter");
+  await expect.poll(async () => ((await last(app)) as unknown as { adjust: { dropColor?: string } }).adjust.dropColor ?? "").toMatch(/^#ff0000/i);
+  await p.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
   await p.locator('.adjust-pop [data-adj-num="innerOpacity"]').fill("100");
   await p.locator('.adjust-pop [data-adj-num="innerOpacity"]').blur();
   await app.frame();
@@ -3721,7 +3734,7 @@ test("shadows in the Adjust panel: a drop shadow is drawn below the shape (start
   await key(app, "Enter");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.lastCopied())).toMatch(/<filter[\s\S]*feOffset[\s\S]*feFlood[\s\S]*<g filter="url\(#/);
   // every change was its own undo step: undoing them one by one takes the adjustments off
-  for (let i = 0; i < 8 && ((await last(app)) as unknown as { adjust?: unknown }).adjust !== undefined; i++) {
+  for (let i = 0; i < 10 && ((await last(app)) as unknown as { adjust?: unknown }).adjust !== undefined; i++) {
     await key(app, "Control+z");
     await app.frame();
   }

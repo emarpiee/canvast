@@ -79,6 +79,11 @@ for (const m of readFileSync("src/markdown-editor/style.ts", "utf8").matchAll(/(
 }
 // One arrow for what opens: the chevron icon or --chevron-mask, never a character.
 for (const f of [...all, "src/styles.css", "src/index.html"]) if (/[▾▼▿▽⌄˅⏷]/.test(readFileSync(f, "utf8"))) failed.push(`Arrows: ${f} writes an arrow as a character. Use ICONS.chevronDown or --chevron-mask.`);
+// The browser's own colour picker: every colour is chosen in the app's (ui/colour-popover.ts), which keeps transparency, the swatches and the
+// recent colours, and stays inside the window. Desktop and the built page are read too.
+const NATIVE_COLOUR = /type\s*=\s*\\?["'`]?color\b|\.type\s*=\s*["'`]color["'`]|setAttribute\(\s*["'`]type["'`]\s*,\s*["'`]color/;
+const desktop = statSync("desktop", { throwIfNoEntry: false }) ? files("desktop").map((p) => relative(".", p).split(sep).join("/")) : [];
+for (const f of [...all, ...desktop, "src/index.html"]) if (NATIVE_COLOUR.test(readFileSync(f, "utf8").replace(/:not\(\[type="color"\]\)|\[type=color\]|\[type="color"\]/g, ""))) failed.push(`Colour pickers: ${f} uses the browser's colour picker (<input type="color">). Open the app's with openColourPopover (src/ui/colour-popover.ts).`);
 for (const c of RETIRED_CSS) if (css.includes(c)) failed.push(`src/styles.css still styles ${c}, which the shared component replaced.`);
 if (failed.length) {
   console.error(`\ncheck:components failed:\n${failed.map((f) => `  ${f}`).join("\n")}`);

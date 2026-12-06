@@ -23,6 +23,12 @@ if (spawnSync(process.execPath, [resolve(root, "scripts/check-spacing.mjs")], { 
   console.error("build: stopped, a part has no room to breathe (above). The rule: CLAUDE.md, UI rules, Spacing follows Density.");
   process.exit(1);
 }
+// One shared component per thing, and the app's own colour picker, never the browser's (scripts/check-components.mjs).
+if (spawnSync(process.execPath, [resolve(root, "scripts/check-components.mjs")], { cwd: root, stdio: "ignore" }).status !== 0) {
+  spawnSync(process.execPath, [resolve(root, "scripts/check-components.mjs")], { cwd: root, stdio: "inherit" });
+  console.error("build: stopped, a part makes its own copy of a shared one (above). The rule: CLAUDE.md, UI rules, DRY first.");
+  process.exit(1);
+}
 
 const result = await build({
   entryPoints: [resolve(root, "src/app/main.ts")],
