@@ -9,8 +9,9 @@ const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k
 const crc32 = (b) => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const chunk = (type, data) => { const t = Buffer.from(type, "latin1"), len = Buffer.alloc(4), crc = Buffer.alloc(4); len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, crc]); };
 /** A small picture of its own for item `i`: a gradient in a colour of its own, in one of a few shapes (wide, square, tall), so its bytes and so its hash are its own. */
-export function benchPicture(i) {
-  const [w, h] = [[240, 160], [200, 200], [160, 240], [280, 150]][i % 4];
+export function benchPicture(i, big = false) {
+  // (`big`: the size of a phone's photo, 12 megapixels, as an older computer meets them in a synced folder: B42)
+  const [w, h] = big ? [[4000, 3000], [3000, 4000], [4000, 2250]][i % 3] : [[240, 160], [200, 200], [160, 240], [280, 150]][i % 4];
   const hue = (i * 137.5) % 360, f = (n, k = (n + hue / 30) % 12) => 0.6 - 0.45 * Math.max(-1, Math.min(k - 3, 9 - k, 1));
   const [r, g, b] = [f(0), f(8), f(4)].map((v) => Math.round(v * 255));
   const raw = Buffer.alloc((w * 3 + 1) * h);
@@ -21,7 +22,7 @@ export function benchPicture(i) {
   // (the colours repeat every 144 pictures and the same bytes are one item in the library: the first pixel holds the number, so each is its own)
   raw[1] = i & 255; raw[2] = (i >> 8) & 255; raw[3] = (i >> 16) & 255;
   const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
-  return { bytes: Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]), w, h };
+  return { bytes: Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(raw, big ? { level: 1 } : {})), chunk("IEND", Buffer.alloc(0))]), w, h };
 }
 
 /**
@@ -29,7 +30,7 @@ export function benchPicture(i) {
  * (library/a/b/c/…), to stand for folders inside folders. `pictures`: each file a real small PNG (benchPicture), for what draws
  * thumbnails. Returns the items (hash, file, name, folderId) and the folders.
  */
-export function makeWorkspace(dir, n, { perFolder = 1000, nest = 0, pictures = false } = {}) {
+export function makeWorkspace(dir, n, { perFolder = 1000, nest = 0, pictures = false, big = false } = {}) {
   rmSync(dir, { recursive: true, force: true });
   const folders = [];
   const pathOf = new Map();
@@ -46,7 +47,7 @@ export function makeWorkspace(dir, n, { perFolder = 1000, nest = 0, pictures = f
       mkdirSync(join(dir, "library", pathOf.get(folderId)), { recursive: true });
     }
     const name = `b${String(i).padStart(7, "0")}.png`;
-    const pic = pictures ? benchPicture(i) : null;
+    const pic = pictures || big ? benchPicture(i, big) : null;
     const bytes = pic ? pic.bytes : Buffer.from(`canvast bench item ${i}\n`);
     const file = `library/${pathOf.get(folderId)}/${name}`;
     writeFileSync(join(dir, file), bytes);

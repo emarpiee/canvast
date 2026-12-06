@@ -27,16 +27,19 @@ const build = resolve(opt("--build", join("test-builds", readdirSync("test-build
 if (!existsSync(join(build, "desktop"))) throw new Error(`no desktop build in ${build}: run a test:snap first`);
 const PER_FOLDER = 1000;
 const SCROLL = args.includes("--scroll");
+/** `--thumbs`: big pictures (12 megapixels) with no thumbnails made yet, the processor slowed 4 times: how long until the cards in view show
+ *  their pictures, how many fail, and the memory it takes (B42: an older computer, a large synced workspace). Only that, then it stops. */
+const THUMBS = args.includes("--thumbs");
 const ms = (t) => `${((performance.now() - t) / 1000).toFixed(1)} s`;
 const results = [];
 const note = (what, value) => (results.push([what, value]), console.log(`${what}: ${value}`));
 
 // ---- the folder ----
 const marker = join(dir, ".bench-items");
-const kind = SCROLL ? "p" : "x";
+const kind = THUMBS ? "t" : SCROLL ? "p" : "x";
 if (!existsSync(marker) || Number(String(statSync(marker).size)) !== N || readFileSync(marker, "utf8")[0] !== kind) {
   const t = performance.now();
-  makeWorkspace(dir, N, { perFolder: PER_FOLDER, pictures: SCROLL });
+  makeWorkspace(dir, N, { perFolder: PER_FOLDER, pictures: SCROLL, big: THUMBS });
   writeFileSync(marker, kind.repeat(N));
   note(`made ${N.toLocaleString()} files`, ms(t));
 }
@@ -77,6 +80,48 @@ let s = await open("device-a");
 note("first open, new device: page ready", s.ready);
 note("first open, new device: the Library view shows every item", s.listed);
 note("first open: page heap", await heap(s.page));
+if (THUMBS) {
+  await thumbsPass(s);
+  console.log(`\n| ${N.toLocaleString()} items | time |\n| --- | --- |\n${results.map(([a, b]) => `| ${a} | ${b} |`).join("\n")}`);
+  await s.app.close();
+  process.exit(0);
+}
+
+// ---- thumbnails of big pictures on a slow machine (--thumbs, B42) ----
+async function thumbsPass({ app, page }) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  // (the page's own process: its memory, as the system counts it, now and at its highest)
+  const pids = await app.evaluate(({ webContents }) => webContents.getAllWebContents().map((w) => w.getOSProcessId()));
+  const mem = () => pids.map((pid) => { try { const t = readFileSync(`/proc/${pid}/status`, "utf8"); const kb = (k) => Number(t.match(new RegExp(`${k}:\\s+(\\d+)`))?.[1] ?? 0); return [kb("VmRSS"), kb("VmHWM")]; } catch { return [0, 0]; } }).reduce((a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1])], [0, 0]).map((k) => `${Math.round(k / 1024)} MB`);
+  await page.locator('[data-layout="grid"]').first().click();
+  const look = () => page.evaluate(() => {
+    const sc = document.querySelector(".assets-scroll"), top = sc.getBoundingClientRect().top, bottom = top + sc.clientHeight;
+    const inView = [...document.querySelectorAll(".library-view:not(.is-embedded) .asset-card")].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > top && r.top < bottom; });
+    const state = (c) => (c.querySelector("img.is-broken") ? "broken" : c.querySelector(".thumb-slot.is-waiting") ? "waiting" : c.querySelector("img.is-loaded") ? "shown" : "other");
+    const n = { shown: 0, waiting: 0, broken: 0, other: 0 };
+    for (const c of inView) n[state(c)]++;
+    return { inView: inView.length, ...n, heap: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 2 ** 20) };
+  });
+  const rows = [];
+  for (const [i, where] of ["the top", "one screen down", "three screens down", "back at the top"].entries()) {
+    if (i) await page.evaluate((k) => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop = k ? sc.clientHeight * k : 0; }, [0, 1, 3, 0][i]);
+    const t = performance.now();
+    let last = await look(), heapMax = last.heap;
+    while (performance.now() - t < 300_000) {
+      await page.waitForTimeout(500);
+      last = await look();
+      heapMax = Math.max(heapMax, last.heap);
+      if (!last.waiting && last.inView) break;
+    }
+    const [rss, peak] = mem();
+    const row = [where, last.inView, last.shown, last.broken, last.other, last.waiting, ms(t), `${heapMax} MB`, rss, peak];
+    console.log(`thumbs, ${where}: ${JSON.stringify(last)} in ${ms(t)}; page memory ${rss}, at most ${peak}`);
+    rows.push(row);
+  }
+  console.log(`\n| Big pictures (12 MP), processor slowed 4x | Cards in view | Shown | Failed | Neither | Still waiting | Until none waits | Script heap, most | Page memory | Page memory, most |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n${rows.map((r) => `| ${r.join(" | ")} |`).join("\n")}`);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+}
 
 // The busiest functions of a script profile (self time), with the code around them: where a slow pass spends its script.
 const sourceLines = new Map();
