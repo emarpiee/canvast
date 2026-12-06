@@ -1392,9 +1392,7 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 .assets-btn.is-danger:not(:disabled) { color: var(--hud-danger); }
 .assets-body { flex: 1; min-height: 0; display: flex; gap: var(--s-8); padding-top: var(--s-6); }
 .assets-main { position: relative; flex: 1; min-width: 0; }
-/* (isolated: what it scrolls is one group in the view's layer order; without it the cards, their rings and names were placed among the
-   view's blurred buttons, and each became a layer of its own, 350 to 560 at the smallest size, sorted again every frame of a scroll; B2) */
-.assets-scroll { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); isolation: isolate; }
+.assets-scroll { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); }
 .assets-body.is-viewing .assets-scroll, .assets-body.is-viewing .assets-side { display: none; }
 .assets-trash { position: absolute; inset: 0; overflow: auto; padding-bottom: var(--s-10); }
 .assets-body.is-trash .assets-scroll { display: none; }
@@ -1434,6 +1432,10 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 .asset-card[aria-pressed="true"] { box-shadow: 0 0 0 var(--ring-w-strong) var(--edge-active); }
 .asset-info { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 1px; padding: var(--s-12) var(--s-6) var(--s-4); color: var(--media-fg); background: linear-gradient(to top, var(--media-fade), transparent); opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); pointer-events: none; }
 .asset-card:hover .asset-info, .asset-card:focus-visible .asset-info, .asset-card[aria-pressed="true"] .asset-info { opacity: 1; }
+/* A card's name, details and type are not laid out or drawn at all until shown (they fade in as they show): clear but still drawn, they
+   held a scroll at the smallest thumbnails to about 22 frames a second, 38 without them (B2). The list's rows show them always (below). */
+.asset-card:not(:hover, :focus-visible, [aria-pressed="true"]) :where(.asset-info, .asset-thumb .ext-chip) { display: none; }
+@starting-style { .asset-card :where(.asset-info, .asset-thumb .ext-chip) { opacity: 0; } }
 .asset-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-meta, .asset-uses, .asset-tags { font-size: var(--text-sm); color: var(--media-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asset-star { position: absolute; top: var(--near); right: var(--near); pointer-events: none; display: inline-flex; color: var(--hud-star); filter: drop-shadow(0 1px 2px var(--black-a50)); }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.19 — Library cards' names drawn only when shown (2026-12-06)
+
+- **Improved:** scrolling the Library at small thumbnails: a card's name, details and type, hidden until the card is pointed at or selected, were still laid out and drawn for every card each frame. Now they are made only when shown, and still fade in (measured: about 22 → 38 frames a second on the test machine) (B2). ([The Library](README.md#the-library))
+- **Fixed before release:** the list's isolation of 1.1.18 is undone: the layers it was meant for came from the pictures' loading shimmer, and cost little.
+
 ## 1.1.18 — The Library's list, one group to draw (2026-12-06)
 
 - **Improved:** what the Library scrolls is drawn as one group: its cards, rings and names were placed among the view's blurred buttons, and each became a layer of its own (350 to 560 at the smallest size); 1.1.17 isolated each card instead, which made more (B2). ([The Library](README.md#the-library))
