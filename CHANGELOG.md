@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.5 — A path's box worked out once (2026-12-07)
+
+- **Fixed:** panning and zooming a large vector drawing worked out the box of every path in view again on every frame (nearly half of each frame); each path's box is now kept with it (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
 ## 1.2.4 — Tiles draw only the letters inside them (2026-12-07)
 
 - **Fixed:** a large vector drawing still dropped frames while panning and zooming: each tile of the view drew every letter of every line of outlined text that crossed it, so a set of tiles cost many times the view drawn once. A tile now draws only the outlines inside it (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))

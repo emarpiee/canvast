@@ -545,10 +545,18 @@ export function strokePoints(o: StrokeObject): readonly number[] {
   return r;
 }
 
+// (a path's boxes, once per object: objects are never changed in place, and these took most of a frame of a large drawing, B55)
+const pathBoxes = new WeakMap<PathObject, LocalBounds>();
+const turnedBoxes = new WeakMap<PathObject, LocalBounds>();
+
 /** Bounds of the object's own geometry before `rot` is applied. */
 export function unrotatedBounds(o: CanvasObject): LocalBounds {
   // (the box of a path is that of the shape as drawn: rounding its corners or changing a star's ratio shrinks the box with it)
-  if (o.kind === "path") return paintBounds(o.sub, inkStyle(o));
+  if (o.kind === "path") {
+    let b = pathBoxes.get(o);
+    if (!b) pathBoxes.set(o, (b = paintBounds(o.sub, inkStyle(o))));
+    return b;
+  }
   if (o.kind === "image") return { minX: 0, minY: 0, maxX: o.w, maxY: o.h };
   if (o.kind === "text") {
     if (o.onPath) return textPathBounds(o);
@@ -585,7 +593,11 @@ export function pivotOf(o: CanvasObject): { x: number; y: number } {
 }
 
 export function localBounds(o: CanvasObject): LocalBounds {
-  if (o.kind === "path") return paintBounds(pathSubs(o), inkStyle(o));
+  if (o.kind === "path") {
+    let b = turnedBoxes.get(o);
+    if (!b) turnedBoxes.set(o, (b = o.rot ? paintBounds(pathSubs(o), inkStyle(o)) : unrotatedBounds(o)));
+    return b;
+  }
   if (o.kind !== "stroke") {
     const b = unrotatedBounds(o);
     if (!o.rot) return b;

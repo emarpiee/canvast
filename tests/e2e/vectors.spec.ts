@@ -3996,6 +3996,7 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.tileStats().weight), { message: `the view weighs as dense (${n} objects)` }).toBeGreaterThan(1500);
   expect(n).toBeLessThan(1500);
   // (what the pans and zooms of the drawing cost, for the run's log: tiles on, then drawn directly)
+  const home = await p.evaluate(() => window.__canvastDebug.camera());
   const run = () => p.evaluate(() => window.__canvastDebug.benchRun(60));
   // (where the time goes, for the run's log: the functions that took the most of it while panning and zooming)
   const cdp = await p.context().newCDPSession(p);
@@ -4010,6 +4011,8 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   const total = [...self.values()].reduce((a, b) => a + b, 0);
   console.log(`B55 profile: ${[...self].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k} ${((100 * v) / total).toFixed(1)}%`).join(" | ")}`);
   // the pointer resting on a path: it is outlined, and only it is worked out for the outline on each frame, not the whole drawing
+  await p.evaluate((c) => window.__canvastDebug.setCamera(c), home); // (the runs above moved the view)
+  await p.keyboard.press("Escape"); // (a selected thing is not outlined under the pointer: the pasted group is)
   let hovered = 0;
   for (let y = 40; y <= 160 && !hovered; y += 3) {
     await p.mouse.move(300, y);
