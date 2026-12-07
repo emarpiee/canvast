@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.12 — A large drawing zooms by scaling its shapes (2026-12-08)
+
+- **Fixed:** zooming a large vector drawing spent most of each frame placing every point of every curve on screen again (measured on the owner's machine: half of each frame, plus the clean-up of the arrays made for it). A path in plain colours is now drawn from one shape made for each zoom step, under that step's scale: a frame moves no point (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
+### For developers
+
+- `ProjectedObject.step` (flattened outlines of the zoom step, and `k`, `ox`, `oy`): `StepProjected` works out `path` and `q` only when read; `drawPath` draws a step's cached `Path2D` under `transform(k, 0, 0, k, ox, oy)` for solid fills and outlines without dashes, arrows or an inside/outside outline.
+
 ## 1.2.11 — A large vector drawing zooms drawn directly (2026-12-08)
 
 - **Fixed:** zooming a large vector drawing still stalled for seconds: its tiles cost the graphics card far more than the time the app measured for them (each tile draws again every outline crossing it), so a new set was built at almost every notch. A view made mostly of curve points is now drawn directly while it zooms, and its tiles are built two a frame once it rests (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))

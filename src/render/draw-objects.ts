@@ -329,9 +329,52 @@ let layer: HTMLCanvasElement | null = null;
  * A vector path: its fill, then its outline, painted once with the object's opacity and blend mode. A path that has both and is
  * see-through (or blended) is drawn on a scratch layer first, so the outline does not show the fill through itself or blend twice.
  */
+/** The shape of a zoom step's outlines (`ProjectedObject.step`), made once for the step and drawn under its scale on every frame (B55). */
+const stepShapes = new WeakMap<readonly FlatPath[], Path2D>();
+function stepShape(flats: readonly FlatPath[]): Path2D {
+  let p = stepShapes.get(flats);
+  if (!p) {
+    p = new Path2D();
+    for (const f of flats) {
+      const q = f.pts;
+      if (q.length < 4) continue;
+      p.moveTo(q[0]!, q[1]!);
+      for (let i = 2; i < q.length; i += 2) p.lineTo(q[i]!, q[i + 1]!);
+      if (f.closed) p.closePath();
+    }
+    stepShapes.set(flats, p);
+  }
+  return p;
+}
+
+/** A path at a steady zoom step with plain colours: drawn from the step's shape under its scale, no point moved (B55). */
+function stepDrawable(po: ProjectedObject, o: PathObject): boolean {
+  return !!po.step && !po.regionFills && !po.strokePolys && (o.fill === null || typeof o.fill === "string") && (o.stroke === null || (typeof o.stroke === "string" && !o.dash && !o.arrowStart && !o.arrowEnd && !alignOf(o)));
+}
+
 export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport): void {
   const o = po.obj as PathObject;
   const body = (c: CanvasRenderingContext2D): void => {
+    if (stepDrawable(po, o)) {
+      const { flats, k, ox, oy } = po.step!;
+      const shape = stepShape(flats);
+      c.save();
+      c.transform(k, 0, 0, k, ox, oy);
+      if (o.fill !== null) {
+        c.fillStyle = o.fill as string;
+        c.fill(shape, o.evenodd ? "evenodd" : "nonzero");
+      }
+      if (o.stroke !== null) {
+        c.strokeStyle = o.stroke as string;
+        c.lineWidth = Math.max(2 * po.radius, MIN_VISIBLE_WIDTH) / k; // (the same width on screen: the scale would widen it)
+        c.lineJoin = o.join ?? "round";
+        c.lineCap = o.cap ?? "round";
+        c.miterLimit = miterLimitOf(o.miterAngle);
+        c.stroke(shape);
+      }
+      c.restore();
+      return;
+    }
     const rf = po.regionFills;
     if (o.fill !== null) {
       c.fillStyle = canvasPaint(c, o, o.fill, po.proj, vp);

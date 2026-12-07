@@ -139,6 +139,11 @@ export interface ProjectedObject {
   /** The four corners of the object's own (turned) bounds on screen, when that is not the bounding box (turned paths). */
   readonly corners?: readonly (readonly [number, number])[] | undefined;
   /**
+   * A path at a steady zoom step (B55): its outlines flattened once for the step (`flats`, in step units) and where they go on screen
+   * (`x = ox + fx * k`). Drawing takes the step's shape under that scale instead of the points; `path` and `q` are worked out only when read.
+   */
+  readonly step?: { readonly flats: readonly FlatPath[]; readonly k: number; readonly ox: number; readonly oy: number } | undefined;
+  /**
    * A turned image or text (ADR 0018): `inner` is the object as if not turned,
    * seen by a camera that is moved and widened so the turned view fits in it.
    * Drawing turns the canvas by the object's angle; picking turns the point back.
@@ -189,6 +194,55 @@ class Projected implements ProjectedObject {
     readonly regionFills?: ProjectedObject["regionFills"],
   ) {
     this.p = proj;
+  }
+
+  get proj(): Projection {
+    return (this.p ??= projectionFor(this.cam, this.vp, this.obj.anchor, this.obj.unit));
+  }
+}
+
+/** A path at a steady zoom step (`ProjectedObject.step`): its screen points only when something reads them (a pick, an outline), B55. */
+class StepProjected implements ProjectedObject {
+  readonly exact = false;
+  private p: Projection | null = null;
+  private flatsOnScreen: FlatPath[] | null = null;
+  private all: Float64Array | null = null;
+  constructor(
+    readonly obj: CanvasObject,
+    readonly box: ScreenBox,
+    readonly radius: number,
+    private readonly cam: Camera,
+    private readonly vp: Viewport,
+    readonly corners: readonly (readonly [number, number])[] | undefined,
+    readonly step: { readonly flats: readonly FlatPath[]; readonly k: number; readonly ox: number; readonly oy: number },
+  ) {}
+
+  get path(): readonly FlatPath[] {
+    if (!this.flatsOnScreen) {
+      const { k, ox, oy } = this.step;
+      this.flatsOnScreen = this.step.flats.map((f) => {
+        const a = new Float64Array(f.pts.length);
+        for (let i = 0; i < a.length; i += 2) {
+          a[i] = ox + f.pts[i]! * k;
+          a[i + 1] = oy + f.pts[i + 1]! * k;
+        }
+        return { pts: a, closed: f.closed };
+      });
+    }
+    return this.flatsOnScreen;
+  }
+
+  get q(): Float64Array {
+    if (!this.all) {
+      const flats = this.path;
+      this.all = new Float64Array(flats.reduce((n, f) => n + f.pts.length, 0));
+      let at = 0;
+      for (const f of flats) {
+        this.all.set(f.pts, at);
+        at += f.pts.length;
+      }
+    }
+    return this.all;
   }
 
   get proj(): Projection {
@@ -336,15 +390,15 @@ function pathFromScreen(
 ): ProjectedObject {
   let flats: FlatPath[];
   if (steady) {
-    const { k, ox, oy } = steady;
-    flats = steady.flats.map((f) => {
-      const a = new Float64Array(f.pts.length);
-      for (let i = 0; i < a.length; i += 2) {
-        a[i] = ox + f.pts[i]! * k;
-        a[i + 1] = oy + f.pts[i + 1]! * k;
-      }
-      return { pts: a, closed: f.closed };
-    });
+    // (no point is moved: the step's shape is drawn under its scale, and its points are worked out only if something reads them)
+    const ub = localBoundsUnturned(o);
+    const c = o.rot ? cosSin(o.rot) : { c: 1, s: 0 };
+    const cx0 = (ub.minX + ub.maxX) / 2;
+    const cy0 = (ub.minY + ub.maxY) / 2;
+    const corner = (x: number, y: number): [number, number] => [px(cx0 + c.c * (x - cx0) - c.s * (y - cy0)), py(cy0 + c.s * (x - cx0) + c.c * (y - cy0))];
+    const corners = o.rot ? [corner(ub.minX, ub.minY), corner(ub.maxX, ub.minY), corner(ub.maxX, ub.maxY), corner(ub.minX, ub.maxY)] : undefined;
+    const radius = o.stroke === null ? 0 : px(o.width / 2) - px(0);
+    return new StepProjected(o, box, radius, cam, vp, corners, steady);
   } else {
     const subs = pathSubs(o);
     const q = subs.map((s) => {

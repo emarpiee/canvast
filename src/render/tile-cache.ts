@@ -71,7 +71,7 @@ const VECTOR_TILES = 2;
 const POINTS_PER_OBJECT = 256;
 const weightOf = (list: readonly ProjectedObject[]): number => {
   let n = list.length;
-  for (const po of list) n += Math.floor(po.q.length / 2 / POINTS_PER_OBJECT);
+  for (const po of list) n += Math.floor((po.step ? po.step.flats.reduce((a, f) => a + f.pts.length, 0) : po.q.length) / 2 / POINTS_PER_OBJECT); // (a step's points, not its screen points: those are worked out only when read)
   return n;
 };
 const BACK_MAX_LEVELS = 3;
