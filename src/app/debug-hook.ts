@@ -155,6 +155,8 @@ export interface DebugHook {
   /** Objects as stored (frame form: local numbers, frame id); works at any depth, unlike `objects()`. */
   storedObjects(): SerializedObject[];
   selection(): string[];
+  /** What the pointer outlines (what a click would pick), or null. */
+  hoverIds(): string[] | null;
   /** What a paste here would find: objects copied in this tab, and whether the system clipboard still counts as theirs. */
   clipboard(): { copied: boolean; ours: boolean; picture: boolean };
   /** Select these objects (as a pick on the canvas would). */
@@ -494,6 +496,7 @@ export function installDebugHook(
     objects: () => doc.ordered().map(serializeWorld),
     storedObjects: () => doc.ordered().map(serializeObject),
     selection: () => [...editor.selection].sort(),
+    hoverIds: () => (editor.hoverIds ? [...editor.hoverIds].sort() : null),
     select: (ids) => editor.select(ids),
     clipboard: () => clipboardState(),
     revealList: () => (editor.revealList ? { ids: [...editor.revealList.ids], total: editor.revealList.total, scroll: editor.revealScroll } : null),

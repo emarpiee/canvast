@@ -38,7 +38,7 @@ import type { EdgeBox } from "./edge-pan";
 import { penWidthNow } from "./pen-width";
 import { ropeFor, ropeStep } from "./stabilizer";
 import { TILT_FULL_DEG, expandStroke } from "./pens";
-import { normalizeUnit, restack } from "../doc/edit-ops";
+import { normalizeUnit, restack, unionBounds } from "../doc/edit-ops";
 import { MAX_SNAP_TARGETS, SNAP_PX, bestSnap } from "./snap";
 import { visibleObjects } from "../render/scene-view";
 import { nearestAlong, pathTextGrips, startFor } from "../text/glyph-space";
@@ -337,9 +337,10 @@ export function attachTools(
     return [[w / 2, h / 2], [2, 2], [w - 2, 2], [2, h - 2], [w - 2, h - 2]].every(([x, y]) => hitsObject(po, x!, y!, 0));
   };
   /** The objects the pointer can act on (all visible ones, minus those that fill the view when that option is on). */
-  const visible = () => {
+  const visible = (at?: ScreenPoint) => {
     // Inside a boolean group the members are what a pointer reaches, not the group's result (ADR 0103).
-    const all = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, { entered: editor.entered, mode: "pick", also: editor.selection });
+    // (`at`: only what may be under that point, for the pointer's outline on every move: not every curve in view, B55)
+    const all = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, { entered: editor.entered, mode: "pick", also: editor.selection }, undefined, at);
     return editor.ignoreFilling ? all.filter((po) => !fillsView(po)) : all;
   };
   /** What a click, lasso or box can take: locked objects are drawn but cannot be picked (ADR 0021). */
@@ -567,6 +568,9 @@ export function attachTools(
     const same = ids === editor.hoverIds || (!!ids && !!editor.hoverIds && ids.size === editor.hoverIds.size && [...ids].every((i) => editor.hoverIds!.has(i)));
     if (same) return;
     editor.hoverIds = ids;
+    // (a group: one box, its bounds, as design tools outline a hovered group; members in a frame of their own keep their outlines)
+    const members = ids && ids.size > 1 ? [...ids].map((id) => doc.get(id)).filter((x): x is CanvasObject => !!x) : [];
+    editor.hoverBox = members.length > 1 && members.every((x) => !x.frame) ? unionBounds(members) : null;
     editor.redraw();
   };
   let hoverPoint: ScreenPoint | null = null;
@@ -583,11 +587,14 @@ export function attachTools(
       const at = hoverPoint;
       if (!at || g.kind !== "none") return setHover(null);
       const named = itemLabelAt(hooks.labels(), at.x, at.y);
-      const o = named ? doc.get(named.id) : clickPick(visible(), at);
+      const o = named ? doc.get(named.id) : clickPick(visible(at), at);
       // (what a selected sheet carries is selected with it but has no box of its own: it is outlined as anything else)
       const own = (id: ObjectId): boolean => { const x = doc.get(id); return editor.selection.has(id) && !(x && ancestorsOf((i) => doc.get(i), x).some((a) => editor.selection.has(a.id))); };
       const ids = o && !own(o.id) ? expandToUnits(doc.ordered(), [maskAbove(o) ?? o], editor.entered) : [];
-      setHover(ids.length && !ids.every(own) ? new Set(ids) : null);
+      // (a sheet is outlined, not each thing on it, as design tools outline a frame: one outline to draw on every frame, not hundreds)
+      const unit = new Set(ids);
+      const tops = ids.filter((id) => { const x = doc.get(id); return !x || !ancestorsOf((i) => doc.get(i), x).some((a) => unit.has(a.id)); });
+      setHover(ids.length && !ids.every(own) ? new Set(tops) : null);
     });
   };
   /** Enter: from a sheet to what is on it (a mask is gone into). Shift+Enter: from what is on a sheet back to the sheet. */

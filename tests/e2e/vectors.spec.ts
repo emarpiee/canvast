@@ -3998,9 +3998,20 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   // (what the pans and zooms of the drawing cost, for the run's log: tiles on, then drawn directly)
   const run = () => p.evaluate(() => window.__canvastDebug.benchRun(60));
   const tiled = await run();
+  // the pointer resting on a path: it is outlined, and only it is worked out for the outline on each frame, not the whole drawing
+  let hovered = 0;
+  for (let y = 40; y <= 160 && !hovered; y += 3) {
+    await p.mouse.move(300, y);
+    await app.frame();
+    hovered = await p.evaluate(() => window.__canvastDebug.hoverIds()?.length ?? 0);
+  }
+  expect(hovered, "the pasted drawing (one group) under the pointer is outlined, as its box").toBeGreaterThan(0);
+  const hovering = await run();
+  await p.mouse.move(1200, 700);
   await p.evaluate(() => window.__canvastDebug.setTileCache(false));
   const direct = await run();
   await p.evaluate(() => window.__canvastDebug.setTileCache(true));
-  console.log(`B55 drawing of ${n} paths: frame p50/p95 ${tiled.frameMs.p50.toFixed(1)}/${tiled.frameMs.p95.toFixed(1)} ms with tiles, ${direct.frameMs.p50.toFixed(1)}/${direct.frameMs.p95.toFixed(1)} ms drawn directly`);
+  const ms = (r: typeof tiled) => `${r.frameMs.p50.toFixed(1)}/${r.frameMs.p95.toFixed(1)}`;
+  console.log(`B55 drawing of ${n} paths: frame p50/p95 ${ms(tiled)} ms with tiles, ${ms(hovering)} ms hovering, ${ms(direct)} ms drawn directly`);
   expect(app.consoleErrors).toEqual([]);
 });

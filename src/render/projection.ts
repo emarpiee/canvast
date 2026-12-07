@@ -462,7 +462,7 @@ export function cellFrame(cell: IndexCell, cam: Camera, vp: Viewport): CellFrame
  */
 const FAST_MAX_PX_PER_CELL = 2 ** 30;
 
-export function projectEntry(e: IndexEntry, cf: CellFrame, cam: Camera, vp: Viewport): ProjectedObject | null {
+export function projectEntry(e: IndexEntry, cf: CellFrame, cam: Camera, vp: Viewport, at?: { x: number; y: number }): ProjectedObject | null {
   const o = e.obj;
   if (cf.pxPerCell > FAST_MAX_PX_PER_CELL || (o.kind !== "stroke" && o.kind !== "path" && o.rot)) return projectObject(o, cam, vp);
   const s = e.scale * cf.pxPerCell; // px per local unit
@@ -472,6 +472,11 @@ export function projectEntry(e: IndexEntry, cf: CellFrame, cam: Camera, vp: View
   const box = { minX: ox + b.minX * s, minY: oy + b.minY * s, maxX: ox + b.maxX * s, maxY: oy + b.maxY * s };
   if (box.maxX < -CULL_MARGIN || box.maxY < -CULL_MARGIN || box.minX > vp.width + CULL_MARGIN || box.minY > vp.height + CULL_MARGIN) {
     return null;
+  }
+  if (at) {
+    // (only what may lie under a point: its box, grown by its outline's half width and a few px of picking slack)
+    const r = (o.kind === "path" || o.kind === "stroke" ? (o.width / 2) * s : 0) + 8;
+    if (at.x < box.minX - r || at.x > box.maxX + r || at.y < box.minY - r || at.y > box.maxY + r) return null;
   }
   // No size cull here: the index only returns cells of levels drawn individually.
   const extent = Math.max(Math.abs(box.minX), Math.abs(box.maxX), Math.abs(box.minY), Math.abs(box.maxY));

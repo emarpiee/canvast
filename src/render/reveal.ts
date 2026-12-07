@@ -38,28 +38,41 @@ export function traceOutline(ctx: CanvasRenderingContext2D, po: ProjectedObject)
   return true;
 }
 
+/** A group under the pointer: its box, outlined as one thing is (design tools outline a hovered group by its bounds, not each member). */
+export function drawRevealBox(ctx: CanvasRenderingContext2D, b: { minX: number; minY: number; maxX: number; maxY: number }, theme: SceneTheme): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(Math.round(b.minX) + 0.5, Math.round(b.minY) + 0.5, Math.round(b.maxX - b.minX), Math.round(b.maxY - b.minY));
+  strokeReveal(ctx, true, theme);
+  ctx.restore();
+}
+
+/** The current path stroked as an outline of what a click picks: a halo, then the selection colour (dashed and fainter when not `top`). */
+function strokeReveal(ctx: CanvasRenderingContext2D, top: boolean, theme: SceneTheme): void {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = theme.handleFill;
+  ctx.lineWidth = (top ? 2 : 1) + 3;
+  ctx.globalAlpha = 0.85;
+  ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = theme.selection;
+  ctx.lineWidth = top ? 2 : 1;
+  ctx.globalAlpha = top ? 1 : 0.6;
+  ctx.setLineDash(top ? [] : [4, 3]);
+  ctx.stroke();
+}
+
 /** The outlines of `hits` (the first is the top one: strong; the others fainter and dashed), each over a pale halo so it shows over an outline of its own colour. */
 export function drawRevealOutlines(ctx: CanvasRenderingContext2D, hits: readonly ProjectedObject[], theme: SceneTheme, allStrong = false): void {
   ctx.save();
   for (let i = hits.length - 1; i >= 0; i--) {
     const top = allStrong || i === 0;
     if (!traceOutline(ctx, hits[i]!)) continue;
-    ctx.save();
-    ctx.setLineDash([]);
-    ctx.strokeStyle = theme.handleFill;
-    ctx.lineWidth = (top ? 2 : 1) + 3;
-    ctx.globalAlpha = 0.85;
-    ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = theme.selection;
-    ctx.lineWidth = top ? 2 : 1;
-    ctx.globalAlpha = top ? 1 : 0.6;
-    ctx.setLineDash(top ? [] : [4, 3]);
-    ctx.stroke();
+    strokeReveal(ctx, top, theme);
   }
   ctx.restore();
 }
-
 /** What can be seen under the pointer but not picked (locked, hidden, a mask's part): faint dotted outlines. */
 function drawDimOutlines(ctx: CanvasRenderingContext2D, dim: readonly DimHit[], theme: SceneTheme): void {
   ctx.save();

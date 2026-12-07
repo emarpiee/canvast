@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.3 — No lag while hovering a large drawing (2026-12-07)
+
+- **Fixed:** zooming or panning a large vector drawing was very slow, worst with the pointer over it: the names, the selection and the pointer's outline each worked out every curve in view again on every frame. Now each works out only what it draws; a group under the pointer (an imported SVG is one) is outlined by its box, as design tools do, and a sheet by its own outline, not each thing on it (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
+### For developers
+
+- `visibleObjects` takes `only` (ids) and `at` (a point: what may lie under it); `labelCandidates` in `item-label.ts`; `EditorState.hoverBox` and `drawRevealBox`; `hoverIds()` in `#debug`.
+
 ## 1.2.2 — Large vector drawings pan and zoom smoothly (2026-12-07)
 
 - **Fixed:** a large drawing made into vectors (an SVG of tens of thousands of curves, such as text made of outlines) lagged while panning and zooming: every curve was worked out again on each frame of a zoom and for each tile a pan uncovered, and drawn again whole for each tile it crossed. Its curves are now worked out once per zoom step and only moved while panning, each path is drawn from one shape shared by its tiles, and such a drawing counts as a heavy view, so a zoom uses the tiles already drawn (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))

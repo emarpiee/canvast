@@ -37,8 +37,8 @@ import { layoutHandles } from "../interaction/layout-handles";
 import { isContainer } from "../doc/containers";
 import { hasShadow, needsNeighbours } from "../doc/adjust";
 import { AssetNames } from "../app/asset-names";
-import { isLabelled, itemLabels } from "../render/item-label";
-import { drawReveal, drawRevealOutlines, revealWords } from "../render/reveal";
+import { isLabelled, itemLabels, labelCandidates } from "../render/item-label";
+import { drawReveal, drawRevealBox, drawRevealOutlines, revealWords } from "../render/reveal";
 import type { ItemLabel } from "../render/item-label";
 import { SettingsStore } from "../settings/settings";
 
@@ -262,11 +262,12 @@ export function createCanvasView(d: CanvasViewDeps) {
     // Selection outlines need the visible selected objects; query only when something is selected.
     // Inside a boolean group (ADR 0103) its members are drawn as outlines over its result, and are what can be selected.
     // The names above the items (ADR 0108, 0125): only looked for when the canvas has an item that can carry one.
-    const labelList = labelIds.size && settings.get("ui.names") !== "off" ? (visible ??= visibleObjects(doc, index, editor, fc, vp)) : [];
+    // (each overlay projects only the things it draws: the whole view's curves are in the tiles, not worked out again on every frame, B55)
+    const labelList = labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), editor.selection, settings.get("ui.names")))) : [];
     labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"));
     const members = editor.entered.length ? visibleObjects(doc, index, editor, fc, vp, undefined, { entered: editor.entered, mode: "members" }) : [];
     const selected = editor.selection.size
-      ? [...(visible ?? visibleObjects(doc, index, editor, fc, vp)).filter((po) => editor.selection.has(po.obj.id)), ...members.filter((po) => editor.selection.has(po.obj.id))]
+      ? [...(visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.selection)).filter((po) => editor.selection.has(po.obj.id)), ...members.filter((po) => editor.selection.has(po.obj.id))]
       : [];
     const cropping = editor.cropId ? selected.find((po) => po.obj.id === editor.cropId && po.obj.kind === "image") : undefined;
     if (cropping && (!shot || shot.overlays)) drawCropGhost(ctx, cropping, assets.get(rasterKey(cropping.obj as ImageObject)), vp);
@@ -281,8 +282,11 @@ export function createCanvasView(d: CanvasViewDeps) {
       drawOverlays(ctx, selected, editor, fc, vp, theme, members, labels, owner, lh && { handles: lh.handles, flow: lh.sheet.container.layout.flow }, ch?.handles);
     }
     // What a click would pick, outlined under the pointer (a thing on a sheet: its whole outline, cut part too).
-    if (editor.hoverIds && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {
-      const all = (visible ??= visibleObjects(doc, index, editor, fc, vp));
+    if (editor.hoverBox && fc.f === doc.space.world && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {
+      const a = worldToScreen(cam, vp, editor.hoverBox.min), b = worldToScreen(cam, vp, editor.hoverBox.max);
+      drawRevealBox(ctx, { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) }, theme);
+    } else if (editor.hoverIds && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {
+      const all = visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.hoverIds);
       drawRevealOutlines(ctx, all.filter((po) => editor.hoverIds!.has(po.obj.id)), theme, true);
     }
     if ((editor.revealAt || editor.revealIds) && (!shot || shot.overlays)) {

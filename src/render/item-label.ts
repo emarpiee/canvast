@@ -51,6 +51,16 @@ export function itemName(o: CanvasObject, fileName: (hash: string) => string | u
   return o.kind === "image" ? fileName(o.assetId) || "Picture" : undefined;
 }
 
+/** What can carry a name now (the rule of `itemLabels`): a sheet or picture on no sheet, and anything picked. Only these are projected for the names (B55). */
+export function labelCandidates(ids: Iterable<ObjectId>, get: (id: ObjectId) => CanvasObject | undefined, picked: ReadonlySet<ObjectId>, show: "all" | "picked" | "off"): Set<ObjectId> {
+  const out = new Set<ObjectId>(picked);
+  if (show === "all") for (const id of ids) {
+    const o = get(id);
+    if (o && o.parent === undefined && (isContainer(o) || o.kind === "image")) out.add(id);
+  }
+  return out;
+}
+
 export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet<ObjectId>, vp: Viewport, fileName: (hash: string) => string | undefined, show: "all" | "picked" | "off" = "all"): ItemLabel[] {
   const out: ItemLabel[] = [];
   const shown: ItemLabel[] = []; // (the names of picked items, which are the ones that pile up)

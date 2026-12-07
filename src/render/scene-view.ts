@@ -112,6 +112,8 @@ export function visibleObjects(
   vp: Viewport,
   stats?: VisibleStats,
   bool?: BoolView,
+  only?: ReadonlySet<ObjectId>,
+  at?: { x: number; y: number },
 ): ProjectedObject[] {
   const previewIds0: ReadonlySet<ObjectId> = editor ? editor.previewIds() : new Set();
   // A member being moved or edited changes its group's result: the result as it would be, shown while the gesture goes on (ADR 0103).
@@ -163,6 +165,8 @@ export function visibleObjects(
       const cf = coarse ? null : cellFrame(cell, cam, vp);
       for (const e of cell.entries) {
         if (previewIds.has(e.obj.id)) continue;
+        // (only these: an overlay over a few things, the hovered or the selected, never projects every curve in view on each frame, B55)
+        if (only && !only.has(e.obj.id)) continue;
         // Inside a boolean group the shapes under the pointer are its members; its result is not what a click is after.
         if (bool && inner && isResult(e.obj) && entered.includes(e.obj.result!)) continue;
         if (coarse) {
@@ -175,12 +179,13 @@ export function visibleObjects(
           if (po) out.push(po);
           continue;
         }
-        const po = projectEntry(e, cf!, cam, vp);
+        const po = projectEntry(e, cf!, cam, vp, at); // (with `at`: only what may lie under that point, for the pointer's outline)
         if (po) out.push(po);
       }
     }
   }
   for (const id of previewIds) {
+    if (only && !only.has(id)) continue;
     const base = derived.get(id) ?? doc.get(id);
     const moved = base && (derived.has(id) ? base : editor!.previewed(base));
     if (!moved || (isBoolMember(moved) && !(inner && operandOf(moved) === inner && bool?.mode === "pick"))) continue;
