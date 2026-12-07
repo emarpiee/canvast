@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.2 — Large vector drawings pan and zoom smoothly (2026-12-07)
+
+- **Fixed:** a large drawing made into vectors (an SVG of tens of thousands of curves, such as text made of outlines) lagged while panning and zooming: every curve was worked out again on each frame of a zoom and for each tile a pan uncovered, and drawn again whole for each tile it crossed. Its curves are now worked out once per zoom step and only moved while panning, each path is drawn from one shape shared by its tiles, and such a drawing counts as a heavy view, so a zoom uses the tiles already drawn (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
+### For developers
+
+- `stepFlats` (`src/render/projection.ts`): a path's outlines flattened whole once per quarter zoom step (to a finer tolerance), reused by the fast projection and scaled within the step; paths larger than 8192 px on screen, vector networks and width profiles keep the per-view flattening. `sharedPath` (`src/render/draw-objects.ts`): one `Path2D` per projected fill or outline for every tile. The tile cache weighs a view by its objects and every 256 vertices (`weightOf`); `tileStats().weight` in `#debug`. A unit test checks the tolerance after scaling; `vectors.spec` pastes 30,000 curves, checks the view counts as dense and logs its frame times with and without tiles.
+
 ## 1.2.1 — The Dots pattern without lag (2026-12-07)
 
 - **Fixed:** the canvas's Dots pattern lagged while panning and zooming, much more than the grid: each of its thousands of dots was drawn as a round shape every frame; one dot is now drawn once and copied, so it pans as the grid does (B54) ([The info bar](README.md#the-info-bar))

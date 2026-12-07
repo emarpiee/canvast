@@ -62,6 +62,16 @@ const DENSE_OBJECTS = 1500;
  * not built yet (a backdrop, kept while the zoom stays within BACK_MAX_LEVELS of it): no frame waits for a whole set.
  */
 const BUILD_MS = 8;
+/**
+ * What a view weighs against DENSE_OBJECTS: each object, and each run of this many vertices of its outlines (B55). A few hundred paths of
+ * text made of outlines (tens of thousands of curves) are as much work as thousands of simple objects, and zoom as such.
+ */
+const POINTS_PER_OBJECT = 256;
+const weightOf = (list: readonly ProjectedObject[]): number => {
+  let n = list.length;
+  for (const po of list) n += Math.floor(po.q.length / 2 / POINTS_PER_OBJECT);
+  return n;
+};
 const BACK_MAX_LEVELS = 3;
 const PREVIEW_MAX_LEVELS = 1;
 const REFINE_MS = 150;
@@ -425,7 +435,7 @@ export class TileCache {
     // meanwhile, rather than all in the one frame that uncovers them (a whole row at 47 ms a tile stalled the pan for half a second).
     const panning = this.lastOff?.g === g && (dx !== this.lastOff.dx || dy !== this.lastOff.dy);
     const spread = !backEdge && (panning || this.spreading) && this.tileMs > BUILD_MS / 2;
-    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread ? BUILD_MS : Infinity) : { built: 0, visible: 0 };
+    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread ? BUILD_MS : Infinity) : { built: 0, visible: 0, weight: 0 };
     // (the tiles built, not the ones missing: over a backdrop a frame builds only what its time allows, and the rest is still missing next frame)
     this.renderedTotal += done.built;
     const visible = done.visible;
@@ -489,7 +499,7 @@ export class TileCache {
     // one slow build at one zoom made every later zoom, light ones too, build a whole set at each level a wheel crossed.)
     if (g.measuring) {
       g.buildMs! += performance.now() - buildStart;
-      if (missing.length) this.lastFullObjects = visible; // (the query found them: 0 on a frame that built nothing)
+      if (missing.length) this.lastFullObjects = done.weight; // (the query found them, weighed with their vertices: 0 on a frame that built nothing)
       if (needed.length && !stillMissing.length) {
         g.measuring = false;
         this.lastFullMs = g.buildMs!;
@@ -540,7 +550,7 @@ export class TileCache {
     reach: Reach,
     budgetMs: number,
     rings = 0,
-  ): { built: number; visible: number } {
+  ): { built: number; visible: number; weight: number } {
     const td = TILE_CSS * dpr;
     const gd = GUARD_CSS * dpr; // guard in device px (an integer whenever td is)
     const m = TILE_CSS * (1 + rings); // query margin: every tile touching the viewport (grown by `rings` tiles) lies within it
@@ -594,7 +604,7 @@ export class TileCache {
       g.tiles.set(`${i},${j}`, tile);
     }
     if (built) this.tileMs = 0.7 * this.tileMs + 0.3 * ((performance.now() - start) / built);
-    return { built, visible: list.length };
+    return { built, visible: list.length, weight: weightOf(list) };
   }
 
   /** One idle slice: build some tiles of the next prebuilt set, and schedule the next slice while any remain. */

@@ -296,6 +296,30 @@ const PATH_CULL_MARGIN = 4096;
 /** A path is drawn only while its bounds stay within this many px and its outline half-width within EXACT_RADIUS_THRESHOLD; beyond that it is approximated (render/coarse.ts). */
 const PATH_MAX_EXTENT = 2 ** 44;
 
+/** Zoom steps per doubling at which a path is flattened again (B55): between two, its flattened outlines are only scaled. */
+const STEPS = 4;
+/** Larger than this on screen (px), a path is flattened for the view each time (cut to it), not whole once per step. */
+const STEP_MAX_PX = 8192;
+const INFINITE = { minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infinity };
+/** Each path's outlines flattened whole at its last zoom step, in px of that step from its own origin (a changed path is a new object). */
+const flatSteps = new WeakMap<CanvasObject, { sq: number; flats: readonly FlatPath[] }>();
+
+/**
+ * A path's outlines flattened at the zoom step at or below `s` px per unit, to a finer tolerance so that scaled up to `s` (at most one step,
+ * 2^(1/STEPS) times) they are still within FLAT_TOLERANCE_PX of the curve. Panning, and zooming within a step, reuse it: a drawing of tens
+ * of thousands of curves was flattened again on every frame of a zoom and every batch of tiles a pan uncovered.
+ */
+export function stepFlats(o: Extract<CanvasObject, { kind: "path" }>, s: number): { sq: number; flats: readonly FlatPath[] } {
+  const sq = 2 ** (Math.floor(Math.log2(s) * STEPS) / STEPS);
+  let c = flatSteps.get(o);
+  if (c?.sq !== sq) {
+    const subs = pathSubs(o);
+    c = { sq, flats: flatten(subs, subs.map((p) => Float64Array.from(p.n, (v) => v * sq)), FLAT_TOLERANCE_PX / 2 ** (1 / STEPS), INFINITE, 0) };
+    flatSteps.set(o, c);
+  }
+  return c;
+}
+
 /**
  * A path's screen geometry from a projection of its local x and y: every node (and handle) is projected, then the curves are
  * flattened in screen space until within FLAT_TOLERANCE_PX of the true curve. `proj` is the full projection when there is one.
@@ -308,17 +332,31 @@ function pathFromScreen(
   px: (x: number) => number,
   py: (y: number) => number,
   proj: Projection | null,
+  steady: { flats: readonly FlatPath[]; k: number; ox: number; oy: number } | null = null,
 ): ProjectedObject {
-  const subs = pathSubs(o);
-  const q = subs.map((s) => {
-    const a = new Float64Array(s.n.length);
-    for (let i = 0; i < a.length; i += 2) {
-      a[i] = px(s.n[i]!);
-      a[i + 1] = py(s.n[i + 1]!);
-    }
-    return a;
-  });
-  const flats = flatten(subs, q, FLAT_TOLERANCE_PX, { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height }, PATH_CULL_MARGIN);
+  let flats: FlatPath[];
+  if (steady) {
+    const { k, ox, oy } = steady;
+    flats = steady.flats.map((f) => {
+      const a = new Float64Array(f.pts.length);
+      for (let i = 0; i < a.length; i += 2) {
+        a[i] = ox + f.pts[i]! * k;
+        a[i + 1] = oy + f.pts[i + 1]! * k;
+      }
+      return { pts: a, closed: f.closed };
+    });
+  } else {
+    const subs = pathSubs(o);
+    const q = subs.map((s) => {
+      const a = new Float64Array(s.n.length);
+      for (let i = 0; i < a.length; i += 2) {
+        a[i] = px(s.n[i]!);
+        a[i + 1] = py(s.n[i + 1]!);
+      }
+      return a;
+    });
+    flats = flatten(subs, q, FLAT_TOLERANCE_PX, { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height }, PATH_CULL_MARGIN);
+  }
   // A vector network is stroked by its edges and filled by the regions they enclose (ADR 0146).
   let fills: FlatPath[] | undefined;
   let regionFills: ProjectedObject["regionFills"];
@@ -439,7 +477,9 @@ export function projectEntry(e: IndexEntry, cf: CellFrame, cam: Camera, vp: View
   const extent = Math.max(Math.abs(box.minX), Math.abs(box.maxX), Math.abs(box.minY), Math.abs(box.maxY));
   if (o.kind === "path") {
     if (!(extent <= EXACT_COORD_THRESHOLD) || !((o.stroke === null ? 0 : (o.width / 2) * s) <= EXACT_RADIUS_THRESHOLD)) return projectObject(o, cam, vp);
-    return pathFromScreen(o, cam, vp, box, (x) => ox + x * s, (y) => oy + y * s, null);
+    // (a path that fits in a few screens: its outlines flattened once per zoom step and only moved and scaled here, B55)
+    const steady = !o.net && !o.profile && box.maxX - box.minX <= STEP_MAX_PX && box.maxY - box.minY <= STEP_MAX_PX ? stepFlats(o, s) : null;
+    return pathFromScreen(o, cam, vp, box, (x) => ox + x * s, (y) => oy + y * s, null, steady && { ...steady, ox, oy, k: s / steady.sq });
   }
   if (o.kind !== "stroke") {
     if (o.kind === "text" && !(extent <= EXACT_COORD_THRESHOLD)) return projectObject(o, cam, vp);

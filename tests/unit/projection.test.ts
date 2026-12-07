@@ -4,7 +4,9 @@ import { lookAt, worldToScreen } from "../../src/core/camera";
 import type { ImageObject, StrokeObject } from "../../src/doc/model";
 import { newObjectId } from "../../src/doc/model";
 import { localToWorld } from "../../src/doc/edit-ops";
-import { projectObject } from "../../src/render/projection";
+import { projectObject, stepFlats } from "../../src/render/projection";
+import type { PathObject } from "../../src/doc/model";
+import { ellipseSubs, FLAT_TOLERANCE_PX } from "../../src/doc/path";
 import { boxSelect, hitsObject, lassoSelect } from "../../src/render/hit-test";
 import { clipPolygon, clipSegment, pointInPolygon } from "../../src/render/geometry2d";
 import { rng } from "./rng";
@@ -126,5 +128,31 @@ describe("2D clipping", () => {
     }
     expect(clipPolygon([200, 200, 300, 200, 250, 300], r)).toEqual([]);
     expect(pointInPolygon(50, 25, c)).toBe(true);
+  });
+});
+
+describe("a path flattened once per zoom step (B55)", () => {
+  const circle: PathObject = { id: newObjectId(), kind: "path", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: 1, opacity: 1, attachmentTargetId: null, sub: ellipseSubs(-100, -100, 200, 200), fill: "#000000", stroke: null, width: 1 };
+  it("is reused within a step and made again past it", () => {
+    const a = stepFlats(circle, 3);
+    expect(stepFlats(circle, 3.1)).toBe(a); // (2^(6/4) ≤ 3 < 3.1 < 2^(7/4))
+    expect(stepFlats(circle, 3.5)).not.toBe(a);
+  });
+  it("scaled up to any zoom of its step it stays within the tolerance of the curve", () => {
+    for (const s of [0.37, 1, 2.9, 3.36, 40, 413]) {
+      const { sq, flats } = stepFlats(circle, s);
+      const k = s / sq;
+      expect(k).toBeGreaterThanOrEqual(1);
+      expect(k).toBeLessThan(2 ** 0.25 + 1e-9);
+      const r = 100 * s;
+      let worst = 0;
+      for (const f of flats) for (let i = 0; i < f.pts.length; i += 2) {
+        const j = (i + 2) % f.pts.length; // (closed: the last vertex joins the first)
+        const mx = ((f.pts[i]! + f.pts[j]!) / 2) * k, my = ((f.pts[i + 1]! + f.pts[j + 1]!) / 2) * k;
+        worst = Math.max(worst, Math.abs(Math.hypot(mx, my) - r));
+      }
+      // (the chord's middle is off the curve by at most the tolerance; the curves themselves are off a true circle by 0.03 % of r)
+      expect(worst, `at ${s} px per unit`).toBeLessThanOrEqual(FLAT_TOLERANCE_PX + 3e-4 * r);
+    }
   });
 });

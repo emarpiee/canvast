@@ -159,7 +159,7 @@ const inReach = (pts: Float64Array, vp: Viewport, margin: number): boolean => {
 };
 
 /** Add every outline to the current path as a filled polygon (clipped to the view when it reaches far outside it). */
-export function addFillPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport, only?: readonly FlatPath[]): void {
+export function addFillPath(ctx: CanvasPath, po: ProjectedObject, vp: Viewport, only?: readonly FlatPath[]): void {
   for (const f of only ?? po.fillPath ?? po.path!) {
     let p: ArrayLike<number> = f.pts;
     if (p.length < 6) continue;
@@ -173,8 +173,25 @@ export function addFillPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, 
   }
 }
 
+/**
+ * A path's fill or outline as one Path2D, made once for this projection (B55): every tile it crosses draws the same one, instead of adding
+ * each of its vertices again (tens of thousands for a line of text made of outlines). A projection is made anew whenever the view moves.
+ */
+const shared = new WeakMap<ProjectedObject, { vp: Viewport; fill?: Path2D; line?: Path2D }>();
+function sharedPath(po: ProjectedObject, vp: Viewport, kind: "fill" | "line"): Path2D {
+  let c = shared.get(po);
+  if (!c || c.vp.width !== vp.width || c.vp.height !== vp.height) shared.set(po, (c = { vp }));
+  let p = c[kind];
+  if (!p) {
+    p = c[kind] = new Path2D();
+    if (kind === "fill") addFillPath(p, po, vp);
+    else addOutlinePath(p, po, vp);
+  }
+  return p;
+}
+
 /** Add every outline to the current path as a line: whole when it stays in reach, else segment by segment, clipped (breaks fall outside the view). */
-function addOutlinePath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport): void {
+function addOutlinePath(ctx: CanvasPath, po: ProjectedObject, vp: Viewport): void {
   const view = viewRect(vp, po.radius + 2);
   for (const f of po.path!) {
     const p = f.pts;
@@ -277,9 +294,11 @@ export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
     const rf = po.regionFills;
     if (o.fill !== null) {
       c.fillStyle = canvasPaint(c, o, o.fill, po.proj, vp);
-      c.beginPath();
-      addFillPath(c, po, vp, rf?.base);
-      c.fill(o.evenodd ? "evenodd" : "nonzero");
+      if (rf?.base) {
+        c.beginPath();
+        addFillPath(c, po, vp, rf.base);
+        c.fill(o.evenodd ? "evenodd" : "nonzero");
+      } else c.fill(sharedPath(po, vp, "fill"), o.evenodd ? "evenodd" : "nonzero");
     }
     for (const r of rf?.own ?? []) {
       c.fillStyle = canvasPaint(c, o, r.paint, po.proj, vp);
@@ -304,9 +323,7 @@ export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
         c.setLineDash(dashPattern(o.dash, c.lineWidth));
         c.lineDashOffset = (o.dashOffset ?? 0) * c.lineWidth;
       }
-      c.beginPath();
-      addOutlinePath(c, po, vp);
-      c.stroke();
+      c.stroke(sharedPath(po, vp, "line"));
       if (o.dash) {
         c.setLineDash([]);
         c.lineDashOffset = 0;

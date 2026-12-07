@@ -3976,3 +3976,31 @@ test("a number field of the bar keeps the focus while it is typed in", async ({ 
   await p.keyboard.press("Enter");
   await expect(field).toBeFocused();
 });
+
+test("a large vector drawing of tens of thousands of curves (text made of outlines) weighs as a dense view, so it zooms on tiles; its paths are flattened once per zoom step (B55)", async ({ app }) => {
+  test.skip(app.page.context().browser()?.browserType().name() !== "chromium", "Firefox ignores the text of a made-up paste event");
+  const p = app.page;
+  // 120 paths of 10 rows of 25 tall waves each: 30,000 curves, a few hundred thousand points on screen
+  const wave = "c10 -40 20 40 30 0".repeat(25);
+  const paths = Array.from({ length: 120 }, (_, i) => `<path d="${Array.from({ length: 10 }, (_, r) => `M${20 + (i % 6) * 4} ${30 + r * 46 + (i % 20)}${wave}`).join("")}" fill="none" stroke="#223344" stroke-width="1"/>`);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">${paths.join("")}</svg>`;
+  await p.evaluate((t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, svg);
+  await expect.poll(async () => (await objs(app)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(120);
+  const n = (await objs(app)).length;
+  await key(app, "Escape");
+  await app.wheel(640, 400, -100); // (a new tile set, measured whole)
+  await app.frame();
+  await app.wheel(640, 400, 100);
+  await app.frame();
+  // fewer objects than a dense view's count, but their points weigh more
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.tileStats().weight), { message: `the view weighs as dense (${n} objects)` }).toBeGreaterThan(1500);
+  expect(n).toBeLessThan(1500);
+  // (what the pans and zooms of the drawing cost, for the run's log: tiles on, then drawn directly)
+  const run = () => p.evaluate(() => window.__canvastDebug.benchRun(60));
+  const tiled = await run();
+  await p.evaluate(() => window.__canvastDebug.setTileCache(false));
+  const direct = await run();
+  await p.evaluate(() => window.__canvastDebug.setTileCache(true));
+  console.log(`B55 drawing of ${n} paths: frame p50/p95 ${tiled.frameMs.p50.toFixed(1)}/${tiled.frameMs.p95.toFixed(1)} ms with tiles, ${direct.frameMs.p50.toFixed(1)}/${direct.frameMs.p95.toFixed(1)} ms drawn directly`);
+  expect(app.consoleErrors).toEqual([]);
+});
