@@ -3983,7 +3983,10 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   // 120 paths of 10 rows of 25 tall waves each: 30,000 curves, a few hundred thousand points on screen
   const wave = "c10 -40 20 40 30 0".repeat(25);
   const paths = Array.from({ length: 120 }, (_, i) => `<path d="${Array.from({ length: 10 }, (_, r) => `M${20 + (i % 6) * 4} ${30 + r * 46 + (i % 20)}${wave}`).join("")}" fill="none" stroke="#223344" stroke-width="1"/>`);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">${paths.join("")}</svg>`;
+  // (in 40 clipped groups, as a drawing's export often comes: each becomes a clipping sheet)
+  const clips = Array.from({ length: 40 }, (_, k) => `<clipPath id="c${k}"><rect x="0" y="0" width="800" height="520"/></clipPath>`).join("");
+  const groups = Array.from({ length: 40 }, (_, k) => `<g clip-path="url(#c${k})">${paths.slice(k * 3, k * 3 + 3).join("")}</g>`).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520"><defs>${clips}</defs>${groups}</svg>`;
   await p.evaluate((t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, svg);
   await expect.poll(async () => (await objs(app)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(120);
   const n = (await objs(app)).length;
@@ -4005,6 +4008,21 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   const tiled = await run();
   const pan = await p.evaluate(() => window.__canvastDebug.benchRun(60, "pan"));
   const zoom = await p.evaluate(() => window.__canvastDebug.benchRun(60, "zoom"));
+  await cdp.send("Profiler.stop");
+  await p.evaluate((c) => window.__canvastDebug.setCamera(c), home);
+  await app.frame();
+  // a real wheel: a notch every 16 ms, in then out, each frame's time read by the page (what a person sees)
+  await cdp.send("Profiler.start");
+  await p.evaluate(() => { const w = window as unknown as { __b55: number[] | null }; w.__b55 = []; const tick = (t: number) => { if (!w.__b55) return; w.__b55.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+  await p.mouse.move(640, 400);
+  for (let i = 0; i < 120; i++) {
+    await p.mouse.wheel(0, i < 60 ? -40 : 40);
+    await p.waitForTimeout(16);
+  }
+  const ticks = await p.evaluate(() => { const w = window as unknown as { __b55: number[] | null }; const t = w.__b55!; w.__b55 = null; return t; });
+  const gaps = ticks.slice(1).map((t, i) => t - ticks[i]!).sort((a, b) => a - b);
+  console.log(`B55 wheel: ${((1000 * (ticks.length - 1)) / (ticks.at(-1)! - ticks[0]!)).toFixed(1)} fps, frame p50 ${gaps[Math.floor(gaps.length / 2)]!.toFixed(0)} ms, p95 ${gaps[Math.floor(gaps.length * 0.95)]!.toFixed(0)} ms, worst ${gaps.at(-1)!.toFixed(0)} ms; tiles ${JSON.stringify(await p.evaluate(() => window.__canvastDebug.tileStats()))}`);
+  await p.evaluate((c) => window.__canvastDebug.setCamera(c), home);
   const { profile } = (await cdp.send("Profiler.stop")) as { profile: { nodes: Array<{ id: number; hitCount?: number; callFrame: { functionName: string; lineNumber: number } }> } };
   const self = new Map<string, number>();
   for (const nd of profile.nodes) self.set(`${nd.callFrame.functionName || "(anonymous)"}:${nd.callFrame.lineNumber}`, (self.get(`${nd.callFrame.functionName || "(anonymous)"}:${nd.callFrame.lineNumber}`) ?? 0) + (nd.hitCount ?? 0));
