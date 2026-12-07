@@ -146,6 +146,14 @@ const wheel = (perFrame) => async (steps) => {
   }
 };
 runs.push(await pan("wheel-zoom-slow", 1, 4, 0, wheel(1)), await pan("wheel-zoom-fast", 4, 4, 0, wheel(4)));
+// (for the log, outside the standard: the same slow wheel with the Select tool, the pointer resting on what is under it, then with
+// everything selected: what the outline of a hovered thing and a selection's frame, bars and chips cost a zoom, B55)
+await H(() => window.__canvastDebug.setTool("select"));
+runs.push(await pan("wheel-zoom-hovered", 1, 4, 0, wheel(1)));
+await page.keyboard.press("Control+a");
+await H(() => window.__canvastDebug.nextFrame());
+console.log(`(selected: ${(await H(() => window.__canvastDebug.selection())).length})`);
+runs.push(await pan("wheel-zoom-selected", 1, 4, 0, wheel(1)));
 const results = { strokes: loaded.objects, generateMs: loaded.generateMs, runs };
 writeFileSync(resolve(out, "results.json"), JSON.stringify(results, null, 2));
 await browser.close();

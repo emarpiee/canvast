@@ -12,6 +12,9 @@ on:
       trace:
         description: "1: also a Chromium trace of the first run (every thread), in the artifact"
         default: "0"
+      readable:
+        description: "1: build with readable names, for the profiles the runs print"
+        default: "0"
 
 permissions:
   contents: read
@@ -33,7 +36,7 @@ jobs:
       - run: npm ci
       - run: sudo apt-get update && sudo apt-get install -y xvfb
       - run: npx playwright install --with-deps chromium
-      - run: npm run build
+      - run: npm run build -- ${{ inputs.readable == '1' && '--readable' || '' }}
       - name: Draw the showcase
         run: xvfb-run -a node scripts/showcase/build.mjs showcase.canvast
       - name: Pan and zoom, held to the standard
