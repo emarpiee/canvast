@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.10 — Zooming with many things selected (2026-12-08)
+
+- **Fixed:** zooming or panning with many things selected dropped to a few frames a second: after every frame the Actions bar worked out again which of its tools apply (the export area, boolean groups, the selection's name) over everything selected. A frame that only moved the view now just places the bar again (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
+### For developers
+
+- `mountContextBar`'s `update(full)`: after each frame `update(false)`, worked out again only when the document's revision, the editor's changes or its tool state differ. `bench-pan.mjs` adds wheel runs hovered and with everything selected (outside the standard), and the `Pan and zoom` workflow a `readable` input; the B55 test logs its slowest wheel notches.
+
 ## 1.2.9 — Zooming a large drawing, hovered or not (2026-12-08)
 
 - **Fixed:** zooming a large vector drawing with the wheel still stalled: one slow frame read as the zoom having stopped, so a whole set of tiles was built, which made the next frame slow too. Notches are now judged by the time between frames, and a set that costs more than the view drawn directly is built a few tiles a frame while the view is drawn directly (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))

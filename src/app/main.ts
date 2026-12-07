@@ -283,7 +283,7 @@ async function start(): Promise<void> {
       if (!performance.getEntriesByName("canvast:first-frame").length) mark("first-frame");
       stats.record(ms);
       quality.record(ms);
-      contextUpdate();
+      contextUpdate(false); // (placed again: worked out again only when something else changed)
       propsFollow();
       textFollow(); // (the format bar of the words being typed where the Properties bar is)
     },
@@ -725,7 +725,7 @@ async function start(): Promise<void> {
   let makeShape: ((tool: "shape" | "sheet", kind: Exclude<ShapeKind, "balloon">, a: ScreenPoint, b: ScreenPoint) => boolean) | null = null;
 
   let appView: AppView = "canvas";
-  let contextUpdate: () => void = () => undefined;
+  let contextUpdate: (full?: boolean) => void = () => undefined;
   let propsFollow: () => void = () => undefined;
   let textFollow: () => void = () => undefined; // (set once the text editor is made: a frame can come before)
   const drawCount = (): number => engine.draws();

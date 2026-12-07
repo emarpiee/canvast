@@ -4015,10 +4015,16 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   await cdp.send("Profiler.start");
   await p.evaluate(() => { const w = window as unknown as { __b55: number[] | null }; w.__b55 = []; const tick = (t: number) => { if (!w.__b55) return; w.__b55.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   await p.mouse.move(640, 400);
+  const notches: Array<{ i: number; at: number; draw: number; tiles: unknown }> = [];
   for (let i = 0; i < 120; i++) {
+    const t0 = Date.now();
     await p.mouse.wheel(0, i < 60 ? -40 : 40);
     await p.waitForTimeout(16);
+    // (what each notch cost, for the log: the slowest notches with what the tiles did then)
+    const n = await p.evaluate(() => ({ draw: window.__canvastDebug.frameTimes().at(-1) ?? 0, tiles: window.__canvastDebug.tileStats() }));
+    notches.push({ i, at: Date.now() - t0, draw: n.draw, tiles: { last: n.tiles.last, built: n.tiles.renderedTotal, key: n.tiles.restarts.key } });
   }
+  console.log(`B55 slowest notches: ${JSON.stringify(notches.sort((a, b) => b.at - a.at).slice(0, 6))}`);
   const ticks = await p.evaluate(() => { const w = window as unknown as { __b55: number[] | null }; const t = w.__b55!; w.__b55 = null; return t; });
   const gaps = ticks.slice(1).map((t, i) => t - ticks[i]!).sort((a, b) => a - b);
   console.log(`B55 wheel: ${((1000 * (ticks.length - 1)) / (ticks.at(-1)! - ticks[0]!)).toFixed(1)} fps, frame p50 ${gaps[Math.floor(gaps.length / 2)]!.toFixed(0)} ms, p95 ${gaps[Math.floor(gaps.length * 0.95)]!.toFixed(0)} ms, worst ${gaps.at(-1)!.toFixed(0)} ms; tiles ${JSON.stringify(await p.evaluate(() => window.__canvastDebug.tileStats()))}`);

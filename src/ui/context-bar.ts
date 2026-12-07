@@ -196,7 +196,7 @@ const OPS: Array<{ op: BoolOp; icon: string; label: string; aria: string }> = [
   { op: "exclude", icon: ICONS.squaresExclude, label: "Exclude overlap", aria: "Exclude overlap: keep everything but where the shapes overlap" },
 ];
 
-export function mountContextBar(host: HTMLElement, editor: EditorState, doc: DocumentStore, actions: ContextActions, hidden: () => boolean, placement: () => "bottom" | "follow" = () => "bottom", /** Only these groups (by name), or all: a pinned view's bar (Pins). */ onlyGroups: () => readonly string[] | null = () => null): { update(): void; /** Its wrapper: placed where the view in use is (app/main.ts). */ wrap: HTMLElement } {
+export function mountContextBar(host: HTMLElement, editor: EditorState, doc: DocumentStore, actions: ContextActions, hidden: () => boolean, placement: () => "bottom" | "follow" = () => "bottom", /** Only these groups (by name), or all: a pinned view's bar (Pins). */ onlyGroups: () => readonly string[] | null = () => null): { /** `full` false (after each frame): only placed again, unless the document or the editor changed since. */ update(full?: boolean): void; /** Its wrapper: placed where the view in use is (app/main.ts). */ wrap: HTMLElement } {
   const bar = document.createElement("div");
   bar.className = "ctx-bar";
   bar.dataset["testid"] = "context-bar";
@@ -516,12 +516,20 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     wrap.style.left = `${Math.round(left)}px`;
     wrap.style.top = `${Math.round(top)}px`;
   };
-  const update = (): void => {
+  let changes = 0;
+  let lastKey = "";
+  const update = (full = true): void => {
     const show = !hidden() && editor.selection.size > 0 && (editor.editsSelection || editor.tool === "lasso") && !editor.gesturing;
     if (!show) {
       if (!bar.hidden) bar.hidden = true;
+      lastKey = "";
       return;
     }
+    // (a frame that changed only the view: the bar is placed again, not worked out again; with thousands selected that took most of each
+    // frame of a zoom, B55)
+    const key = `${doc.revision}|${changes}|${editor.subject}|${editor.tool}|${editor.attachMode}|${editor.adjustOpen}|${editor.builder === null}|${editor.gapFill === null}|${onlyGroups()?.join(",")}`;
+    if (!full && key === lastKey) return follow();
+    lastKey = key;
     const sel = [...editor.selection].map((id) => doc.get(id)).filter((o) => !!o);
     const many = sel.length >= 2;
     q("group").hidden = !many || sel.every((o) => (o!.groups?.length ?? 0) > 0 && new Set(sel.map((x) => x!.groups?.[0])).size === 1);
@@ -579,6 +587,9 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     if (bar.matches(":hover, :focus-within")) placeNames();
     follow();
   };
-  editor.subscribe(update);
+  editor.subscribe(() => {
+    changes++;
+    update();
+  });
   return { update, wrap };
 }
