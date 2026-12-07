@@ -210,8 +210,8 @@ export function mountFilePanel(
   }
   // view-state: Escape closes the file open on the canvas (as its × does), asking about unsaved changes. Heard first, before the editor,
   // which takes every Escape for itself: only a menu, list, dialog or find bar of its own (or of the app) that is open takes it instead.
-  // (only what opens over the words: the editor's suggestions and its find bar, a menu, a dialog)
-  const POPUPS = ".cm-tooltip-autocomplete, .cm-panel.cm-search, .pop-menu, dialog[open]";
+  // (only what opens over the words: the editor's suggestions and its find bar, a menu, a dialog, any modal: a picture shown full size)
+  const POPUPS = '.cm-tooltip-autocomplete, .cm-panel.cm-search, .pop-menu, dialog[open], [aria-modal="true"]';
   const showing = (q: Element): boolean => (q as HTMLElement).getClientRects().length > 0 && getComputedStyle(q).visibility !== "hidden";
   // view-state: (Escape closes the file's panel; a note is saved as it is typed)
   window.addEventListener("keydown", (e) => {

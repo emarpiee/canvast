@@ -1330,7 +1330,10 @@ test("Escape closes a note open on a canvas, in the panel and in the window: the
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.setSetting("notes.saveOnClose", true)); // (a change is saved on close, not asked about)
   await command(p, "go.library");
-  await p.getByTestId("assets-import-input").setInputFiles({ name: "esc.md", mimeType: "text/markdown", buffer: Buffer.from("# Esc\n\nWords.\n") });
+  await p.getByTestId("assets-import-input").setInputFiles([
+    { name: "cat.png", mimeType: "image/png", buffer: CAT },
+    { name: "esc.md", mimeType: "text/markdown", buffer: Buffer.from("# Esc\n\nWords.\n\n![cat](Pictures/cat.png)\n") },
+  ]);
   await p.locator('[data-testid="asset-card"][title="esc.md"]').click();
   await p.getByTestId("asset-place").click();
   await command(p, "go.canvas");
@@ -1374,6 +1377,16 @@ test("Escape closes a note open on a canvas, in the panel and in the window: the
   await p.keyboard.press("Escape");
   await expect(p.locator(".cm-tooltip-autocomplete")).toHaveCount(0);
   await expect(p.getByTestId("note-panel")).toBeVisible();
+  await p.keyboard.press("Escape");
+  await expect(p.getByTestId("note-panel")).toBeHidden();
+  // A picture of the note shown full size: the first Escape closes the picture, the note stays; the next closes the note.
+  await open("note-panel");
+  await page(p, p.getByTestId("note-panel")).locator(".me-media img").first().click();
+  await p.keyboard.press(" ");
+  await expect(p.locator(".me-lightbox img")).toBeVisible();
+  await p.keyboard.press("Escape");
+  await expect(p.locator(".me-lightbox")).toHaveCount(0);
+  await expect(p.getByTestId("note-panel"), `the note stays (${await said()})`).toBeVisible();
   await p.keyboard.press("Escape");
   await expect(p.getByTestId("note-panel")).toBeHidden();
 });

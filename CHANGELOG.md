@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.40 — Escape closes a note's picture first (2026-12-07)
+
+- **Fixed:** in a note open on a canvas, Escape on a picture shown full size closed the note instead of the picture; the picture closes first, then the note on the next Escape ([Pictures, links and files in a note](README.md#pictures-links-and-files-in-a-note))
+
 ## 1.1.39 — Escape closes the shadow colour (2026-12-06)
 
 - **Fixed before release:** Escape did not close the drop or inner shadow's colour picker opened from the Adjust panel; it closes it now, as every colour picker ([Adjust](README.md#pictures))
