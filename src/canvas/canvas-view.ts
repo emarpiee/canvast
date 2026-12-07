@@ -1,7 +1,7 @@
 // The canvas engine (ADR 0009, 0010, 0028, 0047): the spatial index of a document, its tile cache and density preview, the drawing of a frame
 // and the frame loop. Made once for each view of a canvas: the main view, and a pinned one (Pins). Moved out of app/main.ts as it was.
 import { comicHandles } from "../interaction/comic-handles";
-import { isComicPage } from "../app/comic";
+import { isComicPage, selectedComicPage } from "../app/comic";
 import { ViewState } from "../app/view-state";
 import { isBackdrop, rasterKey } from "../doc/model";
 import type { CanvasObject, ImageObject, ObjectId, TextObject } from "../doc/model";
@@ -279,7 +279,8 @@ export function createCanvasView(d: CanvasViewDeps) {
       const lh = editor.preview.kind === "none" || editor.preview.kind === "replace" ? layoutHandles(doc, selected) : null;
       // (a comic page or its panels selected: its gutter and corner handles, ADR 0206)
       // (only with something selected and a tool that shows them: nothing more is worked out on every frame of a pan or a zoom)
-      const ch = editor.selection.size && (editor.tool === "select" || editor.tool === "panel") && editor.preview.kind === "none" && !editor.comicKnife ? comicHandles(doc, editor, selected.some((po) => isComicPage(po.obj)) ? selected : (visible ??= visibleObjects(doc, index, editor, fc, vp))) : null;
+      let comicPage: PathObject | null = null;
+      const ch = editor.selection.size && (editor.tool === "select" || editor.tool === "panel") && editor.preview.kind === "none" && !editor.comicKnife ? (comicPage = selectedComicPage(doc, editor)) ? comicHandles(doc, editor, selected.some((po) => isComicPage(po.obj)) ? selected : (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, new Set([comicPage.id])))) : null : null; // (only the selected page is worked out: the whole view on every frame made zooming with anything selected slow)
       drawOverlays(ctx, selected, editor, fc, vp, theme, members, labels, owner, lh && { handles: lh.handles, flow: lh.sheet.container.layout.flow }, ch?.handles);
     }
     // What a click would pick, outlined under the pointer (a thing on a sheet: its whole outline, cut part too).
@@ -298,7 +299,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     const mark = editor.agentMark;
     if (mark && (!shot || shot.overlays)) {
       const now = performance.now();
-      const all = mark.ids.length ? (visible ??= visibleObjects(doc, index, editor, fc, vp)) : [];
+      const all = mark.ids.length ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, new Set(mark.ids))) : [];
       const shown = all.filter((po) => mark.ids.includes(po.obj.id));
       const fade = Math.min(1, (mark.until - now) / 600);
       if (shown.length) {

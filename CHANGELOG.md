@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.7 — Zooming with something selected (2026-12-08)
+
+- **Fixed:** zooming with anything selected dropped to a few frames a second on a busy canvas: every frame worked out every object in view, to find a comic page the selection might be on. Only that page is worked out now, and only when one is selected; an AI agent's outline likewise works out only what it marks (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
 ## 1.2.6 — A pan works out only the new tiles' part of the view (2026-12-07)
 
 - **Fixed:** each time a pan uncovered a strip of the canvas, every curve in view was worked out again to draw that strip, so a large drawing dropped frames all through a pan. Only what reaches the new tiles is worked out now (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
