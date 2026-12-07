@@ -15,7 +15,8 @@ const { srcHash } = await sourceHash(root);
 const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 13).replace("T", "-");
 const dir = resolve(root, "test-builds", `${stamp}-${srcHash.slice(0, 8)}`);
 await mkdir(dir, { recursive: true });
-const built = spawnSync("node", ["scripts/build.mjs", "--out", dir], { cwd: root, stdio: "inherit" });
+// (CANVAST_NO_MINIFY=1: readable names, for a profile of a run on GitHub)
+const built = spawnSync("node", ["scripts/build.mjs", "--out", dir, ...(process.env.CANVAST_NO_MINIFY === "1" ? ["--no-minify"] : [])], { cwd: root, stdio: "inherit" });
 if (built.status !== 0) process.exit(built.status ?? 1);
 // the colour picker's own demo page is part of what the tests open: a copy built from the same source goes in the snapshot (never a stale dist-picker/)
 const pickerDir = resolve(dir, "picker");

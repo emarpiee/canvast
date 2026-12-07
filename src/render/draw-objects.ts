@@ -190,10 +190,51 @@ function sharedPath(po: ProjectedObject, vp: Viewport, kind: "fill" | "line"): P
   return p;
 }
 
+/** Each outline's box (min x, min y, max x, max y), worked out once per projection. */
+const flatBoxes = new WeakMap<FlatPath, Float64Array>();
+function boxOfFlat(f: FlatPath): Float64Array {
+  let b = flatBoxes.get(f);
+  if (!b) {
+    b = Float64Array.of(Infinity, Infinity, -Infinity, -Infinity);
+    const p = f.pts;
+    for (let i = 0; i < p.length; i += 2) {
+      const x = p[i]!, y = p[i + 1]!;
+      if (x < b[0]!) b[0] = x;
+      if (x > b[2]!) b[2] = x;
+      if (y < b[1]!) b[1] = y;
+      if (y > b[3]!) b[3] = y;
+    }
+    flatBoxes.set(f, b);
+  }
+  return b;
+}
+
+/**
+ * The path to draw on `c`: only the outlines that reach the part of the view it covers (a tile, or the view itself), else the whole shared
+ * one (B55). A line of text made of outlines crosses many tiles; each tile drew every one of its letters, so a set of tiles cost many times
+ * the view drawn once. Letters are outlines of their own: a tile now draws those inside it.
+ */
+function pathFor(c: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport, kind: "fill" | "line"): Path2D {
+  const list = kind === "fill" ? (po.fillPath ?? po.path ?? []) : (po.path ?? []);
+  const t = c.getTransform();
+  if (list.length > 1 && !t.b && !t.c && t.a > 0 && t.d > 0) {
+    const pad = po.radius + 2;
+    const l = -t.e / t.a - pad, r = (c.canvas.width - t.e) / t.a + pad, top = -t.f / t.d - pad, bottom = (c.canvas.height - t.f) / t.d + pad;
+    const inside = list.filter((f) => { const b = boxOfFlat(f); return b[2]! >= l && b[0]! <= r && b[3]! >= top && b[1]! <= bottom; });
+    if (inside.length < list.length) {
+      const p = new Path2D();
+      if (kind === "fill") addFillPath(p, po, vp, inside);
+      else addOutlinePath(p, po, vp, inside);
+      return p;
+    }
+  }
+  return sharedPath(po, vp, kind);
+}
+
 /** Add every outline to the current path as a line: whole when it stays in reach, else segment by segment, clipped (breaks fall outside the view). */
-function addOutlinePath(ctx: CanvasPath, po: ProjectedObject, vp: Viewport): void {
+function addOutlinePath(ctx: CanvasPath, po: ProjectedObject, vp: Viewport, only?: readonly FlatPath[]): void {
   const view = viewRect(vp, po.radius + 2);
-  for (const f of po.path!) {
+  for (const f of only ?? po.path!) {
     const p = f.pts;
     const n = p.length / 2;
     if (n === 1) {
@@ -298,7 +339,7 @@ export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
         c.beginPath();
         addFillPath(c, po, vp, rf.base);
         c.fill(o.evenodd ? "evenodd" : "nonzero");
-      } else c.fill(sharedPath(po, vp, "fill"), o.evenodd ? "evenodd" : "nonzero");
+      } else c.fill(pathFor(c, po, vp, "fill"), o.evenodd ? "evenodd" : "nonzero");
     }
     for (const r of rf?.own ?? []) {
       c.fillStyle = canvasPaint(c, o, r.paint, po.proj, vp);
@@ -323,7 +364,7 @@ export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
         c.setLineDash(dashPattern(o.dash, c.lineWidth));
         c.lineDashOffset = (o.dashOffset ?? 0) * c.lineWidth;
       }
-      c.stroke(sharedPath(po, vp, "line"));
+      c.stroke(pathFor(c, po, vp, "line"));
       if (o.dash) {
         c.setLineDash([]);
         c.lineDashOffset = 0;

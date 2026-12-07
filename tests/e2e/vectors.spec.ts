@@ -3997,7 +3997,18 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   expect(n).toBeLessThan(1500);
   // (what the pans and zooms of the drawing cost, for the run's log: tiles on, then drawn directly)
   const run = () => p.evaluate(() => window.__canvastDebug.benchRun(60));
+  // (where the time goes, for the run's log: the functions that took the most of it while panning and zooming)
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send("Profiler.enable");
+  await cdp.send("Profiler.start");
   const tiled = await run();
+  const pan = await p.evaluate(() => window.__canvastDebug.benchRun(60, "pan"));
+  const zoom = await p.evaluate(() => window.__canvastDebug.benchRun(60, "zoom"));
+  const { profile } = (await cdp.send("Profiler.stop")) as { profile: { nodes: Array<{ id: number; hitCount?: number; callFrame: { functionName: string; lineNumber: number } }> } };
+  const self = new Map<string, number>();
+  for (const nd of profile.nodes) self.set(`${nd.callFrame.functionName || "(anonymous)"}:${nd.callFrame.lineNumber}`, (self.get(`${nd.callFrame.functionName || "(anonymous)"}:${nd.callFrame.lineNumber}`) ?? 0) + (nd.hitCount ?? 0));
+  const total = [...self.values()].reduce((a, b) => a + b, 0);
+  console.log(`B55 profile: ${[...self].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k} ${((100 * v) / total).toFixed(1)}%`).join(" | ")}`);
   // the pointer resting on a path: it is outlined, and only it is worked out for the outline on each frame, not the whole drawing
   let hovered = 0;
   for (let y = 40; y <= 160 && !hovered; y += 3) {
@@ -4012,6 +4023,6 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   const direct = await run();
   await p.evaluate(() => window.__canvastDebug.setTileCache(true));
   const ms = (r: typeof tiled) => `${r.frameMs.p50.toFixed(1)}/${r.frameMs.p95.toFixed(1)}`;
-  console.log(`B55 drawing of ${n} paths: frame p50/p95 ${ms(tiled)} ms with tiles, ${ms(hovering)} ms hovering, ${ms(direct)} ms drawn directly`);
+  console.log(`B55 drawing of ${n} paths: frame p50/p95 ${ms(tiled)} ms with tiles (pan ${ms(pan)}, zoom ${ms(zoom)}), ${ms(hovering)} ms hovering, ${ms(direct)} ms drawn directly`);
   expect(app.consoleErrors).toEqual([]);
 });

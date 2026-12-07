@@ -32,6 +32,10 @@ on:
         description: "With a spec: how many times it runs (a failure that comes now and then shows up)"
         type: number
         default: 10
+      readable:
+        description: "With a spec: build without minifying, so a profile the test prints has readable names"
+        type: boolean
+        default: false
 
 concurrency:
   group: tests-${{ github.ref }}-${{ github.event_name }}
@@ -59,6 +63,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ inputs.project == 'firefox' && 'firefox' || 'chromium' }}
       - name: Run the test
+        env:
+          CANVAST_NO_MINIFY: ${{ inputs.readable && '1' || '' }}
         run: npm run test:snap -- --project=${{ inputs.project }} --repeat-each=${{ inputs.repeat }} --trace=on --retries=0 ${{ inputs.spec }}
       - name: Keep the results and traces
         if: always()

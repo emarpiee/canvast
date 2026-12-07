@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.4 — Tiles draw only the letters inside them (2026-12-07)
+
+- **Fixed:** a large vector drawing still dropped frames while panning and zooming: each tile of the view drew every letter of every line of outlined text that crossed it, so a set of tiles cost many times the view drawn once. A tile now draws only the outlines inside it (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
+### For developers
+
+- `pathFor` (`src/render/draw-objects.ts`) keeps the outlines whose box meets what the context draws (from its transform and size). The `Tests` workflow's `readable` input builds the snapshot unminified (`CANVAST_NO_MINIFY`), and the B55 test of `vectors.spec` logs its pan and zoom frame times and a CPU profile.
+
 ## 1.2.3 — No lag while hovering a large drawing (2026-12-07)
 
 - **Fixed:** zooming or panning a large vector drawing was very slow, worst with the pointer over it: the names, the selection and the pointer's outline each worked out every curve in view again on every frame. Now each works out only what it draws; a group under the pointer (an imported SVG is one) is outlined by its box, as design tools do, and a sheet by its own outline, not each thing on it (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
