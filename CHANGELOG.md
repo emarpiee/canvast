@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0 — Sheets like frames, fonts to search, canvast with no window (2026-12-07)
+
+Sheets are picked and adjusted as frames are in design tools, the font lists can be searched and tried with the list open, and the canvast tools run the app with no window for scripts and AI agents. Settings survive a reload, and the Library and the canvas scroll and pan without stalls on slower computers.
+
+### Highlights
+
+- **Sheets like frames:** the pointer outlines what a click picks, a sheet in a sheet is picked first and a double click goes in, a picture that covers its sheet gives the sheet to the first click, and the Sheets menu fills, fits or stretches a picture to its sheet. ([Sheets](README.md#sheets))
+- **A sheet's adjustments on all of it:** its inner shadow, blur and colours are made on the sheet and everything on it, on the canvas and in an SVG. ([Adjust](README.md#adjust))
+- **Fonts to search:** the font lists search by name, show each font in its own letters, stay open while you try fonts, and show a new font at once. ([Fonts](README.md#fonts))
+- **canvast with no window:** the canvast tools list and run commands, export the canvas as a picture, and give an AI agent canvast on a workspace with no window. ([canvast with no window](README.md#canvast-with-no-window))
+- **Smoother on slower computers:** the Library's thumbnails in view are made at once and its list scrolls without repainting, and panning over many objects no longer stalls. ([The Library](README.md#the-library))
+- **Settings kept:** a setting changed just before a reload stays as it was set. ([The endless canvas](README.md#the-endless-canvas))
+
 ## 1.1.41 — An open folder stays open (2026-12-07)
 
 - **Fixed:** in the Library's folder list, coming back to an open folder from another closed it; a click on a folder closes it only when it is the one shown already, as in a file manager ([Folders and tags](README.md#folders-and-tags))
