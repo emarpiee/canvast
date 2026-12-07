@@ -3978,6 +3978,7 @@ test("a number field of the bar keeps the focus while it is typed in", async ({ 
 });
 
 test("a large vector drawing of tens of thousands of curves (text made of outlines) weighs as a dense view, so it zooms on tiles; its paths are flattened once per zoom step (B55)", async ({ app }) => {
+  test.setTimeout(420_000); // (its timed runs and profile: chromium only, once)
   test.skip(app.page.context().browser()?.browserType().name() !== "chromium", "Firefox ignores the text of a made-up paste event");
   const p = app.page;
   // 120 paths of 10 rows of 25 tall waves each: 30,000 curves, a few hundred thousand points on screen
