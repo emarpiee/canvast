@@ -92,7 +92,7 @@ test("a first start, with no workspace to open, shows the app itself with the we
   // (it cannot be closed: Escape leaves it)
   await page.keyboard.press("Escape");
   await expect(card).toBeVisible();
-  await page.getByTestId("welcome-quit").click();
+  await page.getByTestId("welcome-quit").click({ noWaitAfter: true }).catch((e: Error) => { if (!/closed/.test(e.message)) throw e; }); // (the app may end before the click returns)
   await closed; // (Quit ends the app: no window of a workspace opens)
 });
 

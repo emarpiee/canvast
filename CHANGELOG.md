@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.9 — Zooming a large drawing, hovered or not (2026-12-08)
+
+- **Fixed:** zooming a large vector drawing with the wheel still stalled: one slow frame read as the zoom having stopped, so a whole set of tiles was built, which made the next frame slow too. Notches are now judged by the time between frames, and a set that costs more than the view drawn directly is built a few tiles a frame while the view is drawn directly (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+- **Fixed:** zooming with the pointer over a group inside a frame (as on *Powers of two*) dropped to a few frames a second: each of its members was outlined and worked out again on every frame. It is outlined by its box, as a group in the world already was (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
+### For developers
+
+- `TileCache.draw` wraps `drawSet` to note when a frame ends (`endAt`); `EditorState.hoverBox` carries the members' frame. `tiles.spec`'s zoom beyond the set accepts a frame drawn directly; `desktop.spec`'s Quit click allows the app to close before the click returns.
+
 ## 1.2.8 — A large drawing zooms without stalls (2026-12-08)
 
 - **Fixed:** zooming a large vector drawing with the wheel stalled for up to two seconds every few notches: each zoom level built a whole new set of tiles, which cost far more than drawing the view once. While a zoom runs, a view that costs less drawn directly than a set is drawn directly; the tiles are built when it rests (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))

@@ -186,6 +186,8 @@ export class TileCache {
    */
   private keyAt = -Infinity;
   private keyGap = Infinity;
+  /** When the last frame was done: a zoom's notches are judged by the time between frames, not by how long a frame took (B55). */
+  private endAt = -Infinity;
   private gen: Generation | null = null;
   /** Prebuilt sets one zoom level in (+1) and out (-1) from `gen`. */
   private readonly ahead = new Map<number, Generation>();
@@ -284,7 +286,15 @@ export class TileCache {
    * change of frame starts a new tile generation. `project` projects one
    * object with the camera in its own frame.
    */
-  draw(
+  draw(...args: Parameters<TileCache["drawSet"]>): TileFrame | null {
+    try {
+      return this.drawSet(...args);
+    } finally {
+      this.endAt = performance.now();
+    }
+  }
+
+  private drawSet(
     ctx: CanvasRenderingContext2D,
     cam: Camera,
     frameId: number,
@@ -304,7 +314,9 @@ export class TileCache {
     const key = `${frameId}|${cam.zi}|${cam.zf}|${dpr}`;
     const now = performance.now();
     if (key !== this.lastKey) {
-      this.keyGap = now - this.keyAt;
+      // (the time the app waited since the last frame: a frame of a second while the wheel turns is no pause in the zoom; measured from
+      // the frame before, one slow frame read as a rest, built a whole set, and so made the next frame slow too)
+      this.keyGap = now - Math.max(this.keyAt, this.endAt);
       this.keyAt = now;
       // (a frame once the zoom has held still: the set is built then)
       if (this.refineTimer) clearTimeout(this.refineTimer);
@@ -438,7 +450,10 @@ export class TileCache {
     // meanwhile, rather than all in the one frame that uncovers them (a whole row at 47 ms a tile stalled the pan for half a second).
     const panning = this.lastOff?.g === g && (dx !== this.lastOff.dx || dy !== this.lastOff.dy);
     const spread = !backEdge && (panning || this.spreading) && this.tileMs > BUILD_MS / 2;
-    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread ? BUILD_MS : Infinity) : { built: 0, visible: 0, weight: 0 };
+    // (a dense view with nothing to show meanwhile, whose set costs more than drawing it: its tiles a few a frame, the view drawn directly
+    // until the set is whole, rather than one frame as long as the whole set, B55)
+    const fill = !backEdge && !spread && dense && this.directMs > 0 && this.directMs < this.lastFullMs;
+    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread || fill ? BUILD_MS : Infinity) : { built: 0, visible: 0, weight: 0 };
     // (the tiles built, not the ones missing: over a backdrop a frame builds only what its time allows, and the rest is still missing next frame)
     this.renderedTotal += done.built;
     const visible = done.visible;
@@ -466,11 +481,13 @@ export class TileCache {
       } else this.dropBack();
     }
 
+    const direct = fill && stillMissing.length > 0; // (the caller draws this frame directly: the tiles are not shown under it)
+    if (direct) this.requestFrame();
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = false;
-    for (const [i, j] of needed) {
+    for (const [i, j] of direct ? [] : needed) {
       const c = g.tiles.get(`${i},${j}`)?.canvas;
       if (c) ctx.drawImage(c, gd, gd, td, td, i * td + dx, j * td + dy, td, td);
     }
@@ -512,7 +529,7 @@ export class TileCache {
       this.aheadArgs = { source: ahead, vp, dpr, reach };
       this.idleTimer = setTimeout(() => this.stepAhead(), IDLE_MS);
     }
-    return { tiles: needed.length, rendered: missing.length, visible, preview: false };
+    return direct ? null : { tiles: needed.length, rendered: missing.length, visible, preview: false };
   }
 
   /** The tiles of the ring round the view (RING) not built yet, the side the view last moved towards first. */

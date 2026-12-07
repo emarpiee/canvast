@@ -284,8 +284,9 @@ export function createCanvasView(d: CanvasViewDeps) {
       drawOverlays(ctx, selected, editor, fc, vp, theme, members, labels, owner, lh && { handles: lh.handles, flow: lh.sheet.container.layout.flow }, ch?.handles);
     }
     // What a click would pick, outlined under the pointer (a thing on a sheet: its whole outline, cut part too).
-    if (editor.hoverBox && fc.f === doc.space.world && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {
-      const a = worldToScreen(cam, vp, editor.hoverBox.min), b = worldToScreen(cam, vp, editor.hoverBox.max);
+    const hoverCam = editor.hoverBox ? cameraIn(fc, editor.hoverBox.frame ?? doc.space.world) : null;
+    if (editor.hoverBox && hoverCam && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {
+      const a = worldToScreen(hoverCam, vp, editor.hoverBox.min), b = worldToScreen(hoverCam, vp, editor.hoverBox.max);
       drawRevealBox(ctx, { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) }, theme);
     } else if (editor.hoverIds && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {
       const all = visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.hoverIds);

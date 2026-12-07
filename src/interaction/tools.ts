@@ -570,7 +570,9 @@ export function attachTools(
     editor.hoverIds = ids;
     // (a group: one box, its bounds, as design tools outline a hovered group; members in a frame of their own keep their outlines)
     const members = ids && ids.size > 1 ? [...ids].map((id) => doc.get(id)).filter((x): x is CanvasObject => !!x) : [];
-    editor.hoverBox = members.length > 1 && members.every((x) => !x.frame) ? unionBounds(members) : null;
+    // (all in one frame: the box is in its coordinates, drawn through its camera)
+    const box = members.length > 1 && members.every((x) => x.frame === members[0]!.frame) ? unionBounds(members) : null;
+    editor.hoverBox = box && (members[0]!.frame ? { ...box, frame: members[0]!.frame } : box);
     editor.redraw();
   };
   let hoverPoint: ScreenPoint | null = null;

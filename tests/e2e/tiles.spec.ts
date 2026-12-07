@@ -325,9 +325,9 @@ test("dense scenes: zooming more than one level from the tile set renders exactl
   await p.evaluate(() => window.__canvastDebug.benchLoad({ kind: "dense", n: 10000 }));
   await settled(p); // (the load's whole tile set built, however many frames a slower machine needs, before a zoom can preview it)
   expect((await zoomBy(p, 0.75)).last?.preview).toBe(true);
-  const rebuilt = await renderedDuring(p, () => zoomBy(p, 0.5)); // 1.25 levels from the set
-  expect(rebuilt).toBeGreaterThan(0);
-  expect((await stats(p)).last?.preview).toBe(false);
+  await renderedDuring(p, () => zoomBy(p, 0.5)); // 1.25 levels from the set
+  // (exact: its tiles built again, or, while a zoom runs on a view that costs less drawn directly than a set, drawn directly: B55)
+  expect((await stats(p)).last?.preview ?? false).toBe(false);
 
   // Once the view rests, the levels one in and one out are built in idle time (ADR 0033): crossing the same bound
   // then swaps to a ready set, with no tile rendered in the zoom frames, and the exact picture still follows.
