@@ -6,7 +6,7 @@
 
 ### For developers
 
-- `pathFor` (`src/render/draw-objects.ts`) keeps the outlines whose box meets what the context draws (from its transform and size). The `Tests` workflow's `readable` input builds the snapshot unminified (`CANVAST_NO_MINIFY`), and the B55 test of `vectors.spec` logs its pan and zoom frame times and a CPU profile.
+- `pathFor` (`src/render/draw-objects.ts`) keeps the outlines whose box meets what the context draws (from its transform and size). The `Tests` workflow's `readable` input builds the snapshot unminified (`CANVAST_NO_MINIFY`, `build.mjs --readable`: names kept, comments out), and the B55 test of `vectors.spec` logs its pan and zoom frame times and a CPU profile.
 
 ## 1.2.3 — No lag while hovering a large drawing (2026-12-07)
 

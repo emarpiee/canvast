@@ -36,7 +36,9 @@ const result = await build({
   format: "iife",
   target: ["es2020"],
   platform: "browser",
-  minify: !process.argv.includes("--no-minify"), // (--no-minify: readable names in an error, for finding one)
+  minify: !process.argv.includes("--no-minify") && !process.argv.includes("--readable"), // (--no-minify: readable names in an error, for finding one)
+  // (--readable: minified but for its names, for a profile: no comments, so the build's checks pass as on the shipped file)
+  ...(process.argv.includes("--readable") ? { minifyWhitespace: true, minifySyntax: true, keepNames: true } : {}),
   sourcemap: false,
   legalComments: "eof",
   write: false,
