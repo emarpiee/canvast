@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.8 — A large drawing zooms without stalls (2026-12-08)
+
+- **Fixed:** zooming a large vector drawing with the wheel stalled for up to two seconds every few notches: each zoom level built a whole new set of tiles, which cost far more than drawing the view once. While a zoom runs, a view that costs less drawn directly than a set is drawn directly; the tiles are built when it rests (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
+### For developers
+
+- The B55 test of `vectors.spec` pastes its drawing in 40 clipped groups and logs a real wheel run (a notch every 16 ms): frames per second, frame times and the tile counters.
+
 ## 1.2.7 — Zooming with something selected (2026-12-08)
 
 - **Fixed:** zooming with anything selected dropped to a few frames a second on a busy canvas: every frame worked out every object in view, to find a comic page the selection might be on. Only that page is worked out now, and only when one is selected; an AI agent's outline likewise works out only what it marks (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))

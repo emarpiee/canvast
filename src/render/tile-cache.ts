@@ -341,7 +341,9 @@ export class TileCache {
       // A zoom in progress beyond the scaled set, on a view that costs less drawn directly than a frame's budget: drawn so until the zoom
       // rests, as a light view is. (A set built for each level the wheel crosses was thrown away by the next: at 20 to 37 ms a set where
       // the view drawn directly took 2 ms, the Pan and zoom standard's slow wheel run built 984 tiles.)
-      if (!stable && zooming && this.directMs <= this.denseMs) return null;
+      // (and on any view that costs less drawn directly than a set: a large vector drawing at 27 ms direct built sets of up to 2 s, one
+      // every few notches, B55)
+      if (!stable && zooming && (this.directMs <= this.denseMs || this.directMs < this.lastFullMs)) return null;
       this.restarts.key++;
       // Beyond it, with nothing prepared: the old set stays as a backdrop while the new one is built a few tiles a frame.
       // (and so when the zoom comes to rest on a dense canvas: its exact set is built over the scaled one, not in one long frame)
