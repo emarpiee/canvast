@@ -64,6 +64,8 @@ const DENSE_OBJECTS = 1500;
 const BUILD_MS = 8;
 /** Tiles built a frame on a view of curve points (B55): their cost is mostly the GPU's, after the page has measured them. */
 const VECTOR_TILES = 2;
+/** A view weighs as curve points past this many times its object count (a large drawing of outlines is 10 to 20; many simple shapes 1 to 2). */
+const VECTOR_RATIO = 4;
 /**
  * What a view weighs against DENSE_OBJECTS: each object, and each run of this many vertices of its outlines (B55). A few hundred paths of
  * text made of outlines (tens of thousands of curves) are as much work as thousands of simple objects, and zoom as such.
@@ -336,7 +338,7 @@ export class TileCache {
     const zooming = this.keyGap < REFINE_MS;
     // (a view whose weight is mostly curve points: its tiles cost the GPU far more than the time the page measures for them, each tile
     // drawing again the outlines that cross it. It is never built while it zooms, and once at rest only a few tiles a frame, B55)
-    const vectors = this.lastFullObjects > DENSE_OBJECTS && this.lastFullObjects > 2 * Math.max(1, this.lastFullCount);
+    const vectors = this.lastFullObjects > DENSE_OBJECTS && this.lastFullObjects > VECTOR_RATIO * Math.max(1, this.lastFullCount);
     const stable = (key === this.lastKey && (!zooming || now - this.keyAt >= REFINE_MS)) || this.refineNow;
     /** The view has rested after a move that was not whole device pixels: now the set is built again exactly. */
     const refine = this.refineNow;

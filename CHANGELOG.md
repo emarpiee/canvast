@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.14 — Many simple shapes stay on tiles (2026-12-08)
+
+- **Fixed before release:** since the finer flattening of 1.2.13, a canvas of many simple shapes (as *Powers of two*) could be taken for a large vector drawing, drawn directly while zooming and its tiles thrown away at every rest. A view counts as curve points only past four times its object count (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
 ## 1.2.13 — Fewer re-flattenings, picking without screen points (2026-12-08)
 
 - **Fixed:** zooming a large vector drawing still flattened every curve again about every notch (a quarter of a zoom level), a fifth of each frame on the owner's machine. Drawn under a scale since 1.2.12, a path's outlines now last while the zoom stays within half and twice the level they were made for, at half the tolerance. Picking (the pointer's outline, a click) tests such a path in its own units instead of working out its points on screen (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
