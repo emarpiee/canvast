@@ -4289,10 +4289,11 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         return;
       }
       if (next.startsWith("folder:")) lastFolder = next.slice(7);
-      // A folder with subfolders opens on a click and closes on the next, and is the one chosen either way (folders as in a file manager).
+      // A folder with subfolders opens on a click and is the one chosen; a click on the one already chosen closes it (folders as in a file
+      // manager): coming back to an open folder from another keeps it open.
       if (next.startsWith("folder:") && b.hasAttribute("aria-expanded")) {
         const id = next.slice(7);
-        setOpen(id, b.getAttribute("aria-expanded") !== "true");
+        setOpen(id, scope !== next || b.getAttribute("aria-expanded") !== "true");
         saveUi();
         scope = next;
         render();

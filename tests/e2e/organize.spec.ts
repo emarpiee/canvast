@@ -504,8 +504,9 @@ test("folders nest, an asset is in one folder at a time, and deleting a folder n
 
   await side(p, /^Hands/).click(onName);
   await expect(cards(p)).toHaveCount(1);
-  await side(p, /^Refs/).click(onName); // (a folder with subfolders closes on its own row as it is chosen)
+  await side(p, /^Refs/).click(onName);
   await expect(cards(p)).toHaveCount(2); // a folder shows its subfolders too
+  await expect(side(p, /^Hands/), "an open folder chosen from another stays open").toBeVisible();
   await side(p, /^Unfiled/).click(onName);
   await expect(cards(p)).toHaveCount(0);
   expect(await p.evaluate(() => window.__canvastDebug.storedAssetHashes())).toEqual([HASH, GREEN_HASH].sort());

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.41 — An open folder stays open (2026-12-07)
+
+- **Fixed:** in the Library's folder list, coming back to an open folder from another closed it; a click on a folder closes it only when it is the one shown already, as in a file manager ([Folders and tags](README.md#folders-and-tags))
+
 ## 1.1.40 — Escape closes a note's picture first (2026-12-07)
 
 - **Fixed:** in a note open on a canvas, Escape on a picture shown full size closed the note instead of the picture; the picture closes first, then the note on the next Escape ([Pictures, links and files in a note](README.md#pictures-links-and-files-in-a-note))

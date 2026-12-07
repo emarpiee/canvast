@@ -107,7 +107,11 @@ test("a folder folds, stays folded after a reload, and Organize moves to a folde
   // (Pin and More come before the marks and branch, over the end of the name: the branch is still where it was, not under them)
   const more = await artRow.locator(".side-more").last().boundingBox();
   expect(more!.x + more!.width, "More ends before the branch mark").toBeLessThanOrEqual(restX + 1);
-  await tree.getByRole("button", { name: /^Art/ }).click({ position: { x: 24, y: 8 } }); // (on its name: under the pointer, Pin and More sit over the name's end) // (a folder with subfolders closes on its own row)
+  // (on its name: under the pointer, Pin and More sit over the name's end) an open folder chosen from elsewhere stays open; a click on it,
+  // chosen, folds it (as in a file manager)
+  await tree.getByRole("button", { name: /^Art/ }).click({ position: { x: 24, y: 8 } });
+  await expect(tree.getByText("Ink"), "chosen, it stays open").toBeVisible();
+  await tree.getByRole("button", { name: /^Art/ }).click({ position: { x: 24, y: 8 } });
   await expect(tree.getByText("Ink")).toHaveCount(0);
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
