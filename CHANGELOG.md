@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1 — The Dots pattern without lag (2026-12-07)
+
+- **Fixed:** the canvas's Dots pattern lagged while panning and zooming, much more than the grid: each of its thousands of dots was drawn as a round shape every frame; one dot is now drawn once and copied, so it pans as the grid does (B54) ([The info bar](README.md#the-info-bar))
+
+### For developers
+
+- `drawDots` in `src/render/canvas2d-renderer.ts`: a dot drawn once per colour, size and pixel ratio, copied along a row, the row copied down the view.
+
 ## 1.2.0 — Sheets like frames, fonts to search, canvast with no window (2026-12-07)
 
 Sheets are picked and adjusted as frames are in design tools, the font lists can be searched and tried with the list open, and the canvast tools run the app with no window for scripts and AI agents. Settings survive a reload, and the Library and the canvas scroll and pan without stalls on slower computers.

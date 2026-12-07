@@ -155,15 +155,8 @@ function drawRegularGrid(ctx: CanvasRenderingContext2D, cam: Camera, vp: Viewpor
     for (let x = firstLineOffset(cam.center.x, t.g, vp.width / 2, cam); x <= vp.width; x += spacing) xs.push(x);
     const ys: number[] = [];
     for (let y = firstLineOffset(cam.center.y, t.g, vp.height / 2, cam); y <= vp.height; y += spacing) ys.push(y);
-    if (dots) {
-      ctx.beginPath();
-      for (const x of xs) for (const y of ys) {
-        ctx.moveTo(Math.round(x) + 1.3, Math.round(y));
-        ctx.arc(Math.round(x), Math.round(y), 1.3, 0, Math.PI * 2);
-        marks++;
-      }
-      ctx.fill();
-    } else {
+    if (dots) marks += drawDots(ctx, xs, ys, 1.3, theme.grid, vp.width);
+    else {
       for (const x of xs) ctx.fillRect(Math.round(x), 0, 1, vp.height);
       for (const y of ys) ctx.fillRect(0, Math.round(y), vp.width, 1);
       marks += xs.length + ys.length;
@@ -177,20 +170,49 @@ function drawRegularGrid(ctx: CanvasRenderingContext2D, cam: Camera, vp: Viewpor
     for (let x = firstLineOffset(cam.center.x, gm, vp.width / 2, cam); x <= vp.width; x += spacing) xs.push(x);
     const ys: number[] = [];
     for (let y = firstLineOffset(cam.center.y, gm, vp.height / 2, cam); y <= vp.height; y += spacing) ys.push(y);
-    if (dots) {
-      ctx.beginPath();
-      for (const x of xs) for (const y of ys) {
-        ctx.moveTo(Math.round(x) + 2.4, Math.round(y));
-        ctx.arc(Math.round(x), Math.round(y), 2.4, 0, Math.PI * 2);
-      }
-      ctx.fill();
-    } else {
+    if (dots) drawDots(ctx, xs, ys, 2.4, theme.grid, vp.width);
+    else {
       for (const x of xs) ctx.fillRect(Math.round(x), 0, 1, vp.height);
       for (const y of ys) ctx.fillRect(0, Math.round(y), vp.width, 1);
     }
   }
   ctx.globalAlpha = 1;
   return marks;
+}
+
+/** One dot of this colour and radius, drawn once at the device's pixels (the canvas's scale). */
+const dotSprites = new Map<string, HTMLCanvasElement>();
+let dotRow: HTMLCanvasElement | null = null;
+
+/**
+ * Dots at every crossing of `xs` and `ys`: one dot drawn once, copied along a row, the row copied down the view. Thousands of round paths
+ * a frame made the dots far slower to pan than the lines; this is a few dozen copies.
+ */
+function drawDots(ctx: CanvasRenderingContext2D, xs: readonly number[], ys: readonly number[], r: number, colour: string, width: number): number {
+  const k = ctx.getTransform().a || 1; // (the device pixel ratio the view is drawn at)
+  const key = `${colour} ${r} ${k}`;
+  let dot = dotSprites.get(key);
+  if (!dot) {
+    dot = document.createElement("canvas");
+    dot.width = dot.height = Math.ceil((2 * r + 2) * k);
+    const g = dot.getContext("2d")!;
+    g.fillStyle = colour;
+    g.beginPath();
+    g.arc(dot.width / 2, dot.width / 2, r * k, 0, Math.PI * 2);
+    g.fill();
+    dotSprites.set(key, dot);
+  }
+  const n = dot.width / k; // (its size in the view's pixels; its middle is where the dot goes)
+  const row = (dotRow ??= document.createElement("canvas"));
+  const rw = Math.ceil(width * k);
+  if (row.width !== rw || row.height !== dot.height) {
+    row.width = rw;
+    row.height = dot.height;
+  } else row.getContext("2d")!.clearRect(0, 0, row.width, row.height);
+  const g = row.getContext("2d")!;
+  for (const x of xs) g.drawImage(dot, Math.round((Math.round(x) - n / 2) * k), 0);
+  for (const y of ys) ctx.drawImage(row, 0, 0, row.width, row.height, 0, Math.round(y) - n / 2, row.width / k, n);
+  return xs.length * ys.length;
 }
 
 function drawAxes(ctx: CanvasRenderingContext2D, cam: Camera, vp: Viewport, theme: Theme, origin: WorldPoint): void {
