@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.11 — A large vector drawing zooms drawn directly (2026-12-08)
+
+- **Fixed:** zooming a large vector drawing still stalled for seconds: its tiles cost the graphics card far more than the time the app measured for them (each tile draws again every outline crossing it), so a new set was built at almost every notch. A view made mostly of curve points is now drawn directly while it zooms, and its tiles are built two a frame once it rests (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
+### For developers
+
+- `TileCache`: a view whose weight is more than twice its object count (`lastFullCount`) and over `DENSE_OBJECTS` is drawn directly while its zoom changes, and built `VECTOR_TILES` (2) tiles a frame; `buildTiles` takes `maxTiles`.
+
 ## 1.2.10 — Zooming with many things selected (2026-12-08)
 
 - **Fixed:** zooming or panning with many things selected dropped to a few frames a second: after every frame the Actions bar worked out again which of its tools apply (the export area, boolean groups, the selection's name) over everything selected. A frame that only moved the view now just places the bar again (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))

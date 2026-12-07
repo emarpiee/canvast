@@ -62,6 +62,8 @@ const DENSE_OBJECTS = 1500;
  * not built yet (a backdrop, kept while the zoom stays within BACK_MAX_LEVELS of it): no frame waits for a whole set.
  */
 const BUILD_MS = 8;
+/** Tiles built a frame on a view of curve points (B55): their cost is mostly the GPU's, after the page has measured them. */
+const VECTOR_TILES = 2;
 /**
  * What a view weighs against DENSE_OBJECTS: each object, and each run of this many vertices of its outlines (B55). A few hundred paths of
  * text made of outlines (tens of thousands of curves) are as much work as thousands of simple objects, and zoom as such.
@@ -165,6 +167,8 @@ export class TileCache {
   lastFullMs = 0;
   /** How many objects the last whole set held. */
   lastFullObjects = 0;
+  /** How many objects that weight was of: a weight far above it is made of curve points (a large vector drawing), B55. */
+  private lastFullCount = 0;
   /**
    * Cost of the last frame drawn directly, without tiles (the caller measures it; 0 until one is). A set's tiles draw what lies across
    * several of them more than once (a large picture once a tile), so a view can cost far more as a set than drawn directly.
@@ -330,6 +334,9 @@ export class TileCache {
     // (during a run of zoom changes, a light view too: what makes it light is judged from a set at another zoom, and a set built between
     // two notches is thrown away by the next. The view is drawn directly meanwhile)
     const zooming = this.keyGap < REFINE_MS;
+    // (a view whose weight is mostly curve points: its tiles cost the GPU far more than the time the page measures for them, each tile
+    // drawing again the outlines that cross it. It is never built while it zooms, and once at rest only a few tiles a frame, B55)
+    const vectors = this.lastFullObjects > DENSE_OBJECTS && this.lastFullObjects > 2 * Math.max(1, this.lastFullCount);
     const stable = (key === this.lastKey && (!zooming || now - this.keyAt >= REFINE_MS)) || this.refineNow;
     /** The view has rested after a move that was not whole device pixels: now the set is built again exactly. */
     const refine = this.refineNow;
@@ -355,7 +362,7 @@ export class TileCache {
       // the view drawn directly took 2 ms, the Pan and zoom standard's slow wheel run built 984 tiles.)
       // (and on any view that costs less drawn directly than a set: a large vector drawing at 27 ms direct built sets of up to 2 s, one
       // every few notches, B55)
-      if (!stable && zooming && (this.directMs <= this.denseMs || this.directMs < this.lastFullMs)) return null;
+      if (!stable && ((zooming && (this.directMs <= this.denseMs || this.directMs < this.lastFullMs)) || (vectors && this.gen.frameId === frameId))) return null;
       this.restarts.key++;
       // Beyond it, with nothing prepared: the old set stays as a backdrop while the new one is built a few tiles a frame.
       // (and so when the zoom comes to rest on a dense canvas: its exact set is built over the scaled one, not in one long frame)
@@ -365,7 +372,7 @@ export class TileCache {
     if (!this.gen) {
       // Build tiles only once the zoom has held still for a frame; in a dense
       // scene build now (the zoom moved beyond the preview range).
-      if (!stable && !dense) return null;
+      if (!stable && (!dense || vectors)) return null;
       this.gen = { key, z, center: cam.center, frameId, vp, tiles: new Map(), measuring: true, buildMs: 0 };
     }
     let off = this.offset(this.gen, cam, vp, dpr);
@@ -452,8 +459,8 @@ export class TileCache {
     const spread = !backEdge && (panning || this.spreading) && this.tileMs > BUILD_MS / 2;
     // (a dense view with nothing to show meanwhile, whose set costs more than drawing it: its tiles a few a frame, the view drawn directly
     // until the set is whole, rather than one frame as long as the whole set, B55)
-    const fill = !backEdge && !spread && dense && this.directMs > 0 && this.directMs < this.lastFullMs;
-    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread || fill ? BUILD_MS : Infinity) : { built: 0, visible: 0, weight: 0 };
+    const fill = !backEdge && !spread && dense && (vectors || (this.directMs > 0 && this.directMs < this.lastFullMs));
+    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread || fill ? BUILD_MS : Infinity, 0, vectors ? VECTOR_TILES : Infinity) : { built: 0, visible: 0, weight: 0 };
     // (the tiles built, not the ones missing: over a backdrop a frame builds only what its time allows, and the rest is still missing next frame)
     this.renderedTotal += done.built;
     const visible = done.visible;
@@ -519,7 +526,10 @@ export class TileCache {
     // one slow build at one zoom made every later zoom, light ones too, build a whole set at each level a wheel crossed.)
     if (g.measuring) {
       g.buildMs! += performance.now() - buildStart;
-      if (missing.length) this.lastFullObjects = done.weight; // (the query found them, weighed with their vertices: 0 on a frame that built nothing)
+      if (missing.length) {
+        this.lastFullObjects = done.weight; // (the query found them, weighed with their vertices: 0 on a frame that built nothing)
+        this.lastFullCount = done.visible;
+      }
       if (needed.length && !stillMissing.length) {
         g.measuring = false;
         this.lastFullMs = g.buildMs!;
@@ -570,6 +580,7 @@ export class TileCache {
     reach: Reach,
     budgetMs: number,
     rings = 0,
+    maxTiles = Infinity,
   ): { built: number; visible: number; weight: number } {
     const td = TILE_CSS * dpr;
     const gd = GUARD_CSS * dpr; // guard in device px (an integer whenever td is)
@@ -582,7 +593,7 @@ export class TileCache {
     const list = query(infl, { minX: (ia * td + dx) / dpr + m - GUARD_CSS, minY: (ja * td + dy) / dpr + m - GUARD_CSS, maxX: ((ib + 1) * td + dx) / dpr + m + GUARD_CSS, maxY: ((jb + 1) * td + dy) / dpr + m + GUARD_CSS });
     let built = 0;
     for (const [i, j] of missing) {
-      if (built && performance.now() - start > budgetMs) break;
+      if (built && (performance.now() - start > budgetMs || built >= maxTiles)) break;
       built++;
       // Rendered tile rect (with guard) in the inflated viewport's CSS coordinates.
       const l = (i * td + dx) / dpr + m - GUARD_CSS;
