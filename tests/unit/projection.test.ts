@@ -131,19 +131,20 @@ describe("2D clipping", () => {
   });
 });
 
-describe("a path flattened once per zoom step (B55)", () => {
+describe("a path flattened once for a range of zoom (B55)", () => {
   const circle: PathObject = { id: newObjectId(), kind: "path", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: 1, opacity: 1, attachmentTargetId: null, sub: ellipseSubs(-100, -100, 200, 200), fill: "#000000", stroke: null, width: 1 };
-  it("is reused within a step and made again past it", () => {
-    const a = stepFlats(circle, 3);
-    expect(stepFlats(circle, 3.1)).toBe(a); // (2^(6/4) ≤ 3 < 3.1 < 2^(7/4))
-    expect(stepFlats(circle, 3.5)).not.toBe(a);
+  it("is reused while the zoom stays within half and twice its level, and made again past it", () => {
+    const a = stepFlats(circle, 3); // (made at 2 px per unit)
+    expect(stepFlats(circle, 3.9)).toBe(a);
+    expect(stepFlats(circle, 1.1)).toBe(a);
+    expect(stepFlats(circle, 4.1)).not.toBe(a);
   });
   it("scaled up to any zoom of its step it stays within the tolerance of the curve", () => {
     for (const s of [0.37, 1, 2.9, 3.36, 40, 413]) {
       const { sq, flats } = stepFlats(circle, s);
       const k = s / sq;
-      expect(k).toBeGreaterThanOrEqual(1);
-      expect(k).toBeLessThan(2 ** 0.25 + 1e-9);
+      expect(k).toBeGreaterThanOrEqual(0.5);
+      expect(k).toBeLessThan(2);
       const r = 100 * s;
       let worst = 0;
       for (const f of flats) for (let i = 0; i < f.pts.length; i += 2) {

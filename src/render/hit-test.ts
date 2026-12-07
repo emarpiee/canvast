@@ -8,6 +8,7 @@ import type { ImageObject } from "../doc/model";
 import { cornerRadiiPx } from "./draw-objects";
 import { exactStrokeEdgeDistancePx } from "./stroke-coverage";
 import { distanceToOutline, insideFill } from "../doc/path";
+import type { FlatPath } from "../doc/path";
 
 /**
  * Object-specific hit tests over projected geometry. Callers pass candidates
@@ -23,7 +24,14 @@ export function insideBody(po: ProjectedObject, x: number, y: number): boolean {
   if (po.cover) return true;
   const b = po.box;
   if (x < b.minX || x > b.maxX || y < b.minY || y > b.maxY) return false;
-  return insideFill(po.fillPath ?? po.path!, x, y, !!(po.obj as PathObject).evenodd);
+  const st = po.step;
+  return st ? insideFill(st.flats, (x - st.ox) / st.k, (y - st.oy) / st.k, !!(po.obj as PathObject).evenodd) : insideFill(po.fillPath ?? po.path!, x, y, !!(po.obj as PathObject).evenodd);
+}
+
+/** The point in a path's own units for picking: a steady zoom step's (`ProjectedObject.step`: no screen point worked out, B55), else the screen's. */
+function pickSpace(po: ProjectedObject, x: number, y: number): { flats: readonly FlatPath[]; X: number; Y: number; k: number } {
+  const st = po.step;
+  return st ? { flats: st.flats, X: (x - st.ox) / st.k, Y: (y - st.oy) / st.k, k: st.k } : { flats: po.path!, X: x, Y: y, k: 1 };
 }
 
 export function hitsObject(po: ProjectedObject, x: number, y: number, tol = HIT_TOLERANCE_PX): boolean {
@@ -43,7 +51,7 @@ export function hitsObject(po: ProjectedObject, x: number, y: number, tol = HIT_
   if (po.cover) return true; // the view is inside the object
   if (po.obj.kind === "path") {
     // Its outline within the pen's reach, or its inside when it is filled (an unfilled shape is picked by its line only).
-    const flats = po.path!;
+    const { flats, X, Y, k } = pickSpace(po, x, y);
     if (po.obj.stroke !== null) {
       // An outline too wide for the canvas is measured exactly, as the stroke code does; otherwise on the flattened line.
       if (po.synth) {
@@ -51,12 +59,12 @@ export function hitsObject(po: ProjectedObject, x: number, y: number, tol = HIT_
       } else {
         const side = alignOf(po.obj as PathObject);
         // centred: the line's own width; inside or outside: its whole width on that side of the edge
-        if (!side && distanceToOutline(flats, x, y) <= po.radius + tol) return true;
-        if (side && insideFill(po.fillPath ?? flats, x, y, !!po.obj.evenodd) === (side === "inside") && distanceToOutline(flats, x, y) <= 2 * po.radius + tol) return true;
+        if (!side && distanceToOutline(flats, X, Y) * k <= po.radius + tol) return true;
+        if (side && insideFill(po.fillPath ?? flats, X, Y, !!po.obj.evenodd) === (side === "inside") && distanceToOutline(flats, X, Y) * k <= 2 * po.radius + tol) return true;
       }
     }
     // (an adjustment shape is picked anywhere inside it, as it changes all it covers, filled or not: ADR 0188)
-    return (po.obj.fill !== null || po.obj.backdrop === true || (!!po.regionFills && !po.regionFills.stroked)) && insideFill(po.fillPath ?? flats, x, y, !!po.obj.evenodd);
+    return (po.obj.fill !== null || po.obj.backdrop === true || (!!po.regionFills && !po.regionFills.stroked)) && insideFill(po.fillPath ?? flats, X, Y, !!po.obj.evenodd);
   }
   if (po.obj.kind !== "stroke") {
     // Bounds-based picking (images and text boxes). Alpha-aware picking is not implemented yet.
@@ -138,11 +146,12 @@ export function pickAllByShape(ordered: readonly ProjectedObject[], x: number, y
   const hits: ProjectedObject[] = [];
   for (let i = ordered.length - 1; i >= 0; i--) {
     const po = ordered[i]!;
-    if (po.obj.kind === "path" && !po.cover && !po.rotated && po.path) {
+    if (po.obj.kind === "path" && !po.cover && !po.rotated && (po.step || po.path)) {
       const b = po.box;
       if (x < b.minX - tol || x > b.maxX + tol || y < b.minY - tol || y > b.maxY + tol) continue;
       if (po.clip && !po.clip.every((c) => insideBody(c, x, y))) continue;
-      if (insideFill(po.fillPath ?? po.path, x, y, !!po.obj.evenodd) || distanceToOutline(po.path, x, y) <= (po.obj.stroke !== null ? po.radius : 0) + tol) hits.push(po);
+      const { flats, X, Y, k } = pickSpace(po, x, y);
+      if (insideFill(po.fillPath ?? flats, X, Y, !!po.obj.evenodd) || distanceToOutline(flats, X, Y) * k <= (po.obj.stroke !== null ? po.radius : 0) + tol) hits.push(po);
     } else if (hitsObject(po, x, y)) hits.push(po);
   }
   return hits;
@@ -155,7 +164,10 @@ export function pickAllByShape(ordered: readonly ProjectedObject[], x: number, y
  */
 export function edgeDistancePx(po: ProjectedObject, x: number, y: number): number {
   if (po.cover) return Infinity;
-  if (po.obj.kind === "path" && !po.rotated && po.path) return distanceToOutline(po.path, x, y);
+  if (po.obj.kind === "path" && !po.rotated && (po.step || po.path)) {
+    const { flats, X, Y, k } = pickSpace(po, x, y);
+    return distanceToOutline(flats, X, Y) * k;
+  }
   if (po.obj.kind === "stroke" && !po.rotated && po.q.length >= 2) {
     const q = po.q;
     if (q.length === 2) return Math.hypot(x - q[0]!, y - q[1]!);

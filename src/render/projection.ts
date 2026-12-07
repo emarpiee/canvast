@@ -350,8 +350,6 @@ const PATH_CULL_MARGIN = 4096;
 /** A path is drawn only while its bounds stay within this many px and its outline half-width within EXACT_RADIUS_THRESHOLD; beyond that it is approximated (render/coarse.ts). */
 const PATH_MAX_EXTENT = 2 ** 44;
 
-/** Zoom steps per doubling at which a path is flattened again (B55): between two, its flattened outlines are only scaled. */
-const STEPS = 4;
 /** Larger than this on screen (px), a path is flattened for the view each time (cut to it), not whole once per step. */
 const STEP_MAX_PX = 8192;
 const INFINITE = { minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infinity };
@@ -359,16 +357,17 @@ const INFINITE = { minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infin
 const flatSteps = new WeakMap<CanvasObject, { sq: number; flats: readonly FlatPath[] }>();
 
 /**
- * A path's outlines flattened at the zoom step at or below `s` px per unit, to a finer tolerance so that scaled up to `s` (at most one step,
- * 2^(1/STEPS) times) they are still within FLAT_TOLERANCE_PX of the curve. Panning, and zooming within a step, reuse it: a drawing of tens
- * of thousands of curves was flattened again on every frame of a zoom and every batch of tiles a pan uncovered.
+ * A path's outlines flattened for a zoom level, kept while the zoom stays within half and twice it: flattened at that level to half the
+ * tolerance, so drawn up to twice as large they are still within FLAT_TOLERANCE_PX of the curve. They are drawn under a scale (`step` of
+ * a projection), so a zoom flattens a drawing again only every other level, not at every notch (B55: tens of thousands of curves were
+ * flattened again on almost every frame of a wheel zoom).
  */
 export function stepFlats(o: Extract<CanvasObject, { kind: "path" }>, s: number): { sq: number; flats: readonly FlatPath[] } {
-  const sq = 2 ** (Math.floor(Math.log2(s) * STEPS) / STEPS);
   let c = flatSteps.get(o);
-  if (c?.sq !== sq) {
+  if (!c || s < c.sq / 2 || s >= c.sq * 2) {
+    const sq = 2 ** Math.floor(Math.log2(s));
     const subs = pathSubs(o);
-    c = { sq, flats: flatten(subs, subs.map((p) => Float64Array.from(p.n, (v) => v * sq)), FLAT_TOLERANCE_PX / 2 ** (1 / STEPS), INFINITE, 0) };
+    c = { sq, flats: flatten(subs, subs.map((p) => Float64Array.from(p.n, (v) => v * sq)), FLAT_TOLERANCE_PX / 2, INFINITE, 0) };
     flatSteps.set(o, c);
   }
   return c;

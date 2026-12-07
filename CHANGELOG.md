@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.13 — Fewer re-flattenings, picking without screen points (2026-12-08)
+
+- **Fixed:** zooming a large vector drawing still flattened every curve again about every notch (a quarter of a zoom level), a fifth of each frame on the owner's machine. Drawn under a scale since 1.2.12, a path's outlines now last while the zoom stays within half and twice the level they were made for, at half the tolerance. Picking (the pointer's outline, a click) tests such a path in its own units instead of working out its points on screen (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
+### For developers
+
+- `stepFlats` keeps a path's outlines from half to twice their level (flattened at whole levels, `FLAT_TOLERANCE_PX / 2`); `hit-test.ts`'s `pickSpace` tests a `step` path in step units (distances times `k`).
+
 ## 1.2.12 — A large drawing zooms by scaling its shapes (2026-12-08)
 
 - **Fixed:** zooming a large vector drawing spent most of each frame placing every point of every curve on screen again (measured on the owner's machine: half of each frame, plus the clean-up of the arrays made for it). A path in plain colours is now drawn from one shape made for each zoom step, under that step's scale: a frame moves no point (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
