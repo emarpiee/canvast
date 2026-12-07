@@ -176,6 +176,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     const t1 = performance.now();
     // Previews (move/resize in progress) change committed objects' appearance: draw directly.
     let runs: Map<ProjectedObject, number> | undefined;
+    let runsOf: readonly ProjectedObject[] | null = null; // (the list `runs` was made from: tiles built from another query get their own)
     let blendShown = false;
     for (const id of blended) {
       const o = doc.get(id);
@@ -196,8 +197,8 @@ export function createCanvasView(d: CanvasViewDeps) {
             fc.f.id,
             vp,
             dpr,
-            (infl) => visibleObjects(doc, index, null, fc, infl),
-            (c, list, all, infl) => drawObjects(c, list, assets, infl, dpr, theme, (runs ??= batchRuns(all))),
+            (infl, within) => visibleObjects(doc, index, null, fc, infl, undefined, undefined, undefined, within),
+            (c, list, all, infl) => drawObjects(c, list, assets, infl, dpr, theme, all === runsOf ? runs : ((runsOf = all), (runs = batchRuns(all)))),
             reach,
             (o, infl) => {
               // A changed coarse object may cover any tile: drop them all.

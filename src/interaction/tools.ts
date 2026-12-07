@@ -340,7 +340,7 @@ export function attachTools(
   const visible = (at?: ScreenPoint) => {
     // Inside a boolean group the members are what a pointer reaches, not the group's result (ADR 0103).
     // (`at`: only what may be under that point, for the pointer's outline on every move: not every curve in view, B55)
-    const all = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, { entered: editor.entered, mode: "pick", also: editor.selection }, undefined, at);
+    const all = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, { entered: editor.entered, mode: "pick", also: editor.selection }, undefined, at && { minX: at.x, minY: at.y, maxX: at.x, maxY: at.y });
     return editor.ignoreFilling ? all.filter((po) => !fillsView(po)) : all;
   };
   /** What a click, lasso or box can take: locked objects are drawn but cannot be picked (ADR 0021). */

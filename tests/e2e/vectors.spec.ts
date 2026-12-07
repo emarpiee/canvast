@@ -4010,12 +4010,14 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   for (const nd of profile.nodes) self.set(`${nd.callFrame.functionName || "(anonymous)"}:${nd.callFrame.lineNumber}`, (self.get(`${nd.callFrame.functionName || "(anonymous)"}:${nd.callFrame.lineNumber}`) ?? 0) + (nd.hitCount ?? 0));
   const total = [...self.values()].reduce((a, b) => a + b, 0);
   console.log(`B55 profile: ${[...self].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k} ${((100 * v) / total).toFixed(1)}%`).join(" | ")}`);
+  const ms = (r: typeof tiled) => `${r.frameMs.p50.toFixed(1)}/${r.frameMs.p95.toFixed(1)}`;
+  console.log(`B55 frames p50/p95: pan and zoom ${ms(tiled)} ms, pan ${ms(pan)}, zoom ${ms(zoom)}`);
   // the pointer resting on a path: it is outlined, and only it is worked out for the outline on each frame, not the whole drawing
   await p.evaluate((c) => window.__canvastDebug.setCamera(c), home); // (the runs above moved the view)
   await p.keyboard.press("Escape"); // (a selected thing is not outlined under the pointer: the pasted group is)
   let hovered = 0;
-  for (let y = 40; y <= 160 && !hovered; y += 3) {
-    await p.mouse.move(300, y);
+  for (let y = 250; y <= 560 && !hovered; y += 3) {
+    await p.mouse.move(640, y); // (the drawing is pasted at the middle of the view)
     await app.frame();
     hovered = await p.evaluate(() => window.__canvastDebug.hoverIds()?.length ?? 0);
   }
@@ -4025,7 +4027,6 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   await p.evaluate(() => window.__canvastDebug.setTileCache(false));
   const direct = await run();
   await p.evaluate(() => window.__canvastDebug.setTileCache(true));
-  const ms = (r: typeof tiled) => `${r.frameMs.p50.toFixed(1)}/${r.frameMs.p95.toFixed(1)}`;
   console.log(`B55 drawing of ${n} paths: frame p50/p95 ${ms(tiled)} ms with tiles (pan ${ms(pan)}, zoom ${ms(zoom)}), ${ms(hovering)} ms hovering, ${ms(direct)} ms drawn directly`);
   expect(app.consoleErrors).toEqual([]);
 });

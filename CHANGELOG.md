@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.6 — A pan works out only the new tiles' part of the view (2026-12-07)
+
+- **Fixed:** each time a pan uncovered a strip of the canvas, every curve in view was worked out again to draw that strip, so a large drawing dropped frames all through a pan. Only what reaches the new tiles is worked out now (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+
+### For developers
+
+- `QueryVisible` takes `within` (a `ScreenRect`), passed by `buildTiles` from the tiles it builds; `projectEntry`'s point filter became that rectangle (objects with `adjust` are always kept). The B55 test scans the middle of the view for its hover and logs its frame times before it.
+
 ## 1.2.5 — A path's box worked out once (2026-12-07)
 
 - **Fixed:** panning and zooming a large vector drawing worked out the box of every path in view again on every frame (nearly half of each frame); each path's box is now kept with it (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))

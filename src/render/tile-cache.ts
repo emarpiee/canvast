@@ -2,7 +2,7 @@ import * as D from "../core/dyadic";
 import type { Camera, Viewport } from "../core/camera";
 import type { CanvasObject, ObjectId } from "../doc/model";
 import { isBackdrop } from "../doc/model";
-import type { ProjectedObject } from "./projection";
+import type { ProjectedObject, ScreenRect } from "./projection";
 
 /**
  * Raster tile cache for committed objects (ADR 0009, planned in ADR 0005).
@@ -142,7 +142,8 @@ export type DrawObjects = (ctx: CanvasRenderingContext2D, list: readonly Project
 /** Extra CSS px around an object's box for antialiasing and minimum line width. */
 export type Reach = (po: ProjectedObject) => number;
 /** Visible committed objects for the current camera and the inflated viewport `vp`. */
-export type QueryVisible = (vp: Viewport) => ProjectedObject[];
+/** What is in view (`vp`, centred on the camera); with `within`, at least what may reach that part of it (more is allowed). */
+export type QueryVisible = (vp: Viewport, within?: ScreenRect) => ProjectedObject[];
 /** Draws the committed objects outside `hole` (CSS px of the viewport) directly, with the context's own transform. */
 export type DrawBorder = (ctx: CanvasRenderingContext2D, hole: { l: number; t: number; r: number; b: number }) => void;
 
@@ -556,7 +557,10 @@ export class TileCache {
     const m = TILE_CSS * (1 + rings); // query margin: every tile touching the viewport (grown by `rings` tiles) lies within it
     const infl: Viewport = { width: vp.width + 2 * m, height: vp.height + 2 * m };
     const start = performance.now();
-    const list = query(infl);
+    // (only what may reach the tiles to build: a pan that uncovers one column of tiles worked out every curve in view, B55)
+    let ia = Infinity, ib = -Infinity, ja = Infinity, jb = -Infinity;
+    for (const [i, j] of missing) { if (i < ia) ia = i; if (i > ib) ib = i; if (j < ja) ja = j; if (j > jb) jb = j; }
+    const list = query(infl, { minX: (ia * td + dx) / dpr + m - GUARD_CSS, minY: (ja * td + dy) / dpr + m - GUARD_CSS, maxX: ((ib + 1) * td + dx) / dpr + m + GUARD_CSS, maxY: ((jb + 1) * td + dy) / dpr + m + GUARD_CSS });
     let built = 0;
     for (const [i, j] of missing) {
       if (built && performance.now() - start > budgetMs) break;

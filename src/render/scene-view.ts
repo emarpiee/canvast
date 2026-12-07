@@ -8,7 +8,7 @@ import { isBoolMember, isResult, operandOf, operandsOf, previewResults } from ".
 import { previewLayout } from "../doc/auto-layout";
 import type { FrameIndex } from "../scene/frame-index";
 import { cameraIn } from "../scene/frame-index";
-import type { ProjectedObject } from "./projection";
+import type { ProjectedObject, ScreenRect } from "./projection";
 import { cellFrame, coverObject, projectEntry, projectObject } from "./projection";
 import { approxCoarse, classifyCoarse } from "./coarse";
 import { ancestorsOf } from "../doc/containers";
@@ -113,7 +113,7 @@ export function visibleObjects(
   stats?: VisibleStats,
   bool?: BoolView,
   only?: ReadonlySet<ObjectId>,
-  at?: { x: number; y: number },
+  within?: ScreenRect,
 ): ProjectedObject[] {
   const previewIds0: ReadonlySet<ObjectId> = editor ? editor.previewIds() : new Set();
   // A member being moved or edited changes its group's result: the result as it would be, shown while the gesture goes on (ADR 0103).
@@ -179,7 +179,7 @@ export function visibleObjects(
           if (po) out.push(po);
           continue;
         }
-        const po = projectEntry(e, cf!, cam, vp, at); // (with `at`: only what may lie under that point, for the pointer's outline)
+        const po = projectEntry(e, cf!, cam, vp, within); // (with `within`: only what may reach that part of the view: under the pointer, or the tiles being built)
         if (po) out.push(po);
       }
     }
