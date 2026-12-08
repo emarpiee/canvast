@@ -98,6 +98,8 @@ Which tests when (see `docs/testing/README.md` for commands, groups and duration
 
 - **Names are three words at most (the owner's rule).** A name that has a description beside it (a command's `title`, a menu row's `label`, a settings row's `label`, a button's name) says what it is in at most three words; its `hint` or `help` says the rest. `npm run check:titles` (build, release, CI) fails on a longer one.
 
+- **What does nothing now is greyed out or gone (the owner's rule).** An option that cannot do anything in the case at hand (Justify with an auto width, an outline's ends with no line, a card's space with no card, a setting another one turns off) is disabled with a tooltip saying why, or hidden when it never applies to that kind; a menu row from a command is disabled by its `why`. Settings rows say it with `offWhen`.
+
 - **Every menu row has an icon, a name and a very short description** (`MenuItem.icon`, `label`, `hint`), in every context menu and action menu.
 
 - **Button shapes:** a button is a rounded square (`--ctl-r`, or `--r-sm` on a row); `--r-pill` and `--r-dot` are for chips, what is on them, and dots (`check:tokens`).

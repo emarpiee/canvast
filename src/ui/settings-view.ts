@@ -58,6 +58,8 @@ interface Row {
   /** The whole story, under the row's More. */
   readonly more?: string;
   readonly control: Control;
+  /** Greyed out, saying why, while another setting makes it do nothing (Fixed quality while Adaptive quality is on). */
+  readonly offWhen?: { readonly key: SettingKey; readonly is: unknown; readonly why: string };
 }
 
 interface Tab {
@@ -338,7 +340,7 @@ export const SETTINGS_TABS: readonly Tab[] = [
       { key: "nav.baseSeconds", label: "Travel time (base)", help: "How long a short trip takes. Far trips take longer when the time grows with distance (up to the longest trip below).", control: { kind: "range", min: 0.1, max: 3, step: 0.1, unit: "s" } },
       { key: "nav.respectMotion", label: "Follow reduced motion", help: "Trips cut instead of gliding when your system asks for reduced motion.", more: "When your operating system asks for reduced motion (Animation set to System), trips cut instead of gliding. Turn this off to glide anyway; Animation set to None always cuts.", control: { kind: "toggle" } },
       { key: "nav.speed", label: "Travel time", help: "Longer trips take longer, up to the limit below; or every trip the same.", more: "Distance-aware: a short hop takes the base time (Animation speed), a long trip takes longer, up to the limit below. Fixed: every trip takes the base time.", control: { kind: "select", options: [["distance", "Grows with distance"], ["fixed", "Fixed"]] } },
-      { key: "nav.maxSeconds", label: "Longest trip", help: "The most a trip may take with distance-aware time.", control: { kind: "range", min: 0.5, max: 6, step: 0.5, unit: "s" } },
+      { key: "nav.maxSeconds", offWhen: { key: "nav.speed", is: "fixed", why: "Every trip takes the same time" }, label: "Longest trip", help: "The most a trip may take with distance-aware time.", control: { kind: "range", min: 0.5, max: 6, step: 0.5, unit: "s" } },
       { key: "nav.ease", label: "Travel easing", help: "Smooth starts and ends slowly. Linear moves at one pace. Ease-out starts fast and settles.", control: { kind: "select", options: [["smooth", "Smooth"], ["linear", "Linear"], ["out", "Ease-out"]] } },
       { key: "nav.fade", label: "Fade far trips", help: "The canvas dips dark for a moment at the switch of a far trip.", more: "A far trip zooms out from here and in to there; the switch happens in the middle. On: the canvas dips dark for a moment around it, so the switch is not seen as a cut.", control: { kind: "toggle" } },
       { key: "tour.speed", label: "Tour: travel speed", help: "How fast a tour moves between stops, on top of the travel time. A tour always glides at least slowly enough to follow.", control: { kind: "select", options: [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]] } },
@@ -371,7 +373,7 @@ export const SETTINGS_TABS: readonly Tab[] = [
     rows: [
       { key: "quality.auto", label: "Adaptive quality", help: "Lower the canvas resolution when frames are slow.", control: { kind: "toggle" } },
       { key: "quality.artCards", label: "Art file pictures", help: "How sharp the card of a PSD or other art file is on a canvas.", more: "Quick (the default): the small picture the file keeps for previews (a Photoshop file's is about 160 px), fast at any size of file. Full size: the file's whole merged picture, sharp however close you zoom, but slower to show and heavier in memory for a large file. Krita and OpenRaster files keep a full-size picture either way.", control: { kind: "select", options: [["quick", "Quick"], ["full", "Full size"]] } },
-      { key: "quality.level", label: "Fixed quality", help: "The quality the canvas is held at. Balanced or Fast draw big canvases faster.", more: "The quality the canvas is held at. Full: every device pixel, nothing simplified. Balanced: at most 1.5 pixels per screen pixel and a zoom preview for busy scenes. Fast: 1 pixel per screen pixel and the preview more often. A big canvas on a slow or very sharp screen draws faster at Balanced or Fast.", control: { kind: "select", options: [["full", "Full"], ["balanced", "Balanced"], ["fast", "Fast"]] } },
+      { key: "quality.level", offWhen: { key: "quality.auto", is: true, why: "Adaptive quality is on" }, label: "Fixed quality", help: "The quality the canvas is held at. Balanced or Fast draw big canvases faster.", more: "The quality the canvas is held at. Full: every device pixel, nothing simplified. Balanced: at most 1.5 pixels per screen pixel and a zoom preview for busy scenes. Fast: 1 pixel per screen pixel and the preview more often. A big canvas on a slow or very sharp screen draws faster at Balanced or Fast.", control: { kind: "select", options: [["full", "Full"], ["balanced", "Balanced"], ["fast", "Fast"]] } },
       { key: "cache.decodedMb", label: "Memory for pictures", help: "Memory that pictures on screen may take. Less is kinder to a small machine.", more: "How much memory the pictures that are on screen may take once decoded. Over it, the ones nothing has asked for lately are let go and decoded again when needed (the files stay stored). More keeps more pictures ready; less is kinder to a small machine.", control: { kind: "select", options: [["128", "128 MB"], ["256", "256 MB"], ["384", "384 MB"], ["768", "768 MB"], ["1536", "1.5 GB"]] } },
       { key: "ui.motion", label: "Animation", help: "How the interface moves. System follows your operating system.", more: "How the interface moves: panels and menus fade and rise in, the floating bars fade in Zen mode, buttons change colour smoothly. System follows your operating system's reduce-motion setting (the choice that most often makes everything instant). Subtle fades only, and shorter. None changes everything at once.", control: { kind: "select", options: [["system", "System"], ["full", "Full"], ["subtle", "Subtle"], ["reduce", "None"]] } },
       { key: "ui.animSpeed", label: "Animation speed", help: "How long each animation takes. It has no effect when Animation is None.", control: { kind: "select", options: [["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]] } },
@@ -1055,6 +1057,11 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
         const on = settings.get(r.control.adaptive) === true;
         root.querySelector(`[data-adaptive="${r.control.adaptive}"]`)?.setAttribute("aria-pressed", String(on));
         (el as HTMLInputElement).disabled = on;
+      }
+      if (r.offWhen) {
+        const off = settings.get(r.offWhen.key) === r.offWhen.is;
+        el.disabled = off;
+        el.title = off ? r.offWhen.why : "";
       }
       const reset = root.querySelector<HTMLButtonElement>(`[data-reset="${r.key}"]`);
       if (reset) reset.disabled = v === SETTINGS[r.key].default;
