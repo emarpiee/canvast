@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.5 — Words of any size, cards of any colour (2026-12-08)
+
+- **Added:** the format bar has a size field for the selected words, in px at this zoom (typed or dragged), and its size menu has **Reset the size of the selected text**, back to the text's own size ([Text](README.md#text))
+- **Added:** a text's card can be a colour of your own, from the colour picker beside the box options, as well as the six ready ones ([Text](README.md#text))
+
+### For developers
+
+- `text.format` takes `format: "size"` with `px`, and `resetSize`; a run's size is set relative to the spans round it, to a tenth of a percent.
+
 ## 1.3.4 — Font options in order (2026-12-08)
 
 - **Changed:** Font options lists a font's features in order (letters, numbers, stylistic sets, character variants) with each feature's tag, and superscript and subscript are one choice, Position (normal, X², X₂), so both can no longer be on at once ([Text](README.md#text))

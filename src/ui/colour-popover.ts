@@ -816,7 +816,7 @@ export function openTextBoxPopover(anchor: HTMLElement, o: TextBoxOptions): void
     num("maxLines", "Most lines", o.maxLines === null ? "0" : String(o.maxLines), "0 = all", 0, "1") +
     (o.shapeOpts ? "" : num("heightPx", "Height", o.heightPx === null ? "0" : String(Math.round(o.heightPx * 100) / 100), "px, 0 = auto", 0, "any") +
       choices("valign", "Text sits", [["top", "Top", "At the top of the height"], ["middle", "Middle", "In the middle of the height"], ["bottom", "Bottom", "At the bottom of the height"]], o.valign)) +
-    `<div class="op-row"><span class="op-label" id="tb-card">Card</span><div class="seg paint-modes op-choices note-colours" role="radiogroup" aria-labelledby="tb-card"><button type="button" role="radio" data-card="none" aria-checked="${o.card === null}" title="No card behind the text">None</button>${NOTE_COLOURS.map((c) => `<button type="button" role="radio" class="note-colour" data-card="${c.fill}" aria-checked="${o.card?.fill === c.fill}" aria-label="${c.name} card" title="${c.name} card" style="background:${c.fill}"></button>`).join("")}</div></div>` +
+    `<div class="op-row"><span class="op-label" id="tb-card">Card</span><div class="seg paint-modes op-choices note-colours" role="radiogroup" aria-labelledby="tb-card"><button type="button" role="radio" data-card="none" aria-checked="${o.card === null}" title="No card behind the text">None</button>${NOTE_COLOURS.map((c) => `<button type="button" role="radio" class="note-colour" data-card="${c.fill}" aria-checked="${o.card?.fill === c.fill}" aria-label="${c.name} card" title="${c.name} card" style="background:${c.fill}"></button>`).join("")}${((own) => `<button type="button" role="radio" class="note-colour card-own" data-card-own aria-checked="${!!own}" aria-label="A colour of your own" title="A colour of your own"${own ? ` style="background:${own}"` : ""}>${own ? "" : ICONS.palette}</button>`)(o.card && !NOTE_COLOURS.some((c) => c.fill === o.card!.fill) ? o.card.fill : "")}</div></div>` +
     num("cardPad", "Card space", String(Math.round((o.card?.pad ?? NOTE_CARD.pad) * 100) / 100), "em", 0, "0.05") +
     num("cardRadius", "Card rounding", String(Math.round((o.card?.radius ?? NOTE_CARD.radius) * 100) / 100), "em", 0, "0.05");
   let card = o.card;
@@ -842,6 +842,18 @@ export function openTextBoxPopover(anchor: HTMLElement, o: TextBoxOptions): void
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[role=radio]");
     if (!b) return;
     for (const x of b.closest("[role=radiogroup]")!.querySelectorAll("button")) x.setAttribute("aria-checked", String(x === b));
+    if (b.dataset["cardOwn"] !== undefined) {
+      // a card of any colour: the app's picker beside this popover
+      const field = (k: string): number => Number(pop.querySelector<HTMLInputElement>(`[data-field="${k}"]`)?.value) || 0;
+      const put = (hex: string, final: boolean): void => {
+        card = { fill: hex.slice(0, 7), pad: field("cardPad"), radius: field("cardRadius") };
+        b.style.background = card.fill;
+        b.replaceChildren();
+        o.onChange({ card }, final);
+      };
+      openChildColour(pop, { name: "Card colour", value: card?.fill ?? "#ffffff", onInput: (hex) => put(hex, false), onChange: (hex) => put(hex, true) });
+      return;
+    }
     // (data-path-align and data-path-side: an attribute's name has no capitals in HTML, so `dataset` finds them only written with a hyphen)
     if (b.dataset["pathAlign"]) o.onChange({ pathOpts: { align: b.dataset["pathAlign"] as "start" | "center" | "end" } }, true);
     else if (b.dataset["pathSide"]) o.onChange({ pathOpts: { flip: b.dataset["pathSide"] === "b" } }, true);
