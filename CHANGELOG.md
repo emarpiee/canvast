@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.11 — Chips that act on the selected words (2026-12-09)
+
+- **Added:** while a text is typed with words selected, the Properties chips' colour, size and font act on those words alone, as in a design tool, and show their colour and size; the other options stay the whole text's ([Text](README.md#text))
+
 ## 1.3.10 — A readable tool list for AI agents (2026-12-09)
 
 - **Added:** while canvast is connected, an AI agent's tool list has one tool per group of commands (Library, Text, Canvas…), each marked read-only or destructive from its commands, beside the three general ones; the list is sent again when canvast connects ([API and file formats](README.md#api-and-file-formats))
