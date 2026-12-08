@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.18 — Steady scrubbing (2026-12-09)
+
+- **Fixed:** scrubbing a number in a chip's popover moved the chips and the popover away from the pointer at once; they stay in place until the press is let go ([Numbers](README.md#the-interface-settings-and-keys))
+- **Fixed:** a fast drag on a number skipped values; every scrub (popovers, the colour picker, dialogs, the Properties bar's own fields) counts through each step, then saves once (Shift still jumps in round steps) ([Numbers](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `stepper` and `scrubbing()` in `src/colour-picker/scrub.ts`; scrub tests poll until the count lands
+
 ## 1.3.17 — Corner cursors (2026-12-09)
 
 - **Fixed:** a corner of a long, low selection (a line of text) showed a sideways resize cursor; a corner's cursor now follows the box's diagonal ([Arranging and snapping](README.md#arranging-and-snapping))

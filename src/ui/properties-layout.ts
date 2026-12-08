@@ -1,6 +1,7 @@
 import { createBar, hoverNames, syncScroll } from "./bar";
 import { ICONS } from "./icons";
 import { arrangeForm, nameControls, sectionIcon, sectionLabel, sectionSummary, showSections, shownSections, sectionOfControl } from "./bar-sections";
+import { scrubbing } from "../colour-picker/scrub";
 import { closeChipPopover, followChip, openChipPopover, placeChipPopover, syncChips } from "./value-chips";
 import type { ChipSpec } from "./value-chips";
 import { inRoom, selectionBoxIn, placeAbove } from "./near-selection";
@@ -169,13 +170,15 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
     near.hidden = !beside;
     syncScroll(top.row);
     if (beside) syncScroll(nearRow); // (a small window: the chips by the selection scroll sideways, as the Actions bar)
-    if (beside) {
+    if (beside && !scrubbing()) { // (a number being scrubbed: the chips and their popover stay under the pointer, and move when it is let go)
       placeAbove(near, box!, gap.get()); // (the rotate handle stays free; the format bar of words being typed stands the same way; its grip adds room)
     }
     if (popped !== null) {
       if (popped !== COLOURS) arrangeForm(row); // (what shows may have changed: the lines between kinds follow)
-      followChip(host.querySelector<HTMLElement>(`[data-vchip="${CSS.escape(popped)}"]`));
-      placeChipPopover();
+      if (!scrubbing()) {
+        followChip(host.querySelector<HTMLElement>(`[data-vchip="${CSS.escape(popped)}"]`));
+        placeChipPopover();
+      }
     }
   };
   pb.onUpdate(settle);
