@@ -249,6 +249,10 @@ import italic from "lucide-static/icons/italic.svg";
 import heading1 from "lucide-static/icons/heading-1.svg";
 import heading2 from "lucide-static/icons/heading-2.svg";
 import heading3 from "lucide-static/icons/heading-3.svg";
+import heading4 from "lucide-static/icons/heading-4.svg";
+import heading5 from "lucide-static/icons/heading-5.svg";
+import heading6 from "lucide-static/icons/heading-6.svg";
+import listMinus from "lucide-static/icons/list-minus.svg";
 import pilcrow from "lucide-static/icons/pilcrow.svg";
 import list from "lucide-static/icons/list.svg";
 import listOrdered from "lucide-static/icons/list-ordered.svg";
@@ -583,6 +587,10 @@ export const ICONS = {
   heading1: clean(heading1),
   heading2: clean(heading2),
   heading3: clean(heading3),
+  heading4: clean(heading4),
+  heading5: clean(heading5),
+  heading6: clean(heading6),
+  listMinus: clean(listMinus),
   pilcrow: clean(pilcrow),
   list: clean(list),
   listOrdered: clean(listOrdered),

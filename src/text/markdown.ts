@@ -17,7 +17,7 @@
  * They are read as states like the emphasis marks, so `<span>` does not nest.
  */
 
-export type BlockType = "p" | "h1" | "h2" | "h3" | "ul" | "ol";
+export type BlockType = "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol";
 
 export interface Span {
   readonly text: string;
@@ -58,6 +58,8 @@ export interface Block {
   readonly spans: readonly Span[];
   /** How deep a list item sits (0 = the list itself, up to MAX_LIST_LEVEL); absent = 0. Written as two spaces of indent per level. */
   readonly level?: number;
+  /** A task item (a bulleted item written `- [ ]` or `- [x]`): whether it is ticked; absent = not a task. */
+  readonly check?: boolean;
 }
 
 export const MAX_LIST_LEVEL = 5;
@@ -92,11 +94,11 @@ const PUNCT = /[!-/:-@[-`{-~]/;
 
 export function parse(md: string): Block[] {
   const blocks: Block[] = [];
-  let cur: { type: BlockType; text: string; level: number } | null = null;
+  let cur: { type: BlockType; text: string; level: number; check?: boolean } | null = null;
   const end = (): void => {
     if (cur) {
       const spans = parseInline(cur.text.trim());
-      if (spans.length) blocks.push({ type: cur.type, spans, ...(cur.level ? { level: cur.level } : {}) });
+      if (spans.length) blocks.push({ type: cur.type, spans, ...(cur.level ? { level: cur.level } : {}), ...(cur.check !== undefined ? { check: cur.check } : {}) });
     }
     cur = null;
   };
@@ -112,11 +114,12 @@ export function parse(md: string): Block[] {
     const ol = /^\d{1,9}[.)]\s+(.*)$/.exec(line);
     if (h) {
       end();
-      cur = { type: (["h1", "h2", "h3"] as const)[Math.min(h[1]!.length, 3) - 1]!, text: h[2]!.replace(/\s+#+$/, ""), level: 0 };
+      cur = { type: (["h1", "h2", "h3", "h4", "h5", "h6"] as const)[Math.min(h[1]!.length, 6) - 1]!, text: h[2]!.replace(/\s+#+$/, ""), level: 0 };
       end();
     } else if (ul || ol) {
       end();
-      cur = { type: ul ? "ul" : "ol", text: (ul ?? ol)![1]!, level: Math.min(MAX_LIST_LEVEL, Math.floor(lead / 2)) };
+      const task = ul ? /^\[([ xX])\]\s+(.*)$/.exec(ul[1]!) : null;
+      cur = { type: ul ? "ul" : "ol", text: task ? task[2]! : (ul ?? ol)![1]!, level: Math.min(MAX_LIST_LEVEL, Math.floor(lead / 2)), ...(task ? { check: task[1] !== " " } : {}) };
     } else if (cur) {
       cur.text += " " + line; // soft line break
     } else {
@@ -284,7 +287,7 @@ export function serialize(blocks: readonly Block[]): string {
   kept.forEach((b, i) => {
     const spans = normalizeSpans(b.spans);
     const level = b.type === "ul" || b.type === "ol" ? Math.min(MAX_LIST_LEVEL, b.level ?? 0) : 0;
-    const prefix = "  ".repeat(level) + { p: "", h1: "# ", h2: "## ", h3: "### ", ul: "- ", ol: `${numbers[i]}. ` }[b.type];
+    const prefix = "  ".repeat(level) + { p: "", h1: "# ", h2: "## ", h3: "### ", h4: "#### ", h5: "##### ", h6: "###### ", ul: b.check === undefined ? "- " : b.check ? "- [x] " : "- [ ] ", ol: `${numbers[i]}. ` }[b.type];
     let s = prefix;
     let bold = false;
     let italic = false;

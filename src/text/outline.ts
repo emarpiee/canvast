@@ -6,7 +6,7 @@ import type { SubPath } from "../doc/path";
 import { rotateSubs } from "../doc/path";
 import { BOLD_SHIFT_EM } from "../render/draw-text";
 import { glyphMap } from "./glyph-space";
-import { DECO, glyphScale, layoutOf } from "./layout";
+import { decoRects, glyphScale, layoutOf } from "./layout";
 import { glyphFont } from "./fonts";
 
 /**
@@ -76,12 +76,8 @@ export function textOutline(o: TextObject): TextOutline {
     }
     if (line.decos.length && !o.onPath) {
       // The lines under and through the letters, joined with them into one outline (no edges inside it).
-      const rects: SubPath[] = line.decos.map((d) => {
-        const gs = line.scale * d.k;
-        const thick = DECO.thick * gs;
-        const y0 = (line.baseline + (d.kind === "under" ? DECO.underOffset * gs : -DECO.strikeOffset * gs - thick / 2)) * o.size;
-        const y1 = y0 + thick * o.size;
-        const x0 = d.x0 * o.size, x1 = d.x1 * o.size;
+      const rects: SubPath[] = line.decos.flatMap((d) => decoRects(line, d)).map(([ex0, ey0, ex1, ey1]) => {
+        const x0 = ex0 * o.size, x1 = ex1 * o.size, y0 = ey0 * o.size, y1 = ey1 * o.size;
         const n: number[] = [];
         for (const [px, py] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as const) n.push(px, py, px, py, px, py);
         return { n, closed: true };

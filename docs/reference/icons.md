@@ -4,6 +4,8 @@ One icon per function: two buttons that do different things never share an icon,
 
 | Icon (lucide) | Function(s) |
 | --- | --- |
+| `heading-4`, `heading-5`, `heading-6` | Headings 4 to 6 of a text being typed (the format bar's paragraph menu) |
+| `list-minus` | No list: a text's list lines back to plain lines (the format bar's list menu) |
 | `book-image` | The Panel tool, a comic page and its panels: the tool, its options' section, the Actions bar's Comic page menu |
 | `rows-2`, `columns-2` | Cut a comic panel in two: across, or down (the Sheets menu of the Actions bar) |
 | `ghost`, `mouse-pointer-2-off`, `monitor-up` | A Pins window: its opacity, let clicks through, float over other apps |

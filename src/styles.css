@@ -866,8 +866,16 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .text-editor h1 { font-size: 2em; }
 .text-editor h2 { font-size: 1.5em; }
 .text-editor h3 { font-size: 1.25em; }
+.text-editor h4 { font-size: 1.1em; }
+.text-editor h5 { font-size: 0.9em; }
+.text-editor h6 { font-size: 0.8em; }
 .text-editor ul, .text-editor ol { padding-left: calc(var(--em) * 1.5); }
 .text-editor li { margin-bottom: calc(var(--em) * 0.2); }
+.text-editor li::marker { color: var(--marker, currentColor); }
+/* A task's box, where the dot would be (as the canvas draws it: a frame, a square in it once ticked); a press on it ticks it */
+.text-editor li[data-check] { list-style: none; position: relative; }
+.text-editor li[data-check]::before { content: ""; position: absolute; left: calc(var(--em) * -1.1); top: calc(var(--em) * 0.3); width: calc(var(--em) * 0.62); height: calc(var(--em) * 0.62); box-sizing: border-box; border: calc(var(--em) * 0.07) solid var(--marker, currentColor); padding: calc(var(--em) * 0.07); background-clip: content-box; cursor: pointer; }
+.text-editor li[data-check="true"]::before { background-color: var(--marker, currentColor); }
 .text-editor li:last-child { margin-bottom: 0; }
 .text-editor b, .text-editor strong { font-weight: 700; }
 .text-editor a { color: inherit; text-decoration: underline; cursor: text; }

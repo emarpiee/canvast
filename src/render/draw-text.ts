@@ -3,7 +3,7 @@ import type { Viewport } from "../core/camera";
 import type { ImageObject, PathObject, TextObject } from "../doc/model";
 import { TEXT_PAD_EM } from "../doc/model";
 import type { Deco, Line, PlacedGlyph } from "../text/layout";
-import { DECO, LINE_HEIGHT, glyphScale, layoutOf } from "../text/layout";
+import { decoRects, LINE_HEIGHT, glyphScale, layoutOf } from "../text/layout";
 import { FALLBACK_FAMILY, faceReady, faceStyleOf, familyFor, glyphFont } from "../text/fonts";
 import type { ProjectedObject, Projection } from "./projection";
 import { exactX, exactY, projX, projY, toPx } from "./projection";
@@ -183,23 +183,21 @@ const lineBig = (line: Line): number => line.glyphs.reduce((m, g) => Math.max(m,
 
 /** The rectangle of an underline or a strikethrough: in doubles, or (at deep zoom) as exact lines in the same path as the glyphs. */
 function addDeco(ctx: CanvasRenderingContext2D, path: ExactPath, o: TextObject, line: Line, d: Deco, deep: boolean, sx: (em: number) => number, sy: (em: number) => number): void {
-  const gs = line.scale * d.k;
-  const thick = DECO.thick * gs;
-  const y0 = line.baseline + (d.kind === "under" ? DECO.underOffset * gs : -DECO.strikeOffset * gs - thick / 2);
-  const y1 = y0 + thick;
-  if (!deep) {
-    ctx.moveTo(sx(d.x0), sy(y0));
-    ctx.lineTo(sx(d.x1), sy(y0));
-    ctx.lineTo(sx(d.x1), sy(y1));
-    ctx.lineTo(sx(d.x0), sy(y1));
-    ctx.closePath();
-    return;
-  }
   const SIZE = D.fromNumber(o.size);
   const pt = (xe: number, ye: number): Pt => ({ x: D.mul(D.fromNumber(xe), SIZE), y: D.mul(D.fromNumber(ye), SIZE) });
-  const c = [pt(d.x0, y0), pt(d.x1, y0), pt(d.x1, y1), pt(d.x0, y1)];
-  for (let i = 0; i < 4; i++) path.segment([c[i]!, c[(i + 1) % 4]!]);
-  path.close();
+  for (const [x0, y0, x1, y1] of decoRects(line, d)) {
+    if (!deep) {
+      ctx.moveTo(sx(x0), sy(y0));
+      ctx.lineTo(sx(x1), sy(y0));
+      ctx.lineTo(sx(x1), sy(y1));
+      ctx.lineTo(sx(x0), sy(y1));
+      ctx.closePath();
+      continue;
+    }
+    const c = [pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)];
+    for (let i = 0; i < 4; i++) path.segment([c[i]!, c[(i + 1) % 4]!]);
+    path.close();
+  }
 }
 
 /** Glyph outline in doubles (bounded sizes only). */

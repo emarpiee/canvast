@@ -87,8 +87,17 @@ describe("markdown", () => {
   });
 
   it("reads hand-written Markdown into canonical form", () => {
-    expect(canonical("Hello\nworld  \n\n* item\n+ item 2\n3) three\n\n#### deep\n__b__ _i_")).toBe("Hello world\n\n- item\n- item 2\n\n1. three\n\n### deep\n\n**b** *i*");
+    expect(canonical("Hello\nworld  \n\n* item\n+ item 2\n3) three\n\n#### deep\n__b__ _i_")).toBe("Hello world\n\n- item\n- item 2\n\n1. three\n\n#### deep\n\n**b** *i*");
+    expect(canonical("####### seven")).toBe("###### seven"); // (six levels, as Markdown has)
     expect(canonical("****")).toBe("\\*\\*\\*\\*");
+  });
+
+  it("task items: - [ ] and - [x] are kept, ticked or not; a box is drawn where the dot would be", () => {
+    const bs = parse("- [ ] buy ink\n- [X] stretch paper\n- plain");
+    expect(bs.map((b) => b.check)).toEqual([false, true, undefined]);
+    expect(serialize(bs)).toBe("- [ ] buy ink\n- [x] stretch paper\n- plain");
+    const kinds = layoutText("- [x] done\n- [ ] not yet", 100).lines.flatMap((l) => l.decos.map((d) => d.kind));
+    expect(kinds).toEqual(["boxOn", "box"]);
   });
 
   it("reads and writes underline, strikethrough, a colour and a size of a range as the forms other readers know", () => {
