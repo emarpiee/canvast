@@ -167,6 +167,23 @@ test("double-click edits a text; lists and pasted text become Markdown; emptying
   expect((await textObjects(p)).map((o) => o.md)).toEqual(["- one\n- two # pasted \\<b>"]);
   expect((await textObjects(p))[0]!.id).toBe(t!.id);
 
+  // A task list, the first line ticked; No list gives plain lines back; a heading 4 is kept as one
+  await p.mouse.dblclick(box.minX + 10, box.minY + 12);
+  await expect(p.getByTestId("text-editor")).toBeFocused();
+  await p.keyboard.press(`${mod}+a`);
+  await format(p, "List: bulleted or numbered", "Task list");
+  await p.keyboard.press(`${mod}+Home`);
+  await p.evaluate(() => window.__canvastDebug.runCommand("text.format", { format: "tick" }));
+  await finish(p);
+  expect((await textObjects(p))[0]!.md).toBe("- [x] one\n- [ ] two # pasted \\<b>");
+  await p.mouse.dblclick(box.minX + 10, box.minY + 12);
+  await p.keyboard.press(`${mod}+a`);
+  await format(p, "List: bulleted or numbered", "No list");
+  await p.keyboard.press(`${mod}+Home`);
+  await format(p, "Paragraph: heading or body text", "Heading 4");
+  await finish(p);
+  expect((await textObjects(p))[0]!.md).toBe("#### one\n\ntwo # pasted \\<b>");
+
   // Emptying a text deletes the object (one undoable step).
   await p.mouse.dblclick(box.minX + 10, box.minY + 12);
   await expect(p.getByTestId("text-editor")).toBeFocused();

@@ -80,8 +80,8 @@ const FORMAT_GROUPS: Array<{ name: string; buttons: FormatCmd[]; menus: Array<{ 
     name: "Paragraph",
     buttons: [],
     menus: [
-      { id: "block", icon: ICONS.pilcrow, label: "Paragraph: heading or body text", items: [F("h1", ICONS.heading1, "Heading 1", "The biggest title"), F("h2", ICONS.heading2, "Heading 2", "A section's title"), F("h3", ICONS.heading3, "Heading 3", "A small title"), F("p", ICONS.pilcrow, "Body text", "Plain paragraph")] },
-      { id: "list", icon: ICONS.list, label: "List: bulleted or numbered", items: [F("ul", ICONS.list, "Bulleted list", "A dot before each line"), F("ol", ICONS.listOrdered, "Numbered list", "1, 2, 3 before the lines")] },
+      { id: "block", icon: ICONS.pilcrow, label: "Paragraph: heading or body text", items: [F("h1", ICONS.heading1, "Heading 1", "The biggest title"), F("h2", ICONS.heading2, "Heading 2", "A section's title"), F("h3", ICONS.heading3, "Heading 3", "A small title"), F("h4", ICONS.heading4, "Heading 4", "A smaller title"), F("h5", ICONS.heading5, "Heading 5", "A label"), F("h6", ICONS.heading6, "Heading 6", "The smallest label"), F("p", ICONS.pilcrow, "Body text", "Plain paragraph")] },
+      { id: "list", icon: ICONS.list, label: "List: bulleted or numbered", items: [F("ul", ICONS.list, "Bulleted list", "A dot before each line"), F("ol", ICONS.listOrdered, "Numbered list", "1, 2, 3 before the lines"), F("task", ICONS.listChecks, "Task list", "Lines to tick"), F("nolist", ICONS.listMinus, "No list", "Plain lines again")] },
     ],
   },
   { name: "Finish", buttons: [F("copy", ICONS.markdown, "Copy Markdown", ""), F("done", ICONS.check, "Done (Esc)", "")], menus: [] },
@@ -469,6 +469,13 @@ export function mountTextEditor(
     else if (box.contains(getSelection()?.anchorNode ?? null)) wordsRange = null; // a caret in the box: no words are selected
     paintFont();
     paintSize();
+    // (each list item's number or dot in its first word's colour, as the canvas draws it; a custom property, so no word takes it)
+    for (const li of box.querySelectorAll<HTMLElement>("li")) {
+      const w = document.createTreeWalker(li, NodeFilter.SHOW_TEXT, { acceptNode: (n) => ((n as Text).data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) }).nextNode();
+      const c = w?.parentElement ? getComputedStyle(w.parentElement).color : "";
+      if (li.style.getPropertyValue("--marker") !== c) li.style.setProperty("--marker", c);
+      if (!w && li.dataset["check"] === "true") li.dataset["check"] = "false"; // (a new task, made with Enter from a ticked one, starts unticked)
+    }
   });
   // typing: (formatting the text being typed)
   fontSelect.addEventListener("change", () => {
@@ -516,12 +523,38 @@ export function mountTextEditor(
     const cmd = (e.target as HTMLElement).closest<HTMLElement>("[data-cmd]")?.dataset["cmd"];
     if (cmd) run(cmd, e.target as HTMLElement);
   });
+  /** The list item the caret is in, and the items the selection reaches (else the caret's). */
+  const caretItem = (): HTMLLIElement | null => {
+    const a = getSelection()?.anchorNode ?? null;
+    const li = (a instanceof Element ? a : a?.parentElement)?.closest("li") ?? null;
+    return li && box.contains(li) ? li : null;
+  };
+  const items = (): HTMLLIElement[] => {
+    const r = getSelection()?.rangeCount ? getSelection()!.getRangeAt(0) : null;
+    const lis = r && !r.collapsed ? [...box.querySelectorAll("li")].filter((li) => r.intersectsNode(li) && !li.querySelector("li")) : [];
+    const own = caretItem();
+    return lis.length ? lis : own ? [own] : [];
+  };
+  // A press on a task's box ticks it (the caret goes into that item, so the command finds it)
+  box.addEventListener("pointerdown", (e) => { // commands: text.format
+    const li = (e.target as HTMLElement).closest?.("li[data-check]");
+    if (!(li instanceof HTMLLIElement) || e.clientX >= li.getBoundingClientRect().left) return;
+    e.preventDefault();
+    const r = document.createRange();
+    r.selectNodeContents(li);
+    r.collapse(true);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(r);
+    pressCommand("text.format", { format: "tick" });
+  });
   /** Whether a menu's choice is what the words where the caret is have (a heading level, a kind of list); null: not a choice of that kind. */
   const isOn = (cmd: string): boolean | null => {
     const block = (document.queryCommandValue("formatBlock") || "p").toLowerCase().replace(/[<>]/g, "");
-    if (cmd === "h1" || cmd === "h2" || cmd === "h3") return block === cmd;
-    if (cmd === "p") return !["h1", "h2", "h3"].includes(block);
-    if (cmd === "ul") return document.queryCommandState("insertUnorderedList");
+    if (/^h[1-6]$/.test(cmd)) return block === cmd;
+    if (cmd === "p") return !/^h[1-6]$/.test(block);
+    if (cmd === "ul") return document.queryCommandState("insertUnorderedList") && !caretItem()?.hasAttribute("data-check");
+    if (cmd === "task") return !!caretItem()?.hasAttribute("data-check");
+    if (cmd === "nolist") return !document.queryCommandState("insertUnorderedList") && !document.queryCommandState("insertOrderedList");
     if (cmd === "ol") return document.queryCommandState("insertOrderedList");
     return null;
   };
@@ -533,8 +566,26 @@ export function mountTextEditor(
         editor.message = "Copied Markdown";
         editor.changed();
       });
+    } else if (cmd === "ul" && items().some((li) => li.hasAttribute("data-check"))) {
+      for (const li of items()) li.removeAttribute("data-check"); // (a task list back to bullets)
     } else if (cmd === "ul") document.execCommand("insertUnorderedList");
+    else if (cmd === "task") {
+      if (!caretItem()?.closest("ul")) document.execCommand("insertUnorderedList");
+      const lis = items();
+      const all = lis.length > 0 && lis.every((li) => li.hasAttribute("data-check"));
+      for (const li of lis) {
+        if (all) li.removeAttribute("data-check");
+        else if (!li.hasAttribute("data-check")) li.dataset["check"] = "false";
+      }
+    } else if (cmd === "tick") {
+      for (const li of items()) if (li.hasAttribute("data-check")) li.dataset["check"] = String(li.dataset["check"] !== "true");
+    }
     else if (cmd === "ol") document.execCommand("insertOrderedList");
+    else if (cmd === "nolist") {
+      // (the list the caret is in, pressed again, gives plain lines back)
+      if (document.queryCommandState("insertUnorderedList")) document.execCommand("insertUnorderedList");
+      else if (document.queryCommandState("insertOrderedList")) document.execCommand("insertOrderedList");
+    }
     else if (cmd === "bold" || cmd === "italic" || cmd === "underline") document.execCommand(cmd);
     else if (cmd === "strike") document.execCommand("strikeThrough");
     else if (cmd === "bigger" || cmd === "smaller") resizeSelection(() => (cmd === "bigger" ? 125 : 80));
@@ -681,25 +732,25 @@ function blocksToHtml(blocks: readonly Block[]): string {
       stack.push(l);
       html += `<${l}>`;
     }
-    html += `<li>${spans(b.spans)}`;
+    html += `<li${b.check === undefined ? "" : ` data-check="${b.check}"`}>${spans(b.spans)}`;
   }
   closeTo(0);
   return html;
 }
 
-const HEADING: Record<string, BlockType> = { H1: "h1", H2: "h2", H3: "h3", H4: "h3", H5: "h3", H6: "h3" };
+const HEADING: Record<string, BlockType> = { H1: "h1", H2: "h2", H3: "h3", H4: "h4", H5: "h5", H6: "h6" };
 
 /** Read the editing surface back into blocks; styles come from the computed style of each text run. */
 export function domToBlocks(root: HTMLElement): Block[] {
   const blocks: Block[] = [];
-  let cur: { type: BlockType; spans: Span[]; level?: number } | null = null;
+  let cur: { type: BlockType; spans: Span[]; level?: number; check?: boolean } | null = null;
   const end = (): void => {
     if (cur?.spans.length) blocks.push(cur);
     cur = null;
   };
-  const start = (type: BlockType, level = 0): void => {
+  const start = (type: BlockType, level = 0, check?: boolean): void => {
     end();
-    cur = { type, spans: [], ...(level ? { level } : {}) };
+    cur = { type, spans: [], ...(level ? { level } : {}), ...(type === "ul" && check !== undefined ? { check } : {}) };
   };
   /** The address of the link an element sits in (a browser may have made one of its own: only a safe one is kept). */
   const linkOf = (el: HTMLElement): string | undefined => {
@@ -753,7 +804,7 @@ export function domToBlocks(root: HTMLElement): Block[] {
     }
     const block = HEADING[tag] ?? (tag === "LI" || tag === "DIV" || tag === "P" ? type : null);
     if (block) {
-      start(block, level);
+      start(block, level, tag === "LI" && (n as HTMLElement).hasAttribute("data-check") ? (n as HTMLElement).dataset["check"] === "true" : undefined);
       const px = parseFloat(getComputedStyle(n).fontSize) || blockPx;
       for (const c of n.childNodes) walk(c, block, px, level);
       return end();

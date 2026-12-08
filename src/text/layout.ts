@@ -33,6 +33,8 @@ export interface PlacedGlyph {
   readonly color?: string;
   readonly under?: true;
   readonly strike?: true;
+  /** A task item's box, drawn as a decoration where this blank glyph stands: true ticked, false not; absent = not a box. */
+  readonly box?: boolean;
   /** Where the glyph links to (its words were a link); links are underlined. */
   readonly link?: string;
   /** The font file the glyph is in when it is not the text's own (a bold or italic file of the same family; ADR 0132). */
@@ -43,7 +45,7 @@ export interface PlacedGlyph {
 
 /** A line under or through a run of glyphs, in em of the body size from the object's left, with the size and colour of the run. */
 export interface Deco {
-  readonly kind: "under" | "strike";
+  readonly kind: "under" | "strike" | "box" | "boxOn";
   readonly x0: number;
   readonly x1: number;
   readonly k: number;
@@ -52,6 +54,20 @@ export interface Deco {
 
 /** Where a decoration sits and how thick it is, in em of the run's own size: below the baseline, and above it. */
 export const DECO = { underOffset: 0.12, strikeOffset: 0.28, thick: 0.06 } as const;
+
+/** The rectangles `[x0, y0, x1, y1]` a decoration is drawn as, in em of the body size: one bar for a line, a frame (and a square in it, ticked) for a task's box. */
+export function decoRects(line: Line, d: Deco): Array<readonly [number, number, number, number]> {
+  const gs = line.scale * d.k;
+  if (d.kind === "box" || d.kind === "boxOn") {
+    const t = 0.07 * gs, y1 = line.baseline, y0 = y1 - (d.x1 - d.x0);
+    const r: Array<readonly [number, number, number, number]> = [[d.x0, y0, d.x1, y0 + t], [d.x0, y1 - t, d.x1, y1], [d.x0, y0, d.x0 + t, y1], [d.x1 - t, y0, d.x1, y1]];
+    if (d.kind === "boxOn") r.push([d.x0 + 2 * t, y0 + 2 * t, d.x1 - 2 * t, y1 - 2 * t]);
+    return r;
+  }
+  const thick = DECO.thick * gs;
+  const y0 = line.baseline + (d.kind === "under" ? DECO.underOffset * gs : -DECO.strikeOffset * gs - thick / 2);
+  return [[d.x0, y0, d.x1, y0 + thick]];
+}
 
 /** The size of a glyph in em of the body size: its line's (headings) times its own range's. */
 export const glyphScale = (line: Line, g: PlacedGlyph): number => line.scale * (g.k ?? 1);
@@ -109,9 +125,11 @@ export const BLOCK_GAP = 0.6;
 export const SMALL_CAPS = 0.8;
 /** The bullets of the levels of a list, going round. */
 export const BULLETS = ["•", "–"] as const;
+/** A task item's box: its side, in em. */
+const TASK_BOX = 0.62;
 export const ITEM_GAP = 0.2;
 export const LIST_INDENT = 1.5;
-export const BLOCK_SCALE: Record<BlockType, number> = { p: 1, h1: 2, h2: 1.5, h3: 1.25, ul: 1, ol: 1 };
+export const BLOCK_SCALE: Record<BlockType, number> = { p: 1, h1: 2, h2: 1.5, h3: 1.25, h4: 1.1, h5: 0.9, h6: 0.8, ul: 1, ol: 1 };
 
 /** Advance in em of a character the bundled font lacks. */
 let fallbackAdvance: (cp: number) => number = () => 0.6;
@@ -348,9 +366,13 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
       const placed: PlacedGlyph[] = [];
       if (first && list) {
         let mx = 0.4 + LIST_INDENT * level;
-        for (const c of b.type === "ul" ? BULLETS[level % BULLETS.length]! : `${numbers[bi]}.`) {
+        const lead = glyphs.find((g) => g.cp !== 32)?.color; // (the number or dot in the colour of the line's first word, as in a word processor)
+        if (b.check !== undefined) {
+          // (a task's box: a blank glyph the box is drawn on, as wide as it is tall)
+          placed.push({ cp: 32, gid: advance(32).gid, x: mx, adv: TASK_BOX, bold: false, italic: false, box: b.check, ...(lead ? { color: lead } : {}) });
+        } else for (const c of b.type === "ul" ? BULLETS[level % BULLETS.length]! : `${numbers[bi]}.`) {
           const a = advance(c.codePointAt(0)!);
-          placed.push({ cp: c.codePointAt(0)!, gid: a.gid, x: mx, adv: a.adv, bold: false, italic: false });
+          placed.push({ cp: c.codePointAt(0)!, gid: a.gid, x: mx, adv: a.adv, bold: false, italic: false, ...(lead ? { color: lead } : {}) });
           mx += a.adv;
         }
       }
@@ -438,6 +460,7 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
 /** The lines under and through the runs of glyphs that ask for them (a run: neighbours with the same kind, size and colour), at the final places. */
 function withDecos(line: Line): Line {
   const decos: Deco[] = [];
+  for (const g of line.glyphs) if (g.box !== undefined) decos.push({ kind: g.box ? "boxOn" : "box", x0: g.x, x1: g.x + g.adv, k: 1, ...(g.color ? { color: g.color } : {}) });
   for (const kind of ["under", "strike"] as const) {
     let run: { x0: number; x1: number; k: number; color: string | undefined } | null = null;
     const end = (): void => {

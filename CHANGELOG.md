@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.6 — Task lists and six headings in texts (2026-12-08)
+
+- **Added:** a text can hold task lists, lines with a box to tick (written `- [ ]` and `- [x]`, as in notes); a press on a box in the text being typed ticks it, and the list menu has **Task list** and **No list** ([Text](README.md#text))
+- **Added:** headings 4, 5 and 6 in texts, kept as such instead of being turned into heading 3 ([Text](README.md#text))
+- **Fixed:** a list's number or dot takes the colour of its line's first word, instead of staying in the text's own colour beside words of another colour ([Text](README.md#text))
+
+### For developers
+
+- `Block.check` marks a task item; a decoration is drawn from `decoRects` (one bar for a line, a frame and its square for a box), shared by drawing, deep zoom and outlines. `text.format` takes `task`, `tick` and `nolist`.
+
 ## 1.3.5 — Words of any size, cards of any colour (2026-12-08)
 
 - **Added:** the format bar has a size field for the selected words, in px at this zoom (typed or dragged), and its size menu has **Reset the size of the selected text**, back to the text's own size ([Text](README.md#text))
