@@ -67,7 +67,7 @@ import { PanGesture } from "./navigation";
 import { showReplaced, autoLayoutOf, patchAutoLayout, drawSheetOver, finishShapeBuilder, fillGapAt, finishGapFill, attachSelection, commitCornerAt, commitCornerSet, commitCorners, commitShape as commitShapeNumbers, balloonText, setShapeText, setTextStyle, setBalloonLink, commitPaint, deleteSelection, duplicateSelection, previewPaint, redo, undo } from "../app/actions";
 import { expandToUnits, groupObjects, isInside, unitsWithin } from "../doc/groups";
 import { boolGroupsOf, isResult } from "../doc/boolean-group";
-import { inRotateZone, ANGLE_STEP, MIN_SCALE, MIN_BOX_PX, cornerIn, shapeOnScreen, shapeSnap, exactLines, boundsIn, linesOf, resizeHandles, type SnapContext, type CornerRef, type ExactLines, type Edge } from "./tool-geometry";
+import { cornerCursor, inRotateZone, ANGLE_STEP, MIN_SCALE, MIN_BOX_PX, cornerIn, shapeOnScreen, shapeSnap, exactLines, boundsIn, linesOf, resizeHandles, type SnapContext, type CornerRef, type ExactLines, type Edge } from "./tool-geometry";
 
 /**
  * Pointer routing and tool behaviour.
@@ -2474,11 +2474,7 @@ export function attachTools(
       }) : undefined;
       if (b && hit) {
         if (hit.edge) el.dataset["hover"] = hit.edge === "n" || hit.edge === "s" ? "ns" : "ew";
-        else {
-          const deg = (Math.atan2(hit.at[1] - b.frame.centre[1], hit.at[0] - b.frame.centre[0]) * 180) / Math.PI;
-          const a = ((deg % 180) + 180) % 180;
-          el.dataset["hover"] = a < 22.5 || a >= 157.5 ? "ew" : a < 67.5 ? "nwse" : a < 112.5 ? "ns" : "nesw";
-        }
+        else el.dataset["hover"] = cornerCursor(b.frame.corners, b.frame.corners.findIndex((q) => q[0] === hit.at[0] && q[1] === hit.at[1]));
       } else delete el.dataset["hover"];
       boxLabel = rotating ? "Rotate" : hit ? (hit.edge ? (hit.edge === "n" || hit.edge === "s" ? "Resize height" : "Resize width") : "Resize") : null;
     }

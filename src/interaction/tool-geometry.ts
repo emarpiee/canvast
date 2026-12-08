@@ -29,11 +29,32 @@ export function inRotateZone(s: ScreenPoint, frame: SelectionFrame, handle: read
   // A press on a resize handle resizes, whatever the box's size: on a small one a corner's handle is within reach of the next corner and on
   // the box's edge, not inside it (a text a line high turned instead). The reach is the resize's own (a side handle is only its square).
   if (resizeHandles(frame).some((h) => { const r = h.edge ? HANDLE_SIZE_PX / 2 + 1 : HANDLE_SIZE_PX; return Math.abs(s.x - h.at[0]) <= r && Math.abs(s.y - h.at[1]) <= r; })) return false;
-  const near = frame.corners.some((p) => {
+  // Only beyond a corner, out along both of its sides (as a design tool's): never above or beside an edge, which a thin box is mostly
+  const c = frame.corners;
+  const near = c.some((p, i) => {
     const d = Math.hypot(s.x - p[0], s.y - p[1]);
-    return d > HANDLE_SIZE_PX && d <= ROTATE_ZONE_PX;
+    if (d <= HANDLE_SIZE_PX || d > ROTATE_ZONE_PX) return false;
+    const [a, b] = cornerSides(c, i);
+    return (s.x - p[0]) * a[0] + (s.y - p[1]) * a[1] > 0 && (s.x - p[0]) * b[0] + (s.y - p[1]) * b[1] > 0;
   });
-  return near && !pointInPolygon(s.x, s.y, frame.corners.flatMap((p) => [p[0], p[1]]));
+  return near && !pointInPolygon(s.x, s.y, c.flatMap((p) => [p[0], p[1]]));
+}
+
+/** The two outward directions of a corner of a box (unit vectors along its sides, away from the box), turned boxes included. */
+export function cornerSides(c: SelectionFrame["corners"], i: number): [[number, number], [number, number]] {
+  const p = c[i]!;
+  const unit = (q: readonly number[]): [number, number] => {
+    const dx = p[0] - q[0]!, dy = p[1] - q[1]!, l = Math.hypot(dx, dy) || 1;
+    return [dx / l, dy / l];
+  };
+  return [unit(c[(i + 3) % 4]!), unit(c[(i + 1) % 4]!)];
+}
+
+/** The resize cursor of a corner: along the box's own diagonal through it (45 degrees in the box, whatever its shape), as the screen draws it. */
+export function cornerCursor(c: SelectionFrame["corners"], i: number): "ew" | "ns" | "nwse" | "nesw" {
+  const [a, b] = cornerSides(c, i);
+  const a180 = ((((Math.atan2(a[1] + b[1], a[0] + b[0]) * 180) / Math.PI) % 180) + 180) % 180;
+  return a180 < 22.5 || a180 >= 157.5 ? "ew" : a180 < 67.5 ? "nwse" : a180 < 112.5 ? "ns" : "nesw";
 }
 /** Shift while rotating snaps to whole steps of 15 degrees. */
 export const ANGLE_STEP = TURN / 24;
