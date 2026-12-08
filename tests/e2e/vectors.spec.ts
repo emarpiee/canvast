@@ -328,13 +328,15 @@ test("zooming into a shape keeps it: its inside stays its colour at depth, and a
   const fill = [37, 99, 235];
   const centre = () => p.evaluate(() => window.__canvastDebug.pixelAt(640, 400));
   expect(await centre()).toEqual(fill);
+  // (the background read now, beside the shape: 10 levels in, the shape fills the whole view, corners too)
+  const bg = await p.evaluate(() => window.__canvastDebug.pixelAt(5, 5));
+  expect(bg).not.toEqual(fill);
   for (const levels of [10, 14, 8]) {
     await p.evaluate((l) => window.__canvastDebug.jump(l), levels);
     await app.frame();
     expect(await centre(), `after zooming in ${levels} more levels`).toEqual(fill);
   }
   // 32 levels in, the shape is 2^32 times its size: still drawn, not dropped or smeared to the background
-  const bg = await p.evaluate(() => window.__canvastDebug.pixelAt(5, 5));
   expect(await centre()).not.toEqual(bg);
   // and back out the same way
   await p.evaluate(() => window.__canvastDebug.jump(-32));

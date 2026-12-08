@@ -1863,7 +1863,7 @@ Go anywhere on one canvas: the showcase's Solar System at home.
 | --- | --- |
 | Zoom | The wheel, a trackpad pinch, `+` and `−` (`Shift` for a 4× step), or the on-screen buttons. The point under the pointer (or between your fingers) stays where it is |
 | Pan | The middle button, `Space`+drag, the Hand tool (`H`), two fingers, `Shift`+wheel or the arrow keys |
-| A clean picture while it moves | While the view pans or zooms, the hover outline, the object names, the selection's outlines and handles, and the Actions bar and chips by the selection step aside; they come back as soon as it rests. The selection itself stays |
+| A clean picture while it moves | While the view pans or zooms, the hover outline, the object names, the selection's outlines and handles, and the chips (and the Actions bar, when it follows the selection) by the selection step aside; they come back as soon as it rests. The selection itself stays, and an Actions bar docked at the bottom stays too |
 | Pan while dragging objects | With the pointer near an edge of the view the view pans too, the nearer the edge the faster, and keeps panning while the pointer rests there; what you drag follows the pointer. **Pan while dragging** (Settings > Navigation) turns this off, and **Drag pan speed** sets how fast |
 | Go back to the start | `0`, `Home` or the house button |
 | Walk back and forth | *Previous view* and *Next view* (`Alt+Shift+←`, `Alt+Shift+→`) go through where you have been; the dice button takes you to a random empty place |

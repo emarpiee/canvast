@@ -338,6 +338,7 @@ test("the player stays right under its video, whatever else is on screen; the Ac
   const rects = async () => {
     const b = await boxOf(app, v!.id);
     await p.mouse.click(Math.round((b.minX + b.maxX) / 2), Math.round((b.minY + b.maxY) / 2));
+    await expect(p.getByTestId("context-bar")).toBeVisible(); // (the bar by the selection steps aside while the view moves)
     const player = (await p.getByTestId("media-bar").boundingBox())!;
     const actions = (await p.getByTestId("context-bar").boundingBox())!;
     return { b: await boxOf(app, v!.id), player, actions };

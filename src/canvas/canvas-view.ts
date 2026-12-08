@@ -180,8 +180,9 @@ export function createCanvasView(d: CanvasViewDeps) {
     }
     const moving = t0 - movedAt < HOVER_REST_MS;
     if (moving && !hoverTimer) hoverTimer = setTimeout(() => ((hoverTimer = null), invalidate()), HOVER_REST_MS);
-    // (told only when it starts and when it rests: the bars by the selection hide while the view moves, the owner's ask)
-    if (moving !== editor.viewMoving) { editor.viewMoving = moving; queueMicrotask(() => editor.changed()); }
+    // (the bars by the selection hide while the view moves, the owner's ask: they read it after each frame (`drawn`), and the frame at rest
+    // comes from the timer above. Never `editor.changed()` here: it drew every panel again, and a name being typed in one was lost)
+    editor.viewMoving = moving;
     const vp = view.viewport;
     // Axes and landmarks are world-frame content, re-expressed in the camera frame (once per frame change).
     if (backdrop?.f !== fc.f) backdrop = { f: fc.f, ...worldBackdrop(fc.f, LANDMARKS) };

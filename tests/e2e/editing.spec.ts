@@ -374,7 +374,7 @@ test("Actions bar set to follow the selection: it sits just under the picked thi
   expect(bb.y - s.maxY, "close to it, not at the bottom edge").toBeLessThan(60);
   await key(app, "ArrowUp");
   await app.frame();
-  await expect.poll(async () => (await bar.boundingBox())!.y).not.toBe(bb.y);
+  await expect.poll(async () => (await bar.boundingBox())?.y ?? bb.y).not.toBe(bb.y); // (hidden while the view moves: read once it is back)
 });
 
 test("selection action bar: follows the selection, hides while moving and for non-selecting tools, and acts (ADR 0051)", async ({ app }) => {
@@ -402,7 +402,7 @@ test("selection action bar: follows the selection, hides while moving and for no
   const y0 = bb.y;
   await key(app, "ArrowUp");
   await app.frame();
-  await expect.poll(async () => (await bar.boundingBox())!.y).not.toBe(y0);
+  await expect.poll(async () => (await bar.boundingBox())?.y ?? y0).not.toBe(y0); // (hidden while the view moves: read once it is back)
   await key(app, "ArrowDown");
   // Not for tools that do not select.
   await key(app, "h");

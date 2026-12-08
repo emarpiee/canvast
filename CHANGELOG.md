@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.34 — Fixes from the test run (2026-12-09)
+
+- **Fixed before release:** a name being typed in a panel (renaming a bookmark) was lost when the view came to rest after a move: the view's rest drew every panel again; now only the bars by the selection hear of it ([Bookmarks and tours](README.md#bookmarks-and-tours))
+- **Fixed before release:** the Actions bar docked at the bottom no longer hides while the view moves; it steps aside only when it follows the selection ([Moving around](README.md#moving-around))
+- **Fixed before release:** pressing Bigger twice on selected words gives 156.25% again, not a rounded 156.3% ([Text](README.md#text))
+
+### For developers
+
+- the Actions bar specs wait for the bar to come back after a pan; the deep shape spec reads the background before the shape fills the view (its corner was an overlay's pixel)
+
 ## 1.3.33 — Offline check fix (2026-12-09)
 
 ### For developers
