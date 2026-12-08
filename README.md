@@ -932,7 +932,7 @@ Read a collection as a list, with each file's size, pixels and tags.
 | Feature | What it does |
 | --- | --- |
 | **Grid or list** | The buttons at the right end of the status bar. In the list, drag a column header's edge to resize it (double-click for its usual width). **List columns** adds any **property** as a column by its name (`status`, `created`); a click on its head sorts by it, as the Sort menu's *Properties* do: dates by date, numbers by number, and items without it last either way. Columns, widths and the thumbnail size are kept |
-| **Thumbnail size** | A slider in the same place in both, each with its own size |
+| **Thumbnail size** | A slider in the same place in both, each with its own size; `Ctrl` + the wheel over the items, `Ctrl+=` and `Ctrl+-` step it too |
 | **Sort** | Newest, Name A–Z, Largest, Most used, Most pixels, Type, Tags, Folder, Favourites, Widest, Tallest, Most canvases or a property; the button beside it turns the order the other way (Oldest, Smallest, Narrowest, Shortest…), its name always saying which |
 | **Thumbnails** | Made in the background after an import, so the grid fills in on its own; the cards in view come first, several at once (as many as the computer has cores, up to six). A file that cannot be read yet (still arriving in a synced folder) is tried again a few times while its card is on screen |
 | **Sections** | The sidebar's sections (Folders, File types, Tags, Canvas tags, Saved searches) and the details panel's (a note's or file's information, Tags and Folder, Properties, Linked from and Links, Where it is used) can be reordered by dragging their heads (the list scrolls when you drag near its top or bottom, or past it) |

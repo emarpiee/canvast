@@ -1586,6 +1586,12 @@ test("list columns: each can be hidden or moved, the header follows, and the cho
   const slim = await rowH();
   await p.locator(".assets-size input").fill("240");
   await expect.poll(rowH).toBeGreaterThan(slim * 2);
+  // Ctrl+- and Ctrl+= step the slider, as dragging it does
+  await p.locator(".assets-size input").blur();
+  await p.keyboard.press("Control+-");
+  await expect(p.locator(".assets-size input")).toHaveValue("216");
+  await p.keyboard.press("Control+=");
+  await expect(p.locator(".assets-size input")).toHaveValue("240");
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await command(p, "go.library");
@@ -1594,6 +1600,13 @@ test("list columns: each can be hidden or moved, the header follows, and the cho
   await expect(p.locator(".assets-size input")).toHaveValue("240");
   await p.locator('[data-layout="grid"]').click();
   await expect(p.locator(".assets-size input")).toHaveValue("216");
+  // Ctrl+wheel over the cards: the same, in the grid too
+  const g = (await p.locator(".assets-grid").boundingBox())!;
+  await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await p.keyboard.down("Control");
+  await p.mouse.wheel(0, -100);
+  await p.keyboard.up("Control");
+  await expect(p.locator(".assets-size input")).toHaveValue("240");
   await p.locator('[data-layout="list"]').click();
   // The list never squeezes a column: it scrolls sideways instead of clipping (the header and the rows are as wide as the columns need).
   await p.setViewportSize({ width: 700, height: 700 });
