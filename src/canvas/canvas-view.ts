@@ -90,6 +90,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   /** Which objects are sheets (kept up to date from the changes), and the names drawn above them as last painted. */
   const labelIds = new Set<string>(); // the items that can carry a name above them (item-label.ts)
   let labels: ItemLabel[] = [];
+  let framesSeen: Frame[] = [];
   doc.subscribe((_source, changed) => {
     if (!changed) {
       labelIds.clear();
@@ -201,6 +202,8 @@ export function createCanvasView(d: CanvasViewDeps) {
       }
     }
     /** Extra CSS px round an object's box for antialiasing, line width and adjustments. */
+    // (the last frames the view was in: a tile set made in one is still shown scaled once a zoom crosses into the next)
+    if (framesSeen[0] !== fc.f) framesSeen = [fc.f, ...framesSeen.filter((f) => f !== fc.f)].slice(0, 32);
     const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : 2) + adjustReach(po);
     const tiled =
       editor.preview.kind === "none" && !blendShown
@@ -236,7 +239,8 @@ export function createCanvasView(d: CanvasViewDeps) {
             },
             // Zooming out with no set that covers the view: what lies outside the scaled tiles is drawn directly, clipped to that border.
             (layer, hole) => {
-              const all = visibleObjects(doc, index, null, fc, vp);
+              // (only what reaches past the hole is projected: projecting all the view flattened every curve again at each step of a zoom out)
+              const all = visibleObjects(doc, index, null, fc, vp, undefined, undefined, undefined, { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height, hole: { minX: hole.l, minY: hole.t, maxX: hole.r, maxY: hole.b } });
               const out = all.filter((po) => {
                 const e = reach(po);
                 return po.box.minX - e < hole.l || po.box.minY - e < hole.t || po.box.maxX + e > hole.r || po.box.maxY + e > hole.b;
@@ -250,6 +254,10 @@ export function createCanvasView(d: CanvasViewDeps) {
               c.clip("evenodd");
               drawObjects(c, out, assets, vp, dpr, theme, batchRuns(all));
               c.restore();
+            },
+            (id) => {
+              const g = framesSeen.find((f) => f.id === id);
+              return g ? cameraIn(fc, g) : null;
             },
           )
         : null;

@@ -608,8 +608,8 @@ export function cellFramer(cam: Camera, vp: Viewport): (cell: IndexCell) => Cell
  */
 const FAST_MAX_PX_PER_CELL = 2 ** 30;
 
-/** A part of the view, in its CSS pixels. */
-export interface ScreenRect { minX: number; minY: number; maxX: number; maxY: number }
+/** A part of the view, in its CSS pixels; with `hole`, the part of it outside that rectangle. */
+export interface ScreenRect { minX: number; minY: number; maxX: number; maxY: number; hole?: ScreenRect }
 
 export function projectEntry(e: IndexEntry, cf: CellFrame, cam: Camera, vp: Viewport, within?: ScreenRect): ProjectedObject | null {
   const o = e.obj;
@@ -626,6 +626,9 @@ export function projectEntry(e: IndexEntry, cf: CellFrame, cam: Camera, vp: View
     // (only what may reach that part of the view: its box, grown by its outline's half width and a few px; an adjustment or a shadow may reach further: kept)
     const r = (o.kind === "path" || o.kind === "stroke" ? (o.width / 2) * s : 0) + 8;
     if (within.maxX < box.minX - r || within.minX > box.maxX + r || within.maxY < box.minY - r || within.minY > box.maxY + r) return null;
+    // (wholly inside the hole: the scaled tiles of a zoom out show it; rejected before its curves are flattened at the new zoom)
+    const h = within.hole;
+    if (h && box.minX - r >= h.minX && box.minY - r >= h.minY && box.maxX + r <= h.maxX && box.maxY + r <= h.maxY) return null;
   }
   // No size cull here: the index only returns cells of levels drawn individually.
   const extent = Math.max(Math.abs(box.minX), Math.abs(box.maxX), Math.abs(box.minY), Math.abs(box.maxY));

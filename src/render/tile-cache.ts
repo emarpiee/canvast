@@ -217,6 +217,8 @@ export class TileCache {
   private gen: Generation | null = null;
   /** Prebuilt sets one zoom level in (+1) and out (-1) from `gen`. */
   private readonly ahead = new Map<number, Generation>();
+  /** The set the view left by resting far from it (past BACK_MAX_LEVELS): taken back when a zoom comes near it again. */
+  private parked: Generation | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   /** A tile drawn with more room round it (an adjustment shape's blur reads beyond the tile), kept for the next one. */
   private roomy: HTMLCanvasElement | null = null;
@@ -246,7 +248,7 @@ export class TileCache {
   memory(): { tiles: number; bytes: number } {
     let tiles = 0, bytes = 0;
     const add = (c: HTMLCanvasElement | null): void => { if (c) bytes += c.width * c.height * 4; };
-    for (const g of [this.gen, ...this.ahead.values()]) for (const t of g?.tiles.values() ?? []) (tiles++, add(t.canvas));
+    for (const g of [this.gen, this.back, this.parked, ...this.ahead.values()]) for (const t of g?.tiles.values() ?? []) (tiles++, add(t.canvas));
     this.pool.forEach(add);
     return { tiles, bytes };
   }
@@ -266,8 +268,14 @@ export class TileCache {
     this.spreading = false;
     this.dropBack();
     this.dropAhead();
+    this.dropParked();
     this.dirty.clear();
     this.edgeKey = "";
+  }
+
+  private dropParked(): void {
+    if (this.parked) for (const t of this.parked.tiles.values()) this.release(t);
+    this.parked = null;
   }
 
   private dropAhead(): void {
@@ -290,6 +298,7 @@ export class TileCache {
     if (!changed) this.clear();
     else {
       this.dropAhead(); // an edit makes the prebuilt sets wrong
+      this.dropParked();
       if (this.gen) for (const id of changed) this.dirty.add(id);
     }
   }
@@ -298,6 +307,7 @@ export class TileCache {
   dropPending(): void {
     this.edits++;
     this.dropAhead();
+    this.dropParked();
     if (!this.gen) return;
     for (const [k, t] of this.gen.tiles) {
       if (!t.pending) continue;
@@ -349,9 +359,37 @@ export class TileCache {
     project: (o: CanvasObject, vp: Viewport) => ProjectedObject | null,
     ahead?: AheadSource,
     border?: DrawBorder,
+    camIn?: (frameId: number) => Camera | null,
   ): TileFrame | null {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = null;
+    // (a zoom that crosses into another frame keeps its set: the view is expressed in the set's frame while the set is in reach, as frames
+    // differ by a scale and a shift only. A set dropped there drew a large drawing directly on every frame of the zoom, out and back in;
+    // sets prebuilt around the view are the view's frame's, so none is made meanwhile)
+    const zIn = (id: number): number | null => {
+      const c = id === frameId ? cam : camIn?.(id);
+      return c ? c.zi + c.zf : null;
+    };
+    const p = this.parked;
+    const pz = p && zIn(p.frameId);
+    if (p && pz !== null && Math.abs(pz - p.z) <= PREVIEW_MAX_LEVELS) {
+      const gz = this.gen && zIn(this.gen.frameId);
+      if (!this.gen || gz === null || Math.abs(gz - this.gen.z) > Math.abs(pz - p.z)) {
+        // (zoomed back toward the set it rested far from: that set is shown again, and the one it leaves is parked in turn)
+        const old = this.gen;
+        this.gen = p;
+        this.parked = old && old.tiles.size && !this.dirty.size ? old : null;
+        if (old && this.parked !== old) for (const t of old.tiles.values()) this.release(t);
+        this.dirty.clear();
+        this.dropBack();
+        this.dropAhead();
+        this.edgeKey = "";
+      }
+    }
+    if (camIn && this.gen && this.gen.frameId !== frameId && this.gen.tiles.size) {
+      const c = camIn(this.gen.frameId);
+      if (c && Math.abs(c.zi + c.zf - this.gen.z) <= PREVIEW_MAX_LEVELS) ((cam = c), (frameId = this.gen.frameId), (ahead = undefined));
+    }
     const td = TILE_CSS * dpr;
     if (!this.enabled || !Number.isInteger(td) || !Number.isInteger(GUARD_CSS * dpr)) return null;
     const key = `${frameId}|${cam.zi}|${cam.zf}|${dpr}`;
@@ -410,7 +448,13 @@ export class TileCache {
       // Beyond it, with nothing prepared: the old set stays as a backdrop while the new one is built a few tiles a frame.
       // (and so when the zoom comes to rest on a dense canvas: its exact set is built over the scaled one, not in one long frame)
       if (dense && this.gen.frameId === frameId && !this.dirty.size && this.gen.tiles.size && Math.abs(z - this.gen.z) <= BACK_MAX_LEVELS && z - this.gen.z <= BACK_IN_LEVELS) this.toBack();
-      else this.clear();
+      else if (dense && !this.dirty.size && this.gen.tiles.size) {
+        // (too far to be a backdrop: kept aside, so a zoom back toward it shows it again instead of drawing a heavy view directly)
+        const g = this.gen;
+        this.gen = null;
+        this.clear();
+        this.parked = g;
+      } else this.clear();
     }
     if (!this.gen) {
       // Build tiles only once the zoom has held still for a frame.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.30 — Smoother zoom out and back on large drawings (2026-12-09)
+
+- **Fixed:** zooming out on a large vector drawing and back in drew the whole drawing again on every frame (50–200 ms frames): a zoom that crosses into a coarser frame keeps showing its tiles scaled, a set left far behind is kept and shown again when the zoom comes back, and the border around a zoom out no longer works out every curve in view ([Moving around](README.md#moving-around))
+
+### For developers
+
+- the zoom and pan test notes each slow frame's zoom level, and for a frame drawn directly the tiles held and the set restarts (`D/28k8@-10`)
+
 ## 1.3.29 — A clean picture while the view moves (2026-12-09)
 
 - **Changed:** while the view pans or zooms, the object names, the selection's outlines and handles, and the Actions bar and chips by the selection step aside, as the hover outline already did; they come back as soon as it rests, and nothing is worked out for them on those frames ([Moving around](README.md#moving-around))
