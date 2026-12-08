@@ -272,7 +272,7 @@ test("a font file is imported from the options bar, a text is set in it, and it 
   await expect.poll(async () => (await textObjects(p))[0]!["assetId"]).toMatch(/^[0-9a-f]{64}$/);
   await expect.poll(async () => width(t!.id)).toBeGreaterThan(before * 1.03); // a heavier face is wider
   const after = await width(t!.id);
-  await expect(p.getByRole("combobox", { name: "Font" }).locator("option:checked")).toHaveAttribute("data-hint", "Inter-Black");
+  await expect(p.getByRole("combobox", { name: "Font" }).locator("option:checked")).toHaveAttribute("data-title", "Inter-Black");
   // The list is searched (by name or file), each font in its own letters; a click tries one with the list left open, Enter takes one and closes.
   await p.getByRole("combobox", { name: "Font" }).click();
   const list = p.locator(".combo-pop");
@@ -282,7 +282,12 @@ test("a font file is imported from the options bar, a text is set in it, and it 
   await expect.poll(async () => (await textObjects(p))[0]!["assetId"] ?? null).toBeNull();
   await expect(list, "still open for the next font").toBeVisible();
   await list.getByRole("searchbox").fill("inter-black");
-  await expect(list.locator(".combo-item:visible")).toHaveCSS("font-weight", "900");
+  // (each font is shown in the text's own words, its name after them, its file on hover)
+  const row = list.locator(".combo-item:visible");
+  await expect(row.locator(".combo-sample")).toHaveText("Hello font");
+  await expect(row.locator(".combo-sample")).toHaveCSS("font-weight", "900");
+  await expect(row.locator(".combo-hint")).toContainText("Inter");
+  await expect(row).toHaveAttribute("title", "Inter-Black");
   await p.keyboard.press("Enter");
   await expect(list).toHaveCount(0);
   await expect.poll(async () => width(t!.id)).toBeCloseTo(after, 0);
@@ -296,7 +301,7 @@ test("a font file is imported from the options bar, a text is set in it, and it 
   // Picked after a reload, the menu names the font (it reads the library before it is opened).
   await p.keyboard.press("v");
   await p.mouse.click(310, 308);
-  await expect(p.getByRole("combobox", { name: "Font" }).locator("option:checked")).toHaveAttribute("data-hint", "Inter-Black");
+  await expect(p.getByRole("combobox", { name: "Font" }).locator("option:checked")).toHaveAttribute("data-title", "Inter-Black");
   // In the library the font shows its letters: an "Aa" thumbnail in that font, not the file tile.
   await command(p, "go.library");
   await expect(p.locator('[data-testid="asset-card"] img.is-font-thumb')).toHaveClass(/is-loaded/);
@@ -1080,7 +1085,7 @@ test("WOFF2, PostScript (OpenType) and variable fonts can be imported and used; 
   await p.mouse.click(310, 308);
   const set = async (file: string, name: string): Promise<void> => {
     await p.getByTestId("font-input").setInputFiles({ name, mimeType: "font/ttf", buffer: readFileSync(file) });
-    await expect(p.getByRole("combobox", { name: "Font" }).locator("option:checked")).toHaveAttribute("data-hint", name.replace(/\.[a-z0-9]+$/, "")) // (named as the font names itself; its file after it);
+    await expect(p.getByRole("combobox", { name: "Font" }).locator("option:checked")).toHaveAttribute("data-title", name.replace(/\.[a-z0-9]+$/, "")) // (named as the font names itself; its file after it);
     await p.evaluate(() => window.__canvastDebug.nextFrame());
   };
   const inkNow = () => p.evaluate(() => window.__canvastDebug.inkedPixels(2));
@@ -1162,7 +1167,7 @@ test("words of their own font: chosen in the text's format bar, stored as a span
   await p.mouse.click(310, 308);
   const set = async (file: string, name: string): Promise<void> => {
     await p.getByTestId("font-input").setInputFiles({ name, mimeType: "font/ttf", buffer: readFileSync(file) });
-    await expect(p.getByRole("combobox", { name: "Font" }).locator("option:checked")).toHaveAttribute("data-hint", name.replace(/\.[a-z0-9]+$/, "")) // (named as the font names itself; its file after it);
+    await expect(p.getByRole("combobox", { name: "Font" }).locator("option:checked")).toHaveAttribute("data-title", name.replace(/\.[a-z0-9]+$/, "")) // (named as the font names itself; its file after it);
   };
   await set(SYSTEM_FONTS.woff2, "RedHatDisplay-Medium.woff2");
   const redHat = String((await textObjects(p))[0]!["assetId"]);
@@ -1173,9 +1178,9 @@ test("words of their own font: chosen in the text's format bar, stored as a span
   await expect(p.getByTestId("text-editor")).toBeFocused();
   await p.keyboard.press("Control+a");
   const wordsFont = p.getByRole("toolbar", { name: "Text format" }).locator("[data-font-of-words]");
-  await expect(wordsFont.locator("option:checked"), "it names the font the words are in: the text's own").toHaveAttribute("data-hint", "Comfortaa-Regular");
+  await expect(wordsFont.locator("option:checked"), "it names the font the words are in: the text's own").toHaveAttribute("data-title", "Comfortaa-Regular");
   await wordsFont.selectOption(redHat);
-  await expect(wordsFont.locator("option:checked"), "and the new one once the words have it").toHaveAttribute("data-hint", "RedHatDisplay-Medium");
+  await expect(wordsFont.locator("option:checked"), "and the new one once the words have it").toHaveAttribute("data-title", "RedHatDisplay-Medium");
   await finish(p);
   expect((await textObjects(p))[0]!.md).toContain(`font-family:${redHat}`);
   await expect.poll(async () => Math.abs((await width(t!.id)) - own)).toBeGreaterThan(2);

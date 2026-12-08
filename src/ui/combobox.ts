@@ -13,6 +13,8 @@ import { placeMenu } from "./more-menu";
  *   have them all, in the name or the hint. With `data-keep-open` a click applies a choice and leaves the list open (a font tried, then
  *   the next); a choice the field does not keep (an action such as "Add a font file") closes it.
  * - An option's `data-style` is its row's own look (a font in its own letters), its `data-hint` a quieter word after the name.
+ * - An option with `data-font` is a font (ui/font-choice.ts): the select's `data-sample` (else its name) in its letters, its name after it,
+ *   its `data-title` (the file) on hover, found by either.
  */
 const DWELL_MS = 900;
 
@@ -103,7 +105,22 @@ function openFor(select: HTMLSelectElement, query = ""): void {
     it.className = "combo-item";
     it.dataset["index"] = String(index);
     it.textContent = o.textContent;
-    if (o.dataset["style"]) it.style.cssText = o.dataset["style"]; // (a font shown in its own letters)
+    if (o.hasAttribute("data-font")) {
+      // (a font: the words in its own letters, its name after them, its file on hover; found by its name or its file)
+      const name = o.textContent ?? "";
+      const sample = document.createElement("span");
+      sample.className = "combo-sample";
+      sample.textContent = select.dataset["sample"] || name;
+      if (o.dataset["style"]) sample.style.cssText = o.dataset["style"];
+      const h = document.createElement("span");
+      h.className = "combo-hint";
+      h.textContent = name;
+      it.replaceChildren(sample, h);
+      it.classList.add("is-font");
+      pop.classList.add("is-fonts");
+      it.dataset["find"] = `${name} ${o.dataset["title"] ?? ""}`;
+      if (o.dataset["title"]) it.title = o.dataset["title"];
+    } else if (o.dataset["style"]) it.style.cssText = o.dataset["style"]; // (a font shown in its own letters)
     if (o.dataset["hint"]) {
       const h = document.createElement("span");
       h.className = "combo-hint";
@@ -144,7 +161,7 @@ function openFor(select: HTMLSelectElement, query = ""): void {
   const filter = (q: string): void => {
     if (!open) return;
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    for (const it of all) it.hidden = !words.every((w) => (it.textContent ?? "").toLowerCase().includes(w));
+    for (const it of all) it.hidden = !words.every((w) => (it.dataset["find"] ?? it.textContent ?? "").toLowerCase().includes(w));
     open.items = all.filter((it) => !it.hidden && it.getAttribute("aria-disabled") !== "true");
     none.hidden = all.some((it) => !it.hidden);
     const now = open.items.findIndex((it) => Number(it.dataset["index"]) === select.selectedIndex);
@@ -236,7 +253,7 @@ export function installCombobox(): void {
       const now = performance.now();
       open.typed = (now - open.typedAt < 700 ? open.typed : "") + k.toLowerCase();
       open.typedAt = now;
-      const i = open.items.findIndex((it) => (it.textContent ?? "").toLowerCase().startsWith(open!.typed));
+      const i = open.items.findIndex((it) => (it.dataset["find"] ?? it.textContent ?? "").toLowerCase().startsWith(open!.typed));
       if (i >= 0) highlight(i, true);
     } else return;
     e.preventDefault();

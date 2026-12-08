@@ -179,6 +179,7 @@ import { PHOTOCRAFT_FEATURES, createPhotoCraft } from "../artcraft/photocraft/ap
 import { describeFile } from "../assets/file-kind";
 import { styleOf, toolLook } from "../text/text-style";
 import { installTextFont } from "../text/inter";
+import { plainText } from "../text/markdown";
 import { descendantsOf, isContainer, rootsOf } from "../doc/containers";
 import { isResult } from "../doc/boolean-group";
 import { CameraHistory } from "./camera-history";
@@ -1616,6 +1617,10 @@ async function start(): Promise<void> {
       const { record } = await assets.importFileDetailed(file, false);
       await fontLoader.ensure(record.hash);
       return record.hash;
+    },
+    selectedTextWords: () => {
+      const t = [...editor.selection].map((id) => doc.get(id)).find((o): o is TextObject => o?.kind === "text");
+      return t ? plainText(t.md) : "";
     },
     selectedTextStyle: () => (textEditor.isOpen ? textEditor.look() : editor.tool === "text" ? toolLook(editor.textLook, newInk(editor.penColor)) : selectedTextStyle(doc, editor, textPpu)),
     setTextStyle: (look, final = true) => {

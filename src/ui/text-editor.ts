@@ -25,7 +25,7 @@ import { ICONS } from "./icons";
 import { openMoreMenu } from "./more-menu";
 import type { MenuItem } from "./more-menu";
 import { esc } from "./format";
-import { FONT_LIST, fontOption, type FontChoice } from "./font-choice";
+import { FONT_LIST, fontOption, fontSample, type FontChoice } from "./font-choice";
 import { refreshCombobox } from "./combobox";
 import { openColourPopover } from "./colour-popover";
 import { promptDialog } from "./confirm";
@@ -411,6 +411,10 @@ export function mountTextEditor(
    * words back in it), then the other fonts of the library. It is a list to choose from and a readout in one, so it never says "font of the text".
    */
   const paintFont = (read = false): void => {
+    // (each font is shown in the words being written: the selected ones, else the whole text)
+    const sel = getSelection();
+    const picked = sel && !sel.isCollapsed && box.contains(sel.anchorNode) ? sel.toString() : "";
+    fontSelect.dataset["sample"] = fontSample(picked || box.innerText);
     if (!target || (!read && document.activeElement === fontSelect)) return; // (a list being used is not rebuilt under the pointer, unless fonts were just read)
     const own = target.assetId;
     const ownFont = own ? fontList.find((f) => f.hash === own) : undefined;
