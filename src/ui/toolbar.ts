@@ -555,7 +555,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     apply(p as never, o);
     return { ok: true };
   };
-  const TEXT_KEYS = ["assetId", "sizePx", "align", "autoWidth", "color", "gradient", "outline", "lineHeight", "tracking", "kerning", "features", "axes", "paraGap", "indent", "caps", "maxLines", "heightPx", "valign", "card", "pathOpts", "shapeOpts"] as const;
+  const TEXT_KEYS = ["decoration", "list", "assetId", "sizePx", "align", "autoWidth", "color", "gradient", "outline", "lineHeight", "tracking", "kerning", "features", "axes", "paraGap", "indent", "caps", "maxLines", "heightPx", "valign", "card", "pathOpts", "shapeOpts"] as const;
   const LAYOUT_KEYS = ["flow", "gap", "pad", "align", "justify", "hug", "columns", "cols", "rows", "columnsBy", "rowHeight", "sort"] as const;
   const TOOL_OPTIONS = ["penWidth", "shapeWidth", "sides", "tips", "eraser", "stabilizer"] as const;
   const TOGGLES = ["stabilizer", "eraseParts", "eraseGroups", "alignBox", "ignoreFill", "snap", "followZoom", "lockRadius", "lockWidth"] as const;
@@ -846,6 +846,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const have = new Set(font.features());
     const offered = [...have].filter((tag) => FONT_FEATURES[tag] || /^ss(0[1-9]|1\d|20)$/.test(tag) || /^cv\d\d$/.test(tag));
     openFontOptionsPopover(e.currentTarget as HTMLElement, {
+      decoration: t.decoration, caps: t.caps, list: t.list, paraGap: t.paraGap, indent: t.indent, maxLines: t.maxLines,
       family: font.names.family,
       style: font.names.style,
       kerning: t.kerning,
@@ -859,7 +860,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const t = actions.selectedTextStyle();
     if (!t) return;
     openTextBoxPopover(e.currentTarget as HTMLElement, {
-      paraGap: t.paraGap, indent: t.indent, caps: t.caps, maxLines: t.maxLines, heightPx: t.heightPx, valign: t.valign, card: t.card, pathOpts: t.pathOpts, shapeOpts: t.shapeOpts,
+      heightPx: t.heightPx, valign: t.valign, card: t.card, pathOpts: t.pathOpts, shapeOpts: t.shapeOpts,
       onChange: (patch, final) => textStyle(patch, final),
     });
   });
