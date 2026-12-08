@@ -3094,6 +3094,7 @@ Every action of canvast is a command with a fixed name (`edit.undo`, `library.mo
 | `command_list` | Every command: its id, name, hint, options (name, type, whether needed), risk, and whether it can run now and why not |
 | `command_run` | One command by id with its options; the answer says what it made or changed, or why not |
 | `command_batch` | Several in order, stopping at the first that fails (or not); not one undo step |
+| `canvast_<group>` | While canvast is connected, one tool per group of commands (`canvast_library`, `canvast_text`, …), so the agent's tool list reads like the app: each runs one of its group's commands, and is marked read-only or destructive from their risks |
 
 The notes editor's keys, buttons and drags are commands too (`notes.bold`, `notes.undo`, `notes.cells` for a table's selected cells, `notes.moveBlock`), on the note used last. A stroke or a drag on the canvas ends in `canvas.gesture`, a drop in `canvas.drop`, and a paste in `edit.pasted`; those take what is in the page, so they are the person's only.
 

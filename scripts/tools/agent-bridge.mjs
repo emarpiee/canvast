@@ -84,6 +84,28 @@ export const TOOLS = [
   },
 ];
 
+/**
+ * One tool per group of canvast's commands (Library, Text, Canvas, …), as the agent's tool list shows them: readable at a glance, each
+ * marked from its commands' risks (read only when all only read; destructive when one asks the person first). A command an agent may
+ * never run is left out. Each runs one of its group's commands by id, as command_run does.
+ */
+export function groupTools(rows) {
+  const groups = new Map();
+  for (const c of rows ?? []) {
+    if (!c || typeof c.id !== "string" || c.risk === "refused") continue;
+    const g = typeof c.group === "string" && c.group ? c.group : "Other";
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(c);
+  }
+  return [...groups].map(([group, cs]) => ({
+    name: `canvast_${group.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "other"}`,
+    title: `canvast: ${group}`,
+    description: `${group} in canvast: ${cs.length === 1 ? "one command" : `${cs.length} commands`}, run by id with its options (command_list describes them). ${cs.slice(0, 40).map((c) => `${c.id} (${c.title})`).join("; ")}${cs.length > 40 ? "; …" : ""}`.slice(0, 4000),
+    inputSchema: { type: "object", properties: { command: { type: "string", enum: cs.map((c) => c.id), description: "which command" }, options: { type: "object", description: "its options" } }, required: ["command"], additionalProperties: false },
+    annotations: { title: `canvast: ${group}`, readOnlyHint: cs.every((c) => c.risk === "read"), destructiveHint: cs.some((c) => c.risk === "confirm"), idempotentHint: false, openWorldHint: false },
+  }));
+}
+
 /** The answer to one MCP request (null for a notification). `app(method, params)` asks canvast. `session` keeps what the agent said of
  *  itself at `initialize` (its name, as its program gives it): canvast shows it beside each action it does. */
 export async function handleMcp(msg, app, version = "0", session = {}) {
@@ -97,20 +119,30 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
     if (name.trim()) session.agent = name.trim().slice(0, 60);
   }
   const who = session.agent ? { agent: session.agent } : {};
-  if (method === "initialize") return reply({ protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: "canvast", title: "canvast", version }, instructions: "canvast is an endless canvas and a library of files. Call command_list first: every action of canvast is a command with an id. Risky commands wait for the person to allow them in canvast." });
+  if (method === "initialize") return reply({ protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL, capabilities: { tools: { listChanged: true } }, serverInfo: { name: "canvast", title: "canvast", version }, instructions: "canvast is an endless canvas and a library of files. Call command_list first: every action of canvast is a command with an id. Risky commands wait for the person to allow them in canvast." });
   if (method === "ping") return reply({});
   if (method.startsWith("notifications/")) return null;
-  if (method === "tools/list") return reply({ tools: TOOLS });
+  // (while canvast is connected: its command groups too; the list is sent again when it connects, `notifications/tools/list_changed`)
+  if (method === "tools/list") {
+    session.groups = session.connected?.() ? groupTools(await app("list", { filter: "", ...who }).catch(() => [])) : [];
+    return reply({ tools: [...TOOLS, ...session.groups] });
+  }
   if (method !== "tools/call") return fail(-32601, `No method ${method}.`);
   const name = params?.name;
   const args = params?.arguments ?? {};
-  const tool = TOOLS.find((t) => t.name === name);
-  if (!tool) return fail(-32602, `No tool ${String(name)}: ${TOOLS.map((t) => t.name).join(", ")}.`);
+  const tool = [...TOOLS, ...(session.groups ?? [])].find((t) => t.name === name);
+  if (!tool) return fail(-32602, `No tool ${String(name)}: ${[...TOOLS, ...(session.groups ?? [])].map((t) => t.name).join(", ")}.`);
   const known = Object.keys(tool.inputSchema.properties);
   const extra = Object.keys(args).filter((k) => !known.includes(k));
   if (extra.length) return fail(-32602, `${name} takes no ${extra.join(", ")}.`);
   const text = (value, isError = false) => reply({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 1) }], isError });
   try {
+    if (!TOOLS.includes(tool)) {
+      const ids = tool.inputSchema.properties.command.enum;
+      if (!ids.includes(args.command)) return text(`${name} runs one of: ${ids.join(", ")}.`, true);
+      const r = await app("run", { id: args.command, options: args.options ?? {}, ...who });
+      return text(r, !r?.ok);
+    }
     if (name === "command_list") return text(await app("list", { filter: typeof args.filter === "string" ? args.filter : "", ...who }));
     if (name === "command_run") {
       if (typeof args.id !== "string") return text("command_run needs id.", true);
@@ -130,7 +162,7 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
  * standard error (the agent's log), never to the output, which is the protocol's. Resolves with `close()`.
  */
 export function startBridge({ code, port = AGENT_PORT, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(`${s}\n`), version = "0", waitMs = WAIT_FOR_APP_MS }) {
-  const session = {}; // (the agent's name, from its initialize)
+  const session = { connected: () => !!page }; // (the agent's name, from its initialize; whether canvast is connected, for the tool list)
   let page = null; // { send(obj), close() }
   const waiting = new Map();
   let next = 1;
@@ -155,6 +187,7 @@ export function startBridge({ code, port = AGENT_PORT, input = process.stdin, ou
     };
     page = me;
     log("canvast tools: canvast is connected.");
+    output.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })}\n`); // (its command groups are tools now)
     for (const w of pageWaiters) w();
     pageWaiters.clear();
     socket.on("data", (chunk) => {

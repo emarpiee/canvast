@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.10 — A readable tool list for AI agents (2026-12-09)
+
+- **Added:** while canvast is connected, an AI agent's tool list has one tool per group of commands (Library, Text, Canvas…), each marked read-only or destructive from its commands, beside the three general ones; the list is sent again when canvast connects ([API and file formats](README.md#api-and-file-formats))
+
+### For developers
+
+- `groupTools` in `scripts/tools/agent-bridge.mjs`; the bridge says `tools.listChanged` and sends `notifications/tools/list_changed` when the app connects.
+
 ## 1.3.9 — Remove missing items (2026-12-08)
 
 - **Added:** the Library's Missing view has **Remove missing items**: items whose file left the workspace folder leave the library, those a canvas uses stay; Settings > Library > Remove missing items (off by default) does it after each look through the folder. A file moved inside `library/` is still found again by its content ([Deleting and Trash](README.md#deleting-and-trash))
