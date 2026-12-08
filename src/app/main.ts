@@ -370,6 +370,7 @@ async function start(): Promise<void> {
   editor.eraseWholeGroups = settings.get("eraser.wholeGroups");
   editor.eraseParts = settings.get("eraser.parts");
   // (the tools' options and the panels open, kept for next time as they change: the app's own record, the action that changed them is checked itself)
+  let missingTimer: ReturnType<typeof setTimeout> | undefined;
   editor.subscribe(() => internal("the tools' options kept", () => {
     settings.set("pen.color", editor.penColor);
     settings.set("pen.widthPx", editor.penWidthPx);
@@ -672,6 +673,11 @@ async function start(): Promise<void> {
     libraryChanged: () => {
       assets.retryAll(); // (a relinked file: its pictures are read again)
       session.libraryChanged();
+      // (Settings: Remove missing items: after a look through the folder, the items whose file is gone leave the library; off by default)
+      if (settings.get("library.removeMissing")) {
+        clearTimeout(missingTimer);
+        missingTimer = setTimeout(() => void internal("missing items removed by the setting", () => session.removeMissing(true)).catch(() => undefined), 2000);
+      }
     },
     itemMoved: (m) => session.movedOutside(m),
     beforeCheck: () => session.persistence.flush(),
