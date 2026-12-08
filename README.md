@@ -2868,7 +2868,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 
 | Area | Limitation |
 | --- | --- |
-| Rendering | The canvas draws on the main thread. Only filled paths with a plain colour are drawn by the graphics card (WebGL 2); outlines, gradients, textures, effects, text and pictures are Canvas 2D, so a large drawing made of outlines still pans and zooms slower than one made of fills. A 3D model draws with WebGL in its own view |
+| Rendering | The canvas is Canvas 2D only, on the main thread, so a frame that cannot reuse its tiles (a zoom) costs as much as the curves in view: a large vector drawing, and more so many copies of it, zooms slower than a few shapes. A 3D model draws with WebGL in its own view |
 | Collaboration | Only looking: the desktop app shares a workspace read-only on the local network. Nobody can edit together; the single file never connects anywhere |
 
 #### PhotoCraft
@@ -2973,14 +2973,14 @@ When the view is very deep inside an object, drawing and selecting switch to exa
 
 ### Rendering
 
-Rendering is **Canvas 2D**, with filled vector paths drawn by the graphics card (**WebGL 2**) where it is there.
+Rendering is CPU-first **Canvas 2D**.
 
 | | |
 | --- | --- |
 | Shared projection | Drawing and hit-testing use the same object-to-screen projection, so what you see is what you select. |
 | Spatial index | A multi-scale index (levels × `BigInt` cells) with no world bounds returns the visible objects. Off-screen content costs almost nothing, even when it is 2^5000 away. |
 | Level of detail | Content far below a pixel is skipped or summarized; identical opaque strokes are drawn in one call. |
-| Paths on the graphics card | A filled path with a plain colour (most of a drawing imported as SVG, such as text made of outlines) is sent to the graphics card once per zoom level, as buffers; each frame then only tells the card where it goes, so a frame costs about the same however many curves a drawing has, and copies of a drawing share one set. Fills are exact for both fill rules and edges are smoothed by multisampling. Runs of such paths are put on the canvas in their place, cut by their sheets, so what is under and over them is as before. Outlines, gradients, textures, effects and exports are drawn with Canvas 2D; without WebGL 2 everything is. |
+| Paths on the graphics card | Not used yet: a first way of drawing filled paths with WebGL 2 is in the app but off, as it was slower than Canvas 2D for a large drawing in many sheets. |
 | Outlines worked out once | A path's curves are flattened once for a zoom level and kept while the zoom stays within half and twice it, for every copy of the same shape; a frame spends at most a few milliseconds on new levels and draws from the nearest level made until the rest are done. |
 | Raster tile cache | For drawn objects: keeps panning and drawing over dense scenes near 2–3 ms per frame, and a bounded **zoom preview** keeps zooming responsive (the levels one out and one in are prepared while the view rests, the outer one first; zooming out past what is prepared, the edge is drawn exactly). On a dense canvas a ring of tiles one tile wide round the view is prepared too: while the view rests, and while it moves by whole pixels on frames that had nothing else to draw and time for a tile, the side it moves towards first, so a pan shows tiles made before rather than drawing them in the frame that uncovers them. A pan by a fraction of a pixel (a pointer between pixels, as Wayland, scaled screens and touchpads give) keeps the tiles, drawn at the nearest whole pixel, and builds them exactly once the view rests. On a dense canvas a zoom past the preview, or a view coming to rest, builds the new tiles a few a frame over the old ones drawn scaled, so no frame waits for a whole set; while the wheel keeps turning, a new set waits until the zoom holds still, and a view that costs less drawn directly than as tiles (a large picture is drawn once in each tile it covers) is drawn directly until then. |
 | Pictures at their shown size | A big picture (a photo, a long note's page) is drawn from a 512 px copy when it is small on the screen and from a 1024 px copy at a middle size; all its pixels are read only when it is shown big. Each copy is made once, then kept while memory allows. |

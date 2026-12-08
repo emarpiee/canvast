@@ -35,7 +35,9 @@ interface Gl {
 const MESH_BYTES = 256 * 2 ** 20;
 
 let state: Gl | null | undefined;
-let enabled = true;
+// shortcut: off by default: put into the 2D canvas run by run and tile by tile, the card waited on every copy and a large drawing in many
+// sheets went from 30 to 1 fps on a real machine (1.2.18); the card has to draw the whole view itself, in a canvas of its own, before this is on.
+let enabled = false;
 let without = 0;
 const meshes = new Map<readonly FlatPath[], Mesh>();
 let meshBytes = 0;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.19 — Graphics card drawing off again (2026-12-08)
+
+- **Fixed before release:** the graphics card's drawing of filled paths (1.2.18) made a large drawing in many sheets far slower (about 1 fps on a real machine): each run of paths was copied into the canvas, tile by tile, and each copy waited for the card. It is off; the canvas draws with Canvas 2D as in 1.2.17, and keeps what 1.2.18 shares between copies (B56) ([Rendering](README.md#rendering))
+
 ## 1.2.18 — Filled paths on the graphics card (2026-12-08)
 
 - **Changed:** filled vector paths with a plain colour are drawn by the graphics card (WebGL 2) where it is there: a path goes to the card once per zoom level, and each frame only says where it goes, so zooming a large drawing (text made of outlines, an imported illustration) costs about the same however many curves it has, and copies share one set. What else is on the canvas, the sheets' cuts and exports are drawn as before (B56) ([Rendering](README.md#rendering))
