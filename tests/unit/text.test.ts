@@ -378,3 +378,12 @@ describe("Font options > Basics: a decoration and a list style for all the words
     expect(listOf(md)).toBeNull();
   });
 });
+
+describe("a line height smaller than the letters", () => {
+  it("keeps the letters inside the text's bounds (so a click on them picks it), while its frame stays its lines", () => {
+    const md = "dpg";
+    expect(layoutText(md, Infinity, { lineHeight: 1.3 }).ink).toBeUndefined();
+    const tight = layoutText(md, Infinity, { lineHeight: 0.73 });
+    expect(tight.ink).toBeGreaterThan(0.1);
+  });
+});

@@ -86,6 +86,8 @@ export interface TextLayout {
   readonly lines: readonly Line[];
   readonly width: number;
   readonly height: number;
+  /** How far the letters reach above or below their lines, in em (a line height smaller than the font's letters); absent = 0. */
+  readonly ink?: number;
 }
 
 /** Horizontal alignment of the lines (absent on an object = left). Justify spreads the spaces of every line but the last of a paragraph. */
@@ -196,6 +198,7 @@ function padded(l: TextLayout, pad: number, H: number | undefined): TextLayout {
       lines: l.lines.map((ln) => ({ ...ln, top: ln.top + pad, bottom: ln.bottom + pad, baseline: ln.baseline + pad, glyphs: ln.glyphs.map((g) => ({ ...g, x: g.x + pad })), decos: ln.decos.map((d) => ({ ...d, x0: d.x0 + pad, x1: d.x1 + pad })) })),
       width: l.width + 2 * pad,
       height: H ?? l.height + 2 * pad,
+      ...(l.ink ? { ink: l.ink } : {}),
     };
     by.set(key, r);
   }
@@ -215,7 +218,7 @@ function setInside(o: TextObject, pad: number): TextLayout {
   if (!by) heights.set(l, (by = new Map()));
   let r = by.get(key);
   if (!r) {
-    r = { lines: dy ? l.lines.map((ln) => ({ ...ln, top: ln.top + dy, bottom: ln.bottom + dy, baseline: ln.baseline + dy })) : l.lines, width: l.width, height: H };
+    r = { lines: dy ? l.lines.map((ln) => ({ ...ln, top: ln.top + dy, bottom: ln.bottom + dy, baseline: ln.baseline + dy })) : l.lines, width: l.width, height: H, ...(l.ink ? { ink: l.ink } : {}) };
     by.set(key, r);
   }
   return r;
@@ -308,6 +311,7 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
   const lines: Line[] = [];
   let width = Number.isFinite(wrapEm) ? wrapEm : 0;
   let y = startY;
+  let ink = 0; // (how far the letters reach past their lines: see TextLayout.ink)
   /** The stretch of the shape the line being set runs in (none past the end of the shape: the words go on, visibly, under it). */
   let band: { x0: number; x1: number } | null = null;
   const blocks = parse(md);
@@ -391,6 +395,7 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
         for (let i = 0; i < placed.length; i++) placed[i] = { ...placed[i]!, x: placed[i]!.x + d };
       } else width = Math.max(width, x);
       const content = ((f.ascender - f.descender) / upm) * s * big;
+      ink = Math.max(ink, (content - lh) / 2);
       lines.push({ top: y, bottom: y + lh, baseline: y + (lh - content) / 2 + (f.ascender / upm) * s * big, scale: s, glyphs: placed, decos: [] });
       y += lh;
       first = false;
@@ -454,7 +459,7 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
       if (d > 0) lines[i] = { ...ln, glyphs: ln.glyphs.map((g) => ({ ...g, x: g.x + d })) };
     });
   }
-  return { lines: lines.map(withDecos), width, height: Math.max(y, lineHeight) };
+  return { lines: lines.map(withDecos), width, height: Math.max(y, lineHeight), ...(ink > 0 ? { ink } : {}) };
 }
 
 /** The lines under and through the runs of glyphs that ask for them (a run: neighbours with the same kind, size and colour), at the final places. */

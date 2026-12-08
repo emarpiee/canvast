@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.16 — Text with a small line height (2026-12-09)
+
+- **Fixed:** a text with a line height smaller than its letters could not be clicked on the parts of its letters above or below its lines, and those parts could disappear when zoomed far in ([Text](README.md#text))
+- **Fixed:** editing a text moved its words: the editor used a fixed line height, not the text's own ([Text](README.md#text))
+
+### For developers
+
+- `TextLayout.ink`: how far the letters reach past their lines, in em; `textInk` and the line culling of `draw-text.ts` include it
+
 ## 1.3.15 — Font options in two tabs (2026-12-09)
 
 - **Changed:** Font options has two tabs, as in a design tool: **Basics** (Decoration, Letter case, List style, Paragraph space, First line in, Most lines) and **Details** (Position, kerning, the font's features, axes), with a fixed height that scrolls; case, paragraph space, first line and line limit moved there from the Paragraph and box options ([Text](README.md#text))
