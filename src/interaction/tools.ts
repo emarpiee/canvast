@@ -40,6 +40,7 @@ import { ropeFor, ropeStep } from "./stabilizer";
 import { TILT_FULL_DEG, expandStroke } from "./pens";
 import { normalizeUnit, restack, unionBounds } from "../doc/edit-ops";
 import { MAX_SNAP_TARGETS, SNAP_PX, bestSnap } from "./snap";
+import { frameBox } from "../render/selection-frame";
 import { visibleObjects } from "../render/scene-view";
 import { nearestAlong, pathTextGrips, startFor } from "../text/glyph-space";
 import { draggedLength, handleLength, layoutHandleAt, layoutHandles, withHandleLength, type LayoutHandle } from "./layout-handles";
@@ -1864,7 +1865,7 @@ export function attachTools(
     const src: number[] = [], srcRefs: CornerRef[] = [], srcSegs: Seg[] = [];
     const onScreen = (b: ScreenBox): boolean => [b.minX, b.minY, b.maxX, b.maxY].every((v) => Math.abs(v) < 1e7);
     for (const po of vis) {
-      const b = po.box;
+      const b = frameBox(po); // (a text by its lines, as it is selected)
       if (chosen.has(po.obj.id) && !po.cover && onScreen(b) && src.length < 2 * MAX_SNAP_TARGETS) {
         const sh = shapeOnScreen(po);
         src.push(...sh.pts);

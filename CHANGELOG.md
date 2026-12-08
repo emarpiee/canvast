@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.7 — A text's box is its lines (2026-12-08)
+
+- **Changed:** a text is selected, snapped, aligned and laid out by its lines only, as a design tool's text box, without the margin of a quarter of its size that was round them; a side handle no longer moves the text by that margin ([Text](README.md#text))
+
+### For developers
+
+- `frameBounds` (model) is the box an object is placed by: a text's lines, every other kind's `localBounds`; `worldBounds` uses it, and `frameBox` gives it on screen (selection, hover, hit test and snapping). Drawing, culling, tiles and export keep the ink box (`localBounds`).
+
 ## 1.3.6 — Task lists and six headings in texts (2026-12-08)
 
 - **Added:** a text can hold task lists, lines with a box to tick (written `- [ ]` and `- [x]`, as in notes); a press on a box in the text being typed ticks it, and the list menu has **Task list** and **No list** ([Text](README.md#text))
