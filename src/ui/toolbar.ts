@@ -1312,7 +1312,13 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       if (free(fontSelect)) paintFonts();
       const size = q<HTMLInputElement>("[data-text-size]")!;
       if (free(size)) size.value = txt.sizePx === null ? "" : String(Math.round(txt.sizePx * 100) / 100);
-      for (const b of qa<HTMLElement>("[data-text-align]")) b.setAttribute("aria-checked", String(b.dataset["textAlign"] === txt.align));
+      for (const b of qa<HTMLButtonElement>("[data-text-align]")) {
+        b.setAttribute("aria-checked", String(b.dataset["textAlign"] === txt.align));
+        // (justify spreads wrapped lines: with an auto width no line wraps, so it would do nothing)
+        const off = b.dataset["textAlign"] === "justify" && txt.autoWidth;
+        if (b.disabled !== off) b.disabled = off;
+        b.title = off ? "Justify needs a fixed width" : b.getAttribute("aria-label")!;
+      }
       for (const b of qa<HTMLElement>("[data-text-fit]")) b.setAttribute("aria-checked", String((b.dataset["textFit"] === "width") === txt.autoWidth));
       q<HTMLElement>("[data-text-colour] [data-paint-chip]")!.style.background = txt.gradient ? paintCss(txt.gradient) : swatchBackground(txt.color);
       q<HTMLElement>("[data-text-outline] [data-paint-chip]")!.style.background = txt.outline ? swatchBackground(txt.outline.c) : "transparent";

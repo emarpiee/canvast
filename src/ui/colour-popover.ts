@@ -723,7 +723,30 @@ export function openOutlinePopover(anchor: HTMLElement, o: OutlineOptions): void
     (o.closed ? "" : `<p class="op-note">An open line is always centred on its path.</p>`);
   scrubNumbers(pop);
   const width = pop.querySelector<HTMLInputElement>(".op-width")!;
-  liveNumber(width, (v, final) => v >= 0 && o.onWidth(v, final));
+  // What does nothing now is greyed out, saying why: every choice with no line (width 0), the ends of a closed solid line (it has none)
+  let dash: string = o.dash;
+  const sync = (): void => {
+    const none = width.value.trim() !== "" && !(Number(width.value) > 0); // (empty: several outlines, mixed)
+    const off: Record<string, string | null> = {
+      align: !o.closed ? "An open line is always centred" : none ? "Set a width first" : null,
+      join: none ? "Set a width first" : null,
+      dash: none ? "Set a width first" : null,
+      cap: none ? "Set a width first" : o.closed && dash === "solid" ? "A closed solid line has no ends" : null,
+      "arrow-start": none ? "Set a width first" : null,
+      "arrow-end": none ? "Set a width first" : null,
+    };
+    for (const [key, why] of Object.entries(off)) {
+      const g = pop.querySelector<HTMLElement>(`[aria-labelledby="op-${key}"]`);
+      if (!g) continue;
+      for (const b of g.querySelectorAll<HTMLButtonElement>("button")) {
+        b.disabled = why !== null;
+        b.dataset["tip"] ??= b.title;
+        b.title = why ?? b.dataset["tip"]!;
+      }
+    }
+  };
+  sync();
+  liveNumber(width, (v, final) => { sync(); return v >= 0 && o.onWidth(v, final); });
   const miter = pop.querySelector<HTMLInputElement>("[data-miter]");
   if (miter) liveNumber(miter, (v, final) => final && v >= 1 && v <= 90 && o.onMiterAngle?.(v));
   for (const f of pop.querySelectorAll<HTMLInputElement>("[data-dash]")) liveNumber(f, (v, final) => final && o.onDashNumbers?.({ [f.dataset["dash"]!]: v }));
@@ -744,6 +767,8 @@ export function openOutlinePopover(anchor: HTMLElement, o: OutlineOptions): void
     else if (d["cap"]) o.onStyle({ cap: d["cap"] as CapChoice });
     else if (d["dash"]) {
       o.onStyle({ dash: d["dash"] as DashChoice });
+      dash = d["dash"];
+      sync();
       const preset = d["dash"] === "dotted" ? [0, 2] : [3, 2];
       for (const r of pop.querySelectorAll<HTMLElement>("[data-dash-row]")) r.hidden = d["dash"] === "solid";
       for (const [i, k] of ["len", "gap", "offset"].entries()) {
@@ -812,6 +837,13 @@ export function openTextBoxPopover(anchor: HTMLElement, o: TextBoxOptions): void
     num("cardPad", "Card space", String(Math.round((o.card?.pad ?? NOTE_CARD.pad) * 100) / 100), "em", 0, "0.05") +
     num("cardRadius", "Card rounding", String(Math.round((o.card?.radius ?? NOTE_CARD.radius) * 100) / 100), "em", 0, "0.05");
   let card = o.card;
+  // (the card's space and rounding do nothing without a card: greyed out until one is chosen)
+  const cardRows = (): void => {
+    for (const k of ["cardPad", "cardRadius"]) {
+      const f = pop.querySelector<HTMLInputElement>(`[data-field="${k}"]`);
+      if (f) { f.disabled = !card; f.title = card ? "" : "Choose a card first"; }
+    }
+  };
   // (where the words sit means something only in a set height: as tall as the words, there is nowhere to move them)
   const sits = (on: boolean): void => {
     for (const b of pop.querySelectorAll<HTMLButtonElement>("button[data-valign]")) b.disabled = !on;
@@ -847,6 +879,7 @@ export function openTextBoxPopover(anchor: HTMLElement, o: TextBoxOptions): void
       const put = (hex: string, final: boolean): void => {
         card = { fill: hex.slice(0, 7), pad: field("cardPad"), radius: field("cardRadius") };
         b.style.background = card.fill;
+        cardRows();
         b.replaceChildren();
         o.onChange({ card }, final);
       };
@@ -860,9 +893,11 @@ export function openTextBoxPopover(anchor: HTMLElement, o: TextBoxOptions): void
       const fill = b.dataset["card"];
       const field = (k: string): number => Number(pop.querySelector<HTMLInputElement>(`[data-field="${k}"]`)?.value) || 0;
       card = fill === "none" ? null : { fill, pad: field("cardPad"), radius: field("cardRadius") };
+      cardRows();
       o.onChange({ card }, true);
     } else o.onChange({ valign: b.dataset["valign"] as TextBoxOptions["valign"] }, true);
   });
+  cardRows();
   formRows(pop); // (the rows of every chip's form, ADR 0201)
   popHost().appendChild(pop);
   place(pop, anchor);

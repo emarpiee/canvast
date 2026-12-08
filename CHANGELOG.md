@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.24 — Options that do nothing are greyed out (2026-12-09)
+
+- **Changed:** options that cannot do anything in the case at hand are greyed out, their tooltip saying why: Justify with an auto width; an outline's Position, Corners, Line, Ends and arrows with no line (width 0) and its Ends on a closed solid line; a text's Card space and rounding with no card; Fixed quality while Adaptive quality is on; Longest trip while every trip takes the same time ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- Settings rows take `offWhen` (`src/ui/settings-view.ts`); the rule is in CLAUDE.md
+
 ## 1.3.23 — Short names (2026-12-09)
 
 - **Changed:** every name that has a description beside it (commands, menu rows, settings, buttons) is three words at most, the description saying the rest: 199 names made shorter, e.g. *Fit the selection in view* is *Fit selection*, *Rename notes on save* is *Rename on save*, *Text along a path* is *Text on path* ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
