@@ -19,9 +19,8 @@ export function niceStep(span: number): number {
 export const scrubbing = (): boolean => "scrubbing" in document.documentElement.dataset;
 
 /**
- * A scrubbed value that never skips: each frame it moves one step toward where the pointer says, so a fast swipe counts through every
- * value (it catches up a moment after the pointer stops) instead of jumping. `jump` goes straight there (Shift's round steps). `stop`
- * ends it and gives the value last shown, which is what the press is let go on.
+ * A scrubbed value: shown at once where the pointer says (a step per few pixels, so a normal swipe passes every value), never counting
+ * behind the pointer. `stop` ends it and gives the value last shown; `finish` lands it and runs the one change.
  */
 export function stepper(show: (v: number) => void): { to(start: number, target: number, step: number, jump?: boolean): void; stop(): number; finish(done: (v: number) => void): void } {
   let cur = NaN, target = NaN, st = 1, raf = 0;
@@ -39,23 +38,16 @@ export function stepper(show: (v: number) => void): { to(start: number, target: 
     if (!Number.isNaN(cur) && cur !== target) show((cur = target));
     end();
   };
-  const tick = (): void => {
-    raf = 0;
-    if (Number.isNaN(cur)) return;
-    if (cur === target) return void (then && end());
-    const next = target > cur ? Math.min(target, cur + st) : Math.max(target, cur - st);
-    cur = Math.abs(next - target) < st * 1e-6 ? target : next; // (no float crumbs: 40.98 + 1 + 1 … lands on the target exactly)
-    show(cur);
-    if (cur !== target) raf = requestAnimationFrame(tick);
-    else if (then) end();
-  };
   return {
     to(start, t, step, jump = false) {
       if (Number.isNaN(cur)) cur = start;
       target = t;
       st = step > 0 ? step : 1;
-      if (jump) { cancelAnimationFrame(raf); raf = 0; if (cur !== t) show((cur = t)); return; }
-      if (!raf) tick(); // (the first step at once, the rest one a frame)
+      // (the owner's ask: the number is where the pointer is, at once, never counting behind it; a step per few pixels keeps a normal swipe from skipping)
+      void jump;
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (cur !== t) show((cur = t));
     },
     stop() {
       cancelAnimationFrame(raf);
@@ -65,13 +57,12 @@ export function stepper(show: (v: number) => void): { to(start: number, target: 
       cur = target = NaN;
       return v;
     },
-    /** Let go: it counts on to the pointer's value, then `done` (the one change, the undo step). */
+    /** Let go: the value lands where the pointer is at once (the owner's ask: no counting on after the release), then `done` (the one change, the undo step). */
     finish(done) {
       finishing?.();
       then = done;
       if (Number.isNaN(cur) || cur === target) return end();
-      finishing = flush;
-      if (!raf) tick();
+      flush();
     },
   };
 }
@@ -152,6 +143,7 @@ export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or r
     const snap = e.shiftKey && !perScreenPx && Number.isFinite(span) && span <= 1000 ? niceStep(span) : 0; // (a long range: ten times faster instead, not steps of a hundred)
     let v = drag.start + Math.round(dx * perPx * (e.shiftKey && !snap ? 10 : 1)) * st;
     if (snap) v = Math.round(v / snap) * snap;
+    else if (!perScreenPx && v !== drag.start) v = Math.round(v / st) * st; // (from 81.69 it counts 82, 83 …: whole steps, never 82.69)
     v = Math.min(max, Math.max(min, v));
     const decimals = snap ? (String(Number(snap.toPrecision(6))).split(".")[1] ?? "").length : perScreenPx ? Math.max(0, Math.ceil(-Math.log10(st)) + 2) : (String(st).split(".")[1] ?? "").length;
     const places = Math.min(decimals + (step(i) ? 0 : perScreenPx ? 0 : 2), perScreenPx ? 20 : 6);
@@ -176,7 +168,7 @@ export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or r
       delete document.documentElement.dataset["scrubbing"];
       d.input.dispatchEvent(new Event("change", { bubbles: true }));
     };
-    if (d.moved && !cancelled && d.steps) return void d.steps.finish(done); // (counts on to where the pointer was, then one change)
+    if (d.moved && !cancelled && d.steps) return void d.steps.finish(done); // (lands where the pointer is, then one change)
     d.steps?.stop();
     delete document.documentElement.dataset["scrubbing"];
     if (!d.moved) {

@@ -1,4 +1,4 @@
-import { scrubNumbers } from "../colour-picker/scrub";
+import { finishScrub, scrubNumbers, scrubbing } from "../colour-picker/scrub";
 import type { PathObject } from "../doc/model";
 import { flowOf } from "../text/shape-flow";
 import { copyPlainText } from "../app/system-clipboard";
@@ -17,7 +17,7 @@ import { homeObject, newObjectId, pivotOf } from "../doc/model";
 import { radiansFromAngle } from "../core/angle";
 import { normalizeUnit } from "../doc/edit-ops";
 import type { Block, BlockType, Span } from "../text/markdown";
-import { MAX_MARKDOWN_LENGTH, decorated, isLinkUrl, linkUrlOf, listed, parse, serialize } from "../text/markdown";
+import { SCALE_RANGE, MAX_MARKDOWN_LENGTH, decorated, isLinkUrl, linkUrlOf, listed, parse, serialize } from "../text/markdown";
 import { BLOCK_GAP, BLOCK_SCALE, BULLETS, ITEM_GAP, LINE_HEIGHT, LIST_INDENT, MARK_AT, TASK_BOX, layoutOf } from "../text/layout";
 import { paintCss } from "../doc/paint";
 import { NEW_TEXT_PX, fitWidth, lookOf, withLook } from "../text/text-style";
@@ -276,6 +276,8 @@ export function mountTextEditor(
 
   const commit = (): void => {
     if (!target) return;
+    finishScrub(); // (a size still counting lands, and is applied to the words, before they are saved)
+    if (!target) return;
     const md = serialize(domToBlocks(box));
     if (md.length > MAX_MARKDOWN_LENGTH) {
       editor.message = `Text is too long to save (${md.length.toLocaleString()} of ${MAX_MARKDOWN_LENGTH.toLocaleString()} characters).`;
@@ -482,9 +484,17 @@ export function mountTextEditor(
   let wordsRange: Range | null = null;
   /** The size field says the size of the words at the caret (or where the selection starts). */
   const paintSize = (): void => {
-    if (!target || document.activeElement === sizeField) return;
-    const a = getSelection()?.anchorNode ?? null;
+    if (!target || document.activeElement === sizeField || scrubbing()) return; // (never over a number being scrubbed)
+    // (the first word the selection starts at: an anchor on a paragraph, as after a change of size, is the word inside it, not the paragraph's size)
+    const sel = getSelection();
+    let a: Node | null = sel?.rangeCount ? sel.getRangeAt(0).startContainer : null;
+    if (a && !(a instanceof Text)) {
+      const at = a.childNodes[sel!.getRangeAt(0).startOffset] ?? a;
+      a = document.createTreeWalker(at, NodeFilter.SHOW_TEXT).nextNode() ?? at;
+    }
     const own = lookOf(target, ppuNow()).sizePx;
+    // (the words can be 10% to 1000% of the text's own size: the field stops where they do, never saying a size they cannot have)
+    if (own) { sizeField.min = String(Math.round(own * SCALE_RANGE[0] * 100) / 100); sizeField.max = String(Math.round(own * SCALE_RANGE[1] * 100) / 100); }
     sizeField.value = own ? String(Math.round(own * (a && box.contains(a) ? scaleOf(a) : 1) * 100) / 100) : "";
   };
   liveNumber(sizeField, (v, final) => {

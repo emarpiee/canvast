@@ -1052,7 +1052,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     if (!sc) return;
     if (sc.label.hasPointerCapture(e.pointerId)) sc.label.releasePointerCapture(e.pointerId);
     if (sc.moved && !cancelled) {
-      // (counts on to where the pointer was, then the one stored change)
+      // (lands where the pointer is, then the one stored change)
       sc.steps.finish((v) => {
         delete document.documentElement.dataset["scrubbing"];
         if (Number.isNaN(v)) v = sc.last;

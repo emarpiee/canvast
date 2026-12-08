@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.28 — Scrubbing follows the pointer (2026-12-09)
+
+- **Changed:** a dragged number is where the pointer is at once, a step every few pixels: it no longer counts behind the pointer while held or after the release ([Numbers](README.md#the-interface-settings-and-keys))
+- **Fixed:** a scrub from a size with decimals (81.69) moves in whole steps (82, 83 …)
+- **Fixed before release:** the format bar's size field no longer flicks back to the old size while it is dragged, closing the text keeps the size just dragged, the field reads the selected words' size after a change, and it stops at what words can have (10% to 1000% of the text's size)
+
 ## 1.3.27 — Settings kept over a reload (2026-12-09)
 
 - **Fixed:** a setting changed just before a reload could come back as before in Chromium when the app is opened as a file: the settings' copy is now taken back before anything is drawn (B59) ([Your workspace and data](README.md#your-workspace-and-data))
