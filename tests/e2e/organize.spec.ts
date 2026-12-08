@@ -531,7 +531,7 @@ test("folders nest, an asset is in one folder at a time, and deleting a folder n
   const exported = async (flat: boolean): Promise<string[]> => {
     const [dl] = await Promise.all([p.waitForEvent("download"), (async () => {
       await sideAct(p, "folder", "Refs", "Export the files of folder Refs");
-      if (flat) await p.getByRole("radio", { name: /A ZIP, all files together/ }).check();
+      if (flat) await p.getByRole("radio", { name: /ZIP, flattened/ }).check();
       await p.getByTestId("choose-ok").click();
     })()]);
     expect(dl.suggestedFilename()).toBe("Refs.zip");

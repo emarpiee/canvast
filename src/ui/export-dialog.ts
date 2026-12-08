@@ -1075,7 +1075,7 @@ function openDialog(deps: ExportDeps, again = false): void {
 
   // The dialog's Download, Copy and Save to library run a command (ADR 0205) while it is open: its fields are that command's choices.
   commands.setProvider("export-dialog", () => (dlg.isConnected && dlg.open ? [{
-    id: "export.dialogRun", group: "Export", kind: "export", title: "Export with the dialog's choices", hint: "Download, copy or save to the library", risk: "confirm",
+    id: "export.dialogRun", group: "Export", kind: "export", title: "Export with choices", hint: "Download, copy or save to the library", risk: "confirm",
     options: [{ name: "action", type: "choice", doc: "what to do with it", required: true, choices: ["download", "copy", "library"] }],
     why: () => null, exec: (o) => run(o["action"] as "download" | "copy" | "library"),
   }] : []));

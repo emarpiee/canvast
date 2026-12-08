@@ -1188,12 +1188,12 @@ export class LibraryMirror {
 
   /** Whether files keep the item's name as written (Settings: Keep file names), else their tidy name. */
   keepNames: () => boolean = () => false;
-  /** Rename notes on save: how notes' files are named, over `keepNames`; null: as other files. */
+  /** Rename on save: how notes' files are named, over `keepNames`; null: as other files. */
   noteFileKeep: () => boolean | null = () => null;
   private keepsName(name: string): boolean {
     return (noteKindOf(name) ? this.noteFileKeep() : null) ?? this.keepNames();
   }
-  /** Whether a file in no library folder goes in its kind's folder (Settings: Sort files by kind), else may stay in the library's root. */
+  /** Whether a file in no library folder goes in its kind's folder (Settings: Sort by kind), else may stay in the library's root. */
   sortFiles: () => boolean = () => false;
 
   /** Files found renamed or moved outside the app, until someone listens (the links to them in notes follow, see `onMoved`). */

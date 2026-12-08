@@ -66,7 +66,7 @@ export type MarksChange = (change: (marks: ViewMark[]) => ViewMark[]) => void;
 /** The bookmarks whose menu was opened last (a view's, or a file's in the details): what the bookmark commands change. */
 let holder: MarksChange | null = null;
 commands.setProvider("file-bookmarks", () => (holder ? [
-  { id: "file.renameBookmark", group: "Bookmarks", kind: "bookmark", title: "Rename a file's bookmark", hint: "Its name in the list", risk: "edit", why: () => null,
+  { id: "file.renameBookmark", group: "Bookmarks", kind: "bookmark", title: "Rename file bookmark", hint: "Its name in the list", risk: "edit", why: () => null,
     options: [{ name: "at", type: "text", doc: "the bookmark's place", required: true }, { name: "name", type: "text", doc: "its new name", required: true }],
     exec: (o) => {
       const label = String(o["name"]).trim().slice(0, 120);
@@ -74,7 +74,7 @@ commands.setProvider("file-bookmarks", () => (holder ? [
       holder!((marks) => marks.map((m) => (m.at === o["at"] ? { ...m, label } : m)));
       return { ok: true };
     } },
-  { id: "file.deleteBookmark", group: "Bookmarks", kind: "bookmark", title: "Delete a file's bookmark", hint: "Only this bookmark", risk: "confirm", why: () => null,
+  { id: "file.deleteBookmark", group: "Bookmarks", kind: "bookmark", title: "Delete file bookmark", hint: "Only this bookmark", risk: "confirm", why: () => null,
     options: [{ name: "at", type: "text", doc: "the bookmark's place", required: true }],
     exec: (o) => void holder!((marks) => marks.filter((m) => m.at !== o["at"])) },
 ] : []));

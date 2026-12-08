@@ -81,8 +81,57 @@ export function objectsOf(src) {
   return out;
 }
 
-export function longTitles(src) {
+/**
+ * The commands and rows made by a file's own helper, where the name is a positional argument (the helper's signature in that file):
+ * file, helper, the name's place and the description's (counted from 0).
+ */
+export const HELPERS = [
+  { file: /src\/ui\/context-bar\.ts$/, fn: "cmd", name: 1, hint: 2 },
+  { file: /src\/ui\/toolbar\.ts$/, fn: "prop", name: 1, hint: 2 },
+  { file: /src\/ui\/settings-view\.ts$/, fn: "setCmd", name: 1, hint: 2 },
+  { file: /src\/app\/canvas-commands\.ts$/, fn: "cmd", name: 2, hint: 3 },
+  { file: /src\/ui\/text-editor\.ts$/, fn: "F", name: 2, hint: 3 },
+];
+
+/** The top-level arguments of every call `fn(` in `src`, each as its source text, with where the call starts. */
+export function callsOf(src, fn) {
+  const out = [];
+  const re = new RegExp(`(?<![\\w$.])${fn}\\(`, "g");
+  for (const m of src.matchAll(re)) {
+    let i = m.index + m[0].length, depth = 0, start = i;
+    const args = [];
+    while (i < src.length) {
+      const c = src[i];
+      if (c === '"' || c === "'" || c === "`") {
+        const q = c;
+        i++;
+        while (i < src.length && src[i] !== q) i += src[i] === "\\" ? 2 : 1;
+        i++;
+        continue;
+      }
+      if (c === "(" || c === "[" || c === "{") depth++;
+      else if (c === ")" || c === "]" || c === "}") {
+        if (depth === 0) { args.push(src.slice(start, i).trim()); break; }
+        depth--;
+      } else if (c === "," && depth === 0) { args.push(src.slice(start, i).trim()); start = i + 1; }
+      i++;
+    }
+    out.push({ at: m.index, args });
+  }
+  return out;
+}
+
+const literal = (a) => (a && /^"(?:[^"\\]|\\.)*"$/.test(a) ? JSON.parse(a) : a && /^'(?:[^'\\]|\\.)*'$/.test(a) ? a.slice(1, -1) : null);
+
+export function longTitles(src, file = "") {
   const found = [];
+  for (const h of HELPERS) {
+    if (!h.file.test(file)) continue;
+    for (const c of callsOf(src, h.fn)) {
+      const name = literal(c.args[h.name]);
+      if (typeof name === "string" && c.args[h.hint] !== undefined && wordsOf(name).length > MAX_WORDS) found.push({ at: c.at, key: h.fn, name, words: wordsOf(name).length });
+    }
+  }
   for (const o of objectsOf(src)) {
     if (!o.keys.has("hint") && !o.keys.has("help")) continue;
     for (const k of ["label", "title"]) {
@@ -107,7 +156,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const bad = [];
   for (const f of files) {
     const src = readFileSync(f, "utf8");
-    for (const t of longTitles(src)) bad.push(`${relative(root, f)}:${src.slice(0, t.at).split("\n").length}  ${t.key} "${t.name}" (${t.words} words)`);
+    for (const t of longTitles(src, f)) bad.push(`${relative(root, f)}:${src.slice(0, t.at).split("\n").length}  ${t.key} "${t.name}" (${t.words} words)`);
   }
   if (bad.length) {
     console.error(`check:titles: ${bad.length} name${bad.length === 1 ? "" : "s"} longer than ${MAX_WORDS} words (the description beside it says the rest):\n  ${bad.join("\n  ")}`);

@@ -178,7 +178,7 @@ export const LIBRARY_DRAG = "application/x-canvast-assets";
 
 /** The columns of the list layout: each can be shown or hidden and moved (Name always shows). */
 /** How wide the library panel (left) and the details panel (right) can be made on a wide screen, in pixels. */
-/** The most names "View in the library" puts in the search; a longer selection is picked in the whole list instead. */
+/** The most names "View in library" puts in the search; a longer selection is picked in the whole list instead. */
 const REVEAL_NAMES_MAX = 20;
 /** How many renames the offer of new names lists (it says how many there are in all). */
 const NEW_NAMES_SHOWN = 50;
@@ -426,7 +426,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     </div>
     <footer class="hud-bottom assets-statusbar" data-testid="assets-statusbar">
       <div class="hud-readout assets-readout" aria-live="off">
-        <span class="assets-hidden-bar" data-testid="hidden-mode-bar" role="status" title="Hidden mode: only hidden items are listed, and what you do here is done to them" hidden>${ICONS.eyeClosed}<span class="assets-hidden-label">Hidden mode</span><button type="button" data-action="hidden-stay" data-testid="hidden-mode-stay" aria-pressed="false" aria-label="Stay in hidden mode when leaving the library" title="Pin hidden mode: stay in it when leaving the library (also in Settings > Privacy)">${ICONS.pin}</button><button type="button" data-action="exit-hidden" data-testid="hidden-mode-exit" aria-label="Exit hidden mode" title="Exit hidden mode: the hidden items leave this screen, still unlocked (devices they are shared with can open them)">${ICONS.logOut}Exit</button><button type="button" data-action="lock-hidden" data-testid="hidden-mode-lock" aria-label="Lock the hidden items" title="Lock: nothing opens the hidden items, here or on a shared device, until the password is typed again" hidden>${ICONS.lockKeyhole}Lock</button></span>
+        <span class="assets-hidden-bar" data-testid="hidden-mode-bar" role="status" title="Hidden mode: only hidden items are listed, and what you do here is done to them" hidden>${ICONS.eyeClosed}<span class="assets-hidden-label">Hidden mode</span><button type="button" data-action="hidden-stay" data-testid="hidden-mode-stay" aria-pressed="false" aria-label="Stay hidden outside" title="Pin hidden mode: stay in it when leaving the library (also in Settings > Privacy)">${ICONS.pin}</button><button type="button" data-action="exit-hidden" data-testid="hidden-mode-exit" aria-label="Exit hidden mode" title="Exit hidden mode: the hidden items leave this screen, still unlocked (devices they are shared with can open them)">${ICONS.logOut}Exit</button><button type="button" data-action="lock-hidden" data-testid="hidden-mode-lock" aria-label="Lock the hidden items" title="Lock: nothing opens the hidden items, here or on a shared device, until the password is typed again" hidden>${ICONS.lockKeyhole}Lock</button></span>
         <span class="assets-count" data-testid="assets-count"></span>
         <span class="assets-picked" data-testid="assets-picked" hidden></span>
         <span class="assets-total" data-testid="assets-total"></span>
@@ -904,7 +904,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         { value: "upload", label: "Upload a picture", help: "Choose one from your computer. It is saved small, not added to the library." },
         { value: "paste", label: "Paste a picture", help: "Use the picture you copied." },
         { value: "auto", label: "Original", help: `Show ${hashes.length === 1 ? "the item's" : "the items'"} own picture again.` },
-        { value: "delete", label: "Delete an uploaded thumbnail…", help: "Items that use it show their own picture again." },
+        { value: "delete", label: "Delete uploaded thumbnail…", help: "Items that use it show their own picture again." },
       ],
       confirmLabel: "Choose",
     }).finally(() => document.removeEventListener("paste", onPaste, true));

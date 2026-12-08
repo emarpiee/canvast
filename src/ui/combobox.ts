@@ -11,7 +11,7 @@ import { placeMenu } from "./more-menu";
  * - A field with `data-native` keeps the browser's own list (none does today).
  * - A field with `data-search` has a search field at the top of its list (its value is the placeholder): typed words keep the choices that
  *   have them all, in the name or the hint. With `data-keep-open` a click applies a choice and leaves the list open (a font tried, then
- *   the next); a choice the field does not keep (an action such as "Add a font file") closes it.
+ *   the next); a choice the field does not keep (an action such as "Add font file") closes it.
  * - An option's `data-style` is its row's own look (a font in its own letters), its `data-hint` a quieter word after the name.
  * - An option with `data-font` is a font (ui/font-choice.ts): the select's `data-sample` (else its name) in its letters, its name after it,
  *   its `data-title` (the file) on hover, found by either.

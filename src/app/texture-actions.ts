@@ -49,7 +49,7 @@ export function createTextureHooks(deps: {
   );
   // (a picture file chosen for a fill or an outline is kept in the library: a command, as every change is, ADR 0205)
   commands.setProvider("fill-import", () => [
-    { id: "fill.importPicture", group: "Properties", kind: "selection", title: "Import a picture for a fill", hint: "Into the library, for the fill", risk: "edit", why: () => null,
+    { id: "fill.importPicture", group: "Properties", kind: "selection", title: "Import fill picture", hint: "Into the library, for the fill", risk: "edit", why: () => null,
       options: [{ name: "file", type: "json", doc: "the picture file (in the page)", required: true }],
       exec: async (o) => {
         if (!(o["file"] instanceof File)) return { ok: false, error: '"file" is a picture file (in the page).' };

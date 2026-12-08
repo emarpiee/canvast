@@ -42,7 +42,7 @@ export async function saveRecentAsMacro(by: "any" | "person" | "agent", ticked =
     titleId: "macro-recent-title",
     html: `
     <h2 id="macro-recent-title">Save actions as a macro</h2>
-    <p>${by === "agent" ? "What the AI agent did" : "What was done"} lately, oldest first: tick the steps to keep, to run them again or give them to an AI agent.</p>
+    <p>${by === "agent" ? "AI agent activity" : "What was done"} lately, oldest first: tick the steps to keep, to run them again or give them to an AI agent.</p>
     <label class="dlg-field is-inline"><span class="dlg-label">The last</span><input type="number" class="prompt-input is-short" data-recent-count min="1" max="${recent.length}" value="${n0}"><span class="dlg-label">of ${plural(recent.length, "action")}</span></label>
     <ul class="confirm-list agent-log macro-recent">${recent.map((r, i) => `<li><label><input type="checkbox" data-recent="${i}"${i >= recent.length - n0 ? " checked" : ""}> <time>${new Date(r.at).toLocaleTimeString()}</time> <span class="agent-log-what">${esc(r.title)} <small>${esc(r.id)}${r.by === "agent" ? " · AI agent" : ""}</small></span></label></li>`).join("")}</ul>
     ${fieldHtml("Name", `<input type="text" class="prompt-input" data-macro-name maxlength="120" spellcheck="false">`)}

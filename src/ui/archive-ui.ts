@@ -127,9 +127,9 @@ export async function runExportFolder(session: Session, folder: { id: string; na
     title: `Export “${folder.name}”`,
     lines: [`${plural(hashes.length, "file")}, with ${hashes.length === 1 ? "its" : "their"} names in the library.`],
     choices: [
-      ...(bridge ? [{ value: "dir-folder", label: "A folder, keeping its folders", help: "A folder of the same name, where you choose (outside the workspace), with its subfolders inside it." }, { value: "dir-flat", label: "A folder, all files together", help: "Every file in one folder; two of the same name are numbered." }] : []),
-      { value: "zip-folder", label: "A ZIP, keeping its folders", help: "Its subfolders inside the ZIP." },
-      { value: "zip-flat", label: "A ZIP, all files together", help: "Every file at the top of the ZIP; two of the same name are numbered." },
+      ...(bridge ? [{ value: "dir-folder", label: "Folder with subfolders", help: "A folder of the same name, where you choose (outside the workspace), with its subfolders inside it." }, { value: "dir-flat", label: "Folder, flattened", help: "Every file in one folder; two of the same name are numbered." }] : []),
+      { value: "zip-folder", label: "ZIP with subfolders", help: "Its subfolders inside the ZIP." },
+      { value: "zip-flat", label: "ZIP, flattened", help: "Every file at the top of the ZIP; two of the same name are numbered." },
     ],
     confirmLabel: "Export",
   });
@@ -225,7 +225,7 @@ export async function runImport(session: Session, picked: File | readonly File[]
     const empty = here.every((c) => c.objectCount === 0);
     const choices = [
       { value: "update", label: "Update this workspace", help: "As the backup is: its canvases replace theirs here, an item's details are the backup's. What changed here since your last backup is kept beside, as a conflict copy; what the backup does not have goes to a board of its own, or the library's deleted items." },
-      { value: "add", label: "Add as new boards", help: "Beside what is here: nothing here changes, the files and details it brings are added or merged." },
+      { value: "add", label: "Add as boards", help: "Beside what is here: nothing here changes, the files and details it brings are added or merged." },
     ];
     const mode = await chooseDialog({ title: `How to import ${file.name}?`, lines: [ours ? "It holds canvases of this workspace." : empty ? "This workspace is empty." : "It is a backup of another workspace."], choices: plan.partial ? [choices[1]!] : ours || empty ? choices : [choices[1]!, choices[0]!], confirmLabel: "Next" });
     if (mode === null) return;

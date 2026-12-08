@@ -340,7 +340,7 @@ export async function openModelView(el: HTMLElement, file: FileFacts, deps: View
       else return { ok: false, error: `No line style "${String(o["style"])}".` };
       return { ok: true };
     }, [{ name: "style", type: "text", doc: "a preset's or a saved style's name", required: true }]),
-    mv("model.saveLineStyle", "Save these lines as a style", "Kept in Styles, for any model", () => deps.session.styles.add(LINE_STYLE_KIND.id, "", cleanLineStyle(look)).then((made) => say(made ? `Saved the line style “${made.name}” in Styles.` : "The line style could not be saved."))),
+    mv("model.saveLineStyle", "Save line style", "Kept in Styles, for any model", () => deps.session.styles.add(LINE_STYLE_KIND.id, "", cleanLineStyle(look)).then((made) => say(made ? `Saved the line style “${made.name}” in Styles.` : "The line style could not be saved."))),
     mv("model.bookmark", "Bookmark this view", "Or take the bookmark away", () => void toggleMark()),
     mv("model.goTo", "Go to a bookmarked view", "Its turn and zoom", (o) => void go(String(o["at"])), [{ name: "at", type: "text", doc: "the bookmark's place", required: true }]),
     mv("model.turnaround", "Place a turnaround", "Views all round it, on the canvas", () => turnaround()),
@@ -353,7 +353,7 @@ export async function openModelView(el: HTMLElement, file: FileFacts, deps: View
     const items: MenuItem[] = [
       ...LINE_PRESETS.map((p) => ({ label: p.label, hint: p.hint, icon: ICONS.draftingCompass, id: `line-${p.id}`, command: "model.lineStyle", run: () => void pressCommand("model.lineStyle", { style: p.id }) })),
       ...saved.map((s, i) => ({ label: s.name, hint: LINE_STYLE_KIND.summary(s.data), icon: ICONS.draftingCompass, sep: i === 0, command: "model.lineStyle", run: () => void pressCommand("model.lineStyle", { style: s.id }) })),
-      { label: "Save these lines as a style", hint: "Kept in Styles, for any model", icon: ICONS.save, sep: true, command: "model.saveLineStyle", run: () => void pressCommand("model.saveLineStyle") },
+      { label: "Save line style", hint: "Kept in Styles, for any model", icon: ICONS.save, sep: true, command: "model.saveLineStyle", run: () => void pressCommand("model.saveLineStyle") },
     ];
     openMoreMenu(b, items, "Line styles");
   };

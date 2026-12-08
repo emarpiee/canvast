@@ -27,7 +27,7 @@ interface Saved {
   /** The code guests type, and the file managers' password: kept until the person asks for new ones. */
   code?: string;
   davPassword?: string;
-  /** Start sharing when the app opens (off by default; the hidden items are never shared at a start): the parts that were on. */
+  /** Share on start (off by default; the hidden items are never shared at a start): the parts that were on. */
   autoStart?: boolean;
   guestsOn?: boolean;
   davOn?: boolean;

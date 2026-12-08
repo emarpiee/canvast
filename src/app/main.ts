@@ -1102,7 +1102,7 @@ async function start(): Promise<void> {
       let add = opts.add ?? false;
       const HINT: Record<RevealWhy, string> = { hidden: "Hidden: click to show it", locked: "Locked: click to unlock it", mask: "Part of a mask" };
       const items = (): MenuItem[] => [
-        { id: "reveal-add", label: "Add to the selection", hint: "Click to add or remove; click outside to end", icon: ICONS.listChecks, checked: add, command: "select.items", run: () => { add = !add; } }, // (how the rows below select: they run select.items)
+        { id: "reveal-add", label: "Add to selection", hint: "Click to add or remove; click outside to end", icon: ICONS.listChecks, checked: add, command: "select.items", run: () => { add = !add; } }, // (how the rows below select: they run select.items)
         ...rows.map((r, i): MenuItem => {
           const on = r.ids.every((id) => editor.selection.has(id));
           return { command: r.why === "hidden" ? "item.unhide" : r.why === "locked" ? "item.unlock" : "select.items", id: `reveal:${r.key ?? r.ids[0]}`, label: `${"\u2003".repeat(r.depth ?? 0)}${r.label}`, hint: r.why ? HINT[r.why] : r.from === "selection" ? "In the selection: select this one" : "Select this one", icon: r.icon, checked: on, disabled: r.why === "mask", ...(r.sep && i > 0 ? { sep: true } : {}), run: () => {
@@ -1158,7 +1158,7 @@ async function start(): Promise<void> {
     openSearch: (prefix) => canvasSearch.open(prefix),
     // The list to choose from (ADR 0151), one for a long press and Ctrl+click: what is under the pointer (hidden and locked objects too, which a
     // press shows or unlocks), then, inside the selection's box, what the selection holds (a group's items, or each selected thing). A row
-    // outlines its thing while touched and picks it when pressed; "Add to the selection" keeps what is picked; on touch the right-click menu follows.
+    // outlines its thing while touched and picks it when pressed; "Add to selection" keeps what is picked; on touch the right-click menu follows.
     revealList: (at, pick, opts) => openChoiceList(at, pick, opts),
   });
   /** The parts of a view of a canvas: its document, camera, editor, index, focus key and names, and whether it is the view in use. */
@@ -2403,7 +2403,7 @@ async function start(): Promise<void> {
   };
   // The Note tool's click or box (ADR 0205: a command, which waits for the note's file).
   commands.setProvider("note-tool", () => [
-    { id: "canvas.newNoteAt", group: "Canvas", kind: "canvas", title: "New note on the canvas", hint: "A note file, its card where you click", risk: "edit", why: () => null,
+    { id: "canvas.newNoteAt", group: "Canvas", kind: "canvas", title: "New canvas note", hint: "A note file, its card where you click", risk: "edit", why: () => null,
       options: [{ name: "x", type: "number", doc: "where, in px from the canvas's left", required: true }, { name: "y", type: "number", doc: "where, in px from its top", required: true }, { name: "width", type: "number", doc: "its card's width in px", min: 1, max: 100000 }],
       exec: (o) => newNoteAt({ x: Number(o["x"]), y: Number(o["y"]) }, o["width"] === undefined ? undefined : Number(o["width"])) },
   ]);
@@ -2528,7 +2528,7 @@ async function start(): Promise<void> {
       next.push({ ...{ id, frame, anchor, unit, z, opacity, attachmentTargetId, rot, constraint, parent, groups, name, groupNames, blend, tags }, kind: "image", assetId: rec.hash, w: t.w, h: (t.w * rec.pixelH) / rec.pixelW, pixelW: rec.pixelW, pixelH: rec.pixelH } as ImageObject);
     }
     if (!next.length) return;
-    doc.commit(doc.transaction(next.length === 1 ? "Make a note file" : `Make ${plural(next.length, "note file")}`, next));
+    doc.commit(doc.transaction(next.length === 1 ? "Make note file" : `Make ${plural(next.length, "note file")}`, next));
     editor.message = next.length === 1 ? "The note is a note file in the library now: double-click its card to edit it." : `${plural(next.length, "note")} ${be(next.length)} note files in the library now.`;
     editor.changed();
   };
@@ -2620,7 +2620,7 @@ async function start(): Promise<void> {
     title("zoom-in", keyed("Zoom in", "view.zoomIn"));
     title("cam-back", keyed("Previous view", "view.back"));
     title("cam-fwd", keyed("Next view", "view.forward"));
-    title("fit-selection", keyed("Fit the selection in view", "view.focus"));
+    title("fit-selection", keyed("Fit selection", "view.focus"));
     title("fit-all", keyed("Fit everything visible at this zoom in view", "view.focus", " again"));
     title("home", keyed("Return to origin", "view.home"));
   };
@@ -3249,7 +3249,7 @@ async function start(): Promise<void> {
   };
   // Library items (a Library card, a Pins gallery's) dropped on a view of a canvas: placed where they are let go; files from another app go into the library first
   commands.setProvider("canvas-drops", () => [{
-    id: "canvas.drop", group: "Canvas", kind: "canvas", title: "Drop on a canvas", hint: "Files placed where they are let go", risk: "refused", why: () => null,
+    id: "canvas.drop", group: "Canvas", kind: "canvas", title: "Canvas drop", hint: "Files placed where they are let go", risk: "refused", why: () => null,
     options: [{ name: "view", type: "text", doc: "the canvas view's key", required: true }, { name: "x", type: "number", doc: "where, on the screen", required: true }, { name: "y", type: "number", doc: "where, on the screen", required: true }, { name: "hashes", type: "ids", doc: "library files" }, { name: "files", type: "json", doc: "files from another app (in the page)" }],
     exec: async (o) => {
       const t = dropViews.get(String(o["view"]))?.();
@@ -3451,7 +3451,7 @@ async function start(): Promise<void> {
     return onPaste(e);
   };
   commands.setProvider("paste-event", () => [{
-    id: "edit.pasted", group: "Edit", kind: "edit", title: "Paste what is on the clipboard", hint: "Objects, pictures, words or a colour", risk: "refused", why: () => null,
+    id: "edit.pasted", group: "Edit", kind: "edit", title: "Paste clipboard", hint: "Objects, pictures, words or a colour", risk: "refused", why: () => null,
     options: [{ name: "event", type: "json", doc: "the paste (in the page)" }, { name: "copied", type: "boolean", doc: "what was copied here" }],
     exec: (o) => {
       if (o["copied"] === true) return void pasteObjects(doc, editor, view, null);

@@ -887,7 +887,7 @@ test("a note's created and modified are automatic: a save writes them, under the
   await p.keyboard.type(": z");
   await p.keyboard.press("Control+s");
   await expect.poll(async () => (await saved()).find((f) => f.key === "title")?.value).toBe("Datedxy: z");
-  // Rename notes on save: off, the name stays (above). On: from the heading, as written but for what a file cannot hold; then clean. A rename keeps the note's text.
+  // Rename on save: off, the name stays (above). On: from the heading, as written but for what a file cannot hold; then clean. A rename keeps the note's text.
   const named = () => p.evaluate(async () => (await window.__canvastDebug.assetListing()).entries.map((e) => e.name));
   expect(await named()).toEqual(["d.md"]);
   await p.evaluate(() => window.__canvastDebug.setSetting("notes.renameOnSave", true));
@@ -948,7 +948,7 @@ test("Copy, by kind of file: words of notes, joined when several; only a name wh
   await expect.poll(objects).toBe(2);
 });
 
-test("Note cards show properties: a card shows the note's chosen properties, at once", async ({ app }) => {
+test("Cards show properties: a card shows the note's chosen properties, at once", async ({ app }) => {
   const p = app.page;
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "b.md", mimeType: "text/markdown", buffer: Buffer.from("---\nstatus: done\n---\n# Words\n") });
@@ -977,7 +977,7 @@ test("Note cards show properties: a card shows the note's chosen properties, at 
   await expect.poll(tall, "its label takes a line of the page").toBeGreaterThan(plain);
 });
 
-test("Settings > Notes: Save notes on close saves without asking; Notes open in sets the mode; the / menu offers blocks at a line's start, never inside a word", async ({ app }) => {
+test("Settings > Notes: Save on close saves without asking; Notes open in sets the mode; the / menu offers blocks at a line's start, never inside a word", async ({ app }) => {
   const p = app.page;
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: "Notes", exact: true }).click();
@@ -1048,7 +1048,7 @@ test("the Note tool (M) makes a note file in the Notes folder, places its card a
   await p.getByTestId("assets-side").getByRole("button", { name: /^Notes/ }).click();
   await expect(p.getByTestId("asset-card")).toHaveCount(2);
   await expect(card(p, made.assetId!)).toContainText("Buy paper");
-  // Settings > Notes > Files on a canvas: Window opens it centred over the canvas; a press beside it closes it.
+  // Settings > Notes > Canvas files: Window opens it centred over the canvas; a press beside it closes it.
   await p.getByTestId("view-settings").click();
   await p.getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.panelMode"] select').selectOption("window");

@@ -183,7 +183,7 @@ Outside your workspace folders, in the app's data folder (above):
 
 | What | Where | Holds |
 | --- | --- | --- |
-| A working copy of each workspace | `Partitions/`, `library-db/`, `library-looks/` | Boards, canvases and the library, so the app opens fast. Hidden items' pictures and thumbnails are encrypted there; their names, tags and notes are readable there unless *Keep hidden items' names off this device while locked* is on (Settings > Privacy) |
+| A working copy of each workspace | `Partitions/`, `library-db/`, `library-looks/` | Boards, canvases and the library, so the app opens fast. Hidden items' pictures and thumbnails are encrypted there; their names, tags and notes are readable there unless *Lock hidden names* is on (Settings > Privacy) |
 | This device's settings | `Partitions/` | Theme, shortcuts, panels, tools and the other *This device* settings (the workspace's are in its folder, with a copy here). Deleting it resets them; a backup restores them |
 | Recent workspaces | `workspaces.json`, `partitions.json` | Their folders' paths |
 | The window | `window.json` | Its frame, and its last size and place while *Remember window size* is on |
@@ -193,7 +193,7 @@ Outside your workspace folders, in the app's data folder (above):
 
 | Do | Why |
 | --- | --- |
-| Turn on *Keep hidden items' names off this device while locked* | The working copy then keeps no hidden item's name |
+| Turn on *Lock hidden names* | The working copy then keeps no hidden item's name |
 | Leave *Remember the Hidden password* off | The password is asked each time |
 | Lock the hidden items before leaving the computer | Closing the app locks them too |
 | Avoid *Open in default app* for hidden items | The other app may keep its own copy or recent-files entry |
@@ -384,7 +384,7 @@ Put a print and its label on a sheet: the sheet holds them, moves them as one an
 | Feature | What it does |
 | --- | --- |
 | **Drawing a sheet** over objects | Puts the ones wholly inside it on the sheet, in one undo step (ones it only crosses stay out) |
-| **Sheets menu** (Actions bar) | *Put the selection on a sheet* (`Ctrl+Alt+G`), *Put each on its own sheet* (a picture's sheet is exactly its size, with no fill), *Fit to contents*, *Release*, *Auto layout*; for one object on a sheet, **Fill the sheet** (covers it, keeps its shape, what passes the edge is cut), **Fit in the sheet** (all of it inside) and **Stretch to the sheet** (its width and height; shapes and pictures), each centred |
+| **Sheets menu** (Actions bar) | *Put the selection on a sheet* (`Ctrl+Alt+G`), *Sheet for each* (a picture's sheet is exactly its size, with no fill), *Fit to contents*, *Release*, *Auto layout*; for one object on a sheet, **Fill the sheet** (covers it, keeps its shape, what passes the edge is cut), **Fit in sheet** (all of it inside) and **Stretch to sheet** (its width and height; shapes and pictures), each centred |
 | **Clip** | What is outside the sheet is hidden, with its blur and shadows and a video while it plays; the clip button on its row in Layers shows it again |
 | **Ratio** | The Properties bar's *Ratio* field: `16:9`, `A4 portrait`, a number, or a size in px (`2000 x 1920` becomes `25 : 24`); a preset from *Shapes…*; **Turn** on its side. A new ratio keeps the area and the top-left corner. One selected shape has the same field |
 | **Custom ratios** | *Save this ratio…* at the top of the *Shapes…* list asks in one dialog for its name (left empty: the next free one) and its ratio (the sheet's at first; a ratio or a size in px, made a ratio); they are listed under *Custom* and given as saved, upright or on the side. Rename, change, update from the selection or delete them under *Ratios* in the Styles panel (*Manage custom ratios…*). They are kept in the workspace and always go with a backup and an Advanced export |
@@ -404,7 +404,7 @@ Let a sheet lay its pictures out in a grid that stays tidy as you add more.
 | Turn it on | |
 | --- | --- |
 | On a sheet | `Shift+A`, **Auto layout** in the Sheets menu of the Actions bar, or the layout badge on the sheet's row in Layers. It reads the layout from where objects are, so they stay put |
-| On loose objects | `Shift+A`, or **Auto layout on a new sheet** in the Sheets menu: a new sheet round them (with no fill) that lays them out and fits them |
+| On loose objects | `Shift+A`, or **Auto layout sheet** in the Sheets menu: a new sheet round them (with no fill) that lays them out and fits them |
 
 | Control (Properties bar, sheet selected) | What it does |
 | --- | --- |
@@ -419,7 +419,7 @@ Let a sheet lay its pictures out in a grid that stays tidy as you add more.
 | **Columns and rows** | For a grid: each column and row **Hug** (as large as what is in it), **Fixed** (a size in px) or **Share** (a share of the room left, never smaller than what is in it); rows past those set hug |
 | **Row** | For justified rows: the height a row aims at before it is made as wide as the sheet |
 | **Order** | The stacking order (as Layers lists it), or a rule kept as objects are added: name A–Z or Z–A (a picture's name as placed, a text's first words), newest first (when the picture's file came into the library), largest first, by kind. An Arrange order on objects of the sheet sets it too |
-| **Layout styles** | Your saved layouts, and *Save this layout as a style*: kept in the [Styles](#styles) panel, given to a selected sheet from there or this menu. Lengths are kept in px as seen |
+| **Layout styles** | Your saved layouts, and *Save layout style*: kept in the [Styles](#styles) panel, given to a selected sheet from there or this menu. Lengths are kept in px as seen |
 
 | On the sheet itself | |
 | --- | --- |
@@ -472,14 +472,14 @@ Line studies up along their bottom edges.
 | **Align and distribute** | The Align menu of the Actions bar lines the selection up by its edges or middles, or spaces it evenly. One object on a sheet aligns with its sheet |
 | **Arrange in a grid** | By name, date, size or type, with a gap: once, where they are. With **Keep it tidy** (in the Arrange menu, or Settings > Drawing) the grid is made as a sheet with [auto layout](#auto-layout), its order kept as a rule, so it stays a grid as objects are added |
 | **On a sheet with auto layout** | The sheet places what is on it: Align and distribute are greyed out (the sheet's own alignment is in the bar), and an Arrange order becomes the sheet's Order rule |
-| **Size** menu | Gives the selected pictures, note cards, shapes, strokes and text the width or height of the smallest, the middle or the largest of them, in proportion. **Reset size** puts pictures, videos, GIFs, sounds and note cards back to the size they are placed at, at the current zoom (one pixel of the file for one of the screen; a note card at Settings > Notes > Note tool card size), about their middle. Several selected keep their layout: they move apart only as far as it takes to keep their gaps |
+| **Size** menu | Gives the selected pictures, note cards, shapes, strokes and text the width or height of the smallest, the middle or the largest of them, in proportion. **Reset size** puts pictures, videos, GIFs, sounds and note cards back to the size they are placed at, at the current zoom (one pixel of the file for one of the screen; a note card at Settings > Notes > Note card size), about their middle. Several selected keep their layout: they move apart only as far as it takes to keep their gaps |
 | **Copy, cut, paste, duplicate** | `Ctrl/⌘+C`, `X`, `V`, `D`; `Alt`+drag copies (holding `Alt` over the selection shows the copy cursor, +) |
 | **Groups** | `Ctrl/⌘+G`; a click on a group (also a boolean group) selects all of it; its shapes line up with each other only when you select them one by one (in Layers, or inside the group). A group or several selected move from anywhere in their box, gaps too; press outside it to draw a selection box |
 | **Selection box and lasso** | Take what they touch. A group comes whole only when all of it is inside; otherwise only the parts touched (a pencil or ink line, a boolean group and a pattern always come whole). Nothing smaller than 2 pixels on the screen is taken, such as what lies deep inside a dot when zoomed far out |
 | **Kind chips** | With a mixed selection, chips at the start of the Actions bar (All, Pictures, Media, Shapes, Strokes, Texts) narrow it to one kind |
 | **Hide and lock** | *Show all hidden* and *Unlock all* bring everything back |
 
-**Snapping** (the magnet button turns it off; *Snap to the grid* and *Snap distance* are in Settings > Drawing):
+**Snapping** (the magnet button turns it off; *Snap to grid* and *Snap distance* are in Settings > Drawing):
 
 | What snaps | How |
 | --- | --- |
@@ -520,7 +520,7 @@ Find and pick a print buried under others in a pile.
 | `Ctrl`+click | Selects exactly that object, even deep inside a group, mask or sheet. On a revealed outline you get the object it belongs to, even under a filled shape; elsewhere you get the top object (`Ctrl`+`Alt`+click goes down the stack) |
 | In the list, move onto a row | Its outline turns strong; `Ctrl`+click selects it, `Ctrl`+`Shift`+click adds or removes it. Selected ones are ticked |
 | Hold `Ctrl` over an empty spot inside the selection | The list holds everything the selection holds, groups by their Layers name with their objects indented under them |
-| A long list | Up to 16 rows show; the wheel scrolls it while `Ctrl` is held, and with *Scroll the Ctrl list at its ends* on (Settings > Navigation) so does resting the pointer on its top or bottom row or just past it (the list stays open there) |
+| A long list | Up to 16 rows show; the wheel scrolls it while `Ctrl` is held, and with *Ctrl list scrolls* on (Settings > Navigation) so does resting the pointer on its top or bottom row or just past it (the list stays open there) |
 | `Ctrl`+click where nothing can be picked, or a long press on a touch screen | Opens a menu of the same rows: what is here, hidden and locked objects too (clicked, they are shown or unlocked), and what the selection holds |
 | Drag from inside a selected object | It moves, even under other objects. A click without moving still selects the top object |
 
@@ -547,7 +547,7 @@ Keep your references in sight while you work: a canvas of studies, or a folder o
 | A pinned canvas | The canvas itself: its tools (the ones the toolbar sets), keys, wheel and pinch, right-click menu and undo, over any view, on the view you pressed last; the Actions bar, floating over the bottom of the window, has its **Arrange** (without Keep it tidy); the right-click menu, and a finger held still on a touch screen, give a short one (copy, paste, duplicate, order, delete, select all, fit). The canvas you are on is the same in both: what you change in one is changed in the other |
 | Pictures of the library | The library's own grid of the folder's pictures (no bar, sidebar or details); a double-click opens its viewer in the window (the picture large, its filmstrip, zoom and Fit, the slideshow), and its back arrow returns to the grid |
 | Bringing pictures over | Drag a gallery's card, or a Library card, onto a canvas or a pinned one; drag a picture off the canvas onto a pinned canvas (it stays where it was); drop files from another app onto a pinned canvas, or paste a picture copied there (it goes into the library and in the middle of the window) |
-| The window | Move it by its title, size it from its bottom corner, press its title to fold it. **More** (⋯): **Opacity…** (a slider), **Let clicks through** (to what is under it; its title still takes them) and, in the desktop app, **Float over other apps** (a live picture of it in a window above every app, view only) |
+| The window | Move it by its title, size it from its bottom corner, press its title to fold it. **More** (⋯): **Opacity…** (a slider), **Let clicks through** (to what is under it; its title still takes them) and, in the desktop app, **Always on top** (a live picture of it in a window above every app, view only) |
 
 A folder of prints beside the canvas you draw on, as the library's own grid and viewer.
 
@@ -604,7 +604,7 @@ Block in a composition as flat value shapes before painting.
 | **Corners** | Per-corner radii, and *Corner smoothing* that rounds corners continuously |
 | **Flip** | The **Flip** chip, or `Shift+H` and `Shift+V`, mirrors shapes and paths as [pictures](#pictures) are: their points, gradients and a speech balloon's tails; a turned one turns the other way. Several selected are mirrored as one |
 | **New shapes** | Start with a fill and no outline (a line and an open path get one, or they would not show): set a width, or move the Outline width slider off its left end, to add one |
-| **Default ink** | The pen's ink, those lines' and a first outline's is near-black on a light canvas and light on a dark one, chosen when the object is made and stored with it. *Change the old default ink to the canvas ink* (command palette) updates older drawings |
+| **Default ink** | The pen's ink, those lines' and a first outline's is near-black on a light canvas and light on a dark one, chosen when the object is made and stored with it. *Update old ink* (command palette) updates older drawings |
 
 ### Paths and nodes
 
@@ -621,7 +621,7 @@ Refine a combined shape by its nodes: here the claws of the wave crest.
 | **A whole outline** | A double-click in Edit nodes selects a whole closed path with its holes, to move it as one |
 | **Split into pieces** | Each outline of a path its own object |
 | **Simplify** | Fits a curve to a rough path: fewer nodes, the same shape |
-| **Pen stroke to path** | Turns a stroke into an editable path |
+| **Stroke to path** | Turns a stroke into an editable path |
 
 ### Combining shapes
 
@@ -633,7 +633,7 @@ Build an icon from simple shapes: a wave crest is a circle and a block joined, w
 
 | Operation | What it does |
 | --- | --- |
-| **Union, Intersect, Subtract, Exclude** | Stay editable until you **Flatten** them (`Ctrl/⌘+E`); *Add to the group* and *Take out of the group* change what is in it; *Release* takes it apart |
+| **Union, Intersect, Subtract, Exclude** | Stay editable until you **Flatten** them (`Ctrl/⌘+E`); *Add to group* and *Remove from group* change what is in it; *Release* takes it apart |
 | **Divide**, **Shape builder** | Split overlapping shapes into their regions; the Shape builder merges regions dragged across and deletes them with `Alt` |
 | **Fill gaps** | Fills every empty place the selected shapes close in (with the Shape tool's fill, under them); *Fill a gap…* fills the ones you click, one by one. A slit narrower than a few pixels (4 by default, in Settings) counts as closed, and the fill stops at it |
 | **Outline stroke** | Turns a line into a shape of its own |
@@ -751,7 +751,7 @@ Take the colours of a reference as a palette to paint with.
 | Kind | What it keeps |
 | --- | --- |
 | Colours, gradients | Linked: objects painted with one follow when it changes; a change by hand, or *Detach*, unlinks it |
-| Palettes | *Palette from a colour* builds harmonies; a palette can be taken from a picture. Imported and exported as `.gpl`, `.ase`, `.aco` and `.ggr` files |
+| Palettes | *Palette from colour* builds harmonies; a palette can be taken from a picture. Imported and exported as `.gpl`, `.ase`, `.aco` and `.ggr` files |
 | Text styles | Size, alignment, spacing, colour |
 | Adjustments | A whole Adjust stack |
 | Patterns | A generator with its settings and seed: clicking its card puts it back in the Pattern panel and makes it on what is selected (on each of several selected shapes) |
@@ -778,7 +778,7 @@ Set a title along a curve for a cover.
 | Tool | What it does |
 | --- | --- |
 | **Vector networks** | Paths that meet at vertices, with the regions between them filled. Edges are split where they cross |
-| **Initial state** | *Set*, *Update* and *Reset to initial state* remember a shape's geometry (and, by default, its fill and outline) so you can experiment and go back. *Apply rotation* makes a shape's current turn its new zero |
+| **Initial state** | *Set*, *Update* and *Reset to initial* remember a shape's geometry (and, by default, its fill and outline) so you can experiment and go back. *Apply rotation* makes a shape's current turn its new zero |
 | **Eraser** (`E`) | Removes whole objects (optionally whole groups), or trims strokes in scissors mode |
 | **SVG in** | Paste SVG text to get editable paths: gradients (including a radial one sized by its own transform, and an angular one written as a CSS conic gradient box), dashes, transforms, `<use>`, symbols and clip paths, which become clipping masks. Or make a vector copy of an SVG picture |
 | **SVG out** | Export shapes as SVG, copy them as SVG text (*Copy the selection as SVG*, in the right-click menu), or save them to the library as an SVG picture |
@@ -805,7 +805,7 @@ Lay out a comic page from four pictures and letter it.
 | Step | How |
 | --- | --- |
 | A page | Draw a sheet (`C`) and give it a ratio: `A4 portrait`, `16:9`, a size in px or a saved custom ratio |
-| Panels | Each panel a sheet: draw them, or select pictures and choose *Put each on its own sheet* (a picture's sheet is exactly its size) |
+| Panels | Each panel a sheet: draw them, or select pictures and choose *Sheet for each* (a picture's sheet is exactly its size) |
 | Laying them out | Select the panels and press `Shift+A`: a page that holds them in a grid, with a gap and padding (the **Storyboard Frames** guide of the Pattern panel is there too, as a guide to draw over) |
 | Words | Speech balloons and captions over the panels; each panel cuts what goes past its edge |
 | Out | Export the page, or every panel on its own, to PNG, JPEG, WebP, SVG or a multi-page PDF |
@@ -877,10 +877,10 @@ Set a cover's type: a title and a subtitle in fonts of your own.
 | **Its box** | A text is selected, snapped, aligned and laid out by its lines (with its card, when it has one), as a design tool's text box: no margin round them. Italics, bold and an outline may draw a little past it |
 | **Font options** | Two tabs. **Basics**: Decoration (a line under or through all the words), Letter case, List style (all the lines bulleted, numbered or plain, headings kept), Paragraph space, First line in (less than 0: a hanging indent), Most lines and **Trim space** (the box hugs the letters: from the capitals' top to the last baseline and from the first letter's ink, so it lines up and snaps by the letters; descenders and accents reach past it). **Details**: the font's name, Position, kerning, the font's OpenType features with their tags, and a variable font's axes. The tab last used opens next |
 | **Paragraph and box** | At the start of the text's bar: a set height and where the words sit in it (only with a set height: greyed out otherwise), and the card settings (a text can sit on a coloured card, one of six or a colour of your own from the colour picker; **Make note files** turns such texts into notes) |
-| **Text on a path** | *Path tools > Text along a path*: the text follows the path when it moves or changes, in the same undo step, and is plain text again when the path is deleted. A path put into a boolean group is followed as the group looks: its result. Two handles on the selected text: a diamond on the path slides it along (*Start at*), two arrows above the letters set how far off the path it sits. *Paragraph and box* sets the same, with the alignment along it and the side |
-| **Text in a shape** | Select a text and a closed shape (a boolean shape or a group works too: the text goes in its biggest piece), then *Path tools > Text inside the shape*. The shape sets where the words go (see below) |
+| **Text on a path** | *Path tools > Text on path*: the text follows the path when it moves or changes, in the same undo step, and is plain text again when the path is deleted. A path put into a boolean group is followed as the group looks: its result. Two handles on the selected text: a diamond on the path slides it along (*Start at*), two arrows above the letters set how far off the path it sits. *Paragraph and box* sets the same, with the alignment along it and the side |
+| **Text in a shape** | Select a text and a closed shape (a boolean shape or a group works too: the text goes in its biggest piece), then *Path tools > Text in shape*. The shape sets where the words go (see below) |
 | **Text to path** | `Ctrl/⌘+E` turns letters into editable outlines |
-| **Off its path or shape** | *Text off its path or shape* sets them straight again |
+| **Off its path or shape** | *Free the text* sets them straight again |
 
 Set a title along an arch over a print, and slide it into place with its handles.
 
@@ -1072,7 +1072,7 @@ Turn a simple 3D object under a light, as the start of a still-life lighting stu
 | Placed from the view (**Place**) | The page in sight | The view in sight |
 | Several cards at once | **Place pages**: a card for each page typed, such as `1-4, 9` | **Place a turnaround**: eight cards, from all around |
 | Finding | Ctrl+F in it; the library's search finds its words too | |
-| As a picture file | **Extract this page**: the page in sight as a picture in the library, at 150, 300 or 600 dots an inch, named and tagged as an [extracted frame](#video-audio-and-gifs) is (`book-p03.png`) and filed in the PDF's own folder (Settings > Saving to the library: *Extracted pages go to*); from a card on a canvas it is placed beside the card | The view's lines: **Save the lines as SVG** |
+| As a picture file | **Extract this page**: the page in sight as a picture in the library, at 150, 300 or 600 dots an inch, named and tagged as an [extracted frame](#video-audio-and-gifs) is (`book-p03.png`) and filed in the PDF's own folder (Settings > Saving to the library: *Extracted pages folder*); from a card on a canvas it is placed beside the card | The view's lines: **Save the lines as SVG** |
 
 Copy a diagram out of a handout to draw over it, as a picture of its own.
 
@@ -1113,12 +1113,12 @@ Draw a model as a technical illustration or a print: its outline, creases and th
 
 Give a model the look of a blueprint or a comic in one choice, and keep your own looks for other models.
 
-![The Line styles menu of the 3D view open over the vase: Blueprint, Ink, Architectural, Etching, Patent, Comic dots, Pencil and Toon, then Save these lines as a style](docs/screenshots/model-line-styles.webp)
+![The Line styles menu of the 3D view open over the vase: Blueprint, Ink, Architectural, Etching, Patent, Comic dots, Pencil and Toon, then Save line style](docs/screenshots/model-line-styles.webp)
 
 | Line styles (in the bar) | |
 | --- | --- |
 | Built in | Blueprint, Ink, Architectural, Etching, Patent, Comic dots, Pencil, Toon: each sets all the lines, their fill and the background (Toon also the surface) |
-| Your own | *Save these lines as a style* keeps them in the [Styles](#styles) panel as a 3D line style, offered in this menu for any model; clicking its card in the panel gives it to the 3D view in front |
+| Your own | *Save line style* keeps them in the [Styles](#styles) panel as a 3D line style, offered in this menu for any model; clicking its card in the panel gives it to the 3D view in front |
 
 | Using the lines | |
 | --- | --- |
@@ -1142,7 +1142,7 @@ Look through a reference pack you downloaded, and take only the studies you want
 | **Files** | Its folders and files as a list (open a folder, go back by the path above it); a picture, a video, a sound or a text opens inside the view |
 | **Pages** | Its pictures one at a time, in natural order (page 2 before page 10), as a comic is read; a `.cbz` opens here, at its cover |
 | Moving around | Page buttons, a click on the page, the page number; zoom with its buttons |
-| **Import** | Into the library: the page in sight, the files selected (Ctrl and Shift pick several) or the folder; **Import and open** for one file. They are filed in the ZIP's own folder, or in the extracted frames' folder (Settings > Saving to the library: *Extracted pages go to*) |
+| **Import** | Into the library: the page in sight, the files selected (Ctrl and Shift pick several) or the folder; **Import and open** for one file. They are filed in the ZIP's own folder, or in the extracted frames' folder (Settings > Saving to the library: *Extracted pages folder*) |
 | Bookmarks | Pages, as in a PDF: **Bookmark current page** in the details, renamed or deleted from their ⋯ |
 | On a card on a canvas | Its cover; **Show this page on the card** |
 | A password | Asked once when a file inside needs it, kept in this view only, never stored |
@@ -1162,13 +1162,13 @@ Keep paintings in progress from other apps beside their references: their pictur
 | Photoshop | A file without a stored thumbnail shows its merged picture when that is 8-bit RGB or grey; the viewer shows that merged picture too, reduced to 64 megapixels when it is bigger |
 | Size | An art file of any size is only read in parts, also one past the import limit that lies in the desktop app's `library/`. A picture stored inside a ZIP-based file (`.kra`, `.ora`, `.procreate`, `.sketch`, `.fig`, `.figcraft`) is used up to 256 MiB unpacked; past that its next, smaller picture is used, or its tile if it has none |
 | On a canvas | A newly imported art file has its picture's shape; one imported earlier keeps a 4:3 card, its picture cropped to fit |
-| Sharp on a canvas | A Photoshop file's card shows the small picture it keeps (about 160 px), enlarged. *Settings › Performance › Art file pictures on the canvas › Full size* shows its whole merged picture instead: sharp at any zoom, slower for a large file. Krita and OpenRaster files show their full-size picture either way |
+| Sharp on a canvas | A Photoshop file's card shows the small picture it keeps (about 160 px), enlarged. *Settings › Performance › Art file pictures › Full size* shows its whole merged picture instead: sharp at any zoom, slower for a large file. Krita and OpenRaster files show their full-size picture either way |
 | Editing | **Edit in PhotoCraft** opens an art file; its Save writes into the same file (see [PhotoCraft](#photocraft)) |
 | Other art files | `.xcf`, `.ai`, `.sai`, `.afphoto`, `.afdesign` keep their tile |
 
 Show a Photoshop file sharp on the canvas: its whole merged picture instead of the small one it keeps.
 
-![The Art file pictures on the canvas row of Settings, Performance: Quick or Full size](docs/screenshots/art-pictures.webp)
+![The Art file pictures row of Settings, Performance: Quick or Full size](docs/screenshots/art-pictures.webp)
 
 ### Fonts
 
@@ -1241,7 +1241,7 @@ Choose the picture a card shows: a detail that tells two studies apart.
 
 | Choice | What it is |
 | --- | --- |
-| **Uploaded thumbnails** | One uploaded or pasted before, with how many items use each; **Delete an uploaded thumbnail…** |
+| **Uploaded thumbnails** | One uploaded or pasted before, with how many items use each; **Delete uploaded thumbnail…** |
 | **From the library** | Another item's picture |
 | **Upload a picture**, **Paste a picture** | Kept small, 512 px, in its own place: never a library item; `Ctrl`+`V` while the dialog is open pastes at once |
 | **Original** | Its own picture again |
@@ -1363,7 +1363,7 @@ Keep study notes on a reference: its facts as properties, the print embedded, a 
 
 ### Writing
 
-**New note** (the button beside Pins, at the top right, in every view) makes a markdown note in the open folder (else in the **Notes** folder, whose name is set in Settings > Notes) and opens it; from a canvas it opens the Library on the new note. On a canvas the **Note tool** (`M`) does the same where you click: drag a box to set the card's width; a click makes it as wide as *Note tool card size*.
+**New note** (the button beside Pins, at the top right, in every view) makes a markdown note in the open folder (else in the **Notes** folder, whose name is set in Settings > Notes) and opens it; from a canvas it opens the Library on the new note. On a canvas the **Note tool** (`M`) does the same where you click: drag a box to set the card's width; a click makes it as wide as *Note card size*.
 
 | Kind of note | Files |
 | --- | --- |
@@ -1488,8 +1488,8 @@ Keep a print's colours as code beside the study, to copy into another app.
 | Code | |
 | --- | --- |
 | Code cards | A fenced code block is a card in Live and Preview alike, with its corner: its language (a list that writes the one chosen on the fence), the line numbers' switch and **Copy**, always shown (a phone has no pointer to rest on it) |
-| Colours | A block with a language is coloured, in every mode; one that names none is coloured as a guess, its label saying so (never written into the note). **Colour code in notes** (Settings > Notes) turns it off. Nothing in the note changes |
-| Line numbers | The button in a block's corner numbers the lines of every code block in every note, in Live and Preview; kept as **Line numbers in code blocks** (Settings > Notes) |
+| Colours | A block with a language is coloured, in every mode; one that names none is coloured as a guess, its label saying so (never written into the note). **Code colours** (Settings > Notes) turns it off. Nothing in the note changes |
+| Line numbers | The button in a block's corner numbers the lines of every code block in every note, in Live and Preview; kept as **Code line numbers** (Settings > Notes) |
 
 Plan the order of a master copy as a diagram, and read it full size.
 
@@ -1528,13 +1528,13 @@ Keep the notes beside the picture they are about, and edit them there.
 
 | Feature | How |
 | --- | --- |
-| **Where it opens** | *Files on a canvas* (Settings > Notes): **Panel** (the default) or **Window**, centred over the canvas until it is closed (a click beside it closes it, asking about unsaved changes) |
+| **Where it opens** | *Canvas files* (Settings > Notes): **Panel** (the default) or **Window**, centred over the canvas until it is closed (a click beside it closes it, asking about unsaved changes) |
 | **The panel** | A panel like Layers (it never folds): it floats, docks to a side (keeping its own width), its width and height can be dragged. ✕ or `Esc` closes it (the editor's own menus and dialogs close first) (asking about unsaved changes); the card shows the saved version at once |
 | **Undo** | Saving is no step of the canvas's undo: undo and redo on the canvas keep the saved version (they never bring an older one back) |
 | **Renaming** | The rename button in its header (or F2) renames the note with the library's rename dialog; the extension stays as it is |
-| **Card size** | A side handle lays the page out at the new width or height, the text keeping its size; dragging a corner evenly (`Shift`) zooms the whole card. A new version keeps the card's width. **Reset size** in a card's Actions bar puts it back to its Note tool card size |
+| **Card size** | A side handle lays the page out at the new width or height, the text keeping its size; dragging a corner evenly (`Shift`) zooms the whole card. A new version keeps the card's width. **Reset size** in a card's Actions bar puts it back to its Note card size |
 | **Whole note or part** | **Note cards show** (Settings > Notes) applies to every card at once: *Whole note* (the default), the height follows the note, also when it is saved longer; *Part*, you set the height and what does not fit fades out into the page's paper |
-| **Labels** | **Note cards show properties** (Settings > Notes) takes names separated by commas (`status, type, tags`): their values show as small labels at the top of each note's card and library picture, at once. They say what the details panel says, written into the file or not, and change as soon as a property does |
+| **Labels** | **Cards show properties** (Settings > Notes) takes names separated by commas (`status, type, tags`): their values show as small labels at the top of each note's card and library picture, at once. They say what the details panel says, written into the file or not, and change as soon as a property does |
 | **Hidden notes** | A hidden note opens there only while the hidden items show, and closes (its changes saved) as soon as they no longer do: hidden mode ended, the hidden items locked |
 
 | Previews | |
@@ -1551,16 +1551,16 @@ Keep the notes beside the picture they are about, and edit them there.
 | Situation | What happens |
 | --- | --- |
 | Saving | The note's own file is rewritten in place (in the desktop app, the same file in `library/`, so other programs see it); it keeps its name, folder, tags, note and fields |
-| Leaving with unsaved changes | It asks: *Save them*, *Don't save* or Cancel (or saves without asking, with **Save notes on close** on); so does closing the desktop app's window, and the browser asks before the page is left |
+| Leaving with unsaved changes | It asks: *Save them*, *Don't save* or Cancel (or saves without asking, with **Save on close** on); so does closing the desktop app's window, and the browser asks before the page is left |
 | Changed in another app since it was opened | Saving asks before putting your version in their place |
 | A `.note.html` file | Rich text notes of older versions are pages of the library now: they keep their name and folder, and open as pages, not notes |
 
 | What a save may change by itself (Settings > Notes, all off by default) | |
 | --- | --- |
-| **Write tags and properties into note files** | Writes what is changed in the library into the file too; off, the file changes only when you save its text, and what its YAML says is still read into the library |
-| **Automatic created and modified** | Both properties are always there, not editable or removable in the details panel (also before the first save). A save writes the time into modified, and into created when the note has none (from when it came into the library). Their names (`created-on`, say) and the **Date and time format** (`YYYY-MM-DDTHH:mm`) are settings; sorting and date searches need the numbers in that order |
+| **Write note properties** | Writes what is changed in the library into the file too; off, the file changes only when you save its text, and what its YAML says is still read into the library |
+| **Automatic dates** | Both properties are always there, not editable or removable in the details panel (also before the first save). A save writes the time into modified, and into created when the note has none (from when it came into the library). Their names (`created-on`, say) and the **Date format** (`YYYY-MM-DDTHH:mm`) are settings; sorting and date searches need the numbers in that order |
 | **Title** | *First heading*: a save writes the first H1 into the title property, which is then not editable or removable there. With no H1 the title stays. The title shown for a note is the file's name (as in Obsidian); a `title:` property is one of its properties |
-| **Rename notes on save** | A save names the file from **File name comes from** (*First heading* or *Title property*), in **File name style**: *Keep as written* (only what a file cannot hold changes: `My Note: Part 1` → `My Note- Part 1.md`) or *Clean* (`my_note-part_1.md`), the two rules of Keep file names. The links to it in other notes follow, and it is a step of the library's undo (the next save renames it again). Turning it on renames nothing until a note is saved. With nothing to name it by (no heading or title, or only marks such as `# ???`) the name stays; when another note has the name first, the file and the item end in `-2`, and stay so until the name wanted changes. In the desktop app with Keep file names off, a note named as written gets a tidy file, and its item that name |
+| **Rename on save** | A save names the file from **File name source** (*First heading* or *Title property*), in **File name style**: *Keep as written* (only what a file cannot hold changes: `My Note: Part 1` → `My Note- Part 1.md`) or *Clean* (`my_note-part_1.md`), the two rules of Keep file names. The links to it in other notes follow, and it is a step of the library's undo (the next save renames it again). Turning it on renames nothing until a note is saved. With nothing to name it by (no heading or title, or only marks such as `# ???`) the name stays; when another note has the name first, the file and the item end in `-2`, and stay so until the name wanted changes. In the desktop app with Keep file names off, a note named as written gets a tidy file, and its item that name |
 | **Pasted notes** | A title or created pasted with a note is kept over what the note had for that save; modified becomes the time of the save. Links rewritten after a rename do not count as a save |
 
 Plain text notes are left alone by all of these.
@@ -1577,7 +1577,7 @@ Read a linked note without leaving the one you are writing.
 
 Mend the links of notes whose pictures were renamed outside the app, in one press.
 
-![Settings, Notes: the Links in notes card, with Repair links in notes and what it wrote again](docs/screenshots/notes-repair.webp)
+![Settings, Notes: the Links in notes card, with Repair note links and what it wrote again](docs/screenshots/notes-repair.webp)
 
 ![The note Seaside Village in Winter selected in the Library, its details listing the study notes of The Great Wave under Linked from](docs/screenshots/notes-links.webp)
 
@@ -1601,7 +1601,7 @@ Mend the links of notes whose pictures were renamed outside the app, in one pres
 | --- | --- |
 | A markdown note | Keeps them as `[[…]]`; `![[…]]` (an Obsidian embed) is kept as it is written, and shows its picture in the editor when it is one (`![[file.png|200]]` a width) |
 | Links to library items | Written as their path from the root of the library (`Pictures/cat.png`, brackets and spaces encoded), whichever folder the note is in |
-| Repairing them | **Settings > Notes > Repair links in notes** writes again the links that find nothing (a file renamed or moved by another program while its links did not follow) to the item they meant |
+| Repairing them | **Settings > Notes > Repair note links** writes again the links that find nothing (a file renamed or moved by another program while its links did not follow) to the item they meant |
 | Finding them | By the file a link names on disk (with **Keep file names** off, a picture added as `my cat.png` is `my_cat.png`, on disk and in the library), read from the note's folder, then from the root of the library (`library/Pictures/cat.png` too), then the one item of that name anywhere; so a path relative to the note, written elsewhere, still works, as does `<my cat.png>`, and a copy of an item's file shows that item. The app's own link `canvast:<sha-256>` is read too, and kept as written |
 | Other apps' folders | A folder whose name starts with a dot in `library/` (Obsidian's `.obsidian/`, say) is never taken into the library |
 
@@ -1619,7 +1619,7 @@ See and edit a study's facts at the top of the note while you write.
 
 | Part | What it does |
 | --- | --- |
-| **YAML** | The block at its top (`---` … `---`) is its item's tags (`tags:`), its description (`description:`) and its properties (every other key; a list shows as `a, b`). Importing the note or saving it, here or elsewhere (Obsidian), reads them into the item, and the file wins. Changing them in the library (the details panel, bulk tags, renaming or deleting a tag, undo) stays in the library, unless **Write tags and properties into note files** is on: then it is written into the file too, as a new version |
+| **YAML** | The block at its top (`---` … `---`) is its item's tags (`tags:`), its description (`description:`) and its properties (every other key; a list shows as `a, b`). Importing the note or saving it, here or elsewhere (Obsidian), reads them into the item, and the file wins. Changing them in the library (the details panel, bulk tags, renaming or deleting a tag, undo) stays in the library, unless **Write note properties** is on: then it is written into the file too, as a new version |
 | **In the note** | The button at the right end of the details' Properties title shows the properties at the top of the open note instead, in one name column with values of one width, kept from note to note; pressed again, they go back to the details |
 | Blocks and maps | A `|` or `>` block is read as text with its lines (a value of several lines is edited in a larger box), and written back as it was while it is unchanged. A nested map is kept as written and not shown. The editor shows the note without its YAML |
 | Other notes | A plain text note keeps its properties in the library only |
@@ -1731,7 +1731,7 @@ Show a project on a tablet on the same network, read-only, without copying it th
 
 | Step | On the computer that shares | On the guest's |
 | --- | --- | --- |
-| 1 | *Settings > Sharing*: turn on **Share with guests**. It shows an address, a six-digit code and a fingerprint | Open the address in a browser (it warns once about the certificate), or in the desktop app: *Switch workspace > Connect to a shared workspace…* (computers sharing on the network are listed) |
+| 1 | *Settings > Sharing*: turn on **Share with guests**. It shows an address, a six-digit code and a fingerprint | Open the address in a browser (it warns once about the certificate), or in the desktop app: *Switch workspace > Join shared workspace…* (computers sharing on the network are listed) |
 | 2 | | Type the code |
 | 3 | You are asked *Let … see this workspace?*: **Allow** | The workspace opens, read-only |
 
@@ -1743,7 +1743,7 @@ Show a project on a tablet on the same network, read-only, without copying it th
 | **Allowed devices** | Listed in *Settings > Sharing*, with whether each is connected; **Remove** stops one at once. Sharing is off at every start of the app |
 | **The code and the folder's password** | Stay the same across starts, until you click **New code**, **New password** or **Set a password…** (at least 8 characters). Devices already allowed stay allowed. Five wrong codes in a row pause pairing for a minute |
 | **The desktop app as a guest** | Checks the fingerprint the first time (compare it with the sharing computer's *Settings > Sharing*) and then accepts only that certificate |
-| **Start sharing when the app opens** | Off by default. The hidden items are never shared at a start: you turn that on yourself each time |
+| **Share on start** | Off by default. The hidden items are never shared at a start: you turn that on yourself each time |
 | **Activity** | *Settings > Sharing* lists what happened (devices allowed or refused, wrong codes, connected and left, the folder's sign-ins and files opened, with time and address) and the apps using the folder; **Open the log file** shows all of it (a file in the app's own settings folder, the latest megabyte and one older file) |
 
 | A folder for file managers | |
@@ -1815,7 +1815,7 @@ Choose what a new document becomes at its first save: a layered PSD, or one pict
 
 Take two studies into PhotoCraft as layers of one document, placed as they are on the canvas.
 
-![Degas's Dancer Adjusting Her Slipper and Dancer with a Fan selected side by side, the Edit in PhotoCraft menu open on Each in its own document and As layers of one document](docs/screenshots/photocraft-layers.webp)
+![Degas's Dancer Adjusting Her Slipper and Dancer with a Fan selected side by side, the Edit in PhotoCraft menu open on Separate documents and As layers](docs/screenshots/photocraft-layers.webp)
 
 Choose how big the layered document is, as Export chooses a picture's size.
 
@@ -1861,7 +1861,7 @@ Go anywhere on one canvas: the showcase's Solar System at home.
 | --- | --- |
 | Zoom | The wheel, a trackpad pinch, `+` and `−` (`Shift` for a 4× step), or the on-screen buttons. The point under the pointer (or between your fingers) stays where it is |
 | Pan | The middle button, `Space`+drag, the Hand tool (`H`), two fingers, `Shift`+wheel or the arrow keys |
-| Pan while dragging objects | With the pointer near an edge of the view the view pans too, the nearer the edge the faster, and keeps panning while the pointer rests there; what you drag follows the pointer. **Pan while dragging** (Settings > Navigation) turns this off, and **Panning speed while dragging** sets how fast |
+| Pan while dragging objects | With the pointer near an edge of the view the view pans too, the nearer the edge the faster, and keeps panning while the pointer rests there; what you drag follows the pointer. **Pan while dragging** (Settings > Navigation) turns this off, and **Drag pan speed** sets how fast |
 | Go back to the start | `0`, `Home` or the house button |
 | Walk back and forth | *Previous view* and *Next view* (`Alt+Shift+←`, `Alt+Shift+→`) go through where you have been; the dice button takes you to a random empty place |
 | Jump to a level | Click the zoom in the info bar and type it (`3000`, `2^-500`, `10^900`). One jump can travel up to 2^50 levels |
@@ -1879,8 +1879,8 @@ Keep a project's boards and canvases in one place and jump between them.
 | --- | --- |
 | Finding one | It and *Place on…* have a search field, *Find a board or canvas* |
 | Many boards | With more than four, each is folded to its name except the open one (click a name to unfold it) |
-| The workspace | Its row at the top (Workspace > Board > Canvas): its name, **Rename**, and its ⋯: **Back up the workspace**, **Export the files as ZIP**, **Import a .canvast or ZIP…**, and in the desktop app **Switch workspace…** |
-| Commands | New, rename, duplicate, move or delete a board or a canvas, **Export as .canvast** or **Export the files as ZIP**, from their ⋯ menus |
+| The workspace | Its row at the top (Workspace > Board > Canvas): its name, **Rename**, and its ⋯: **Back up workspace**, **Export as ZIP**, **Import .canvast/ZIP…**, and in the desktop app **Switch workspace…** |
+| Commands | New, rename, duplicate, move or delete a board or a canvas, **Export as .canvast** or **Export as ZIP**, from their ⋯ menus |
 
 ### Bookmarks and tours
 
@@ -1899,7 +1899,7 @@ Bookmark each study on a long reference canvas to go back to it in one click.
 | **Add** | *Add bookmark* saves the view as it is; the check-mark button saves one that brings the selected objects into view (the camera stays where it is) |
 | **Change** | Rename, update, move or delete one from its ⋯ menu, or drag a card to reorder the list |
 | **Go** | `Alt+1`…`Alt+9` go to the first nine; `]` and `[` to the next and previous (changeable in Shortcuts). Getting there is a glide; a far one zooms out from here and in to there (see [Camera travel](#camera-travel)) |
-| **Tour** | *Play the bookmarks as a tour*: they play in list order, the bars fade, `→` and `←` step, `Esc` ends it. With *Tour: wait at each stop* (Settings) it moves on by itself. The tour has its own travel speed |
+| **Tour** | *Play bookmark tour*: they play in list order, the bars fade, `→` and `←` step, `Esc` ends it. With *Tour stop wait* (Settings) it moves on by itself. The tour has its own travel speed |
 
 ### Search on the canvas
 
@@ -1951,7 +1951,7 @@ The save button in the search box keeps the search typed (pressed while it is sa
 | --- | --- |
 | Timing | The time can grow with the distance (up to *Longest trip*) or stay fixed; *Travel time (base)* sets a short trip's length. Easing is smooth, linear or ease-out. A key or a drag ends the glide |
 | Very far trips | More than a view apart and over 20,000 levels away: it zooms out 24 levels from here and in to there, with a brief dip to dark at the switch (*Fade at the switch*, on by default) |
-| Reduced motion | With Animation set to None the view always cuts. When the system asks for reduced motion the view cuts too and says so once, unless *Follow the system's reduced motion* is off |
+| Reduced motion | With Animation set to None the view always cuts. When the system asks for reduced motion the view cuts too and says so once, unless *Follow reduced motion* is off |
 
 ### Try the showcase: powers of two
 
@@ -1976,7 +1976,7 @@ Zoom out as far as in: the multiverse a thousand levels above.
 | Other universes, **1,000 levels up** | Inside a proton (+60), the Planck length (+116) |
 | | Universes again at **+1,000**, and a last scene **one million levels down** |
 
-To open it: click the save indicator at the bottom left, choose **Import a .canvast or ZIP…** and choose the file (or drop it on the page). Open the canvas *Powers of two*, then either scroll, or open **Bookmarks** and click **Play the bookmarks as a tour** (`→` and `←` step through its 19 stops).
+To open it: click the save indicator at the bottom left, choose **Import .canvast/ZIP…** and choose the file (or drop it on the page). Open the canvas *Powers of two*, then either scroll, or open **Bookmarks** and click **Play bookmark tour** (`→` and `←` step through its 19 stops).
 
 How the showcase and its pictures are made is in [Releasing and project scripts](#releasing-and-project-scripts).
 
@@ -2022,10 +2022,10 @@ A backup is one `.canvast` file: a standard, uncompressed ZIP you can open with 
 
 | Kind | What it holds |
 | --- | --- |
-| **Back up the workspace** (Settings > Storage, or the workspace's ⋯ at the top of the board and canvas menu) | Every board, canvas, object and view, plus every file once, and your settings (the workspace's and this device's: theme, shortcuts, panel layout). When you import it, only the settings this device has not set itself are restored; the ones you changed here are kept, and the import dialog says how many it will restore |
-| **Back up the changes** | An incremental backup, after the first full one |
+| **Back up workspace** (Settings > Storage, or the workspace's ⋯ at the top of the board and canvas menu) | Every board, canvas, object and view, plus every file once, and your settings (the workspace's and this device's: theme, shortcuts, panel layout). When you import it, only the settings this device has not set itself are restored; the ones you changed here are kept, and the import dialog says how many it will restore |
+| **Back up changes** | An incremental backup, after the first full one |
 | A board, a canvas, a library item | **Export as .canvast** (its ⋯ menu): it alone, with only the files it uses. To keep or share, not a backup |
-| **Export the files as ZIP** | Only the original files, as they are, of a board, a canvas, the selected items or the whole workspace |
+| **Export as ZIP** | Only the original files, as they are, of a board, a canvas, the selected items or the whole workspace |
 | **Advanced export** (Settings > Storage) | Only what you choose (below) |
 
 #### Advanced export
@@ -2040,20 +2040,20 @@ Back up only part of a collection: three prints, ticked.
 | Hidden items | Asked about first, so their password is asked once |
 | *Also the canvases* | Every file a canvas shows goes too |
 | *Saved styles* | On by default: the styles and the fonts and pictures they use; custom ratios go either way |
-| Limits | A partial backup can only be added, never used to update a workspace, and does not count as the last backup for *Back up the changes*. Links in notes to items left out stay as they are and find nothing until those items are there |
+| Limits | A partial backup can only be added, never used to update a workspace, and does not count as the last backup for *Back up changes*. Links in notes to items left out stay as they are and find nothing until those items are there |
 
 #### Importing a backup
 
-**Import a .canvast or ZIP…** (or drop a `.canvast` file on the page) verifies every checksum first, asks how to import a workspace backup, shows what it contains and any problems, and only then writes, in a single transaction. Files you already have are not stored twice.
+**Import .canvast/ZIP…** (or drop a `.canvast` file on the page) verifies every checksum first, asks how to import a workspace backup, shows what it contains and any problems, and only then writes, in a single transaction. Files you already have are not stored twice.
 
 Bring a backup back: update this workspace, or add its boards beside what is here.
 
-![The How to import question over Settings, Storage: Update this workspace, and Add as new boards, each with what it does](docs/screenshots/import-choice.webp)
+![The How to import question over Settings, Storage: Update this workspace, and Add as boards, each with what it does](docs/screenshots/import-choice.webp)
 
 | Choice | What happens |
 | --- | --- |
 | **Update this workspace** | First when the backup holds this workspace's canvases, or this workspace is empty: this workspace is made as the backup is. Its boards and canvases are matched by their ids and replaced; an item's details (name, tags, favourite, folder, note, properties) are the backup's; the saved styles and the workspace's settings are the backup's. A canvas changed here since your last backup is kept beside, as *(conflict …)*; a canvas this workspace had at its last backup that the backup does not have is put on a board *Not in the backup*, never erased; such an item is deleted (on desktop its file goes to `.trash`) |
-| **Add as new boards** | Beside what is here; nothing here changes, and an item's details are merged (tags added, a note only filling an empty one) |
+| **Add as boards** | Beside what is here; nothing here changes, and an item's details are merged (tags added, a note only filling an empty one) |
 
 **Working elsewhere and coming back:** export a backup at home; elsewhere, import it with *Update* into the browser file or the desktop app (an empty workspace keeps its ids); work; export again; at home import that one with *Update*. Export at home just before leaving, so a change made at home meanwhile is known as one.
 
@@ -2170,7 +2170,7 @@ Settings > Appearance > **Window frame**: *System* (the default) is the title ba
 | --- | --- |
 | **Every edit** | Saved first in the app's own storage on this device, then written to the folder about 2 seconds after editing pauses, and when the window closes |
 | **The library on this device** | Its items, names, tags, folders and where each file is: kept in a SQLite database in the app's own data folder (`~/.config/canvast/library-db/`), not in the workspace folder. It is a working copy of the folder's library files, one per workspace folder (not per path: a folder renamed onto the path of another opened before starts its own copy): a new device, or one whose copy was deleted, makes it again from them. Only the parts of the library that changed are read at start-up and written after an edit |
-| **Library folders** | Real folders: an item filed in a library folder lives under `library/<folder path>/`; an unfiled one under its kind's folder. **Sort files by kind** (Settings > Saving to the library, off by default) decides what happens to one you put at the top of `library/`: off, it stays there; on, it moves to its kind's folder, keeping its name. Filing or renaming an item moves its file; the library's undo moves it back; an emptied folder of a renamed or deleted library folder is removed |
+| **Library folders** | Real folders: an item filed in a library folder lives under `library/<folder path>/`; an unfiled one under its kind's folder. **Sort by kind** (Settings > Saving to the library, off by default) decides what happens to one you put at the top of `library/`: off, it stays there; on, it moves to its kind's folder, keeping its name. Filing or renaming an item moves its file; the library's undo moves it back; an emptied folder of a renamed or deleted library folder is removed |
 | **Deleted files** | Deleting a library item, a canvas or a board moves its file at once to where Settings > Storage says: `.trash/` in the workspace folder (the default: it syncs, and you can put things back), the system trash, or away for good. Undo on a canvas can bring back the picture of an item you deleted, but not its file: the picture shows as missing until you put the file back from `.trash/`. **Empty .trash after** (*Never* by default): 30 days, 90 days or a year after something went into `.trash/`, it is deleted for good when the app starts on this device |
 | **Sync tools** | Every file is written whole to a temporary name (`….tmp-…`) and then renamed, so a sync tool never copies a half-written file. You can tell it to ignore `*.tmp-*` (and `.trash/`, if deleted files need not travel between your devices) |
 | **Hidden items** | Encrypted into `.hidden/` (see [Hidden items and passwords](#hidden-items-and-passwords)). A readable file put there from outside becomes a hidden item and is encrypted (once the Hidden items are opened); a folder put there becomes a hidden library folder of the same name (with the folders inside it), its files are encrypted and the emptied readable folders are removed |
@@ -2398,7 +2398,7 @@ A workspace with a password shows nothing until it is given.
 | The chip | At the start of the status bar: *Hidden mode*, with a pin (filled when on: stay in hidden mode when leaving the library), **Exit** and **Lock** (on a phone, the eye and *Exit*) |
 | Importing | What comes in while hidden mode is on is hidden at once: a paste, a drop, **Import**, a dropped folder (its folders hidden too) or a new note, into the folder open in the sidebar, as outside hidden mode. Its file is in `library/` for a moment, until it is encrypted |
 | Folders | A folder made in hidden mode is hidden. **Unhide folder** (a folder's ⋯ menu in hidden mode) shows the folder, its subfolders and every item in them again, also the items in it that were hidden one by one, and the folders above it |
-| Ending it | **Exit** on that chip, locking the hidden items, or leaving the library, unless the chip's pin (or *Stay in hidden mode when leaving the library*, Settings > Privacy) keeps it on until then. While hidden mode stays on outside the library, hidden items placed on canvases show their pictures on the screen (files, copies and screenshots keep the padlock). The library is then as it was before (its list, search and scroll), and the hidden items' pictures are dropped from memory. With *Remember the Hidden password until the tab closes* (Settings > Privacy) it begins again without the password until the tab is closed or reloaded |
+| Ending it | **Exit** on that chip, locking the hidden items, or leaving the library, unless the chip's pin (or *Stay hidden outside*, Settings > Privacy) keeps it on until then. While hidden mode stays on outside the library, hidden items placed on canvases show their pictures on the screen (files, copies and screenshots keep the padlock). The library is then as it was before (its list, search and scroll), and the hidden items' pictures are dropped from memory. With *Remember Hidden password* (Settings > Privacy) it begins again without the password until the tab is closed or reloaded |
 
 **Exit and Lock are not the same** (desktop app):
 
@@ -2539,7 +2539,7 @@ Open the panels from the right edge: they dock beside the column of their button
 | **Tool rail** | Left | Undo and Redo, the tools (Import after Note), then Screenshot and Search |
 | **Properties bar** | By the selection, or at the top (the whole top row is its own) | The options of the tool or of what is selected, as named chips just above what is selected, each showing its first value; a chip opens its options as a short form, one named option a row; the menus it opens (Outline, Paragraph and box, Font, Columns and rows) are forms too, with switches for what is on or off. They never stand under the bars on the edges: just past or beside the one in the way. With nothing selected, or another tool picked, the chips stand at the top. On a small window the chips scroll sideways |
 | **Actions bar** | Bottom | What can be done with the selection, in named groups (Objects, Files, Adjust, Edit shapes, Arrange, Attach, Selection, Find), always in that order, some of them menus (Align, Arrange, Shapes, Masks, Path tools, Sheets, Export, Initial state) that list only what applies. The names of its groups show over the buttons. When wider than the window it shows a fade and an arrow; the mouse wheel scrolls it sideways |
-| **Panels** | Either side, or floating | Layers, Bookmarks, Tags, Styles, Adjust, Pattern: they float or dock to either side, are resizable, and can minimize when inactive. *Reset the panel layout* puts them back |
+| **Panels** | Either side, or floating | Layers, Bookmarks, Tags, Styles, Adjust, Pattern: they float or dock to either side, are resizable, and can minimize when inactive. *Reset panel layout* puts them back |
 | **Zen mode** | `Z`, or the leaf button | Fades the bars and panels until the pointer is over them |
 | **Screenshot** | The camera button | Saves the selection, or the whole view, to the library. Settings choose the format, quality, name, folder and tags, and whether to include the canvas pattern and the interface, a transparent background, and a copy on the clipboard |
 | **Hint line** | Bottom | What the tool does, and what each key does over a handle |
@@ -2637,9 +2637,9 @@ Make the app yours: theme, theme colour, density and the canvas.
 | Drawing and selection | Pen, colour picker model and layout, pen width and stabilizer, lasso filter, snapping, align to the selection box, grid spacing for Arrange, initial shape and paint, the distance Fill gaps closes openings by, eraser |
 | Navigation | How `W` `A` `S` `D` choose the next object (nearest in view or anywhere, by layer or by name A to Z, in view or anywhere); focus on the object or keep the zoom; camera travel (style, time, longest trip, easing) and the wait at each tour stop; whether dragging near an edge pans the view, and how fast (Pan at the edge while dragging, Edge panning speed) |
 | Shortcuts | Rebind any shortcut to a key or a chord; the full list is also on `?` |
-| Notes | On a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Keys in notes (Normal, Vim or Helix), Auto-surround selected text; Save notes on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Note cards show properties); light or dark previews (Preview look); Write tags and properties into note files, automatic dates, titles and renames on save; Repair links in notes; Note styles (headings, words, lists, tasks, tables) |
+| Notes | On a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Keys in notes (Normal, Vim or Helix), Auto-surround selected text; Save on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Cards show properties); light or dark previews (Preview look); Write note properties, automatic dates, titles and renames on save; Repair note links; Note styles (headings, words, lists, tasks, tables) |
 | Media and playback | Players: starting volume and step sizes. The library viewer: its edges (a click on the left or right goes to the previous or next item), how long the player stays while a video plays, slideshow time |
-| Saving to the library | Extracted frames and PDF pages (format, quality, a page's resolution, folder, name, tags) and edited pictures (format, quality, folder, name, tags), and the folder and tags of what is saved to the library from the canvas, one pair for each kind: pictures from Export… (*Exports*, `export`), patterns (*Patterns*, `pattern`) and shapes saved as SVG (*Shapes*, `shape`); screenshots have theirs in the Screenshot group. **Pasted picture name**: a picture pasted from another app has no name of its own (browsers call it `image.png`), so it is named by this pattern, `pasted-{yyyy}-{mm}-{dd}-{hhmmss}` by default, with the words of a screenshot's name; a file copied in a file manager keeps its own. In the desktop app, Keep file names and Sort files by kind |
+| Saving to the library | Extracted frames and PDF pages (format, quality, a page's resolution, folder, name, tags) and edited pictures (format, quality, folder, name, tags), and the folder and tags of what is saved to the library from the canvas, one pair for each kind: pictures from Export… (*Exports*, `export`), patterns (*Patterns*, `pattern`) and shapes saved as SVG (*Shapes*, `shape`); screenshots have theirs in the Screenshot group. **Pasted picture name**: a picture pasted from another app has no name of its own (browsers call it `image.png`), so it is named by this pattern, `pasted-{yyyy}-{mm}-{dd}-{hhmmss}` by default, with the words of a screenshot's name; a file copied in a file manager keeps its own. In the desktop app, Keep file names and Sort by kind |
 | Screenshot | Format, quality, pattern, transparency, interface, clipboard, folder, name and tags |
 | Appearance | Theme (system, light, dark), theme colour (or adaptive, from the canvas background), colourfulness, information shown, hints and tooltips, canvas pattern, object names, density (comfortable, compact, dense), round or sharp corners, Zen mode; panels: minimize inactive ones, how many stay open |
 | Performance | Adaptive quality, fixed quality level, art file pictures on the canvas (quick or full size), memory for pictures, animation and its speed |
@@ -2672,16 +2672,16 @@ Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Cod
 
 > **Alpha.** AI agents are new and still changing. Every action is a command, but many commands still work only on what is selected, some answers are still being made clearer,, and an agent uses canvast open, or the desktop app with no window through the [canvast tools](#canvast-with-no-window). Options and answers may change between versions; a command that is renamed keeps answering to its old name.
 
-![Settings, AI agents: Let AI agents use canvast turned on, a pairing code typed, Agents may only look off, and Activity keeps until canvast closes](docs/screenshots/ai-agents.webp)
+![Settings, AI agents: Allow AI agents turned on, a pairing code typed, Agents read-only off, and Activity keeps until canvast closes](docs/screenshots/ai-agents.webp)
 
 | | |
 | --- | --- |
-| Turn it on | **Settings > AI agents > Let AI agents use canvast**. Off until you turn it on |
+| Turn it on | **Settings > AI agents > Allow AI agents**. Off until you turn it on |
 | Pairing | Run the [canvast tools](#canvast-tools-without-the-app) and choose **Connect an AI agent**: they show a pairing code and what to put in the agent's settings. Type the code in **Pairing code**. The desktop app finds the code of the canvast tools on the same computer by itself: leave the field empty |
 | What it can do | Every action of canvast is a command with a name: the agent lists them, then runs them with their options (which items, which colour, which folder) and reads what happened: what it made, changed or removed. It can also make shapes, sheets and texts with their fill and outline, and read the items of a canvas (with their paint, and a pattern's settings), the boards and canvases, and a search of the Library |
 | What asks you first | Deleting, hidden items, replacing the workspace and writing files to the disk: canvast shows **An AI agent wants to…** with **Allow** and **Cancel** |
 | What it never does | Passwords, unlocking hidden items, these settings, sharing on the network and erasing the trash for good stay yours |
-| Only look | **Agents may only look**: it can list, search and read, and changes nothing |
+| Only look | **Agents read-only**: it can list, search and read, and changes nothing |
 | Where it connects | To the canvast tools on this computer only (127.0.0.1), and only while it is on |
 
 #### Seeing what an agent does
@@ -2694,7 +2694,7 @@ Watch an agent work as you would watch someone at your desk: where it is, what i
 
 ![The AI agent button first of the buttons at the top right, before Activity, New note, Pins and Settings, its dot green: an agent is connected](docs/screenshots/agent-button.webp)
 
-![Activity on its AI agents tab, an agent connected: what it did, newest first under Just now: Zoom to the selection, Tag items, Put the selection on a sheet and Select items, each with its icon, An AI agent under it and DONE](docs/screenshots/agent-activity.webp)
+![Activity on its AI agents tab, an agent connected: what it did, newest first under Just now: Zoom to selection, Tag items, Put the selection on a sheet and Select items, each with its icon, An AI agent under it and DONE](docs/screenshots/agent-activity.webp)
 
 | | |
 | --- | --- |
@@ -2702,7 +2702,7 @@ Watch an agent work as you would watch someone at your desk: where it is, what i
 | On the interface | When a command it runs is a control on the screen (a bar's button, a menu row, the Library's details, a note's toolbar), its pointer glides there with the command's name and shows a press; a batch's steps one after another. It is over every panel and dialog and never takes a click |
 | Work off the view | The pointer waits at the edge of the view, turned toward the place, with a ring pulsing round it |
 | The info bar | Says each action as it happens |
-| The AI agent button | First of the buttons at the top right while **Let AI agents use canvast** is on; its dot is green while an agent is connected, grey while it waits for one |
+| The AI agent button | First of the buttons at the top right while **Allow AI agents** is on; its dot is green while an agent is connected, grey while it waits for one |
 | What it did | The button opens the [Activity](#activity) list at its **AI agents** tab: each action, which agent did it, its state, **Go there** and **Run again**, and rows to save as a macro |
 | Reduced motion | The pointer jumps instead of gliding, and the ring stays still |
 
@@ -2751,7 +2751,7 @@ Change any shortcut, with a warning when two clash.
 | Text editing | `Ctrl/⌘+B` · `Ctrl/⌘+I` · `Tab` nests a list item · `Esc` or `Ctrl/⌘+Enter` finishes |
 | Resize | Drag a handle: shapes, sheets and note cards stretch (along their own sides when turned), pictures, videos and other files keep their proportions; `Shift` keeps proportions, `Alt` resizes about the middle, `Ctrl` turns snapping off. One turned too little to be seen still snaps. A box stops at a small size and never flips |
 | Same size | The **Size** menu in the Actions bar gives the selected pictures, note cards, shapes, strokes and text the width or height of the smallest, the middle or the largest of them, in proportion |
-| Reset size | Several selected keep their layout: they move apart only as far as it takes to keep their gaps. **Reset size** in the Size menu on the Actions bar puts the selected pictures, videos, GIFs, sounds and note cards back to the size they are placed at, at the current zoom (one pixel of the file for one of the screen; a note card at Settings > Notes > Note tool card size), about their middle |
+| Reset size | Several selected keep their layout: they move apart only as far as it takes to keep their gaps. **Reset size** in the Size menu on the Actions bar puts the selected pictures, videos, GIFs, sounds and note cards back to the size they are placed at, at the current zoom (one pixel of the file for one of the screen; a note card at Settings > Notes > Note card size), about their middle |
 | Copy by dragging | `Alt` as the drag starts |
 | Layer selection | `Ctrl`+click toggles · `Shift`+click selects a range |
 | Jump to a zoom level | Click the zoom in the info bar, type `3000`, `2^-500` or `10^900`, Enter |
@@ -2781,7 +2781,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Text | While a text with a gradient on a card is typed, its words show the gradient's first colour; a text's line limit shows all its lines while typed |
 | Partial backups | ⚠️ An Advanced export can only be added, never used to update a workspace. Links in notes to items left out find nothing until those items are there |
 | Pins | A pinned canvas edits text, lists what lies under the pointer and searches only through the main view; the Actions and Properties bars follow the main view |
-| Pins | A pinned canvas is for looking and arranging: a text is written or edited, the list of what is under the pointer opened and the canvas searched in the main view; Float over other apps is a picture of the window, updated as it changes, not a window you can work in |
+| Pins | A pinned canvas is for looking and arranging: a text is written or edited, the list of what is under the pointer opened and the canvas searched in the main view; Always on top is a picture of the window, updated as it changes, not a window you can work in |
 | Comic pages | Panels are convex: an L-shaped panel is two panels |
 | AI agents | In alpha: command options and answers may change between versions; many commands work only on what is selected |
 | AI agents | With no window only through the desktop app and the canvast tools; in a browser, canvast must be open |
@@ -2798,7 +2798,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Speech balloons | Connectors join balloons in the same frame; two far apart in zoom may not connect |
 | Vector networks | One fill for the whole network |
 | ⚠️ Notes | No autosave and no version history: a saved note replaces the file |
-| Notes | Markdown holds no fonts, sizes or alignment: notes have none (inline HTML can colour words). Rich text notes of older versions (`.note.html`) open as pages of the library, not as notes. Embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A table's cells hold inline Markdown on one line. HTML other than the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) is drawn only in Preview, cleaned of scripts. No grammar or spelling check of the app's own. Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save notes on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
+| Notes | Markdown holds no fonts, sizes or alignment: notes have none (inline HTML can colour words). Rich text notes of older versions (`.note.html`) open as pages of the library, not as notes. Embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A table's cells hold inline Markdown on one line. HTML other than the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) is drawn only in Preview, cleaned of scripts. No grammar or spelling check of the app's own. Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
 | Angular gradient in SVG | Exported as a picture, not vectors, with a warning |
 | Varied fills | Repeat after 16 to 31 cells |
 | Pattern | No rotated sheets; at most 600 shapes |
@@ -2824,7 +2824,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Vector networks | One fill for the whole network (no fill per region) |
 | Note zoom | Only a note's text grows; pictures keep their size |
 | Size menu | Locked objects, sheets and a flat line on the side it has no size are left out. Objects at different depths of the canvas keep their layout separately, so they could overlap |
-| Notes | Markdown cannot hold fonts, sizes, alignment, table styles or the page layout: such a note is saved as a rich text note (or that formatting is dropped). Math, embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A save changes only the blocks that were edited; those are written in one spelling (`- ` for lists, `**` for bold, ` ``` ` for code, an underlined heading as `#`). Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save notes on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
+| Notes | Markdown cannot hold fonts, sizes, alignment, table styles or the page layout: such a note is saved as a rich text note (or that formatting is dropped). Math, embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A save changes only the blocks that were edited; those are written in one spelling (`- ` for lists, `**` for bold, ` ``` ` for code, an underlined heading as `#`). Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
 | Angular gradient in SVG | SVG has no sweep gradient, so an SVG holds a picture of it (up to 384 px a side, about 300 KB), not vectors; the Export dialog, Save as SVG and Copy as SVG warn. A PDF of such a shape is made as a picture, and picture exports are exact |
 | Varied fills | The copies of a varied texture repeat after a block of 16 to 31 cells |
 | Pattern | A rotated sheet or shape is refused. A result is at most 600 shapes. Ungrouping a pattern, or moving one of its shapes out of its group, ends its link with the panel (the shapes stay as ordinary ones). Resizing the sheet makes the pattern again at the new size from its settings and seed, so a generator whose layout depends on the size (how many waves fit, say) can place its shapes differently |
@@ -2899,7 +2899,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 
 | Area | Limitation |
 | --- | --- |
-| ⚠️ Storage | Browsers cap it; when full, imports are refused and edits wait. **Back up the workspace regularly** |
+| ⚠️ Storage | Browsers cap it; when full, imports are refused and edits wait. **Back up workspace regularly** |
 | Library size | Not for a very large archive; a Chromium library folder removes the limit |
 | What to do about it | Keep long-term collections in your own folders |
 | ⚠️ Library folder | Files removed there show as missing, outside the browser's protection |
@@ -2932,7 +2932,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | ⚠️ Canvas files | Written about 2 s after editing pauses; another device waits for that |
 | ⚠️ Hidden items: deleted file | Deleting the readable file does not overwrite its disk blocks |
 | ⚠️ Hidden items: while locked | An item hidden while locked stays readable until the password is given |
-| ⚠️ Hidden items: this device | The app's cache keeps names and tags, unless *Keep hidden items' names off this device while locked* is on |
+| ⚠️ Hidden items: this device | The app's cache keeps names and tags, unless *Lock hidden names* is on |
 | ⚠️ Hidden items: what shows | Canvas files and backups name content hashes; how many, how deep and how big can be seen in `.hidden/` |
 | ⚠️ Hidden items: browser backups | A backup made in the browser includes hidden items encrypted with its Hidden password (as the desktop app's); with no Hidden password set there, they go in readable |
 | ⚠️ Hidden items: lost keys | Losing both `.canvast/hidden.json` and its spare loses every hidden item: keep backups |
@@ -2947,7 +2947,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | Area | Limitation |
 | --- | --- |
 | Platform | Built for Linux: Windows, macOS and other systems are out of scope for now (open for contribution), with no packages for them or a Flatpak; watching the folder for outside changes is verified on Linux only. A `.cvst` copied in from another workspace is not taken in. A file changed in `library/` outside the app is looked at alone; a folder added or removed there makes canvast look through the whole of `library/` again. At start-up only the files that changed since the last look on this device are looked at (all of them the first time). A canvas file is written about 2 seconds after editing pauses: until then the edit is safe in the app's own storage on this device, but another device does not see it yet |
-| Hidden items in the desktop app | The files and index are encrypted, but: deleting the readable file does not overwrite the disk blocks it used; an item hidden while the key is locked stays a readable file until the password is given; the app's own cache on the device keeps hidden items' names and tags (their thumbnails only encrypted), unless *Keep hidden items' names off this device while locked* (Settings > Privacy) is on; a canvas file names the content hash of each picture placed on it (and a backup, the content hash of each hidden item); a backup made in the browser with no Hidden password set carries its hidden items readable. The names of `.hidden/`'s folders and files are encrypted, but how many there are, how deep they go and their sizes can be seen (as with other encrypting sync tools), and one name always gives the same encrypted name, so two hidden files or folders of the same name in one place can be told to share it. A name too long to encrypt into a file name (more than about 140 bytes) is kept, encrypted, in a small `.name` file beside it |
+| Hidden items in the desktop app | The files and index are encrypted, but: deleting the readable file does not overwrite the disk blocks it used; an item hidden while the key is locked stays a readable file until the password is given; the app's own cache on the device keeps hidden items' names and tags (their thumbnails only encrypted), unless *Lock hidden names* (Settings > Privacy) is on; a canvas file names the content hash of each picture placed on it (and a backup, the content hash of each hidden item); a backup made in the browser with no Hidden password set carries its hidden items readable. The names of `.hidden/`'s folders and files are encrypted, but how many there are, how deep they go and their sizes can be seen (as with other encrypting sync tools), and one name always gives the same encrypted name, so two hidden files or folders of the same name in one place can be told to share it. A name too long to encrypt into a file name (more than about 140 bytes) is kept, encrypted, in a small `.name` file beside it |
 | Hiding speed | ⚠️ Hiding a file checks it fully before the original goes, so it takes time: about 40 MB/s and showing about 50 MB/s on a GitHub test machine, up to 2 GB a file. A faster disk helps |
 | Sync tools | Tested with the copy names sync tools use (`name (1).ext`, `name.sync-conflict-….ext`), not live with each tool. The same canvas changed on two devices at once is kept as two canvases, not merged; the same library item changed on both keeps the kept file's version. A canvas copy saved by another device waits 10 minutes before this device takes it. A copy of the hidden items under another Hidden password is opened only with `hidden-items.mjs`, and a hidden file encrypted by an older version whose entry was lost comes back without its name (`recovered-…`) if it was not sealed again first. Losing both `.canvast/hidden.json` and its spare `.canvast/keys/hidden.json` loses every hidden item: keep backups |
 | Copy file | The paste has been tried in KDE's file manager on a desktop; the `File managers` workflow tries it on a virtual screen (X11) in five Linux file managers. |
@@ -3326,7 +3326,7 @@ node scripts/brand/cover.mjs social.png 800         # the same cover at 2:1, sca
 node scripts/brand/header.mjs docs/brand/            # the README's header: the logo with the wordmark (dark and light)
 ```
 
-The made files are kept in `docs/brand/`: the board (`canvast-brand-guidelines.canvast`, open it with **Import a .canvast or ZIP…**), the logo files in `icons/`, the page pictures in `previews/`, the cover and `social-preview.png` (the cover drawn at 2:1 and scaled to 1280 × 640 for the repository).
+The made files are kept in `docs/brand/`: the board (`canvast-brand-guidelines.canvast`, open it with **Import .canvast/ZIP…**), the logo files in `icons/`, the page pictures in `previews/`, the cover and `social-preview.png` (the cover drawn at 2:1 and scaled to 1280 × 640 for the repository).
 
 | | |
 | --- | --- |

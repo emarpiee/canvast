@@ -1107,7 +1107,7 @@ test("auto layout, more (ADR 0193): live reflow while dragging, the gap handle, 
   await expect.poll(async () => (await layout()).sort).toBe("size");
   // A layout kept as a style, offered again in its menu.
   await p.locator("[data-layout-styles]").click();
-  await p.getByRole("menuitem", { name: /^Save this layout as a style/ }).click();
+  await p.getByRole("menuitem", { name: /^Save layout style/ }).click();
   await p.locator("[data-layout-styles]").click();
   await expect(p.getByRole("menuitem", { name: /^Layout 1/ })).toBeVisible();
   await key(app, "Escape");

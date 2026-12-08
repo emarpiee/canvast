@@ -400,7 +400,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
   commands.setProvider("viewer-media", () => [
     { id: "viewer.extractFrame", group: "Library", kind: "library", title: "Extract frame", hint: "The frame shown, as a new picture", risk: "edit",
       why: () => (eng && slideHash ? null : "Open a video or a GIF in the viewer."), exec: () => extractFrame() },
-    { id: "viewer.ground", group: "Library", kind: "library", title: "Ground under see-through pictures", hint: "Chequered, grey, black or white", risk: "edit",
+    { id: "viewer.ground", group: "Library", kind: "library", title: "See-through ground", hint: "Chequered, grey, black or white", risk: "edit",
       options: [{ name: "ground", type: "choice", doc: "which", required: true, choices: [...VIEW_GROUNDS] }],
       why: () => null, exec: (o) => ctx.session.setViewGround(o["ground"] as (typeof VIEW_GROUNDS)[number]).then(() => paintVector()) },
   ]);

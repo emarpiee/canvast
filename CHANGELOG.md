@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.23 — Short names (2026-12-09)
+
+- **Changed:** every name that has a description beside it (commands, menu rows, settings, buttons) is three words at most, the description saying the rest: 199 names made shorter, e.g. *Fit the selection in view* is *Fit selection*, *Rename notes on save* is *Rename on save*, *Text along a path* is *Text on path* ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `npm run check:titles` (`scripts/check-titles.mjs`, in build, release and CI) fails on a name over three words beside a description, objects and the files' own command helpers alike; the rule is in CLAUDE.md. Command ids are unchanged
+
 ## 1.3.22 — PhotoCraft 0.24.3 (2026-12-09)
 
 - **Changed:** PhotoCraft inside canvast is its 0.24.3 release (was 0.23.1): its new Selection Brush and Adjustment Brush tools and menu items come with it; *Share JPG* is left out, as its frame has no system share sheet ([PhotoCraft](README.md#integration))

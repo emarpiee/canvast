@@ -601,7 +601,7 @@ export class AssetLibrary {
   private async cardOf(rec: AssetRecord, size = { w: rec.pixelW, h: rec.pixelH }, /** A note's page width (a smaller copy keeps the full card's). */ layoutW?: number, /** What this object shows of the file. */ preview?: string): Promise<ImageBitmap> {
     // A custom thumbnail stands for a file card on a canvas too (never a hidden one: see `customPicture`).
     // (and an art file's card shows the picture the file keeps)
-    // (an art file's: the small picture it keeps, or its whole merged one: Settings > Performance > Art file pictures on the canvas)
+    // (an art file's: the small picture it keeps, or its whole merged one: Settings > Performance > Art file pictures)
     const art = (file: Blob): Promise<Blob | null> => (this.artFullSize() ? artFullPicture(file, rec.name) : artCardPicture(file, rec.name));
     const own = preview ? null : (await this.customPicture?.(rec.hash).catch(() => null)) ?? (isArtFile(rec.name) ? await art(await externalFolder.fileOf(rec)) : null);
     if (own) {

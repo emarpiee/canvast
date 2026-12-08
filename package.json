@@ -1,6 +1,6 @@
 {
   "name": "canvast",
-  "version": "1.3.22",
+  "version": "1.3.23",
   "private": true,
   "description": "canvast — an offline-first endless canvas that ships as a single HTML file",
   "type": "module",
@@ -31,6 +31,7 @@
     "check:components": "node scripts/check-components.mjs",
     "check:commands": "node scripts/check-commands.mjs",
     "check:spacing": "node scripts/check-spacing.mjs",
+    "check:titles": "node scripts/check-titles.mjs",
     "audit:commands": "node scripts/check-commands.mjs --audit",
     "test": "npm run typecheck && npm run test:unit && node scripts/test-affected.mjs && npm run check:tokens && npm run check:storage && npm run check:picker && npm run check:markdown-editor && npm run check:patterns",
     "test:affected": "node scripts/test-affected.mjs",

@@ -53,7 +53,7 @@ export async function openWelcomeScreen(bridge: WelcomeBridge): Promise<void> {
     { id: "welcome.start", group: "Welcome", kind: "settings", title: "Start now", hint: "The workspace canvast in Documents", risk: "refused", why: () => null, exec: () => choose("start") },
     { id: "welcome.new", group: "Welcome", kind: "settings", title: "New workspace…", hint: "An empty folder you name", risk: "refused", why: () => null, exec: () => choose("new") },
     { id: "welcome.open", group: "Welcome", kind: "settings", title: "Open a folder…", hint: "An existing workspace, or a new one in it", risk: "refused", why: () => null, exec: () => choose("open") },
-    { id: "welcome.recent", group: "Welcome", kind: "settings", title: "Open a recent workspace", hint: "One of the last ones", risk: "refused", options: [INDEX], why: () => (recent.length ? null : "No recent workspace."), exec: (o) => choose(`recent-${Number(o["index"])}`) },
+    { id: "welcome.recent", group: "Welcome", kind: "settings", title: "Open recent workspace", hint: "One of the last ones", risk: "refused", options: [INDEX], why: () => (recent.length ? null : "No recent workspace."), exec: (o) => choose(`recent-${Number(o["index"])}`) },
     { id: "welcome.quit", group: "Welcome", kind: "settings", title: "Quit", hint: "No workspace is opened", risk: "refused", why: () => null, exec: () => choose("quit") },
   ]);
   dlg.addEventListener("click", (e) => {

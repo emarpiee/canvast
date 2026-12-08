@@ -577,7 +577,7 @@ test("on a canvas: pages placed as cards, one step of undo; a page extracted as 
   await p.getByTestId("pdf-page").press("Enter");
   await p.getByTestId("view-extract").click();
   await expect(p.getByTestId("toast")).toContainText("Page “book-p2.png” added to the library.");
-  // filed with its PDF (in no folder, as the PDF), not in the extracted frames' folder (Settings: Extracted pages go to)
+  // filed with its PDF (in no folder, as the PDF), not in the extracted frames' folder (Settings: Extracted pages folder)
   const folderOf = (name: string) => p.evaluate(async (n) => {
     const l = await window.__canvastDebug.assetListing();
     const e = l.entries.find((x) => x.name === n);
@@ -779,7 +779,7 @@ test("line art of a 3D model: from its edges or its picture, over it or alone, l
   await expect(side.locator('[data-k="hiddenShow"] input')).toBeChecked();
   await expect(linesShown).toBeVisible();
   await p.getByTestId("view-styles").click();
-  await p.getByRole("menuitem", { name: /^Save these lines as a style/ }).click();
+  await p.getByRole("menuitem", { name: /^Save line style/ }).click();
   await p.getByTestId("view-styles").click();
   await expect(p.getByRole("menuitem", { name: /^3D line style 1/ })).toBeVisible();
   await p.keyboard.press("Escape");

@@ -466,7 +466,7 @@ test("pen size follows zoom: drawing while zooming keeps the pen's screen size (
   const p = app.page;
   await p.keyboard.press("p");
   await p.getByRole("button", { name: "Pen size 8 px" }).click();
-  const follow = p.getByRole("button", { name: "Pen size follows zoom" });
+  const follow = p.getByRole("button", { name: "Pen follows zoom" });
   const lock = p.getByRole("button", { name: "Lock pen size" });
   await expect(follow).toHaveAttribute("aria-pressed", "false");
   const ids = () => p.evaluate(() => window.__canvastDebug.objectFrames().map((o) => o.id));
@@ -1280,7 +1280,7 @@ test("bookmarks: save the current place and zoom, go back to it exactly (a trill
   const mb = (await rows.nth(0).getByRole("button", { name: /^More actions for bookmark/ }).boundingBox())!;
   expect(mb.x + mb.width).toBeLessThanOrEqual(pbox.x + pbox.width - 4);
   await rows.nth(0).getByRole("button", { name: /^More actions for bookmark/ }).click();
-  await expect(p.getByRole("menuitem")).toHaveText([/Rename/, /Update to the current view/, /Update its picture/, /Move up/, /Move down/, /Delete/]);
+  await expect(p.getByRole("menuitem")).toHaveText([/Rename/, /Update to view/, /Update its picture/, /Move up/, /Move down/, /Delete/]);
   await p.keyboard.press("Escape");
   await expect(p.getByRole("menu")).toHaveCount(0);
   // Rename with the button (no double-click needed), and the card shows when it was saved.

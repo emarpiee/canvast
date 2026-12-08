@@ -11,7 +11,7 @@ const ON_ITEMS: ReadonlyArray<readonly string[]> = [
   ["Export… (choose a size)", "Copy the selection as SVG", "Save the selection to the library as SVG"],
   ["Delete the selection", "Delete everywhere"],
 ];
-const ON_EMPTY: ReadonlyArray<readonly string[]> = [["Paste", "Select everything"], ["Show all hidden", "Unlock all"], ["Fit everything in view", "Return to the origin"]];
+const ON_EMPTY: ReadonlyArray<readonly string[]> = [["Paste", "Select everything"], ["Show all hidden", "Unlock all"], ["Fit all", "Return to origin"]];
 /** The icon and the short line of each row: the same icon as the button that does the same thing elsewhere (one icon for one function). */
 export const ROWS: Readonly<Record<string, { icon: string; hint: string }>> = {
   Copy: { icon: ICONS.clipboardCopy, hint: "To paste elsewhere" },
@@ -34,8 +34,8 @@ export const ROWS: Readonly<Record<string, { icon: string; hint: string }>> = {
   "Select everything": { icon: ICONS.selectAll, hint: "All on this canvas" },
   "Show all hidden": { icon: ICONS.eye, hint: "Items hidden on this canvas" },
   "Unlock all": { icon: ICONS.lockKeyholeOpen, hint: "So they can be moved" },
-  "Fit everything in view": { icon: ICONS.frame, hint: "Zoom to see it all" },
-  "Return to the origin": { icon: ICONS.house, hint: "Back to the start" },
+  "Fit all": { icon: ICONS.frame, hint: "Zoom to see it all" },
+  "Return to origin": { icon: ICONS.house, hint: "Back to the start" },
 };
 /** Every title a canvas menu lists (a test holds `ROWS` to it). */
 export const MENU_TITLES: readonly string[] = [...ON_ITEMS, ...ON_EMPTY].flat();

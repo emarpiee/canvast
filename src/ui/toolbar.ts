@@ -210,10 +210,10 @@ export const LAYOUT_MENU: Array<{ head: string; items: Array<{ id: string; label
   {
     head: "Arrange in a grid",
     items: [
-      { id: "grid:name-asc", label: "By name, A to Z", hint: "In a grid, by name", icon: ICONS.arrowDownAZ },
-      { id: "grid:name-desc", label: "By name, Z to A", hint: "In a grid, by name", icon: ICONS.arrowDownZA },
-      { id: "grid:date", label: "By date added, newest first", hint: "In a grid, by date", icon: ICONS.calendarDays },
-      { id: "grid:size", label: "By size, largest first", hint: "In a grid, by size", icon: ICONS.rulerIcon },
+      { id: "grid:name-asc", label: "Name A–Z", hint: "In a grid, by name", icon: ICONS.arrowDownAZ },
+      { id: "grid:name-desc", label: "Name Z–A", hint: "In a grid, by name", icon: ICONS.arrowDownZA },
+      { id: "grid:date", label: "Newest first", hint: "In a grid, by date", icon: ICONS.calendarDays },
+      { id: "grid:size", label: "Largest first", hint: "In a grid, by size", icon: ICONS.rulerIcon },
       { id: "grid:type", label: "By type", hint: "In a grid, by kind", icon: ICONS.fileType },
       { id: "grid:stack", label: "In stacking order", hint: "In a grid, front to back", icon: ICONS.chevronsUpDown },
     ],
@@ -331,9 +331,9 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       <div class="tb-options-row">
       <div class="tb-group tb-options tb-subject" data-for="select node" role="radiogroup" data-name="Kind to edit" aria-label="Edit which kind of object" hidden></div>
       <div class="tb-group tb-options" data-for="" data-mask-paint role="group" aria-label="Paint the mask">
-        <button type="button" data-mask-ink="show" aria-label="Paint the mask in white: the Pen shows" title="Paint the mask in white: the Pen shows">${ICONS.sun}</button>
-        <button type="button" data-mask-ink="hide" aria-label="Paint the mask in black: the Pen hides" title="Paint the mask in black: the Pen hides">${ICONS.moon}</button>
-        <button type="button" data-mask-ink="done" aria-label="Done painting the mask" title="Done painting the mask">${ICONS.check}</button>
+        <button type="button" data-mask-ink="show" aria-label="Paint mask white: the Pen shows" title="Paint mask white: the Pen shows">${ICONS.sun}</button>
+        <button type="button" data-mask-ink="hide" aria-label="Paint mask black: the Pen hides" title="Paint mask black: the Pen hides">${ICONS.moon}</button>
+        <button type="button" data-mask-ink="done" aria-label="Finish mask" title="Finish mask">${ICONS.check}</button>
       </div>
       <div class="tb-group tb-options" data-for="pen" role="group" aria-label="Colour">
         <button type="button" class="swatch swatch-current" data-colour-open aria-haspopup="dialog" aria-expanded="false" aria-label="Pen colour" title="Pen colour: open the colour picker (new text takes it too, until its own colour is set)"><span data-colour-chip></span></button>
@@ -433,7 +433,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         <input type="range" class="size" data-strength min="1" max="100" step="1" aria-label="Stabilizer strength" title="Stabilizer strength (rope length)" hidden>
       </div>
       <div class="tb-group tb-options" data-for="pen select" data-kind="stroke shape tool" role="group" aria-label="Keep size">
-        <button type="button" class="follow" data-kind="stroke tool" data-pen-only data-follow aria-pressed="false" aria-label="Pen size follows zoom" title="Pen size follows zoom: while drawing, the pen keeps its size on screen when you zoom (the line gets thinner or thicker along its length)">${ICONS.scaling}</button>
+        <button type="button" class="follow" data-kind="stroke tool" data-pen-only data-follow aria-pressed="false" aria-label="Pen follows zoom" title="Pen follows zoom: while drawing, the pen keeps its size on screen when you zoom (the line gets thinner or thicker along its length)">${ICONS.scaling}</button>
         <button type="button" class="lock" data-kind="shape" data-lock-radius aria-pressed="false" hidden aria-label="Lock corner radius" title="Lock corner radius: resizing a shape keeps its corner radius (off: the radius scales with the shape, so it keeps its look)">${ICONS.squareRoundCorner}</button>
         <button type="button" class="lock" data-kind="stroke tool" data-lock aria-pressed="false" aria-label="Lock pen size" title="Lock pen size: new strokes keep this size on the canvas at any zoom; resizing a stroke keeps its line width">${ICONS.lock}</button>
       </div>
@@ -581,8 +581,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   // (what the bar changes is the selection's, or the tool's for what it makes next: the bar's own code knows which, so no reason by default)
   const prop = (id: string, title: string, hint: string, options: readonly OptionSpec[], exec: NonNullable<Command["exec"]>, why: () => string | null = () => null): Command => ({ id, group: "Properties", kind: "selection", title, hint, risk: "edit", options, why, exec });
   commands.setProvider("properties", () => [
-    prop("tools.set", "Set a tool option", "A pen width, a shape's sides or points, the eraser", [{ name: "name", type: "choice", doc: "which option", required: true, choices: TOOL_OPTIONS }, num("value", "its value (px for widths)", 0, 100000), LIVE], (o) => setToolOption(o["name"] as (typeof TOOL_OPTIONS)[number], Number(o["value"]), kept(o)), () => null),
-    prop("tools.toggle", "Turn a tool option on or off", "The stabilizer, snapping, erasing parts, a locked width and more", [{ name: "name", type: "choice", doc: "which option", required: true, choices: TOGGLES }], (o) => {
+    prop("tools.set", "Set tool option", "A pen width, a shape's sides or points, the eraser", [{ name: "name", type: "choice", doc: "which option", required: true, choices: TOOL_OPTIONS }, num("value", "its value (px for widths)", 0, 100000), LIVE], (o) => setToolOption(o["name"] as (typeof TOOL_OPTIONS)[number], Number(o["value"]), kept(o)), () => null),
+    prop("tools.toggle", "Toggle tool option", "The stabilizer, snapping, erasing parts, a locked width and more", [{ name: "name", type: "choice", doc: "which option", required: true, choices: TOGGLES }], (o) => {
       const n = o["name"] as (typeof TOGGLES)[number];
       if (n === "stabilizer") editor.stabilizer = { ...editor.stabilizer, on: !editor.stabilizer.on };
       else if (n === "lockWidth") editor.lock = editor.lock ? null : { ...actions.depth(), px: editor.penWidthPx }; // (a new size is the new reference)
@@ -591,13 +591,13 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       else editor[n] = !editor[n];
       editor.changed();
     }, () => null),
-    prop("comic.saveStyle", "Save the comic page as a style", "Its shape, panels, gutter and border, in Styles", [], () => actions.comic.saveStyle(), () => (actions.comic.selected() ? null : "Select a comic page.")),
-    prop("comic.setOption", "Set a comic page option", "The layout, gutter or margin of the next page, and of the selected one (its chosen gutter alone)", [{ name: "name", type: "choice", doc: "which option", required: true, choices: ["layout", "gutter", "margin"] }, { name: "value", type: "text", doc: "a layout id, or a number in thousandths of the page's shorter side", required: true }], (o) => {
+    prop("comic.saveStyle", "Save page style", "Its shape, panels, gutter and border, in Styles", [], () => actions.comic.saveStyle(), () => (actions.comic.selected() ? null : "Select a comic page.")),
+    prop("comic.setOption", "Set page option", "The layout, gutter or margin of the next page, and of the selected one (its chosen gutter alone)", [{ name: "name", type: "choice", doc: "which option", required: true, choices: ["layout", "gutter", "margin"] }, { name: "value", type: "text", doc: "a layout id, or a number in thousandths of the page's shorter side", required: true }], (o) => {
       const name = o["name"] as keyof ComicOptions, raw = o["value"];
       const value = name === "gutter" || name === "margin" ? Number(raw) : String(raw);
       return actions.comic.setOption(name, value) ? { ok: true } : { ok: false, error: `That is not a value for "${name}".` };
     }, () => null),
-    prop("tools.choose", "Choose a tool's kind or colour", "The pen's kind or colour, the shape's kind, what the lasso takes", [{ name: "name", type: "choice", doc: "which choice", required: true, choices: ["penKind", "penColour", "shapeKind", "lassoFilter"] }, { name: "value", type: "text", doc: "a pen kind, a colour (#rrggbb), a shape kind, or strokes or all", required: true }], (o) => {
+    prop("tools.choose", "Choose tool kind", "The pen's kind or colour, the shape's kind, what the lasso takes", [{ name: "name", type: "choice", doc: "which choice", required: true, choices: ["penKind", "penColour", "shapeKind", "lassoFilter"] }, { name: "value", type: "text", doc: "a pen kind, a colour (#rrggbb), a shape kind, or strokes or all", required: true }], (o) => {
       const v = String(o["value"]);
       if (o["name"] === "penKind") editor.penKind = v as PenKind;
       else if (o["name"] === "penColour") {
@@ -615,37 +615,37 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       editor.changed();
       return { ok: true };
     }, () => null),
-    prop("text.setStyle", "Set the text style", "The font, size, colour, alignment and more of the selected text", [{ name: "style", type: "json", doc: `what to change: ${TEXT_KEYS.join(", ")}`, required: true }, LIVE], withPatch("style", TEXT_KEYS, (p, o) => actions.setTextStyle(p as TextLook, kept(o)))),
-    prop("item.setPin", "Pin to the sheet", "Where it stays when its sheet is resized", [{ name: "h", type: "text", doc: "left, right, both, centre or scale" }, { name: "v", type: "text", doc: "top, bottom, both, centre or scale" }], (o) => actions.setPin({ ...(typeof o["h"] === "string" ? { h: o["h"] } : {}), ...(typeof o["v"] === "string" ? { v: o["v"] } : {}) })),
-    prop("item.moveOnSheet", "Place on its sheet", "Its place from the sheet's corner, in px as seen now", [num("x", "from the left"), num("y", "from the top"), LIVE], (o) => actions.moveOnSheet(Number(o["x"]), Number(o["y"]), kept(o))),
-    prop("item.resizeOnSheet", "Size on its sheet", "Its size in px as seen now", [num("w", "width", 0), num("h", "height", 0), LIVE], (o) => actions.resizeOnSheet(Number(o["w"]), Number(o["h"]), kept(o))),
-    prop("sheet.setRatio", "Set the sheet's shape", "Its width over its height (16:9 is 1.778)", [num("ratio", "width over height", 0.01, 100)], (o) => actions.setSheetRatio(Number(o["ratio"]), true), () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),
-    prop("sheet.turn", "Turn the sheet on its side", "Portrait to landscape, or back", [], () => { const now = actions.sheetRatio(); if (now !== null) actions.setSheetRatio(1 / now, true); }, () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),
-    prop("sheet.toggleScale", "Scale what is on the sheet", "What is on it grows and shrinks with it, or stays", [], () => actions.setSheetScale(!actions.sheetScale())),
+    prop("text.setStyle", "Set text style", "The font, size, colour, alignment and more of the selected text", [{ name: "style", type: "json", doc: `what to change: ${TEXT_KEYS.join(", ")}`, required: true }, LIVE], withPatch("style", TEXT_KEYS, (p, o) => actions.setTextStyle(p as TextLook, kept(o)))),
+    prop("item.setPin", "Pin to sheet", "Where it stays when its sheet is resized", [{ name: "h", type: "text", doc: "left, right, both, centre or scale" }, { name: "v", type: "text", doc: "top, bottom, both, centre or scale" }], (o) => actions.setPin({ ...(typeof o["h"] === "string" ? { h: o["h"] } : {}), ...(typeof o["v"] === "string" ? { v: o["v"] } : {}) })),
+    prop("item.moveOnSheet", "Place on sheet", "Its place from the sheet's corner, in px as seen now", [num("x", "from the left"), num("y", "from the top"), LIVE], (o) => actions.moveOnSheet(Number(o["x"]), Number(o["y"]), kept(o))),
+    prop("item.resizeOnSheet", "Size on sheet", "Its size in px as seen now", [num("w", "width", 0), num("h", "height", 0), LIVE], (o) => actions.resizeOnSheet(Number(o["w"]), Number(o["h"]), kept(o))),
+    prop("sheet.setRatio", "Set sheet shape", "Its width over its height (16:9 is 1.778)", [num("ratio", "width over height", 0.01, 100)], (o) => actions.setSheetRatio(Number(o["ratio"]), true), () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),
+    prop("sheet.turn", "Turn sheet", "Portrait to landscape, or back", [], () => { const now = actions.sheetRatio(); if (now !== null) actions.setSheetRatio(1 / now, true); }, () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),
+    prop("sheet.toggleScale", "Scale sheet contents", "What is on it grows and shrinks with it, or stays", [], () => actions.setSheetScale(!actions.sheetScale())),
     prop("sheet.saveRatio", "Save this ratio", "Keep the sheet's shape in the list", [], () => actions.saveRatio(), () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),
     prop("sheet.manageRatios", "Manage custom ratios", "Rename or remove saved ratios", [], () => actions.manageRatios(), () => null),
-    prop("sheet.setLayout", "Set the auto layout", "The flow, gaps, padding, alignment and columns of the selected sheet", [{ name: "layout", type: "json", doc: `what to change: ${LAYOUT_KEYS.join(", ")}`, required: true }, LIVE], withPatch("layout", LAYOUT_KEYS, (p, o) => actions.setAutoLayout(p as LayoutPatch, kept(o))), () => sel() ?? (actions.autoLayout() ? null : "Select a sheet with auto layout.")),
-    prop("item.setInLayout", "Set its place in the layout", "Its span, its limits, how it fills, or free of the layout", [{ name: "patch", type: "json", doc: "what to change: span, min, max, fill, free", required: true }], withPatch("patch", ["span", "min", "max", "fill", "free"], (p) => actions.setInLayout(p as InLayoutPatch)), () => sel() ?? (actions.inLayout() ? null : "Select something an auto layout places.")),
-    prop("layout.applyStyle", "Apply a layout style", "A saved layout style on the selected sheet", [{ name: "name", type: "text", doc: "the style's name", required: true }], (o) => {
+    prop("sheet.setLayout", "Set auto layout", "The flow, gaps, padding, alignment and columns of the selected sheet", [{ name: "layout", type: "json", doc: `what to change: ${LAYOUT_KEYS.join(", ")}`, required: true }, LIVE], withPatch("layout", LAYOUT_KEYS, (p, o) => actions.setAutoLayout(p as LayoutPatch, kept(o))), () => sel() ?? (actions.autoLayout() ? null : "Select a sheet with auto layout.")),
+    prop("item.setInLayout", "Set layout place", "Its span, its limits, how it fills, or free of the layout", [{ name: "patch", type: "json", doc: "what to change: span, min, max, fill, free", required: true }], withPatch("patch", ["span", "min", "max", "fill", "free"], (p) => actions.setInLayout(p as InLayoutPatch)), () => sel() ?? (actions.inLayout() ? null : "Select something an auto layout places.")),
+    prop("layout.applyStyle", "Apply layout style", "A saved layout style on the selected sheet", [{ name: "name", type: "text", doc: "the style's name", required: true }], (o) => {
       const al = actions.autoLayout();
       const st = actions.layoutStyles().find((x) => x.name === o["name"]);
       if (!al || !st) return { ok: false, error: `No layout style "${String(o["name"])}".` };
       actions.setAutoLayout(layoutTimes(st.data, 1 / al.ppu, 1 / al.ppu));
       return { ok: true };
     }, () => sel() ?? (actions.autoLayout() ? null : "Select a sheet with auto layout.")),
-    prop("layout.saveStyle", "Save this layout as a style", "Kept in Styles, for any sheet", [], () => { const al = actions.autoLayout(); if (al) actions.saveLayoutStyle(layoutTimes(al.layout, al.ppu, al.ppu)); }, () => sel() ?? (actions.autoLayout() ? null : "Select a sheet with auto layout.")),
-    prop("shape.setCorners", "Set the corner radius", "One radius, or one for each corner, in px as seen now", [{ name: "radii", type: "json", doc: "a list of numbers: one, or one per corner", required: true }, LIVE], (o) => {
+    prop("layout.saveStyle", "Save layout style", "Kept in Styles, for any sheet", [], () => { const al = actions.autoLayout(); if (al) actions.saveLayoutStyle(layoutTimes(al.layout, al.ppu, al.ppu)); }, () => sel() ?? (actions.autoLayout() ? null : "Select a sheet with auto layout.")),
+    prop("shape.setCorners", "Set corner radius", "One radius, or one for each corner, in px as seen now", [{ name: "radii", type: "json", doc: "a list of numbers: one, or one per corner", required: true }, LIVE], (o) => {
       const r = o["radii"];
       if (!Array.isArray(r) || !r.length || !r.every((v) => typeof v === "number" && Number.isFinite(v) && v >= 0)) return { ok: false, error: '"radii" is a list of numbers of 0 or more.' };
       if (r.length !== 1 && r.length !== actions.selectedCorners()?.nodes) return { ok: false, error: `Give one radius, or ${actions.selectedCorners()?.nodes ?? "one per corner"}.` };
       actions.cornersSelected(r as number[], kept(o));
       return { ok: true };
     }),
-    prop("shape.set", "Set the shape's numbers", "A polygon's sides, a star's points and depth, a corner radius", [{ name: "shape", type: "json", doc: "what to change: sides, tips, inner, radiusPx", required: true }, LIVE], withPatch("shape", ["sides", "tips", "inner", "radiusPx"], (p, o) => actions.shapeSelected(p, kept(o)))),
+    prop("shape.set", "Set shape numbers", "A polygon's sides, a star's points and depth, a corner radius", [{ name: "shape", type: "json", doc: "what to change: sides, tips, inner, radiusPx", required: true }, LIVE], withPatch("shape", ["sides", "tips", "inner", "radiusPx"], (p, o) => actions.shapeSelected(p, kept(o)))),
     prop("path.setSmoothing", "Set the smoothing", "How smooth the selected paths' corners are", [num("value", "percent", 0, 100), LIVE], (o) => actions.setSmoothing(Number(o["value"]), kept(o))),
-    prop("item.setStrokeWidth", "Set the line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o))),
-    prop("paint.set", "Set the fill or outline", "The colour, gradient or pattern of the selection, or of the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: "a colour (#rrggbb), a gradient, or null for none" }, LIVE], (o) => (editsSelection() && !editor.selection.size ? { ok: false, error: `${REASON.noSelection} With the Select tool the paint goes on what is selected; a new shape takes its own (item.create's fill and stroke).` } : setPaint(o["which"] as "fill" | "stroke", (o["paint"] ?? null) as Paint | null, kept(o))), () => null),
-    prop("paint.replace", "Replace a colour of the selection", "Every use of one colour in the selected becomes another", [{ name: "from", type: "json", doc: "the colour (#rrggbb) or paint to replace, as the selection uses it", required: true }, { name: "paint", type: "json", doc: "what it becomes; null for none" }, LIVE], (o) => {
+    prop("item.setStrokeWidth", "Set line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o))),
+    prop("paint.set", "Set fill/outline", "The colour, gradient or pattern of the selection, or of the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: "a colour (#rrggbb), a gradient, or null for none" }, LIVE], (o) => (editsSelection() && !editor.selection.size ? { ok: false, error: `${REASON.noSelection} With the Select tool the paint goes on what is selected; a new shape takes its own (item.create's fill and stroke).` } : setPaint(o["which"] as "fill" | "stroke", (o["paint"] ?? null) as Paint | null, kept(o))), () => null),
+    prop("paint.replace", "Replace selection colour", "Every use of one colour in the selected becomes another", [{ name: "from", type: "json", doc: "the colour (#rrggbb) or paint to replace, as the selection uses it", required: true }, { name: "paint", type: "json", doc: "what it becomes; null for none" }, LIVE], (o) => {
       const from = o["from"] as Paint;
       if (!actions.selectionPaints().items.some((it) => JSON.stringify(it.paint) === JSON.stringify(from))) return { ok: false, error: "The selection does not use that colour." };
       actions.recolourSelected(from, (o["paint"] ?? null) as Paint | null, kept(o));
@@ -660,7 +660,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
       await actions.importFiles(files);
     }, () => null),
-    prop("text.importFont", "Add a font file", "Import a font and set the text in it", [{ name: "file", type: "json", doc: "the font file chosen (in the page); none: the file picker opens" }], async (o) => {
+    prop("text.importFont", "Add font file", "Import a font and set the text in it", [{ name: "file", type: "json", doc: "the font file chosen (in the page); none: the file picker opens" }], async (o) => {
       if (o["file"] === undefined) return void fontInput.click();
       if (!(o["file"] instanceof File)) return { ok: false, error: '"file" is a font file (in the page).' };
       const hash = await actions.importFont(o["file"]);
@@ -759,7 +759,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       .concat(fontList.map((f) => fontOption(f.hash, f.unusable ? { ...f, name: `${f.name} (cannot be read)` } : f, !!f.unusable)))
       .concat(now && !known.has(now) ? [`<option value="${esc(now)}">${fontsRead ? "A font that is not in this library" : "Reading the fonts…"}</option>`] : [])
       .concat(fontsRead ? [] : [`<option value="__reading" disabled>Reading the fonts of the library…</option>`])
-      .concat([`<option value="__import">Add a font file…</option>`])
+      .concat([`<option value="__import">Add font file…</option>`])
       .join("");
     if (html !== fontHtml) {
       fontSelect.innerHTML = fontHtml = html;
@@ -981,8 +981,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const saved = actions.layoutStyles();
     openMoreMenu(e.currentTarget as HTMLElement, [
       ...saved.map((st): MenuItem => ({ label: st.name, hint: st.summary, icon: ICONS.layoutStyles, command: "layout.applyStyle", run: () => void pressCommand("layout.applyStyle", { name: st.name }) })),
-      ...(saved.length ? [] : [{ label: "No layout styles yet", hint: "Save this one with the row below", icon: ICONS.layoutStyles, disabled: true, command: "layout.applyStyle", run: () => undefined } satisfies MenuItem]),
-      { label: "Save this layout as a style", hint: "Kept in Styles, for any sheet", icon: ICONS.save, sep: true, command: "layout.saveStyle", run: () => void pressCommand("layout.saveStyle") },
+      ...(saved.length ? [] : [{ label: "No layout styles", hint: "Save this one with the row below", icon: ICONS.layoutStyles, disabled: true, command: "layout.applyStyle", run: () => undefined } satisfies MenuItem]),
+      { label: "Save layout style", hint: "Kept in Styles, for any sheet", icon: ICONS.save, sep: true, command: "layout.saveStyle", run: () => void pressCommand("layout.saveStyle") },
     ], "Layout styles");
   });
   for (const i of [0, 1] as const) liveNumber(q<HTMLInputElement>(`[data-in-span="${i}"]`)!, (v, final) => {

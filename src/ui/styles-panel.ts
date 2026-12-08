@@ -360,7 +360,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
           : item.kind === "gradient" ? !!v && Array.isArray((v as Gradient).stops) && (v as Gradient).stops.length >= 2
             : false;
   commands.setProvider("styles", () => [
-    { id: "style.pasteCss", group: "Styles", kind: "styles", title: "Save a colour or gradient from CSS", hint: "A colour or a CSS gradient, as a style", risk: "edit", why: () => null,
+    { id: "style.pasteCss", group: "Styles", kind: "styles", title: "Save CSS paint", hint: "A colour or a CSS gradient, as a style", risk: "edit", why: () => null,
       options: [{ name: "css", type: "text", doc: "the CSS: #ff8800, oklch(…), linear-gradient(…)", required: true }],
       exec: async (o) => {
         const p = parseCssPaint(String(o["css"]));
@@ -399,7 +399,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       const by = o["by"] === "hue" ? 0 : 1;
       return setPalette(item, paletteOf(item).sort((a, b) => hueLightness(a.c)[by] - hueLightness(b.c)[by])).then(() => undefined);
     }),
-    styleCmd("palette.addSelection", "Add the selection's colours", "To the palette", "edit", [], (item) => {
+    styleCmd("palette.addSelection", "Add selection colours", "To the palette", "edit", [], (item) => {
       const cols = paletteOf(item);
       const fromSel = deps.selectionColours();
       if (item.kind !== "palette" || !fromSel.length) return { ok: false, error: "Select shapes with colours, and a palette." };
@@ -431,7 +431,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
         }
         await addPalette(styles.nextName("palette"), ["#808080"], (m) => { editing = m.id; render(); });
       } },
-    { id: "styles.exportAll", group: "Styles", kind: "styles", title: "Export every gradient or palette", hint: "As GIMP files", risk: "confirm", why: () => null, options: [{ name: "kind", type: "choice", doc: "gradient or palette", required: true, choices: ["gradient", "palette"] }],
+    { id: "styles.exportAll", group: "Styles", kind: "styles", title: "Export all paints", hint: "As GIMP files", risk: "confirm", why: () => null, options: [{ name: "kind", type: "choice", doc: "gradient or palette", required: true, choices: ["gradient", "palette"] }],
       exec: (o) => { const kind = o["kind"] as "gradient" | "palette"; const items = styles.of(kind); if (!items.length) return { ok: false, error: `There are no saved ${kind}s.` }; return exportItems(kind, items); } },
     { id: "styles.import", group: "Styles", kind: "styles", title: "Import style files", hint: "GIMP palettes and gradients, Adobe swatches", risk: "edit", why: () => null,
       options: [{ name: "files", type: "json", doc: "the files chosen (in the page); none: the file picker opens" }],
@@ -441,7 +441,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
         if (!Array.isArray(files) || !files.every((f) => f instanceof File)) return { ok: false, error: '"files" is a list of files (in the page).' };
         return importFiles(files);
       } },
-    { id: "styles.harmony", group: "Styles", kind: "styles", title: "Palette from a colour", hint: "Colours that go together", risk: "edit", why: () => null,
+    { id: "styles.harmony", group: "Styles", kind: "styles", title: "Palette from colour", hint: "Colours that go together", risk: "edit", why: () => null,
       options: [{ name: "kind", type: "choice", doc: "how the colours follow (none: asked)", choices: ["analogous", "complementary", "split", "triad", "tetrad"] }, { name: "colour", type: "colour", doc: "the colour it is built on (with kind)" }],
       exec: (o) => {
         const kind = o["kind"] as Harmony | undefined, base = o["colour"] as string | undefined;
@@ -462,8 +462,8 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     const S = { style: item.id };
     if (item.kind === "gradient")
       return [
-        { label: "Apply to the fill", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the fill`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "fill" }) },
-        { label: "Apply to the outline", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the outline`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "stroke" }) },
+        { label: "Apply to fill", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the fill`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "fill" }) },
+        { label: "Apply to outline", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the outline`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "stroke" }) },
         { label: "Edit the gradient", hint: "Change its colours", icon: ICONS.blend, aria: `Edit the gradient ${item.name}`, command: "style.set", run: () => openGradientPopover(panel.querySelector<HTMLElement>(`[data-more="${item.id}"]`)!, { name: `Gradient ${item.name}`, gradient: item.data as Gradient, onChange: (g) => void press("style.set", { ...S, value: g }) }) },
         { label: "Copy as CSS", hint: "As text for a stylesheet", icon: ICONS.clipboardCopy, aria: `Copy the gradient ${item.name} as CSS`, command: "style.copy", run: () => void press("style.copy", S) },
         ...common(item),
@@ -472,8 +472,8 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       ];
     if (item.kind === "colour")
       return [
-        { label: "Apply to the fill", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the fill`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "fill" }) },
-        { label: "Apply to the outline", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the outline`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "stroke" }) },
+        { label: "Apply to fill", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the fill`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "fill" }) },
+        { label: "Apply to outline", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the outline`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "stroke" }) },
         { label: "Change colour", hint: "Choose another colour", icon: ICONS.droplets, aria: `Change the colour of ${item.name}`, command: "style.set", run: () => editColour(panel.querySelector<HTMLElement>(`[data-more="${item.id}"]`)!, `Colour ${item.name}`, String(item.data), (hex) => void press("style.set", { ...S, value: hex })) },
         { label: "Copy hex", hint: "As a colour code", icon: ICONS.clipboardCopy, aria: `Copy the hex of ${item.name}`, command: "style.copy", run: () => void press("style.copy", S) },
         ...common(item),
@@ -484,10 +484,10 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       const fromSel = deps.selectionColours();
       return [
         { label: editing === item.id ? "Finish editing" : "Edit colours", hint: "Add, change or remove colours", icon: ICONS.pencilLine, aria: `Edit the colours of ${item.name}`, command: "style.set", run: () => { editing = editing === item.id ? null : item.id; opened.add(item.id); render(); } },
-        { label: "Add the selection's colours", hint: "Colours of what is selected", icon: ICONS.listPlus, disabled: fromSel.length === 0, aria: `Add the colours of the selection to ${item.name}`, command: "palette.addSelection", run: () => void press("palette.addSelection", S) },
+        { label: "Add selection colours", hint: "Colours of what is selected", icon: ICONS.listPlus, disabled: fromSel.length === 0, aria: `Add the colours of the selection to ${item.name}`, command: "palette.addSelection", run: () => void press("palette.addSelection", S) },
         { label: "Sort by hue", hint: "Red through violet", icon: ICONS.arrowUpDown, aria: `Sort ${item.name} by hue`, command: "palette.sort", run: () => void press("palette.sort", { ...S, by: "hue" }) },
         { label: "Sort by lightness", hint: "Dark to light", icon: ICONS.arrowUpDown, aria: `Sort ${item.name} by lightness`, command: "palette.sort", run: () => void press("palette.sort", { ...S, by: "lightness" }) },
-        { label: "Copy as CSS variables", hint: "As text for a stylesheet", icon: ICONS.clipboardCopy, aria: `Copy ${item.name} as CSS variables`, command: "style.copy", run: () => void press("style.copy", S) },
+        { label: "Copy CSS variables", hint: "As text for a stylesheet", icon: ICONS.clipboardCopy, aria: `Copy ${item.name} as CSS variables`, command: "style.copy", run: () => void press("style.copy", S) },
         ...common(item),
         { label: "Export as .gpl", hint: "A GIMP palette file", icon: ICONS.download, aria: `Export ${item.name} as a GIMP palette`, command: "style.export", run: () => void press("style.export", { ...S, format: "gpl" }) },
         { label: "Export as .ase", hint: "An Adobe swatch file", icon: ICONS.download, aria: `Export ${item.name} as an Adobe swatch file`, command: "style.export", run: () => void press("style.export", { ...S, format: "ase" }) },
@@ -497,20 +497,20 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     }
     if (item.kind === "adjustment")
       return [
-        { label: "Update from the selected picture", hint: "Take its adjustments", icon: ICONS.refresh, disabled: !deps.adjustment.can(), aria: `Replace ${item.name} with the adjustments of the selected picture: the pictures that follow it change too`, command: "style.updateFrom", run: () => void press("style.updateFrom", S) },
+        { label: "Update from picture", hint: "Take its adjustments", icon: ICONS.refresh, disabled: !deps.adjustment.can(), aria: `Replace ${item.name} with the adjustments of the selected picture: the pictures that follow it change too`, command: "style.updateFrom", run: () => void press("style.updateFrom", S) },
         ...common(item),
         del,
       ];
     if (item.kind === "ratio")
       return [
         { label: "Change the ratio", hint: "Type a ratio or a size in px", icon: ICONS.rulerDimension, aria: `Change the ratio of ${item.name}`, command: "style.set", run: () => void deps.ratio.ask(`Change “${item.name}”`, item.data as number).then((r) => r !== null && press("style.set", { ...S, value: r })) },
-        { label: "Update from the selection", hint: "Take its ratio", icon: ICONS.refresh, disabled: deps.ratio.current() === null, aria: `Replace ${item.name} with the ratio of the selected sheet or shape`, command: "style.updateFrom", run: () => void press("style.updateFrom", S) },
+        { label: "Update from selection", hint: "Take its ratio", icon: ICONS.refresh, disabled: deps.ratio.current() === null, aria: `Replace ${item.name} with the ratio of the selected sheet or shape`, command: "style.updateFrom", run: () => void press("style.updateFrom", S) },
         ...common(item),
         del,
       ];
     if (item.kind === "pattern")
       return [
-        { label: "Update from the Pattern panel", hint: "Take its current settings", icon: ICONS.refresh, aria: `Replace ${item.name} with the generator, settings and seed in the Pattern panel`, command: "style.updateFrom", run: () => void press("style.updateFrom", S) },
+        { label: "Update from Pattern", hint: "Take its current settings", icon: ICONS.refresh, aria: `Replace ${item.name} with the generator, settings and seed in the Pattern panel`, command: "style.updateFrom", run: () => void press("style.updateFrom", S) },
         ...common(item),
         del,
       ];
@@ -519,7 +519,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
 
   const harmonyPalette = async (anchor: HTMLElement): Promise<void> => {
     const kind = await chooseDialog({
-      title: "Palette from a colour",
+      title: "Palette from colour",
       lines: ["Choose how the other colours follow the one you choose next."],
       choices: [
         { value: "analogous", label: "Analogous", help: "Neighbours on the colour wheel: calm and close" },
@@ -642,8 +642,8 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
         add,
         [
           { label: "Empty palette", hint: "Start with one grey", icon: ICONS.palette, aria: "New empty palette", command: "styles.new", run: () => void press("styles.new", { kind: "palette", from: "empty" }) },
-          { label: "From the selection's colours", hint: "Colours of what is selected", icon: ICONS.pointer, disabled: sel.length === 0, aria: "New palette from the selection", command: "styles.new", run: () => void press("styles.new", { kind: "palette", from: "selection" }) },
-          { label: "From the selected picture", hint: "Its main colours", icon: ICONS.imagePlus, aria: "New palette from the selected picture", command: "styles.new", run: () => void press("styles.new", { kind: "palette", from: "picture" }) },
+          { label: "From selection colours", hint: "Colours of what is selected", icon: ICONS.pointer, disabled: sel.length === 0, aria: "New palette from the selection", command: "styles.new", run: () => void press("styles.new", { kind: "palette", from: "selection" }) },
+          { label: "From selected picture", hint: "Its main colours", icon: ICONS.imagePlus, aria: "New palette from the selected picture", command: "styles.new", run: () => void press("styles.new", { kind: "palette", from: "picture" }) },
           { label: "From a colour (harmony)", hint: "Colours that go together", icon: ICONS.rainbow, aria: "New palette from a colour", command: "styles.harmony", run: () => void press("styles.harmony") },
         ],
         "New style",

@@ -379,9 +379,9 @@ test("Start from scratch: a warning with what to do first, a word to type, then 
   await expect(dlg).toContainText("Last backup: never");
   await expect(dlg).toContainText("also keep your settings");
   await expect(dlg.locator('input[type="checkbox"]')).toHaveCount(0); // (nothing on the disk can be ticked for deletion)
-  await expect(dlg.getByRole("button", { name: "Back up the workspace" })).toBeVisible();
+  await expect(dlg.getByRole("button", { name: "Back up workspace" })).toBeVisible();
   await expect(p.getByTestId("reset-ok")).toBeDisabled();
-  const [dl] = await Promise.all([p.waitForEvent("download"), dlg.getByRole("button", { name: "Back up the workspace" }).click()]);
+  const [dl] = await Promise.all([p.waitForEvent("download"), dlg.getByRole("button", { name: "Back up workspace" }).click()]);
   expect(dl.suggestedFilename()).toMatch(/\.canvast$/);
   await expect(dlg.locator('[data-done="full"]')).toHaveText("Done ✓");
   // Cancel keeps everything.

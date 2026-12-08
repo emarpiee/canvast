@@ -206,14 +206,14 @@ export class Macros {
           this.put({ name, ...(description ? { description } : {}), steps });
           return { ok: true, note: `Macro "${name}": ${steps.length} steps.` };
         } },
-      { id: "macro.recent", group: "Macro", kind: "macro", title: "What was done lately", hint: "The last actions, yours and an agent's", risk: "read", words: "history activity log",
+      { id: "macro.recent", group: "Macro", kind: "macro", title: "Recent actions", hint: "The last actions, yours and an agent's", risk: "read", words: "history activity log",
         options: [{ name: "count", type: "number", doc: `how many, newest last (default: all remembered, at most ${RECENT_KEPT})`, min: 1, max: RECENT_KEPT }, { name: "by", type: "choice", doc: "whose: any (default), person or agent", choices: ["any", "person", "agent"] }],
         exec: (o) => {
           // (each with its place in the whole list of that by, as macro.fromRecent's pick reads it)
           const all = this.recent(RECENT_KEPT, (o["by"] as "any" | "person" | "agent" | undefined) ?? "any").map((r, place) => ({ place, ...r }));
           return { ok: true, value: all.slice(Math.max(0, all.length - Number(o["count"] ?? RECENT_KEPT))) };
         } },
-      { id: "macro.fromRecent", group: "Macro", kind: "macro", title: "Save what was done lately as a macro", hint: "The last actions, as a macro to run again", risk: "edit", words: "save history recipe",
+      { id: "macro.fromRecent", group: "Macro", kind: "macro", title: "Save as macro", hint: "The last actions, as a macro to run again", risk: "edit", words: "save history recipe",
         options: [NAME, { name: "count", type: "number", doc: `how many of the last actions (default: all remembered, at most ${RECENT_KEPT})`, min: 1, max: RECENT_KEPT }, { name: "pick", type: "json", doc: "or which ones: their places (place) in macro.recent's list, of the same by, in the order to run" }, { name: "by", type: "choice", doc: "whose: any (default), person or agent", choices: ["any", "person", "agent"] }, { name: "description", type: "text", doc: "what it does, in a line" }],
         exec: (o) => {
           const name = named(o);

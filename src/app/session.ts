@@ -464,7 +464,7 @@ export class Session {
   }
 
   /**
-   * (Settings > Notes: Write tags and properties into note files.) Notes whose item's tags, note or fields changed in the library get them written into their file (a markdown note's YAML, a rich
+   * (Settings > Notes: Write note properties.) Notes whose item's tags, note or fields changed in the library get them written into their file (a markdown note's YAML, a rich
    * text note's `<meta>`), as a new version saved like an edit: the file and the library say the same. `*`: every note checks.
    */
   /** Whether the library's tags, note and fields are written into note files (Settings > Notes). */
@@ -692,7 +692,7 @@ export class Session {
   }
 
   /**
-   * Repair links in notes: a path in a note that finds no item (its file was renamed or moved while its links did not follow, by an older
+   * Repair note links: a path in a note that finds no item (its file was renamed or moved while its links did not follow, by an older
    * version or by another app) is written again to the item it most likely meant: the one of that name, spelled as a disk writes it or not
    * (`My Cat.png`, `my_cat.png`), the one whose folders are most like the link's when there are several. A link with no such item, or two
    * equally likely, is left as it is. Each changed note is saved as a new version. Hidden notes only in hidden mode.

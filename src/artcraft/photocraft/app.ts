@@ -148,7 +148,7 @@ export function createPhotoCraft(deps: PhotoCraftDeps): PhotoCraftApp {
   let saving: Promise<void> = Promise.resolve();
   // (a save in PhotoCraft, kept in canvast: a command, as every change is (ADR 0205); PhotoCraft's own, so the person's alone and not recorded)
   commands.setProvider("photocraft-save", () => [
-    { id: "photocraft.saved", group: "PhotoCraft", kind: "photocraft", title: "Keep what PhotoCraft saved", hint: "A new version, or a new item", risk: "refused", record: false, why: () => null,
+    { id: "photocraft.saved", group: "PhotoCraft", kind: "photocraft", title: "Keep PhotoCraft saves", hint: "A new version, or a new item", risk: "refused", record: false, why: () => null,
       options: [{ name: "name", type: "text", doc: "the file's name", required: true }, { name: "blob", type: "json", doc: "what it saved (in the page)", required: true }],
       exec: (o) => (o["blob"] instanceof Blob ? saved(String(o["name"]), o["blob"]) : { ok: false, error: '"blob" is the file (in the page).' }) },
   ]);
@@ -461,8 +461,8 @@ export function createPhotoCraft(deps: PhotoCraftDeps): PhotoCraftApp {
       if (how === "layers") return asProject({ ...t, ids: new Set(pics.map((p) => p.o.id)) }, "pictures");
       if (!anchor) return eachInItsOwn(pics);
       openMoreMenu(anchor, [
-        { id: "photocraft-each", label: "Each in its own document", hint: "A tab for each picture", icon: ICONS.files, command: "picture.photocraft", run: () => void commands.press("picture.photocraft", { how: "each" }) },
-        { id: "photocraft-layers", label: "As layers of one document", hint: "Placed as on the canvas", icon: ICONS.layers, command: "picture.photocraft", run: () => void commands.press("picture.photocraft", { how: "layers" }) },
+        { id: "photocraft-each", label: "Separate documents", hint: "A tab for each picture", icon: ICONS.files, command: "picture.photocraft", run: () => void commands.press("picture.photocraft", { how: "each" }) },
+        { id: "photocraft-layers", label: "As layers", hint: "Placed as on the canvas", icon: ICONS.layers, command: "picture.photocraft", run: () => void commands.press("picture.photocraft", { how: "layers" }) },
       ], "Edit in PhotoCraft");
     },
     close: askClose,

@@ -71,7 +71,7 @@ test("tour", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 300 });
   await showcase(s);
   await bookmarks(s, true);
-  await s.p.getByRole("button", { name: "Play the bookmarks as a tour" }).click();
+  await s.p.getByRole("button", { name: "Play bookmark tour" }).click();
   for (let i = 0; i < 12; i++) { await s.p.keyboard.press("ArrowRight"); await s.settle(150); }
   await s.shot("tour");
 });

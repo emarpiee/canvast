@@ -114,7 +114,7 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
   agentChip?.addEventListener("click", () => void pressCommand("agents.activity"));
   // What the agents did is a tab of the one Activity list (ui/activity-panel.ts, made by the app): the chip opens Activity.
   registry.setProvider("agents", () => [{
-    id: "agents.activity", group: "AI agents", kind: "settings", title: "What the AI agent did", hint: "Its last actions, newest first", icon: ICONS.tabAgents, risk: "read",
+    id: "agents.activity", group: "AI agents", kind: "settings", title: "AI agent activity", hint: "Its last actions, newest first", icon: ICONS.tabAgents, risk: "read",
     why: () => null,
     exec: () => commands.execute("activity.show", {}, { caller: "ui" }), // (Activity opens on your actions; its AI agents' tab is beside)
   }]);

@@ -79,7 +79,7 @@ export function mountTagsPanel(host: HTMLElement, editor: EditorState, doc: Docu
     const shown = sorted.filter(([k]) => !q || k.includes(q.replace(/^#/, "")));
     const rows = shown
       .map(([k, e]) =>
-        `<li class="tag-row"><button type="button" class="tag-row-main" data-select-tag="${esc(k)}" aria-label="Select the ${e.ids.length} object${e.ids.length === 1 ? "" : "s"} tagged ${esc(e.label)}" title="Select the objects with this tag (Shift: add them to the selection)"><span class="tag-row-name">#${esc(e.label)}</span><span class="tag-row-n">${e.ids.length}</span></button>${moreButton(`More actions for tag ${e.label}`, `data-tag-more="${esc(e.label)}"`)}</li>`,
+        `<li class="tag-row"><button type="button" class="tag-row-main" data-select-tag="${esc(k)}" aria-label="Select the ${e.ids.length} object${e.ids.length === 1 ? "" : "s"} tagged ${esc(e.label)}" title="Select tagged objects (Shift: add them to the selection)"><span class="tag-row-name">#${esc(e.label)}</span><span class="tag-row-n">${e.ids.length}</span></button>${moreButton(`More actions for tag ${e.label}`, `data-tag-more="${esc(e.label)}"`)}</li>`,
       )
       .join("");
     panel.innerHTML = panelHtml({
@@ -142,9 +142,9 @@ export function mountTagsPanel(host: HTMLElement, editor: EditorState, doc: Docu
       openMoreMenu(
         more,
         [
-          { label: "Select the objects with this tag", hint: "Everything tagged with it", icon: ICONS.pointer, aria: `Select the items tagged ${tag}`, command: "tag.select", run: () => void pressCommand("tag.select", { tag: key }) },
-          { label: "Rename on every canvas", hint: "Everywhere it is used", icon: ICONS.textCursorInput, aria: `Rename tag ${tag}`, command: "tag.rename", run: () => void askTagName(tag, "canvases").then((to) => to !== null && to.trim() && pressCommand("tag.rename", { tag, to })) },
-          { label: "Delete from every canvas", hint: "The objects stay", icon: ICONS.trash2, danger: true, aria: `Delete tag ${tag}`, command: "tag.delete", run: () => void pressCommand("tag.delete", { tag }) },
+          { label: "Select tagged objects", hint: "Everything tagged with it", icon: ICONS.pointer, aria: `Select the items tagged ${tag}`, command: "tag.select", run: () => void pressCommand("tag.select", { tag: key }) },
+          { label: "Rename everywhere", hint: "Everywhere it is used", icon: ICONS.textCursorInput, aria: `Rename tag ${tag}`, command: "tag.rename", run: () => void askTagName(tag, "canvases").then((to) => to !== null && to.trim() && pressCommand("tag.rename", { tag, to })) },
+          { label: "Delete everywhere", hint: "The objects stay", icon: ICONS.trash2, danger: true, aria: `Delete tag ${tag}`, command: "tag.delete", run: () => void pressCommand("tag.delete", { tag }) },
         ],
         `Actions for tag ${tag}`,
       );

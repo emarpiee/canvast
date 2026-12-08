@@ -1595,7 +1595,7 @@ test("stepping with W A S D reaches an item that is in view even when it is much
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.selection())).toEqual([big]);
 });
 
-test("a boolean group takes more shapes and gives them back: Add to the group, Take out of the group", async ({ app }) => {
+test("a boolean group takes more shapes and gives them back: Add to group, Remove from group", async ({ app }) => {
   const p = app.page;
   type G = Obj & { groups?: string[]; boolOps?: Record<string, string>; result?: string };
   const all = async () => (await objs(app)) as unknown as G[];

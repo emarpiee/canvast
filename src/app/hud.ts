@@ -103,7 +103,7 @@ export interface HudStatus {
   subscribeCamera(fn: () => void): void;
   /** Zen mode (ADR 0075): the floating bars and panels fade out until the pointer is over them. */
   toggleZen(): void;
-  /** Go to a random empty view, far from everything on the canvas (the dice). */
+  /** Random empty view, far from everything on the canvas (the dice). */
   randomView(): void;
   subscribeSelection(fn: () => void): void;
   /** Lines of internal state shown under the frame-rate readout (memory, queues, index). */
@@ -140,8 +140,8 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
       <button type="button" data-action="random-view" aria-label="Random empty view" title="Random empty view: go to a random place and zoom, far from everything on the canvas">${ICONS.dice5}</button>
       <button type="button" data-action="cam-fwd" aria-label="Next view" title="Next view (Alt+Shift+Right)">${ICONS.cornerUpRight}</button>
       <span class="hud-sep" role="separator"></span>
-      <button type="button" data-action="fit-selection" aria-label="Fit the selection in view" title="Fit the selection in view (Alt)">${ICONS.focus}</button>
-      <button type="button" data-action="fit-all" aria-label="Fit everything in view" title="Fit everything visible at this zoom in view (Alt again)">${ICONS.frame}</button>
+      <button type="button" data-action="fit-selection" aria-label="Fit selection" title="Fit selection (Alt)">${ICONS.focus}</button>
+      <button type="button" data-action="fit-all" aria-label="Fit all" title="Fit everything visible at this zoom in view (Alt again)">${ICONS.frame}</button>
       <button type="button" data-action="home" aria-label="Return to origin" title="Return to origin (0)">${ICONS.house}</button>
     </div>
     </div>
@@ -187,7 +187,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
     exec: (o) => exec(String(o[name])),
   });
   commands.setProvider("view-controls", () => [
-    { id: "view.zoomTo", group: "View", kind: "view", title: "Zoom to a level", hint: "3000, 2^-500 or 10^900", risk: "edit", why: () => null,
+    { id: "view.zoomTo", group: "View", kind: "view", title: "Zoom to level", hint: "3000, 2^-500 or 10^900", risk: "edit", why: () => null,
       options: [{ name: "level", type: "text", doc: "the zoom level: a number, 2^n or 10^n", required: true }],
       exec: (o) => {
         const level = parseZoomLevel(String(o["level"]));
@@ -199,7 +199,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
     hc("canvas.setPattern", "The canvas pattern", "A grid, dots, a scale or none", "pattern", PATTERNS, (v) => status.setPattern(v as CanvasPattern)),
     hc("view.setNames", "Names on items", "On all, on the selected, or off", "names", NAMES, (v) => status.setItemNames(v as ItemNames)),
     hc("view.setInfo", "The info bar", "Simple, more, technical or hidden", "mode", MODES, (v) => status.setInfoMode(v as InfoMode)),
-    { id: "canvas.setBackground", group: "View", kind: "view", title: "The canvas background colour", hint: "A colour, or empty for the theme's", risk: "edit", why: () => null,
+    { id: "canvas.setBackground", group: "View", kind: "view", title: "Canvas background colour", hint: "A colour, or empty for the theme's", risk: "edit", why: () => null,
       options: [{ name: "colour", type: "text", doc: "#rrggbb, or empty for the theme's", required: true }],
       exec: (o) => {
         const c = String(o["colour"]).toLowerCase();
