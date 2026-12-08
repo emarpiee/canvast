@@ -845,8 +845,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
   box-sizing: content-box;
   margin: 0;
   padding: 0;
-  min-height: 1.3em;
-  line-height: 1.3;
+  min-height: 1lh; /* (one line of the text's own line height, set on the box with every other number from the layout) */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-kerning: none;
@@ -859,23 +858,28 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
   caret-color: currentColor;
 }
 .text-editor[hidden], .text-format[hidden] { display: none; }
-.text-editor > *, .text-editor li { margin: 0 0 calc(var(--em) * var(--gap, 0.6)); padding: 0; font-weight: inherit; line-height: inherit; } /* (the text's own line height, set on the box: the words stay where the canvas draws them) */
+.text-editor > *, .text-editor li { margin: 0 0 calc(var(--em) * var(--gap)); padding: 0; font-weight: inherit; line-height: inherit; } /* (the text's own line height, set on the box: the words stay where the canvas draws them) */
 /* (less than nothing: a hanging indent, the lines after the first further in, as the canvas lays them out) */
-.text-editor > div { text-indent: calc(var(--em) * var(--indent, 0)); padding-left: calc(var(--em) * max(0, -1 * var(--indent, 0))); }
+.text-editor > div { text-indent: calc(var(--em) * var(--indent)); padding-left: calc(var(--em) * max(0, -1 * var(--indent))); }
 .text-editor li > ul, .text-editor li > ol { margin: 0; }
 .text-editor > :last-child { margin-bottom: 0; }
-.text-editor h1 { font-size: 2em; }
-.text-editor h2 { font-size: 1.5em; }
-.text-editor h3 { font-size: 1.25em; }
-.text-editor h4 { font-size: 1.1em; }
-.text-editor h5 { font-size: 0.9em; }
-.text-editor h6 { font-size: 0.8em; }
-.text-editor ul, .text-editor ol { padding-left: calc(var(--em) * 1.5); }
-.text-editor li { margin-bottom: calc(var(--em) * 0.2); }
-.text-editor li::marker { color: var(--marker, currentColor); }
+.text-editor h1 { font-size: calc(1em * var(--h1)); }
+.text-editor h2 { font-size: calc(1em * var(--h2)); }
+.text-editor h3 { font-size: calc(1em * var(--h3)); }
+.text-editor h4 { font-size: calc(1em * var(--h4)); }
+.text-editor h5 { font-size: calc(1em * var(--h5)); }
+.text-editor h6 { font-size: calc(1em * var(--h6)); }
+.text-editor ul, .text-editor ol { padding-left: calc(var(--em) * var(--list-in)); }
+.text-editor li { margin-bottom: calc(var(--em) * var(--item-gap)); }
+/* (a list's dot or number where the canvas draws it: MARK_AT from the list's edge, by the layout's own numbers and dots, • then – by level) */
+.text-editor li { list-style: none; position: relative; }
+.text-editor li:not([data-check])::before { position: absolute; left: calc(var(--em) * (var(--mark-at) - var(--list-in))); color: var(--marker, currentColor); }
+.text-editor ul > li:not([data-check])::before { content: var(--b1); }
+.text-editor ul ul > li:not([data-check])::before { content: var(--b2); }
+.text-editor ul ul ul > li:not([data-check])::before { content: var(--b1); }
+.text-editor ol > li:not([data-check])::before { content: counter(list-item) "."; }
 /* A task's box, where the dot would be (as the canvas draws it: a frame, a square in it once ticked); a press on it ticks it */
-.text-editor li[data-check] { list-style: none; position: relative; }
-.text-editor li[data-check]::before { content: ""; position: absolute; left: calc(var(--em) * -1.1); top: calc(var(--em) * 0.3); width: calc(var(--em) * 0.62); height: calc(var(--em) * 0.62); box-sizing: border-box; border: calc(var(--em) * 0.07) solid var(--marker, currentColor); padding: calc(var(--em) * 0.07); background-clip: content-box; cursor: pointer; }
+.text-editor li[data-check]::before { content: ""; position: absolute; left: calc(var(--em) * (var(--mark-at) - var(--list-in))); top: calc(var(--em) * 0.3); width: calc(var(--em) * var(--task)); height: calc(var(--em) * var(--task)); box-sizing: border-box; border: calc(var(--em) * 0.07) solid var(--marker, currentColor); padding: calc(var(--em) * 0.07); background-clip: content-box; cursor: pointer; }
 .text-editor li[data-check="true"]::before { background-color: var(--marker, currentColor); }
 .text-editor li:last-child { margin-bottom: 0; }
 .text-editor b, .text-editor strong { font-weight: 700; }

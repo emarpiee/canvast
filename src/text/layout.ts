@@ -127,8 +127,10 @@ export const BLOCK_GAP = 0.6;
 export const SMALL_CAPS = 0.8;
 /** The bullets of the levels of a list, going round. */
 export const BULLETS = ["•", "–"] as const;
+/** Where a list's dot, number or task box starts, in em from the list's own edge (its words start LIST_INDENT in). */
+export const MARK_AT = 0.4;
 /** A task item's box: its side, in em. */
-const TASK_BOX = 0.62;
+export const TASK_BOX = 0.62;
 export const ITEM_GAP = 0.2;
 export const LIST_INDENT = 1.5;
 export const BLOCK_SCALE: Record<BlockType, number> = { p: 1, h1: 2, h2: 1.5, h3: 1.25, h4: 1.1, h5: 0.9, h6: 0.8, ul: 1, ol: 1 };
@@ -369,7 +371,7 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
       const lh = lineHeight * s * big;
       const placed: PlacedGlyph[] = [];
       if (first && list) {
-        let mx = 0.4 + LIST_INDENT * level;
+        let mx = MARK_AT + LIST_INDENT * level;
         const lead = glyphs.find((g) => g.cp !== 32)?.color; // (the number or dot in the colour of the line's first word, as in a word processor)
         if (b.check !== undefined) {
           // (a task's box: a blank glyph the box is drawn on, as wide as it is tall)

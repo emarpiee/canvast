@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.20 — The text editor follows the text (2026-12-09)
+
+- **Fixed:** while a text was typed its outline and its gradient were not shown; they are drawn as on the canvas (a gradient on a card shows its first colour while typed) ([Text](README.md#text))
+- **Fixed:** the editor used numbers of its own for headings, list indents and markers, the gap between list items, task boxes and an empty box's height; it takes the canvas layout's, so typing shows the words where they will be drawn ([Text](README.md#text))
+
+### For developers
+
+- `MARK_AT`, `TASK_BOX` exported from `src/text/layout.ts`; the editor's CSS reads every layout number from variables set on the box
+
 ## 1.3.19 — No sideways scrollbar in lists (2026-12-09)
 
 - **Fixed:** the font list (and any dropdown list) could show a sideways scrollbar; lists scroll up and down only, long names end with … ([Fonts](README.md#text))

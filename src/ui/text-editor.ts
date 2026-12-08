@@ -18,7 +18,8 @@ import { radiansFromAngle } from "../core/angle";
 import { normalizeUnit } from "../doc/edit-ops";
 import type { Block, BlockType, Span } from "../text/markdown";
 import { MAX_MARKDOWN_LENGTH, decorated, isLinkUrl, linkUrlOf, listed, parse, serialize } from "../text/markdown";
-import { layoutOf } from "../text/layout";
+import { BLOCK_GAP, BLOCK_SCALE, BULLETS, ITEM_GAP, LINE_HEIGHT, LIST_INDENT, MARK_AT, TASK_BOX, layoutOf } from "../text/layout";
+import { paintCss } from "../doc/paint";
 import { NEW_TEXT_PX, fitWidth, lookOf, withLook } from "../text/text-style";
 import type { TextLook } from "../text/text-style";
 import { FALLBACK_FAMILY, faceStyleOf, familyFor, hashOfFamily } from "../text/fonts";
@@ -181,12 +182,30 @@ export function mountTextEditor(
       box.style.transform = "";
     }
     box.style.color = target.color;
+    // Everything the canvas draws, drawn here too (its outline, its gradient) by the layout's own numbers, never a fixed style of the editor's
+    for (const [k, v] of Object.entries(BLOCK_SCALE)) if (k[0] === "h") box.style.setProperty(`--${k}`, String(v));
+    box.style.setProperty("--list-in", String(LIST_INDENT));
+    box.style.setProperty("--item-gap", String(ITEM_GAP));
+    box.style.setProperty("--task", String(TASK_BOX));
+    box.style.setProperty("--mark-at", String(MARK_AT));
+    BULLETS.forEach((b, i) => box.style.setProperty(`--b${i + 1}`, JSON.stringify(b)));
+    // (the outline as the canvas strokes it: twice its width, the letters over its inner half)
+    box.style.setProperty("-webkit-text-stroke", target.outline ? `${2 * target.outline.w * em}px ${target.outline.c}` : "");
+    box.style.setProperty("paint-order", target.outline ? "stroke fill" : "");
+    // (a gradient fills the words that have no colour of their own, as on the canvas; on a card the card's colour is the box's background)
+    // shortcut: a gradient text on a card shows its first colour while typed, until the card is drawn by its own layer
+    const grad = target.gradient && !target.card;
+    box.style.backgroundImage = grad ? paintCss(target.gradient!) : "";
+    box.style.setProperty("background-clip", grad ? "text" : "");
+    box.style.setProperty("-webkit-background-clip", grad ? "text" : "");
+    if (grad) box.style.color = "transparent";
+    box.style.caretColor = grad ? target.color : "";
     // A card (a note): the space round the words, its colour and its rounding, inside the box.
     box.style.boxSizing = target.card ? "border-box" : "";
     box.style.padding = target.card ? `${target.card.pad * em}px` : "";
     box.style.background = target.card ? target.card.fill : "";
     box.style.borderRadius = target.card ? `${target.card.radius * em}px` : "";
-    box.style.setProperty("--gap", String(target.paraGap ?? 0.6));
+    box.style.setProperty("--gap", String(target.paraGap ?? BLOCK_GAP));
     box.style.setProperty("--indent", String(target.indent ?? 0));
     // Case as set (the words stay as typed); a set height with where the words sit in it.
     box.style.textTransform = target.caps === "upper" ? "uppercase" : target.caps === "lower" ? "lowercase" : target.caps === "title" ? "capitalize" : "";
@@ -203,7 +222,7 @@ export function mountTextEditor(
     box.style.fontVariationSettings = target.axes ? Object.entries(target.axes).map(([k, v]) => `"${k}" ${v}`).join(", ") : "";
     box.style.fontFeatureSettings = (target.features ?? []).map((t) => `"${t}" 1`).concat(['"calt" 0', '"liga" 0'].filter((x) => !(target!.features ?? []).includes(x.slice(1, 5)))).join(", ");
     box.style.fontKerning = target.kerning ? "normal" : "none";
-    box.style.lineHeight = String(target.lineHeight ?? 1.3);
+    box.style.lineHeight = String(target.lineHeight ?? LINE_HEIGHT);
     box.style.letterSpacing = `${target.tracking ?? 0}em`;
     if (target.inShape) {
       // Words in a shape are typed in the shape: on the body's middle, as wide as its widest part less the padding, on the shape's own colour, so they read as they will.

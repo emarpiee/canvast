@@ -2777,6 +2777,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | ZIPs | A text inside is shown up to 2 MB (a bigger one is imported to be read); one import takes at most 5,000 files; comic books as `.cbr` or `.cb7` are not read (a card says to open them in a comic reader) |
 | Text | No Indic shaping; other computers can wrap missing characters differently |
 | Text | Letter spacing, case, OpenType features, outline, gradient and the paragraph options are the whole text's, never a few selected words' |
+| Text | While a text with a gradient on a card is typed, its words show the gradient's first colour; a text's line limit shows all its lines while typed |
 | Partial backups | ⚠️ An Advanced export can only be added, never used to update a workspace. Links in notes to items left out find nothing until those items are there |
 | Pins | A pinned canvas edits text, lists what lies under the pointer and searches only through the main view; the Actions and Properties bars follow the main view |
 | Pins | A pinned canvas is for looking and arranging: a text is written or edited, the list of what is under the pointer opened and the canvas searched in the main view; Float over other apps is a picture of the window, updated as it changes, not a window you can work in |
