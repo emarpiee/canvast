@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.8 — The copy cursor (2026-12-08)
+
+- **Added:** holding `Alt` over the selection, and dragging a copy made with `Alt`, shows the system's copy cursor (+), as design tools do ([Arranging and snapping](README.md#arranging-and-snapping))
+
 ## 1.3.7 — A text's box is its lines (2026-12-08)
 
 - **Changed:** a text is selected, snapped, aligned and laid out by its lines only, as a design tool's text box, without the margin of a quarter of its size that was round them; a side handle no longer moves the text by that margin ([Text](README.md#text))
