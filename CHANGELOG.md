@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.22 — Smooth zoom on large drawings (2026-12-08)
+
+- **Fixed:** with many copies of a large vector drawing, a zoom still had frames of a tenth of a second or more: a new tile set was started on every notch and thrown away by the next, each frame of a set filling in found every object again and drew the zoom-out edge again, and a set weighed from a few empty tiles made the view count as light and be drawn directly. Now no tile is built while the zoom moves (the last picture is shown scaled; exact once it rests), a set keeps what its view holds and its edge while it stands still, a set three levels out is prepared at rest, and a view is weighed once. Measured with 8 copies of a 426-path drawing: a steady zoom 36 → 58 fps, a fast zoom (16× in a tenth of a second) 60 fps, panning 56–60 fps; the *Powers of two* canvas 59–64 fps as before (B55) ([Rendering](README.md#rendering))
+- **Fixed:** a heavy view's processor-drawn tiles went to the graphics card again on every frame; each is copied to the card once (B55) ([Rendering](README.md#rendering))
+
+### For developers
+
+- `tile-cache.ts`: no set is started while `!stable` (`preview(..., inLevels)`: `PREVIEW_IN_LEVELS` 2, `BACK_IN_LEVELS` 3 on a light view, `PREVIEW_MAX_LEVELS` on a heavy one, else drawn directly); `Generation.list`/`listKey` keep a set's query while it stands; `Generation.weighed`; `AHEAD_LEVELS` `[-1, -3, 1]`; the edge is drawn at a quarter of the resolution and kept while the view and the canvas hold still (`edgeKey`, `edits`); heavy tiles drawn on a `scratch` canvas and copied to a card canvas; `TileFrame.edgeMs`.
+- `tiles.spec.ts`: "zooming far from the tile set builds nothing while it moves, and renders exactly once it rests" replaces the one-level rule.
+
 ## 1.2.21 — Large drawings drawn by the processor (2026-12-08)
 
 - **Fixed:** a canvas with many copies of a large vector drawing zoomed and panned in jerks: its tiles sent every filled curve to the graphics card, which held each frame up while the page sat idle. On such a view tiles, the zoom-out edge and frames drawn directly are drawn by the processor and the card only copies them; lighter views stay on the card. With 8 copies of a 426-path drawing, a pan's longest frame went from 0.35 s to under 0.2 s, and a fast zoom runs at about 48 fps; the *Powers of two* canvas is as fast as before (B55) ([Rendering](README.md#rendering))

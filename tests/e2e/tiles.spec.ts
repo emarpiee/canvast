@@ -320,14 +320,16 @@ test("dense scenes: zoom frames show a scaled preview, then refine to the exact 
   expect(out.off / out.band, `border pixels unlike the exact picture (${out.off} of ${out.band})`).toBeLessThan(0.01);
 });
 
-test("dense scenes: zooming more than one level from the tile set renders exactly", async ({ app }) => {
+test("dense scenes: zooming far from the tile set builds nothing while it moves, and renders exactly once it rests", async ({ app }) => {
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.benchLoad({ kind: "dense", n: 10000 }));
   await settled(p); // (the load's whole tile set built, however many frames a slower machine needs, before a zoom can preview it)
   expect((await zoomBy(p, 0.75)).last?.preview).toBe(true);
-  await renderedDuring(p, () => zoomBy(p, 0.5)); // 1.25 levels from the set
-  // (exact: its tiles built again, or, while a zoom runs on a view that costs less drawn directly than a set, drawn directly: B55)
-  expect((await stats(p)).last?.preview ?? false).toBe(false);
+  // 2.75 levels in from the set: while the zoom moves no tile is built (the next notch would throw it away, B55)...
+  expect((await zoomBy(p, 2)).last).toMatchObject({ preview: true, rendered: 0 });
+  // ...and once it rests the view is exact again.
+  await expect.poll(async () => (await stats(p)).last?.preview ?? false, { timeout: 3000 }).toBe(false);
+  expectSamePicture(await compare(p), "after resting past the preview");
 
   // Once the view rests, the levels one in and one out are built in idle time (ADR 0033): crossing the same bound
   // then swaps to a ready set, with no tile rendered in the zoom frames, and the exact picture still follows.
