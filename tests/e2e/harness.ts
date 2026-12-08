@@ -81,6 +81,13 @@ export function distance(a: { x: number; y: number }, b: { x: number; y: number 
 
 export const test = base.extend<{ app: App }>({
   app: async ({ page }, use) => {
+    // Every reload waits for the settings' database copy first: a file:// page in Chromium can lose localStorage over a reload (B24),
+    // and a choice a test makes just before one must not be lost (the app restores it from that copy). Nothing else is flushed.
+    const reload = page.reload.bind(page);
+    page.reload = async (o) => {
+      await page.evaluate(() => window.__canvastDebug?.localCopies?.()).catch(() => undefined);
+      return reload(o);
+    };
     const externalRequests: string[] = [];
     const consoleErrors: string[] = [];
     page.on("request", (r) => {

@@ -210,6 +210,8 @@ export interface DebugHook {
   workspaceOp(op: "newBoard" | "newCanvas" | "renameBoard" | "renameCanvas" | "deleteCanvas" | "moveCanvas", ...args: Array<string | number>): Promise<void>;
   /** Write what the desktop build's workspace folder does not have yet (its storage's flush). */
   flushStorage(): Promise<void>;
+  /** Wait for the database copy of what localStorage holds (settings, the Library's look): a reload may follow. */
+  localCopies(): Promise<void>;
   /** Organize the library as its panel does, with the library's undo: a new folder (`id`, `name`, parent id or ""), file an item (`hash`, folder id or "" for none), rename an item or a folder, undo, redo. */
   /** Each open note as markdown or text, and whether that keeps all of it (what Save asks about). */
   notesAsText(): Array<{ name: string; text: string }>;
@@ -621,6 +623,7 @@ export function installDebugHook(
       }
       return { ok, state: (await session.storage?.hidden?.state()) ?? "browser" };
     },
+    localCopies: () => copiesWritten(),
     flushStorage: async () => {
       await session.persistence.flush();
       await session.storage?.flush();

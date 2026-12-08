@@ -171,9 +171,11 @@ test("a pan that is not a whole number of device pixels keeps the tiles while th
   for (let i = 0; i < 4; i++) moving += await renderedDuring(p, subPixelPan);
   expect(moving, "while it moves, at most the new edge tiles are built, never whole sets").toBeLessThan(full);
   // at rest (after the refine delay) the set is built again exactly: the same picture as direct rendering
-  await p.waitForTimeout(300);
-  await p.evaluate(() => window.__canvastDebug.nextFrame());
-  expect((await stats(p)).restarts.offset, "one exact set once it rests").toBeGreaterThanOrEqual(1);
+  // (polled frame by frame: a slow machine may draw the refine a frame or two after its delay)
+  await expect.poll(async () => {
+    await p.evaluate(() => window.__canvastDebug.nextFrame());
+    return (await stats(p)).restarts.offset;
+  }, { message: "one exact set once it rests", timeout: 5000 }).toBeGreaterThanOrEqual(1);
   expectSamePicture(await compare(p), "sub-pixel pan, at rest");
 });
 
