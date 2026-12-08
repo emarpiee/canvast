@@ -386,7 +386,7 @@ export function mountTextEditor(
       // (words already alone in a span of their own: that span is changed, so a size scrubbed or pressed again does not nest spans)
       const own = t.parentElement;
       if (own && own !== box && own.tagName === "SPAN" && own.childNodes.length === 1 && own.style.length) {
-        if (st.fontSize && own.style.fontSize) st.fontSize = `${Math.round(((parseFloat(st.fontSize) * parseFloat(own.style.fontSize)) / 100) * 10) / 10}%`;
+        if (st.fontSize && own.style.fontSize) st.fontSize = `${Math.round(((parseFloat(st.fontSize) * parseFloat(own.style.fontSize)) / 100) * 1e4) / 1e4}%`; // (exact as nested spans were: 125% twice is 156.25%)
         Object.assign(own.style, st);
         return own;
       }
