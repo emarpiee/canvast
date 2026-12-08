@@ -1340,7 +1340,7 @@ test("a text on a card (Paragraph and box options): the card is part of its box,
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await p.evaluate(() => window.__canvastDebug.nextFrame());
-  expect((await textObjects(p)).at(-1)!["card"]).toEqual({ fill: "#bfe3ff", pad: 1.2, radius: 0.3 });
+  expect((await textObjects(p)).at(-1)!["card"]).toEqual({ fill: "#336699", pad: 1.2, radius: 0.3 }); // (the own colour, chosen with Enter);
   expect(app.consoleErrors).toEqual([]);
 });
 
