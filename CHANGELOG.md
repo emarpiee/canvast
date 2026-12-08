@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.33 — Offline check fix (2026-12-09)
+
+### For developers
+
+- `check:offline` accepts the bare `www.` link of notes whatever name the minifier gives its variable (`_` and `$` too): the 1.3.32 build failed it, and so every CI and Tests job
+
 ## 1.3.32 — Fewer dropped frames on vector drawings (2026-12-09)
 
 - **Fixed:** zooming a drawing of a few hundred shapes and texts (as the brand guidelines) dropped about one frame in eight while the app's own timer read 59 fps: the graphics card took 30 to 40 ms to draw each frame. Such a view is now drawn by the processor, as larger ones already were: a wheel zoom drops 4–8%, a pinch 3%, a pan 1–4% (pictures stay on the graphics card, which draws them faster) ([Moving around](README.md#moving-around))
