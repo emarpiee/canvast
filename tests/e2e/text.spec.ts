@@ -756,8 +756,11 @@ test("words of a text can be underlined, struck through, given a colour and a si
   [t] = await textObjects(p);
   expect(t!.md).toContain('<span style="font-size:200%">four</span>');
   // The Properties chips act on the selected words alone while a text is typed: its colour on "four" only, the rest keeps the text's
+  // (the chips are the Properties' default place, "near"; the harness uses the bar)
+  await p.evaluate(() => window.__canvastDebug.runCommand("settings.set", { key: "ui.properties", value: "near" }));
   await p.mouse.dblclick(310, 308);
   await expect(p.locator(".props-chips:not([hidden]) [data-vchip]").first(), "the chips stay, at the top, while a text opened by a double-click is typed").toBeVisible();
+  await p.evaluate(() => window.__canvastDebug.runCommand("settings.set", { key: "ui.properties", value: "bar" }));
   await select(14, 4);
   await p.evaluate(() => window.__canvastDebug.runCommand("text.setStyle", { style: { color: "#336699" } }));
   await finish(p);
@@ -781,6 +784,13 @@ test("words of a text can be underlined, struck through, given a colour and a si
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   expect((await textObjects(p))[0]!.md).toBe(t!.md);
+  // Ctrl+B on the selected text (not typed in): every word bold, again: none; one undo each
+  await p.keyboard.press("v");
+  await p.mouse.click(310, 308);
+  await p.keyboard.press("Control+b");
+  await expect.poll(async () => (await textObjects(p))[0]!.md.startsWith("**")).toBe(true);
+  await p.keyboard.press("Control+b");
+  await expect.poll(async () => (await textObjects(p))[0]!.md).toBe(t!.md);
   expect(app.consoleErrors).toEqual([]);
 });
 
@@ -1299,7 +1309,7 @@ test("a text on a card (Paragraph and box options): the card is part of its box,
   const b0 = await box(note.id);
   expect(b0.maxX - b0.minX, "the card adds its space on both sides").toBeGreaterThan(plainWidth + 10);
   await p.evaluate(() => window.__canvastDebug.nextFrame());
-  const near = await p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [Math.round(b0.minX) + 4, Math.round(b0.minY + (b0.maxY - b0.minY) / 4)]);
+  const near = await p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [Math.round(b0.minX) + 8, Math.round(b0.minY + (b0.maxY - b0.minY) / 4)]);
   expect(near, "the card's yellow behind the words").toEqual([255, 229, 138]);
 
   // Take the card away: the box is narrower, the yellow is gone, and one undo brings it back

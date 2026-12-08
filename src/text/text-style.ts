@@ -10,7 +10,7 @@ import { isPaint } from "../doc/paint";
 import { normalizeUnit } from "../doc/edit-ops";
 import type { TextAlign } from "./layout";
 import { BLOCK_GAP, LINE_HEIGHT, layoutOf } from "./layout";
-import { decorated, decorationOf, listed, listOf, type Decoration, type ListStyle } from "./markdown";
+import { decorated, decorationOf, emphasised, listed, listOf, type Decoration, type Emphasis, type ListStyle } from "./markdown";
 
 export interface TextLook {
   readonly sizePx?: number;
@@ -55,6 +55,8 @@ export interface TextLook {
   readonly axes?: Readonly<Record<string, number>> | null;
   /** A line under or through all the words (it rewrites the words' own: Font options > Basics); null (read): the words differ. */
   readonly decoration?: Decoration | null;
+  /** Bold, italic or underline for every word: `on` left out, it is on unless every selected text has it already (set by `setTextStyle`). */
+  readonly emphasis?: { readonly k: Emphasis; readonly on?: boolean };
   /** All the lines as one kind of list, headings aside (it rewrites the words' own); null (read): the lines differ. */
   readonly list?: ListStyle | null;
 }
@@ -81,7 +83,7 @@ export const LOOK_LIMITS = { sizePx: [1, 2000], lineHeight: [0.5, 5], tracking: 
 const clamp = (v: number, [lo, hi]: readonly [number, number]): number => Math.min(hi, Math.max(lo, v));
 
 /** The look of a text at a zoom (`ppu`: screen px per local unit of the text, 0 when unknown: then there is no size). */
-export function lookOf(o: TextObject, ppu: number): Required<Omit<TextLook, "sizePx" | "heightPx" | "fitShape" | "pathOpts" | "shapeOpts">> & { pathOpts: { start: number; align: "start" | "center" | "end"; flip: boolean; lift: number } | null; shapeOpts: { padX: number; padY: number; padR: number; padB: number; hide: boolean } | null } & { sizePx: number | null; heightPx: number | null } {
+export function lookOf(o: TextObject, ppu: number): Required<Omit<TextLook, "sizePx" | "heightPx" | "fitShape" | "pathOpts" | "shapeOpts" | "emphasis">> & { pathOpts: { start: number; align: "start" | "center" | "end"; flip: boolean; lift: number } | null; shapeOpts: { padX: number; padY: number; padR: number; padB: number; hide: boolean } | null } & { sizePx: number | null; heightPx: number | null } {
   return {
     sizePx: ppu > 0 && ppu < Infinity ? o.size * ppu : null,
     heightPx: o.h !== undefined && ppu > 0 && ppu < Infinity ? o.h * ppu : null,
@@ -191,6 +193,7 @@ export function withLook(o: TextObject, look: TextLook, ppu = 0): TextObject {
   const maxLines = look.maxLines !== undefined ? (look.maxLines === null ? undefined : Math.max(1, Math.round(look.maxLines))) : o.maxLines;
   let md = o.md;
   if (look.decoration) md = decorated(md, look.decoration);
+  if (look.emphasis?.on !== undefined) md = emphasised(md, look.emphasis.k, look.emphasis.on);
   if (look.list) md = listed(md, look.list);
   let next: TextObject = {
     ...rest,
@@ -224,7 +227,7 @@ export function withLook(o: TextObject, look: TextLook, ppu = 0): TextObject {
 }
 
 export const sameLook = (a: TextObject, b: TextObject): boolean =>
-  JSON.stringify(a.inShape) === JSON.stringify(b.inShape) && JSON.stringify(a.onPath) === JSON.stringify(b.onPath) && a.size === b.size && a.w === b.w && a.color === b.color && a.assetId === b.assetId && a.lineHeight === b.lineHeight && a.tracking === b.tracking && a.align === b.align && a.autoWidth === b.autoWidth && JSON.stringify(a.gradient) === JSON.stringify(b.gradient) && JSON.stringify(a.outline) === JSON.stringify(b.outline) && JSON.stringify(a.card) === JSON.stringify(b.card) && a.h === b.h && a.valign === b.valign && a.paraGap === b.paraGap && a.indent === b.indent && a.caps === b.caps && a.maxLines === b.maxLines && a.kerning === b.kerning && a.trim === b.trim && JSON.stringify(a.features) === JSON.stringify(b.features) && JSON.stringify(a.axes) === JSON.stringify(b.axes);
+  a.md === b.md && JSON.stringify(a.inShape) === JSON.stringify(b.inShape) && JSON.stringify(a.onPath) === JSON.stringify(b.onPath) && a.size === b.size && a.w === b.w && a.color === b.color && a.assetId === b.assetId && a.lineHeight === b.lineHeight && a.tracking === b.tracking && a.align === b.align && a.autoWidth === b.autoWidth && JSON.stringify(a.gradient) === JSON.stringify(b.gradient) && JSON.stringify(a.outline) === JSON.stringify(b.outline) && JSON.stringify(a.card) === JSON.stringify(b.card) && a.h === b.h && a.valign === b.valign && a.paraGap === b.paraGap && a.indent === b.indent && a.caps === b.caps && a.maxLines === b.maxLines && a.kerning === b.kerning && a.trim === b.trim && JSON.stringify(a.features) === JSON.stringify(b.features) && JSON.stringify(a.axes) === JSON.stringify(b.axes);
 
 /**
  * A look kept as a saved style (a Styles kind): size, line height, letter spacing, alignment, colour, gradient and outline. The width mode is the text's own

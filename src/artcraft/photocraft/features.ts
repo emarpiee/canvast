@@ -36,7 +36,6 @@ export const PHOTOCRAFT_FEATURES = {
   /** Its menu items. */
   menus: {
     // sharing through the system's share sheet: its frame has no Web Share, so the item could not work (Save and Export come back to canvast)
-    "file.export.shareJpg": false,
     // web links and the update check: canvast makes no network requests
     "help.website": false,
     "help.github": false,

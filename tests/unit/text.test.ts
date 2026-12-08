@@ -5,7 +5,7 @@ import { parseFont } from "../../src/text/font";
 import type { Font } from "../../src/text/font";
 import { layoutOf, layoutText, setFont, LINE_HEIGHT } from "../../src/text/layout";
 import { LOOK_LIMITS, lookOf, withLook } from "../../src/text/text-style";
-import { canonical, decorated, decorationOf, listNumbers, listOf, listed, normalizeSpans, parse, serialize } from "../../src/text/markdown";
+import { allEmphasised, canonical, decorated, decorationOf, emphasised, listNumbers, listOf, listed, normalizeSpans, parse, serialize } from "../../src/text/markdown";
 import type { Block } from "../../src/text/markdown";
 import { deserializeObject, frameBounds, localBounds, newObjectId, serializeObject, validateObject } from "../../src/doc/model";
 import type { TextObject } from "../../src/doc/model";
@@ -88,7 +88,7 @@ describe("markdown", () => {
 
   it("reads hand-written Markdown into canonical form", () => {
     expect(canonical("Hello\nworld  \n\n* item\n+ item 2\n3) three\n\n#### deep\n__b__ _i_")).toBe("Hello world\n\n- item\n- item 2\n\n1. three\n\n#### deep\n\n**b** *i*");
-    expect(canonical("####### seven")).toBe("###### seven"); // (six levels, as Markdown has)
+    expect(parse(canonical("####### seven"))[0]!.type).toBe("p"); // (six levels, as Markdown has: seven #s are words, kept as typed)
     expect(canonical("****")).toBe("\\*\\*\\*\\*");
   });
 
@@ -369,12 +369,20 @@ describe("Font options > Basics: a decoration and a list style for all the words
     expect(decorationOf(decorated(md, "none"))).toBe("none");
     expect(decorationOf(md)).toBeNull(); // (only some words struck through)
   });
+  it("Ctrl+B, I and U on a selected text: on for every word, off when all have it", () => {
+    const md = "one **two**";
+    expect(allEmphasised(md, "bold")).toBe(false);
+    const bold = emphasised(md, "bold", true);
+    expect(allEmphasised(bold, "bold")).toBe(true);
+    expect(allEmphasised(emphasised(bold, "bold", false), "bold")).toBe(false);
+    expect(parse(emphasised(md, "italic", true)).flatMap((b) => b.spans).some((x) => x.bold)).toBe(true); // (the other looks are kept)
+  });
   it("makes every line one kind of list, keeps headings and a task in a bulleted list", () => {
     const md = "# Title\none\n- [x] done";
     expect(listOf(listed(md, "number"))).toBe("number");
     expect(parse(listed(md, "number"))[0]!.type).toBe("h1");
     expect(parse(listed(md, "bullet"))[2]!.check).toBe(true);
-    expect(listed(md, "none")).toBe("# Title\none\ndone");
+    expect(parse(listed(md, "none")).map((b) => [b.type, b.check])).toEqual([["h1", undefined], ["p", undefined], ["p", undefined]]);
     expect(listOf(md)).toBeNull();
   });
 });

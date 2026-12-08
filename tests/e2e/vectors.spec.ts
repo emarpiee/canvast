@@ -2049,10 +2049,12 @@ test("numbers are live: dragging the outline width's field (not its name) change
     await p.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 8 });
     await app.frame();
     // (still down: nothing is stored yet, and the canvas already shows it)
-    expect(dark(await px(494, 400)), `${grab}: the outline is wider while the pointer is down`).toBe(true);
+    // (a scrub counts up one step a frame, never skipping a number: the canvas reaches it a few frames later)
+    await expect.poll(async () => dark(await px(494, 400)), { message: `${grab}: the outline is wider while the pointer is down` }).toBe(true);
     await p.mouse.up();
-    await app.frame();
-    expect(Number(await width.inputValue()), `${grab}: the field says the new width`).toBeGreaterThan(start + 5);
+    await expect.poll(async () => Number(await width.inputValue()), { message: `${grab}: the field says the new width` }).toBeGreaterThan(start + 5);
+    // (the count ends, then the drag is stored once: the number holds still)
+    await expect.poll(async () => { const a = await width.inputValue(); await app.frame(); await app.frame(); return a === (await width.inputValue()); }).toBe(true);
     await p.keyboard.press("Control+z"); // one undo step for the whole drag
     await app.frame();
     expect(dark(await px(494, 400)), `${grab}: one undo takes the whole drag back`).toBe(false);
@@ -3064,7 +3066,7 @@ test("WYSIWYG colours: a new shape's default outline is a real colour chosen for
   await app.frame();
   await key(app, "Escape");
   await key(app, "Control+k");
-  await p.locator(".palette-input").fill("old default ink");
+  await p.locator(".palette-input").fill("update old ink");
   await key(app, "Enter");
   await expect.poll(async () => (await last(app)).stroke).toBe(dark);
   expect((await objs(app)).every((o) => o.stroke === dark)).toBe(true);

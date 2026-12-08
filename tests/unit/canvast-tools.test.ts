@@ -212,8 +212,11 @@ describe("canvast tools: the link to AI agents (mcp, ADR 0205)", () => {
       }
     });
     input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "command_run", arguments: { id: "edit.undo" } } })}\n`);
-    await expect.poll(() => lines.length).toBe(1);
-    expect(JSON.parse((lines[0] as { result: { content: Array<{ text: string }> } }).result.content[0]!.text)).toEqual({ ok: true, value: "run" });
+    // (when the page connects, the agent hears that its tools changed: canvast's command groups are tools now)
+    const reply = (): { result: { content: Array<{ text: string }> } } | undefined => lines.find((l) => (l as { id?: number }).id === 1) as never;
+    await expect.poll(() => !!reply()).toBe(true);
+    expect(lines).toContainEqual({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
+    expect(JSON.parse(reply()!.result.content[0]!.text)).toEqual({ ok: true, value: "run" });
     page.destroy();
     bridge.close();
   });
