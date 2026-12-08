@@ -62,6 +62,12 @@ function trailingZeros(m: bigint): number {
 export function bitLength(m: bigint): number {
   if (m < 0n) m = -m;
   if (m === 0n) return 0;
+  // (most mantissas fit a double exactly: counted from its two 32-bit halves, without making a string, a fifth of a zoom's time, B55)
+  if (m < 9007199254740992n) {
+    const x = Number(m);
+    const hi = Math.floor(x / 4294967296);
+    return hi ? 64 - Math.clz32(hi) : 32 - Math.clz32(x);
+  }
   const hex = m.toString(16);
   return (hex.length - 1) * 4 + (32 - Math.clz32(parseInt(hex[0]!, 16)));
 }

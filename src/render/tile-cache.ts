@@ -1,4 +1,5 @@
 import * as D from "../core/dyadic";
+import { flatBudget, flatPending } from "./projection";
 import type { Camera, Viewport } from "../core/camera";
 import type { CanvasObject, ObjectId } from "../doc/model";
 import { isBackdrop } from "../doc/model";
@@ -29,6 +30,12 @@ import type { ProjectedObject, ScreenRect } from "./projection";
  * renders the frame directly.
  */
 export const TILE_CSS = 256;
+/**
+ * Tiles are drawn by the processor, not the graphics card (a canvas that is read back often is kept in memory): the card then only copies
+ * finished pictures. Thousands of filled curves sent to the card each tile were what made a large drawing slow while the page itself sat
+ * idle (B55), on integrated graphics most of all; the processor draws them as fast and never holds the frame up.
+ */
+const SOFTWARE: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 /** The view a set was made for, scaled to this camera (device px, whole pixels outward, so the scaled tiles and the exact border meet without a gap). */
 const viewOf = (ox: number, oy: number, g: { vp: { width: number; height: number } }, dpr: number, s: number): { l: number; t: number; r: number; b: number } => ({
   l: Math.floor(ox),
@@ -62,10 +69,6 @@ const DENSE_OBJECTS = 1500;
  * not built yet (a backdrop, kept while the zoom stays within BACK_MAX_LEVELS of it): no frame waits for a whole set.
  */
 const BUILD_MS = 8;
-/** Tiles built a frame on a view of curve points (B55): their cost is mostly the GPU's, after the page has measured them. */
-const VECTOR_TILES = 2;
-/** A view weighs as curve points past this many times its object count (a large drawing of outlines is 10 to 20; many simple shapes 1 to 2). */
-const VECTOR_RATIO = 4;
 /**
  * What a view weighs against DENSE_OBJECTS: each object, and each run of this many vertices of its outlines (B55). A few hundred paths of
  * text made of outlines (tens of thousands of curves) are as much work as thousands of simple objects, and zoom as such.
@@ -76,8 +79,15 @@ const weightOf = (list: readonly ProjectedObject[]): number => {
   for (const po of list) n += Math.floor((po.step ? po.step.flats.reduce((a, f) => a + f.pts.length, 0) : po.q.length) / 2 / POINTS_PER_OBJECT); // (a step's points, not its screen points: those are worked out only when read)
   return n;
 };
-const BACK_MAX_LEVELS = 3;
-const PREVIEW_MAX_LEVELS = 1;
+/**
+ * How far (zoom levels) the last set is shown scaled while a zoom goes on, and kept under a new set being built. As the canvas of a design
+ * app shows its last picture fitted to the view until the next is ready: a frame of a zoom never waits for drawing, however much is in view.
+ */
+const BACK_MAX_LEVELS = 8;
+const PREVIEW_MAX_LEVELS = 8;
+/** Zooming in, a set is shown enlarged at most this far (the backdrop at most BACK_IN_LEVELS): further, enlarged, it would look soft. */
+const PREVIEW_IN_LEVELS = 1;
+const BACK_IN_LEVELS = 3;
 const REFINE_MS = 150;
 /**
  * Idle-time prebuild (ADR 0033): once the view has rested this long in a dense scene, the tile sets one zoom level in
@@ -135,6 +145,8 @@ export interface TileFrame {
   visible: number;
   /** True when this frame showed tiles scaled from another zoom (a zoom preview, refined later). */
   preview: boolean;
+  /** Tiles of the view shown empty, with nothing under them (still to draw, no older picture to show meanwhile). */
+  holes?: number;
 }
 
 /**
@@ -149,7 +161,8 @@ export type Reach = (po: ProjectedObject) => number;
 /** What is in view (`vp`, centred on the camera); with `within`, at least what may reach that part of it (more is allowed). */
 export type QueryVisible = (vp: Viewport, within?: ScreenRect) => ProjectedObject[];
 /** Draws the committed objects outside `hole` (CSS px of the viewport) directly, with the context's own transform. */
-export type DrawBorder = (ctx: CanvasRenderingContext2D, hole: { l: number; t: number; r: number; b: number }) => void;
+/** Draws what lies outside `hole`; it asks for the context (`ctx()`) only when there is something to draw. */
+export type DrawBorder = (ctx: () => CanvasRenderingContext2D, hole: { l: number; t: number; r: number; b: number }) => void;
 
 const MAX_POOL = 64;
 
@@ -169,12 +182,7 @@ export class TileCache {
   lastFullMs = 0;
   /** How many objects the last whole set held. */
   lastFullObjects = 0;
-  /** How many objects that weight was of: a weight far above it is made of curve points (a large vector drawing), B55. */
-  private lastFullCount = 0;
-  /**
-   * Cost of the last frame drawn directly, without tiles (the caller measures it; 0 until one is). A set's tiles draw what lies across
-   * several of them more than once (a large picture once a tile), so a view can cost far more as a set than drawn directly.
-   */
+  /** What the last frame drawn directly took (the caller measures it): a view slow to draw directly is dense, however light its last set. */
   directMs = 0;
   /** A rebuild slower than this makes the scene "dense": zoom frames show a scaled preview. */
   denseMs = DENSE_MS;
@@ -200,6 +208,7 @@ export class TileCache {
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   /** A tile drawn with more room round it (an adjustment shape's blur reads beyond the tile), kept for the next one. */
   private roomy: HTMLCanvasElement | null = null;
+  private roomySoft: HTMLCanvasElement | null = null;
   private aheadArgs: { source: AheadSource; vp: Viewport; dpr: number; reach: Reach } | null = null;
   /** What the last frame needs to build the ring round its view in idle time (its set, offset and drawing), and how the view last moved. */
   private ringArgs: { g: Generation; dx: number; dy: number; vp: Viewport; dpr: number; query: QueryVisible; draw: DrawObjects; reach: Reach } | null = null;
@@ -210,6 +219,17 @@ export class TileCache {
   private lastKey = "";
   private readonly dirty = new Set<ObjectId>();
   private readonly pool: HTMLCanvasElement[] = [];
+  /** Tile canvases drawn by the processor (`SOFTWARE`), pooled apart: a canvas keeps the kind it was first given. */
+  private readonly softPool: HTMLCanvasElement[] = [];
+  private readonly soft = new WeakSet<HTMLCanvasElement>();
+  /**
+   * A view heavy in curves (weighed with its outlines' points, past DENSE_OBJECTS) is drawn by the processor: thousands of filled curves sent
+   * to the graphics card held its frames up while the page sat idle (B55). A lighter view (pictures, a few thousand simple shapes) stays on
+   * the card, which draws it faster.
+   */
+  get heavy(): boolean {
+    return this.lastFullObjects > DENSE_OBJECTS;
+  }
 
   /** What the tiles hold now: how many, and their bytes (the spare canvases too). */
   memory(): { tiles: number; bytes: number } {
@@ -217,6 +237,7 @@ export class TileCache {
     const add = (c: HTMLCanvasElement | null): void => { if (c) bytes += c.width * c.height * 4; };
     for (const g of [this.gen, ...this.ahead.values()]) for (const t of g?.tiles.values() ?? []) (tiles++, add(t.canvas));
     this.pool.forEach(add);
+    this.softPool.forEach(add);
     return { tiles, bytes };
   }
 
@@ -332,20 +353,17 @@ export class TileCache {
         this.requestFrame();
       }, REFINE_MS);
     }
-    const dense = this.lastFullMs > this.denseMs || this.lastFullObjects > DENSE_OBJECTS;
+    const dense = this.lastFullMs > this.denseMs || this.lastFullObjects > DENSE_OBJECTS || this.directMs > this.denseMs;
     // (during a run of zoom changes, a light view too: what makes it light is judged from a set at another zoom, and a set built between
     // two notches is thrown away by the next. The view is drawn directly meanwhile)
     const zooming = this.keyGap < REFINE_MS;
-    // (a view whose weight is mostly curve points: its tiles cost the GPU far more than the time the page measures for them, each tile
-    // drawing again the outlines that cross it. It is never built while it zooms, and once at rest only a few tiles a frame, B55)
-    const vectors = this.lastFullObjects > DENSE_OBJECTS && this.lastFullObjects > VECTOR_RATIO * Math.max(1, this.lastFullCount);
     const stable = (key === this.lastKey && (!zooming || now - this.keyAt >= REFINE_MS)) || this.refineNow;
     /** The view has rested after a move that was not whole device pixels: now the set is built again exactly. */
     const refine = this.refineNow;
     this.refineNow = false;
     this.lastKey = key;
     const z = cam.zi + cam.zf;
-    if (this.back && (this.back.frameId !== frameId || Math.abs(cam.zi + cam.zf - this.back.z) > BACK_MAX_LEVELS || this.dirty.size || !this.back.key.endsWith(`|${dpr}`))) this.dropBack();
+    if (this.back && (this.back.frameId !== frameId || Math.abs(cam.zi + cam.zf - this.back.z) > BACK_MAX_LEVELS || cam.zi + cam.zf - this.back.z > BACK_IN_LEVELS || this.dirty.size || !this.back.key.endsWith(`|${dpr}`))) this.dropBack();
     if (this.gen && this.gen.key !== key) {
       // The preview scales the last tile set: only within the same frame.
       const preview = !stable && dense && this.gen.frameId === frameId;
@@ -364,17 +382,18 @@ export class TileCache {
       // the view drawn directly took 2 ms, the Pan and zoom standard's slow wheel run built 984 tiles.)
       // (and on any view that costs less drawn directly than a set: a large vector drawing at 27 ms direct built sets of up to 2 s, one
       // every few notches, B55)
-      if (!stable && ((zooming && (this.directMs <= this.denseMs || this.directMs < this.lastFullMs)) || (vectors && this.gen.frameId === frameId))) return null;
+      // (a light view is drawn directly while it zooms; a heavy one never: past the scaled set it is built over it, a few ms a frame)
+      if (!stable && !dense) return null;
       this.restarts.key++;
       // Beyond it, with nothing prepared: the old set stays as a backdrop while the new one is built a few tiles a frame.
       // (and so when the zoom comes to rest on a dense canvas: its exact set is built over the scaled one, not in one long frame)
-      if (dense && this.gen.frameId === frameId && !this.dirty.size && this.gen.tiles.size && Math.abs(z - this.gen.z) <= BACK_MAX_LEVELS) this.toBack();
+      if (dense && this.gen.frameId === frameId && !this.dirty.size && this.gen.tiles.size && Math.abs(z - this.gen.z) <= BACK_MAX_LEVELS && z - this.gen.z <= BACK_IN_LEVELS) this.toBack();
       else this.clear();
     }
     if (!this.gen) {
       // Build tiles only once the zoom has held still for a frame; in a dense
       // scene build now (the zoom moved beyond the preview range).
-      if (!stable && (!dense || vectors)) return null;
+      if (!stable && !dense) return null;
       this.gen = { key, z, center: cam.center, frameId, vp, tiles: new Map(), measuring: true, buildMs: 0 };
     }
     let off = this.offset(this.gen, cam, vp, dpr);
@@ -461,8 +480,8 @@ export class TileCache {
     const spread = !backEdge && (panning || this.spreading) && this.tileMs > BUILD_MS / 2;
     // (a dense view with nothing to show meanwhile, whose set costs more than drawing it: its tiles a few a frame, the view drawn directly
     // until the set is whole, rather than one frame as long as the whole set, B55)
-    const fill = !backEdge && !spread && dense && (vectors || (this.directMs > 0 && this.directMs < this.lastFullMs));
-    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread || fill ? BUILD_MS : Infinity, 0, vectors ? VECTOR_TILES : Infinity) : { built: 0, visible: 0, weight: 0 };
+    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread ? BUILD_MS : Infinity) : { built: 0, visible: 0, weight: 0, waiting: false };
+    if (done.waiting) this.requestFrame(); // (outlines still being flattened: the tiles next frame)
     // (the tiles built, not the ones missing: over a backdrop a frame builds only what its time allows, and the rest is still missing next frame)
     this.renderedTotal += done.built;
     const visible = done.visible;
@@ -483,20 +502,18 @@ export class TileCache {
         this.drawScaled(ctx, this.back, cam, vp, dpr);
         if (border && !this.covers(this.back, cam, vp, dpr)) {
           ctx.setTransform(t0);
-          border(ctx, { l: backEdge.l / dpr, t: backEdge.t / dpr, r: backEdge.r / dpr, b: backEdge.b / dpr });
+          this.edge(border, ctx, { l: backEdge.l / dpr, t: backEdge.t / dpr, r: backEdge.r / dpr, b: backEdge.b / dpr });
         }
         ctx.restore();
         this.requestFrame(); // (the rest of the set, next frame)
       } else this.dropBack();
     }
 
-    const direct = fill && stillMissing.length > 0; // (the caller draws this frame directly: the tiles are not shown under it)
-    if (direct) this.requestFrame();
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = false;
-    for (const [i, j] of direct ? [] : needed) {
+    for (const [i, j] of needed) {
       const c = g.tiles.get(`${i},${j}`)?.canvas;
       if (c) ctx.drawImage(c, gd, gd, td, td, i * td + dx, j * td + dy, td, td);
     }
@@ -528,20 +545,20 @@ export class TileCache {
     // one slow build at one zoom made every later zoom, light ones too, build a whole set at each level a wheel crossed.)
     if (g.measuring) {
       g.buildMs! += performance.now() - buildStart;
-      if (missing.length) {
+      if (missing.length && !done.waiting) {
         this.lastFullObjects = done.weight; // (the query found them, weighed with their vertices: 0 on a frame that built nothing)
-        this.lastFullCount = done.visible;
       }
       if (needed.length && !stillMissing.length) {
         g.measuring = false;
         this.lastFullMs = g.buildMs!;
+        this.directMs = 0; // (judged again from this set: a view that has become light is drawn directly again while it zooms)
       }
     }
     if (ahead && this.idleBuild && ringDense && !this.refineTimer) {
       this.aheadArgs = { source: ahead, vp, dpr, reach };
       this.idleTimer = setTimeout(() => this.stepAhead(), IDLE_MS);
     }
-    return direct ? null : { tiles: needed.length, rendered: missing.length, visible, preview: false };
+    return { tiles: needed.length, rendered: missing.length, visible, preview: false, holes: backEdge ? 0 : stillMissing.length };
   }
 
   /** The tiles of the ring round the view (RING) not built yet, the side the view last moved towards first. */
@@ -582,8 +599,7 @@ export class TileCache {
     reach: Reach,
     budgetMs: number,
     rings = 0,
-    maxTiles = Infinity,
-  ): { built: number; visible: number; weight: number } {
+  ): { built: number; visible: number; weight: number; waiting: boolean } {
     const td = TILE_CSS * dpr;
     const gd = GUARD_CSS * dpr; // guard in device px (an integer whenever td is)
     const m = TILE_CSS * (1 + rings); // query margin: every tile touching the viewport (grown by `rings` tiles) lies within it
@@ -592,10 +608,14 @@ export class TileCache {
     // (only what may reach the tiles to build: a pan that uncovers one column of tiles worked out every curve in view, B55)
     let ia = Infinity, ib = -Infinity, ja = Infinity, jb = -Infinity;
     for (const [i, j] of missing) { if (i < ia) ia = i; if (i > ib) ib = i; if (j < ja) ja = j; if (j > jb) jb = j; }
-    const list = query(infl, { minX: (ia * td + dx) / dpr + m - GUARD_CSS, minY: (ja * td + dy) / dpr + m - GUARD_CSS, maxX: ((ib + 1) * td + dx) / dpr + m + GUARD_CSS, maxY: ((jb + 1) * td + dy) / dpr + m + GUARD_CSS });
+    const within = { minX: (ia * td + dx) / dpr + m - GUARD_CSS, minY: (ja * td + dy) / dpr + m - GUARD_CSS, maxX: ((ib + 1) * td + dx) / dpr + m + GUARD_CSS, maxY: ((jb + 1) * td + dy) / dpr + m + GUARD_CSS };
+    // (a new zoom's outlines are flattened within the budget too, over as many frames as they take; no tile is drawn until all are there,
+    // so none is drawn with a path missing)
+    const { value: list, waiting } = flatBudget(budgetMs, () => query(infl, within));
+    if (waiting) return { built: 0, visible: list.length, weight: 0, waiting: true };
     let built = 0;
     for (const [i, j] of missing) {
-      if (built && (performance.now() - start > budgetMs || built >= maxTiles)) break;
+      if (built && performance.now() - start > budgetMs) break;
       built++;
       // Rendered tile rect (with guard) in the inflated viewport's CSS coordinates.
       const l = (i * td + dx) / dpr + m - GUARD_CSS;
@@ -613,21 +633,23 @@ export class TileCache {
       if (more > 0) mine = near({ l: r.l - more, t: r.t - more, r: r.r + more, b: r.b + more });
       const tile: Tile = { canvas: null, ids: new Set(mine.map((po) => po.obj.id)), pending: false };
       if (mine.length) {
-        const canvas = this.pool.pop() ?? document.createElement("canvas");
+        const sw = this.heavy;
+        const canvas = (sw ? this.softPool : this.pool).pop() ?? document.createElement("canvas");
+        if (sw) this.soft.add(canvas);
         const size = td + 2 * gd;
         if (canvas.width !== size) canvas.width = size;
         if (canvas.height !== size) canvas.height = size;
-        const tctx = canvas.getContext("2d")!;
+        const tctx = canvas.getContext("2d", sw ? SOFTWARE : undefined)!;
         tctx.setTransform(1, 0, 0, 1, 0, 0);
         tctx.globalAlpha = 1;
         tctx.clearRect(0, 0, size, size);
         // Inflated CSS coords → this tile's device pixels (all offsets are whole device pixels).
         if (more > 0) {
           const md = Math.ceil(more * dpr);
-          const big = (this.roomy ??= document.createElement("canvas"));
+          const big = sw ? (this.roomySoft ??= document.createElement("canvas")) : (this.roomy ??= document.createElement("canvas"));
           big.width = size + 2 * md; // (also clears it)
           big.height = size + 2 * md;
-          const bctx = big.getContext("2d")!;
+          const bctx = big.getContext("2d", sw ? SOFTWARE : undefined)!;
           bctx.setTransform(dpr, 0, 0, dpr, -(i * td + dx) - m * dpr + gd + md, -(j * td + dy) - m * dpr + gd + md);
           tile.pending = drawObjects(bctx, mine, list, infl);
           tctx.drawImage(big, md, md, size, size, 0, 0, size, size);
@@ -640,7 +662,7 @@ export class TileCache {
       g.tiles.set(`${i},${j}`, tile);
     }
     if (built) this.tileMs = 0.7 * this.tileMs + 0.3 * ((performance.now() - start) / built);
-    return { built, visible: list.length, weight: weightOf(list) };
+    return { built, visible: list.length, weight: weightOf(list), waiting: false };
   }
 
   /** One idle slice: build some tiles of the next prebuilt set, and schedule the next slice while any remain. */
@@ -665,7 +687,17 @@ export class TileCache {
         if (!made) continue;
         // One query for the whole set, not one per slice (its camera and viewport are fixed, and an edit drops the set).
         let found: ProjectedObject[] | null = null;
-        const src = { ...made, query: (v: Viewport) => (found ??= made.query(v)) };
+        // (kept only when whole: made within a slice's budget, paths not flattened yet are left out of it, and a kept list missing them drew
+        // the set's tiles without them, the shapes gone until the view was drawn again)
+        const src = {
+          ...made,
+          query: (v: Viewport) => {
+            if (found) return found;
+            const list = made.query(v);
+            if (!flatPending()) found = list;
+            return list;
+          },
+        };
         g = {
           key: `${cur.frameId}|${src.cam.zi}|${src.cam.zf}|${a.dpr}`,
           z: src.cam.zi + src.cam.zf,
@@ -752,10 +784,37 @@ export class TileCache {
     this.back = null;
   }
 
+  private edgeLayer: HTMLCanvasElement | null = null;
+  /**
+   * The border drawn exactly, by the processor on a layer of its own and copied in: drawn on the page's canvas, a large drawing's border
+   * sent all its curves to the graphics card on every frame of a zoom out (B55).
+   */
+  private edge(border: DrawBorder, ctx: CanvasRenderingContext2D, hole: { l: number; t: number; r: number; b: number }): void {
+    if (!this.heavy) {
+      border(() => ctx, hole);
+      return;
+    }
+    const layer = (this.edgeLayer ??= document.createElement("canvas"));
+    let lc: CanvasRenderingContext2D | null = null;
+    border(() => {
+      if (lc) return lc;
+      layer.width = ctx.canvas.width; // (also clears it)
+      layer.height = ctx.canvas.height;
+      lc = layer.getContext("2d", SOFTWARE)!;
+      lc.setTransform(ctx.getTransform());
+      return lc;
+    }, hole);
+    if (!lc) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(layer, 0, 0);
+    ctx.restore();
+  }
+
   private preview(ctx: CanvasRenderingContext2D, cam: Camera, vp: Viewport, dpr: number, border?: DrawBorder): TileFrame | null {
     const g = this.gen!;
     const dz = cam.zi + cam.zf - g.z;
-    if (this.dirty.size || !g.key.endsWith(`|${dpr}`) || Math.abs(dz) > PREVIEW_MAX_LEVELS || !g.tiles.size) return null;
+    if (this.dirty.size || !g.key.endsWith(`|${dpr}`) || Math.abs(dz) > PREVIEW_MAX_LEVELS || dz > PREVIEW_IN_LEVELS || !g.tiles.size) return null;
     // A set still being built (its holes) shows its backdrop under it, where it has no tile yet.
     let base: Generation = g;
     const back = this.back && !this.extent(g, cam, vp, dpr) ? this.backUnder(ctx, g, cam, vp, dpr) : null;
@@ -765,7 +824,7 @@ export class TileCache {
     if (border && !this.covers(g, cam, vp, dpr) && !this.covers(base, cam, vp, dpr)) {
       const e = this.extent(base, cam, vp, dpr) ?? this.extent(g, cam, vp, dpr);
       // (empty tiles are not drawn, but their place is covered: nothing of them was there)
-      border(ctx, e ? { l: e.l / dpr, t: e.t / dpr, r: e.r / dpr, b: e.b / dpr } : { l: 0, t: 0, r: 0, b: 0 });
+      this.edge(border, ctx, e ? { l: e.l / dpr, t: e.t / dpr, r: e.r / dpr, b: e.b / dpr } : { l: 0, t: 0, r: 0, b: 0 });
     }
     if (this.refineTimer) clearTimeout(this.refineTimer);
     this.refineTimer = setTimeout(() => {
@@ -773,7 +832,9 @@ export class TileCache {
       this.refineNow = true; // the next frame counts as stable and is rendered exactly
       this.requestFrame();
     }, REFINE_MS);
-    return { tiles: n, rendered: 0, visible: 0, preview: true };
+    let holes = 0;
+    if (!back && g.range) for (let j = g.range.j0; j <= g.range.j1; j++) for (let i = g.range.i0; i <= g.range.i1; i++) if (!g.tiles.has(`${i},${j}`)) holes++;
+    return { tiles: n, rendered: 0, visible: 0, preview: true, holes };
   }
 
   /** The backdrop drawn scaled everywhere but on the tiles `g` has; the backdrop, or null when it cannot be placed. */
@@ -854,7 +915,8 @@ export class TileCache {
   }
 
   private release(t: Tile): void {
-    if (t.canvas && this.pool.length < MAX_POOL) this.pool.push(t.canvas);
+    const pool = t.canvas && this.soft.has(t.canvas) ? this.softPool : this.pool;
+    if (t.canvas && pool.length < MAX_POOL) pool.push(t.canvas);
     t.canvas = null;
   }
 }

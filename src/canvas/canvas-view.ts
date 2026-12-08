@@ -135,6 +135,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   const needsDirect = (o: CanvasObject | undefined): boolean => !!o && (!!o.blend || (o.kind !== "image" && needsNeighbours(o.adjust)) || hasShadow(o.adjust));
   /** The objects drawn on their own while an adjustment shape is in view and the view is drawn directly (ADR 0188). */
   let objectsLayer: HTMLCanvasElement | null = null;
+  let objectsSoft: HTMLCanvasElement | null = null;
   const blended = new Set<string>();
   doc.subscribe((_source, changed) => {
     if (changed === null) {
@@ -222,13 +223,14 @@ export function createCanvasView(d: CanvasViewDeps) {
               };
             },
             // Zooming out with no set that covers the view: what lies outside the scaled tiles is drawn directly, clipped to that border.
-            (c, hole) => {
+            (layer, hole) => {
               const all = visibleObjects(doc, index, null, fc, vp);
               const out = all.filter((po) => {
                 const e = reach(po);
                 return po.box.minX - e < hole.l || po.box.minY - e < hole.t || po.box.maxX + e > hole.r || po.box.maxY + e > hole.b;
               });
               if (!out.length) return;
+              const c = layer();
               c.save();
               c.beginPath();
               c.rect(0, 0, vp.width, vp.height);
@@ -245,12 +247,14 @@ export function createCanvasView(d: CanvasViewDeps) {
       const direct0 = performance.now();
       visible = visibleObjects(doc, index, editor, fc, vp);
       t2 = performance.now();
-      if (visible.some((po) => isBackdrop(po.obj))) {
-        // (an adjustment shape adjusts objects only, not the grid under them: the objects are drawn on a layer of their own first, as tiles are)
-        const own = (objectsLayer ??= document.createElement("canvas"));
+      const heavy = tiles.heavy;
+      if (visible.length && (heavy || visible.some((po) => isBackdrop(po.obj)))) {
+        // (on a layer of their own: an adjustment shape adjusts objects only, not the grid under them; a view heavy in curves is drawn there by
+        // the processor, as its tiles are, B55. One canvas per kind: a canvas keeps the kind it was first given)
+        const own = heavy ? (objectsSoft ??= document.createElement("canvas")) : (objectsLayer ??= document.createElement("canvas"));
         own.width = ctx.canvas.width; // (also clears it)
         own.height = ctx.canvas.height;
-        const oc = own.getContext("2d")!;
+        const oc = own.getContext("2d", heavy ? { willReadFrequently: true } : undefined)!;
         oc.setTransform(ctx.getTransform());
         drawObjects(oc, visible, assets, vp, dpr, theme);
         ctx.save();
@@ -258,7 +262,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         ctx.drawImage(own, 0, 0);
         ctx.restore();
       } else drawObjects(ctx, visible, assets, vp, dpr, theme);
-      tiles.directMs = performance.now() - direct0; // (what this view costs drawn directly: a zoom in progress draws so while it is less than a set)
+      tiles.directMs = performance.now() - direct0; // (a view slow to draw directly zooms over its scaled tiles instead)
     }
     // Selection outlines need the visible selected objects; query only when something is selected.
     // Inside a boolean group (ADR 0103) its members are drawn as outlines over its result, and are what can be selected.

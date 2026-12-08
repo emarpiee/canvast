@@ -353,24 +353,102 @@ const PATH_MAX_EXTENT = 2 ** 44;
 /** Larger than this on screen (px), a path is flattened for the view each time (cut to it), not whole once per step. */
 const STEP_MAX_PX = 8192;
 const INFINITE = { minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infinity };
-/** Each path's outlines flattened whole at its last zoom step, in px of that step from its own origin (a changed path is a new object). */
-const flatSteps = new WeakMap<CanvasObject, { sq: number; flats: readonly FlatPath[] }>();
+/**
+ * One shape's outlines, for every path that has it: copies of a drawing, and a path moved (a new object with the same points), share them
+ * instead of each flattening its own (B57). Found by a hash of the points, then checked number by number.
+ */
+interface Geometry {
+  readonly subs: readonly SubPath[];
+  /** Outlines by level (px per unit, a power of two). */
+  readonly levels: Map<number, readonly FlatPath[]>;
+}
+const geometryOf = new WeakMap<CanvasObject, Geometry>();
+const byHash = new Map<number, WeakRef<Geometry>[]>();
+/** Levels kept per shape: zooming in and out again does not flatten what was flattened a moment ago. */
+const LEVELS_KEPT = 3;
+/** Zooming out, outlines flattened this many times finer are drawn as they are. */
+const FINER_KEPT = 4;
+
+function hashSubs(subs: readonly SubPath[]): number {
+  let h = 2166136261;
+  for (const sp of subs) {
+    h = Math.imul(h ^ (sp.closed ? 1 : 2) ^ (sp.n.length << 2), 16777619);
+    for (const v of sp.n) h = Math.imul(h ^ ((v * 4096) | 0), 16777619);
+  }
+  return h;
+}
+
+const sameSubs = (a: readonly SubPath[], b: readonly SubPath[]): boolean =>
+  a === b || (a.length === b.length && a.every((sa, i) => {
+    const sb = b[i]!;
+    if (sa.closed !== sb.closed || sa.n.length !== sb.n.length) return false;
+    if (sa.n === sb.n) return true;
+    for (let j = 0; j < sa.n.length; j++) if (sa.n[j] !== sb.n[j]) return false;
+    return true;
+  }));
+
+function geometryFor(o: Extract<CanvasObject, { kind: "path" }>): Geometry {
+  let g = geometryOf.get(o);
+  if (g) return g;
+  const subs = pathSubs(o);
+  const h = hashSubs(subs);
+  const refs = (byHash.get(h) ?? []).filter((w) => w.deref());
+  g = refs.map((w) => w.deref()!).find((x) => sameSubs(x.subs, subs));
+  if (!g) refs.push(new WeakRef((g = { subs, levels: new Map() })));
+  byHash.set(h, refs);
+  geometryOf.set(o, g);
+  return g;
+}
+
+/** Until when flattening may go on (`flatBudget`); outside one (frames drawn directly, picking, exports) there is no limit. */
+let flatUntil = Infinity;
+let flatWaiting = false;
+/**
+ * Work out what `fn` projects, flattening new outlines only until `ms` from now: a path not flattened by then is left out and `waiting` is
+ * true, so the caller draws nothing from it and asks again next frame (the tile cache builds a new zoom's tiles so, over the old ones drawn
+ * scaled: a large drawing is flattened a few milliseconds a frame instead of in one long frame).
+ */
+export function flatBudget<T>(ms: number, fn: () => T): { value: T; waiting: boolean } {
+  const before = flatUntil;
+  flatUntil = performance.now() + ms;
+  flatWaiting = false;
+  try {
+    return { value: fn(), waiting: flatWaiting };
+  } finally {
+    flatUntil = before;
+    flatWaiting = false;
+  }
+}
+
+/** Within a `flatBudget`: whether something has been left out so far (a result made now must not be kept as whole). */
+export const flatPending = (): boolean => flatWaiting;
 
 /**
- * A path's outlines flattened for a zoom level, kept while the zoom stays within half and twice it: flattened at that level to half the
- * tolerance, so drawn up to twice as large they are still within FLAT_TOLERANCE_PX of the curve. They are drawn under a scale (`step` of
- * a projection), so a zoom flattens a drawing again only every other level, not at every notch (B55: tens of thousands of curves were
- * flattened again on almost every frame of a wheel zoom).
+ * A path's outlines for a zoom level, used while the zoom stays within half and twice it: flattened at that level to half the tolerance, so
+ * drawn up to twice as large they are still within FLAT_TOLERANCE_PX of the curve. They are drawn under a scale (`step` of a projection), so a
+ * zoom flattens a shape again only past that, once for all its copies (B55, B57). Null inside a `flatBudget` that has run out.
  */
-export function stepFlats(o: Extract<CanvasObject, { kind: "path" }>, s: number): { sq: number; flats: readonly FlatPath[] } {
-  let c = flatSteps.get(o);
-  if (!c || s < c.sq / 2 || s >= c.sq * 2) {
-    const sq = 2 ** Math.floor(Math.log2(s));
-    const subs = pathSubs(o);
-    c = { sq, flats: flatten(subs, subs.map((p) => Float64Array.from(p.n, (v) => v * sq)), FLAT_TOLERANCE_PX / 2, INFINITE, 0) };
-    flatSteps.set(o, c);
+export function stepFlats(o: Extract<CanvasObject, { kind: "path" }>, s: number): { sq: number; flats: readonly FlatPath[] } | null {
+  const g = geometryFor(o);
+  for (const [sq, flats] of g.levels) if (s >= sq / 2 && s < sq * 2) return { sq, flats };
+  // (zooming out: a finer level, up to FINER_KEPT times, is as close to the curve and only has more points; flattening each shape again at
+  // every level a zoom out crossed was the largest part of it, B55. Zooming in always flattens anew: a coarser level would show its corners)
+  let finer = 0;
+  for (const sq of g.levels.keys()) if (sq >= s * 2 && sq <= s * FINER_KEPT && (!finer || sq < finer)) finer = sq;
+  if (finer) return { sq: finer, flats: g.levels.get(finer)! };
+  if (flatUntil !== Infinity && performance.now() > flatUntil) {
+    flatWaiting = true;
+    return null;
   }
-  return c;
+  const sq = 2 ** Math.floor(Math.log2(s));
+  const flats = flatten(g.subs, g.subs.map((p) => Float64Array.from(p.n, (v) => v * sq)), FLAT_TOLERANCE_PX / 2, INFINITE, 0);
+  g.levels.set(sq, flats);
+  if (g.levels.size > LEVELS_KEPT) {
+    // (the level farthest from this one goes)
+    const far = [...g.levels.keys()].reduce((a, b) => (Math.abs(Math.log2(b / sq)) > Math.abs(Math.log2(a / sq)) ? b : a));
+    g.levels.delete(far);
+  }
+  return { sq, flats };
 }
 
 /**
@@ -506,6 +584,25 @@ export function cellFrame(cell: IndexCell, cam: Camera, vp: Viewport): CellFrame
 }
 
 /**
+ * `cellFrame` for many cells of one camera: the first cell of each level is placed exactly, the others from it by their index offset (a small
+ * integer times pxPerCell, exact in doubles for cells in view). Each cell placed alone cost two BigInt conversions, a sixth of a zoom (B55).
+ */
+export function cellFramer(cam: Camera, vp: Viewport): (cell: IndexCell) => CellFrame {
+  const first = new Map<number, { ix: bigint; iy: bigint; f: CellFrame }>();
+  return (cell) => {
+    const r = first.get(cell.level);
+    if (!r) {
+      const f = cellFrame(cell, cam, vp);
+      first.set(cell.level, { ix: cell.ix, iy: cell.iy, f });
+      return f;
+    }
+    const dx = Number(cell.ix - r.ix), dy = Number(cell.iy - r.iy);
+    if (Math.abs(dx) > 2 ** 20 || Math.abs(dy) > 2 ** 20) return cellFrame(cell, cam, vp);
+    return { x: r.f.x + dx * r.f.pxPerCell, y: r.f.y + dy * r.f.pxPerCell, pxPerCell: r.f.pxPerCell };
+  };
+}
+
+/**
  * Cell-relative fast projection: screen = cellOrigin + (ax + x·scale)·pxPerCell,
  * doubles only. The anchor offset `ax` is within ~2 cell units and stored to
  * 2^-53 relative precision, so the error is below 2^-52·pxPerCell px; this path
@@ -539,7 +636,9 @@ export function projectEntry(e: IndexEntry, cf: CellFrame, cam: Camera, vp: View
   if (o.kind === "path") {
     if (!(extent <= EXACT_COORD_THRESHOLD) || !((o.stroke === null ? 0 : (o.width / 2) * s) <= EXACT_RADIUS_THRESHOLD)) return projectObject(o, cam, vp);
     // (a path that fits in a few screens: its outlines flattened once per zoom step and only moved and scaled here, B55)
-    const steady = !o.net && !o.profile && box.maxX - box.minX <= STEP_MAX_PX && box.maxY - box.minY <= STEP_MAX_PX ? stepFlats(o, s) : null;
+    const stepped = !o.net && !o.profile && box.maxX - box.minX <= STEP_MAX_PX && box.maxY - box.minY <= STEP_MAX_PX;
+    const steady = stepped ? stepFlats(o, s) : null;
+    if (stepped && !steady) return null; // (not flattened yet, past a budget: see flatBudget)
     return pathFromScreen(o, cam, vp, box, (x) => ox + x * s, (y) => oy + y * s, null, steady && { ...steady, ox, oy, k: s / steady.sq });
   }
   if (o.kind !== "stroke") {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.21 — Large drawings drawn by the processor (2026-12-08)
+
+- **Fixed:** a canvas with many copies of a large vector drawing zoomed and panned in jerks: its tiles sent every filled curve to the graphics card, which held each frame up while the page sat idle. On such a view tiles, the zoom-out edge and frames drawn directly are drawn by the processor and the card only copies them; lighter views stay on the card. With 8 copies of a 426-path drawing, a pan's longest frame went from 0.35 s to under 0.2 s, and a fast zoom runs at about 48 fps; the *Powers of two* canvas is as fast as before (B55) ([Rendering](README.md#rendering))
+- **Fixed:** copies of a drawing, and a path moved, each flattened their curves again. They share one set of outlines per zoom level, a few levels are kept, zooming out reuses a finer level, and new outlines are made a few milliseconds a frame without ever drawing a tile with a path missing (B55, B57) ([Rendering](README.md#rendering))
+- **Fixed before release:** while trying this, shapes could vanish during a zoom and come back later (the prebuilt next level kept a list of paths made before all were ready); a zoom in no longer enlarges the last picture more than one level, so it stays sharp ([Rendering](README.md#rendering))
+
+### For developers
+
+- `tile-cache.ts`: `heavy` (weight past `DENSE_OBJECTS`) picks software tiles (`willReadFrequently`, pooled apart); `PREVIEW_MAX_LEVELS`/`BACK_MAX_LEVELS` 8 out, `PREVIEW_IN_LEVELS` 1 and `BACK_IN_LEVELS` 3 in; `directMs` counts towards dense again; the curve-point rules (`VECTOR_RATIO`, `VECTOR_TILES`) are removed; `DrawBorder` gets its context lazily (`edge`); `TileFrame.holes` counts empty tiles shown with nothing under them; an ahead set keeps its query only when whole (`flatPending`).
+- `projection.ts`: `stepFlats` shares outlines by a hash of the points, keeps three levels, reuses a level up to `FINER_KEPT` (4) times finer zooming out, and returns null past a `flatBudget(ms, fn)`; `cellFramer` places a query's cells from one exact origin per level.
+- `dyadic.ts`: `bitLength` counts mantissas below 2^53 without a string.
+
 ## 1.2.20 — Drawing back to 1.2.17 (2026-12-08)
 
 - **Fixed before release:** a canvas of large drawings zoomed slower in 1.2.18 and 1.2.19 than in 1.2.17, even with the graphics card's drawing off. The canvas draws exactly as in 1.2.17 again: the first try at drawing paths with the graphics card, and the outlines shared between copies with a time limit per frame that came with it, are taken out (B55, B56) ([Rendering](README.md#rendering))

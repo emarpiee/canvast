@@ -4,7 +4,7 @@ import { lookAt, worldToScreen } from "../../src/core/camera";
 import type { ImageObject, StrokeObject } from "../../src/doc/model";
 import { newObjectId } from "../../src/doc/model";
 import { localToWorld } from "../../src/doc/edit-ops";
-import { projectObject, stepFlats } from "../../src/render/projection";
+import { cellFrame, cellFramer, flatBudget, projectObject, stepFlats } from "../../src/render/projection";
 import type { PathObject } from "../../src/doc/model";
 import { ellipseSubs, FLAT_TOLERANCE_PX } from "../../src/doc/path";
 import { boxSelect, hitsObject, lassoSelect } from "../../src/render/hit-test";
@@ -134,14 +134,37 @@ describe("2D clipping", () => {
 describe("a path flattened once for a range of zoom (B55)", () => {
   const circle: PathObject = { id: newObjectId(), kind: "path", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: 1, opacity: 1, attachmentTargetId: null, sub: ellipseSubs(-100, -100, 200, 200), fill: "#000000", stroke: null, width: 1 };
   it("is reused while the zoom stays within half and twice its level, and made again past it", () => {
-    const a = stepFlats(circle, 3); // (made at 2 px per unit)
-    expect(stepFlats(circle, 3.9)).toBe(a);
-    expect(stepFlats(circle, 1.1)).toBe(a);
-    expect(stepFlats(circle, 4.1)).not.toBe(a);
+    const a = stepFlats(circle, 3)!.flats; // (made at 2 px per unit)
+    expect(stepFlats(circle, 3.9)!.flats).toBe(a);
+    expect(stepFlats(circle, 1.1)!.flats).toBe(a);
+    expect(stepFlats(circle, 4.1)!.flats).not.toBe(a);
+  });
+  it("is shared by a copy and by the path moved, and kept for a few levels (B57)", () => {
+    const copy: PathObject = { ...circle, id: newObjectId(), sub: circle.sub.map((sp) => ({ closed: sp.closed, n: [...sp.n] })), anchor: { x: D.fromNumber(500), y: D.ZERO } };
+    const a = stepFlats(circle, 20)!.flats;
+    expect(stepFlats(copy, 20)!.flats).toBe(a);
+    stepFlats(circle, 70);
+    expect(stepFlats(copy, 20)!.flats).toBe(a); // (zoomed back: not made again)
+  });
+  it("zooming out draws a finer level up to four times finer; zooming in always makes a finer one", () => {
+    const shape: PathObject = { ...circle, id: newObjectId(), sub: ellipseSubs(-40, -40, 80, 80) };
+    const fine = stepFlats(shape, 20)!; // (made at 16)
+    expect(stepFlats(shape, 5)!.flats).toBe(fine.flats); // (16 is within four times of 5)
+    expect(stepFlats(shape, 3)!.sq).toBe(2); // (more than four times: made anew)
+    expect(stepFlats(shape, 40)!.sq).toBe(32);
+  });
+  it("within a spent budget, a path not flattened yet is left out and the caller is told to wait", () => {
+    const shape: PathObject = { ...circle, id: newObjectId(), sub: ellipseSubs(-50, -50, 100, 100) };
+    const made = stepFlats(shape, 8)!.flats;
+    const late = flatBudget(-1, () => [stepFlats(shape, 9), stepFlats(shape, 33)]);
+    expect(late.value[0]!.flats).toBe(made); // (a level already made is used)
+    expect(late.value[1]).toBeNull();
+    expect(late.waiting).toBe(true);
+    expect(stepFlats(shape, 33)).not.toBeNull(); // (outside a budget: made at once)
   });
   it("scaled up to any zoom of its step it stays within the tolerance of the curve", () => {
     for (const s of [0.37, 1, 2.9, 3.36, 40, 413]) {
-      const { sq, flats } = stepFlats(circle, s);
+      const { sq, flats } = stepFlats(circle, s)!;
       const k = s / sq;
       expect(k).toBeGreaterThanOrEqual(0.5);
       expect(k).toBeLessThan(2);
@@ -154,6 +177,27 @@ describe("a path flattened once for a range of zoom (B55)", () => {
       }
       // (the chord's middle is off the curve by at most the tolerance; the curves themselves are off a true circle by 0.03 % of r)
       expect(worst, `at ${s} px per unit`).toBeLessThanOrEqual(FLAT_TOLERANCE_PX + 3e-4 * r);
+    }
+  });
+});
+
+describe("cellFramer", () => {
+  it("places every cell as cellFrame does, far from the origin and deep", () => {
+    const r = rng(7);
+    for (let n = 0; n < 20; n++) {
+      const focus = { x: D.add(D.fromNumber(r() * 1e6), D.fromBigInt(1n << 200n, -100)), y: D.fromNumber(-r() * 1e6) };
+      const cam = lookAt(focus, Math.floor(r() * 60) - 30, r());
+      const vp = { width: 1200, height: 800 };
+      const frameOf = cellFramer(cam, vp);
+      const level = -Math.floor(r() * 40);
+      const base = { ix: BigInt(Math.floor(r() * 1000)) << 120n, iy: -BigInt(Math.floor(r() * 1000)) };
+      for (let k = 0; k < 30; k++) {
+        const cell = { level, ix: base.ix + BigInt(Math.floor(r() * 64) - 32), iy: base.iy + BigInt(Math.floor(r() * 64) - 32), key: "", coarseKey: "", midKey: "" } as unknown as Parameters<typeof cellFrame>[0];
+        const a = frameOf(cell), b = cellFrame(cell, cam, vp);
+        expect(a.pxPerCell).toBe(b.pxPerCell);
+        expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(1e-6 * Math.max(1, Math.abs(b.x)));
+        expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1e-6 * Math.max(1, Math.abs(b.y)));
+      }
     }
   });
 });

@@ -9,7 +9,7 @@ import { previewLayout } from "../doc/auto-layout";
 import type { FrameIndex } from "../scene/frame-index";
 import { cameraIn } from "../scene/frame-index";
 import type { ProjectedObject, ScreenRect } from "./projection";
-import { cellFrame, coverObject, projectEntry, projectObject } from "./projection";
+import { cellFramer, coverObject, projectEntry, projectObject } from "./projection";
 import { approxCoarse, classifyCoarse } from "./coarse";
 import { ancestorsOf } from "../doc/containers";
 import { maskMembers } from "../doc/masks";
@@ -161,8 +161,9 @@ export function visibleObjects(
     levelsVisited += q.levelsVisited;
     cellsProbed += q.cellsProbed;
     candidates += q.candidates;
+    const frameOf = cellFramer(cam, vp);
     for (const cell of q.cells) {
-      const cf = coarse ? null : cellFrame(cell, cam, vp);
+      const cf = coarse ? null : frameOf(cell);
       for (const e of cell.entries) {
         if (previewIds.has(e.obj.id)) continue;
         // (only these: an overlay over a few things, the hovered or the selected, never projects every curve in view on each frame, B55)

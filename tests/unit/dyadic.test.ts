@@ -102,6 +102,12 @@ describe("dyadic arithmetic", () => {
     expect(D.bitLength(1n)).toBe(1);
     expect(D.bitLength(-255n)).toBe(8);
     expect(D.bitLength(1n << 1000n)).toBe(1001);
+    // (each side of the double fast path: every power of two and its neighbours up to 2^60)
+    for (let k = 1n; k <= 60n; k++) {
+      expect(D.bitLength(1n << k)).toBe(Number(k) + 1);
+      expect(D.bitLength((1n << k) - 1n)).toBe(Number(k));
+      expect(D.bitLength(-((1n << k) + 1n))).toBe(Number(k) + 1);
+    }
   });
 
   it("displays magnitudes beyond the double range", () => {
