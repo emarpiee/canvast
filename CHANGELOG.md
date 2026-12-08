@@ -6,6 +6,7 @@ Large vector drawings and many copies of them pan and zoom smoothly, and duplica
 
 ### Highlights
 
+- **Fixed before release:** `picture.setAdjust` refuses adjustments the document does not accept (an unknown name, a number out of range), instead of taking them
 - **Large drawings zoom smoothly:** a drawing of tens of thousands of curves, and copies of it, pans and zooms without stalls, hovered or selected. ([Rendering](README.md#rendering))
 - **Duplicating without a freeze:** copying or moving a big drawing keeps the app responsive, and every step can be undone. ([The endless canvas](README.md#the-endless-canvas))
 - **Nothing vanishes deep in a zoom:** items in an auto layout, on a clipping sheet or in a clipping mask stay drawn hundreds of levels in. ([Rendering](README.md#rendering))

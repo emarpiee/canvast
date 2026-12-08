@@ -1,5 +1,5 @@
 import type { Adjust } from "../doc/adjust";
-import { adjustKey, cleanAdjust } from "../doc/adjust";
+import { adjustKey, cleanAdjust, validAdjust } from "../doc/adjust";
 import type { GradientStop } from "../doc/paint";
 import type { EditorState } from "../app/editor-state";
 import { setAdjustPreviewing } from "../render/adjust-image";
@@ -54,7 +54,7 @@ export function mountAdjustPanel(host: HTMLElement, editor: EditorState, actions
       options: [{ name: "values", type: "json", doc: "the numbers to set, as the Adjust panel names them (exposure, contrast, saturation, blur…); the others stay", required: true }],
       exec: (o) => {
         const v = o["values"];
-        if (!v || typeof v !== "object" || Array.isArray(v)) return { ok: false, error: "values is an object of adjustments, such as {\"saturation\": -100}." };
+        if (!v || typeof v !== "object" || Array.isArray(v) || !validAdjust(v)) return { ok: false, error: "values is an object of adjustments in range, such as {\"saturation\": -100}." };
         try {
           actions.commitAdjust({ ...(actions.selectedAdjust()?.adjust ?? {}), ...(v as Adjust) }, "Adjust");
         } catch (e) {
