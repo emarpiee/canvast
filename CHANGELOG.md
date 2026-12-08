@@ -6,7 +6,6 @@ Large vector drawings and many copies of them pan and zoom smoothly, and duplica
 
 ### Highlights
 
-- **Fixed before release:** `picture.setAdjust` refuses adjustments the document does not accept (an unknown name, a number out of range), instead of taking them
 - **Large drawings zoom smoothly:** a drawing of tens of thousands of curves, and copies of it, pans and zooms without stalls, hovered or selected. ([Rendering](README.md#rendering))
 - **Duplicating without a freeze:** copying or moving a big drawing keeps the app responsive, and every step can be undone. ([The endless canvas](README.md#the-endless-canvas))
 - **Nothing vanishes deep in a zoom:** items in an auto layout, on a clipping sheet or in a clipping mask stay drawn hundreds of levels in. ([Rendering](README.md#rendering))
@@ -23,6 +22,7 @@ Large vector drawings and many copies of them pan and zoom smoothly, and duplica
 - **Fixed:** zoomed in far (about 40 levels or more), everything inside an auto layout or on a clipping sheet vanished, and so did a picture in a clipping mask; the sheet or mask shape could no longer be placed and cut all of it away. It is now sorted by where the view is: wholly inside, it cuts nothing; outside, it hides what it holds; on its edge, it is cut exactly (B58) ([Rendering](README.md#rendering))
 - **Fixed:** zooming into a dashed or dotted outline, its dashes slid along the line as the view moved: the outline was cut at the view's edge and the pattern began again from the cut. Dashes are now placed by the true length along the whole outline (B58) ([Rendering](README.md#rendering))
 - **Added:** `item.move` and `item.size` place and size items by number, `item.create` takes an outline's `width` and `dash`, and `picture.setAdjust` sets adjustments by number, for agents and scripts ([Commands](README.md#commands))
+- **Fixed before release:** `picture.setAdjust` refuses adjustments the document does not accept (an unknown name, a number out of range), instead of taking them
 
 ### For developers
 
