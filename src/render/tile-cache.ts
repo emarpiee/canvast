@@ -388,7 +388,10 @@ export class TileCache {
     }
     if (camIn && this.gen && this.gen.frameId !== frameId && this.gen.tiles.size) {
       const c = camIn(this.gen.frameId);
-      if (c && Math.abs(c.zi + c.zf - this.gen.z) <= PREVIEW_MAX_LEVELS) ((cam = c), (frameId = this.gen.frameId), (ahead = undefined));
+      // (only while the view is coarser than the set, or a little finer: zoomed in past that, a set made afresh in the finer frame costs less
+      // than a half-built one shown enlarged with its border drawn directly)
+      const dz = c ? c.zi + c.zf - this.gen.z : Infinity;
+      if (c && dz >= -PREVIEW_MAX_LEVELS && dz <= PREVIEW_IN_LEVELS) ((cam = c), (frameId = this.gen.frameId), (ahead = undefined));
     }
     const td = TILE_CSS * dpr;
     if (!this.enabled || !Number.isInteger(td) || !Number.isInteger(GUARD_CSS * dpr)) return null;

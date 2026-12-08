@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.31 — Same gaps and padding, live word size (2026-12-09)
+
+- **Added:** **Same gaps** and **Same padding** switches in the auto layout Spacing options keep a pair equal: changing one changes both ([Auto layout](README.md#auto-layout))
+- **Fixed:** dragging the size field of selected words while editing a text changed the words only on release; they now change as you drag, and pressing a size again no longer wraps the words in another span ([Text](README.md#text))
+- **Fixed before release:** a zoom in that crossed into a finer frame showed a half-built set enlarged with its border drawn directly (frames up to 150 ms); the set is now kept across a frame change only while zooming out ([Moving around](README.md#moving-around))
+
 ## 1.3.30 — Smoother zoom out and back on large drawings (2026-12-09)
 
 - **Fixed:** zooming out on a large vector drawing and back in drew the whole drawing again on every frame (50–200 ms frames): a zoom that crosses into a coarser frame keeps showing its tiles scaled, a set left far behind is kept and shown again when the zoom comes back, and the border around a zoom out no longer works out every curve in view ([Moving around](README.md#moving-around))
