@@ -3597,6 +3597,7 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 :is(.toolbar.is-form .tb-options-row, .pop-form) .pf-choices > button.width:not([hidden]) { display: inline-flex; justify-content: center; width: var(--ctl); padding: 0; }
 /* 3 a switch: its name, then the switch at the right (drawn from tokens; on: the accent) */
 :is(.toolbar.is-form .tb-options-row, .pop-form) button[data-row="switch"] > svg { flex: none; }
+.pop-form .op-tag { flex: none; margin-right: var(--s-4); color: var(--hud-muted); font: var(--font-meta); font-family: var(--font-mono); } /* (a font feature's tag, as the font names it: tnum, ss01) */
 :is(.toolbar.is-form .tb-options-row, .pop-form) button[data-row="switch"]::after { content: ""; flex: none; width: calc(1.5 * var(--icon-lg)); height: var(--icon-sm); border-radius: var(--r-pill); background: radial-gradient(circle at calc(var(--icon-sm) / 2) 50%, var(--hud-bg) 0 calc(var(--icon-sm) / 2 - var(--sp-1) * 2), transparent calc(var(--icon-sm) / 2 - var(--sp-1))), var(--hud-border); }
 :is(.toolbar.is-form .tb-options-row, .pop-form) button[data-row="switch"][aria-pressed="true"]::after { background: radial-gradient(circle at calc(100% - var(--icon-sm) / 2) 50%, var(--hud-accent-fg) 0 calc(var(--icon-sm) / 2 - var(--sp-1) * 2), transparent calc(var(--icon-sm) / 2 - var(--sp-1))), var(--hud-accent); }
 /* 4 more: a menu row; a › when it opens a panel or a menu */

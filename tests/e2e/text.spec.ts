@@ -1116,6 +1116,16 @@ test("WOFF2, PostScript (OpenType) and variable fonts can be imported and used; 
   await expect(pop.getByRole("switch", { name: /^Kerning/ })).toHaveAttribute("aria-checked", "true");
   await expect.poll(async () => (await textObjects(p))[0]!["kerning"]).toBe(true);
   await expect.poll(async () => width(t!.id)).toBeLessThan(unkerned);
+  // Superscript and subscript are one choice, Position: choosing one takes the other off; each feature shows its tag
+  const feats = async (): Promise<string[]> => ((await textObjects(p))[0]!["features"] as string[] | undefined) ?? [];
+  await pop.locator('button[data-fopos="sups"]').click();
+  await expect.poll(feats).toContain("sups");
+  await pop.locator('button[data-fopos="subs"]').click();
+  await expect.poll(feats).toContain("subs");
+  expect(await feats()).not.toContain("sups");
+  await pop.locator('button[data-fopos=""]').click();
+  await expect.poll(async () => (await feats()).filter((f) => f === "sups" || f === "subs")).toEqual([]);
+  await expect(pop.locator('[data-feature="tnum"] .op-tag')).toHaveText("tnum");
   // The default weight again takes the axis away.
   await pop.locator('input[data-axis="wght"]').fill("400");
   await pop.locator('input[data-axis="wght"]').press("Enter");
