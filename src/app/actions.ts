@@ -1658,7 +1658,7 @@ export function resetToInitialShape(doc: DocumentStore, editor: EditorState): vo
       }
     }
     if (!out.size) return;
-    doc.commit(doc.transaction("Reset to initial state of the group", [...out.values()]));
+    doc.commit(doc.transaction("Reset to initial of the group", [...out.values()]));
     editor.changed();
     return;
   }
@@ -1668,7 +1668,7 @@ export function resetToInitialShape(doc: DocumentStore, editor: EditorState): vo
     next.push(homeObject(normalizeUnit(shapeBack(o, o.initial, centreIn(o, o.frame ?? doc.space.world))), doc.space) as PathObject);
   }
   if (!next.length) return;
-  doc.commit(doc.transaction(next.length === 1 ? "Reset to initial state" : `Reset ${next.length} shapes to their initial state`, next));
+  doc.commit(doc.transaction(next.length === 1 ? "Reset to initial" : `Reset ${next.length} shapes to their initial state`, next));
   editor.changed();
 }
 
@@ -1737,7 +1737,7 @@ export function addToBooleanGroup(doc: DocumentStore, editor: EditorState): void
   const op = objs.find((o) => o.boolOps?.[gid])!.boolOps![gid]!;
   const plain = objs.filter((o) => o.groups?.[level] === undefined && o.kind === "path");
   const next = plain.map((o) => ({ ...o, groups: [...(o.groups ?? []), gid], boolOps: { ...(o.boolOps ?? {}), [gid]: op } }) as CanvasObject);
-  doc.commit(doc.transaction(next.length === 1 ? "Add to the group" : `Add ${next.length} shapes to the group`, next));
+  doc.commit(doc.transaction(next.length === 1 ? "Add to group" : `Add ${next.length} shapes to the group`, next));
   editor.select(expandToUnits(doc.ordered(), [resultOf(doc.all(), gid)!], editor.entered));
 }
 
@@ -1753,7 +1753,7 @@ export function takeOutOfBooleanGroup(doc: DocumentStore, editor: EditorState): 
     const { boolOps: _b, groups: _g, groupNames: _gn, ...rest } = o;
     return { ...rest, ...(chain.length ? { groups: chain } : {}), ...(Object.keys(ops).length ? { boolOps: ops } : {}), ...(Object.keys(names).length ? { groupNames: names } : {}) } as CanvasObject;
   });
-  doc.commit(doc.transaction(next.length === 1 ? "Take out of the group" : `Take ${next.length} shapes out of the group`, next));
+  doc.commit(doc.transaction(next.length === 1 ? "Remove from group" : `Take ${next.length} shapes out of the group`, next));
   editor.entered = editor.entered.slice(0, -1);
   editor.select(next.map((o) => o.id));
 }
@@ -1987,7 +1987,7 @@ export function strokeToPath(doc: DocumentStore, editor: EditorState): void {
     return homeObject(normalizeUnit(path), doc.space);
   });
   if (!made.length) return;
-  doc.commit(doc.transaction(made.length === 1 ? "Pen stroke to path" : `${made.length} pen strokes to paths`, made));
+  doc.commit(doc.transaction(made.length === 1 ? "Stroke to path" : `${made.length} pen strokes to paths`, made));
   editor.changed();
 }
 
@@ -2300,7 +2300,7 @@ export function sheetSelection(doc: DocumentStore, editor: EditorState): void {
     editor.changed();
     return;
   }
-  doc.commit(doc.transaction("Put on a sheet", [made.sheet, ...made.inside]));
+  doc.commit(doc.transaction("Put on sheet", [made.sheet, ...made.inside]));
   editor.select([made.sheet.id, ...picked.map((o) => o.id)]);
   editor.changed();
 }
@@ -3092,7 +3092,7 @@ export function fitOnSheet(doc: DocumentStore, editor: EditorState, mode: SheetF
   const dx = D.shift(D.fromNumber(((x - now.x) / 100) * sz.w), t.sheet.unit), dy = D.shift(D.fromNumber(((y - now.y) / 100) * sz.h), t.sheet.unit);
   const made = remadePatterns(doc, [...plan.values()].map((o) => homeObject(translate(o, dx, dy), doc.space)));
   editor.preview = { kind: "none" };
-  doc.commit(doc.transaction(mode === "fill" ? "Fill the sheet" : mode === "fit" ? "Fit in the sheet" : "Stretch to the sheet", made.next, made.removed));
+  doc.commit(doc.transaction(mode === "fill" ? "Fill the sheet" : mode === "fit" ? "Fit in sheet" : "Stretch to sheet", made.next, made.removed));
   editor.changed();
 }
 

@@ -164,7 +164,7 @@ export function mountActivity(d: ActivityDeps): { refresh(): void } {
           choices: [
             { value: "all", label: "All of them", help: "Every action in this tab" },
             { value: "recent", label: "The last hour", help: "What was done in the last 60 minutes" },
-            { value: "older", label: "Older than an hour", help: "Keeps the last 60 minutes" },
+            { value: "older", label: "Over an hour", help: "Keeps the last 60 minutes" },
           ],
           confirmLabel: "Clear",
         }).then((which) => void (which && pressCommand("activity.clear", { whose: tabNow(), which, minutes: 60 })));

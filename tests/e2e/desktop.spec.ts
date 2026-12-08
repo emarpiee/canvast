@@ -53,7 +53,7 @@ const visible = (root: string): string[] => files(root).filter((f) => !f.startsW
 const files = (root: string, dir = root): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(root, join(dir, e.name)) : [relative(root, join(dir, e.name))])).sort();
 
-/** Settings > Storage > Back up the workspace, as a person would: Electron hands the download over (to a save dialog; here, to `to`). */
+/** Settings > Storage > Back up workspace, as a person would: Electron hands the download over (to a save dialog; here, to `to`). */
 async function exportBackup(app: ElectronApplication, page: Page, to: string, asked?: () => Promise<void>): Promise<Buffer> {
   await app.evaluate(({ BrowserWindow }, to) => {
     const g = globalThis as { saved?: Promise<string> };
@@ -994,7 +994,7 @@ test("switching workspace from the app: the recent ones (a gone one left out), t
       await expect(page.locator(".pop-menu")).toBeVisible();
     };
     await openSwitcher();
-    expect(await items()).toEqual([`current:${ws.split("/").pop()}`, `recent:Switch to the workspace ${other.split("/").pop()}`, "open:Open a folder…", "new:New workspace…", "connect:Connect to a shared workspace…", "clear:Clear the recent list"]);
+    expect(await items()).toEqual([`current:${ws.split("/").pop()}`, `recent:Switch to the workspace ${other.split("/").pop()}`, "open:Open a folder…", "new:New workspace…", "connect:Join shared workspace…", "clear:Clear the recent list"]);
     // An edit made a moment ago is in the folder before the app leaves for the other workspace.
     await page.keyboard.press("Escape");
     const t = await page.evaluate(() => window.__canvastDebug.session().tree!);
@@ -2856,7 +2856,7 @@ test("an item's name is its file's on disk, one to one: two items of one name ar
   }
 });
 
-test("Keep file names (the default) with Sort files by kind off: names, places and folders stay, notes find them, a tag leaves the file alone; off, they are tidied and the links follow", async () => {
+test("Keep file names (the default) with Sort by kind off: names, places and folders stay, notes find them, a tag leaves the file alone; off, they are tidied and the links follow", async () => {
   const ws = tempDir("cv-keep-names-");
   const lib = join(ws, "library");
   const png = (seed: number): Buffer => makePng(6, 4, () => [seed, 90, 40, 255]);

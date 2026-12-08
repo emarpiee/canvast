@@ -142,7 +142,7 @@ test("bookmark keys, reorder, a bookmark of the picked things, and a tour that m
   expect(await zoom(), "it brings the shape into view (zoomed in)").toBeGreaterThan(1);
   // the tour moves on by itself after the wait
   await p.evaluate(() => window.__canvastDebug.setSetting("tour.pause", 1));
-  await p.getByRole("button", { name: "Play the bookmarks as a tour" }).click();
+  await p.getByRole("button", { name: "Play bookmark tour" }).click();
   const cap = p.getByTestId("tour-caption");
   await expect(cap).toContainText("1 / 4");
   await expect(cap).toContainText("2 / 4", { timeout: 5000 });

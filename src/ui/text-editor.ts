@@ -75,7 +75,7 @@ const FORMAT_GROUPS: Array<{ name: string; buttons: FormatCmd[]; menus: Array<{ 
   { name: "Style", buttons: [F("bold", ICONS.bold, "Bold (Ctrl+B)", ""), F("italic", ICONS.italic, "Italic (Ctrl+I)", ""), F("underline", ICONS.underline, "Underline (Ctrl+U)", ""), F("strike", ICONS.strikethrough, "Strikethrough (Ctrl+Shift+X)", "")], menus: [] },
   {
     name: "Text",
-    buttons: [F("link", ICONS.textLink, "Link of the selected text", ""), F("colour", ICONS.textColour, "Colour of the selected text", "")],
+    buttons: [F("link", ICONS.textLink, "Selected text link", ""), F("colour", ICONS.textColour, "Selected text colour", "")],
     menus: [{ id: "size", icon: ICONS.textBigger, label: "Size of the selected text", items: [F("bigger", ICONS.textBigger, "Bigger", "A quarter more"), F("smaller", ICONS.textSmaller, "Smaller", "A fifth less"), F("resetSize", ICONS.listRestart, "Reset size", "The text's own")] }],
   },
   {
@@ -428,7 +428,7 @@ export function mountTextEditor(
     const first = r.startContainer.nodeType === Node.TEXT_NODE ? r.startContainer.parentElement : (r.startContainer as HTMLElement);
     const now = first ? hexOfCss(getComputedStyle(first).color) : "#000000";
     openColourPopover(anchor.closest("button") ?? anchor, {
-      name: "Colour of the selected text",
+      name: "Selected text colour",
       value: now,
       alpha: true,
       onInput: (hex) => {
@@ -524,7 +524,7 @@ export function mountTextEditor(
   });
   view.subscribe(position);
   // The text being typed: its format as a command (ADR 0205), for the bar's menus, a macro and an outside caller while a text is open.
-  commands.setProvider("text-editor", () => (!target ? [] : [{ id: "text.format", group: "Text", kind: "text", title: "Format the text being typed", hint: "Bold, a heading, a list and more", risk: "edit", why: () => null,
+  commands.setProvider("text-editor", () => (!target ? [] : [{ id: "text.format", group: "Text", kind: "text", title: "Format typed text", hint: "Bold, a heading, a list and more", risk: "edit", why: () => null,
     options: [{ name: "format", type: "text", doc: "what to do (bold, italic, h1, ul and the rest of the bar's; size: the selected words to `px`; done: the text is written)", required: true }, { name: "px", type: "number", doc: "with size: the selected words' size, in px at this zoom", min: 1, max: 4000 }],
     exec: (o) => {
       const f = String(o["format"]);

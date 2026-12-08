@@ -101,7 +101,7 @@ interface Pin {
 }
 
 /** A Pins window's canvas menu: what a board of references needs (ordering, copying, removing, finding its way); the rest is the main canvas's. */
-export const PINS_MENU_ROWS: ReadonlySet<string> = new Set(["Copy", "Copy file", "Paste", "Duplicate", "Bring to front", "Send to back", "Delete the selection", "Select everything", "Fit everything in view"]);
+export const PINS_MENU_ROWS: ReadonlySet<string> = new Set(["Copy", "Copy file", "Paste", "Duplicate", "Bring to front", "Send to back", "Delete the selection", "Select everything", "Fit all"]);
 
 export function mountPins(deps: PinsDeps): { open(source?: PinSource): void; refresh(): void; dropAt(x: number, y: number, hashes: readonly string[]): boolean; barHost(id: string): HTMLElement | null; inUse(at?: EventTarget | null): { canvas: ViewTarget | null } | null } {
   const pins = new Map<string, Pin>();
@@ -404,7 +404,7 @@ export function mountPins(deps: PinsDeps): { open(source?: PinSource): void; ref
     el.querySelector("[data-pins-more]")!.addEventListener("click", (e) => openMoreMenu(e.currentTarget as HTMLElement, [
       { label: "Opacity…", icon: ICONS.windowOpacity, hint: "A slider; see what is behind it", command: "pins.window", checked: !lookHost.hidden, run: () => void ((lookHost.hidden = !lookHost.hidden), look.build()) },
       { label: "Let clicks through", icon: ICONS.clickThrough, hint: "To what is under it; not its title", command: "pins.window", checked: pin.through, run: () => void pressCommand("pins.window", { window: id, through: !pin.through }) },
-      ...(deps.float ? [{ label: "Float over other apps", icon: ICONS.floatOnTop, hint: "Live, in a window above every app", command: "pins.float", run: () => void pressCommand("pins.float", { window: id }) }] : []),
+      ...(deps.float ? [{ label: "Always on top", icon: ICONS.floatOnTop, hint: "Live, in a window above every app", command: "pins.float", run: () => void pressCommand("pins.float", { window: id }) }] : []),
     ], "More"));
     win.place();
     pin.apply();

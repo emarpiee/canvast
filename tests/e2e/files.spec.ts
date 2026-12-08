@@ -120,7 +120,7 @@ test("an art file shows the picture it keeps, in that picture's shape, on the ca
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("a Photoshop file's card on the canvas: the small picture it keeps, or its whole merged one (Settings > Performance > Art file pictures on the canvas)", async ({ app }) => {
+test("a Photoshop file's card on the canvas: the small picture it keeps, or its whole merged one (Settings > Performance > Art file pictures)", async ({ app }) => {
   const p = app.page;
   // its own small picture red, its merged one blue: what the card shows tells which it is made from
   const jpeg = await p.evaluate(async () => {

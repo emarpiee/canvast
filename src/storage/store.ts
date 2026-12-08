@@ -216,7 +216,7 @@ export interface OpenHooks {
   keepFileNames?: () => boolean;
   /** The desktop build: files in no library folder go in their kind's folder (Settings > Library), else may stay in the library's root. */
   sortFiles?: () => boolean;
-  /** Rename notes on save: whether notes' files keep their item's name as written, over `keepFileNames`; null: as other files. */
+  /** Rename on save: whether notes' files keep their item's name as written, over `keepFileNames`; null: as other files. */
   noteFileKeep?: () => boolean | null;
   /** The desktop build: tells who places the files when one of those two rules changes. */
   onFileRules?: (changed: () => void) => void;

@@ -36,7 +36,7 @@ let look: NoteLook = "light";
 /** Whether the look changed. */
 export const setNoteLook = (l: NoteLook): boolean => (l === look ? false : ((look = l), true));
 
-/** The properties a note's card and thumbnail show over its words (Settings > Notes > Note cards show properties), by name. */
+/** The properties a note's card and thumbnail show over its words (Settings > Notes > Cards show properties), by name. */
 let shownProps: readonly string[] = [];
 /** Whether the list changed; a change is drawn by whoever shows the cards. */
 export const setShownProps = (list: string): boolean => {

@@ -1899,13 +1899,13 @@ test("search the canvas: / by file name, # by tag, @ by bookmark; Enter goes the
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("View in the library: the selection bar takes the selected pictures' originals to the Assets view, picked, with their names as the search so the rest is filtered out (ADR 0077)", async ({ app }) => {
+test("View in library: the selection bar takes the selected pictures' originals to the Assets view, picked, with their names as the search so the rest is filtered out (ADR 0077)", async ({ app }) => {
   const p = app.page;
   await importOnCanvas(p);
   await importOnCanvas(p, GREEN, "green.png");
   await p.locator("#canvas").focus();
   await p.keyboard.press("Control+a");
-  const show = p.getByRole("button", { name: "View in the library" });
+  const show = p.getByRole("button", { name: "View in library" });
   await expect(show).toBeVisible();
   // With nothing selected the bar, and so the button, is gone.
   await p.keyboard.press("Escape");

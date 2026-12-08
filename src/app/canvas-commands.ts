@@ -193,7 +193,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
     ...a.tools.map((t) => cmd(t.id, "Tool", t.title, `Use the ${t.title.replace(/ \(.*\)$/, "").toLowerCase()} tool`, "edit", canvas, () => t.use())),
     cmd("edit.undo", "Edit", "Undo", "Take back the last change", "edit", when(canvas, a.canUndo, "Nothing to undo: the history starts when the app is opened."), () => a.undo(), { keys: a.keys("edit.undo") || "Ctrl+Z", words: "back revert" }),
     cmd("edit.redo", "Edit", "Redo", "Do it again", "edit", when(canvas, a.canRedo, "Nothing to redo."), () => a.redo(), { keys: a.keys("edit.redo") || "Ctrl+Shift+Z", words: "again" }),
-    cmd("edit.recolourOldInk", "Edit", "Change the old default ink to the canvas ink", "Old near-black drawings readable again", "edit", when(canvas, a.canRecolour, "Nothing has the old default ink."), () => a.recolour(), { words: "recolour near-black dark outline theme light old drawings readable" }),
+    cmd("edit.recolourOldInk", "Edit", "Update old ink", "Old near-black drawings readable again", "edit", when(canvas, a.canRecolour, "Nothing has the old default ink."), () => a.recolour(), { words: "recolour near-black dark outline theme light old drawings readable" }),
     cmd("edit.copy", "Edit", "Copy", "To paste elsewhere", "edit", picked, (o) => (o["event"] !== undefined && !clipEvent(o) ? { ok: false, error: '"event" is the keys\' copy event.' } : onItems(() => a.copy(clipEvent(o)))(o)), { options: [IDS, CLIP_EVENT], keys: a.keys("edit.copy") ?? "Ctrl+C" }),
     ...(a.copyFile ? [item("edit.copyFile", "Edit", "Copy file", "The real file, for a file manager", () => a.copyFile!(), when(picked, a.canCopyFile, "No library file is selected."), { words: "real file clipboard file manager"})] : []),
     cmd("edit.cut", "Edit", "Cut", "Copy, then remove", "edit", picked, (o) => (o["event"] !== undefined && !clipEvent(o) ? { ok: false, error: '"event" is the keys\' cut event.' } : onItems(() => a.cut(clipEvent(o)))(o)), { options: [IDS, CLIP_EVENT], keys: a.keys("edit.cut") ?? "Ctrl+X" }),
@@ -213,7 +213,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
       return { ok: true };
     }, { options: [{ name: "ids", type: "ids", doc: "the items", required: true }, { name: "add", type: "boolean", doc: "add them to what is selected" }] }),
     ...(["hidden", "locked"] as const).map((flag) => cmd(flag === "hidden" ? "item.unhide" : "item.unlock", "Edit", flag === "hidden" ? "Show items" : "Unlock items", flag === "hidden" ? "Hidden items on this canvas, shown again" : "So they can be moved", "edit", canvas, (o) => a.clearFlagOn(o["ids"] as string[], flag), { options: [{ name: "ids", type: "ids", doc: "the items", required: true }] })),
-    cmd("library.reveal", "Go to", "Show in the Library", "These files, in the Library", "edit", () => null, (o) => a.revealInLibrary(o["hashes"] as string[]), { options: [{ name: "hashes", type: "ids", doc: "the library files", required: true }] }),
+    cmd("library.reveal", "Go to", "Show in Library", "These files, in the Library", "edit", () => null, (o) => a.revealInLibrary(o["hashes"] as string[]), { options: [{ name: "hashes", type: "ids", doc: "the library files", required: true }] }),
     cmd("edit.selectAll", "Edit", "Select everything", "All on this canvas", "edit", canvas, () => a.selectAll(), { words: "all"}),
     cmd("select.none", "Edit", "Select nothing", "Nothing stays selected", "edit", canvas, () => a.select([]), { words: "deselect clear none" }),
     cmd("item.create", "Edit", "Make an item", "A shape, a sheet or a text, at a place on the view", "edit", writable(canvas), (o) => {
@@ -280,7 +280,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
       const { rows, total } = a.items(o["all"] === true ? "all" : "view");
       return { ok: true, value: { items: rows, total }, ...(rows.length < total ? { note: `The first ${rows.length} of ${total}.` } : {}) };
     }, { options: [{ name: "all", type: "boolean", doc: `every item of the canvas, not only those on the view (at most ${ITEMS_MAX.toLocaleString()})` }] }),
-    cmd("read.selection", "Read", "List the selected items", "Their id, kind, name and place on the view", "read", canvas, () => {
+    cmd("read.selection", "Read", "List selected items", "Their id, kind, name and place on the view", "read", canvas, () => {
       const { rows, total } = a.items("selection");
       return { ok: true, value: { items: rows, total } };
     }),
@@ -309,9 +309,9 @@ export function canvasCommands(a: CanvasActions): Command[] {
     item("mask.luminance", "Mask", "Mask by brightness", "The top item's brightness hides the rest", () => a.mask("luminance"), when(canvas, a.canMask, "Select a shape over pictures."), { words: "luminance greyscale light dark cut" }),
     item("mask.paintedShow", "Mask", "Painted mask: show everything, paint black to hide", "Then paint to hide", () => a.startPaintedMask(true), when(picked, () => !a.maskEditing(), "A mask is being painted."), { words: "paint erase reveal" }),
     item("mask.paintedHide", "Mask", "Painted mask: hide everything, paint white to show", "Then paint to show", () => a.startPaintedMask(false), when(picked, () => !a.maskEditing(), "A mask is being painted."), { words: "paint reveal" }),
-    cmd("mask.paintWhite", "Mask", "Paint the mask in white", "Paint to show", "edit", when(canvas, a.maskEditing, "No mask is being painted."), () => a.paintMask("show"), { words: "show reveal" }),
-    cmd("mask.paintBlack", "Mask", "Paint the mask in black", "Paint to hide", "edit", when(canvas, a.maskEditing, "No mask is being painted."), () => a.paintMask("hide"), { words: "hide" }),
-    cmd("mask.paintDone", "Mask", "Done painting the mask", "Keep the painted mask", "edit", when(canvas, a.maskEditing, "No mask is being painted."), () => a.paintMask("done"), { words: "finish stop" }),
+    cmd("mask.paintWhite", "Mask", "Paint mask white", "Paint to show", "edit", when(canvas, a.maskEditing, "No mask is being painted."), () => a.paintMask("show"), { words: "show reveal" }),
+    cmd("mask.paintBlack", "Mask", "Paint mask black", "Paint to hide", "edit", when(canvas, a.maskEditing, "No mask is being painted."), () => a.paintMask("hide"), { words: "hide" }),
+    cmd("mask.paintDone", "Mask", "Finish mask", "Keep the painted mask", "edit", when(canvas, a.maskEditing, "No mask is being painted."), () => a.paintMask("done"), { words: "finish stop" }),
     item("mask.select", "Mask", "Select the mask", "To move or edit it", () => a.selectMask(), when(canvas, a.canReleaseMask, "No masked item is selected."), { words: "select edit move"}),
     item("mask.invert", "Mask", "Invert the mask", "Swap what shows and what hides", () => a.invertMask(), when(canvas, a.canReleaseMask, "No masked item is selected."), { words: "swap show hide" }),
     item("mask.release", "Mask", "Release the mask", "Everything shows again", () => a.releaseMask(), when(canvas, a.canReleaseMask, "No masked item is selected."), { words: "remove unmask" }),
@@ -322,7 +322,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
 
     item("export.copySvg", "Export", "Copy the selection as SVG", "Vector text to paste", () => a.copySvg(), when(canvas, a.canSvg, "Select shapes or paths."), { words: "vector clipboard text"}),
     cmd("export.open", "Export", "Export… (choose a size)", "Save as a picture file", "edit", when(canvas, a.canExport, "Select what to export, or open a canvas."), () => a.openExport(), { words: "picture png jpeg webp size dpi print sheet image save"}),
-    cmd("export.picture", "Export", "Export the selection as a picture", "With these choices, no dialog", "confirm", when(canvas, a.canExport, "Select what to export, or open a canvas."), (o) => {
+    cmd("export.picture", "Export", "Export selection picture", "With these choices, no dialog", "confirm", when(canvas, a.canExport, "Select what to export, or open a canvas."), (o) => {
       const change: Record<string, unknown> = {};
       if (o["format"]) change["format"] = o["format"];
       if (o["background"]) change["bg"] = o["background"];
@@ -346,23 +346,23 @@ export function canvasCommands(a: CanvasActions): Command[] {
     ),
     ...(["up", "left", "down", "right"] as const).map((d) => cmd(`nav.${d}`, "View", `Step ${d}`, `To the nearest item ${d === "up" || d === "down" ? (d === "up" ? "above" : "below") : `on the ${d}`}`, "edit", canvas, () => a.step(d))),
     cmd("find.canvas", "Find", "Search the canvas", "By file or layer name", "read", canvas, () => a.search(""), { words: "find name layer file" }),
-    cmd("find.tag", "Find", "Search the canvas by tag", "Items with a tag", "read", canvas, () => a.search("#"), { words: "find tag" }),
-    cmd("find.bookmark", "Find", "Search the canvas for a bookmark", "Go to a bookmark by name", "read", canvas, () => a.search("@"), { words: "find bookmark" }),
+    cmd("find.tag", "Find", "Search by tag", "Items with a tag", "read", canvas, () => a.search("#"), { words: "find tag" }),
+    cmd("find.bookmark", "Find", "Search bookmarks", "Go to a bookmark by name", "read", canvas, () => a.search("@"), { words: "find bookmark" }),
     cmd("find.library", "Find", "Search the library", "Go to the Library and search it", "read", () => null, () => a.searchLibrary(), { words: "find assets files" }),
     cmd("find.palette", "Find", "The command palette", "Every command, by name", "read", () => null, () => a.palette(), { words: "commands" }),
-    cmd("bookmark.prev", "View", "Go to the previous bookmark", "The bookmark before", "edit", when(canvas, () => a.bookmarkCount() > 0, "There are no bookmarks."), () => (a.bookmarkStep(-1) ? { ok: true } : { ok: false, error: "That bookmark's place no longer exists." })),
+    cmd("bookmark.prev", "View", "Previous bookmark", "The bookmark before", "edit", when(canvas, () => a.bookmarkCount() > 0, "There are no bookmarks."), () => (a.bookmarkStep(-1) ? { ok: true } : { ok: false, error: "That bookmark's place no longer exists." })),
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => cmd(`bookmark.${n}`, "View", `Go to bookmark ${n}`, `The bookmark at place ${n} in the list`, "edit", when(canvas, () => a.bookmarkCount() >= n, `There is no bookmark ${n}.`), () => (a.bookmarkGo(n - 1) ? { ok: true } : { ok: false, error: "That bookmark's place no longer exists." }))),
-    cmd("bookmark.next", "View", "Go to the next bookmark", "The bookmark after", "edit", when(canvas, () => a.bookmarkCount() > 0, "There are no bookmarks."), () => (a.bookmarkStep(1) ? { ok: true } : { ok: false, error: "That bookmark's place no longer exists." })),
-    cmd("view.home", "View", "Return to the origin", "Back to the start", "edit", canvas, () => a.home(), { keys: a.keys("view.home") || "0", words: "home reset"}),
-    cmd("view.focus", "View", "Fit the selection in view", "Again: everything visible", "edit", canvas, () => a.focus(), { keys: a.keys("view.focus") || "F"}),
-    cmd("view.fitAll", "View", "Fit everything in view", "Zoom to see it all", "edit", canvas, () => a.fit("all")),
-    cmd("view.fitSelection", "View", "Zoom to the selection", "The selected items fill the view", "edit", picked, () => a.fit("selection")),
+    cmd("bookmark.next", "View", "Next bookmark", "The bookmark after", "edit", when(canvas, () => a.bookmarkCount() > 0, "There are no bookmarks."), () => (a.bookmarkStep(1) ? { ok: true } : { ok: false, error: "That bookmark's place no longer exists." })),
+    cmd("view.home", "View", "Return to origin", "Back to the start", "edit", canvas, () => a.home(), { keys: a.keys("view.home") || "0", words: "home reset"}),
+    cmd("view.focus", "View", "Fit selection", "Again: everything visible", "edit", canvas, () => a.focus(), { keys: a.keys("view.focus") || "F"}),
+    cmd("view.fitAll", "View", "Fit all", "Zoom to see it all", "edit", canvas, () => a.fit("all")),
+    cmd("view.fitSelection", "View", "Zoom to selection", "The selected items fill the view", "edit", picked, () => a.fit("selection")),
     cmd("view.back", "View", "Previous view", "Where the view was before", "edit", when(canvas, a.canBack, "There is no earlier view."), () => a.back(), { words: "back camera"}),
     cmd("view.forward", "View", "Next view", "Where the view went next", "edit", when(canvas, a.canForward, "There is no later view."), () => a.forward(), { words: "forward camera"}),
-    cmd("view.random", "View", "Go to a random empty view", "Somewhere far away and empty", "edit", canvas, () => a.randomView(), { words: "dice random far away"}),
+    cmd("view.random", "View", "Random empty view", "Somewhere far away and empty", "edit", canvas, () => a.randomView(), { words: "dice random far away"}),
     cmd("view.zen", "View", "Zen mode", "Hide the bars, or show them", "edit", () => null, () => a.toggleZen(), { keys: a.keys("view.zen"), words: "focus hide bars" }),
     cmd("view.screenshot", "View", "Take a screenshot", "A picture of the view, to the library", "edit", canvas, () => a.screenshot(), { words: "picture capture" }),
-    cmd("view.tour", "View", "Play the bookmarks as a tour", "One bookmark after another", "edit", when(canvas, () => a.bookmarkCount() > 0, "There are no bookmarks."), () => a.tour(), { words: "present"}),
+    cmd("view.tour", "View", "Play bookmark tour", "One bookmark after another", "edit", when(canvas, () => a.bookmarkCount() > 0, "There are no bookmarks."), () => a.tour(), { words: "present"}),
     item("bookmark.selection", "View", "Bookmark the selected objects", "A bookmark that frames them", () => a.bookmarkSelection(), picked, { words: "save view selection" }),
     ...(["adjust", "layers", "bookmarks", "pattern", "styles", "tags"] as const).map((p) =>
       cmd(`panel.${p}`, "Panel", p[0]!.toUpperCase() + p.slice(1), `Show or hide the ${p} panel`, "edit", canvas, () => a.togglePanel(p), { words: "toggle show hide"}),

@@ -96,6 +96,8 @@ Which tests when (see `docs/testing/README.md` for commands, groups and duration
 - **A long list in a card** shows its first rows and `showMoreButton` / `capList` (`src/ui/show-more.ts`). Panels and dialogs that scroll on their own do not need it.
 - **A settings page never grows with use.** A list that grows with what people do (devices, logins, activity, errors) is a row with its count and a button that opens it in `listDialog` (`src/ui/confirm.ts`); the page keeps fixed rows. A panel drawn again on updates goes through `redraw()` (`src/ui/redraw.ts`): unchanged markup is left alone, and the scroll and the focused field are kept. Every settings row's controls end at its right edge, on one line, at `--ctl` (`settingsRowProblems` in `tests/e2e/harness.ts` checks every tab).
 
+- **Names are three words at most (the owner's rule).** A name that has a description beside it (a command's `title`, a menu row's `label`, a settings row's `label`, a button's name) says what it is in at most three words; its `hint` or `help` says the rest. `npm run check:titles` (build, release, CI) fails on a longer one.
+
 - **Every menu row has an icon, a name and a very short description** (`MenuItem.icon`, `label`, `hint`), in every context menu and action menu.
 
 - **Button shapes:** a button is a rounded square (`--ctl-r`, or `--r-sm` on a row); `--r-pill` and `--r-dot` are for chips, what is on them, and dots (`check:tokens`).

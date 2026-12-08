@@ -275,7 +275,7 @@ export async function openArchiveView(el: HTMLElement, file: FileFacts, deps: Vi
     // (an import asked for finishes, the view closed meanwhile or not: only what follows it in the view is left out)
     if (!out.length) return;
     const hashes = await place.importFiles(out);
-    // (filed with the ZIP, or in the extracted frames' folder: Settings > Saving to the library, Extracted pages go to)
+    // (filed with the ZIP, or in the extracted frames' folder: Settings > Saving to the library, Extracted pages folder)
     const where = hashes.length ? await filePages(deps.session, hashes, hash, deps.settings.get("frame.pageTo"), deps.settings.get("frame.folder")).catch(() => "the library") : "the library";
     await place.refresh();
     if (closed) return;

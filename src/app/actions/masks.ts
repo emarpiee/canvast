@@ -184,7 +184,7 @@ export function startBrushMask(doc: DocumentStore, editor: EditorState, revealed
   editor.changed();
 }
 
-/** Paint the mask in white (shows) or black (hides), or stop painting it. */
+/** Paint mask white (shows) or black (hides), or stop painting it. */
 export function paintMask(editor: EditorState, ink: "show" | "hide" | "done"): void {
   if (!editor.maskEdit) return;
   if (ink === "done") editor.maskEdit = null;

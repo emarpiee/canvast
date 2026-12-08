@@ -821,8 +821,8 @@ test("F again fits everything visible; a third press returns to the selection; t
     await p.keyboard.press("f");
     await app.frame();
   };
-  const fitSelection = p.getByRole("button", { name: "Fit the selection in view" });
-  const fitAll = p.getByRole("button", { name: "Fit everything in view" });
+  const fitSelection = p.getByRole("button", { name: "Fit selection" });
+  const fitAll = p.getByRole("button", { name: "Fit all" });
   await expect(fitSelection, "nothing selected").toBeDisabled();
   const s0 = await screenOfObject(app, a.id);
   await p.mouse.click(Math.round((s0!.box.minX + s0!.box.maxX) / 2), Math.round((s0!.box.minY + s0!.box.maxY) / 2));
@@ -1176,7 +1176,7 @@ test("Size menu: vectors take a size too, a short stroke the width of a long one
   expect(Math.abs((await width(a!)) - long)).toBeLessThan(2);
 });
 
-test("a lone object snaps to the grid's lines with the magnet on, and not with Snap to the grid off", async ({ app }) => {
+test("a lone object snaps to the grid's lines with the magnet on, and not with Snap to grid off", async ({ app }) => {
   const p = app.page;
   await key(app, "u");
   await app.drag({ x: 500, y: 300 }, { x: 700, y: 450 });
@@ -1450,7 +1450,7 @@ test("copy, cut, paste and duplicate keep every kind of object whole, on the sam
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("every kind of object snaps when resized by a handle: to another object's edge, and to the grid when Snap to the grid is on", async ({ app }) => {
+test("every kind of object snaps when resized by a handle: to another object's edge, and to the grid when Snap to grid is on", async ({ app }) => {
   const p = app.page;
   const frame = async () => (await p.evaluate(() => window.__canvastDebug.selectionFrame()))!.corners;
   /** The selection's bottom-right corner handle, dragged across to `x`: where its right side ends up. (A corner, which every kind has: a side handle needs room, and a pen stroke keeps its shape.) */
@@ -1592,7 +1592,7 @@ test("every kind of object snaps when resized by a handle: to another object's e
       if (Math.abs(bottomNow! - 450) > reach && !byRight) missed.push(`${name} level with an object: its bottom at ${bottomNow.toFixed(2)}, not 450`);
     }
     await clear();
-    // To the grid: alone, with Snap to the grid on, the side dragged to 3 px short of a grid line.
+    // To the grid: alone, with Snap to grid on, the side dragged to 3 px short of a grid line.
     await p.evaluate(() => window.__canvastDebug.setSetting("snap.grid", true));
     await make();
     if (!(await p.evaluate(() => window.__canvastDebug.selectionFrame()))) {
@@ -1656,7 +1656,7 @@ test("drawing a shape or a sheet snaps where it starts and where it ends: onto a
     // ends 3 px off its bottom-right corner: on the corner
     b = await draw(tool, [600, 500], [903, 453]);
     if (!near(b.maxX, 900) || !near(b.minY, 450)) missed.push(`${name}: end on a corner at ${b.maxX}, ${b.minY}`); // (drawn up: its end is its top)
-    // the grid: alone, with Snap to the grid on, it starts on the grid line it is pressed 3 px from
+    // the grid: alone, with Snap to grid on, it starts on the grid line it is pressed 3 px from
     await key(app, "v");
     await key(app, "Control+a");
     await key(app, "Delete");

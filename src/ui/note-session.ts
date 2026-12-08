@@ -293,7 +293,7 @@ export class OpenNote {
     return host;
   }
 
-  /** Rename notes on save: after the save, so a name that is refused never costs the note its words (the library says why). */
+  /** Rename on save: after the save, so a name that is refused never costs the note its words (the library says why). */
   private async renameFromNote(hash: string, text: string): Promise<void> {
     const { session } = this.deps;
     const e = await session.catalog?.entry(hash).catch(() => undefined);
@@ -400,7 +400,7 @@ export class OpenNote {
         { value: "drop", label: "Don't save", help: "The note stays as it was last saved." },
       ],
       confirmLabel: "Go on",
-      // (ticked with Save them: Settings > Notes > Save notes on close is on, and the question is not asked again)
+      // (ticked with Save them: Settings > Notes > Save on close is on, and the question is not asked again)
       remember: { label: "Don't ask again", set: (on) => void (remember = on) },
     });
     if (how === "save" && remember) setSetting("notes.saveOnClose", true);

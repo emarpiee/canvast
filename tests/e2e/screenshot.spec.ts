@@ -40,7 +40,7 @@ test("Settings > Screenshot: format, name, folder and tags are used; the pattern
   await panel.getByLabel("File name", { exact: true }).fill("shot-{canvas}");
   await panel.getByLabel("Library folder", { exact: true }).fill("Shots");
   await panel.getByLabel("Tag: the board's name", { exact: true }).check();
-  await panel.getByLabel("Include the canvas pattern", { exact: true }).uncheck();
+  await panel.getByLabel("Include canvas pattern", { exact: true }).uncheck();
   await panel.getByLabel("Include the interface", { exact: true }).check();
   await command(p, "go.canvas");
   await p.getByRole("button", { name: "Screenshot", exact: true }).click();

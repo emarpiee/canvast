@@ -129,7 +129,7 @@ export function mountSharing(host: HTMLElement, share: ShareCalls, row: SettingR
   const appsList = (): void =>
     open(
       listDialog({
-        title: "Apps using the folder",
+        title: "Apps using folder",
         lines: ["Since sharing started: which login, which app, from where."],
         testid: "share-apps-dialog",
         body: () =>
@@ -162,11 +162,11 @@ export function mountSharing(host: HTMLElement, share: ShareCalls, row: SettingR
         "Guests: in a browser or the app",
         row({ id: "share-on", label: "Share with guests", help: "Others on this network look at your boards, canvases and library, in a browser or in canvast. They cannot change anything.", control: check("share-on", 'data-share-on data-testid="share-on"', st.guests) }) +
           (st.guests
-            ? row({ label: "Address", help: `${urls.map(code).join(" ") || "No network found"}. A guest opens it in a browser, or in the app (Switch workspace > Connect to a shared workspace).`, control: "" }) +
+            ? row({ label: "Address", help: `${urls.map(code).join(" ") || "No network found"}. A guest opens it in a browser, or in the app (Switch workspace > Join shared workspace).`, control: "" }) +
               row({ label: "Code", help: "The guest types it; then you are asked to allow the device. It stays the same until you ask for a new one; devices already allowed stay allowed.", control: `<strong data-testid="share-code">${esc(st.code)}</strong> ${btn("data-share-new-code", "New code")}` }) +
               row({ label: "Fingerprint", help: `${code(st.fingerprint)}. A browser warns once about this computer's own certificate: its fingerprint is this one.`, control: "" })
             : "") +
-          row({ id: "share-hidden", label: "Share hidden items with guests", help: "Their files go out encrypted, as they are in the folder; a guest needs your Hidden password to open them.", control: check("share-hidden", 'data-share-hidden data-testid="share-hidden"', st.hidden, !st.guests) }) +
+          row({ id: "share-hidden", label: "Share hidden items", help: "Their files go out encrypted, as they are in the folder; a guest needs your Hidden password to open them.", control: check("share-hidden", 'data-share-hidden data-testid="share-hidden"', st.hidden, !st.guests) }) +
           row({ label: "Allowed guests", help: `${plural(st.devices.length, "device")}, ${connected} connected now.`, control: btn('data-share-guests data-testid="share-guests"', "Show…") }),
       ) +
       card(
@@ -186,13 +186,13 @@ export function mountSharing(host: HTMLElement, share: ShareCalls, row: SettingR
             help: st.dav ? `Any user name, password <code data-testid="share-dav-password">${esc(st.dav.password)}</code> (kept until you change it). It can only look.` : "Any user name and this password can only look.",
             control: `${check("share-dav-shared", 'data-share-dav-shared data-testid="share-dav-shared"', st.davShared)} ${btn("data-share-set-dav", "Set a password…")} ${btn("data-share-new-dav", "New password")}`,
           }) +
-          row({ label: "Devices with their own login", help: `${plural(st.davLogins.length, "device")}: each with its own user name, password and rights (adding only, at first).`, control: `${btn('data-share-dav-add data-testid="share-dav-add"', "Add a device…")} ${btn('data-share-logins data-testid="share-logins"', "Show…")}` }) +
-          row({ label: "Apps using the folder", help: `${plural(st.davClients.length, "app")} since sharing started, ${using} using it now.`, control: btn('data-share-apps data-testid="share-apps"', "Show…") }),
+          row({ label: "Devices with logins", help: `${plural(st.davLogins.length, "device")}: each with its own user name, password and rights (adding only, at first).`, control: `${btn('data-share-dav-add data-testid="share-dav-add"', "Add a device…")} ${btn('data-share-logins data-testid="share-logins"', "Show…")}` }) +
+          row({ label: "Apps using folder", help: `${plural(st.davClients.length, "app")} since sharing started, ${using} using it now.`, control: btn('data-share-apps data-testid="share-apps"', "Show…") }),
       ) +
       card(
         "share-log",
         "Both: start and activity",
-        row({ id: "share-auto", label: "Start sharing when the app opens", help: "What was on when the app closed starts again: guests, the folder, or both. The hidden items are never shared with guests at a start.", control: check("share-auto", 'data-share-auto data-testid="share-auto"', st.autoStart) }) +
+        row({ id: "share-auto", label: "Share on start", help: "What was on when the app closed starts again: guests, the folder, or both. The hidden items are never shared with guests at a start.", control: check("share-auto", 'data-share-auto data-testid="share-auto"', st.autoStart) }) +
           row({ label: "Activity", help: latest ? `Latest: ${esc(latest.what)}${latest.who ? ` · ${esc(latest.who)}` : ""} · ${esc(new Date(latest.at).toLocaleString())}` : "Nothing yet.", control: btn('data-share-activity data-testid="share-activity"', "Show…") }),
       )
     );
@@ -201,10 +201,10 @@ export function mountSharing(host: HTMLElement, share: ShareCalls, row: SettingR
   // Sharing's commands (ADR 0205): the person's only, never an outside caller's (what this computer shows to the network).
   const SHARE_WHAT = ["guests", "dav", "davShared", "autoStart", "hidden"] as const;
   commands.setProvider("sharing", () => [
-    { id: "share.set", group: "Sharing", kind: "share", title: "Share on this network", hint: "Turn a kind of sharing on or off", risk: "refused", why: () => null,
+    { id: "share.set", group: "Sharing", kind: "share", title: "Share on network", hint: "Turn a kind of sharing on or off", risk: "refused", why: () => null,
       options: [{ name: "what", type: "choice", doc: SHARE_WHAT.join(", "), required: true, choices: SHARE_WHAT }, { name: "on", type: "boolean", doc: "on or off", required: true }],
       exec: (o) => act(o["what"] as (typeof SHARE_WHAT)[number], o["on"] === true) },
-    { id: "share.newCode", group: "Sharing", kind: "share", title: "A new sharing code", hint: "Devices sign in again", risk: "refused", why: () => null, exec: () => void act("newCode") },
+    { id: "share.newCode", group: "Sharing", kind: "share", title: "New sharing code", hint: "Devices sign in again", risk: "refused", why: () => null, exec: () => void act("newCode") },
   ]);
   host.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;

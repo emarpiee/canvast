@@ -188,9 +188,9 @@ export function mountTrashView(deps: TrashDeps): TrashView {
   };
   const PATHS: OptionSpec = { name: "paths", type: "ids", doc: "the files in the trash", required: true };
   commands.setProvider("trash", () => [
-    { id: "trash.restore", group: "Trash", kind: "trash", title: "Restore from the trash", hint: "Put it back where it was", risk: "edit", options: [PATHS], why: () => (deps.readOnly() ? REASON.readOnly : null),
+    { id: "trash.restore", group: "Trash", kind: "trash", title: "Restore from trash", hint: "Put it back where it was", risk: "edit", options: [PATHS], why: () => (deps.readOnly() ? REASON.readOnly : null),
       exec: async (o) => { const no = pickPaths(o); if (no) return { ok: false, error: no }; await restore(); return { ok: true }; } },
-    { id: "trash.erase", group: "Trash", kind: "trash", title: "Delete from the trash for good", hint: "Cannot be undone", risk: "refused", options: [PATHS], why: () => (deps.readOnly() ? REASON.readOnly : null),
+    { id: "trash.erase", group: "Trash", kind: "trash", title: "Delete for good", hint: "Cannot be undone", risk: "refused", options: [PATHS], why: () => (deps.readOnly() ? REASON.readOnly : null),
       exec: async (o) => { const no = pickPaths(o); if (no) return { ok: false, error: no }; await erase(); return { ok: true }; } },
   ]);
   const act = (e: Event): void => {

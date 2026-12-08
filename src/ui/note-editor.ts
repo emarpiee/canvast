@@ -189,7 +189,7 @@ let activeEditor: MarkdownEditor | null = null;
 /** How the person's keys for the mode commands read (Settings > Shortcuts), set by the app: for the toolbar's tooltips. */
 let keyNames: () => { liveOrPreview?: string; source?: string } = () => ({});
 export const setNoteKeyNames = (fn: typeof keyNames): void => void (keyNames = fn);
-/** Live editing or preview, one then the other; the source or back to live (the commands behind Ctrl+E and Ctrl+Shift+E). */
+/** Live or preview, one then the other; the source or back to live (the commands behind Ctrl+E and Ctrl+Shift+E). */
 const switchMode = (to: "liveOrPreview" | "source"): void => {
   const ed = activeEditor;
   if (!ed) return;
@@ -198,8 +198,8 @@ const switchMode = (to: "liveOrPreview" | "source"): void => {
 const noNote = (): string | null => (activeEditor?.el.isConnected ? null : "Open a note first.");
 commands.setProvider("note-editor", () => [
   ...shownChoices.map((c) => ({ id: `note.${c.id}`, title: c.label, group: "Note", hint: lookOf(c.id)[1], icon: lookOf(c.id)[0], risk: "edit" as const, why: () => (c.disabled ? "Not available here" : null), exec: () => c.pick() as unknown as Promise<void> | void })),
-  { id: "notes.liveOrPreview", title: "Live editing or preview", group: "Note", hint: "The open note, one then the other", icon: ICONS.eye, risk: "read" as const, why: noNote, exec: () => void switchMode("liveOrPreview") },
-  { id: "notes.source", title: "Source or live editing", group: "Note", hint: "The open note's Markdown as written, or back", icon: ICONS.fileCode, risk: "read" as const, why: noNote, exec: () => void switchMode("source") },
+  { id: "notes.liveOrPreview", title: "Live or preview", group: "Note", hint: "The open note, one then the other", icon: ICONS.eye, risk: "read" as const, why: noNote, exec: () => void switchMode("liveOrPreview") },
+  { id: "notes.source", title: "Source or live", group: "Note", hint: "The open note's Markdown as written, or back", icon: ICONS.fileCode, risk: "read" as const, why: noNote, exec: () => void switchMode("source") },
 ]);
 /** What typing changes in a note (CodeMirror's user events): keys, a paste, a drop, a completion chosen, Enter, a deletion, and whatever a key of
  * Vim or Helix does in the words (`input.modal`: an undo, an indent, a line deleted are its keys there, as typing is). */

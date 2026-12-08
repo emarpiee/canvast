@@ -72,7 +72,7 @@ export function mountLibraryFolderCard(host: HTMLElement, session: Session): () 
 
   // The library folder's commands (ADR 0205): the person's only (they read and move files on the disk).
   commands.setProvider("library-folder", () => session.storage?.libraryFolder ? [
-    { id: "libraryFolder.autoIndex", group: "Library folder", kind: "library", title: "Index the folder by itself", hint: "Files added there come into the library", risk: "refused", why: () => null,
+    { id: "libraryFolder.autoIndex", group: "Library folder", kind: "library", title: "Auto-index folder", hint: "Files added there come into the library", risk: "refused", why: () => null,
       options: [{ name: "on", type: "boolean", doc: "on or off", required: true }],
       exec: (o) => { session.settingsHook?.setAuto(o["on"] === true); if (o["on"] === true) session.autoIndex?.poke(); } },
     { id: "libraryFolder.act", group: "Library folder", kind: "library", title: "The library folder", hint: "Choose, reconnect, forget, or move files", risk: "refused", why: () => null,

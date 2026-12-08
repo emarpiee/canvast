@@ -220,7 +220,7 @@ let gestureKeys = 0;
  * and changes items with item.* instead), and no macro records it.
  */
 commands.setProvider("canvas-gestures", () => [{
-  id: "canvas.gesture", group: "Canvas", kind: "canvas", title: "A gesture on the canvas", hint: "A stroke, shape or drag: one undo step", risk: "refused", record: false, why: () => null,
+  id: "canvas.gesture", group: "Canvas", kind: "canvas", title: "Canvas gesture", hint: "A stroke, shape or drag: one undo step", risk: "refused", record: false, why: () => null,
   options: [{ name: "view", type: "text", doc: "the canvas view's key", required: true }, { name: "label", type: "text", doc: "the undo step's name", required: true }, { name: "put", type: "json", doc: "the objects as they are now" }, { name: "remove", type: "ids", doc: "the objects taken out" }, { name: "apply", type: "json", doc: "the gesture's end itself (in the page): what it changes, by the tools' own steps" }],
   exec: (o) => {
     const doc = gestureDocs.get(String(o["view"]));
@@ -256,7 +256,7 @@ export function attachTools(
   /** What a gesture made, as the command `canvas.gesture` (ADR 0205). */
   const commit = (label: string, put: readonly CanvasObject[], remove: readonly ObjectId[] = []): void => void pressCommand("canvas.gesture", { view: gestureKey, label, put, remove });
   /** A handler whose changes are the gesture's (ADR 0205): a handle let go, a double-click's words, Alt-drag's copy, a node, a key that ends a mode. */
-  const asGesture = <E extends Event>(fn: (e: E) => void) => (e: E): void => void pressCommand("canvas.gesture", { view: gestureKey, label: "A gesture on the canvas", apply: () => fn(e) });
+  const asGesture = <E extends Event>(fn: (e: E) => void) => (e: E): void => void pressCommand("canvas.gesture", { view: gestureKey, label: "Canvas gesture", apply: () => fn(e) });
   /** The view, whatever panels float over it: a drag pans it where the pointer comes near one of its edges. */
   const viewArea = (): EdgeBox => ({ minX: 0, minY: 0, maxX: view.viewport.width, maxY: view.viewport.height });
   // Panning while dragging: with the pointer near an edge of the view, a drag of objects moves the view too, by where the pointer is (what is
@@ -737,7 +737,7 @@ export function attachTools(
   };
 
   /**
-   * Pen size follows zoom: once the width the pen should have, on the canvas, differs from this piece's by
+   * Pen follows zoom: once the width the pen should have, on the canvas, differs from this piece's by
    * a quarter level, finish the piece and continue the line from its last point as a new one.
    */
   const SPLIT_LOG2 = 0.25;

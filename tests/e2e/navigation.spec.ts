@@ -320,7 +320,7 @@ test("a tour plays the bookmarks in order: Right and Left step, the bars fade, E
   await p.evaluate(() => window.__canvastDebug.jump(4));
   await p.getByRole("button", { name: "Add bookmark" }).click();
   await expect(p.locator("li.bookmark")).toHaveCount(3);
-  await p.getByRole("button", { name: "Play the bookmarks as a tour" }).click();
+  await p.getByRole("button", { name: "Play bookmark tour" }).click();
   const cap = p.getByTestId("tour-caption");
   await expect(cap).toContainText("1 / 3");
   expect(await zoom()).toBeCloseTo(0, 3);
