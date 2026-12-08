@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.29 — A clean picture while the view moves (2026-12-09)
+
+- **Changed:** while the view pans or zooms, the object names, the selection's outlines and handles, and the Actions bar and chips by the selection step aside, as the hover outline already did; they come back as soon as it rests, and nothing is worked out for them on those frames ([Moving around](README.md#moving-around))
+
+### For developers
+
+- `npm run bench:zoom-pan -- [app.AppImage]`: the zoom and pan test on the brand guidelines workspace in `docs/brand/`, in a throwaway workspace: every way to zoom (wheel, deep, flicks, pinch, keys, buttons, with everything selected) both in-then-out and out-then-in, every way to pan (middle drag, fast, Space, Hand, Shift+wheel) at five zooms (fit, in, 30 levels deep, out, 20 levels out), and trips; `PROF=` profiles each phase, `PHASES=` picks some; `scripts/bench-vectors.mjs` takes `WORKSPACE=` and `CANVAS=`
+- `npm run bench:profile -- <file>` reads its CPU profiles and traces (`scripts/bench-profile.mjs`)
+- the test's frame timer starts after it reads the canvas to aim, so its own stall is no longer counted
+
 ## 1.3.28 — Scrubbing follows the pointer (2026-12-09)
 
 - **Changed:** a dragged number is where the pointer is at once, a step every few pixels: it no longer counts behind the pointer while held or after the release ([Numbers](README.md#the-interface-settings-and-keys))

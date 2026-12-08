@@ -152,6 +152,11 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
     // (while something is dragged the chips step aside, as the Actions bar does: they do not follow it about, nor jump to the top)
     // (an open popover is being worked in: a value changed there previews too, and must not close it)
     // (words being typed show as a preview too, but are no drag: the chips stay, at the top, and act on the selected words)
+    // (the view panning or zooming: the chips by the selection step aside too, and come back when it rests; those at the top stay)
+    if (editor.viewMoving && editor.editsSelection && popped === null && editor.preview.kind !== "edit") {
+      near.hidden = true;
+      return;
+    }
     if (editor.gesturing && editor.preview.kind !== "edit" && popped === null) {
       closePop();
       near.hidden = top.el.hidden = true;
