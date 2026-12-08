@@ -16,7 +16,7 @@ import type { Theme } from "../render/canvas2d-renderer";
 import { batchRuns, drawObjects, drawOverlays, drawCropGhost } from "../render/scene-renderer";
 import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
-import { coverObject, projectObject } from "../render/projection";
+import { coverObject, endFlatFrame, projectObject, startFlatFrame } from "../render/projection";
 import { TileCache } from "../render/tile-cache";
 import { adjustReach } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
@@ -379,7 +379,13 @@ export function createCanvasView(d: CanvasViewDeps) {
     drawCount++;
     scheduled = false;
     // Assets view covers the canvas: rendering is suspended (frame waiters still resolve).
+    startFlatFrame(); // (paths flattened for a new zoom level take at most a few ms of a frame: the rest in the next ones)
     if (d.shown()) d.drawn(renderNow().totalMs);
+    if (endFlatFrame()) {
+      // (some paths were drawn from another zoom level's outlines: their tiles are drawn again as the right ones are made)
+      tiles.dropPending();
+      invalidate();
+    }
     const waiters = frameWaiters;
     frameWaiters = [];
     for (const w of waiters) w();

@@ -1,4 +1,5 @@
 import { commandGuard, internal } from "../commands/guard";
+import { glPathStats, setGlPaths } from "../render/gl-paths";
 import { copiesWritten } from "../settings/local-copy";
 import { clipboardState } from "./actions";
 import { commands } from "../commands/registry";
@@ -157,6 +158,8 @@ export interface DebugHook {
   selection(): string[];
   /** What the pointer outlines (what a click would pick), or null. */
   hoverIds(): string[] | null;
+  /** Paths drawn by the graphics card (B56): runs and objects so far, shapes held; `set` turns it on or off (to compare with Canvas 2D). */
+  gpuPaths(set?: boolean): { runs: number; objects: number; meshes: number; bytes: number; on: boolean };
   /** What a paste here would find: objects copied in this tab, and whether the system clipboard still counts as theirs. */
   clipboard(): { copied: boolean; ours: boolean; picture: boolean };
   /** Select these objects (as a pick on the canvas would). */
@@ -497,6 +500,13 @@ export function installDebugHook(
     storedObjects: () => doc.ordered().map(serializeObject),
     selection: () => [...editor.selection].sort(),
     hoverIds: () => (editor.hoverIds ? [...editor.hoverIds].sort() : null),
+    gpuPaths: (set) => {
+      if (set !== undefined) {
+        setGlPaths(set);
+        deps.tiles.clear(); // (tiles drawn the other way are drawn again)
+      }
+      return glPathStats();
+    },
     select: (ids) => editor.select(ids),
     clipboard: () => clipboardState(),
     revealList: () => (editor.revealList ? { ids: [...editor.revealList.ids], total: editor.revealList.total, scroll: editor.revealScroll } : null),

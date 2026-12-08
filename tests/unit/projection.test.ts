@@ -4,7 +4,7 @@ import { lookAt, worldToScreen } from "../../src/core/camera";
 import type { ImageObject, StrokeObject } from "../../src/doc/model";
 import { newObjectId } from "../../src/doc/model";
 import { localToWorld } from "../../src/doc/edit-ops";
-import { projectObject, stepFlats } from "../../src/render/projection";
+import { endFlatFrame, projectObject, startFlatFrame, stepFlats } from "../../src/render/projection";
 import type { PathObject } from "../../src/doc/model";
 import { ellipseSubs, FLAT_TOLERANCE_PX } from "../../src/doc/path";
 import { boxSelect, hitsObject, lassoSelect } from "../../src/render/hit-test";
@@ -134,10 +134,27 @@ describe("2D clipping", () => {
 describe("a path flattened once for a range of zoom (B55)", () => {
   const circle: PathObject = { id: newObjectId(), kind: "path", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: 1, opacity: 1, attachmentTargetId: null, sub: ellipseSubs(-100, -100, 200, 200), fill: "#000000", stroke: null, width: 1 };
   it("is reused while the zoom stays within half and twice its level, and made again past it", () => {
-    const a = stepFlats(circle, 3); // (made at 2 px per unit)
-    expect(stepFlats(circle, 3.9)).toBe(a);
-    expect(stepFlats(circle, 1.1)).toBe(a);
-    expect(stepFlats(circle, 4.1)).not.toBe(a);
+    const a = stepFlats(circle, 3).flats; // (made at 2 px per unit)
+    expect(stepFlats(circle, 3.9).flats).toBe(a);
+    expect(stepFlats(circle, 1.1).flats).toBe(a);
+    expect(stepFlats(circle, 4.1).flats).not.toBe(a);
+  });
+  it("is shared by a copy and by the path moved, and kept for a few levels (B57)", () => {
+    const copy: PathObject = { ...circle, id: newObjectId(), sub: circle.sub.map((sp) => ({ closed: sp.closed, n: [...sp.n] })), anchor: { x: D.fromNumber(500), y: D.ZERO } };
+    const a = stepFlats(circle, 20).flats;
+    expect(stepFlats(copy, 20).flats).toBe(a);
+    stepFlats(circle, 70);
+    expect(stepFlats(copy, 20).flats).toBe(a); // (zoomed back: not made again)
+  });
+  it("past the frame's time, is drawn from the nearest level made and asks for another frame", () => {
+    const shape: PathObject = { ...circle, id: newObjectId(), sub: ellipseSubs(-50, -50, 100, 100) };
+    const made = stepFlats(shape, 8).flats;
+    startFlatFrame(-1); // (no time left)
+    const late = stepFlats(shape, 33);
+    expect(late.flats).toBe(made);
+    expect(late.coarse).toBe(true);
+    expect(endFlatFrame()).toBe(true);
+    expect(stepFlats(shape, 33).coarse).toBeUndefined(); // (outside a frame: made at once)
   });
   it("scaled up to any zoom of its step it stays within the tolerance of the curve", () => {
     for (const s of [0.37, 1, 2.9, 3.36, 40, 413]) {

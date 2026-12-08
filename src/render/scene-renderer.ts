@@ -1,4 +1,5 @@
 import { adjustsContents, isContainer } from "../doc/containers";
+import { drawGlRun, glDrawable, glReady } from "./gl-paths";
 import { newInk } from "./ink";
 import { lookFromChoices } from "../doc/stroke-look";
 import type { Viewport } from "../core/camera";
@@ -143,6 +144,20 @@ export function drawObjects(
     if (run.length) strokeBatch(ctx, run, strokeLineWidth(run[0]!), vp);
     run = [];
   };
+  // Runs of plain filled paths drawn by the graphics card (B56): one after the other in paint order and cut by the same sheets.
+  const gl = glReady(ctx);
+  let glRun: ProjectedObject[] = [];
+  let glCut = "";
+  const cutOf = (po: ProjectedObject): string => (po.clip ? po.clip.map((c) => c.obj.id).join(" ") : "");
+  const flushGl = (): void => {
+    if (!glRun.length) return;
+    const first = glRun[0]!;
+    if (first.clip) clipTo(ctx, first);
+    if (!drawGlRun(ctx, glRun)) for (const po of glRun) paintOne(ctx, po, false);
+    if (first.clip) ctx.restore();
+    if (glRun.some((po) => po.step?.coarse)) pending = true; // (drawn from another zoom level's outlines: drawn again once they are made)
+    glRun = [];
+  };
   // On a clipping sheet (ADR 0108): cut by the sheet's shape (rounded corners, turned, exact at depth, as it is drawn itself).
   const clipTo = (c: CanvasRenderingContext2D, po: ProjectedObject): void => {
     c.save();
@@ -182,6 +197,7 @@ export function drawObjects(
     else if (po.obj.kind === "text") drawText(c, po, vp, dpr);
     else if (po.obj.kind === "path") {
       drawPath(c, po, vp);
+      if (po.step?.coarse) pending = true; // (drawn from another zoom level's outlines: drawn again once they are made)
       if (takeTexturePending()) pending = true; // (a texture fill whose picture was not decoded yet)
     } else {
       const shown = shownEdge(po);
@@ -213,6 +229,15 @@ export function drawObjects(
   }
   for (const po of list) {
     if (taken.has(po)) continue;
+    if (gl && !groups.has(po) && glDrawable(po)) {
+      flush();
+      const cut = cutOf(po);
+      if (glRun.length && cut !== glCut) flushGl();
+      glCut = cut;
+      glRun.push(po);
+      continue;
+    }
+    flushGl();
     if (batchable(po)) {
       const r = runs.get(po) ?? -1;
       if (run.length && r !== runId) flush();
@@ -260,6 +285,7 @@ export function drawObjects(
     if (po.clip) ctx.restore();
   }
   flush();
+  flushGl();
   return pending;
 }
 

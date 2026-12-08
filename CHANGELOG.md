@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.18 — Filled paths on the graphics card (2026-12-08)
+
+- **Changed:** filled vector paths with a plain colour are drawn by the graphics card (WebGL 2) where it is there: a path goes to the card once per zoom level, and each frame only says where it goes, so zooming a large drawing (text made of outlines, an imported illustration) costs about the same however many curves it has, and copies share one set. What else is on the canvas, the sheets' cuts and exports are drawn as before (B56) ([Rendering](README.md#rendering))
+- **Fixed:** copies of a large drawing each flattened their curves again, and a path moved flattened its own again; a zoom flattened every curve in one frame. Copies and moved paths share their outlines, a few zoom levels are kept, and a frame spends at most a few milliseconds on new ones, drawing from the nearest level until the rest are made (B55, B57) ([Rendering](README.md#rendering))
+
+### For developers
+
+- `src/render/gl-paths.ts`: stencil-then-cover fills (fans from each outline's first point; nonzero with wrapping increments, even-odd by inverting), 4× multisampling, meshes per outline set (least recently drawn given back past 256 MiB), runs composited with `drawImage` over their box only; `glDrawable`, `glReady`, `withoutGl` (exports), `setGlPaths`. `scene-renderer.ts` gathers runs by paint order and sheet cut. Debug hook `gpuPaths(set?)`.
+- `stepFlats` is keyed by the shape's points (hash, then compared), keeps three levels and takes a frame budget (`startFlatFrame` / `endFlatFrame`, `FLAT_FRAME_MS` 6); a path drawn from another level is `step.coarse`, which marks its tile pending.
+- New test: GPU and Canvas 2D drawings of the same filled scene compared pixel by pixel (`vectors.spec.ts`, B56).
+
 ## 1.2.17 — Canvas files saved off the page (2026-12-08)
 
 - **Fixed:** in the desktop app, a canvas of large drawings held still for up to a second about 2 seconds after each edit, while its file in the workspace folder was made. The file is now made by a background worker, the same bytes as before; where no worker can start, it is made on the page as before (B57) ([Your workspace and data](README.md#your-workspace-and-data))
