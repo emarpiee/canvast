@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.32 — Fewer dropped frames on vector drawings (2026-12-09)
+
+- **Fixed:** zooming a drawing of a few hundred shapes and texts (as the brand guidelines) dropped about one frame in eight while the app's own timer read 59 fps: the graphics card took 30 to 40 ms to draw each frame. Such a view is now drawn by the processor, as larger ones already were: a wheel zoom drops 4–8%, a pinch 3%, a pan 1–4% (pictures stay on the graphics card, which draws them faster) ([Moving around](README.md#moving-around))
+
+### For developers
+
+- the zoom and pan test counts the frames the screen really got: `shown` and `dropped` per phase, from the browser's frame reporter (the page's frame timer cannot see a frame the graphics process drops)
+- `PATTERN=grid|dots|scale|none` sets the canvas pattern; `HIDE=<kind>` hides a kind of object first, to see what it costs
+
 ## 1.3.31 — Same gaps and padding, live word size (2026-12-09)
 
 - **Added:** **Same gaps** and **Same padding** switches in the auto layout Spacing options keep a pair equal: changing one changes both ([Auto layout](README.md#auto-layout))

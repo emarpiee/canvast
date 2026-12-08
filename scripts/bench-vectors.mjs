@@ -20,6 +20,8 @@ const copies = Number(copiesArg ?? 4);
 const { page, browser, close } = await openApp(target);
 try {
   console.log("app", await page.evaluate(() => navigator.userAgent.match(/canvast\/[\d.]+/)?.[0]));
+  // PATTERN=grid|dots|scale|none: the canvas pattern behind the drawing (Settings > Canvas)
+  if (process.env.PATTERN) await page.evaluate((v) => window.__canvastDebug.setSetting("ui.pattern", v), process.env.PATTERN);
   let cx = 0, cy = 0;
   const wheel = async (label, notches = 80, { out = false, level = 0 } = {}) => {
     const sign = out ? -1 : 1; // (out: the phase zooms out first, then back in)
@@ -40,7 +42,9 @@ try {
     const prof = process.env.PROF ? await page.context().newCDPSession(page) : null;
     if (prof) { await prof.send("Profiler.enable"); await prof.send("Profiler.setSamplingInterval", { interval: 200 }); await prof.send("Profiler.start"); }
   const tracing = process.env.TRACE && label.includes(process.env.TRACE);
-    if (tracing) await browser.startTracing(page, { path: `${process.env.PROF ?? "t"}-${label.replace(/\W+/g, "_")}.trace.json`, categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "toplevel", "gpu", "cc", "viz"] });
+    // (the frames the screen really got: the page's own frame timer runs on while the graphics process drops frames behind it, so every
+    // phase also counts the browser's presented and dropped frames, from its lightest trace category)
+    await browser.startTracing(page, tracing ? { path: `${process.env.PROF ?? "t"}-${label.replace(/\W+/g, "_")}.trace.json`, categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "toplevel", "gpu", "cc", "viz", "benchmark"] } : { categories: ["benchmark"] });
     const t = Date.now();
     if (notches === "pan") {
       await page.mouse.down({ button: "middle" });
@@ -94,13 +98,15 @@ try {
       await page.keyboard.press("Escape");
     } else for (let i = 0; i < notches; i++) { await page.mouse.wheel(0, sign * (i < notches / 2 ? -1 : 1) * 240); await page.waitForTimeout(4); }
     await page.waitForTimeout(1500);
-    if (tracing) await browser.stopTracing();
+    const tr = JSON.parse((await browser.stopTracing()).toString());
+    const shown = { all: 0, partial: 0, dropped: 0 };
+    for (const e of tr.traceEvents ?? tr) if (e.name === "PipelineReporter" && e.ph !== "e") { const st = e.args?.frame_reporter?.state; if (st === "STATE_PRESENTED_ALL") shown.all++; else if (st === "STATE_PRESENTED_PARTIAL") shown.partial++; else if (st === "STATE_DROPPED") shown.dropped++; }
     if (prof) { const { profile } = await prof.send("Profiler.stop"); writeFileSync(`${process.env.PROF}-${label.replace(/\W+/g, "_")}.cpuprofile`, JSON.stringify(profile)); }
     const r = await page.evaluate(() => { const w = window; const t = w.__t; w.__t = null; w.__po?.disconnect(); return { t, long: w.__long, k: w.__k, slow: w.__slow }; });
     const g = r.t.slice(1).map((v, i) => v - r.t[i]).sort((a, b) => a - b);
     const q = (p) => Math.round(g[Math.min(g.length - 1, Math.floor(g.length * p))] ?? 0);
     const over = g.filter((x) => x > 34).length;
-    console.log(`${label}: ${(1000 * (r.t.length - 1) / (r.t.at(-1) - r.t[0])).toFixed(1)} fps, p50 ${q(0.5)} p95 ${q(0.95)} worst ${Math.round(g.at(-1) ?? 0)} ms, frames over 34 ms ${over}/${g.length}, long tasks ${r.long.length} (worst ${Math.max(0, ...r.long)} ms), wall ${Date.now() - t} ms, frames ${JSON.stringify(r.k)}\n    slow: ${r.slow.join(" ")}`);
+    console.log(`${label}: shown ${shown.all + shown.partial} dropped ${shown.dropped} (${Math.round((100 * shown.dropped) / Math.max(1, shown.all + shown.partial + shown.dropped))}%), ${(1000 * (r.t.length - 1) / (r.t.at(-1) - r.t[0])).toFixed(1)} fps, p50 ${q(0.5)} p95 ${q(0.95)} worst ${Math.round(g.at(-1) ?? 0)} ms, frames over 34 ms ${over}/${g.length}, long tasks ${r.long.length} (worst ${Math.max(0, ...r.long)} ms), wall ${Date.now() - t} ms, frames ${JSON.stringify(r.k)}\n    slow: ${r.slow.join(" ")}`);
   };
   // Every way to zoom and pan, each timed (and profiled with PROF=); PHASES=<comma words> runs only the phases whose name has one of them
   // zooms both ways (in then out, out then in); pans at five zooms (fit, in, deep in, out, far out); then the trips
@@ -130,6 +136,8 @@ try {
     await page.evaluate(() => document.activeElement?.blur());
     const vw = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
     console.log(`workspace ${process.env.WORKSPACE.split("/").pop()}${process.env.CANVAS ? `, canvas ${process.env.CANVAS}` : ""}: ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects, window ${vw[0]}x${vw[1]} dpr ${vw[2]}`);
+    // HIDE=<kind>: that kind hidden first (what a kind costs the frames: compare with and without)
+    if (process.env.HIDE) { await page.evaluate((k) => { const d = window.__canvastDebug; d.select(d.objects().filter((o) => o.kind === k).map((o) => o.id)); d.runCommand("item.hide", {}); d.select([]); }, process.env.HIDE); await page.waitForTimeout(800); console.log(`hidden: every ${process.env.HIDE}`); }
     await suite("workspace");
     await close();
     process.exit(0);

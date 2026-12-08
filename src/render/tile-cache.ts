@@ -63,7 +63,9 @@ const DENSE_MS = 12; // default; the quality governor lowers it (app/quality.ts)
  * A view of this many objects counts as dense too, however fast its tiles were built: much of drawing them happens later, on the GPU,
  * where the build's time does not see it, and drawing them all again on every frame of a zoom is what made zooming slow.
  */
-const DENSE_OBJECTS = 1500;
+// (500: a sheet of 917 shapes and texts drawn by the card dropped a tenth of the frames of a wheel zoom, 30 to 40 ms of the card's time a
+// frame that the page never waited for; drawn by the processor, a twentieth or less)
+const DENSE_OBJECTS = 500;
 /**
  * Past the preview's range, the new set is built a few tiles a frame (this many ms of work), with the old set drawn scaled under the tiles
  * not built yet (a backdrop, kept while the zoom stays within BACK_MAX_LEVELS of it): no frame waits for a whole set.
@@ -74,9 +76,11 @@ const BUILD_MS = 8;
  * text made of outlines (tens of thousands of curves) are as much work as thousands of simple objects, and zoom as such.
  */
 const POINTS_PER_OBJECT = 256;
+const VECTOR: ReadonlySet<string> = new Set(["path", "stroke", "text"]);
 const weightOf = (list: readonly ProjectedObject[]): number => {
-  let n = list.length;
-  for (const po of list) n += Math.floor((po.step ? po.step.flats.reduce((a, f) => a + f.pts.length, 0) : po.q.length) / 2 / POINTS_PER_OBJECT); // (a step's points, not its screen points: those are worked out only when read)
+  let n = 0;
+  // (only what is drawn as curves: pictures stay on the card, which draws them faster)
+  for (const po of list) if (VECTOR.has(po.obj.kind)) n += 1 + Math.floor((po.step ? po.step.flats.reduce((a, f) => a + f.pts.length, 0) : po.q.length) / 2 / POINTS_PER_OBJECT); // (a step's points, not its screen points: those are worked out only when read)
   return n;
 };
 /**
