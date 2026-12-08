@@ -1276,7 +1276,7 @@ test("a text on a card (Paragraph and box options): the card is part of its box,
   const b0 = await box(note.id);
   expect(b0.maxX - b0.minX, "the card adds its space on both sides").toBeGreaterThan(plainWidth + 10);
   await p.evaluate(() => window.__canvastDebug.nextFrame());
-  const near = await p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [Math.round(b0.minX) + 8, Math.round((b0.minY + b0.maxY) / 2)]);
+  const near = await p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [Math.round(b0.minX) + 4, Math.round((b0.minY + b0.maxY) / 2)]);
   expect(near, "the card's yellow behind the words").toEqual([255, 229, 138]);
 
   // Take the card away: the box is narrower, the yellow is gone, and one undo brings it back
