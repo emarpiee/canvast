@@ -948,6 +948,15 @@ export interface FontOptions {
   onClose?(): void;
 }
 
+/** The order a font's features are listed in: letters, then numbers, then the font's sets and variants by number. */
+const FEATURE_ORDER = ["liga", "calt", "dlig", "salt", "swsh", "titl", "smcp", "c2sc", "case", "lnum", "onum", "pnum", "tnum", "frac", "ordn", "zero"];
+const featureRank = (tag: string): number => {
+  const i = FEATURE_ORDER.indexOf(tag);
+  return i >= 0 ? i : (tag.startsWith("ss") ? 100 : 200) + Number(tag.slice(2));
+};
+/** Superscript and subscript: one choice, Position, rather than two switches that could both be on. */
+const POSITION = ["sups", "subs"];
+
 /** Kerning, OpenType features and the axes of a variable font. */
 export function openFontOptionsPopover(anchor: HTMLElement, o: FontOptions): void {
   if (open && open.anchor === anchor) return closeColourPopover(true);
@@ -959,10 +968,16 @@ export function openFontOptionsPopover(anchor: HTMLElement, o: FontOptions): voi
   pop.setAttribute("aria-label", "Font options");
   const on = new Set(o.features.filter((f) => f.on).map((f) => f.tag));
   const values = Object.fromEntries(o.axes.map((a) => [a.tag, a.value]));
+  const has = new Set(o.features.map((f) => f.tag));
+  const listed = o.features.filter((f) => !POSITION.includes(f.tag)).sort((a, b) => featureRank(a.tag) - featureRank(b.tag));
+  const position = POSITION.some((t) => has.has(t))
+    ? opChoices("fo-pos", "fopos", "Position", [["", "—", "Normal"], ...(has.has("sups") ? [["sups", "X²", "Superscript"] as const] : []), ...(has.has("subs") ? [["subs", "X₂", "Subscript"] as const] : [])], POSITION.find((t) => on.has(t)) ?? "")
+    : "";
   pop.innerHTML =
     `<p class="op-note">${esc(o.family)} ${esc(o.style)}</p>` +
+    position +
     `<button type="button" class="op-row font-switch" data-row="switch" role="switch" data-kerning aria-checked="${o.kerning}" aria-pressed="${o.kerning}" aria-label="Kerning: the font's own spacing of letter pairs"><span class="pf-name">Kerning</span></button>` +
-    o.features.map((f) => `<button type="button" class="op-row font-switch" data-row="switch" role="switch" data-feature="${esc(f.tag)}" aria-checked="${f.on}" aria-pressed="${f.on}" aria-label="${esc(f.label)}"><span class="pf-name">${esc(f.label)}</span></button>`).join("") +
+    listed.map((f) => `<button type="button" class="op-row font-switch" data-row="switch" role="switch" data-feature="${esc(f.tag)}" aria-checked="${f.on}" aria-pressed="${f.on}" aria-label="${esc(f.label)}"><span class="pf-name">${esc(f.label)}</span><span class="op-tag">${esc(f.tag)}</span></button>`).join("") +
     o.axes.map((a) => `<div class="op-row"><label class="op-label" for="fo-${esc(a.tag)}">${esc(a.name)}</label><input id="fo-${esc(a.tag)}" class="op-width" data-axis="${esc(a.tag)}" type="number" min="${a.min}" max="${a.max}" step="any" inputmode="decimal" value="${Math.round(a.value * 100) / 100}"><input type="range" data-axis-range="${esc(a.tag)}" min="${a.min}" max="${a.max}" step="any" value="${a.value}" aria-label="${esc(a.name)} slider"></div>`).join("") +
     (o.axes.length === 0 && o.features.length === 0 ? `<p class="op-note">This font has no features or axes to set beyond kerning.</p>` : "");
   const axesNow = (): Record<string, number> => {
@@ -972,6 +987,14 @@ export function openFontOptionsPopover(anchor: HTMLElement, o: FontOptions): voi
   };
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   pop.addEventListener("click", (e) => {
+    const p = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-fopos]");
+    if (p) {
+      for (const b of pop.querySelectorAll<HTMLElement>("button[data-fopos]")) b.setAttribute("aria-checked", String(b === p));
+      for (const t of POSITION) on.delete(t);
+      if (p.dataset["fopos"]) on.add(p.dataset["fopos"]);
+      o.onChange({ features: [...on] }, true);
+      return;
+    }
     const t = (e.target as HTMLElement).closest<HTMLButtonElement>('button[role="switch"]');
     if (!t) return;
     const now = t.getAttribute("aria-pressed") !== "true";

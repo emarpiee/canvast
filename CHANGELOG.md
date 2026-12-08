@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.4 — Font options in order (2026-12-08)
+
+- **Changed:** Font options lists a font's features in order (letters, numbers, stylistic sets, character variants) with each feature's tag, and superscript and subscript are one choice, Position (normal, X², X₂), so both can no longer be on at once ([Text](README.md#text))
+
 ## 1.3.3 — Fonts shown in your words (2026-12-08)
 
 - **Changed:** the font lists show each font in the words of the text (the selected ones, else all, cut to 12 letters) with the font's name after them; the file name shows on hover, the list is wider (never past the window), and the sample and the name each end with … rather than push the other out ([Text](README.md#text))
