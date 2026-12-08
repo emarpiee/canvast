@@ -537,7 +537,8 @@ async function start(): Promise<void> {
     storage = guardStorage(desktop ? await openDesktopStorage(desktop, opts) : guest ? await openDesktopStorage(guest, opts) : await openBrowserStorage(opts));
     startStep("storage opened");
     // (this device's settings and the Library's look, copied in the database too: a newer copy than localStorage's is taken back, B24)
-    if (!guest) void startLocalCopy(storage.workspace);
+    // (awaited, B59: one read before anything is drawn, so a choice made just before a reload is there from the first frame, not taken back late)
+    if (!guest) await startLocalCopy(storage.workspace);
     // (the library folder's link is loaded too, before anything is drawn: an await later in this function lets a frame run early)
   } catch (e) {
     storageError = (e as Error).message;
