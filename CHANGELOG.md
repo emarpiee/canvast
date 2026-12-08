@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.27 — Settings kept over a reload (2026-12-09)
+
+- **Fixed:** a setting changed just before a reload could come back as before in Chromium when the app is opened as a file: the settings' copy is now taken back before anything is drawn (B59) ([Your workspace and data](README.md#your-workspace-and-data))
+
 ## 1.3.26 — What is selected, in the info bar (2026-12-09)
 
 - **Added:** the info bar says how many objects are selected ("3 selected"), in every mode, Simple (the default) too ([The info bar](README.md#the-info-bar))
