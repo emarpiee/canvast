@@ -15,8 +15,72 @@ export function niceStep(span: number): number {
   return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * pow;
 }
 
+/** Whether a number is being scrubbed now: a bar or popover holding the field keeps its place until the press is let go (it moves after). */
+export const scrubbing = (): boolean => "scrubbing" in document.documentElement.dataset;
+
+/**
+ * A scrubbed value that never skips: each frame it moves one step toward where the pointer says, so a fast swipe counts through every
+ * value (it catches up a moment after the pointer stops) instead of jumping. `jump` goes straight there (Shift's round steps). `stop`
+ * ends it and gives the value last shown, which is what the press is let go on.
+ */
+export function stepper(show: (v: number) => void): { to(start: number, target: number, step: number, jump?: boolean): void; stop(): number; finish(done: (v: number) => void): void } {
+  let cur = NaN, target = NaN, st = 1, raf = 0;
+  let then: ((v: number) => void) | null = null;
+  const end = (): void => {
+    const f = then, v = cur;
+    then = null;
+    cur = target = NaN;
+    if (f) { if (finishing === flush) finishing = null; f(v); }
+  };
+  // (another press while one is still counting: that one lands at once, so the two never write the same field)
+  const flush = (): void => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    if (!Number.isNaN(cur) && cur !== target) show((cur = target));
+    end();
+  };
+  const tick = (): void => {
+    raf = 0;
+    if (Number.isNaN(cur)) return;
+    if (cur === target) return void (then && end());
+    const next = target > cur ? Math.min(target, cur + st) : Math.max(target, cur - st);
+    cur = Math.abs(next - target) < st * 1e-6 ? target : next; // (no float crumbs: 40.98 + 1 + 1 … lands on the target exactly)
+    show(cur);
+    if (cur !== target) raf = requestAnimationFrame(tick);
+    else if (then) end();
+  };
+  return {
+    to(start, t, step, jump = false) {
+      if (Number.isNaN(cur)) cur = start;
+      target = t;
+      st = step > 0 ? step : 1;
+      if (jump) { cancelAnimationFrame(raf); raf = 0; if (cur !== t) show((cur = t)); return; }
+      if (!raf) tick(); // (the first step at once, the rest one a frame)
+    },
+    stop() {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      then = null;
+      const v = cur;
+      cur = target = NaN;
+      return v;
+    },
+    /** Let go: it counts on to the pointer's value, then `done` (the one change, the undo step). */
+    finish(done) {
+      finishing?.();
+      then = done;
+      if (Number.isNaN(cur) || cur === target) return end();
+      finishing = flush;
+      if (!raf) tick();
+    },
+  };
+}
+let finishing: (() => void) | null = null;
+/** A scrub still counting after its release lands at once (a new press, typing in a field). */
+export const finishScrub = (): void => finishing?.();
+
 export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or right to change it", opts: { units?: string } = {}): void {
-  let drag: { label: HTMLElement; input: HTMLInputElement; start: number; unit: string; x: number; moved: boolean; id: number; native?: boolean } | null = null;
+  let drag: { label: HTMLElement; input: HTMLInputElement; start: number; unit: string; x: number; moved: boolean; id: number; native?: boolean; steps?: ReturnType<typeof stepper>; places?: number } | null = null;
   const numberOf = (label: HTMLElement): HTMLInputElement | null => {
     const c = (label as HTMLLabelElement).control; // the wrapped field, or the one `for` names
     return c instanceof HTMLInputElement && c.type === "number" ? c : null;
@@ -42,6 +106,7 @@ export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or r
   };
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("pointerdown", (e) => {
+    finishScrub();
     const t = e.target as HTMLElement;
     if (opts.units && t instanceof HTMLInputElement && t.matches(opts.units)) {
       const m = /^\s*(\d*\.?\d+)\s*([a-z%]*)\s*$/i.exec(t.value);
@@ -70,6 +135,7 @@ export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or r
     const dx = e.clientX - drag.x;
     if (!drag.moved && Math.abs(dx) < 3) return;
     drag.moved = true;
+    document.documentElement.dataset["scrubbing"] = ""; // (what floats stays where it is until the press is let go: SCRUBBING)
     const i = drag.input;
     const min = i.min === "" ? (drag.unit || i.type === "text" ? 0 : -Infinity) : Number(i.min);
     const max = i.max === "" ? Infinity : Number(i.max);
@@ -88,16 +154,31 @@ export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or r
     if (snap) v = Math.round(v / snap) * snap;
     v = Math.min(max, Math.max(min, v));
     const decimals = snap ? (String(Number(snap.toPrecision(6))).split(".")[1] ?? "").length : perScreenPx ? Math.max(0, Math.ceil(-Math.log10(st)) + 2) : (String(st).split(".")[1] ?? "").length;
-    const text = v.toFixed(Math.min(decimals + (step(i) ? 0 : perScreenPx ? 0 : 2), perScreenPx ? 20 : 6));
-    if (String(Number(text)) + drag.unit === i.value) return;
-    i.value = String(Number(text)) + drag.unit;
-    i.dispatchEvent(new Event("input", { bubbles: true }));
+    const places = Math.min(decimals + (step(i) ? 0 : perScreenPx ? 0 : 2), perScreenPx ? 20 : 6);
+    const d = drag;
+    d.steps ??= stepper((x) => {
+      const text = String(Number(x.toFixed(d.places ?? 6))) + d.unit;
+      if (text === d.input.value) return;
+      d.input.value = text;
+      d.input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    d.places = places;
+    // (one step a frame toward the pointer's value, never skipping one; Shift's round steps jump, as they are meant to)
+    // (a value per screen pixel is continuous, and Shift is the fast scrub: those go straight to the pointer's value)
+    d.steps.to(d.start, v, snap || st, !!snap || e.shiftKey || perScreenPx);
   });
   const end = (e: PointerEvent, cancelled: boolean): void => {
     const d = drag;
     if (!d || e.pointerId !== d.id) return;
     drag = null;
     if (d.label.hasPointerCapture(e.pointerId)) d.label.releasePointerCapture(e.pointerId);
+    const done = (): void => {
+      delete document.documentElement.dataset["scrubbing"];
+      d.input.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    if (d.moved && !cancelled && d.steps) return void d.steps.finish(done); // (counts on to where the pointer was, then one change)
+    d.steps?.stop();
+    delete document.documentElement.dataset["scrubbing"];
     if (!d.moved) {
       if (d.native) return; // (focused by its own press: typed in)
       d.input.focus();
@@ -105,7 +186,7 @@ export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or r
       return;
     }
     if (cancelled) d.input.value = String(d.start) + d.unit;
-    d.input.dispatchEvent(new Event("change", { bubbles: true }));
+    done();
   };
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("pointerup", (e) => end(e, false));

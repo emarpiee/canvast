@@ -1096,8 +1096,8 @@ test("numbers without typing: drag the field (Radius, Points, Ratio) or a dot on
   expect((await lastP()).radius).toBeUndefined(); // shown while dragging, not stored yet
   await p.mouse.move(lb.x + 8 + 30, lb.y + lb.height / 2, { steps: 4 });
   await p.mouse.up();
-  await app.frame();
-  expect((await lastP()).radius as number).toBeGreaterThan(20);
+  // (a scrub counts through every value, one a frame, and is stored once it lands)
+  await expect.poll(async () => (await lastP()).radius as number).toBeGreaterThan(20);
   expect(await p.locator("[data-sel-radius]").inputValue()).toMatch(/^\d+(\.\d+)?$/);
   await key(app, "Control+z");
   expect((await lastP()).radius).toBeUndefined(); // one step
@@ -1121,8 +1121,7 @@ test("numbers without typing: drag the field (Radius, Points, Ratio) or a dot on
   await p.mouse.down();
   await p.mouse.move(pb.x + 8 + 48, pb.y + pb.height / 2, { steps: 6 });
   await p.mouse.up();
-  await app.frame();
-  expect((await lastP()).params!.tips).toBe(9); // 4 more at 12 px each
+  await expect.poll(async () => (await lastP()).params!.tips).toBe(9); // 4 more at 12 px each
   const star = await lastP();
   const box = await screenBox(app, star.id);
   const w = box.maxX - box.minX;
@@ -1686,13 +1685,11 @@ test("a boolean group's corner radius updates live while it is dragged, like a p
   await p.mouse.move(lb.x + 8, lb.y + lb.height / 2);
   await p.mouse.down();
   await p.mouse.move(lb.x + 8 + 40, lb.y + lb.height / 2, { steps: 6 });
-  await app.frame();
-  expect(await px(507, 307), "rounded while the name is still held").not.toEqual(corner);
+  await expect.poll(async () => px(507, 307), "rounded while the name is still held").not.toEqual(corner);
   expect((await objs(app)).find((o) => (o as Obj & { result?: string }).result !== undefined)!.sub[0]!.n.length / 6).toBe(8); // not stored yet
   await p.mouse.up();
-  await app.frame();
+  await expect.poll(async () => (await objs(app)).find((o) => (o as Obj & { result?: string }).result !== undefined)!.sub[0]!.n.length / 6).toBeGreaterThan(8);
   expect(await px(507, 307)).not.toEqual(corner);
-  expect((await objs(app)).find((o) => (o as Obj & { result?: string }).result !== undefined)!.sub[0]!.n.length / 6).toBeGreaterThan(8);
 });
 
 test("align works on the shapes of a boolean group, and menus keep off the selected items", async ({ app }) => {
@@ -2151,7 +2148,7 @@ test("only a picked shape moves (a press-and-slide on another draws the selectio
   await p.mouse.down();
   await p.mouse.move(lb.x + 4 + 20, lb.y + lb.height / 2, { steps: 5 });
   await p.mouse.up();
-  expect(Number(await p.locator(".outline-pop .op-width").inputValue())).toBeCloseTo(w0 + 5, 5); // 2 px per 0.5
+  await expect.poll(async () => Number(await p.locator(".outline-pop .op-width").inputValue())).toBeCloseTo(w0 + 5, 5); // 2 px per 0.5
 });
 
 test("a number's field can be dragged to change it (Sides before drawing a polygon), and SVG text pasted on the canvas becomes shapes", async ({ app }) => {

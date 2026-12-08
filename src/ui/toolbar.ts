@@ -1,7 +1,7 @@
 import { PAGE_LAYOUTS } from "../app/comic";
 import type { ComicOptions } from "../app/comic";
 import { mountBalloonBar, type BalloonActions } from "./balloon-bar";
-import { scrubNumbers } from "../colour-picker/scrub";
+import { finishScrub, scrubNumbers, stepper } from "../colour-picker/scrub";
 import { RATIO_PRESETS, formatRatio, parseRatio } from "../app/export-size";
 import { esc } from "./format";
 import { FONT_LIST, fontOption, fontSample, type FontChoice } from "./font-choice";
@@ -1018,13 +1018,22 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     inner: { to: (v, dx) => Math.max(5, Math.min(95, Math.round(v + dx / 2))), apply: (v, f) => void pressCommand("shape.set", { shape: { inner: v / 100 }, live: !f }) },
     "outline-w": { to: (v, dx) => Math.max(0, Math.round((v + dx / 4) * 2) / 2), apply: (v, f) => void pressCommand("item.setStrokeWidth", { px: v, live: !f }) },
   };
-  let scrub: { label: HTMLElement; input: HTMLInputElement; key: string; start: number; x: number; moved: boolean; last: number } | null = null;
+  let scrub: { label: HTMLElement; input: HTMLInputElement; key: string; start: number; x: number; moved: boolean; last: number; steps: ReturnType<typeof stepper> } | null = null;
   listen("pointerdown", (e) => {
+    finishScrub();
     const label = (e.target as HTMLElement).closest<HTMLElement>("[data-scrub]");
     if (!label || e.button !== 0 || (e.target as HTMLElement).tagName !== "INPUT") return; // (the field scrubs, under a finger too; its name is only a label, so a bar that scrolls sideways scrolls from it)
     const input = label.querySelector<HTMLInputElement>("input")!;
     if ((e.target as HTMLElement).tagName === "INPUT" && document.activeElement === input) return; // (being typed in)
-    scrub = { label, input, key: label.dataset["scrub"]!, start: parseFloat(input.value) || 0, x: e.clientX, moved: false, last: NaN };
+    const key = label.dataset["scrub"]!;
+    const sc = { label, input, key, start: parseFloat(input.value) || 0, x: e.clientX, moved: false, last: NaN } as NonNullable<typeof scrub>;
+    // (one step a frame toward the pointer's value: a fast swipe counts through every value, never skipping one)
+    sc.steps = stepper((v) => {
+      sc.last = v;
+      sc.input.value = String(Math.round(v * 100) / 100);
+      scrubs[key]!.apply(v, false);
+    });
+    scrub = sc;
     label.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
@@ -1033,17 +1042,25 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const dx = e.clientX - scrub.x;
     if (!scrub.moved && Math.abs(dx) < 3) return;
     scrub.moved = true;
-    const v = scrubs[scrub.key]!.to(scrub.start, dx);
-    if (v === scrub.last) return;
-    scrub.last = v;
-    scrub.input.value = String(Math.round(v * 100) / 100);
-    scrubs[scrub.key]!.apply(v, false);
+    document.documentElement.dataset["scrubbing"] = ""; // (the chips stay under the pointer until it is let go: scrubbing())
+    scrub.steps.to(scrub.start, scrubs[scrub.key]!.to(scrub.start, dx), scrub.key === "outline-w" ? 0.5 : 1);
   });
   const endScrub = (e: PointerEvent, cancelled: boolean): void => {
     const sc = scrub;
     scrub = null;
     if (!sc) return;
     if (sc.label.hasPointerCapture(e.pointerId)) sc.label.releasePointerCapture(e.pointerId);
+    if (sc.moved && !cancelled) {
+      // (counts on to where the pointer was, then the one stored change)
+      sc.steps.finish((v) => {
+        delete document.documentElement.dataset["scrubbing"];
+        if (Number.isNaN(v)) v = sc.last;
+        if (Number.isNaN(v)) { editor.preview = { kind: "none" }; editor.changed(); } else scrubs[sc.key]!.apply(v, true);
+      });
+      return;
+    }
+    sc.steps.stop();
+    delete document.documentElement.dataset["scrubbing"];
     if (!sc.moved) {
       sc.input.focus(); // a plain click goes to the field
       sc.input.select();
