@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.35 — Actions bar placed right after a move (2026-12-09)
+
+- **Fixed before release:** the Actions bar set to follow the selection came back from a move at the wrong place (over a video instead of under its player): it was measured before it was laid out ([Moving around](README.md#moving-around))
+
 ## 1.3.34 — Fixes from the test run (2026-12-09)
 
 - **Fixed before release:** a name being typed in a panel (renaming a bookmark) was lost when the view came to rest after a move: the view's rest drew every panel again; now only the bars by the selection hear of it ([Bookmarks and tours](README.md#bookmarks-and-tours))
