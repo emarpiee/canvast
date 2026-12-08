@@ -3110,6 +3110,8 @@ export function attachTools(
       press("edit.selectAll");
     } else if (mod && key === "d") {
       press("edit.duplicate");
+    } else if (mod && !e.shiftKey && !e.altKey && (key === "b" || key === "i" || key === "u")) {
+      press(key === "b" ? "text.bold" : key === "i" ? "text.italic" : "text.underline"); // (on selected texts, as while typing)
     } else if (mod && e.altKey && key === "g") {
       press("edit.sheet");
     } else if (!mod && e.shiftKey && !e.altKey && key === "a") {

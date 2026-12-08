@@ -555,7 +555,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     apply(p as never, o);
     return { ok: true };
   };
-  const TEXT_KEYS = ["decoration", "list", "trim", "assetId", "sizePx", "align", "autoWidth", "color", "gradient", "outline", "lineHeight", "tracking", "kerning", "features", "axes", "paraGap", "indent", "caps", "maxLines", "heightPx", "valign", "card", "pathOpts", "shapeOpts"] as const;
+  const TEXT_KEYS = ["decoration", "emphasis", "list", "trim", "assetId", "sizePx", "align", "autoWidth", "color", "gradient", "outline", "lineHeight", "tracking", "kerning", "features", "axes", "paraGap", "indent", "caps", "maxLines", "heightPx", "valign", "card", "pathOpts", "shapeOpts"] as const;
   const LAYOUT_KEYS = ["flow", "gap", "pad", "align", "justify", "hug", "columns", "cols", "rows", "columnsBy", "rowHeight", "sort"] as const;
   const TOOL_OPTIONS = ["penWidth", "shapeWidth", "sides", "tips", "eraser", "stabilizer"] as const;
   const TOGGLES = ["stabilizer", "eraseParts", "eraseGroups", "alignBox", "ignoreFill", "snap", "followZoom", "lockRadius", "lockWidth"] as const;
@@ -616,6 +616,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       return { ok: true };
     }, () => null),
     prop("text.setStyle", "Set text style", "The font, size, colour, alignment and more of the selected text", [{ name: "style", type: "json", doc: `what to change: ${TEXT_KEYS.join(", ")}`, required: true }, LIVE], withPatch("style", TEXT_KEYS, (p, o) => actions.setTextStyle(p as TextLook, kept(o)))),
+    ...(["bold", "italic", "underline"] as const).map((k) => prop(`text.${k}`, k[0]!.toUpperCase() + k.slice(1), `Every word of the selected texts, on or off (Ctrl+${k[0]!.toUpperCase()})`, [], () => void textStyle({ emphasis: { k } }), () => sel() ?? (actions.selectedTextStyle() ? null : "Select a text."))),
     prop("item.setPin", "Pin to sheet", "Where it stays when its sheet is resized", [{ name: "h", type: "text", doc: "left, right, both, centre or scale" }, { name: "v", type: "text", doc: "top, bottom, both, centre or scale" }], (o) => actions.setPin({ ...(typeof o["h"] === "string" ? { h: o["h"] } : {}), ...(typeof o["v"] === "string" ? { v: o["v"] } : {}) })),
     prop("item.moveOnSheet", "Place on sheet", "Its place from the sheet's corner, in px as seen now", [num("x", "from the left"), num("y", "from the top"), LIVE], (o) => actions.moveOnSheet(Number(o["x"]), Number(o["y"]), kept(o))),
     prop("item.resizeOnSheet", "Size on sheet", "Its size in px as seen now", [num("w", "width", 0), num("h", "height", 0), LIVE], (o) => actions.resizeOnSheet(Number(o["w"]), Number(o["h"]), kept(o))),

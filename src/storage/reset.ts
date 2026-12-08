@@ -4,6 +4,8 @@
  * are removed from localStorage (a `file://` origin is shared with other pages). Files on the disk (the library folder) are never touched.
  */
 
+import { copiesWritten, stopLocalCopy } from "../settings/local-copy";
+
 export interface ResetOptions {
   /** The open connection, closed first so the delete is not blocked by this tab. */
   db: IDBDatabase | null;
@@ -14,6 +16,10 @@ export interface ResetOptions {
 }
 
 export async function resetAllData(o: ResetOptions): Promise<void> {
+  if (!o.keepSettings) {
+    stopLocalCopy();
+    await copiesWritten(); // (one in flight lands before the delete, not after it)
+  }
   o.db?.close();
   const names = new Set(["canvast"]);
   try {

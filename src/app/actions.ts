@@ -25,7 +25,7 @@ import type { TextLook } from "../text/text-style";
 import { textOutline } from "../text/outline";
 import type { GradientStop, Paint } from "../doc/paint";
 import { isGradient, solidOf } from "../doc/paint";
-import { plainText } from "../text/markdown";
+import { allEmphasised, plainText } from "../text/markdown";
 import type { BoolOp } from "../doc/boolean";
 import { boolGroupsOf, isBoolMember, isResult, operandOf, resultOf } from "../doc/boolean-group";
 import { ancestorsOf, descendantsOf, isContainer, isMaskSheet, rootsOf } from "../doc/containers";
@@ -2731,6 +2731,8 @@ export function selectedTextStyle(doc: DocumentStore, editor: EditorState, ppuOf
 export function setTextStyle(doc: DocumentStore, editor: EditorState, look: TextLook, ppuOf: (id: string) => number, final = true): void {
   const texts = selected(doc, editor).filter((o): o is TextObject => o.kind === "text" && !o.locked);
   if (!texts.length || editor.blockEdit()) return;
+  // (Ctrl+B and the like on several texts: all of them on, or all off when every one has it)
+  if (look.emphasis && look.emphasis.on === undefined) look = { ...look, emphasis: { k: look.emphasis.k, on: !texts.every((t) => allEmphasised(t.md, look.emphasis!.k)) } };
   const next = texts.map((t) => withLook(t, look, ppuOf(t.id)));
   const changed = next.filter((n, i) => !sameLook(n, texts[i]!));
   if (!final) return showReplaced(editor, changed);

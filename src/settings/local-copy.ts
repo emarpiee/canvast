@@ -55,6 +55,14 @@ function copyNow(key: string): void {
   writing = Promise.all([writing, w]);
 }
 
+/** No copy is written from now on (Start from scratch: one written during or after the delete would bring the settings back at the restart). */
+export function stopLocalCopy(): void {
+  store = null;
+  area = null;
+  due.clear();
+  early.clear();
+}
+
 /** Once every copy asked for so far is written (those still due this task included). */
 export async function copiesWritten(): Promise<void> {
   await Promise.resolve(); // (the copies due in a microtask start first)

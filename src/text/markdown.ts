@@ -341,6 +341,16 @@ export function decorated(md: string, d: Decoration): string {
     spans: b.spans.map(({ underline: _u, strike: _s, ...s }) => ({ ...s, ...(d === "underline" ? { underline: true } : d === "strike" ? { strike: true } : {}) })),
   })));
 }
+/** Bold, italic or a line under, on or off for every word (Ctrl+B, I, U on selected texts). */
+export type Emphasis = "bold" | "italic" | "underline";
+export function emphasised(md: string, k: Emphasis, on: boolean): string {
+  return serialize(parse(md).map((b) => ({ ...b, spans: b.spans.map((s) => ({ ...s, [k]: on })) })));
+}
+/** Whether every word has it (so the key takes it off). */
+export const allEmphasised = (md: string, k: Emphasis): boolean => {
+  const spans = parse(md).flatMap((b) => b.spans).filter((s) => s.text.trim());
+  return spans.length > 0 && spans.every((s) => s[k] === true);
+};
 /** The decoration all of a text's words have, or null when they differ. */
 export function decorationOf(md: string): Decoration | null {
   const spans = parse(md).flatMap((b) => b.spans).filter((s) => s.text.trim());

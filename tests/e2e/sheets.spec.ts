@@ -986,7 +986,7 @@ test("auto layout: Shift+A puts the picked things on a sheet that lays them out 
   await key(app, "Control+a");
   // (with no sheet picked the Sheets menu offers the same, for a touch screen; the key does it here)
   await p.locator('[data-ctx="sheetmenu"]').click();
-  await expect(p.locator('.pop-menu [data-id="autolayout"]')).toContainText("new sheet");
+  await expect(p.locator('.pop-menu [data-id="autolayout"]')).toContainText("Auto layout sheet");
   await key(app, "Escape");
   await expect(p.locator(".pop-menu")).toHaveCount(0);
   await key(app, "Shift+A");

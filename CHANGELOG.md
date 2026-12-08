@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.25 — Ctrl+B on selected texts (2026-12-09)
+
+- **Added:** `Ctrl+B`, `Ctrl+I` and `Ctrl+U` work on selected texts, one or many, not only while typing: every word on, or off when all have it, in one undo step ([Text](README.md#text))
+- **Fixed before release:** Font options > Basics' Decoration and List style did nothing on a selected text (only while typing)
+- **Fixed before release:** an auto layout's gap less than 0 in a row, column or wrap now stops at the smallest item, as in the other layouts
+- **Changed:** PhotoCraft stays at 0.23.1: its 0.24.3 web build stops at start in a browser ("time not implemented on this platform"); the checker's support for its new layout is kept
+- **Fixed:** Start from scratch could bring the device settings back at the restart, when their copy was being written as it began ([Your workspace and data](README.md#your-workspace-and-data))
+
+### For developers
+
+- Tests updated for the shorter names, the counting scrub, the card's edge and the chips' "near" place; unit tests for the MCP list-changed notice, seven #s and `listed(…, "none")`
+
 ## 1.3.24 — Options that do nothing are greyed out (2026-12-09)
 
 - **Changed:** options that cannot do anything in the case at hand are greyed out, their tooltip saying why: Justify with an auto width; an outline's Position, Corners, Line, Ends and arrows with no line (width 0) and its Ends on a closed solid line; a text's Card space and rounding with no card; Fixed quality while Adaptive quality is on; Longest trip while every trip takes the same time ([The interface, settings and keys](README.md#the-interface-settings-and-keys))

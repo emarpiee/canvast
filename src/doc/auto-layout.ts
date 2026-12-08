@@ -69,8 +69,10 @@ export function placeItems(l: SheetLayout, W: number, H: number, items: readonly
 function placeLines(l: SheetLayout, W: number, H: number, items: readonly ItemSize[]): { cells: Cell[]; w: number; h: number } {
   const col = l.flow === "column";
   const [padT, padR, padB, padL] = l.pad;
-  const [gapM, gapC] = l.gap;
   const m = (i: ItemSize): number => (col ? i.h : i.w), c = (i: ItemSize): number => (col ? i.w : i.h);
+  // (a gap less than nothing stops at the smallest item along that way, as gapsOf: items lie at most wholly over each other)
+  const least = (f: (i: ItemSize) => number): number => (items.length ? Math.min(...items.map(f)) : 0);
+  const gapM = Math.max(l.gap[0], -least(m)), gapC = Math.max(l.gap[1], -least(c));
   const fillM = (i: ItemSize): boolean => i.fill === "both" || i.fill === (col ? "y" : "x");
   const fillC = (i: ItemSize): boolean => i.fill === "both" || i.fill === (col ? "x" : "y");
   const axM: 0 | 1 = col ? 1 : 0, axC: 0 | 1 = col ? 0 : 1;
