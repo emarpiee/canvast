@@ -1465,6 +1465,15 @@ test("information readout: one button cycles Simple, More, Technical and Hidden,
   await expect(fps).toBeHidden();
   await expect(p.getByTestId("diagnostics")).toBeHidden();
   await expect(p.getByTestId("save-status")).toHaveText("Saved");
+  // What is selected is said too, Simple included; nothing while nothing is
+  const sel = p.getByTestId("selection-readout");
+  await expect(sel).toBeHidden();
+  await p.keyboard.press("u");
+  await app.drag({ x: 500, y: 300 }, { x: 600, y: 400 }, 6);
+  await expect(sel).toHaveText("1 selected");
+  await p.keyboard.press("Control+z");
+  await expect(sel).toBeHidden();
+  await p.keyboard.press("v");
   await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "0p0", cy: "0p0", zi: 3, zf: 0, pz: 3 }));
   await expect(zoom).toHaveText("Zoom 8×");
   // More: adds where you are, what is on the canvas and how smoothly it runs, still in words.

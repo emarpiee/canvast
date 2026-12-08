@@ -234,7 +234,7 @@ See [Building from source](#building-from-source), in the developers' part.
 | Find any command | Press `Ctrl/⌘+K` |
 | Undo | `Ctrl/⌘+Z` (undoing a delete brings the objects back selected) |
 
-The info bar at the bottom left shows the zoom level and position. Click the zoom, type a level (`3000`, `2^-500`, `10^900`) and press Enter to jump there.
+The info bar at the bottom left shows the zoom level, the save state and what is selected. Click the zoom, type a level (`3000`, `2^-500`, `10^900`) and press Enter to jump there.
 
 ### Terms
 
@@ -2600,7 +2600,7 @@ Reach what fits the object under the pointer with a right click.
 
 ### The info bar
 
-The bottom left shows the zoom, position and save state; the bottom-right buttons cycle the canvas pattern (grid and others) and the object names (always, when selected, hidden). *Information shown* (the ⓘ button) switches between simple, more and technical.
+The bottom left shows the zoom, the save state and how many objects are selected (the position and more under *Information shown*); the bottom-right buttons cycle the canvas pattern (grid and others) and the object names (always, when selected, hidden). *Information shown* (the ⓘ button) switches between simple, more and technical.
 
 See what the app is doing: zoom, frame times and memory, with Information shown set to Technical.
 

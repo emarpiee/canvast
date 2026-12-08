@@ -1910,6 +1910,7 @@ async function start(): Promise<void> {
     cameraForward: () => history.forward(),
     subscribeCamera: (fn) => history.subscribe(fn),
     hasSelection: () => editor.selection.size > 0,
+    selectedCount: () => editor.selection.size,
     toggleZen: () => setSetting("ui.zen", !settings.get("ui.zen")),
     randomView: () => goRandomView(),
     subscribeSelection: (fn) => void editor.subscribe(fn),
