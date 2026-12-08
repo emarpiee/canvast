@@ -31,6 +31,7 @@ import { openColourPopover } from "./colour-popover";
 import { promptDialog } from "./confirm";
 import { boxOfElementIn, placeAbove } from "./near-selection";
 import { commands, pressCommand } from "../commands/registry";
+import { liveNumber } from "./live";
 
 /**
  * WYSIWYG text editing with a native contenteditable overlay placed exactly
@@ -73,7 +74,7 @@ const FORMAT_GROUPS: Array<{ name: string; buttons: FormatCmd[]; menus: Array<{ 
   {
     name: "Text",
     buttons: [F("link", ICONS.textLink, "Link of the selected text", ""), F("colour", ICONS.textColour, "Colour of the selected text", "")],
-    menus: [{ id: "size", icon: ICONS.textBigger, label: "Size of the selected text", items: [F("bigger", ICONS.textBigger, "Make the selected text bigger", "A quarter bigger"), F("smaller", ICONS.textSmaller, "Make the selected text smaller", "A fifth smaller")] }],
+    menus: [{ id: "size", icon: ICONS.textBigger, label: "Size of the selected text", items: [F("bigger", ICONS.textBigger, "Make the selected text bigger", "A quarter bigger"), F("smaller", ICONS.textSmaller, "Make the selected text smaller", "A fifth smaller"), F("resetSize", ICONS.listRestart, "Reset the size of the selected text", "Back to the text's own size")] }],
   },
   {
     name: "Paragraph",
@@ -136,6 +137,13 @@ export function mountTextEditor(
   fontSelect.setAttribute("aria-label", "Font of the selected text");
   fontSelect.title = "Font of the selected text";
   bar.querySelector('[aria-label="Text"]')!.append(fontSelect);
+  // The selected words' size, in px at this zoom (as the Text size field): typed or dragged; the words keep their place in it
+  const sizeLabel = document.createElement("label");
+  sizeLabel.className = "tb-count";
+  sizeLabel.title = "Size of the selected text, in px at this zoom. Drag the field to change it.";
+  sizeLabel.innerHTML = `<input type="number" data-words-size min="1" max="4000" step="any" inputmode="decimal" aria-label="Size of the selected text (px at this zoom)">`;
+  const sizeField = sizeLabel.querySelector<HTMLInputElement>("input")!;
+  bar.querySelector('[aria-label="Text"] [data-format-menu="size"]')!.after(sizeLabel);
   host.append(box, bar);
 
   let target: TextObject | null = null;
@@ -322,8 +330,21 @@ export function mountTextEditor(
    * Make the selected words `factor` times their size: each run of selected text is put in a span with a size relative to what it sits in,
    * so a second press makes it bigger still, and a run that was already sized keeps the size it had.
    */
-  const resizeSelection = (factor: number): void => {
-    const r = selectedRange();
+  /** How much bigger than the text's own size a run of words is now (the product of the sizes of the spans round it). */
+  const scaleOf = (n: Node): number => {
+    const el = n instanceof HTMLElement ? n : n.parentElement;
+    return el && box.contains(el) ? parseFloat(getComputedStyle(el).fontSize) / parseFloat(getComputedStyle(box).fontSize) || 1 : 1;
+  };
+  /** The selected words' size, each run set to `percent(run)` of the size round it (125: a quarter bigger). */
+  const resizeSelection = (percent: (t: Text) => number): void => {
+    let r = selectedRange();
+    if (!r && wordsRange) {
+      // (the size field took the focus: the words are found again from the last selection seen)
+      box.focus({ preventScroll: true });
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(wordsRange);
+      r = selectedRange();
+    }
     if (!r) return needWords();
     const root = r.commonAncestorContainer.nodeType === Node.TEXT_NODE ? r.commonAncestorContainer.parentNode! : r.commonAncestorContainer;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -337,8 +358,9 @@ export function mountTextEditor(
     if (runs[0] === startContainer && startOffset > 0) runs[0] = runs[0]!.splitText(startOffset);
     const spans = runs.filter((t) => t.data.length).map((t) => {
       const span = document.createElement("span");
-      span.style.fontSize = `${factor * 100}%`;
+      const pc = percent(t);
       t.replaceWith(span);
+      span.style.fontSize = `${Math.round(pc * 10) / 10}%`; // (to a tenth of a percent: a size typed from the rounded field lands on it)
       span.append(t);
       return span;
     });
@@ -431,11 +453,22 @@ export function mountTextEditor(
     fontSelect.value = hash && hash !== own && fontList.some((f) => f.hash === hash) ? hash : "";
   };
   let wordsRange: Range | null = null;
+  /** The size field says the size of the words at the caret (or where the selection starts). */
+  const paintSize = (): void => {
+    if (!target || document.activeElement === sizeField) return;
+    const a = getSelection()?.anchorNode ?? null;
+    const own = lookOf(target, ppuNow()).sizePx;
+    sizeField.value = own ? String(Math.round(own * (a && box.contains(a) ? scaleOf(a) : 1) * 100) / 100) : "";
+  };
+  liveNumber(sizeField, (v, final) => {
+    if (final && v > 0) pressCommand("text.format", { format: "size", px: v });
+  });
   document.addEventListener("selectionchange", () => {
     const r = selectedRange();
     if (r) wordsRange = r.cloneRange(); // (the list takes the focus: the words are found again from here)
     else if (box.contains(getSelection()?.anchorNode ?? null)) wordsRange = null; // a caret in the box: no words are selected
     paintFont();
+    paintSize();
   });
   // typing: (formatting the text being typed)
   fontSelect.addEventListener("change", () => {
@@ -456,10 +489,10 @@ export function mountTextEditor(
   view.subscribe(position);
   // The text being typed: its format as a command (ADR 0205), for the bar's menus, a macro and an outside caller while a text is open.
   commands.setProvider("text-editor", () => (!target ? [] : [{ id: "text.format", group: "Text", kind: "text", title: "Format the text being typed", hint: "Bold, a heading, a list and more", risk: "edit", why: () => null,
-    options: [{ name: "format", type: "text", doc: "what to do (bold, italic, h1, ul and the rest of the bar's; done: the text is written)", required: true }],
+    options: [{ name: "format", type: "text", doc: "what to do (bold, italic, h1, ul and the rest of the bar's; size: the selected words to `px`; done: the text is written)", required: true }, { name: "px", type: "number", doc: "with size: the selected words' size, in px at this zoom", min: 1, max: 4000 }],
     exec: (o) => {
       const f = String(o["format"]);
-      if (f !== "done") return void run(f, bar);
+      if (f !== "done") return void run(f, bar, Number(o["px"]) || 0);
       // (done: listed by what it did, Add, Edit or Delete text; nothing changed, not listed)
       const rev = doc.revision;
       run(f, bar);
@@ -492,7 +525,7 @@ export function mountTextEditor(
     if (cmd === "ol") return document.queryCommandState("insertOrderedList");
     return null;
   };
-  const run = (cmd: string, from: HTMLElement): void => {
+  const run = (cmd: string, from: HTMLElement, px = 0): void => {
     if (cmd === "done") return commit(); // (ends the edit: from a press elsewhere too, so the focus is left where it went)
     box.focus({ preventScroll: true });
     if (cmd === "copy") {
@@ -504,7 +537,12 @@ export function mountTextEditor(
     else if (cmd === "ol") document.execCommand("insertOrderedList");
     else if (cmd === "bold" || cmd === "italic" || cmd === "underline") document.execCommand(cmd);
     else if (cmd === "strike") document.execCommand("strikeThrough");
-    else if (cmd === "bigger" || cmd === "smaller") resizeSelection(cmd === "bigger" ? 1.25 : 0.8);
+    else if (cmd === "bigger" || cmd === "smaller") resizeSelection(() => (cmd === "bigger" ? 125 : 80));
+    else if (cmd === "resetSize") resizeSelection((t) => 100 / scaleOf(t));
+    else if (cmd === "size" && px > 0 && target) {
+      const own = lookOf(target, ppuNow()).sizePx;
+      if (own) resizeSelection((t) => (100 * px) / (own * scaleOf(t)));
+    }
     else if (cmd === "colour") pickSelectionColour(from);
     else if (cmd === "link") linkSelection();
     else document.execCommand("formatBlock", false, `<${cmd === "p" ? "div" : cmd}>`);

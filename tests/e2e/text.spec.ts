@@ -719,6 +719,23 @@ test("words of a text can be underlined, struck through, given a colour and a si
   [t] = await textObjects(p);
   expect(t!.md).toContain('<span style="font-size:156.25%">four</span>');
   expect(await height()).toBeGreaterThan(h0 * 1.3);
+  // Reset puts the words back at the text's own size; the size field sets an exact one (twice the text's own size)
+  await p.mouse.dblclick(310, 308);
+  await select(14, 4);
+  await format(p, "Size of the selected text", "Reset the size of the selected text");
+  await finish(p);
+  [t] = await textObjects(p);
+  expect(t!.md).not.toContain("font-size");
+  await p.mouse.dblclick(310, 308);
+  await select(14, 4);
+  const field = p.locator("[data-words-size]");
+  const own = Number(await field.inputValue());
+  expect(own).toBeGreaterThan(0);
+  await field.fill(String(own * 2));
+  await field.press("Enter");
+  await finish(p);
+  [t] = await textObjects(p);
+  expect(t!.md).toContain('<span style="font-size:200%">four</span>');
 
   // Drawn: the underline, the strikethrough and the red word leave ink (the default ink is dark, so red is told apart by its channels).
   const red = await p.evaluate(() => {
@@ -1253,6 +1270,12 @@ test("a text on a card (Paragraph and box options): the card is part of its box,
   await p.locator('.colour-pop [data-field="cardPad"]').fill("1.2");
   await p.locator('.colour-pop [data-field="cardPad"]').press("Enter");
   await expect.poll(async () => (await textObjects(p)).at(-1)!["card"]).toEqual({ fill: "#bfe3ff", pad: 1.2, radius: 0.3 });
+  // A colour of your own, from the app's picker beside the options
+  await p.locator(".colour-pop [data-card-own]").click();
+  await p.locator(".cp-hex input").last().fill("336699");
+  await p.locator(".cp-hex input").last().press("Enter");
+  await expect.poll(async () => (await textObjects(p)).at(-1)!["card"]).toEqual({ fill: "#336699", pad: 1.2, radius: 0.3 });
+  await p.keyboard.press("Escape");
   await p.keyboard.press("Escape");
 
   expect(await p.evaluate(() => window.__canvastDebug.flushSave())).toBe("saved");
