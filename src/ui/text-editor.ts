@@ -224,6 +224,9 @@ export function mountTextEditor(
     box.style.fontKerning = target.kerning ? "normal" : "none";
     box.style.lineHeight = String(target.lineHeight ?? LINE_HEIGHT);
     box.style.letterSpacing = `${target.tracking ?? 0}em`;
+    // (Trim space: the words are moved as the layout moves them, by its first line, so they stay where the canvas draws them)
+    const lt = target.trim ? layoutOf(target).lines[0] : undefined, lo = lt ? layoutOf((({ trim: _t, ...loose }) => loose)(target)).lines[0] : undefined;
+    box.style.translate = lt && lo ? `${((lt.glyphs[0]?.x ?? 0) - (lo.glyphs[0]?.x ?? 0)) * em}px ${(lt.baseline - lo.baseline) * em}px` : "";
     if (target.inShape) {
       // Words in a shape are typed in the shape: on the body's middle, as wide as its widest part less the padding, on the shape's own colour, so they read as they will.
       const flow = flowOf(target.inShape, target.size);

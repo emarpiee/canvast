@@ -555,7 +555,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     apply(p as never, o);
     return { ok: true };
   };
-  const TEXT_KEYS = ["decoration", "list", "assetId", "sizePx", "align", "autoWidth", "color", "gradient", "outline", "lineHeight", "tracking", "kerning", "features", "axes", "paraGap", "indent", "caps", "maxLines", "heightPx", "valign", "card", "pathOpts", "shapeOpts"] as const;
+  const TEXT_KEYS = ["decoration", "list", "trim", "assetId", "sizePx", "align", "autoWidth", "color", "gradient", "outline", "lineHeight", "tracking", "kerning", "features", "axes", "paraGap", "indent", "caps", "maxLines", "heightPx", "valign", "card", "pathOpts", "shapeOpts"] as const;
   const LAYOUT_KEYS = ["flow", "gap", "pad", "align", "justify", "hug", "columns", "cols", "rows", "columnsBy", "rowHeight", "sort"] as const;
   const TOOL_OPTIONS = ["penWidth", "shapeWidth", "sides", "tips", "eraser", "stabilizer"] as const;
   const TOGGLES = ["stabilizer", "eraseParts", "eraseGroups", "alignBox", "ignoreFill", "snap", "followZoom", "lockRadius", "lockWidth"] as const;
@@ -846,7 +846,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const have = new Set(font.features());
     const offered = [...have].filter((tag) => FONT_FEATURES[tag] || /^ss(0[1-9]|1\d|20)$/.test(tag) || /^cv\d\d$/.test(tag));
     openFontOptionsPopover(e.currentTarget as HTMLElement, {
-      decoration: t.decoration, caps: t.caps, list: t.list, paraGap: t.paraGap, indent: t.indent, maxLines: t.maxLines,
+      decoration: t.decoration, caps: t.caps, list: t.list, paraGap: t.paraGap, indent: t.indent, maxLines: t.maxLines, trim: t.trim,
       family: font.names.family,
       style: font.names.style,
       kerning: t.kerning,

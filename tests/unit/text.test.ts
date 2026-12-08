@@ -387,3 +387,15 @@ describe("a line height smaller than the letters", () => {
     expect(tight.ink).toBeGreaterThan(0.1);
   });
 });
+
+describe("Trim space: the box hugs the letters", () => {
+  it("starts at the capitals' top, ends at the last baseline, and the first letter's ink is at the left edge", () => {
+    const loose = layoutText("Hd\nag", Infinity, {});
+    const tight = layoutText("Hd\nag", Infinity, { trim: true });
+    expect(tight.height).toBeLessThan(loose.height);
+    expect(tight.lines.at(-1)!.baseline).toBeCloseTo(tight.height, 9); // (the bottom is the baseline: descenders reach past it)
+    expect(tight.lines[0]!.baseline).toBeGreaterThan(0.6); // (the capitals' height above the first baseline)
+    expect(tight.lines[0]!.glyphs[0]!.x).toBeLessThan(loose.lines[0]!.glyphs[0]!.x); // (the H's own side space taken off)
+    expect(tight.ink).toBeGreaterThan(0.15); // (the g's descender is still drawn and picked)
+  });
+});

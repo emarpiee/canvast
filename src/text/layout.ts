@@ -110,6 +110,8 @@ export interface TextStyle {
   readonly maxLines?: number;
   /** Kerning of the font between letters (off unless asked: the layout of older texts must not change). */
   readonly kerning?: boolean;
+  /** Hug the letters (TextObject.trim). */
+  readonly trim?: boolean;
   /** OpenType features that are on (their `GSUB` tags: `liga`, `smcp`, `tnum`...). */
   readonly features?: readonly string[];
   /** The values of a variable font's axes. */
@@ -159,7 +161,7 @@ export function textFont(): Font {
 export function layoutText(md: string, wrapEm: number, style: TextStyle = {}): TextLayout {
   const { lineHeight = LINE_HEIGHT, tracking = 0, align = "left", assetId, paraGap = BLOCK_GAP, indent = 0, caps, maxLines, kerning = false, features = [], axes } = style;
   const flow = style.inShape && style.size ? flowOf(style.inShape, style.size) : undefined;
-  const key = `${flow?.key ?? ""}|${flow ? style.valign ?? "" : ""}|${wrapEm}|${lineHeight}|${tracking}|${align}|${assetId ?? ""}|${paraGap}|${indent}|${caps ?? ""}|${maxLines ?? ""}|${kerning ? 1 : 0}|${features.join(",")}|${axes ? JSON.stringify(axes) : ""}|${md}`;
+  const key = `${flow?.key ?? ""}|${flow ? style.valign ?? "" : ""}|${wrapEm}|${lineHeight}|${tracking}|${align}|${assetId ?? ""}|${paraGap}|${indent}|${caps ?? ""}|${maxLines ?? ""}|${kerning ? 1 : 0}|${style.trim ? 1 : 0}|${features.join(",")}|${axes ? JSON.stringify(axes) : ""}|${md}`;
   let l = cache.get(key);
   if (!l) {
     if (cache.size >= CACHE_MAX) cache.clear();
@@ -170,6 +172,7 @@ export function layoutText(md: string, wrapEm: number, style: TextStyle = {}): T
       const lower = compute(md, wrapEm, set, flow, (flow.height - l.height) / (style.valign === "middle" ? 2 : 1));
       if (lower.height <= flow.height) l = lower;
     }
+    if (style.trim && !flow) l = trimmed(l, assetId, axes, align);
     cache.set(key, l);
   }
   return l;
@@ -260,6 +263,49 @@ function caseOf(cp: number, caps: TextStyle["caps"], wordStart: boolean): { cps:
     return up !== ch && ch === ch.toLowerCase() ? { cps: to(up), k: SMALL_CAPS } : { cps: [cp], k: 1 };
   }
   return { cps: [cp], k: 1 };
+}
+
+/**
+ * The layout hugging its letters (TextObject.trim), as a design tool's vertical trim with the side space too: its top at the capitals' top
+ * of the first line (the font's H), its bottom at the last line's baseline, each line moved so its first letter's ink is at the edge (the
+ * last letter's for right-aligned lines; centred lines stay). Descenders and accents reach past the box: `ink` says how far.
+ */
+function trimmed(l: TextLayout, assetId: string | undefined, axes: TextStyle["axes"], align: TextAlign): TextLayout {
+  if (!l.lines.length) return l;
+  const f = fontFor(assetId, axes);
+  const upm = f.unitsPerEm;
+  const H = f.glyphId(0x48);
+  const cap = H && f.glyph(H).contours.length ? f.glyph(H).yMax / upm : 0.7; // (a font with no H: about where capitals end)
+  // the ink of a line's letters: [left, right, the end of its last letter's advance]
+  const inkOf = (ln: Line): [number, number, number] => {
+    let a = Infinity, b = -Infinity, end = 0;
+    for (const g of ln.glyphs) {
+      if (g.cp === 32 || !g.gid) continue;
+      const font = fontFor(g.face ?? assetId, axes);
+      const gl = font.glyph(g.gid);
+      if (!gl.contours.length) continue;
+      const k = glyphScale(ln, g) / font.unitsPerEm;
+      a = Math.min(a, g.x + gl.xMin * k);
+      b = Math.max(b, g.x + gl.xMax * k);
+      end = Math.max(end, g.x + g.adv);
+    }
+    return [a, b, end];
+  };
+  const first = l.lines[0]!, last = l.lines[l.lines.length - 1]!;
+  const big = (ln: Line): number => Math.max(ln.scale, ...ln.glyphs.map((g) => glyphScale(ln, g)));
+  const top = first.baseline - cap * big(first);
+  const edges = l.lines.map(inkOf);
+  const maxEnd = Math.max(...edges.map((e) => e[2]));
+  const auto = Math.abs(l.width - maxEnd) < 1e-9; // (an auto width is its longest line: it hugs that line's ink too)
+  let width = 0;
+  const lines = l.lines.map((ln, i) => {
+    const [a, b, end] = edges[i]!;
+    const dx = !Number.isFinite(a) ? 0 : align === "left" || align === "justify" ? -a : align === "right" ? end - b : 0;
+    if (Number.isFinite(b)) width = Math.max(width, b + dx);
+    return { ...ln, top: ln.top - top, bottom: ln.bottom - top, baseline: ln.baseline - top, glyphs: dx ? ln.glyphs.map((g) => ({ ...g, x: g.x + dx })) : ln.glyphs, decos: dx ? ln.decos.map((d) => ({ ...d, x0: d.x0 + dx, x1: d.x1 + dx })) : ln.decos };
+  });
+  const reach = Math.max(l.ink ?? 0, (-f.descender / upm) * big(last), (f.ascender / upm - cap) * big(first));
+  return { lines, width: auto && (align === "left" || align === "justify") ? width : l.width, height: Math.max(0, last.baseline - top), ...(reach > 0 ? { ink: reach } : {}) };
 }
 
 function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "lineHeight" | "tracking" | "align" | "paraGap" | "indent" | "kerning" | "features">> & { assetId: string | undefined; caps: TextStyle["caps"] | undefined; maxLines: number | undefined; axes: Axes | undefined }, flow?: Flow, startY = 0): TextLayout {

@@ -953,6 +953,8 @@ export interface FontOptions {
   paraGap: number;
   indent: number;
   maxLines: number | null;
+  /** The box hugs the letters (TextObject.trim). */
+  trim: boolean;
   /** The font's name and style, for the heading. */
   family: string;
   style: string;
@@ -961,7 +963,7 @@ export interface FontOptions {
   features: ReadonlyArray<{ tag: string; label: string; on: boolean }>;
   /** The axes of a variable font, each with its value now. */
   axes: ReadonlyArray<{ tag: string; name: string; min: number; def: number; max: number; value: number }>;
-  onChange(patch: { kerning?: boolean; features?: string[]; axes?: Record<string, number> | null; decoration?: "none" | "underline" | "strike"; caps?: FontOptions["caps"]; list?: "none" | "bullet" | "number"; paraGap?: number; indent?: number; maxLines?: number | null }, final: boolean): void;
+  onChange(patch: { trim?: boolean; kerning?: boolean; features?: string[]; axes?: Record<string, number> | null; decoration?: "none" | "underline" | "strike"; caps?: FontOptions["caps"]; list?: "none" | "bullet" | "number"; paraGap?: number; indent?: number; maxLines?: number | null }, final: boolean): void;
   onClose?(): void;
 }
 
@@ -1000,7 +1002,8 @@ export function openFontOptionsPopover(anchor: HTMLElement, o: FontOptions): voi
     opChoices("fo-list", "folist", "List style", [["none", "—", "Plain lines"], ["bullet", "•", "Bulleted list"], ["number", "1.", "Numbered list"]], o.list ?? "") +
     opNum("fo-paraGap", "paraGap", "Paragraph space", round(o.paraGap), "em", 0, "0.05") +
     opNum("fo-indent", "indent", "First line in", round(o.indent), "em", -20, "0.1") +
-    opNum("fo-maxLines", "maxLines", "Most lines", o.maxLines === null ? "0" : String(o.maxLines), "0 = all", 0, "1");
+    opNum("fo-maxLines", "maxLines", "Most lines", o.maxLines === null ? "0" : String(o.maxLines), "0 = all", 0, "1") +
+    `<button type="button" class="op-row font-switch" data-row="switch" role="switch" data-trim aria-checked="${o.trim}" aria-pressed="${o.trim}" aria-label="Trim space: the box hugs the letters, from the capitals' top to the baseline and from the first letter"><span class="pf-name">Trim space</span></button>`;
   pop.innerHTML =
     `<div class="seg pg-tabs fo-tabs" role="tablist" aria-label="Font options">${(["basics", "details"] as const).map((t) => `<button type="button" role="tab" data-fo-tab="${t}" aria-selected="${t === fontTab}">${t === "basics" ? "Basics" : "Details"}</button>`).join("")}</div>` +
     `<div class="fo-page" data-fo-page="basics"${fontTab === "basics" ? "" : " hidden"}>${basics}</div>` +
@@ -1050,6 +1053,7 @@ export function openFontOptionsPopover(anchor: HTMLElement, o: FontOptions): voi
     t.setAttribute("aria-pressed", String(now));
     t.setAttribute("aria-checked", String(now));
     if (t.dataset["kerning"] !== undefined) o.onChange({ kerning: now }, true);
+    else if (t.dataset["trim"] !== undefined) o.onChange({ trim: now }, true);
     else if (t.dataset["feature"]) {
       if (now) on.add(t.dataset["feature"]);
       else on.delete(t.dataset["feature"]);
