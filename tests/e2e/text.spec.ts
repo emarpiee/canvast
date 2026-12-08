@@ -753,6 +753,14 @@ test("words of a text can be underlined, struck through, given a colour and a si
   await finish(p);
   [t] = await textObjects(p);
   expect(t!.md).toContain('<span style="font-size:200%">four</span>');
+  // The Properties chips act on the selected words alone while a text is typed: its colour on "four" only, the rest keeps the text's
+  await p.mouse.dblclick(310, 308);
+  await select(14, 4);
+  await p.evaluate(() => window.__canvastDebug.runCommand("text.setStyle", { style: { color: "#336699" } }));
+  await finish(p);
+  [t] = await textObjects(p);
+  expect(t!.md).toMatch(/<span style="color:#336699[^"]*">four<\/span>/);
+  expect(t!.color).not.toBe("#336699");
 
   // Drawn: the underline, the strikethrough and the red word leave ink (the default ink is dark, so red is told apart by its channels).
   const red = await p.evaluate(() => {

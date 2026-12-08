@@ -336,21 +336,20 @@ export function mountTextEditor(
     return el && box.contains(el) ? parseFloat(getComputedStyle(el).fontSize) / parseFloat(getComputedStyle(box).fontSize) || 1 : 1;
   };
   /** The selected words' size, each run set to `percent(run)` of the size round it (125: a quarter bigger). */
-  const resizeSelection = (percent: (t: Text) => number): void => {
-    let r = selectedRange();
-    if (!r && wordsRange) {
-      // (the size field took the focus: the words are found again from the last selection seen)
-      box.focus({ preventScroll: true });
-      getSelection()?.removeAllRanges();
-      getSelection()?.addRange(wordsRange);
-      r = selectedRange();
-    }
-    if (!r) return needWords();
+  const resizeSelection = (percent: (t: Text) => number): void =>
+    void (styleWords((t) => ({ fontSize: `${Math.round(percent(t) * 10) / 10}%` })) || needWords()); // (to a tenth of a percent: a size typed from the rounded field lands on it)
+  /**
+   * A style of its own on the selected words (a span round each run of them): their size, colour or font, from the format bar or the
+   * Properties chips. With a chip's field in use the words are those last selected, and the focus stays in the field. False: no words.
+   */
+  const styleWords = (style: (t: Text) => Partial<Pick<CSSStyleDeclaration, "fontSize" | "color" | "fontFamily">>): boolean => {
+    const r = selectedRange() ?? (wordsRange && !wordsRange.collapsed && box.contains(wordsRange.commonAncestorContainer) ? wordsRange : null);
+    if (!r) return false;
     const root = r.commonAncestorContainer.nodeType === Node.TEXT_NODE ? r.commonAncestorContainer.parentNode! : r.commonAncestorContainer;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const runs: Text[] = [];
     for (let n = walker.nextNode(); n; n = walker.nextNode()) if (r.intersectsNode(n) && (n as Text).data.length) runs.push(n as Text);
-    if (!runs.length) return needWords();
+    if (!runs.length) return false;
     const { startContainer, startOffset, endContainer, endOffset } = r;
     // Cut the first and last run where the selection begins and ends (the end first, so the start offset still holds).
     const last = runs[runs.length - 1]!;
@@ -358,18 +357,22 @@ export function mountTextEditor(
     if (runs[0] === startContainer && startOffset > 0) runs[0] = runs[0]!.splitText(startOffset);
     const spans = runs.filter((t) => t.data.length).map((t) => {
       const span = document.createElement("span");
-      const pc = percent(t);
+      const st = style(t);
       t.replaceWith(span);
-      span.style.fontSize = `${Math.round(pc * 10) / 10}%`; // (to a tenth of a percent: a size typed from the rounded field lands on it)
+      Object.assign(span.style, st);
       span.append(t);
       return span;
     });
-    // Keep the words selected, so that bigger and smaller can be pressed again.
+    // Keep the words selected, so that bigger and smaller can be pressed again (in the text only while it has the focus: a chip's field keeps it).
     const sel = document.createRange();
     sel.setStartBefore(spans[0]!);
     sel.setEndAfter(spans[spans.length - 1]!);
-    getSelection()?.removeAllRanges();
-    getSelection()?.addRange(sel);
+    wordsRange = sel.cloneRange();
+    if (document.activeElement === box) {
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(sel);
+    }
+    return true;
   };
   /** A link for the selected words: asks for the address (http, https or mailto; empty takes the link away). */
   const linkSelection = (): void => {
@@ -465,8 +468,10 @@ export function mountTextEditor(
   });
   document.addEventListener("selectionchange", () => {
     const r = selectedRange();
+    const had = wordsRange;
     if (r) wordsRange = r.cloneRange(); // (the list takes the focus: the words are found again from here)
     else if (box.contains(getSelection()?.anchorNode ?? null)) wordsRange = null; // a caret in the box: no words are selected
+    if (target && (had !== null || wordsRange !== null)) editor.changed(); // (the Properties chips show the selected words' colour and size)
     paintFont();
     paintSize();
     // (each list item's number or dot in its first word's colour, as the canvas draws it; a custom property, so no word takes it)
@@ -681,9 +686,33 @@ export function mountTextEditor(
     get isOpen() {
       return target !== null;
     },
-    look: () => (target ? lookOf(target, ppuNow()) : null),
+    look: () => {
+      if (!target) return null;
+      const l = lookOf(target, ppuNow());
+      // (with words selected, the chips show theirs: the colour and size where they begin)
+      const r = selectedRange() ?? (wordsRange && !wordsRange.collapsed && box.contains(wordsRange.commonAncestorContainer) ? wordsRange : null);
+      const at = r?.startContainer;
+      const el = at instanceof HTMLElement ? at : at?.parentElement;
+      if (!el || !box.contains(el)) return l;
+      return { ...l, color: hexOfCss(getComputedStyle(el).color), ...(l.sizePx ? { sizePx: Math.round(l.sizePx * scaleOf(el) * 100) / 100 } : {}) };
+    },
     restyle: (look) => {
       if (!target) return;
+      // With words selected, what a letter can have of its own goes to them alone (as in a design tool): their colour, size and font; the rest is the whole text's
+      const { color, sizePx, assetId, ...whole } = look;
+      const own = target;
+      const done = [
+        color !== undefined && styleWords(() => ({ color: cssOfHex(color) })),
+        sizePx !== undefined && sizePx > 0 && styleWords((t) => ({ fontSize: `${Math.round(((100 * sizePx) / ((lookOf(own, ppuNow()).sizePx ?? sizePx) * scaleOf(t))) * 10) / 10}%` })),
+        assetId !== undefined && styleWords(() => ({ fontFamily: assetId ? familyFor(assetId) : getComputedStyle(box).fontFamily })),
+      ];
+      const words = done.some(Boolean);
+      if (words) {
+        paintFont();
+        paintSize();
+        look = whole;
+        if (!Object.keys(whole).length) return;
+      }
       target = withLook(target, look, ppuNow());
       restyled = true;
       position();
