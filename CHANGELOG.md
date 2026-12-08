@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.14 — Chips while you type (2026-12-09)
+
+- **Fixed before release:** typing in a text opened with a double-click hid the Properties chips (Text, Text outline, Paragraph); they now stand at the top while you type, and act on the selected words ([Text](README.md#text))
+
 ## 1.3.13 — Number fields you can drag (2026-12-09)
 
 - **Fixed before release:** the selected text's size field in the text format bar could not be typed in or dragged; it now takes both, and the size is set once, on release ([Text](README.md#text))
