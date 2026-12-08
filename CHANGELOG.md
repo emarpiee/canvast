@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.12 — Fixes for the branch's tests (2026-12-09)
+
+- **Fixed before release:** Task list on a whole selected text in Firefox took the list away instead of making it a task list ([Text](README.md#text))
+- **Fixed before release:** in `#debug`, the developer panel is back where tests and hands do not press (y 180 to 284); the readout stays under it, beside the rail
+
+### For developers
+
+- Tests: the card colour is read inside the card's padding (the text's frame is its lines now); the corner-resize snap of a text accepts its side landing on a line, as the side step does
+
 ## 1.3.11 — Chips that act on the selected words (2026-12-09)
 
 - **Added:** while a text is typed with words selected, the Properties chips' colour, size and font act on those words alone, as in a design tool, and show their colour and size; the other options stay the whole text's ([Text](README.md#text))

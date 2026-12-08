@@ -575,7 +575,8 @@ export function mountTextEditor(
       for (const li of items()) li.removeAttribute("data-check"); // (a task list back to bullets)
     } else if (cmd === "ul") document.execCommand("insertUnorderedList");
     else if (cmd === "task") {
-      if (!caretItem()?.closest("ul")) document.execCommand("insertUnorderedList");
+      const now = items();
+      if (!now.length || !now.every((li) => li.parentElement?.tagName === "UL")) document.execCommand("insertUnorderedList"); // (with the whole text selected the anchor is the box itself, not an item: ask the items)
       const lis = items();
       const all = lis.length > 0 && lis.every((li) => li.hasAttribute("data-check"));
       for (const li of lis) {

@@ -1586,8 +1586,10 @@ test("every kind of object snaps when resized by a handle: to another object's e
       const k = (447 - c[0]![1]) / (c[2]![1] - c[0]![1]);
       await app.drag({ x: c[2]![0], y: c[2]![1] }, { x: keeps ? c[0]![0] + k * (c[2]![0] - c[0]![0]) : 680, y: 447 }, 6);
       await app.frame();
-      const bottomNow = (await frame())[2]![1];
-      if (Math.abs(bottomNow - 450) > reach) missed.push(`${name} level with an object: its bottom at ${bottomNow.toFixed(2)}, not 450`);
+      const [rightNow, bottomNow] = (await frame())[2]!;
+      // (with its proportions kept, its other moving side may be the nearer one, on one of the rectangle's upright lines: that holds instead)
+      const byRight = keeps && [800, 850, 900].some((x) => Math.abs(rightNow! - x) <= 0.5);
+      if (Math.abs(bottomNow! - 450) > reach && !byRight) missed.push(`${name} level with an object: its bottom at ${bottomNow.toFixed(2)}, not 450`);
     }
     await clear();
     // To the grid: alone, with Snap to the grid on, the side dragged to 3 px short of a grid line.
