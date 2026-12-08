@@ -10,3 +10,7 @@ declare module "virtual:model-worker" {
   const text: string;
   export default text;
 }
+declare module "virtual:canvas-file-worker" {
+  const text: string;
+  export default text;
+}

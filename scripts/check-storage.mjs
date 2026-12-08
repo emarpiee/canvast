@@ -14,6 +14,8 @@ const IMPLEMENTATION = [
   "src/storage/folder-move.ts",
   "src/storage/migrate-v1.ts",
   "src/storage/reset.ts",
+  "src/storage/canvas-json.ts", // one canvas read as JSON (backups, canvas files)
+  "src/storage/canvas-file-worker.ts", // and read by a worker, for the desktop build's canvas files
   "src/storage/workspace-mirror.ts", // the desktop build writes the workspace folder from the IndexedDB journal
   "src/storage/library-mirror.ts", // and the library, with each original in its place
   "src/storage/desktop-library.ts", // the desktop library: thumbnails, locks and usage in IndexedDB, the rest in SQLite

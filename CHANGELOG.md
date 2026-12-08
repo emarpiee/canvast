@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.17 — Canvas files saved off the page (2026-12-08)
+
+- **Fixed:** in the desktop app, a canvas of large drawings held still for up to a second about 2 seconds after each edit, while its file in the workspace folder was made. The file is now made by a background worker, the same bytes as before; where no worker can start, it is made on the page as before (B57) ([Your workspace and data](README.md#your-workspace-and-data))
+
+### For developers
+
+- `src/storage/canvas-json.ts` holds `canvasJson` (moved out of `archive.ts`, with nothing of the page in it); `canvas-file-worker.ts` reads IndexedDB and builds a canvas file in a worker (`virtual:canvas-file-worker`, built like the model worker); `canvas-file-job.ts` starts it and falls back to the page.
+
 ## 1.2.16 — Undo history kept count of (2026-12-08)
 
 - **Fixed before release:** since 1.2.15, every edit walked the whole undo history again to see what it holds, a twentieth of the time while editing a canvas of large drawings. The history keeps its total as steps come and go (B57) ([Limitations](README.md#limitations))

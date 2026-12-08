@@ -7,7 +7,9 @@
  * Boards and canvases renamed, moved or deleted in the app are renamed, moved or put in `.trash/` on disk.
  */
 import type { DesktopLibrary } from "./desktop-library";
-import { canvasJson, putCanvasContent } from "./archive";
+import { putCanvasContent } from "./archive";
+import { canvasJson } from "./canvas-json";
+import { canvasFileOffPage } from "./canvas-file-job";
 import { canvasFileHead, readCanvasFile } from "./canvas-file";
 import type { DeleteMode, DesktopBridge } from "./desktop-bridge";
 import { done, idbGet, idbPut, req } from "./idb";
@@ -863,9 +865,14 @@ export class WorkspaceMirror {
   }
 
   private async writeCanvas(id: string, revision: number, file: string): Promise<void> {
-    const tx = this.db.transaction(["objects", "frames", "bookmarks"], "readonly");
-    const { json } = await canvasJson(tx, id, { ...canvasFileHead(id, revision, this.deviceId) }, false);
-    await this.bridge.write(file, new Uint8Array(await new Blob(json).arrayBuffer()));
+    const head = { ...canvasFileHead(id, revision, this.deviceId) };
+    // (made off the page when it can be: a large canvas's file held the canvas still after each edit)
+    let bytes = await canvasFileOffPage(this.db.name, id, head);
+    if (!bytes) {
+      const tx = this.db.transaction(["objects", "frames", "bookmarks"], "readonly");
+      bytes = new Uint8Array(await new Blob((await canvasJson(tx, id, head, false)).json).arrayBuffer());
+    }
+    await this.bridge.write(file, bytes);
   }
 
   /** Move what was renamed or moved, put what was deleted in the trash, then write `workspace.json`. */
