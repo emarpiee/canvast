@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.22 — PhotoCraft 0.24.3 (2026-12-09)
+
+- **Changed:** PhotoCraft inside canvast is its 0.24.3 release (was 0.23.1): its new Selection Brush and Adjustment Brush tools and menu items come with it; *Share JPG* is left out, as its frame has no system share sheet ([PhotoCraft](README.md#integration))
+
+### For developers
+
+- `photocraft:check` reads its preferences from `crates/engine-core` (moved in 0.24); the packager leaves out whole-line comments that name an address; `check:offline` knows crate source links in its NOTICE
+
 ## 1.3.21 — Trim space (2026-12-09)
 
 - **Added:** **Trim space** in Font options > Basics: a text's box hugs its letters, from the capitals' top to the last baseline and from the first letter's ink, with no space to take away by hand; it is aligned, snapped and laid out by its letters ([Text](README.md#text))

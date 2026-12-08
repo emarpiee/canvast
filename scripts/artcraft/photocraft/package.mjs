@@ -144,7 +144,8 @@ export function wasmGzip(files) {
 export function payloadOf(files, version) {
   const glueText = files.get("app/photocraft-web.js")?.toString("utf8");
   if (!glueText) throw new Error("PhotoCraft: app/photocraft-web.js is missing");
-  const glue = inlineGlue(glueText, (p) => files.get(p)?.toString("utf8") ?? null);
+  // (a whole-line comment that names an address, as a link to documentation, is left out: the code itself is as released)
+  const glue = inlineGlue(glueText, (p) => files.get(p)?.toString("utf8") ?? null).replace(/^[ \t]*\/\/[^\n]*(?:https?|wss?):\/\/[^\n]*\n/gm, "");
   // (its code fetches nothing by address: a new address in it is looked at before it ships)
   const url = /(?:https?|wss?):\/\/[^\s"'`)]+/.exec(glue);
   if (url) throw new Error(`PhotoCraft: its code names an address now (${url[0]})`);

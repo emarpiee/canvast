@@ -53,7 +53,7 @@ function untar(gz, want) {
   return out;
 }
 
-const source = async (version) => untar(await download(`https://codeload.github.com/${REPO}/tar.gz/refs/tags/v${version}`), (p) => /^(crates\/(ui-egui|engine)\/src\/.*\.rs|apps\/photocraft-web\/src\/.*\.rs)$/.test(p) && !/_tests?\.rs$|\/tests?\//.test(p));
+const source = async (version) => untar(await download(`https://codeload.github.com/${REPO}/tar.gz/refs/tags/v${version}`), (p) => /^(crates\/(ui-egui|engine|engine-core)\/src\/.*\.rs|apps\/photocraft-web\/src\/.*\.rs)$/.test(p) && !/_tests?\.rs$|\/tests?\//.test(p));
 
 /** Every menu or command id the source names (quoted dotted ids), and the toolbar's tool names. */
 function idsOf(src) {
@@ -105,7 +105,8 @@ for (const [what, re] of [
   ["fonts from fonts/manifest.txt", /manifest\.txt/],
   ["the unsaved-work check on beforeunload", /"beforeunload"/],
 ]) if (!re.test(web)) fail(`its web shell no longer shows: ${what}`);
-const prefs = src.get("crates/engine/src/prefs.rs") ?? "";
+// (its preferences moved from the engine crate to engine-core in 0.24; recent files are under its file handling)
+const prefs = src.get("crates/engine-core/src/prefs.rs") ?? src.get("crates/engine/src/prefs.rs") ?? "";
 for (const field of ["pub menus: MenuCustomization", "pub toolbar: ToolbarCustomization", "pub recent_files: Vec<String>"]) if (!prefs.includes(field)) fail(`its preferences no longer have ${field}`);
 
 // 4. the switches
