@@ -763,10 +763,6 @@ export function openOutlinePopover(anchor: HTMLElement, o: OutlineOptions): void
 // ---- Paragraph and box options of a text (ADR 0130) ----------------------------------------------------------------------------
 
 export interface TextBoxOptions {
-  paraGap: number;
-  indent: number;
-  caps: "upper" | "lower" | "title" | "small" | null;
-  maxLines: number | null;
   /** The set height in px at this zoom, or null for as tall as the words. */
   heightPx: number | null;
   valign: "top" | "middle" | "bottom";
@@ -777,7 +773,7 @@ export interface TextBoxOptions {
   /** A text in a shape: its options (null: it is not in one). */
   shapeOpts: { padX: number; padY: number; hide: boolean } | null;
   /** `final` false while a number is being typed or dragged (show it), true once it is settled (store it). */
-  onChange(patch: { paraGap?: number; indent?: number; caps?: TextBoxOptions["caps"]; maxLines?: number | null; heightPx?: number | null; valign?: TextBoxOptions["valign"]; card?: TextBoxOptions["card"]; pathOpts?: Partial<NonNullable<TextBoxOptions["pathOpts"]>>; shapeOpts?: Partial<NonNullable<TextBoxOptions["shapeOpts"]>>; fitShape?: boolean }, final: boolean): void;
+  onChange(patch: { heightPx?: number | null; valign?: TextBoxOptions["valign"]; card?: TextBoxOptions["card"]; pathOpts?: Partial<NonNullable<TextBoxOptions["pathOpts"]>>; shapeOpts?: Partial<NonNullable<TextBoxOptions["shapeOpts"]>>; fitShape?: boolean }, final: boolean): void;
   onClose?(): void;
 }
 
@@ -810,16 +806,19 @@ export function openTextBoxPopover(anchor: HTMLElement, o: TextBoxOptions): void
     : "";
   pop.innerHTML =
     along +
-    num("paraGap", "Paragraph space", String(Math.round(o.paraGap * 100) / 100), "em", 0, "0.05") +
-    num("indent", "First line in", String(Math.round(o.indent * 100) / 100), "em", -20, "0.1") +
-    choices("caps", "Case", [["none", "Aa", "As typed"], ["upper", "AA", "UPPER CASE"], ["lower", "aa", "lower case"], ["title", "Ab", "Title Case: every word starts with a capital"], ["small", "Sc", "Small caps: lower case letters as smaller capitals"]], o.caps ?? "none") +
-    num("maxLines", "Most lines", o.maxLines === null ? "0" : String(o.maxLines), "0 = all", 0, "1") +
     (o.shapeOpts ? "" : num("heightPx", "Height", o.heightPx === null ? "0" : String(Math.round(o.heightPx * 100) / 100), "px, 0 = auto", 0, "any") +
       choices("valign", "Text sits", [["top", "Top", "At the top of the height"], ["middle", "Middle", "In the middle of the height"], ["bottom", "Bottom", "At the bottom of the height"]], o.valign)) +
     `<div class="op-row"><span class="op-label" id="tb-card">Card</span><div class="seg paint-modes op-choices note-colours" role="radiogroup" aria-labelledby="tb-card"><button type="button" role="radio" data-card="none" aria-checked="${o.card === null}" title="No card behind the text">None</button>${NOTE_COLOURS.map((c) => `<button type="button" role="radio" class="note-colour" data-card="${c.fill}" aria-checked="${o.card?.fill === c.fill}" aria-label="${c.name} card" title="${c.name} card" style="background:${c.fill}"></button>`).join("")}${((own) => `<button type="button" role="radio" class="note-colour card-own" data-card-own aria-checked="${!!own}" aria-label="A colour of your own" title="A colour of your own"${own ? ` style="background:${own}"` : ""}>${own ? "" : ICONS.palette}</button>`)(o.card && !NOTE_COLOURS.some((c) => c.fill === o.card!.fill) ? o.card.fill : "")}</div></div>` +
     num("cardPad", "Card space", String(Math.round((o.card?.pad ?? NOTE_CARD.pad) * 100) / 100), "em", 0, "0.05") +
     num("cardRadius", "Card rounding", String(Math.round((o.card?.radius ?? NOTE_CARD.radius) * 100) / 100), "em", 0, "0.05");
   let card = o.card;
+  // (where the words sit means something only in a set height: as tall as the words, there is nowhere to move them)
+  const sits = (on: boolean): void => {
+    for (const b of pop.querySelectorAll<HTMLButtonElement>("button[data-valign]")) b.disabled = !on;
+    const row = pop.querySelector<HTMLElement>("button[data-valign]")?.closest<HTMLElement>(".op-row");
+    if (row) row.title = on ? "" : "Set a height first";
+  };
+  sits(o.heightPx !== null);
   scrubNumbers(pop);
   for (const input of pop.querySelectorAll<HTMLInputElement>("input[data-field]")) {
     const key = input.dataset["field"]!;
@@ -831,10 +830,10 @@ export function openTextBoxPopover(anchor: HTMLElement, o: TextBoxOptions): void
         if (!card) return;
         card = { ...card, [key === "cardPad" ? "pad" : "radius"]: v };
         o.onChange({ card }, final);
-      } else if (key === "maxLines") o.onChange({ maxLines: v >= 1 ? Math.round(v) : null }, final);
-      else if (key === "heightPx") o.onChange({ heightPx: v > 0 ? v : null }, final);
-      else if (key === "paraGap") o.onChange({ paraGap: v }, final);
-      else o.onChange({ indent: v }, final);
+      } else if (key === "heightPx") {
+        o.onChange({ heightPx: v > 0 ? v : null }, final);
+        sits(v > 0);
+      }
     });
   }
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
@@ -862,8 +861,7 @@ export function openTextBoxPopover(anchor: HTMLElement, o: TextBoxOptions): void
       const field = (k: string): number => Number(pop.querySelector<HTMLInputElement>(`[data-field="${k}"]`)?.value) || 0;
       card = fill === "none" ? null : { fill, pad: field("cardPad"), radius: field("cardRadius") };
       o.onChange({ card }, true);
-    } else if (b.dataset["caps"]) o.onChange({ caps: b.dataset["caps"] === "none" ? null : (b.dataset["caps"] as TextBoxOptions["caps"]) }, true);
-    else o.onChange({ valign: b.dataset["valign"] as TextBoxOptions["valign"] }, true);
+    } else o.onChange({ valign: b.dataset["valign"] as TextBoxOptions["valign"] }, true);
   });
   formRows(pop); // (the rows of every chip's form, ADR 0201)
   popHost().appendChild(pop);
@@ -948,6 +946,13 @@ export function openTracksPopover(anchor: HTMLElement, o: TracksOptions): void {
 // ---- Font options of a text (ADR 0132) --------------------------------------------------------------------------------------------
 
 export interface FontOptions {
+  /** Basics: what is set for all the words and lines (null: they differ). */
+  decoration: "none" | "underline" | "strike" | null;
+  caps: "upper" | "lower" | "title" | "small" | null;
+  list: "none" | "bullet" | "number" | null;
+  paraGap: number;
+  indent: number;
+  maxLines: number | null;
   /** The font's name and style, for the heading. */
   family: string;
   style: string;
@@ -956,7 +961,7 @@ export interface FontOptions {
   features: ReadonlyArray<{ tag: string; label: string; on: boolean }>;
   /** The axes of a variable font, each with its value now. */
   axes: ReadonlyArray<{ tag: string; name: string; min: number; def: number; max: number; value: number }>;
-  onChange(patch: { kerning?: boolean; features?: string[]; axes?: Record<string, number> | null }, final: boolean): void;
+  onChange(patch: { kerning?: boolean; features?: string[]; axes?: Record<string, number> | null; decoration?: "none" | "underline" | "strike"; caps?: FontOptions["caps"]; list?: "none" | "bullet" | "number"; paraGap?: number; indent?: number; maxLines?: number | null }, final: boolean): void;
   onClose?(): void;
 }
 
@@ -969,7 +974,10 @@ const featureRank = (tag: string): number => {
 /** Superscript and subscript: one choice, Position, rather than two switches that could both be on. */
 const POSITION = ["sups", "subs"];
 
-/** Kerning, OpenType features and the axes of a variable font. */
+/** The Font options tab last used (Basics or Details), kept while the app runs. */
+let fontTab: "basics" | "details" = "basics";
+
+/** Basics (decoration, case, list, paragraphs, a line limit) and Details (position, kerning, OpenType features, the axes of a variable font). */
 export function openFontOptionsPopover(anchor: HTMLElement, o: FontOptions): void {
   if (open && open.anchor === anchor) return closeColourPopover(true);
   closeColourPopover();
@@ -985,13 +993,25 @@ export function openFontOptionsPopover(anchor: HTMLElement, o: FontOptions): voi
   const position = POSITION.some((t) => has.has(t))
     ? opChoices("fo-pos", "fopos", "Position", [["", "—", "Normal"], ...(has.has("sups") ? [["sups", "X²", "Superscript"] as const] : []), ...(has.has("subs") ? [["subs", "X₂", "Subscript"] as const] : [])], POSITION.find((t) => on.has(t)) ?? "")
     : "";
+  const round = (v: number): string => String(Math.round(v * 100) / 100);
+  const basics =
+    opChoices("fo-deco", "fodeco", "Decoration", [["none", "—", "No line"], ["underline", "<u>U</u>", "Underline"], ["strike", "<s>S</s>", "Strikethrough"]], o.decoration ?? "") +
+    opChoices("fo-caps", "focaps", "Letter case", [["none", "—", "As typed"], ["upper", "AG", "UPPER CASE"], ["lower", "ag", "lower case"], ["title", "Ag", "Title Case: every word starts with a capital"], ["small", "Aɢ", "Small caps: lower case letters as smaller capitals"]], o.caps ?? "none") +
+    opChoices("fo-list", "folist", "List style", [["none", "—", "Plain lines"], ["bullet", "•", "Bulleted list"], ["number", "1.", "Numbered list"]], o.list ?? "") +
+    opNum("fo-paraGap", "paraGap", "Paragraph space", round(o.paraGap), "em", 0, "0.05") +
+    opNum("fo-indent", "indent", "First line in", round(o.indent), "em", -20, "0.1") +
+    opNum("fo-maxLines", "maxLines", "Most lines", o.maxLines === null ? "0" : String(o.maxLines), "0 = all", 0, "1");
   pop.innerHTML =
+    `<div class="seg pg-tabs fo-tabs" role="tablist" aria-label="Font options">${(["basics", "details"] as const).map((t) => `<button type="button" role="tab" data-fo-tab="${t}" aria-selected="${t === fontTab}">${t === "basics" ? "Basics" : "Details"}</button>`).join("")}</div>` +
+    `<div class="fo-page" data-fo-page="basics"${fontTab === "basics" ? "" : " hidden"}>${basics}</div>` +
+    `<div class="fo-page" data-fo-page="details"${fontTab === "details" ? "" : " hidden"}>` +
     `<p class="op-note">${esc(o.family)} ${esc(o.style)}</p>` +
     position +
     `<button type="button" class="op-row font-switch" data-row="switch" role="switch" data-kerning aria-checked="${o.kerning}" aria-pressed="${o.kerning}" aria-label="Kerning: the font's own spacing of letter pairs"><span class="pf-name">Kerning</span></button>` +
     listed.map((f) => `<button type="button" class="op-row font-switch" data-row="switch" role="switch" data-feature="${esc(f.tag)}" aria-checked="${f.on}" aria-pressed="${f.on}" aria-label="${esc(f.label)}"><span class="pf-name">${esc(f.label)}</span><span class="op-tag">${esc(f.tag)}</span></button>`).join("") +
     o.axes.map((a) => `<div class="op-row"><label class="op-label" for="fo-${esc(a.tag)}">${esc(a.name)}</label><input id="fo-${esc(a.tag)}" class="op-width" data-axis="${esc(a.tag)}" type="number" min="${a.min}" max="${a.max}" step="any" inputmode="decimal" value="${Math.round(a.value * 100) / 100}"><input type="range" data-axis-range="${esc(a.tag)}" min="${a.min}" max="${a.max}" step="any" value="${a.value}" aria-label="${esc(a.name)} slider"></div>`).join("") +
-    (o.axes.length === 0 && o.features.length === 0 ? `<p class="op-note">This font has no features or axes to set beyond kerning.</p>` : "");
+    (o.axes.length === 0 && o.features.length === 0 ? `<p class="op-note">This font has no features or axes to set beyond kerning.</p>` : "") +
+    `</div>`;
   const axesNow = (): Record<string, number> => {
     const out: Record<string, number> = {};
     for (const a of o.axes) if (values[a.tag] !== a.def) out[a.tag] = values[a.tag]!;
@@ -999,6 +1019,23 @@ export function openFontOptionsPopover(anchor: HTMLElement, o: FontOptions): voi
   };
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   pop.addEventListener("click", (e) => {
+    const tab = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-fo-tab]");
+    if (tab) {
+      fontTab = tab.dataset["foTab"] as typeof fontTab;
+      for (const b of pop.querySelectorAll<HTMLElement>("button[data-fo-tab]")) b.setAttribute("aria-selected", String(b === tab));
+      for (const pg of pop.querySelectorAll<HTMLElement>("[data-fo-page]")) pg.hidden = pg.dataset["foPage"] !== fontTab;
+      place(pop, anchor); // (the other page is another size: placed again, inside the window)
+      return;
+    }
+    const basic = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-fodeco], button[data-focaps], button[data-folist]");
+    if (basic) {
+      for (const x of basic.closest("[role=radiogroup]")!.querySelectorAll("button")) x.setAttribute("aria-checked", String(x === basic));
+      const { fodeco, focaps, folist } = basic.dataset;
+      if (fodeco) o.onChange({ decoration: fodeco as "none" | "underline" | "strike" }, true);
+      else if (focaps) o.onChange({ caps: focaps === "none" ? null : (focaps as FontOptions["caps"]) }, true);
+      else if (folist) o.onChange({ list: folist as "none" | "bullet" | "number" }, true);
+      return;
+    }
     const p = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-fopos]");
     if (p) {
       for (const b of pop.querySelectorAll<HTMLElement>("button[data-fopos]")) b.setAttribute("aria-checked", String(b === p));
@@ -1019,6 +1056,15 @@ export function openFontOptionsPopover(anchor: HTMLElement, o: FontOptions): voi
       o.onChange({ features: [...on] }, true);
     }
   });
+  for (const input of pop.querySelectorAll<HTMLInputElement>("input[data-field]")) {
+    const key = input.dataset["field"]!;
+    liveNumber(input, (v, final) => {
+      if (key === "maxLines") o.onChange({ maxLines: v >= 1 ? Math.round(v) : null }, final);
+      else if (key === "paraGap") v >= 0 && o.onChange({ paraGap: v }, final);
+      else o.onChange({ indent: v }, final); // (less than 0: a hanging indent)
+    });
+  }
+  scrubNumbers(pop);
   for (const a of o.axes) {
     const num = pop.querySelector<HTMLInputElement>(`input[data-axis="${a.tag}"]`)!;
     const range = pop.querySelector<HTMLInputElement>(`input[data-axis-range="${a.tag}"]`)!;
@@ -1048,7 +1094,7 @@ export function openFontOptionsPopover(anchor: HTMLElement, o: FontOptions): voi
   place(pop, anchor);
   anchor.setAttribute("aria-expanded", "true");
   open = { pop, anchor, picker: { destroy() {} }, onClose: o.onClose };
-  pop.querySelector<HTMLElement>("input, button")?.focus(); // (its first field or switch: a font with no axes has switches only)
+  pop.querySelector<HTMLElement>('button[role="tab"][aria-selected="true"]')?.focus(); // (the tab: the arrows and Tab go on from there)
 }
 
 // ---- Adjust: the non-destructive adjustments of a picture (ADR 0118) -------------------------------------------------------------

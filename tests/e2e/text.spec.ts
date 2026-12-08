@@ -872,15 +872,24 @@ test("Tab nests a list item; the paragraph and box options (space, first line, c
   const [t] = await textObjects(p);
   await p.keyboard.press("v");
   await p.mouse.click(310, 308);
-  await p.getByRole("button", { name: "Paragraph and box options" }).click();
+  // Paragraph space, the line limit and the case are in Font options > Basics (as a design tool groups them)
   const field = (name: string) => p.locator(`.colour-pop [data-field="${name}"]`);
+  const basics = async (): Promise<void> => {
+    await p.getByRole("button", { name: "Font options" }).click();
+    await p.locator(".font-pop").getByRole("tab", { name: "Basics" }).click();
+  };
+  await basics();
   await field("paraGap").fill("1.5");
   await field("paraGap").press("Enter");
   await field("maxLines").fill("2");
   await field("maxLines").press("Enter");
+  await p.locator('.colour-pop [data-focaps="upper"]').click();
+  await p.keyboard.press("Escape");
+  // Where the words sit needs a set height: greyed out until one is set
+  await p.getByRole("button", { name: "Paragraph and box options" }).click();
+  await expect(p.locator('.colour-pop [data-valign="middle"]')).toBeDisabled();
   await field("heightPx").fill("120");
   await field("heightPx").press("Enter");
-  await p.locator('.colour-pop [data-caps="upper"]').click();
   await p.locator('.colour-pop [data-valign="middle"]').click();
   const now = async () => (await textObjects(p)).find((o) => o.id === t!.id)!;
   await expect.poll(async () => (await now())["caps"]).toBe("upper");
@@ -894,19 +903,29 @@ test("Tab nests a list item; the paragraph and box options (space, first line, c
 
   // Back to the defaults: 0 lines, 0 height and "As typed" take the settings away again.
   await p.getByRole("button", { name: "Paragraph and box options" }).click();
-  await field("maxLines").fill("0");
-  await field("maxLines").press("Enter");
   await field("heightPx").fill("0");
   await field("heightPx").press("Enter");
-  await p.locator('.colour-pop [data-caps="none"]').click();
+  await p.keyboard.press("Escape");
+  await basics();
+  await field("maxLines").fill("0");
+  await field("maxLines").press("Enter");
+  await p.locator('.colour-pop [data-focaps="none"]').click();
+  // A line under all the words, and all the lines numbered, from Basics too (the words' own Markdown changes)
+  await p.locator('.colour-pop [data-fodeco="underline"]').click();
+  await expect.poll(async () => (await now()).md).toBe("- <u>one</u>\n  - <u>two</u>\n- <u>three</u>");
+  await p.locator('.colour-pop [data-folist="number"]').click();
+  await expect.poll(async () => (await now()).md).toMatch(/^1\. <u>one<\/u>/);
+  await p.locator('.colour-pop [data-fodeco="none"]').click();
+  await p.locator('.colour-pop [data-folist="bullet"]').click();
+  await expect.poll(async () => (await now()).md).toBe("- one\n  - two\n- three");
   await expect.poll(async () => (await now())["caps"]).toBeUndefined();
   expect(await now()).not.toHaveProperty("h");
   expect(await now()).not.toHaveProperty("maxLines");
   await p.keyboard.press("Escape");
 
   // Kept after a reload.
-  await p.getByRole("button", { name: "Paragraph and box options" }).click();
-  await p.locator('.colour-pop [data-caps="small"]').click();
+  await basics();
+  await p.locator('.colour-pop [data-focaps="small"]').click();
   await p.keyboard.press("Escape");
   const saved = await now();
   expect(saved["caps"]).toBe("small");
@@ -1147,6 +1166,7 @@ test("WOFF2, PostScript (OpenType) and variable fonts can be imported and used; 
   const wVar = await width(t!.id);
   await p.getByRole("button", { name: "Font options" }).click();
   const pop = p.locator(".font-pop");
+  await pop.getByRole("tab", { name: "Details" }).click(); // (Basics first: the font's own settings are its Details)
   await expect(pop).toContainText("Noto Sans");
   await pop.locator('input[data-axis="wght"]').fill("700");
   await pop.locator('input[data-axis="wght"]').press("Enter");

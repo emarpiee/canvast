@@ -17,7 +17,7 @@ import { homeObject, newObjectId, pivotOf } from "../doc/model";
 import { radiansFromAngle } from "../core/angle";
 import { normalizeUnit } from "../doc/edit-ops";
 import type { Block, BlockType, Span } from "../text/markdown";
-import { MAX_MARKDOWN_LENGTH, isLinkUrl, linkUrlOf, parse, serialize } from "../text/markdown";
+import { MAX_MARKDOWN_LENGTH, decorated, isLinkUrl, linkUrlOf, listed, parse, serialize } from "../text/markdown";
 import { layoutOf } from "../text/layout";
 import { NEW_TEXT_PX, fitWidth, lookOf, withLook } from "../text/text-style";
 import type { TextLook } from "../text/text-style";
@@ -702,6 +702,16 @@ export function mountTextEditor(
     restyle: (look) => {
       if (!target) return;
       // With words selected, what a letter can have of its own goes to them alone (as in a design tool): their colour, size and font; the rest is the whole text's
+      // (a decoration or a list for all the words: the box being typed in holds them, so it is what is rewritten, by the same rule)
+      const { decoration, list, ...kept } = look;
+      if (decoration || list) {
+        let md = serialize(domToBlocks(box));
+        if (decoration) md = decorated(md, decoration);
+        if (list) md = listed(md, list);
+        box.innerHTML = blocksToHtml(parse(md));
+        look = kept;
+        if (!Object.keys(kept).length) return void position();
+      }
       const { color, sizePx, assetId, ...whole } = look;
       const own = target;
       const done = [

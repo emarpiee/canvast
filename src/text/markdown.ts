@@ -332,3 +332,36 @@ export function serialize(blocks: readonly Block[]): string {
 export function canonical(md: string): string {
   return serialize(parse(md));
 }
+
+/** A line under or through all of a text's words (Font options, Decoration): every span gets it, the other one is taken off; "none" takes both off. */
+export type Decoration = "none" | "underline" | "strike";
+export function decorated(md: string, d: Decoration): string {
+  return serialize(parse(md).map((b) => ({
+    ...b,
+    spans: b.spans.map(({ underline: _u, strike: _s, ...s }) => ({ ...s, ...(d === "underline" ? { underline: true } : d === "strike" ? { strike: true } : {}) })),
+  })));
+}
+/** The decoration all of a text's words have, or null when they differ. */
+export function decorationOf(md: string): Decoration | null {
+  const spans = parse(md).flatMap((b) => b.spans).filter((s) => s.text.trim());
+  if (!spans.length) return "none";
+  if (spans.every((s) => s.underline && !s.strike)) return "underline";
+  if (spans.every((s) => s.strike && !s.underline)) return "strike";
+  return spans.every((s) => !s.underline && !s.strike) ? "none" : null;
+}
+/** All of a text's lines as one kind of list (Font options, List style); a heading stays a heading; "none" makes the items plain lines. */
+export type ListStyle = "none" | "bullet" | "number";
+export function listed(md: string, l: ListStyle): string {
+  return serialize(parse(md).map((b): Block => {
+    if (/^h[1-6]$/.test(b.type)) return b;
+    const { level: _lv, check: _c, ...plain } = b;
+    if (l === "none") return { ...plain, type: "p" as const };
+    const { check, ...rest } = b;
+    return l === "bullet" ? { ...rest, type: "ul" as const, ...(check !== undefined && b.type === "ul" ? { check } : {}) } : { ...rest, type: "ol" as const }; // (a task stays a task in a bulleted list)
+  }));
+}
+/** The list kind all of a text's lines (headings aside) are, or null when they differ. */
+export function listOf(md: string): ListStyle | null {
+  const kinds = new Set(parse(md).filter((b) => !/^h[1-6]$/.test(b.type)).map((b) => (b.type === "ul" ? "bullet" : b.type === "ol" ? "number" : "none")));
+  return kinds.size === 0 ? "none" : kinds.size === 1 ? ([...kinds][0] as ListStyle) : null;
+}

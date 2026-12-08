@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.15 — Font options in two tabs (2026-12-09)
+
+- **Changed:** Font options has two tabs, as in a design tool: **Basics** (Decoration, Letter case, List style, Paragraph space, First line in, Most lines) and **Details** (Position, kerning, the font's features, axes), with a fixed height that scrolls; case, paragraph space, first line and line limit moved there from the Paragraph and box options ([Text](README.md#text))
+- **Added:** Decoration and List style for all the words of a text at once, also while it is typed ([Text](README.md#text))
+- **Changed:** "Text sits" (top, middle, bottom) is greyed out until the text has a set height, the only case where it does something ([Text](README.md#text))
+- **Fixed:** a First line in below 0 (a hanging indent) typed in the options was dropped ([Text](README.md#text))
+
+### For developers
+
+- `text.setStyle` takes `decoration` (none, underline, strike) and `list` (none, bullet, number); `decorated`, `listed`, `decorationOf`, `listOf` in `src/text/markdown.ts`
+
 ## 1.3.14 — Chips while you type (2026-12-09)
 
 - **Fixed before release:** typing in a text opened with a double-click hid the Properties chips (Text, Text outline, Paragraph); they now stand at the top while you type, and act on the selected words ([Text](README.md#text))

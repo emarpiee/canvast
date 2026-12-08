@@ -5,7 +5,7 @@ import { parseFont } from "../../src/text/font";
 import type { Font } from "../../src/text/font";
 import { layoutOf, layoutText, setFont, LINE_HEIGHT } from "../../src/text/layout";
 import { LOOK_LIMITS, lookOf, withLook } from "../../src/text/text-style";
-import { canonical, listNumbers, normalizeSpans, parse, serialize } from "../../src/text/markdown";
+import { canonical, decorated, decorationOf, listNumbers, listOf, listed, normalizeSpans, parse, serialize } from "../../src/text/markdown";
 import type { Block } from "../../src/text/markdown";
 import { deserializeObject, frameBounds, localBounds, newObjectId, serializeObject, validateObject } from "../../src/doc/model";
 import type { TextObject } from "../../src/doc/model";
@@ -355,5 +355,26 @@ describe("names made from a text", () => {
     const { plainText } = await import("../../src/text/markdown");
     expect(plainText('<span style="font-size:64%">test</span>')).toBe("test");
     expect(plainText('# Title\n\nSome **bold** and <span style="color:#ff0000">red</span> words')).toBe("Title Some bold and red words");
+  });
+});
+
+describe("Font options > Basics: a decoration and a list style for all the words", () => {
+  it("puts a line under or through every word, takes the other off, and reads it back", () => {
+    const md = "one **two** ~~three~~";
+    const spans = parse(decorated(md, "underline")).flatMap((b) => b.spans);
+    expect(spans.every((x) => x.underline && !x.strike)).toBe(true);
+    expect(spans.some((x) => x.bold)).toBe(true); // (the other looks are kept)
+    expect(decorationOf(decorated(md, "underline"))).toBe("underline");
+    expect(decorationOf(decorated(md, "strike"))).toBe("strike");
+    expect(decorationOf(decorated(md, "none"))).toBe("none");
+    expect(decorationOf(md)).toBeNull(); // (only some words struck through)
+  });
+  it("makes every line one kind of list, keeps headings and a task in a bulleted list", () => {
+    const md = "# Title\none\n- [x] done";
+    expect(listOf(listed(md, "number"))).toBe("number");
+    expect(parse(listed(md, "number"))[0]!.type).toBe("h1");
+    expect(parse(listed(md, "bullet"))[2]!.check).toBe(true);
+    expect(listed(md, "none")).toBe("# Title\none\ndone");
+    expect(listOf(md)).toBeNull();
   });
 });

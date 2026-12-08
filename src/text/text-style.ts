@@ -10,6 +10,7 @@ import { isPaint } from "../doc/paint";
 import { normalizeUnit } from "../doc/edit-ops";
 import type { TextAlign } from "./layout";
 import { BLOCK_GAP, LINE_HEIGHT, layoutOf } from "./layout";
+import { decorated, decorationOf, listed, listOf, type Decoration, type ListStyle } from "./markdown";
 
 export interface TextLook {
   readonly sizePx?: number;
@@ -50,6 +51,10 @@ export interface TextLook {
   readonly features?: readonly string[];
   /** The values of the axes of a variable font; null = the font's own defaults. */
   readonly axes?: Readonly<Record<string, number>> | null;
+  /** A line under or through all the words (it rewrites the words' own: Font options > Basics); null (read): the words differ. */
+  readonly decoration?: Decoration | null;
+  /** All the lines as one kind of list, headings aside (it rewrites the words' own); null (read): the lines differ. */
+  readonly list?: ListStyle | null;
 }
 
 /** Feature tags and axis values kept tidy: sorted, no repeats, finite numbers, a few of them. */
@@ -82,6 +87,8 @@ export function lookOf(o: TextObject, ppu: number): Required<Omit<TextLook, "siz
     paraGap: o.paraGap ?? BLOCK_GAP,
     indent: o.indent ?? 0,
     caps: o.caps ?? null,
+    decoration: decorationOf(o.md),
+    list: listOf(o.md),
     maxLines: o.maxLines ?? null,
     kerning: o.kerning === true,
     features: o.features ?? [],
@@ -120,6 +127,8 @@ export function toolLook(look: TextLook, penColor: string): ReturnType<typeof lo
     paraGap: look.paraGap ?? BLOCK_GAP,
     indent: look.indent ?? 0,
     caps: look.caps ?? null,
+    decoration: "none",
+    list: "none",
     maxLines: look.maxLines ?? null,
     kerning: look.kerning === true,
     features: look.features ?? [],
@@ -175,8 +184,12 @@ export function withLook(o: TextObject, look: TextLook, ppu = 0): TextObject {
   const features = look.features !== undefined ? tidyFeatures(look.features) : o.features;
   const axes = look.axes !== undefined ? (look.axes === null ? undefined : tidyAxes(look.axes)) : o.axes;
   const maxLines = look.maxLines !== undefined ? (look.maxLines === null ? undefined : Math.max(1, Math.round(look.maxLines))) : o.maxLines;
+  let md = o.md;
+  if (look.decoration) md = decorated(md, look.decoration);
+  if (look.list) md = listed(md, look.list);
   let next: TextObject = {
     ...rest,
+    md,
     ...(look.pathOpts && o.onPath ? { onPath: { ...o.onPath, ...look.pathOpts } } : {}),
     ...(look.shapeOpts && o.inShape ? { inShape: { ...o.inShape, ...look.shapeOpts } } : {}),
     ...(look.color !== undefined ? { color: look.color } : {}),
