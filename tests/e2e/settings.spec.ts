@@ -340,6 +340,7 @@ test("theme colour: the hue and colourfulness dials recolour the interface but n
   // A preset sets the hue; kept after a reload; Reset puts the default back.
   await panel.getByRole("button", { name: "Ultramarine" }).click();
   await expect(panel.getByLabel("Theme colour", { exact: true })).toHaveValue("265");
+  await p.evaluate(() => window.__canvastDebug.flushStorage()); // (the settings' copy written: a file:// page can lose localStorage over a reload)
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   expect(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hue").trim())).toBe("265");
