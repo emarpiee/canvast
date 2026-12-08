@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.16 — Undo history kept count of (2026-12-08)
+
+- **Fixed before release:** since 1.2.15, every edit walked the whole undo history again to see what it holds, a twentieth of the time while editing a canvas of large drawings. The history keeps its total as steps come and go (B57) ([Limitations](README.md#limitations))
+
 ## 1.2.15 — Moving a big copy without a freeze, undo kept (2026-12-08)
 
 - **Fixed:** duplicating a large vector drawing with Alt+drag (or moving a big selection) froze the app for about 15 seconds: snapping tested every moving point against every point nearby, and a copy lies right on its original. A move now tests at most a thousand of its points, spread over the whole selection, beside its box (B57) ([Drawing and vector editing](README.md#drawing-and-vector-editing))

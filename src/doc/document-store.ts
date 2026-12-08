@@ -33,33 +33,24 @@ const HISTORY_LIMIT = 500;
 // (undo of big edits keeps fewer steps: the history lives in memory beside the canvas's pictures and the Library's thumbnails)
 const HISTORY_BYTES = 64 * 2 ** 20;
 
-/**
- * About what an object holds in memory, most of it its numbers. Its point arrays are counted once however many steps share them: a move
- * keeps the arrays it had, so a drawing of hundreds of thousands of points moved ten times costs ten positions, not ten drawings (B57).
- */
-function objectBytes(o: CanvasObject | null, seen: Set<object>): number {
-  if (!o) return 0;
-  const once = (a: { length: number }): number => (seen.has(a) ? 0 : (seen.add(a), a.length * 8));
-  if (o.kind === "stroke") return 300 + once(o.points);
-  if (o.kind === "text") return 300 + o.md.length * 2 + (o.inShape ? once(o.inShape.n) : 0) + (o.onPath ? once(o.onPath.n) : 0);
-  if (o.kind === "path") return 300 + [...o.sub, ...(o.base ?? [])].reduce((t, sp) => t + once(sp.n), 0);
-  return 300;
+/** An object's point arrays: what steps can share (a move keeps them), so the history counts each once (B57). */
+function arraysOf(o: CanvasObject): Array<{ length: number }> {
+  if (o.kind === "stroke") return [o.points];
+  if (o.kind === "text") return [o.inShape?.n, o.onPath?.n].filter((a) => a !== undefined);
+  if (o.kind === "path") return [...o.sub, ...(o.base ?? [])].map((sp) => sp.n);
+  return [];
 }
 
-function bytesOf(txs: readonly Transaction[]): number {
-  const seen = new Set<object>();
-  let n = 0;
-  for (const tx of txs) {
-    n += 200;
-    for (const m of [tx.before, tx.after]) for (const o of m.values()) n += objectBytes(o, seen);
-  }
-  return n;
-}
+/** What an object holds beside its point arrays. */
+const fixedBytes = (o: CanvasObject): number => 300 + (o.kind === "text" ? o.md.length * 2 : 0);
 
 export class DocumentStore {
   private readonly objects = new Map<ObjectId, CanvasObject>();
   private readonly undoStack: Transaction[] = [];
   private readonly redoStack: Transaction[] = [];
+  /** How many history steps hold each point array, and about what the history holds in all: kept as steps come and go, never walked again. */
+  private held = new Map<object, number>();
+  private heldBytes = 0;
   private readonly listeners = new Set<(source: ChangeSource, changed: ChangedIds) => void>();
   private sortedCache: CanvasObject[] | null = null;
   revision = 0;
@@ -136,7 +127,7 @@ export class DocumentStore {
 
   /** About what the undo history holds in memory, and how many steps. */
   historyBytes(): number {
-    return bytesOf([...this.undoStack, ...this.redoStack]);
+    return this.heldBytes;
   }
   get historySteps(): number {
     return this.undoStack.length + this.redoStack.length;
@@ -148,9 +139,10 @@ export class DocumentStore {
     edited(`canvas: ${tx.label}`);
     this.applyStates(tx.after, tx.before);
     this.undoStack.push(tx);
-    if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
-    this.redoStack.length = 0;
-    while (this.undoStack.length > 1 && this.historyBytes() > HISTORY_BYTES) this.undoStack.shift();
+    this.hold(tx, 1);
+    if (this.undoStack.length > HISTORY_LIMIT) this.hold(this.undoStack.shift()!, -1);
+    for (const t of this.redoStack.splice(0)) this.hold(t, -1);
+    while (this.undoStack.length > 1 && this.heldBytes > HISTORY_BYTES) this.hold(this.undoStack.shift()!, -1);
     this.emit("do", new Set(tx.after.keys()));
   }
 
@@ -185,7 +177,25 @@ export class DocumentStore {
     }
     for (const tx of [...this.undoStack, ...this.redoStack])
       for (const m of [tx.before, tx.after] as Map<ObjectId, CanvasObject | null>[]) for (const [id, o] of m) if (o) m.set(id, map(o));
+    this.held.clear();
+    this.heldBytes = 0;
+    for (const tx of [...this.undoStack, ...this.redoStack]) this.hold(tx, 1);
     if (changed.size) this.emit("do", changed);
+  }
+
+  /** Count a step into the history (`d` 1) or out of it (-1). */
+  private hold(tx: Transaction, d: 1 | -1): void {
+    this.heldBytes += d * 200;
+    for (const m of [tx.before, tx.after]) for (const o of m.values()) {
+      if (!o) continue;
+      this.heldBytes += d * fixedBytes(o);
+      for (const a of arraysOf(o)) {
+        const n = (this.held.get(a) ?? 0) + d;
+        if (n === 0 || (n === 1 && d === 1)) this.heldBytes += d * a.length * 8;
+        if (n) this.held.set(a, n);
+        else this.held.delete(a);
+      }
+    }
   }
 
   undo(): Transaction | null {
@@ -220,6 +230,8 @@ export class DocumentStore {
     for (const o of objects) this.objects.set(o.id, homeObject(o.frame && o.frame.space !== this.space ? worldForm(o) : o, this.space));
     this.undoStack.length = 0;
     this.redoStack.length = 0;
+    this.held.clear();
+    this.heldBytes = 0;
     this.emit("load", null);
   }
 
