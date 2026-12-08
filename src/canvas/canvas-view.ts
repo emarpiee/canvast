@@ -150,6 +150,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   });
 
   let scheduled = false;
+  /** How long the view rests after a pan or zoom before the hover outline shows again (ms). */
+  const HOVER_REST_MS = 150;
   let frameWaiters: Array<() => void> = [];
 
   const invalidate = (): void => {
@@ -158,6 +160,8 @@ export function createCanvasView(d: CanvasViewDeps) {
     requestAnimationFrame(draw);
   };
 
+  // (the hover outline waits while the view pans or zooms, so the picture moves clean; cameras are replaced, never changed, on a move)
+  let lastCam: unknown = null, movedAt = -Infinity, hoverTimer: ReturnType<typeof setTimeout> | null = null;
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
   let agentPointerAt: { x: number; y: number } | null = null;
@@ -169,6 +173,12 @@ export function createCanvasView(d: CanvasViewDeps) {
     const t0 = performance.now();
     const cam = view.camera;
     const fc = view.frameCamera;
+    if (cam !== lastCam) {
+      if (lastCam !== null) movedAt = t0;
+      lastCam = cam;
+    }
+    const moving = t0 - movedAt < HOVER_REST_MS;
+    if (moving && !hoverTimer) hoverTimer = setTimeout(() => ((hoverTimer = null), invalidate()), HOVER_REST_MS);
     const vp = view.viewport;
     // Axes and landmarks are world-frame content, re-expressed in the camera frame (once per frame change).
     if (backdrop?.f !== fc.f) backdrop = { f: fc.f, ...worldBackdrop(fc.f, LANDMARKS) };
@@ -289,7 +299,9 @@ export function createCanvasView(d: CanvasViewDeps) {
     }
     // What a click would pick, outlined under the pointer (a thing on a sheet: its whole outline, cut part too).
     const hoverCam = editor.hoverBox ? cameraIn(fc, editor.hoverBox.frame ?? doc.space.world) : null;
-    if (editor.hoverBox && hoverCam && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {
+    if (moving) {
+      // (no hover outline while the view moves)
+    } else if (editor.hoverBox && hoverCam && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {
       const a = worldToScreen(hoverCam, vp, editor.hoverBox.min), b = worldToScreen(hoverCam, vp, editor.hoverBox.max);
       drawRevealBox(ctx, { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) }, theme);
     } else if (editor.hoverIds && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.26 — A clean view while it moves (2026-12-08)
+
+- **Changed:** the outline of what is under the pointer hides while the view pans or zooms, and shows again once it rests (150 ms), so the picture moves without it ([The endless canvas](README.md#the-endless-canvas))
+
 ## 1.2.25 — Nothing vanishes deep in a zoom (2026-12-08)
 
 - **Fixed:** zoomed in far (about 40 levels or more), everything inside an auto layout or on a clipping sheet vanished, and so did a picture in a clipping mask; the sheet or mask shape could no longer be placed and cut all of it away. It is now sorted by where the view is: wholly inside, it cuts nothing; outside, it hides what it holds; on its edge, it is cut exactly (B58) ([Rendering](README.md#rendering))
