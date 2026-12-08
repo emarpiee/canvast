@@ -47,6 +47,7 @@ const KNOWN = [
   // PhotoCraft's NOTICE and licence texts in the notices comment (where its parts come from: text a person reads). Its own code carries
   // no address (scripts/artcraft/photocraft/package.mjs), and its frame keeps this page's policy: connect-src 'none'.
   /^https:\/\/github\.com\/(storytold|PolyMeilex|jslegers|LaurenzV)\/[\w./#-]*,?$/,
+  /^https:\/\/crates\.io\/crates\/[\w-]+\/[\d.]+$/, // (a dependency's source in its NOTICE, from 0.24)
   /^http:\/\/www\.apache\.org\/licenses\/$/,
   // codemirror-helix's notice (Helix keys in notes): where its source is, and its licence's own text (MPL 2.0, exhibit A)
   /^https:\/\/gitlab\.com\/_rvidal\/codemirror-helix$/,
