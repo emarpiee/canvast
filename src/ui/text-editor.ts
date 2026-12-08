@@ -146,7 +146,7 @@ export function mountTextEditor(
   sizeLabel.innerHTML = `<input type="number" data-words-size min="1" max="4000" step="any" inputmode="decimal" aria-label="Size of the selected text (px at this zoom)">`;
   const sizeField = sizeLabel.querySelector<HTMLInputElement>("input")!;
   bar.querySelector('[aria-label="Text"] [data-format-menu="size"]')!.after(sizeLabel);
-  scrubNumbers(bar, sizeLabel.title); // (dragged as every number is; the size is set once, on release)
+  scrubNumbers(bar, sizeLabel.title); // (dragged as every number is: shown on the words at once, set as one change on release)
   host.append(box, bar);
 
   let target: TextObject | null = null;
@@ -382,8 +382,15 @@ export function mountTextEditor(
     if (last === endContainer && endOffset < last.data.length) last.splitText(endOffset);
     if (runs[0] === startContainer && startOffset > 0) runs[0] = runs[0]!.splitText(startOffset);
     const spans = runs.filter((t) => t.data.length).map((t) => {
-      const span = document.createElement("span");
       const st = style(t);
+      // (words already alone in a span of their own: that span is changed, so a size scrubbed or pressed again does not nest spans)
+      const own = t.parentElement;
+      if (own && own !== box && own.tagName === "SPAN" && own.childNodes.length === 1 && own.style.length) {
+        if (st.fontSize && own.style.fontSize) st.fontSize = `${Math.round(((parseFloat(st.fontSize) * parseFloat(own.style.fontSize)) / 100) * 10) / 10}%`;
+        Object.assign(own.style, st);
+        return own;
+      }
+      const span = document.createElement("span");
       t.replaceWith(span);
       Object.assign(span.style, st);
       span.append(t);
@@ -498,7 +505,11 @@ export function mountTextEditor(
     sizeField.value = own ? String(Math.round(own * (a && box.contains(a) ? scaleOf(a) : 1) * 100) / 100) : "";
   };
   liveNumber(sizeField, (v, final) => {
-    if (final && v > 0) pressCommand("text.format", { format: "size", px: v });
+    if (!(v > 0)) return;
+    if (final) return void pressCommand("text.format", { format: "size", px: v });
+    // view-state: (scrubbed or typed: the words show the size at once; the release or Enter runs text.format, the one step to undo)
+    const own = target && lookOf(target, ppuNow()).sizePx;
+    if (own) resizeSelection((t) => (100 * v) / (own * scaleOf(t)));
   });
   document.addEventListener("selectionchange", () => {
     const r = selectedRange();

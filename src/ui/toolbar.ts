@@ -280,7 +280,7 @@ const BAR_COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ["[data-text-font]", "text.setStyle"], ["[data-text-size]", "text.setStyle"], ["[data-text-align]", "text.setStyle"], ["[data-text-fit]", "text.setStyle"], ["[data-text-colour]", "text.setStyle"], ["[data-text-outline]", "text.setStyle"], ["[data-text-outline-w]", "text.setStyle"], ["[data-text-font-options]", "text.setStyle"], ["[data-text-box]", "text.setStyle"], ["[data-text-line]", "text.setStyle"], ["[data-text-track]", "text.setStyle"],
   ["[data-pin-h]", "item.setPin"], ["[data-pin-v]", "item.setPin"], ["[data-on-x]", "item.moveOnSheet"], ["[data-on-y]", "item.moveOnSheet"], ["[data-on-w]", "item.resizeOnSheet"], ["[data-on-h]", "item.resizeOnSheet"],
   ["[data-sheet-ratio]", "sheet.setRatio"], ["[data-sheet-preset]", "sheet.setRatio"], ["[data-sheet-turn]", "sheet.turn"], ["[data-sheet-scale]", "sheet.toggleScale"],
-  ["[data-auto-layout] input, [data-auto-layout] select, [data-layout-flow], [data-layout-overflow], [data-layout-tracks]", "sheet.setLayout"], ["[data-layout-styles]", "layout.applyStyle"], ["[data-layout-pad-each]", "sheet.setLayout"],
+  ["[data-auto-layout] input, [data-auto-layout] select, [data-layout-flow], [data-layout-overflow], [data-layout-tracks]", "sheet.setLayout"], ["[data-layout-styles]", "layout.applyStyle"], ["[data-layout-pad-each]", "sheet.setLayout"], ["[data-layout-link]", "sheet.setLayout"],
   ["[data-in-span], [data-in-min], [data-in-max], [data-in-fill], [data-in-free]", "item.setInLayout"],
   ["[data-crop]", "picture.crop"], ["[data-uncrop]", "picture.uncrop"], ["[data-flip=x]", "edit.flipH"], ["[data-flip=y]", "edit.flipV"], ["[data-unflip]", "item.unflip"],
   ["[data-sel-radius]", "shape.setCorners"], ["[data-sel-sides], [data-sel-tips], [data-sel-inner]", "shape.set"], ["[data-sel-smooth]", "path.setSmoothing"], ["[data-outline-w]", "item.setStrokeWidth"],
@@ -375,6 +375,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
           <label>Pad <input type="number" data-layout-pad="h" data-name="Padding at the sides" min="0" step="any" inputmode="decimal" aria-label="Padding left and right (px)" title="Padding left and right"></label><label><input type="number" data-layout-pad="v" min="0" step="any" inputmode="decimal" aria-label="Padding top and bottom (px)" title="Padding top and bottom"></label>
           <span data-layout-pad-sides hidden>${[["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]].map(([k, n]) => `<label>${n!.charAt(0).toUpperCase()} <input type="number" data-layout-pad="${k}" min="0" step="any" inputmode="decimal" aria-label="Padding ${n} (px)" title="Padding ${n}"></label>`).join("")}</span>
           <button type="button" data-layout-pad-each aria-pressed="false" aria-label="Padding of each side" title="Padding of each side: top, right, bottom, left">${ICONS.maximize}</button>
+          <button type="button" data-layout-link="gap" aria-pressed="false" aria-label="Same gaps" title="Same gaps: the gap between lines is the gap between objects, and changing one changes both">${ICONS.lock}</button>
+          <button type="button" data-layout-link="pad" aria-pressed="false" aria-label="Same padding" title="Same padding: every side has the same padding, and changing one changes them all">${ICONS.lock}</button>
           <select data-layout-align data-name="Align objects" aria-label="Items across the flow" title="Items across the flow: at the start, the centre or the end of their line (and the block of lines in a sheet with room for them)"><option value="start">Start</option><option value="centre">Centre</option><option value="end">End</option></select>
           <select data-layout-justify data-name="Pack objects" aria-label="Items along the flow" title="Items along the flow, in a sheet with room for them: packed at the start, the centre or the end, or spread between"><option value="start">Pack start</option><option value="centre">Pack centre</option><option value="end">Pack end</option><option value="between">Spread</option></select>
           <label title="The sheet's size: it fits what is on it, or you set its width (or height) and the other side fits, or you set both (what does not fit is cut off at its edge)">Size <select data-layout-size aria-label="Sheet size"><option value="fit">Fits contents</option><option value="w">Set width</option><option value="h">Set height</option><option value="fixed">Set size</option></select></label>
@@ -490,7 +492,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     ["[data-crop], [data-uncrop]", "picture"],
     ["[data-flip], [data-unflip]", "flip"],
     ["[data-sheet-size]", "size"],
-    ["[data-auto-layout] > label:has([data-layout-gap]), [data-auto-layout] > label:has([data-layout-pad]), [data-layout-pad-sides], [data-layout-pad-each]", "spacing"],
+    ["[data-auto-layout] > label:has([data-layout-gap]), [data-auto-layout] > label:has([data-layout-pad]), [data-layout-pad-sides], [data-layout-pad-each], [data-layout-link]", "spacing"],
     ["[data-layout-columns-wrap], [data-layout-colsby], [data-layout-tracks], [data-layout-rowh-wrap], [data-layout-sort]", "columns"],
     ["[data-auto-layout]", "layout"],
     ["[data-in-layout]", "inlayout"],
@@ -931,14 +933,26 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   const setLayout = (layout: LayoutPatch, final = true): boolean => pressCommand("sheet.setLayout", { layout, live: !final });
   // commands: (setLayout runs sheet.setLayout)
   for (const b of qa<HTMLElement>("[data-layout-flow]")) b.addEventListener("click", () => void setLayout({ flow: b.dataset["layoutFlow"] as SheetLayout["flow"] }));
-  for (const i of [0, 1] as const) liveNumber(layoutEl(`[data-layout-gap="${i}"]`), (v, final) => { const al = actions.autoLayout(), u = toUnits(v); if (al && Number.isFinite(u)) setLayout({ gap: i === 0 ? [u, al.layout.gap[1]] : [al.layout.gap[0], u] }, final); });
+  const linked = (k: "gap" | "pad"): boolean => layoutEl<HTMLElement>(`[data-layout-link="${k}"]`).getAttribute("aria-pressed") === "true";
+  for (const i of [0, 1] as const) liveNumber(layoutEl(`[data-layout-gap="${i}"]`), (v, final) => { const al = actions.autoLayout(), u = toUnits(v); if (al && Number.isFinite(u)) setLayout({ gap: linked("gap") ? [u, u] : i === 0 ? [u, al.layout.gap[1]] : [al.layout.gap[0], u] }, final); });
   const PAD: Record<string, number[]> = { t: [0], r: [1], b: [2], l: [3], h: [1, 3], v: [0, 2] };
   for (const [k, at] of Object.entries(PAD)) liveNumber(layoutEl(`[data-layout-pad="${k}"]`), (v, final) => {
     const al = actions.autoLayout(), u = toUnits(v);
     if (!al || !Number.isFinite(u)) return;
     const pad = [...al.layout.pad] as [number, number, number, number];
-    for (const i of at) pad[i] = Math.max(0, u);
+    for (const i of linked("pad") ? [0, 1, 2, 3] : at) pad[i] = Math.max(0, u);
     setLayout({ pad }, final);
+  });
+  // commands: (setLayout runs sheet.setLayout) — a pair made the same (the first field's value), then kept the same while it is on
+  for (const b of qa<HTMLElement>("[data-layout-link]")) b.addEventListener("click", () => {
+    const on = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", String(on));
+    const al = actions.autoLayout();
+    if (!on || !al) return void editor.changed();
+    const l = al.layout;
+    if (b.dataset["layoutLink"] === "gap") return void setLayout({ gap: [l.gap[0], l.gap[0]] });
+    const p = layoutEl<HTMLElement>("[data-layout-pad-each]").getAttribute("aria-pressed") === "true" ? l.pad[0] : l.pad[3];
+    setLayout({ pad: [p, p, p, p] });
   });
   // view-state: (shows a field for each side, or one for all)
   layoutEl<HTMLElement>("[data-layout-pad-each]").addEventListener("click", (e) => {
@@ -1374,6 +1388,9 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       layoutEl<HTMLElement>("[data-layout-pad-sides]").hidden = !each;
       for (const k of ["h", "v"]) layoutEl<HTMLElement>(`[data-layout-pad="${k}"]`).parentElement!.hidden = each;
       eachBtn.setAttribute("aria-pressed", String(each));
+      // (a pair shown as the same only while it is: another sheet with different values shows it off)
+      if (l.gap[0] !== l.gap[1]) layoutEl<HTMLElement>('[data-layout-link="gap"]').setAttribute("aria-pressed", "false");
+      if (l.pad.some((x) => x !== l.pad[0])) layoutEl<HTMLElement>('[data-layout-link="pad"]').setAttribute("aria-pressed", "false");
       for (const [k, v] of [["t", l.pad[0]], ["r", l.pad[1]], ["b", l.pad[2]], ["l", l.pad[3]], ["h", l.pad[3]], ["v", l.pad[0]]] as const) { const f = layoutEl<HTMLInputElement>(`[data-layout-pad="${k}"]`); if (free(f)) f.value = px(v); }
       layoutEl<HTMLSelectElement>("[data-layout-align]").value = l.align;
       layoutEl<HTMLSelectElement>("[data-layout-justify]").value = l.justify;
