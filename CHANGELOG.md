@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0 — Large drawings that zoom smoothly, nothing lost deep in a zoom (2026-12-08)
+
+Large vector drawings and many copies of them pan and zoom smoothly, and duplicating one no longer freezes the app. Every kind of item stays visible when zoomed into deeply, inside an auto layout or a clipping mask too, and dashed outlines hold still.
+
+### Highlights
+
+- **Large drawings zoom smoothly:** a drawing of tens of thousands of curves, and copies of it, pans and zooms without stalls, hovered or selected. ([Rendering](README.md#rendering))
+- **Duplicating without a freeze:** copying or moving a big drawing keeps the app responsive, and every step can be undone. ([The endless canvas](README.md#the-endless-canvas))
+- **Nothing vanishes deep in a zoom:** items in an auto layout, on a clipping sheet or in a clipping mask stay drawn hundreds of levels in. ([Rendering](README.md#rendering))
+- **Dashes hold still:** dashed and dotted outlines keep their place while you zoom into them. ([Rendering](README.md#rendering))
+- **A clean view while it moves:** the hover outline waits until the view rests, and the Dots pattern pans without lag. ([The endless canvas](README.md#the-endless-canvas))
+- **Commands by number:** agents and scripts can move, size and adjust items by their numbers. ([Commands](README.md#commands))
+
 ## 1.2.26 — A clean view while it moves (2026-12-08)
 
 - **Changed:** the outline of what is under the pointer hides while the view pans or zooms, and shows again once it rests (150 ms), so the picture moves without it ([The endless canvas](README.md#the-endless-canvas))
