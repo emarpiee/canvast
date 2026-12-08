@@ -321,7 +321,78 @@ function drawArrows(c: CanvasRenderingContext2D, po: ProjectedObject, o: PathObj
 }
 
 /** The dash pattern in screen px for an outline `w` px wide (the pattern is in widths, so it looks the same at any zoom). */
-const dashPattern = (d: readonly [number, number], w: number): number[] => [d[0] * w, d[1] * w];
+/** Dashes drawn in one frame at most (a guard: a long outline zoomed far out). shortcut: past it the rest is left undrawn; raise if seen. */
+const MAX_DASHES = 200_000;
+
+/**
+ * Add an outline's dashes (`on` and `off` px, the pattern `offset` px in at each sub-path's start) to the current path, each placed by its
+ * length along the true outline (FlatPath.arc where curves out of view were cut to chords): the same dashes whatever part is drawn, at every
+ * zoom and pan. (A canvas dash starts again wherever the line is cut, so the dashes slid while zooming.) Only what can show is added, clipped
+ * to the view, as the outline itself is (`addOutlinePath`).
+ */
+function addDashes(ctx: CanvasRenderingContext2D, po: ProjectedObject, on: number, off: number, offset: number): void {
+  const period = on + off;
+  if (!(period > 0)) return;
+  const t = ctx.getTransform();
+  const pad = ctx.lineWidth + 2;
+  const plain = !t.b && !t.c && t.a > 0 && t.d > 0;
+  const L = plain ? -t.e / t.a - pad : -1e7, R = plain ? (ctx.canvas.width - t.e) / t.a + pad : 1e7;
+  const T = plain ? -t.f / t.d - pad : -1e7, B = plain ? (ctx.canvas.height - t.f) / t.d + pad : 1e7;
+  let budget = MAX_DASHES;
+  for (const f of po.path ?? []) {
+    const p = f.pts;
+    const n = p.length / 2;
+    if (n < 2) continue;
+    let at = 0;
+    let penX = NaN, penY = NaN;
+    for (let i = 0; i < (f.closed ? n : n - 1) && budget > 0; i++) {
+      const j = (i + 1) % n;
+      const x0 = p[i * 2]!, y0 = p[i * 2 + 1]!, x1 = p[j * 2]!, y1 = p[j * 2 + 1]!;
+      const dx = x1 - x0, dy = y1 - y0;
+      const chord = Math.hypot(dx, dy);
+      const len = f.arc ? (j === 0 ? f.arcEnd! : f.arc[j]!) - f.arc[i]! : chord;
+      // the part of this edge in the view, as lengths along it (Liang-Barsky)
+      let ta = 0, tb = 1;
+      for (const [q, d] of [[x0 - L, -dx], [R - x0, dx], [y0 - T, -dy], [B - y0, dy]] as const) {
+        if (d === 0) { if (q < 0) { ta = 1; tb = 0; } continue; }
+        const r = q / d;
+        if (d < 0) ta = Math.max(ta, r); else tb = Math.min(tb, r);
+      }
+      if (!(len > 0) || ta >= tb) { at += len; continue; }
+      const a = ta * len, b = tb * len;
+      const ux = chord ? dx / chord : 1, uy = chord ? dy / chord : 0;
+      const pt = (s: number): [number, number] => [x0 + (dx * s) / len, y0 + (dy * s) / len];
+      // the pattern where this edge's view part starts
+      let u = (((at + a + offset) % period) + period) % period;
+      let s = a;
+      while (s <= b && budget-- > 0) {
+        if (u < on) {
+          const e = Math.min(b, s + on - u);
+          const [ax, ay] = pt(s), [bx, by] = pt(e);
+          if (ax !== penX || ay !== penY) ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          penX = bx; penY = by;
+          if (s + on - u >= b) break;
+          s = e;
+          u = on;
+          continue;
+        }
+        if (on === 0 && u === 0) {
+          // a dot: a dash of no length, shown by its round ends
+          const [ax, ay] = pt(s);
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(ax + ux * 1e-3, ay + uy * 1e-3);
+          penX = NaN;
+        }
+        const next = s + period - u;
+        if (next > b) break;
+        s = next;
+        u = 0;
+      }
+      at += len;
+    }
+  }
+}
 
 let layer: HTMLCanvasElement | null = null;
 
@@ -404,14 +475,10 @@ export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
       c.lineCap = o.dash && o.dash[0] === 0 ? "round" : (o.cap ?? "round"); // (a dot is a dash of no length: only round ends show it)
       c.miterLimit = miterLimitOf(o.miterAngle);
       if (o.dash) {
-        c.setLineDash(dashPattern(o.dash, c.lineWidth));
-        c.lineDashOffset = (o.dashOffset ?? 0) * c.lineWidth;
-      }
-      c.stroke(pathFor(c, po, vp, "line"));
-      if (o.dash) {
-        c.setLineDash([]);
-        c.lineDashOffset = 0;
-      }
+        c.beginPath();
+        addDashes(c, po, o.dash[0] * c.lineWidth, o.dash[1] * c.lineWidth, (o.dashOffset ?? 0) * c.lineWidth);
+        c.stroke();
+      } else c.stroke(pathFor(c, po, vp, "line"));
       if (o.arrowStart || o.arrowEnd) drawArrows(c, po, o);
     }
   };
@@ -464,13 +531,13 @@ function drawAlignedOutline(c: CanvasRenderingContext2D, po: ProjectedObject, vp
     // the difference and the gap longer by as much, so the pattern repeats as often and looks as it does on a centred line.
     const unit = a.lineWidth / 2;
     const dash = Math.max(0, o.dash[0] * unit - (a.lineCap === "butt" ? 0 : unit));
-    a.setLineDash([dash, (o.dash[0] + o.dash[1]) * unit - dash]);
-    a.lineDashOffset = (o.dashOffset ?? 0) * unit;
+    a.beginPath();
+    addDashes(a, po, dash, (o.dash[0] + o.dash[1]) * unit - dash, (o.dashOffset ?? 0) * unit);
+  } else {
+    a.beginPath();
+    addOutlinePath(a, po, vp);
   }
-  a.beginPath();
-  addOutlinePath(a, po, vp);
   a.stroke();
-  a.setLineDash([]);
   a.globalCompositeOperation = side === "inside" ? "destination-in" : "destination-out";
   a.beginPath();
   addFillPath(a, po, vp);

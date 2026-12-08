@@ -69,6 +69,23 @@ test("a sheet holds what is drawn on it and cuts it at its edge; the Layers clip
   expect(await selection(app), "what is cut away cannot be picked").toEqual([]);
   await click(app, 600, 425);
   expect(await selection(app)).toEqual([rect.id]);
+  // deep in a zoom (past where the sheet's own outline can be placed), what is on it is still there, not cut away
+  await click(app, 150, 650);
+  await p.mouse.move(620, 425);
+  await p.mouse.down({ button: "middle" });
+  await p.mouse.move(640, 400, { steps: 4 });
+  await p.mouse.up({ button: "middle" });
+  await app.frame();
+  expect(await px(app, 640, 400), "the shape on the sheet, at the view's centre").toEqual(blue);
+  await p.evaluate(() => window.__canvastDebug.jump(48));
+  await app.frame();
+  expect(await px(app, 640, 400), "48 levels in, the shape on the sheet is still drawn").toEqual(blue);
+  await p.evaluate(() => window.__canvastDebug.jump(-48));
+  await p.mouse.move(640, 400);
+  await p.mouse.down({ button: "middle" });
+  await p.mouse.move(620, 425, { steps: 4 });
+  await p.mouse.up({ button: "middle" });
+  await app.frame();
   // a blur spreads the shape, and the sheet cuts what it spreads past its edge too: just past the edge it looks as it did without the blur
   await click(app, 150, 650); // (nothing selected while the pixels are read)
   const past = await px(app, 704, 425);

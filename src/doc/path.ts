@@ -227,6 +227,12 @@ export interface FlatPath {
   /** Vertices, x then y; a closed outline does not repeat its first vertex. */
   readonly pts: Float64Array;
   readonly closed: boolean;
+  /**
+   * Length along the true curve from the start to each vertex, where some curves were left out of view as their chords (`flatten` with
+   * `arcs`); `arcEnd` is the whole length, closing segment included. Absent: the chords are the curve (each vertex's length is theirs).
+   */
+  readonly arc?: Float64Array;
+  readonly arcEnd?: number;
 }
 
 /** A piece that needs at most this many straight pieces is drawn directly; one that needs more is halved (and culled) first. */
@@ -241,7 +247,7 @@ const MAX_HALVINGS = 24;
  * and each half is treated the same way, so work goes only to the parts of a big curve that are on screen. A piece whose control
  * points all lie beyond the same side of `view` (grown by `margin`) cannot show: it is replaced by its chord.
  */
-export function flatten(subs: readonly SubPath[], q: readonly Float64Array[], tol: number, view: Box, margin: number): FlatPath[] {
+export function flatten(subs: readonly SubPath[], q: readonly Float64Array[], tol: number, view: Box, margin: number, arcs = false): FlatPath[] {
   const out: FlatPath[] = [];
   const minX = view.minX - margin;
   const minY = view.minY - margin;
@@ -250,6 +256,8 @@ export function flatten(subs: readonly SubPath[], q: readonly Float64Array[], to
   let budget = MAX_FLAT_POINTS;
   let pts: number[] = [];
   const k = 0.75 / tol;
+  /** With `arcs`: each vertex that ends a curve replaced by its chord, then that curve's true length. */
+  let cut: number[] = [];
 
   const piece = (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, depth: number): void => {
     if (
@@ -261,6 +269,7 @@ export function flatten(subs: readonly SubPath[], q: readonly Float64Array[], to
     ) {
       pts.push(x3, y3);
       budget--;
+      if (arcs) cut.push(pts.length / 2 - 1, cubicLength(x0, y0, x1, y1, x2, y2, x3, y3, 0));
       return;
     }
     const ax = x0 - 2 * x1 + x2;
@@ -301,6 +310,7 @@ export function flatten(subs: readonly SubPath[], q: readonly Float64Array[], to
     const n = q[si]!;
     if (nodeCount(s) === 0) return;
     pts = [n[0]!, n[1]!];
+    cut = [];
     for (const [i, j] of segmentsOf(s)) {
       const closing = j === 0 && s.closed;
       if (isLine(s.n, i, j)) {
@@ -311,9 +321,46 @@ export function flatten(subs: readonly SubPath[], q: readonly Float64Array[], to
       piece(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], 0);
       if (closing) pts.length -= 2; // the closing segment ends on the first vertex, which is already there
     }
-    out.push({ pts: Float64Array.from(pts), closed: s.closed });
+    if (!cut.length) {
+      out.push({ pts: Float64Array.from(pts), closed: s.closed });
+      return;
+    }
+    // (the dashes of an outline are placed by these lengths, so they stay put whatever part of it is out of view: see draw-objects' addDashes)
+    const nv = pts.length / 2;
+    const own = new Map<number, number>();
+    for (let c = 0; c < cut.length; c += 2) own.set(cut[c]!, cut[c + 1]!);
+    const arc = new Float64Array(nv);
+    for (let v = 1; v < nv; v++) arc[v] = arc[v - 1]! + (own.get(v) ?? Math.hypot(pts[v * 2]! - pts[v * 2 - 2]!, pts[v * 2 + 1]! - pts[v * 2 - 1]!));
+    const last = arc[nv - 1]! + (s.closed ? (own.get(nv) ?? Math.hypot(pts[0]! - pts[nv * 2 - 2]!, pts[1]! - pts[nv * 2 - 1]!)) : 0);
+    out.push({ pts: Float64Array.from(pts), closed: s.closed, arc, arcEnd: last });
   });
   return out;
+}
+
+/** Gauss-Legendre nodes and weights on [0, 1] (five points). */
+const GL_T = [0.04691007703066802, 0.23076534494715845, 0.5, 0.7692346550528415, 0.9530899229693319];
+const GL_W = [0.11846344252809454, 0.23931433524968324, 0.28444444444444444, 0.23931433524968324, 0.11846344252809454];
+
+/** The length of a cubic (any scale), to about one part in 1e12: Gauss-Legendre, halved where the two halves disagree with the whole. */
+export function cubicLength(x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, depth: number): number {
+  const gl = (a0: number, b0: number, a1: number, b1: number, a2: number, b2: number, a3: number, b3: number): number => {
+    let sum = 0;
+    for (let i = 0; i < 5; i++) {
+      const t = GL_T[i]!, u = 1 - t;
+      const dx = 3 * (u * u * (a1 - a0) + 2 * u * t * (a2 - a1) + t * t * (a3 - a2));
+      const dy = 3 * (u * u * (b1 - b0) + 2 * u * t * (b2 - b1) + t * t * (b3 - b2));
+      sum += GL_W[i]! * Math.hypot(dx, dy);
+    }
+    return sum;
+  };
+  const abx = (x0 + x1) / 2, aby = (y0 + y1) / 2, bcx = (x1 + x2) / 2, bcy = (y1 + y2) / 2, cdx = (x2 + x3) / 2, cdy = (y2 + y3) / 2;
+  const abcx = (abx + bcx) / 2, abcy = (aby + bcy) / 2, bcdx = (bcx + cdx) / 2, bcdy = (bcy + cdy) / 2;
+  const mx = (abcx + bcdx) / 2, my = (abcy + bcdy) / 2;
+  const whole = gl(x0, y0, x1, y1, x2, y2, x3, y3);
+  const left = gl(x0, y0, abx, aby, abcx, abcy, mx, my);
+  const right = gl(mx, my, bcdx, bcdy, cdx, cdy, x3, y3);
+  if (depth >= 16 || Math.abs(left + right - whole) <= 1e-12 * (left + right)) return left + right;
+  return cubicLength(x0, y0, abx, aby, abcx, abcy, mx, my, depth + 1) + cubicLength(mx, my, bcdx, bcdy, cdx, cdy, x3, y3, depth + 1);
 }
 
 /** Append the interior points and the end of a small cubic (control points in screen space) to `out`, within `tol` of the curve (Wang's bound, even steps in t). */

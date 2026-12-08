@@ -1,0 +1,148 @@
+// Zooming and panning a large vector drawing, with real input, as a person does: fast wheel flicks and drags aimed at the drawing.
+// A drawing of 426 filled paths (about 89,000 curves, in 47 clipped groups) is pasted, or an SVG file given, then zoomed (and deep in),
+// duplicated to `copies`, and zoomed, panned, flicked and zoomed deep again; prints frames per second, frame times, long tasks and how
+// each slow frame was drawn (T tiles, P scaled preview, D directly; r tiles built, e edge ms, h holes), what share of the exact picture is
+// on screen mid-zoom, and undoes the copies. POWERS=<showcase.canvast>: the showcase's Powers of two canvas instead, zoomed and panned.
+// PROF=<prefix>: CPU profiles per phase; TRACE=<phase words>: a trace of that phase; SHOT=<png>: what shows right after duplicating.
+// Run from the repo root: node scripts/bench-vectors.mjs [canvast-x.AppImage] [copies] [drawing.svg]
+// (an AppImage opens on a throwaway workspace and profile, never the person's; without one: the build in Chromium, CANVAST_BUILD_DIR or dist)
+import { readFileSync, writeFileSync } from "node:fs";
+import { openApp } from "./lib/bench-app.mjs";
+
+const [target, copiesArg, svgFile] = process.argv.slice(2);
+const copies = Number(copiesArg ?? 4);
+const { page, browser, close } = await openApp(target);
+try {
+  console.log("app", await page.evaluate(() => navigator.userAgent.match(/canvast\/[\d.]+/)?.[0]));
+  let cx = 0, cy = 0;
+  const wheel = async (label, notches = 80) => {
+    if (!label.startsWith("Powers")) { await page.keyboard.press("Control+a"); await page.keyboard.press("f"); await page.waitForTimeout(600); await page.keyboard.press("Escape"); await page.waitForTimeout(600); }
+    await page.evaluate(() => { const w = window; const arr = []; w.__t = arr; w.__long = []; w.__k = { direct: 0, preview: 0, tiles: 0, built: 0 }; w.__slow = []; const tick = (t) => { if (w.__t !== arr) return; const prev = arr.at(-1); arr.push(t); if (prev && t - prev > 40) { const L = w.__canvastDebug.tileStats().last; w.__slow.push(Math.round(t - prev) + (L ? (L.preview ? "P" : "T") + (L.rendered ? "r" + L.rendered : "") + (L.edgeMs ? "e" + Math.round(L.edgeMs) : "") + (L.holes ? "h" : "") : "D")); } const st = w.__canvastDebug.tileStats(); const l = st.last; if (l && l === w.__seen) { requestAnimationFrame(tick); return; } w.__seen = l; if (!l) w.__k.direct++; else if (l.preview) w.__k.preview++; else { w.__k.tiles++; w.__k.built += l.rendered; } if (l && l.edgeMs) { w.__k.edgeFrames = (w.__k.edgeFrames ?? 0) + 1; w.__k.edgeMs = Math.round((w.__k.edgeMs ?? 0) + l.edgeMs); } if (l && l.holes) { w.__k.holeFrames = (w.__k.holeFrames ?? 0) + 1; w.__k.maxHoles = Math.max(w.__k.maxHoles ?? 0, l.holes); } w.__k.weight = st.weight; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+      try { w.__po = new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__long.push(Math.round(e.duration)); }); w.__po.observe({ type: "longtask" }); } catch {} });
+    const aim = await page.evaluate(() => { const c = document.getElementById("canvas"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; const W = c.width, H = c.height, r = devicePixelRatio;
+      const ink = (x, y) => { const i = (y * W + x) * 4; return Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 60; };
+      for (let R = 0; R < Math.max(W, H) / 2; R += 6) for (let k = 0; k < 32; k++) { const x = Math.round(W / 2 + R * Math.cos(k * Math.PI / 16)), y = Math.round(H / 2 + R * Math.sin(k * Math.PI / 16)); if (x > 400 * r && y > 60 * r && x < W - 80 * r && y < H - 80 * r && ink(x, y)) return [x / r, y / r]; }
+      return [innerWidth / 2, innerHeight / 2]; });
+    cx = Math.round(aim[0]); cy = Math.round(aim[1]);
+    await page.mouse.move(cx, cy);
+    const prof = process.env.PROF ? await page.context().newCDPSession(page) : null;
+    if (prof) { await prof.send("Profiler.enable"); await prof.send("Profiler.setSamplingInterval", { interval: 200 }); await prof.send("Profiler.start"); }
+  const tracing = process.env.TRACE && label.includes(process.env.TRACE);
+    if (tracing) await browser.startTracing(page, { path: `${process.env.PROF ?? "t"}-${label.replace(/\W+/g, "_")}.trace.json`, categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "toplevel", "gpu", "cc", "viz"] });
+    const t = Date.now();
+    if (notches === "pan") {
+      await page.mouse.down({ button: "middle" });
+      for (let i = 0; i < 200; i++) { const a = (i / 200) * 8 * Math.PI; await page.mouse.move(cx + 800 * Math.sin(a), cy + 400 * Math.sin(a / 2), { steps: 1 }); await page.waitForTimeout(4); }
+      await page.mouse.up({ button: "middle" });
+    } else if (notches === "fastpan") {
+      await page.mouse.down({ button: "middle" });
+      for (let i = 0; i < 120; i++) { const a = (i / 120) * 8 * Math.PI; await page.mouse.move(cx + 900 * Math.sin(a), cy + 450 * Math.sin(a / 2), { steps: 1 }); }
+      await page.mouse.up({ button: "middle" });
+    } else if (notches === "fastzoom") {
+      // a flick of the wheel: bursts of notches with no wait, out and in
+      const zs = [];
+      for (let b = 0; b < 16; b++) { for (let i = 0; i < 8; i++) await page.mouse.wheel(0, b % 2 ? 120 : -120); await page.waitForTimeout(60); zs.push(await page.evaluate(() => { const c = window.__canvastDebug.camera(); return +(c.zi + c.zf).toFixed(1); })); }
+      console.log("    zoom levels after each burst:", zs.join(" "));
+    } else for (let i = 0; i < notches; i++) { await page.mouse.wheel(0, (i < notches / 2 ? -1 : 1) * 240); await page.waitForTimeout(4); }
+    await page.waitForTimeout(1500);
+    if (tracing) await browser.stopTracing();
+    if (prof) { const { profile } = await prof.send("Profiler.stop"); writeFileSync(`${process.env.PROF}-${label.replace(/\W+/g, "_")}.cpuprofile`, JSON.stringify(profile)); }
+    const r = await page.evaluate(() => { const w = window; const t = w.__t; w.__t = null; w.__po?.disconnect(); return { t, long: w.__long, k: w.__k, slow: w.__slow }; });
+    const g = r.t.slice(1).map((v, i) => v - r.t[i]).sort((a, b) => a - b);
+    const q = (p) => Math.round(g[Math.min(g.length - 1, Math.floor(g.length * p))] ?? 0);
+    const over = g.filter((x) => x > 34).length;
+    console.log(`${label}: ${(1000 * (r.t.length - 1) / (r.t.at(-1) - r.t[0])).toFixed(1)} fps, p50 ${q(0.5)} p95 ${q(0.95)} worst ${Math.round(g.at(-1) ?? 0)} ms, frames over 34 ms ${over}/${g.length}, long tasks ${r.long.length} (worst ${Math.max(0, ...r.long)} ms), wall ${Date.now() - t} ms, frames ${JSON.stringify(r.k)}\n    slow: ${r.slow.join(" ")}`);
+  };
+  if (process.env.POWERS) {
+    // the showcase imported as a person would, its Powers of two canvas at a bookmark (as the Pan and zoom check does)
+    await page.getByTestId("save-status").click();
+    await page.getByTestId("set-import-input").setInputFiles(process.env.POWERS);
+    await page.getByTestId("choose-ok").click();
+    await page.getByTestId("confirm-ok").click();
+    await page.getByTestId("toast").filter({ hasText: /Imported/ }).waitFor({ timeout: 180000 });
+    await page.keyboard.press("Escape");
+    await page.getByTestId("workspace-nav").click();
+    await page.getByTestId("workspace-menu").getByText("Powers of two", { exact: true }).click();
+    if (await page.getByTestId("workspace-menu").isVisible()) await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+    await page.getByRole("button", { name: "Go to 1 · The Solar System" }).click();
+    await page.waitForTimeout(1500);
+    await page.getByRole("button", { name: "Bookmarks panel", exact: true }).click();
+    await page.evaluate(() => document.activeElement?.blur());
+    const vw = await page.evaluate(() => [innerWidth, innerHeight]);
+    console.log(`Powers of two: ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects`);
+    await wheel("Powers of two, zoom"); await wheel("Powers of two, fast zoom", "fastzoom"); await wheel("Powers of two, pan", "pan"); await wheel("Powers of two, fast pan", "fastpan");
+    await close();
+    process.exit(0);
+  }
+  // the drawing (no file given): 426 paths of 30 closed wobbly rings (7 curves each, a hole in every other), in 47 clipped groups
+  let seed = 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const ring = (cx, cy, r, rev) => { const n = 7; const pts = []; for (let k = 0; k < n; k++) { const a = ((rev ? -1 : 1) * 2 * Math.PI * k) / n; const rr = r * (0.8 + 0.4 * rnd()); pts.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]); }
+    let d = `M${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}`; for (let k = 0; k < n; k++) { const p = pts[k], q = pts[(k + 1) % n]; d += `C${(p[0] + (q[1] - p[1]) * 0.3).toFixed(2)} ${(p[1] - (q[0] - p[0]) * 0.3).toFixed(2)} ${(q[0] + (q[1] - p[1]) * 0.3).toFixed(2)} ${(q[1] - (q[0] - p[0]) * 0.3).toFixed(2)} ${q[0].toFixed(2)} ${q[1].toFixed(2)}`; } return d + "Z"; };
+  const paths = Array.from({ length: 426 }, (_, i) => { const x0 = (i % 30) * 52, y0 = Math.floor(i / 30) * 70; let d = ""; for (let g = 0; g < 15; g++) { const cx = x0 + 6 + (g % 5) * 10, cy = y0 + 10 + Math.floor(g / 5) * 20; d += ring(cx, cy, 5, false) + ring(cx, cy, 2.2, true); }
+    return `<path d="${d}" fill="#${(0x203040 + i * 2654435 % 0xbfbfbf).toString(16).padStart(6, "0").slice(0, 6)}"/>`; });
+  const clips = Array.from({ length: 47 }, (_, k) => `<clipPath id="c${k}"><rect x="0" y="0" width="1600" height="1100"/></clipPath>`).join("");
+  const groups = Array.from({ length: 47 }, (_, k) => `<g clip-path="url(#c${k})">${paths.slice(k * 10, k * 10 + 10).join("")}</g>`).join("");
+  // (a file given: that drawing instead, read here and pasted into the bench's own workspace only)
+  const svg = svgFile ? readFileSync(svgFile, "utf8") : `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1100" viewBox="0 0 1600 1100"><defs>${clips}</defs>${groups}</svg>`;
+  const t0 = Date.now();
+  await page.evaluate((t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, svg);
+  await page.waitForFunction(() => window.__canvastDebug.objects().length >= 50, null, { timeout: 180000 });
+  await page.waitForTimeout(3000);
+  console.log(`pasted ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects in ${Date.now() - t0} ms`);
+  await page.keyboard.press("f"); // (bring the pasted drawing, still selected, into view)
+  await page.waitForTimeout(800);
+  await page.keyboard.press("Escape");
+  const vw = await page.evaluate(() => [innerWidth, innerHeight]);
+  console.log("window", vw.join("x"), "dpr", await page.evaluate(() => devicePixelRatio));
+  await wheel("zoom, 1 copy");
+  await wheel("deep zoom, 1 copy", 160);
+  for (let c = 1; c < copies; c *= 2) {
+    await page.keyboard.press("Control+a");
+    const before = await page.evaluate(() => window.__canvastDebug.objects().length);
+    const td = Date.now();
+    await page.keyboard.press("Control+d");
+    await page.waitForFunction((n) => window.__canvastDebug.objects().length > n, before, { timeout: 120000 }).catch(() => {});
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    if (c === 1) {
+      // what is on screen right after the duplicate, zooming out at once, against the view drawn exactly: missing shapes show as less ink
+      for (let n = 0; n < 4; n++) await page.mouse.wheel(0, 60);
+      if (process.env.SHOT) { await page.evaluate(() => window.__canvastDebug.nextFrame()); await page.screenshot({ path: process.env.SHOT.replace(".png", "-before.png") }); }
+      const ink = await page.evaluate(async () => {
+        const h = window.__canvastDebug; const c = document.getElementById("canvas");
+        await h.nextFrame();
+        const inkOf = () => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 0; i < d.length; i += 16) if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 60) k++; return k; };
+        const st = JSON.stringify({ ...h.tileStats().last, weight: h.tileStats().weight, held: h.tileStats().held, z: +(h.camera().zi + h.camera().zf).toFixed(2) });
+        const shown = inkOf(); h.setTileCache(false); await h.nextFrame(); const exact = inkOf(); h.setTileCache(true); await h.nextFrame();
+        return { shown, exact, st };
+      });
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      console.log(`right after duplicating, zoomed out: ${(100 * ink.shown / Math.max(1, ink.exact)).toFixed(0)}% of the exact picture's ink on screen ${ink.st}`);
+      for (let n = 0; n < 4; n++) await page.mouse.wheel(0, -60);
+      await page.waitForTimeout(800);
+    }
+    console.log(`duplicate to ${c * 2} copies: ${Date.now() - td} ms, ${before} -> ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects`);
+    await page.keyboard.press("Escape");
+  }
+  if (copies > 1) { await wheel(`zoom, ${copies} copies`); await wheel(`pan, ${copies} copies`, "pan"); await wheel(`fast pan, ${copies} copies`, "fastpan"); await wheel(`fast zoom, ${copies} copies`, "fastzoom"); await wheel(`deep zoom, ${copies} copies`, 160); }
+  // what is on screen mid-zoom (right after a burst of notches, no rest) against the view drawn exactly
+  { const ratios = [];
+    for (let b = 0; b < 8; b++) {
+      for (let i = 0; i < 5; i++) await page.mouse.wheel(0, b < 4 ? 120 : -120);
+      ratios.push(await page.evaluate(async () => {
+        const h = window.__canvastDebug; const c = document.getElementById("canvas");
+        await h.nextFrame();
+        const inkOf = () => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 0; i < d.length; i += 16) if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 60) k++; return k; };
+        const st = JSON.stringify({ ...h.tileStats().last, held: h.tileStats().held, ahead: h.tileStats().ahead, z: +(h.camera().zi + h.camera().zf).toFixed(2) });
+        const shown = inkOf(); h.setTileCache(false); await h.nextFrame(); const exact = inkOf(); h.setTileCache(true); await h.nextFrame();
+        return Math.round(100 * shown / Math.max(1, exact)) + "% " + st;
+      }));
+      await page.waitForTimeout(600);
+    }
+    console.log(`mid-zoom, share of the exact picture's ink on screen:\n  ${ratios.join("\n  ")}`); }
+  // undo all duplicates
+  let undos = 0; const n0 = await page.evaluate(() => window.__canvastDebug.objects().length);
+  for (let c = 1; c < copies; c *= 2) { await page.keyboard.press("Control+z"); undos++; }
+  await page.waitForTimeout(500);
+  console.log(`undo x${undos}: ${n0} -> ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects`);
+} catch (e) { console.log("ERROR", e.message); } finally { await close(); }

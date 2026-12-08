@@ -3095,6 +3095,15 @@ Every action of canvast is a command with a fixed name (`edit.undo`, `library.mo
 
 The notes editor's keys, buttons and drags are commands too (`notes.bold`, `notes.undo`, `notes.cells` for a table's selected cells, `notes.moveBlock`), on the note used last. A stroke or a drag on the canvas ends in `canvas.gesture`, a drop in `canvas.drop`, and a paste in `edit.pasted`; those take what is in the page, so they are the person's only.
 
+Canvas items can be placed and set by their numbers too, without a drag:
+
+| Command | What it does |
+| --- | --- |
+| `item.create` | A shape at a place and size, with its fill, outline colour, outline `width` and `dash` (solid, dashed, dotted) |
+| `item.move` | Items (`ids`) to a place on the view (`x`, `y`) or by an amount (`dx`, `dy`), one undo step |
+| `item.size` | Items to a width and height; one of the two alone keeps the proportions |
+| `picture.setAdjust` | The selected pictures' or shapes' adjustments by number (`{"saturation": -100}`); the others stay |
+
 **From this repository**, an agent needs no setup of its own. Each of these clients reads a file of the repository that starts `node scripts/mcp.mjs`, which builds the canvast tools when they are missing or older than their source and runs `canvast-tools mcp`:
 
 | Client | Its file | |
@@ -3168,6 +3177,8 @@ The build is deterministic: the same source produces the same `canvast.html`, an
 | `npm run bench` | Scale and tile-cache benchmarks |
 | `node scripts/bench-library.mjs <N> --dir <folder>` | The desktop app on a workspace folder of N library files (made in `--dir`, outside any synced folder): first and second open, a file put in from outside, one rename |
 | `node scripts/bench-pan.mjs [strokes \| file.canvast] [--check]` | Panning and wheel zooming a drawing of long hatching strokes (or the *Powers of two* canvas of a `.canvast` file, at a bookmark) with real mouse input: frames per second, frame and draw times, tiles built and thrown away, and a CPU profile of where the time goes (the `Bench pan` workflow runs it). `--check` holds the runs to the [pan and zoom standard](#the-pan-and-zoom-standard) |
+| `node scripts/bench-vectors.mjs [app.AppImage] [copies] [drawing.svg]` | Wheel flicks, pans and deep zooms on a large vector drawing (generated, or an SVG given) and its copies, with real input: frames per second, slow frames and how each was drawn, the share of the picture on screen mid-zoom. An AppImage opens on a throwaway workspace and profile |
+| `node scripts/bench-vanish.mjs [app.AppImage] [outDir]` | Every kind of item (shapes, dashed and dotted outlines, text, pictures, GIF, video, PDF, 3D model, note, stroke, a clipping mask, a boolean shape, adjusted pictures), loose and in an auto layout, zoomed into fast and deep: reports any that vanish or change colour, with a screenshot of each |
 | `node scripts/stress-hidden.mjs --dir <folder>` | Hidden items under load and crashes, in the desktop app: 10,000 items hidden, locked, opened, shown and hidden again, decrypted by the outside tool (times, CPU, peak memory, every file checked by SHA-256); then rounds where the app is killed at a random moment during a hide, show, move or lock, each checked for lost or damaged files. `--big 1` puts about 15 GB of files from 50 KB to 2 GB beside the small ones instead of the first part: each size hidden, read back through the folder for file managers (its first megabyte, a part in the middle, the whole file), shown again or decrypted by the outside tool, with its time, speed, peak memory and the disk used beyond the files. The `Stress hidden` workflow runs it on GitHub; it also opens, reads and writes big files on a new device |
 | `npm run check:offline` | Fail if the built file references anything outside itself |
 | `npm run check:name-rules` | Fail if file and folder name rules are written outside their module |

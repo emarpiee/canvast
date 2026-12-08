@@ -482,7 +482,7 @@ function pathFromScreen(
       }
       return a;
     });
-    flats = flatten(subs, q, FLAT_TOLERANCE_PX, { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height }, PATH_CULL_MARGIN);
+    flats = flatten(subs, q, FLAT_TOLERANCE_PX, { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height }, PATH_CULL_MARGIN, !!o.dash && o.stroke !== null);
   }
   // A vector network is stroked by its edges and filled by the regions they enclose (ADR 0146).
   let fills: FlatPath[] | undefined;

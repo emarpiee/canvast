@@ -48,6 +48,20 @@ export function mountAdjustPanel(host: HTMLElement, editor: EditorState, actions
   // The Adjust panel's commands (ADR 0205): its backdrop switch and its Reset (its sliders are the adjustments' own popover).
   commands.setProvider("adjust-panel", () => [
     { id: "adjust.setBackdrop", group: "Adjust", kind: "adjust", title: "Adjust what is behind", hint: "The shape adjusts what is under it, or not", risk: "edit", why: () => null, options: [{ name: "on", type: "boolean", doc: "on or off", required: true }], exec: (o) => actions.setBackdrop(o["on"] === true) },
+    // (the sliders' numbers, for an outside caller: what the popover sets, without it)
+    { id: "picture.setAdjust", group: "Adjust", kind: "adjust", title: "Set adjustments", hint: "Exposure, blur and more, by number", risk: "edit",
+      why: () => (actions.selectedAdjust() ? null : "Select a picture or a shape to adjust."),
+      options: [{ name: "values", type: "json", doc: "the numbers to set, as the Adjust panel names them (exposure, contrast, saturation, blur…); the others stay", required: true }],
+      exec: (o) => {
+        const v = o["values"];
+        if (!v || typeof v !== "object" || Array.isArray(v)) return { ok: false, error: "values is an object of adjustments, such as {\"saturation\": -100}." };
+        try {
+          actions.commitAdjust({ ...(actions.selectedAdjust()?.adjust ?? {}), ...(v as Adjust) }, "Adjust");
+        } catch (e) {
+          return { ok: false, error: `Those adjustments could not be set: ${(e as Error).message}` };
+        }
+        return { ok: true };
+      } },
     { id: "adjust.reset", group: "Adjust", kind: "adjust", title: "Reset the adjustments shown", hint: "In the Adjust panel", risk: "edit", why: () => (shown?.handle ? null : "Nothing is being adjusted."), exec: () => shown?.handle?.reset() },
   ]);
   backdropBox.addEventListener("change", () => void pressCommand("adjust.setBackdrop", { on: backdropBox.checked }));

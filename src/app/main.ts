@@ -70,7 +70,7 @@ import type { ItemLabel } from "../render/item-label";
 import { createFocusCycle, focusObjects, stepToNeighbour } from "../interaction/item-navigation";
 import { gridStep, setGridLook } from "../render/canvas2d-renderer";
 import type { Theme } from "../render/canvas2d-renderer";
-import { projectObject } from "../render/projection";
+import { projectObject, type ScreenBox } from "../render/projection";
 import type { SceneTheme } from "../render/scene-renderer";
 import { hiddenInView, visibleObjects } from "../render/scene-view";
 import { setTextureHost } from "../render/texture";
@@ -723,6 +723,7 @@ async function start(): Promise<void> {
 
   /** The tools' way to make a shape or a sheet without a drag (`item.create`). */
   let makeShape: ((tool: "shape" | "sheet", kind: Exclude<ShapeKind, "balloon">, a: ScreenPoint, b: ScreenPoint) => boolean) | null = null;
+  let mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean } | null = null;
 
   let appView: AppView = "canvas";
   let contextUpdate: (full?: boolean) => void = () => undefined;
@@ -1219,6 +1220,7 @@ async function start(): Promise<void> {
   const mainParts: ViewParts = { doc, view, editor, index, focus: focusCycle, labels: () => engine.labels(), active: () => focusedCanvasView() === "main" };
   wireCanvasView(canvas, () => mainParts, true, {
     setMaker: (fn) => void (makeShape = fn),
+    setMover: (m) => void (mover = m),
     // canvas pictures dragged onto a pinned canvas (Pins) are placed there too, and stay where they were (ADR 0208)
     droppedOff: (ids, cx, cy) => {
       const under = document.elementFromPoint(cx, cy);
@@ -2896,6 +2898,16 @@ async function start(): Promise<void> {
   // The canvas's own commands (src/app/canvas-commands.ts): what each does is reached through these actions, so the commands draw nothing.
   const keysOf = (id: string): string => keymap.bindings(id).map(displayCombo).join(", ");
   // The canvas's actions for a view of a canvas (its document, editor, camera and focus key): the main view's, and a pinned one's (Pins)
+  /** The box on the view of these items together (`item.move`, `item.size`), or why there is none. */
+  const boxOnViewOf = (doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, ids: readonly string[]): ScreenBox | string => {
+    const gone = ids.filter((id) => !doc.get(id));
+    if (gone.length) return `No item ${gone.slice(0, 3).map((g) => `"${g}"`).join(", ")} on this canvas.`;
+    const boxes = new Map(visibleObjects(doc, index, editor, view.frameCamera, view.viewport).map((po) => [po.obj.id, po.box]));
+    const off = ids.filter((id) => !boxes.has(id));
+    if (off.length) return `Not on the view: ${off.slice(0, 3).map((g) => `"${g}"`).join(", ")}. Move the view to them first.`;
+    const bs = ids.map((id) => boxes.get(id)!);
+    return { minX: Math.min(...bs.map((b) => b.minX)), minY: Math.min(...bs.map((b) => b.minY)), maxX: Math.max(...bs.map((b) => b.maxX)), maxY: Math.max(...bs.map((b) => b.maxY)) };
+  };
   const canvasActionsFor = (doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, focusCycle: ReturnType<typeof createFocusCycle>): CanvasActions => ({
     onCanvas: () => editor !== mainEditor || appView === "canvas", // (a Pins window is on its canvas over any view)
     selectionSize: () => editor.selection.size,
@@ -2925,17 +2937,37 @@ async function start(): Promise<void> {
       return { rows, total: src.length };
     },
     viewSize: () => ({ width: view.viewport.width, height: view.viewport.height }),
-    make: (kind, b, text, paint) => {
+    moveItems: (ids, to) => {
+      const box = boxOnViewOf(doc, editor, view, index, ids);
+      if (typeof box === "string") return box;
+      const dx = to.x !== undefined ? to.x - box.minX : (to.dx ?? 0);
+      const dy = to.y !== undefined ? to.y - box.minY : (to.dy ?? 0);
+      return mover?.move(ids, dx, dy) ? null : "They could not be moved now (a tool is in use, or the canvas cannot be changed).";
+    },
+    sizeItems: (ids, w, h) => {
+      const box = boxOnViewOf(doc, editor, view, index, ids);
+      if (typeof box === "string") return box;
+      const bw = box.maxX - box.minX, bh = box.maxY - box.minY;
+      if (!(bw > 0 && bh > 0)) return "They have no size on the view to change.";
+      const kx = w !== undefined ? w / bw : h! / bh;
+      const ky = h !== undefined ? h / bh : kx;
+      return mover?.scale(ids, { x: box.minX, y: box.minY }, kx, ky) ? null : "They could not be sized now (a tool is in use, or the canvas cannot be changed).";
+    },
+    make: (kind, b, text, paint, outline) => {
       if (kind === "text") return textEditor.add(text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)) });
       // (the paint asked for is the tool's for this one shape only: the person's own choice comes back after)
-      const was = { fill: editor.shapeFill, stroke: editor.shapeStroke };
+      const was = { fill: editor.shapeFill, stroke: editor.shapeStroke, widthPx: editor.shapeWidthPx, dash: editor.shapeDash };
       if (paint.fill !== undefined) editor.shapeFill = paint.fill;
       if (paint.stroke !== undefined) editor.shapeStroke = paint.stroke;
+      if (outline?.widthPx !== undefined) editor.shapeWidthPx = outline.widthPx;
+      if (outline?.dash !== undefined) editor.shapeDash = outline.dash;
       try {
         return makeShape?.(kind === "sheet" ? "sheet" : "shape", kind === "sheet" ? "rect" : kind, { x: b.x, y: b.y }, { x: b.x + b.w, y: b.y + b.h }) ?? false;
       } finally {
         editor.shapeFill = was.fill;
         editor.shapeStroke = was.stroke;
+        editor.shapeWidthPx = was.widthPx;
+        editor.shapeDash = was.dash;
       }
     },
     keys: keysOf,

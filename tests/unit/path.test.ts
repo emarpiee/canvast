@@ -182,3 +182,22 @@ describe("affine maps", () => {
     expect(mapSubs(subs, (x, y) => [x + 1, y]).length).toBe(1);
   });
 });
+
+describe("an outline's length where it is out of view (dashes placed by it)", () => {
+  it("is the curve's own whatever part is in view, so dashes stay put while zooming and panning", () => {
+    // a circle of radius 5000 px: most of it far out of an 800 x 600 view
+    const big = ellipseSubs(-5000, -5000, 10000, 10000);
+    const q = big.map((s) => Float64Array.from(s.n));
+    const whole = flatten(big, q, FLAT_TOLERANCE_PX, { minX: -1e9, minY: -1e9, maxX: 1e9, maxY: 1e9 }, 0)[0]!;
+    let total = 0;
+    for (let i = 0; i < whole.pts.length / 2; i++) { const j = (i + 1) % (whole.pts.length / 2); total += Math.hypot(whole.pts[j * 2]! - whole.pts[i * 2]!, whole.pts[j * 2 + 1]! - whole.pts[i * 2 + 1]!); }
+    for (const v of [view, { minX: 4000, minY: -300, maxX: 4800, maxY: 300 }, { minX: -4900, minY: 200, maxX: -4100, maxY: 800 }]) {
+      const f = flatten(big, q, FLAT_TOLERANCE_PX, v, 16, true)[0]!;
+      expect(f.arc, "curves out of view are cut to chords, their lengths kept").toBeDefined();
+      expect(f.arcEnd! / (2 * Math.PI * 5000)).toBeCloseTo(1, 6);
+      expect(Math.abs(f.arcEnd! - total)).toBeLessThan(0.5);
+    }
+    // nothing cut: no lengths needed
+    expect(flatten(big, q, FLAT_TOLERANCE_PX, { minX: -1e9, minY: -1e9, maxX: 1e9, maxY: 1e9 }, 0, true)[0]!.arc).toBeUndefined();
+  });
+});

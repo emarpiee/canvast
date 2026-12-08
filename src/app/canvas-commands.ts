@@ -2,6 +2,7 @@ import type { Command, Options, OptionSpec, Result, Risk } from "../commands/typ
 import { REASON } from "../commands/types";
 import { EXPORT_WORDS } from "../ui/export-words";
 import { isPaint, type Paint } from "../doc/paint";
+import type { DashChoice } from "../doc/stroke-look";
 
 /**
  * The commands of the canvas (ADR 0205): tools, edit, arrange, shape, mask, path, export, view, panels, go to and workspace. Each has a
@@ -42,7 +43,11 @@ export interface CanvasActions {
   /** The view's size in px (where `item.create` places things). */
   viewSize(): { width: number; height: number };
   /** Make a shape, a sheet or a text in the box `b` (px of the view), as its tool makes it, selected. Whether it could. */
-  make(kind: MakeKind, b: { x: number; y: number; w: number; h: number }, text: string, paint: { fill?: Paint | null; stroke?: Paint | null }): boolean;
+  make(kind: MakeKind, b: { x: number; y: number; w: number; h: number }, text: string, paint: { fill?: Paint | null; stroke?: Paint | null }, outline?: { widthPx?: number; dash?: DashChoice }): boolean;
+  /** Move items (their box together) to a place of the view or by px: an error, or null when done. */
+  moveItems(ids: readonly string[], to: { x?: number; y?: number; dx?: number; dy?: number }): string | null;
+  /** Give items (their box together, from its top left) a width and a height in px of the view; one alone keeps the proportions. An error, or null. */
+  sizeItems(ids: readonly string[], w?: number, h?: number): string | null;
   tools: ReadonlyArray<{ id: string; title: string; use(): void }>;
 
   undo(): void;
@@ -228,8 +233,11 @@ export function canvasCommands(a: CanvasActions): Command[] {
         if (v !== null && !isPaint(v)) return { ok: false, error: `${k} is a colour (#rrggbb), a gradient or null for none.` };
         paint[k] = v as Paint | null;
       }
+      const outline: { widthPx?: number; dash?: DashChoice } = {};
+      if (typeof o["width"] === "number") outline.widthPx = o["width"];
+      if (typeof o["dash"] === "string") outline.dash = o["dash"] as DashChoice;
       const before = a.itemIds();
-      if (!a.make(kind, { x, y, w, h }, text, paint)) return { ok: false, error: "Nothing could be made now (a tool is in use, or the canvas cannot be changed)." };
+      if (!a.make(kind, { x, y, w, h }, text, paint, outline)) return { ok: false, error: "Nothing could be made now (a tool is in use, or the canvas cannot be changed)." };
       const made = [...a.itemIds()].filter((id) => !before.has(id));
       return made.length ? { ok: true, made } : { ok: false, error: "Nothing was made." };
     }, { options: [
@@ -241,7 +249,33 @@ export function canvasCommands(a: CanvasActions): Command[] {
       { name: "text", type: "text", doc: "a text's words (Markdown)" },
       { name: "fill", type: "json", doc: "its fill: a colour (#rrggbb), a gradient, or null for none (default: the shape tool's)" },
       { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, or null for none (default: the shape tool's)" },
+      { name: "width", type: "number", doc: "its outline's width in px (default: the shape tool's)", min: 0.5, max: 128 },
+      { name: "dash", type: "choice", doc: "its outline solid, dashed or dotted (default: the shape tool's)", choices: ["solid", "dashed", "dotted"] },
     ], words: "add new draw create shape rectangle ellipse line star sheet frame text" }),
+    cmd("item.move", "Edit", "Move items", "To a place on the view, or by a distance", "edit", writable(canvas), (o) => {
+      const to: { x?: number; y?: number; dx?: number; dy?: number } = {};
+      for (const k of ["x", "y", "dx", "dy"] as const) if (typeof o[k] === "number") to[k] = o[k];
+      if (!Object.keys(to).length) return { ok: false, error: "Give where (x, y) or how far (dx, dy)." };
+      const error = a.moveItems(o["ids"] as string[], to);
+      return error ? { ok: false, error } : { ok: true };
+    }, { options: [
+      { name: "ids", type: "ids", doc: "the items", required: true },
+      { name: "x", type: "number", doc: "their box's left, in px of the view", min: -100000, max: 100000 },
+      { name: "y", type: "number", doc: "their box's top, in px of the view", min: -100000, max: 100000 },
+      { name: "dx", type: "number", doc: "or how far right, in px", min: -100000, max: 100000 },
+      { name: "dy", type: "number", doc: "or how far down, in px", min: -100000, max: 100000 },
+    ], words: "move place position put drag left top" }),
+    cmd("item.size", "Edit", "Size items", "A width and a height on the view", "edit", writable(canvas), (o) => {
+      const w = typeof o["w"] === "number" ? o["w"] : undefined;
+      const h = typeof o["h"] === "number" ? o["h"] : undefined;
+      if (w === undefined && h === undefined) return { ok: false, error: "Give a width (w), a height (h) or both." };
+      const error = a.sizeItems(o["ids"] as string[], w, h);
+      return error ? { ok: false, error } : { ok: true };
+    }, { options: [
+      { name: "ids", type: "ids", doc: "the items", required: true },
+      { name: "w", type: "number", doc: "their box's width in px (alone: the height follows)", min: 1, max: 100000 },
+      { name: "h", type: "number", doc: "their box's height in px (alone: the width follows)", min: 1, max: 100000 },
+    ], words: "resize scale size width height bigger smaller" }),
     cmd("read.items", "Read", "List the items", "Their id, kind, name and place on the view", "read", canvas, (o) => {
       const { rows, total } = a.items(o["all"] === true ? "all" : "view");
       return { ok: true, value: { items: rows, total }, ...(rows.length < total ? { note: `The first ${rows.length} of ${total}.` } : {}) };

@@ -6,7 +6,7 @@ import type { EditorState } from "../app/editor-state";
 import type { CanvasObject, ObjectId } from "../doc/model";
 import { isBoolMember, isResult, operandOf, operandsOf, previewResults } from "../doc/boolean-group";
 import { previewLayout } from "../doc/auto-layout";
-import type { FrameIndex } from "../scene/frame-index";
+import type { FrameIndex, FrameView } from "../scene/frame-index";
 import { cameraIn } from "../scene/frame-index";
 import type { ProjectedObject, ScreenRect } from "./projection";
 import { cellFramer, coverObject, projectEntry, projectObject } from "./projection";
@@ -48,23 +48,52 @@ export function hiddenInView(doc: DocumentStore, fc: FC, vp: Viewport, limit = 4
   return out;
 }
 
-/** Give each object that has a mask (ADR 0144) the mask's objects, projected on their own, to be drawn through. A mask with nothing in it cuts nothing. */
-function withMasks(doc: DocumentStore, fc: FC, vp: Viewport, list: ProjectedObject[], now: (o: CanvasObject) => CanvasObject | null): ProjectedObject[] {
+/**
+ * What cuts another object (a clipping sheet, a mask's objects), projected for this view, even zoomed so far in that its outline cannot be
+ * worked out: then it is sorted as the deep-zoom loop sorts objects (render/coarse.ts): covering the view (a cover, which cuts nothing
+ * away), missing it ("miss"), or with an edge near (its exact outline). `solid`: by its inside, filled or not (a clipping sheet cuts so).
+ * (Left out, a clipping sheet took everything on it away, and a mask cut nothing, from about 40 levels in.)
+ */
+function projectCutter(doc: DocumentStore, fc: FC, views: readonly FrameView[], vp: Viewport, o: CanvasObject, solid: boolean): ProjectedObject | "miss" | null {
+  const frame = o.frame ?? doc.space.world;
+  const v = views.find((w) => w.frame === frame);
+  // (only its shape is used, to cut by: never drawn, so a sheet with no fill of its own may be taken as filled; a path too large to place
+  // is sorted by its fill, and with none, a clipping mask's sheet missed everywhere and took what is on it away)
+  const as = (solid && o.kind === "path" && o.fill === null ? { ...o, fill: "#000000" } : o) as CanvasObject;
+  if (v?.coarse) {
+    const r = classifyCoarse(as, v.coarse.center, v.coarse.info, vp, v.coarse.terms);
+    if (r === "miss") return "miss";
+    if (r !== "exact") return coverObject(as, vp, r);
+    const exact = v.coarse.exactCam();
+    return exact ? projectObject(as, exact, vp, { keepTiny: true }) : coverObject(as, vp, approxCoarse(as, v.coarse.center, v.coarse.info, vp));
+  }
+  const cam = cameraIn(fc, frame);
+  return cam ? projectObject(as, cam, vp, { keepTiny: true }) : null;
+}
+
+/**
+ * Give each object that has a mask (ADR 0144) the mask's objects, projected on their own, to be drawn through. A mask with nothing in it
+ * cuts nothing; a mask whose objects all miss the view leaves nothing of what it cuts there (or all of it, inverted).
+ */
+function withMasks(doc: DocumentStore, fc: FC, views: readonly FrameView[], vp: Viewport, list: ProjectedObject[], now: (o: CanvasObject) => CanvasObject | null): ProjectedObject[] {
   if (!list.some((po) => po.obj.mask)) return list;
+  const gone = new Set<ProjectedObject>();
   for (const po of list) {
     const m = po.obj.mask;
     if (!m) continue;
     const mine: ProjectedObject[] = [];
+    let missed = 0;
     for (const o0 of membersOfMask(doc, m.by)) {
       const o = o0.hidden ? null : now(o0); // (a mask being moved cuts as it is moved)
       if (!o) continue;
-      const cam = cameraIn(fc, o.frame ?? doc.space.world);
-      const p = cam ? projectObject(o, cam, vp, { keepTiny: true }) : null;
-      if (p) mine.push(p);
+      const p = projectCutter(doc, fc, views, vp, o, false);
+      if (p === "miss") missed++;
+      else if (p) mine.push(p);
     }
     if (mine.length) po.maskPos = mine;
+    else if (missed && !m.invert) gone.add(po);
   }
-  return list;
+  return gone.size ? list.filter((po) => !gone.has(po)) : list;
 }
 
 export interface VisibleStats {
@@ -211,7 +240,8 @@ export function visibleObjects(
     stats.cellsProbed = cellsProbed;
     stats.candidates = candidates;
   }
-  return withMasks(doc, fc, vp, withClips(doc, fc, vp, out), (o) => (editor && previewIds.has(o.id) ? editor.previewed(o) : o));
+  const views = index.views(fc);
+  return withMasks(doc, fc, views, vp, withClips(doc, fc, views, vp, out), (o) => (editor && previewIds.has(o.id) ? editor.previewed(o) : o));
 }
 
 /**
@@ -219,7 +249,7 @@ export function visibleObjects(
  * there, else projected on its own (a sheet too small or off screen is not in it); what is on a hidden sheet, or a sheet that is
  * off screen altogether, is dropped, and a sheet that covers the view cuts nothing.
  */
-function withClips(doc: DocumentStore, fc: FC, vp: Viewport, list: ProjectedObject[]): ProjectedObject[] {
+function withClips(doc: DocumentStore, fc: FC, views: readonly FrameView[], vp: Viewport, list: ProjectedObject[]): ProjectedObject[] {
   if (!list.some((po) => po.obj.parent !== undefined)) return list;
   const byId = new Map(list.map((po) => [po.obj.id, po]));
   const own = new Map<ObjectId, ProjectedObject | null>();
@@ -227,8 +257,8 @@ function withClips(doc: DocumentStore, fc: FC, vp: Viewport, list: ProjectedObje
     const listed = byId.get(f.id);
     if (listed) return listed;
     if (!own.has(f.id)) {
-      const cam = cameraIn(fc, f.frame ?? doc.space.world);
-      own.set(f.id, cam ? projectObject(f, cam, vp, { keepTiny: true }) : null);
+      const p = projectCutter(doc, fc, views, vp, f, true);
+      own.set(f.id, p === "miss" ? null : p);
     }
     return own.get(f.id)!;
   };

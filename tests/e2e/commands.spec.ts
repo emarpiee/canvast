@@ -131,6 +131,28 @@ test("every control on the canvas, in the Library and in Settings runs a command
   for (const [view, n] of Object.entries(counts)) expect(n, `${view}: a new control must run a command (ADR 0205)`).toBeLessThanOrEqual(live.screens?.[view] ?? 0);
 });
 
+test("item.move and item.size place items on the view, sheet and all, one undo step each; item.create takes an outline's width and dash", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown>) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: { items: Array<{ id: string; box: { x: number; y: number; w: number; h: number } | null }> } }>;
+  const made = (await run("item.create", { kind: "rect", x: 500, y: 300, w: 100, h: 80, width: 6, dash: "dashed" })).made!;
+  const shape = await p.evaluate((id) => window.__canvastDebug.objects().find((o) => o.id === id), made[0]!);
+  expect(shape).toMatchObject({ dash: [3, 2] });
+  const box = async () => (await run("read.items", {})).value!.items.find((i) => i.id === made[0])!.box!;
+  const w0 = (await box()).w;
+  expect(await run("item.move", { ids: made, x: 620, y: 200 })).toMatchObject({ ok: true });
+  expect(await box()).toMatchObject({ x: 620, y: 200 });
+  expect(await run("item.move", { ids: made, dx: -20 })).toMatchObject({ ok: true });
+  expect((await box()).x).toBe(600);
+  expect(await run("item.size", { ids: made, w: 2 * w0 })).toMatchObject({ ok: true });
+  const sized = await box();
+  expect(sized).toMatchObject({ x: 600, y: 200 });
+  expect(Math.abs(sized.w - 2 * w0)).toBeLessThan(2); // (the outline grows with it)
+  await p.keyboard.press("Control+z");
+  await p.keyboard.press("Control+z");
+  expect((await box()).x).toBe(620);
+  expect(await run("item.move", { ids: ["nothing"], x: 0 })).toMatchObject({ ok: false });
+});
+
 test("a key's command is one row in Activity, its repeats folded: not listed again as the press it came in", async ({ app }) => {
   const p = app.page;
   await command(p, "item.create", { kind: "text", x: 0, y: 0, w: 200, text: "copy me" });

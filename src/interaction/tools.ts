@@ -202,6 +202,8 @@ export interface ToolHooks {
   revealList(at: ScreenPoint, pick: (ids: readonly ObjectId[], enter: readonly string[], additive: boolean) => void, opts: { onlyIfChoice: boolean; onOpen(): void; add?: boolean; touch?: boolean }): boolean;
   /** Takes the way to make a shape or a sheet from corner `a` to corner `b` without a drag (a command's: `item.create`), drawn as the tool draws it. */
   setMaker?(make: (tool: "shape" | "sheet", kind: Exclude<ShapeKind, "balloon">, a: ScreenPoint, b: ScreenPoint) => boolean): void;
+  /** Takes the way to move items by px of the view, or scale them about a point of it, without a drag (`item.move`, `item.size`): as a drag of the Select tool does, one undo step. */
+  setMover?(mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean }): void;
   /** Objects dragged off the canvas and let go over something that takes them (a reference window's board, ADR 0207): whether it took them (then they do not move). */
   droppedOff?(ids: readonly ObjectId[], clientX: number, clientY: number): boolean;
   /** This view is the one in use (several views of canvases: the main one, a pinned one): the keys are its own only then. Default: always. */
@@ -948,6 +950,38 @@ export function attachTools(
     editor.selectMade([obj.id]); // (the tool stays; its handles, a balloon's tail too, work on it: madeHandlePress)
   };
 
+  hooks.setMover?.((() => {
+    // (as a drag commits, without taking the items into the sheet under the pointer: a command keeps where each item belongs)
+    const apply = (label: string, preview: EditorState["preview"], ids: readonly ObjectId[]): boolean => {
+      editor.preview = preview;
+      try {
+        const n = ids.map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o).map((o) => homeObject(editor.previewed(o)!, doc.space));
+        editor.preview = { kind: "none" };
+        commit(label, n);
+        return true;
+      } catch (e) {
+        editor.preview = { kind: "none" };
+        editor.message = `Could not apply that change: ${(e as Error).message}`;
+        editor.changed();
+        return false;
+      }
+    };
+    // (a sheet carries what is on it, as a drag does)
+    const carried = (ids: readonly ObjectId[]): ObjectId[] => [...new Set([...ids, ...descendantsOf(doc.all(), new Set(ids.filter((id) => isContainer(doc.get(id)))))])];
+    return {
+      move: (ids, dx, dy) => {
+        if (g.kind !== "none" || editor.blockEdit()) return false;
+        const all = carried(ids);
+        const a = worldIn({ x: 0, y: 0 }, view.frame), b = worldIn({ x: dx, y: dy }, view.frame);
+        return apply(ids.length === 1 ? `Move ${doc.get(ids[0]!)?.kind ?? "item"}` : `Move ${ids.length} objects`, { kind: "move", ids: all, frame: view.frame, dx: D.sub(b.x, a.x), dy: D.sub(b.y, a.y) }, all);
+      },
+      scale: (ids, fixed, kx, ky) => {
+        if (g.kind !== "none" || editor.blockEdit()) return false;
+        const all = carried(ids);
+        return apply("Resize", { kind: "scale", ids: all, frame: view.frame, fixed: worldIn(fixed, view.frame), kx, ky, keepWidth: editor.lock !== null, keepRadius: editor.lockRadius }, all);
+      },
+    };
+  })());
   hooks.setMaker?.((tool, kind, a, b) => {
     if (g.kind !== "none" || editor.blockEdit()) return false;
     const was = { tool: editor.tool, kind: editor.shapeKind };

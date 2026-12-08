@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.25 — Nothing vanishes deep in a zoom (2026-12-08)
+
+- **Fixed:** zoomed in far (about 40 levels or more), everything inside an auto layout or on a clipping sheet vanished, and so did a picture in a clipping mask; the sheet or mask shape could no longer be placed and cut all of it away. It is now sorted by where the view is: wholly inside, it cuts nothing; outside, it hides what it holds; on its edge, it is cut exactly (B58) ([Rendering](README.md#rendering))
+- **Fixed:** zooming into a dashed or dotted outline, its dashes slid along the line as the view moved: the outline was cut at the view's edge and the pattern began again from the cut. Dashes are now placed by the true length along the whole outline (B58) ([Rendering](README.md#rendering))
+- **Added:** `item.move` and `item.size` place and size items by number, `item.create` takes an outline's `width` and `dash`, and `picture.setAdjust` sets adjustments by number, for agents and scripts ([Commands](README.md#commands))
+
+### For developers
+
+- `scene-view.ts`: `projectCutter` sorts a clipping sheet or mask member with `classifyCoarse` (cover, miss, exact) when it cannot be projected; `withMasks` drops a masked item whose members all miss (not inverted).
+- `path.ts`: `flatten(..., arcs)` keeps the true length of cut-away pieces (`FlatPath.arc`, `arcEnd`, `cubicLength`); `draw-objects.ts` draws dashes with `addDashes` from it.
+- `scripts/bench-vanish.mjs` (every kind of item, zoomed into fast and deep) and `scripts/bench-vectors.mjs` (large drawings), sharing `scripts/lib/bench-app.mjs`. `sheets.spec.ts` checks a shape on a sheet 48 levels in; `commands.spec.ts` checks `item.move`, `item.size` and the outline options; `path.test.ts` checks the cut-away lengths.
+
 ## 1.2.24 — A sharp edge when zooming out (2026-12-08)
 
 - **Fixed before release:** zooming out of a heavy view, the band round the shrunk picture was drawn at a quarter of the resolution (since 1.2.22), a fifth of its pixels unlike the exact picture; it is drawn at full resolution again, at no measured cost (8 copies of a 426-path drawing: a fast zoom 61 fps, worst frame 33 ms) (B55) ([Rendering](README.md#rendering))

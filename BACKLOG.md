@@ -51,6 +51,7 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 | B52 | The edge of a picture being cropped snaps to its sheet's edges and other lines, for an exact crop to a sheet | medium | closed | 1.1.33; asked by the owner 2026-12-06 (priority to confirm) |
 | B53 | Sheets are picked as frames are in design tools: an outline shows what a click picks, a sheet in a sheet is picked first, and an object larger than its sheet fills, fits or stretches to it in one click | medium | closed | 1.1.35–1.1.37; asked by the owner 2026-12-06 (compare with Figma; priority to confirm) |
 | B54 | The canvas's Dots pattern pans and zooms as smoothly as the grid (it lagged) | high | closed | 1.2.1; asked by the owner 2026-12-07 |
+| B58 | Every kind of item stays visible when zoomed into deeply, inside an auto layout or a clipping mask too, and dashed or dotted outlines keep their place | medium | closed | 1.2.25 |
 | B14 | Choose what goes in a backup (Advanced export) | medium | removed | Found done: 0.55.34 |
 | B15 | A font's "Aa" on its card on a canvas | low | removed | Found done: 0.50.40 |
 | B16 | Search keywords in the library and on the canvas | medium | removed | Found done: 0.50.40 |
