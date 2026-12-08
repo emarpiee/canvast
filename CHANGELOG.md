@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.15 — Moving a big copy without a freeze, undo kept (2026-12-08)
+
+- **Fixed:** duplicating a large vector drawing with Alt+drag (or moving a big selection) froze the app for about 15 seconds: snapping tested every moving point against every point nearby, and a copy lies right on its original. A move now tests at most a thousand of its points, spread over the whole selection, beside its box (B57) ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+- **Fixed:** after a few duplicates of a large drawing, Ctrl+Z could undo only the last one: the undo history counted the drawing's points again for every step, when a move or a copy shares them, and let the older steps go. Points that steps share now count once (B57) ([Limitations](README.md#limitations))
+
+### For developers
+
+- `snap-points.ts`: `MAX_SNAP_SOURCES` (1000) moving corners or sides per move, by an even stride; `near` walks the cells without making a set. `DocumentStore.historyBytes` counts each point array once over the whole history.
+
 ## 1.2.14 — Many simple shapes stay on tiles (2026-12-08)
 
 - **Fixed before release:** since the finer flattening of 1.2.13, a canvas of many simple shapes (as *Powers of two*) could be taken for a large vector drawing, drawn directly while zooming and its tiles thrown away at every rest. A view counts as curve points only past four times its object count (B55) ([Drawing and vector editing](README.md#drawing-and-vector-editing))

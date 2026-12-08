@@ -229,10 +229,17 @@ describe("the undo history", () => {
   it("lets the oldest steps go past what it may hold, and always keeps the last", () => {
     const doc = new DocumentStore();
     const points = Array.from({ length: 4_000_000 }, (_, i) => i % 1000);
-    for (let i = 0; i < 12; i++) doc.commit(doc.transaction("Draw", [stroke({ points })]));
+    for (let i = 0; i < 12; i++) doc.commit(doc.transaction("Draw", [stroke({ points: points.slice() })]));
     expect(doc.historySteps).toBeLessThan(12);
     expect(doc.historySteps).toBeGreaterThan(0);
     expect(doc.historyBytes()).toBeLessThanOrEqual(64 * 2 ** 20);
+  });
+  it("counts points that steps share once: a big drawing moved many times keeps every step (B57)", () => {
+    const doc = new DocumentStore();
+    const big = stroke({ points: Array.from({ length: 4_000_000 }, (_, i) => i % 1000) });
+    doc.commit(doc.transaction("Draw", [big]));
+    for (let i = 1; i <= 12; i++) doc.commit(doc.transaction("Move", [translate(doc.get(big.id)!, D.fromNumber(i), D.ZERO)]));
+    expect(doc.historySteps).toBe(13);
   });
 });
 

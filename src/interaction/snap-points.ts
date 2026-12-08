@@ -12,6 +12,8 @@ export type Seg = readonly [number, number, number, number];
 /** Most corners and sides kept for one gesture (a dense view would make the gesture start slow). */
 export const MAX_SNAP_POINTS = 20_000;
 export const MAX_SNAP_SEGS = 20_000;
+/** Most moving corners and sides tested on one pointer move, spread evenly over all of them: a large drawing moved has hundreds of thousands, and its box still snaps whole (snap.ts). */
+export const MAX_SNAP_SOURCES = 1000;
 /** Sides closer to parallel than this (in radians, about 3°) can lie flush. */
 export const FLUSH_ANGLE = 0.052;
 
@@ -51,12 +53,14 @@ export function snapTargets(points: readonly number[], segs: readonly Seg[], str
   return { pts, segs: kept, straight: new Set([...straight].filter((i) => i < kept.length)), ptCells, segCells };
 }
 
-const near = (cells: Map<number, number[]>, x: number, y: number): Set<number> => {
-  const out = new Set<number>();
+/** Each target in the cells round (x, y); one in two cells is met twice, which a search for the closest does not mind. */
+function* near(cells: Map<number, number[]>, x: number, y: number): Generator<number> {
   const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const v of cells.get(key(cx + i, cy + j)) ?? []) out.add(v);
-  return out;
-};
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = cells.get(key(cx + i, cy + j)); if (l) yield* l; }
+}
+
+/** The step through `n` sources that tests at most MAX_SNAP_SOURCES of them. */
+const strideOf = (n: number): number => Math.max(1, Math.ceil(n / MAX_SNAP_SOURCES));
 
 /** The closest point of a side to (x, y), and how far it is. */
 export function closestOnSeg([x0, y0, x1, y1]: Seg, x: number, y: number): { x: number; y: number; dist: number } {
@@ -77,7 +81,8 @@ export interface PointSnap {
 /** The closest corner-to-corner pair within `threshold`; `sources` are x, y pairs already moved by the pointer. */
 export function bestPointSnap(sources: ArrayLike<number>, t: SnapTargets, threshold = SNAP_PX): PointSnap | null {
   let best: PointSnap | null = null;
-  for (let s = 0; s < sources.length / 2; s++) {
+  const n = sources.length / 2;
+  for (let s = 0, step = strideOf(n); s < n; s += step) {
     const x = sources[2 * s]!, y = sources[2 * s + 1]!;
     for (const i of near(t.ptCells, x, y)) {
       const dist = Math.hypot(t.pts[2 * i]! - x, t.pts[2 * i + 1]! - y);
@@ -99,7 +104,8 @@ export interface OffsetSnap {
 /** The closest moving corner to any point of a side, within `threshold`. */
 export function bestEdgeSnap(sources: ArrayLike<number>, t: SnapTargets, threshold = SNAP_PX): OffsetSnap | null {
   let best: OffsetSnap | null = null;
-  for (let s = 0; s < sources.length / 2; s++) {
+  const n = sources.length / 2;
+  for (let s = 0, step = strideOf(n); s < n; s += step) {
     const x = sources[2 * s]!, y = sources[2 * s + 1]!;
     for (const i of near(t.segCells, x, y)) {
       const c = closestOnSeg(t.segs[i]!, x, y);
@@ -115,7 +121,8 @@ export function bestEdgeSnap(sources: ArrayLike<number>, t: SnapTargets, thresho
  */
 export function bestFlushSnap(sources: readonly Seg[], t: SnapTargets, threshold = SNAP_PX): OffsetSnap | null {
   let best: OffsetSnap | null = null;
-  for (const [src, [a0, b0, a1, b1]] of sources.entries()) {
+  for (let src = 0, step = strideOf(sources.length); src < sources.length; src += step) {
+    const [a0, b0, a1, b1] = sources[src]!;
     const mx = (a0 + a1) / 2, my = (b0 + b1) / 2;
     const sa = Math.atan2(b1 - b0, a1 - a0);
     for (const i of near(t.segCells, mx, my)) {

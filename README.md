@@ -2846,7 +2846,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Dense scenes | Zooming shows a scaled image, exact about 150 ms after you stop |
 | Far zoom-out | Too-small content is a soft mark you cannot select |
 | Very large documents | A million objects: about 940 MB and 6 s to load |
-| Undo on a canvas | The last 500 steps, or about 64 MiB of them if that comes first: big edits (pictures, patterns) keep fewer steps |
+| Undo on a canvas | The last 500 steps, or about 64 MiB of them if that comes first: big edits (pictures, patterns, large drawings made or changed) keep fewer steps. Moving or duplicating something big costs little, as steps share its points |
 | Large libraries | From 20,000 items on desktop, listed in pages; no *Similar pictures*, no counts on saved searches, no list of an item's copies in its details |
 | Copies of a file (desktop) | A copy found in another folder is an item of its own on desktop only; placed on a canvas it is its first item, and a backup carries it as its first item (not its own name, folder or tags) |
 | Frame rate | Measured on one desktop machine only |

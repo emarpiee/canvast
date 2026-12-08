@@ -33,22 +33,25 @@ const HISTORY_LIMIT = 500;
 // (undo of big edits keeps fewer steps: the history lives in memory beside the canvas's pictures and the Library's thumbnails)
 const HISTORY_BYTES = 64 * 2 ** 20;
 
-/** About what an object holds in memory, most of it its numbers. */
-function objectBytes(o: CanvasObject | null): number {
+/**
+ * About what an object holds in memory, most of it its numbers. Its point arrays are counted once however many steps share them: a move
+ * keeps the arrays it had, so a drawing of hundreds of thousands of points moved ten times costs ten positions, not ten drawings (B57).
+ */
+function objectBytes(o: CanvasObject | null, seen: Set<object>): number {
   if (!o) return 0;
-  if (o.kind === "stroke") return 300 + o.points.length * 8;
-  if (o.kind === "text") return 300 + o.md.length * 2 + (o.inShape?.n.length ?? 0) * 8 + (o.onPath?.n.length ?? 0) * 8;
-  if (o.kind === "path") return 300 + [...o.sub, ...(o.base ?? [])].reduce((t, s) => t + s.n.length * 8, 0);
+  const once = (a: { length: number }): number => (seen.has(a) ? 0 : (seen.add(a), a.length * 8));
+  if (o.kind === "stroke") return 300 + once(o.points);
+  if (o.kind === "text") return 300 + o.md.length * 2 + (o.inShape ? once(o.inShape.n) : 0) + (o.onPath ? once(o.onPath.n) : 0);
+  if (o.kind === "path") return 300 + [...o.sub, ...(o.base ?? [])].reduce((t, sp) => t + once(sp.n), 0);
   return 300;
 }
 
-const txBytes = new WeakMap<Transaction, number>();
-function bytesOf(tx: Transaction): number {
-  let n = txBytes.get(tx);
-  if (n === undefined) {
-    n = 200;
-    for (const m of [tx.before, tx.after]) for (const o of m.values()) n += objectBytes(o);
-    txBytes.set(tx, n);
+function bytesOf(txs: readonly Transaction[]): number {
+  const seen = new Set<object>();
+  let n = 0;
+  for (const tx of txs) {
+    n += 200;
+    for (const m of [tx.before, tx.after]) for (const o of m.values()) n += objectBytes(o, seen);
   }
   return n;
 }
@@ -133,7 +136,7 @@ export class DocumentStore {
 
   /** About what the undo history holds in memory, and how many steps. */
   historyBytes(): number {
-    return [...this.undoStack, ...this.redoStack].reduce((t, tx) => t + bytesOf(tx), 0);
+    return bytesOf([...this.undoStack, ...this.redoStack]);
   }
   get historySteps(): number {
     return this.undoStack.length + this.redoStack.length;
@@ -147,7 +150,7 @@ export class DocumentStore {
     this.undoStack.push(tx);
     if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
     this.redoStack.length = 0;
-    for (let held = this.historyBytes(); held > HISTORY_BYTES && this.undoStack.length > 1; ) held -= bytesOf(this.undoStack.shift()!);
+    while (this.undoStack.length > 1 && this.historyBytes() > HISTORY_BYTES) this.undoStack.shift();
     this.emit("do", new Set(tx.after.keys()));
   }
 
