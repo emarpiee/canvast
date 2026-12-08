@@ -3648,7 +3648,7 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .props-near[hidden] { display: none; }
 
 /* ---- The one dropdown list (ADR 0198: ui/combobox.ts): every <select> opens this, a menu of the app, not the browser's list ---- */
-.combo-pop { max-height: min(calc(12 * var(--menu-h)), calc(100dvh - 2 * var(--edge))); }
+.combo-pop { max-height: min(calc(12 * var(--menu-h)), calc(100dvh - 2 * var(--edge))); overflow-x: hidden; } /* (a list scrolls up and down only: a long name ends with …, never a sideways scrollbar) */
 .combo-pop .combo-item { display: flex; align-items: center; min-height: var(--field-h); padding: 0 var(--s-6); font: var(--font-control); border-radius: var(--r-md); cursor: pointer; white-space: nowrap; }
 .combo-pop .combo-item.is-active { background: var(--hud-hover); }
 .combo-pop .combo-item[aria-selected="true"] { font-weight: var(--weight-semibold); }
@@ -3659,7 +3659,8 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .combo-pop .combo-item[hidden], .combo-pop .combo-group[hidden] { display: none; }
 /* (a searched list: its field stays at the top while the rows scroll; a font's row in its own letters, its file name quieter after it) */
 .combo-pop .combo-search { position: sticky; top: calc(-1 * var(--s-2)); z-index: 1; margin: calc(-1 * var(--s-2)) calc(-1 * var(--s-2)) 0; padding: var(--s-4); background: inherit; }
-.combo-pop .combo-item[style] { font-size: var(--text-md); overflow: hidden; }
+.combo-pop .combo-item[style] { font-size: var(--text-md); }
+.combo-pop .combo-item { min-width: 0; overflow: hidden; }
 /* (a font list: the sample and the name each keep a share and end with …; as wide as it needs up to the window) */
 .combo-pop.is-fonts { width: min(var(--font-list-w), calc(100vw - 2 * var(--edge))); }
 .combo-pop .combo-sample[style] { font-size: var(--text-md); }
