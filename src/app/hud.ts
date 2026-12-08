@@ -95,6 +95,8 @@ export interface HudStatus {
   /** Bring the selection, or everything visible at this zoom, into view (the buttons beside zoom in and out). */
   fit(kind: "selection" | "all"): void;
   hasSelection(): boolean;
+  /** How many objects are selected (the info bar says it). */
+  selectedCount(): number;
   /** Previous view and next view (ADR 0116): whether each is there, going, and a way to hear that they changed. */
   canCameraBack(): boolean;
   canCameraForward(): boolean;
@@ -121,6 +123,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
       <button type="button" class="hud-zoom" data-testid="zoom-readout" title="Click to type a zoom level (e.g. 3000, 2^-500, 10^900)"></button>
       <input class="hud-zoom-input" data-testid="zoom-input" aria-label="Zoom level (log2), e.g. 3000, 2^-500 or 10^900" hidden spellcheck="false" autocomplete="off">
       <button type="button" class="hud-save" data-testid="save-status" aria-haspopup="dialog" aria-expanded="false" title="Storage status"></button>
+      <span class="hud-sel" data-testid="selection-readout" hidden></span>
       <span class="hud-pos" data-testid="position-readout"></span>
       <span class="hud-objects" data-testid="objects-readout" hidden></span>
       <span class="hud-fps" data-testid="fps-readout" aria-live="off" hidden></span>
@@ -166,8 +169,13 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
   status.subscribe(updateSave);
 
   const fitSelectionButton = root.querySelector<HTMLButtonElement>('[data-action="fit-selection"]')!;
+  const selEl = root.querySelector<HTMLElement>(".hud-sel")!;
   const syncFit = (): void => {
     fitSelectionButton.disabled = !status.hasSelection();
+    // (every mode says what is selected, Simple too: nothing while nothing is)
+    const n = status.selectedCount();
+    selEl.textContent = n ? `${n.toLocaleString("en")} selected` : "";
+    selEl.hidden = n === 0;
   };
   status.subscribeSelection(syncFit);
   syncFit();

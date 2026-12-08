@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.26 — What is selected, in the info bar (2026-12-09)
+
+- **Added:** the info bar says how many objects are selected ("3 selected"), in every mode, Simple (the default) too ([The info bar](README.md#the-info-bar))
+- **Docs:** the info bar's Simple mode shows no position; the README said it did
+
 ## 1.3.25 — Ctrl+B on selected texts (2026-12-09)
 
 - **Added:** `Ctrl+B`, `Ctrl+I` and `Ctrl+U` work on selected texts, one or many, not only while typing: every word on, or off when all have it, in one undo step ([Text](README.md#text))
