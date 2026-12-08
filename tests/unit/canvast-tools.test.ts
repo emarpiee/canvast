@@ -131,7 +131,7 @@ describe("canvast tools: the link to AI agents (mcp, ADR 0205)", () => {
     };
     const init = await handleMcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } }, app);
     expect(init?.result.protocolVersion).toBe("2025-03-26");
-    expect(init?.result.capabilities).toEqual({ tools: {} });
+    expect(init?.result.capabilities).toEqual({ tools: { listChanged: true } });
     expect(await handleMcp({ jsonrpc: "2.0", method: "notifications/initialized" }, app)).toBeNull();
     expect((await handleMcp({ jsonrpc: "2.0", id: 2, method: "tools/list" }, app))?.result.tools.map((t: { name: string }) => t.name)).toEqual(["command_list", "command_run", "command_batch"]);
     const list = await handleMcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "command_list", arguments: {} } }, app);
@@ -143,6 +143,18 @@ describe("canvast tools: the link to AI agents (mcp, ADR 0205)", () => {
     expect((await handleMcp({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "command_run", arguments: { id: "a", evil: 1 } } }, app))?.error.code).toBe(-32602);
     expect((await handleMcp({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "nope" } }, app))?.error.code).toBe(-32602);
     expect((await handleMcp({ jsonrpc: "2.0", id: 9, method: "nope" }, app))?.error.code).toBe(-32601);
+    // While canvast is connected: a tool per group of commands, marked from their risks; a refused command is left out
+    const rows = [{ id: "library.search", group: "Library", title: "Search", risk: "read" }, { id: "library.delete", group: "Library", title: "Delete", risk: "confirm" }, { id: "view.home", group: "View", title: "Home", risk: "read" }, { id: "x.secret", group: "View", title: "No", risk: "refused" }];
+    const live = { connected: () => true };
+    const app2 = async (method: string, params: unknown): Promise<unknown> => (method === "list" ? rows : (calls.push([method, params]), { ok: true }));
+    const tools = (await handleMcp({ jsonrpc: "2.0", id: 20, method: "tools/list" }, app2, "0", live))?.result.tools;
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(["command_list", "command_run", "command_batch", "canvast_library", "canvast_view"]);
+    expect(tools[3].annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(tools[4].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    expect(tools[4].inputSchema.properties.command.enum).toEqual(["view.home"]);
+    expect((await handleMcp({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: "canvast_view", arguments: { command: "view.home" } } }, app2, "0", live))?.result.isError).toBe(false);
+    expect(calls.at(-1)).toEqual(["run", { id: "view.home", options: {} }]);
+    expect((await handleMcp({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: "canvast_view", arguments: { command: "library.delete" } } }, app2, "0", live))?.result.isError).toBe(true);
     // (the agent's name, from its initialize, goes with each of its calls: canvast shows who did what)
     const session = {};
     await handleMcp({ jsonrpc: "2.0", id: 10, method: "initialize", params: { clientInfo: { name: "claude-code", title: "Claude Code" } } }, app, "0", session);
