@@ -735,7 +735,7 @@ Match a colour by eye: mix a swatch until it sits beside the Prussian blue of th
 | **Layouts** | A ring and box, a plane with a hue bar, sliders, or the ring with sliders under it |
 | **Text** | The colour as hex or another format |
 | **Eyedropper**, **recent** and **saved** colours | As in any picker |
-| **Numbers** | Change by dragging their name left or right; with `Shift` they snap to round steps worked out from the range (steps of 5 for 0–100, 10 for 0–255) |
+| **Numbers** | Change by dragging the field left or right, by 1 at most per step; with `Shift` they snap to round steps worked out from the range (steps of 5 for 0–100, 10 for 0–255), or move ten times faster when the range is long or open |
 | **Copy and paste** | A long press (or right click) on a swatch or saved gradient copies it without choosing it. Copying the hex field includes the `#`; pasting one drops it |
 | **Pasting CSS** | With shapes selected, a pasted CSS colour (hex, `rgb()`, `hsl()`, `oklch()` and the other notations, or a name such as `rebeccapurple`) or gradient (`linear-gradient(...)`, `radial-gradient(...)`, `conic-gradient(...)`) becomes their fill |
 | **Colour chips** | The colours of a selected pen stroke, or of several selected objects, show as chips in the Properties bar; changing a chip changes that colour everywhere it is used |

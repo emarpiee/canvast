@@ -3,7 +3,7 @@
  * `<label>` (wrapped or by `for`) inside `root` becomes draggable. The field gets `input` events while dragging and one `change` on release (so one
  * undo step). A press on the field that does not move goes into it (to type); a press on its name is only a label click, which focuses the field.
  * Shift snaps the value to round steps worked out from the range (`niceStep`: 100 has steps of 5, 255 of 10), so a round number is easy to land on;
- * a field with no range moves ten times faster instead.
+ * a field with no range, or a long one (over 1000), moves ten times faster instead.
  * `units`: text fields (matched by this selector, no label needed) whose value is a number with a unit ("16px", "50%") scrub the same way,
  * keeping the unit and never going below 0 (another program's fields, which are text to take a unit).
  */
@@ -79,10 +79,11 @@ export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or r
     if (perScreenPx) st = world;
     const span = max - min;
     // a short range (a count) moves a step every 8 px, a long one every 2 px; "any" is a hundredth of the range, or 1
-    if (!st) st = Number.isFinite(span) ? span / 100 : 1;
+    // ("any": a hundredth of a short range (0 to 1: 0.01), never more than 1, so a long range (a size up to 2000) does not jump by tens)
+    if (!st) st = Number.isFinite(span) ? Math.min(1, span / 100) : 1;
     const perPx = perScreenPx ? 1 : span / st <= 60 ? 1 / 8 : 1 / 2;
     // Shift, with a range: the value snaps to the round steps of the range; without one it moves ten times faster
-    const snap = e.shiftKey && !perScreenPx && Number.isFinite(span) ? niceStep(span) : 0;
+    const snap = e.shiftKey && !perScreenPx && Number.isFinite(span) && span <= 1000 ? niceStep(span) : 0; // (a long range: ten times faster instead, not steps of a hundred)
     let v = drag.start + Math.round(dx * perPx * (e.shiftKey && !snap ? 10 : 1)) * st;
     if (snap) v = Math.round(v / snap) * snap;
     v = Math.min(max, Math.max(min, v));
