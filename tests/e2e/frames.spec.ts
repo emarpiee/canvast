@@ -1895,6 +1895,7 @@ test("the pens differ: fine is one stroke, marker one translucent wide one, penc
   // The pen stays chosen after a reload.
   await p.keyboard.press("p");
   await p.getByRole("radio", { name: "Ink pen" }).click();
+  await p.evaluate(() => window.__canvastDebug.flushStorage()); // (the settings' copy written: a file:// page can lose localStorage over a reload)
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await p.keyboard.press("p");
