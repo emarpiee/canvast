@@ -735,7 +735,7 @@ Match a colour by eye: mix a swatch until it sits beside the Prussian blue of th
 | **Layouts** | A ring and box, a plane with a hue bar, sliders, or the ring with sliders under it |
 | **Text** | The colour as hex or another format |
 | **Eyedropper**, **recent** and **saved** colours | As in any picker |
-| **Numbers** | Change by dragging the field left or right: the value counts through every step, never skipping one (after a fast drag it counts on to where the pointer was, then is saved as one undo step), and what floats round the field stays in place until you let go; with `Shift` they snap to round steps worked out from the range (steps of 5 for 0–100, 10 for 0–255), or move ten times faster when the range is long or open |
+| **Numbers** | Change by dragging the field left or right: the value follows the pointer at once, a step every few pixels, and is saved as one undo step when you let go, and what floats round the field stays in place until you let go; with `Shift` they snap to round steps worked out from the range (steps of 5 for 0–100, 10 for 0–255), or move ten times faster when the range is long or open |
 | **Copy and paste** | A long press (or right click) on a swatch or saved gradient copies it without choosing it. Copying the hex field includes the `#`; pasting one drops it |
 | **Pasting CSS** | With shapes selected, a pasted CSS colour (hex, `rgb()`, `hsl()`, `oklch()` and the other notations, or a name such as `rebeccapurple`) or gradient (`linear-gradient(...)`, `radial-gradient(...)`, `conic-gradient(...)`) becomes their fill |
 | **Colour chips** | The colours of a selected pen stroke, or of several selected objects, show as chips in the Properties bar; changing a chip changes that colour everywhere it is used |
