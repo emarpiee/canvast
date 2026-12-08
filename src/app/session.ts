@@ -1185,6 +1185,18 @@ export class Session {
     return gone.length;
   }
 
+  /** The items whose file is gone (moved out of the workspace folder or deleted outside the app) leave the library; those a canvas uses stay. How many left. */
+  async removeMissing(quiet = false): Promise<number> {
+    if (!this.catalog) return 0;
+    // shortcut: lists the whole library to find them; give the stores a query of their own if a large library makes this slow
+    const missing = (await this.catalog.list()).entries.filter((e) => !e.present).map((e) => e.hash);
+    if (!missing.length) {
+      if (!quiet) this.tell("No item is missing its file.");
+      return 0;
+    }
+    return this.deleteAssets(missing);
+  }
+
   /**
    * Delete a canvas and its objects. If it is open, switch to a neighbour
    * first. Image originals stay in the asset library.

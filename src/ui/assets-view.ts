@@ -386,7 +386,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       <div class="assets-main">
         <div class="assets-scroll"><div class="assets-list-head"><span></span>${COLUMNS.map(headCell).join("")}</div><div class="assets-grid" role="list" data-testid="assets-grid"></div></div><div class="assets-trash" data-testid="assets-trash" hidden></div>
         <div class="assets-floats">
-        <div class="assets-filtered" data-testid="assets-filtered" role="status" hidden>${ICONS.funnelX}<span class="assets-filtered-text"></span><button type="button" data-action="show-all" data-testid="assets-show-all">Show all items</button></div>
+        <div class="assets-filtered" data-testid="assets-filtered" role="status" hidden>${ICONS.funnelX}<span class="assets-filtered-text"></span><button type="button" data-action="show-all" data-testid="assets-show-all">Show all items</button><button type="button" data-testid="assets-remove-missing" data-command="library.removeMissing" title="Items whose file is gone leave the library; those a canvas uses stay" hidden>Remove missing items</button></div>
         <button type="button" class="assets-to-top" data-action="to-top" data-testid="assets-to-top" title="Back to top (Home)" hidden>${ICONS.arrowUpToLine}Back to top</button>
         </div>
         <div class="viewer" data-testid="slide-view" role="region" aria-label="Viewer" tabindex="-1" hidden>
@@ -579,6 +579,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const resetFiltersBtn = root.querySelector<HTMLButtonElement>('[data-testid="assets-reset-filters"]')!;
   const filteredChip = root.querySelector<HTMLElement>('[data-testid="assets-filtered"]')!;
   const filteredText = filteredChip.querySelector<HTMLElement>(".assets-filtered-text")!;
+  const removeMissingBtn = filteredChip.querySelector<HTMLButtonElement>('[data-testid="assets-remove-missing"]')!;
   /** Sort order reversed from its usual one (newest, A to Z, largest and most used first). */
   let reversed = false;
   const SORT_LABEL: Record<Exclude<SortKey, PropColumn>, [usual: string, reversed: string]> = {
@@ -1962,6 +1963,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     // What hides items is said over the grid, with a way back to all of them (a filter left on looked like lost files).
     const why = [usageSel.value !== "all" ? usageSel.selectedOptions[0]?.text ?? "" : "", scope !== "all" ? scopeNameOf() : "", hushHere ? "concealed: listed only here" : "", search.value.trim() ? `“${search.value.trim()}”` : ""].filter(Boolean);
     filteredChip.hidden = !why.length || (rows.length >= all && !hushHere);
+    removeMissingBtn.hidden = scope !== "missing" || !rows.length || session.readOnly;
     if (!filteredChip.hidden) filteredText.textContent = hushHere ? `Showing ${plural(rows.length, "item")}: ${why.join(" · ")}` : `Showing ${rows.length} of ${plural(all, "item")}: ${why.join(" · ")}`;
     showPicked();
     const timed = (name: string, at: number): void => void (laps.length < 40 && laps.push([name, performance.now() - at])); // (a redraw after the opening adds its own, a few)
@@ -4946,6 +4948,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   root.querySelector<HTMLElement>('.assets-bar [data-action="slideshow"]')!.addEventListener("click", () => void pressCommand("library.slideshowShown"));
   // (Show all items over the grid and the reset button are one action: the search goes too)
   filteredChip.querySelector("button")!.addEventListener("click", () => resetFiltersBtn.click()); // view-state: (the filters)
+  removeMissingBtn.addEventListener("click", () => pressCommand("library.removeMissing"));
   // view-state: (the filters)
   resetFiltersBtn.addEventListener("click", () => {
     search.value = "";
@@ -5197,6 +5200,13 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     ...(desktopBridge() ? [lib("library.copyFiles", "Copy files", "The real files, to paste in a file manager", "edit", (o) => entriesOf(itemsOf(o)).then((ents) => copyItemsAsFiles(copyDeps, ents)), () => inLibrary() ?? (picked.size || selected ? null : REASON.noSelection), { options: [HASHES]})] : []),
     lib("library.paste", "Paste", "From the clipboard, into the library", "edit", () => pasteFromClipboard(), writable),
     lib("library.selectAll", "Select everything", "All that is listed", "edit", () => selectAll(), inLibrary),
+    lib("library.removeMissing", "Remove missing items", "Whose file is gone; those in use stay", "confirm", async () => {
+      const n = listing ? countSide(listing).missing : 0;
+      if (!n) return { ok: false, error: "No item is missing its file." };
+      if (!(await confirmDialog({ title: `Remove ${plural(n, "missing item")} from the library?`, lines: ["Their files are gone from the workspace folder (moved out of it or deleted outside the app). Items a canvas uses stay."], confirmLabel: "Remove" }))) return { ok: false, error: "Cancelled." };
+      await session.removeMissing();
+      await refresh();
+    }, () => inLibrary() ?? (session.readOnly ? REASON.readOnly : null), { asks: true }),
     lib("library.selectSeveral", "Select several", "Tap to add or remove", "edit", () => {
       selecting = severalOn = true;
       markPicked();
