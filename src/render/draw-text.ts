@@ -98,7 +98,7 @@ export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
       const path = new ExactPath(ctx, p, vp);
       let filled = false;
       for (const line of lay.lines) {
-        if (!o.onPath && (sy(line.bottom + TEXT_PAD_EM) < minY || sy(line.top - TEXT_PAD_EM) > maxY)) continue;
+        if (!o.onPath && (sy(line.bottom + TEXT_PAD_EM + (lay.ink ?? 0)) < minY || sy(line.top - TEXT_PAD_EM - (lay.ink ?? 0)) > maxY)) continue; // (letters taller than their line reach past it: lay.ink)
         // (on a curve the letters are placed in doubles anyway: exact arithmetic on them only costs, each frame)
         const deep = po.exact || (!o.onPath && !(emPx * line.scale * lineBig(line) <= DEEP_EM_PX));
         const pad = TEXT_PAD_EM * line.scale;
@@ -153,7 +153,7 @@ function strokeOutline(ctx: CanvasRenderingContext2D, p: Projection, vp: Viewpor
   ctx.beginPath();
   const path = new ExactPath(ctx, p, vp);
   for (const line of lay.lines) {
-    if (!o.onPath && (sy(line.bottom + TEXT_PAD_EM) < minY || sy(line.top - TEXT_PAD_EM) > maxY)) continue;
+    if (!o.onPath && (sy(line.bottom + TEXT_PAD_EM + (lay.ink ?? 0)) < minY || sy(line.top - TEXT_PAD_EM - (lay.ink ?? 0)) > maxY)) continue; // (letters taller than their line reach past it: lay.ink)
     const deep = exact || (!o.onPath && !(emPx * line.scale * lineBig(line) <= DEEP_EM_PX));
     for (const g of line.glyphs) {
       if (g.cp === 32 || !g.gid || (o.onPath ? curvedOff(o, line, g, p, exact, emPx, minX, maxX, minY, maxY) : sx(g.x + g.adv + TEXT_PAD_EM) < minX || sx(g.x - TEXT_PAD_EM) > maxX)) continue;

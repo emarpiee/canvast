@@ -561,7 +561,7 @@ export function unrotatedBounds(o: CanvasObject): LocalBounds {
   if (o.kind === "text") {
     if (o.onPath) return textPathBounds(o);
     const l = layoutOf(o);
-    const p = (TEXT_PAD_EM + (o.outline?.w ?? 0)) * o.size;
+    const p = textInk(o);
     return { minX: -p, minY: -p, maxX: l.width * o.size + p, maxY: l.height * o.size + p };
   }
   const p = o.points;
@@ -606,7 +606,8 @@ function turnedBox(o: CanvasObject, b: LocalBounds): LocalBounds {
 }
 
 /** How far a text's ink may reach past its lines (italics, bold, its outline), in local units; 0 for other kinds. */
-export const textInk = (o: CanvasObject): number => (o.kind === "text" ? (TEXT_PAD_EM + (o.outline?.w ?? 0)) * o.size : 0);
+export const textInk = (o: CanvasObject): number =>
+  o.kind === "text" ? (TEXT_PAD_EM + (o.onPath ? 0 : (layoutOf(o).ink ?? 0)) + (o.outline?.w ?? 0)) * o.size : 0;
 
 /**
  * The box an object is placed by: what it is selected, aligned, laid out and fitted with. A text's is its lines only, as a design
