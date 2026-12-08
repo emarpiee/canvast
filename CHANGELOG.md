@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.20 — Drawing back to 1.2.17 (2026-12-08)
+
+- **Fixed before release:** a canvas of large drawings zoomed slower in 1.2.18 and 1.2.19 than in 1.2.17, even with the graphics card's drawing off. The canvas draws exactly as in 1.2.17 again: the first try at drawing paths with the graphics card, and the outlines shared between copies with a time limit per frame that came with it, are taken out (B55, B56) ([Rendering](README.md#rendering))
+
+### For developers
+
+- `src/render/gl-paths.ts`, the debug hook's `gpuPaths`, `stepFlats`' content key, levels and frame budget, and their tests are removed (rendering files as at 1.2.17).
+
 ## 1.2.19 — Graphics card drawing off again (2026-12-08)
 
 - **Fixed before release:** the graphics card's drawing of filled paths (1.2.18) made a large drawing in many sheets far slower (about 1 fps on a real machine): each run of paths was copied into the canvas, tile by tile, and each copy waited for the card. It is off; the canvas draws with Canvas 2D as in 1.2.17, and keeps what 1.2.18 shares between copies (B56) ([Rendering](README.md#rendering))

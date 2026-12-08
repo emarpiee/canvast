@@ -4,7 +4,6 @@
  * same code as the canvas, on a canvas of its own with the camera fitted so the region fills it, so any size is sharp and nothing of the
  * screen (zoom, panels, other objects) is in it.
  */
-import { withoutGl } from "../render/gl-paths";
 import type { Viewport } from "../core/camera";
 import { lookAt, ZOOM_QUANTUM } from "../core/camera";
 import * as D from "../core/dyadic";
@@ -114,7 +113,7 @@ export function paintExport(deps: RenderDeps, t: ExportTarget, ctx: CanvasRender
     }
     if (extra.length) list = [...list, ...extra].sort((a, b) => a.obj.z - b.obj.z);
   }
-  return withoutGl(() => drawObjects(ctx, list, deps.assets, vp, 1, deps.theme));
+  return drawObjects(ctx, list, deps.assets, vp, 1, deps.theme);
 }
 
 /**

@@ -142,7 +142,7 @@ export interface ProjectedObject {
    * A path at a steady zoom step (B55): its outlines flattened once for the step (`flats`, in step units) and where they go on screen
    * (`x = ox + fx * k`). Drawing takes the step's shape under that scale instead of the points; `path` and `q` are worked out only when read.
    */
-  readonly step?: StepGeometry | undefined;
+  readonly step?: { readonly flats: readonly FlatPath[]; readonly k: number; readonly ox: number; readonly oy: number } | undefined;
   /**
    * A turned image or text (ADR 0018): `inner` is the object as if not turned,
    * seen by a camera that is moved and widened so the turned view fits in it.
@@ -214,7 +214,7 @@ class StepProjected implements ProjectedObject {
     private readonly cam: Camera,
     private readonly vp: Viewport,
     readonly corners: readonly (readonly [number, number])[] | undefined,
-    readonly step: StepGeometry,
+    readonly step: { readonly flats: readonly FlatPath[]; readonly k: number; readonly ox: number; readonly oy: number },
   ) {}
 
   get path(): readonly FlatPath[] {
@@ -353,102 +353,24 @@ const PATH_MAX_EXTENT = 2 ** 44;
 /** Larger than this on screen (px), a path is flattened for the view each time (cut to it), not whole once per step. */
 const STEP_MAX_PX = 8192;
 const INFINITE = { minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infinity };
-/** A path's outlines for one zoom level and where they go on screen (`ProjectedObject.step`). */
-export interface StepGeometry {
-  readonly flats: readonly FlatPath[];
-  readonly k: number;
-  readonly ox: number;
-  readonly oy: number;
-  /** Made for a level farther than the view's (the right one was not made yet, past this frame's time): drawn again once it is. */
-  readonly coarse?: boolean;
-}
+/** Each path's outlines flattened whole at its last zoom step, in px of that step from its own origin (a changed path is a new object). */
+const flatSteps = new WeakMap<CanvasObject, { sq: number; flats: readonly FlatPath[] }>();
 
 /**
- * One shape's outlines, for every path that has it: copies of a drawing, and a path moved (a new object with the same points), share them
- * instead of each flattening its own (B57). Found by a hash of the points, then checked number by number.
+ * A path's outlines flattened for a zoom level, kept while the zoom stays within half and twice it: flattened at that level to half the
+ * tolerance, so drawn up to twice as large they are still within FLAT_TOLERANCE_PX of the curve. They are drawn under a scale (`step` of
+ * a projection), so a zoom flattens a drawing again only every other level, not at every notch (B55: tens of thousands of curves were
+ * flattened again on almost every frame of a wheel zoom).
  */
-interface Geometry {
-  readonly subs: readonly SubPath[];
-  /** Outlines by level (px per unit, a power of two), the latest last. */
-  readonly levels: Map<number, readonly FlatPath[]>;
-}
-const geometryOf = new WeakMap<CanvasObject, Geometry>();
-const byHash = new Map<number, WeakRef<Geometry>[]>();
-/** Levels kept per shape: zooming in and out again does not flatten what was flattened a moment ago. */
-const LEVELS_KEPT = 3;
-
-function hashSubs(subs: readonly SubPath[]): number {
-  let h = 2166136261;
-  for (const sp of subs) {
-    h = Math.imul(h ^ (sp.closed ? 1 : 2) ^ (sp.n.length << 2), 16777619);
-    for (const v of sp.n) h = Math.imul(h ^ ((v * 4096) | 0), 16777619);
+export function stepFlats(o: Extract<CanvasObject, { kind: "path" }>, s: number): { sq: number; flats: readonly FlatPath[] } {
+  let c = flatSteps.get(o);
+  if (!c || s < c.sq / 2 || s >= c.sq * 2) {
+    const sq = 2 ** Math.floor(Math.log2(s));
+    const subs = pathSubs(o);
+    c = { sq, flats: flatten(subs, subs.map((p) => Float64Array.from(p.n, (v) => v * sq)), FLAT_TOLERANCE_PX / 2, INFINITE, 0) };
+    flatSteps.set(o, c);
   }
-  return h;
-}
-
-const sameSubs = (a: readonly SubPath[], b: readonly SubPath[]): boolean =>
-  a === b || (a.length === b.length && a.every((sa, i) => {
-    const sb = b[i]!;
-    if (sa.closed !== sb.closed || sa.n.length !== sb.n.length) return false;
-    if (sa.n === sb.n) return true;
-    for (let j = 0; j < sa.n.length; j++) if (sa.n[j] !== sb.n[j]) return false;
-    return true;
-  }));
-
-function geometryFor(o: Extract<CanvasObject, { kind: "path" }>): Geometry {
-  let g = geometryOf.get(o);
-  if (g) return g;
-  const subs = pathSubs(o);
-  const h = hashSubs(subs);
-  const refs = (byHash.get(h) ?? []).filter((w) => w.deref());
-  g = refs.map((w) => w.deref()!).find((x) => sameSubs(x.subs, subs));
-  if (!g) refs.push(new WeakRef((g = { subs, levels: new Map() })));
-  byHash.set(h, refs);
-  geometryOf.set(o, g);
-  return g;
-}
-
-/** When this frame's flattening must stop (`startFlatFrame`); outside a frame (picking, exports, tests) there is no limit. */
-let flatUntil = Infinity;
-let flatDeferred = false;
-/** Most time a frame spends flattening paths (ms): past it, a path is drawn from its nearest level made, and made right in a later frame. */
-export const FLAT_FRAME_MS = 6;
-export function startFlatFrame(ms = FLAT_FRAME_MS): void {
-  flatUntil = performance.now() + ms;
-  flatDeferred = false;
-}
-/** End the frame's flattening; true when some path was drawn from another level and needs another frame. */
-export function endFlatFrame(): boolean {
-  flatUntil = Infinity;
-  return flatDeferred;
-}
-
-/**
- * A path's outlines for a zoom level, used while the zoom stays within half and twice it: flattened at that level to half the tolerance, so
- * drawn up to twice as large they are still within FLAT_TOLERANCE_PX of the curve. They are drawn under a scale (`step` of a projection), so a
- * zoom flattens a shape again only past that, once for all its copies, and never for longer than a frame allows (B55, B57).
- */
-export function stepFlats(o: Extract<CanvasObject, { kind: "path" }>, s: number): { sq: number; flats: readonly FlatPath[]; coarse?: true } {
-  const g = geometryFor(o);
-  let near: number | null = null;
-  for (const [sq, flats] of g.levels) {
-    if (s >= sq / 2 && s < sq * 2) return { sq, flats };
-    // (a finer level only costs points; a coarser one is off the curve by its tolerance times how much larger it is drawn)
-    if ((sq > s || s / sq <= 8) && (near === null || Math.abs(Math.log2(s / sq)) < Math.abs(Math.log2(s / near)))) near = sq;
-  }
-  if (near !== null && performance.now() > flatUntil) {
-    flatDeferred = true;
-    return { sq: near, flats: g.levels.get(near)!, coarse: true };
-  }
-  const sq = 2 ** Math.floor(Math.log2(s));
-  const flats = flatten(g.subs, g.subs.map((p) => Float64Array.from(p.n, (v) => v * sq)), FLAT_TOLERANCE_PX / 2, INFINITE, 0);
-  g.levels.set(sq, flats);
-  if (g.levels.size > LEVELS_KEPT) {
-    // (the level farthest from this one goes)
-    const far = [...g.levels.keys()].reduce((a, b) => (Math.abs(Math.log2(b / sq)) > Math.abs(Math.log2(a / sq)) ? b : a));
-    g.levels.delete(far);
-  }
-  return { sq, flats };
+  return c;
 }
 
 /**
