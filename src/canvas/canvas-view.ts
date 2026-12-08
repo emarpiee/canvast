@@ -179,6 +179,8 @@ export function createCanvasView(d: CanvasViewDeps) {
     }
     const moving = t0 - movedAt < HOVER_REST_MS;
     if (moving && !hoverTimer) hoverTimer = setTimeout(() => ((hoverTimer = null), invalidate()), HOVER_REST_MS);
+    // (told only when it starts and when it rests: the bars by the selection hide while the view moves, the owner's ask)
+    if (moving !== editor.viewMoving) { editor.viewMoving = moving; queueMicrotask(() => editor.changed()); }
     const vp = view.viewport;
     // Axes and landmarks are world-frame content, re-expressed in the camera frame (once per frame change).
     if (backdrop?.f !== fc.f) backdrop = { f: fc.f, ...worldBackdrop(fc.f, LANDMARKS) };
@@ -278,10 +280,12 @@ export function createCanvasView(d: CanvasViewDeps) {
     // Inside a boolean group (ADR 0103) its members are drawn as outlines over its result, and are what can be selected.
     // The names above the items (ADR 0108, 0125): only looked for when the canvas has an item that can carry one.
     // (each overlay projects only the things it draws: the whole view's curves are in the tiles, not worked out again on every frame, B55)
-    const labelList = labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), editor.selection, settings.get("ui.names")))) : [];
+    // (hidden while the view pans or zooms, as the hover outline: back once it rests, HOVER_REST_MS)
+    const labelList = !moving && labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), editor.selection, settings.get("ui.names")))) : [];
     labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"));
     const members = editor.entered.length ? visibleObjects(doc, index, editor, fc, vp, undefined, { entered: editor.entered, mode: "members" }) : [];
-    const selected = editor.selection.size
+    // (the selection's outlines and handles hide while the view moves too, as the hover outline and the names)
+    const selected = editor.selection.size && !moving
       ? [...(visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.selection)).filter((po) => editor.selection.has(po.obj.id)), ...members.filter((po) => editor.selection.has(po.obj.id))]
       : [];
     const cropping = editor.cropId ? selected.find((po) => po.obj.id === editor.cropId && po.obj.kind === "image") : undefined;

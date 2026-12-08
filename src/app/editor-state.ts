@@ -328,6 +328,9 @@ export class EditorState {
     return true;
   }
 
+  /** The view is panning or zooming (set by the canvas when that starts and when it rests): the selection's outlines and the bars by it step aside. */
+  viewMoving = false;
+
   /** Something is being dragged on the canvas. A value typed or scrubbed in a field shows as a preview too, and is not this: the bars stay, and the field keeps the focus. */
   get gesturing(): boolean {
     // (a colour tried in the picker or a field is no drag: the bars keep showing what they edit, as for a value typed: "replace")

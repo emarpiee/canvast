@@ -3,7 +3,13 @@
 // duplicated to `copies`, and zoomed, panned, flicked and zoomed deep again; prints frames per second, frame times, long tasks and how
 // each slow frame was drawn (T tiles, P scaled preview, D directly; r tiles built, e edge ms, h holes), what share of the exact picture is
 // on screen mid-zoom, and undoes the copies. POWERS=<showcase.canvast>: the showcase's Powers of two canvas instead, zoomed and panned.
-// PROF=<prefix>: CPU profiles per phase; TRACE=<phase words>: a trace of that phase; SHOT=<png>: what shows right after duplicating.
+// Every way to zoom and pan is a phase: the wheel (and deep, and a fast flick), a trackpad pinch (Ctrl+wheel), the + - keys and arrows,
+// the zoom buttons and the wheel with everything selected, each in then out and out then in; a middle-button drag (and fast), Space+drag,
+// the Hand tool and Shift+wheel, each at five zooms (fit, in, 30 levels deep, out, 20 levels out); trips (home, previous view, fit all, a
+// jump by the zoom field). PHASES=<comma words>: only the phases whose names have one of them ("out-in", "deep in", "pinch").
+// WORKSPACE=<file.canvast> (CANVAS=<name>: which canvas of it): a whole workspace imported as a person would, then zoomed, flicked, panned and
+// zoomed deep (`npm run bench:zoom-pan` uses the repo's own docs/brand/canvast-brand-guidelines.canvast, its logo and guidelines).
+// PROF=<prefix>: CPU profiles per phase (read them with `npm run bench:profile -- <file>`); TRACE=<phase words>: a trace of that phase; SHOT=<png>: what shows right after duplicating.
 // Run from the repo root: node scripts/bench-vectors.mjs [canvast-x.AppImage] [copies] [drawing.svg]
 // (an AppImage opens on a throwaway workspace and profile, never the person's; without one: the build in Chromium, CANVAST_BUILD_DIR or dist)
 import { readFileSync, writeFileSync } from "node:fs";
@@ -15,16 +21,22 @@ const { page, browser, close } = await openApp(target);
 try {
   console.log("app", await page.evaluate(() => navigator.userAgent.match(/canvast\/[\d.]+/)?.[0]));
   let cx = 0, cy = 0;
-  const wheel = async (label, notches = 80) => {
+  const wheel = async (label, notches = 80, { out = false, level = 0 } = {}) => {
+    const sign = out ? -1 : 1; // (out: the phase zooms out first, then back in)
     if (!label.startsWith("Powers")) { await page.keyboard.press("Control+a"); await page.keyboard.press("f"); await page.waitForTimeout(600); await page.keyboard.press("Escape"); await page.waitForTimeout(600); }
-    await page.evaluate(() => { const w = window; const arr = []; w.__t = arr; w.__long = []; w.__k = { direct: 0, preview: 0, tiles: 0, built: 0 }; w.__slow = []; const tick = (t) => { if (w.__t !== arr) return; const prev = arr.at(-1); arr.push(t); if (prev && t - prev > 40) { const L = w.__canvastDebug.tileStats().last; w.__slow.push(Math.round(t - prev) + (L ? (L.preview ? "P" : "T") + (L.rendered ? "r" + L.rendered : "") + (L.edgeMs ? "e" + Math.round(L.edgeMs) : "") + (L.holes ? "h" : "") : "D")); } const st = w.__canvastDebug.tileStats(); const l = st.last; if (l && l === w.__seen) { requestAnimationFrame(tick); return; } w.__seen = l; if (!l) w.__k.direct++; else if (l.preview) w.__k.preview++; else { w.__k.tiles++; w.__k.built += l.rendered; } if (l && l.edgeMs) { w.__k.edgeFrames = (w.__k.edgeFrames ?? 0) + 1; w.__k.edgeMs = Math.round((w.__k.edgeMs ?? 0) + l.edgeMs); } if (l && l.holes) { w.__k.holeFrames = (w.__k.holeFrames ?? 0) + 1; w.__k.maxHoles = Math.max(w.__k.maxHoles ?? 0, l.holes); } w.__k.weight = st.weight; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
-      try { w.__po = new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__long.push(Math.round(e.duration)); }); w.__po.observe({ type: "longtask" }); } catch {} });
-    const aim = await page.evaluate(() => { const c = document.getElementById("canvas"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; const W = c.width, H = c.height, r = devicePixelRatio;
+    const aimAt = () => page.evaluate(() => { const c = document.getElementById("canvas"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; const W = c.width, H = c.height, r = devicePixelRatio;
       const ink = (x, y) => { const i = (y * W + x) * 4; return Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 60; };
       for (let R = 0; R < Math.max(W, H) / 2; R += 6) for (let k = 0; k < 32; k++) { const x = Math.round(W / 2 + R * Math.cos(k * Math.PI / 16)), y = Math.round(H / 2 + R * Math.sin(k * Math.PI / 16)); if (x > 400 * r && y > 60 * r && x < W - 80 * r && y < H - 80 * r && ink(x, y)) return [x / r, y / r]; }
       return [innerWidth / 2, innerHeight / 2]; });
+    // (at a zoom level first, then aimed again: the pointer is on the drawing there too)
+    if (level) { await page.evaluate((l) => window.__canvastDebug.runCommand(l > 0 ? "view.zoomIn" : "view.zoomOut", { levels: Math.abs(l) }), level); await page.waitForTimeout(1500); }
+    const aim = await aimAt();
     cx = Math.round(aim[0]); cy = Math.round(aim[1]);
     await page.mouse.move(cx, cy);
+    // (the frame timer starts after the aim: reading the canvas to aim stalls a frame, which is the test's, not the app's)
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const w = window; const arr = []; w.__t = arr; w.__long = []; w.__k = { direct: 0, preview: 0, tiles: 0, built: 0 }; w.__slow = []; const tick = (t) => { if (w.__t !== arr) return; const prev = arr.at(-1); arr.push(t); if (prev && t - prev > 40) { const L = w.__canvastDebug.tileStats().last; w.__slow.push(Math.round(t - prev) + (L ? (L.preview ? "P" : "T") + (L.rendered ? "r" + L.rendered : "") + (L.edgeMs ? "e" + Math.round(L.edgeMs) : "") + (L.holes ? "h" : "") : "D")); } const st = w.__canvastDebug.tileStats(); const l = st.last; if (l && l === w.__seen) { requestAnimationFrame(tick); return; } w.__seen = l; if (!l) w.__k.direct++; else if (l.preview) w.__k.preview++; else { w.__k.tiles++; w.__k.built += l.rendered; } if (l && l.edgeMs) { w.__k.edgeFrames = (w.__k.edgeFrames ?? 0) + 1; w.__k.edgeMs = Math.round((w.__k.edgeMs ?? 0) + l.edgeMs); } if (l && l.holes) { w.__k.holeFrames = (w.__k.holeFrames ?? 0) + 1; w.__k.maxHoles = Math.max(w.__k.maxHoles ?? 0, l.holes); } w.__k.weight = st.weight; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+      try { w.__po = new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__long.push(Math.round(e.duration)); }); w.__po.observe({ type: "longtask" }); } catch {} });
     const prof = process.env.PROF ? await page.context().newCDPSession(page) : null;
     if (prof) { await prof.send("Profiler.enable"); await prof.send("Profiler.setSamplingInterval", { interval: 200 }); await prof.send("Profiler.start"); }
   const tracing = process.env.TRACE && label.includes(process.env.TRACE);
@@ -41,9 +53,46 @@ try {
     } else if (notches === "fastzoom") {
       // a flick of the wheel: bursts of notches with no wait, out and in
       const zs = [];
-      for (let b = 0; b < 16; b++) { for (let i = 0; i < 8; i++) await page.mouse.wheel(0, b % 2 ? 120 : -120); await page.waitForTimeout(60); zs.push(await page.evaluate(() => { const c = window.__canvastDebug.camera(); return +(c.zi + c.zf).toFixed(1); })); }
+      for (let b = 0; b < 16; b++) { for (let i = 0; i < 8; i++) await page.mouse.wheel(0, sign * (b % 2 ? 120 : -120)); await page.waitForTimeout(60); zs.push(await page.evaluate(() => { const c = window.__canvastDebug.camera(); return +(c.zi + c.zf).toFixed(1); })); }
       console.log("    zoom levels after each burst:", zs.join(" "));
-    } else for (let i = 0; i < notches; i++) { await page.mouse.wheel(0, (i < notches / 2 ? -1 : 1) * 240); await page.waitForTimeout(4); }
+    } else if (notches === "pinch") {
+      // a trackpad pinch: Ctrl+wheel in small steps, in then out
+      await page.keyboard.down("Control");
+      for (let i = 0; i < 160; i++) { await page.mouse.wheel(0, sign * (i < 80 ? -8 : 8)); await page.waitForTimeout(4); }
+      await page.keyboard.up("Control");
+    } else if (notches === "shiftpan") {
+      // Shift+wheel: the wheel pans, both ways
+      await page.keyboard.down("Shift");
+      for (let i = 0; i < 120; i++) { await page.mouse.wheel(i % 40 < 20 ? 0 : 100, i % 80 < 40 ? 100 : -100); await page.waitForTimeout(4); }
+      await page.keyboard.up("Shift");
+    } else if (notches === "spacepan" || notches === "handpan") {
+      // Space held and a drag, or the Hand tool's drag
+      if (notches === "spacepan") await page.keyboard.down(" "); else await page.keyboard.press("h");
+      await page.mouse.down();
+      for (let i = 0; i < 160; i++) { const a = (i / 160) * 6 * Math.PI; await page.mouse.move(cx + 700 * Math.sin(a), cy + 350 * Math.sin(a / 2), { steps: 1 }); await page.waitForTimeout(4); }
+      await page.mouse.up();
+      if (notches === "spacepan") await page.keyboard.up(" "); else await page.keyboard.press("v");
+    } else if (notches === "keys") {
+      // the keys: + and - (and with Shift, four times as far), the arrows (and Shift for far)
+      const ins = ["=", "=", "=", "=", "=", "=", "=", "=", "Shift+=", "Shift+="], outs = ins.map((k) => k.replace("=", "-"));
+      for (const k of out ? [...outs, ...ins] : [...ins, ...outs]) { await page.keyboard.press(k); await page.waitForTimeout(30); }
+      for (const k of ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"]) for (let i = 0; i < 8; i++) { await page.keyboard.press(i < 6 ? k : `Shift+${k}`); await page.waitForTimeout(30); }
+    } else if (notches === "buttons") {
+      // the zoom buttons at the bottom right, pressed quickly
+      for (const a of [...Array(6).fill(out ? "zoom-out" : "zoom-in"), ...Array(6).fill(out ? "zoom-in" : "zoom-out")]) { await page.locator(`[data-action="${a}"]`).click(); await page.waitForTimeout(40); }
+    } else if (notches === "travel") {
+      // trips: home (0), back to where it was (Previous view), fit all, a jump far in by the zoom field and back
+      await page.keyboard.press("0"); await page.waitForTimeout(1200);
+      await page.keyboard.press("Alt+Shift+ArrowLeft"); await page.waitForTimeout(1200);
+      await page.locator('[data-action="fit-all"]').click(); await page.waitForTimeout(1200);
+      await page.getByTestId("zoom-readout").click(); await page.getByTestId("zoom-input").fill("2^60"); await page.getByTestId("zoom-input").press("Enter"); await page.waitForTimeout(1500);
+      await page.keyboard.press("Alt+Shift+ArrowLeft"); await page.waitForTimeout(1500);
+    } else if (notches === "selected") {
+      // everything selected while the wheel zooms (the bars and handles follow)
+      await page.keyboard.press("Control+a");
+      for (let i = 0; i < 60; i++) { await page.mouse.wheel(0, sign * (i < 30 ? -1 : 1) * 240); await page.waitForTimeout(4); }
+      await page.keyboard.press("Escape");
+    } else for (let i = 0; i < notches; i++) { await page.mouse.wheel(0, sign * (i < notches / 2 ? -1 : 1) * 240); await page.waitForTimeout(4); }
     await page.waitForTimeout(1500);
     if (tracing) await browser.stopTracing();
     if (prof) { const { profile } = await prof.send("Profiler.stop"); writeFileSync(`${process.env.PROF}-${label.replace(/\W+/g, "_")}.cpuprofile`, JSON.stringify(profile)); }
@@ -53,6 +102,38 @@ try {
     const over = g.filter((x) => x > 34).length;
     console.log(`${label}: ${(1000 * (r.t.length - 1) / (r.t.at(-1) - r.t[0])).toFixed(1)} fps, p50 ${q(0.5)} p95 ${q(0.95)} worst ${Math.round(g.at(-1) ?? 0)} ms, frames over 34 ms ${over}/${g.length}, long tasks ${r.long.length} (worst ${Math.max(0, ...r.long)} ms), wall ${Date.now() - t} ms, frames ${JSON.stringify(r.k)}\n    slow: ${r.slow.join(" ")}`);
   };
+  // Every way to zoom and pan, each timed (and profiled with PROF=); PHASES=<comma words> runs only the phases whose name has one of them
+  // zooms both ways (in then out, out then in); pans at five zooms (fit, in, deep in, out, far out); then the trips
+  const ZOOMS = [["zoom", 80], ["fast zoom", "fastzoom"], ["deep zoom", 160], ["pinch", "pinch"], ["keys", "keys"], ["buttons", "buttons"], ["zoom selected", "selected"]];
+  const PANS = [["pan", "pan"], ["fast pan", "fastpan"], ["space pan", "spacepan"], ["hand pan", "handpan"], ["shift wheel pan", "shiftpan"]];
+  const AT = [["fit", 0], ["zoomed in", 4], ["deep in", 30], ["zoomed out", -4], ["far out", -20]];
+  const ALL = [
+    ...ZOOMS.flatMap(([n, how]) => [[`${n} in-out`, how, {}], [`${n} out-in`, how, { out: true }]]),
+    ...PANS.flatMap(([n, how]) => AT.map(([at, level]) => [`${n} ${at}`, how, { level }])),
+    ["travel", "travel", {}],
+  ];
+  const pick = (process.env.PHASES ?? "").split(",").map((w) => w.trim()).filter(Boolean);
+  const suite = async (what) => { for (const [name, how, o] of ALL) if (!pick.length || pick.some((w) => name.includes(w))) await wheel(`${what}, ${name}`, how, o); };
+  if (process.env.WORKSPACE) {
+    await page.getByTestId("save-status").click();
+    await page.getByTestId("set-import-input").setInputFiles(process.env.WORKSPACE);
+    await page.getByTestId("choose-ok").click({ timeout: 3000 }).catch(() => {}); // (asked only when the file holds several boards)
+    await page.getByTestId("confirm-ok").click();
+    await page.getByTestId("toast").filter({ hasText: /Imported/ }).waitFor({ timeout: 180000 });
+    await page.keyboard.press("Escape");
+    if (process.env.CANVAS) {
+      await page.getByTestId("workspace-nav").click();
+      await page.getByTestId("workspace-menu").getByText(process.env.CANVAS, { exact: true }).click();
+      if (await page.getByTestId("workspace-menu").isVisible()) await page.keyboard.press("Escape");
+    }
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => document.activeElement?.blur());
+    const vw = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+    console.log(`workspace ${process.env.WORKSPACE.split("/").pop()}${process.env.CANVAS ? `, canvas ${process.env.CANVAS}` : ""}: ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects, window ${vw[0]}x${vw[1]} dpr ${vw[2]}`);
+    await suite("workspace");
+    await close();
+    process.exit(0);
+  }
   if (process.env.POWERS) {
     // the showcase imported as a person would, its Powers of two canvas at a bookmark (as the Pan and zoom check does)
     await page.getByTestId("save-status").click();
@@ -71,7 +152,7 @@ try {
     await page.evaluate(() => document.activeElement?.blur());
     const vw = await page.evaluate(() => [innerWidth, innerHeight]);
     console.log(`Powers of two: ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects`);
-    await wheel("Powers of two, zoom"); await wheel("Powers of two, fast zoom", "fastzoom"); await wheel("Powers of two, pan", "pan"); await wheel("Powers of two, fast pan", "fastpan");
+    await suite("Powers of two");
     await close();
     process.exit(0);
   }
@@ -124,7 +205,7 @@ try {
     console.log(`duplicate to ${c * 2} copies: ${Date.now() - td} ms, ${before} -> ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects`);
     await page.keyboard.press("Escape");
   }
-  if (copies > 1) { await wheel(`zoom, ${copies} copies`); await wheel(`pan, ${copies} copies`, "pan"); await wheel(`fast pan, ${copies} copies`, "fastpan"); await wheel(`fast zoom, ${copies} copies`, "fastzoom"); await wheel(`deep zoom, ${copies} copies`, 160); }
+  if (copies > 1) await suite(`${copies} copies`);
   // what is on screen mid-zoom (right after a burst of notches, no rest) against the view drawn exactly
   { const ratios = [];
     for (let b = 0; b < 8; b++) {
