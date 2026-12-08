@@ -85,7 +85,7 @@ export interface Adjust {
   readonly pixelShape?: "dots";
   /**
    * Shadows of what is drawn (not of a picture's pixels): a drop shadow behind it and an inner shadow inside its edge. Opacity 0 = none. The offset
-   * (`X`, `Y`: -100 to 100, a tenth of the object's size at the ends), the `Blur` and the `Spread` (how far the shadow is grown, or the inner one shrunk: 0 to 100, a twentieth of its size) are shares of the object's own
+   * (`X`, `Y`: -100 to 100, a tenth of the object's size at the ends), the `Blur` and the `Spread` (how far the shadow is grown, or the inner one shrunk: -100 to 100, a twentieth of its size; less than nothing the other way) are shares of the object's own
    * size, so they look the same at any zoom. The colour is `#rrggbb` (black when absent).
    */
   readonly dropOpacity?: number;
@@ -146,12 +146,12 @@ export const ADJUSTMENTS: readonly AdjustSpec[] = [
   { key: "dropX", label: "Across", min: -300, max: 300, pointwise: false },
   { key: "dropY", label: "Down", min: -300, max: 300, pointwise: false },
   { key: "dropBlur", label: "Blur", min: 0, max: 400, pointwise: false },
-  { key: "dropSpread", label: "Spread", min: 0, max: 400, pointwise: false },
+  { key: "dropSpread", label: "Spread", min: -400, max: 400, pointwise: false },
   { key: "innerOpacity", label: "Opacity", min: 0, max: 100, pointwise: false },
   { key: "innerX", label: "Across", min: -300, max: 300, pointwise: false },
   { key: "innerY", label: "Down", min: -300, max: 300, pointwise: false },
   { key: "innerBlur", label: "Blur", min: 0, max: 400, pointwise: false },
-  { key: "innerSpread", label: "Spread", min: 0, max: 400, pointwise: false },
+  { key: "innerSpread", label: "Spread", min: -400, max: 400, pointwise: false },
 ];
 
 /** Whether any layer has a drop or an inner shadow. */
@@ -175,7 +175,7 @@ export function reachFraction(a: Adjust | undefined, picture: boolean): number {
   if (!a) return 0;
   const blur = picture ? 0 : Math.max(0, ...layersOf(a).map((l) => l.blur ?? 0));
   const d = shadowOf(a, "drop");
-  return 3 * (blur / 100) * 0.02 * 2 + (d ? Math.max(Math.abs(d.x), Math.abs(d.y)) * SHADOW_OFFSET + 3 * d.blur * SHADOW_SOFT + d.spread * SHADOW_SOFT : 0);
+  return 3 * (blur / 100) * 0.02 * 2 + (d ? Math.max(Math.abs(d.x), Math.abs(d.y)) * SHADOW_OFFSET + 3 * d.blur * SHADOW_SOFT + Math.max(0, d.spread) * SHADOW_SOFT : 0);
 }
 
 /** A colour `#rrggbb` or `#rrggbbaa` with the colour adjustments made to it (anything else is returned as it is): what a coarse object seen from inside is drawn as. */

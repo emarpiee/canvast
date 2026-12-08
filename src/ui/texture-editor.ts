@@ -7,7 +7,7 @@ import { esc } from "./format";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { ICONS } from "./icons";
 import type { TextureMode, TextureSource, TexturePaint, TextureVary, TileAlign, TileType } from "../doc/texture";
-import { MAX_SCALE, MAX_SPACING, MAX_VARY_JITTER, MAX_VARY_ROTATION, MAX_VARY_SIZE, MAX_VARY_SKIP, MIN_SCALE, TEXTURE_MODES, TILE_ALIGNS, TILE_TYPES, noVary , newTexture } from "../doc/texture";
+import { MAX_SCALE, MAX_SPACING, MIN_SPACING, MAX_VARY_JITTER, MAX_VARY_ROTATION, MAX_VARY_SIZE, MAX_VARY_SKIP, MIN_SCALE, TEXTURE_MODES, TILE_ALIGNS, TILE_TYPES, noVary , newTexture } from "../doc/texture";
 
 /** What the app gives the editor: the person's choices on the canvas and in files, and words for a source. */
 export interface TextureHooks {
@@ -60,8 +60,8 @@ const FIELDS: readonly Field[] = [
   { key: "rotation", label: "Rotation °", min: -360, max: 360, step: 1, get: (t) => t.rotation, set: (t, v) => ({ ...t, rotation: clamp(v, -360, 360) }) },
   { key: "ox", label: "Offset X %", min: -1000, max: 1000, step: 1, get: (t) => t.offset[0] * 100, set: (t, v) => ({ ...t, offset: [clamp(v / 100, -1000, 1000), t.offset[1]] }) },
   { key: "oy", label: "Offset Y %", min: -1000, max: 1000, step: 1, get: (t) => t.offset[1] * 100, set: (t, v) => ({ ...t, offset: [t.offset[0], clamp(v / 100, -1000, 1000)] }) },
-  { key: "sx", label: "Space across %", min: 0, max: MAX_SPACING * 100, step: 1, tiled: true, get: (t) => t.spacing[0] * 100, set: (t, v) => ({ ...t, spacing: [clamp(v / 100, 0, MAX_SPACING), t.spacing[1]] }) },
-  { key: "sy", label: "Space down %", min: 0, max: MAX_SPACING * 100, step: 1, tiled: true, get: (t) => t.spacing[1] * 100, set: (t, v) => ({ ...t, spacing: [t.spacing[0], clamp(v / 100, 0, MAX_SPACING)] }) },
+  { key: "sx", label: "Space across %", min: MIN_SPACING * 100, max: MAX_SPACING * 100, step: 1, tiled: true, get: (t) => t.spacing[0] * 100, set: (t, v) => ({ ...t, spacing: [clamp(v / 100, MIN_SPACING, MAX_SPACING), t.spacing[1]] }) },
+  { key: "sy", label: "Space down %", min: MIN_SPACING * 100, max: MAX_SPACING * 100, step: 1, tiled: true, get: (t) => t.spacing[1] * 100, set: (t, v) => ({ ...t, spacing: [t.spacing[0], clamp(v / 100, MIN_SPACING, MAX_SPACING)] }) },
 ];
 /** Vary each copy (ADR 0173): shown under the grid, when the texture is repeated. */
 const VARY_FIELDS: readonly Field[] = [

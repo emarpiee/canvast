@@ -32,6 +32,14 @@ describe("placing items (doc/auto-layout.ts placeItems)", () => {
     expect(col.cells.map((c) => [c.x, c.y])).toEqual([[4, 1], [4, 16]]);
     expect([col.w, col.h]).toEqual([26, 29]);
   });
+  it("a gap less than nothing overlaps the items, at most wholly (it stops at the smallest item), so the sheet is never smaller than its largest", () => {
+    const over = placeItems(l({ flow: "row", gap: [-4, 0] }), 100, 100, two);
+    expect(over.cells.map((c) => c.x)).toEqual([0, 6]);
+    expect(over.w).toBe(26);
+    const most = placeItems(l({ flow: "row", gap: [-50, 0] }), 100, 100, two);
+    expect(most.cells.map((c) => c.x)).toEqual([0, 0]);
+    expect(most.w).toBe(20);
+  });
   it("a wrap breaks at the width of a sheet that keeps it; a grid has columns and rows as wide and tall as their largest", () => {
     const wrap = placeItems(l({ flow: "wrap", hug: [false, true] }), 30, 5, [{ w: 10, h: 10 }, { w: 20, h: 10 }, { w: 10, h: 10 }]);
     expect(wrap.cells.map((c) => [c.x, c.y])).toEqual([[0, 0], [10, 0], [0, 10]]);

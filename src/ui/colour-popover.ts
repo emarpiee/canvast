@@ -811,7 +811,7 @@ export function openTextBoxPopover(anchor: HTMLElement, o: TextBoxOptions): void
   pop.innerHTML =
     along +
     num("paraGap", "Paragraph space", String(Math.round(o.paraGap * 100) / 100), "em", 0, "0.05") +
-    num("indent", "First line in", String(Math.round(o.indent * 100) / 100), "em", 0, "0.1") +
+    num("indent", "First line in", String(Math.round(o.indent * 100) / 100), "em", -20, "0.1") +
     choices("caps", "Case", [["none", "Aa", "As typed"], ["upper", "AA", "UPPER CASE"], ["lower", "aa", "lower case"], ["title", "Ab", "Title Case: every word starts with a capital"], ["small", "Sc", "Small caps: lower case letters as smaller capitals"]], o.caps ?? "none") +
     num("maxLines", "Most lines", o.maxLines === null ? "0" : String(o.maxLines), "0 = all", 0, "1") +
     (o.shapeOpts ? "" : num("heightPx", "Height", o.heightPx === null ? "0" : String(Math.round(o.heightPx * 100) / 100), "px, 0 = auto", 0, "any") +

@@ -82,7 +82,7 @@ export function gridShape(sizes: ReadonlyArray<{ w: number; h: number }>, gapFra
  * the one rule for Arrange's grid and an auto layout grid by shape (ADR 0195).
  */
 export function shapedColumns(n: number, cellW: number, cellH: number, gapX: number, gapY: number, ratio = 1): number {
-  const c = Math.sqrt((Math.max(1, n) * (cellH + gapY) * ratio) / (cellW + gapX || 1));
+  const c = Math.sqrt((Math.max(1, n) * Math.max(1e-9, cellH + gapY) * ratio) / Math.max(1e-9, cellW + gapX)); // (a gap less than nothing: items overlap)
   return Math.min(Math.max(1, n), Math.max(1, Math.round(Number.isFinite(c) ? c : 1)));
 }
 

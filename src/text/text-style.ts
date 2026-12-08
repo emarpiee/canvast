@@ -70,7 +70,7 @@ export const NOTE_CARD = { fill: NOTE_COLOURS[0]!.fill, pad: 0.6, radius: 0.3 } 
 /** Size of a new text, in screen px. */
 export const NEW_TEXT_PX = 16;
 
-export const LOOK_LIMITS = { sizePx: [1, 2000], lineHeight: [0.5, 5], tracking: [-0.5, 2], paraGap: [0, 5], indent: [0, 20] } as const;
+export const LOOK_LIMITS = { sizePx: [1, 2000], lineHeight: [0.5, 5], tracking: [-0.5, 2], paraGap: [0, 5], indent: [-20, 20] } as const;
 const clamp = (v: number, [lo, hi]: readonly [number, number]): number => Math.min(hi, Math.max(lo, v));
 
 /** The look of a text at a zoom (`ppu`: screen px per local unit of the text, 0 when unknown: then there is no size). */

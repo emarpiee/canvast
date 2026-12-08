@@ -369,7 +369,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
           <button type="button" data-sheet-scale aria-pressed="false" aria-label="Scale contents with the sheet" title="Scale contents (kept with this sheet): when the sheet is resized, everything on it grows with it, whatever its pins say">${ICONS.sheetScale}</button></span>
         <span class="tb-count" data-kind="sheet" data-auto-layout hidden title="Auto layout: how what is on the sheet is placed. Lengths in px as seen now">
           <span class="seg" role="radiogroup" aria-label="Flow">${[["row", "Row: objects left to right", ICONS.flowRow], ["column", "Column: objects top to bottom", ICONS.flowColumn], ["wrap", "Wrap: rows that break at the sheet's width", ICONS.flowWrap], ["grid", "Grid: columns and rows", ICONS.flowGrid], ["masonry", "Masonry: columns of one width, each object in the shortest", ICONS.flowMasonry], ["justified", "Justified rows: each row one height, as wide as the sheet", ICONS.flowJustified]].map(([v, t, i]) => `<button type="button" role="radio" data-layout-flow="${v}" aria-checked="false" aria-label="${t}" title="${t}">${i}</button>`).join("")}</span>
-          <label>Gap <input type="number" data-layout-gap="0" data-name="Gap between objects" min="0" step="any" inputmode="decimal" aria-label="Gap between objects along the flow (px)" title="Gap between objects along the flow"></label><label><input type="number" data-layout-gap="1" min="0" step="any" inputmode="decimal" aria-label="Gap between lines (px)" title="Gap between lines (a wrap or a grid)"></label>
+          <label>Gap <input type="number" data-layout-gap="0" data-name="Gap between objects" step="any" inputmode="decimal" aria-label="Gap between objects along the flow (px)" title="Gap between objects along the flow"></label><label><input type="number" data-layout-gap="1" step="any" inputmode="decimal" aria-label="Gap between lines (px)" title="Gap between lines (a wrap or a grid)"></label>
           <label>Pad <input type="number" data-layout-pad="h" data-name="Padding at the sides" min="0" step="any" inputmode="decimal" aria-label="Padding left and right (px)" title="Padding left and right"></label><label><input type="number" data-layout-pad="v" min="0" step="any" inputmode="decimal" aria-label="Padding top and bottom (px)" title="Padding top and bottom"></label>
           <span data-layout-pad-sides hidden>${[["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]].map(([k, n]) => `<label>${n!.charAt(0).toUpperCase()} <input type="number" data-layout-pad="${k}" min="0" step="any" inputmode="decimal" aria-label="Padding ${n} (px)" title="Padding ${n}"></label>`).join("")}</span>
           <button type="button" data-layout-pad-each aria-pressed="false" aria-label="Padding of each side" title="Padding of each side: top, right, bottom, left">${ICONS.maximize}</button>
@@ -922,7 +922,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   q<HTMLElement>("[data-sheet-scale]")!.addEventListener("click", () => void pressCommand("sheet.toggleScale"));
   // Auto layout (ADR 0186): the flow, the gap and padding (typed in px as seen now, kept in the sheet's units), the alignment, hugging, columns.
   const layoutEl = <T extends HTMLElement>(sel: string): T => q<T>(`[data-auto-layout] ${sel}`)!;
-  const toUnits = (px: number): number => { const al = actions.autoLayout(); return al && al.ppu > 0 && al.ppu < Infinity ? Math.max(0, px) / al.ppu : NaN; };
+  const toUnits = (px: number): number => { const al = actions.autoLayout(); return al && al.ppu > 0 && al.ppu < Infinity ? px / al.ppu : NaN; }; // (a gap may be less than nothing: the items overlap)
   const setLayout = (layout: LayoutPatch, final = true): boolean => pressCommand("sheet.setLayout", { layout, live: !final });
   // commands: (setLayout runs sheet.setLayout)
   for (const b of qa<HTMLElement>("[data-layout-flow]")) b.addEventListener("click", () => void setLayout({ flow: b.dataset["layoutFlow"] as SheetLayout["flow"] }));
@@ -932,7 +932,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const al = actions.autoLayout(), u = toUnits(v);
     if (!al || !Number.isFinite(u)) return;
     const pad = [...al.layout.pad] as [number, number, number, number];
-    for (const i of at) pad[i] = u;
+    for (const i of at) pad[i] = Math.max(0, u);
     setLayout({ pad }, final);
   });
   // view-state: (shows a field for each side, or one for all)

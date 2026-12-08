@@ -82,7 +82,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   const refFull = refCss * t.a;
   // how many times smaller the layer is made
   const sigma = colour ? (maxBlur(a) / 100) * 0.02 * refFull : 0;
-  const spreadFull = Math.max(shadowOf(a, "drop")?.spread ?? 0, shadowOf(a, "inner")?.spread ?? 0) * SHADOW_SOFT * refFull;
+  const spreadFull = Math.max(0, shadowOf(a, "drop")?.spread ?? 0, Math.abs(shadowOf(a, "inner")?.spread ?? 0)) * SHADOW_SOFT * refFull;
   let s = 1;
   while ((sigma / s > SMOOTH_PX || spreadFull / s > MAX_SPREAD_PX || (fw / s) * (fh / s) > MAX_PIXELS) && s < 1024) s *= 2;
   const w = Math.ceil(fw / s), h = Math.ceil(fh / s);
@@ -132,7 +132,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
     let hole = out;
     if (inner.spread) {
       const e = layer(4, w, h);
-      e.filter = morphFilter("erode", inner.spread * SHADOW_SOFT * refDev);
+      e.filter = morphFilter(inner.spread > 0 ? "erode" : "dilate", Math.abs(inner.spread) * SHADOW_SOFT * refDev); // (less than nothing: the inner shadow drawn in from further out)
       e.drawImage(out, 0, 0);
       e.filter = "none";
       hole = e.canvas;
@@ -160,7 +160,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   if (drop) {
     // behind it: its shape (grown by the spread) in the shadow colour, moved, blurred, then the object over it
     const sh = layer(4, w, h);
-    if (drop.spread) sh.filter = morphFilter("dilate", drop.spread * SHADOW_SOFT * refDev);
+    if (drop.spread) sh.filter = morphFilter(drop.spread > 0 ? "dilate" : "erode", Math.abs(drop.spread) * SHADOW_SOFT * refDev); // (less than nothing: the shadow shrunk)
     sh.drawImage(out, 0, 0);
     sh.filter = "none";
     sh.globalCompositeOperation = "source-in";

@@ -48,7 +48,7 @@ function build(top: Adjust, id: string, blurPx = 0, ref = 0): string {
     f.push(`<feMerge result="${id}-main"><feMergeNode/></feMerge>`);
     const alphaOut = `0 0 0 0 0  0 0 0 0 0  0 0 0 0 0`;
     const shade = (s: NonNullable<typeof inner>, from0: string, tag: string): string => {
-      const grow = s.spread ? `<feMorphology in="${from0}" operator="dilate" radius="${n(s.spread * 0.05 * ref)}" result="${id}-${tag}m"/>` : "";
+      const grow = s.spread ? `<feMorphology in="${from0}" operator="${s.spread > 0 ? "dilate" : "erode"}" radius="${n(Math.abs(s.spread) * 0.05 * ref)}" result="${id}-${tag}m"/>` : "";
       const from = s.spread ? `${id}-${tag}m` : from0;
       return grow +
       `<feOffset in="${from}" dx="${n(s.x * 0.1 * ref)}" dy="${n(s.y * 0.1 * ref)}" result="${id}-${tag}o"/>` +
@@ -73,7 +73,7 @@ export const svgAdjustFilter = (a: Adjust, id: string, ref: number): string => (
 export function svgAdjustReach(a: Adjust, ref: number): number {
   const d = shadowOf(a, "drop");
   const blur = (Math.max(0, ...layersOf(a).map((l) => l.blur ?? 0)) / 100) * 0.02 * ref;
-  return Math.max(3 * blur, d ? (Math.max(Math.abs(d.x), Math.abs(d.y)) * 0.1 + 3 * d.blur * 0.05 + d.spread * 0.05) * ref : 0);
+  return Math.max(3 * blur, d ? (Math.max(Math.abs(d.x), Math.abs(d.y)) * 0.1 + 3 * d.blur * 0.05 + Math.max(0, d.spread) * 0.05) * ref : 0);
 }
 
 /** A sharpening's radius (px) for its Radius (0 to 100), and a grain's size (px) for its Size: one pixel at 0 (ADR 0190). */
