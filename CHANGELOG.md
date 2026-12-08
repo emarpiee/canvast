@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.17 — Corner cursors (2026-12-09)
+
+- **Fixed:** a corner of a long, low selection (a line of text) showed a sideways resize cursor; a corner's cursor now follows the box's diagonal ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed:** just above or below the edge of a thin selection said Rotate and turned it; turning starts only beyond a corner ([Arranging and snapping](README.md#arranging-and-snapping))
+
 ## 1.3.16 — Text with a small line height (2026-12-09)
 
 - **Fixed:** a text with a line height smaller than its letters could not be clicked on the parts of its letters above or below its lines, and those parts could disappear when zoomed far in ([Text](README.md#text))

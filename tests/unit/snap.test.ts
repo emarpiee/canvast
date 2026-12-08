@@ -51,5 +51,12 @@ describe("the rotate zone and the resize handles", () => {
     const handle: [number, number] = [497.5, 294];
     expect(inRotateZone({ x: 535, y: 344 }, frame as never, handle)).toBe(false);
     expect(inRotateZone({ x: 555, y: 364 }, frame as never, handle)).toBe(true);
+    // just below the bottom edge, near the corner: still beside the edge, so it does not turn
+    expect(inRotateZone({ x: 525, y: 360 }, frame as never, handle)).toBe(false);
+  });
+  it("a corner's resize cursor follows the box's diagonal, even on a long low box", async () => {
+    const { cornerCursor } = await import("../../src/interaction/tool-geometry");
+    const flat = [[0, 0], [600, 0], [600, 20], [0, 20]] as const;
+    expect([0, 1, 2, 3].map((i) => cornerCursor(flat, i))).toEqual(["nwse", "nesw", "nwse", "nesw"]);
   });
 });
