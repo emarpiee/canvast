@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.19 — No sideways scrollbar in lists (2026-12-09)
+
+- **Fixed:** the font list (and any dropdown list) could show a sideways scrollbar; lists scroll up and down only, long names end with … ([Fonts](README.md#text))
+
 ## 1.3.18 — Steady scrubbing (2026-12-09)
 
 - **Fixed:** scrubbing a number in a chip's popover moved the chips and the popover away from the pointer at once; they stay in place until the press is let go ([Numbers](README.md#the-interface-settings-and-keys))

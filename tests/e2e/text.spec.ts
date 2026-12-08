@@ -293,6 +293,8 @@ test("a font file is imported from the options bar, a text is set in it, and it 
   // The list is searched (by name or file), each font in its own letters; a click tries one with the list left open, Enter takes one and closes.
   await p.getByRole("combobox", { name: "Font" }).click();
   const list = p.locator(".combo-pop");
+  // (it scrolls up and down only: no sideways scrollbar, whatever the fonts' names and letters)
+  expect(await list.evaluate((e) => getComputedStyle(e).overflowX)).toBe("hidden");
   await list.getByRole("searchbox").fill("built in");
   await expect(list.locator(".combo-item:visible")).toHaveCount(1);
   await list.locator(".combo-item:visible").click();
