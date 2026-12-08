@@ -7,7 +7,7 @@ import { layoutOf, layoutText, setFont, LINE_HEIGHT } from "../../src/text/layou
 import { LOOK_LIMITS, lookOf, withLook } from "../../src/text/text-style";
 import { canonical, listNumbers, normalizeSpans, parse, serialize } from "../../src/text/markdown";
 import type { Block } from "../../src/text/markdown";
-import { deserializeObject, localBounds, newObjectId, serializeObject, validateObject } from "../../src/doc/model";
+import { deserializeObject, frameBounds, localBounds, newObjectId, serializeObject, validateObject } from "../../src/doc/model";
 import type { TextObject } from "../../src/doc/model";
 import { scaleAbout } from "../../src/doc/edit-ops";
 
@@ -253,6 +253,8 @@ describe("layout", () => {
     expect(layoutOf(o({ h: 5, valign: "bottom" })).lines[0]!.top).toBe(0); // words taller than the box start at the top and run past it
     expect(layoutOf(o({ h: 100 }))).toBe(layoutOf(o({ h: 100 }))); // cached
     expect(localBounds(o({ h: 100 })).maxY - localBounds(o({ h: 100 })).minY).toBeCloseTo(100 + 2 * 0.25 * 10); // (the padding the box has)
+    const fb = frameBounds(o({ h: 100 })); // (placed and selected by its lines only, as a design tool's text box)
+    [fb.minX, fb.minY, fb.maxX, fb.maxY].forEach((v, i) => expect(v).toBeCloseTo([0, 0, layoutOf(o({ h: 100 })).width * 10, 100][i]!, 9));
     expect(validateObject(deserializeObject(serializeObject(o({ h: 100, valign: "middle", paraGap: 1, indent: 2, caps: "small", maxLines: 3 })))).kind).toBe("text");
     expect(() => validateObject(o({ h: -1 }))).toThrow();
     expect(() => validateObject(o({ maxLines: 0 }))).toThrow();

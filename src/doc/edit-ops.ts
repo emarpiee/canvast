@@ -2,7 +2,7 @@ import * as D from "../core/dyadic";
 import type { WorldPoint } from "../core/camera";
 import { cosSin, normAngle } from "../core/angle";
 import type { CanvasObject, ImageObject, PathObject, SheetLayout } from "./model";
-import { localBounds, pivotOf } from "./model";
+import { frameBounds, localBounds, pivotOf } from "./model";
 import { mirroredPaint } from "./paint";
 import { flipped } from "./crop";
 import { scaleParams, scaleRadius, scaleSubs } from "./path";
@@ -271,9 +271,9 @@ export function localToWorld(o: CanvasObject, lx: number, ly: number): WorldPoin
   };
 }
 
-/** Exact world-space bounding box of an object. */
+/** Exact world-space box of an object, as it is placed (`frameBounds`). */
 export function worldBounds(o: CanvasObject): { min: WorldPoint; max: WorldPoint } {
-  const b = localBounds(o);
+  const b = frameBounds(o); // (a text by its lines, as it is selected and aligned)
   return { min: localToWorld(o, b.minX, b.minY), max: localToWorld(o, b.maxX, b.maxY) };
 }
 

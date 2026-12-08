@@ -1,5 +1,7 @@
 import { radiansFromAngle } from "../core/angle";
-import type { ProjectedObject } from "./projection";
+import type { ProjectedObject, ScreenBox } from "./projection";
+import { textInk, unrotatedBounds } from "../doc/model";
+import type { CanvasObject } from "../doc/model";
 
 /**
  * The outline and the box of a selection (ADR 0031). Every object is outlined by the rectangle it really occupies,
@@ -22,7 +24,7 @@ const rot = (x: number, y: number, c: number, s: number): Pt => [c * x - s * y, 
 export function itemCorners(po: ProjectedObject): Pt[] {
   const t = po.rotated;
   if (t) {
-    const b = t.inner.box;
+    const b = linesOnly(t.inner.box, po.obj);
     return ([[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]] as const).map(([x, y]) => {
       const [ox, oy] = rot(x - t.vvp.width / 2, y - t.vvp.height / 2, t.c, t.s);
       return [t.cx + ox, t.cy + oy] as Pt;
@@ -49,8 +51,21 @@ export function itemCorners(po: ProjectedObject): Pt[] {
     const r = po.radius;
     return ([[minX - r, minY - r], [maxX + r, minY - r], [maxX + r, maxY + r], [minX - r, maxY + r]] as const).map(([x, y]) => rot(x, y, c, s));
   }
-  const b = po.box;
+  const b = linesOnly(po.box, o);
   return [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]];
+}
+
+/** An object's box on screen as it is placed (`frameBounds`): a text's lines without its ink margin (a turned one: its whole box, as before). */
+export const frameBox = (po: ProjectedObject): ScreenBox => (po.obj.rot ? po.box : linesOnly(po.box, po.obj));
+
+/** A text's box on screen without the margin its ink may reach past its lines (`frameBounds`), as a design tool's text box; any other kind's as it is. */
+function linesOnly(b: ScreenBox, o: CanvasObject): ScreenBox {
+  const ink = textInk(o);
+  if (!ink) return b;
+  const u = unrotatedBounds(o);
+  const k = (b.maxX - b.minX) / (u.maxX - u.minX || 1); // (screen px per local unit)
+  const p = Math.min(ink * k, (b.maxX - b.minX) / 2, (b.maxY - b.minY) / 2);
+  return { minX: b.minX + p, minY: b.minY + p, maxX: b.maxX - p, maxY: b.maxY - p };
 }
 
 /** The shared rotation of the selected objects in radians, or null when they differ. */

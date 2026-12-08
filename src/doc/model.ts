@@ -592,25 +592,39 @@ export function pivotOf(o: CanvasObject): { x: number; y: number } {
   return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
 }
 
+/** The bounding box of a box `b` turned with `o` about its middle (b itself when `o` is not turned). */
+function turnedBox(o: CanvasObject, b: LocalBounds): LocalBounds {
+  if (!o.rot) return b;
+  const { c, s } = cosSin(o.rot);
+  const px = (b.minX + b.maxX) / 2;
+  const py = (b.minY + b.maxY) / 2;
+  const hx = (b.maxX - b.minX) / 2;
+  const hy = (b.maxY - b.minY) / 2;
+  const ex = Math.abs(c) * hx + Math.abs(s) * hy;
+  const ey = Math.abs(s) * hx + Math.abs(c) * hy;
+  return { minX: px - ex, minY: py - ey, maxX: px + ex, maxY: py + ey };
+}
+
+/** How far a text's ink may reach past its lines (italics, bold, its outline), in local units; 0 for other kinds. */
+export const textInk = (o: CanvasObject): number => (o.kind === "text" ? (TEXT_PAD_EM + (o.outline?.w ?? 0)) * o.size : 0);
+
+/**
+ * The box an object is placed by: what it is selected, aligned, laid out and fitted with. A text's is its lines only, as a design
+ * tool's text box, without the margin its ink may reach past them; every other kind's is its bounds.
+ */
+export function frameBounds(o: CanvasObject): LocalBounds {
+  if (o.kind !== "text") return localBounds(o);
+  const b = unrotatedBounds(o), p = textInk(o);
+  return turnedBox(o, { minX: b.minX + p, minY: b.minY + p, maxX: b.maxX - p, maxY: b.maxY - p });
+}
+
 export function localBounds(o: CanvasObject): LocalBounds {
   if (o.kind === "path") {
     let b = turnedBoxes.get(o);
     if (!b) turnedBoxes.set(o, (b = o.rot ? paintBounds(pathSubs(o), inkStyle(o)) : unrotatedBounds(o)));
     return b;
   }
-  if (o.kind !== "stroke") {
-    const b = unrotatedBounds(o);
-    if (!o.rot) return b;
-    // Bounding box of the turned rectangle.
-    const { c, s } = cosSin(o.rot);
-    const px = (b.minX + b.maxX) / 2;
-    const py = (b.minY + b.maxY) / 2;
-    const hx = (b.maxX - b.minX) / 2;
-    const hy = (b.maxY - b.minY) / 2;
-    const ex = Math.abs(c) * hx + Math.abs(s) * hy;
-    const ey = Math.abs(s) * hx + Math.abs(c) * hy;
-    return { minX: px - ex, minY: py - ey, maxX: px + ex, maxY: py + ey };
-  }
+  if (o.kind !== "stroke") return turnedBox(o, unrotatedBounds(o));
   const p = strokePoints(o);
   let minX = Infinity;
   let minY = Infinity;
