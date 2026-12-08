@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.21 — Trim space (2026-12-09)
+
+- **Added:** **Trim space** in Font options > Basics: a text's box hugs its letters, from the capitals' top to the last baseline and from the first letter's ink, with no space to take away by hand; it is aligned, snapped and laid out by its letters ([Text](README.md#text))
+
+### For developers
+
+- `TextObject.trim`, `text.setStyle` `trim`; `trimmed` in `src/text/layout.ts`
+
 ## 1.3.20 — The text editor follows the text (2026-12-09)
 
 - **Fixed:** while a text was typed its outline and its gradient were not shown; they are drawn as on the canvas (a gradient on a card shows its first colour while typed) ([Text](README.md#text))

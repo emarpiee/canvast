@@ -47,6 +47,8 @@ export interface TextLook {
   readonly maxLines?: number | null;
   /** Kerning of the font between letters. */
   readonly kerning?: boolean;
+  /** The box hugs the letters (no space above the capitals, below the last baseline or before the first letter). */
+  readonly trim?: boolean;
   /** OpenType feature tags that are on. */
   readonly features?: readonly string[];
   /** The values of the axes of a variable font; null = the font's own defaults. */
@@ -91,6 +93,7 @@ export function lookOf(o: TextObject, ppu: number): Required<Omit<TextLook, "siz
     list: listOf(o.md),
     maxLines: o.maxLines ?? null,
     kerning: o.kerning === true,
+    trim: o.trim === true,
     features: o.features ?? [],
     axes: o.axes ?? null,
     lineHeight: o.lineHeight ?? LINE_HEIGHT,
@@ -131,6 +134,7 @@ export function toolLook(look: TextLook, penColor: string): ReturnType<typeof lo
     list: "none",
     maxLines: look.maxLines ?? null,
     kerning: look.kerning === true,
+    trim: look.trim === true,
     features: look.features ?? [],
     axes: look.axes ?? null,
   };
@@ -164,7 +168,7 @@ function fitToShape(o: TextObject): TextObject {
 }
 
 export function withLook(o: TextObject, look: TextLook, ppu = 0): TextObject {
-  const { lineHeight: _l, tracking: _t, align: _a, autoWidth: _f, assetId: _i, gradient: _g, outline: _ol, card: _cd, h: _h, valign: _v, paraGap: _pg, indent: _in, caps: _c, maxLines: _ml, kerning: _k, features: _fe, axes: _ax, ...rest } = o;
+  const { lineHeight: _l, tracking: _t, align: _a, autoWidth: _f, assetId: _i, gradient: _g, outline: _ol, card: _cd, h: _h, valign: _v, paraGap: _pg, indent: _in, caps: _c, maxLines: _ml, kerning: _k, trim: _tr, features: _fe, axes: _ax, ...rest } = o;
   const lineHeight = look.lineHeight !== undefined ? clamp(look.lineHeight, LOOK_LIMITS.lineHeight) : o.lineHeight;
   const tracking = look.tracking !== undefined ? clamp(look.tracking, LOOK_LIMITS.tracking) : o.tracking;
   const align = look.align !== undefined ? look.align : o.align;
@@ -181,6 +185,7 @@ export function withLook(o: TextObject, look: TextLook, ppu = 0): TextObject {
   const indent = look.indent !== undefined ? clamp(look.indent, LOOK_LIMITS.indent) : o.indent;
   const caps = look.caps !== undefined ? (look.caps ?? undefined) : o.caps;
   const kerning = look.kerning !== undefined ? look.kerning : o.kerning === true;
+  const trim = look.trim !== undefined ? look.trim : o.trim === true;
   const features = look.features !== undefined ? tidyFeatures(look.features) : o.features;
   const axes = look.axes !== undefined ? (look.axes === null ? undefined : tidyAxes(look.axes)) : o.axes;
   const maxLines = look.maxLines !== undefined ? (look.maxLines === null ? undefined : Math.max(1, Math.round(look.maxLines))) : o.maxLines;
@@ -209,6 +214,7 @@ export function withLook(o: TextObject, look: TextLook, ppu = 0): TextObject {
     ...(caps ? { caps } : {}),
     ...(maxLines !== undefined ? { maxLines } : {}),
     ...(kerning ? { kerning: true as const } : {}),
+    ...(trim ? { trim: true as const } : {}),
     ...(features && features.length ? { features } : {}),
     ...(axes && Object.keys(axes).length ? { axes } : {}),
   };
@@ -218,7 +224,7 @@ export function withLook(o: TextObject, look: TextLook, ppu = 0): TextObject {
 }
 
 export const sameLook = (a: TextObject, b: TextObject): boolean =>
-  JSON.stringify(a.inShape) === JSON.stringify(b.inShape) && JSON.stringify(a.onPath) === JSON.stringify(b.onPath) && a.size === b.size && a.w === b.w && a.color === b.color && a.assetId === b.assetId && a.lineHeight === b.lineHeight && a.tracking === b.tracking && a.align === b.align && a.autoWidth === b.autoWidth && JSON.stringify(a.gradient) === JSON.stringify(b.gradient) && JSON.stringify(a.outline) === JSON.stringify(b.outline) && JSON.stringify(a.card) === JSON.stringify(b.card) && a.h === b.h && a.valign === b.valign && a.paraGap === b.paraGap && a.indent === b.indent && a.caps === b.caps && a.maxLines === b.maxLines && a.kerning === b.kerning && JSON.stringify(a.features) === JSON.stringify(b.features) && JSON.stringify(a.axes) === JSON.stringify(b.axes);
+  JSON.stringify(a.inShape) === JSON.stringify(b.inShape) && JSON.stringify(a.onPath) === JSON.stringify(b.onPath) && a.size === b.size && a.w === b.w && a.color === b.color && a.assetId === b.assetId && a.lineHeight === b.lineHeight && a.tracking === b.tracking && a.align === b.align && a.autoWidth === b.autoWidth && JSON.stringify(a.gradient) === JSON.stringify(b.gradient) && JSON.stringify(a.outline) === JSON.stringify(b.outline) && JSON.stringify(a.card) === JSON.stringify(b.card) && a.h === b.h && a.valign === b.valign && a.paraGap === b.paraGap && a.indent === b.indent && a.caps === b.caps && a.maxLines === b.maxLines && a.kerning === b.kerning && a.trim === b.trim && JSON.stringify(a.features) === JSON.stringify(b.features) && JSON.stringify(a.axes) === JSON.stringify(b.axes);
 
 /**
  * A look kept as a saved style (a Styles kind): size, line height, letter spacing, alignment, colour, gradient and outline. The width mode is the text's own
