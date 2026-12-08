@@ -4,7 +4,7 @@ import { mountBalloonBar, type BalloonActions } from "./balloon-bar";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { RATIO_PRESETS, formatRatio, parseRatio } from "../app/export-size";
 import { esc } from "./format";
-import { FONT_LIST, fontOption, type FontChoice } from "./font-choice";
+import { FONT_LIST, fontOption, fontSample, type FontChoice } from "./font-choice";
 import { refreshCombobox } from "./combobox";
 import { openMoreMenu } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
@@ -71,6 +71,8 @@ export interface ToolbarActions {
   selectedPin(): { h: string; v: string } | null;
   /** The look of the text being edited, else of the Text tool (when it is the tool), else of the first picked text (null: none), and changing it (ADR 0126). */
   selectedTextStyle(): ReturnType<typeof lookOf> | null;
+  /** The words of the selected text, on one line ("" for none): the font list shows each font in them. */
+  selectedTextWords(): string;
   setTextStyle(look: TextLook, final?: boolean): void;
   /** The fonts in the library a text can be set in (ADR 0127), and importing a font file into it (null: it was refused, and the person was told why). */
   fonts(): Promise<FontChoice[]>;
@@ -750,6 +752,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   let fontsRead = false;
   let fontHtml = "";
   const paintFonts = (): void => {
+    fontSelect.dataset["sample"] = fontSample(actions.selectedTextWords());
     const now = actions.selectedTextStyle()?.assetId ?? "";
     const known = new Set(fontList.map((f) => f.hash));
     const html = [fontOption("", null)]

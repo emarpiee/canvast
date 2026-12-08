@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.3 — Fonts shown in your words (2026-12-08)
+
+- **Changed:** the font lists show each font in the words of the text (the selected ones, else all, cut to 12 letters) with the font's name after them; the file name shows on hover, the list is wider (never past the window), and the sample and the name each end with … rather than push the other out ([Text](README.md#text))
+
+### For developers
+
+- `combobox.ts`: an option with `data-font` is a font row (`.combo-sample` from the select's `data-sample`, the name as its hint, the file as `data-title`, found by both); `fontSample` in `font-choice.ts`; the toolbar's actions gain `selectedTextWords`.
+
 ## 1.3.2 — Thumbnail size from the keys (2026-12-08)
 
 - **Added:** in the Library, `Ctrl` + the wheel over the items, `Ctrl+=` and `Ctrl+-` make the thumbnails larger or smaller, in the grid and in the list ([The gallery](README.md#the-gallery))
