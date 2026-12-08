@@ -4569,6 +4569,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     }
     if (target?.closest?.("dialog, " + TYPING)) return;
     if (e.altKey) return;
+    // view-state: (Ctrl+= and Ctrl+-: the size of the cards)
+    if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "_")) {
+      stepThumb(e.key === "-" || e.key === "_" ? -1 : 1);
+      e.preventDefault();
+      return;
+    }
     if (TRASH_WORD.test(search.value)) {
       if (e.key === "Escape") trashView.clear();
       else if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) (trashView.selectAll(), e.preventDefault());
@@ -5307,6 +5313,23 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   });
   // The thumbnail size, as it was left.
   applyThumbSize();
+  /** One step of the size slider up (1) or down (-1), as dragging it does, in the grid and in the list alike. */
+  const stepThumb = (dir: 1 | -1): void => {
+    const v = Math.max(Number(sizeInput.min), Math.min(Number(sizeInput.max), Number(sizeInput.value) + dir * Number(sizeInput.step || 24)));
+    if (v === Number(sizeInput.value)) return;
+    sizeInput.value = String(v);
+    sizeInput.dispatchEvent(new Event("input"));
+  };
+  let wheelAt = 0;
+  // view-state: (Ctrl+wheel over the items: the size of the cards, not the page's zoom)
+  grid.addEventListener("wheel", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || !e.deltaY) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now - wheelAt < 80) return; // (one step a notch; a touchpad's many small events are one)
+    wheelAt = now;
+    stepThumb(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
   // A column of the list is resized by dragging its header's right edge (double-click: back to its usual width); kept with the layout.
   let resizedAt = 0;
   // view-state: (a column's width)

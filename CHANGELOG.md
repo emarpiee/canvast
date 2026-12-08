@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2 — Thumbnail size from the keys (2026-12-08)
+
+- **Added:** in the Library, `Ctrl` + the wheel over the items, `Ctrl+=` and `Ctrl+-` make the thumbnails larger or smaller, in the grid and in the list ([The gallery](README.md#the-gallery))
+
 ## 1.3.1 — Less than nothing where it makes sense (2026-12-08)
 
 - **Changed:** an auto layout's gap can be less than 0: the items overlap, at most wholly, and the sheet is never smaller than its largest item ([Auto layout](README.md#auto-layout))
