@@ -330,7 +330,7 @@ Give prints a soft drop shadow so they read as paper laid on a table.
 | Colour | Temperature, tint, saturation, vibrance, red, green and blue |
 | Tone | Levels, curves, gradient map |
 | Detail | Blur (soft, motion along an angle, zoom out from the middle, spin round it), sharpen, grain, pixelate |
-| Shadows | **Drop shadow** and **inner shadow**: opacity, across, down, blur, spread and a colour each (chosen in the colour picker, which opens beside the panel) |
+| Shadows | **Drop shadow** and **inner shadow**: opacity, across, down, blur, spread and a colour each (chosen in the colour picker, which opens beside the panel). A spread less than 0 shrinks the shadow |
 
 | How it works | |
 | --- | --- |
@@ -409,7 +409,7 @@ Let a sheet lay its pictures out in a grid that stays tidy as you add more.
 | Control (Properties bar, sheet selected) | What it does |
 | --- | --- |
 | **Flow** | **Row**, **column**, **wrap** (rows that break at the sheet's width), **grid**, **masonry** or **justified rows** (see below) |
-| **Gap** | Between items along the flow, and between lines |
+| **Gap** | Between items along the flow, and between lines. Less than 0 overlaps the items, at most wholly (it stops at the smallest item's size) |
 | **Pad** | Padding left and right, top and bottom; the button beside it opens each side |
 | **Start, Centre, End** | Where objects sit across the flow (and the block of lines in a sheet with room for them) |
 | **Pack start, centre, end, Spread** | Where objects sit along the flow, in a sheet wider than they are. Shown only when there is room to pack in (not in a masonry, nor when the sheet fits its contents that way) |
@@ -872,7 +872,7 @@ Set a cover's type: a title and a subtitle in fonts of your own.
 | Feature | What it does |
 | --- | --- |
 | **Formatting** | Bold, italic, underline, strikethrough, links, colour and size of any range, headings, bulleted, numbered and nested lists (`Tab` nests a list item). The format bar stands just above the text being typed, as the Properties chips stand by the selection, and keeps its tools in groups with a line between them: style, the selected text (link, colour, the size menu and the font), paragraph (the paragraph and list menus) and finish. Its menus stay open after a choice, ticking the one made, until `Esc` or a click outside, and never cover the text. **Copy Markdown** is one click away |
-| **Appearance** | Colour or gradient, outline, size, line height, letter spacing, alignment, auto or fixed width, paragraph spacing, indent, case, line limit, a set height, kerning, OpenType features and the axes of variable fonts |
+| **Appearance** | Colour or gradient, outline, size, line height, letter spacing, alignment, auto or fixed width, paragraph spacing, indent (less than 0: a hanging indent, the lines after the first further in), case, line limit, a set height, kerning, OpenType features and the axes of variable fonts |
 | **Fonts** | Import `.ttf`, `.otf`, `.woff` or `.woff2` into the library, including variable fonts. One text may use several fonts. The font list (the Text tool's, and the format bar's for selected words) names each font as the font names itself, shows it in its own letters with its file name after it, and has a search field (by name or file); a click tries a font with the list still open, `Enter` takes one and closes it. A font added to the library shows in the list at once. Right-to-left and mixed-direction text are supported |
 | **Paragraph and box** | At the start of the text's bar: the paragraph and card settings (a text can sit on a coloured card; **Make note files** turns such texts into notes) |
 | **Text on a path** | *Path tools > Text along a path*: the text follows the path when it moves or changes, in the same undo step, and is plain text again when the path is deleted. A path put into a boolean group is followed as the group looks: its result. Two handles on the selected text: a diamond on the path slides it along (*Start at*), two arrows above the letters set how far off the path it sits. *Paragraph and box* sets the same, with the alignment along it and the side |

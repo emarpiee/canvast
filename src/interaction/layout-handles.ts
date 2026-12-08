@@ -64,7 +64,8 @@ export const handleLies = (h: LayoutHandle, flow: SheetLayout["flow"]): boolean 
 /** The length a handle sets, after a drag of (`dx`, `dy`) CSS px from where it started at `v0` (units): inward makes padding more, away from the first item the gap. */
 export function draggedLength(h: LayoutHandle, flow: SheetLayout["flow"], v0: number, dx: number, dy: number, ppu: number): number {
   const d = h.what === "pad" ? (h.side === 0 ? dy : h.side === 1 ? -dx : h.side === 2 ? -dy : dx) : handleLies(h, flow) ? dy : dx;
-  return Math.max(0, v0 + d / ppu);
+  const v = v0 + d / ppu;
+  return h.what === "pad" ? Math.max(0, v) : v; // (a gap may be less than nothing: the items overlap)
 }
 
 /** The layout with one handle's length set. */

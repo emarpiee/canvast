@@ -299,7 +299,8 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
     const list = b.type === "ul" || b.type === "ol";
     const level = list ? b.level ?? 0 : 0;
     const indent = list ? LIST_INDENT * (level + 1) : 0;
-    const startIn = b.type === "p" ? firstIndent : 0; // the first line of a paragraph starts further in
+    // the first line of a paragraph starts further in; less than nothing, the others do instead (a hanging indent)
+    const startIn = b.type === "p" ? Math.max(0, firstIndent) : 0, restIn = b.type === "p" ? Math.max(0, -firstIndent) : 0;
     let avail = wrapEm - indent;
     /** The room for the next line: the first height of the shape from here where one fits. */
     const refit = (): void => {
@@ -353,14 +354,14 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
           mx += a.adv;
         }
       }
-      let x = indent + (first ? startIn : 0);
+      let x = indent + (first ? startIn : restIn);
       // set in the order the line is read in (the letters were kept in the order they are typed)
       const set = glyphs.some((g) => g.level) ? visualOrder(glyphs.map((g) => g.level), 0, glyphs.length).map((k) => glyphs[k]!) : glyphs;
       for (const g of set) {
         placed.push({ cp: g.cp, gid: g.gid, x, adv: g.adv * s, bold: g.bold, italic: g.italic, ...(g.k !== 1 ? { k: g.k } : {}), ...(g.color ? { color: g.color } : {}), ...(g.under ? { under: true as const } : {}), ...(g.strike ? { strike: true as const } : {}), ...(g.link ? { link: g.link } : {}), ...(g.face ? { face: g.face } : {}), ...(g.sub ? { sub: true as const } : {}) });
         x += g.adv * s;
       }
-      if (align === "justify" && !last && (flow ? !!band : Number.isFinite(wrapEm))) x = justify(placed, glyphs.length, indent + (first ? startIn : 0), band ? band.x1 - band.x0 : wrapEm);
+      if (align === "justify" && !last && (flow ? !!band : Number.isFinite(wrapEm))) x = justify(placed, glyphs.length, indent + (first ? startIn : restIn), band ? band.x1 - band.x0 : wrapEm);
       if (flow) {
         // (in its stretch of the shape, aligned there)
         const w = band ? band.x1 - band.x0 : wrapEm;
@@ -395,7 +396,7 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
         emit(lastSpace >= 0 ? line.slice(0, lastSpace) : line);
         refit();
         line = carry;
-        x = carry.reduce((t, g) => t + g.adv * s, 0);
+        x = restIn + carry.reduce((t, g) => t + g.adv * s, 0);
         lastSpace = -1;
       }
       if (c.cp === 32) lastSpace = line.length;

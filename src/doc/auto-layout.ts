@@ -183,9 +183,16 @@ function trackSizes(tracks: readonly LayoutTrack[] | undefined, count: number, h
  * next free place, row by row, as many columns and rows as they span (one that does not fit on a row goes to the next); a spanning item
  * larger than its tracks widens the ones that hug. An item sits in its place by the alignments, or fills it.
  */
+/** The gaps, where a gap less than nothing (items overlap) stops at the smallest item's size: at most items lie wholly over each other,
+ *  so what holds them is never smaller than its largest item. */
+function gapsOf(l: SheetLayout, items: readonly ItemSize[]): [number, number] {
+  const least = (k: "w" | "h"): number => (items.length ? Math.min(...items.map((i) => i[k])) : 0);
+  return [Math.max(l.gap[0], -least("w")), Math.max(l.gap[1], -least("h"))];
+}
+
 function placeGrid(l: SheetLayout, W: number, H: number, items: readonly ItemSize[]): { cells: Cell[]; w: number; h: number } {
   const [padT, padR, padB, padL] = l.pad;
-  const [gapX, gapY] = l.gap;
+  const [gapX, gapY] = gapsOf(l, items);
   const innerW = W - padL - padR, innerH = H - padT - padB;
   const n = items.length;
   if (!n) return { cells: [], w: l.hug[0] ? padL + padR : W, h: l.hug[1] ? padT + padB : H };
@@ -244,7 +251,7 @@ function placeGrid(l: SheetLayout, W: number, H: number, items: readonly ItemSiz
  */
 function placeMasonry(l: SheetLayout, W: number, H: number, items: readonly ItemSize[]): { cells: Cell[]; w: number; h: number } {
   const [padT, padR, padB, padL] = l.pad;
-  const [gapX, gapY] = l.gap;
+  const [gapX, gapY] = gapsOf(l, items);
   const innerW = W - padL - padR, innerH = H - padT - padB;
   const n = items.length;
   const C = Math.min(Math.max(1, n), columnsOf(l, items, W, H));
@@ -269,7 +276,7 @@ function placeMasonry(l: SheetLayout, W: number, H: number, items: readonly Item
  */
 function placeJustified(l: SheetLayout, W: number, H: number, items: readonly ItemSize[]): { cells: Cell[]; w: number; h: number } {
   const [padT, padR, padB, padL] = l.pad;
-  const [gapX, gapY] = l.gap;
+  const [gapX, gapY] = gapsOf(l, items);
   const innerW = W - padL - padR, innerH = H - padT - padB;
   const room = l.hug[0] ? Infinity : Math.max(0, innerW);
   const target = l.rowHeight ?? median(items.map((i) => i.h).filter((h) => h > 0));

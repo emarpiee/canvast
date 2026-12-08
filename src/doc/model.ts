@@ -168,7 +168,7 @@ export const isSheetLayout = (l: unknown): l is SheetLayout => validLayout(l);
 const validLayout = (l: unknown): l is SheetLayout => {
   const o = l as SheetLayout | null;
   const len = (v: unknown): boolean => typeof v === "number" && Number.isFinite(v) && v >= 0;
-  return typeof o === "object" && o !== null && LAYOUT_FLOWS.includes(o.flow) && Array.isArray(o.gap) && o.gap.length === 2 && o.gap.every(len) && Array.isArray(o.pad) && o.pad.length === 4 && o.pad.every(len) &&
+  return typeof o === "object" && o !== null && LAYOUT_FLOWS.includes(o.flow) && Array.isArray(o.gap) && o.gap.length === 2 && o.gap.every((v) => typeof v === "number" && Number.isFinite(v)) && Array.isArray(o.pad) && o.pad.length === 4 && o.pad.every(len) &&
     (LAYOUT_ALIGNS as readonly string[]).includes(o.align) && (LAYOUT_JUSTIFIES as readonly string[]).includes(o.justify) && Array.isArray(o.hug) && o.hug.length === 2 && o.hug.every((v) => typeof v === "boolean") &&
     (o.columns === undefined || (Number.isInteger(o.columns) && o.columns >= 1 && o.columns <= 1024)) &&
     [o.cols, o.rows].every((ts) => ts === undefined || (Array.isArray(ts) && ts.length <= 1024 && ts.every(validTrack))) &&
@@ -799,7 +799,7 @@ export function validateObject(o: CanvasObject): CanvasObject {
     if (o.h !== undefined) positive(o.h, "h");
     if (o.valign !== undefined && !(o.valign === "middle" || o.valign === "bottom")) throw new InvalidObjectError("bad vertical alignment");
     if (o.paraGap !== undefined && !(Number.isFinite(o.paraGap) && o.paraGap >= 0 && o.paraGap <= 5)) throw new InvalidObjectError("bad paragraph space");
-    if (o.indent !== undefined && !(Number.isFinite(o.indent) && o.indent >= 0 && o.indent <= 20)) throw new InvalidObjectError("bad indent");
+    if (o.indent !== undefined && !(Number.isFinite(o.indent) && o.indent >= -20 && o.indent <= 20)) throw new InvalidObjectError("bad indent");
     if (o.caps !== undefined && !(o.caps === "upper" || o.caps === "lower" || o.caps === "title" || o.caps === "small")) throw new InvalidObjectError("bad case");
     if (o.maxLines !== undefined && !(Number.isInteger(o.maxLines) && o.maxLines >= 1 && o.maxLines <= 10000)) throw new InvalidObjectError("bad line limit");
     if (o.kerning !== undefined && o.kerning !== true) throw new InvalidObjectError("bad kerning");

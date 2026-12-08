@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.1 — Less than nothing where it makes sense (2026-12-08)
+
+- **Changed:** an auto layout's gap can be less than 0: the items overlap, at most wholly, and the sheet is never smaller than its largest item ([Auto layout](README.md#auto-layout))
+- **Changed:** a shadow's spread can be less than 0: a drop shadow shrinks, an inner shadow is drawn in from further out ([Adjust](README.md#adjust))
+- **Changed:** a texture's space across and down can be less than 0 (to −50 %): the tiles overlap
+- **Changed:** a text's first-line indent can be less than 0: a hanging indent, the lines after the first further in ([Text](README.md#text))
+
+### For developers
+
+- `#debug`: the developer panel sits level with the tool rail's top and the debug readout under it, beside the rail; the readout takes no pointer, so neither covers the rail nor each other.
+- `auto-layout.ts` `gapsOf` stops a negative gap at the smallest item; `isSheetLayout` takes any finite gap (padding stays 0 or more); `shapedColumns` guards a cell and gap of 0 or less. Unit test in `auto-layout.test.ts`.
+
 ## 1.3.0 — Large drawings that zoom smoothly, nothing lost deep in a zoom (2026-12-08)
 
 Large vector drawings and many copies of them pan and zoom smoothly, and duplicating one no longer freezes the app. Every kind of item stays visible when zoomed into deeply, inside an auto layout or a clipping mask too, and dashed outlines hold still.

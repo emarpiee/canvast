@@ -123,6 +123,8 @@ export const TILE_SHARE = 0.25;
 export const MIN_SCALE = 0.01;
 export const MAX_SCALE = 100;
 export const MAX_SPACING = 20;
+/** Less than nothing, tiles overlap: by at most half a tile (each cell then draws its neighbours' tiles that reach into it). */
+export const MIN_SPACING = -0.5;
 
 const HASH = /^[0-9a-f]{64}$/;
 const AVG = /^#[0-9a-f]{6}$/i;
@@ -144,7 +146,7 @@ export function isTextureValid(v: unknown): v is TexturePaint {
     && fin(t["rotation"], -360, 360)
     && pair(t["offset"], -1000, 1000)
     && TILE_TYPES.includes(t["tile"] as TileType)
-    && pair(t["spacing"], 0, MAX_SPACING)
+    && pair(t["spacing"], MIN_SPACING, MAX_SPACING)
     && TILE_ALIGNS.includes(t["align"] as TileAlign)
     && typeof t["avg"] === "string" && AVG.test(t["avg"])
     && (t["vary"] === undefined || isVaryValid(t["vary"]));
