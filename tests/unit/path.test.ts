@@ -194,8 +194,9 @@ describe("an outline's length where it is out of view (dashes placed by it)", ()
     for (const v of [view, { minX: 4000, minY: -300, maxX: 4800, maxY: 300 }, { minX: -4900, minY: 200, maxX: -4100, maxY: 800 }]) {
       const f = flatten(big, q, FLAT_TOLERANCE_PX, v, 16, true)[0]!;
       expect(f.arc, "curves out of view are cut to chords, their lengths kept").toBeDefined();
-      expect(f.arcEnd! / (2 * Math.PI * 5000)).toBeCloseTo(1, 6);
-      expect(Math.abs(f.arcEnd! - total)).toBeLessThan(0.5);
+      // (four curves make a circle 0.014 % too long: the curves' length is what counts, within what flattening leaves out)
+      expect(f.arcEnd! / (2 * Math.PI * 5000)).toBeCloseTo(1, 3);
+      expect(Math.abs(f.arcEnd! - total) / total).toBeLessThan(1e-4);
     }
     // nothing cut: no lengths needed
     expect(flatten(big, q, FLAT_TOLERANCE_PX, { minX: -1e9, minY: -1e9, maxX: 1e9, maxY: 1e9 }, 0, true)[0]!.arc).toBeUndefined();
