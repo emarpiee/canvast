@@ -366,8 +366,6 @@ const geometryOf = new WeakMap<CanvasObject, Geometry>();
 const byHash = new Map<number, WeakRef<Geometry>[]>();
 /** Levels kept per shape: zooming in and out again does not flatten what was flattened a moment ago. */
 const LEVELS_KEPT = 3;
-/** Zooming out, outlines flattened this many times finer are drawn as they are. */
-const FINER_KEPT = 4;
 
 function hashSubs(subs: readonly SubPath[]): number {
   let h = 2166136261;
@@ -430,17 +428,15 @@ export const flatPending = (): boolean => flatWaiting;
  */
 export function stepFlats(o: Extract<CanvasObject, { kind: "path" }>, s: number): { sq: number; flats: readonly FlatPath[] } | null {
   const g = geometryFor(o);
-  for (const [sq, flats] of g.levels) if (s >= sq / 2 && s < sq * 2) return { sq, flats };
-  // (zooming out: a finer level, up to FINER_KEPT times, is as close to the curve and only has more points; flattening each shape again at
-  // every level a zoom out crossed was the largest part of it, B55. Zooming in always flattens anew: a coarser level would show its corners)
-  let finer = 0;
-  for (const sq of g.levels.keys()) if (sq >= s * 2 && sq <= s * FINER_KEPT && (!finer || sq < finer)) finer = sq;
-  if (finer) return { sq: finer, flats: g.levels.get(finer)! };
+  // (always the level of this zoom's own octave, never another one kept: the same view draws the same pixels whatever was zoomed to before,
+  // which picking, tiles drawn against frames drawn directly, and fills of copies compare exactly)
+  const sq = 2 ** Math.floor(Math.log2(s));
+  const had = g.levels.get(sq);
+  if (had) return { sq, flats: had };
   if (flatUntil !== Infinity && performance.now() > flatUntil) {
     flatWaiting = true;
     return null;
   }
-  const sq = 2 ** Math.floor(Math.log2(s));
   const flats = flatten(g.subs, g.subs.map((p) => Float64Array.from(p.n, (v) => v * sq)), FLAT_TOLERANCE_PX / 2, INFINITE, 0);
   g.levels.set(sq, flats);
   if (g.levels.size > LEVELS_KEPT) {

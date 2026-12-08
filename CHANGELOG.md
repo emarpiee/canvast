@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.23 — The same view, the same pixels (2026-12-08)
+
+- **Fixed before release:** since 1.2.13 a path could be drawn from outlines kept from another zoom, so the same view came out a few pixels different depending on what was zoomed to before: a fill made of copies of objects did not end as it was shown while its source was resized, and "Vary each copy" with nothing varied was not exactly the plain fill. A zoom now always uses its own octave's outlines (B55) ([Rendering](README.md#rendering))
+
+### For developers
+
+- `stepFlats` uses exactly `2^floor(log2 s)` (three octaves kept per shape); the 4× window and the finer reuse are gone. Unit tests follow.
+
 ## 1.2.22 — Smooth zoom on large drawings (2026-12-08)
 
 - **Fixed:** with many copies of a large vector drawing, a zoom still had frames of a tenth of a second or more: a new tile set was started on every notch and thrown away by the next, each frame of a set filling in found every object again and drew the zoom-out edge again, and a set weighed from a few empty tiles made the view count as light and be drawn directly. Now no tile is built while the zoom moves (the last picture is shown scaled; exact once it rests), a set keeps what its view holds and its edge while it stands still, a set three levels out is prepared at rest, and a view is weighed once. Measured with 8 copies of a 426-path drawing: a steady zoom 36 → 58 fps, a fast zoom (16× in a tenth of a second) 60 fps, panning 56–60 fps; the *Powers of two* canvas 59–64 fps as before (B55) ([Rendering](README.md#rendering))

@@ -133,10 +133,11 @@ describe("2D clipping", () => {
 
 describe("a path flattened once for a range of zoom (B55)", () => {
   const circle: PathObject = { id: newObjectId(), kind: "path", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: 1, opacity: 1, attachmentTargetId: null, sub: ellipseSubs(-100, -100, 200, 200), fill: "#000000", stroke: null, width: 1 };
-  it("is reused while the zoom stays within half and twice its level, and made again past it", () => {
+  it("is reused within its zoom's octave and made again past it", () => {
     const a = stepFlats(circle, 3)!.flats; // (made at 2 px per unit)
+    expect(stepFlats(circle, 2)!.flats).toBe(a);
     expect(stepFlats(circle, 3.9)!.flats).toBe(a);
-    expect(stepFlats(circle, 1.1)!.flats).toBe(a);
+    expect(stepFlats(circle, 1.9)!.flats).not.toBe(a);
     expect(stepFlats(circle, 4.1)!.flats).not.toBe(a);
   });
   it("is shared by a copy and by the path moved, and kept for a few levels (B57)", () => {
@@ -146,12 +147,15 @@ describe("a path flattened once for a range of zoom (B55)", () => {
     stepFlats(circle, 70);
     expect(stepFlats(copy, 20)!.flats).toBe(a); // (zoomed back: not made again)
   });
-  it("zooming out draws a finer level up to four times finer; zooming in always makes a finer one", () => {
-    const shape: PathObject = { ...circle, id: newObjectId(), sub: ellipseSubs(-40, -40, 80, 80) };
-    const fine = stepFlats(shape, 20)!; // (made at 16)
-    expect(stepFlats(shape, 5)!.flats).toBe(fine.flats); // (16 is within four times of 5)
-    expect(stepFlats(shape, 3)!.sq).toBe(2); // (more than four times: made anew)
-    expect(stepFlats(shape, 40)!.sq).toBe(32);
+  it("draws the same outlines at a zoom whatever zoom came before (tiles, frames drawn directly and fills of copies compare exactly)", () => {
+    const a: PathObject = { ...circle, id: newObjectId(), sub: ellipseSubs(-40, -40, 80, 80) };
+    const b: PathObject = { ...circle, id: newObjectId(), sub: ellipseSubs(-40, -40, 80, 81) };
+    stepFlats(a, 20);
+    stepFlats(a, 12);
+    stepFlats(b, 6);
+    expect(stepFlats(a, 7)!.sq).toBe(4);
+    expect(stepFlats(b, 7)!.sq).toBe(4);
+    expect(stepFlats(a, 15)!.sq).toBe(8);
   });
   it("within a spent budget, a path not flattened yet is left out and the caller is told to wait", () => {
     const shape: PathObject = { ...circle, id: newObjectId(), sub: ellipseSubs(-50, -50, 100, 100) };
