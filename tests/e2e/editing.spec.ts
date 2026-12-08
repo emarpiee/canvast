@@ -778,13 +778,17 @@ test("Alt held as a drag starts carries a copy; the original stays; F still focu
   expect(await selection(app)).toEqual([s.id]);
   const cx = Math.round((box0.minX + box0.maxX) / 2);
   const cy = Math.round((box0.minY + box0.maxY) / 2);
+  const cursor = () => p.evaluate(() => getComputedStyle(document.querySelector(".canvas-surface")!).cursor);
   await p.keyboard.down("Alt");
   await p.mouse.move(cx, cy);
+  expect(await cursor(), "Alt over the selection: the copy cursor, as a drag there makes a copy").toBe("copy");
   await p.mouse.down();
   await p.mouse.move(cx + 60, cy + 90, { steps: 6 });
+  expect(await cursor(), "and while the copy is dragged").toBe("copy");
   await p.mouse.up();
   await p.keyboard.up("Alt");
   await app.frame();
+  expect(await cursor(), "Alt let go: the Select tool's cursor again").not.toBe("copy");
   const all = await objects(app);
   expect(all).toHaveLength(2);
   const orig = all.find((o) => o.id === s.id)!;

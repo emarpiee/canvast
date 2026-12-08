@@ -100,7 +100,7 @@ type Gesture =
   /** Cropping the picked picture (ADR 0118): a side or corner of its box moves its window of the source. */
   | { kind: "crop"; pointerId: number; base: ImageObject; sides: { l: boolean; r: boolean; t: boolean; b: boolean }; start: ScreenPoint; ppu: number; /** The handle's place, and the edges and lines a cropped edge snaps to (null: snapping off). */ at: ScreenPoint; snap: SnapContext | null }
   | { kind: "press"; pointerId: number; start: ScreenPoint; target: CanvasObject | null; additive: boolean; click?: CanvasObject | null; exact?: boolean }
-  | { kind: "move"; pointerId: number; frame: Frame; startWorld: WorldPoint; startScreen: ScreenPoint; ids: ObjectId[]; snap: SnapContext | null }
+  | { kind: "move"; pointerId: number; frame: Frame; startWorld: WorldPoint; startScreen: ScreenPoint; ids: ObjectId[]; snap: SnapContext | null; copy?: boolean }
   | { kind: "marquee"; pointerId: number; start: ScreenPoint; additive: boolean }
   | { kind: "text"; pointerId: number; start: ScreenPoint; moved: boolean; snap: SnapContext | null }
   /** Dragging a handle of a path's gradient (ADR 0100). */
@@ -1836,12 +1836,14 @@ export function attachTools(
     const draggable = (!!t && editor.selection.has(t.id) && !editor.readOnly) || inGaps;
     if (draggable) {
       // Alt held as the drag starts: the drag carries a copy (placed exactly on the original) and the original stays.
-      if (alt && !editor.blockEdit()) asGesture(() => duplicateSelection(doc, editor, view, 0))(new Event("alt-drag"));
+      const copy = alt && !editor.blockEdit();
+      if (copy) asGesture(() => duplicateSelection(doc, editor, view, 0))(new Event("alt-drag"));
       // A sheet always carries what is on it, picked with it or not.
       const picked = [...editor.selection].filter((id) => doc.get(id));
       const carried = descendantsOf(doc.all(), new Set(picked.filter((id) => isContainer(doc.get(id)))));
       const ids = [...new Set([...picked, ...carried])];
-      g = { kind: "move", pointerId: gp.pointerId, frame: view.frame, startWorld: world(gp.start), startScreen: gp.start, ids, snap: editor.snap ? snapContext(ids, view.frame) : null };
+      g = { kind: "move", pointerId: gp.pointerId, frame: view.frame, startWorld: world(gp.start), startScreen: gp.start, ids, snap: editor.snap ? snapContext(ids, view.frame) : null, ...(copy ? { copy } : {}) };
+      showCopy();
       updateMove(s);
       return;
     }
@@ -2411,8 +2413,22 @@ export function attachTools(
     if (keyedGesture() && lastMove) onPointerMove(lastMove);
   };
 
+  /**
+   * The copy cursor (the system's +), as design tools show it: while a copy made with Alt is dragged, and while Alt is held over the
+   * selection with the Select tool, where a drag would make one.
+   */
+  let altDown = false;
+  let lastAt: ScreenPoint | null = null;
+  const showCopy = (): void => {
+    const b = editor.selectionBoxOnScreen;
+    const over = g.kind === "none" && altDown && !!lastAt && !!b && effectiveTool() === "select" && !editor.blockEdit() && pointInPolygon(lastAt.x, lastAt.y, b.frame.corners.flat());
+    el.classList.toggle("is-copy", (g.kind === "move" && !!g.copy) || over);
+  };
   const onPointerMove = (e: PointerEvent): void => {
     let boxLabel: string | null = null;
+    altDown = e.altKey;
+    lastAt = local(e);
+    showCopy();
     const a = active.get(e.pointerId);
     if (a) a.p = local(e);
     if (extras.has(e.pointerId)) return; // (a resting finger is a key, it does not steer anything)
@@ -3071,6 +3087,10 @@ export function attachTools(
     if (hooks.active && !hooks.active()) return;
     if (!canvasShortcutsActive(e)) return;
     if (e.key === "Control" || e.key === "Meta") reveal.key(true);
+    if (e.key === "Alt") {
+      altDown = true;
+      showCopy();
+    }
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     if (editor.gapFill && g.kind === "none" && (e.key === "Enter" || e.key === "Escape")) {
@@ -3171,10 +3191,18 @@ export function attachTools(
     if (hooks.active && !hooks.active()) return;
     if (e.key === "Control" || e.key === "Meta") reveal.key(false);
     if (e.key === " ") releaseSpace();
+    if (e.key === "Alt") {
+      altDown = false;
+      showCopy();
+    }
   };
 
   const onDown = asGesture(onPointerDown); // (a click that fills a gap or attaches: the gesture's too)
-  const onUp = asGesture(onPointerUp);
+  const upGesture = asGesture(onPointerUp);
+  const onUp = (e: PointerEvent): void => {
+    upGesture(e);
+    showCopy(); // (the copy dropped: the cursor of what is under the pointer again)
+  };
   const onDouble = asGesture(onDoubleClick);
   const onKey = asGesture(onKeyDown);
   // commands: canvas.gesture (each gesture's end runs it: a stroke, a shape, a drag)
@@ -3196,7 +3224,8 @@ export function attachTools(
     reveal.move(null, false);
     setHover(null);
     delete el.dataset["hover"];
-    el.classList.remove("is-add", "is-node");
+    el.classList.remove("is-add", "is-node", "is-copy");
+    lastAt = null;
     if (g.kind === "none" && editor.handleLabel) {
       editor.handleLabel = null;
       editor.changed();
