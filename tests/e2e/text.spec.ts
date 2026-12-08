@@ -730,8 +730,8 @@ test("words of a text can be underlined, struck through, given a colour and a si
   await p.mouse.dblclick(310, 308);
   await expect(p.getByTestId("text-editor")).toBeFocused();
   await select(14, 4);
-  await format(p, "Size of the selected text", "Make the selected text bigger");
-  await format(p, "Size of the selected text", "Make the selected text bigger");
+  await format(p, "Size of the selected text", "Bigger");
+  await format(p, "Size of the selected text", "Bigger");
   await finish(p);
   [t] = await textObjects(p);
   expect(t!.md).toContain('<span style="font-size:156.25%">four</span>');
@@ -739,7 +739,7 @@ test("words of a text can be underlined, struck through, given a colour and a si
   // Reset puts the words back at the text's own size; the size field sets an exact one (twice the text's own size)
   await p.mouse.dblclick(310, 308);
   await select(14, 4);
-  await format(p, "Size of the selected text", "Reset the size of the selected text");
+  await format(p, "Size of the selected text", "Reset size");
   await finish(p);
   [t] = await textObjects(p);
   expect(t!.md).not.toContain("font-size");
@@ -1276,7 +1276,7 @@ test("a text on a card (Paragraph and box options): the card is part of its box,
   const b0 = await box(note.id);
   expect(b0.maxX - b0.minX, "the card adds its space on both sides").toBeGreaterThan(plainWidth + 10);
   await p.evaluate(() => window.__canvastDebug.nextFrame());
-  const near = await p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [Math.round(b0.minX) + 4, Math.round((b0.minY + b0.maxY) / 2)]);
+  const near = await p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [Math.round(b0.minX) + 4, Math.round(b0.minY + (b0.maxY - b0.minY) / 4)]);
   expect(near, "the card's yellow behind the words").toEqual([255, 229, 138]);
 
   // Take the card away: the box is narrower, the yellow is gone, and one undo brings it back

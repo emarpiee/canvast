@@ -1,3 +1,4 @@
+import { scrubNumbers } from "../colour-picker/scrub";
 import type { PathObject } from "../doc/model";
 import { flowOf } from "../text/shape-flow";
 import { copyPlainText } from "../app/system-clipboard";
@@ -74,7 +75,7 @@ const FORMAT_GROUPS: Array<{ name: string; buttons: FormatCmd[]; menus: Array<{ 
   {
     name: "Text",
     buttons: [F("link", ICONS.textLink, "Link of the selected text", ""), F("colour", ICONS.textColour, "Colour of the selected text", "")],
-    menus: [{ id: "size", icon: ICONS.textBigger, label: "Size of the selected text", items: [F("bigger", ICONS.textBigger, "Make the selected text bigger", "A quarter bigger"), F("smaller", ICONS.textSmaller, "Make the selected text smaller", "A fifth smaller"), F("resetSize", ICONS.listRestart, "Reset the size of the selected text", "Back to the text's own size")] }],
+    menus: [{ id: "size", icon: ICONS.textBigger, label: "Size of the selected text", items: [F("bigger", ICONS.textBigger, "Bigger", "A quarter more"), F("smaller", ICONS.textSmaller, "Smaller", "A fifth less"), F("resetSize", ICONS.listRestart, "Reset size", "The text's own")] }],
   },
   {
     name: "Paragraph",
@@ -144,6 +145,7 @@ export function mountTextEditor(
   sizeLabel.innerHTML = `<input type="number" data-words-size min="1" max="4000" step="any" inputmode="decimal" aria-label="Size of the selected text (px at this zoom)">`;
   const sizeField = sizeLabel.querySelector<HTMLInputElement>("input")!;
   bar.querySelector('[aria-label="Text"] [data-format-menu="size"]')!.after(sizeLabel);
+  scrubNumbers(bar, sizeLabel.title); // (dragged as every number is; the size is set once, on release)
   host.append(box, bar);
 
   let target: TextObject | null = null;
@@ -512,7 +514,7 @@ export function mountTextEditor(
     } }]));
   // view-state: (keeps the text selection)
   bar.addEventListener("mousedown", (e) => {
-    if (!(e.target as HTMLElement).closest("select")) e.preventDefault(); // keep the text selection
+    if (!(e.target as HTMLElement).closest("select, input")) e.preventDefault(); // keep the text selection (a field takes the press: the words are kept in `wordsRange`)
   });
   // typing: (formatting the text being typed)
   bar.addEventListener("click", (e) => {

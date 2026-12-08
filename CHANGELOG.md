@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.13 — Number fields you can drag (2026-12-09)
+
+- **Fixed before release:** the selected text's size field in the text format bar could not be typed in or dragged; it now takes both, and the size is set once, on release ([Text](README.md#text))
+- **Fixed:** dragging a number field with a long range (a text size up to 2000, Export's padding) jumped by tens; it now moves by 1 at most per step, and Shift moves ten times faster instead of snapping to steps of a hundred ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+- **Fixed:** the number in "Save actions as a macro" and in PhotoCraft's size dialog can be dragged, as every other number field ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+- **Changed:** the text format bar's Size menu says Bigger, Smaller and Reset size ([Text](README.md#text))
+
+### For developers
+
+- `scrubNumbers`: a `step="any"` field moves by a hundredth of its range, at most 1; Shift snaps to round steps only for a range of 1000 or less
+- Tests: the card colour is read a quarter down its left edge, clear of the side handle
+
 ## 1.3.12 — Fixes for the branch's tests (2026-12-09)
 
 - **Fixed before release:** Task list on a whole selected text in Firefox took the list away instead of making it a task list ([Text](README.md#text))

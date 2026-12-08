@@ -1,3 +1,4 @@
+import { scrubNumbers } from "../../colour-picker/scrub";
 import { makeModal, showModal } from "../../ui/modal";
 import { esc } from "../../ui/format";
 import { plural } from "../../doc/plural";
@@ -33,7 +34,7 @@ export function chooseProjectSize(o: { title: string; ratio: number; world: { w:
     <p>${esc(plural(o.layers, "layer"))}, each object of it on its own, as in the Layers panel. Its size, as in Export:</p>
     <div class="pc-size-row">
       <select data-rule aria-label="Size by">${RULES.filter(([r]) => r !== "scale" || o.world).map(([r, l]) => `<option value="${r}">${esc(l)}</option>`).join("")}</select>
-      <input type="number" data-value min="0.01" step="any" aria-label="Size">
+      <label><input type="number" data-value min="0.01" step="any" aria-label="Size"></label>
       <span data-unit></span>
     </div>
     <p class="set-help" data-result role="status"></p>
@@ -45,6 +46,7 @@ export function chooseProjectSize(o: { title: string; ratio: number; world: { w:
   });
   const rule = dlg.querySelector<HTMLSelectElement>("[data-rule]")!;
   const value = dlg.querySelector<HTMLInputElement>("[data-value]")!;
+  scrubNumbers(dlg); // (its number is dragged as every other is)
   const unit = dlg.querySelector<HTMLElement>("[data-unit]")!;
   const result = dlg.querySelector<HTMLElement>("[data-result]")!;
   rule.value = o.rule === "scale" && !o.world ? "long" : o.rule;

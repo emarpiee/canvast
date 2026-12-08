@@ -1,3 +1,4 @@
+import { scrubNumbers } from "../colour-picker/scrub";
 // The person's side of macros (ADR 0205, commands/macros.ts): the list of the workspace's macros (run, edit, rename, delete, make one of
 // what was done lately) and a macro's editor, its steps as lines. Every button runs a macro command, as an AI agent does.
 import { commands, pressCommand } from "../commands/registry";
@@ -50,6 +51,7 @@ export async function saveRecentAsMacro(by: "any" | "person" | "agent", ticked =
     <div class="confirm-actions"><button type="button" value="cancel">Cancel</button><button type="button" class="is-primary" value="ok" data-command="macro.set">${ICONS.save}<span>Save</span></button></div>`,
   });
   const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector<T>(sel)!;
+  scrubNumbers(dlg); // (its number is dragged as every other is)
   const boxes = [...dlg.querySelectorAll<HTMLInputElement>("[data-recent]")];
   const error = q<HTMLElement>("[data-macro-error]");
   // view-state: (the picker's own: "the last N" ticks the newest N)
