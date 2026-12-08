@@ -788,7 +788,7 @@ test("words of a text can be underlined, struck through, given a colour and a si
   await p.keyboard.press("v");
   await p.mouse.click(310, 308);
   await p.keyboard.press("Control+b");
-  await expect.poll(async () => (await textObjects(p))[0]!.md.startsWith("**")).toBe(true);
+  await expect.poll(async () => (await textObjects(p))[0]!.md?.startsWith("**")).toBe(true);
   await p.keyboard.press("Control+b");
   await expect.poll(async () => (await textObjects(p))[0]!.md).toBe(t!.md);
   expect(app.consoleErrors).toEqual([]);
