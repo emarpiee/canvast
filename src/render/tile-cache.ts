@@ -85,8 +85,6 @@ const weightOf = (list: readonly ProjectedObject[]): number => {
  */
 const BACK_MAX_LEVELS = 8;
 const PREVIEW_MAX_LEVELS = 8;
-/** A heavy view's zoom-out edge is drawn at this fraction of the resolution (`edge`). */
-const EDGE_SCALE = 4;
 /**
  * Zooming in, a set is shown enlarged at most this far while the zoom moves (the backdrop at most BACK_IN_LEVELS): further, enlarged, it
  * would look soft. Once the zoom rests the view is always drawn exactly.
@@ -871,11 +869,11 @@ export class TileCache {
     let lc: CanvasRenderingContext2D | null = null;
     border(() => {
       if (lc) return lc;
-      // (at a quarter of the resolution: shown only for the frames of a zoom out until its tiles come, it is drawn and sent to the card each frame)
-      layer.width = Math.ceil(ctx.canvas.width / EDGE_SCALE); // (also clears it)
-      layer.height = Math.ceil(ctx.canvas.height / EDGE_SCALE);
+      // (at full resolution: a quarter was a fifth of the border unlike the exact picture, for no time measured)
+      layer.width = ctx.canvas.width; // (also clears it)
+      layer.height = ctx.canvas.height;
       lc = layer.getContext("2d", SOFTWARE)!;
-      lc.setTransform(t.a / EDGE_SCALE, t.b / EDGE_SCALE, t.c / EDGE_SCALE, t.d / EDGE_SCALE, t.e / EDGE_SCALE, t.f / EDGE_SCALE);
+      lc.setTransform(t);
       return lc;
     }, hole);
     this.edgeDrawn = !!lc;
@@ -890,8 +888,7 @@ export class TileCache {
   private putEdge(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement): void {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(layer, 0, 0, layer.width, layer.height, 0, 0, layer.width * EDGE_SCALE, layer.height * EDGE_SCALE);
+    ctx.drawImage(layer, 0, 0);
     ctx.restore();
   }
 

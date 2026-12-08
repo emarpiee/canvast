@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.24 — A sharp edge when zooming out (2026-12-08)
+
+- **Fixed before release:** zooming out of a heavy view, the band round the shrunk picture was drawn at a quarter of the resolution (since 1.2.22), a fifth of its pixels unlike the exact picture; it is drawn at full resolution again, at no measured cost (8 copies of a 426-path drawing: a fast zoom 61 fps, worst frame 33 ms) (B55) ([Rendering](README.md#rendering))
+
 ## 1.2.23 — The same view, the same pixels (2026-12-08)
 
 - **Fixed before release:** since 1.2.13 a path could be drawn from outlines kept from another zoom, so the same view came out a few pixels different depending on what was zoomed to before: a fill made of copies of objects did not end as it was shown while its source was resized, and "Vary each copy" with nothing varied was not exactly the plain fill. A zoom now always uses its own octave's outlines (B55) ([Rendering](README.md#rendering))
@@ -15,7 +19,7 @@
 
 ### For developers
 
-- `tile-cache.ts`: no set is started while `!stable` (`preview(..., inLevels)`: `PREVIEW_IN_LEVELS` 2, `BACK_IN_LEVELS` 3 on a light view, `PREVIEW_MAX_LEVELS` on a heavy one, else drawn directly); `Generation.list`/`listKey` keep a set's query while it stands; `Generation.weighed`; `AHEAD_LEVELS` `[-1, -3, 1]`; the edge is drawn at a quarter of the resolution and kept while the view and the canvas hold still (`edgeKey`, `edits`); heavy tiles drawn on a `scratch` canvas and copied to a card canvas; `TileFrame.edgeMs`.
+- `tile-cache.ts`: no set is started while `!stable` (`preview(..., inLevels)`: `PREVIEW_IN_LEVELS` 2, `BACK_IN_LEVELS` 3 on a light view, `PREVIEW_MAX_LEVELS` on a heavy one, else drawn directly); `Generation.list`/`listKey` keep a set's query while it stands; `Generation.weighed`; `AHEAD_LEVELS` `[-1, -3, 1]`; the edge is kept while the view and the canvas hold still (`edgeKey`, `edits`); heavy tiles drawn on a `scratch` canvas and copied to a card canvas; `TileFrame.edgeMs`.
 - `tiles.spec.ts`: "zooming far from the tile set builds nothing while it moves, and renders exactly once it rests" replaces the one-level rule.
 
 ## 1.2.21 — Large drawings drawn by the processor (2026-12-08)
