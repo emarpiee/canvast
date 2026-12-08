@@ -755,6 +755,7 @@ test("words of a text can be underlined, struck through, given a colour and a si
   expect(t!.md).toContain('<span style="font-size:200%">four</span>');
   // The Properties chips act on the selected words alone while a text is typed: its colour on "four" only, the rest keeps the text's
   await p.mouse.dblclick(310, 308);
+  await expect(p.locator(".props-chips:not([hidden]) [data-vchip]").first(), "the chips stay, at the top, while a text opened by a double-click is typed").toBeVisible();
   await select(14, 4);
   await p.evaluate(() => window.__canvastDebug.runCommand("text.setStyle", { style: { color: "#336699" } }));
   await finish(p);
