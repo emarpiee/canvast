@@ -1916,6 +1916,7 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
   // (by the stored place, not the screen: the view may still be gliding to what was pasted)
   const placeOf = async () => { const o = (await objects(app)).find((x) => x.id === one[0])!; return { x: fromDyadic(o.ax), y: fromDyadic(o.ay) }; };
   const w1 = await placeOf();
-  expect(Math.abs(w1.y - w0.y), "Shift: not moved up or down").toBeLessThan(1e-6);
-  expect(Math.abs(w1.x - w0.x), "Shift: moved across").toBeGreaterThan(1);
+  const info = JSON.stringify({ b0, from, w0, w1, b1: await seen(one), view: p.viewportSize(), sel: await selection(app), obj: (await objects(app)).find((x) => x.id === one[0]) });
+  expect(Math.abs(w1.y - w0.y), `Shift: not moved up or down ${info}`).toBeLessThan(1e-6);
+  expect(Math.abs(w1.x - w0.x), `Shift: moved across ${info}`).toBeGreaterThan(1);
 });
