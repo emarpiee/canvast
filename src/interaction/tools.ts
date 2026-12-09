@@ -2015,14 +2015,15 @@ export function attachTools(
     if (starts) editor.changed();
     else editor.redraw();
   };
-  const updateMove = (at: ScreenPoint): void => {
+  /** `free`: Ctrl (Cmd) held, so nothing snaps while it is down (as design tools do). */
+  const updateMove = (at: ScreenPoint, free = false): void => {
     if (g.kind !== "move") return;
     const s = at;
     const w = worldIn(s, g.frame);
     let dx = D.sub(w.x, g.startWorld.x);
     let dy = D.sub(w.y, g.startWorld.y);
     editor.guides = null;
-    const sn = g.snap;
+    const sn = free ? null : g.snap;
     if (sn && !editor.readOnly) {
       const ox = s.x - g.startScreen.x;
       const oy = s.y - g.startScreen.y;
@@ -2579,7 +2580,7 @@ export function attachTools(
         if (Math.hypot(s.x - g.start.x, s.y - g.start.y) >= DRAG_THRESHOLD_PX) pressBecomesDrag(g, s, e.altKey);
         break;
       case "move":
-        updateMove(s);
+        updateMove(s, e.ctrlKey || e.metaKey);
         edgePan.at(s);
         break;
       case "marquee":
@@ -2785,7 +2786,7 @@ export function attachTools(
           editor.changed();
           break;
         }
-        if (!cancelled) updateMove(s);
+        if (!cancelled) updateMove(s, e.ctrlKey || e.metaKey);
         editor.guides = null;
         if (cancelled) editor.preview = { kind: "none" };
         else commitPreview();
