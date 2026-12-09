@@ -1272,8 +1272,15 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   listen("click", onClick);
   pickGroup.addEventListener("click", onClick); // commands: (onClick runs the bar's commands)
 
+  // (the bar's parts may stand elsewhere: Settings > Appearance places them. Marked again only once something was added to the page: it is
+  // looked through whole, and this runs on every change)
+  let unmarked = true;
+  new MutationObserver(() => void (unmarked = true)).observe(document.body, { childList: true, subtree: true });
   const update = (): void => {
-    markCommands(document, BAR_COMMANDS); // (the bar's parts may stand elsewhere: Settings > Appearance places them)
+    if (unmarked) {
+      unmarked = false;
+      markCommands(document, BAR_COMMANDS);
+    }
     for (const b of qa<HTMLElement>("[data-subject]")) b.dataset["viewState"] = ""; // (which kind of the selection the bar shows)
     balloonBar.sync(); // (before the groups are sorted: what applies is shown)
     for (const b of qa<HTMLElement>("[data-tool]")) {
