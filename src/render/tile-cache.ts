@@ -832,10 +832,16 @@ export class TileCache {
       // A set deeper than the camera is scaled down and leaves a border of bare background (zooming in): take the other one.
       if (!this.covers(g, cam, vp, dpr)) continue;
       this.ahead.delete(dz);
+      // (a set further out than the one taken stays, as the next one out: dropped, a zoom out past the first level drew its border
+      // exactly on every frame, 50 to 80 ms each on a large vector drawing, the owner's trace)
+      const further = dz < 0 ? AHEAD_LEVELS.find((k) => k < dz && this.ahead.get(k)?.tiles.size) : undefined;
+      const keep = further !== undefined ? this.ahead.get(further)! : null;
+      if (further !== undefined) this.ahead.delete(further);
       this.dropAhead();
       delete g.ahead;
       this.gen = g;
       this.ahead.set(-dz, old);
+      if (keep) this.ahead.set(-1, keep);
       return g;
     }
     return null;
@@ -956,7 +962,8 @@ export class TileCache {
     if (border && !this.covers(g, cam, vp, dpr) && !this.covers(base, cam, vp, dpr)) {
       const e = this.extent(base, cam, vp, dpr) ?? this.extent(g, cam, vp, dpr);
       // (empty tiles are not drawn, but their place is covered: nothing of them was there)
-      this.edge(border, ctx, e ? { l: e.l / dpr, t: e.t / dpr, r: e.r / dpr, b: e.b / dpr } : { l: 0, t: 0, r: 0, b: 0 });
+      const hole = e ? { l: e.l / dpr, t: e.t / dpr, r: e.r / dpr, b: e.b / dpr } : { l: 0, t: 0, r: 0, b: 0 };
+      if (!this.aheadUnder(ctx, g, cam, vp, dpr, hole)) this.edge(border, ctx, hole);
     }
     if (this.refineTimer) clearTimeout(this.refineTimer);
     this.refineTimer = setTimeout(() => {
@@ -967,6 +974,30 @@ export class TileCache {
     let holes = 0;
     if (!back && g.range) for (let j = g.range.j0; j <= g.range.j1; j++) for (let i = g.range.i0; i <= g.range.i1; i++) if (!g.tiles.has(`${i},${j}`)) holes++;
     return { tiles: n, rendered: 0, visible: 0, preview: true, holes };
+  }
+
+  /**
+   * Zooming out past the set: a whole set prebuilt further out (in idle time, ADR 0033) that covers the view, drawn scaled around the set
+   * instead of the border drawn exactly. On a large vector drawing that border took 50 to 80 ms on every frame of a slow zoom out, while
+   * the set a level out lay ready (the owner's trace). False: none is whole and covers the view.
+   */
+  private aheadUnder(ctx: CanvasRenderingContext2D, g: Generation, cam: Camera, vp: Viewport, dpr: number, hole: { l: number; t: number; r: number; b: number }): boolean {
+    for (const dz of AHEAD_LEVELS) {
+      const a = this.ahead.get(dz);
+      if (!a || a.z >= g.z || a.frameId !== g.frameId || !a.key.endsWith(`|${dpr}`) || !a.range || !this.covers(a, cam, vp, dpr)) continue;
+      const { i0, i1, j0, j1 } = a.range;
+      if (a.tiles.size < (i1 - i0 + 1) * (j1 - j0 + 1)) continue; // (still being built: its holes would show bare background)
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      ctx.rect(0, 0, vp.width * dpr, vp.height * dpr);
+      ctx.rect(hole.l * dpr, hole.t * dpr, (hole.r - hole.l) * dpr, (hole.b - hole.t) * dpr);
+      ctx.clip("evenodd");
+      const n = this.drawScaled(ctx, a, cam, vp, dpr);
+      ctx.restore();
+      if (n >= 0) return true;
+    }
+    return false;
   }
 
   /** The backdrop drawn scaled everywhere but on the tiles `g` has; the backdrop, or null when it cannot be placed. */

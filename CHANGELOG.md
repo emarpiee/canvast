@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.38 — Smoother slow zoom out (2026-12-09)
+
+- **Fixed before release:** zooming out slowly on a large vector drawing dropped a third of its frames: past the first level, the edge around the picture was drawn exactly on every frame (50 to 80 ms each). The set prepared further out while the view rested is now kept when the zoom takes the nearer one, and shown around the picture; a slow zoom out from close in drops about half as many frames ([Moving around](README.md#moving-around))
+
+### For developers
+
+- the zoom and pan test: a slow zoom, a slow zoom out from close in, a zoom with one thing selected; `HIDE=` takes several kinds; `PORT=`
+
 ## 1.3.37 — Test fix (2026-12-09)
 
 ### For developers

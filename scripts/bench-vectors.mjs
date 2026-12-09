@@ -17,7 +17,7 @@ import { openApp } from "./lib/bench-app.mjs";
 
 const [target, copiesArg, svgFile] = process.argv.slice(2);
 const copies = Number(copiesArg ?? 4);
-const { page, browser, close } = await openApp(target);
+const { page, browser, close } = await openApp(target, { port: Number(process.env.PORT ?? 9333) }); // (PORT=: beside a window already open on 9333)
 try {
   console.log("app", await page.evaluate(() => navigator.userAgent.match(/canvast\/[\d.]+/)?.[0]));
   // PATTERN=grid|dots|scale|none: the canvas pattern behind the drawing (Settings > Canvas)
@@ -96,6 +96,14 @@ try {
       await page.keyboard.press("Control+a");
       for (let i = 0; i < 60; i++) { await page.mouse.wheel(0, sign * (i < 30 ? -1 : 1) * 240); await page.waitForTimeout(4); }
       await page.keyboard.press("Escape");
+    } else if (notches === "slow") {
+      // a slow zoom, a notch every 60 ms over several levels, as a person looks while zooming
+      for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, sign * (i < 20 ? -1 : 1) * 120); await page.waitForTimeout(60); }
+    } else if (notches === "one") {
+      // one thing selected (the one under the pointer, which stays hovered) while the wheel zooms
+      await page.mouse.click(cx, cy);
+      for (let i = 0; i < 60; i++) { await page.mouse.wheel(0, sign * (i < 30 ? -1 : 1) * 240); await page.waitForTimeout(4); }
+      await page.keyboard.press("Escape");
     } else for (let i = 0; i < notches; i++) { await page.mouse.wheel(0, sign * (i < notches / 2 ? -1 : 1) * 240); await page.waitForTimeout(4); }
     await page.waitForTimeout(1500);
     const tr = JSON.parse((await browser.stopTracing()).toString());
@@ -110,12 +118,13 @@ try {
   };
   // Every way to zoom and pan, each timed (and profiled with PROF=); PHASES=<comma words> runs only the phases whose name has one of them
   // zooms both ways (in then out, out then in); pans at five zooms (fit, in, deep in, out, far out); then the trips
-  const ZOOMS = [["zoom", 80], ["fast zoom", "fastzoom"], ["deep zoom", 160], ["pinch", "pinch"], ["keys", "keys"], ["buttons", "buttons"], ["zoom selected", "selected"]];
+  const ZOOMS = [["zoom", 80], ["fast zoom", "fastzoom"], ["deep zoom", 160], ["pinch", "pinch"], ["keys", "keys"], ["buttons", "buttons"], ["zoom selected", "selected"], ["zoom one selected", "one"], ["slow zoom", "slow"]];
   const PANS = [["pan", "pan"], ["fast pan", "fastpan"], ["space pan", "spacepan"], ["hand pan", "handpan"], ["shift wheel pan", "shiftpan"]];
   const AT = [["fit", 0], ["zoomed in", 4], ["deep in", 30], ["zoomed out", -4], ["far out", -20]];
   const ALL = [
     ...ZOOMS.flatMap(([n, how]) => [[`${n} in-out`, how, {}], [`${n} out-in`, how, { out: true }]]),
     ...PANS.flatMap(([n, how]) => AT.map(([at, level]) => [`${n} ${at}`, how, { level }])),
+    ["slow zoom out from close", "slow", { out: true, level: 4 }],
     ["travel", "travel", {}],
   ];
   const pick = (process.env.PHASES ?? "").split(",").map((w) => w.trim()).filter(Boolean);
@@ -137,7 +146,7 @@ try {
     const vw = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
     console.log(`workspace ${process.env.WORKSPACE.split("/").pop()}${process.env.CANVAS ? `, canvas ${process.env.CANVAS}` : ""}: ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects, window ${vw[0]}x${vw[1]} dpr ${vw[2]}`);
     // HIDE=<kind>: that kind hidden first (what a kind costs the frames: compare with and without)
-    if (process.env.HIDE) { await page.evaluate((k) => { const d = window.__canvastDebug; d.select(d.objects().filter((o) => o.kind === k).map((o) => o.id)); d.runCommand("item.hide", {}); d.select([]); }, process.env.HIDE); await page.waitForTimeout(800); console.log(`hidden: every ${process.env.HIDE}`); }
+    if (process.env.HIDE) { await page.evaluate((k) => { const d = window.__canvastDebug; d.select(d.objects().filter((o) => k.split(",").includes(o.kind)).map((o) => o.id)); d.runCommand("item.hide", {}); d.select([]); }, process.env.HIDE); await page.waitForTimeout(800); console.log(`hidden: every ${process.env.HIDE}`); }
     await suite("workspace");
     await close();
     process.exit(0);
