@@ -1996,6 +1996,16 @@ export function strokeToPath(doc: DocumentStore, editor: EditorState): void {
  * picked, otherwise the picked things (their box, with half the widest outline added). Only these are drawn, not what lies behind them.
  */
 export function exportTarget(doc: DocumentStore, editor: EditorState): ExportTarget | null {
+  // (the bars ask several times after each change whether there is anything to export: worked out once per document and selection)
+  const key = `${doc.revision}|${[...editor.selection].join(",")}`;
+  if (lastTarget?.doc === doc && lastTarget.key === key) return lastTarget.target;
+  const target = exportTargetNow(doc, editor);
+  lastTarget = { doc, key, target };
+  return target;
+}
+let lastTarget: { doc: DocumentStore; key: string; target: ExportTarget | null } | null = null;
+
+function exportTargetNow(doc: DocumentStore, editor: EditorState): ExportTarget | null {
   const sel = selected(doc, editor).filter((o) => !o.hidden && !isMaskObject(o));
   if (!sel.length) return null;
   const ids = new Set<ObjectId>([...sel.map((o) => o.id)]);

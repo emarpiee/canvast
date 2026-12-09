@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.42 — A lighter drop (2026-12-09)
+
+- **Fixed before release:** letting go of a drag of hundreds of things, and any change with many things selected, worked out the whole export of the selection several times to know whether Export can be offered, and looked through the whole page for the bar's buttons; both now happen once, when something changed ([Rendering](README.md#rendering))
+
 ## 1.3.41 — Large drawings drawn in the background (2026-12-09)
 
 - **Changed:** a large vector drawing (400 shapes, texts and lines or more) is drawn by a painter in the background: zooming, panning, jumps, a drag of everything and an Alt-copy of everything leave the app free to show every frame, while the view at rest stays exactly as sharp as before; motion may be a little soft. A dragged group slides as one picture and lands with no jump ([Rendering](README.md#rendering))
