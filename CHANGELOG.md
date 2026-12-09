@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.67 — The turn handle stays out of the way (2026-12-10)
+
+- **Fixed:** with a selection near the top of the window, its round turn handle was pushed down into the middle of it, where a press meant to move it turned it instead; it now goes below the selection when there is no room above ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `rotateHandleAt`: below the box's bottom side when the top one is under `TOP_SAFE`; found by the snapping audit test's Shift case (its press landed on the handle)
+
 ## 1.3.66 — Shift-drag moves a page (2026-12-10)
 
 - **Fixed before release:** a Shift-drag that began on something on a selected sheet (or in the gaps of a selection) added that thing to the selection instead of moving the selection straight; a Shift-click still adds
