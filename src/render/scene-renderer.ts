@@ -255,7 +255,16 @@ export function drawObjects(
       else paintOne(c, po, false);
     };
     if (po.clip) clipTo(ctx, po);
-    if (mask) drawMasked(ctx, paintAdj, (c) => { for (const m of mask) paintOne(c, m); }, po.obj.mask!.mode, po.obj.mask!.invert === true);
+    // (layers as big as the object and its mask, with room for outlines and soft edges; an adjusted one, a blur or a shadow spreading past
+    // it, or what it carries, keep the whole canvas)
+    let mbox: ScreenBox | undefined;
+    if (mask && !po.obj.adjust && !groups.get(po) && !po.cover && !po.rotated) {
+      let b = po.box;
+      for (const m of mask) b = { minX: Math.min(b.minX, m.box.minX), minY: Math.min(b.minY, m.box.minY), maxX: Math.max(b.maxX, m.box.maxX), maxY: Math.max(b.maxY, m.box.maxY) };
+      const pad = 4 + 0.1 * Math.max(b.maxX - b.minX, b.maxY - b.minY);
+      mbox = { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
+    }
+    if (mask) drawMasked(ctx, paintAdj, (c) => { for (const m of mask) paintOne(c, m); }, po.obj.mask!.mode, po.obj.mask!.invert === true, mbox);
     else paintAdj(ctx);
     if (po.clip) ctx.restore();
   }

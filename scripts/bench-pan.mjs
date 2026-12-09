@@ -28,7 +28,37 @@ await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
 const H = (fn, arg) => page.evaluate(fn, arg);
 let loaded;
 if (Number.isFinite(n)) loaded = await H((k) => window.__canvastDebug.benchLoad({ kind: "hatch", n: k }), n);
-else {
+else if (process.env.BENCH_ONLY === "logo") {
+  // A person's real case: the brand guidelines (917 shapes and texts) copied by Alt drags into a grid of about 12,000, the whole of it in view
+  await page.getByTestId("save-status").click();
+  await page.getByTestId("set-import-input").setInputFiles(resolve(sceneArg));
+  await page.getByTestId("choose-ok").click({ timeout: 3000 }).catch(() => {});
+  await page.getByTestId("confirm-ok").click();
+  await page.getByTestId("toast").filter({ hasText: /Imported/ }).waitFor({ timeout: 120_000 });
+  await page.keyboard.press("Escape");
+  await page.getByTestId("workspace-nav").click();
+  await page.getByTestId("workspace-menu").getByText("Logo and guidelines", { exact: true }).click();
+  if (await page.getByTestId("workspace-menu").isVisible()) await page.keyboard.press("Escape");
+  await H(() => document.activeElement?.blur());
+  await H(() => window.__canvastDebug.setTool("select"));
+  const fit = async () => { await page.keyboard.press("Control+a"); await page.keyboard.press("f"); await page.waitForTimeout(1200); };
+  for (const [dx, dy] of [[420, 0], [0, 300], [210, 0], [0, 150]]) {
+    await fit();
+    // (from the middle of the selection, Alt held: copies, carried aside by half the view)
+    await page.mouse.move(720, 450);
+    await page.keyboard.down("Alt");
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) { await page.mouse.move(720 + (dx * i) / 20, 450 + (dy * i) / 20); await page.waitForTimeout(16); }
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+    await page.waitForTimeout(1500);
+  }
+  await fit();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(1500);
+  loaded = { objects: (await H(() => window.__canvastDebug.objects())).length, generateMs: 0 };
+  console.log(`logo case: ${loaded.objects} objects, all in view`);
+} else {
   // the showcase imported as a person would, its canvas opened at a bookmark
   await page.getByTestId("save-status").click();
   await page.getByTestId("set-import-input").setInputFiles(resolve(sceneArg));
@@ -130,10 +160,25 @@ async function pan(label, perFrame, seconds = 4, fraction = 0, input = null) {
   return r;
 }
 
-// (BENCH_ONLY=copy: only the Alt-drag copy below, everything selected first; no standard)
+// (BENCH_ONLY=copy: only the Alt-drag copy below, everything selected first; no standard. BENCH_ONLY=logo: the logo case's own runs)
 const only = process.env.BENCH_ONLY ?? "";
 const runs = [];
-if (!only) {
+if (only === "logo") {
+  const sweep = (perFrame) => async (steps) => { for (let i = 0; i < steps; i++) { const ph = (i / steps) * Math.PI * 2; for (let k = 0; k < perFrame; k++) await page.mouse.move(720 + Math.sin(ph) * 400 + k, 450 + Math.cos(ph * 2) * 250); await page.waitForTimeout(16); } };
+  const wheelAt = (perFrame) => async (steps) => { for (let i = 0; i < steps; i++) { const dir = Math.floor((i / steps) * 4) % 2 === 0 ? -1 : 1; for (let k = 0; k < perFrame; k++) await page.mouse.wheel(0, dir * 40); await page.waitForTimeout(16); } };
+  await H(() => window.__canvastDebug.setTool("select"));
+  runs.push(await pan("logo-hover", 1, 4, 0, sweep(1)));
+  await H(() => window.__canvastDebug.setTool("hand"));
+  runs.push(await pan("logo-pan", 1), await pan("logo-wheel-zoom-slow", 1, 4, 0, wheelAt(1)), await pan("logo-wheel-zoom-fast", 4, 4, 0, wheelAt(4)));
+  await H(() => window.__canvastDebug.jump(-2));
+  await H(() => window.__canvastDebug.nextFrame());
+  await page.waitForTimeout(800);
+  runs.push(await pan("logo-far-out-pan", 1), await pan("logo-far-out-zoom", 1, 4, 0, wheelAt(1)));
+  await H(() => window.__canvastDebug.jump(2));
+  await H(() => window.__canvastDebug.setTool("select"));
+  await page.keyboard.press("Control+a");
+  await H(() => window.__canvastDebug.nextFrame());
+} else if (!only) {
 // At a whole zoom level, then at a fraction of one (as after a wheel zoom: 2^-0.3), where a pan is not a whole number of device pixels.
 runs.push(await pan("zoom-whole-60hz", 1), await pan("zoom-whole-fast-mouse", 4), await pan("zoom-whole-subpixel-pointer", 1, 4, 0.037));
 await H(() => window.__canvastDebug.jump(-0.3));

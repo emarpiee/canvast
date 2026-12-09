@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.53 — Lighter Alt-drag copies, smooth hover on big canvases (2026-12-09)
+
+- **Fixed:** an Alt drag of thousands of things took hundreds of MB of memory for a moment: each copy was written out as text and read back. The copies now share everything with their originals but their names, so a copy of thousands costs a few MB ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed:** moving the pointer over a page of a canvas of thousands of things dropped it to 30 fps: on every move the app went through every thing on the canvas to find the page's group. It does that once per page now
+- **Fixed:** masked shapes made scratch pictures as big as the screen, several on every frame; they are now as big as the shape
+
+### For developers
+
+- `copyInPlace` (`src/doc/clipboard.ts`) makes copies in place without a clipboard package (`duplicateSelection` with no offset, the Alt drag); `instantiate` and it share `copiesOf`
+- the hover pick keeps its unit (`hoverUnit` in `src/interaction/tools.ts`) by document revision, entered groups and unit; `drawMasked` takes the masked object's box, and its layers only grow
+- the pan and zoom workflow's `only: logo` copies the brand guidelines to about 12,000 things and measures hover, pan, zoom (slow, fast, far out) and the Alt-drag copy with memory
+
 ## 1.3.52 — Zooming a few hundred shapes without drops; faster copies far down (2026-12-09)
 
 - **Fixed:** zooming a canvas of a few hundred shapes and texts (a sheet of icons, a set of brand pages) dropped frames: past a short way, the zoom drew the whole view again on every frame (about 40 ms a frame), and since 1.3.51 such a view counted as light on a computer with a graphics chip. A view of 500 things or more now zooms on its tiles, enlarged until the zoom rests and sharp again at once, whoever draws them ([Rendering](README.md#rendering))

@@ -16,7 +16,7 @@ on:
         description: "1: build with readable names, for the profiles the runs print"
         default: "0"
       only:
-        description: "copy: only the Alt-drag copy of everything (with memory), on the showcase in the repository (not drawn again, no standard)"
+        description: "copy: only the Alt-drag copy of everything (with memory), on the showcase in the repository (not drawn again, no standard); logo: the brand guidelines copied to ~12,000, hover, pan, zoom, far out, then the copy"
         default: ""
 
 permissions:
@@ -47,7 +47,7 @@ jobs:
         env:
           PAN_TRACE: ${{ inputs.trace || '0' }}
           BENCH_ONLY: ${{ inputs.only || '' }}
-        run: xvfb-run -a node scripts/bench-pan.mjs showcase.canvast pan-zoom --check
+        run: xvfb-run -a node scripts/bench-pan.mjs ${{ inputs.only == 'logo' && 'docs/brand/canvast-brand-guidelines.canvast' || 'showcase.canvast' }} pan-zoom --check
       - uses: actions/upload-artifact@v4
         if: always()
         with:

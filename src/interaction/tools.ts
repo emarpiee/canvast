@@ -579,6 +579,7 @@ export function attachTools(
     editor.redraw();
   };
   let hoverPoint: ScreenPoint | null = null;
+  let hoverUnit: { key: string; ids: ObjectId[]; tops: ObjectId[] } = { key: "", ids: [], tops: [] };
   let hoverFrame = 0;
   const hoverAt = (p: ScreenPoint | null): void => {
     hoverPoint = p;
@@ -595,10 +596,19 @@ export function attachTools(
       const o = named ? doc.get(named.id) : clickPick(visible(at), at);
       // (what a selected sheet carries is selected with it but has no box of its own: it is outlined as anything else)
       const own = (id: ObjectId): boolean => { const x = doc.get(id); return editor.selection.has(id) && !(x && ancestorsOf((i) => doc.get(i), x).some((a) => editor.selection.has(a.id))); };
-      const ids = o && !own(o.id) ? expandToUnits(doc.ordered(), [maskAbove(o) ?? o], editor.entered) : [];
-      // (a sheet is outlined, not each thing on it, as design tools outline a frame: one outline to draw on every frame, not hundreds)
-      const unit = new Set(ids);
-      const tops = ids.filter((id) => { const x = doc.get(id); return !x || !ancestorsOf((i) => doc.get(i), x).some((a) => unit.has(a.id)); });
+      // (the unit's things and its outermost ones kept while it and the canvas stay the same: finding them scans every thing on the canvas, a
+      // few ms on every move over a page of a canvas of thousands)
+      const u = o ? maskAbove(o) ?? o : null;
+      const lvl = u && isInside(u, editor.entered) ? editor.entered.length : 0;
+      const key = u ? `${doc.revision}|${editor.entered.join("/")}|${u.groups?.[lvl] ? `g${u.groups[lvl]}` : u.id}` : "";
+      if (key !== hoverUnit.key) {
+        const all = u ? expandToUnits(doc.ordered(), [u], editor.entered) : [];
+        const unit = new Set(all);
+        // (a sheet is outlined, not each thing on it, as design tools outline a frame: one outline to draw on every frame, not hundreds)
+        hoverUnit = { key, ids: all, tops: all.filter((id) => { const x = doc.get(id); return !x || !ancestorsOf((i) => doc.get(i), x).some((a) => unit.has(a.id)); }) };
+      }
+      const ids = o && !own(o.id) ? hoverUnit.ids : [];
+      const tops = hoverUnit.tops;
       setHover(ids.length && !ids.every(own) ? new Set(tops) : null);
     });
   };

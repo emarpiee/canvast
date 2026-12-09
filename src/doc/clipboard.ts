@@ -89,11 +89,23 @@ export function instantiate(p: ClipboardPayload, space: FrameSpace, zTop: number
   } catch (e) {
     throw new ClipboardError(`These objects belong to a space that this canvas does not have (${(e as Error).message}).`);
   }
+  return { objects: copiesOf(objs, space, zTop, target && p.centre ? { ...target, depth: target.depth, from: p.depth, centre: p.centre } : undefined), moved: !!target && !!p.centre };
+}
+
+/**
+ * Copies of objects of this canvas where they are (an Alt drag, a duplicate in place): new ids and links, every other field shared with
+ * the original (objects are never changed in place), so a copy of thousands costs their ids, not their outlines again; no package is made.
+ */
+export function copyInPlace(objs: readonly CanvasObject[], space: FrameSpace, zTop: number): CanvasObject[] {
+  return copiesOf(objs.map((o) => (o.hidden || o.locked ? (({ hidden: _h, locked: _l, ...rest }) => rest as CanvasObject)(o) : o)), space, zTop);
+}
+
+function copiesOf(objs: readonly CanvasObject[], space: FrameSpace, zTop: number, target?: { frame: Frame; at: WorldPoint; depth: number; from: number; centre: readonly [string, string] }): CanvasObject[] {
   const groupIds = new Map<string, string>();
   const regroup = (g: string): string => groupIds.get(g) ?? (groupIds.set(g, newObjectId()), groupIds.get(g)!);
-  const sameFrame = !!target && !!p.centre;
-  const k = sameFrame ? Math.round(p.depth - target!.depth) : 0;
-  const centre = sameFrame ? { x: D.parse(p.centre![0]), y: D.parse(p.centre![1]) } : null;
+  const sameFrame = !!target;
+  const k = sameFrame ? Math.round(target!.from - target!.depth) : 0;
+  const centre = sameFrame ? { x: D.parse(target!.centre[0]), y: D.parse(target!.centre[1]) } : null;
   const ordered = [...objs].sort((a, b) => a.z - b.z);
   // (a frame copied with what is inside it: the copies name the copied frame; one copied alone keeps its frame)
   const copyId = new Map(ordered.map((o) => [o.id, newObjectId()]));
@@ -112,5 +124,5 @@ export function instantiate(p: ClipboardPayload, space: FrameSpace, zTop: number
     const links = linksCopied(moved, copyId);
     return homeObject({ ...moved, ...links, id: copyId.get(o.id)!, z: zTop + 1 + i, ...(o.parent !== undefined ? { parent: copyId.get(o.parent) ?? o.parent } : {}), ...(o.attachmentTargetId !== null ? { attachmentTargetId: copyId.get(o.attachmentTargetId) ?? null } : {}), ...(o.groups ? { groups: o.groups.map(regroup) } : {}), ...(o.groupNames ? { groupNames: Object.fromEntries(Object.entries(o.groupNames).map(([k, v]) => [regroup(k), v])) } : {}), ...(o.boolOps ? { boolOps: Object.fromEntries(Object.entries(o.boolOps).map(([k, v]) => [regroup(k), v])) } : {}), ...(o.mask ? { mask: { ...o.mask, by: regroup(o.mask.by) } } : {}), ...(o.gen ? { gen: { ...o.gen, gid: regroup(o.gen.gid) } } : {}), ...(o.kind === "path" && o.result !== undefined ? { result: regroup(o.result) } : {}) } as CanvasObject, space);
   });
-  return { objects: out, moved: sameFrame };
+  return out;
 }

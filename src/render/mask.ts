@@ -24,9 +24,10 @@ function lumaFilter(): string {
 
 function layer(i: number, w: number, h: number): CanvasRenderingContext2D {
   const c = (layers[i] ??= document.createElement("canvas"));
-  if (c.width !== w || c.height !== h) {
-    c.width = w;
-    c.height = h;
+  // (grown only: a mask's box changes every frame of a zoom, and a canvas sized again each time is made again)
+  if (c.width < w || c.height < h) {
+    c.width = Math.max(c.width, w);
+    c.height = Math.max(c.height, h);
   }
   const g = c.getContext("2d")!;
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -37,34 +38,47 @@ function layer(i: number, w: number, h: number): CanvasRenderingContext2D {
   return g;
 }
 
-export function drawMasked(ctx: CanvasRenderingContext2D, body: (c: CanvasRenderingContext2D) => void, mask: (c: CanvasRenderingContext2D) => void, mode: "alpha" | "luminance", invert: boolean): void {
-  const w = ctx.canvas.width, h = ctx.canvas.height;
+export function drawMasked(ctx: CanvasRenderingContext2D, body: (c: CanvasRenderingContext2D) => void, mask: (c: CanvasRenderingContext2D) => void, mode: "alpha" | "luminance", invert = false, /** Where the masked object can show (the context's units); absent: anywhere on the canvas. */ box?: { minX: number; minY: number; maxX: number; maxY: number }): void {
   const t = ctx.getTransform();
+  // Layers only as big as the masked object on the canvas, not the whole canvas: dozens of masks on a page of thousands of things made
+  // dozens of screen-sized layers a frame.
+  let x0 = 0, y0 = 0, w = ctx.canvas.width, h = ctx.canvas.height;
+  if (box && !t.b && !t.c) {
+    const l = Math.max(0, Math.floor(Math.min(t.a * box.minX, t.a * box.maxX) + t.e) - 1), tp = Math.max(0, Math.floor(Math.min(t.d * box.minY, t.d * box.maxY) + t.f) - 1);
+    const r = Math.min(w, Math.ceil(Math.max(t.a * box.minX, t.a * box.maxX) + t.e) + 1), b = Math.min(h, Math.ceil(Math.max(t.d * box.minY, t.d * box.maxY) + t.f) + 1);
+    if (r <= l || b <= tp) return;
+    if (![l, tp, r, b].every(Number.isFinite)) return drawMasked(ctx, body, mask, mode, invert);
+    x0 = l;
+    y0 = tp;
+    w = r - l;
+    h = b - tp;
+  }
+  const at = new DOMMatrix([t.a, t.b, t.c, t.d, t.e - x0, t.f - y0]);
   const a = layer(0, w, h);
-  a.setTransform(t);
+  a.setTransform(at);
   body(a);
   const m = layer(1, w, h);
   if (mode === "luminance") {
     m.fillStyle = "#000000";
     m.fillRect(0, 0, w, h);
   }
-  m.setTransform(t);
+  m.setTransform(at);
   mask(m);
   m.setTransform(1, 0, 0, 1, 0, 0);
   let cut = m.canvas;
   if (mode === "luminance") {
     const l = layer(2, w, h);
     l.filter = lumaFilter();
-    l.drawImage(m.canvas, 0, 0);
+    l.drawImage(m.canvas, 0, 0, w, h, 0, 0, w, h);
     l.filter = "none";
     cut = l.canvas;
   }
   a.setTransform(1, 0, 0, 1, 0, 0);
   a.globalCompositeOperation = invert ? "destination-out" : "destination-in";
-  a.drawImage(cut, 0, 0);
+  a.drawImage(cut, 0, 0, w, h, 0, 0, w, h);
   a.globalCompositeOperation = "source-over";
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(a.canvas, 0, 0);
+  ctx.drawImage(a.canvas, 0, 0, w, h, x0, y0, w, h);
   ctx.restore();
 }
