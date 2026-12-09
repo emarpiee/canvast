@@ -1842,7 +1842,8 @@ export function attachTools(
       return (n[0] - c[0]) * (gp.start.y - c[1]) - (n[1] - c[1]) * (gp.start.x - c[0]) >= 0;
     });
     const hasGaps = editor.selection.size > 1 || [...editor.selection].some((id) => { const o = doc.get(id); return !!o && isContainer(o); });
-    const inGaps = !gp.additive && !editor.readOnly && hasGaps && inBox;
+    // (Shift too: a Shift-click adds, but a Shift-drag in the box moves the selection in a straight line)
+    const inGaps = !editor.readOnly && hasGaps && inBox;
     const draggable = (!!t && editor.selection.has(t.id) && !editor.readOnly) || inGaps;
     if (draggable) {
       // Alt held as the drag starts: the drag carries a copy (placed exactly on the original) and the original stays.

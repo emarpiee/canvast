@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.66 — Shift-drag moves a page (2026-12-10)
+
+- **Fixed before release:** a Shift-drag that began on something on a selected sheet (or in the gaps of a selection) added that thing to the selection instead of moving the selection straight; a Shift-click still adds
+
 ## 1.3.65 — Shift moves in a straight line (2026-12-10)
 
 - **Added:** holding `Shift` while moving keeps the move straight, only across or only up and down (whichever way the pointer went further), whether the magnet is on or off ([Arranging and snapping](README.md#arranging-and-snapping))
