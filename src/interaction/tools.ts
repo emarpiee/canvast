@@ -1875,7 +1875,9 @@ export function attachTools(
     const onScreen = (b: ScreenBox): boolean => [b.minX, b.minY, b.maxX, b.maxY].every((v) => Math.abs(v) < 1e7);
     for (const po of vis) {
       const b = frameBox(po); // (a text by its lines, as it is selected)
-      if (chosen.has(po.obj.id) && !po.cover && onScreen(b) && src.length < 2 * MAX_SNAP_TARGETS) {
+      // What a moving sheet or mask cuts is seen only inside it: it snaps by the cut's box (as the selection box shows), never by what is hidden.
+      const cut = !!po.clip?.some((c) => chosen.has(c.obj.id));
+      if (chosen.has(po.obj.id) && !cut && !po.cover && onScreen(b) && src.length < 2 * MAX_SNAP_TARGETS) {
         const sh = shapeOnScreen(po);
         src.push(...sh.pts);
         srcRefs.push(...sh.refs);
@@ -1903,6 +1905,7 @@ export function attachTools(
         });
       }
       if (chosen.has(po.obj.id)) {
+        if (cut) continue;
         box = box ? { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) } : { ...b };
         const e = boundsIn(po.obj, frame);
         ex = ex
@@ -1924,6 +1927,7 @@ export function attachTools(
     for (const po of vis) {
       if (!target(po) || po.cover || !onScreen(po.box)) continue;
       for (const id of po.obj.groups ?? []) {
+        if (po.clip?.some((c) => c.obj.groups?.includes(id))) continue; // (a masked picture counts by its mask)
         const e = boundsIn(po.obj, frame);
         const had = groups.get(id);
         groups.set(id, !had ? { o: po.obj, b: { ...po.box }, min: e.min, max: e.max } : {
