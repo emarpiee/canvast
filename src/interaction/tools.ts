@@ -1869,7 +1869,14 @@ export function attachTools(
     const chosen = new Set(ids);
     // What moves along with them (what is on a sheet, what is attached) is never a line to snap to: it would hold the edge where it began.
     const carried = new Set(descendantsOf(doc.all(), chosen));
-    const target = (po: { obj: CanvasObject }): boolean => !chosen.has(po.obj.id) && !carried.has(po.obj.id);
+    // Only what stands at the same level, as design tools snap: things on the canvas to things on the canvas, things on a sheet to the
+    // others on it and to the sheet itself; what is on another sheet, or inside a group, is not a line of its own (a page dragged by
+    // another caught the middle of a line of text on it, of a thousand such, rather than its edge). A group counts by its box.
+    const levels = new Set(ids.map((id) => doc.get(id)?.parent));
+    const movedGroups = new Set(ids.flatMap((id) => doc.get(id)?.groups ?? []));
+    const sameLevel = (o: CanvasObject): boolean => levels.has(o.parent) || levels.has(o.id);
+    const loose = (o: CanvasObject): boolean => !o.groups?.length || o.groups.some((gid) => movedGroups.has(gid));
+    const target = (po: { obj: CanvasObject }): boolean => !chosen.has(po.obj.id) && !carried.has(po.obj.id) && sameLevel(po.obj);
     let box: ScreenBox | null = null;
     let ex: { minX: D.Dyadic; minY: D.Dyadic; maxX: D.Dyadic; maxY: D.Dyadic } | null = null;
     const ctx: SnapContext = { box: undefined as unknown as ScreenBox, src: undefined as unknown as ExactLines, tx: [], ty: [], objs: [], groupLines: new Map(), shape: undefined as unknown as SnapContext["shape"] };
@@ -1883,7 +1890,7 @@ export function attachTools(
         src.push(...sh.pts);
         srcRefs.push(...sh.refs);
         srcSegs.push(...sh.straight);
-      } else if (target(po) && !po.cover && onScreen(b) && tp.length < 2 * MAX_SNAP_POINTS) {
+      } else if (target(po) && loose(po.obj) && !po.cover && onScreen(b) && tp.length < 2 * MAX_SNAP_POINTS) {
         const sh = shapeOnScreen(po);
         tp.push(...sh.pts, ...sh.mids);
         refs.push(...sh.refs, ...sh.midRefs);
@@ -1916,7 +1923,7 @@ export function attachTools(
               maxY: D.cmp(e.max.y, ex.maxY) > 0 ? e.max.y : ex.maxY,
             }
           : { minX: e.min.x, minY: e.min.y, maxX: e.max.x, maxY: e.max.y };
-      } else if (target(po) && !po.cover && [b.minX, b.minY, b.maxX, b.maxY].every((v) => Math.abs(v) < 1e7)) {
+      } else if (target(po) && loose(po.obj) && !po.cover && [b.minX, b.minY, b.maxX, b.maxY].every((v) => Math.abs(v) < 1e7)) {
         ctx.tx.push([b.minX, (b.minX + b.maxX) / 2, b.maxX]);
         ctx.ty.push([b.minY, (b.minY + b.maxY) / 2, b.maxY]);
         ctx.objs.push(po.obj);

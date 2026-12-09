@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.60 — Pages snap to pages (2026-12-10)
+
+- **Fixed:** a page (a sheet) dragged near another caught the middle of some line of text or icon on it, of the thousand around, rather than its edge, so it never lined up. Snapping now uses only what stands at the same level, as design tools do: things on the canvas snap to things on the canvas, things on a sheet to the others on it and to the sheet; a group counts by its box ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `snapContext` (`src/interaction/tools.ts`): targets share a parent with what moves (or are its sheet); grouped things count only through their group's box unless the group moves too
+
 ## 1.3.59 — Snaps that hold (2026-12-10)
 
 - **Changed:** snapping while moving is firmer: a side or middle that has caught another's line stays caught until the pointer pulls about twice the snap distance away, instead of letting go at the next pixel; the snap distance is 8 px by default (was 6) ([Arranging and snapping](README.md#arranging-and-snapping))
