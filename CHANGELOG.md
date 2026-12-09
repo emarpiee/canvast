@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.50 — Copying many things by an Alt drag, sharp while moving (2026-12-09)
+
+- **Fixed:** copying thousands of things by an Alt drag froze the app for many seconds at the drop on a canvas spanning many levels (18 s for the 7,000 things of the showcase, measured on GitHub): each moved thing far deeper than the view climbed to its place one level at a time, its whole position measured again at every level. It now climbs all the levels it needs at once ([Moving around](README.md#moving-around))
+- **Fixed:** a drag of thousands of things sorted their whole list on every frame; it is made once per drag
+- **Fixed before release:** after 1.3.49 the view went blurry while it moved and after it stopped: the picture made further out was stretched over the view while the view's own picture waited behind it. The view's own picture now always goes first, the one further out only every third picture, and the sharp picture of a view at rest never waits for the painter's rest ([Rendering](README.md#rendering))
+
+### For developers
+
+- `rehome` (`src/core/frames.ts`) climbs as many frames as the anchor's size calls for in one step, measured once
+- the pan and zoom bench copies everything by an Alt drag and profiles it (`alt-drag-copy-all`, outside the standard)
+
 ## 1.3.49 — The painter never takes the whole computer (2026-12-09)
 
 - **Fixed before release:** on a computer with few cores and no graphics card, zooming and panning a large drawing took every core (the page, the painter and putting frames on the screen together) and the whole computer froze for seconds. The painter now rests after each picture as long as it took to draw, so it uses at most half of one core, and a zoom into a new level of detail adds that level to the painter's copy of the drawing instead of building the whole copy again (which held a core and left hundreds of megabytes to free on every level) ([Rendering](README.md#rendering))

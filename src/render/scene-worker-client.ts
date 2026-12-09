@@ -196,6 +196,10 @@ export class ScenePicture {
   private starting = false;
   private unfont: (() => void) | null = null;
   private url = "";
+  private skipOf: ReadonlySet<string> | null = null;
+  private skipList: string[] = [];
+  private skipKey = "";
+  private sinceCover = 0;
   private shownAt = 0;
 
   /**
@@ -335,7 +339,13 @@ export class ScenePicture {
     }
     const cam = localCamera(fc);
     const z = cam.zi + cam.zf;
-    const skipKey = [...skip].sort().join(",");
+    // (the same set all through a drag: its key and list made once, not every frame for every thing dragged)
+    if (skip !== this.skipOf) {
+      this.skipOf = skip;
+      this.skipList = [...skip];
+      this.skipKey = [...this.skipList].sort().join(",");
+    }
+    const skipKey = this.skipKey;
     const avp = { width: vp.width + 2 * MARGIN, height: vp.height + 2 * MARGIN };
     // How the view moves (per frame, in its own frame): the view is asked for where it will be when the picture comes, LEAD frames on.
     // (the last view seen from this frame: a zoom that crosses into another frame keeps its speed)
@@ -364,17 +374,17 @@ export class ScenePicture {
     const layerOk = !!st && !!lay && lay.skip === st.key && lay.frame === fc.f && (lay.dpr === dpr || lay.dpr === soft) && lay.vp.width === avp.width && lay.vp.height === avp.height && lay.cam.zi === cam.zi && lay.cam.zf === cam.zf;
     // (its picture reaches past the view by MARGIN: drawn again further on before the drag brings its edge in)
     const layerNear = layerOk && !!at && Math.max(Math.abs(D.diffToNumber(lay!.cam.center.x, at.center.x, cam.zi)), Math.abs(D.diffToNumber(lay!.cam.center.y, at.center.y, cam.zi))) * 2 ** cam.zf < MARGIN / 2;
-    if (drag && at && !layerNear && layerOk) this.ask(fc, at, avp, soft, skipKey, [...skip], -2);
+    if (drag && at && !layerNear && layerOk) this.ask(fc, at, avp, soft, skipKey, this.skipList, -2);
     // (moving: where the view will be when its picture comes, LEAD frames on; at rest the view itself)
     const lead = (d: D.Dyadic): D.Dyadic => D.add(d, D.mul(d, D.fromNumber(LEAD - 1)));
     // (zooming in, only as far ahead as its border round the view reaches: it still covers the whole view now, sharper as it comes)
     const zin = Math.log2(Math.min(avp.width / vp.width, avp.height / vp.height));
     const ahead: Camera = resting || !same ? cam : { ...cam, center: { x: D.add(cam.center.x, lead(dx)), y: D.add(cam.center.y, lead(dy)) }, ...zOf(z + Math.min(LEAD * vz, zin)) };
-    if (!exact && (resting || !same)) this.ask(fc, cam, avp, dpr, skipKey, [...skip], -1, drag && !layerOk && at ? at : undefined);
+    if (!exact && (resting || !same)) this.ask(fc, cam, avp, dpr, skipKey, this.skipList, -1, drag && !layerOk && at ? at : undefined, resting);
     else if (!exact) {
       // (moving: where the view will be, so it comes sharp. Zooming out, one level further out still, so it reaches past the view when it
       // comes; zooming in, its edges may fall short for a moment: the picture under it fills them)
-      this.ask(fc, vz < 0 ? { ...ahead, ...zOf(z + LEAD * vz - 1) } : ahead, avp, soft, skipKey, [...skip], -1);
+      this.ask(fc, vz < 0 ? { ...ahead, ...zOf(z + LEAD * vz - 1) } : ahead, avp, soft, skipKey, this.skipList, -1);
     }
     // Where each kept picture goes under this view (the view seen from its frame, or it seen from the view's frame: one is always near).
     const placing = (q: Picture): { pc: Camera; c: Camera } | null => {
@@ -396,7 +406,7 @@ export class ScenePicture {
       .filter((e): e is { q: Picture; dz: number; r: Rect } => !!e.r && overlap(e.r, V) > 0);
     // (the picture under the view must reach half a view past each edge, so the next steps of a zoom out or a pan stay inside it)
     const cover = (r: Rect): boolean => r.x <= -V.w / 2 && r.y <= -V.h / 2 && r.x + r.w >= V.w * 1.5 && r.y + r.h >= V.h * 1.5;
-    if (!placed.some((e) => e.q.cover && cover(e.r))) this.ask(fc, { ...ahead, ...zOf(Math.min(z, ahead.zi + ahead.zf) - COVER) }, avp, soft, skipKey, [...skip], 0);
+    if (!placed.some((e) => e.q.cover && cover(e.r))) this.ask(fc, { ...ahead, ...zOf(Math.min(z, ahead.zi + ahead.zf) - COVER) }, avp, soft, skipKey, this.skipList, 0);
     // Two copies at most, no cut-out shapes (each one costs a whole frame on a processor): the sharpest picture (the view's own, else the
     // nearest in size), then, only in the strips of the view it leaves, the one that fills most of them, the nearest in size among equals.
     const first = placed.find((e) => e.q === p) ?? [...placed].sort((a, b) => a.dz - b.dz)[0];
@@ -443,7 +453,7 @@ export class ScenePicture {
     return { ...cam, center: { x: D.sub(cam.center.x, D.shift(d.dx, -L)), y: D.sub(cam.center.y, D.shift(d.dy, -L)) } };
   }
 
-  private ask(fc: FrameCamera, cam: Camera, avp: Viewport, dpr: number, skip: string, skipIds: string[], wide: number, layerCam?: Camera): void {
+  private ask(fc: FrameCamera, cam: Camera, avp: Viewport, dpr: number, skip: string, skipIds: string[], wide: number, layerCam?: Camera, now = false): void {
     const key = `${wide}|${D.toString(cam.center.x)},${D.toString(cam.center.y)},${cam.zi + cam.zf},${fc.f.id},${avp.width},${avp.height},${dpr},${this.doc.revision},${skip}|${layerCam ? "+" : ""}`;
     if (this.drawing?.key === key || this.next?.key === key || this.nextLayer?.key === key || this.nextCover?.key === key) return;
     const id = ++this.nextId;
@@ -451,7 +461,7 @@ export class ScenePicture {
     const msg: ToWorker =
       wide === -2
         ? { t: "view", id, rev: this.doc.revision, frames: [], fc: sf(cam), vp: avp, dpr, skip: [], only: skipIds }
-        : { t: "view", id, rev: this.doc.revision, frames: [], fc: sf(cam), vp: avp, dpr, skip: skipIds, ...(layerCam ? { layer: { fc: sf(layerCam), only: skipIds } } : {}) };
+        : { t: "view", id, rev: this.doc.revision, frames: [], fc: sf(cam), vp: avp, dpr, skip: skipIds, ...(layerCam ? { layer: { fc: sf(layerCam), only: skipIds } } : {}), ...(now ? { now } : {}) };
     const a: Ask = { id, key, wide, frame: fc.f, cam, vp: avp, dpr, rev: this.doc.revision, skip, msg, ...(layerCam ? { layerCam } : {}) };
     if (this.drawing) {
       if (wide === -2) this.nextLayer = a;
@@ -465,7 +475,9 @@ export class ScenePicture {
    * them); the picture under the view takes turns with them, so neither waits through a whole gesture.
    */
   private sendNext(): void {
-    const n = (this.sentCover ? null : this.nextCover) ?? this.next ?? this.nextLayer ?? this.nextCover;
+    // (the view's own picture first: the one further out only fills edges, and stretched over the whole view it is a blur; it goes every
+    // third picture while the view keeps moving, or when nothing else waits)
+    const n = (this.sinceCover >= 2 ? this.nextCover : null) ?? this.next ?? this.nextLayer ?? this.nextCover;
     if (n) this.sendAsk(n);
   }
 
@@ -474,6 +486,7 @@ export class ScenePicture {
     if (this.nextLayer === a) this.nextLayer = null;
     if (this.nextCover === a) this.nextCover = null;
     this.sentCover = a.wide === 0;
+    this.sinceCover = a.wide === 0 ? 0 : this.sinceCover + 1;
     this.drawing = a;
     // (the frames are taken when it is sent: a frame record sent with an ask that was replaced would never reach the painter)
     if (a.msg.t === "view") a.msg.frames = this.framesOf([], a.frame);

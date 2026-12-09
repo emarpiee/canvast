@@ -26,7 +26,7 @@ export type ToWorker =
   | { t: "font"; hash: string | null; sfnt: Uint8Array; family: string; how: FontFaceDescriptors }
   | { t: "theme"; theme: SceneTheme }
   /** `skip`: drawn without these; `only`: drawn with only these (the things being dragged); `layer`: those drawn too, sent with it. */
-  | { t: "view"; id: number; rev: number; frames: FrameRecord[]; fc: StoredFrameView; vp: Viewport; dpr: number; skip: string[]; only?: string[]; layer?: { fc: StoredFrameView; only: string[] } };
+  | { t: "view"; id: number; rev: number; frames: FrameRecord[]; fc: StoredFrameView; vp: Viewport; dpr: number; skip: string[]; only?: string[]; layer?: { fc: StoredFrameView; only: string[] }; now?: boolean };
 
 export type FromWorker =
   | { t: "picture"; id: number; rev: number; bitmap: ImageBitmap; layer: ImageBitmap | null; ms: number; whole: boolean; drawn: number; held: number; frame: string }
@@ -67,6 +67,7 @@ let busy = false;
 /** When the next picture may start: after each one the painter rests as long as it drew, so it takes at most half of one core and never
  * the whole computer on a machine with few cores and no graphics card (its pictures are only stand-ins while the view moves). */
 let restUntil = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
 const canvas = new OffscreenCanvas(1, 1);
 // (drawn by the processor: many curves drawn by the graphics card shared with the page held the page's frames, B55)
 const ctx = canvas.getContext("2d", { willReadFrequently: true }) as unknown as CanvasRenderingContext2D;
@@ -111,7 +112,8 @@ function drawAsked(): void {
 const next = (): void => {
   if (ask && !busy) {
     busy = true;
-    setTimeout(drawAsked, Math.max(0, restUntil - performance.now())); // (after the messages already waiting: the newest ask wins)
+    // (after the messages already waiting: the newest ask wins; the view at rest is drawn without the rest, its sharp picture never waits)
+    timer = setTimeout(drawAsked, ask.now ? 0 : Math.max(0, restUntil - performance.now()));
   }
 };
 
@@ -152,6 +154,10 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       break;
     case "view":
       ask = m;
+      if (m.now && busy) {
+        busy = false; // (a wait for the rest ends: the view came to rest)
+        clearTimeout(timer);
+      }
       next();
       break;
   }

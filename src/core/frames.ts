@@ -692,12 +692,19 @@ export function rehome(space: FrameSpace, pl: Placement, extentLog2: number): Pl
   let { x, y } = anchor;
   for (;;) {
     const s = unit + extentLog2;
-    if (s > K + H || D.log2Abs(x) > K + 1 || D.log2Abs(y) > K + 1) {
-      const p = space.parentOf(f);
-      x = D.add(f.ox, D.shift(x, -K));
-      y = D.add(f.oy, D.shift(y, -K));
-      unit -= K;
-      f = p;
+    const big = Math.max(D.log2Abs(x), D.log2Abs(y));
+    if (s > K + H || big > K + 1) {
+      // Up as many frames as the size says at once, measured once: an anchor thousands of bits long (a deep thing moved by a screen's
+      // width, a drop of thousands) was measured again at every frame on the way up (seconds per drop). Each step drops K bits, so the
+      // steps taken here never pass the frame it belongs in; the loop checks again after them.
+      const steps = Math.max(1, Math.floor((Math.max(s - K - H, big - K - 1) - 2) / K));
+      for (let i = 0; i < steps; i++) {
+        const p = space.parentOf(f);
+        x = D.add(f.ox, D.shift(x, -K));
+        y = D.add(f.oy, D.shift(y, -K));
+        unit -= K;
+        f = p;
+      }
     } else if (s < -H) {
       const steps = Math.ceil((-H - s) / K);
       ({ f, x, y } = descend(space, f, x, y, steps));
