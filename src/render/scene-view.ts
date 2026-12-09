@@ -133,17 +133,11 @@ function operandsIn(doc: DocumentStore, gid: string): CanvasObject[] {
   return list;
 }
 
-export function visibleObjects(
-  doc: DocumentStore,
-  index: FrameIndex,
-  editor: EditorState | null,
-  fc: FrameCamera,
-  vp: Viewport,
-  stats?: VisibleStats,
-  bool?: BoolView,
-  only?: ReadonlySet<ObjectId>,
-  within?: ScreenRect,
-): ProjectedObject[] {
+/**
+ * What a gesture changes, shown as it would be: the objects it previews and what follows from them (a boolean group's result, the others on
+ * an auto layout sheet, the words in a shape), with those states. Everything else is shown as committed.
+ */
+export function previewState(doc: DocumentStore, editor: EditorState | null): { derived: Map<ObjectId, CanvasObject>; previewIds: ReadonlySet<ObjectId> } {
   const previewIds0: ReadonlySet<ObjectId> = editor ? editor.previewIds() : new Set();
   // A member being moved or edited changes its group's result: the result as it would be, shown while the gesture goes on (ADR 0103).
   const derived = new Map<ObjectId, CanvasObject>();
@@ -167,7 +161,21 @@ export function visibleObjects(
       if (made) derived.set(t.id, made);
     }
   }
-  const previewIds: ReadonlySet<ObjectId> = derived.size ? new Set([...previewIds0, ...derived.keys()]) : previewIds0;
+  return { derived, previewIds: derived.size ? new Set([...previewIds0, ...derived.keys()]) : previewIds0 };
+}
+
+export function visibleObjects(
+  doc: DocumentStore,
+  index: FrameIndex,
+  editor: EditorState | null,
+  fc: FrameCamera,
+  vp: Viewport,
+  stats?: VisibleStats,
+  bool?: BoolView,
+  only?: ReadonlySet<ObjectId>,
+  within?: ScreenRect,
+): ProjectedObject[] {
+  const { derived, previewIds } = previewState(doc, editor);
   const out: ProjectedObject[] = [];
   const entered = bool?.entered ?? [];
   const inner = entered[entered.length - 1];

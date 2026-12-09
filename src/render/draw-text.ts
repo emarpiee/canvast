@@ -1,4 +1,5 @@
 import * as D from "../core/dyadic";
+import { newCanvas } from "./new-canvas";
 import type { Viewport } from "../core/camera";
 import type { ImageObject, PathObject, TextObject } from "../doc/model";
 import { TEXT_PAD_EM } from "../doc/model";
@@ -388,7 +389,7 @@ function drawFallbackRaster(ctx: CanvasRenderingContext2D, p: Projection, vp: Vi
   let src = rasters.get(key);
   if (!src) {
     if (rasters.size > 256) rasters.clear();
-    const c = document.createElement("canvas");
+    const c = newCanvas();
     c.width = pixelW;
     c.height = pixelH;
     const r = c.getContext("2d", { willReadFrequently: true })!;

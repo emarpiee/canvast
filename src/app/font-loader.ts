@@ -4,6 +4,22 @@ import { registerFont } from "../text/fonts";
 
 export type FontState = "loading" | "ready" | "failed";
 
+/** A font as it was read, for what draws text off the page too (render/scene-worker-client.ts). */
+export interface FontRead {
+  hash: string;
+  sfnt: Uint8Array;
+  family: string;
+  how: FontFaceDescriptors;
+}
+const fontsRead: FontRead[] = [];
+const fontReaders = new Set<(f: FontRead) => void>();
+/** Every font read so far, then each one read later. */
+export function onFontRead(fn: (f: FontRead) => void): () => void {
+  for (const f of fontsRead) fn(f);
+  fontReaders.add(fn);
+  return () => fontReaders.delete(fn);
+}
+
 /**
  * Reads the fonts texts are set in from the library, once each (ADR 0127): the original's bytes become a font we can lay out and draw
  * outlines from, and a `FontFace` the page and a canvas can draw with. A font that cannot be read is remembered as failed, with the reason.
@@ -60,6 +76,11 @@ export class FontLoader {
         // the browser refused the file: letters are drawn from the outlines we read instead
       }
       registerFont(hash, font, family, face);
+      if (face) {
+        const f: FontRead = { hash, sfnt, family, how: { weight: wght ? `${wght.min} ${wght.max}` : String(names.weight), style: names.italic ? "italic" : "normal" } };
+        fontsRead.push(f);
+        for (const fn of fontReaders) fn(f);
+      }
       return "ready";
     } catch (e) {
       this.reasons.set(hash, e instanceof Error ? e.message : "This font cannot be read.");

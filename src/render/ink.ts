@@ -16,8 +16,7 @@ function asHex(c: string): string | null {
   if (h) return `#${h[1]!.toLowerCase()}`;
   const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(c);
   if (m) return `#${hex2(+m[1]!)}${hex2(+m[2]!)}${hex2(+m[3]!)}`;
-  if (typeof document === "undefined") return null;
-  const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const g = (typeof document === "undefined" ? (typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(1, 1)) : document.createElement("canvas"))?.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D | null | undefined;
   if (!g) return null;
   g.canvas.width = g.canvas.height = 1;
   g.fillStyle = c;

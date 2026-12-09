@@ -20,7 +20,13 @@ export const setControlRevealer = (fn: (el: HTMLElement) => void): void => void 
  * commands, the live audit finds it, and the reading of the bar below leaves it to that command. Called again when a bar is drawn again.
  */
 export function markCommands(root: ParentNode, table: ReadonlyArray<readonly [selector: string, id: string]>): void {
-  for (const [sel, id] of table) for (const el of root.querySelectorAll<HTMLElement>(sel)) if (el.dataset["command"] !== id) el.dataset["command"] = id;
+  // (the page looked through once for all of them, not once per row: it runs on every change of a bar; a later row wins, as before)
+  if (!table.length) return;
+  for (const el of root.querySelectorAll<HTMLElement>(table.map(([sel]) => sel).join(","))) {
+    let id: string | undefined;
+    for (const [sel, of] of table) if (el.matches(sel)) id = of;
+    if (id !== undefined && el.dataset["command"] !== id) el.dataset["command"] = id;
+  }
 }
 
 function usable(el: HTMLElement): boolean {

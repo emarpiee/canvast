@@ -267,6 +267,16 @@ export class DocumentStore {
     }
   }
 
+  /**
+   * Another store's changes, as that store made them (the copy the picture is drawn from off the page, render/scene-worker.ts): no history,
+   * nothing worked out again, no check (the other store checked them).
+   */
+  mirror(next: readonly CanvasObject[], removed: readonly ObjectId[]): void {
+    for (const id of removed) this.objects.delete(id);
+    for (const o of next) this.objects.set(o.id, o);
+    this.emit("load", new Set([...removed, ...next.map((o) => o.id)]));
+  }
+
   /** All objects, unordered. */
   all(): IterableIterator<CanvasObject> {
     return this.objects.values();

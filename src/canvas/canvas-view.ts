@@ -21,7 +21,9 @@ import { TileCache } from "../render/tile-cache";
 import { adjustReach } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
 import type { SceneTheme } from "../render/scene-renderer";
-import { hiddenInView, visibleObjects } from "../render/scene-view";
+import { hiddenInView, previewState, visibleObjects } from "../render/scene-view";
+import { ScenePicture, dragShift } from "../render/scene-worker-client";
+import * as D from "../core/dyadic";
 import { isTexture } from "../doc/texture";
 import { dimHits, revealHits, type RevealWhy } from "../interaction/reveal";
 import { LANDMARKS } from "../scene/landmarks";
@@ -85,6 +87,8 @@ export function createCanvasView(d: CanvasViewDeps) {
     (id) => doc.get(id),
     () => invalidate(),
   );
+  // A large canvas is drawn off the page (ADR 0210): the page shows its picture, and draws only what changes now.
+  const picture = new ScenePicture(doc, () => invalidate());
   // Content too small to draw individually is shown as a density preview (ADR 0010).
   const density = new DensityLayer();
   /** Which objects are sheets (kept up to date from the changes), and the names drawn above them as last painted. */
@@ -167,6 +171,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
   let agentPointerAt: { x: number; y: number } | null = null;
   /** Render synchronously and return the timing breakdown. */
+  /** The selection's outlines as measured at a drag's first frame, and how far the drag had gone then (CSS px). */
+  let selCache: { key: string; list: ProjectedObject[]; labels: ItemLabel[]; at: [number, number] } | null = null;
   const renderNow = (shot?: { pattern: boolean; overlays: boolean; transparent: boolean }): FrameBreakdown => {
     const editor = d.editor(), settings = d.settings(), assets = d.assets(), theme = d.theme(), dpr = d.dpr();
     // (the names only when a name is wanted, as before: read later, they may not exist yet at the first frame)
@@ -206,8 +212,17 @@ export function createCanvasView(d: CanvasViewDeps) {
     // (the last frames the view was in: a tile set made in one is still shown scaled once a zoom crosses into the next)
     if (framesSeen[0] !== fc.f) framesSeen = [fc.f, ...framesSeen.filter((f) => f !== fc.f)].slice(0, 32);
     const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : 2) + adjustReach(po);
+    // (drawn off the page: the picture, and over it what a gesture changes and what changed since it was asked for, from the document now)
+    const ps = !shot && !blendShown && picture.active ? previewState(doc, editor) : null;
+    // (a drag that only moves things: they are drawn once off the page and moved there; anything else that changes is drawn here. What follows
+    // a dragged thing (the words in a shape) moves with it when it is dragged too)
+    const mv = editor.preview.kind === "move" ? editor.preview : null;
+    const dragged = editor.previewIds();
+    const drag = ps && mv && [...ps.derived.keys()].every((id) => dragged.has(id)) ? mv : null;
+    const off = ps ? picture.show(ctx, fc, vp, dpr, theme, ps.previewIds, drag) : null;
+    if (off?.live.size) drawObjects(ctx, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, off.live), assets, vp, dpr, theme);
     const tiled =
-      editor.preview.kind === "none" && !blendShown
+      !off && editor.preview.kind === "none" && !blendShown
         ? tiles.draw(
             ctx,
             cam,
@@ -264,7 +279,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         : null;
     let visible: ReturnType<typeof visibleObjects> | null = null;
     let t2 = performance.now();
-    if (!tiled) {
+    if (!tiled && !off) {
       const direct0 = performance.now();
       visible = visibleObjects(doc, index, editor, fc, vp);
       t2 = performance.now();
@@ -290,13 +305,26 @@ export function createCanvasView(d: CanvasViewDeps) {
     // The names above the items (ADR 0108, 0125): only looked for when the canvas has an item that can carry one.
     // (each overlay projects only the things it draws: the whole view's curves are in the tiles, not worked out again on every frame, B55)
     // (hidden while the view pans or zooms, as the hover outline: back once it rests, HOVER_REST_MS)
-    const labelList = !moving && labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), editor.selection, settings.get("ui.names")))) : [];
-    labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"));
     const members = editor.entered.length ? visibleObjects(doc, index, editor, fc, vp, undefined, { entered: editor.entered, mode: "members" }) : [];
     // (the selection's outlines and handles hide while the view moves too, as the hover outline and the names)
-    const selected = editor.selection.size && !moving
-      ? [...(visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.selection)).filter((po) => editor.selection.has(po.obj.id)), ...members.filter((po) => editor.selection.has(po.obj.id))]
-      : [];
+    // (a drag that only moves things: its outlines and names measured once, at its first frame, and moved by it after: as its things, drawn off
+    // the page)
+    const selKey = drag ? `${doc.revision}|${fc.f.id},${D.toString(fc.x)},${D.toString(fc.y)},${fc.z}|${vp.width}x${vp.height}|${[...editor.selection].join(",")}` : "";
+    const reuse = !!drag && !moving && !members.length && selCache?.key === selKey;
+    const shift = drag ? dragShift(fc, drag) : null;
+    const selected = reuse
+      ? selCache!.list
+      : editor.selection.size && !moving
+        ? [...(visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.selection)).filter((po) => editor.selection.has(po.obj.id)), ...members.filter((po) => editor.selection.has(po.obj.id))]
+        : [];
+    const selShift: [number, number] = reuse && shift ? [shift[0] - selCache!.at[0], shift[1] - selCache!.at[1]] : [0, 0];
+    if (reuse) labels = selCache!.labels.map((l) => (dragged.has(l.id) ? { ...l, x: l.x + selShift[0], y: l.y + selShift[1] } : l));
+    else {
+      const labelList = !moving && labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), editor.selection, settings.get("ui.names")))) : [];
+      labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"));
+    }
+    if (!drag) selCache = null;
+    else if (!reuse) selCache = { key: selKey, list: selected, labels, at: shift! };
     const cropping = editor.cropId ? selected.find((po) => po.obj.id === editor.cropId && po.obj.kind === "image") : undefined;
     if (cropping && (!shot || shot.overlays)) drawCropGhost(ctx, cropping, assets.get(rasterKey(cropping.obj as ImageObject)), vp);
     if (!shot || shot.overlays) {
@@ -308,7 +336,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       // (only with something selected and a tool that shows them: nothing more is worked out on every frame of a pan or a zoom)
       let comicPage: PathObject | null = null;
       const ch = editor.selection.size && (editor.tool === "select" || editor.tool === "panel") && editor.preview.kind === "none" && !editor.comicKnife ? (comicPage = selectedComicPage(doc, editor)) ? comicHandles(doc, editor, selected.some((po) => isComicPage(po.obj)) ? selected : (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, new Set([comicPage.id])))) : null : null; // (only the selected page is worked out: the whole view on every frame made zooming with anything selected slow)
-      drawOverlays(ctx, selected, editor, fc, vp, theme, members, labels, owner, lh && { handles: lh.handles, flow: lh.sheet.container.layout.flow }, ch?.handles);
+      drawOverlays(ctx, selected, editor, fc, vp, theme, members, labels, owner, lh && { handles: lh.handles, flow: lh.sheet.container.layout.flow }, ch?.handles, selShift);
     }
     // What a click would pick, outlined under the pointer (a thing on a sheet: its whole outline, cut part too).
     const hoverCam = editor.hoverBox ? cameraIn(fc, editor.hoverBox.frame ?? doc.space.world) : null;
@@ -396,7 +424,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       baseMs: t1 - t0,
       visibleMs: tiled ? 0 : t2 - t1,
       drawMs: tiled ? t3 - t1 : t3 - t2,
-      visibleCount: tiled ? tiled.visible : visible!.length,
+      visibleCount: tiled ? tiled.visible : visible?.length ?? 0,
       tiles: tiled,
     };
     stats.last = b;
@@ -421,7 +449,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   };
   return {
     follow,
-    index, indexSync, tiles, density, objectsUsers, fillUsersOf, invalidate, renderNow, draw,
+    index, indexSync, tiles, picture, density, objectsUsers, fillUsersOf, invalidate, renderNow, draw,
     labels: (): ItemLabel[] => labels,
     agentPointerAt: () => agentPointerAt,
     draws: () => drawCount,

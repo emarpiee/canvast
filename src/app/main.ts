@@ -289,7 +289,7 @@ async function start(): Promise<void> {
       textFollow(); // (the format bar of the words being typed where the Properties bar is)
     },
   });
-  const { index, indexSync, tiles, density, objectsUsers, fillUsersOf, invalidate, renderNow } = engine;
+  const { index, indexSync, tiles, picture, density, objectsUsers, fillUsersOf, invalidate, renderNow } = engine;
   const editor = new EditorState();
   engine.follow(editor); // (drawn again on every change, as every view of a canvas is)
   addCanvasView("main", null, editor, doc); // (the main view, from its start: what follows the view in use reads it; its actions come later)
@@ -3663,7 +3663,7 @@ async function start(): Promise<void> {
         invalidate();
         return engine.nextFrame();
       },
-      { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, tiles, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
+      { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, tiles, picture, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
         agentRun: async (id, options) => { const r = await answer(registry, "run", { id, options }, settings.get("agents.readOnly"), watchItems); agentRan("run", { id, options }, r); return r; },
         agentShown: (connected) => showAgentChip(connected) },

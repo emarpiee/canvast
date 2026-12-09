@@ -283,6 +283,8 @@ export function drawOverlays(
   layout?: { handles: readonly LayoutHandle[]; flow: SheetLayout["flow"] } | null,
   /** A comic page's gutter and corner handles (ADR 0206). */
   comic?: readonly ComicHandle[] | null,
+  /** Where the selection's outlines and handles go, moved from where `selected` has them (a drag measured once, at its start). */
+  shift: readonly [number, number] = [0, 0],
 ): void {
   if (editor.builder) drawBuilder(ctx, editor.builder, fc, vp, theme);
   if (editor.gapFill) drawGaps(ctx, editor.gapFill, fc, vp, theme);
@@ -461,15 +463,23 @@ export function drawOverlays(
     }
   }
 
+  ctx.save();
+  ctx.translate(shift[0], shift[1]);
   drawSelection(ctx, selected, editor, theme, vp);
   if (editor.tool === "node") drawNodes(ctx, selected, editor, theme);
   if (editor.tool === "select") drawCornerHandles(ctx, selected, editor, theme, owner);
+  ctx.restore();
   if (editor.tool === "select" && layout) drawLayoutHandles(ctx, layout.handles, layout.flow, theme);
   if (comic?.length) drawComicHandles(ctx, comic, theme);
   if (editor.comicKnife) drawKnife(ctx, editor.comicKnife, theme);
   drawHandleLabel(ctx, editor, theme); // (whatever the tool: a resize, a handle, or a box being drawn says its value)
   // (not while the nodes are edited or a shape's corners are opened out one by one: those handles are what is being worked on)
-  if (editor.tool === "select" && !(selected.length === 1 && editor.cornersOpen === selected[0]!.obj.id)) drawGradientHandles(ctx, selected, theme, editor.gradientFocus);
+  if (editor.tool === "select" && !(selected.length === 1 && editor.cornersOpen === selected[0]!.obj.id)) {
+    ctx.save();
+    ctx.translate(shift[0], shift[1]);
+    drawGradientHandles(ctx, selected, theme, editor.gradientFocus);
+    ctx.restore();
+  }
 
   if (editor.lasso && editor.lasso.length >= 4) {
     ctx.save();

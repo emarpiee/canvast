@@ -1,4 +1,5 @@
 import type { Viewport } from "../core/camera";
+import { newCanvas } from "./new-canvas";
 import type { CanvasObject, ImageObject, PathObject, StrokeObject } from "../doc/model";
 import { alignOf } from "../doc/model";
 import type { ProjectedObject } from "./projection";
@@ -485,7 +486,7 @@ export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
   if (!(o.fill !== null && o.stroke !== null && (o.opacity < 1 || o.blend))) return paint(ctx, o, () => body(ctx));
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
-  layer ??= document.createElement("canvas");
+  layer ??= newCanvas();
   if (layer.width !== w || layer.height !== h) {
     layer.width = w;
     layer.height = h;
@@ -512,7 +513,7 @@ function drawAlignedOutline(c: CanvasRenderingContext2D, po: ProjectedObject, vp
   const o = po.obj as PathObject;
   const w = c.canvas.width;
   const h = c.canvas.height;
-  aligned ??= document.createElement("canvas");
+  aligned ??= newCanvas();
   if (aligned.width !== w || aligned.height !== h) {
     aligned.width = w;
     aligned.height = h;

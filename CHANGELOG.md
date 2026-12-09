@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.41 — Large drawings drawn in the background (2026-12-09)
+
+- **Changed:** a large vector drawing (400 shapes, texts and lines or more) is drawn by a painter in the background: zooming, panning, jumps, a drag of everything and an Alt-copy of everything leave the app free to show every frame, while the view at rest stays exactly as sharp as before; motion may be a little soft. A dragged group slides as one picture and lands with no jump ([Rendering](README.md#rendering))
+- **Changed:** while one or many things are dragged, their outlines and names are measured once and slide with them; looking up the things being dragged costs the same for one or a thousand ([Rendering](README.md#rendering))
+
+### For developers
+
+- `src/render/scene-worker.ts` (the painter) and `scene-worker-client.ts` (the page's side), ADR 0210; `DocumentStore.mirror`; `newCanvas()` for drawing code that runs in a worker; the fonts read are published to the painter (`onFontRead`)
+- `markCommands` looks through the page once for its whole table, not once per row
+- the zoom and pan test: seven different actions, each once, each through every way a person does it (wheel, pinch, keys, buttons, a slow corner; the zoom field, Previous view, home, fit all; the middle button, Space, the Hand tool, Shift+wheel, arrows; one and everything selected; Alt-drag; a drag of everything), about a minute and a half
+- the debug hook: `tileStats().picture` (pictures made, the last one's time, what it drew) and `pictureUrl()`
+
 ## 1.3.40 — Overviews kept through a zoom (2026-12-09)
 
 - **Fixed before release:** the overview around the view was dropped as soon as the zoom moved on, was made for large views only, and was not used once a zoom crossed into another frame; so a quick sweep in and far out still drew the area around the picture exactly. Up to three overviews are now kept until the drawing changes, made for any view, used across frames and while a new set is built; a sweep in and far out drops about half as many frames ([Moving around](README.md#moving-around))

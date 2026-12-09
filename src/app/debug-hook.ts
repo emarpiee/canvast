@@ -1,4 +1,5 @@
 import { commandGuard, internal } from "../commands/guard";
+import type { ScenePicture } from "../render/scene-worker-client";
 import { copiesWritten } from "../settings/local-copy";
 import { clipboardState } from "./actions";
 import { commands } from "../commands/registry";
@@ -241,8 +242,10 @@ export interface DebugHook {
   densityCells(): number;
   /** Turn the raster tile cache on or off (to compare against direct rendering). */
   setTileCache(on: boolean): void;
+  /** The picture drawn off the page shown last, as a PNG data URL (ADR 0210). */
+  pictureUrl(): string | null;
   /** Tile use of the last rendered frame (null: rendered directly), and tiles held. */
-  tileStats(): { overview: { state: string; used: number; edges: number; miss: Record<string, number> }; last: TileFrame | null; weight: number; held: number; renderedTotal: number; ahead: number; ringLeft: number; ringTotal: number; restarts: { offset: number; key: number; lastOffset: null | { ax: number; ay: number } } };
+  tileStats(): { picture: ScenePicture["state"]; overview: { state: string; used: number; edges: number; miss: Record<string, number> }; last: TileFrame | null; weight: number; held: number; renderedTotal: number; ahead: number; ringLeft: number; ringTotal: number; restarts: { offset: number; key: number; lastOffset: null | { ax: number; ay: number } } };
   /** Decoded images held (count, bytes, budget), and set the budget in bytes (ADR 0027). */
   decodedStats(): { count: number; bytes: number; budget: number; maxRunning: number };
   /** The box of the selection on screen: its rotation (radians) and corners (top-left first, in the box's own axes). */
@@ -361,6 +364,8 @@ export interface DebugDeps {
   getSetting: (key: string) => unknown;
   setView: (v: AppView) => void;
   tiles: TileCache;
+  /** The picture drawn off the page (ADR 0210). */
+  picture: ScenePicture;
   density: DensityLayer;
   quality: QualityGovernor;
   /** Resolves when the index of a big document has been built slice by slice. */
@@ -654,8 +659,10 @@ export function installDebugHook(
       deps.density.enabled = on;
     },
     densityCells: () => deps.density.lastCells,
+    pictureUrl: () => deps.picture.pictureUrl(),
     setTileCache: (on) => {
       deps.tiles.enabled = on;
+      deps.picture.enabled = on;
       deps.tiles.clear();
     },
     decodedStats: () => ({ ...session.assets!.stats(), maxRunning: session.assets!.maxRunning }),
@@ -687,7 +694,7 @@ export function installDebugHook(
     qualityLevel: () => deps.quality.level,
     setQualityLevel: (l) => deps.quality.force(l),
     setDecodedBudget: (bytes) => session.assets!.setBudget(bytes),
-    tileStats: () => ({ overview: deps.tiles.overviewState, last: stats.last?.tiles ?? null, weight: deps.tiles.lastFullObjects, held: deps.tiles.tileCount, renderedTotal: deps.tiles.renderedTotal, ahead: deps.tiles.aheadTiles, ringLeft: deps.tiles.ringLeft, ringTotal: deps.tiles.ringTotal, restarts: { ...deps.tiles.restarts } }),
+    tileStats: () => ({ picture: deps.picture.state, overview: deps.tiles.overviewState, last: stats.last?.tiles ?? null, weight: deps.tiles.lastFullObjects, held: deps.tiles.tileCount, renderedTotal: deps.tiles.renderedTotal, ahead: deps.tiles.aheadTiles, ringLeft: deps.tiles.ringLeft, ringTotal: deps.tiles.ringTotal, restarts: { ...deps.tiles.restarts } }),
     benchRun: (frames, mode = "panzoom") => {
       const total: number[] = [];
       const frame: number[] = [];

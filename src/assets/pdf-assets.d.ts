@@ -14,3 +14,7 @@ declare module "virtual:canvas-file-worker" {
   const text: string;
   export default text;
 }
+declare module "virtual:scene-worker" {
+  const text: string;
+  export default text;
+}

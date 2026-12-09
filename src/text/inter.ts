@@ -1,5 +1,8 @@
 // Inter Regular (SIL Open Font License 1.1, see THIRD_PARTY_NOTICES.md), embedded at build time.
 import bytes from "@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf";
+
+/** The bundled font's file, for what draws text off the page (render/scene-worker-client.ts). */
+export const bundledFontBytes: Uint8Array = bytes;
 import { parseFont } from "./font";
 import { setFallbackMeasure, setFont } from "./layout";
 import { BUNDLED_FAMILY, FALLBACK_FAMILY } from "./fonts";
