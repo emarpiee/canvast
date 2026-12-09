@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.37 — Test fix (2026-12-09)
+
+### For developers
+
+- `viewMoving()` in the debug hook; the blur-over-tiles spec compares two pictures taken at rest (the hover outline is hidden while the view moves)
+
 ## 1.3.36 — Test fix (2026-12-09)
 
 ### For developers
