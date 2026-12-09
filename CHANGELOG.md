@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.44 — Canvases blank after a switch (2026-12-09)
+
+- **Fixed before release:** after opening another canvas, a large drawing showed nothing (on every canvas, until the app was opened again): the background painter measured the new view from the last one of the canvas before ([Rendering](README.md#rendering))
+
 ## 1.3.43 — Tests of the background painter (2026-12-09)
 
 ### For developers

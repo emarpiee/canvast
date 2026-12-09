@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./harness";
+import { command, expect, test } from "./harness";
 import { blockyFixture } from "./png";
 
 /**
@@ -158,6 +158,12 @@ test("drawn off the page (ADR 0210): the same picture as direct rendering at res
   expectSamePicture(await direct(), "at the drop");
   await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.nextFrame()), (await picture()).exact), { message: "the exact view after the drop" }).toBe(true);
   expectSamePicture(await direct(), "after the drop");
+  // Another canvas and back: the view of the one before is never measured from the other (no way between them: every frame threw, blank)
+  const here = await p.evaluate(() => window.__canvastDebug.session().current!.canvasId);
+  await command(p, "workspace.newCanvas");
+  await command(p, "canvas.openId", { id: here });
+  await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.nextFrame()), (await picture()).exact), { message: "the exact view after coming back" }).toBe(true);
+  expectSamePicture(await direct(), "back on the canvas");
   expect(app.consoleErrors).toEqual([]);
 });
 

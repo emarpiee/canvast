@@ -197,6 +197,7 @@ export class ScenePicture {
     this.next = this.nextLayer = null;
     this.layer?.bitmap.close();
     this.layer = this.settle = null;
+    this.last = null; // (its frame may be of the document before: another canvas has no way to it)
   }
   private load(): void {
     this.forget();
