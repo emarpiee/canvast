@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.61 — Edges snap before the grid (2026-12-10)
+
+- **Fixed:** with *Snap to grid* on (the default), a moved or resized thing never lined up with another's edge or middle: the grid's lines are a few pixels apart, so one was always nearer and won. Another object's line within reach now always wins over the grid ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed before release:** snapping again uses things on other sheets and inside groups too (1.3.60 left them out, which was not the cause)
+
+### For developers
+
+- `nearerOf` and the move's box lines (`src/interaction/tools.ts`) take an object's line over the grid's whenever one is in reach; 1.3.60's same-level filter is reverted
+
 ## 1.3.60 — Pages snap to pages (2026-12-10)
 
 - **Fixed:** a page (a sheet) dragged near another caught the middle of some line of text or icon on it, of the thousand around, rather than its edge, so it never lined up. Snapping now uses only what stands at the same level, as design tools do: things on the canvas snap to things on the canvas, things on a sheet to the others on it and to the sheet; a group counts by its box ([Arranging and snapping](README.md#arranging-and-snapping))
