@@ -740,12 +740,14 @@ test("words of a text can be underlined, struck through, given a colour and a si
   expect(await height()).toBeGreaterThan(h0 * 1.3);
   // Reset puts the words back at the text's own size; the size field sets an exact one (twice the text's own size)
   await p.mouse.dblclick(310, 308);
+  await expect(p.getByTestId("text-editor")).toBeFocused();
   await select(14, 4);
   await format(p, "Size of the selected text", "Reset size");
   await finish(p);
   [t] = await textObjects(p);
   expect(t!.md).not.toContain("font-size");
   await p.mouse.dblclick(310, 308);
+  await expect(p.getByTestId("text-editor")).toBeFocused(); // (the keys that select go into the text, not before it opens)
   await select(14, 4);
   const field = p.locator("[data-words-size]");
   const own = Number(await field.inputValue());

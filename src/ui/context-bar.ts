@@ -477,7 +477,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
 
   // "Follows the selection": just under the selection box (above it when there is no room), kept inside the window; at the bottom (the default) the stylesheet places it.
   const follow = (): void => {
-    wrap.classList.toggle("is-empty", bar.hidden); // (the observer above runs later: a bar just shown must be laid out before it is measured)
+    wrap.classList.toggle("is-empty", !!bar.hidden); // (the observer above runs later: a bar just shown must be laid out before it is measured)
     const box = editor.selectionBoxOnScreen;
     const on = placement() === "follow" && box !== null && !bar.hidden;
     wrap.classList.toggle("is-following", on);
