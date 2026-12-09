@@ -1904,6 +1904,9 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
   await clear();
   await p.evaluate(() => window.__canvastDebug.setSetting("snap.enabled", false));
   const one = await paste(svg('<rect x="0" y="0" width="160" height="90" fill="#c84"/>'));
+  // (once the view has stopped gliding to what was pasted)
+  let last = "";
+  await expect.poll(async () => { const now = JSON.stringify(await seen(one)); const still = now === last; last = now; return still; }, { intervals: [200] }).toBe(true);
   const b0 = await seen(one);
   const w0 = await (async () => { const o = (await objects(app)).find((x) => x.id === one[0])!; return { x: fromDyadic(o.ax), y: fromDyadic(o.ay) }; })();
   const from = { x: Math.round((b0.left + b0.right) / 2), y: Math.round((b0.top + b0.bottom) / 2) };
