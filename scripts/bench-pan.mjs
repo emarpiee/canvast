@@ -179,6 +179,19 @@ if (only === "logo") {
   await page.waitForTimeout(800);
   runs.push(await pan("logo-far-out-pan", 1), await pan("logo-far-out-zoom", 1, 4, 0, wheelAt(1)));
   await H(() => window.__canvastDebug.jump(2));
+  // (a level nearer than the whole grid: the pages large enough that their words and icons are drawn)
+  await H(() => window.__canvastDebug.jump(1));
+  await H(() => window.__canvastDebug.nextFrame());
+  await page.waitForTimeout(800);
+  runs.push(await pan("logo-near-pan", 1));
+  await H(() => window.__canvastDebug.jump(-1));
+  // (with one copy of the guidelines selected, about 1,900 things, as a person picks one to move: the selection's work each frame)
+  await H(() => { const all = window.__canvastDebug.objects(); window.__canvastDebug.select(all.slice(0, Math.round(all.length / 6.4)).map((o) => o.id)); });
+  await H(() => window.__canvastDebug.nextFrame());
+  await page.waitForTimeout(800);
+  console.log(`selected: ${await H(() => window.__canvastDebug.selection().length)}`);
+  runs.push(await pan("logo-selected-pan", 1));
+  await H(() => window.__canvastDebug.select([]));
   await H(() => window.__canvastDebug.setTool("select"));
   // (fitted again: the zooms moved the view, and the copy starts from the middle of the view, on the pages)
   await page.keyboard.press("Control+a");
