@@ -488,6 +488,7 @@ Line studies up along their bottom edges.
 | Drawing | A shape, sheet, speech balloon or text box starts on the corner, edge or grid line it is pressed near, and its far corner snaps as a resized one does |
 | Boxes | Line up by their sides and middles |
 | Moving | Each axis on its own, so a corner can settle on a crossing of two lines, for one object, a group or several selected |
+| Same level | Things on the canvas snap to other things on the canvas; things on a sheet snap to the others on it and to the sheet itself. What is inside another sheet, or inside a group, does not count on its own (a group counts by its box) |
 | Holding | A side or middle that has caught stays caught until the pointer pulls about twice the snap distance (8 px by default) away |
 | Shapes | By their geometry: a corner onto another corner or the middle of a side (a ring marks it), a corner onto any side (curves too), a straight side flush along a nearly parallel one (the side is drawn) |
 | Turning | Brings a corner round to another, or a side parallel to a nearby one |
