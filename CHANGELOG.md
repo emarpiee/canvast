@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.62 — Pages line up with pages (2026-12-10)
+
+- **Fixed:** a page dragged beside another snapped to whichever of the hundreds of texts and icons on it was a pixel nearer, not to the page's edge, so pages never lined up. As in design tools, only what stands at the same level is a target again: things on the canvas snap to things on the canvas, things on a sheet to the others on it and to the sheet; a group counts by its box. Measured: a page aimed 3 to 6 px off another's top now lands on it exactly, with the grid snap on ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- 1.3.60's same-level filter in `snapContext` is back: 1.3.61 reverted it because, alone, it did not help while the grid still won; with 1.3.61's rule both are needed (a mid-drag dump showed the page's middle caught on a text line 0.94 px away while the page top was 3 px away)
+
 ## 1.3.61 — Edges snap before the grid (2026-12-10)
 
 - **Fixed:** with *Snap to grid* on (the default), a moved or resized thing never lined up with another's edge or middle: the grid's lines are a few pixels apart, so one was always nearer and won. Another object's line within reach now always wins over the grid ([Arranging and snapping](README.md#arranging-and-snapping))
