@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.46 — Pictures stay decoded (2026-12-09)
+
+- **Fixed before release:** on a canvas with pictures, a small move showed pictures as empty boxes again while they were decoded once more, and zooms and pans lagged: the page prepared views further out in the background (1.3.38 to 1.3.40), decoding many pictures at other sizes past the memory kept for them. Those preparations are removed; a vector drawing's zoom out is covered by the background painter ([Rendering](README.md#rendering))
+
+### For developers
+
+- `tileStats()` no longer reports `overview`; the tile cache's overview and kept-further-out sets are gone
+
 ## 1.3.45 — Steady, sharp and whole while moving (2026-12-09)
 
 - **Fixed before release:** zooming and panning a large drawing came at half the frame rate, unevenly: every frame stacked several pictures with cut-out shapes. Now one picture and, only in the edges it leaves, one from further out ([Rendering](README.md#rendering))

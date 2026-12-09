@@ -92,7 +92,6 @@ try {
     }
     await page.waitForTimeout(1500);
     const tr = JSON.parse((await browser.stopTracing()).toString());
-    if (process.env.OVERVIEW) console.log("picture", JSON.stringify(await page.evaluate(() => window.__canvastDebug.tileStats().picture)), "overview", JSON.stringify(await page.evaluate(() => window.__canvastDebug.tileStats().overview)));
     const shown = { all: 0, partial: 0, dropped: 0 };
     for (const e of tr.traceEvents ?? tr) if (e.name === "PipelineReporter" && e.ph !== "e") { const st = e.args?.frame_reporter?.state; if (st === "STATE_PRESENTED_ALL") shown.all++; else if (st === "STATE_PRESENTED_PARTIAL") shown.partial++; else if (st === "STATE_DROPPED") shown.dropped++; }
     if (prof) { const { profile } = await prof.send("Profiler.stop"); writeFileSync(`${process.env.PROF}-${label.replace(/\W+/g, "_")}.cpuprofile`, JSON.stringify(profile)); }
