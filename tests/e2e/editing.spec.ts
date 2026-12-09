@@ -1900,5 +1900,16 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
     await app.frame();
     return ids;
   }));
-  expect(problems.filter(Boolean), "each lands on the bar's bottom and middle as it is seen").toEqual([]);
+  expect(problems.filter(Boolean), "each lands on the bar's bottom and middle as it is seen").toEqual([]);  // Shift keeps a move straight (across or up and down, whichever way went further), with the magnet off too.
+  await clear();
+  await p.evaluate(() => window.__canvastDebug.setSetting("snap.enabled", false));
+  const one = await paste(svg('<rect x="0" y="0" width="160" height="90" fill="#c84"/>'));
+  const b0 = await seen(one);
+  const from = { x: Math.round((b0.left + b0.right) / 2), y: Math.round((b0.top + b0.bottom) / 2) };
+  await p.keyboard.down("Shift");
+  await app.drag(from, { x: from.x + 70, y: from.y + 25 }, 10);
+  await p.keyboard.up("Shift");
+  const b1 = await seen(one);
+  expect(Math.abs(b1.top - b0.top), "Shift: not moved up or down").toBeLessThan(0.5);
+  expect(Math.abs(b1.left - b0.left - 70), "Shift: moved across as dragged").toBeLessThan(1);
 });

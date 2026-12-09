@@ -491,6 +491,7 @@ Line studies up along their bottom edges.
 | Same level | Things on the canvas snap to other things on the canvas; things on a sheet snap to the others on it and to the sheet itself. What is inside another sheet, or inside a group, does not count on its own (a group counts by its box), so a page lines up with a page, not with a line of text on it |
 | What is seen | A sheet that cuts what is on it, and a masked picture, snap by the part that is seen, never by what is hidden past the cut |
 | Edges before grid | Another object's side or middle within reach always wins over the grid's lines, so edges line up even with *Snap to grid* on |
+| Straight | Hold `Shift` while moving: it moves only across or only up and down, whichever way the pointer went further, with the magnet on or off |
 | Not now | Hold `Ctrl` (`Cmd` on a Mac) while moving, resizing or drawing: nothing snaps until it is let go |
 | Holding | A side or middle that has caught stays caught until the pointer pulls about twice the snap distance (8 px by default) away |
 | Shapes | By their geometry: a corner onto another corner or the middle of a side (a ring marks it), a corner onto any side (curves too), a straight side flush along a nearly parallel one (the side is drawn) |

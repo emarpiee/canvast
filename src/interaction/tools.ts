@@ -2025,13 +2025,22 @@ export function attachTools(
     if (starts) editor.changed();
     else editor.redraw();
   };
-  /** `free`: Ctrl (Cmd) held, so nothing snaps while it is down (as design tools do). */
-  const updateMove = (at: ScreenPoint, free = false): void => {
+  /** `free`: Ctrl (Cmd) held, so nothing snaps while it is down (as design tools do). `straight`: Shift held, so it moves only across or
+   *  only up and down, whichever way the pointer went further, with the magnet on or off. */
+  /** A guide on an axis Shift holds still is not where it goes: only the other axis's line stays. */
+  const keepGuides = (lockX: boolean, lockY: boolean): void => {
+    const gd = editor.guides;
+    if (!gd || (!lockX && !lockY)) return;
+    editor.guides = lockX ? (gd.y === undefined ? null : { y: gd.y }) : gd.x === undefined ? null : { x: gd.x };
+  };
+  const updateMove = (at: ScreenPoint, free = false, straight = false): void => {
     if (g.kind !== "move") return;
     const s = at;
     const w = worldIn(s, g.frame);
     let dx = D.sub(w.x, g.startWorld.x);
     let dy = D.sub(w.y, g.startWorld.y);
+    const across = Math.abs(at.x - g.startScreen.x) >= Math.abs(at.y - g.startScreen.y);
+    const [lockX, lockY] = [straight && !across, straight && across];
     editor.guides = null;
     const sn = free ? null : g.snap;
     if (sn && !editor.readOnly) {
@@ -2068,7 +2077,8 @@ export function attachTools(
           if (!heldX) dy = D.sub(w2.y, g.startWorld.y);
         }
         if (!heldX && !heldY) {
-          showMove({ kind: "move", ids: g.ids, frame: g.frame, dx, dy });
+          keepGuides(lockX, lockY);
+          showMove({ kind: "move", ids: g.ids, frame: g.frame, dx: lockX ? D.ZERO : dx, dy: lockY ? D.ZERO : dy });
           return;
         }
       }
@@ -2096,7 +2106,8 @@ export function attachTools(
         editor.guides = { ...editor.guides, y: sn.ty[hy.target]![hy.line]! };
       }
     }
-    showMove({ kind: "move", ids: g.ids, frame: g.frame, dx, dy });
+    keepGuides(lockX, lockY);
+          showMove({ kind: "move", ids: g.ids, frame: g.frame, dx: lockX ? D.ZERO : dx, dy: lockY ? D.ZERO : dy });
   };
 
   /**
@@ -2590,7 +2601,7 @@ export function attachTools(
         if (Math.hypot(s.x - g.start.x, s.y - g.start.y) >= DRAG_THRESHOLD_PX) pressBecomesDrag(g, s, e.altKey);
         break;
       case "move":
-        updateMove(s, e.ctrlKey || e.metaKey);
+        updateMove(s, e.ctrlKey || e.metaKey, keys(e).shift);
         edgePan.at(s);
         break;
       case "marquee":
@@ -2796,7 +2807,7 @@ export function attachTools(
           editor.changed();
           break;
         }
-        if (!cancelled) updateMove(s, e.ctrlKey || e.metaKey);
+        if (!cancelled) updateMove(s, e.ctrlKey || e.metaKey, keys(e).shift);
         editor.guides = null;
         if (cancelled) editor.preview = { kind: "none" };
         else commitPreview();

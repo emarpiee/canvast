@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.65 — Shift moves in a straight line (2026-12-10)
+
+- **Added:** holding `Shift` while moving keeps the move straight, only across or only up and down (whichever way the pointer went further), whether the magnet is on or off ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `updateMove(at, free, straight)`: the axis Shift holds still gets no move and no guide; the snapping audit test has a Shift case with the magnet off
+
 ## 1.3.64 — Ctrl moves without snapping (2026-12-10)
 
 - **Added:** holding `Ctrl` (`Cmd` on a Mac) while moving turns snapping off until it is let go, as it already did while resizing and drawing ([Arranging and snapping](README.md#arranging-and-snapping))
