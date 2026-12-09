@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.48 — The painter only while it draws (2026-12-09)
+
+- **Fixed before release:** the background painter kept a whole copy of the open canvas even on a canvas it does not draw (one with pictures or effects in it): on a large canvas, hundreds of megabytes for nothing. It now stops after two seconds there, and its copy goes with it; it starts again when a canvas needs it ([Rendering](README.md#rendering))
+
 ## 1.3.47 — Canvases with many pictures (2026-12-09)
 
 - **Fixed before release:** a canvas with hundreds of pictures lagged in zooms and pans: each picture that finished decoding threw away every zoom level prepared around the view, and a picture whose file cannot be read was waited for forever, its part of the view drawn again and again. Now only what waited for that picture is drawn again, and a file that cannot be read is shown as its placeholder once, like a locked hidden item's padlock ([Rendering](README.md#rendering))

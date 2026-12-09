@@ -220,6 +220,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     const dragged = editor.previewIds();
     const drag = ps && mv && [...ps.derived.keys()].every((id) => dragged.has(id)) ? mv : null;
     const off = ps ? picture.show(ctx, fc, vp, dpr, theme, ps.previewIds, drag) : null;
+    if (!ps) picture.rest();
     if (off) tiles.free(); // (drawn off the page: the page's tiles are not used, and given back)
     if (off?.live.size) drawObjects(ctx, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, off.live), assets, vp, dpr, theme);
     const tiled =

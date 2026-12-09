@@ -194,12 +194,37 @@ export class ScenePicture {
   }
 
   private starting = false;
+  private unfont: (() => void) | null = null;
+  private url = "";
+  private shownAt = 0;
+
+  /**
+   * A frame the painter did not draw. On a canvas it cannot draw (a picture, an effect in it) or one too small to need it, it is stopped
+   * after a moment, and its copy of the drawing with it: memory is held only while it draws. It starts again on the first frame that wants it.
+   */
+  rest(): void {
+    if (this.worker && (this.notDrawn.size > 0 || this.doc.size < VIEW_LIGHT) && performance.now() - this.shownAt > 2000) this.stop();
+  }
+
+  private stop(): void {
+    this.worker!.terminate();
+    this.worker = null;
+    URL.revokeObjectURL(this.url);
+    this.starting = false;
+    this.unfont?.();
+    this.unfont = null;
+    this.forget();
+    this.drawing = null;
+    this.sentFrames.clear();
+    this.theme = null; // (sent again to the next one)
+  }
   /** The painter, started on the first frame that wants it (its script is loaded then, not with the page). */
   private start(): void {
     if (this.starting) return;
     this.starting = true;
     void import("./scene-worker-inside").then(({ workerText }) => {
-      const w = new Worker(URL.createObjectURL(new Blob([workerText], { type: "text/javascript" })));
+      this.url = URL.createObjectURL(new Blob([workerText], { type: "text/javascript" }));
+      const w = new Worker(this.url);
       w.onmessage = (e: MessageEvent<FromWorker>) => this.received(e.data);
       w.onerror = (e) => {
         this.stats.failed = e.message || "the painter off the page failed";
@@ -207,7 +232,7 @@ export class ScenePicture {
       };
       this.worker = w;
       this.send({ t: "font", hash: null, sfnt: bundledFontBytes, family: "", how: {} });
-      onFontRead((f) => this.send({ t: "font", ...f }));
+      this.unfont = onFontRead((f) => this.send({ t: "font", ...f }));
       this.load();
       this.redraw();
     }, (e) => {
@@ -297,6 +322,7 @@ export class ScenePicture {
    * when it is not that. `skip`: what the page draws itself now (what a gesture changes). Returns the objects the page must draw over it.
    */
   show(ctx: CanvasRenderingContext2D, fc: FrameCamera, vp: Viewport, dpr: number, theme: SceneTheme, skip: ReadonlySet<ObjectId>, drag: Drag | null): { live: Set<ObjectId>; exact: boolean } | null {
+    this.shownAt = performance.now();
     if (!this.worker) {
       this.start();
       return null;
