@@ -306,7 +306,10 @@ export class EditorState {
     return () => this.listeners.delete(fn);
   }
 
+  /** Counts every `changed`: what is worked out from the editor's state (the selection, what is entered) is kept until it moves. */
+  rev = 0;
   changed(): void {
+    this.rev++;
     for (const fn of this.listeners) fn();
   }
 

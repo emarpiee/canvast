@@ -186,6 +186,8 @@ export type Reach = (po: ProjectedObject) => number;
 export type QueryVisible = (vp: Viewport, within?: ScreenRect) => ProjectedObject[];
 /** Draws the committed objects outside `hole` (CSS px of the viewport) directly, with the context's own transform. */
 /** Draws what lies outside `hole`; it asks for the context (`ctx()`) only when there is something to draw. */
+/** While a zoom goes on, the exact edge round a set is drawn again at most this often, and stretched with the zoom in between. */
+const EDGE_MS = 80;
 export type DrawBorder = (ctx: () => CanvasRenderingContext2D, hole: { l: number; t: number; r: number; b: number }) => void;
 
 const MAX_POOL = 64;
@@ -201,7 +203,12 @@ export class TileCache {
   /** A pan left uncovered tiles to build a few a frame: the next frames go on so, until the view is whole. */
   private spreading = false;
   /** Why tile sets were thrown away and built again, counted (benchmarks and tests read them): a move that was not whole device pixels, a new zoom or frame. */
-  readonly restarts = { offset: 0, key: 0, lastOffset: null as null | { ax: number; ay: number } };
+  readonly restarts = { offset: 0, key: 0, lastOffset: null as null | { ax: number; ay: number }, direct: {} as Record<string, number>, slow: [] as Array<{ ms: number; edge: number; build: number; direct: boolean }> };
+  /** Why a frame had no tiles and was drawn directly (#debug: a heavy view drawn directly is a long frame). */
+  private direct(why: string): null {
+    this.restarts.direct[why] = (this.restarts.direct[why] ?? 0) + 1;
+    return null;
+  }
   /** Cost of the last full tile-set build (about one exact frame of committed objects). */
   lastFullMs = 0;
   /** How many objects the last whole set held. */
@@ -365,14 +372,25 @@ export class TileCache {
    */
   draw(...args: Parameters<TileCache["drawSet"]>): TileFrame | null {
     this.edgeMs = 0;
+    this.buildFrameMs = 0;
+    const t0 = performance.now();
+    let f: TileFrame | null = null;
     try {
-      const f = this.drawSet(...args);
+      f = this.drawSet(...args);
       if (f && this.edgeMs) f.edgeMs = this.edgeMs;
       return f;
     } finally {
       this.endAt = performance.now();
+      // (#debug: what a long frame of the tiles spent its time on)
+      const ms = this.endAt - t0;
+      if (ms > 50) {
+        const slow = this.restarts.slow;
+        slow.push({ ms: Math.round(ms), edge: Math.round(this.edgeMs), build: Math.round(this.buildFrameMs), direct: !f });
+        if (slow.length > 100) slow.shift();
+      }
     }
   }
+  private buildFrameMs = 0;
 
   private drawSet(
     ctx: CanvasRenderingContext2D,
@@ -447,7 +465,12 @@ export class TileCache {
     this.refineNow = false;
     this.lastKey = key;
     const z = cam.zi + cam.zf;
-    if (this.back && (this.back.frameId !== frameId || Math.abs(cam.zi + cam.zf - this.back.z) > BACK_MAX_LEVELS || cam.zi + cam.zf - this.back.z > BACK_IN_LEVELS || this.dirty.size || !this.back.key.endsWith(`|${dpr}`))) this.dropBack();
+    // (while a zoom goes on, a backdrop past BACK_IN_LEVELS stays, soft, under a step set not finished yet: dropped, every frame until the
+    // set was whole drew the view directly, 150 ms each on a canvas of 10,000 things)
+    if (this.back && (this.back.frameId !== frameId || Math.abs(cam.zi + cam.zf - this.back.z) > BACK_MAX_LEVELS || (cam.zi + cam.zf - this.back.z > BACK_IN_LEVELS && (stable || !this.gen?.ahead || this.whole(this.gen))) || this.dirty.size || !this.back.key.endsWith(`|${dpr}`))) {
+      this.direct(`drop back: ${this.back.frameId !== frameId ? "frame" : this.dirty.size ? "edited" : !this.back.key.endsWith(`|${dpr}`) ? "dpr" : "levels"}`);
+      this.dropBack();
+    }
     if (this.gen && this.gen.key !== key) {
       // The preview scales the last tile set: only within the same frame.
       const preview = !stable && dense && this.gen.frameId === frameId;
@@ -476,7 +499,7 @@ export class TileCache {
         // it has, enlarged, until the zoom rests)
         const pv3 = preview ? this.preview(ctx, cam, vp, dpr, border, PREVIEW_MAX_LEVELS) : null;
         if (pv3) return pv3;
-        return null;
+        return this.direct(!preview ? (dense ? "zoom, not previewable" : "zoom, light view") : this.dirty.size ? "zoom, edited tiles" : "zoom, past the set");
       }
       this.restarts.key++;
       // Beyond it, with nothing prepared: the old set stays as a backdrop while the new one is built a few tiles a frame.
@@ -492,7 +515,7 @@ export class TileCache {
     }
     if (!this.gen) {
       // Build tiles only once the zoom has held still for a frame.
-      if (!stable) return null;
+      if (!stable) return this.direct(dense ? "zoom, no set" : "zoom, no set, light");
       this.gen = { key, z, center: cam.center, frameId, vp, tiles: new Map(), measuring: true, buildMs: 0 };
     }
     let off = this.offset(this.gen, cam, vp, dpr);
@@ -690,7 +713,15 @@ export class TileCache {
    * Render the `missing` tiles of `g` (seen from a camera offset by dx, dy device px), stopping after `budgetMs`
    * once at least one is done. Returns how many were built and how many objects the query found.
    */
-  private buildTiles(
+  private buildTiles(...args: Parameters<TileCache["buildTilesIn"]>): ReturnType<TileCache["buildTilesIn"]> {
+    const t0 = performance.now();
+    try {
+      return this.buildTilesIn(...args);
+    } finally {
+      this.buildFrameMs += performance.now() - t0;
+    }
+  }
+  private buildTilesIn(
     g: Generation,
     missing: ReadonlyArray<[number, number]>,
     dx: number,
@@ -922,6 +953,7 @@ export class TileCache {
           },
         };
         // (a whole set becomes the backdrop; one still being made is dropped and the backdrop kept)
+        if (!whole(g)) this.direct(this.back ? "step over unfinished, back kept" : `step over unfinished, NO back (${g.ahead ? "step" : "rest"} set)`);
         if (whole(g)) { this.dropBack(); this.back = g; } else for (const t of g.tiles.values()) this.release(t);
         this.dropAhead();
         g = this.gen = { key: `${g.frameId}|${made.cam.zi}|${made.cam.zf}|${dpr}`, z: made.cam.zi + made.cam.zf, center: made.cam.center, frameId: g.frameId, vp, tiles: new Map(), range: this.range(0, 0, vp, dpr), ahead: src };
@@ -958,6 +990,8 @@ export class TileCache {
   }
 
   private edgeLayer: HTMLCanvasElement | null = null;
+  /** The last exact edge, copied to the graphics chip (drawn from here until the edge is drawn again). */
+  private edgeShown: HTMLCanvasElement | null = null;
   /**
    * The border drawn exactly, by the processor on a layer of its own and copied in: drawn on the page's canvas, a large drawing's border
    * sent all its curves to the graphics card on every frame of a zoom out (B55).
@@ -979,16 +1013,36 @@ export class TileCache {
       border(() => ctx, hole);
       return;
     }
-    const layer = (this.edgeLayer ??= document.createElement("canvas"));
     // (the same edge as last frame, while the view and the canvas hold still: the set filling in over several frames drew it again each frame)
     const t = ctx.getTransform();
     const key = `${this.lastKey}|${this.edits}|${hole.l},${hole.t},${hole.r},${hole.b}|${t.a},${t.e},${t.f}|${ctx.canvas.width}x${ctx.canvas.height}`;
     if (key === this.edgeKey) {
-      if (this.edgeDrawn) this.putEdge(ctx, layer);
+      if (this.edgeDrawn) this.putEdge(ctx, this.edgeShown!, hole, t);
+      return;
+    }
+    // While a zoom goes on: the last exact edge stretched as the zoom moved it (as the tiles are), drawn exactly again at most every EDGE_MS:
+    // zoomed far out the edge is most of the window, and drawing it exactly on every frame dropped a zoom to 35 frames a second.
+    const base = `${this.edits}|${t.a},${t.e},${t.f}|${ctx.canvas.width}x${ctx.canvas.height}`;
+    const eh = this.edgeHole, now = performance.now();
+    if (this.edgeDrawn && eh && base === this.edgeBase && now - this.edgeAt < EDGE_MS && hole.r > hole.l && hole.b > hole.t && eh.r > eh.l && eh.b > eh.t) {
+      const sx = (hole.r - hole.l) / (eh.r - eh.l), sy = (hole.b - hole.t) / (eh.b - eh.t);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.rect(hole.l * t.a + t.e, hole.t * t.d + t.f, (hole.r - hole.l) * t.a, (hole.b - hole.t) * t.d);
+      ctx.clip("evenodd");
+      ctx.setTransform(sx, 0, 0, sy, t.e - sx * t.e + t.a * (hole.l - sx * eh.l), t.f - sy * t.f + t.d * (hole.t - sy * eh.t));
+      ctx.drawImage(this.edgeShown!, 0, 0);
+      ctx.restore();
       return;
     }
     this.edgeKey = key;
+    this.edgeBase = base;
+    this.edgeHole = { ...hole };
+    this.edgeAt = now;
     let lc: CanvasRenderingContext2D | null = null;
+    const layer = (this.edgeLayer ??= document.createElement("canvas"));
     border(() => {
       if (lc) return lc;
       // (at full resolution: a quarter was a fifth of the border unlike the exact picture, for no time measured)
@@ -999,33 +1053,58 @@ export class TileCache {
       return lc;
     }, hole);
     this.edgeDrawn = !!lc;
-    if (lc) this.putEdge(ctx, layer);
+    if (lc) {
+      // (sent to the graphics chip once, here, and drawn from there until the edge is drawn again: the processor's layer drawn in went up
+      // whole on every frame it was used, 430 ms of a zoom. Drawn on the chip instead, its curves cost more still, B55)
+      const shown = (this.edgeShown ??= document.createElement("canvas"));
+      shown.width = layer.width; // (also clears it)
+      shown.height = layer.height;
+      shown.getContext("2d")!.drawImage(layer, 0, 0);
+      this.putEdge(ctx, shown, hole, t);
+    }
   }
 
   private edgeKey = "";
   private edgeDrawn = false;
+  private edgeBase = "";
+  private edgeHole: { l: number; t: number; r: number; b: number } | null = null;
+  private edgeAt = 0;
   /** Edits and loaded pictures seen: what the edge shows may have changed. */
   private edits = 0;
 
-  private putEdge(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement): void {
+  /** Copies the border in: only the strips round the hole (the tiles cover the hole), not the whole window: on a weak graphics chip the
+   *  layer's whole area went up to it on every frame of a zoom. */
+  private putEdge(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement, hole: { l: number; t: number; r: number; b: number }, t: DOMMatrix): void {
+    const strips = this.strips(layer.width, layer.height, hole, t);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(layer, 0, 0);
+    if (!strips) ctx.drawImage(layer, 0, 0);
+    else for (const [x, y, w, h] of strips) ctx.drawImage(layer, x, y, w, h, x, y, w, h);
     ctx.restore();
+  }
+  /** The device-pixel strips of a W × H layer round `hole` (CSS px under transform `t`), or null when there is no hole. */
+  private strips(W: number, Hh: number, hole: { l: number; t: number; r: number; b: number }, t: DOMMatrix): Array<[number, number, number, number]> | null {
+    const clamp = (v: number, hi: number): number => Math.max(0, Math.min(hi, Math.round(v)));
+    const l = clamp(hole.l * t.a + t.e - 1, W), r = clamp(hole.r * t.a + t.e + 1, W), tp = clamp(hole.t * t.d + t.f - 1, Hh), b = clamp(hole.b * t.d + t.f + 1, Hh);
+    if (r <= l || b <= tp) return null;
+    return ([[0, 0, W, tp], [0, b, W, Hh - b], [0, tp, l, b - tp], [r, tp, W - r, b - tp]] as Array<[number, number, number, number]>).filter(([, , w, h]) => w > 0 && h > 0);
   }
 
   private preview(ctx: CanvasRenderingContext2D, cam: Camera, vp: Viewport, dpr: number, border?: DrawBorder, inLevels = PREVIEW_IN_LEVELS): TileFrame | null {
     const g = this.gen!;
     const dz = cam.zi + cam.zf - g.z;
-    if (this.dirty.size || !g.key.endsWith(`|${dpr}`) || Math.abs(dz) > PREVIEW_MAX_LEVELS || dz > inLevels || (!g.tiles.size && !this.back)) return null;
+    if (this.dirty.size) return this.direct("preview: edited");
+    if (!g.key.endsWith(`|${dpr}`)) return this.direct("preview: pixel ratio");
+    if (Math.abs(dz) > PREVIEW_MAX_LEVELS || dz > inLevels) return this.direct(`preview: ${dz > 0 ? "in" : "out"} ${Math.abs(dz).toFixed(1)} levels`);
+    if (!g.tiles.size && !this.back) return this.direct("preview: no tiles");
     // A set still being built (its holes) shows its backdrop under it, where it has no tile yet.
     let base: Generation = g;
     const back = this.back && !this.extent(g, cam, vp, dpr) ? this.backUnder(ctx, g, cam, vp, dpr) : null;
     if (back) base = back;
     // (a zoom step's set still being made, with nothing under its holes: they would show bare, things vanishing while the zoom goes on)
-    if (!back && g.ahead && !this.whole(g)) return null;
+    if (!back && g.ahead && !this.whole(g)) return this.direct("preview: step set unfinished");
     const n = this.drawScaled(ctx, g, cam, vp, dpr);
-    if (n < 0) return null;
+    if (n < 0) return this.direct("preview: scaled failed");
     if (border && !this.covers(g, cam, vp, dpr) && !this.covers(base, cam, vp, dpr)) {
       const e = this.extent(base, cam, vp, dpr) ?? this.extent(g, cam, vp, dpr);
       // (empty tiles are not drawn, but their place is covered: nothing of them was there)

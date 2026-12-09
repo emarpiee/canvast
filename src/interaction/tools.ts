@@ -340,7 +340,21 @@ export function attachTools(
     return [[w / 2, h / 2], [2, 2], [w - 2, 2], [2, h - 2], [w - 2, h - 2]].every(([x, y]) => hitsObject(po, x!, y!, 0));
   };
   /** The objects the pointer can act on (all visible ones, minus those that fill the view when that option is on). */
+  // The whole list is kept until something it depends on changes (the document, the view, what is entered or selected): one pointer move
+  // asks for it many times (handles, the selection's own parts), and moves with nothing changed ask again; each time it projected every
+  // object in view (thousands, with every text laid out).
+  let seen: { key: unknown[]; list: ProjectedObject[] } | null = null;
   const visible = (at?: ScreenPoint) => {
+    if (!at) {
+      const key = [doc.revision, view.frameCamera, view.viewport, editor.rev, editor.preview, editor.entered, editor.ignoreFilling, editor.selection.size];
+      if (seen && seen.key.every((k, i) => k === key[i])) return seen.list;
+      const list = listVisible();
+      seen = { key, list };
+      return list;
+    }
+    return listVisible(at);
+  };
+  const listVisible = (at?: ScreenPoint) => {
     // Inside a boolean group the members are what a pointer reaches, not the group's result (ADR 0103).
     // (`at`: only what may be under that point, for the pointer's outline on every move: not every curve in view, B55)
     const all = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, { entered: editor.entered, mode: "pick", also: editor.selection }, undefined, at && { minX: at.x, minY: at.y, maxX: at.x, maxY: at.y });

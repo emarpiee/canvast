@@ -34,9 +34,13 @@ export class FrameStats {
     return xs.length ? xs[Math.min(xs.length - 1, Math.ceil((p / 100) * xs.length) - 1)]! : 0;
   }
 
+  private sorted: number[] = [];
+  private sortedAt = -1;
   percentile(p: number): number {
     if (this.samples.length === 0) return 0;
-    const sorted = [...this.samples].sort((a, b) => a - b);
+    // (sorted once per new frame: the readouts ask for three percentiles on every camera change, many a frame while zooming)
+    if (this.sortedAt !== this.count) [this.sorted, this.sortedAt] = [[...this.samples].sort((a, b) => a - b), this.count];
+    const sorted = this.sorted;
     const i = Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1);
     return sorted[Math.max(0, i)]!;
   }
@@ -48,5 +52,6 @@ export class FrameStats {
   reset(): void {
     this.samples.length = 0;
     this.count = 0;
+    this.sortedAt = -1;
   }
 }

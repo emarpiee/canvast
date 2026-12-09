@@ -182,6 +182,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   /** Render synchronously and return the timing breakdown. */
   /** The selection's outlines as measured at a drag's first frame, and how far the drag had gone then (CSS px). */
   let selCache: { key: string; list: ProjectedObject[]; labels: ItemLabel[]; at: [number, number] } | null = null;
+  let selRest: { key: unknown[]; list: ProjectedObject[] } | null = null;
+  let hoverRest: { key: unknown[]; list: ProjectedObject[] } | null = null;
   const renderNow = (shot?: { pattern: boolean; overlays: boolean; transparent: boolean }): FrameBreakdown => {
     const editor = d.editor(), settings = d.settings(), assets = d.assets(), theme = d.theme(), dpr = d.dpr();
     // (the names only when a name is wanted, as before: read later, they may not exist yet at the first frame)
@@ -358,11 +360,17 @@ export function createCanvasView(d: CanvasViewDeps) {
     const selKey = drag ? `${doc.revision}|${fc.f.id},${D.toString(fc.x)},${D.toString(fc.y)},${fc.z}|${vp.width}x${vp.height}|${[...editor.selection].join(",")}` : "";
     const reuse = !!drag && !moving && !members.length && selCache?.key === selKey;
     const shift = drag ? dragShift(fc, drag) : null;
+    // (at rest, the selected things' places are kept until the document, the view or the editor changes: a hover redraws the frame,
+    // and each frame projected everything in view to find them)
+    const restKey = !drag && editor.selection.size && !moving && !members.length ? [doc.revision, fc, vp, editor.rev, editor.preview, editor.selection.size] : null;
     const selected = reuse
       ? selCache!.list
-      : editor.selection.size && !moving
-        ? [...(visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.selection)).filter((po) => editor.selection.has(po.obj.id)), ...members.filter((po) => editor.selection.has(po.obj.id))]
-        : [];
+      : restKey && selRest && selRest.key.every((k, i) => k === restKey[i])
+        ? selRest.list
+        : editor.selection.size && !moving
+          ? [...(visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.selection)).filter((po) => editor.selection.has(po.obj.id)), ...members.filter((po) => editor.selection.has(po.obj.id))]
+          : [];
+    if (restKey) selRest = { key: restKey, list: selected };
     const selShift: [number, number] = reuse && shift ? [shift[0] - selCache!.at[0], shift[1] - selCache!.at[1]] : [0, 0];
     if (reuse) labels = selCache!.labels.map((l) => (dragged.has(l.id) ? { ...l, x: l.x + selShift[0], y: l.y + selShift[1] } : l));
     else {
@@ -392,8 +400,13 @@ export function createCanvasView(d: CanvasViewDeps) {
       const a = worldToScreen(hoverCam, vp, editor.hoverBox.min), b = worldToScreen(hoverCam, vp, editor.hoverBox.max);
       drawRevealBox(ctx, { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) }, theme);
     } else if (editor.hoverIds && !editor.revealIds && !editor.revealAt && (!shot || shot.overlays)) {
-      const all = visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.hoverIds);
-      drawRevealOutlines(ctx, all.filter((po) => editor.hoverIds!.has(po.obj.id)), theme, true);
+      // (kept while the same things are under the pointer and nothing else changes: each hover frame projected everything in view)
+      const hk = [doc.revision, fc, vp, editor.preview, editor.hoverIds];
+      if (!hoverRest || !hoverRest.key.every((k, i) => k === hk[i])) {
+        const all = visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.hoverIds);
+        hoverRest = { key: hk, list: all.filter((po) => editor.hoverIds!.has(po.obj.id)) };
+      }
+      drawRevealOutlines(ctx, hoverRest.list, theme, true);
     }
     if ((editor.revealAt || editor.revealIds) && (!shot || shot.overlays)) {
       const all = (visible ??= visibleObjects(doc, index, editor, fc, vp));

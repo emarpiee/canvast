@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.68 — Smoother zoom, hover and drags on big canvases (2026-12-10)
+
+- **Fixed:** on a canvas of about 10,000 things, zooming no longer redraws the whole canvas for many frames in a row while a sharper picture is still being made: the last picture stays, soft, until it is ready ([The endless canvas](README.md#the-endless-canvas))
+- **Fixed:** hovering with something selected, dragging, and the outline of what is under the pointer no longer work out everything in view on every move ([The endless canvas](README.md#the-endless-canvas))
+
+### For developers
+
+- Measured on a weak graphics chip with an automatic run (the brand guidelines and ten Alt-drag copies, about 10,000 things): 23 → 25 of 45 actions smooth, one copy selected: hover 38 → 56 FPS, Alt-drag 39 → 52 FPS, far-out zoom 31 → 48 FPS
+- `tools.ts` keeps its list of what is in view until the document, view or editor changes (`EditorState.rev`); the canvas keeps the selection's and the hover's outlines likewise
+- Text layouts are kept per text object (`layoutOf`), the layout cache holds 4,096; frame percentiles sort once per frame; `edgeBarsIn` measures at most every 250 ms
+- Tile cache: the backdrop stays under an unfinished zoom-step set while the zoom moves; the exact edge is drawn at most every 80 ms and stretched between, sent to the graphics chip once per draw; `#debug` counts frames drawn directly by reason (`restarts.direct`) and lists slow tile frames (`restarts.slow`)
+
 ## 1.3.67 — The turn handle stays out of the way (2026-12-10)
 
 - **Fixed:** with a selection near the top of the window, its round turn handle was pushed down into the middle of it, where a press meant to move it turned it instead; it now goes below the selection when there is no room above ([The interface, settings and keys](README.md#the-interface-settings-and-keys))

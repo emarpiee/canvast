@@ -32,7 +32,16 @@ export interface Rect { left: number; top: number; right: number; bottom: number
 const EDGE_BARS = "#nav > *, .rail, .view-settings, .dock, #side-panels > *, #side-panels-left > *, .ctx-wrap, .hud-controls, .hud-readout, .hud-dev, .hud-debug"; // (all on the edge layer, drawn over what follows the selection)
 
 /** The edge bars shown now, as boxes relative to `host` in the interface's px; `self` (and what holds it or is in it) left out. */
+// (kept a quarter of a second: a bar following a drag asked on every move, and each time measured every edge bar, a layout of the page)
+let edgeSeen: { host: HTMLElement; self: HTMLElement; at: number; out: Rect[] } | null = null;
 export function edgeBarsIn(host: HTMLElement, self: HTMLElement): Rect[] {
+  const now = performance.now();
+  if (edgeSeen && edgeSeen.host === host && edgeSeen.self === self && now - edgeSeen.at < 250) return edgeSeen.out;
+  const out = measureEdgeBars(host, self);
+  edgeSeen = { host, self, at: now, out };
+  return out;
+}
+function measureEdgeBars(host: HTMLElement, self: HTMLElement): Rect[] {
   const k = uiScale(), home = host.getBoundingClientRect();
   const out: Rect[] = [];
   for (const el of document.querySelectorAll<HTMLElement>(EDGE_BARS)) {
