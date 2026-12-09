@@ -282,6 +282,18 @@ export class TileCache {
     this.edgeKey = "";
   }
 
+  /** Everything held given back (tiles, spare canvases, overviews): while the view is drawn off the page (ADR 0210) none of it is used. */
+  free(): void {
+    if (!this.gen && !this.pool.length && !this.overviews.length && !this.overview && !this.scratch) return;
+    this.clear();
+    this.overview = null;
+    this.overviews = [];
+    for (const c of this.pool) c.width = c.height = 0; // (a canvas keeps its pixels until it is resized)
+    this.pool.length = 0;
+    if (this.scratch) this.scratch.width = this.scratch.height = 0;
+    this.scratch = null;
+  }
+
   private dropParked(): void {
     if (this.parked) for (const t of this.parked.tiles.values()) this.release(t);
     this.parked = null;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.45 — Steady, sharp and whole while moving (2026-12-09)
+
+- **Fixed before release:** zooming and panning a large drawing came at half the frame rate, unevenly: every frame stacked several pictures with cut-out shapes. Now one picture and, only in the edges it leaves, one from further out ([Rendering](README.md#rendering))
+- **Fixed before release:** parts of the view stayed empty in fast and deep zooms: a picture from further out is kept ready where the view is heading ([Rendering](README.md#rendering))
+- **Fixed before release:** zooming in showed the drawing blown up and blurred: the sharp picture is asked for where the zoom is going, and a view of only a few things is drawn directly, exact in every frame ([Rendering](README.md#rendering))
+- **Fixed before release:** the page kept its own tiles and overviews while the drawing was drawn in the background (memory) ([Rendering](README.md#rendering))
+- **Changed:** a shape being dragged out shows its outline and corners, and the shape made before no longer shows its own until it is let go ([Shapes](README.md#shapes))
+
 ## 1.3.44 — Canvases blank after a switch (2026-12-09)
 
 - **Fixed before release:** after opening another canvas, a large drawing showed nothing (on every canvas, until the app was opened again): the background painter measured the new view from the last one of the canvas before ([Rendering](README.md#rendering))

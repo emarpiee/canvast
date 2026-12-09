@@ -425,7 +425,27 @@ export function drawOverlays(
       ...lookFromChoices(editor.shapeJoin, editor.shapeCap, editor.shapeAlign, sd.kind === "rect" || sd.kind === "polygon" || sd.kind === "star" ? "miter" : undefined, editor.shapeDash),
     };
     const po = cam && projectObject(draft, cam, vp, { keepTiny: true });
-    if (po) drawPath(ctx, po, vp);
+    if (po) {
+      drawPath(ctx, po, vp);
+      // (its outline and corners as it will be selected: a shape drawn over another of its colour shows where it ends)
+      const c = itemCorners(po);
+      if (c.every(finite)) {
+        ctx.save();
+        ctx.strokeStyle = theme.selection;
+        ctx.fillStyle = theme.handleFill;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        c.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+        ctx.closePath();
+        ctx.stroke();
+        const h = HANDLE_SIZE_PX;
+        for (const q of c) {
+          ctx.fillRect(q[0] - h / 2, q[1] - h / 2, h, h);
+          ctx.strokeRect(q[0] - h / 2, q[1] - h / 2, h, h);
+        }
+        ctx.restore();
+      }
+    }
   }
   const pd = editor.pathDraft;
   if (pd && pd.n.length) {
@@ -465,7 +485,8 @@ export function drawOverlays(
 
   ctx.save();
   ctx.translate(shift[0], shift[1]);
-  drawSelection(ctx, selected, editor, theme, vp);
+  // (while a new shape is dragged out, only its outline: the one made before is no longer what the options edit once it is let go)
+  if (!(sd && (sd.bw || sd.bh))) drawSelection(ctx, selected, editor, theme, vp);
   if (editor.tool === "node") drawNodes(ctx, selected, editor, theme);
   if (editor.tool === "select") drawCornerHandles(ctx, selected, editor, theme, owner);
   ctx.restore();

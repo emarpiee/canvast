@@ -22,10 +22,10 @@ import type { FromWorker, ToWorker } from "./scene-worker";
 
 /** Room drawn round the view (CSS px), so a pan shows drawn content before the next picture comes. */
 const MARGIN = 160;
-/** How many levels further out than the view at rest the pictures under it are made. */
-const WIDE = [2, 5] as const;
-/** How many pictures are kept (each about the window's size): the view's own, the ones further out made at rest, the last few of a move. */
-const KEPT = 5;
+/** How many levels further out than the view the picture under it is made (8 times as wide): a zoom out or a far pan never shows an edge. */
+const COVER = 3;
+/** How many pictures are kept (each about the window's size): the view's own, the ones further out made at rest, the last of a move. */
+const KEPT = 3;
 /** How many levels apart in size a kept picture may be and still be shown under the view (further, it is mush or a speck). */
 const NEAR = 6;
 
@@ -34,6 +34,19 @@ interface Rect {
   y: number;
   w: number;
   h: number;
+}
+/** The area two rects share (device px²). */
+const overlap = (a: Rect, b: Rect): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+/** The parts of `v` outside `r`: up to four strips (above, below, left, right), none when `r` covers it. */
+function around(v: Rect, r: Rect): Rect[] {
+  const x0 = Math.max(v.x, Math.min(r.x, v.x + v.w)), x1 = Math.min(v.x + v.w, Math.max(r.x + r.w, v.x));
+  const y0 = Math.max(v.y, Math.min(r.y, v.y + v.h)), y1 = Math.min(v.y + v.h, Math.max(r.y + r.h, v.y));
+  return [
+    { x: v.x, y: v.y, w: v.w, h: y0 - v.y },
+    { x: v.x, y: y1, w: v.w, h: v.y + v.h - y1 },
+    { x: v.x, y: y0, w: x0 - v.x, h: y1 - y0 },
+    { x: x1, y: y0, w: v.x + v.w - x1, h: y1 - y0 },
+  ].filter((s) => s.w > 0 && s.h > 0);
 }
 /** Up to how many dragged things are drawn on the page while their own picture is not there yet (more would hold its frames). */
 const LIVE_MAX = 100;
@@ -56,8 +69,13 @@ const LEAD = 3;
 /** How long the view stays still before it is at rest and its exact picture is asked for (ms; under the view's redraw at rest, 150 ms). */
 const REST_MS = 60;
 const zOf = (z: number): { zi: number; zf: number } => ({ zi: Math.floor(z), zf: z - Math.floor(z) });
-/** A canvas this large or larger is drawn off the page; a smaller one draws fast enough on it (tile-cache.ts). */
-export const OFF_PAGE_MIN = 400;
+/**
+ * A view showing this many things or more is drawn off the page; one showing under VIEW_LIGHT draws fast enough on it, exact in every
+ * frame (deep in a drawing, a few things fill the view: never a picture blown up). Between the two it stays as it was, so it never flips
+ * back and forth. Before any view is counted, a canvas this large is taken as busy.
+ */
+export const VIEW_BUSY = 300;
+const VIEW_LIGHT = 150;
 
 /** Whether the painter off the page draws this object as the page does (no pictures, videos, textures, effects that need the page). */
 export const drawnOffPage = (o: CanvasObject): boolean =>
@@ -66,7 +84,7 @@ export const drawnOffPage = (o: CanvasObject): boolean =>
 interface Ask {
   id: number;
   key: string;
-  /** Which of the pictures further out (an index of WIDE), -1: the view's own, -2: only the things dragged (`layer`). */
+  /** 0: the picture under the view (COVER levels further out), -1: the view's own, -2: only the things dragged (`layer`). */
   wide: number;
   /** The things dragged, drawn with it at `layerCam` (a view's own picture asked as a drag starts). */
   layerCam?: Camera;
@@ -90,14 +108,16 @@ interface Picture {
   rev: number;
   skip: string;
   whole: boolean;
+  /** Made COVER levels out, to be under the view. */
+  cover: boolean;
 }
 
 export class ScenePicture {
   private worker: Worker | null = null;
   private pic: Picture | null = null;
   /**
-   * The last pictures made (KEPT), the view's own (`pic`) among them, with the ones made at rest WIDE levels further out: shown under the
-   * view's own, coarsest first, so a zoom out or a far pan never shows an edge.
+   * The last pictures made (KEPT): the view's own (`pic`), the newest made COVER levels further out (shown in the strips of the view the
+   * view's own leaves, so a zoom out or a far pan never shows an edge), and the last of a move.
    */
   private kept: Picture[] = [];
   /**
@@ -114,6 +134,9 @@ export class ScenePicture {
   private layer: Picture | null = null;
   private settle: { key: string; ids: readonly ObjectId[]; frame: Frame; dx: D.Dyadic; dy: D.Dyadic } | null = null;
   private nextLayer: Ask | null = null;
+  /** The picture under the view asked for, and whether the last ask sent was one: it takes turns with the view's own, never waits behind it. */
+  private nextCover: Ask | null = null;
+  private sentCover = false;
   /** The view of the last frame shown: how it moves. */
   private last: { f: Frame; cam: Camera; vp: Viewport; dpr: number } | null = null;
   /** The view's last step (in its frame), and when it moved last: at rest once it has not moved for REST_MS. */
@@ -124,6 +147,15 @@ export class ScenePicture {
   /** Off for the tests of the page's own tile cache (the debug hook's `setPainter(false)`), whatever `enabled` says. */
   allowed = true;
   private nextId = 0;
+  /** Whether the view is busy enough to be drawn off the page (VIEW_BUSY, VIEW_LIGHT); null until a view is counted. */
+  private busyView: boolean | null = null;
+  private get busy(): boolean {
+    return this.busyView ?? this.doc.size >= VIEW_BUSY;
+  }
+  /** How many things the view shows, as counted by whoever drew it (the page, or the painter for its own picture). */
+  counted(n: number): void {
+    this.busyView = n >= VIEW_BUSY ? true : n < VIEW_LIGHT ? false : (this.busyView ?? n >= VIEW_BUSY);
+  }
   private theme: SceneTheme | null = null;
   private sentFrames = new Set<string>();
   /** Objects the page cannot hand to the painter: while there is one, the page draws as before. */
@@ -158,7 +190,7 @@ export class ScenePicture {
 
   /** Whether the canvas is drawn off the page now: large, and every object one the painter draws. */
   get active(): boolean {
-    return this.enabled && this.allowed && typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && this.doc.size >= OFF_PAGE_MIN && this.notDrawn.size === 0 && !this.stats.failed;
+    return this.enabled && this.allowed && typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && this.busy && this.notDrawn.size === 0 && !this.stats.failed;
   }
 
   private starting = false;
@@ -194,7 +226,7 @@ export class ScenePicture {
     this.kept = [];
     this.pic = null;
     if (this.drawing) this.drawing.stale = true;
-    this.next = this.nextLayer = null;
+    this.next = this.nextLayer = this.nextCover = null;
     this.layer?.bitmap.close();
     this.layer = this.settle = null;
     this.last = null; // (its frame may be of the document before: another canvas has no way to it)
@@ -236,7 +268,7 @@ export class ScenePicture {
     }
     this.drawing = null;
     this.sendNext();
-    const made: Picture = { bitmap: m.bitmap, frame: a.frame, cam: a.cam, vp: a.vp, dpr: a.dpr, rev: a.rev, skip: a.skip, whole: m.whole };
+    const made: Picture = { bitmap: m.bitmap, frame: a.frame, cam: a.cam, vp: a.vp, dpr: a.dpr, rev: a.rev, skip: a.skip, whole: m.whole, cover: a.wide === 0 };
     const layer = a.wide === -2 ? made : m.layer && a.layerCam ? { ...made, bitmap: m.layer, cam: a.layerCam } : null;
     if (layer) {
       this.layer?.bitmap.close();
@@ -246,13 +278,15 @@ export class ScenePicture {
     // (every picture joins the few kept: the last ones of a zoom in are the views further out that a zoom back out needs at once)
     if (a.wide < 0) this.pic = made;
     this.kept.push(made);
+    const newestCover = [...this.kept].reverse().find((k) => k.cover);
     while (this.kept.length > KEPT) {
-      const i = this.kept.findIndex((k) => k !== this.pic);
+      const i = this.kept.findIndex((k) => k !== this.pic && k !== newestCover);
       this.kept.splice(i, 1)[0]!.bitmap.close();
     }
     this.stats.pictures++;
     this.stats.lastMs = m.ms;
     Object.assign(this.stats, { drawn: m.drawn, held: m.held, frame: m.frame });
+    if (a.wide === -1) this.counted(m.drawn);
     // (the changes the picture now holds need not be drawn over it any more)
     for (const [id, r] of this.changedAt) if (r <= a.rev) this.changedAt.delete(id);
     this.redraw();
@@ -305,17 +339,16 @@ export class ScenePicture {
     // (its picture reaches past the view by MARGIN: drawn again further on before the drag brings its edge in)
     const layerNear = layerOk && !!at && Math.max(Math.abs(D.diffToNumber(lay!.cam.center.x, at.center.x, cam.zi)), Math.abs(D.diffToNumber(lay!.cam.center.y, at.center.y, cam.zi))) * 2 ** cam.zf < MARGIN / 2;
     if (drag && at && !layerNear && layerOk) this.ask(fc, at, avp, soft, skipKey, [...skip], -2);
+    // (moving: where the view will be when its picture comes, LEAD frames on; at rest the view itself)
+    const lead = (d: D.Dyadic): D.Dyadic => D.add(d, D.mul(d, D.fromNumber(LEAD - 1)));
+    // (zooming in, only as far ahead as its border round the view reaches: it still covers the whole view now, sharper as it comes)
+    const zin = Math.log2(Math.min(avp.width / vp.width, avp.height / vp.height));
+    const ahead: Camera = resting || !same ? cam : { ...cam, center: { x: D.add(cam.center.x, lead(dx)), y: D.add(cam.center.y, lead(dy)) }, ...zOf(z + Math.min(LEAD * vz, zin)) };
     if (!exact && (resting || !same)) this.ask(fc, cam, avp, dpr, skipKey, [...skip], -1, drag && !layerOk && at ? at : undefined);
     else if (!exact) {
-      // (moving: where the view will be. Zooming out, one level further out still, so the picture reaches past the view when it comes;
-      // zooming in, the view as it is: shown larger, softer, never short of the edges)
-      const lead = (d: D.Dyadic): D.Dyadic => D.add(d, D.mul(d, D.fromNumber(LEAD - 1)));
-      const ahead = { ...cam, center: { x: D.add(cam.center.x, lead(dx)), y: D.add(cam.center.y, lead(dy)) }, ...zOf(vz < 0 ? z + LEAD * vz - 1 : z) };
-      this.ask(fc, ahead, avp, soft, skipKey, [...skip], -1);
-    } else if (!this.drawing && !this.next && !this.nextLayer) {
-      // (the view drawn: then the pictures further out under it, once for each place the view rests, the nearest first)
-      const k = WIDE.findIndex((w) => !this.kept.some((q) => fits(q, { ...cam, ...zOf(z - w) }, soft)));
-      if (k >= 0) this.ask(fc, { ...cam, ...zOf(z - WIDE[k]!) }, avp, soft, skipKey, [...skip], k);
+      // (moving: where the view will be, so it comes sharp. Zooming out, one level further out still, so it reaches past the view when it
+      // comes; zooming in, its edges may fall short for a moment: the picture under it fills them)
+      this.ask(fc, vz < 0 ? { ...ahead, ...zOf(z + LEAD * vz - 1) } : ahead, avp, soft, skipKey, [...skip], -1);
     }
     // Where each kept picture goes under this view (the view seen from its frame, or it seen from the view's frame: one is always near).
     const placing = (q: Picture): { pc: Camera; c: Camera } | null => {
@@ -325,21 +358,33 @@ export class ScenePicture {
       const pc = cameraIn(fromLocal(q.frame, q.cam), fc.f);
       return pc ? { pc, c: cam } : null;
     };
-    // (the nearest in size first; only of what the view's own shows: another revision may show what moved; one far in size shows mush)
+    // (only of what the view's own shows: another revision may show what moved; one far in size shows mush)
     const dzOf = (at: { pc: Camera; c: Camera }): number => at.c.zi + at.c.zf - (at.pc.zi + at.pc.zf);
-    const under = this.kept
-      .filter((q) => q !== p && (!p || (q.rev === p.rev && q.skip === p.skip)))
+    const V: Rect = { x: 0, y: 0, w: ctx.canvas.width, h: ctx.canvas.height };
+    const placed = this.kept
+      .filter((q) => !p || q === p || (q.rev === p.rev && q.skip === p.skip))
       .map((q) => ({ q, at: placing(q) }))
-      .filter((e): e is { q: Picture; at: { pc: Camera; c: Camera } } => !!e.at && Math.abs(dzOf(e.at)) <= NEAR)
-      .sort((a, b) => Math.abs(dzOf(a.at)) - Math.abs(dzOf(b.at)));
-    // (the view's own first; each other only where none drawn before it reaches, so a shadow or an empty place never shows two pictures)
+      // (the picture under the view, COVER levels out, is shown that much further: it fills only the edges, and only while it is the one there is)
+      .filter((e): e is { q: Picture; at: { pc: Camera; c: Camera } } => !!e.at && Math.abs(dzOf(e.at)) <= NEAR + (e.q.cover ? COVER : 0))
+      .map(({ q, at }) => ({ q, dz: Math.abs(dzOf(at)), r: this.placeRect(q, at.pc, at.c, vp, dpr) }))
+      .filter((e): e is { q: Picture; dz: number; r: Rect } => !!e.r && overlap(e.r, V) > 0);
+    // (the picture under the view must reach half a view past each edge, so the next steps of a zoom out or a pan stay inside it)
+    const cover = (r: Rect): boolean => r.x <= -V.w / 2 && r.y <= -V.h / 2 && r.x + r.w >= V.w * 1.5 && r.y + r.h >= V.h * 1.5;
+    if (!placed.some((e) => e.q.cover && cover(e.r))) this.ask(fc, { ...ahead, ...zOf(Math.min(z, ahead.zi + ahead.zf) - COVER) }, avp, soft, skipKey, [...skip], 0);
+    // Two copies at most, no cut-out shapes (each one costs a whole frame on a processor): the sharpest picture (the view's own, else the
+    // nearest in size), then, only in the strips of the view it leaves, the one that fills most of them, the nearest in size among equals.
+    const first = placed.find((e) => e.q === p) ?? [...placed].sort((a, b) => a.dz - b.dz)[0];
     const done: Rect[] = [];
-    const own = p && placing(p);
-    const r = p && own && this.drawScaled(ctx, p, own.pc, own.c, vp, dpr, done);
-    if (r) done.push(r);
-    for (const { q, at } of under) {
-      const u = this.drawScaled(ctx, q, at.pc, at.c, vp, dpr, done);
-      if (u) done.push(u);
+    if (first) {
+      this.copy(ctx, first.q, first.r, V);
+      done.push(first.r);
+      const strips = around(V, first.r);
+      const fill = placed
+        .filter((e) => e !== first)
+        .map((e) => ({ ...e, covers: strips.reduce((n, st) => n + overlap(e.r, st), 0) }))
+        .filter((e) => e.covers > 0)
+        .sort((a, b) => b.covers - a.covers || a.dz - b.dz)[0];
+      if (fill) for (const st of strips) this.copy(ctx, fill.q, fill.r, st);
     }
     this.stats.exact = exact;
     this.stats.slid = false;
@@ -356,7 +401,9 @@ export class ScenePicture {
         // (dropped: where the drop put them when the document has them moved; else the drag was given up, and they are back)
         const moved = drag || st.ids.some((id) => (this.changedAt.get(id) ?? -1) > lay!.rev);
         // (while dragged, a few things are shown a little see-through, as the page shows them, ADR 0073)
-        this.stats.slid = !!this.drawScaled(ctx, lay!, lay!.cam, moved ? at : cam, vp, dpr, [], drag && st.ids.length <= GHOST_MAX ? GHOST_OPACITY : 1);
+        const lr = this.placeRect(lay!, lay!.cam, moved ? at : cam, vp, dpr);
+        if (lr) this.copy(ctx, lay!, lr, V, drag && st.ids.length <= GHOST_MAX ? GHOST_OPACITY : 1);
+        this.stats.slid = !!lr;
         for (const id of st.ids) live.delete(id);
       } else if (st.ids.length > LIVE_MAX) for (const id of st.ids) live.delete(id); // (still where the picture shows them, until theirs comes)
       else for (const id of st.ids) if (p?.skip === st.key) live.add(id);
@@ -372,7 +419,7 @@ export class ScenePicture {
 
   private ask(fc: FrameCamera, cam: Camera, avp: Viewport, dpr: number, skip: string, skipIds: string[], wide: number, layerCam?: Camera): void {
     const key = `${wide}|${D.toString(cam.center.x)},${D.toString(cam.center.y)},${cam.zi + cam.zf},${fc.f.id},${avp.width},${avp.height},${dpr},${this.doc.revision},${skip}|${layerCam ? "+" : ""}`;
-    if (this.drawing?.key === key || this.next?.key === key || this.nextLayer?.key === key) return;
+    if (this.drawing?.key === key || this.next?.key === key || this.nextLayer?.key === key || this.nextCover?.key === key) return;
     const id = ++this.nextId;
     const sf = (c: Camera) => serializeFrameCamera({ ...fc, x: c.center.x, y: c.center.y, z: c.zi + c.zf });
     const msg: ToWorker =
@@ -382,57 +429,57 @@ export class ScenePicture {
     const a: Ask = { id, key, wide, frame: fc.f, cam, vp: avp, dpr, rev: this.doc.revision, skip, msg, ...(layerCam ? { layerCam } : {}) };
     if (this.drawing) {
       if (wide === -2) this.nextLayer = a;
+      else if (wide === 0) this.nextCover = a;
       else this.next = a;
     } else this.sendAsk(a);
   }
 
-  /** The next ask to the painter: the view's own before the things dragged (the drag's picture is shown only on the view's made without them). */
+  /**
+   * The next ask to the painter: the view's own before the things dragged (the drag's picture is shown only on the view's made without
+   * them); the picture under the view takes turns with them, so neither waits through a whole gesture.
+   */
   private sendNext(): void {
-    const n = this.next ?? this.nextLayer;
+    const n = (this.sentCover ? null : this.nextCover) ?? this.next ?? this.nextLayer ?? this.nextCover;
     if (n) this.sendAsk(n);
   }
 
   private sendAsk(a: Ask): void {
     if (this.next === a) this.next = null;
     if (this.nextLayer === a) this.nextLayer = null;
+    if (this.nextCover === a) this.nextCover = null;
+    this.sentCover = a.wide === 0;
     this.drawing = a;
     // (the frames are taken when it is sent: a frame record sent with an ask that was replaced would never reach the painter)
     if (a.msg.t === "view") a.msg.frames = this.framesOf([], a.frame);
     this.send(a.msg);
   }
 
-  /** The picture, made at camera `pc`, placed under the camera `cam` (both of one frame), outside `outside`: one copy, scaled. Where it went, or null when it cannot be placed (far off). */
-  private drawScaled(ctx: CanvasRenderingContext2D, p: Picture, pc: Camera, cam: Camera, vp: Viewport, dpr: number, outside: readonly Rect[], alpha = 1): Rect | null {
+  /** Where the picture, made at camera `pc`, goes under the camera `cam` (both of one frame), in device pixels; null when it cannot be placed (far off). */
+  private placeRect(p: Picture, pc: Camera, cam: Camera, vp: Viewport, dpr: number): Rect | null {
     const s = 2 ** (cam.zi + cam.zf - (pc.zi + pc.zf));
     const f = 2 ** cam.zf;
-    const ox = (vp.width / 2 + D.diffToNumber(pc.center.x, cam.center.x, cam.zi) * f) * dpr - (p.vp.width / 2) * p.dpr * s * (dpr / p.dpr);
-    const oy = (vp.height / 2 + D.diffToNumber(pc.center.y, cam.center.y, cam.zi) * f) * dpr - (p.vp.height / 2) * p.dpr * s * (dpr / p.dpr);
     const w = p.bitmap.width * s * (dpr / p.dpr);
     const h = p.bitmap.height * s * (dpr / p.dpr);
+    const ox = (vp.width / 2 + D.diffToNumber(pc.center.x, cam.center.x, cam.zi) * f) * dpr - w / 2;
+    const oy = (vp.height / 2 + D.diffToNumber(pc.center.y, cam.center.y, cam.zi) * f) * dpr - h / 2;
     if (![ox, oy, w, h].every(Number.isFinite) || w < 1 || h < 1 || w > 1e6 || h > 1e6) return null;
     // (at the picture's own scale, on whole pixels: copied as it is, so the view at rest is exactly what was drawn)
-    const same = s === 1 && dpr === p.dpr;
-    const at: Rect = { x: same ? Math.round(ox) : ox, y: same ? Math.round(oy) : oy, w, h };
+    return s === 1 && dpr === p.dpr ? { x: Math.round(ox), y: Math.round(oy), w, h } : { x: ox, y: oy, w, h };
+  }
+
+  /** The part of the picture placed at `r` that falls inside `within` (device pixels): one plain copy, scaled. */
+  private copy(ctx: CanvasRenderingContext2D, p: Picture, r: Rect, within: Rect, alpha = 1): void {
+    const x0 = Math.max(r.x, within.x), y0 = Math.max(r.y, within.y);
+    const x1 = Math.min(r.x + r.w, within.x + within.w), y1 = Math.min(r.y + r.h, within.y + within.h);
+    if (x1 <= x0 || y1 <= y0) return;
+    const kx = p.bitmap.width / r.w, ky = p.bitmap.height / r.h;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = alpha;
-    const { width: W, height: H } = ctx.canvas;
-    for (const o of outside) {
-      // (the whole canvas one way round, the rect the other: inside it the turns cancel)
-      ctx.beginPath();
-      ctx.rect(0, 0, W, H);
-      ctx.moveTo(o.x, o.y);
-      ctx.lineTo(o.x, o.y + o.h);
-      ctx.lineTo(o.x + o.w, o.y + o.h);
-      ctx.lineTo(o.x + o.w, o.y);
-      ctx.closePath();
-      ctx.clip();
-    }
-    ctx.imageSmoothingEnabled = !same;
+    ctx.imageSmoothingEnabled = kx !== 1 || ky !== 1 || r.x !== Math.round(r.x) || r.y !== Math.round(r.y);
     ctx.imageSmoothingQuality = "low";
-    ctx.drawImage(p.bitmap, at.x, at.y, w, h);
+    ctx.drawImage(p.bitmap, (x0 - r.x) * kx, (y0 - r.y) * ky, (x1 - x0) * kx, (y1 - y0) * ky, x0, y0, x1 - x0, y1 - y0);
     ctx.restore();
-    return at;
   }
 
   /** For the debug hook: the picture shown last, as a PNG data URL (null: none). */
