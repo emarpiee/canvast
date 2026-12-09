@@ -100,6 +100,12 @@ try {
       // a slow zoom, a notch every 60 ms over several levels, as a person looks while zooming (at a corner: the view moves off the centre)
       if (notches === "slowcorner") await page.mouse.move(120, 120);
       for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, sign * (i < 20 ? -1 : 1) * 120); await page.waitForTimeout(60); }
+    } else if (notches === "sweep") {
+      // a person's sweep: in quickly, a short look, then far out and back, as wide as ten levels and more
+      for (let i = 0; i < 24; i++) { await page.mouse.wheel(0, -240); await page.waitForTimeout(20); }
+      await page.waitForTimeout(1200);
+      for (let i = 0; i < 70; i++) { await page.mouse.wheel(0, 240); await page.waitForTimeout(30); }
+      for (let i = 0; i < 46; i++) { await page.mouse.wheel(0, -240); await page.waitForTimeout(30); }
     } else if (notches === "one") {
       // one thing selected (the one under the pointer, which stays hovered) while the wheel zooms
       await page.mouse.click(cx, cy);
@@ -108,6 +114,7 @@ try {
     } else for (let i = 0; i < notches; i++) { await page.mouse.wheel(0, sign * (i < notches / 2 ? -1 : 1) * 240); await page.waitForTimeout(4); }
     await page.waitForTimeout(1500);
     const tr = JSON.parse((await browser.stopTracing()).toString());
+    if (process.env.OVERVIEW) console.log("overview", JSON.stringify(await page.evaluate(() => window.__canvastDebug.tileStats().overview)));
     const shown = { all: 0, partial: 0, dropped: 0 };
     for (const e of tr.traceEvents ?? tr) if (e.name === "PipelineReporter" && e.ph !== "e") { const st = e.args?.frame_reporter?.state; if (st === "STATE_PRESENTED_ALL") shown.all++; else if (st === "STATE_PRESENTED_PARTIAL") shown.partial++; else if (st === "STATE_DROPPED") shown.dropped++; }
     if (prof) { const { profile } = await prof.send("Profiler.stop"); writeFileSync(`${process.env.PROF}-${label.replace(/\W+/g, "_")}.cpuprofile`, JSON.stringify(profile)); }
@@ -127,6 +134,7 @@ try {
     ...PANS.flatMap(([n, how]) => AT.map(([at, level]) => [`${n} ${at}`, how, { level }])),
     ["slow zoom out from close", "slow", { out: true, level: 4 }],
     ["slow zoom out at a corner", "slowcorner", { out: true, level: 4 }],
+    ["sweep in and far out", "sweep", {}],
     ["travel", "travel", {}],
   ];
   const pick = (process.env.PHASES ?? "").split(",").map((w) => w.trim()).filter(Boolean);

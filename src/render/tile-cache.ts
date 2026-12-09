@@ -115,6 +115,9 @@ const RING = 1;
 const AHEAD_LEVELS = [-1, -3, 1] as const;
 /** How far out the overview is drawn (ZOOM-OUT overview): a zoom out of up to about five levels, about any point of the view, stays on it. */
 const OVERVIEW_LEVELS = 6;
+/** How far the overview may be enlarged and still be shown (soft, for the moment of a zoom): past that the edge is drawn exactly. */
+const OVERVIEW_SOFT = 8;
+const OVERVIEW_KEEP = 3;
 
 /** What the prebuild needs to render the tile set `dz` levels from the current one (null: not possible there). */
 export type AheadSource = (dz: number) => { cam: Camera; query: QueryVisible; draw: DrawObjects } | null;
@@ -275,8 +278,7 @@ export class TileCache {
     this.dropBack();
     this.dropAhead();
     this.dropParked();
-    this.overview = null;
-    this.dirty.clear();
+    this.dirty.clear(); // (the overview stays: a zoom in and back out needs it most; an edit drops it)
     this.edgeKey = "";
   }
 
@@ -303,6 +305,7 @@ export class TileCache {
   invalidate(changed: ReadonlySet<ObjectId> | null): void {
     this.edits++;
     this.overview = null;
+    this.overviews = [];
     if (!changed) this.clear();
     else {
       this.dropAhead(); // an edit makes the prebuilt sets wrong
@@ -315,6 +318,7 @@ export class TileCache {
   dropPending(): void {
     this.edits++;
     this.overview = null;
+    this.overviews = [];
     this.dropAhead();
     this.dropParked();
     if (!this.gen) return;
@@ -375,6 +379,7 @@ export class TileCache {
     // (a zoom that crosses into another frame keeps its set: the view is expressed in the set's frame while the set is in reach, as frames
     // differ by a scale and a shift only. A set dropped there drew a large drawing directly on every frame of the zoom, out and back in;
     // sets prebuilt around the view are the view's frame's, so none is made meanwhile)
+    this.camInNow = (id) => (id === frameId ? cam : (camIn?.(id) ?? null)); // (the view as given, seen from another frame: for the overview)
     const zIn = (id: number): number | null => {
       const c = id === frameId ? cam : camIn?.(id);
       return c ? c.zi + c.zf : null;
@@ -580,7 +585,7 @@ export class TileCache {
         this.drawScaled(ctx, this.back, cam, vp, dpr);
         if (border && !this.covers(this.back, cam, vp, dpr)) {
           ctx.setTransform(t0);
-          this.edge(border, ctx, { l: backEdge.l / dpr, t: backEdge.t / dpr, r: backEdge.r / dpr, b: backEdge.b / dpr });
+          this.fillPast(border, ctx, this.back, cam, vp, dpr, { l: backEdge.l / dpr, t: backEdge.t / dpr, r: backEdge.r / dpr, b: backEdge.b / dpr });
         }
         ctx.restore();
         this.requestFrame(); // (the rest of the set, next frame)
@@ -638,6 +643,14 @@ export class TileCache {
     if (ahead && this.idleBuild && ringDense && !this.refineTimer) {
       this.aheadArgs = { source: ahead, vp, dpr, reach };
       this.idleTimer = setTimeout(() => this.stepAhead(), IDLE_MS);
+    } else if (ahead && this.idleBuild && !this.refineTimer && !stillMissing.length) {
+      // (a light view prepares only the overview: zoomed in to a few shapes and back out, the drawing is heavy again at once)
+      this.aheadArgs = { source: ahead, vp, dpr, reach };
+      const step = (): void => {
+        this.idleTimer = null;
+        if (this.gen && this.aheadArgs && !this.dirty.size && this.idleBuild && this.stepOverview(this.gen, this.aheadArgs)) this.idleTimer = setTimeout(step, 0);
+      };
+      this.idleTimer = setTimeout(step, IDLE_MS);
     }
     return { tiles: needed.length, rendered: missing.length, visible, preview: false, holes: backEdge ? 0 : stillMissing.length };
   }
@@ -827,7 +840,7 @@ export class TileCache {
       return;
     }
     // Last, on a heavy view: the overview far around it, a slice at a time (ZOOM-OUT overview, below)
-    if (this.heavy && this.stepOverview(cur, a)) this.idleTimer = setTimeout(() => this.stepAhead(), 0);
+    if (this.stepOverview(cur, a)) this.idleTimer = setTimeout(() => this.stepAhead(), 0);
   }
 
   /**
@@ -838,8 +851,15 @@ export class TileCache {
    */
   private stepOverview(cur: Generation, a: NonNullable<TileCache["aheadArgs"]>): boolean {
     const o = this.overview;
-    if (o && o.of === cur && o.done) return false;
-    if (!o || o.of !== cur) {
+    // (kept while it still suits the view: of its frame, a few levels further out than it, and reaching past it on every side)
+    const fits = (k: NonNullable<TileCache["overview"]>): boolean => {
+      if (k.frameId !== cur.frameId || k.dpr !== a.dpr) return false;
+      const at = this.overviewAt(k, { zi: Math.floor(cur.z), zf: cur.z - Math.floor(cur.z), center: cur.center }, a.vp, a.dpr);
+      return !!at && at.s >= 4 && at.s <= OVERVIEW_SOFT && at.x <= 0 && at.y <= 0 && at.x + at.w >= a.vp.width * a.dpr && at.y + at.h >= a.vp.height * a.dpr;
+    };
+    const suits = this.overviews.some(fits);
+    if (suits && (!o || o.done)) return false;
+    if (!o || (o.done && !suits) || o.frameId !== cur.frameId) {
       let made: ReturnType<AheadSource> = null;
       for (const dz of [-OVERVIEW_LEVELS, -OVERVIEW_LEVELS + 1, -OVERVIEW_LEVELS + 2]) if ((made = a.source(dz))) break; // (a level out that stays in this frame)
       if (!made) return false;
@@ -851,7 +871,7 @@ export class TileCache {
       scratch.height = Math.ceil(a.vp.height * a.dpr);
       const sc = scratch.getContext("2d", SOFTWARE)!;
       sc.setTransform(a.dpr, 0, 0, a.dpr, 0, 0);
-      this.overview = { of: cur, scratch, sc, list, next: 0, draw: made.draw, canvas: o?.canvas ?? null, done: false, z: made.cam.zi + made.cam.zf, center: made.cam.center, frameId: cur.frameId, vp: a.vp, dpr: a.dpr };
+      this.overview = { of: cur, scratch, sc, list, next: 0, draw: made.draw, canvas: null, done: false, z: made.cam.zi + made.cam.zf, center: made.cam.center, frameId: cur.frameId, vp: a.vp, dpr: a.dpr };
       return true;
     }
     const t0 = performance.now();
@@ -866,8 +886,22 @@ export class TileCache {
     canvas.height = o.scratch!.height;
     canvas.getContext("2d")!.drawImage(o.scratch!, 0, 0);
     Object.assign(o, { canvas, scratch: null, sc: null, list: [], done: true });
+    this.overviews = [...this.overviews.filter((k) => k !== o), o].slice(-OVERVIEW_KEEP);
+    this.overview = null; // (the next one is made afresh: its canvas is not shared with a kept one)
     return false;
   }
+
+  /** For the debug hook: how far the overview is (none, building with a count, ready) and how often a zoom out used it or drew its edge. */
+  get overviewState(): { state: string; used: number; edges: number; miss: Record<string, number> } {
+    const o = this.overview;
+    return { state: `${this.overviews.length} ready${o && !o.done ? `, building ${o.next}/${o.list.length}` : ""}`, used: this.overviewUsed, edges: this.edgeCount, miss: this.overviewMiss };
+  }
+  private overviewMiss: Record<string, number> = {};
+  /** Finished overviews, the newest last (OVERVIEW_KEEP): a short look zoomed in makes a finer one, and the wider one is still needed to zoom far out. */
+  private overviews: Array<NonNullable<TileCache["overview"]>> = [];
+  private camInNow: ((frameId: number) => Camera | null) | null = null;
+  private overviewUsed = 0;
+  private edgeCount = 0;
 
   private overview: {
     of: Generation; scratch: HTMLCanvasElement | null; sc: CanvasRenderingContext2D | null; list: readonly ProjectedObject[]; next: number; draw: DrawObjects;
@@ -875,22 +909,55 @@ export class TileCache {
   } | null = null;
 
   /** The overview and the whole prepared sets further out than `g`, drawn scaled outside `hole` (CSS px); false: the overview does not cover the view. */
-  private overviewUnder(ctx: CanvasRenderingContext2D, g: Generation, cam: Camera, vp: Viewport, dpr: number, hole: { l: number; t: number; r: number; b: number }): boolean {
-    const o = this.overview;
-    if (!this.heavy || !o || !o.done || !o.canvas || o.frameId !== g.frameId || o.dpr !== dpr) return false;
+  /** What lies past `hole` (CSS px), around set `g`: from the overview where it fits, else a prepared set that holds it, else drawn exactly. */
+  private fillPast(border: DrawBorder, ctx: CanvasRenderingContext2D, g: Generation, cam: Camera, vp: Viewport, dpr: number, hole: { l: number; t: number; r: number; b: number }): void {
+    const past = this.overviewUnder(ctx, g, cam, vp, dpr, hole);
+    if (past) {
+      // (only what lies beyond the overview is drawn exactly: usually nothing, the overview reaching far past the drawing)
+      if (past.l > 0.5 || past.t > 0.5 || past.r < vp.width - 0.5 || past.b < vp.height - 0.5) this.edge(border, ctx, past);
+    } else if (!this.aheadUnder(ctx, g, cam, vp, dpr, hole)) this.edge(border, ctx, hole);
+  }
+
+  /** Where the overview lies (device px) seen from a camera of its frame, with how much it is enlarged; null: not a finite place. */
+  private overviewAt(o: NonNullable<TileCache["overview"]>, cam: { zi: number; zf: number; center: Camera["center"] }, vp: Viewport, dpr: number): { x: number; y: number; w: number; h: number; s: number } | null {
     const s = 2 ** (cam.zi + cam.zf - o.z);
     const f = 2 ** cam.zf;
     const x = (vp.width / 2 + D.diffToNumber(o.center.x, cam.center.x, cam.zi) * f) * dpr - (o.vp.width / 2) * dpr * s;
     const y = (vp.height / 2 + D.diffToNumber(o.center.y, cam.center.y, cam.zi) * f) * dpr - (o.vp.height / 2) * dpr * s;
-    const w = o.vp.width * dpr * s, h = o.vp.height * dpr * s;
-    if (!Number.isFinite(x) || !Number.isFinite(y) || x > 0.5 || y > 0.5 || x + w < vp.width * dpr - 0.5 || y + h < vp.height * dpr - 0.5) return false;
+    return Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(s) ? { x, y, w: o.vp.width * dpr * s, h: o.vp.height * dpr * s, s } : null;
+  }
+
+  /**
+   * The overview and the prepared sets further out than `g`, drawn scaled outside `hole` (CSS px). Gives what is left past the overview
+   * to draw exactly (CSS px; empty when it covers the view), or null: no overview fits (none, another frame, or enlarged past OVERVIEW_SOFT).
+   */
+  private overviewUnder(ctx: CanvasRenderingContext2D, g: Generation, cam: Camera, vp: Viewport, dpr: number, hole: { l: number; t: number; r: number; b: number }): { l: number; t: number; r: number; b: number } | null {
+    const miss = (why: string): null => ((this.overviewMiss[why] = (this.overviewMiss[why] ?? 0) + 1), null);
+    if (!this.overviews.length) return miss("not ready");
+    // (the finest that holds the set and is not enlarged into a blur)
+    let o: NonNullable<TileCache["overview"]> | null = null;
+    let at: ReturnType<TileCache["overviewAt"]> = null;
+    let why = "frame";
+    for (const k of [...this.overviews].sort((p, q) => q.z - p.z)) {
+      // (in another frame than the set: the view seen from the overview's frame, as the sets are across a frame change)
+      const oc = k.frameId === g.frameId ? cam : this.camInNow?.(k.frameId);
+      if (!oc || k.dpr !== dpr || !k.canvas) continue;
+      const p = this.overviewAt(k, oc, vp, dpr);
+      if (!p) continue;
+      if (p.s > OVERVIEW_SOFT) { why = "too enlarged"; continue; }
+      if (p.x > hole.l * dpr + 1 || p.y > hole.t * dpr + 1 || p.x + p.w < hole.r * dpr - 1 || p.y + p.h < hole.b * dpr - 1) { why = "short of the set"; continue; }
+      o = k; at = p;
+      break;
+    }
+    if (!o || !at) return miss(why);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.beginPath();
     ctx.rect(0, 0, vp.width * dpr, vp.height * dpr);
     ctx.rect(hole.l * dpr, hole.t * dpr, (hole.r - hole.l) * dpr, (hole.b - hole.t) * dpr);
     ctx.clip("evenodd");
-    ctx.drawImage(o.canvas, x, y, w, h);
+    ctx.drawImage(o.canvas!, at.x, at.y, at.w, at.h);
+    this.overviewUsed++;
     // (the sharper sets prepared nearer, over it where they reach: the furthest first)
     for (const dz of [...AHEAD_LEVELS].sort((p, q) => p - q)) {
       const a = this.ahead.get(dz);
@@ -898,8 +965,9 @@ export class TileCache {
       this.drawScaled(ctx, a, cam, vp, dpr);
     }
     ctx.restore();
-    return true;
+    return { l: Math.max(0, at.x / dpr), t: Math.max(0, at.y / dpr), r: Math.min(vp.width, (at.x + at.w) / dpr), b: Math.min(vp.height, (at.y + at.h) / dpr) };
   }
+
 
   /** Make the prebuilt set within one level of zoom `z` that covers the view the current set; the old one becomes its neighbour. */
   private takeAhead(z: number, cam: Camera, vp: Viewport, dpr: number): Generation | null {
@@ -979,6 +1047,7 @@ export class TileCache {
   private edgeMs = 0;
 
   private edge(border: DrawBorder, ctx: CanvasRenderingContext2D, hole: { l: number; t: number; r: number; b: number }): void {
+    this.edgeCount++;
     const t0 = performance.now();
     try {
       this.edgeOn(border, ctx, hole);
@@ -1041,7 +1110,7 @@ export class TileCache {
       const e = this.extent(base, cam, vp, dpr) ?? this.extent(g, cam, vp, dpr);
       // (empty tiles are not drawn, but their place is covered: nothing of them was there)
       const hole = e ? { l: e.l / dpr, t: e.t / dpr, r: e.r / dpr, b: e.b / dpr } : { l: 0, t: 0, r: 0, b: 0 };
-      if (!this.overviewUnder(ctx, g, cam, vp, dpr, hole) && !this.aheadUnder(ctx, g, cam, vp, dpr, hole)) this.edge(border, ctx, hole);
+      this.fillPast(border, ctx, g, cam, vp, dpr, hole);
     }
     if (this.refineTimer) clearTimeout(this.refineTimer);
     this.refineTimer = setTimeout(() => {

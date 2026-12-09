@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.40 — Overviews kept through a zoom (2026-12-09)
+
+- **Fixed before release:** the overview around the view was dropped as soon as the zoom moved on, was made for large views only, and was not used once a zoom crossed into another frame; so a quick sweep in and far out still drew the area around the picture exactly. Up to three overviews are now kept until the drawing changes, made for any view, used across frames and while a new set is built; a sweep in and far out drops about half as many frames ([Moving around](README.md#moving-around))
+
+### For developers
+
+- `tileStats().overview` in the debug hook (how many are ready, how often used, why not); the zoom and pan test: a sweep in and far out, `OVERVIEW=1` prints it
+
 ## 1.3.39 — Zoom out about any point (2026-12-09)
 
 - **Fixed before release:** zooming out on a large vector drawing about a point near the edge of the view still drew the area around the picture exactly on every frame. While the view rests, an overview far around it is now prepared a little at a time; a zoom out shows it around the picture, soft for that moment, and the exact picture comes when the zoom rests ([Moving around](README.md#moving-around))
