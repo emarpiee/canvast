@@ -1573,7 +1573,7 @@ async function start(): Promise<void> {
     depth: () => depthOf(view.frameCamera),
     setSelectedWidth: (px, final = true) => {
       // Width in the stroke's own units: screen px / (screen px per local unit). Strokes and paths out of double range are skipped.
-      const next = visibleObjects(doc, index, null, view.frameCamera, view.viewport).flatMap((po): CanvasObject[] => {
+      const next = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, undefined, editor.selection).flatMap((po): CanvasObject[] => {
         const ppu = po.cover ? 0 : po.proj.ppu;
         if (!((po.obj.kind === "stroke" || po.obj.kind === "path" || po.obj.kind === "image") && editor.selection.has(po.obj.id) && !po.obj.locked && ppu > 0 && ppu < Infinity)) return [];
         // A picture's outline works as a shape's: 0 takes it away (the width is kept), a width turns one on (white, as a first outline).
@@ -1595,7 +1595,7 @@ async function start(): Promise<void> {
       const o = selectedOutline(doc, editor);
       if (!o) return null;
       const first = [...editor.selection].map((id) => doc.get(id)).find((x) => x?.kind === "path" || x?.kind === "image") as PathObject | ImageObject | undefined;
-      const po = first && visibleObjects(doc, index, null, view.frameCamera, view.viewport).find((p) => p.obj.id === first.id);
+      const po = first && visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, undefined, new Set([first.id])).find((p) => p.obj.id === first.id); // (that one only: asked on every change of the selection)
       const ppu = po && !po.cover ? po.proj.ppu : 0;
       // No outline reads 0 (what typing 0 does), not the width kept for when one is turned on.
       const wLocal = first?.kind === "image" ? (first.stroke === undefined ? 0 : (first.width ?? 0)) : first && (first.stroke === null ? 0 : first.width);
@@ -1693,7 +1693,7 @@ async function start(): Promise<void> {
     selectedCorners: () => {
       const o = selectedCorners(doc, editor);
       if (!o) return null;
-      const po = visibleObjects(doc, index, null, view.frameCamera, view.viewport).find((p) => p.obj.id === o.id);
+      const po = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, undefined, new Set([o.id])).find((p) => p.obj.id === o.id); // (that one only: asked on every change of the selection)
       const ppu = po && !po.cover ? po.proj.ppu : 0;
       if (!(ppu > 0 && ppu < Infinity)) return { radiusPx: [0], nodes: o.nodes, mixed: false };
       return { radiusPx: typeof o.radius === "number" ? [o.radius * ppu] : o.radius.map((v) => v * ppu), nodes: o.nodes, mixed: o.mixed };
@@ -1724,7 +1724,7 @@ async function start(): Promise<void> {
   // Export… (ui/export-dialog.ts, ADR 0147): the picked sheet, picture or shapes as a picture file whose size is chosen there, from its shape.
   /** How big a target is on screen now, in CSS px: from an object of it in its frame, as the renderer projects it. */
   const screenSizeOf = (t: ExportTarget): { w: number; h: number } | null => {
-    const po = visibleObjects(doc, index, null, view.frameCamera, view.viewport).find((p) => t.ids.has(p.obj.id) && (p.obj.frame ?? doc.space.world) === t.frame && !p.cover);
+    const po = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, undefined, t.ids).find((p) => t.ids.has(p.obj.id) && (p.obj.frame ?? doc.space.world) === t.frame && !p.cover);
     if (!po || !(po.proj.ppu > 0)) return null;
     const w = D.toNumber(D.shift(D.sub(t.max.x, t.min.x), -po.obj.unit)) * po.proj.ppu;
     return Number.isFinite(w) && w > 0 ? { w, h: w / t.ratio } : null;

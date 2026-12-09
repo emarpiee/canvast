@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.72 — Lighter Alt-drag copies (2026-12-10)
+
+- **Fixed:** on a canvas of about 10,000 things, an Alt-drag copy froze for up to 600 ms as it began; it is down to about 300 to 400 ms ([The endless canvas](README.md#the-endless-canvas))
+
+### For developers
+
+- The toolbar's selected-corners and selected-outline lookups, the width setting and Export's on-screen size ask `visibleObjects` for those things only (`only`), not everything in view, on every change of the selection
+- Tile cache: `leftOut` (set by the canvas to what is lifted) skips redrawing tiles where a lifted thing that no tile shows now stands, as an Alt-drag's fresh copies
+- Text layouts are kept per text object again (`layoutOf`; a text's outline in a shape is part of the object, fonts loading clear it): the word-style test blamed for it in 1.3.69 failed before it too
+
 ## 1.3.71 — Grid patterns catch corners again (2026-12-10)
 
 - **Fixed before release:** a shape's corner no longer landed on a crossing of a Grid pattern's lines (since the same-level snapping rule): what is inside a group still gives its level and upright lines, though not its corners ([Arranging and snapping](README.md#arranging-and-snapping))

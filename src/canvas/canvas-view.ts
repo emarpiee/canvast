@@ -244,6 +244,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       tiles.invalidate(new Set([...(lifted ?? []), ...(liftIds ?? [])]));
       lifted = liftIds?.size ? liftIds : null;
     }
+    tiles.leftOut = (id) => !!lifted?.has(id);
     const tiled =
       !off && (editor.preview.kind === "none" || !!liftIds?.size) && !blendShown
         ? tiles.draw(

@@ -326,6 +326,9 @@ export class TileCache {
   }
 
   /** Objects changed (null: the whole document was replaced). Their tiles re-render on the next frame. */
+  /** What the tiles never draw now (the things being dragged, drawn over them): set by the canvas. */
+  leftOut: ((id: ObjectId) => boolean) | null = null;
+
   invalidate(changed: ReadonlySet<ObjectId> | null): void {
     this.edits++;
     if (!changed) this.clear();
@@ -564,6 +567,9 @@ export class TileCache {
         }
       }
       for (const id of this.dirty) {
+        // (what the tiles leave out, as what is being dragged, needs no tile drawn again where it is now: an Alt-drag's 900 copies, made
+        // and lifted in one move, rebuilt the tiles under them in one 160 ms frame, to look as they did)
+        if (this.leftOut?.(id)) continue;
         const o = this.getObject(id);
         const po = o && project(o, infl);
         if (!po) continue;
