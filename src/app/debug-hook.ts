@@ -242,6 +242,8 @@ export interface DebugHook {
   densityCells(): number;
   /** Turn the raster tile cache on or off (to compare against direct rendering). */
   setTileCache(on: boolean): void;
+  /** Let the canvas be drawn off the page or not (ADR 0210): off, a large scene goes through the tile cache as a scene with pictures does. */
+  setPainter(on: boolean): void;
   /** The picture drawn off the page shown last, as a PNG data URL (ADR 0210). */
   pictureUrl(): string | null;
   /** Tile use of the last rendered frame (null: rendered directly), and tiles held. */
@@ -660,6 +662,7 @@ export function installDebugHook(
     },
     densityCells: () => deps.density.lastCells,
     pictureUrl: () => deps.picture.pictureUrl(),
+    setPainter: (on) => void (deps.picture.allowed = on),
     setTileCache: (on) => {
       deps.tiles.enabled = on;
       deps.picture.enabled = on;

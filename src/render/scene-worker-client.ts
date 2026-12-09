@@ -121,6 +121,8 @@ export class ScenePicture {
   private movedAt = -Infinity;
   /** Off for an exact comparison (the debug hook's `setTileCache(false)`): the page draws as before. */
   enabled = true;
+  /** Off for the tests of the page's own tile cache (the debug hook's `setPainter(false)`), whatever `enabled` says. */
+  allowed = true;
   private nextId = 0;
   private theme: SceneTheme | null = null;
   private sentFrames = new Set<string>();
@@ -129,7 +131,7 @@ export class ScenePicture {
   /** The revision each object last changed at: those changed after the picture was asked for are drawn on the page over it. */
   private changedAt = new Map<ObjectId, number>();
   /** Pictures made, and the last one's time (ms), for the debug hook and the bench. */
-  readonly stats = { pictures: 0, lastMs: 0, failed: "", drawn: 0, held: 0, frame: "" };
+  readonly stats = { pictures: 0, lastMs: 0, failed: "", drawn: 0, held: 0, frame: "", exact: false, slid: false };
 
   constructor(private readonly doc: DocumentStore, private readonly redraw: () => void) {
     doc.subscribe((_source, changed) => {
@@ -156,7 +158,7 @@ export class ScenePicture {
 
   /** Whether the canvas is drawn off the page now: large, and every object one the painter draws. */
   get active(): boolean {
-    return this.enabled && typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && this.doc.size >= OFF_PAGE_MIN && this.notDrawn.size === 0 && !this.stats.failed;
+    return this.enabled && this.allowed && typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && this.doc.size >= OFF_PAGE_MIN && this.notDrawn.size === 0 && !this.stats.failed;
   }
 
   private starting = false;
@@ -338,6 +340,8 @@ export class ScenePicture {
       const u = this.drawScaled(ctx, q, at.pc, at.c, vp, dpr, done);
       if (u) done.push(u);
     }
+    this.stats.exact = exact;
+    this.stats.slid = false;
     if (!done.length) return null;
     const live = new Set<ObjectId>(skip);
     for (const [id, r] of this.changedAt) if (r > (p?.rev ?? -1)) live.add(id);
@@ -351,7 +355,7 @@ export class ScenePicture {
         // (dropped: where the drop put them when the document has them moved; else the drag was given up, and they are back)
         const moved = drag || st.ids.some((id) => (this.changedAt.get(id) ?? -1) > lay!.rev);
         // (while dragged, a few things are shown a little see-through, as the page shows them, ADR 0073)
-        this.drawScaled(ctx, lay!, lay!.cam, moved ? at : cam, vp, dpr, [], drag && st.ids.length <= GHOST_MAX ? GHOST_OPACITY : 1);
+        this.stats.slid = !!this.drawScaled(ctx, lay!, lay!.cam, moved ? at : cam, vp, dpr, [], drag && st.ids.length <= GHOST_MAX ? GHOST_OPACITY : 1);
         for (const id of st.ids) live.delete(id);
       } else if (st.ids.length > LIVE_MAX) for (const id of st.ids) live.delete(id); // (still where the picture shows them, until theirs comes)
       else for (const id of st.ids) if (p?.skip === st.key) live.add(id);
@@ -441,9 +445,9 @@ export class ScenePicture {
     return c.toDataURL();
   }
 
-  /** For the debug hook and the bench: whether the picture shown is the exact one, and how many were made. */
-  get state(): { active: boolean; pictures: number; lastMs: number; waiting: boolean; failed: string; drawn: number; held: number; frame: string } {
-    return { active: this.active, pictures: this.stats.pictures, lastMs: Math.round(this.stats.lastMs), waiting: !!this.drawing, failed: this.stats.failed, drawn: this.stats.drawn, held: this.stats.held, frame: this.stats.frame };
+  /** For the debug hook and the bench: whether the picture shown is the exact one, whether dragged things were slid, how many were made. */
+  get state(): { active: boolean; pictures: number; lastMs: number; waiting: boolean; failed: string; drawn: number; held: number; frame: string; exact: boolean; slid: boolean } {
+    return { active: this.active, pictures: this.stats.pictures, lastMs: Math.round(this.stats.lastMs), waiting: !!this.drawing, failed: this.stats.failed, drawn: this.stats.drawn, held: this.stats.held, frame: this.stats.frame, exact: this.stats.exact, slid: this.stats.slid };
   }
 }
 

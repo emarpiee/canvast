@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.43 — Tests of the background painter (2026-12-09)
+
+### For developers
+
+- the tile cache's tests turn the painter off (`setPainter(false)` in the debug hook): a large scene of shapes alone is drawn off the page now, so theirs is the cache's only when told
+- a test that the painter gives the same picture as direct drawing at rest, while everything is dragged (slid as one picture) and after the drop; `tileStats().picture` tells `exact` and `slid`
+
 ## 1.3.42 — A lighter drop (2026-12-09)
 
 - **Fixed before release:** letting go of a drag of hundreds of things, and any change with many things selected, worked out the whole export of the selection several times to know whether Export can be offered, and looked through the whole page for the bar's buttons; both now happen once, when something changed ([Rendering](README.md#rendering))

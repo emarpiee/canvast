@@ -16,6 +16,9 @@ import { blockyFixture } from "./png";
  */
 const LIMIT = { over16: 0.001, over60: 0.0002 } as const;
 
+// (the tile cache draws a large scene with pictures or effects; one of shapes alone is drawn off the page, ADR 0210: here it is the cache's)
+test.beforeEach(async ({ app }) => app.page.evaluate(() => window.__canvastDebug.setPainter(false)));
+
 interface Diff {
   pixels: number;
   over16: number;
@@ -99,6 +102,62 @@ test("tiles give the same picture as direct rendering: dense scene, after a pan,
     h.setCamera({ ...h.camera(), cx: w.x, cy: w.y });
   });
   expectSamePicture(await compare(p), "after pan");
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("drawn off the page (ADR 0210): the same picture as direct rendering at rest, while everything is dragged, and after the drop", async ({ app }) => {
+  const p = app.page;
+  await p.evaluate(() => {
+    window.__canvastDebug.setPainter(true);
+    window.__canvastDebug.benchLoad({ kind: "dense", n: 3000 });
+  });
+  const picture = () => p.evaluate(() => window.__canvastDebug.tileStats().picture);
+  /** The screen as it is, against the view drawn directly (the painter off for that one frame). */
+  const direct = () =>
+    p.evaluate(async () => {
+      const h = window.__canvastDebug;
+      const c = document.getElementById("canvas") as HTMLCanvasElement;
+      const g = c.getContext("2d")!;
+      const shown = g.getImageData(0, 0, c.width, c.height).data;
+      h.setTileCache(false);
+      await h.nextFrame();
+      const exact = g.getImageData(0, 0, c.width, c.height).data;
+      h.setTileCache(true);
+      let over16 = 0, over60 = 0, max = 0;
+      for (let i = 0; i < exact.length; i += 4) {
+        const d = Math.max(Math.abs(exact[i]! - shown[i]!), Math.abs(exact[i + 1]! - shown[i + 1]!), Math.abs(exact[i + 2]! - shown[i + 2]!));
+        if (d > 16) over16++;
+        if (d > 60) over60++;
+        if (d > max) max = d;
+      }
+      return { pixels: exact.length / 4, over16, over60, max };
+    });
+  await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.nextFrame()), (await picture()).exact), { message: "the exact view drawn off the page" }).toBe(true);
+  expect((await picture()).active).toBe(true);
+  expectSamePicture(await direct(), "at rest");
+  // Everything dragged from one of its strokes: the view without them and them alone, slid by the drag.
+  const at = await p.evaluate(() => {
+    const h = window.__canvastDebug;
+    const ids = h.objects().map((o) => o.id);
+    h.select(ids);
+    const v = h.viewport();
+    for (const id of ids) {
+      const s = h.objectScreen(id);
+      if (s && s.q.length >= 2 && s.q[0]! > 400 && s.q[0]! < v.width - 200 && s.q[1]! > 100 && s.q[1]! < v.height - 200) return { x: s.q[0]!, y: s.q[1]! };
+    }
+    return null;
+  });
+  expect(at).not.toBeNull();
+  await p.mouse.move(at!.x, at!.y);
+  await p.mouse.down();
+  for (let i = 1; i <= 8; i++) await p.mouse.move(at!.x + i * 9, at!.y + i * 5);
+  await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.nextFrame()), (await picture()).slid), { message: "the dragged things slid as one picture" }).toBe(true);
+  expectSamePicture(await direct(), "mid-drag");
+  await p.mouse.up();
+  await p.evaluate(() => window.__canvastDebug.nextFrame());
+  expectSamePicture(await direct(), "at the drop");
+  await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.nextFrame()), (await picture()).exact), { message: "the exact view after the drop" }).toBe(true);
+  expectSamePicture(await direct(), "after the drop");
   expect(app.consoleErrors).toEqual([]);
 });
 
