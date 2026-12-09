@@ -4,6 +4,7 @@
  * while the view moves the picture may be a little soft; at rest it is the exact one. What is being changed (a drag) and what changed since
  * the picture was asked for are drawn on the page over it, from the document as it is.
  */
+import { realGpu } from "./gpu";
 import * as D from "../core/dyadic";
 import type { Camera, Viewport } from "../core/camera";
 import type { Frame, FrameCamera } from "../core/frames";
@@ -145,7 +146,8 @@ export class ScenePicture {
   /** Off for an exact comparison (the debug hook's `setTileCache(false)`): the page draws as before. */
   enabled = true;
   /** Off for the tests of the page's own tile cache (the debug hook's `setPainter(false)`), whatever `enabled` says. */
-  allowed = true;
+  /** Off on a computer with a graphics chip of its own (`realGpu`): the painter draws every curve again for every picture, on the processor. */
+  allowed = !realGpu();
   private nextId = 0;
   /** Whether the view is busy enough to be drawn off the page (VIEW_BUSY, VIEW_LIGHT); null until a view is counted. */
   private busyView: boolean | null = null;

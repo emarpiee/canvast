@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.51 — The graphics chip draws again (2026-12-09)
+
+- **Fixed:** on a computer with a graphics chip of its own (built into most processors), zooming, panning and copying held the whole computer for seconds, other programs too. Since 1.3.32 a view of a few hundred shapes and texts was drawn by the processor, and since 1.3.41 a painter drew every curve again for every picture, also on the processor: both were chosen from test machines that have no graphics chip, where the "chip" is the processor anyway. canvast now checks once at start: with a graphics chip, the chip draws (a view goes to the processor only past 1500 things, as before 1.3.32) and the painter stays off; without one, as before ([Rendering](README.md#rendering))
+
+### For developers
+
+- `realGpu()` (`src/render/gpu.ts`): whether WebGL reports a real renderer (not SwiftShader, llvmpipe or another software one); the tile cache's dense threshold (`denseObjects()`) and the painter's `allowed` follow it. GitHub's runners have no GPU, so the tests run the processor path as before
+
 ## 1.3.50 — Copying many things by an Alt drag, sharp while moving (2026-12-09)
 
 - **Fixed:** copying thousands of things by an Alt drag froze the app for many seconds at the drop on a canvas spanning many levels (18 s for the 7,000 things of the showcase, measured on GitHub): each moved thing far deeper than the view climbed to its place one level at a time, its whole position measured again at every level. It now climbs all the levels it needs at once ([Moving around](README.md#moving-around))

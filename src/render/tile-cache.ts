@@ -1,4 +1,5 @@
 import * as D from "../core/dyadic";
+import { realGpu } from "./gpu";
 import { flatBudget, flatPending } from "./projection";
 import type { Camera, Viewport } from "../core/camera";
 import type { CanvasObject, ObjectId } from "../doc/model";
@@ -65,14 +66,16 @@ const DENSE_MS = 12; // default; the quality governor lowers it (app/quality.ts)
  */
 // (500: a sheet of 917 shapes and texts drawn by the card dropped a tenth of the frames of a wheel zoom, 30 to 40 ms of the card's time a
 // frame that the page never waited for; drawn by the processor, a twentieth or less)
-const DENSE_OBJECTS = 500;
+// (1500 on a computer with a graphics chip of its own: 500 was measured on test machines without one, where the "chip" is the processor;
+// with a real one it put the drawing of a few hundred shapes on the processor every other program needs)
+const denseObjects = (): number => (realGpu() ? 1500 : 500);
 /**
  * Past the preview's range, the new set is built a few tiles a frame (this many ms of work), with the old set drawn scaled under the tiles
  * not built yet (a backdrop, kept while the zoom stays within BACK_MAX_LEVELS of it): no frame waits for a whole set.
  */
 const BUILD_MS = 8;
 /**
- * What a view weighs against DENSE_OBJECTS: each object, and each run of this many vertices of its outlines (B55). A few hundred paths of
+ * What a view weighs against `denseObjects()`: each object, and each run of this many vertices of its outlines (B55). A few hundred paths of
  * text made of outlines (tens of thousands of curves) are as much work as thousands of simple objects, and zoom as such.
  */
 const POINTS_PER_OBJECT = 256;
@@ -240,12 +243,12 @@ export class TileCache {
   /** Where a heavy view's tiles are drawn by the processor (`SOFTWARE`) before going to the card. */
   private scratch: HTMLCanvasElement | null = null;
   /**
-   * A view heavy in curves (weighed with its outlines' points, past DENSE_OBJECTS) is drawn by the processor: thousands of filled curves sent
+   * A view heavy in curves (weighed with its outlines' points, past `denseObjects()`) is drawn by the processor: thousands of filled curves sent
    * to the graphics card held its frames up while the page sat idle (B55). A lighter view (pictures, a few thousand simple shapes) stays on
    * the card, which draws it faster.
    */
   get heavy(): boolean {
-    return this.lastFullObjects > DENSE_OBJECTS;
+    return this.lastFullObjects > denseObjects();
   }
 
   /** What the tiles hold now: how many, and their bytes (the spare canvases too). */
@@ -429,7 +432,7 @@ export class TileCache {
         this.requestFrame();
       }, REFINE_MS);
     }
-    const dense = this.lastFullMs > this.denseMs || this.lastFullObjects > DENSE_OBJECTS || this.directMs > this.denseMs;
+    const dense = this.lastFullMs > this.denseMs || this.lastFullObjects > denseObjects() || this.directMs > this.denseMs;
     // (during a run of zoom changes, a light view too: what makes it light is judged from a set at another zoom, and a set built between
     // two notches is thrown away by the next. The view is drawn directly meanwhile)
     const zooming = this.keyGap < REFINE_MS;
@@ -621,7 +624,7 @@ export class TileCache {
     const movedNow = this.lastOff?.g === g && (dx !== this.lastOff.dx || dy !== this.lastOff.dy);
     if (movedNow) this.moveDir = { x: dx - this.lastOff!.dx, y: dy - this.lastOff!.dy };
     this.lastOff = { g, dx, dy };
-    const ringDense = this.lastFullMs > this.denseMs || this.lastFullObjects > DENSE_OBJECTS;
+    const ringDense = this.lastFullMs > this.denseMs || this.lastFullObjects > denseObjects();
     this.ringArgs = ringDense && !this.back && !stillMissing.length ? { g, dx, dy, vp, dpr, query, draw: drawObjects, reach } : null;
     // (not while the move is not whole pixels: that set is built again once the view rests; not when one tile would overrun the frame)
     if (this.ringArgs && movedNow && off.whole && !missing.length && this.idleBuild && this.tileMs <= BUILD_MS / 2) {
