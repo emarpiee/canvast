@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.64 — Ctrl moves without snapping (2026-12-10)
+
+- **Added:** holding `Ctrl` (`Cmd` on a Mac) while moving turns snapping off until it is let go, as it already did while resizing and drawing ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `updateMove(at, free)`: the move's pointer events pass `ctrlKey || metaKey`; the snapping audit test has a Ctrl-held case
+
 ## 1.3.63 — Snapping by what is seen (2026-12-10)
 
 - **Fixed:** a sheet whose words or pictures run past its cut edge snapped by the hidden part (its middle and far side were off by the overflow), and a masked picture snapped by the whole picture rather than the masked part. Both now snap by what is seen, as the selection box shows ([Arranging and snapping](README.md#arranging-and-snapping))

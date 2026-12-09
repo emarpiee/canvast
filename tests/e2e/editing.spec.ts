@@ -1834,7 +1834,7 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
   };
   /** The bar to snap to (drawn with the Shape tool, on the canvas), then the case, then a drag that leaves its seen top 3 px under the
    *  bar's bottom and its middle 4 px right of the bar's: both must land exactly. */
-  const check = async (name: string, make: () => Promise<string[]>, grab: [number, number] = [0.5, 0.5]): Promise<string> => {
+  const check = async (name: string, make: () => Promise<string[]>, grab: [number, number] = [0.5, 0.5], ctrl = false): Promise<string> => {
     await clear();
     await key(app, "u");
     await app.drag({ x: 560, y: 120 }, { x: 1000, y: 160 });
@@ -1850,14 +1850,19 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
     const free = await p.evaluate((list) => list.findIndex((q) => document.elementFromPoint(q.x, q.y)?.id === "canvas"), spots);
     const at = spots[Math.max(0, free)]!;
     const to = { x: at.x + ((r.left + r.right) / 2 + 4 - (b.left + b.right) / 2), y: at.y + (r.bottom + 3 - b.top) };
+    if (ctrl) await p.keyboard.down("Control");
     await app.drag(at, { x: Math.round(to.x), y: Math.round(to.y) }, 12);
+    if (ctrl) await p.keyboard.up("Control");
     b = await seen(ids);
     const dy = b.top - r.bottom, dx = (b.left + b.right) / 2 - (r.left + r.right) / 2;
+    // Ctrl held: nothing snaps, it stays where it was dragged (about 3 px down and 4 px right of the lines)
+    if (ctrl) return Math.abs(dy - 3) < 1.5 && Math.abs(dx - 4) < 1.5 ? "" : `${name}: with Ctrl it still snapped (top ${dy.toFixed(2)}, middle ${dx.toFixed(2)})`;
     return Math.abs(dy) < 0.6 && Math.abs(dx) < 0.6 ? "" : `${name}: top ${dy.toFixed(2)} px off, middle ${dx.toFixed(2)} px off`;
   };
   const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">${body}</svg>`;
   const problems: string[] = [];
   problems.push(await check("a shape", () => paste(svg('<rect x="0" y="0" width="160" height="90" fill="#c84"/>'))));
+  problems.push(await check("a shape, Ctrl held", () => paste(svg('<rect x="0" y="0" width="160" height="90" fill="#c84"/>')), [0.5, 0.5], true));
   problems.push(await check("a clipped sheet with words past its edge", async () => {
     const ids = await paste(svg('<clipPath id="c"><rect x="0" y="0" width="160" height="90"/></clipPath><g clip-path="url(#c)"><rect x="0" y="0" width="160" height="90" fill="#eee"/><rect x="100" y="-30" width="200" height="40" fill="#48c"/><text x="10" y="60" font-size="20">Words that run far past the edge of the sheet</text></g>'));
     const top = (await objects(app)).filter((o) => ids.includes(o.id) && !ids.includes((o as { parent?: string }).parent ?? ""));
