@@ -154,6 +154,10 @@ await page.keyboard.press("Control+a");
 await H(() => window.__canvastDebug.nextFrame());
 console.log(`(selected: ${(await H(() => window.__canvastDebug.selection())).length})`);
 runs.push(await pan("wheel-zoom-selected", 1, 4, 0, wheel(1)));
+// (for the log, outside the standard: everything selected duplicated at once, Ctrl+D, and the frames after it: the longest stop is the freeze
+// a person feels; the profile says where it goes)
+runs.push(await pan("duplicate-all", 1, 4, 0, async () => { await page.keyboard.press("Control+d"); await page.waitForTimeout(4000); }));
+console.log(`(after the duplicate: ${(await H(() => window.__canvastDebug.objects())).length} objects)`);
 const results = { strokes: loaded.objects, generateMs: loaded.generateMs, runs };
 writeFileSync(resolve(out, "results.json"), JSON.stringify(results, null, 2));
 await browser.close();
