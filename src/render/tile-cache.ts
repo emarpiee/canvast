@@ -1090,7 +1090,7 @@ export class TileCache {
     // zoomed far out the edge is most of the window, and drawing it exactly on every frame dropped a zoom to 35 frames a second.
     const base = `${this.edits}|${t.a},${t.e},${t.f}|${ctx.canvas.width}x${ctx.canvas.height}`;
     const eh = this.edgeHole, now = performance.now();
-    if (this.edgeDrawn && eh && base === this.edgeBase && now - this.edgeAt < EDGE_MS && hole.r > hole.l && hole.b > hole.t && eh.r > eh.l && eh.b > eh.t) {
+    if (this.edgeDrawn && eh && base === this.edgeBase && now - this.edgeAt < Math.max(EDGE_MS, 2 * this.edgeCost) && hole.r > hole.l && hole.b > hole.t && eh.r > eh.l && eh.b > eh.t) {
       const sx = (hole.r - hole.l) / (eh.r - eh.l), sy = (hole.b - hole.t) / (eh.b - eh.t);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1101,6 +1101,7 @@ export class TileCache {
       ctx.setTransform(sx, 0, 0, sy, t.e - sx * t.e + t.a * (hole.l - sx * eh.l), t.f - sy * t.f + t.d * (hole.t - sy * eh.t));
       ctx.drawImage(this.edgeShown!, 0, 0);
       ctx.restore();
+      this.requestFrame(); // (drawn exactly once the time is up, also when the view has come to rest)
       return;
     }
     this.edgeKey = key;
@@ -1119,6 +1120,10 @@ export class TileCache {
       return lc;
     }, hole);
     this.edgeDrawn = !!lc;
+    // (the time counted from the end of the drawing, and at least twice what it took: an edge of 90 ms, zoomed out over 10,000 things, was
+    // drawn again on every frame, its 80 ms gone before it was done)
+    this.edgeCost = performance.now() - now;
+    this.edgeAt = performance.now();
     if (lc) {
       // (sent to the graphics chip once, here, and drawn from there until the edge is drawn again: the processor's layer drawn in went up
       // whole on every frame it was used, 430 ms of a zoom. Drawn on the chip instead, its curves cost more still, B55)
@@ -1135,6 +1140,7 @@ export class TileCache {
   private edgeBase = "";
   private edgeHole: { l: number; t: number; r: number; b: number } | null = null;
   private edgeAt = 0;
+  private edgeCost = 0;
   /** Edits and loaded pictures seen: what the edge shows may have changed. */
   private edits = 0;
 

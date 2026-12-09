@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.74 — Smoother zoom out (2026-12-10)
+
+- **Fixed:** zooming out over a canvas of about 10,000 things drew the exact border round the tiles on every frame (about 90 ms each); it is drawn again at most every twice its own time, the last one stretched meanwhile, and exact once the view rests: from 23 to about 46 frames a second ([The endless canvas](README.md#the-endless-canvas))
+
+### For developers
+
+- Tile cache: the stretched edge's time (`EDGE_MS`) counts from the end of drawing it and is at least twice its cost (`edgeCost`); a stretched frame asks for another so the edge is drawn exactly at rest
+
 ## 1.3.73 — Quicker drops after Alt-drag (2026-12-10)
 
 - **Fixed:** an Alt-drag copy of sheets, or of a pattern with its sheet, no longer redraws the whole view in one frame, and things let go after a drag no longer freeze the frame they land in: on a canvas of about 10,000 things the worst frame went from about 400 to about 220 ms ([The endless canvas](README.md#the-endless-canvas))
