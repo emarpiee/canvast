@@ -44,6 +44,11 @@ import { drawReveal, drawRevealBox, drawRevealOutlines, revealWords } from "../r
 import type { ItemLabel } from "../render/item-label";
 import { SettingsStore } from "../settings/settings";
 
+/** A drag of more things than this is drawn once into a picture and slid, not drawn again every frame. */
+const SLIDE_MIN = 200;
+/** How far (CSS px) a slid picture is carried before it is drawn again at the drag's place (what came in past the view's edge shows then). */
+const SLIDE_PX = 160;
+
 /** A row of the list a click over the selection's box opens (main.ts `choicesAt`). */
 export interface Choice { /** The row's own key: a group's id, else its thing's. */ key?: string; /** How deep under a group of the selection (0: the selection's own items). */ depth?: number; ids: ObjectId[]; enter: string[]; label: string; icon: string; why?: RevealWhy; from: "here" | "selection"; sep?: boolean }
 
@@ -168,6 +173,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   // (the hover outline waits while the view pans or zooms, so the picture moves clean; cameras are replaced, never changed, on a move)
   /** What a gesture lifts off the tiles (drawn directly over them until it ends). */
   let lifted: ReadonlySet<ObjectId> | null = null;
+  /** A drag of many things drawn once and slid (see SLIDE_MIN). */
+  let liftPic: { key: string; ids: ReadonlySet<ObjectId> | null; sx: number; sy: number; canvas: HTMLCanvasElement } | null = null;
   let lastCam: unknown = null, movedAt = -Infinity, hoverTimer: ReturnType<typeof setTimeout> | null = null;
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
@@ -228,7 +235,8 @@ export function createCanvasView(d: CanvasViewDeps) {
     // While something is dragged, turned or stretched (drawn directly here), the rest still comes from the tiles: they are made once without
     // what is lifted, and given it back when the gesture ends. Drawing everything on each frame of a drag of a few things on a canvas of
     // thousands took 300 ms a frame. (What is lifted is drawn over the rest until it is let go.)
-    const lift = !off && !blendShown && editor.preview.kind !== "none" ? (ps ?? previewState(doc, editor)) : null;
+    // (not with the painter: it slides its own picture of a drag)
+    const lift = !off && !picture.active && !blendShown && editor.preview.kind !== "none" ? previewState(doc, editor) : null;
     const liftIds: ReadonlySet<ObjectId> | null = lift ? new Set([...lift.previewIds, ...lift.derived.keys()]) : null;
     if ((liftIds?.size ?? 0) !== (lifted?.size ?? 0) || (liftIds && lifted && [...liftIds].some((id) => !lifted!.has(id)))) {
       tiles.invalidate(new Set([...(lifted ?? []), ...(liftIds ?? [])]));
@@ -293,7 +301,28 @@ export function createCanvasView(d: CanvasViewDeps) {
             },
           )
         : null;
-    if (tiled && liftIds?.size) drawObjects(ctx, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, liftIds), assets, vp, dpr, theme);
+    if (tiled && liftIds?.size) {
+      // A drag that only moves many things: drawn once into a picture and slid with the drag (drawn again when the view moves, or the drag
+      // has carried it SLIDE_PX: what came in from past the edge then shows), not drawn again on every frame.
+      const slide = liftIds.size > SLIDE_MIN && mv && [...lift!.derived.keys()].every((id) => dragged.has(id)) ? mv : null;
+      if (slide) {
+        const [sx, sy] = dragShift(fc, slide);
+        const key = `${fc.f.id}|${D.toString(fc.x)}|${D.toString(fc.y)}|${fc.z}|${vp.width}x${vp.height}|${dpr}`;
+        if (!liftPic || liftPic.key !== key || liftPic.ids !== lifted || Math.hypot(sx - liftPic.sx, sy - liftPic.sy) > SLIDE_PX) {
+          const c = liftPic?.canvas ?? document.createElement("canvas");
+          c.width = ctx.canvas.width; // (also clears it)
+          c.height = ctx.canvas.height;
+          const g = c.getContext("2d")!;
+          g.setTransform(ctx.getTransform());
+          drawObjects(g, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, liftIds), assets, vp, dpr, theme);
+          liftPic = { key, ids: lifted, sx, sy, canvas: c };
+        }
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(liftPic.canvas, Math.round((sx - liftPic.sx) * dpr), Math.round((sy - liftPic.sy) * dpr));
+        ctx.restore();
+      } else drawObjects(ctx, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, liftIds), assets, vp, dpr, theme);
+    } else if (liftPic) liftPic = null;
     let visible: ReturnType<typeof visibleObjects> | null = null;
     let t2 = performance.now();
     if (!tiled && !off) {

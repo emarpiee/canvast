@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.55 — Dragging thousands slides one picture; full debug panel (2026-12-10)
+
+- **Fixed before release:** dragging hundreds or thousands of things drew all of them again on every frame (630 ms a frame for 14,000): they are now drawn once into a picture that slides with the drag, drawn again only when the view moves or the drag has gone 160 px
+- **Fixed before release:** the new drag path also ran beside the background painter (on computers without a graphics chip), which slides its own picture of a drag
+- **Changed:** the floating panel of the test build (`#debug`) shows everything the Technical info bar shows, under the camera's own numbers
+
+### For developers
+
+- `canvas-view.ts`: `SLIDE_MIN` (200) and `SLIDE_PX` (160) for a lifted move; lifting only when `picture.active` is false
+- `hud.ts`: the `#debug` panel adds `fpsText()` and `diagText()`, refreshed with the info bar (every 250 ms)
+
 ## 1.3.54 — Smooth drags and zooms on big canvases (2026-12-09)
 
 - **Fixed:** dragging a few hundred things on a canvas of thousands ran at 2 to 5 fps: every frame of the drag drew the whole canvas again. Now only what is dragged is drawn; the rest comes from the pieces already made ([Platform](README.md#platform))
