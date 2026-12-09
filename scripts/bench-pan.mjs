@@ -130,8 +130,12 @@ async function pan(label, perFrame, seconds = 4, fraction = 0, input = null) {
   return r;
 }
 
+// (BENCH_ONLY=copy: only the Alt-drag copy below, everything selected first; no standard)
+const only = process.env.BENCH_ONLY ?? "";
+const runs = [];
+if (!only) {
 // At a whole zoom level, then at a fraction of one (as after a wheel zoom: 2^-0.3), where a pan is not a whole number of device pixels.
-const runs = [await pan("zoom-whole-60hz", 1), await pan("zoom-whole-fast-mouse", 4), await pan("zoom-whole-subpixel-pointer", 1, 4, 0.037)];
+runs.push(await pan("zoom-whole-60hz", 1), await pan("zoom-whole-fast-mouse", 4), await pan("zoom-whole-subpixel-pointer", 1, 4, 0.037));
 await H(() => window.__canvastDebug.jump(-0.3));
 await H(() => window.__canvastDebug.nextFrame());
 await page.waitForTimeout(800);
@@ -154,6 +158,11 @@ await page.keyboard.press("Control+a");
 await H(() => window.__canvastDebug.nextFrame());
 console.log(`(selected: ${(await H(() => window.__canvastDebug.selection())).length})`);
 runs.push(await pan("wheel-zoom-selected", 1, 4, 0, wheel(1)));
+} else {
+  await H(() => window.__canvastDebug.setTool("select"));
+  await page.keyboard.press("Control+a");
+  await H(() => window.__canvastDebug.nextFrame());
+}
 // (for the log, outside the standard: everything selected duplicated at once, Ctrl+D, and the frames after it: the longest stop is the freeze
 // a person feels; the profile says where it goes)
 // (and as a person copies: Alt held as a drag of the selection starts makes the copies, the drag carries them, the drop places them)
@@ -178,7 +187,7 @@ console.log(`(memory, MB: all processes ${mem.before.all} before, ${mem.peakAll}
 const results = { strokes: loaded.objects, generateMs: loaded.generateMs, runs };
 writeFileSync(resolve(out, "results.json"), JSON.stringify(results, null, 2));
 await browser.close();
-if (check) {
+if (check && !only) {
   const over = overBudget(runs);
   console.log(`\n== The pan and zoom standard (${Object.keys(PAN_ZOOM_BUDGET).length} runs): ${over.length ? "FAILED" : "passed"}`);
   for (const line of over) console.log(`  over: ${line}`);
