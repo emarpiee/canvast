@@ -1883,7 +1883,7 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
     return [...pic, ...shape];
   }));
   problems.push(await check("a turned shape", () => paste(svg('<rect x="40" y="20" width="120" height="60" fill="#8c4" transform="rotate(25 100 50)"/>'))));
-  problems.push(await check("text", () => paste(svg('<text x="0" y="40" font-size="32">Snap me</text>'))));
+  problems.push(await check("text", () => paste(svg('<text x="0" y="90" font-size="96">Snap me</text>'))));
   problems.push(await check("a thick outline", () => paste(svg('<rect x="20" y="20" width="120" height="70" fill="none" stroke="#333" stroke-width="18"/>'))));
   problems.push(await check("a group", async () => {
     const ids = await paste(svg('<rect x="0" y="0" width="60" height="40" fill="#c48"/><rect x="90" y="50" width="70" height="40" fill="#4c8"/>'));
