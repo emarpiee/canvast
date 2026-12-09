@@ -904,14 +904,15 @@ export class TileCache {
   private zoomStep(z: number, vp: Viewport, dpr: number, reach: Reach, ahead: AheadSource): void {
     let g = this.gen!;
     const whole = (x: Generation): boolean => this.whole(x);
-    if (Math.abs(z - g.z) > ZOOM_STEP && (whole(g) || !g.ahead)) {
+    // (a set still being made that the zoom has left two steps behind is given up for one where the view is now; the backdrop stays)
+    if (Math.abs(z - g.z) > ZOOM_STEP && (whole(g) || !g.ahead || Math.abs(z - g.z) > 2 * ZOOM_STEP)) {
       const qz = Math.round(z / ZOOM_STEP) * ZOOM_STEP;
       const made = qz !== g.z ? ahead(qz - z) : null;
       if (made) {
         let found: ProjectedObject[] | null = null;
         const src = { ...made, query: (v: Viewport) => found ?? (flatPending() ? made.query(v) : (found = made.query(v))) };
         // (a whole set becomes the backdrop; one still being made is dropped and the backdrop kept)
-        if (whole(g) || !this.back) { this.dropBack(); this.back = g; } else for (const t of g.tiles.values()) this.release(t);
+        if (whole(g)) { this.dropBack(); this.back = g; } else for (const t of g.tiles.values()) this.release(t);
         this.dropAhead();
         g = this.gen = { key: `${g.frameId}|${made.cam.zi}|${made.cam.zf}|${dpr}`, z: made.cam.zi + made.cam.zf, center: made.cam.center, frameId: g.frameId, vp, tiles: new Map(), range: this.range(0, 0, vp, dpr), ahead: src };
       }
@@ -1011,6 +1012,8 @@ export class TileCache {
     let base: Generation = g;
     const back = this.back && !this.extent(g, cam, vp, dpr) ? this.backUnder(ctx, g, cam, vp, dpr) : null;
     if (back) base = back;
+    // (a zoom step's set still being made, with nothing under its holes: they would show bare, things vanishing while the zoom goes on)
+    if (!back && g.ahead && !this.whole(g)) return null;
     const n = this.drawScaled(ctx, g, cam, vp, dpr);
     if (n < 0) return null;
     if (border && !this.covers(g, cam, vp, dpr) && !this.covers(base, cam, vp, dpr)) {

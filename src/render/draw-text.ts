@@ -48,6 +48,9 @@ const FAR_RADIUS = 2 ** 17;
 /** Raster resolution (px per em) of system-font characters at deep zoom. */
 const RASTER_EM_PX = 128;
 
+/** Below this many CSS px to a line's em, its words are drawn as a bar (unreadable letters, at a fraction of the cost). */
+const GREEK_PX = 3;
+
 export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport, dpr: number): void {
   const o = po.obj as TextObject;
   const p = po.proj;
@@ -85,6 +88,20 @@ export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
       ctx.beginPath();
       ctx.roundRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0), Math.min(o.card.radius * emPx, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2));
       ctx.fill();
+    }
+    // Too small to read (a line a few px tall, far out): each line a soft bar where its words are, not letter by letter (thousands of texts
+    // drawn letter by letter made a far-out view of a big canvas cost hundreds of ms). On a curve or in a gradient, letters as always.
+    if (!o.onPath && !o.gradient && !o.outline && lay.lines.every((ln) => emPx * ln.scale * lineBig(ln) < GREEK_PX)) {
+      ctx.fillStyle = o.color;
+      ctx.globalAlpha *= 0.55;
+      for (const line of lay.lines) {
+        const gl = line.glyphs.filter((g) => g.cp !== 32);
+        if (!gl.length) continue;
+        const x0 = sx(gl[0]!.x), x1 = sx(gl[gl.length - 1]!.x + gl[gl.length - 1]!.adv);
+        const y0 = sy(line.baseline - 0.55 * line.scale), y1 = sy(line.baseline);
+        ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.max(Math.abs(x1 - x0), 0.5), Math.max(Math.abs(y1 - y0), 0.5));
+      }
+      return;
     }
     // One pass per colour (nearly always one): a range with a colour of its own is filled apart from the rest.
     const colours = new Set<string>();

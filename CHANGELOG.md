@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.57 — Nothing vanishes while zooming; far-out views cheaper (2026-12-10)
+
+- **Fixed before release:** while zooming a big canvas, parts of it could vanish for a moment: the pieces being made at a new zoom step showed their missing parts empty when the picture under them had been let go. Now they show the picture under them, or the view is drawn whole
+- **Changed:** text too small to read (a line a few pixels tall, far out) is drawn as a soft bar where its words are, not letter by letter: a far-out view of thousands of texts costs a fraction of what it did ([Platform](README.md#platform))
+- **Added (backlog):** smart spacing guides while moving things (B60)
+
+### For developers
+
+- `zoomStep` gives up a set two steps behind; only a whole set becomes the backdrop; `preview` refuses a step set with holes and no backdrop
+- `drawText`: `GREEK_PX` (3 CSS px to the em) draws each line as a bar
+
 ## 1.3.56 — Test build starts again (2026-12-10)
 
 - **Fixed before release:** the test build (`#debug`) did not start in 1.3.55: its panel asked for the info bar's numbers before they existed

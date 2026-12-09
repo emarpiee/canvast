@@ -2879,6 +2879,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Area | Limitation |
 | --- | --- |
 | Rendering | The canvas is Canvas 2D. A large drawing of shapes, texts and strokes is drawn in the background and holds the app about 150 MB more memory while it draws (on a canvas it does not draw, it stops and gives that back); with pictures, video, effects, blends, masks or textures in it, or with under 150 things in view, it is drawn on the main thread. Letting go of a drag of hundreds of things takes one slow frame. On a heavy view drawn on the main thread (a large vector drawing, many copies of it) a moving zoom shows the last picture scaled, soft when enlarged several levels, and sharpens a few tiles a frame once the zoom holds still; the first rest after an edit can still take a frame of about a third of a second. A 3D model draws with WebGL in its own view |
+| Small text | Text too small to read (a line under about 3 pixels tall) is drawn as a soft bar where its words are; zoom in to read it |
 | Dragging | While things are dragged, turned or stretched they are drawn over everything else; they go back to their place in the stack when let go |
 | Collaboration | Only looking: the desktop app shares a workspace read-only on the local network. Nobody can edit together; the single file never connects anywhere |
 
