@@ -1809,3 +1809,88 @@ test("the list to choose from shows a group inside the selection by its name and
   await expect.poll(list).toBeNull();
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("every kind snaps by the box that is seen: a clipped sheet, a cropped or masked picture, a turned shape, text, a group, a thick outline", async ({ app }) => {
+  const p = app.page;
+  await p.evaluate(() => { window.__canvastDebug.setSetting("snap.grid", true); window.__canvastDebug.setSetting("snap.reachPx", 8); });
+  const clear = async (): Promise<void> => { await key(app, "v"); await key(app, "Control+a"); await key(app, "Delete"); await app.frame(); };
+  const added = async (make: () => Promise<void>): Promise<string[]> => {
+    const before = new Set((await objects(app)).map((o) => o.id));
+    await make();
+    await expect.poll(async () => (await objects(app)).filter((o) => !before.has(o.id)).length).toBeGreaterThan(0);
+    await app.frame();
+    return (await objects(app)).filter((o) => !before.has(o.id)).map((o) => o.id);
+  };
+  const paste = (svg: string) => added(() => p.evaluate((s) => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", s);
+    document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, svg));
+  const picture = () => added(() => p.getByTestId("import-input").setInputFiles({ name: "pic.png", mimeType: "image/png", buffer: makePng(120, 80, (x, y) => [x * 2, y * 3, 100, 255]) }));
+  const seen = async (ids: string[]) => {
+    await p.evaluate((i) => window.__canvastDebug.select(i), ids);
+    await app.frame();
+    return (await p.evaluate(() => window.__canvastDebug.selectionBox()))!;
+  };
+  /** The bar to snap to (drawn with the Shape tool, on the canvas), then the case, then a drag that leaves its seen top 3 px under the
+   *  bar's bottom and its middle 4 px right of the bar's: both must land exactly. */
+  const check = async (name: string, make: () => Promise<string[]>): Promise<string> => {
+    await clear();
+    await key(app, "u");
+    await app.drag({ x: 560, y: 120 }, { x: 1000, y: 160 });
+    const bar = (await objects(app)).at(-1)!.id;
+    await key(app, "v");
+    const ids = await make();
+    // (the case sits well below the bar, out of reach, before the drag)
+    let b = await seen(ids);
+    const r = await seen([bar]);
+    await p.evaluate((i) => window.__canvastDebug.select(i), ids);
+    const at = { x: Math.round((b.left + b.right) / 2), y: Math.round((b.top + b.bottom) / 2) };
+    const to = { x: at.x + ((r.left + r.right) / 2 + 4 - (b.left + b.right) / 2), y: at.y + (r.bottom + 3 - b.top) };
+    await app.drag(at, { x: Math.round(to.x), y: Math.round(to.y) }, 12);
+    b = await seen(ids);
+    const dy = b.top - r.bottom, dx = (b.left + b.right) / 2 - (r.left + r.right) / 2;
+    return Math.abs(dy) < 0.6 && Math.abs(dx) < 0.6 ? "" : `${name}: top ${dy.toFixed(2)} px off, middle ${dx.toFixed(2)} px off`;
+  };
+  const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">${body}</svg>`;
+  const problems: string[] = [];
+  problems.push(await check("a shape", () => paste(svg('<rect x="0" y="0" width="160" height="90" fill="#c84"/>'))));
+  problems.push(await check("a clipped sheet with words past its edge", async () => {
+    const ids = await paste(svg('<clipPath id="c"><rect x="0" y="0" width="160" height="90"/></clipPath><g clip-path="url(#c)"><rect x="0" y="0" width="160" height="90" fill="#eee"/><rect x="100" y="-30" width="200" height="40" fill="#48c"/><text x="10" y="60" font-size="20">Words that run far past the edge of the sheet</text></g>'));
+    const top = (await objects(app)).filter((o) => ids.includes(o.id) && !ids.includes((o as { parent?: string }).parent ?? ""));
+    expect(top.some((o) => (o as { container?: unknown }).container), "the clip became a sheet").toBe(true);
+    return ids;
+  }));
+  problems.push(await check("a cropped picture", async () => {
+    const ids = await picture();
+    const b0 = await seen(ids);
+    await p.getByRole("button", { name: "Crop the picture" }).click();
+    const midY = Math.round((b0.top + b0.bottom) / 2);
+    await app.drag({ x: Math.round(b0.right), y: midY }, { x: Math.round(b0.right) - 50, y: midY }, 6);
+    await p.getByRole("button", { name: "Crop the picture" }).click();
+    expect((await objects(app)).find((o) => o.id === ids[0])!.crop, "cropped").toBeTruthy();
+    return ids;
+  }));
+  problems.push(await check("a masked picture", async () => {
+    const pic = await picture();
+    const b0 = await seen(pic);
+    await key(app, "u");
+    const shape = await added(() => app.drag({ x: Math.round(b0.left) + 20, y: Math.round(b0.top) + 15 }, { x: Math.round(b0.left) + 70, y: Math.round(b0.top) + 55 }));
+    await key(app, "v");
+    await p.evaluate((i) => window.__canvastDebug.select(i), [...pic, ...shape]);
+    await maskWith(p, "clipmask");
+    await app.frame();
+    return [...pic, ...shape];
+  }));
+  problems.push(await check("a turned shape", () => paste(svg('<rect x="40" y="20" width="120" height="60" fill="#8c4" transform="rotate(25 100 50)"/>'))));
+  problems.push(await check("text", () => paste(svg('<text x="0" y="40" font-size="32">Snap me</text>'))));
+  problems.push(await check("a thick outline", () => paste(svg('<rect x="20" y="20" width="120" height="70" fill="none" stroke="#333" stroke-width="18"/>'))));
+  problems.push(await check("a group", async () => {
+    const ids = await paste(svg('<rect x="0" y="0" width="60" height="40" fill="#c48"/><rect x="90" y="50" width="70" height="40" fill="#4c8"/>'));
+    await p.evaluate((i) => window.__canvastDebug.select(i), ids);
+    await key(app, "Control+g");
+    await app.frame();
+    return ids;
+  }));
+  expect(problems.filter(Boolean), "each lands on the bar's bottom and middle as it is seen").toEqual([]);
+});
