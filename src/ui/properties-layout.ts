@@ -145,10 +145,8 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
       near.hidden = true;
       return;
     }
-    const ids = [...(bar.hidden ? [] : shownSections(row)), ...(colours.hidden || !colours.querySelector("[data-sel-colour]") ? [] : [COLOURS])];
     if (popped === null && bar.parentElement !== park) move(bar, () => park.append(bar));
     if (popped !== COLOURS && colours.parentElement !== park) move(colours, () => park.append(colours));
-    if (popped !== null && !ids.includes(popped)) closePop();
     // (while something is dragged the chips step aside, as the Actions bar does: they do not follow it about, nor jump to the top)
     // (an open popover is being worked in: a value changed there previews too, and must not close it)
     // (words being typed show as a preview too, but are no drag: the chips stay, at the top, and act on the selected words)
@@ -162,6 +160,9 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
       near.hidden = top.el.hidden = true;
       return;
     }
+    // (what shows is worked out only once the chips are to be shown: on every frame of a drag it cost 120 ms in all, for chips stepped aside)
+    const ids = [...(bar.hidden ? [] : shownSections(row)), ...(colours.hidden || !colours.querySelector("[data-sel-colour]") ? [] : [COLOURS])];
+    if (popped !== null && !ids.includes(popped)) closePop();
     const box = selectionBoxIn(canvasHost, editor);
     // (by the selection only when the options are the selection's, as the Actions bar shows only then: with another tool picked they are
     // that tool's, and stand at the top)

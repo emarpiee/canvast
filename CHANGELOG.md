@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.75 — Lighter drag frames (2026-12-10)
+
+- **Fixed:** while something selected is dragged, the bars by the selection no longer look the page through on every frame, nor work out chips that are stepped aside ([The endless canvas](README.md#the-endless-canvas))
+
+### For developers
+
+- `edgeBarsIn` keeps its answer for one frame per asking bar (never older than 16 ms)
+- Properties layout: the chips' sections are worked out only once the chips are to be shown, not on frames where they step aside
+
 ## 1.3.74 — Smoother zoom out (2026-12-10)
 
 - **Fixed:** zooming out over a canvas of about 10,000 things drew the exact border round the tiles on every frame (about 90 ms each); it is drawn again at most every twice its own time, the last one stretched meanwhile, and exact once the view rests: from 23 to about 46 frames a second ([The endless canvas](README.md#the-endless-canvas))

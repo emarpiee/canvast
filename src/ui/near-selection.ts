@@ -33,7 +33,23 @@ const EDGE_BARS = "#nav > *, .rail, .view-settings, .dock, #side-panels > *, #si
 // words only, under everything and never pressed, it grew with the Technical info and pushed the bars away in every test, never for a person)
 
 /** The edge bars shown now, as boxes relative to `host` in the interface's px; `self` (and what holds it or is in it) left out. */
+// (once a frame for each bar that asks: the chips follow a drag on every frame, and looking the page through each time was 15% of a drag)
+let barsSeen: Map<HTMLElement, { host: HTMLElement; out: Rect[] }> | null = null, barsAt = 0;
 export function edgeBarsIn(host: HTMLElement, self: HTMLElement): Rect[] {
+  // (also never older than a frame's time: a window in the background gets no frames)
+  if (barsSeen && performance.now() - barsAt > 16) barsSeen = null;
+  const seen = barsSeen?.get(self);
+  if (seen?.host === host) return seen.out;
+  if (!barsSeen) {
+    barsSeen = new Map();
+    barsAt = performance.now();
+    requestAnimationFrame(() => void (barsSeen = null));
+  }
+  const out = barsIn(host, self);
+  barsSeen.set(self, { host, out });
+  return out;
+}
+function barsIn(host: HTMLElement, self: HTMLElement): Rect[] {
   const k = uiScale(), home = host.getBoundingClientRect();
   const out: Rect[] = [];
   for (const el of document.querySelectorAll<HTMLElement>(EDGE_BARS)) {
