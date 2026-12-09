@@ -1834,7 +1834,7 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
   };
   /** The bar to snap to (drawn with the Shape tool, on the canvas), then the case, then a drag that leaves its seen top 3 px under the
    *  bar's bottom and its middle 4 px right of the bar's: both must land exactly. */
-  const check = async (name: string, make: () => Promise<string[]>): Promise<string> => {
+  const check = async (name: string, make: () => Promise<string[]>, grab: [number, number] = [0.5, 0.5]): Promise<string> => {
     await clear();
     await key(app, "u");
     await app.drag({ x: 560, y: 120 }, { x: 1000, y: 160 });
@@ -1846,7 +1846,7 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
     const r = await seen([bar]);
     await p.evaluate((i) => window.__canvastDebug.select(i), ids);
     // (grabbed where the canvas is under the pointer: a bar shown by the selection may cover its middle)
-    const spots = [[0.5, 0.5], [0.25, 0.75], [0.75, 0.75], [0.25, 0.25], [0.75, 0.25], [0.5, 0.85]].map(([u, v]) => ({ x: Math.round(b.left + u! * (b.right - b.left)), y: Math.round(b.top + v! * (b.bottom - b.top)) }));
+    const spots = [grab, [0.25, 0.75], [0.75, 0.75], [0.25, 0.25], [0.75, 0.25], [0.5, 0.85]].map(([u, v]) => ({ x: Math.round(b.left + u! * (b.right - b.left)), y: Math.round(b.top + v! * (b.bottom - b.top)) }));
     const free = await p.evaluate((list) => list.findIndex((q) => document.elementFromPoint(q.x, q.y)?.id === "canvas"), spots);
     const at = spots[Math.max(0, free)]!;
     const to = { x: at.x + ((r.left + r.right) / 2 + 4 - (b.left + b.right) / 2), y: at.y + (r.bottom + 3 - b.top) };
@@ -1887,7 +1887,7 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
   }));
   problems.push(await check("a turned shape", () => paste(svg('<rect x="40" y="20" width="120" height="60" fill="#8c4" transform="rotate(25 100 50)"/>'))));
   problems.push(await check("text", () => paste(svg('<text x="0" y="90" font-size="96">Snap me</text>'))));
-  problems.push(await check("a thick outline", () => paste(svg('<rect x="20" y="20" width="120" height="70" fill="none" stroke="#333" stroke-width="18"/>'))));
+  problems.push(await check("a thick outline", () => paste(svg('<rect x="20" y="20" width="120" height="70" fill="none" stroke="#333" stroke-width="18"/>')), [0.05, 0.5]));
   problems.push(await check("a group", async () => {
     const ids = await paste(svg('<rect x="0" y="0" width="60" height="40" fill="#c48"/><rect x="90" y="50" width="70" height="40" fill="#4c8"/>'));
     await p.evaluate((i) => window.__canvastDebug.select(i), ids);

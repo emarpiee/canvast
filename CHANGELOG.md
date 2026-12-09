@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.63 — Snapping by what is seen (2026-12-10)
+
+- **Fixed:** a sheet whose words or pictures run past its cut edge snapped by the hidden part (its middle and far side were off by the overflow), and a masked picture snapped by the whole picture rather than the masked part. Both now snap by what is seen, as the selection box shows ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `snapContext`: a moving object cut by a moving sheet or mask (`po.clip`) adds neither to the box nor to the corner points; a group's box as a target leaves out members cut by another member
+- New test in `editing.spec.ts`: every kind (a shape, a clipped sheet with overflow, a cropped and a masked picture, a turned shape, text, a thick outline, a group) is dragged 3 px off a bar's bottom and 4 px off its middle with the grid snap on, and must land exactly by its seen box
+
 ## 1.3.62 — Pages line up with pages (2026-12-10)
 
 - **Fixed:** a page dragged beside another snapped to whichever of the hundreds of texts and icons on it was a pixel nearer, not to the page's edge, so pages never lined up. As in design tools, only what stands at the same level is a target again: things on the canvas snap to things on the canvas, things on a sheet to the others on it and to the sheet; a group counts by its box. Measured: a page aimed 3 to 6 px off another's top now lands on it exactly, with the grid snap on ([Arranging and snapping](README.md#arranging-and-snapping))
