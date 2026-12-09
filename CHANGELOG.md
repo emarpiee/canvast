@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.36 — Test fix (2026-12-09)
+
+### For developers
+
+- the words-size spec waits for the text editor to take the focus before selecting words; a typecheck fix in the Actions bar
+
 ## 1.3.35 — Actions bar placed right after a move (2026-12-09)
 
 - **Fixed before release:** the Actions bar set to follow the selection came back from a move at the wrong place (over a video instead of under its player): it was measured before it was laid out ([Moving around](README.md#moving-around))
