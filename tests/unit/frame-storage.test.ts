@@ -78,6 +78,18 @@ describe("frames in storage", () => {
     space.restore(JSON.parse(JSON.stringify(second)));
     const o = deserializeObject(JSON.parse(JSON.stringify(serializeObject([...doc.all()][0]!))), space);
     expect(identity(o)).toBe(identity([...doc.all()][0]!));
+    // A copy taking records one by one (the painter's, ADR 0210): a split changes a frame it has, so it is refused (the copy is built again).
+    const copy = new FrameSpace();
+    copy.restore(JSON.parse(JSON.stringify(first)));
+    expect(second.every((r) => copy.adopt(r))).toBe(false);
+    // New frames under known ones and a new root above the root are taken in place, and the copy then holds the same records.
+    const grown = new FrameSpace();
+    grown.restore(JSON.parse(JSON.stringify(second)));
+    const top = doc.space.parentOf(doc.space.root);
+    const deeper = doc.space.child(fc.f, 3n, D.fromBigInt(5n), D.ZERO);
+    const third = doc.space.records([deeper, top]);
+    expect(third.every((r) => grown.adopt(r))).toBe(true);
+    expect(grown.records([grown.frameByUid(doc.space.uidOf(deeper))!])).toEqual(doc.space.records([deeper]));
   });
 
   it("a saved view round-trips in frame form, at depth, without absolute numbers", () => {

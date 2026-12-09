@@ -199,6 +199,29 @@ export class FrameSpace {
     this.count = made.size;
   }
 
+  /**
+   * Takes one record from another copy of this tree (parents first) in place: a new frame under a known one, a new root above the root, or
+   * one it already has as it is. False when it would change a frame it has (a dive split): the caller builds its tree again from all records.
+   */
+  adopt(r: FrameRecord): boolean {
+    const n = BigInt(r.n), level = BigInt(r.level), ox = D.parse(r.ox), oy = D.parse(r.oy);
+    const had = this.byUid.get(r.id);
+    if (had) return (had.parent ? had.parent.uid ?? null : null) === r.parent && had.n === n && D.toString(had.ox) === r.ox && D.toString(had.oy) === r.oy;
+    let f: Frame;
+    if (r.parent === null) {
+      if (level !== this.root.level - 1n || this.root.uid === undefined) return false;
+      f = this.parentOf(this.root);
+    } else {
+      const p = this.byUid.get(r.parent);
+      if (!p || p.level + n !== level) return false;
+      f = this.child(p, n, ox, oy);
+    }
+    if (f.uid !== undefined && f.uid !== r.id) return false;
+    f.uid = r.id;
+    this.byUid.set(r.id, f);
+    return true;
+  }
+
   child(p: Frame, n: bigint, ox: D.Dyadic, oy: D.Dyadic): Frame {
     const key = `${n}|${D.toString(ox)}|${D.toString(oy)}`;
     let c = p.kids.get(key);

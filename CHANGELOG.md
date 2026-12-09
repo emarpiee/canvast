@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.49 — The painter never takes the whole computer (2026-12-09)
+
+- **Fixed before release:** on a computer with few cores and no graphics card, zooming and panning a large drawing took every core (the page, the painter and putting frames on the screen together) and the whole computer froze for seconds. The painter now rests after each picture as long as it took to draw, so it uses at most half of one core, and a zoom into a new level of detail adds that level to the painter's copy of the drawing instead of building the whole copy again (which held a core and left hundreds of megabytes to free on every level) ([Rendering](README.md#rendering))
+
+### For developers
+
+- `FrameSpace.adopt(record)` takes one frame record from another copy in place (a new frame under a known one, a new root above the root), false when it would change a frame it has; the painter builds its copy again only then
+
 ## 1.3.48 — The painter only while it draws (2026-12-09)
 
 - **Fixed before release:** the background painter kept a whole copy of the open canvas even on a canvas it does not draw (one with pictures or effects in it): on a large canvas, hundreds of megabytes for nothing. It now stops after two seconds there, and its copy goes with it; it starts again when a canvas needs it ([Rendering](README.md#rendering))

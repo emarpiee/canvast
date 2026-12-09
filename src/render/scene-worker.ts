@@ -53,17 +53,20 @@ function rebuild(objects: readonly SerializedObject[] = [...doc.all()].map(seria
   unsync = syncIndex(doc, index);
 }
 
-/** Takes the frames this copy lacks; true when it was built again with them. */
-function takeFrames(frames: readonly FrameRecord[]): boolean {
+/** Takes the frames this copy lacks, in place (a zoom into a new level of detail, or a new root above the others); built again from all of
+ * them only when one it has changed (rare): rebuilding the whole copy on every new level held a core and left its old copy as garbage. */
+function takeFrames(frames: readonly FrameRecord[]): void {
   const same = (a: FrameRecord, b: FrameRecord): boolean => a.parent === b.parent && a.n === b.n && a.ox === b.ox && a.oy === b.oy && a.level === b.level;
   const fresh = frames.filter((r) => !records.has(r.id) || !same(records.get(r.id)!, r)); // (a frame that gained a parent: a new root above it)
   for (const r of fresh) records.set(r.id, r);
-  if (fresh.length) rebuild();
-  return fresh.length > 0;
+  if (fresh.length && !fresh.every((r) => doc.space.adopt(r))) rebuild();
 }
 
 let ask: Extract<ToWorker, { t: "view" }> | null = null;
 let busy = false;
+/** When the next picture may start: after each one the painter rests as long as it drew, so it takes at most half of one core and never
+ * the whole computer on a machine with few cores and no graphics card (its pictures are only stand-ins while the view moves). */
+let restUntil = 0;
 const canvas = new OffscreenCanvas(1, 1);
 // (drawn by the processor: many curves drawn by the graphics card shared with the page held the page's frames, B55)
 const ctx = canvas.getContext("2d", { willReadFrequently: true }) as unknown as CanvasRenderingContext2D;
@@ -97,6 +100,7 @@ function drawAsked(): void {
     // (the dragged things drawn with the view without them, and sent in one message: both come to the page in the same frame)
     const layer = a.layer ? draw(a.layer.fc, a.vp, a.dpr, new Set(), new Set(a.layer.only)) : null;
     const bitmaps = [main.bitmap, ...(layer ? [layer.bitmap] : [])];
+    restUntil = performance.now() + (performance.now() - t0);
     post({ t: "picture", id: a.id, rev: a.rev, bitmap: main.bitmap, layer: layer?.bitmap ?? null, ms: performance.now() - t0, whole: main.whole && (layer?.whole ?? true), drawn: main.drawn, held: doc.size, frame: main.frame }, bitmaps);
   } catch (e) {
     post({ t: "failed", id: a.id, error: e instanceof Error ? e.message : String(e) });
@@ -107,7 +111,7 @@ function drawAsked(): void {
 const next = (): void => {
   if (ask && !busy) {
     busy = true;
-    setTimeout(drawAsked, 0); // (after the messages already waiting: the newest ask wins)
+    setTimeout(drawAsked, Math.max(0, restUntil - performance.now())); // (after the messages already waiting: the newest ask wins)
   }
 };
 
