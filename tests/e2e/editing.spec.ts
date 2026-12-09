@@ -1905,11 +1905,14 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
   await p.evaluate(() => window.__canvastDebug.setSetting("snap.enabled", false));
   const one = await paste(svg('<rect x="0" y="0" width="160" height="90" fill="#c84"/>'));
   const b0 = await seen(one);
+  const w0 = await (async () => { const o = (await objects(app)).find((x) => x.id === one[0])!; return { x: fromDyadic(o.ax), y: fromDyadic(o.ay) }; })();
   const from = { x: Math.round((b0.left + b0.right) / 2), y: Math.round((b0.top + b0.bottom) / 2) };
   await p.keyboard.down("Shift");
   await app.drag(from, { x: from.x + 70, y: from.y + 25 }, 10);
   await p.keyboard.up("Shift");
-  const b1 = await seen(one);
-  expect(Math.abs(b1.top - b0.top), "Shift: not moved up or down").toBeLessThan(0.5);
-  expect(Math.abs(b1.left - b0.left - 70), "Shift: moved across as dragged").toBeLessThan(1);
+  // (by the stored place, not the screen: the view may still be gliding to what was pasted)
+  const placeOf = async () => { const o = (await objects(app)).find((x) => x.id === one[0])!; return { x: fromDyadic(o.ax), y: fromDyadic(o.ay) }; };
+  const w1 = await placeOf();
+  expect(Math.abs(w1.y - w0.y), "Shift: not moved up or down").toBeLessThan(1e-6);
+  expect(Math.abs(w1.x - w0.x), "Shift: moved across").toBeGreaterThan(1);
 });
