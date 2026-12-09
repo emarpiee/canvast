@@ -307,9 +307,13 @@ export class TileCache {
     this.parked = null;
   }
 
-  private dropAhead(): void {
+  private stopIdle(): void {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = null;
+  }
+
+  private dropAhead(): void {
+    this.stopIdle();
     for (const g of this.ahead.values()) for (const t of g.tiles.values()) this.release(t);
     this.ahead.clear();
   }
@@ -889,11 +893,19 @@ export class TileCache {
       if (!g || !g.tiles.size || Math.abs(g.z - z) > PREVIEW_MAX_LEVELS) continue;
       // A set deeper than the camera is scaled down and leaves a border of bare background (zooming in): take the other one.
       if (!this.covers(g, cam, vp, dpr)) continue;
+      // (the other prebuilt sets stay: a zoom out that goes on past this one takes the farther one next)
       this.ahead.delete(dz);
-      this.dropAhead();
+      this.stopIdle();
       delete g.ahead;
       this.gen = g;
-      this.ahead.set(-dz, old);
+      const was = this.ahead.get(-dz);
+      if (was) for (const t of was.tiles.values()) this.release(t);
+      // (a zoom step's set still being made is let go: only a whole set is worth keeping for the way back)
+      if (this.whole(old) && !old.ahead) this.ahead.set(-dz, old);
+      else {
+        this.ahead.delete(-dz);
+        for (const t of old.tiles.values()) this.release(t);
+      }
       return g;
     }
     return null;
@@ -955,7 +967,9 @@ export class TileCache {
         // (a whole set becomes the backdrop; one still being made is dropped and the backdrop kept)
         if (!whole(g)) this.direct(this.back ? "step over unfinished, back kept" : `step over unfinished, NO back (${g.ahead ? "step" : "rest"} set)`);
         if (whole(g)) { this.dropBack(); this.back = g; } else for (const t of g.tiles.values()) this.release(t);
-        this.dropAhead();
+        // (the prebuilt sets stay: dropped here, at a zoom's first step, the ones a zoom out takes over from were gone just before they
+        // were needed, and every step left a border drawn exactly)
+        this.stopIdle();
         g = this.gen = { key: `${g.frameId}|${made.cam.zi}|${made.cam.zf}|${dpr}`, z: made.cam.zi + made.cam.zf, center: made.cam.center, frameId: g.frameId, vp, tiles: new Map(), range: this.range(0, 0, vp, dpr), ahead: src };
       }
     }

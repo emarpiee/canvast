@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.70 — Drawing snaps again; zoom keeps its prepared pictures (2026-12-10)
+
+- **Fixed before release:** drawing a new shape or sheet snapped to nothing (since the same-level snapping rule): with nothing moving yet, every thing's edges and corners count again ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed:** zooming out no longer throws away the farther-out pictures prepared while the view was still, just before it needs them, so less is drawn from scratch at the window's edges ([The endless canvas](README.md#the-endless-canvas))
+
+### For developers
+
+- The `#debug` readout is no longer an edge bar for `edgeBarsIn`: grown with the Technical info (1.3.55), it pushed the Actions bar and the text format bar away in every test
+- Tile cache: a zoom step and `takeAhead` keep the other prebuilt sets (`stopIdle` instead of `dropAhead`); only a whole set is kept for the way back
+- Two tests that are not about snapping (`sheets.spec.ts` Alt-drag copy, `frames.spec.ts` Ctrl+click move) turn the magnet off: a line held within twice the reach pulled their drags 10 px
+
 ## 1.3.69 — Safer hover speed-up (2026-12-10)
 
 - **Fixed before release:** the hover speed-up of 1.3.68 now asks only for the selected things when it checks their handles, instead of keeping a list of everything in view between moves, which could miss a change
