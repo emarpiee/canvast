@@ -1845,7 +1845,10 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
     let b = await seen(ids);
     const r = await seen([bar]);
     await p.evaluate((i) => window.__canvastDebug.select(i), ids);
-    const at = { x: Math.round((b.left + b.right) / 2), y: Math.round((b.top + b.bottom) / 2) };
+    // (grabbed where the canvas is under the pointer: a bar shown by the selection may cover its middle)
+    const spots = [[0.5, 0.5], [0.25, 0.75], [0.75, 0.75], [0.25, 0.25], [0.75, 0.25], [0.5, 0.85]].map(([u, v]) => ({ x: Math.round(b.left + u! * (b.right - b.left)), y: Math.round(b.top + v! * (b.bottom - b.top)) }));
+    const free = await p.evaluate((list) => list.findIndex((q) => document.elementFromPoint(q.x, q.y)?.id === "canvas"), spots);
+    const at = spots[Math.max(0, free)]!;
     const to = { x: at.x + ((r.left + r.right) / 2 + 4 - (b.left + b.right) / 2), y: at.y + (r.bottom + 3 - b.top) };
     await app.drag(at, { x: Math.round(to.x), y: Math.round(to.y) }, 12);
     b = await seen(ids);
