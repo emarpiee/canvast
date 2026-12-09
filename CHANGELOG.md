@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.39 — Zoom out about any point (2026-12-09)
+
+- **Fixed before release:** zooming out on a large vector drawing about a point near the edge of the view still drew the area around the picture exactly on every frame. While the view rests, an overview far around it is now prepared a little at a time; a zoom out shows it around the picture, soft for that moment, and the exact picture comes when the zoom rests ([Moving around](README.md#moving-around))
+
+### For developers
+
+- the zoom and pan test: a slow zoom out about a corner
+
 ## 1.3.38 — Smoother slow zoom out (2026-12-09)
 
 - **Fixed before release:** zooming out slowly on a large vector drawing dropped a third of its frames: past the first level, the edge around the picture was drawn exactly on every frame (50 to 80 ms each). The set prepared further out while the view rested is now kept when the zoom takes the nearer one, and shown around the picture; a slow zoom out from close in drops about half as many frames ([Moving around](README.md#moving-around))

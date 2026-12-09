@@ -113,6 +113,8 @@ const RING = 1;
 // Then a set three levels out (the surroundings, as a design app's canvas keeps them): a zoom out of up to eight times shows it, a little soft,
 // until its own tiles come, instead of drawing the whole edge exactly on every frame (on a heavy view, a tenth of a second each, B55).
 const AHEAD_LEVELS = [-1, -3, 1] as const;
+/** How far out the overview is drawn (ZOOM-OUT overview): a zoom out of up to about five levels, about any point of the view, stays on it. */
+const OVERVIEW_LEVELS = 6;
 
 /** What the prebuild needs to render the tile set `dz` levels from the current one (null: not possible there). */
 export type AheadSource = (dz: number) => { cam: Camera; query: QueryVisible; draw: DrawObjects } | null;
@@ -273,6 +275,7 @@ export class TileCache {
     this.dropBack();
     this.dropAhead();
     this.dropParked();
+    this.overview = null;
     this.dirty.clear();
     this.edgeKey = "";
   }
@@ -299,6 +302,7 @@ export class TileCache {
   /** Objects changed (null: the whole document was replaced). Their tiles re-render on the next frame. */
   invalidate(changed: ReadonlySet<ObjectId> | null): void {
     this.edits++;
+    this.overview = null;
     if (!changed) this.clear();
     else {
       this.dropAhead(); // an edit makes the prebuilt sets wrong
@@ -310,6 +314,7 @@ export class TileCache {
   /** An image finished loading: re-render tiles that showed a placeholder. */
   dropPending(): void {
     this.edits++;
+    this.overview = null;
     this.dropAhead();
     this.dropParked();
     if (!this.gen) return;
@@ -821,6 +826,79 @@ export class TileCache {
       this.idleTimer = setTimeout(() => this.stepAhead(), 0);
       return;
     }
+    // Last, on a heavy view: the overview far around it, a slice at a time (ZOOM-OUT overview, below)
+    if (this.heavy && this.stepOverview(cur, a)) this.idleTimer = setTimeout(() => this.stepAhead(), 0);
+  }
+
+  /**
+   * The overview: the view OVERVIEW_LEVELS out (so 64 times as wide), drawn by the processor a slice of objects at a time while the view
+   * rests, then copied to the card. While a heavy view zooms out, what lies around its tiles is taken from it, scaled (soft for that moment),
+   * instead of drawn exactly on every frame: that took 50 to 150 ms a frame on a large vector drawing zoomed about a corner (the owner's
+   * trace), where the sets prepared a level or three out no longer reach. The exact picture comes when the zoom rests. True: more to do.
+   */
+  private stepOverview(cur: Generation, a: NonNullable<TileCache["aheadArgs"]>): boolean {
+    const o = this.overview;
+    if (o && o.of === cur && o.done) return false;
+    if (!o || o.of !== cur) {
+      let made: ReturnType<AheadSource> = null;
+      for (const dz of [-OVERVIEW_LEVELS, -OVERVIEW_LEVELS + 1, -OVERVIEW_LEVELS + 2]) if ((made = a.source(dz))) break; // (a level out that stays in this frame)
+      if (!made) return false;
+      const t0 = performance.now();
+      const list = made.query(a.vp);
+      if (flatPending()) return performance.now() - t0 < 50; // (its outlines are still being worked out: asked again next time)
+      const scratch = document.createElement("canvas");
+      scratch.width = Math.ceil(a.vp.width * a.dpr);
+      scratch.height = Math.ceil(a.vp.height * a.dpr);
+      const sc = scratch.getContext("2d", SOFTWARE)!;
+      sc.setTransform(a.dpr, 0, 0, a.dpr, 0, 0);
+      this.overview = { of: cur, scratch, sc, list, next: 0, draw: made.draw, canvas: o?.canvas ?? null, done: false, z: made.cam.zi + made.cam.zf, center: made.cam.center, frameId: cur.frameId, vp: a.vp, dpr: a.dpr };
+      return true;
+    }
+    const t0 = performance.now();
+    while (o.next < o.list.length && performance.now() - t0 < SLICE_MS) {
+      const part = o.list.slice(o.next, o.next + 40);
+      o.draw(o.sc!, part, o.list, o.vp);
+      o.next += part.length;
+    }
+    if (o.next < o.list.length) return true;
+    const canvas = o.canvas ?? document.createElement("canvas");
+    canvas.width = o.scratch!.width;
+    canvas.height = o.scratch!.height;
+    canvas.getContext("2d")!.drawImage(o.scratch!, 0, 0);
+    Object.assign(o, { canvas, scratch: null, sc: null, list: [], done: true });
+    return false;
+  }
+
+  private overview: {
+    of: Generation; scratch: HTMLCanvasElement | null; sc: CanvasRenderingContext2D | null; list: readonly ProjectedObject[]; next: number; draw: DrawObjects;
+    canvas: HTMLCanvasElement | null; done: boolean; z: number; center: Camera["center"]; frameId: number; vp: Viewport; dpr: number;
+  } | null = null;
+
+  /** The overview and the whole prepared sets further out than `g`, drawn scaled outside `hole` (CSS px); false: the overview does not cover the view. */
+  private overviewUnder(ctx: CanvasRenderingContext2D, g: Generation, cam: Camera, vp: Viewport, dpr: number, hole: { l: number; t: number; r: number; b: number }): boolean {
+    const o = this.overview;
+    if (!this.heavy || !o || !o.done || !o.canvas || o.frameId !== g.frameId || o.dpr !== dpr) return false;
+    const s = 2 ** (cam.zi + cam.zf - o.z);
+    const f = 2 ** cam.zf;
+    const x = (vp.width / 2 + D.diffToNumber(o.center.x, cam.center.x, cam.zi) * f) * dpr - (o.vp.width / 2) * dpr * s;
+    const y = (vp.height / 2 + D.diffToNumber(o.center.y, cam.center.y, cam.zi) * f) * dpr - (o.vp.height / 2) * dpr * s;
+    const w = o.vp.width * dpr * s, h = o.vp.height * dpr * s;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x > 0.5 || y > 0.5 || x + w < vp.width * dpr - 0.5 || y + h < vp.height * dpr - 0.5) return false;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(0, 0, vp.width * dpr, vp.height * dpr);
+    ctx.rect(hole.l * dpr, hole.t * dpr, (hole.r - hole.l) * dpr, (hole.b - hole.t) * dpr);
+    ctx.clip("evenodd");
+    ctx.drawImage(o.canvas, x, y, w, h);
+    // (the sharper sets prepared nearer, over it where they reach: the furthest first)
+    for (const dz of [...AHEAD_LEVELS].sort((p, q) => p - q)) {
+      const a = this.ahead.get(dz);
+      if (!a || a.z >= g.z || a.frameId !== g.frameId || !a.key.endsWith(`|${dpr}`)) continue;
+      this.drawScaled(ctx, a, cam, vp, dpr);
+    }
+    ctx.restore();
+    return true;
   }
 
   /** Make the prebuilt set within one level of zoom `z` that covers the view the current set; the old one becomes its neighbour. */
@@ -963,7 +1041,7 @@ export class TileCache {
       const e = this.extent(base, cam, vp, dpr) ?? this.extent(g, cam, vp, dpr);
       // (empty tiles are not drawn, but their place is covered: nothing of them was there)
       const hole = e ? { l: e.l / dpr, t: e.t / dpr, r: e.r / dpr, b: e.b / dpr } : { l: 0, t: 0, r: 0, b: 0 };
-      if (!this.aheadUnder(ctx, g, cam, vp, dpr, hole)) this.edge(border, ctx, hole);
+      if (!this.overviewUnder(ctx, g, cam, vp, dpr, hole) && !this.aheadUnder(ctx, g, cam, vp, dpr, hole)) this.edge(border, ctx, hole);
     }
     if (this.refineTimer) clearTimeout(this.refineTimer);
     this.refineTimer = setTimeout(() => {

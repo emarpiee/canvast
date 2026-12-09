@@ -96,8 +96,9 @@ try {
       await page.keyboard.press("Control+a");
       for (let i = 0; i < 60; i++) { await page.mouse.wheel(0, sign * (i < 30 ? -1 : 1) * 240); await page.waitForTimeout(4); }
       await page.keyboard.press("Escape");
-    } else if (notches === "slow") {
-      // a slow zoom, a notch every 60 ms over several levels, as a person looks while zooming
+    } else if (notches === "slow" || notches === "slowcorner") {
+      // a slow zoom, a notch every 60 ms over several levels, as a person looks while zooming (at a corner: the view moves off the centre)
+      if (notches === "slowcorner") await page.mouse.move(120, 120);
       for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, sign * (i < 20 ? -1 : 1) * 120); await page.waitForTimeout(60); }
     } else if (notches === "one") {
       // one thing selected (the one under the pointer, which stays hovered) while the wheel zooms
@@ -125,6 +126,7 @@ try {
     ...ZOOMS.flatMap(([n, how]) => [[`${n} in-out`, how, {}], [`${n} out-in`, how, { out: true }]]),
     ...PANS.flatMap(([n, how]) => AT.map(([at, level]) => [`${n} ${at}`, how, { level }])),
     ["slow zoom out from close", "slow", { out: true, level: 4 }],
+    ["slow zoom out at a corner", "slowcorner", { out: true, level: 4 }],
     ["travel", "travel", {}],
   ];
   const pick = (process.env.PHASES ?? "").split(",").map((w) => w.trim()).filter(Boolean);
