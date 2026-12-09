@@ -1865,8 +1865,9 @@ export function attachTools(
     // another caught the middle of a line of text on it, of a thousand such, rather than its edge). A group counts by its box.
     const levels = new Set(ids.map((id) => doc.get(id)?.parent));
     const movedGroups = new Set(ids.flatMap((id) => doc.get(id)?.groups ?? []));
-    const sameLevel = (o: CanvasObject): boolean => levels.has(o.parent) || levels.has(o.id);
-    const loose = (o: CanvasObject): boolean => !o.groups?.length || o.groups.some((gid) => movedGroups.has(gid));
+    // (nothing moving, a new shape being drawn: it has no level yet, and every thing is a line to start or end on)
+    const sameLevel = (o: CanvasObject): boolean => !ids.length || levels.has(o.parent) || levels.has(o.id);
+    const loose = (o: CanvasObject): boolean => !ids.length || !o.groups?.length || o.groups.some((gid) => movedGroups.has(gid));
     const target = (po: { obj: CanvasObject }): boolean => !chosen.has(po.obj.id) && !carried.has(po.obj.id) && sameLevel(po.obj);
     let box: ScreenBox | null = null;
     let ex: { minX: D.Dyadic; minY: D.Dyadic; maxX: D.Dyadic; maxY: D.Dyadic } | null = null;

@@ -2367,7 +2367,8 @@ test("Ctrl+click on a revealed outline picks the thing the outline belongs to, e
   await ctrlClick(481, 390);
   const before = await p.evaluate((id) => window.__canvastDebug.objectScreen(id)!.box, small.id);
   const bigBefore = await p.evaluate((id) => window.__canvastDebug.objectScreen(id)!.box, big.id);
-  await app.drag({ x: 500, y: 360 }, { x: 540, y: 385 }, 8); // (on its top edge, between the handles; a distance that no snap line of the big one pulls)
+  await p.evaluate(() => window.__canvastDebug.setSetting("snap.enabled", false)); // (the move alone: a snap line held within twice its reach pulls 10 px)
+  await app.drag({ x: 500, y: 360 }, { x: 540, y: 385 }, 8); // (on its top edge, between the handles)
   const after = await p.evaluate((id) => window.__canvastDebug.objectScreen(id)!.box, small.id);
   expect(Math.round(after.minX - before.minX), "the small one moved right").toBe(40);
   expect(Math.round(after.minY - before.minY)).toBe(25);

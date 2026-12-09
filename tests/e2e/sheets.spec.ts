@@ -745,6 +745,7 @@ test("Alt+drag of a picked thing on a sheet drags a copy (the sheet under it is 
   expect(await selection(app)).toEqual([rect.id]);
   const box = async (id: string) => (await p.evaluate((i) => window.__canvastDebug.objectScreen(i), id))!.box;
   const r0 = await box(rect.id);
+  await p.evaluate(() => window.__canvastDebug.setSetting("snap.enabled", false)); // (the copy alone: the sheet's middle, held within twice the reach, pulls it 10 px)
   await p.keyboard.down("Alt");
   await p.mouse.move(460, 350);
   await p.mouse.down();
