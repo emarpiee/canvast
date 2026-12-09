@@ -116,7 +116,12 @@ const TOP_SAFE = 112;
 export function rotateHandleAt(f: SelectionFrame, vp: { width: number; height: number }): Pt {
   const mx = (f.corners[0][0] + f.corners[1][0]) / 2;
   const my = (f.corners[0][1] + f.corners[1][1]) / 2;
-  const hx = mx + Math.sin(f.angle) * ROTATE_HANDLE_OFFSET;
-  const hy = my - Math.cos(f.angle) * ROTATE_HANDLE_OFFSET;
+  let hx = mx + Math.sin(f.angle) * ROTATE_HANDLE_OFFSET;
+  let hy = my - Math.cos(f.angle) * ROTATE_HANDLE_OFFSET;
+  // No room above (under the top bars): below the box instead, never pushed down into it, where a press means to move it.
+  if (hy < TOP_SAFE) {
+    const bx = (f.corners[2][0] + f.corners[3][0]) / 2, by = (f.corners[2][1] + f.corners[3][1]) / 2;
+    [hx, hy] = [bx - Math.sin(f.angle) * ROTATE_HANDLE_OFFSET, by + Math.cos(f.angle) * ROTATE_HANDLE_OFFSET];
+  }
   return [Math.min(Math.max(hx, 16), vp.width - 16), Math.min(Math.max(hy, TOP_SAFE), vp.height - 16)];
 }
