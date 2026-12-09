@@ -514,6 +514,7 @@ export class AssetLibrary {
       get: (t, k) => {
         if (k === "get") return (h: string, ...rest: [number?, number?]) => (hidden(h) ? null : t.get(h, ...rest));
         if (k === "isLocked") return (h: string) => hidden(h) || t.isLocked(h);
+        if (k === "awaited") return (h: string) => !hidden(h) && t.awaited(h);
         const v = Reflect.get(t, k, t) as unknown;
         return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
       },
@@ -595,6 +596,11 @@ export class AssetLibrary {
 
   isMissing(hash: string): boolean {
     return this.missing.has(hash);
+  }
+
+  /** Whether a picture not shown yet is still coming: not a padlock (locked or hidden) nor a file that cannot be read, which never come. */
+  awaited(hash: string): boolean {
+    return !this.isLocked(hash) && !this.missing.has(hash);
   }
 
   /** The picture of a file shown as a card, at `size` (its own, or a reduced copy's): a custom thumbnail, or the file's own card (a note's page). */

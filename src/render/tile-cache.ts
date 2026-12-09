@@ -317,11 +317,16 @@ export class TileCache {
     }
   }
 
-  /** An image finished loading: re-render tiles that showed a placeholder. */
+  /** An image finished loading: re-render tiles that showed a placeholder (a prepared set only when it holds one: hundreds of pictures
+   * coming one by one would otherwise throw every set away hundreds of times). */
   dropPending(): void {
     this.edits++;
-    this.dropAhead();
-    this.dropParked();
+    const waits = (g: Generation): boolean => [...g.tiles.values()].some((t) => t.pending);
+    for (const [dz, g] of this.ahead) if (waits(g)) {
+      for (const t of g.tiles.values()) this.release(t);
+      this.ahead.delete(dz);
+    }
+    if (this.parked && waits(this.parked)) this.dropParked();
     if (!this.gen) return;
     for (const [k, t] of this.gen.tiles) {
       if (!t.pending) continue;

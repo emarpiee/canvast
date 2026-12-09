@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.47 — Canvases with many pictures (2026-12-09)
+
+- **Fixed before release:** a canvas with hundreds of pictures lagged in zooms and pans: each picture that finished decoding threw away every zoom level prepared around the view, and a picture whose file cannot be read was waited for forever, its part of the view drawn again and again. Now only what waited for that picture is drawn again, and a file that cannot be read is shown as its placeholder once, like a locked hidden item's padlock ([Rendering](README.md#rendering))
+
 ## 1.3.46 — Pictures stay decoded (2026-12-09)
 
 - **Fixed before release:** on a canvas with pictures, a small move showed pictures as empty boxes again while they were decoded once more, and zooms and pans lagged: the page prepared views further out in the background (1.3.38 to 1.3.40), decoding many pictures at other sizes past the memory kept for them. Those preparations are removed; a vector drawing's zoom out is covered by the background painter ([Rendering](README.md#rendering))

@@ -39,7 +39,7 @@ let doc = new DocumentStore();
 let index = new FrameIndex(() => doc.space);
 let unsync = syncIndex(doc, index);
 let theme: SceneTheme | null = null;
-const noAssets = { get: () => undefined, isLocked: () => false, wantedReady: () => false } as unknown as AssetLibrary;
+const noAssets = { get: () => undefined, isLocked: () => false, awaited: () => false, wantedReady: () => false } as unknown as AssetLibrary;
 
 /** The copy built again (`objects`, or else the ones it holds) in a space of all the frames it has: on a load, and when the page names frames
  * it lacks or changed (rare: a zoom far out puts a new root above the others). */
