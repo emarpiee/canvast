@@ -4,7 +4,7 @@
  * exact world coordinates of the two lines, so snapped edges coincide exactly
  * at any depth and zoom, not just to a pixel.
  */
-export let SNAP_PX = 6;
+export let SNAP_PX = 8;
 /** How near snapping catches (Settings > Drawing). */
 export const setSnapPx = (px: number): void => void (SNAP_PX = px);
 /** More candidates than this are not searched (a dense scene would make every pointer move slow). */
@@ -22,7 +22,11 @@ export interface Snap {
 }
 
 /** The closest pair of lines within `threshold`: the moving box's three lines against every target's three. */
-export function bestSnap(source: readonly [number, number, number], targets: ReadonlyArray<readonly [number, number, number]>, threshold = SNAP_PX): Snap | null {
+/**
+ * `held`: the snap of the last move of this gesture. Once caught, a line holds until the pointer pulls it twice the reach away (as design
+ * tools hold a snap), so a snapped edge does not flicker on and off with every pixel the hand trembles.
+ */
+export function bestSnap(source: readonly [number, number, number], targets: ReadonlyArray<readonly [number, number, number]>, threshold = SNAP_PX, held: Snap | null = null): Snap | null {
   let best: Snap | null = null;
   const n = Math.min(targets.length, MAX_SNAP_TARGETS);
   for (let t = 0; t < n; t++) {
@@ -33,6 +37,10 @@ export function bestSnap(source: readonly [number, number, number], targets: Rea
         if (dist <= threshold && (!best || dist < best.dist)) best = { source: s, target: t, line: l, dist };
       }
     }
+  }
+  if (!best && held && held.target < targets.length) {
+    const dist = Math.abs(targets[held.target]![held.line]! - source[held.source]!);
+    if (dist <= 2 * threshold) return { ...held, dist };
   }
   return best;
 }

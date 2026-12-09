@@ -1,3 +1,4 @@
+import type { Snap } from "./snap";
 import { frameIsSmall } from "../render/selection-frame";
 import type { EditorState } from "../app/editor-state";
 import { TURN, cosSin } from "../core/angle";
@@ -65,6 +66,9 @@ export const MIN_BOX_PX = 8;
 
 /** What a move can snap to (interaction/snap.ts), gathered once when the move starts. */
 export interface SnapContext {
+  /** The box lines' snaps on the last move of this gesture, held until pulled away (`bestSnap`). */
+  heldX?: Snap | null;
+  heldY?: Snap | null;
   /** The moving selection's box in px, and its exact lines in the move's frame. */
   box: ScreenBox;
   src: ExactLines;

@@ -2014,8 +2014,8 @@ export function attachTools(
       const ox = s.x - g.startScreen.x;
       const oy = s.y - g.startScreen.y;
       const b = sn.box;
-      const hx = bestSnap([b.minX + ox, (b.minX + b.maxX) / 2 + ox, b.maxX + ox], sn.tx);
-      const hy = bestSnap([b.minY + oy, (b.minY + b.maxY) / 2 + oy, b.maxY + oy], sn.ty);
+      const hx = (sn.heldX = bestSnap([b.minX + ox, (b.minX + b.maxX) / 2 + ox, b.maxX + ox], sn.tx, SNAP_PX, sn.heldX ?? null));
+      const hy = (sn.heldY = bestSnap([b.minY + oy, (b.minY + b.maxY) / 2 + oy, b.maxY + oy], sn.ty, SNAP_PX, sn.heldY ?? null));
       // The shapes themselves (ADR 0171): a corner within reach of a corner always wins (it fixes both axes); else the closest of a side
       // and the box lines.
       const sh = sn.shape;
