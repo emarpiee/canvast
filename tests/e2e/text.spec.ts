@@ -749,6 +749,7 @@ test("words of a text can be underlined, struck through, given a colour and a si
   await p.mouse.dblclick(310, 308);
   await expect(p.getByTestId("text-editor")).toBeFocused(); // (the keys that select go into the text, not before it opens)
   await select(14, 4);
+  await expect.poll(() => p.evaluate(() => getSelection()?.toString())).toBe("four"); // (every key taken before the field is used)
   const field = p.locator("[data-words-size]");
   const own = Number(await field.inputValue());
   expect(own).toBeGreaterThan(0);
