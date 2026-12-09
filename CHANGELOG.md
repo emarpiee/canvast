@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.59 — Snaps that hold (2026-12-10)
+
+- **Changed:** snapping while moving is firmer: a side or middle that has caught another's line stays caught until the pointer pulls about twice the snap distance away, instead of letting go at the next pixel; the snap distance is 8 px by default (was 6) ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `bestSnap` takes the gesture's last snap (`held`, `SnapContext.heldX/heldY`) and keeps it within twice the reach; `SNAP_PX` and `snap.reachPx` default 8
+
 ## 1.3.58 — Shapes no longer vanish around a zoom (2026-12-10)
 
 - **Fixed before release:** shapes (icons, swatches, a page's background) vanished for a moment as a zoom went on or came to rest, while texts stayed: the pieces made at a zoom step kept their list of what to draw even when it was made short (shapes not yet worked out at the new zoom were left out of it), and drew without them

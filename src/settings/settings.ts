@@ -179,7 +179,7 @@ export const SETTINGS = {
   "select.alignBox": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "snap.enabled": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "snap.grid": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
-  "snap.reachPx": { scope: "device", default: 6, validate: range(2, 40), effect: "immediate" } as Def<number>,
+  "snap.reachPx": { scope: "device", default: 8, validate: range(2, 40), effect: "immediate" } as Def<number>,
   "grid.size": { scope: "device", default: "normal", validate: oneOf("fine", "normal", "coarse"), effect: "immediate" } as Def<"fine" | "normal" | "coarse">,
   "grid.major": { scope: "device", default: "none", validate: oneOf("none", "2", "4", "8"), effect: "immediate" } as Def<"none" | "2" | "4" | "8">,
   "grid.opacity": { scope: "device", default: 100, validate: range(10, 100), effect: "immediate" } as Def<number>,
