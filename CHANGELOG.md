@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.58 — Shapes no longer vanish around a zoom (2026-12-10)
+
+- **Fixed before release:** shapes (icons, swatches, a page's background) vanished for a moment as a zoom went on or came to rest, while texts stayed: the pieces made at a zoom step kept their list of what to draw even when it was made short (shapes not yet worked out at the new zoom were left out of it), and drew without them
+
+### For developers
+
+- `zoomStep`'s source keeps its query only when `flatPending()` is false after it, as `stepAhead`'s does
+
 ## 1.3.57 — Nothing vanishes while zooming; far-out views cheaper (2026-12-10)
 
 - **Fixed before release:** while zooming a big canvas, parts of it could vanish for a moment: the pieces being made at a new zoom step showed their missing parts empty when the picture under them had been let go. Now they show the picture under them, or the view is drawn whole

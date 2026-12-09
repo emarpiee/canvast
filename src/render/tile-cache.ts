@@ -910,7 +910,17 @@ export class TileCache {
       const made = qz !== g.z ? ahead(qz - z) : null;
       if (made) {
         let found: ProjectedObject[] | null = null;
-        const src = { ...made, query: (v: Viewport) => found ?? (flatPending() ? made.query(v) : (found = made.query(v))) };
+        // (kept only when whole: whether the budget left paths out is known after the query, not before; a list kept short drew the set
+        // without the shapes not flattened yet, things vanishing as a zoom came to rest)
+        const src = {
+          ...made,
+          query: (v: Viewport) => {
+            if (found) return found;
+            const list = made.query(v);
+            if (!flatPending()) found = list;
+            return list;
+          },
+        };
         // (a whole set becomes the backdrop; one still being made is dropped and the backdrop kept)
         if (whole(g)) { this.dropBack(); this.back = g; } else for (const t of g.tiles.values()) this.release(t);
         this.dropAhead();
