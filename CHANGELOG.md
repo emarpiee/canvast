@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.56 — Test build starts again (2026-12-10)
+
+- **Fixed before release:** the test build (`#debug`) did not start in 1.3.55: its panel asked for the info bar's numbers before they existed
+
 ## 1.3.55 — Dragging thousands slides one picture; full debug panel (2026-12-10)
 
 - **Fixed before release:** dragging hundreds or thousands of things drew all of them again on every frame (630 ms a frame for 14,000): they are now drawn once into a picture that slides with the drag, drawn again only when the view moves or the drag has gone 160 px

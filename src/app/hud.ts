@@ -243,7 +243,10 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
   // (the #debug panel: the camera's own numbers, then everything the Technical info bar shows, one line each)
   let debugCore = "";
   const showDebug = (): void => {
-    debugEl.textContent = [debugCore, fpsText(), ...diagText().split("\n")].join("\n");
+    // (the info bar's numbers come from parts made after the HUD while the app starts: shown from the next refresh)
+    let more = "";
+    try { more = `${fpsText()}\n${diagText()}`; } catch { /* not ready yet */ }
+    debugEl.textContent = more ? `${debugCore}\n${more}` : debugCore;
   };
   const fpsText = (): string => {
     const r = meter.read();
