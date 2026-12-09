@@ -146,6 +146,8 @@ export interface DebugHook {
   frameTimes(): number[];
   resetFrameTimes(): void;
   frameCount(): number;
+  /** Whether the view is moving now (names, hover and the selection's outlines are hidden until it rests). */
+  viewMoving(): boolean;
   nextFrame(): Promise<void>;
   /** Count canvas pixels that differ from the background colour (sampled). */
   inkedPixels(step?: number): number;
@@ -465,6 +467,7 @@ export function installDebugHook(
     frameTimes: () => stats.snapshot(),
     resetFrameTimes: () => stats.reset(),
     frameCount: () => stats.count,
+    viewMoving: () => editor.viewMoving,
     nextFrame,
     inkedPixels: (step = 1) => {
       const ctx = canvas.getContext("2d")!;

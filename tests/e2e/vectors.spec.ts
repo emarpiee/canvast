@@ -3571,6 +3571,7 @@ test("adjustments on a shape: drawn on what it looks like, blur spreads past its
   await key(app, "=");
   await key(app, "=");
   await app.frame();
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.viewMoving())).toBe(false); // (while it moves the hover outline is hidden: both rows read at rest)
   const row = () => p.evaluate(() => Array.from({ length: 60 }, (_, i) => window.__canvastDebug.pixelAt(300 + i * 12, 350)));
   await p.evaluate(() => window.__canvastDebug.setTileCache(true));
   await app.frame();
