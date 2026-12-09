@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.71 — Grid patterns catch corners again (2026-12-10)
+
+- **Fixed before release:** a shape's corner no longer landed on a crossing of a Grid pattern's lines (since the same-level snapping rule): what is inside a group still gives its level and upright lines, though not its corners ([Arranging and snapping](README.md#arranging-and-snapping))
+
 ## 1.3.70 — Drawing snaps again; zoom keeps its prepared pictures (2026-12-10)
 
 - **Fixed before release:** drawing a new shape or sheet snapped to nothing (since the same-level snapping rule): with nothing moving yet, every thing's edges and corners count again ([Arranging and snapping](README.md#arranging-and-snapping))

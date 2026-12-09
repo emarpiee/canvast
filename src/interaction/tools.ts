@@ -1896,12 +1896,15 @@ export function attachTools(
         src.push(...sh.pts);
         srcRefs.push(...sh.refs);
         srcSegs.push(...sh.straight);
-      } else if (target(po) && loose(po.obj) && !po.cover && onScreen(b) && tp.length < 2 * MAX_SNAP_POINTS) {
+      } else if (target(po) && !po.cover && onScreen(b) && tp.length < 2 * MAX_SNAP_POINTS) {
         const sh = shapeOnScreen(po);
-        tp.push(...sh.pts, ...sh.mids);
-        refs.push(...sh.refs, ...sh.midRefs);
-        for (const s of sh.straight) straight.add(segs.push(s) - 1);
-        segs.push(...sh.curved);
+        // (inside a group, only its level and upright lines below count, not its corners: a grid pattern is a group of lines on its sheet)
+        if (loose(po.obj)) {
+          tp.push(...sh.pts, ...sh.mids);
+          refs.push(...sh.refs, ...sh.midRefs);
+          for (const s of sh.straight) straight.add(segs.push(s) - 1);
+          segs.push(...sh.curved);
+        }
         // A level or upright line (a grid pattern's, a shape's side) catches on its own axis: so a corner holds on a crossing of two, not on one at a time.
         if (po.obj.kind === "path") sh.straight.forEach((s, i) => {
           const r = sh.midRefs[i];
