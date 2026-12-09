@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.52 — Zooming a few hundred shapes without drops; faster copies far down (2026-12-09)
+
+- **Fixed:** zooming a canvas of a few hundred shapes and texts (a sheet of icons, a set of brand pages) dropped frames: past a short way, the zoom drew the whole view again on every frame (about 40 ms a frame), and since 1.3.51 such a view counted as light on a computer with a graphics chip. A view of 500 things or more now zooms on its tiles, enlarged until the zoom rests and sharp again at once, whoever draws them ([Rendering](README.md#rendering))
+- **Fixed:** moving or copying thousands of things that lie far deeper than the view (Alt drag) still held the app for seconds: a step of the exact arithmetic counted a long number's last zeros 32 bits at a time, making a new number at each step; it now finds them in one step
+
+### For developers
+
+- `trailingZeros` (`src/core/dyadic.ts`) uses the lowest set bit (`m & -m`); the tile cache's zoom preview reaches `PREVIEW_MAX_LEVELS` for every dense view, not only a heavy one; the dense threshold (500) and the processor threshold (`heavyObjects()`, 1500 with a real GPU) are separate
+- the pan and zoom bench's Alt-drag run samples memory (every browser process and the page's JS heap) before, at the peak and after
+
 ## 1.3.51 — The graphics chip draws again (2026-12-09)
 
 - **Fixed:** on a computer with a graphics chip of its own (built into most processors), zooming, panning and copying held the whole computer for seconds, other programs too. Since 1.3.32 a view of a few hundred shapes and texts was drawn by the processor, and since 1.3.41 a painter drew every curve again for every picture, also on the processor: both were chosen from test machines that have no graphics chip, where the "chip" is the processor anyway. canvast now checks once at start: with a graphics chip, the chip draws (a view goes to the processor only past 1500 things, as before 1.3.32) and the painter stays off; without one, as before ([Rendering](README.md#rendering))

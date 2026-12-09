@@ -157,6 +157,18 @@ runs.push(await pan("wheel-zoom-selected", 1, 4, 0, wheel(1)));
 // (for the log, outside the standard: everything selected duplicated at once, Ctrl+D, and the frames after it: the longest stop is the freeze
 // a person feels; the profile says where it goes)
 // (and as a person copies: Alt held as a drag of the selection starts makes the copies, the drag carries them, the drop places them)
+// (memory while it copies: every process of the browser (MB) and the page's own data (JS heap), five times a second)
+const { execSync } = await import("node:child_process");
+const rssMb = () => {
+  const rows = execSync("ps -eo pid=,ppid=,rss=").toString().trim().split("\n").map((l) => l.trim().split(/\s+/).map(Number));
+  const kids = new Map(); for (const [pid, pp] of rows) kids.set(pp, [...(kids.get(pp) ?? []), pid]);
+  const rss = new Map(rows.map(([pid, , r]) => [pid, r]));
+  let sum = 0; const todo = [browser.process()?.pid]; while (todo.length) { const p = todo.pop(); if (p === undefined) continue; sum += rss.get(p) ?? 0; todo.push(...(kids.get(p) ?? [])); }
+  return Math.round(sum / 1024);
+};
+const heapMb = async () => Math.round((await cdp.send("Runtime.getHeapUsage")).usedSize / 2 ** 20);
+const mem = { before: { all: rssMb(), heap: await heapMb() }, peakAll: 0, peakHeap: 0 };
+const sampler = setInterval(async () => { mem.peakAll = Math.max(mem.peakAll, rssMb()); mem.peakHeap = Math.max(mem.peakHeap, await heapMb().catch(() => 0)); }, 200);
 runs.push(await pan("alt-drag-copy-all", 1, 5, 0, async () => {
   await page.keyboard.down("Alt");
   await page.mouse.down();
@@ -166,6 +178,9 @@ runs.push(await pan("alt-drag-copy-all", 1, 5, 0, async () => {
   await page.waitForTimeout(3000);
 }));
 console.log(`(after the copy: ${(await H(() => window.__canvastDebug.objects())).length} objects)`);
+clearInterval(sampler);
+await page.waitForTimeout(2000);
+console.log(`(memory, MB: all processes ${mem.before.all} before, ${mem.peakAll} at the peak, ${rssMb()} after; page data ${mem.before.heap} before, ${mem.peakHeap} at the peak, ${await heapMb()} after; ${JSON.stringify(await H(() => ({ undo: window.__canvastDebug.undoStats?.() ?? null, tiles: window.__canvastDebug.tileStats().held })))})`);
 const results = { strokes: loaded.objects, generateMs: loaded.generateMs, runs };
 writeFileSync(resolve(out, "results.json"), JSON.stringify(results, null, 2));
 await browser.close();

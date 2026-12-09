@@ -45,10 +45,11 @@ function normalize(m: bigint, e: number): Dyadic {
 function trailingZeros(m: bigint): number {
   if (m < 0n) m = -m;
   let tz = 0;
-  // Peel 32-bit words first; mantissas can be thousands of bits long.
-  while ((m & 0xffffffffn) === 0n) {
-    m >>= 32n;
-    tz += 32;
+  // Mantissas can be thousands of bits long: the lowest set bit alone (m & -m), measured once, not 32-bit words peeled one by one (each
+  // peel made a new number as long: seconds for a drop of thousands of deep things).
+  if ((m & 0xffffffffn) === 0n) {
+    tz = bitLength(m & -m) - 1;
+    m >>= BigInt(tz);
   }
   let low = Number(m & 0xffffffffn);
   while ((low & 1) === 0) {
