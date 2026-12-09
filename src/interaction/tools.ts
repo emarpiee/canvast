@@ -1859,14 +1859,7 @@ export function attachTools(
     const chosen = new Set(ids);
     // What moves along with them (what is on a sheet, what is attached) is never a line to snap to: it would hold the edge where it began.
     const carried = new Set(descendantsOf(doc.all(), chosen));
-    // Only what stands at the same level, as design tools snap: things on the canvas to things on the canvas, things on a sheet to the
-    // others on it and to the sheet itself; what is on another sheet, or inside a group, is not a line of its own (a page dragged by
-    // another caught the middle of a line of text on it, of a thousand such, rather than its edge). A group counts by its box.
-    const levels = new Set(ids.map((id) => doc.get(id)?.parent));
-    const movedGroups = new Set(ids.flatMap((id) => doc.get(id)?.groups ?? []));
-    const sameLevel = (o: CanvasObject): boolean => levels.has(o.parent) || levels.has(o.id);
-    const loose = (o: CanvasObject): boolean => !o.groups?.length || o.groups.some((gid) => movedGroups.has(gid));
-    const target = (po: { obj: CanvasObject }): boolean => !chosen.has(po.obj.id) && !carried.has(po.obj.id) && sameLevel(po.obj);
+    const target = (po: { obj: CanvasObject }): boolean => !chosen.has(po.obj.id) && !carried.has(po.obj.id);
     let box: ScreenBox | null = null;
     let ex: { minX: D.Dyadic; minY: D.Dyadic; maxX: D.Dyadic; maxY: D.Dyadic } | null = null;
     const ctx: SnapContext = { box: undefined as unknown as ScreenBox, src: undefined as unknown as ExactLines, tx: [], ty: [], objs: [], groupLines: new Map(), shape: undefined as unknown as SnapContext["shape"] };
@@ -1880,7 +1873,7 @@ export function attachTools(
         src.push(...sh.pts);
         srcRefs.push(...sh.refs);
         srcSegs.push(...sh.straight);
-      } else if (target(po) && loose(po.obj) && !po.cover && onScreen(b) && tp.length < 2 * MAX_SNAP_POINTS) {
+      } else if (target(po) && !po.cover && onScreen(b) && tp.length < 2 * MAX_SNAP_POINTS) {
         const sh = shapeOnScreen(po);
         tp.push(...sh.pts, ...sh.mids);
         refs.push(...sh.refs, ...sh.midRefs);
@@ -1913,7 +1906,7 @@ export function attachTools(
               maxY: D.cmp(e.max.y, ex.maxY) > 0 ? e.max.y : ex.maxY,
             }
           : { minX: e.min.x, minY: e.min.y, maxX: e.max.x, maxY: e.max.y };
-      } else if (target(po) && loose(po.obj) && !po.cover && [b.minX, b.minY, b.maxX, b.maxY].every((v) => Math.abs(v) < 1e7)) {
+      } else if (target(po) && !po.cover && [b.minX, b.minY, b.maxX, b.maxY].every((v) => Math.abs(v) < 1e7)) {
         ctx.tx.push([b.minX, (b.minX + b.maxX) / 2, b.maxX]);
         ctx.ty.push([b.minY, (b.minY + b.maxY) / 2, b.maxY]);
         ctx.objs.push(po.obj);
@@ -1960,7 +1953,9 @@ export function attachTools(
     return Math.abs(d) <= SNAP_PX ? v + d : null;
   };
   /** Of a line of something and a grid line, the one nearer to `v`. */
-  const nearerOf = (v: number, a: number | null, b: number | null): number | null => (a === null ? b : b === null || Math.abs(a - v) <= Math.abs(b - v) ? a : b);
+  // Another object's line within reach always wins over the grid (`a` over `b`), as design tools do: the grid's lines are a few px apart, so
+  // one is always nearer and an edge would never line up with an edge.
+  const nearerOf = (_v: number, a: number | null, b: number | null): number | null => a ?? b;
   /**
    * Where a free point lands (the corner a resize or a drawing tool moves): each axis it may move on goes to the nearer of another object's
    * line (an edge or the middle) and a grid line, within reach; null on an axis nothing holds. The one rule of resizing and drawing.
@@ -2030,7 +2025,7 @@ export function attachTools(
       const movedSegs = sh.srcSegs.map(([a, b2, c, d]): Seg => [a + ox, b2 + oy, c + ox, d + oy]);
       const gx = g.frame === view.frame ? gridMove(sn.src.x, dx) : null;
       const gy = g.frame === view.frame ? gridMove(sn.src.y, dy) : null;
-      const [nearX, nearY] = [Math.min(hx?.dist ?? Infinity, gx?.dist ?? Infinity), Math.min(hy?.dist ?? Infinity, gy?.dist ?? Infinity)];
+      const [nearX, nearY] = [hx?.dist ?? gx?.dist ?? Infinity, hy?.dist ?? gy?.dist ?? Infinity];
       const hit = shapeSnap(sh.targets, moved, movedSegs, Math.min(nearX, nearY), Math.hypot(nearX, nearY));
       // A level or upright side holds its own axis only: the other still snaps (else one edge lands and the other never does).
       const seg = hit?.target === null ? hit.guides.seg : undefined;
@@ -2060,7 +2055,7 @@ export function attachTools(
       const lineY = [b.minY + oy, (b.minY + b.maxY) / 2 + oy, b.maxY + oy];
       if (heldX) {
         // (the side has it)
-      } else if (gx && (!hx || gx.dist < hx.dist)) {
+      } else if (gx && !hx) {
         dx = gx.move;
         editor.guides = { ...editor.guides, x: lineX[gx.line]! + gx.by };
       } else if (hx) {
@@ -2070,7 +2065,7 @@ export function attachTools(
       }
       if (heldY) {
         // (the side has it)
-      } else if (gy && (!hy || gy.dist < hy.dist)) {
+      } else if (gy && !hy) {
         dy = gy.move;
         editor.guides = { ...editor.guides, y: lineY[gy.line]! + gy.by };
       } else if (hy) {
