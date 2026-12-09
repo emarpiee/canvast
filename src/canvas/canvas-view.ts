@@ -36,7 +36,7 @@ import { AssetLibrary } from "../assets/asset-library";
 import { be } from "../doc/plural";
 import { labelOf } from "../ui/layers-panel";
 import { layoutHandles } from "../interaction/layout-handles";
-import { isContainer } from "../doc/containers";
+import { descendantsOf, isContainer } from "../doc/containers";
 import { hasShadow, needsNeighbours } from "../doc/adjust";
 import { AssetNames } from "../app/asset-names";
 import { isLabelled, itemLabels, labelCandidates } from "../render/item-label";
@@ -137,7 +137,14 @@ export function createCanvasView(d: CanvasViewDeps) {
     const sheets = changed ? [...changed].filter((id) => isContainer(doc.get(id))) : [];
     const more = changed ? fillUsersOf(changed) : [];
     // (a pattern is replaced in one step, its pieces and sheet together: every tile is drawn again, so none keeps a piece of what was there)
-    const pattern = changed !== null && (sheets.length > 0 || [...changed].some((id) => doc.get(id)?.gen !== undefined));
+    const wide = changed !== null && (sheets.length > 0 || [...changed].some((id) => doc.get(id)?.gen !== undefined));
+    // (unless whatever is on the changed sheets, and the sheets of the changed pattern pieces, changed with them: a sheet copied or moved
+    // whole, as an Alt-drag of the guidelines, needs only the tiles it was and is in; redrawn all, 900 copies froze the drop for 190 ms)
+    const whole = (): boolean => {
+      const ups = new Set([...sheets, ...[...changed!].flatMap((id) => { const o = doc.get(id); return o?.gen !== undefined && o.parent !== undefined ? [o.parent] : []; })]);
+      return [...ups].every((id) => changed!.has(id)) && descendantsOf(doc.all(), new Set(sheets)).every((id) => changed!.has(id));
+    };
+    const pattern = wide && !whole();
     tiles.invalidate(pattern ? null : more.length ? new Set([...changed!, ...more]) : changed);
   });
   // Objects with a blend mode (ADR 0047): tiles hold paint without its backdrop, so a view that shows one is drawn directly.
@@ -174,7 +181,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   /** What a gesture lifts off the tiles (drawn directly over them until it ends). */
   let lifted: ReadonlySet<ObjectId> | null = null;
   /** A drag of many things drawn once and slid (see SLIDE_MIN). */
-  let liftPic: { key: string; ids: ReadonlySet<ObjectId> | null; sx: number; sy: number; canvas: HTMLCanvasElement } | null = null;
+  let liftPic: { key: string; ids: ReadonlySet<ObjectId> | null; sx: number; sy: number; canvas: HTMLCanvasElement; at: [number, number] } | null = null;
   let lastCam: unknown = null, movedAt = -Infinity, hoverTimer: ReturnType<typeof setTimeout> | null = null;
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
@@ -241,6 +248,8 @@ export function createCanvasView(d: CanvasViewDeps) {
     const lift = !off && !picture.active && !blendShown && editor.preview.kind !== "none" ? previewState(doc, editor) : null;
     const liftIds: ReadonlySet<ObjectId> | null = lift ? new Set([...lift.previewIds, ...lift.derived.keys()]) : null;
     if ((liftIds?.size ?? 0) !== (lifted?.size ?? 0) || (liftIds && lifted && [...liftIds].some((id) => !lifted!.has(id)))) {
+      // (let go: their tiles are kept while the new ones are built, and they are drawn over them meanwhile, below)
+      tiles.settle(lifted && !liftIds?.size ? lifted : new Set());
       tiles.invalidate(new Set([...(lifted ?? []), ...(liftIds ?? [])]));
       lifted = liftIds?.size ? liftIds : null;
     }
@@ -318,14 +327,32 @@ export function createCanvasView(d: CanvasViewDeps) {
           const g = c.getContext("2d")!;
           g.setTransform(ctx.getTransform());
           drawObjects(g, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, liftIds), assets, vp, dpr, theme);
-          liftPic = { key, ids: lifted, sx, sy, canvas: c };
+          liftPic = { key, ids: lifted, sx, sy, canvas: c, at: [0, 0] };
         }
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(liftPic.canvas, Math.round((sx - liftPic.sx) * dpr), Math.round((sy - liftPic.sy) * dpr));
+        liftPic.at = [Math.round((sx - liftPic.sx) * dpr), Math.round((sy - liftPic.sy) * dpr)];
+        ctx.drawImage(liftPic.canvas, ...liftPic.at);
         ctx.restore();
       } else drawObjects(ctx, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, liftIds), assets, vp, dpr, theme);
-    } else if (liftPic) liftPic = null;
+    }
+    // Just let go: over the tiles kept until theirs are built (they never held them), the things are drawn where they landed, from the
+    // drag's own picture when it slid them (it is where the drop put them), else directly; only there, so nothing shows twice.
+    const st = tiled && !liftIds?.size ? tiles.settling : null;
+    if (st?.ids.size) {
+      ctx.save();
+      const t0 = ctx.getTransform();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      for (const [x, y, w, h] of st.rects) ctx.rect(x, y, w, h);
+      ctx.clip();
+      if (liftPic?.ids === st.ids && liftPic.key === `${fc.f.id}|${D.toString(fc.x)}|${D.toString(fc.y)}|${fc.z}|${vp.width}x${vp.height}|${dpr}`) ctx.drawImage(liftPic.canvas, ...liftPic.at);
+      else {
+        ctx.setTransform(t0);
+        drawObjects(ctx, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, st.ids), assets, vp, dpr, theme);
+      }
+      ctx.restore();
+    } else if (liftPic && !(tiled && liftIds?.size)) liftPic = null;
     let visible: ReturnType<typeof visibleObjects> | null = null;
     let t2 = performance.now();
     if (!tiled && !off) {

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.73 — Quicker drops after Alt-drag (2026-12-10)
+
+- **Fixed:** an Alt-drag copy of sheets, or of a pattern with its sheet, no longer redraws the whole view in one frame, and things let go after a drag no longer freeze the frame they land in: on a canvas of about 10,000 things the worst frame went from about 400 to about 220 ms ([The endless canvas](README.md#the-endless-canvas))
+
+### For developers
+
+- Canvas: a change of a sheet or pattern clears every tile only when the sheet is not changed whole (with all on it); a sheet copied or moved whole drops only the tiles it was and is in
+- Tile cache: after a drag, the tiles where the things land are kept and shown while their new ones are built a few a frame (`settle`, `settling`); the canvas draws the things over them meanwhile, from the drag's picture when it slid them
+- Tile cache: a wide-zoom backdrop is kept past `BACK_IN_LEVELS` only on dense views (a light view is drawn directly faster: Pan and zoom's wheel zoom went from 16 to 30 ms a frame with it in 1.3.68)
+- Toolbar: `markCommands` looks only through what was added to the page, not the whole page on each change
+
 ## 1.3.72 — Lighter Alt-drag copies (2026-12-10)
 
 - **Fixed:** on a canvas of about 10,000 things, an Alt-drag copy froze for up to 600 ms as it began; it is down to about 300 to 400 ms ([The endless canvas](README.md#the-endless-canvas))

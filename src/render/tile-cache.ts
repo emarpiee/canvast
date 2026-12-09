@@ -288,6 +288,7 @@ export class TileCache {
     this.dropBack();
     this.dropAhead();
     this.dropParked();
+    this.dropStale();
     this.dirty.clear();
     this.edgeKey = "";
   }
@@ -328,6 +329,29 @@ export class TileCache {
   /** Objects changed (null: the whole document was replaced). Their tiles re-render on the next frame. */
   /** What the tiles never draw now (the things being dragged, drawn over them): set by the canvas. */
   leftOut: ((id: ObjectId) => boolean) | null = null;
+  /**
+   * Things just let go after a drag (`settle`): the tiles where they land are not dropped at once but kept, shown, while their new ones are
+   * built a few a frame, and the canvas draws the things over the kept ones (`staleRects`) until then. Those tiles never held them (they were
+   * left out while dragged), so the picture is the same. Rebuilt in one frame, an Alt-drag's 900 copies froze the drop for 175 ms.
+   */
+  private settleIds: ReadonlySet<ObjectId> = new Set();
+  private readonly stale = new Map<string, Tile>();
+  private staleGen: Generation | null = null;
+  private staleAt: { dx: number; dy: number; td: number } | null = null;
+  settle(ids: ReadonlySet<ObjectId>): void {
+    this.settleIds = ids;
+  }
+  /** The things being settled while kept tiles still show, and where those tiles are (device px), for the canvas to draw them there. */
+  get settling(): { ids: ReadonlySet<ObjectId>; rects: Array<[number, number, number, number]> } | null {
+    const a = this.staleAt;
+    if (!this.stale.size || !a) return null;
+    return { ids: this.settleIds, rects: [...this.stale.keys()].map((k) => { const [i, j] = k.split(",").map(Number) as [number, number]; return [i * a.td + a.dx, j * a.td + a.dy, a.td, a.td]; }) };
+  }
+  private dropStale(): void {
+    for (const t of this.stale.values()) this.release(t);
+    this.stale.clear();
+    this.staleAt = null;
+  }
 
   invalidate(changed: ReadonlySet<ObjectId> | null): void {
     this.edits++;
@@ -472,9 +496,10 @@ export class TileCache {
     this.refineNow = false;
     this.lastKey = key;
     const z = cam.zi + cam.zf;
-    // (while a zoom goes on, a backdrop past BACK_IN_LEVELS stays, soft, under a step set not finished yet: dropped, every frame until the
-    // set was whole drew the view directly, 150 ms each on a canvas of 10,000 things)
-    if (this.back && (this.back.frameId !== frameId || Math.abs(cam.zi + cam.zf - this.back.z) > BACK_MAX_LEVELS || (cam.zi + cam.zf - this.back.z > BACK_IN_LEVELS && (stable || !this.gen?.ahead || this.whole(this.gen))) || this.dirty.size || !this.back.key.endsWith(`|${dpr}`))) {
+    // (while a zoom goes on over a dense view, a backdrop past BACK_IN_LEVELS stays, soft, under a step set not finished yet: dropped, every
+    // frame until the set was whole drew the view directly, 150 ms each on a canvas of 10,000 things. A light view is drawn directly
+    // faster than a backdrop is shown: the Pan and zoom standard's wheel zoom went from 16 to 30 ms a frame with it)
+    if (this.back && (this.back.frameId !== frameId || Math.abs(cam.zi + cam.zf - this.back.z) > BACK_MAX_LEVELS || (cam.zi + cam.zf - this.back.z > BACK_IN_LEVELS && (stable || !dense || !this.gen?.ahead || this.whole(this.gen))) || this.dirty.size || !this.back.key.endsWith(`|${dpr}`))) {
       this.direct(`drop back: ${this.back.frameId !== frameId ? "frame" : this.dirty.size ? "edited" : !this.back.key.endsWith(`|${dpr}`) ? "dpr" : "levels"}`);
       this.dropBack();
     }
@@ -557,6 +582,10 @@ export class TileCache {
     g.range = { i0, i1, j0, j1 };
 
     if (this.dirty.size) {
+      // (kept tiles of an earlier drop are given up when anything else changes: what they show may be wrong now)
+      const other = [...this.dirty].filter((id) => !this.settleIds.has(id));
+      if (this.settleIds.size) this.direct(`settle: ${this.dirty.size} changed, ${other.length} not let go (${other.slice(0, 2).map((id) => this.getObject(id)?.kind ?? "gone").join(",")})`);
+      if (other.length) this.dropStale();
       // Drop tiles that showed a changed object, or that its new state overlaps.
       for (const [k, t] of g.tiles) {
         for (const id of this.dirty) {
@@ -580,10 +609,15 @@ export class TileCache {
         const ja = Math.floor(((b.minY - m) * dpr - dy) / td);
         const jb = Math.floor(((b.maxY - m) * dpr - dy) / td);
         // Only tiles that exist can be stale; bound the loop by them, not by the box.
+        const keep = this.settleIds.has(id);
         for (const [k, t] of g.tiles) {
           const [i, j] = k.split(",").map(Number) as [number, number];
           if (i < ia || i > ib || j < ja || j > jb) continue;
-          this.release(t);
+          if (keep && !this.stale.has(k)) {
+            this.stale.set(k, t);
+            this.staleGen = g;
+          }
+          else this.release(t);
           g.tiles.delete(k);
         }
       }
@@ -613,7 +647,15 @@ export class TileCache {
     const spread = !backEdge && (panning || this.spreading) && this.tileMs > BUILD_MS / 2;
     // (a dense view with nothing to show meanwhile, whose set costs more than drawing it: its tiles a few a frame, the view drawn directly
     // until the set is whole, rather than one frame as long as the whole set, B55)
-    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread ? BUILD_MS : Infinity) : { built: 0, visible: 0, weight: 0, waiting: false };
+    if (this.stale.size && this.staleGen !== g) this.dropStale(); // (kept from another set: another zoom or place)
+    if (this.stale.size) {
+      this.staleAt = { dx, dy, td };
+      // (the kept tiles first: they are the ones to replace)
+      missing.sort((a, b) => Number(this.stale.has(`${b[0]},${b[1]}`)) - Number(this.stale.has(`${a[0]},${a[1]}`)));
+    }
+    const kept = this.stale.size > 0 && missing.every(([i, j]) => this.stale.has(`${i},${j}`));
+    if (this.stale.size) this.direct(`settle: ${this.stale.size} kept, ${missing.length} missing, ${kept ? "spread" : "all now"}`);
+    const done = missing.length ? this.buildTiles(g, missing, dx, dy, vp, dpr, query, drawObjects, reach, backEdge || spread || kept ? BUILD_MS : Infinity) : { built: 0, visible: 0, weight: 0, waiting: false };
     if (done.waiting) this.requestFrame(); // (outlines still being flattened: the tiles next frame)
     // (the tiles built, not the ones missing: over a backdrop a frame builds only what its time allows, and the rest is still missing next frame)
     this.renderedTotal += done.built;
@@ -642,12 +684,16 @@ export class TileCache {
       } else this.dropBack();
     }
 
+    // (a kept tile whose new one is built is let go; the rest show until theirs are)
+    for (const [k, t] of this.stale) if (g.tiles.has(k) || this.staleGen !== g) { this.release(t); this.stale.delete(k); }
+    if (this.stale.size) this.requestFrame();
+    else this.staleAt = null;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = false;
     for (const [i, j] of needed) {
-      const c = g.tiles.get(`${i},${j}`)?.canvas;
+      const c = (g.tiles.get(`${i},${j}`) ?? this.stale.get(`${i},${j}`))?.canvas;
       if (c) ctx.drawImage(c, gd, gd, td, td, i * td + dx, j * td + dy, td, td);
     }
     ctx.restore();

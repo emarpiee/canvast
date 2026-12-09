@@ -1274,12 +1274,20 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
 
   // (the bar's parts may stand elsewhere: Settings > Appearance places them. Marked again only once something was added to the page: it is
   // looked through whole, and this runs on every change)
+  // (only what was added is looked through: the whole page took 25 ms on each change of the selection, as a tooltip or a chip came and went)
   let unmarked = true;
-  new MutationObserver(() => void (unmarked = true)).observe(document.body, { childList: true, subtree: true });
+  const added = new Set<HTMLElement>();
+  new MutationObserver((records) => {
+    for (const r of records) for (const n of r.addedNodes) if (n instanceof HTMLElement) added.add(n);
+  }).observe(document.body, { childList: true, subtree: true });
   const update = (): void => {
     if (unmarked) {
       unmarked = false;
+      added.clear();
       markCommands(document, BAR_COMMANDS);
+    } else if (added.size) {
+      for (const el of added) if (el.isConnected) markCommands(el, BAR_COMMANDS);
+      added.clear();
     }
     for (const b of qa<HTMLElement>("[data-subject]")) b.dataset["viewState"] = ""; // (which kind of the selection the bar shows)
     balloonBar.sync(); // (before the groups are sorted: what applies is shown)

@@ -22,7 +22,9 @@ export const setControlRevealer = (fn: (el: HTMLElement) => void): void => void 
 export function markCommands(root: ParentNode, table: ReadonlyArray<readonly [selector: string, id: string]>): void {
   // (the page looked through once for all of them, not once per row: it runs on every change of a bar; a later row wins, as before)
   if (!table.length) return;
-  for (const el of root.querySelectorAll<HTMLElement>(table.map(([sel]) => sel).join(","))) {
+  const all = table.map(([sel]) => sel).join(",");
+  // (the root too, when it is one of them: the toolbar marks only what was added to the page, which may be a button itself)
+  for (const el of [...(root instanceof HTMLElement && root.matches(all) ? [root] : []), ...root.querySelectorAll<HTMLElement>(all)]) {
     let id: string | undefined;
     for (const [sel, of] of table) if (el.matches(sel)) id = of;
     if (id !== undefined && el.dataset["command"] !== id) el.dataset["command"] = id;
