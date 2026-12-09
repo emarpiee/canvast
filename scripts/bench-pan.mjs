@@ -167,6 +167,10 @@ if (only === "logo") {
   const sweep = (perFrame) => async (steps) => { for (let i = 0; i < steps; i++) { const ph = (i / steps) * Math.PI * 2; for (let k = 0; k < perFrame; k++) await page.mouse.move(720 + Math.sin(ph) * 400 + k, 450 + Math.cos(ph * 2) * 250); await page.waitForTimeout(16); } };
   const wheelAt = (perFrame) => async (steps) => { for (let i = 0; i < steps; i++) { const dir = Math.floor((i / steps) * 4) % 2 === 0 ? -1 : 1; for (let k = 0; k < perFrame; k++) await page.mouse.wheel(0, dir * 40); await page.waitForTimeout(16); } };
   await H(() => window.__canvastDebug.setTool("select"));
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(3000);
+  // (at rest, nothing moved: what the app still does on its own)
+  runs.push(await pan("logo-idle", 1, 4, 0, async (steps) => { for (let i = 0; i < steps; i++) await page.waitForTimeout(16); }));
   runs.push(await pan("logo-hover", 1, 4, 0, sweep(1)));
   await H(() => window.__canvastDebug.setTool("hand"));
   runs.push(await pan("logo-pan", 1), await pan("logo-wheel-zoom-slow", 1, 4, 0, wheelAt(1)), await pan("logo-wheel-zoom-fast", 4, 4, 0, wheelAt(4)));
@@ -176,7 +180,10 @@ if (only === "logo") {
   runs.push(await pan("logo-far-out-pan", 1), await pan("logo-far-out-zoom", 1, 4, 0, wheelAt(1)));
   await H(() => window.__canvastDebug.jump(2));
   await H(() => window.__canvastDebug.setTool("select"));
+  // (fitted again: the zooms moved the view, and the copy starts from the middle of the view, on the pages)
   await page.keyboard.press("Control+a");
+  await page.keyboard.press("f");
+  await page.waitForTimeout(1500);
   await H(() => window.__canvastDebug.nextFrame());
 } else if (!only) {
 // At a whole zoom level, then at a fraction of one (as after a wheel zoom: 2^-0.3), where a pan is not a whole number of device pixels.

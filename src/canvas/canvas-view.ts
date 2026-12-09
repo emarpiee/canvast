@@ -166,6 +166,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   };
 
   // (the hover outline waits while the view pans or zooms, so the picture moves clean; cameras are replaced, never changed, on a move)
+  /** What a gesture lifts off the tiles (drawn directly over them until it ends). */
+  let lifted: ReadonlySet<ObjectId> | null = null;
   let lastCam: unknown = null, movedAt = -Infinity, hoverTimer: ReturnType<typeof setTimeout> | null = null;
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
@@ -223,15 +225,27 @@ export function createCanvasView(d: CanvasViewDeps) {
     if (!ps) picture.rest();
     if (off) tiles.free(); // (drawn off the page: the page's tiles are not used, and given back)
     if (off?.live.size) drawObjects(ctx, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, off.live), assets, vp, dpr, theme);
+    // While something is dragged, turned or stretched (drawn directly here), the rest still comes from the tiles: they are made once without
+    // what is lifted, and given it back when the gesture ends. Drawing everything on each frame of a drag of a few things on a canvas of
+    // thousands took 300 ms a frame. (What is lifted is drawn over the rest until it is let go.)
+    const lift = !off && !blendShown && editor.preview.kind !== "none" ? (ps ?? previewState(doc, editor)) : null;
+    const liftIds: ReadonlySet<ObjectId> | null = lift ? new Set([...lift.previewIds, ...lift.derived.keys()]) : null;
+    if ((liftIds?.size ?? 0) !== (lifted?.size ?? 0) || (liftIds && lifted && [...liftIds].some((id) => !lifted!.has(id)))) {
+      tiles.invalidate(new Set([...(lifted ?? []), ...(liftIds ?? [])]));
+      lifted = liftIds?.size ? liftIds : null;
+    }
     const tiled =
-      !off && editor.preview.kind === "none" && !blendShown
+      !off && (editor.preview.kind === "none" || !!liftIds?.size) && !blendShown
         ? tiles.draw(
             ctx,
             cam,
             fc.f.id,
             vp,
             dpr,
-            (infl, within) => visibleObjects(doc, index, null, fc, infl, undefined, undefined, undefined, within),
+            (infl, within) => {
+              const l = visibleObjects(doc, index, null, fc, infl, undefined, undefined, undefined, within);
+              return lifted ? l.filter((po) => !lifted!.has(po.obj.id)) : l;
+            },
             (c, list, all, infl) => drawObjects(c, list, assets, infl, dpr, theme, all === runsOf ? runs : ((runsOf = all), (runs = batchRuns(all)))),
             reach,
             (o, infl) => {
@@ -279,6 +293,7 @@ export function createCanvasView(d: CanvasViewDeps) {
             },
           )
         : null;
+    if (tiled && liftIds?.size) drawObjects(ctx, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, liftIds), assets, vp, dpr, theme);
     let visible: ReturnType<typeof visibleObjects> | null = null;
     let t2 = performance.now();
     if (!tiled && !off) {

@@ -95,6 +95,8 @@ const weightOf = (list: readonly ProjectedObject[]): number => {
  */
 const BACK_MAX_LEVELS = 8;
 const PREVIEW_MAX_LEVELS = 8;
+/** Zoom steps while a dense view zooms (levels of 2×): a set is made at every half level, so it is stretched at most 1.4×. */
+const ZOOM_STEP = 0.5;
 /**
  * Zooming in, a set is shown enlarged at most this far while the zoom moves (the backdrop at most BACK_IN_LEVELS): further, enlarged, it
  * would look soft. Once the zoom rests the view is always drawn exactly.
@@ -449,6 +451,9 @@ export class TileCache {
     if (this.gen && this.gen.key !== key) {
       // The preview scales the last tile set: only within the same frame.
       const preview = !stable && dense && this.gen.frameId === frameId;
+      // Zoom steps: once the set is stretched past half a level (1.4×), a whole one becomes the backdrop and a set at the nearest half level
+      // is made a few tiles a frame over it, so a zoom shows at most a slight softening and never draws a dense view in one frame.
+      if (preview && !this.dirty.size && ahead) this.zoomStep(z, vp, dpr, reach, ahead);
       // Zooming out, the scaled set leaves a bare border: a prebuilt set that reaches every edge is shown instead.
       if (preview && !this.dirty.size && !this.covers(this.gen, cam, vp, dpr)) this.takeAhead(z, cam, vp, dpr);
       const pv = preview ? this.preview(ctx, cam, vp, dpr, border) : null;
@@ -895,10 +900,43 @@ export class TileCache {
    * directly by `border`, so the view is never cut off.
    */
   /** The current set becomes the backdrop of the next. */
+  /** One frame of a zoom on a dense view: fill the set being made at a zoom step, or start the next one when the set is stretched too far. */
+  private zoomStep(z: number, vp: Viewport, dpr: number, reach: Reach, ahead: AheadSource): void {
+    let g = this.gen!;
+    const whole = (x: Generation): boolean => this.whole(x);
+    if (Math.abs(z - g.z) > ZOOM_STEP && (whole(g) || !g.ahead)) {
+      const qz = Math.round(z / ZOOM_STEP) * ZOOM_STEP;
+      const made = qz !== g.z ? ahead(qz - z) : null;
+      if (made) {
+        let found: ProjectedObject[] | null = null;
+        const src = { ...made, query: (v: Viewport) => found ?? (flatPending() ? made.query(v) : (found = made.query(v))) };
+        // (a whole set becomes the backdrop; one still being made is dropped and the backdrop kept)
+        if (whole(g) || !this.back) { this.dropBack(); this.back = g; } else for (const t of g.tiles.values()) this.release(t);
+        this.dropAhead();
+        g = this.gen = { key: `${g.frameId}|${made.cam.zi}|${made.cam.zf}|${dpr}`, z: made.cam.zi + made.cam.zf, center: made.cam.center, frameId: g.frameId, vp, tiles: new Map(), range: this.range(0, 0, vp, dpr), ahead: src };
+      }
+    }
+    if (!g.ahead || whole(g)) return;
+    const { i0, i1, j0, j1 } = g.range!;
+    const missing: Array<[number, number]> = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!g.tiles.has(`${i},${j}`)) missing.push([i, j]);
+    this.buildTiles(g, missing, 0, 0, vp, dpr, g.ahead.query, g.ahead.draw, reach, BUILD_MS);
+  }
+
+  /** Whether set `x` has every tile of its range. */
+  private whole(x: Generation): boolean {
+    if (!x.range) return false;
+    for (let j = x.range.j0; j <= x.range.j1; j++) for (let i = x.range.i0; i <= x.range.i1; i++) if (!x.tiles.has(`${i},${j}`)) return false;
+    return true;
+  }
+
   private toBack(): void {
-    // (a set still being built over a backdrop is dropped instead: the backdrop is the whole picture)
-    if (this.back && this.gen) for (const t of this.gen.tiles.values()) this.release(t);
-    else this.back = this.gen;
+    // (a set still being built over a backdrop is dropped instead: the backdrop is the whole picture; a whole one, a zoom step's, replaces it)
+    if (this.back && this.gen && !this.whole(this.gen)) for (const t of this.gen.tiles.values()) this.release(t);
+    else if (this.gen) {
+      if (this.back) this.dropBack();
+      this.back = this.gen;
+    }
     this.gen = null;
     this.dropAhead();
   }
@@ -968,7 +1006,7 @@ export class TileCache {
   private preview(ctx: CanvasRenderingContext2D, cam: Camera, vp: Viewport, dpr: number, border?: DrawBorder, inLevels = PREVIEW_IN_LEVELS): TileFrame | null {
     const g = this.gen!;
     const dz = cam.zi + cam.zf - g.z;
-    if (this.dirty.size || !g.key.endsWith(`|${dpr}`) || Math.abs(dz) > PREVIEW_MAX_LEVELS || dz > inLevels || !g.tiles.size) return null;
+    if (this.dirty.size || !g.key.endsWith(`|${dpr}`) || Math.abs(dz) > PREVIEW_MAX_LEVELS || dz > inLevels || (!g.tiles.size && !this.back)) return null;
     // A set still being built (its holes) shows its backdrop under it, where it has no tile yet.
     let base: Generation = g;
     const back = this.back && !this.extent(g, cam, vp, dpr) ? this.backUnder(ctx, g, cam, vp, dpr) : null;

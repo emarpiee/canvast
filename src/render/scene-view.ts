@@ -194,7 +194,9 @@ export function visibleObjects(
   let cellsProbed = 0;
   let candidates = 0;
   for (const { cam, index: ix, coarse } of index.views(fc)) {
-    const q = ix.query(cam, vp);
+    // (a pick under the pointer asks the index for that spot only, not every thing in view: 15,000 boxes measured on each move, B55;
+    // 64 px round it for outlines, and an object reaches one cell past where it is filed)
+    const q = bool?.mode === "pick" && within && !within.hole ? ix.query(cam, vp, 64, within) : ix.query(cam, vp);
     levelsVisited += q.levelsVisited;
     cellsProbed += q.cellsProbed;
     candidates += q.candidates;

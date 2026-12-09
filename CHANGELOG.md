@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.54 — Smooth drags and zooms on big canvases (2026-12-09)
+
+- **Fixed:** dragging a few hundred things on a canvas of thousands ran at 2 to 5 fps: every frame of the drag drew the whole canvas again. Now only what is dragged is drawn; the rest comes from the pieces already made ([Platform](README.md#platform))
+- **Fixed:** zooming a canvas of thousands of things froze for a quarter of a second at times, and blurred while zooming: past a short way the pieces were stretched up to 256 times, then everything was drawn in one frame. Now new pieces are made at every half step of zoom, a few per frame over the old ones, so a zoom softens at most slightly
+- **Fixed:** the pointer over a canvas of thousands of things still cost several ms a move: finding what is under it measured every thing in view. It now looks only at the spot under the pointer
+
+### For developers
+
+- `TileCache.zoomStep` (`ZOOM_STEP` 0.5): sets made at half levels during a dense zoom from the ahead source, a whole one becoming the backdrop; `toBack` keeps a whole set as the backdrop; `preview` shows an empty set over a backdrop
+- `canvas-view.ts` lifts a gesture's objects off the tiles (`lifted`, invalidated when it starts and ends) and draws them over them
+- `SpatialIndex.query` takes a screen rect; pick queries with `within` use it
+- the logo bench measures 5 s at rest (`logo-idle`) and fits the view before the copy
+
 ## 1.3.53 — Lighter Alt-drag copies, smooth hover on big canvases (2026-12-09)
 
 - **Fixed:** an Alt drag of thousands of things took hundreds of MB of memory for a moment: each copy was written out as text and read back. The copies now share everything with their originals but their names, so a copy of thousands costs a few MB ([Arranging and snapping](README.md#arranging-and-snapping))
