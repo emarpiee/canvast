@@ -340,24 +340,12 @@ export function attachTools(
     return [[w / 2, h / 2], [2, 2], [w - 2, 2], [2, h - 2], [w - 2, h - 2]].every(([x, y]) => hitsObject(po, x!, y!, 0));
   };
   /** The objects the pointer can act on (all visible ones, minus those that fill the view when that option is on). */
-  // The whole list is kept until something it depends on changes (the document, the view, what is entered or selected): one pointer move
-  // asks for it many times (handles, the selection's own parts), and moves with nothing changed ask again; each time it projected every
-  // object in view (thousands, with every text laid out).
-  let seen: { key: unknown[]; list: ProjectedObject[] } | null = null;
-  const visible = (at?: ScreenPoint) => {
-    if (!at) {
-      const key = [doc.revision, view.frameCamera, view.viewport, editor.rev, editor.preview, editor.entered, editor.ignoreFilling, editor.selection.size];
-      if (seen && seen.key.every((k, i) => k === key[i])) return seen.list;
-      const list = listVisible();
-      seen = { key, list };
-      return list;
-    }
-    return listVisible(at);
-  };
-  const listVisible = (at?: ScreenPoint) => {
+  // (`only`: just those things, for the handles of the selection checked on every pointer move: projecting everything in view for them
+  // took most of a hover's time on a canvas of 10,000 things)
+  const visible = (at?: ScreenPoint, only?: ReadonlySet<ObjectId>) => {
     // Inside a boolean group the members are what a pointer reaches, not the group's result (ADR 0103).
     // (`at`: only what may be under that point, for the pointer's outline on every move: not every curve in view, B55)
-    const all = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, { entered: editor.entered, mode: "pick", also: editor.selection }, undefined, at && { minX: at.x, minY: at.y, maxX: at.x, maxY: at.y });
+    const all = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, { entered: editor.entered, mode: "pick", also: editor.selection }, only, at && { minX: at.x, minY: at.y, maxX: at.x, maxY: at.y });
     return editor.ignoreFilling ? all.filter((po) => !fillsView(po)) : all;
   };
   /** What a click, lasso or box can take: locked objects are drawn but cannot be picked (ADR 0021). */
@@ -1103,7 +1091,7 @@ export function attachTools(
   // The Edit nodes tool.
   const nodeTarget = (): { po: ProjectedObject; o: PathObject } | null => {
     if (editor.selection.size !== 1) return null;
-    const po = visible().find((p) => editor.selection.has(p.obj.id));
+    const po = visible(undefined, editor.selection).find((p) => editor.selection.has(p.obj.id));
     return po && po.obj.kind === "path" && !po.cover && !po.obj.locked ? { po, o: po.obj } : null;
   };
   /** What a gradient is edited on: the one picked path, or the result of a boolean group picked whole (whose paint is the group's own). */
@@ -1119,7 +1107,7 @@ export function attachTools(
     if (one) return one;
     // a picture (ADR 0153): its corner radius and its outline's gradient, on its box as a rectangle path
     if (editor.selection.size === 1) {
-      const pic = visible().find((p) => editor.selection.has(p.obj.id));
+      const pic = visible(undefined, editor.selection).find((p) => editor.selection.has(p.obj.id));
       if (pic && pic.obj.kind === "image" && !pic.cover && !pic.obj.locked) return { po: pic, o: pictureBox(pic.obj) };
     }
     const level = editor.entered.length;
@@ -1163,7 +1151,7 @@ export function attachTools(
   const handleTarget = (): { po: ProjectedObject; o: PathObject | TextObject } | null => {
     const tgt = gradientTarget();
     if (tgt || editor.selection.size !== 1) return tgt;
-    const po = visible().find((p) => editor.selection.has(p.obj.id));
+    const po = visible(undefined, editor.selection).find((p) => editor.selection.has(p.obj.id));
     return po && po.obj.kind === "text" && po.obj.onPath && !po.cover && !po.obj.locked ? { po, o: po.obj } : null;
   };
   /** A press on the main radius dot, one of the corners' own dots (when opened out) or the star's ratio handle takes it; held still, the main dot opens the corners out (or closes them). */
@@ -1385,7 +1373,7 @@ export function attachTools(
 
   /** Every picked path whose nodes can be edited (the Edit nodes tool works on all of them, ADR 0145). */
   const nodeTargets = (): Array<{ po: ProjectedObject; o: PathObject }> =>
-    visible().filter((p) => editor.selection.has(p.obj.id) && p.obj.kind === "path" && !p.cover && !p.obj.locked).map((po) => ({ po, o: po.obj as PathObject }));
+    visible(undefined, editor.selection).filter((p) => editor.selection.has(p.obj.id) && p.obj.kind === "path" && !p.cover && !p.obj.locked).map((po) => ({ po, o: po.obj as PathObject }));
 
   /** A press on a node of several picked paths or of nodes picked together: Shift toggles it in the set; otherwise the picked nodes (or this one) are dragged as one. */
   const startMultiNodePress = (e: PointerEvent, s: ScreenPoint, targets: Array<{ po: ProjectedObject; o: PathObject }>): boolean => {
@@ -1642,7 +1630,7 @@ export function attachTools(
     if (editor.selection.size && startComicHandle(e, s)) return;
     // A picked sheet's auto layout handles (ADR 0193): its padding and gaps, dragged as the bar's numbers are.
     if (editor.selection.size && !editor.blockEdit()) {
-      const lh = layoutHandles(doc, visible().filter((p) => editor.selection.has(p.obj.id)));
+      const lh = layoutHandles(doc, visible(undefined, editor.selection).filter((p) => editor.selection.has(p.obj.id)));
       const h = lh && layoutHandleAt(lh.handles, s.x, s.y);
       if (lh && h) {
         g = { kind: "layouthandle", pointerId: e.pointerId, start: s, h, v0: handleLength(lh.sheet.container.layout, h), ppu: lh.ppu, flow: lh.sheet.container.layout.flow, moved: false };

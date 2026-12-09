@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.69 — Safer hover speed-up (2026-12-10)
+
+- **Fixed before release:** the hover speed-up of 1.3.68 now asks only for the selected things when it checks their handles, instead of keeping a list of everything in view between moves, which could miss a change
+
+### For developers
+
+- Undone from 1.3.68: the kept `visible()` list in `tools.ts`, the 250 ms `edgeBarsIn` cache and the per-object text layout (`layoutOf`); `visible(at, only)` passes the selection to `visibleObjects` for the handle checks instead
+
 ## 1.3.68 — Smoother zoom, hover and drags on big canvases (2026-12-10)
 
 - **Fixed:** on a canvas of about 10,000 things, zooming no longer redraws the whole canvas for many frames in a row while a sharper picture is still being made: the last picture stays, soft, until it is ready ([The endless canvas](README.md#the-endless-canvas))

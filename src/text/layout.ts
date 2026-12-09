@@ -142,20 +142,16 @@ let fallbackAdvance: (cp: number) => number = () => 0.6;
 const cache = new Map<string, TextLayout>();
 // (a few thousand: at 256, wiped whole when full, a canvas with more different texts than that laid every one out again on every look)
 const CACHE_MAX = 4096;
-/** Bumped whenever measuring changes (a font loaded, the fallback measure): what was laid out before is stale. */
-let measureGen = 0;
 
-onFontsChange(() => (cache.clear(), measureGen++));
+onFontsChange(() => cache.clear());
 
 export function setFont(f: Font): void {
   setBundledFont(f);
-  measureGen++;
 }
 
 export function setFallbackMeasure(fn: (cp: number) => number): void {
   fallbackAdvance = fn;
   cache.clear();
-  measureGen++;
 }
 
 /** The bundled font (a text's own font is `fontFor(o.assetId)`). */
@@ -190,17 +186,10 @@ const heights = new WeakMap<TextLayout, Map<string, TextLayout>>();
  * paragraphs, case, line limit, and a set height with where the words sit in it) shape it.
  */
 export function layoutOf(o: TextObject): TextLayout {
-  // (a text object never changes in place: its layout is kept with it, until measuring changes; finding it by its fields built a long key on
-  // every look, for each of thousands of texts in view)
-  const had = byObject.get(o);
-  if (had && had.gen === measureGen) return had.l;
   const pad = o.card?.pad ?? 0;
   const inner = setInside(o, pad);
-  const l = pad ? padded(inner, pad, o.h === undefined ? undefined : o.h / o.size) : inner;
-  byObject.set(o, { gen: measureGen, l });
-  return l;
+  return pad ? padded(inner, pad, o.h === undefined ? undefined : o.h / o.size) : inner;
 }
-const byObject = new WeakMap<TextObject, { gen: number; l: TextLayout }>();
 
 const paddings = new WeakMap<TextLayout, Map<string, TextLayout>>();
 
