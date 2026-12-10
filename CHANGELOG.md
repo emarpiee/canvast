@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.85 — Live previews while zooming; effects in the kept picture (2026-12-10)
+
+- **Changed:** while a zoom moves, quick soft previews of the view and round it are drawn a few times a second, as FigCraft's: a zoom out shows what is round the view, a zoom in a fresh picture instead of the last one blown up ([Rendering](README.md#rendering))
+- **Fixed before release:** a view with a blur, a shadow or a sheet's adjustments was drawn whole on every frame (a few frames a second): such effects are drawn in the kept picture, its bands reaching as far as they spread ([Rendering](README.md#rendering))
+- **Fixed before release:** taking a thing off a sheet with auto layout left the others where they were and where they moved to: the sheets a change leaves and joins are drawn again whole ([Rendering](README.md#rendering))
+- **Fixed before release:** zoomed far out on a full canvas, a crowded band held frames up: its things are drawn over as many frames as they need ([Rendering](README.md#rendering))
+
 ## 1.3.84 — The sharp picture always shows after a zoom (2026-12-10)
 
 - **Fixed before release:** after a zoom the view could stay soft, or show only part of the canvas (cut or empty boards), until the next move: the sharp picture was finished after the frame had been laid down, and no further frame came ([Rendering](README.md#rendering))

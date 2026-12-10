@@ -4,15 +4,33 @@
 // the kept picture scaled while a new one is drawn a band at a time over the next frames (FigCraft's browser `Steps`), then swaps it in.
 // The picture stays on the graphics chip: laid down, moved or scaled there with no upload; FigCraft's is drawn by the processor and sent up,
 // which a browser's canvas does slowly.
+// While a zoom moves, quick previews are drawn as FigCraft's are (crates/ui-egui/src/canvas/render_worker.rs, PREVIEW_FACTOR): the view and as
+// much again round it at a quarter of the resolution each way, a band at a time, laid under the kept picture: a zoom out shows what is round
+// the view, a zoom in a fresh soft picture rather than the old one blown up.
 import type { Camera, Viewport, WorldPoint } from "../core/camera";
 import { screenToWorld, worldToScreen } from "../core/camera";
 
 export interface Rect { minX: number; minY: number; maxX: number; maxY: number }
 
 /** Draws what reaches `area` (CSS px of the view drawn) onto `c`, already cut to it; true when a picture in it was not ready (drawn again later). */
-export type DrawArea<V> = (c: CanvasRenderingContext2D, area: Rect, view: V) => boolean;
+export type DrawArea<V> = (c: CanvasRenderingContext2D, area: Rect, view: V, at: Drawn) => boolean;
 /** About how many things reach `area` (the index's count, nothing projected): how a band is sized. */
-export type WeighArea<V> = (area: Rect, view: V) => number;
+export type WeighArea<V> = (area: Rect, view: V, at: Drawn) => number;
+/**
+ * A band drawn over as many frames as it needs (its things in order, some each frame): `list` projects what reaches an area (and says where each
+ * thing is, as `DrawArea`); `draw` draws things `from` to `to` of it; `end` moves a cut forward so it never falls between a sheet drawn as one
+ * picture with what is on it.
+ */
+export interface Chunks<V, L> {
+  list(area: Rect, view: V, at: Drawn): L;
+  size(list: L): number;
+  draw(c: CanvasRenderingContext2D, list: L, from: number, to: number, at: Drawn): boolean;
+  end(list: L, at: number): number;
+}
+
+/** How a picture is drawn: the viewport its things are projected into (centred on the view's centre: a preview's is twice the view each way)
+ * and its device pixels per CSS px (a preview's a quarter of the screen's). */
+export interface Drawn { vp: Viewport; px: number }
 
 /** A picture and the view it shows. */
 interface Shot<V> {
@@ -22,18 +40,24 @@ interface Shot<V> {
   ctx: CanvasRenderingContext2D;
   frameId: number;
   dpr: number;
+  /** Its device pixels per CSS px: the screen's, a quarter of that for a preview. */
+  px: number;
+  /** Its size (CSS px): the view's, twice it each way for a preview. */
   w: number;
   h: number;
   /** Its zoom (log2), the world point at its top-left corner, and its camera (moved with it on a pan). */
   z: number;
   origin: WorldPoint;
   cam: Camera;
-  /** Boxes (CSS px of this picture) of the things drawn in it, for an edit's areas. */
+  /** Boxes (CSS px of this picture) of the things drawn in it, and what each was on (its sheet), for an edit's areas. */
   boxes: Map<string, Rect>;
+  parents: Map<string, string>;
   /** A picture in it was not ready when drawn: it is drawn again once the view rests. */
   pending: boolean;
-  /** The first row (device px) not drawn yet, while it is being drawn a band at a time. */
+  /** The first row (device px) not drawn yet, while it is being drawn a band at a time; the band begun (its rows, its things and how many
+   * are drawn) when it is drawn over several frames. */
   row: number;
+  band: { rows: number; list: unknown; size: number; done: number; rect: Rect } | null;
 }
 
 /** Changed areas past this many, or covering more than this share of the view, draw the view again whole. */
@@ -49,24 +73,35 @@ const FIRST_MS_PER_THING = 0.015;
  * that crosses it (a sheet with adjustments, a picture), so thin bands cost more in all than the picture drawn whole. */
 const MAX_BAND_ROWS = 512;
 const MAX_BANDS = 8;
+/** A preview has this many times fewer pixels each way (FigCraft's PREVIEW_FACTOR) and reaches this far past the view on every side (a share of it). */
+const PREVIEW_FACTOR = 4;
+const PREVIEW_MARGIN = 0.25;
+/** Fewest device rows in a preview's band: its cost is in its things, counted by the index, so its bands may be thin (its big things are small). */
+const PREVIEW_MIN_ROWS = 4;
 
 const area = (r: Rect): number => Math.max(0, r.maxX - r.minX) * Math.max(0, r.maxY - r.minY);
 const moved = (b: Rect, x: number, y: number): Rect => ({ minX: b.minX + x, minY: b.minY + y, maxX: b.maxX + x, maxY: b.maxY + y });
 
-function makeShot<V>(view: V, frameId: number, dpr: number, vp: Viewport, cam: Camera): Shot<V> {
+/** A picture of the view (`preview`: soft, and as much again round it). */
+function makeShot<V>(view: V, frameId: number, dpr: number, vp: Viewport, cam: Camera, preview = false): Shot<V> {
+  const m = preview ? PREVIEW_MARGIN : 0, px = preview ? dpr / PREVIEW_FACTOR : dpr;
+  const w = vp.width * (1 + 2 * m), h = vp.height * (1 + 2 * m);
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(vp.width * dpr);
-  canvas.height = Math.round(vp.height * dpr);
+  canvas.width = Math.max(1, Math.round(w * px));
+  canvas.height = Math.max(1, Math.round(h * px));
   // (on the graphics chip, as the canvas it is laid on: a pan copies it within the chip and only the strips are drawn. Drawn by the processor,
   // the whole picture went up to the chip on every frame: 40 ms a frame on a modest chip)
   const ctx = canvas.getContext("2d")!;
-  return { view, canvas, ctx, frameId, dpr, w: vp.width, h: vp.height, z: cam.zi + cam.zf, origin: screenToWorld(cam, vp, { x: 0, y: 0 }), cam, boxes: new Map(), pending: false, row: 0 };
+  return { view, canvas, ctx, frameId, dpr, px, w, h, z: cam.zi + cam.zf, origin: screenToWorld(cam, vp, { x: -m * vp.width, y: -m * vp.height }), cam, boxes: new Map(), parents: new Map(), pending: false, row: 0, band: null };
 }
 
 export class RetainedView<V> {
   private shown: Shot<V> | null = null;
   /** A new picture being drawn a band at a time. */
   private next: Shot<V> | null = null;
+  /** While a zoom moves: the last whole preview, and the one being drawn. */
+  private preview: Shot<V> | null = null;
+  private previewNext: Shot<V> | null = null;
   /** The picture being drawn into now (`record` notes its things' boxes). */
   private target: Shot<V> | null = null;
   /** Areas (CSS px of the shown picture) to draw again, or everything. */
@@ -79,35 +114,51 @@ export class RetainedView<V> {
   private zoomAt = 0;
   private waiting = false;
   /** Frames drawn whole, strips and areas drawn, bands drawn (for the debug panel and tests). */
-  readonly stats = { whole: 0, parts: 0, bands: 0, swaps: 0, longestBandMs: 0, longestDrawMs: 0, longestWholeMs: 0, starts: 0, drops: 0, waits: 0 };
+  readonly stats = { whole: 0, parts: 0, bands: 0, swaps: 0, longestBandMs: 0, longestDrawMs: 0, longestWholeMs: 0, starts: 0, drops: 0, waits: 0, previews: 0 };
 
   /** Drop everything: the next frame draws the view whole. */
   clear(): void {
     this.shown = null;
     this.next = null;
+    this.preview = this.previewNext = null;
     this.dirty = [];
   }
 
   /** The thing `id` was drawn at `box` (CSS px of the view being drawn): the caller's `DrawArea` says so for each thing it draws. */
-  record(id: string, box: Rect): void {
+  record(id: string, box: Rect, parent?: string): void {
     this.target?.boxes.set(id, box);
+    if (parent !== undefined) this.target?.parents.set(id, parent);
   }
 
-  /** Things changed: draw again where they were and where they are now (`now`, CSS px of the view). null: everything. */
-  changed(ids: Iterable<string> | null, now: (id: string) => Rect | null, cam: Camera, vp: Viewport): void {
+  /**
+   * Things changed: draw again where they were and where they are now (`now`, CSS px of the view), and the sheets they were and are on, whole
+   * (FigCraft's areas of a change's ancestors, retained.rs: a sheet's auto layout moves the others when one leaves it). null: everything.
+   */
+  changed(ids: Iterable<string> | null, now: (id: string) => Rect | null, cam: Camera, vp: Viewport, parentOf: (id: string) => string | undefined = () => undefined): void {
     if (this.next) this.stats.drops++;
     this.next = null; // (a picture begun before the change would show it as it was)
+    this.preview = this.previewNext = null;
     const s = this.shown;
     if (this.dirty === "all" || !s) return;
     if (ids === null || s.z !== cam.zi + cam.zf) return void (this.dirty = "all");
     // (the view may have moved since the picture was last laid down: where things are now, in the picture's own place)
     const at = worldToScreen(cam, vp, s.origin);
-    for (const id of ids) {
+    const seen = new Set<string>();
+    const dirty = this.dirty;
+    const add = (id: string): void => {
+      if (seen.has(id)) return;
+      seen.add(id);
       const was = s.boxes.get(id);
-      if (was) this.dirty.push(was);
+      if (was) dirty.push(was);
       const is = now(id);
-      if (is) this.dirty.push(moved(is, -at.x, -at.y));
-      if (this.dirty.length > MAX_AREAS) return void (this.dirty = "all");
+      if (is) dirty.push(moved(is, -at.x, -at.y));
+    };
+    for (const id of ids) {
+      add(id);
+      // (the sheets it was on, as drawn, and is on now, up to the top)
+      for (let p = s.parents.get(id), n = 0; p !== undefined && n < 32; p = s.parents.get(p), n++) add(p);
+      for (let p = parentOf(id), n = 0; p !== undefined && n < 32; p = parentOf(p), n++) add(p);
+      if (dirty.length > MAX_AREAS) return void (this.dirty = "all");
     }
   }
 
@@ -115,6 +166,7 @@ export class RetainedView<V> {
   refresh(): void {
     const s = this.shown;
     if (s?.pending && !this.next) this.next = makeShot(s.view, s.frameId, s.dpr, { width: s.w, height: s.h }, s.cam);
+    if (this.preview?.pending) this.preview = null;
   }
 
   /** The zooms of the picture shown and of the one being drawn, and the last zoom laid down (for the debug panel and tests). */
@@ -124,21 +176,23 @@ export class RetainedView<V> {
 
   /** A new picture is being drawn: another frame is wanted. */
   get busy(): boolean {
-    return this.next !== null || this.waiting;
+    return this.next !== null || this.previewNext !== null || this.waiting;
   }
 
   /**
    * The things of the view onto `into` (any transform), from the kept picture. `draw` draws an area; `still`: the view has rested, so a
    * pan by part of a pixel or a picture that was not ready is made exact now.
    */
-  draw(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, weigh: WeighArea<V>, still: boolean): void {
+  draw(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, weigh: WeighArea<V>, chunks: Chunks<V, unknown>, still: boolean): void {
     const t0 = performance.now();
     this.weigh = weigh;
+    this.chunks = chunks;
     this.drawIn(into, view, cam, frameId, vp, dpr, draw, still);
     this.stats.longestDrawMs = Math.max(this.stats.longestDrawMs, performance.now() - t0);
   }
 
   private weigh: WeighArea<V> = () => 0;
+  private chunks: Chunks<V, unknown> | null = null;
 
   private drawIn(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, still: boolean): void {
     const z = cam.zi + cam.zf;
@@ -168,19 +222,40 @@ export class RetainedView<V> {
       // Another zoom or size: the kept picture scaled (soft, as FigCraft's zoom preview, at any distance) until the zoom holds still, then the
       // new one is drawn a band at a time. A picture begun for another zoom is dropped: the newest view wins, as FigCraft's newest request.
       if (this.next && (this.next.z !== z || this.next.w !== vp.width || this.next.h !== vp.height)) this.next = null;
+      const moving = now - this.zoomAt < SETTLE_MS;
       if (!this.next) {
-        if (now - this.zoomAt < SETTLE_MS) (this.waiting = true), this.stats.waits++;
+        if (moving) (this.waiting = true), this.stats.waits++;
         else (this.next = makeShot(view, frameId, dpr, vp, cam)), this.stats.starts++;
       }
+      // (while it moves, a preview of the view as it is now; one begun is finished first, so one always comes: the newest view is the next one's)
+      if (moving && !this.previewNext && !(this.preview && this.preview.z === z && this.preview.frameId === frameId)) this.previewNext = makeShot(view, frameId, dpr, vp, cam, true);
+      if (!moving) this.previewNext = null;
     } else {
       // Nothing to show scaled (the first frame, another frame of the canvas, a jump of many levels): drawn whole at once.
       this.clear();
       this.shown = s = makeShot(view, frameId, dpr, vp, cam);
       this.whole(s, cam, vp, draw);
     }
-    // (the bands first, then the newest picture is laid down: one whole in this frame shows in this frame, never only in a next one that may not come)
-    this.step(draw);
+    // (the bands first, then the newest pictures are laid down: one whole in this frame shows in this frame, never only in a next one that may not come)
+    const t0 = performance.now();
+    if (this.previewNext && this.stepShot(this.previewNext, draw, BAND_BUDGET_MS)) (this.preview = this.previewNext), (this.previewNext = null), this.stats.previews++;
+    if (this.next && this.stepShot(this.next, draw, BAND_BUDGET_MS - (performance.now() - t0))) {
+      this.shown = this.next;
+      this.next = null;
+      this.dirty = [];
+      this.stats.swaps++;
+    }
     s = this.shown!;
+    if (s.z === z) return this.layAt(into, s, cam, vp, z);
+    // Between zooms: the preview and the kept picture, the softer one under the other (a picture enlarged k times is k times softer; a preview
+    // starts PREVIEW_FACTOR times softer). The kept picture shrunk by a zoom out is sharp, the preview round it fills the view.
+    const p = this.preview && this.preview.frameId === frameId && this.preview.dpr === dpr ? this.preview : null;
+    const soft = (x: Shot<V>): number => (dpr / x.px) * Math.max(1, 2 ** (z - x.z));
+    const order = p ? (soft(p) > soft(s) ? [p, s] : [s, p]) : [s];
+    for (const x of order) this.layAt(into, x, cam, vp, z);
+  }
+
+  private layAt(into: CanvasRenderingContext2D, s: Shot<V>, cam: Camera, vp: Viewport, z: number): void {
     const at = worldToScreen(cam, vp, s.origin);
     this.lay(into, s, at.x, at.y, 2 ** (z - s.z));
   }
@@ -190,8 +265,8 @@ export class RetainedView<V> {
     const px = x * s.dpr, py = y * s.dpr;
     into.save();
     into.setTransform(1, 0, 0, 1, 0, 0);
-    into.imageSmoothingEnabled = k !== 1 || Math.abs(px - Math.round(px)) > 1e-3 || Math.abs(py - Math.round(py)) > 1e-3;
-    into.drawImage(s.canvas, px, py, s.canvas.width * k, s.canvas.height * k);
+    into.imageSmoothingEnabled = k !== 1 || s.px !== s.dpr || Math.abs(px - Math.round(px)) > 1e-3 || Math.abs(py - Math.round(py)) > 1e-3;
+    into.drawImage(s.canvas, px, py, s.w * s.dpr * k, s.h * s.dpr * k);
     into.restore();
   }
 
@@ -206,7 +281,7 @@ export class RetainedView<V> {
     const ox = dx / s.dpr, oy = dy / s.dpr, vp = { width: s.w, height: s.h };
     s.origin = screenToWorld(s.cam, vp, { x: -ox, y: -oy });
     s.cam = { ...s.cam, center: screenToWorld(s.cam, vp, { x: s.w / 2 - ox, y: s.h / 2 - oy }) };
-    for (const [id, b] of s.boxes) s.boxes.set(id, moved(b, ox, oy));
+    for (const [id, b] of s.boxes) s.boxes.set(id, moved(b, ox, oy)); // (what each is on stays as it was)
     if (this.dirty !== "all") this.dirty = this.dirty.map((b) => moved(b, ox, oy));
     // (the strips, a pixel wider so their edges join the moved part)
     if (ox > 0) this.paint(s, { minX: 0, minY: 0, maxX: ox + 1, maxY: s.h }, draw);
@@ -218,8 +293,8 @@ export class RetainedView<V> {
 
   /** Draw area `r` (CSS px) of the picture again: cleared, then everything that reaches it, cut to it. */
   private paint(s: Shot<V>, r: Rect, draw: DrawArea<V>): void {
-    const x0 = Math.max(0, Math.floor(r.minX * s.dpr) - 1), y0 = Math.max(0, Math.floor(r.minY * s.dpr) - 1);
-    const x1 = Math.min(s.canvas.width, Math.ceil(r.maxX * s.dpr) + 1), y1 = Math.min(s.canvas.height, Math.ceil(r.maxY * s.dpr) + 1);
+    const x0 = Math.max(0, Math.floor(r.minX * s.px) - 1), y0 = Math.max(0, Math.floor(r.minY * s.px) - 1);
+    const x1 = Math.min(s.canvas.width, Math.ceil(r.maxX * s.px) + 1), y1 = Math.min(s.canvas.height, Math.ceil(r.maxY * s.px) + 1);
     if (x1 <= x0 || y1 <= y0) return;
     const c = s.ctx;
     c.save();
@@ -228,9 +303,9 @@ export class RetainedView<V> {
     c.beginPath();
     c.rect(x0, y0, x1 - x0, y1 - y0);
     c.clip();
-    c.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
+    c.setTransform(s.px, 0, 0, s.px, 0, 0);
     this.target = s;
-    if (draw(c, { minX: x0 / s.dpr, minY: y0 / s.dpr, maxX: x1 / s.dpr, maxY: y1 / s.dpr }, s.view)) s.pending = true;
+    if (draw(c, { minX: x0 / s.px, minY: y0 / s.px, maxX: x1 / s.px, maxY: y1 / s.px }, s.view, { vp: { width: s.w, height: s.h }, px: s.px })) s.pending = true;
     this.target = null;
     c.restore();
   }
@@ -240,6 +315,7 @@ export class RetainedView<V> {
     this.dirty = [];
     s.pending = false;
     s.boxes.clear();
+    s.parents.clear();
     s.cam = cam;
     s.origin = screenToWorld(cam, vp, { x: 0, y: 0 });
     const t0 = performance.now();
@@ -248,31 +324,71 @@ export class RetainedView<V> {
     this.stats.longestWholeMs = Math.max(this.stats.longestWholeMs, performance.now() - t0);
   }
 
-  /** Draw bands of the new picture within this frame's time; when it is whole it becomes the kept one. */
-  private step(draw: DrawArea<V>): void {
-    const n = this.next;
-    if (!n) return;
+  /** Draw bands of `n` within `budget` ms of this frame (at least some of one, so it always gets drawn); true once it is whole. */
+  private stepShot(n: Shot<V>, draw: DrawArea<V>, budget: number): boolean {
     const t0 = performance.now();
-    // (a band is begun only when the last one's time still fits: at least one a frame, so the picture always gets drawn)
-    for (let first = true; n.row < n.canvas.height && (first || performance.now() - t0 + this.bandMs < BAND_BUDGET_MS); first = false) {
-      const b0 = performance.now();
-      // (a band holds about a third of the frame's budget of things, counted by the index: a crowded row gets a thin band)
-      const band = (rows: number): Rect => ({ minX: 0, minY: n.row / n.dpr, maxX: n.w, maxY: (n.row + rows) / n.dpr });
-      const fewest = Math.min(n.canvas.height - n.row, Math.ceil(n.canvas.height / MAX_BANDS));
-      let rows = Math.min(Math.max(MAX_BAND_ROWS, fewest), n.canvas.height - n.row);
-      let things = this.weigh(band(rows), n.view);
-      while (rows > fewest && things * this.msPerThing > BAND_BUDGET_MS / 3) things = this.weigh(band((rows = Math.max(fewest, rows >> 1))), n.view);
-      this.paint(n, band(rows), draw);
-      n.row += rows;
-      this.stats.bands++;
-      this.bandMs = performance.now() - b0;
-      this.stats.longestBandMs = Math.max(this.stats.longestBandMs, this.bandMs);
-      if (things > 20) this.msPerThing = 0.7 * this.msPerThing + 0.3 * (this.bandMs / things);
+    const at: Drawn = { vp: { width: n.w, height: n.h }, px: n.px };
+    const k = this.chunks;
+    for (let first = true; n.row < n.canvas.height && (first || performance.now() - t0 < budget); first = false) {
+      if (!n.band) {
+        // (a band holds about a third of the frame's budget of things, counted by the index: a crowded row gets a thinner band)
+        const band = (rows: number): Rect => ({ minX: 0, minY: n.row / n.px, maxX: n.w, maxY: (n.row + rows) / n.px });
+        const fewest = Math.min(n.canvas.height - n.row, n.px !== n.dpr ? PREVIEW_MIN_ROWS : Math.ceil(n.canvas.height / MAX_BANDS));
+        let rows = Math.min(Math.max(MAX_BAND_ROWS, fewest), n.canvas.height - n.row);
+        let things = this.weigh(band(rows), n.view, at);
+        while (rows > fewest && things * this.msPerThing > BAND_BUDGET_MS / 3) things = this.weigh(band((rows = Math.max(fewest, rows >> 1))), n.view, at);
+        if (!k) {
+          const b0 = performance.now();
+          this.paint(n, band(rows), draw);
+          n.row += rows;
+          this.stats.bands++;
+          this.bandMs = performance.now() - b0;
+          this.stats.longestBandMs = Math.max(this.stats.longestBandMs, this.bandMs);
+          continue;
+        }
+        // (its things listed once, drawn over as many frames as they need: a band crowded beyond any thinness never holds a frame up)
+        const rect = this.clipRect(n, band(rows));
+        this.target = n;
+        const list = k.list(rect.css, n.view, at);
+        this.target = null;
+        n.band = { rows, list, size: k.size(list), done: 0, rect: rect.css };
+        this.inBand(n, rect, () => undefined, true);
+        this.stats.bands++;
+      }
+      const b = n.band;
+      // (as many things as the time left allows, at what a thing has cost so far)
+      const left = Math.max(1, budget - (performance.now() - t0));
+      const to = Math.max(b.done + 1, k!.end(b.list, Math.min(b.size, b.done + Math.max(16, Math.floor(left / this.msPerThing)))));
+      const c0 = performance.now();
+      if (b.size) this.inBand(n, this.clipRect(n, b.rect), (c) => { if (k!.draw(c, b.list, b.done, Math.min(to, b.size), at)) n.pending = true; }, false);
+      const ms = performance.now() - c0, drawn = Math.min(to, b.size) - b.done;
+      if (drawn > 20) this.msPerThing = 0.7 * this.msPerThing + 0.3 * (ms / drawn);
+      this.stats.longestBandMs = Math.max(this.stats.longestBandMs, ms);
+      b.done = Math.min(to, b.size);
+      if (b.done >= b.size) (n.row += b.rows), (n.band = null);
     }
-    if (n.row < n.canvas.height) return;
-    this.shown = n;
-    this.next = null;
-    this.dirty = [];
-    this.stats.swaps++;
+    return n.row >= n.canvas.height;
+  }
+
+  /** A band's rectangle in the picture's device px (a pixel wider, as `paint`'s) and in its CSS px. */
+  private clipRect(s: Shot<V>, r: Rect): { x0: number; y0: number; x1: number; y1: number; css: Rect } {
+    const x0 = Math.max(0, Math.floor(r.minX * s.px) - 1), y0 = Math.max(0, Math.floor(r.minY * s.px) - 1);
+    const x1 = Math.min(s.canvas.width, Math.ceil(r.maxX * s.px) + 1), y1 = Math.min(s.canvas.height, Math.ceil(r.maxY * s.px) + 1);
+    return { x0, y0, x1, y1, css: { minX: x0 / s.px, minY: y0 / s.px, maxX: x1 / s.px, maxY: y1 / s.px } };
+  }
+
+  /** Draw into a band of `s`, cut to it (cleared first when `clear`). */
+  private inBand(s: Shot<V>, r: { x0: number; y0: number; x1: number; y1: number }, body: (c: CanvasRenderingContext2D) => void, clear: boolean): void {
+    if (r.x1 <= r.x0 || r.y1 <= r.y0) return;
+    const c = s.ctx;
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (clear) c.clearRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    c.beginPath();
+    c.rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    c.clip();
+    c.setTransform(s.px, 0, 0, s.px, 0, 0);
+    body(c);
+    c.restore();
   }
 }

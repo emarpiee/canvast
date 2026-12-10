@@ -35,7 +35,7 @@ import { AssetLibrary } from "../assets/asset-library";
 import { be } from "../doc/plural";
 import { labelOf } from "../ui/layers-panel";
 import { layoutHandles } from "../interaction/layout-handles";
-import { isContainer } from "../doc/containers";
+import { adjustsContents, isContainer } from "../doc/containers";
 import { hasShadow, needsNeighbours } from "../doc/adjust";
 import { AssetNames } from "../app/asset-names";
 import { isLabelled, itemLabels, labelCandidates } from "../render/item-label";
@@ -102,7 +102,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       if (!po) return null;
       const e = reach(po);
       return { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e };
-    }, view.camera, vp);
+    }, view.camera, vp, (id) => doc.get(id)?.parent);
   };
   // Content too small to draw individually is shown as a density preview (ADR 0010).
   const density = new DensityLayer();
@@ -152,6 +152,9 @@ export function createCanvasView(d: CanvasViewDeps) {
   // Objects with a blend mode (ADR 0047): tiles hold paint without its backdrop, so a view that shows one is drawn directly.
   // So is one with a blur, sharpen or grain on a shape or text: it needs what lies beyond a tile's edge, so a tile would show seams.
   const needsDirect = (o: CanvasObject | undefined): boolean => !!o && (!!o.blend || (o.kind !== "image" && needsNeighbours(o.adjust)) || hasShadow(o.adjust));
+  /** How far (CSS px) a band or strip of the kept picture looks past itself for effects that spread into it, at most; and past how many
+   * objects with effects in view it stops looking and takes the most. */
+  const MAX_EFFECT_REACH = 256, MAX_EFFECTS_LOOKED = 64;
   /** The objects drawn on their own while an adjustment shape is in view and the view is drawn directly (ADR 0188). */
   let objectsLayer: HTMLCanvasElement | null = null;
   let objectsSoft: HTMLCanvasElement | null = null;
@@ -226,29 +229,62 @@ export function createCanvasView(d: CanvasViewDeps) {
     let tiled: ReturnType<TileCache["draw"]> = null;
     let visible: ReturnType<typeof visibleObjects> | null = null;
     let t2 = t1;
+    // (a blend mode mixes with the paper under it, which the kept picture does not hold: such a view is drawn directly. Other effects, a blur,
+    // a shadow, a sheet's adjustments, are drawn in the kept picture, its bands and strips taking in what lies within their reach, as FigCraft's
+    // bands overlap by what blurs read: `effectReach`, the farthest an effect in view spreads)
+    let blendMode = false, effectReach = 0, looked = 0;
     for (const id of blended) {
       const o = doc.get(id);
       if (!o || o.hidden) continue;
       const oc = cameraIn(fc, o.frame ?? doc.space.world);
-      if (isCoarse(fc, o.frame ?? doc.space.world) || (oc && projectObject(o, oc, vp, { keepTiny: true }))) {
-        blendShown = true;
-        break;
-      }
+      const coarse = isCoarse(fc, o.frame ?? doc.space.world);
+      const po = coarse ? null : oc && projectObject(o, oc, vp, { keepTiny: true });
+      if (!coarse && !po) continue;
+      blendShown = true;
+      if (o.blend) blendMode = true;
+      effectReach = Math.max(effectReach, coarse || ++looked > MAX_EFFECTS_LOOKED ? MAX_EFFECT_REACH : Math.min(MAX_EFFECT_REACH, adjustReach(po!)));
+      if (blendMode || effectReach >= MAX_EFFECT_REACH) break;
     }
     // The kept picture (FigCraft's retained rendering) in place of the tiles: a pan draws the strips it uncovers, an edit its areas, a zoom
     // shows the picture scaled while the new one is drawn a band at a time. (`tiles.enabled` off: drawn directly, as the picture check compares.)
-    if (editor.preview.kind === "none" && !blendShown && tiles.enabled && !shot) {
-      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at) => {
-        const list = visibleObjects(doc, index, null, at, vp, undefined, undefined, undefined, area, true);
+    if (editor.preview.kind === "none" && !blendMode && tiles.enabled && !shot) {
+      /** What reaches `area` of a picture (and what lies within an effect's reach of it), projected into the picture's own viewport: a
+       * preview's is wider than the view, at a quarter of its pixels. Each thing's place is noted for an edit's areas. */
+      const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
+        const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
+        const list = visibleObjects(doc, index, null, at, drawn.vp, undefined, undefined, undefined, near, true);
         for (const po of list) {
           const e = reach(po);
-          retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e });
+          retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e }, po.obj.parent);
         }
-        return drawObjects(c, list, assets, vp, dpr, theme, undefined, lod);
-      }, (area, at) => {
+        return list;
+      };
+      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at, drawn) => drawObjects(c, listArea(area, at, drawn), assets, drawn.vp, drawn.px, theme, undefined, lod), (area, at, drawn) => {
         let n = 0;
-        for (const { cam: vc, index: ix } of index.views(at)) n += ix.query(vc, vp, 8, area).candidates;
+        for (const { cam: vc, index: ix } of index.views(at)) n += ix.query(vc, drawn.vp, 8, area).candidates;
         return n;
+      }, {
+        // (a crowded band drawn some things a frame: never cut between a sheet drawn as one picture, with adjustments, and what is on it)
+        list: (area, at, drawn) => {
+          const objs = listArea(area, at, drawn);
+          const adjusted = new Set(objs.filter((po) => adjustsContents(po.obj)).map((po) => po.obj.id));
+          const onAdjusted = objs.map((po) => {
+            if (!adjusted.size) return false;
+            for (let p = po.obj.parent, k = 0; p !== undefined && k < 32; p = doc.get(p)?.parent, k++) if (adjusted.has(p)) return true;
+            return false;
+          });
+          return { objs, runs: batchRuns(objs), onAdjusted };
+        },
+        size: (l) => (l as { objs: ProjectedObject[] }).objs.length,
+        draw: (c, l, from, to, drawn) => {
+          const { objs, runs } = l as { objs: ProjectedObject[]; runs: ReturnType<typeof batchRuns> };
+          return drawObjects(c, objs.slice(from, to), assets, drawn.vp, drawn.px, theme, runs, lod);
+        },
+        end: (l, at) => {
+          const { onAdjusted } = l as { onAdjusted: boolean[] };
+          while (at < onAdjusted.length && onAdjusted[at]) at++;
+          return at;
+        },
       }, still);
       return { tiled: null, visible: null, t1, t2: performance.now(), retained: true };
     }

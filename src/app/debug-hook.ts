@@ -251,7 +251,7 @@ export interface DebugHook {
   shownVsDirect(limit: number): { blocks: number; bad: number; sharp: number; shown?: string; direct?: string };
   /** What the kept picture of the view has drawn: whole views, strips and areas, bands of a new picture, and new pictures swapped in. */
   /** Things in view that the kept picture's bands would miss: the view asked whole, and as `bands` horizontal bands of the area query. */
-  retainedStats(): { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number; busy: boolean; zooms: unknown };
+  retainedStats(): { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number; previews: number; busy: boolean; zooms: unknown };
   tileStats(): { last: TileFrame | null; weight: number; held: number; renderedTotal: number; ahead: number; ringLeft: number; ringTotal: number; restarts: { offset: number; key: number; lastOffset: null | { ax: number; ay: number } } };
   /** Decoded images held (count, bytes, budget), and set the budget in bytes (ADR 0027). */
   decodedStats(): { count: number; bytes: number; budget: number; maxRunning: number };
@@ -372,7 +372,7 @@ export interface DebugDeps {
   setView: (v: AppView) => void;
   tiles: TileCache;
   /** The kept picture of the view (render/retained.ts). */
-  retained: { readonly stats: { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number }; readonly busy: boolean; readonly zooms: unknown };
+  retained: { readonly stats: { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number; previews: number }; readonly busy: boolean; readonly zooms: unknown };
   density: DensityLayer;
   quality: QualityGovernor;
   /** Resolves when the index of a big document has been built slice by slice. */
