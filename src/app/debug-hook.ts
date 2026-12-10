@@ -249,6 +249,8 @@ export interface DebugHook {
    * (JPEG) when a block differs. It draws the frame twice more (the check's own time).
    */
   shownVsDirect(limit: number): { blocks: number; bad: number; sharp: number; shown?: string; direct?: string };
+  /** What the kept picture of the view has drawn: whole views, strips and areas, bands of a new picture, and new pictures swapped in. */
+  retainedStats(): { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; busy: boolean };
   tileStats(): { last: TileFrame | null; weight: number; held: number; renderedTotal: number; ahead: number; ringLeft: number; ringTotal: number; restarts: { offset: number; key: number; lastOffset: null | { ax: number; ay: number } } };
   /** Decoded images held (count, bytes, budget), and set the budget in bytes (ADR 0027). */
   decodedStats(): { count: number; bytes: number; budget: number; maxRunning: number };
@@ -368,6 +370,8 @@ export interface DebugDeps {
   getSetting: (key: string) => unknown;
   setView: (v: AppView) => void;
   tiles: TileCache;
+  /** The kept picture of the view (render/retained.ts). */
+  retained: { readonly stats: { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number }; readonly busy: boolean };
   density: DensityLayer;
   quality: QualityGovernor;
   /** Resolves when the index of a big document has been built slice by slice. */
@@ -738,6 +742,7 @@ export function installDebugHook(
       const sharp = edges(a) / Math.max(1, edges(b));
       return bad || sharp < 0.8 ? { blocks, bad, sharp, shown: shown.toDataURL("image/jpeg", 0.7), direct: direct.toDataURL("image/jpeg", 0.7) } : { blocks, bad, sharp };
     },
+    retainedStats: () => ({ ...deps.retained.stats, busy: deps.retained.busy }),
     tileStats: () => ({ last: stats.last?.tiles ?? null, weight: deps.tiles.lastFullObjects, held: deps.tiles.tileCount, renderedTotal: deps.tiles.renderedTotal, ahead: deps.tiles.aheadTiles, ringLeft: deps.tiles.ringLeft, ringTotal: deps.tiles.ringTotal, restarts: { ...deps.tiles.restarts } }),
     benchRun: (frames, mode = "panzoom") => {
       const total: number[] = [];

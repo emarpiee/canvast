@@ -258,7 +258,11 @@ export class TileCache {
   ) {}
 
   /** Drop everything (document replaced, theme changed). */
+  /** Told what the tiles drop (the kept picture of the view drops the same: render/retained.ts): ids changed, null: everything, "pending": pictures now ready. */
+  onDrop: (what: ReadonlySet<ObjectId> | null | "pending") => void = () => undefined;
+
   clear(): void {
+    this.onDrop(null);
     if (this.gen) for (const t of this.gen.tiles.values()) this.release(t);
     this.gen = null;
     this.ringArgs = null;
@@ -286,6 +290,7 @@ export class TileCache {
 
   /** Objects changed (null: the whole document was replaced). Their tiles re-render on the next frame. */
   invalidate(changed: ReadonlySet<ObjectId> | null): void {
+    if (changed) this.onDrop(changed);
     this.edits++;
     if (!changed) this.clear();
     else {
@@ -296,6 +301,7 @@ export class TileCache {
 
   /** An image finished loading: re-render tiles that showed a placeholder. */
   dropPending(): void {
+    this.onDrop("pending");
     this.edits++;
     this.dropAhead();
     if (!this.gen) return;

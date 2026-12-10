@@ -18,6 +18,7 @@ import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
 import { coverObject, projectObject } from "../render/projection";
 import { TileCache } from "../render/tile-cache";
+import { RetainedView } from "../render/retained";
 import { adjustReach } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
 import type { SceneTheme } from "../render/scene-renderer";
@@ -85,6 +86,24 @@ export function createCanvasView(d: CanvasViewDeps) {
     (id) => doc.get(id),
     () => invalidate(),
   );
+  // The kept picture of the view (FigCraft's retained rendering): drawn in place of the tiles; it drops what they drop.
+  const retained = new RetainedView<typeof view.frameCamera>();
+  /** Extra CSS px round an object's box for antialiasing, line width and adjustments. */
+  const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : 2) + adjustReach(po);
+  tiles.onDrop = (what) => {
+    if (what === "pending") return retained.refresh();
+    const fc = view.frameCamera, vp = view.viewport;
+    retained.changed(what, (id) => {
+      const o = doc.get(id);
+      if (!o || o.hidden) return null;
+      if (isCoarse(fc, o.frame ?? doc.space.world)) return { minX: -1e9, minY: -1e9, maxX: 1e9, maxY: 1e9 };
+      const oc = cameraIn(fc, o.frame ?? doc.space.world);
+      const po = oc && projectObject(o, oc, vp, { keepTiny: true });
+      if (!po) return null;
+      const e = reach(po);
+      return { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e };
+    }, view.camera, vp);
+  };
   // Content too small to draw individually is shown as a density preview (ADR 0010).
   const density = new DensityLayer();
   /** Which objects are sheets (kept up to date from the changes), and the names drawn above them as last painted. */
@@ -192,7 +211,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
   let agentPointerAt: { x: number; y: number } | null = null;
   /** The canvas's things (the paper, the dots of what is too small, the tiles or the things drawn directly) onto `into`: the kept picture, or a screenshot. */
-  const drawScene = (into: CanvasRenderingContext2D, editor: EditorState, settings: SettingsStore, assets: AssetLibrary, theme: Theme & SceneTheme, dpr: number, cam: typeof view.camera, fc: typeof view.frameCamera, vp: typeof view.viewport, shot: { pattern: boolean; overlays: boolean; transparent: boolean } | undefined) => {
+  const drawScene = (into: CanvasRenderingContext2D, editor: EditorState, settings: SettingsStore, assets: AssetLibrary, theme: Theme & SceneTheme, dpr: number, cam: typeof view.camera, fc: typeof view.frameCamera, vp: typeof view.viewport, shot: { pattern: boolean; overlays: boolean; transparent: boolean } | undefined, still: boolean) => {
     // Axes and landmarks are world-frame content, re-expressed in the camera frame (once per frame change).
     if (backdrop?.f !== fc.f) backdrop = { f: fc.f, ...worldBackdrop(fc.f, LANDMARKS) };
     renderFrame(into, cam, vp, dpr, theme, backdrop!.landmarks, backdrop!.origin, shot && !shot.pattern ? "none" : settings.get("ui.pattern"), !shot?.transparent);
@@ -216,8 +235,23 @@ export function createCanvasView(d: CanvasViewDeps) {
         break;
       }
     }
-    /** Extra CSS px round an object's box for antialiasing, line width and adjustments. */
-    const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : 2) + adjustReach(po);
+    // The kept picture (FigCraft's retained rendering) in place of the tiles: a pan draws the strips it uncovers, an edit its areas, a zoom
+    // shows the picture scaled while the new one is drawn a band at a time. (`tiles.enabled` off: drawn directly, as the picture check compares.)
+    if (editor.preview.kind === "none" && !blendShown && tiles.enabled && !shot) {
+      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at) => {
+        const list = visibleObjects(doc, index, null, at, vp, undefined, undefined, undefined, area, true);
+        for (const po of list) {
+          const e = reach(po);
+          retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e });
+        }
+        return drawObjects(c, list, assets, vp, dpr, theme, undefined, lod);
+      }, (area, at) => {
+        let n = 0;
+        for (const { cam: vc, index: ix } of index.views(at)) n += ix.query(vc, vp, 8, area).candidates;
+        return n;
+      }, still);
+      return { tiled: null, visible: null, t1, t2: performance.now(), retained: true };
+    }
     tiled =
       editor.preview.kind === "none" && !blendShown
         ? tiles.draw(
@@ -291,7 +325,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       } else drawObjects(into, visible, assets, vp, dpr, theme, undefined, lod);
       tiles.directMs = performance.now() - direct0; // (a view slow to draw directly zooms over its scaled tiles instead)
     }
-    return { tiled, visible, t1, t2 };
+    return { tiled, visible, t1, t2, retained: false };
   };
   /** Render synchronously and return the timing breakdown. */
   const renderNow = (shot?: { pattern: boolean; overlays: boolean; transparent: boolean }): FrameBreakdown => {
@@ -306,7 +340,8 @@ export function createCanvasView(d: CanvasViewDeps) {
       lastCam = cam;
     }
     const moving = t0 - movedAt < HOVER_REST_MS;
-    if (moving && !hoverTimer) hoverTimer = setTimeout(() => ((hoverTimer = null), invalidateOverlays()), HOVER_REST_MS);
+    // (at rest the kept picture is made exact too: a pan by part of a pixel, a picture that was not ready)
+    if (moving && !hoverTimer) hoverTimer = setTimeout(() => ((hoverTimer = null), invalidate()), HOVER_REST_MS);
     // (the bars by the selection hide while the view moves, the owner's ask: they read it after each frame (`drawn`), and the frame at rest
     // comes from the timer above. Never `editor.changed()` here: it drew every panel again, and a name being typed in one was lost)
     editor.viewMoving = moving;
@@ -329,7 +364,10 @@ export function createCanvasView(d: CanvasViewDeps) {
         baseCtx.setTransform(ctx.getTransform());
       }
       baseKey = shot ? null : key;
-      ({ tiled, visible, t1, t2 } = drawScene(into, editor, settings, assets, theme, dpr, cam, fc, vp, shot));
+      let kept = false;
+      ({ tiled, visible, t1, t2, retained: kept } = drawScene(into, editor, settings, assets, theme, dpr, cam, fc, vp, shot, !moving));
+      // (a new picture being drawn a band at a time: the next frame goes on with it)
+      if (kept && retained.busy) invalidate();
     }
     if (!shot) {
       ctx.save();
@@ -477,7 +515,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   };
   return {
     follow,
-    index, indexSync, tiles, density, objectsUsers, fillUsersOf, invalidate, renderNow, draw,
+    index, indexSync, tiles, retained, density, objectsUsers, fillUsersOf, invalidate, renderNow, draw,
     labels: (): ItemLabel[] => labels,
     agentPointerAt: () => agentPointerAt,
     draws: () => drawCount,

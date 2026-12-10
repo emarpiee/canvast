@@ -3663,7 +3663,7 @@ async function start(): Promise<void> {
         invalidate();
         return engine.nextFrame();
       },
-      { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, tiles, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
+      { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, tiles, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
         agentRun: async (id, options) => { const r = await answer(registry, "run", { id, options }, settings.get("agents.readOnly"), watchItems); agentRan("run", { id, options }, r); return r; },
         agentShown: (connected) => showAgentChip(connected) },

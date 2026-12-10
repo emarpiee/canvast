@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.83 — Smooth pan and zoom on a full canvas (2026-12-10)
+
+- **Changed:** the canvas is drawn from one kept picture of the view instead of many small tiles: a pan draws only the strip it uncovers, an edit only where it changed, and a zoom shows the picture scaled until it holds still, then sharpens in a few frames without stopping ([Rendering](README.md#rendering))
+- **Changed:** the view no longer slows for a moment after it stops moving ([Rendering](README.md#rendering))
+
+### For developers
+
+- `src/render/retained.ts` (as FigCraft's `retained.rs` and its browser `Steps`); `#debug` `retainedStats()`; the tile cache tells the kept picture what it drops (`onDrop`). `tests/e2e/tiles.spec.ts`, the pan budget's tile counts and the benches still describe the tile cache: to be moved to the kept picture
+
 ## 1.3.82 — No hitch when a pan starts or ends (2026-12-10)
 
 - **Changed:** starting or ending a pan, a drag or any gesture on a full canvas no longer stops the view for a moment: a command is found by its id in the part of the app that gives it, not by listing every command ([How it works](README.md#how-it-works))
