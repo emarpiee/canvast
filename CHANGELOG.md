@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.79 — A picture check for the speed work (2026-12-10)
+
+### For developers
+
+- `#debug`: `shownVsDirect(limit)` compares the frame shown with the same frame drawn directly (16 × 16 blocks, and how sharp it is), for the speed tests
+
 ## 1.3.78 — Checks run again (2026-12-10)
 
 ### For developers

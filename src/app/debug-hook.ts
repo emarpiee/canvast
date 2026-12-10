@@ -242,6 +242,13 @@ export interface DebugHook {
   /** Turn the raster tile cache on or off (to compare against direct rendering). */
   setTileCache(on: boolean): void;
   /** Tile use of the last rendered frame (null: rendered directly), and tiles held. */
+  /**
+   * What the canvas shows now against the same frame drawn directly (pictures off, everything else the same: the outlines, the names, a
+   * drag going on): the share of 16 × 16 blocks whose mean colour differs by more than `limit`. A soft picture while moving matches; a
+   * missing, cut or doubled piece does not. `sharp`: how sharp it is against the direct one (1 the same; a blurred one less). Both pictures
+   * (JPEG) when a block differs. It draws the frame twice more (the check's own time).
+   */
+  shownVsDirect(limit: number): { blocks: number; bad: number; sharp: number; shown?: string; direct?: string };
   tileStats(): { last: TileFrame | null; weight: number; held: number; renderedTotal: number; ahead: number; ringLeft: number; ringTotal: number; restarts: { offset: number; key: number; lastOffset: null | { ax: number; ay: number } } };
   /** Decoded images held (count, bytes, budget), and set the budget in bytes (ADR 0027). */
   decodedStats(): { count: number; bytes: number; budget: number; maxRunning: number };
@@ -687,6 +694,50 @@ export function installDebugHook(
     qualityLevel: () => deps.quality.level,
     setQualityLevel: (l) => deps.quality.force(l),
     setDecodedBudget: (bytes) => session.assets!.setBudget(bytes),
+    shownVsDirect: (limit) => {
+      const c = document.getElementById("canvas") as HTMLCanvasElement;
+      const grab = (): HTMLCanvasElement => {
+        const k = document.createElement("canvas");
+        k.width = c.width;
+        k.height = c.height;
+        k.getContext("2d")!.drawImage(c, 0, 0);
+        return k;
+      };
+      renderNow(); // (the frame as shown, drawn now: the same moment as the direct one)
+      const shown = grab();
+      deps.tiles.enabled = false; // (drawn directly; the tiles are kept, not cleared: the next frame uses them again)
+      renderNow();
+      const direct = grab();
+      deps.tiles.enabled = true;
+
+      renderNow();
+      const a = shown.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      const b = direct.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      const B = 16, w = c.width, h = c.height;
+      let blocks = 0, bad = 0;
+      for (let by = 0; by + B <= h; by += B) for (let bx = 0; bx + B <= w; bx += B) {
+        let d0 = 0, d1 = 0, d2 = 0;
+        for (let y = by; y < by + B; y++) for (let x = bx; x < bx + B; x++) {
+          const i = (y * w + x) * 4;
+          d0 += a[i]! - b[i]!;
+          d1 += a[i + 1]! - b[i + 1]!;
+          d2 += a[i + 2]! - b[i + 2]!;
+        }
+        blocks++;
+        if (Math.max(Math.abs(d0), Math.abs(d1), Math.abs(d2)) / (B * B) > limit) bad++;
+      }
+      // (sharpness: the grey difference to the right and below, summed; blur lowers it, the same frame drawn two ways keeps it)
+      const edges = (d: Uint8ClampedArray): number => {
+        let e = 0;
+        for (let y = 0; y < h - 1; y += 2) for (let x = 0; x < w - 1; x++) {
+          const i = (y * w + x) * 4, g = d[i]! + d[i + 1]! + d[i + 2]!;
+          e += Math.abs(g - d[i + 4]! - d[i + 5]! - d[i + 6]!) + Math.abs(g - d[i + w * 4]! - d[i + w * 4 + 1]! - d[i + w * 4 + 2]!);
+        }
+        return e;
+      };
+      const sharp = edges(a) / Math.max(1, edges(b));
+      return bad || sharp < 0.8 ? { blocks, bad, sharp, shown: shown.toDataURL("image/jpeg", 0.7), direct: direct.toDataURL("image/jpeg", 0.7) } : { blocks, bad, sharp };
+    },
     tileStats: () => ({ last: stats.last?.tiles ?? null, weight: deps.tiles.lastFullObjects, held: deps.tiles.tileCount, renderedTotal: deps.tiles.renderedTotal, ahead: deps.tiles.aheadTiles, ringLeft: deps.tiles.ringLeft, ringTotal: deps.tiles.ringTotal, restarts: { ...deps.tiles.restarts } }),
     benchRun: (frames, mode = "panzoom") => {
       const total: number[] = [];
