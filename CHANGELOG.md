@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.78 — Checks run again (2026-12-10)
+
+### For developers
+
+- `package.json`: `check:titles`, `bench:zoom-pan` and `bench:profile` are back (left out when 1.3.76 was put together), so CI's checks run
+
 ## 1.3.76 — The fixes of 1.3.1 to 1.3.71 on main (2026-12-10)
 
 - **Changed:** every fix and feature of 1.3.1 to 1.3.71 that is not about drawing speed (text, snapping and the magnet, moving, the bars, the Library, the `#debug` panel) is on main; the drawing speed work of those versions is left out and starts again from here ([The endless canvas](README.md#the-endless-canvas))
