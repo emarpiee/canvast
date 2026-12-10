@@ -210,6 +210,8 @@ export function createCanvasView(d: CanvasViewDeps) {
 
   // (the hover outline waits while the view pans or zooms, so the picture moves clean; cameras are replaced, never changed, on a move)
   let lastCam: unknown = null, movedAt = -Infinity, hoverTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The frame of the canvas the kept picture was last drawn in (its pictures are carried into the next one the view moves into). */
+  let keptFrame: Frame | null = null;
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
   let agentPointerAt: { x: number; y: number } | null = null;
@@ -248,12 +250,15 @@ export function createCanvasView(d: CanvasViewDeps) {
     // The kept picture (FigCraft's retained rendering) in place of the tiles: a pan draws the strips it uncovers, an edit its areas, a zoom
     // shows the picture scaled while the new one is drawn a band at a time. (`tiles.enabled` off: drawn directly, as the picture check compares.)
     if (editor.preview.kind === "none" && !blendMode && tiles.enabled && !shot) {
+      // (another canvas: nothing kept of the last one is shown, whatever its frames' numbers)
+      if (keptFrame && keptFrame.space !== fc.f.space) retained.clear();
       /** What reaches `area` of a picture (and what lies within an effect's reach of it), projected into the picture's own viewport: a
        * preview's is wider than the view, at a quarter of its pixels. Each thing's place is noted for an edit's areas. */
       const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
         const list = visibleObjects(doc, index, null, at, drawn.vp, undefined, undefined, undefined, near, true);
         for (const po of list) {
+          if (po.cover) retained.cover();
           const e = reach(po);
           retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e }, po.obj.parent);
         }
@@ -286,10 +291,14 @@ export function createCanvasView(d: CanvasViewDeps) {
           return at;
         },
       }, (dz) => {
-        // (the view dz levels out, in the same frame of the canvas: what is round the view)
+        // (the view dz levels out: what is round the view. Out in a coarser frame of the canvas, its camera is that view in this frame's
+        // numbers, so the picture lies with the others; its things are drawn from that frame as any view draws them)
         const fc2 = normalize(fc.f.space, { ...fc, z: fc.z + dz });
-        return fc2.f === fc.f ? { view: fc2, cam: localCamera(fc2) } : null;
-      }, still);
+        if (fc2.f === fc.f) return { view: fc2, cam: localCamera(fc2) };
+        const cam2 = cameraIn(fc2, fc.f);
+        return cam2 ? { view: fc2, cam: cam2 } : null;
+      }, (id) => (keptFrame && keptFrame.id === id && keptFrame.space === fc.f.space ? cameraIn(fc, keptFrame) : null), still);
+      keptFrame = fc.f;
       return { tiled: null, visible: null, t1, t2: performance.now(), retained: true };
     }
     tiled =

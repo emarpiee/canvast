@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.88 — Pictures of one canvas never shown in another (2026-12-11)
+
+- **Fixed before release:** after opening another canvas, a zoom could show pictures of the last one (stars of one canvas over the boards of another): its pictures are dropped on a change of canvas, and on a change that redraws everything ([Rendering](README.md#rendering))
+- **Fixed before release:** a zoom into another frame of the canvas laid the pictures kept a zoom step off, a box of the wrong picture in the middle of the view: they are placed from the view as it is now ([Rendering](README.md#rendering))
+- **Fixed before release:** a picture drawn deep inside something large (a glow, a background) showed it as a flat box once shrunk by a zoom out: a preview or a near surround is laid over it there ([Rendering](README.md#rendering))
+- **Fixed before release:** a fast wheel zoom out left a ring bare after each notch: the preview reaches a notch and a half ahead, across frames of the canvas too, and so does what is drawn round the view ([Rendering](README.md#rendering))
+
 ## 1.3.87 — No glow, no bare edges while zooming (2026-12-11)
 
 - **Fixed before release:** while zooming, the soft pictures under the sharp one showed through round its things, a glow round pictures and words: each picture is laid only where the sharper ones do not reach ([Rendering](README.md#rendering))

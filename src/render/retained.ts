@@ -64,6 +64,9 @@ interface Shot<V> {
   stale: boolean;
   /** When it was begun (ms): how long a preview takes, for how far ahead of a zoom the next is drawn. */
   begun: number;
+  /** Something far coarser covers its whole view, drawn as its colour there (render/coarse.ts): right at its own zoom and closer, a flat
+   * box once shrunk by a zoom out. */
+  covered: boolean;
 }
 
 /** Changed areas past this many, or covering more than this share of the view, draw the view again whole. */
@@ -104,7 +107,7 @@ function makeShot<V>(view: V, frameId: number, dpr: number, vp: Viewport, cam: C
   // (on the graphics chip, as the canvas it is laid on: a pan copies it within the chip and only the strips are drawn. Drawn by the processor,
   // the whole picture went up to the chip on every frame: 40 ms a frame on a modest chip)
   const ctx = canvas.getContext("2d")!;
-  return { view, canvas, ctx, frameId, dpr, px, w, h, z: cam.zi + cam.zf, origin: screenToWorld(cam, vp, { x: 0, y: 0 }), cam, boxes: new Map(), parents: new Map(), pending: false, row: 0, band: null, later: [], stale: false, begun: performance.now() };
+  return { view, canvas, ctx, frameId, dpr, px, w, h, z: cam.zi + cam.zf, origin: screenToWorld(cam, vp, { x: 0, y: 0 }), cam, boxes: new Map(), parents: new Map(), pending: false, row: 0, band: null, later: [], stale: false, begun: performance.now(), covered: false };
 }
 
 /**
@@ -159,11 +162,13 @@ export class RetainedView<V> {
   /** How fast the zoom moves (levels per ms, smoothed) and how long a preview takes to draw (ms): a zoom out's preview is drawn as far out as
    * the zoom will be once it is done, or it came smaller than the view and left its edges bare. */
   private zoomSpeed = 0;
+  /** The last zoom step (levels): a wheel's notch jumps at once, so a preview a notch behind left a ring bare until the next. */
+  private zoomStep = 0;
   private previewMs = 50;
-  /** The camera, view size and frame of the canvas last laid down: on a move into another frame the pictures kept are carried over. */
-  private lastCam: Camera | null = null;
-  private lastVp: Viewport = { width: 0, height: 0 };
+  /** The frame of the canvas last laid down: on a move into another frame the pictures kept are carried over. */
   private lastFrame = NaN;
+  /** The view as it is, expressed in frame `id` of the canvas (null: not the frame last laid down, or too far). */
+  private camIn: (id: number) => Camera | null = () => null;
   /** Frames drawn whole, strips and areas drawn, bands drawn (for the debug panel and tests). */
   readonly stats = { whole: 0, parts: 0, bands: 0, swaps: 0, longestBandMs: 0, longestDrawMs: 0, longestWholeMs: 0, starts: 0, drops: 0, waits: 0, previews: 0, surrounds: 0, bare: 0, bareFrames: 0, bareSum: 0, laid: 0, bareNow: 0 };
 
@@ -175,6 +180,11 @@ export class RetainedView<V> {
     this.surrounds.clear();
     this.surroundNext = null;
     this.dirty = [];
+  }
+
+  /** What is being drawn holds a thing far coarser than the view, drawn as its colour over the whole view. */
+  cover(): void {
+    if (this.target) this.target.covered = true;
   }
 
   /** The thing `id` was drawn at `box` (CSS px of the view being drawn): the caller's `DrawArea` says so for each thing it draws. */
@@ -189,7 +199,9 @@ export class RetainedView<V> {
    */
   changed(ids: Iterable<string> | null, now: (id: string) => Rect | null, cam: Camera, vp: Viewport, parentOf: (id: string) => string | undefined = () => undefined): void {
     this.preview = this.previewNext = null; // (soft and quick: begun again from the document as it is)
-    // (kept, as FigCraft keeps its last surround until the next is done: drawn again once the view rests; dropped, a zoom out showed nothing)
+    // (kept, as FigCraft keeps its last surround until the next is done: drawn again once the view rests; dropped, a zoom out showed nothing.
+    // Everything changed: dropped, never a picture of what is no longer there)
+    if (ids === null) this.surrounds.clear();
     for (const r of this.surrounds.values()) r.stale = true;
     this.surroundNext = null;
     const list = ids === null ? null : [...ids];
@@ -218,8 +230,8 @@ export class RetainedView<V> {
   }
 
   /** The zooms of the picture shown and of the one being drawn, and the last zoom laid down (for the debug panel and tests). */
-  get zooms(): { shown: number | null; next: number | null; last: number; frame: number | null } {
-    return { shown: this.shown?.z ?? null, next: this.next?.z ?? null, last: this.lastZ, frame: this.shown?.frameId ?? null };
+  get zooms(): { shown: number | null; next: number | null; last: number; frame: number | null; preview: number | null; surrounds: number[]; speed: number; previewMs: number } {
+    return { shown: this.shown?.z ?? null, next: this.next?.z ?? null, last: this.lastZ, frame: this.shown?.frameId ?? null, preview: this.preview?.z ?? null, surrounds: [...this.surrounds.values()].map((r) => r.z), speed: this.zoomSpeed, previewMs: this.previewMs };
   }
 
   /** A new picture is being drawn: another frame is wanted. */
@@ -231,8 +243,9 @@ export class RetainedView<V> {
    * The things of the view onto `into` (any transform), from the kept picture. `draw` draws an area; `still`: the view has rested, so a
    * pan by part of a pixel or a picture that was not ready is made exact now.
    */
-  draw(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, weigh: WeighArea<V>, chunks: Chunks<V, unknown>, viewAt: ViewAt<V>, still: boolean): void {
+  draw(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, weigh: WeighArea<V>, chunks: Chunks<V, unknown>, viewAt: ViewAt<V>, camIn: (id: number) => Camera | null, still: boolean): void {
     const t0 = performance.now();
+    this.camIn = camIn;
     this.weigh = weigh;
     this.chunks = chunks;
     this.viewAt = viewAt;
@@ -247,13 +260,14 @@ export class RetainedView<V> {
   private drawIn(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, still: boolean): void {
     const z = cam.zi + cam.zf;
     const now = performance.now();
-    if (this.shown && frameId !== this.lastFrame && this.lastCam) this.rebase(frameId, cam, vp, z);
+    if (this.shown && frameId !== this.lastFrame) this.rebase(frameId, cam, vp, z);
     if (z !== this.lastZ) {
       const v = Number.isNaN(this.lastZ) || now - this.zoomAt > SETTLE_MS ? 0 : (z - this.lastZ) / Math.max(1, now - this.zoomAt);
       this.zoomSpeed = 0.5 * this.zoomSpeed + 0.5 * v;
+      this.zoomStep = Number.isNaN(this.lastZ) ? 0 : z - this.lastZ;
       (this.lastZ = z), (this.zoomAt = now);
     }
-    (this.lastCam = cam), (this.lastVp = vp), (this.lastFrame = frameId);
+    this.lastFrame = frameId;
     this.waiting = false;
     let s = this.shown;
     if (s && s.frameId === frameId && s.dpr === dpr && s.w === vp.width && s.h === vp.height && s.z === z) {
@@ -289,8 +303,10 @@ export class RetainedView<V> {
       if (!moving || covered) this.previewNext = null;
       else if (!this.previewNext && !(this.preview && this.preview.z === z && this.preview.frameId === frameId)) {
         // (a zoom out's preview as far out as the zoom will be when it is done, at most three levels)
-        const lead = Math.max(-3, Math.min(0, this.zoomSpeed * this.previewMs * 2));
-        const at = lead < -0.05 ? this.viewAt(lead) : null;
+        const lead = Math.max(-3, Math.min(0, this.zoomSpeed * this.previewMs * 2, this.zoomStep * 1.5));
+        // (a lead that reaches into another frame of the canvas is shortened: the preview stays in this one)
+        let at: ReturnType<ViewAt<V>> = null;
+        for (let l = lead; l < -0.05 && !at; l /= 2) at = this.viewAt(l);
         this.previewNext = at ? makeShot(at.view, frameId, dpr, vp, at.cam, true) : makeShot(view, frameId, dpr, vp, cam, true);
       }
     } else {
@@ -330,12 +346,15 @@ export class RetainedView<V> {
    * new picture). None of them in view: dropped, and the view is drawn whole.
    */
   private rebase(frameId: number, cam: Camera, vp: Viewport, z: number): void {
-    const was = this.lastCam!, wasVp = this.lastVp, wasZ = was.zi + was.zf, old = this.lastFrame;
+    // (the view as it is now, in the old frame's numbers: the camera last laid down was a zoom step ago, and put them a step off)
+    const old = this.lastFrame, was = this.camIn(old);
     this.next = this.previewNext = this.surroundNext = null;
+    if (!was) return this.clear();
+    const wasZ = was.zi + was.zf;
     this.lastZ = z - (wasZ - this.lastZ); // (the zoom's speed goes on across)
     const carry = (s: Shot<V> | null): Shot<V> | null => {
       if (!s || s.frameId !== old) return null;
-      const at = worldToScreen(was, wasVp, s.origin), k = 2 ** (wasZ - s.z);
+      const at = worldToScreen(was, vp, s.origin), k = 2 ** (wasZ - s.z);
       if (at.x >= vp.width || at.y >= vp.height || at.x + s.w * k <= 0 || at.y + s.h * k <= 0) return null;
       s.frameId = frameId;
       s.z = z - (wasZ - s.z);
@@ -353,15 +372,12 @@ export class RetainedView<V> {
 
   /** The whole pictures of frame `frameId`: the one shown, the preview, what is round the view. */
   private kept(frameId: number): Shot<V>[] {
-    const out = this.shown ? [this.shown] : [];
-    if (this.preview && this.preview.frameId === frameId) out.push(this.preview);
-    for (const r of this.surrounds.values()) if (r.frameId === frameId) out.push(r);
-    return out;
+    return [this.shown, this.preview, ...this.surrounds.values()].filter((x): x is Shot<V> => !!x && x.frameId === frameId);
   }
 
-  /** How soft `x` looks laid at zoom `z` (1: sharp). */
+  /** How soft `x` looks laid at zoom `z` (1: sharp). One with a cover, shrunk, is laid under a preview or a near surround: its cover is a box once shrunk. */
   private soft(x: Shot<V>, z: number, dpr: number): number {
-    return (dpr / x.px) * Math.max(1, 2 ** (z - x.z));
+    return (dpr / x.px) * Math.max(1, 2 ** (z - x.z)) * (x.covered && z < x.z - 1e-6 ? 2 * PREVIEW_FACTOR : 1);
   }
 
   /** Whether `x` laid at zoom `z` covers the view and `m` of its size past each side. */
