@@ -285,6 +285,10 @@ export function createCanvasView(d: CanvasViewDeps) {
           while (at < onAdjusted.length && onAdjusted[at]) at++;
           return at;
         },
+      }, (dz) => {
+        // (the view dz levels out, in the same frame of the canvas: what is round the view)
+        const fc2 = normalize(fc.f.space, { ...fc, z: fc.z + dz });
+        return fc2.f === fc.f ? { view: fc2, cam: localCamera(fc2) } : null;
       }, still);
       return { tiled: null, visible: null, t1, t2: performance.now(), retained: true };
     }

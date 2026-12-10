@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.86 — What is round the view, ready for a zoom out (2026-12-11)
+
+- **Changed:** while the view rests, what is round it is drawn two and four levels out, in frames with time to spare, and shown at once under the rest when a zoom out begins, as FigCraft's surround ([Rendering](README.md#rendering))
+- **Fixed before release:** a change while the sharp picture was being drawn (a panel, a save, a picture loading) began it again, so with something changing often it never came: the picture is finished and the changed areas drawn after ([Rendering](README.md#rendering))
+- **Fixed before release:** a change of the canvas's resolution (adaptive quality) drew the whole view at once: the picture is shown scaled meanwhile, as for a zoom ([Rendering](README.md#rendering))
+
 ## 1.3.85 — Live previews while zooming; effects in the kept picture (2026-12-10)
 
 - **Changed:** while a zoom moves, quick soft previews of the view and round it are drawn a few times a second, as FigCraft's: a zoom out shows what is round the view, a zoom in a fresh picture instead of the last one blown up ([Rendering](README.md#rendering))
