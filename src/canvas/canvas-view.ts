@@ -258,7 +258,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
         const list = visibleObjects(doc, index, null, at, drawn.vp, undefined, undefined, undefined, near, true);
         for (const po of list) {
-          if (po.cover) retained.cover();
+          if (po.cover) retained.cover(po.obj.id);
           const e = reach(po);
           retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e }, po.obj.parent);
         }
@@ -297,7 +297,10 @@ export function createCanvasView(d: CanvasViewDeps) {
         if (fc2.f === fc.f) return { view: fc2, cam: localCamera(fc2) };
         const cam2 = cameraIn(fc2, fc.f);
         return cam2 ? { view: fc2, cam: cam2 } : null;
-      }, (id) => (keptFrame && keptFrame.id === id && keptFrame.space === fc.f.space ? cameraIn(fc, keptFrame) : null), still);
+      }, (id) => (keptFrame && keptFrame.id === id && keptFrame.space === fc.f.space ? cameraIn(fc, keptFrame) : null), (id) => {
+        const o = doc.get(id);
+        return !!o && isCoarse(fc, o.frame ?? doc.space.world);
+      }, still);
       keptFrame = fc.f;
       return { tiled: null, visible: null, t1, t2: performance.now(), retained: true };
     }
@@ -390,7 +393,14 @@ export function createCanvasView(d: CanvasViewDeps) {
     }
     const moving = t0 - movedAt < HOVER_REST_MS;
     // (at rest the kept picture is made exact too: a pan by part of a pixel, a picture that was not ready)
-    if (moving && !hoverTimer) hoverTimer = setTimeout(() => ((hoverTimer = null), invalidate()), HOVER_REST_MS);
+    // (timed from the last move, not the first: fired while the view still counted as moving, the frame at rest never came, and with it
+    // neither the exact picture nor what is round the view)
+    const rest = (): void => {
+      const left = movedAt + HOVER_REST_MS - performance.now();
+      hoverTimer = left > 0 ? setTimeout(rest, left + 1) : null;
+      if (!hoverTimer) invalidate();
+    };
+    if (moving && !hoverTimer) hoverTimer = setTimeout(rest, HOVER_REST_MS - (t0 - movedAt) + 1);
     // (the bars by the selection hide while the view moves, the owner's ask: they read it after each frame (`drawn`), and the frame at rest
     // comes from the timer above. Never `editor.changed()` here: it drew every panel again, and a name being typed in one was lost)
     editor.viewMoving = moving;

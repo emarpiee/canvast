@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.89 — The view filled round a zoom out (2026-12-11)
+
+- **Fixed before release:** after a zoom out the view stayed cut round the old picture: the frame that should come once the view rests was timed from the first move, not the last, and came while the view still moved; and once one picture of what is round the view was done nothing asked for the next. Both are drawn now, so a zoom out shows them at once ([Rendering](README.md#rendering))
+- **Fixed before release:** a preview being drawn was dropped once the zoom stopped, so a full canvas showed the cut view until the sharp picture came: it is finished first while nothing kept reaches the whole view ([Rendering](README.md#rendering))
+- **Fixed before release:** a picture drawn deep inside something large (a glow) showed it as a flat box once shrunk: such a picture is laid only where nothing else reaches ([Rendering](README.md#rendering))
+
 ## 1.3.88 — Pictures of one canvas never shown in another (2026-12-11)
 
 - **Fixed before release:** after opening another canvas, a zoom could show pictures of the last one (stars of one canvas over the boards of another): its pictures are dropped on a change of canvas, and on a change that redraws everything ([Rendering](README.md#rendering))
