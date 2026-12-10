@@ -45,9 +45,10 @@ const BAND_BUDGET_MS = 8;
 const SETTLE_MS = 120;
 /** What drawing one thing costs at first (ms), until bands measure it. */
 const FIRST_MS_PER_THING = 0.015;
-/** The most and fewest device rows in one band. */
+/** The most device rows in one band, and the most bands a picture is cut into (FigCraft's MAX_BANDS): each band draws again every big thing
+ * that crosses it (a sheet with adjustments, a picture), so thin bands cost more in all than the picture drawn whole. */
 const MAX_BAND_ROWS = 512;
-const MIN_BAND_ROWS = 8;
+const MAX_BANDS = 8;
 
 const area = (r: Rect): number => Math.max(0, r.maxX - r.minX) * Math.max(0, r.maxY - r.minY);
 const moved = (b: Rect, x: number, y: number): Rect => ({ minX: b.minX + x, minY: b.minY + y, maxX: b.maxX + x, maxY: b.maxY + y });
@@ -78,7 +79,7 @@ export class RetainedView<V> {
   private zoomAt = 0;
   private waiting = false;
   /** Frames drawn whole, strips and areas drawn, bands drawn (for the debug panel and tests). */
-  readonly stats = { whole: 0, parts: 0, bands: 0, swaps: 0, longestBandMs: 0, longestDrawMs: 0, longestWholeMs: 0, starts: 0 };
+  readonly stats = { whole: 0, parts: 0, bands: 0, swaps: 0, longestBandMs: 0, longestDrawMs: 0, longestWholeMs: 0, starts: 0, drops: 0, waits: 0 };
 
   /** Drop everything: the next frame draws the view whole. */
   clear(): void {
@@ -94,6 +95,7 @@ export class RetainedView<V> {
 
   /** Things changed: draw again where they were and where they are now (`now`, CSS px of the view). null: everything. */
   changed(ids: Iterable<string> | null, now: (id: string) => Rect | null, cam: Camera, vp: Viewport): void {
+    if (this.next) this.stats.drops++;
     this.next = null; // (a picture begun before the change would show it as it was)
     const s = this.shown;
     if (this.dirty === "all" || !s) return;
@@ -113,6 +115,11 @@ export class RetainedView<V> {
   refresh(): void {
     const s = this.shown;
     if (s?.pending && !this.next) this.next = makeShot(s.view, s.frameId, s.dpr, { width: s.w, height: s.h }, s.cam);
+  }
+
+  /** The zooms of the picture shown and of the one being drawn, and the last zoom laid down (for the debug panel and tests). */
+  get zooms(): { shown: number | null; next: number | null; last: number; frame: number | null } {
+    return { shown: this.shown?.z ?? null, next: this.next?.z ?? null, last: this.lastZ, frame: this.shown?.frameId ?? null };
   }
 
   /** A new picture is being drawn: another frame is wanted. */
@@ -157,15 +164,12 @@ export class RetainedView<V> {
       }
       const rest = worldToScreen(cam, vp, s.origin);
       if (still && !this.next && (s.pending || Math.abs(rest.x) > 1e-3 || Math.abs(rest.y) > 1e-3)) (this.next = makeShot(view, frameId, dpr, vp, cam)), this.stats.starts++;
-      this.lay(into, s, rest.x, rest.y, 1);
     } else if (s && s.frameId === frameId && s.dpr === dpr) {
       // Another zoom or size: the kept picture scaled (soft, as FigCraft's zoom preview, at any distance) until the zoom holds still, then the
       // new one is drawn a band at a time. A picture begun for another zoom is dropped: the newest view wins, as FigCraft's newest request.
-      const at = worldToScreen(cam, vp, s.origin);
-      this.lay(into, s, at.x, at.y, 2 ** (z - s.z));
       if (this.next && (this.next.z !== z || this.next.w !== vp.width || this.next.h !== vp.height)) this.next = null;
       if (!this.next) {
-        if (now - this.zoomAt < SETTLE_MS) this.waiting = true;
+        if (now - this.zoomAt < SETTLE_MS) (this.waiting = true), this.stats.waits++;
         else (this.next = makeShot(view, frameId, dpr, vp, cam)), this.stats.starts++;
       }
     } else {
@@ -173,10 +177,12 @@ export class RetainedView<V> {
       this.clear();
       this.shown = s = makeShot(view, frameId, dpr, vp, cam);
       this.whole(s, cam, vp, draw);
-      this.lay(into, s, 0, 0, 1);
-      return;
     }
+    // (the bands first, then the newest picture is laid down: one whole in this frame shows in this frame, never only in a next one that may not come)
     this.step(draw);
+    s = this.shown!;
+    const at = worldToScreen(cam, vp, s.origin);
+    this.lay(into, s, at.x, at.y, 2 ** (z - s.z));
   }
 
   /** Lay the picture down, its top-left at (x, y) CSS px, `k` times its size. */
@@ -252,9 +258,10 @@ export class RetainedView<V> {
       const b0 = performance.now();
       // (a band holds about a third of the frame's budget of things, counted by the index: a crowded row gets a thin band)
       const band = (rows: number): Rect => ({ minX: 0, minY: n.row / n.dpr, maxX: n.w, maxY: (n.row + rows) / n.dpr });
-      let rows = Math.min(MAX_BAND_ROWS, n.canvas.height - n.row);
+      const fewest = Math.min(n.canvas.height - n.row, Math.ceil(n.canvas.height / MAX_BANDS));
+      let rows = Math.min(Math.max(MAX_BAND_ROWS, fewest), n.canvas.height - n.row);
       let things = this.weigh(band(rows), n.view);
-      while (rows > MIN_BAND_ROWS && things * this.msPerThing > BAND_BUDGET_MS / 3) things = this.weigh(band((rows = Math.max(MIN_BAND_ROWS, rows >> 1))), n.view);
+      while (rows > fewest && things * this.msPerThing > BAND_BUDGET_MS / 3) things = this.weigh(band((rows = Math.max(fewest, rows >> 1))), n.view);
       this.paint(n, band(rows), draw);
       n.row += rows;
       this.stats.bands++;

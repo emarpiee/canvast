@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.84 — The sharp picture always shows after a zoom (2026-12-10)
+
+- **Fixed before release:** after a zoom the view could stay soft, or show only part of the canvas (cut or empty boards), until the next move: the sharp picture was finished after the frame had been laid down, and no further frame came ([Rendering](README.md#rendering))
+- **Fixed before release:** zoomed in on a full canvas, the sharp picture took seconds: it is drawn in at most eight bands, as each band draws again every big thing it crosses ([Rendering](README.md#rendering))
+
+### For developers
+
+- `#debug` `shownVsDirect` compares the canvas as it is on the screen (it no longer draws the frame first, which hid a stale one); `retainedStats()` also gives `drops`, `waits` and the pictures' `zooms`
+
 ## 1.3.83 — Smooth pan and zoom on a full canvas (2026-12-10)
 
 - **Changed:** the canvas is drawn from one kept picture of the view instead of many small tiles: a pan draws only the strip it uncovers, an edit only where it changed, and a zoom shows the picture scaled until it holds still, then sharpens in a few frames without stopping ([Rendering](README.md#rendering))

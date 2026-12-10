@@ -250,7 +250,8 @@ export interface DebugHook {
    */
   shownVsDirect(limit: number): { blocks: number; bad: number; sharp: number; shown?: string; direct?: string };
   /** What the kept picture of the view has drawn: whole views, strips and areas, bands of a new picture, and new pictures swapped in. */
-  retainedStats(): { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; busy: boolean };
+  /** Things in view that the kept picture's bands would miss: the view asked whole, and as `bands` horizontal bands of the area query. */
+  retainedStats(): { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number; busy: boolean; zooms: unknown };
   tileStats(): { last: TileFrame | null; weight: number; held: number; renderedTotal: number; ahead: number; ringLeft: number; ringTotal: number; restarts: { offset: number; key: number; lastOffset: null | { ax: number; ay: number } } };
   /** Decoded images held (count, bytes, budget), and set the budget in bytes (ADR 0027). */
   decodedStats(): { count: number; bytes: number; budget: number; maxRunning: number };
@@ -371,7 +372,7 @@ export interface DebugDeps {
   setView: (v: AppView) => void;
   tiles: TileCache;
   /** The kept picture of the view (render/retained.ts). */
-  retained: { readonly stats: { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number }; readonly busy: boolean };
+  retained: { readonly stats: { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number }; readonly busy: boolean; readonly zooms: unknown };
   density: DensityLayer;
   quality: QualityGovernor;
   /** Resolves when the index of a big document has been built slice by slice. */
@@ -707,7 +708,7 @@ export function installDebugHook(
         k.getContext("2d")!.drawImage(c, 0, 0);
         return k;
       };
-      renderNow(); // (the frame as shown, drawn now: the same moment as the direct one)
+      // (the canvas as it is on the screen, not drawn again first: a picture left stale by the last frame is what the person sees, and is caught)
       const shown = grab();
       deps.tiles.enabled = false; // (drawn directly; the tiles are kept, not cleared: the next frame uses them again)
       renderNow();
@@ -742,7 +743,7 @@ export function installDebugHook(
       const sharp = edges(a) / Math.max(1, edges(b));
       return bad || sharp < 0.8 ? { blocks, bad, sharp, shown: shown.toDataURL("image/jpeg", 0.7), direct: direct.toDataURL("image/jpeg", 0.7) } : { blocks, bad, sharp };
     },
-    retainedStats: () => ({ ...deps.retained.stats, busy: deps.retained.busy }),
+    retainedStats: () => ({ ...deps.retained.stats, busy: deps.retained.busy, zooms: deps.retained.zooms }),
     tileStats: () => ({ last: stats.last?.tiles ?? null, weight: deps.tiles.lastFullObjects, held: deps.tiles.tileCount, renderedTotal: deps.tiles.renderedTotal, ahead: deps.tiles.aheadTiles, ringLeft: deps.tiles.ringLeft, ringTotal: deps.tiles.ringTotal, restarts: { ...deps.tiles.restarts } }),
     benchRun: (frames, mode = "panzoom") => {
       const total: number[] = [];
