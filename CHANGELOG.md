@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.87 — No glow, no bare edges while zooming (2026-12-11)
+
+- **Fixed before release:** while zooming, the soft pictures under the sharp one showed through round its things, a glow round pictures and words: each picture is laid only where the sharper ones do not reach ([Rendering](README.md#rendering))
+- **Fixed before release:** a fast zoom out left bare edges round the view: the preview is drawn as far out as the zoom will be once it is done, and the pictures kept are carried on when the view moves into another frame of the canvas ([Rendering](README.md#rendering))
+- **Fixed before release:** previews came slowly and pans just after a rest dropped frames: a preview shows the view only (what is round it comes from the surround), none is drawn while a kept picture is as sharp, and what is round the view is drawn only while it rests ([Rendering](README.md#rendering))
+
 ## 1.3.86 — What is round the view, ready for a zoom out (2026-12-11)
 
 - **Changed:** while the view rests, what is round it is drawn two and four levels out, in frames with time to spare, and shown at once under the rest when a zoom out begins, as FigCraft's surround ([Rendering](README.md#rendering))
