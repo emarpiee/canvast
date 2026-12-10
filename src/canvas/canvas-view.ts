@@ -149,12 +149,38 @@ export function createCanvasView(d: CanvasViewDeps) {
     }
   });
 
+  // Masks in the document: a selected one is drawn see-through in the picture (scene-view), so the selected masks are part of what the picture shows.
+  const masks = new Set<string>();
+  doc.subscribe((_source, changed) => {
+    if (changed === null) {
+      masks.clear();
+      for (const o of doc.all()) if (o.isMask) masks.add(o.id);
+      return;
+    }
+    for (const id of changed) {
+      if (doc.get(id)?.isMask) masks.add(id);
+      else masks.delete(id);
+    }
+  });
+
+  // The kept picture (as FigCraft keeps its last render: crates/render/src/retained.rs): the canvas's things drawn once, then laid on the canvas each
+  // frame with the overlays (hover, selection, handles, names) drawn over it. Hovering or selecting draws the overlays only, never the things again.
+  const base = document.createElement("canvas");
+  const baseCtx = base.getContext("2d")!;
+  /** What the kept picture was drawn from; null: draw it again. */
+  let baseKey: unknown[] | null = null;
   let scheduled = false;
   /** How long the view rests after a pan or zoom before the hover outline shows again (ms). */
   const HOVER_REST_MS = 150;
   let frameWaiters: Array<() => void> = [];
 
+  /** Draw again, the things too: anything outside the overlays may have changed (the document, the view, pictures decoded, settings…). */
   const invalidate = (): void => {
+    baseKey = null;
+    invalidateOverlays();
+  };
+  /** Draw the overlays again over the kept picture (the picture is drawn again only if what it shows changed: see `baseKey` in renderNow). */
+  const invalidateOverlays = (): void => {
     if (scheduled) return;
     scheduled = true;
     requestAnimationFrame(draw);
@@ -165,33 +191,20 @@ export function createCanvasView(d: CanvasViewDeps) {
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
   let agentPointerAt: { x: number; y: number } | null = null;
-  /** Render synchronously and return the timing breakdown. */
-  const renderNow = (shot?: { pattern: boolean; overlays: boolean; transparent: boolean }): FrameBreakdown => {
-    const editor = d.editor(), settings = d.settings(), assets = d.assets(), theme = d.theme(), dpr = d.dpr();
-    // (the names only when a name is wanted, as before: read later, they may not exist yet at the first frame)
-    const assetNames = { get: (h: string) => d.assetNames().get(h), get map() { return d.assetNames().map; } };
-    const t0 = performance.now();
-    const cam = view.camera;
-    const fc = view.frameCamera;
-    if (cam !== lastCam) {
-      if (lastCam !== null) movedAt = t0;
-      lastCam = cam;
-    }
-    const moving = t0 - movedAt < HOVER_REST_MS;
-    if (moving && !hoverTimer) hoverTimer = setTimeout(() => ((hoverTimer = null), invalidate()), HOVER_REST_MS);
-    // (the bars by the selection hide while the view moves, the owner's ask: they read it after each frame (`drawn`), and the frame at rest
-    // comes from the timer above. Never `editor.changed()` here: it drew every panel again, and a name being typed in one was lost)
-    editor.viewMoving = moving;
-    const vp = view.viewport;
+  /** The canvas's things (the paper, the dots of what is too small, the tiles or the things drawn directly) onto `into`: the kept picture, or a screenshot. */
+  const drawScene = (into: CanvasRenderingContext2D, editor: EditorState, settings: SettingsStore, assets: AssetLibrary, theme: Theme & SceneTheme, dpr: number, cam: typeof view.camera, fc: typeof view.frameCamera, vp: typeof view.viewport, shot: { pattern: boolean; overlays: boolean; transparent: boolean } | undefined) => {
     // Axes and landmarks are world-frame content, re-expressed in the camera frame (once per frame change).
     if (backdrop?.f !== fc.f) backdrop = { f: fc.f, ...worldBackdrop(fc.f, LANDMARKS) };
-    renderFrame(ctx, cam, vp, dpr, theme, backdrop!.landmarks, backdrop!.origin, shot && !shot.pattern ? "none" : settings.get("ui.pattern"), !shot?.transparent);
-    density.draw(ctx, index.views(fc), index.dots(fc), vp, doc.revision);
+    renderFrame(into, cam, vp, dpr, theme, backdrop!.landmarks, backdrop!.origin, shot && !shot.pattern ? "none" : settings.get("ui.pattern"), !shot?.transparent);
+    density.draw(into, index.views(fc), index.dots(fc), vp, doc.revision);
     const t1 = performance.now();
     // Previews (move/resize in progress) change committed objects' appearance: draw directly.
     let runs: Map<ProjectedObject, number> | undefined;
     let runsOf: readonly ProjectedObject[] | null = null; // (the list `runs` was made from: tiles built from another query get their own)
     let blendShown = false;
+    let tiled: ReturnType<TileCache["draw"]> = null;
+    let visible: ReturnType<typeof visibleObjects> | null = null;
+    let t2 = t1;
     for (const id of blended) {
       const o = doc.get(id);
       if (!o || o.hidden) continue;
@@ -203,10 +216,10 @@ export function createCanvasView(d: CanvasViewDeps) {
     }
     /** Extra CSS px round an object's box for antialiasing, line width and adjustments. */
     const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : 2) + adjustReach(po);
-    const tiled =
+    tiled =
       editor.preview.kind === "none" && !blendShown
         ? tiles.draw(
-            ctx,
+            into,
             cam,
             fc.f.id,
             vp,
@@ -254,8 +267,7 @@ export function createCanvasView(d: CanvasViewDeps) {
             },
           )
         : null;
-    let visible: ReturnType<typeof visibleObjects> | null = null;
-    let t2 = performance.now();
+    t2 = performance.now();
     if (!tiled) {
       const direct0 = performance.now();
       visible = visibleObjects(doc, index, editor, fc, vp);
@@ -265,18 +277,67 @@ export function createCanvasView(d: CanvasViewDeps) {
         // (on a layer of their own: an adjustment shape adjusts objects only, not the grid under them; a view heavy in curves is drawn there by
         // the processor, as its tiles are, B55. One canvas per kind: a canvas keeps the kind it was first given)
         const own = heavy ? (objectsSoft ??= document.createElement("canvas")) : (objectsLayer ??= document.createElement("canvas"));
-        own.width = ctx.canvas.width; // (also clears it)
-        own.height = ctx.canvas.height;
+        own.width = into.canvas.width; // (also clears it)
+        own.height = into.canvas.height;
         const oc = own.getContext("2d", heavy ? { willReadFrequently: true } : undefined)!;
-        oc.setTransform(ctx.getTransform());
+        oc.setTransform(into.getTransform());
         drawObjects(oc, visible, assets, vp, dpr, theme);
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(own, 0, 0);
-        ctx.restore();
-      } else drawObjects(ctx, visible, assets, vp, dpr, theme);
+        into.save();
+        into.setTransform(1, 0, 0, 1, 0, 0);
+        into.drawImage(own, 0, 0);
+        into.restore();
+      } else drawObjects(into, visible, assets, vp, dpr, theme);
       tiles.directMs = performance.now() - direct0; // (a view slow to draw directly zooms over its scaled tiles instead)
     }
+    return { tiled, visible, t1, t2 };
+  };
+  /** Render synchronously and return the timing breakdown. */
+  const renderNow = (shot?: { pattern: boolean; overlays: boolean; transparent: boolean }): FrameBreakdown => {
+    const editor = d.editor(), settings = d.settings(), assets = d.assets(), theme = d.theme(), dpr = d.dpr();
+    // (the names only when a name is wanted, as before: read later, they may not exist yet at the first frame)
+    const assetNames = { get: (h: string) => d.assetNames().get(h), get map() { return d.assetNames().map; } };
+    const t0 = performance.now();
+    const cam = view.camera;
+    const fc = view.frameCamera;
+    if (cam !== lastCam) {
+      if (lastCam !== null) movedAt = t0;
+      lastCam = cam;
+    }
+    const moving = t0 - movedAt < HOVER_REST_MS;
+    if (moving && !hoverTimer) hoverTimer = setTimeout(() => ((hoverTimer = null), invalidateOverlays()), HOVER_REST_MS);
+    // (the bars by the selection hide while the view moves, the owner's ask: they read it after each frame (`drawn`), and the frame at rest
+    // comes from the timer above. Never `editor.changed()` here: it drew every panel again, and a name being typed in one was lost)
+    editor.viewMoving = moving;
+    const vp = view.viewport;
+    // Everything the kept picture shows; when none of it changed (a hover, a selection, a handle) the picture is laid down as it is.
+    const selectedMasks = masks.size ? [...masks].filter((id) => editor.selection.has(id)).join() : "";
+    const key = [cam, fc, vp.width, vp.height, ctx.canvas.width, ctx.canvas.height, dpr, theme, settings.get("ui.pattern"), doc.revision, editor.preview, selectedMasks, tiles.enabled];
+    const reuse = !shot && baseKey !== null && key.length === baseKey.length && key.every((v, i) => v === baseKey![i]);
+    let tiled: ReturnType<TileCache["draw"]> = null;
+    let visible: ReturnType<typeof visibleObjects> | null = null;
+    let t1 = t0, t2 = t0;
+    if (reuse) {
+      t1 = t2 = performance.now();
+      tiled = stats.last?.tiles ?? null;
+    } else {
+      // (a screenshot is drawn straight onto the canvas, its own way: the next frame draws the kept picture again)
+      const into = shot ? ctx : baseCtx;
+      if (!shot) {
+        if (base.width !== ctx.canvas.width || base.height !== ctx.canvas.height) (base.width = ctx.canvas.width), (base.height = ctx.canvas.height);
+        baseCtx.setTransform(ctx.getTransform());
+      }
+      baseKey = shot ? null : key;
+      ({ tiled, visible, t1, t2 } = drawScene(into, editor, settings, assets, theme, dpr, cam, fc, vp, shot));
+    }
+    if (!shot) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = "copy"; // (the picture replaces what was there, its see-through parts too)
+      ctx.drawImage(base, 0, 0);
+      ctx.restore();
+    }
+    // (the selection, hover and names below are only looked up when wanted: the drawn things' list is not kept with the picture)
+    if (reuse) visible = null;
     // Selection outlines need the visible selected objects; query only when something is selected.
     // Inside a boolean group (ADR 0103) its members are drawn as outlines over its result, and are what can be selected.
     // The names above the items (ADR 0108, 0125): only looked for when the canvas has an item that can carry one.
@@ -388,7 +449,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       baseMs: t1 - t0,
       visibleMs: tiled ? 0 : t2 - t1,
       drawMs: tiled ? t3 - t1 : t3 - t2,
-      visibleCount: tiled ? tiled.visible : visible!.length,
+      visibleCount: tiled ? tiled.visible : (visible?.length ?? 0),
       tiles: tiled,
     };
     stats.last = b;
@@ -408,7 +469,8 @@ export function createCanvasView(d: CanvasViewDeps) {
 
   /** Draw again whenever what it shows changes: its document, its camera, and its editor (a change, or a redraw a drag asks for at each step). Every view of a canvas follows the same ones. */
   const follow = (editor: EditorState): (() => void) => {
-    const off = [doc.subscribe(() => invalidate()), view.subscribe(() => invalidate()), editor.subscribe(() => invalidate()), editor.subscribeRedraw(() => invalidate())];
+    // (an editor change or redraw draws the overlays; the kept picture follows by itself when what it shows changed: a preview, a selected mask)
+    const off = [doc.subscribe(() => invalidate()), view.subscribe(() => invalidate()), editor.subscribe(() => invalidateOverlays()), editor.subscribeRedraw(() => invalidateOverlays())];
     return () => off.forEach((f) => f());
   };
   return {

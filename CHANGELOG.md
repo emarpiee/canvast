@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.80 — Hover and selection over a kept picture (2026-12-10)
+
+- **Changed:** hovering, selecting and the handles no longer draw the canvas's things again: they are drawn over a kept picture of them, so they stay smooth on a full canvas ([Rendering](README.md#rendering))
+
 ## 1.3.79 — A picture check for the speed work (2026-12-10)
 
 ### For developers
