@@ -1,5 +1,365 @@
 # Changelog
 
+## 1.3.76 — The fixes of 1.3.1 to 1.3.71 on main (2026-12-10)
+
+- **Changed:** every fix and feature of 1.3.1 to 1.3.71 that is not about drawing speed (text, snapping and the magnet, moving, the bars, the Library, the `#debug` panel) is on main; the drawing speed work of those versions is left out and starts again from here ([The endless canvas](README.md#the-endless-canvas))
+
+## 1.3.71 — Grid patterns catch corners again (2026-12-10)
+
+- **Fixed before release:** a shape's corner no longer landed on a crossing of a Grid pattern's lines (since the same-level snapping rule): what is inside a group still gives its level and upright lines, though not its corners ([Arranging and snapping](README.md#arranging-and-snapping))
+
+## 1.3.70 — Drawing snaps again (2026-12-10)
+
+- **Fixed before release:** drawing a new shape or sheet snapped to nothing (since the same-level snapping rule): with nothing moving yet, every thing's edges and corners count again ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- The `#debug` readout is no longer an edge bar for `edgeBarsIn`: grown with the Technical info (1.3.55), it pushed the Actions bar and the text format bar away in every test
+- Two tests that are not about snapping (`sheets.spec.ts` Alt-drag copy, `frames.spec.ts` Ctrl+click move) turn the magnet off: a line held within twice the reach pulled their drags 10 px
+
+## 1.3.67 — The turn handle stays out of the way (2026-12-10)
+
+- **Fixed:** with a selection near the top of the window, its round turn handle was pushed down into the middle of it, where a press meant to move it turned it instead; it now goes below the selection when there is no room above ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `rotateHandleAt`: below the box's bottom side when the top one is under `TOP_SAFE`; found by the snapping audit test's Shift case (its press landed on the handle)
+
+## 1.3.66 — Shift-drag moves a page (2026-12-10)
+
+- **Fixed before release:** a Shift-drag that began on something on a selected sheet (or in the gaps of a selection) added that thing to the selection instead of moving the selection straight; a Shift-click still adds
+
+## 1.3.65 — Shift moves in a straight line (2026-12-10)
+
+- **Added:** holding `Shift` while moving keeps the move straight, only across or only up and down (whichever way the pointer went further), whether the magnet is on or off ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `updateMove(at, free, straight)`: the axis Shift holds still gets no move and no guide; the snapping audit test has a Shift case with the magnet off
+
+## 1.3.64 — Ctrl moves without snapping (2026-12-10)
+
+- **Added:** holding `Ctrl` (`Cmd` on a Mac) while moving turns snapping off until it is let go, as it already did while resizing and drawing ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `updateMove(at, free)`: the move's pointer events pass `ctrlKey || metaKey`; the snapping audit test has a Ctrl-held case
+
+## 1.3.63 — Snapping by what is seen (2026-12-10)
+
+- **Fixed:** a sheet whose words or pictures run past its cut edge snapped by the hidden part (its middle and far side were off by the overflow), and a masked picture snapped by the whole picture rather than the masked part. Both now snap by what is seen, as the selection box shows ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `snapContext`: a moving object cut by a moving sheet or mask (`po.clip`) adds neither to the box nor to the corner points; a group's box as a target leaves out members cut by another member
+- New test in `editing.spec.ts`: every kind (a shape, a clipped sheet with overflow, a cropped and a masked picture, a turned shape, text, a thick outline, a group) is dragged 3 px off a bar's bottom and 4 px off its middle with the grid snap on, and must land exactly by its seen box
+
+## 1.3.62 — Pages line up with pages (2026-12-10)
+
+- **Fixed:** a page dragged beside another snapped to whichever of the hundreds of texts and icons on it was a pixel nearer, not to the page's edge, so pages never lined up. As in design tools, only what stands at the same level is a target again: things on the canvas snap to things on the canvas, things on a sheet to the others on it and to the sheet; a group counts by its box. Measured: a page aimed 3 to 6 px off another's top now lands on it exactly, with the grid snap on ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- 1.3.60's same-level filter in `snapContext` is back: 1.3.61 reverted it because, alone, it did not help while the grid still won; with 1.3.61's rule both are needed (a mid-drag dump showed the page's middle caught on a text line 0.94 px away while the page top was 3 px away)
+
+## 1.3.61 — Edges snap before the grid (2026-12-10)
+
+- **Fixed:** with *Snap to grid* on (the default), a moved or resized thing never lined up with another's edge or middle: the grid's lines are a few pixels apart, so one was always nearer and won. Another object's line within reach now always wins over the grid ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed before release:** snapping again uses things on other sheets and inside groups too (1.3.60 left them out, which was not the cause)
+
+### For developers
+
+- `nearerOf` and the move's box lines (`src/interaction/tools.ts`) take an object's line over the grid's whenever one is in reach; 1.3.60's same-level filter is reverted
+
+## 1.3.60 — Pages snap to pages (2026-12-10)
+
+- **Fixed:** a page (a sheet) dragged near another caught the middle of some line of text or icon on it, of the thousand around, rather than its edge, so it never lined up. Snapping now uses only what stands at the same level, as design tools do: things on the canvas snap to things on the canvas, things on a sheet to the others on it and to the sheet; a group counts by its box ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `snapContext` (`src/interaction/tools.ts`): targets share a parent with what moves (or are its sheet); grouped things count only through their group's box unless the group moves too
+
+## 1.3.59 — Snaps that hold (2026-12-10)
+
+- **Changed:** snapping while moving is firmer: a side or middle that has caught another's line stays caught until the pointer pulls about twice the snap distance away, instead of letting go at the next pixel; the snap distance is 8 px by default (was 6) ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `bestSnap` takes the gesture's last snap (`held`, `SnapContext.heldX/heldY`) and keeps it within twice the reach; `SNAP_PX` and `snap.reachPx` default 8
+
+## 1.3.56 — Test build starts again (2026-12-10)
+
+- **Fixed before release:** the test build (`#debug`) did not start in 1.3.55: its panel asked for the info bar's numbers before they existed
+
+## 1.3.55 — Full debug panel (2026-12-10)
+
+- **Changed:** the floating panel of the test build (`#debug`) shows everything the Technical info bar shows, under the camera's own numbers
+
+### For developers
+
+- `hud.ts`: the `#debug` panel adds `fpsText()` and `diagText()`, refreshed with the info bar (every 250 ms)
+
+## 1.3.42 — A lighter drop (2026-12-09)
+
+- **Fixed before release:** letting go of a drag of hundreds of things, and any change with many things selected, worked out the whole export of the selection several times to know whether Export can be offered, and looked through the whole page for the bar's buttons; both now happen once, when something changed ([Rendering](README.md#rendering))
+
+## 1.3.37 — Test fix (2026-12-09)
+
+### For developers
+
+- `viewMoving()` in the debug hook; the blur-over-tiles spec compares two pictures taken at rest (the hover outline is hidden while the view moves); the words-size spec checks the words are selected before it uses the field
+
+## 1.3.36 — Test fix (2026-12-09)
+
+### For developers
+
+- the words-size spec waits for the text editor to take the focus before selecting words; a typecheck fix in the Actions bar
+
+## 1.3.35 — Actions bar placed right after a move (2026-12-09)
+
+- **Fixed before release:** the Actions bar set to follow the selection came back from a move at the wrong place (over a video instead of under its player): it was measured before it was laid out ([Moving around](README.md#moving-around))
+
+## 1.3.34 — Fixes from the test run (2026-12-09)
+
+- **Fixed before release:** a name being typed in a panel (renaming a bookmark) was lost when the view came to rest after a move: the view's rest drew every panel again; now only the bars by the selection hear of it ([Bookmarks and tours](README.md#bookmarks-and-tours))
+- **Fixed before release:** the Actions bar docked at the bottom no longer hides while the view moves; it steps aside only when it follows the selection ([Moving around](README.md#moving-around))
+- **Fixed before release:** pressing Bigger twice on selected words gives 156.25% again, not a rounded 156.3% ([Text](README.md#text))
+
+### For developers
+
+- the Actions bar specs wait for the bar to come back after a pan; the deep shape spec reads the background before the shape fills the view (its corner was an overlay's pixel)
+
+## 1.3.33 — Offline check fix (2026-12-09)
+
+### For developers
+
+- `check:offline` accepts the bare `www.` link of notes whatever name the minifier gives its variable (`_` and `$` too): the 1.3.32 build failed it, and so every CI and Tests job
+
+## 1.3.31 — Same gaps and padding, live word size (2026-12-09)
+
+- **Added:** **Same gaps** and **Same padding** switches in the auto layout Spacing options keep a pair equal: changing one changes both ([Auto layout](README.md#auto-layout))
+- **Fixed:** dragging the size field of selected words while editing a text changed the words only on release; they now change as you drag, and pressing a size again no longer wraps the words in another span ([Text](README.md#text))
+
+## 1.3.29 — A clean picture while the view moves (2026-12-09)
+
+- **Changed:** while the view pans or zooms, the object names, the selection's outlines and handles, and the Actions bar and chips by the selection step aside, as the hover outline already did; they come back as soon as it rests, and nothing is worked out for them on those frames ([Moving around](README.md#moving-around))
+
+### For developers
+
+- `npm run bench:zoom-pan -- [app.AppImage]`: the zoom and pan test on the brand guidelines workspace in `docs/brand/`, in a throwaway workspace: every way to zoom (wheel, deep, flicks, pinch, keys, buttons, with everything selected) both in-then-out and out-then-in, every way to pan (middle drag, fast, Space, Hand, Shift+wheel) at five zooms (fit, in, 30 levels deep, out, 20 levels out), and trips; `PROF=` profiles each phase, `PHASES=` picks some; `scripts/bench-vectors.mjs` takes `WORKSPACE=` and `CANVAS=`
+- `npm run bench:profile -- <file>` reads its CPU profiles and traces (`scripts/bench-profile.mjs`)
+- the test's frame timer starts after it reads the canvas to aim, so its own stall is no longer counted
+
+## 1.3.28 — Scrubbing follows the pointer (2026-12-09)
+
+- **Changed:** a dragged number is where the pointer is at once, a step every few pixels: it no longer counts behind the pointer while held or after the release ([Numbers](README.md#the-interface-settings-and-keys))
+- **Fixed:** a scrub from a size with decimals (81.69) moves in whole steps (82, 83 …)
+- **Fixed before release:** the format bar's size field no longer flicks back to the old size while it is dragged, closing the text keeps the size just dragged, the field reads the selected words' size after a change, and it stops at what words can have (10% to 1000% of the text's size)
+
+## 1.3.27 — Settings kept over a reload (2026-12-09)
+
+- **Fixed:** a setting changed just before a reload could come back as before in Chromium when the app is opened as a file: the settings' copy is now taken back before anything is drawn (B59) ([Your workspace and data](README.md#your-workspace-and-data))
+
+## 1.3.26 — What is selected, in the info bar (2026-12-09)
+
+- **Added:** the info bar says how many objects are selected ("3 selected"), in every mode, Simple (the default) too ([The info bar](README.md#the-info-bar))
+- **Docs:** the info bar's Simple mode shows no position; the README said it did
+
+## 1.3.25 — Ctrl+B on selected texts (2026-12-09)
+
+- **Added:** `Ctrl+B`, `Ctrl+I` and `Ctrl+U` work on selected texts, one or many, not only while typing: every word on, or off when all have it, in one undo step ([Text](README.md#text))
+- **Fixed before release:** Font options > Basics' Decoration and List style did nothing on a selected text (only while typing)
+- **Fixed before release:** an auto layout's gap less than 0 in a row, column or wrap now stops at the smallest item, as in the other layouts
+- **Changed:** PhotoCraft stays at 0.23.1: its 0.24.3 web build stops at start in a browser ("time not implemented on this platform"); the checker's support for its new layout is kept
+- **Fixed:** Start from scratch could bring the device settings back at the restart, when their copy was being written as it began ([Your workspace and data](README.md#your-workspace-and-data))
+
+### For developers
+
+- Tests updated for the shorter names, the counting scrub, the card's edge and the chips' "near" place; unit tests for the MCP list-changed notice, seven #s and `listed(…, "none")`
+
+## 1.3.24 — Options that do nothing are greyed out (2026-12-09)
+
+- **Changed:** options that cannot do anything in the case at hand are greyed out, their tooltip saying why: Justify with an auto width; an outline's Position, Corners, Line, Ends and arrows with no line (width 0) and its Ends on a closed solid line; a text's Card space and rounding with no card; Fixed quality while Adaptive quality is on; Longest trip while every trip takes the same time ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- Settings rows take `offWhen` (`src/ui/settings-view.ts`); the rule is in CLAUDE.md
+
+## 1.3.23 — Short names (2026-12-09)
+
+- **Changed:** every name that has a description beside it (commands, menu rows, settings, buttons) is three words at most, the description saying the rest: 199 names made shorter, e.g. *Fit the selection in view* is *Fit selection*, *Rename notes on save* is *Rename on save*, *Text along a path* is *Text on path* ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `npm run check:titles` (`scripts/check-titles.mjs`, in build, release and CI) fails on a name over three words beside a description, objects and the files' own command helpers alike; the rule is in CLAUDE.md. Command ids are unchanged
+
+## 1.3.22 — PhotoCraft 0.24.3 (2026-12-09)
+
+- **Changed:** PhotoCraft inside canvast is its 0.24.3 release (was 0.23.1): its new Selection Brush and Adjustment Brush tools and menu items come with it; *Share JPG* is left out, as its frame has no system share sheet ([PhotoCraft](README.md#integration))
+
+### For developers
+
+- `photocraft:check` reads its preferences from `crates/engine-core` (moved in 0.24); the packager leaves out whole-line comments that name an address; `check:offline` knows crate source links in its NOTICE
+
+## 1.3.21 — Trim space (2026-12-09)
+
+- **Added:** **Trim space** in Font options > Basics: a text's box hugs its letters, from the capitals' top to the last baseline and from the first letter's ink, with no space to take away by hand; it is aligned, snapped and laid out by its letters ([Text](README.md#text))
+
+### For developers
+
+- `TextObject.trim`, `text.setStyle` `trim`; `trimmed` in `src/text/layout.ts`
+
+## 1.3.20 — The text editor follows the text (2026-12-09)
+
+- **Fixed:** while a text was typed its outline and its gradient were not shown; they are drawn as on the canvas (a gradient on a card shows its first colour while typed) ([Text](README.md#text))
+- **Fixed:** the editor used numbers of its own for headings, list indents and markers, the gap between list items, task boxes and an empty box's height; it takes the canvas layout's, so typing shows the words where they will be drawn ([Text](README.md#text))
+
+### For developers
+
+- `MARK_AT`, `TASK_BOX` exported from `src/text/layout.ts`; the editor's CSS reads every layout number from variables set on the box
+
+## 1.3.19 — No sideways scrollbar in lists (2026-12-09)
+
+- **Fixed:** the font list (and any dropdown list) could show a sideways scrollbar; lists scroll up and down only, long names end with … ([Fonts](README.md#text))
+
+## 1.3.18 — Steady scrubbing (2026-12-09)
+
+- **Fixed:** scrubbing a number in a chip's popover moved the chips and the popover away from the pointer at once; they stay in place until the press is let go ([Numbers](README.md#the-interface-settings-and-keys))
+- **Fixed:** a fast drag on a number skipped values; every scrub (popovers, the colour picker, dialogs, the Properties bar's own fields) counts through each step, then saves once (Shift still jumps in round steps) ([Numbers](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `stepper` and `scrubbing()` in `src/colour-picker/scrub.ts`; scrub tests poll until the count lands
+
+## 1.3.17 — Corner cursors (2026-12-09)
+
+- **Fixed:** a corner of a long, low selection (a line of text) showed a sideways resize cursor; a corner's cursor now follows the box's diagonal ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed:** just above or below the edge of a thin selection said Rotate and turned it; turning starts only beyond a corner ([Arranging and snapping](README.md#arranging-and-snapping))
+
+## 1.3.16 — Text with a small line height (2026-12-09)
+
+- **Fixed:** a text with a line height smaller than its letters could not be clicked on the parts of its letters above or below its lines, and those parts could disappear when zoomed far in ([Text](README.md#text))
+- **Fixed:** editing a text moved its words: the editor used a fixed line height, not the text's own ([Text](README.md#text))
+
+### For developers
+
+- `TextLayout.ink`: how far the letters reach past their lines, in em; `textInk` and the line culling of `draw-text.ts` include it
+
+## 1.3.15 — Font options in two tabs (2026-12-09)
+
+- **Changed:** Font options has two tabs, as in a design tool: **Basics** (Decoration, Letter case, List style, Paragraph space, First line in, Most lines) and **Details** (Position, kerning, the font's features, axes), with a fixed height that scrolls; case, paragraph space, first line and line limit moved there from the Paragraph and box options ([Text](README.md#text))
+- **Added:** Decoration and List style for all the words of a text at once, also while it is typed ([Text](README.md#text))
+- **Changed:** "Text sits" (top, middle, bottom) is greyed out until the text has a set height, the only case where it does something ([Text](README.md#text))
+- **Fixed:** a First line in below 0 (a hanging indent) typed in the options was dropped ([Text](README.md#text))
+
+### For developers
+
+- `text.setStyle` takes `decoration` (none, underline, strike) and `list` (none, bullet, number); `decorated`, `listed`, `decorationOf`, `listOf` in `src/text/markdown.ts`
+
+## 1.3.14 — Chips while you type (2026-12-09)
+
+- **Fixed before release:** typing in a text opened with a double-click hid the Properties chips (Text, Text outline, Paragraph); they now stand at the top while you type, and act on the selected words ([Text](README.md#text))
+
+## 1.3.13 — Number fields you can drag (2026-12-09)
+
+- **Fixed before release:** the selected text's size field in the text format bar could not be typed in or dragged; it now takes both, and the size is set once, on release ([Text](README.md#text))
+- **Fixed:** dragging a number field with a long range (a text size up to 2000, Export's padding) jumped by tens; it now moves by 1 at most per step, and Shift moves ten times faster instead of snapping to steps of a hundred ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+- **Fixed:** the number in "Save actions as a macro" and in PhotoCraft's size dialog can be dragged, as every other number field ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+- **Changed:** the text format bar's Size menu says Bigger, Smaller and Reset size ([Text](README.md#text))
+
+### For developers
+
+- `scrubNumbers`: a `step="any"` field moves by a hundredth of its range, at most 1; Shift snaps to round steps only for a range of 1000 or less
+- Tests: the card colour is read a quarter down its left edge, clear of the side handle
+
+## 1.3.12 — Fixes for the branch's tests (2026-12-09)
+
+- **Fixed before release:** Task list on a whole selected text in Firefox took the list away instead of making it a task list ([Text](README.md#text))
+- **Fixed before release:** in `#debug`, the developer panel is back where tests and hands do not press (y 180 to 284); the readout stays under it, beside the rail
+
+### For developers
+
+- Tests: the card colour is read inside the card's padding (the text's frame is its lines now); the corner-resize snap of a text accepts its side landing on a line, as the side step does
+
+## 1.3.11 — Chips that act on the selected words (2026-12-09)
+
+- **Added:** while a text is typed with words selected, the Properties chips' colour, size and font act on those words alone, as in a design tool, and show their colour and size; the other options stay the whole text's ([Text](README.md#text))
+
+### For developers
+
+- New backlog item B59: a setting changed just before a reload can be lost in Chromium from a file.
+
+## 1.3.10 — A readable tool list for AI agents (2026-12-09)
+
+- **Added:** while canvast is connected, an AI agent's tool list has one tool per group of commands (Library, Text, Canvas…), each marked read-only or destructive from its commands, beside the three general ones; the list is sent again when canvast connects ([API and file formats](README.md#api-and-file-formats))
+
+### For developers
+
+- `groupTools` in `scripts/tools/agent-bridge.mjs`; the bridge says `tools.listChanged` and sends `notifications/tools/list_changed` when the app connects.
+
+## 1.3.9 — Remove missing items (2026-12-08)
+
+- **Added:** the Library's Missing view has **Remove missing items**: items whose file left the workspace folder leave the library, those a canvas uses stay; Settings > Library > Remove missing items (off by default) does it after each look through the folder. A file moved inside `library/` is still found again by its content ([Deleting and Trash](README.md#deleting-and-trash))
+
+## 1.3.8 — The copy cursor (2026-12-08)
+
+- **Added:** holding `Alt` over the selection, and dragging a copy made with `Alt`, shows the system's copy cursor (+), as design tools do ([Arranging and snapping](README.md#arranging-and-snapping))
+
+## 1.3.7 — A text's box is its lines (2026-12-08)
+
+- **Changed:** a text is selected, snapped, aligned and laid out by its lines only, as a design tool's text box, without the margin of a quarter of its size that was round them; a side handle no longer moves the text by that margin ([Text](README.md#text))
+
+### For developers
+
+- `frameBounds` (model) is the box an object is placed by: a text's lines, every other kind's `localBounds`; `worldBounds` uses it, and `frameBox` gives it on screen (selection, hover, hit test and snapping). Drawing, culling, tiles and export keep the ink box (`localBounds`).
+
+## 1.3.6 — Task lists and six headings in texts (2026-12-08)
+
+- **Added:** a text can hold task lists, lines with a box to tick (written `- [ ]` and `- [x]`, as in notes); a press on a box in the text being typed ticks it, and the list menu has **Task list** and **No list** ([Text](README.md#text))
+- **Added:** headings 4, 5 and 6 in texts, kept as such instead of being turned into heading 3 ([Text](README.md#text))
+- **Fixed:** a list's number or dot takes the colour of its line's first word, instead of staying in the text's own colour beside words of another colour ([Text](README.md#text))
+
+### For developers
+
+- `Block.check` marks a task item; a decoration is drawn from `decoRects` (one bar for a line, a frame and its square for a box), shared by drawing, deep zoom and outlines. `text.format` takes `task`, `tick` and `nolist`.
+
+## 1.3.5 — Words of any size, cards of any colour (2026-12-08)
+
+- **Added:** the format bar has a size field for the selected words, in px at this zoom (typed or dragged), and its size menu has **Reset the size of the selected text**, back to the text's own size ([Text](README.md#text))
+- **Added:** a text's card can be a colour of your own, from the colour picker beside the box options, as well as the six ready ones ([Text](README.md#text))
+
+### For developers
+
+- `text.format` takes `format: "size"` with `px`, and `resetSize`; a run's size is set relative to the spans round it, to a tenth of a percent.
+
+## 1.3.4 — Font options in order (2026-12-08)
+
+- **Changed:** Font options lists a font's features in order (letters, numbers, stylistic sets, character variants) with each feature's tag, and superscript and subscript are one choice, Position (normal, X², X₂), so both can no longer be on at once ([Text](README.md#text))
+
+## 1.3.3 — Fonts shown in your words (2026-12-08)
+
+- **Changed:** the font lists show each font in the words of the text (the selected ones, else all, cut to 12 letters) with the font's name after them; the file name shows on hover, the list is wider (never past the window), and the sample and the name each end with … rather than push the other out ([Text](README.md#text))
+
+### For developers
+
+- `combobox.ts`: an option with `data-font` is a font row (`.combo-sample` from the select's `data-sample`, the name as its hint, the file as `data-title`, found by both); `fontSample` in `font-choice.ts`; the toolbar's actions gain `selectedTextWords`.
+
+## 1.3.2 — Thumbnail size from the keys (2026-12-08)
+
+- **Added:** in the Library, `Ctrl` + the wheel over the items, `Ctrl+=` and `Ctrl+-` make the thumbnails larger or smaller, in the grid and in the list ([The gallery](README.md#the-gallery))
+
+## 1.3.1 — Less than nothing where it makes sense (2026-12-08)
+
+- **Changed:** an auto layout's gap can be less than 0: the items overlap, at most wholly, and the sheet is never smaller than its largest item ([Auto layout](README.md#auto-layout))
+- **Changed:** a shadow's spread can be less than 0: a drop shadow shrinks, an inner shadow is drawn in from further out ([Adjust](README.md#adjust))
+- **Changed:** a texture's space across and down can be less than 0 (to −50 %): the tiles overlap
+- **Changed:** a text's first-line indent can be less than 0: a hanging indent, the lines after the first further in ([Text](README.md#text))
+
+### For developers
+
+- `#debug`: the developer panel sits level with the tool rail's top and the debug readout under it, beside the rail; the readout takes no pointer, so neither covers the rail nor each other.
+- `auto-layout.ts` `gapsOf` stops a negative gap at the smallest item; `isSheetLayout` takes any finite gap (padding stays 0 or more); `shapedColumns` guards a cell and gap of 0 or less. Unit test in `auto-layout.test.ts`.
+
 ## 1.3.0 — Large drawings that zoom smoothly, nothing lost deep in a zoom (2026-12-08)
 
 Large vector drawings and many copies of them pan and zoom smoothly, and duplicating one no longer freezes the app. Every kind of item stays visible when zoomed into deeply, inside an auto layout or a clipping mask too, and dashed outlines hold still.

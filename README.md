@@ -3160,7 +3160,7 @@ npm run build:appimage   # or only the AppImage (needs zsyncmake)
 
 Requires Node.js 26.4 (see `.nvmrc`) and npm. Packaging the desktop app also needs `zsyncmake` (the `zsync` package) and `rpmbuild` (`rpm-build` on Fedora, `rpm` on Debian and Ubuntu), and the network once (electron-builder fetches its packaging tools).
 
-Open `dist/canvast.html` directly. Developer tools (frame times, camera internals, jump buttons, auto-zoom, the test hook) are in *Settings → Develop*, or add `#debug` to the address.
+Open `dist/canvast.html` directly. Developer tools (a floating panel with the camera internals and everything the Technical info bar shows, jump buttons, auto-zoom, the test hook) are in *Settings → Develop*, or add `#debug` to the address.
 
 | Command | Purpose |
 | --- | --- |

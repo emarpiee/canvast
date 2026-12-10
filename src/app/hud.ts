@@ -240,6 +240,14 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
   let fpsShownAt = 0;
   const diagText = (): string =>
     [`frame draw p50 ${stats.percentile(50).toFixed(1)} · p95 ${stats.percentile(95).toFixed(1)} · p99 ${stats.percentile(99).toFixed(1)} ms`, ...status.diagnostics()].join("\n");
+  // (the #debug panel: the camera's own numbers, then everything the Technical info bar shows, one line each)
+  let debugCore = "";
+  const showDebug = (): void => {
+    // (the info bar's numbers come from parts made after the HUD while the app starts: shown from the next refresh)
+    let more = "";
+    try { more = `${fpsText()}\n${diagText()}`; } catch { /* not ready yet */ }
+    debugEl.textContent = more ? `${debugCore}\n${more}` : debugCore;
+  };
   const fpsText = (): string => {
     const r = meter.read();
     const q = status.quality();
@@ -263,6 +271,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
     if (now - fpsShownAt >= 250) {
       fpsShownAt = now;
       const mode = status.infoMode();
+      if (debug) showDebug();
       if (mode === "technical") {
         fpsEl.textContent = fpsText();
         // One segment a line, side by side in the bar; the line breaks stay between them for anything that reads the text.
@@ -405,7 +414,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
       posEl.textContent = `Position ${near(D.toDisplay(w.x))}, ${near(D.toDisplay(w.y))}`;
     }
     if (debug) {
-      debugEl.textContent = [
+      debugCore = [
         `frame #${fc.f.id} level ${fc.f.level}${fc.f.n > 1n ? ` (dive of ${fc.f.n} steps)` : ""}`,
         `zi ${cam.zi}  zf ${cam.zf.toFixed(6)}  (in frame)`,
         `cx ${D.toString(cam.center.x).slice(0, 48)}`,
@@ -414,6 +423,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
         `frame ms p50 ${stats.percentile(50).toFixed(2)} p95 ${stats.percentile(95).toFixed(2)}`,
         `frames ${stats.count}`,
       ].join("\n");
+      showDebug();
     }
   };
   const unsubscribe = view.subscribe(update);
