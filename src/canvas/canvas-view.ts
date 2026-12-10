@@ -10,7 +10,7 @@ import { drawAgentPointer } from "../render/agent-mark";
 import type { PathObject } from "../doc/model";
 import { FrameStats } from "../app/frame-stats";
 import type { FrameBreakdown } from "../app/frame-stats";
-import { EditorState } from "../app/editor-state";
+import { EditorState, selectionKey } from "../app/editor-state";
 import { renderFrame } from "../render/canvas2d-renderer";
 import type { Theme } from "../render/canvas2d-renderer";
 import { batchRuns, drawObjects, drawOverlays, drawCropGhost } from "../render/scene-renderer";
@@ -210,6 +210,8 @@ export function createCanvasView(d: CanvasViewDeps) {
 
   // (the hover outline waits while the view pans or zooms, so the picture moves clean; cameras are replaced, never changed, on a move)
   let lastCam: unknown = null, movedAt = -Infinity, hoverTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The selected things as last projected, and what they were projected for. */
+  let selCache: { key: unknown[]; list: ProjectedObject[] } | null = null;
   /** The frame of the canvas the kept picture was last drawn in (its pictures are carried into the next one the view moves into). */
   let keptFrame: Frame | null = null;
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
@@ -442,13 +444,25 @@ export function createCanvasView(d: CanvasViewDeps) {
     // The names above the items (ADR 0108, 0125): only looked for when the canvas has an item that can carry one.
     // (each overlay projects only the things it draws: the whole view's curves are in the tiles, not worked out again on every frame, B55)
     // (hidden while the view pans or zooms, as the hover outline: back once it rests, HOVER_REST_MS)
-    const labelList = !moving && labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), editor.selection, settings.get("ui.names")))) : [];
+    // (of the selected, only what can carry a name: all of a selection of thousands was projected on every frame, the pointer's moves too)
+    const labelledIn = (sel: ReadonlySet<string>): Set<string> => {
+      const out = new Set<string>();
+      if (sel.size < labelIds.size) { for (const id of sel) if (labelIds.has(id)) out.add(id); }
+      else for (const id of labelIds) if (sel.has(id)) out.add(id);
+      return out;
+    };
+    const labelList = !moving && labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), labelledIn(editor.selection), settings.get("ui.names")))) : [];
     labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"));
     const members = editor.entered.length ? visibleObjects(doc, index, editor, fc, vp, undefined, { entered: editor.entered, mode: "members" }) : [];
     // (the selection's outlines and handles hide while the view moves too, as the hover outline and the names)
-    const selected = editor.selection.size && !moving
-      ? [...(visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.selection)).filter((po) => editor.selection.has(po.obj.id)), ...members.filter((po) => editor.selection.has(po.obj.id))]
-      : [];
+    // (kept while the view, the canvas, the selection and the preview stay: a pointer's move over thousands selected worked out every one of
+    // them again, at 20 frames a second)
+    const selKey = editor.selection.size && !moving ? [fc, vp.width, vp.height, doc.revision, selectionKey(editor.selection), editor.preview, editor.entered, visible] : null;
+    const selected = !selKey
+      ? []
+      : selCache && selCache.key.length === selKey.length && selCache.key.every((v, i) => v === selKey[i])
+        ? selCache.list
+        : (selCache = { key: selKey, list: [...(visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.selection)).filter((po) => editor.selection.has(po.obj.id)), ...members.filter((po) => editor.selection.has(po.obj.id))] }).list;
     const cropping = editor.cropId ? selected.find((po) => po.obj.id === editor.cropId && po.obj.kind === "image") : undefined;
     if (cropping && (!shot || shot.overlays)) drawCropGhost(ctx, cropping, assets.get(rasterKey(cropping.obj as ImageObject)), vp);
     if (!shot || shot.overlays) {

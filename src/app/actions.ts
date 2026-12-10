@@ -69,7 +69,7 @@ import { depthOf } from "../core/frames";
 import { GAP_FRACTION, alignUnits, arrangeGrid, distributeUnits, gridCells, gridShape } from "../doc/arrange";
 import type { AssetLibrary, AssetRecord } from "../assets/asset-library";
 import { duplicateNotice } from "../assets/asset-library";
-import type { EditorState } from "./editor-state";
+import { selectionKey, type EditorState } from "./editor-state";
 import type { ViewState } from "./view-state";
 import { dividable, selected } from "./actions/shared";
 // (groups of actions in modules of their own, B34: what they export is the app's as before)
@@ -1204,13 +1204,24 @@ function paintsOf(o: PathObject | TextObject | StrokeObject | ImageObject): Arra
 
 /** The paints the picked shapes, texts and strokes use, each once (a gradient counts as one paint, equal ones together), in the order they first appear, with how many fills and outlines use it; `count`: how many things. */
 export function selectionPaints(doc: DocumentStore, editor: EditorState): { count: number; items: Array<{ paint: Paint; fills: number; strokes: number; ids: string[] }> } {
+  // (asked by the bars after every frame, the pointer's moves too: worked out again only when the canvas, the selection or a preview changed;
+  // with thousands selected it took most of each frame)
+  const key = `${doc.revision} ${selectionKey(editor.selection)}`;
+  const memo = paintsMemo.get(doc);
+  if (memo && memo.key === key && memo.preview === editor.preview) return memo.value;
+  const value = selectionPaintsNow(doc, editor);
+  paintsMemo.set(doc, { key, preview: editor.preview, value });
+  return value;
+}
+const paintsMemo = new WeakMap<DocumentStore, { key: string; preview: unknown; value: ReturnType<typeof selectionPaintsNow> }>();
+function selectionPaintsNow(doc: DocumentStore, editor: EditorState): { count: number; items: Array<{ paint: Paint; fills: number; strokes: number; ids: string[] }> } {
   const targets = paintTargets(doc, editor);
   const seen = new Map<string, { paint: Paint; fills: number; strokes: number; ids: string[] }>();
   for (const o of targets) {
     for (const { part, paint: v } of paintsOf(o)) {
       const k = paintKey(v);
       const e = seen.get(k) ?? { paint: v, fills: 0, strokes: 0, ids: [] };
-      if (!e.ids.includes(o.id)) e.ids.push(o.id);
+      if (e.ids.at(-1) !== o.id) e.ids.push(o.id); // (a thing's paints come together: a search of the whole list was slow with thousands)
       if (part === "fill") e.fills++;
       else e.strokes++;
       seen.set(k, e);

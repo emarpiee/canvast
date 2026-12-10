@@ -74,6 +74,8 @@ const MAX_AREAS = 24;
 const MAX_SHARE = 0.5;
 /** Time a frame gives a new picture's bands (ms): the rest of the frame is the app's. */
 const BAND_BUDGET_MS = 8;
+/** ... and once the view rests (FigCraft's STEP_MS): nothing moves then, and a full canvas's sharp picture came in a second at 8 ms a frame. */
+const REST_BUDGET_MS = 24;
 /** A zoom's new picture is begun once the zoom has held still this long (FigCraft's SETTLE_MS): one begun between wheel steps held the zoom up. */
 const SETTLE_MS = 120;
 /** What drawing one thing costs at first (ms), until bands measure it. */
@@ -86,10 +88,10 @@ const MAX_BANDS = 8;
 const PREVIEW_FACTOR = 4;
 /** Fewest device rows in a preview's band: its cost is in its things, counted by the index, so its bands may be thin (its big things are small). */
 const PREVIEW_MIN_ROWS = 4;
-/** The pictures of what is round the view (FigCraft's `Surround`): the view drawn this many levels out (four views wide at a quarter of the
- * resolution, as FigCraft's), made in frames with time to spare while the view rests, laid where the sharper pictures do not reach. Farther
- * levels were sixteen times soft: a glow round everything. */
-const SURROUND_LEVELS = [2, 4];
+/** The pictures of what is round the view (FigCraft's `Surround`): the view drawn this many levels out (the first four views wide at a
+ * quarter of the resolution, as FigCraft's), made in frames with time to spare while the view rests, laid only where the sharper pictures do
+ * not reach (a farther one is as sharp as the view once the zoom is out that far): a fast zoom out of many levels shows them at once. */
+const SURROUND_LEVELS = [2, 4, 6, 8];
 
 /** The view and its camera `dz` levels from the view as it is (null: in another frame of the canvas). */
 export type ViewAt<V> = (dz: number) => { view: V; cam: Camera } | null;
@@ -172,7 +174,7 @@ export class RetainedView<V> {
   /** Whether thing `id` is far coarser than the view as it is (drawn as its colour over it). */
   private coarseNow: (id: string) => boolean = () => true;
   /** Frames drawn whole, strips and areas drawn, bands drawn (for the debug panel and tests). */
-  readonly stats = { whole: 0, parts: 0, bands: 0, swaps: 0, longestBandMs: 0, longestDrawMs: 0, longestWholeMs: 0, starts: 0, drops: 0, waits: 0, previews: 0, surrounds: 0, bare: 0, bareFrames: 0, bareSum: 0, laid: 0, bareNow: 0 };
+  readonly stats = { whole: 0, parts: 0, bands: 0, swaps: 0, longestBandMs: 0, longestDrawMs: 0, longestWholeMs: 0, starts: 0, drops: 0, waits: 0, previews: 0, surrounds: 0, bare: 0, bareFrames: 0, bareSum: 0, laid: 0, bareNow: 0, listMs: 0, drawMs: 0, drawnThings: 0 };
 
   /** Drop everything: the next frame draws the view whole. */
   clear(): void {
@@ -307,10 +309,8 @@ export class RetainedView<V> {
       // (FigCraft's kept_image_is_as_sharp_as_a_preview: none while a picture kept covers the view no softer than a preview would be)
       const kept = this.kept(frameId);
       const covered = kept.some((x) => this.soft(x, z, dpr) <= PREVIEW_FACTOR && this.covers(x, cam, vp, z, 0));
-      // (once the zoom stops, a preview still comes when nothing kept reaches the whole view: the sharp picture takes many frames on a full
-      // canvas, and dropping the preview there left the view cut round the old picture until it came)
-      const bare = !kept.some((x) => this.covers(x, cam, vp, z, 0));
-      if (covered || (!moving && !bare)) this.previewNext = null;
+      // (once the zoom stops, the sharp picture has the frames: a preview costs as much a thing, and drawn first it held the sharp one up)
+      if (covered || !moving) this.previewNext = null;
       else if (!this.previewNext && !(this.preview && this.preview.z === z && this.preview.frameId === frameId)) {
         // (a zoom out's preview as far out as the zoom will be when it is done, at most three levels)
         const lead = Math.max(-3, Math.min(0, this.zoomSpeed * this.previewMs * 2, this.zoomStep * 1.5));
@@ -327,11 +327,12 @@ export class RetainedView<V> {
     }
     // (the bands first, then the newest pictures are laid down: one whole in this frame shows in this frame, never only in a next one that may not come)
     const t0 = performance.now();
+    const budget = still && now - this.zoomAt >= SETTLE_MS ? REST_BUDGET_MS : BAND_BUDGET_MS;
     if (this.previewNext && this.stepShot(this.previewNext, draw, BAND_BUDGET_MS)) {
       this.previewMs = 0.5 * this.previewMs + 0.5 * (performance.now() - this.previewNext.begun);
       (this.preview = this.previewNext), (this.previewNext = null), this.stats.previews++;
     }
-    if (this.next && this.stepShot(this.next, draw, BAND_BUDGET_MS - (performance.now() - t0))) {
+    if (this.next && this.stepShot(this.next, draw, budget - (performance.now() - t0))) {
       this.shown = this.next;
       this.next = null;
       this.dirty = this.shown.later; // (what changed while it was drawn: drawn again on the next frame)
@@ -342,7 +343,7 @@ export class RetainedView<V> {
     if (s.z === z && s.dpr === dpr) {
       // (the view sharp and at rest, the frame with time to spare: what is round it, a few things at a time)
       // (only while the view rests: drawn during a pan, its bands took the pan's frames)
-      if (still && !this.next && !this.previewNext && now - this.zoomAt >= SETTLE_MS) this.stepSurround(frameId, dpr, vp, z, cam, draw, BAND_BUDGET_MS - (performance.now() - t0));
+      if (still && !this.next && !this.previewNext && now - this.zoomAt >= SETTLE_MS) this.stepSurround(frameId, dpr, vp, z, cam, draw, budget - (performance.now() - t0));
       return this.layAll(into, [s], cam, vp, z, dpr);
     }
     // Between zooms: every picture kept, the sharpest first and each softer one only where the sharper do not reach (a picture enlarged k
@@ -416,20 +417,23 @@ export class RetainedView<V> {
     // (which pictures were laid, in order, where (CSS px) and how soft: for tests reading a frame that looks wrong)
     this.laidNow = list.map((x, i) => ({ kind: x === this.shown ? "shown" : x === this.preview ? "preview" : "surround", rect: rects[i]!.map((v) => Math.round(v)), soft: +this.soft(x, z, dpr).toFixed(2), flat: x.flat.size }));
     this.stats.laid++;
-    list.forEach((s, i) => {
+    for (const [i, s] of list.entries()) {
       const at = worldToScreen(cam, vp, s.origin), k = 2 ** (z - s.z);
       const px = at.x * dpr, py = at.y * dpr, w = s.w * dpr * k, h = s.h * dpr * k;
+      // (nothing of it in the window: not laid. One a zoom has made huge is still read whole by the chip)
+      if (px >= W || py >= H || px + w <= 0 || py + h <= 0) continue;
       into.imageSmoothingEnabled = k !== 1 || s.px !== dpr || Math.abs(px - Math.round(px)) > 1e-3 || Math.abs(py - Math.round(py)) > 1e-3;
       into.drawImage(s.canvas, px, py, w, h);
-      if (i === list.length - 1) return;
-      // (cut away where it lies, its edge pixels kept under it: the softer ones fill only round it)
+      if (i === list.length - 1) break;
+      // (cut away where it lies, its edge pixels kept under it: the softer ones fill only round it; once it covers the window, none is laid)
       const x0 = Math.ceil(px), y0 = Math.ceil(py), x1 = Math.floor(px + w), y1 = Math.floor(py + h);
-      if (x1 <= x0 || y1 <= y0) return;
+      if (x0 <= 0 && y0 <= 0 && x1 >= W && y1 >= H) break;
+      if (x1 <= x0 || y1 <= y0) continue;
       into.beginPath();
       into.rect(0, 0, W, H);
       into.rect(x0, y0, x1 - x0, y1 - y0);
       into.clip("evenodd");
-    });
+    }
     into.restore();
   }
 
@@ -536,7 +540,9 @@ export class RetainedView<V> {
         // (its things listed once, drawn over as many frames as they need: a band crowded beyond any thinness never holds a frame up)
         const rect = this.clipRect(n, band(rows));
         this.target = n;
+        const l0 = performance.now();
         const list = k.list(rect.css, n.view, at);
+        this.stats.listMs += performance.now() - l0;
         this.target = null;
         n.band = { rows, list, size: k.size(list), done: 0, rect: rect.css };
         this.inBand(n, rect, () => undefined, true);
@@ -549,6 +555,8 @@ export class RetainedView<V> {
       const c0 = performance.now();
       if (b.size) this.inBand(n, this.clipRect(n, b.rect), (c) => { if (k!.draw(c, b.list, b.done, Math.min(to, b.size), at)) n.pending = true; }, false);
       const ms = performance.now() - c0, drawn = Math.min(to, b.size) - b.done;
+      this.stats.drawMs += ms;
+      this.stats.drawnThings += drawn;
       if (drawn > 20) this.msPerThing = 0.7 * this.msPerThing + 0.3 * (ms / drawn);
       this.stats.longestBandMs = Math.max(this.stats.longestBandMs, ms);
       b.done = Math.min(to, b.size);

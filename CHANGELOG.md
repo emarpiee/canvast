@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.91 — Thousands selected stay smooth; the sharp picture comes three times sooner (2026-12-11)
+
+- **Fixed:** with thousands of things selected (a selection box dragged by accident), moving the pointer fell to about 20 frames a second: the names over the items, the colours of the selection and the selection's outlines are worked out again only when the selection, the canvas or the view change ([The interface](README.md#the-interface))
+- **Changed:** once the view rests, the sharp picture is drawn with up to 24 ms a frame, as FigCraft's: on a canvas of fifteen thousand things it comes in about 0.3 s after a zoom instead of about a second ([Rendering](README.md#rendering))
+- **Changed:** what is round the view is drawn up to eight levels out while it rests, so a long fast zoom out shows it at once; pictures that cannot show in the window, or lie under one that fills it, are not laid ([Rendering](README.md#rendering))
+- **Fixed:** the chips by a selected video or sound stack past its player again once its file has loaded and its bar has grown ([The interface](README.md#the-interface))
+
 ## 1.3.90 — No floating bar over another (2026-12-11)
 
 - **Fixed:** with a video or a sound scrolled up till only its foot shows, the chips by the selection stood over its player and hid it: they stack past it, as they do past the bars on the edges ([The interface](README.md#the-interface))

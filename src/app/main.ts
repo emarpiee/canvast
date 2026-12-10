@@ -1595,7 +1595,7 @@ async function start(): Promise<void> {
       const o = selectedOutline(doc, editor);
       if (!o) return null;
       const first = [...editor.selection].map((id) => doc.get(id)).find((x) => x?.kind === "path" || x?.kind === "image") as PathObject | ImageObject | undefined;
-      const po = first && visibleObjects(doc, index, null, view.frameCamera, view.viewport).find((p) => p.obj.id === first.id);
+      const po = first && visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, undefined, new Set([first.id])).find((p) => p.obj.id === first.id); // (only it: the whole view was projected to find one)
       const ppu = po && !po.cover ? po.proj.ppu : 0;
       // No outline reads 0 (what typing 0 does), not the width kept for when one is turned on.
       const wLocal = first?.kind === "image" ? (first.stroke === undefined ? 0 : (first.width ?? 0)) : first && (first.stroke === null ? 0 : first.width);
@@ -1693,7 +1693,7 @@ async function start(): Promise<void> {
     selectedCorners: () => {
       const o = selectedCorners(doc, editor);
       if (!o) return null;
-      const po = visibleObjects(doc, index, null, view.frameCamera, view.viewport).find((p) => p.obj.id === o.id);
+      const po = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, undefined, new Set([o.id])).find((p) => p.obj.id === o.id);
       const ppu = po && !po.cover ? po.proj.ppu : 0;
       if (!(ppu > 0 && ppu < Infinity)) return { radiusPx: [0], nodes: o.nodes, mixed: false };
       return { radiusPx: typeof o.radius === "number" ? [o.radius * ppu] : o.radius.map((v) => v * ppu), nodes: o.nodes, mixed: o.mixed };

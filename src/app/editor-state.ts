@@ -434,3 +434,10 @@ export class EditorState {
     return o;
   }
 }
+
+/** A short key of a selection: its size and a hash of its ids, in order. */
+export function selectionKey(sel: ReadonlySet<string>): string {
+  let h = 0;
+  for (const id of sel) for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) | 0;
+  return `${sel.size}:${h}`;
+}
