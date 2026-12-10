@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.90 — No floating bar over another (2026-12-11)
+
+- **Fixed:** with a video or a sound scrolled up till only its foot shows, the chips by the selection stood over its player and hid it: they stack past it, as they do past the bars on the edges ([The interface](README.md#the-interface))
+
+### For developers
+
+- `floatingProblems` (tests/e2e/harness.ts) fails when a floating bar (the chips, the Actions bar, a player, the format bar) is over another; the volume test of the players checks it with the player at the window's top.
+
 ## 1.3.89 — The view filled round a zoom out (2026-12-11)
 
 - **Fixed before release:** after a zoom out the view stayed cut round the old picture: the frame that should come once the view rests was timed from the first move, not the last, and came while the view still moved; and once one picture of what is round the view was done nothing asked for the next. Both are drawn now, so a zoom out shows them at once ([Rendering](README.md#rendering))
