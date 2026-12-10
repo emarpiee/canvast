@@ -11,6 +11,9 @@ import { REASON } from "./types";
 export class CommandRegistry {
   private readonly providers = new Map<string, CommandProvider>();
   private readonly aliases = new Map<string, string>();
+  /** The source that last gave each fixed id: a lookup by id asks that source alone, as FigCraft finds a command by its id, instead of listing
+   * every command of the app (the bars' are found by reading the page) on each press: a pan started and ended with two such lists. */
+  private readonly sourceOf = new Map<string, string>();
   /** Asks the person whether an outside caller may run a `confirm` command (the app sets it; without one the run is refused). */
   private confirmer: ((c: ResolvedCommand, options: Options, caller: Caller) => Promise<boolean>) | null = null;
   /** Outside callers may only read (the control channel's read-only switch). */
@@ -64,6 +67,7 @@ export class CommandRegistry {
         let id = c.id ?? `${kind}:${slug(c.title)}`;
         for (let n = 2; ids.has(id); n++) id = `${c.id ?? `${kind}:${slug(c.title)}`}-${n}`; // (a fixed id given twice is a mistake the live audit reports)
         ids.add(id);
+        if (c.id && id === c.id) this.sourceOf.set(id, source);
         const r: ResolvedCommand = { ...c, id, kind, kinds: [kind, ...(c.kinds ?? [])], source, ...(c.id ? {} : { auto: true }) };
         mine.set(key, r);
         out.push(r);
@@ -75,6 +79,21 @@ export class CommandRegistry {
 
   get(id: string): ResolvedCommand | undefined {
     const want = this.aliases.get(id) ?? id;
+    const source = this.sourceOf.get(want);
+    const provider = source === undefined ? undefined : this.providers.get(source);
+    if (source !== undefined && provider) {
+      let list: readonly Command[] = [];
+      try {
+        list = provider();
+      } catch {
+        // (a part that cannot list its commands now: the whole list says what there is)
+      }
+      const c = list.find((x) => x.id === want && !x.paletteOnly);
+      if (c) {
+        const kind = kindOf(c);
+        return { ...c, id: want, kind, kinds: [kind, ...(c.kinds ?? [])], source };
+      }
+    }
     return this.all().find((c) => c.id === want);
   }
 

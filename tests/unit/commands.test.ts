@@ -38,6 +38,14 @@ describe("the command registry (ADR 0129)", () => {
     expect(log).toEqual(["a", "a", "b"]);
     r.setProvider("macros", () => []);
     expect(r.get("macro:ab")).toBeUndefined();
+    // (a known id is looked up in its own source alone, as FigCraft finds a command by id: the others, the bars' read from the page, are not listed)
+    let listed = 0;
+    r.setProvider("bars", () => (listed++, [c("Dock", "Zoom", { kind: "toolbar" })]));
+    r.all();
+    listed = 0;
+    expect(r.get("a")?.source).toBe("app");
+    expect(r.run("a")).toBe(true);
+    expect(listed).toBe(0);
   });
 });
 

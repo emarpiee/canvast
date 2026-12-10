@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.82 — No hitch when a pan starts or ends (2026-12-10)
+
+- **Changed:** starting or ending a pan, a drag or any gesture on a full canvas no longer stops the view for a moment: a command is found by its id in the part of the app that gives it, not by listing every command ([How it works](README.md#how-it-works))
+
 ## 1.3.81 — Smooth pointer and small words when zoomed out (2026-12-10)
 
 - **Changed:** moving the pointer over a full canvas, with or without a selection, no longer slows the view: what is under it is looked up only where it is, and each text is laid out once ([Rendering](README.md#rendering))
