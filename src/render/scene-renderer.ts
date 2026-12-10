@@ -135,6 +135,9 @@ export function drawObjects(
   dpr: number,
   theme: SceneTheme,
   runs: ReadonlyMap<ProjectedObject, number> = batchRuns(list),
+  /** The canvas view's own picture (never an export or a screenshot): what is too small to see in detail is drawn approximately, as FigCraft does
+   * (crates/render/src/lod.rs): letters too small to read as bars, shapes under TINY_PX each way as their colour over their box. */
+  lod = false,
 ): boolean {
   let pending = false;
   let run: ProjectedObject[] = [];
@@ -163,7 +166,7 @@ export function drawObjects(
       c.translate(t.cx, t.cy);
       c.rotate(Math.atan2(t.s, t.c));
       c.translate(-t.vvp.width / 2, -t.vvp.height / 2);
-      if (po.obj.kind === "text") drawText(c, t.inner, t.vvp, dpr);
+      if (po.obj.kind === "text") drawText(c, t.inner, t.vvp, dpr, lod);
       else if (po.obj.kind === "image") {
         const shown = shownEdge(t.inner);
         const edge = po.obj.media ? 0 : Math.max(po.obj.pixelW, po.obj.pixelH);
@@ -179,9 +182,9 @@ export function drawObjects(
       if (po.obj.kind === "image" && !src && !assets.isLocked(rasterKey(po.obj))) pending = true;
       drawCover(c, po, vp, src, theme.imagePlaceholder);
     } else if (po.obj.kind === "stroke") drawStroke(c, po, vp);
-    else if (po.obj.kind === "text") drawText(c, po, vp, dpr);
+    else if (po.obj.kind === "text") drawText(c, po, vp, dpr, lod);
     else if (po.obj.kind === "path") {
-      drawPath(c, po, vp);
+      if (!(lod && splatTiny(c, po, dpr))) drawPath(c, po, vp);
       if (takeTexturePending()) pending = true; // (a texture fill whose picture was not decoded yet)
     } else {
       const shown = shownEdge(po);
@@ -238,7 +241,7 @@ export function drawObjects(
         if (po.cover) box = { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height };
         drawAdjusted(c, { ...po, box }, a, (g) => {
           paintOne(g, po, false);
-          if (drawObjects(g, kids, assets, vp, dpr, theme)) pending = true;
+          if (drawObjects(g, kids, assets, vp, dpr, theme, undefined, lod)) pending = true;
         });
         return;
       }
@@ -261,6 +264,36 @@ export function drawObjects(
   }
   flush();
   return pending;
+}
+
+/** Shapes smaller than this on screen (device pixels, each way) are drawn as their colour over their box (FigCraft's TINY_PX, lod.rs). */
+const TINY_PX = 2;
+/**
+ * A tiny plain shape drawn as FigCraft splats it (lod.rs `splat_local`): its fill's colour over its box, thinned by how much of the box its outline
+ * covers, so it neither vanishes nor jumps as the view moves. Only a solid fill with no outline, regions or adjustments; false: draw it exactly.
+ */
+function splatTiny(c: CanvasRenderingContext2D, po: ProjectedObject, dpr: number): boolean {
+  const o = po.obj as PathObject;
+  const w = po.box.maxX - po.box.minX, h = po.box.maxY - po.box.minY;
+  // shortcut: an outlined tiny shape is drawn exactly, as are gradients and textures; splat their colours too if zoomed-out views still lag
+  if (!(w * dpr < TINY_PX && h * dpr < TINY_PX) || typeof o.fill !== "string" || o.stroke !== null || o.adjust || po.regionFills || po.fillPath || !po.path?.length || !(w > 0 && h > 0)) return false;
+  let area = 0;
+  for (const f of po.path) {
+    if (!f.closed) continue;
+    const q = f.pts;
+    for (let i = 0, n = q.length; i < n; i += 2) {
+      const j = (i + 2) % n;
+      area += q[i]! * q[j + 1]! - q[j]! * q[i + 1]!;
+    }
+  }
+  const share = Math.min(1, Math.abs(area) / 2 / (w * h));
+  if (!(share > 0)) return true;
+  const a = c.globalAlpha;
+  c.globalAlpha = a * o.opacity * share;
+  c.fillStyle = o.fill;
+  c.fillRect(po.box.minX, po.box.minY, w, h);
+  c.globalAlpha = a;
+  return true;
 }
 
 /**

@@ -142,7 +142,9 @@ let fallbackAdvance: (cp: number) => number = () => 0.6;
 const cache = new Map<string, TextLayout>();
 const CACHE_MAX = 256;
 
-onFontsChange(() => cache.clear());
+/** Counts font changes: a layout kept for a text from before one is laid out again. */
+let fontGen = 0;
+onFontsChange(() => (cache.clear(), fontGen++));
 
 export function setFont(f: Font): void {
   setBundledFont(f);
@@ -151,6 +153,7 @@ export function setFont(f: Font): void {
 export function setFallbackMeasure(fn: (cp: number) => number): void {
   fallbackAdvance = fn;
   cache.clear();
+  fontGen++;
 }
 
 /** The bundled font (a text's own font is `fontFor(o.assetId)`). */
@@ -185,10 +188,17 @@ const heights = new WeakMap<TextLayout, Map<string, TextLayout>>();
  * paragraphs, case, line limit, and a set height with where the words sit in it) shape it.
  */
 export function layoutOf(o: TextObject): TextLayout {
+  // (kept with the text until it changes, a new object, or the fonts do: the shared cache above holds 256, and a canvas of thousands of texts
+  // emptied it on every frame and every pointer move, laying every text out again, as FigCraft never does)
+  const kept = ofText.get(o);
+  if (kept && kept.gen === fontGen) return kept.l;
   const pad = o.card?.pad ?? 0;
   const inner = setInside(o, pad);
-  return pad ? padded(inner, pad, o.h === undefined ? undefined : o.h / o.size) : inner;
+  const l = pad ? padded(inner, pad, o.h === undefined ? undefined : o.h / o.size) : inner;
+  ofText.set(o, { gen: fontGen, l });
+  return l;
 }
+const ofText = new WeakMap<TextObject, { gen: number; l: TextLayout }>();
 
 const paddings = new WeakMap<TextLayout, Map<string, TextLayout>>();
 

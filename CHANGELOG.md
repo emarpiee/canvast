@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.81 — Smooth pointer and small words when zoomed out (2026-12-10)
+
+- **Changed:** moving the pointer over a full canvas, with or without a selection, no longer slows the view: what is under it is looked up only where it is, and each text is laid out once ([Rendering](README.md#rendering))
+- **Changed:** zoomed out, words too small to read are drawn as one faint bar per line and tiny plain shapes as their colour, so a full canvas draws faster; exports and screenshots stay exact ([Rendering](README.md#rendering))
+
+### For developers
+
+- `drawObjects(…, lod)` and `drawText(…, lod)`: the canvas view's approximate drawing; `FrameIndex` query takes an area; unit test `tests/unit/lod.test.ts`
+
 ## 1.3.80 — Hover and selection over a kept picture (2026-12-10)
 
 - **Changed:** hovering, selecting and the handles no longer draw the canvas's things again: they are drawn over a kept picture of them, so they stay smooth on a full canvas ([Rendering](README.md#rendering))

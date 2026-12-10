@@ -198,6 +198,8 @@ export function createCanvasView(d: CanvasViewDeps) {
     renderFrame(into, cam, vp, dpr, theme, backdrop!.landmarks, backdrop!.origin, shot && !shot.pattern ? "none" : settings.get("ui.pattern"), !shot?.transparent);
     density.draw(into, index.views(fc), index.dots(fc), vp, doc.revision);
     const t1 = performance.now();
+    // (the view's own picture is drawn approximately where too small to see, as FigCraft's previews; a screenshot is exact, as its exports)
+    const lod = !shot;
     // Previews (move/resize in progress) change committed objects' appearance: draw directly.
     let runs: Map<ProjectedObject, number> | undefined;
     let runsOf: readonly ProjectedObject[] | null = null; // (the list `runs` was made from: tiles built from another query get their own)
@@ -225,7 +227,7 @@ export function createCanvasView(d: CanvasViewDeps) {
             vp,
             dpr,
             (infl, within) => visibleObjects(doc, index, null, fc, infl, undefined, undefined, undefined, within),
-            (c, list, all, infl) => drawObjects(c, list, assets, infl, dpr, theme, all === runsOf ? runs : ((runsOf = all), (runs = batchRuns(all)))),
+            (c, list, all, infl) => drawObjects(c, list, assets, infl, dpr, theme, all === runsOf ? runs : ((runsOf = all), (runs = batchRuns(all))), lod),
             reach,
             (o, infl) => {
               // A changed coarse object may cover any tile: drop them all.
@@ -244,7 +246,7 @@ export function createCanvasView(d: CanvasViewDeps) {
                 query: (infl) => visibleObjects(doc, index, null, fc2, infl),
                 draw: (c, list, all, infl) => {
                   if (all !== lastAll) lastRuns = batchRuns((lastAll = all));
-                  return drawObjects(c, list, assets, infl, dpr, theme, lastRuns);
+                  return drawObjects(c, list, assets, infl, dpr, theme, lastRuns, lod);
                 },
               };
             },
@@ -262,7 +264,7 @@ export function createCanvasView(d: CanvasViewDeps) {
               c.rect(0, 0, vp.width, vp.height);
               c.rect(hole.l, hole.t, hole.r - hole.l, hole.b - hole.t);
               c.clip("evenodd");
-              drawObjects(c, out, assets, vp, dpr, theme, batchRuns(all));
+              drawObjects(c, out, assets, vp, dpr, theme, batchRuns(all), lod);
               c.restore();
             },
           )
@@ -281,12 +283,12 @@ export function createCanvasView(d: CanvasViewDeps) {
         own.height = into.canvas.height;
         const oc = own.getContext("2d", heavy ? { willReadFrequently: true } : undefined)!;
         oc.setTransform(into.getTransform());
-        drawObjects(oc, visible, assets, vp, dpr, theme);
+        drawObjects(oc, visible, assets, vp, dpr, theme, undefined, lod);
         into.save();
         into.setTransform(1, 0, 0, 1, 0, 0);
         into.drawImage(own, 0, 0);
         into.restore();
-      } else drawObjects(into, visible, assets, vp, dpr, theme);
+      } else drawObjects(into, visible, assets, vp, dpr, theme, undefined, lod);
       tiles.directMs = performance.now() - direct0; // (a view slow to draw directly zooms over its scaled tiles instead)
     }
     return { tiled, visible, t1, t2 };

@@ -1,4 +1,4 @@
-import { newComicPageFrom, cornerMoved, gutterMoved, gutterTurned, gutterWidened, mergeGutter, pagePer, cutAcross, gutterOf, isComicPage, mergeAt, movedGutter, newComicPage, panelPoly, panelsOf } from "../app/comic";
+import { selectedComicPage, newComicPageFrom, cornerMoved, gutterMoved, gutterTurned, gutterWidened, mergeGutter, pagePer, cutAcross, gutterOf, isComicPage, mergeAt, movedGutter, newComicPage, panelPoly, panelsOf } from "../app/comic";
 import { insidePoly } from "../doc/comic";
 import { comicHandleAt, comicHandles, gutterUnder, pageToScreen } from "./comic-handles";
 import type { ComicHandle, ComicHandles } from "./comic-handles";
@@ -343,7 +343,7 @@ export function attachTools(
   const visible = (at?: ScreenPoint) => {
     // Inside a boolean group the members are what a pointer reaches, not the group's result (ADR 0103).
     // (`at`: only what may be under that point, for the pointer's outline on every move: not every curve in view, B55)
-    const all = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, { entered: editor.entered, mode: "pick", also: editor.selection }, undefined, at && { minX: at.x, minY: at.y, maxX: at.x, maxY: at.y });
+    const all = visibleObjects(doc, index, null, view.frameCamera, view.viewport, undefined, { entered: editor.entered, mode: "pick", also: editor.selection }, undefined, at && { minX: at.x, minY: at.y, maxX: at.x, maxY: at.y }, !!at);
     return editor.ignoreFilling ? all.filter((po) => !fillsView(po)) : all;
   };
   /** What a click, lasso or box can take: locked objects are drawn but cannot be picked (ADR 0021). */
@@ -2471,7 +2471,7 @@ export function attachTools(
     reveal.move(local(e), e.ctrlKey || e.metaKey, e.buttons !== 0);
     hoverAt(g.kind === "none" && !e.buttons && !(e.ctrlKey || e.metaKey) && e.pointerType !== "touch" && effectiveTool() === "select" ? local(e) : null);
     // a comic page's gutter under the pointer shows its width grips (ADR 0206)
-    if (g.kind === "none" && !e.buttons && (effectiveTool() === "select" || effectiveTool() === "panel") && editor.selection.size) {
+    if (g.kind === "none" && !e.buttons && (effectiveTool() === "select" || effectiveTool() === "panel") && editor.selection.size && selectedComicPage(doc, editor)) {
       const ch = comicHandles(doc, editor, visible());
       const p = local(e), next = ch && gutterUnder(ch, p.x, p.y);
       if (JSON.stringify(next ?? null) !== JSON.stringify(editor.comicHover)) {

@@ -47,7 +47,13 @@ const FAR_RADIUS = 2 ** 17;
 /** Raster resolution (px per em) of system-font characters at deep zoom. */
 const RASTER_EM_PX = 128;
 
-export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport, dpr: number): void {
+/** Text whose biggest letters are smaller than this on screen (device pixels) is drawn as bars (FigCraft's GREEK_PX, crates/render/src/lod.rs). */
+export const GREEK_PX = 4;
+/** How much of a line glyph ink covers (FigCraft's TEXT_INK), and the bar's height as a share of the letters' size (BAR_HEIGHT). */
+const TEXT_INK = 0.25, BAR_HEIGHT = 0.55;
+
+/** `lod`: the canvas view (never an export): letters too small to read are drawn as one bar per line, as FigCraft greeks them. */
+export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport, dpr: number, lod = false): void {
   const o = po.obj as TextObject;
   const p = po.proj;
   const lay = layoutOf(o);
@@ -84,6 +90,21 @@ export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
       ctx.beginPath();
       ctx.roundRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0), Math.min(o.card.radius * emPx, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2));
       ctx.fill();
+    }
+    // Too small to read (the view's own picture only): one bar per line, across its letters, at about their ink.
+    if (lod && !o.onPath && !po.exact && lay.lines.every((line) => emPx * dpr * line.scale * lineBig(line) < GREEK_PX)) {
+      ctx.globalAlpha *= TEXT_INK;
+      ctx.fillStyle = o.color;
+      for (const line of lay.lines) {
+        let x0 = Infinity, x1 = -Infinity;
+        for (const g of line.glyphs) if (g.cp !== 32) (x0 = Math.min(x0, g.x)), (x1 = Math.max(x1, g.x + g.adv));
+        if (!(x1 > x0)) continue;
+        const top = sy(line.baseline - BAR_HEIGHT * line.scale * lineBig(line)), bottom = sy(line.baseline);
+        const l = sx(x0), r = sx(x1);
+        if (r < minX || l > maxX || bottom < minY || top > maxY) continue;
+        ctx.fillRect(Math.min(l, r), Math.min(top, bottom), Math.abs(r - l), Math.abs(bottom - top));
+      }
+      return;
     }
     // One pass per colour (nearly always one): a range with a colour of its own is filled apart from the rest.
     const colours = new Set<string>();

@@ -353,9 +353,10 @@ export class SpatialIndex {
   }
 
   /** Cells that may contain objects visible in the viewport grown by `marginPx`. */
-  query(cam: Camera, vp: Viewport, marginPx = 8): IndexQuery {
-    const w0 = screenToWorld(cam, vp, { x: -marginPx, y: -marginPx });
-    const w1 = screenToWorld(cam, vp, { x: vp.width + marginPx, y: vp.height + marginPx });
+  /** `area`: only the cells that reach that part of the view (the pointer's spot), else the whole view. */
+  query(cam: Camera, vp: Viewport, marginPx = 8, area?: { minX: number; minY: number; maxX: number; maxY: number }): IndexQuery {
+    const w0 = screenToWorld(cam, vp, { x: (area?.minX ?? 0) - marginPx, y: (area?.minY ?? 0) - marginPx });
+    const w1 = screenToWorld(cam, vp, { x: (area?.maxX ?? vp.width) + marginPx, y: (area?.maxY ?? vp.height) + marginPx });
     const z = cam.zi + cam.zf;
     const cells: IndexCell[] = [];
     let levelsVisited = 0;

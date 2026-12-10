@@ -143,6 +143,8 @@ export function visibleObjects(
   bool?: BoolView,
   only?: ReadonlySet<ObjectId>,
   within?: ScreenRect,
+  /** Only the cells that reach `within` are asked for (picking under the pointer: what an adjustment spreads past its box is not picked). */
+  cellsWithin = false,
 ): ProjectedObject[] {
   const previewIds0: ReadonlySet<ObjectId> = editor ? editor.previewIds() : new Set();
   // A member being moved or edited changes its group's result: the result as it would be, shown while the gesture goes on (ADR 0103).
@@ -186,7 +188,7 @@ export function visibleObjects(
   let cellsProbed = 0;
   let candidates = 0;
   for (const { cam, index: ix, coarse } of index.views(fc)) {
-    const q = ix.query(cam, vp);
+    const q = ix.query(cam, vp, undefined, cellsWithin ? within : undefined);
     levelsVisited += q.levelsVisited;
     cellsProbed += q.cellsProbed;
     candidates += q.candidates;
