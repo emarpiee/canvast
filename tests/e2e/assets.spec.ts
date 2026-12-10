@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { BrowserContext, Page } from "@playwright/test";
-import { APP_URL, expect, openActions, rowAction, test, saveSettings, settingsTaken, command } from "./harness";
+import { APP_URL, expect, floatingProblems, openActions, rowAction, test, saveSettings, settingsTaken, command } from "./harness";
 import { blockyFixture, makePng } from "./png";
 import { encodeGif } from "./gif";
 import { makeFakeMp4 } from "./mp4";
@@ -757,6 +757,12 @@ test("each player has its own volume: setting one leaves the other, and a new on
   await bar.getByLabel("Volume").fill("60");
   await row(first!.id).click();
   await expect(bar.getByLabel("Volume"), "the first kept its own").toHaveValue("30");
+  // Scrolled up till only its foot shows, the player sits at the window's top where the chips go too: they stack past it (the owner's rule).
+  const ob = (await p.evaluate((id) => window.__canvastDebug.objectScreen(id), first!.id))!.box;
+  await p.keyboard.press("h");
+  await app.drag({ x: 500, y: 500 }, { x: 500, y: 500 - (ob.maxY - 20) });
+  await p.keyboard.press("v");
+  await expect.poll(async () => (await floatingProblems(p)).filter((m) => / over /.test(m)), "no floating bar over another").toEqual([]);
   expect(app.consoleErrors).toEqual([]);
 });
 

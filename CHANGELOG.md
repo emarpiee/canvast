@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.90 — No floating bar over another (2026-12-11)
+
+- **Fixed:** with a video or a sound scrolled up till only its foot shows, the chips by the selection stood over its player and hid it: they stack past it, as they do past the bars on the edges ([The interface](README.md#the-interface))
+
+### For developers
+
+- `floatingProblems` (tests/e2e/harness.ts) fails when a floating bar (the chips, the Actions bar, a player, the format bar) is over another; the volume test of the players checks it with the player at the window's top.
+
 ## 1.3.78 — Checks run again (2026-12-10)
 
 ### For developers

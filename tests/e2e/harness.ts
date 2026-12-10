@@ -517,6 +517,9 @@ function floatingRules(page: Page): Promise<string[]> {
       if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`${what}: runs out of the window`);
       if (sel && overlaps(r, sel)) out.push(`${what}: covers the selected things`);
     }
+    // No floating bar over another (the owner's rule; menus are not bars): they stack past each other (ui/near-selection.ts EDGE_BARS).
+    const bars = [...document.querySelectorAll<HTMLElement>(".props-near, .ctx-bar, .media-bar, .text-format")].filter(shown);
+    bars.forEach((a, i) => { for (const b of bars.slice(i + 1)) if (!a.contains(b) && !b.contains(a) && overlaps(a.getBoundingClientRect(), b.getBoundingClientRect())) out.push(`${a.className.split(" ").at(-1)}: over ${b.className.split(" ").at(-1)}`); });
     /** The rules of a form: a chip's options, or a sub-menu of the bar (`.pop-form`: Outline options, Paragraph and box options...). */
     const formChecks = (form: HTMLElement, pop: HTMLElement, tag: string): void => {
       const say = (m: string): number => out.push(tag + m);

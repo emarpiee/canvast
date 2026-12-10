@@ -27,9 +27,11 @@ export const inRoom = (b: ScreenBox): boolean => b.right > 0 && b.bottom > 0 && 
 /** A box in the interface's px, relative to the canvas host. */
 export interface Rect { left: number; top: number; right: number; bottom: number }
 
-/** The bars on the edges (the top-left bar, the tool rail, the buttons and panels at the right, the Actions bar, the view controls): drawn over what floats by the selection, so that keeps off them. */
+/** The bars on the edges (the top-left bar, the tool rail, the buttons and panels at the right, the Actions bar, the view controls) and the
+ * other floating bars (a video's or a sound's player, which never moves from under its picture): what floats by the selection keeps off
+ * them, stacked past them, so no bar hides another (the owner's rule; menus are not bars). */
 // (a file open on the canvas, its panel or window, is not one: it is drawn over the chips by its layer (--z-edge), so they never move for it)
-const EDGE_BARS = "#nav > *, .rail, .view-settings, .dock, #side-panels > *, #side-panels-left > *, .ctx-wrap, .hud-controls, .hud-readout, .hud-dev"; // (all on the edge layer, drawn over what follows the selection; not the #debug readout:
+const EDGE_BARS = "#nav > *, .rail, .view-settings, .dock, #side-panels > *, #side-panels-left > *, .ctx-wrap, .media-bar, .hud-controls, .hud-readout, .hud-dev"; // (all on the edge layer, drawn over what follows the selection; not the #debug readout:
 // words only, under everything and never pressed, it grew with the Technical info and pushed the bars away in every test, never for a person)
 
 /** The edge bars shown now, as boxes relative to `host` in the interface's px; `self` (and what holds it or is in it) left out. */
