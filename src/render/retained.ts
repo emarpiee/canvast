@@ -86,12 +86,14 @@ const MAX_BAND_ROWS = 512;
 const MAX_BANDS = 8;
 /** A preview has this many times fewer pixels each way (FigCraft's PREVIEW_FACTOR); it shows the view only (FigCraft's coarse_view). */
 const PREVIEW_FACTOR = 4;
+/** Share of the view bare (no picture kept reaches it) past which a preview is made, and given more time a frame. */
+const BARE_FINISH = 5 / 256;
 /** Fewest device rows in a preview's band: its cost is in its things, counted by the index, so its bands may be thin (its big things are small). */
 const PREVIEW_MIN_ROWS = 4;
 /** The pictures of what is round the view (FigCraft's `Surround`): the view drawn this many levels out (the first four views wide at a
  * quarter of the resolution, as FigCraft's), made in frames with time to spare while the view rests, laid only where the sharper pictures do
  * not reach (a farther one is as sharp as the view once the zoom is out that far): a fast zoom out of many levels shows them at once. */
-const SURROUND_LEVELS = [2, 4, 6, 8];
+const SURROUND_LEVELS = [2, 4, 6, 8, 12]; // (12: a flick of a dozen levels out lands on a picture, at most four times enlarged, never on bare paper)
 
 /** The view and its camera `dz` levels from the view as it is (null: in another frame of the canvas). */
 export type ViewAt<V> = (dz: number) => { view: V; cam: Camera } | null;
@@ -309,11 +311,13 @@ export class RetainedView<V> {
       // (FigCraft's kept_image_is_as_sharp_as_a_preview: none while a picture kept covers the view no softer than a preview would be)
       const kept = this.kept(frameId);
       const covered = kept.some((x) => this.soft(x, z, dpr) <= PREVIEW_FACTOR && this.covers(x, cam, vp, z, 0));
-      // (once the zoom stops, the sharp picture has the frames: a preview costs as much a thing, and drawn first it held the sharp one up)
-      if (covered || !moving) this.previewNext = null;
+      // (once the zoom stops, the sharp picture has the frames: a preview costs as much a thing, and drawn first it held the sharp one up.
+      // Unless part of the view is bare: then a preview of it, whole at once, before the sharp one's bands)
+      const bare = !covered && this.bareShare(kept, cam, vp, z) > BARE_FINISH;
+      if (covered || (!moving && !bare)) this.previewNext = null;
       else if (!this.previewNext && !(this.preview && this.preview.z === z && this.preview.frameId === frameId)) {
         // (a zoom out's preview as far out as the zoom will be when it is done, at most three levels)
-        const lead = Math.max(-3, Math.min(0, this.zoomSpeed * this.previewMs * 2, this.zoomStep * 1.5));
+        const lead = moving ? Math.max(-3, Math.min(0, this.zoomSpeed * this.previewMs * 2, this.zoomStep * 1.5)) : 0;
         // (a lead that reaches into another frame of the canvas is shortened: the preview stays in this one)
         let at: ReturnType<ViewAt<V>> = null;
         for (let l = lead; l < -0.05 && !at; l /= 2) at = this.viewAt(l);
@@ -328,7 +332,10 @@ export class RetainedView<V> {
     // (the bands first, then the newest pictures are laid down: one whole in this frame shows in this frame, never only in a next one that may not come)
     const t0 = performance.now();
     const budget = still && now - this.zoomAt >= SETTLE_MS ? REST_BUDGET_MS : BAND_BUDGET_MS;
-    if (this.previewNext && this.stepShot(this.previewNext, draw, BAND_BUDGET_MS)) {
+    // (a zoom out past every picture kept: the preview has a still view's time a frame, so the bare paper goes three times sooner; finished
+    // in one frame, a far view of thousands of things took 200 to 500 ms)
+    const previewBudget = this.previewNext && this.bareShare(this.kept(frameId), cam, vp, z) > BARE_FINISH ? REST_BUDGET_MS : BAND_BUDGET_MS;
+    if (this.previewNext && this.stepShot(this.previewNext, draw, previewBudget)) {
       this.previewMs = 0.5 * this.previewMs + 0.5 * (performance.now() - this.previewNext.begun);
       (this.preview = this.previewNext), (this.previewNext = null), this.stats.previews++;
     }
@@ -398,22 +405,34 @@ export class RetainedView<V> {
     return at.x <= -m * vp.width + e && at.y <= -m * vp.height + e && at.x + x.w * k >= vp.width * (1 + m) - e && at.y + x.h * k >= vp.height * (1 + m) - e;
   }
 
+  /** Where each picture lies laid at zoom `z` (CSS px: left, top, right, bottom). */
+  private rectsOf(list: Shot<V>[], cam: Camera, vp: Viewport, z: number): number[][] {
+    return list.map((s) => { const at = worldToScreen(cam, vp, s.origin), k = 2 ** (z - s.z); return [at.x, at.y, at.x + s.w * k, at.y + s.h * k]; });
+  }
+
+  /** How much of the view no picture of `list` reaches (0 to 1, on a 16 by 16 grid). */
+  private bareShare(list: Shot<V>[], cam: Camera, vp: Viewport, z: number): number {
+    const rects = this.rectsOf(list, cam, vp, z);
+    let bare = 0;
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) {
+      const x = ((i + 0.5) / 16) * vp.width, y = ((j + 0.5) / 16) * vp.height;
+      if (!rects.some((r) => x >= r[0]! && y >= r[1]! && x < r[2]! && y < r[3]!)) bare++;
+    }
+    return bare / 256;
+  }
+
   /** Lay pictures down in order, each only where the ones before it do not reach. */
   private layAll(into: CanvasRenderingContext2D, list: Shot<V>[], cam: Camera, vp: Viewport, z: number, dpr: number): void {
     into.save();
     into.setTransform(1, 0, 0, 1, 0, 0);
     const W = into.canvas.width, H = into.canvas.height;
     // (how much of the view no picture reaches, on a 16 by 16 grid: the empty edges of a fast zoom, for the debug panel and tests)
-    const rects: number[][] = list.map((s) => { const at = worldToScreen(cam, vp, s.origin), k = 2 ** (z - s.z); return [at.x, at.y, at.x + s.w * k, at.y + s.h * k]; });
-    let bare = 0;
-    for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) {
-      const x = ((i + 0.5) / 16) * vp.width, y = ((j + 0.5) / 16) * vp.height;
-      if (!rects.some((r) => x >= r[0]! && y >= r[1]! && x < r[2]! && y < r[3]!)) bare++;
-    }
-    this.stats.bare = Math.max(this.stats.bare, bare / 256);
-    if (bare > 5) this.stats.bareFrames++;
-    this.stats.bareSum += bare / 256;
-    this.stats.bareNow = bare / 256;
+    const rects = this.rectsOf(list, cam, vp, z);
+    const bare = this.bareShare(list, cam, vp, z);
+    this.stats.bare = Math.max(this.stats.bare, bare);
+    if (bare > 5 / 256) this.stats.bareFrames++;
+    this.stats.bareSum += bare;
+    this.stats.bareNow = bare;
     // (which pictures were laid, in order, where (CSS px) and how soft: for tests reading a frame that looks wrong)
     this.laidNow = list.map((x, i) => ({ kind: x === this.shown ? "shown" : x === this.preview ? "preview" : "surround", rect: rects[i]!.map((v) => Math.round(v)), soft: +this.soft(x, z, dpr).toFixed(2), flat: x.flat.size }));
     this.stats.laid++;

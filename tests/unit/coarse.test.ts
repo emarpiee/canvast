@@ -3,9 +3,9 @@ import * as D from "../../src/core/dyadic";
 import { DocumentStore } from "../../src/doc/document-store";
 import type { ImageObject, StrokeObject } from "../../src/doc/model";
 import { newObjectId } from "../../src/doc/model";
-import { COARSE_ROUND_MIN, FrameIndex, cameraIn } from "../../src/scene/frame-index";
+import { COARSE_ROUND_MIN, FrameIndex, cameraIn, worldBackdrop } from "../../src/scene/frame-index";
 import { syncIndex } from "../../src/scene/spatial-index";
-import { depthOf, fjump, fpanBy } from "../../src/core/frames";
+import { depthOf, fjump, fpanBy, fzoomAt } from "../../src/core/frames";
 import type { FrameCamera } from "../../src/core/frames";
 import { classifyCoarse } from "../../src/render/coarse";
 import { visibleObjects } from "../../src/render/scene-view";
@@ -153,6 +153,13 @@ describe("coarse frames in the index", () => {
     return { doc, index, covering, off, far };
   }
   const home = (doc: DocumentStore): FrameCamera => ({ f: doc.space.world, x: D.ZERO, y: D.ZERO, z: 0, pz: 0 });
+
+  it("off centre, 10^12 levels down and zoomed on: the paper's origin is far off screen, never a number too big to hold", () => {
+    const { doc } = scene();
+    let fc = fjump(doc.space, fpanBy(doc.space, home(doc), 333, -211), 1e12);
+    for (let i = 0; i < 60; i++) fc = fzoomAt(doc.space, fc, VP, { x: 30 + i, y: 20 }, 1);
+    expect(D.log2Abs(worldBackdrop(fc.f, []).origin.x)).toBeGreaterThanOrEqual(80);
+  });
 
   it("from any depth, the stroke under the view covers it and the others are not drawn: fast, and the same coming back", () => {
     const { doc, index, covering } = scene();

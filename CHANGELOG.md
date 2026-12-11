@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.92 — Long fast zoom outs land on a picture; no freeze very deep (2026-12-11)
+
+- **Changed:** while the view rests, what is round it is drawn twelve levels out too, so a flick of a dozen levels out lands on a picture rather than bare paper; while part of the view is bare, its preview gets a still view's time a frame, so it fills about three times sooner ([Rendering](README.md#rendering))
+- **Fixed:** off the canvas's centre and about 10^12 levels deep, a further zoom made the position of the canvas's centre a number too big to hold: every frame failed and the picture froze ([Rendering](README.md#rendering))
+
+### For developers
+
+- A unit test (`tests/unit/coarse.test.ts`) checks the paper's origin 10^12 levels down, off centre and zoomed on.
+
 ## 1.3.91 — Thousands selected stay smooth; the sharp picture comes three times sooner (2026-12-11)
 
 - **Fixed:** with thousands of things selected (a selection box dragged by accident), moving the pointer fell to about 20 frames a second: the names over the items, the colours of the selection and the selection's outlines are worked out again only when the selection, the canvas or the view change ([The interface](README.md#the-interface))
