@@ -403,7 +403,7 @@ let flatUntil = Infinity;
 let flatWaiting = false;
 /**
  * Work out what `fn` projects, flattening new outlines only until `ms` from now: a path not flattened by then is left out and `waiting` is
- * true, so the caller draws nothing from it and asks again next frame (the tile cache builds a new zoom's tiles so, over the old ones drawn
+ * true, so the caller draws nothing from it and asks again next frame (a new zoom's picture is built so, over the old ones drawn
  * scaled: a large drawing is flattened a few milliseconds a frame instead of in one long frame).
  */
 export function flatBudget<T>(ms: number, fn: () => T): { value: T; waiting: boolean } {
@@ -429,7 +429,7 @@ export const flatPending = (): boolean => flatWaiting;
 export function stepFlats(o: Extract<CanvasObject, { kind: "path" }>, s: number): { sq: number; flats: readonly FlatPath[] } | null {
   const g = geometryFor(o);
   // (always the level of this zoom's own octave, never another one kept: the same view draws the same pixels whatever was zoomed to before,
-  // which picking, tiles drawn against frames drawn directly, and fills of copies compare exactly)
+  // which picking, the kept picture against frames drawn directly, and fills of copies compare exactly)
   const sq = 2 ** Math.floor(Math.log2(s));
   const had = g.levels.get(sq);
   if (had) return { sq, flats: had };
@@ -654,7 +654,7 @@ export function projectEntry(e: IndexEntry, cf: CellFrame, cam: Camera, vp: View
 
 /**
  * A coarse object that covers the view (render/coarse.ts): its box is the
- * viewport, so tiles, hit testing and selection see it like any object.
+ * viewport, so drawing, hit testing and selection see it like any object.
  */
 export function coverObject(o: CanvasObject, vp: Viewport, cover: Cover): ProjectedObject {
   const box = { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height };

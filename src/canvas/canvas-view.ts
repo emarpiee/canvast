@@ -1,4 +1,4 @@
-// The canvas engine (ADR 0009, 0010, 0028, 0047): the spatial index of a document, its tile cache and density preview, the drawing of a frame
+// The canvas engine (ADR 0009, 0010, 0028, 0047): the spatial index of a document, its kept picture and density preview, the drawing of a frame
 // and the frame loop. Made once for each view of a canvas: the main view, and a pinned one (Pins). Moved out of app/main.ts as it was.
 import { comicHandles } from "../interaction/comic-handles";
 import { isComicPage, selectedComicPage } from "../app/comic";

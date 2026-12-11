@@ -226,7 +226,7 @@ export function visibleObjects(
           if (po) out.push(po);
           continue;
         }
-        const po = projectEntry(e, cf!, cam, vp, within); // (with `within`: only what may reach that part of the view: under the pointer, or the tiles being built)
+        const po = projectEntry(e, cf!, cam, vp, within); // (with `within`: only what may reach that part of the view: under the pointer, or the area being drawn)
         if (po) out.push(po);
       }
     }

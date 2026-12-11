@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.95 — The view never stuck or bare (2026-12-11)
+
+- **Fixed before release:** a fast zoom into another level of the canvas could leave the view cut and stuck: a kept picture's place went past any number, and every frame after failed ([Rendering](README.md#rendering))
+- **Fixed before release:** a hidden picture could show in a bookmark's picture: nothing kept is laid again once everything is to be drawn anew ([Rendering](README.md#rendering))
+- **Fixed before release:** a board nudged, by a click that moved a hair, threw away every kept picture and drew the whole canvas in one frame, and a zoom just after showed bare paper: only what changed is drawn again ([Rendering](README.md#rendering))
+- **Changed:** while something is dragged, resized, written or coloured, only its area is drawn again, not all of the view on each frame; a drag of thousands no longer looks each one up in a list ([Rendering](README.md#rendering))
+- **Changed:** all of the canvas is kept as one picture, so a zoom out of any length lands on a picture; pictures let go are used again rather than made anew at each stop of a zoom; the bands take less of each frame while the graphics card is behind ([Rendering](README.md#rendering))
+
+### For developers
+
+- The tile cache is gone (`src/render/tile-cache.ts`, `tileStats`); `setTileCache` is `setKeptPicture`, and `pictureSettled` says the view is drawn sharp (the E2E harness's `frame()` waits for it). `tests/e2e/kept-picture.spec.ts` replaces `tiles.spec.ts`: the same picture as drawn directly after every kind of change, and every kind of thing with random zooms, clicks and nudges. The pan and zoom standard no longer counts tiles.
+
 ## 1.3.94 — Missing items leave the library for good (2026-12-11)
 
 - **Fixed:** files changed outside the app, then deleted from the library as missing: each said its file “could not be moved to the trash yet”, again at every change, and never went. They go, and when files really cannot be moved one notice says how many, once ([Deleting and Trash](README.md#deleting-and-trash))
