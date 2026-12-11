@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.130 — A canvas takes a deleted one's name (2026-12-12)
+
+- **Fixed:** With two canvases of one name on a board, deleting the first stopped changes from being written to the workspace folder (*… .cvst is already there*); they were kept in the app. It mends itself at the next start ([Your workspace and data](README.md#your-workspace-and-data))
+
 ## 1.3.129 — Thousands of things drag smoothly (2026-12-12)
 
 - **Fixed:** Dragging or Alt-dragging thousands of things was a frame a second: where each was, its outline and its name were worked out again at every step. They are drawn once and slid along. Of more than 300 dragged at once, what lies above some of them is shown under them until they are let go ([Arranging and snapping](README.md#arranging-and-snapping))

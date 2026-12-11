@@ -788,7 +788,7 @@ export class WorkspaceMirror {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.running = this.running.then(() => this.write()).catch((e: unknown) => {
-      if (!this.failing) this.onError?.(`The workspace folder could not be written: ${(e as Error).message}. Your work is kept in the app and is written again with the next change.`);
+      if (!this.failing) this.onError?.(`A change could not be written to the workspace folder: ${(e as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, "")}. Your work is kept in the app and is written again with the next change.`);
       this.failing = true;
     });
     return this.running;
@@ -812,7 +812,12 @@ export class WorkspaceMirror {
         // (the canvases it brought are read in by a look at the folder: their files are never written from here, empty)
         setTimeout(() => this.onContested?.(), 0);
       }
-      await this.writeTree(cur.workspaceId, tree);
+      try {
+        await this.writeTree(cur.workspaceId, tree);
+      } catch (e) {
+        this.treeDirty = true; // (tried again with the next write)
+        throw e;
+      }
     }
     const ids = all ? tree.boards.flatMap((b) => b.canvases.map((c) => c.id)) : [...this.dirty];
     this.dirty.clear();
@@ -886,8 +891,6 @@ export class WorkspaceMirror {
     // Moves go through a parking place first, so swapped names (a → b while b → a) never meet.
     const park = (id: string): string => `${PARK}/${id}`;
     const boardMoves = [...newFolder].filter(([id, f]) => oldFolder.has(id) && oldFolder.get(id) !== f);
-    for (const [id] of boardMoves) await this.moveIfThere(oldFolder.get(id)!, park(id));
-    for (const [id, f] of boardMoves) await this.moveIfThere(park(id), f);
     // A canvas's old file, as it is after its board folder moved.
     const nowAt = (id: string, old: string): string => {
       const board = before.find((b) => b.canvases.some((c) => c.id === id));
@@ -895,12 +898,28 @@ export class WorkspaceMirror {
       return board && moved ? `${moved}/${old.slice(board.folder.length + 1)}` : old;
     };
     const fileMoves = [...newFile].filter(([id, f]) => oldFile.has(id) && nowAt(id, oldFile.get(id)!) !== f);
-    for (const [id] of fileMoves) await this.moveIfThere(nowAt(id, oldFile.get(id)!), park(id));
-    for (const [id, f] of fileMoves) await this.moveIfThere(park(id), f);
+    // What is deleted goes before anything takes its name (two canvases of one name, the first deleted: the second takes the first's file
+    // name, which was still there, and nothing was written any more). A canvas's file goes only while it is that canvas's.
     const deleted = (this.state.deleted ??= {});
     const now = Date.now();
-    for (const [id, f] of oldFile) if (!newFile.has(id)) (await this.bridge.remove(nowAt(id, f), this.deleteTo()), (deleted[id] = now));
-    for (const [id, f] of oldFolder) if (!newFolder.has(id)) (await this.bridge.remove(f, this.deleteTo()), (deleted[id] = now));
+    const drop = async (id: string, f: string): Promise<void> => {
+      if (canvasHead(await this.bridge.head(f))?.id === id) await this.bridge.remove(f, this.deleteTo());
+      deleted[id] = now;
+    };
+    // (a canvas moved off a board that is deleted: out of its folder first)
+    const leaving = fileMoves.filter(([id]) => before.some((b) => !newFolder.has(b.id) && b.canvases.some((c) => c.id === id)));
+    for (const [id] of leaving) await this.moveIfThere(oldFile.get(id)!, park(id));
+    for (const [id, f] of oldFolder) if (!newFolder.has(id)) {
+      const live = [];
+      for (const path of await this.bridge.canvasFiles()) if (path.startsWith(`${f}/`) && newFile.has(canvasHead(await this.bridge.head(path))?.id ?? "")) live.push(path);
+      if (!live.length) await this.bridge.remove(f, this.deleteTo());
+      deleted[id] = now;
+    }
+    for (const [id] of boardMoves) await this.moveIfThere(oldFolder.get(id)!, park(id));
+    for (const [id, f] of boardMoves) await this.moveIfThere(park(id), f);
+    for (const [id, f] of oldFile) if (!newFile.has(id)) await drop(id, nowAt(id, f));
+    for (const [id] of fileMoves) if (!leaving.some(([l]) => l === id)) await this.moveIfThere(nowAt(id, oldFile.get(id)!), park(id));
+    for (const [id] of fileMoves) await this.settle(id, park(id), next);
     // (remembered for a while, the newest first: long enough for every device to have read them)
     const kept = Object.entries(deleted).filter(([, t]) => now - t < DELETED_KEEP.ms).sort((a, b) => b[1] - a[1]).slice(0, DELETED_KEEP.max);
     this.state.deleted = Object.fromEntries(kept);
@@ -941,6 +960,16 @@ export class WorkspaceMirror {
       const free = !!to && !(await this.bridge.exists(to)) && !(await this.bridge.folderExists(to));
       await (free ? this.bridge.rename(`${PARK}/${id}`, to) : this.bridge.remove(`${PARK}/${id}`, "trash")).catch(() => undefined);
     }
+  }
+
+  /** A parked canvas file to its place in `next`; taken by a file that is no canvas's of this workspace, to the next free name (said in `next`). */
+  private async settle(id: string, from: string, next: PlacedBoard[]): Promise<void> {
+    const c = next.flatMap((b) => b.canvases).find((x) => x.id === id)!;
+    if (canvasHead(await this.bridge.head(c.file))?.id === id) return; // (there already)
+    const base = c.file.slice(0, -".cvst".length);
+    const ours = new Set(next.flatMap((b) => b.canvases.flatMap((x) => (x.id === id ? [] : [x.file.toLowerCase()]))));
+    for (let n = 2; ours.has(c.file.toLowerCase()) || (await this.bridge.exists(c.file)); n++) c.file = `${base}-${n}.cvst`;
+    await this.moveIfThere(from, c.file);
   }
 
   private async moveIfThere(from: string, to: string): Promise<void> {

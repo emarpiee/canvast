@@ -277,6 +277,21 @@ test("boards are folders of .canvast/boards/ and canvases .cvst files: safe name
     await op("deleteCanvas", (await tree())[0]!.canvases[1]!.id);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
     expect(visible(ws)).toEqual([`${B}drawings/characters.cvst`, `.trash/${B}drawings/characters-2.cvst`, "library/images/dot.png"]);
+    // Two canvases of one name, the first deleted: the second takes its file name.
+    for (const i of [1, 2]) {
+      await op("newCanvas", b);
+      await op("renameCanvas", (await tree())[0]!.canvases[i]!.id, "Twin");
+    }
+    const [, first, second] = (await tree())[0]!.canvases;
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    expect(visible(ws)).toContain(`${B}drawings/twin-2.cvst`);
+    await op("deleteCanvas", first!.id);
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    expect(visible(ws).filter((f) => f.includes("twin"))).toEqual([`${B}drawings/twin.cvst`]);
+    expect(readFileSync(join(ws, `${B}drawings/twin.cvst`), "utf8")).toContain(second!.id);
+    expect(JSON.parse(readFileSync(join(ws, ".canvast/workspace.json"), "utf8")).boards[0].canvases[1].file).toBe(`${B}drawings/twin.cvst`);
+    await op("deleteCanvas", second!.id);
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
     // Settings > Storage, "Empty .trash after" 30 days: at the next start, what went there 40 days ago is gone.
     await page.evaluate(() => window.__canvastDebug.setSetting("storage.trashDays", "30"));
   } finally {
