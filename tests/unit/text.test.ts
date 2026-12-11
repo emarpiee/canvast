@@ -172,7 +172,7 @@ describe("markdown", () => {
   it("round-trips arbitrary text exactly (canonical form is a fixed point)", () => {
     let seed = 7;
     const rnd = (n: number): number => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed % n);
-    const alphabet = "ab *_\\#-+1.)[]<>&`~ é中";
+    const alphabet = "ab \t*_\\#-+1.)[]<>&`~ é中";
     const types = ["p", "h1", "h2", "h3", "ul", "ol"] as const;
     for (let t = 0; t < 300; t++) {
       const bs: Block[] = [];
@@ -197,9 +197,10 @@ describe("markdown", () => {
       }
       const md = serialize(bs);
       expect(serialize(parse(md)), md).toBe(md);
-      expect(parse(md).map((b) => b.spans.map((s) => s.text).join("")), md).toEqual(
-        bs.map((b) => b.spans.map((s) => s.text).join("").replace(/\s+/g, " ").trim()).filter((s) => s),
-      );
+      // (blank paragraphs stay, but for those at the end; a list item or a heading with nothing is none)
+      const want = bs.map((b) => ({ type: b.type, text: b.spans.map((s) => s.text).join("").trimEnd() })).filter((b) => b.text || b.type === "p").map((b) => b.text);
+      while (want.length && !want.at(-1)) want.pop();
+      expect(parse(md).map((b) => b.spans.map((s) => s.text).join("")), md).toEqual(want);
     }
   });
 });
