@@ -576,6 +576,33 @@ test("Scale contents makes what is on a sheet grow with it, whatever its pins sa
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("Scale contents on a sheet with sheets on it: its button is there and works, and what is on the inner one grows too", async ({ app }) => {
+  const p = app.page;
+  await key(app, "c");
+  await drag(app, [400, 260], [800, 560]);
+  await drag(app, [440, 300], [700, 500]);
+  await key(app, "u");
+  await drag(app, [460, 320], [540, 380]);
+  await key(app, "v");
+  const all = await objs(app);
+  const shape = all.at(-1)!, outer = all.find((o) => o.container && !(o as unknown as { parent?: string }).parent)!;
+  const boxOf = async (id: string) => (await p.evaluate((i) => window.__canvastDebug.objectScreen(i), id))!.box;
+  // (the sheet picked, with all that is on it, as a click on its name does)
+  await p.evaluate((ids) => window.__canvastDebug.select(ids), all.map((o) => o.id));
+  const button = p.locator("[data-sheet-scale]");
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  const w0 = (await boxOf(shape.id)).maxX - (await boxOf(shape.id)).minX;
+  const b = await boxOf(outer.id);
+  await drag(app, [Math.round(b.maxX), Math.round(b.maxY)], [Math.round(b.maxX) + 200, Math.round(b.maxY) + 150]);
+  await app.frame();
+  const b1 = await boxOf(outer.id), s1 = await boxOf(shape.id);
+  expect((s1.maxX - s1.minX) / w0, "as much as the sheet").toBeCloseTo((b1.maxX - b1.minX) / (b.maxX - b.minX), 1);
+  expect((b1.maxX - b1.minX) / (b.maxX - b.minX)).toBeGreaterThan(1.3);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("a sheet resized with its handle takes what is on it along when deep in a zoom, where near objects are filed in different frames (Scale contents)", async ({ app }) => {
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "0p0", cy: "0p0", zi: 16, zf: 0, pz: 16 }));

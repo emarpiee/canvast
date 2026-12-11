@@ -12,6 +12,17 @@ const rect = (x: number, y: number, w: number, h: number, extra: Partial<PathObj
 /** The corners of a path as they are drawn, in world units. */
 const corners = (o: CanvasObject): number[][] => pathSubs(o as PathObject).flatMap((s) => Array.from({ length: s.n.length / 6 }, (_, i) => [D.toNumber(o.anchor.x) + s.n[i * 6]! * 2 ** o.unit, D.toNumber(o.anchor.y) + s.n[i * 6 + 1]! * 2 ** o.unit]));
 
+it("Scale contents reaches what is on the sheets on it, however deep, whatever theirs says", () => {
+  const sheet = rect(0, 0, 100, 100, { container: { clip: true, scale: true } });
+  const inner = rect(10, 10, 50, 50, { container: { clip: true }, parent: sheet.id }), deep = rect(20, 20, 30, 30, { container: { clip: true }, parent: inner.id }), shape = rect(22, 24, 10, 10, { parent: deep.id });
+  const got = planSheetScale([sheet, inner, deep, shape], O, 2, 2, false, false);
+  expect(corners(got.get(shape.id)!)[0]).toEqual([44, 48]);
+  expect(corners(got.get(shape.id)!)[2]).toEqual([64, 68]);
+  // without it, the sheet alone grows
+  const still = planSheetScale([{ ...sheet, container: { clip: true } }, inner, deep, shape], O, 2, 2, false, false);
+  expect(corners(still.get(shape.id)!)[2]).toEqual([32, 34]);
+});
+
 describe("a turned sheet resized with Scale contents (B61)", () => {
   // Turned, then stretched along its own sides about its middle: the same as stretched upright, then turned.
   it.each([[1 / 8, 2, 2], [1 / 8, 2, 0.5], [0.3, 1.5, 1]])("turned %f, by %f and %f: what is on it stays where it was on the sheet", (t, kx, ky) => {

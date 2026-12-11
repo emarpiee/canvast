@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.123 — Scale contents reaches every sheet inside (2026-12-11)
+
+- **Fixed:** *Scale contents* of a sheet with other sheets on it: its button, and the sheet's ratio, size and auto layout, did nothing, and what is on the inner sheets kept its size. It works on several sheets at once too ([Sheets](README.md#sheets))
+
 ## 1.3.122 — Things called what they are (2026-12-11)
 
 - **Fixed:** the canvas search called a sheet, a shape, a speech balloon, a video or a note a stroke or a picture, and found every shape for *stroke*; a sheet without a name was a rectangle in the list `Ctrl` shows. Each is called what it is, with its icon ([Search on the canvas](README.md#search-on-the-canvas))

@@ -2683,21 +2683,25 @@ export function setInLayout(doc: DocumentStore, editor: EditorState, patch: InLa
 
 export { DEFAULT_LAYOUT };
 
+/** The sheets picked, but for those on another that is (a picked sheet is picked with all that is on it). */
+const pickedSheets = (doc: DocumentStore, editor: EditorState) => rootsOf(selected(doc, editor)).filter(isContainer);
 /** The one picked sheet (upright), when exactly one is picked. */
 const pickedSheet = (doc: DocumentStore, editor: EditorState) => {
-  const sheets = selected(doc, editor).filter(isContainer);
+  const sheets = pickedSheets(doc, editor);
   return sheets.length === 1 && !sheets[0]!.rot ? sheets[0]! : null;
 };
 
-/** Whether the one picked sheet scales what is on it when it is resized (ADR 0133). */
-export const sheetScalesContents = (doc: DocumentStore, editor: EditorState): boolean => pickedSheet(doc, editor)?.container.scale === true;
+/** Whether the picked sheets scale what is on them when they are resized (ADR 0133). */
+export const sheetScalesContents = (doc: DocumentStore, editor: EditorState): boolean => { const all = pickedSheets(doc, editor); return all.length > 0 && all.every((s) => s.container.scale === true); };
 
-/** Turn Scale contents on or off for the picked sheet (a property of the sheet, so it is kept, copied and undone with it). */
+/** Turn Scale contents on or off for the picked sheets (a property of the sheet, so it is kept, copied and undone with it). */
 export function setSheetScale(doc: DocumentStore, editor: EditorState, on: boolean): void {
-  const s = pickedSheet(doc, editor);
-  if (editor.blockEdit() || !s || (s.container.scale === true) === on) return;
-  const { scale: _old, ...rest } = s.container;
-  doc.commit(doc.transaction(on ? "Scale contents with the sheet" : "Keep what is on the sheet as it is", [{ ...s, container: on ? { ...rest, scale: true } : rest }]));
+  const change = pickedSheets(doc, editor).filter((s) => (s.container.scale === true) !== on);
+  if (editor.blockEdit() || !change.length) return;
+  doc.commit(doc.transaction(on ? "Scale contents with the sheet" : "Keep what is on the sheet as it is", change.map((s) => {
+    const { scale: _old, ...rest } = s.container;
+    return { ...s, container: on ? { ...rest, scale: true as const } : rest };
+  })));
   editor.changed();
 }
 

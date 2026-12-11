@@ -61,8 +61,8 @@ function worldPivot(o: CanvasObject): WorldPoint {
 
 /**
  * The new state of everything in `objs` when their top ones are scaled about `fixed`: the sheets and plain objects among them are scaled,
- * what is on a sheet is moved (and stretched) by its constraint to the sheet's old and new box, level by level (a sheet with `container.scale`: all of it
- * scales with the sheet, whatever its pins say). An object homed in another frame than its sheet (deep in a zoom, near objects can be filed in
+ * what is on a sheet is moved (and stretched) by its constraint to the sheet's old and new box, level by level (a sheet with `container.scale`: all of it,
+ * the sheets on it and what is on them too, scales with the sheet, whatever the pins say). An object homed in another frame than its sheet (deep in a zoom, near objects can be filed in
  * different frames) is expressed in the sheet's frame, scaled there, and homed again.
  */
 export function planSheetScale(objs: readonly CanvasObject[], fixed: WorldPoint, kx: number, ky: number, keepWidth: boolean, keepRadius: boolean, /** The frame `fixed` is in, when it can differ from the objects' (a handle dragged in the view). */ frame?: Frame): Map<ObjectId, CanvasObject> {
@@ -81,6 +81,8 @@ export function planSheetScale(objs: readonly CanvasObject[], fixed: WorldPoint,
   // again at the new size (app/pattern.ts remadePatterns)
   const generated = new Set(objs.flatMap((o) => (o.gen ? [o.gen.gid] : [])));
   const rehomed = new Map<ObjectId, FrameSpace>();
+  /** The sheets all of whose contents scale: those with Scale contents, and every sheet on one (a clipped part of a drawing is a sheet too). */
+  const scaling = new Set<ObjectId>();
   const queue = [...out.keys()];
   for (let q = 0; q < queue.length; q++) {
     const pid = queue[q]!;
@@ -88,6 +90,7 @@ export function planSheetScale(objs: readonly CanvasObject[], fixed: WorldPoint,
     const now = out.get(pid)!;
     const list = kids.get(pid);
     if (!list || !isContainer(old)) continue;
+    if (old.container.scale === true || (old.parent !== undefined && scaling.has(old.parent))) scaling.add(pid);
     // (a turned sheet: all of it is worked out as if not turned, about the middle it turns on, and turned again about its new middle)
     const turn = old.rot ?? 0;
     const was = worldPivot(old), is = worldPivot(now);
@@ -110,7 +113,7 @@ export function planSheetScale(objs: readonly CanvasObject[], fixed: WorldPoint,
       const cb = worldBounds(c);
       const x0 = rel(cb.min.x, ob.min.x), x1 = rel(cb.max.x, ob.min.x);
       const y0 = rel(cb.min.y, ob.min.y), y1 = rel(cb.max.y, ob.min.y);
-      const k = old.container.scale === true || c.groups?.some((g) => generated.has(g)) ? ({ h: "scale", v: "scale" } as const) : constraintOf(c); // (scale contents: whatever the pins say, everything grows with the sheet)
+      const k = scaling.has(pid) || c.groups?.some((g) => generated.has(g)) ? ({ h: "scale", v: "scale" } as const) : constraintOf(c); // (scale contents: whatever the pins say, everything grows with the sheet)
       const at = (r: number, axis: "x" | "y"): D.Dyadic => D.add(nb.min[axis], D.shift(D.fromNumber(r), u));
       const put = (o: CanvasObject): void => void out.set(c.id, turn ? rotateAbout(o, is, turn) : o);
       if (c.rot && k.h === "scale" && k.v === "scale" && Lx0 > 0 && Ly0 > 0) {
