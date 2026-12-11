@@ -248,6 +248,8 @@ export interface GcReport {
   bytesFreed: number;
   /** Deleted by the user but still needed by live roots (undo history): kept. */
   retained: string[];
+  /** The desktop app: deleted, with a file that could not be moved to the trash; kept, and tried again at the next deletion or start. */
+  stuck?: number;
   /** Deleted by the user but referenced by a stored instance again: restored to the library. */
   restored: string[];
 }

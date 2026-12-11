@@ -92,8 +92,26 @@ export class LibraryIndex {
     return (this.lib.meta(FOLDERS_KEY) as AssetFolder[] | undefined) ?? [];
   }
 
-  /** The items `q` lists, in order. `absent`: the items whose file is not there. */
-  query(q: LibraryQuery, absent: ReadonlySet<string>): QueryResult {
+  get size(): number {
+    return this.all().size;
+  }
+
+  private absent: ReadonlySet<string> | null = null;
+  /** Which items' files are not there, as last looked at. */
+  setAbsent(absent: ReadonlySet<string>): void {
+    if (this.absent === absent && this.absentAt === this.version) return;
+    let changed = false;
+    for (const it of this.all().values()) {
+      const here = !absent.has(it.hash);
+      if (it.present !== here) (it.present = here), (changed = true);
+    }
+    if (changed) this.side = null; // (the sidebar counts them)
+    (this.absent = absent), (this.absentAt = this.version);
+  }
+  private absentAt = -1;
+
+  /** The items `q` lists, in order. `absent`: the items whose file is not there (null: not asked about). */
+  query(q: LibraryQuery, absent: ReadonlySet<string> | null): QueryResult {
     const items = this.all();
     // Usage and presence, which the page and the folder know: set where they changed since the last query.
     for (const h of this.usedBefore) {
@@ -105,7 +123,7 @@ export class LibraryIndex {
       const it = items.get(h);
       if (it) Object.assign(it, { instances, canvases, canvasIds });
     }
-    for (const it of items.values()) it.present = !absent.has(it.hash);
+    if (absent) this.setAbsent(absent);
     const folders = this.folders();
     // Sorted once per sort and change (a usage sort, every time: the page's usage changes without the library changing).
     const key = `${q.sort}\u0001${q.reversed}`;

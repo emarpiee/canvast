@@ -57,8 +57,8 @@ export interface LibraryCalls {
   fieldValues(key: string, hidden?: boolean): Promise<string[]>;
   /** Some items' entries, with whether each one's file is there. */
   listed(hashes: readonly string[]): Promise<Array<CatalogEntry & { present: boolean }>>;
-  /** The active items whose file is not in the workspace folder (or not of its size): looked at in the main process. */
-  absent(): Promise<string[]>;
+  /** The active items whose file is not in the workspace folder (or, but for `gone`, not of its size): looked at in the main process. */
+  absent(gone?: boolean): Promise<string[]>;
   /** The records with no entry, as JSON array text. */
   orphans(): Promise<string>;
   /** The items changed here since they were last written to (or read from) the folder. */

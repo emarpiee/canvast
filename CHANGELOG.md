@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.94 — Missing items leave the library for good (2026-12-11)
+
+- **Fixed:** files changed outside the app, then deleted from the library as missing: each said its file “could not be moved to the trash yet”, again at every change, and never went. They go, and when files really cannot be moved one notice says how many, once ([Deleting and Trash](README.md#deleting-and-trash))
+- **Fixed:** many files changed outside the app at once, with the app closed before it had taken them all: the rest were left without their files, missing for good. They are taken a few at a time, each lot whole ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** a file only changed outside the app, still in its place, showed as missing, and deleting the item put the changed file in the trash: only an item whose file is gone is missing ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** the Missing category said none while folders and the search showed items as missing ([Deleting and Trash](README.md#deleting-and-trash))
+
 ## 1.3.93 — Turned sheets scale with their contents; several SVG pictures to shapes (2026-12-11)
 
 - **Fixed:** a turned sheet resized with Scale contents moved what is on it out of place and left turned shapes their size: everything grows along the sheet's own sides, shapes turned on the sheet too (B61) ([Sheets](README.md#sheets))

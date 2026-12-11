@@ -61,7 +61,7 @@ const bridge: DesktopBridge = {
     parts: () => ipcRenderer.invoke("canvast:lib", "parts"),
     pending: () => ipcRenderer.invoke("canvast:lib", "pending"),
     orphans: () => ipcRenderer.invoke("canvast:lib", "orphans"),
-    absent: () => ipcRenderer.invoke("canvast:lib", "absent"),
+    absent: (gone) => ipcRenderer.invoke("canvast:lib", "absent", gone === true),
     query: (q) => ipcRenderer.invoke("canvast:lib", "query", q),
     counts: (hidden, concealed) => ipcRenderer.invoke("canvast:lib", "counts", hidden === true, concealed ?? []),
     fieldKeys: (hidden?: boolean) => ipcRenderer.invoke("canvast:lib", "fieldKeys", hidden),

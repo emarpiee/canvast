@@ -3307,17 +3307,26 @@ test("deleted library items stay deleted after a restart: an unused one goes to 
   const pic = (c: number) => makePng(4, 4, () => [c, 40, 200 - c, 255]);
   try {
     await command(page, "go.library");
-    await page.getByTestId("assets-import-input").setInputFiles([{ name: "keep.png", mimeType: "image/png", buffer: pic(10) }, { name: "gone.png", mimeType: "image/png", buffer: pic(90) }, { name: "edited.md", mimeType: "text/markdown", buffer: Buffer.from("# Edited\n\nfirst words\n") }]);
+    await page.getByTestId("assets-import-input").setInputFiles([{ name: "keep.png", mimeType: "image/png", buffer: pic(10) }, { name: "gone.png", mimeType: "image/png", buffer: pic(90) }, { name: "lost.png", mimeType: "image/png", buffer: pic(130) }, { name: "edited.md", mimeType: "text/markdown", buffer: Buffer.from("# Edited\n\nfirst words\n") }]);
     await page.getByTestId("view-canvas").click();
     await page.getByTestId("import-input").setInputFiles({ name: "placed.png", mimeType: "image/png", buffer: pic(170) });
-    await expect.poll(listing, { timeout: 30_000 }).toEqual(["edited.md", "gone.png", "keep.png", "placed.png"]);
+    await expect.poll(listing, { timeout: 30_000 }).toEqual(["edited.md", "gone.png", "keep.png", "lost.png", "placed.png"]);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
     const hashOf = (name: string) => page.evaluate((n) => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === n)!.hash), name);
     // A note edited outside the app just before (its file no longer what the item was made from): still the file the person deletes.
     const note = files(ws).find((f) => f.startsWith("library/") && f.endsWith("edited.md"))!;
     appendFileSync(join(ws, note), "words added in another app\n");
-    expect(await page.evaluate((h) => window.__canvastDebug.deleteEverywhere(h), [await hashOf("gone.png"), await hashOf("placed.png"), await hashOf("edited.md")])).toBe(3);
+    // An item whose record names no file any more (changed outside the app, its new version never taken in): it goes too, with nothing to move to
+    // the trash (it stayed deleted for good, saying at every change that its file could not be moved).
+    rmSync(join(ws, files(ws).find((f) => f.startsWith("library/") && f.endsWith("lost.png"))!));
+    await page.evaluate(async (hash) => {
+      const lib = window.canvastDesktop!.lib;
+      const { file: _f, ...rec } = (await lib.get([hash]))[0]![2]!;
+      await lib.apply([{ t: "rec", hash, v: rec as never }]);
+    }, await hashOf("lost.png"));
+    expect(await page.evaluate((h) => window.__canvastDebug.deleteEverywhere(h), [await hashOf("gone.png"), await hashOf("placed.png"), await hashOf("edited.md"), await hashOf("lost.png")])).toBe(4);
     await expect.poll(listing).toEqual(["keep.png"]);
+    await expect.poll(() => page.evaluate(async () => (JSON.parse(await window.canvastDesktop!.lib.entries("deleted")) as Array<{ name: string }>).map((e) => e.name)), { message: "only the placed one waits (for undo)" }).not.toContain("lost.png");
     await expect.poll(trashed, { message: "the unused ones go to .trash at once, the edited note too" }).toEqual(expect.arrayContaining(["gone.png", "edited.md"]));
     await page.evaluate(() => window.__canvastDebug.flushStorage());
   } finally {

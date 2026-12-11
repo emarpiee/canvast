@@ -189,8 +189,8 @@ export class GuestLibrary implements LibraryCalls {
     const byHash = new Map([...there, ...mine].map((e) => [e.hash, e]));
     return hashes.map((h) => byHash.get(h)).filter((e): e is CatalogEntry & { present: boolean } => !!e);
   }
-  async absent(): Promise<string[]> {
-    return this.keptLib("absent");
+  async absent(gone?: boolean): Promise<string[]> {
+    return this.keptLib("absent", gone === true);
   }
   async orphans(): Promise<string> {
     return "[]";

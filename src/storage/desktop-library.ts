@@ -10,6 +10,7 @@ import { AssetInUseError, CatalogInputError, FOLDERS_KEY, entryFromRecord, folde
 import type { AssetRecord } from "../assets/asset-library";
 import { ImportError, MAX_IMPORT_BYTES, storedStub } from "../assets/asset-library";
 import { isHiddenFile } from "./hidden-vault";
+import { plural } from "../doc/plural";
 import { cleanFileName } from "../doc/rename-rules";
 import { formatTag, formatTags, renamedTag, tagIsOrUnder } from "../doc/tags";
 import type { LibraryCalls, LibraryOp } from "./desktop-bridge";
@@ -242,7 +243,7 @@ export class DesktopCatalog implements CatalogStore {
 
   async list(): Promise<CatalogListing> {
     // (which files are there is looked at in the main process: the records of a million files never come here)
-    const [folders, entries, absent] = await Promise.all([this.lib.folders(), this.lib.entries(), this.lib.calls.absent()]);
+    const [folders, entries, absent] = await Promise.all([this.lib.folders(), this.lib.entries(), this.lib.calls.absent(true)]);
     const usage = await this.usage();
     // (originals whose bytes the page's storage still holds: an import's, not written out yet)
     const held = new Set((await req(this.db.transaction("assets", "readonly").objectStore("assets").getAllKeys())) as string[]);
@@ -551,9 +552,13 @@ export class DesktopCatalog implements CatalogStore {
     });
   }
 
+  /** The deleted items whose file could not be moved, said once each time the app runs. */
+  private readonly toldStuck = new Set<string>();
+
   /** (`AssetCatalog.collect`.) A deleted item used again comes back; one no root needs loses its entry, record, thumbnail and file. */
   collect(roots: ReadonlySet<string>): Promise<GcReport> {
     return this.lib.serial(async () => {
+      const stuck: string[] = [];
       const report: GcReport = { swept: [], bytesFreed: 0, retained: [], restored: [] };
       const deleted = await this.lib.entries("deleted");
       const { recs } = await this.lib.rows(deleted.map((e) => e.hash));
@@ -569,12 +574,13 @@ export class DesktopCatalog implements CatalogStore {
           // at the next collection): records dropped first left the file behind, and the next start took it in again as a new item.
           // (the item's own file, as it is now: edited since it came in, a note say, it is still what the person deleted; into the trash,
           // so nothing is lost. A file another item names now is that item's, and stays.)
-          const r = recs.get(e.hash);
-          const file = r?.ext ? (r.file ?? e.hash) : null;
+          // (a record that names no file has none here: one changed outside the app was let go for its new version. Taken for a file that
+          // could not be moved, thousands of such items stayed for good, each saying so again at every change)
+          const file = recs.get(e.hash)?.file ?? null;
           const other = file ? await this.lib.calls.byFile(file) : null;
           if (file && (!other || other === e.hash) && !(await externalFolder.remove(e.hash, file, true))) {
-            report.retained.push(e.hash);
-            this.onNotice?.(`“${e.name}” is deleted from the library, but its file could not be moved to the trash yet (it may be open in another program): it is tried again later.`);
+            report.stuck = (report.stuck ?? 0) + 1;
+            if (!this.toldStuck.has(e.hash)) (this.toldStuck.add(e.hash), stuck.push(e.name));
             continue;
           }
           // (its "seen" mark stays until the library's files in the folder no longer list it, or the next start would take it for an item added elsewhere)
@@ -583,6 +589,7 @@ export class DesktopCatalog implements CatalogStore {
           report.bytesFreed += e.size;
         }
       }
+      if (stuck.length) this.onNotice?.(stuck.length === 1 ? `“${stuck[0]}” is deleted from the library, but its file could not be moved to the trash yet (it may be open in another program): it is tried again later.` : `${plural(stuck.length, "item")} are deleted from the library, but their files could not be moved to the trash yet (they may be open in another program): they are tried again later.`);
       await this.lib.apply(ops);
       if (report.swept.length) {
         const tx = this.db.transaction(["assets", "thumbs"], "readwrite", { durability: "strict" });

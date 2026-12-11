@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Library, openLibraryDb } from "../../desktop/library-db";
-import { folderScope, pickedKeys, scopeFolders, toggleFolder, togglePicked } from "../../src/assets/library-match";
+import { asksMissing, folderScope, pickedKeys, scopeFolders, toggleFolder, togglePicked } from "../../src/assets/library-match";
 import { LibraryIndex } from "../../desktop/library-index";
 import { leanLine, libraryPartText, readItem } from "../../src/storage/library-mirror";
 import type { LibraryItem } from "../../src/storage/library-mirror";
@@ -103,6 +103,13 @@ describe("library database (desktop)", () => {
     expect(list()).toEqual([item(2).hash, item(1).hash]); // (hidden: only in the Hidden scope)
     expect(list({ text: "#cat" })).toEqual([item(1).hash]);
     expect(list({ scope: "favorites" })).toEqual([item(2).hash]);
+    // Missing: asked about by its category as by the words; the sidebar counts what the list lists, and no more once the item is gone.
+    expect([asksMissing({ scope: "missing", text: "" }), asksMissing({ scope: "all", text: "is:missing" }), asksMissing({ scope: "all", text: "cat" })]).toEqual([true, true, false]);
+    expect(index.counts().missing).toBe(0);
+    expect(index.query({ ...q, scope: "missing" }, new Set([item(1).hash])).hashes).toBe(item(1).hash);
+    expect(index.counts().missing).toBe(1);
+    expect(list({ scope: "missing" })).toEqual([]);
+    expect(index.counts().missing).toBe(0);
     // A quick filter of several file types and tags: any of the types, and any of the tags (Ctrl+click in the sidebar).
     expect(list({ scope: "ext:png|jpg" })).toEqual([item(2).hash, item(1).hash]);
     expect(list({ scope: "ext:png&tag:cat" })).toEqual([item(1).hash]);
