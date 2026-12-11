@@ -55,6 +55,8 @@ const BLANK_KEY = "hiddenBlanked";
 /** The hidden items (hashes) and folders (`folder:<id>`) the sealed index held when it was last written or read here: only those may be blanked
  * (their details come back from it). */
 const INDEXED_KEY = "hiddenIndexed";
+/** The sealed index (`hidden.json`'s text, encrypted) as it was when items were last blanked here: should the file be lost, they come back from it. */
+const KEPT_INDEX_KEY = "hiddenKeptIndex";
 /** Sealed files a backup put into `.hidden/`, taken in without that wait (app storage `meta`). */
 const NO_WAIT_KEY = "hiddenNoWait";
 
@@ -430,6 +432,15 @@ export class LibraryMirror {
         const held = readFolders(hiddenFolders);
         await this.refill(items, held);
         await this.setMeta(INDEXED_KEY, [...items.map((i) => i.hash), ...held.map((f) => `folder:${f.id}`)]);
+      } else if (await this.anyBlank()) {
+        // (the index lost or of another key, the details blank here: from the copy of it kept then)
+        const text = await this.metaOf<string>(KEPT_INDEX_KEY);
+        const kept = text ? await this.vault.openKept(text) : null;
+        if (kept) {
+          const back = readFolders(kept.folders);
+          await this.refill(kept.items.map(readItem).filter((i): i is LibraryItem => i !== null), back);
+          hiddenFolders = (await this.lib.folders()).filter((f) => f.hidden);
+        }
       }
       return items;
     };
@@ -506,7 +517,10 @@ export class LibraryMirror {
    * (Settings > Privacy, ADR 0177): those of sealed items are blanked, as the sealed index holds them, and listed; opening the key fills
    * them in again from it (`refill`) before anything else. While any is blank the index is never written, so a blank never reaches it.
    */
-  blankHidden(): Promise<void> {
+  async blankHidden(): Promise<void> {
+    // (the sealed index lost: what this device holds is all there is of their details)
+    const sealedIndex = await this.vault.keyText();
+    if (!sealedIndex || !(JSON.parse(sealedIndex) as { index?: string }).index) return;
     return this.lib.serial(async () => {
       const blanked = new Set((await this.metaOf<string[]>(BLANK_KEY)) ?? []);
       // (only what the sealed index holds: one sealed after its last write, the key locked or the app stopped before the next, has its
@@ -526,7 +540,7 @@ export class LibraryMirror {
       // (a folder hidden while the key was locked is not in the sealed index yet: its name is nowhere else)
       const shown = new Set(visibleFolders(folders).map((f) => f.id));
       const blankFolders = folders.map((f) => (!shown.has(f.id) && indexed.has(`folder:${f.id}`) && !blanked.has(`folder:${f.id}`) ? (blanked.add(`folder:${f.id}`), { ...f, name: "Hidden folder" }) : f));
-      ops.push({ t: "meta", k: FOLDERS_KEY, v: blankFolders }, { t: "meta", k: BLANK_KEY, v: [...blanked] });
+      ops.push({ t: "meta", k: FOLDERS_KEY, v: blankFolders }, { t: "meta", k: BLANK_KEY, v: [...blanked] }, { t: "meta", k: KEPT_INDEX_KEY, v: sealedIndex });
       await this.lib.apply(ops);
     });
   }

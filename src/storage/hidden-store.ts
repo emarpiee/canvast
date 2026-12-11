@@ -275,6 +275,18 @@ export class HiddenVault implements HiddenStore {
     return { items: mergeEntries(lists), whole: !!main, folders };
   }
 
+  /** The items and folders of an index sealed with this key that this device kept (`keyText`'s, as it was); null: none this key opens. */
+  async openKept(text: string): Promise<{ items: unknown[]; folders: unknown[] } | null> {
+    const r = readVault(text);
+    if (!this.key || !r?.index || (await holdsKey(r, this.key)) === false) return null;
+    try {
+      const [items, folders] = [JSON.parse((await openText(this.key, r.index)) ?? "null") as unknown, JSON.parse((r.folders && (await openText(this.key, r.folders))) || "[]") as unknown];
+      return Array.isArray(items) ? { items, folders: Array.isArray(folders) ? folders : [] } : null;
+    } catch {
+      return null;
+    }
+  }
+
   private fromSpare = false;
   /**
    * The vault's key for a backup, with its index and hidden folders, sealed as in `hidden.json` (0.54.57): the dates, tags, notes and the

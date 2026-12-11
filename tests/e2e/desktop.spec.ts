@@ -1414,6 +1414,17 @@ test("hidden items and sync tools: a conflict copy of hidden.json is joined, a l
     await expect.poll(names, { timeout: 15_000 }).toEqual(before);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
     expect(bytes()).toBe(sealedBefore);
+    // hidden.json lost while they are blank: opened, they come back from this device's encrypted copy of it, and it is written again.
+    await page.evaluate(() => window.__canvastDebug.hiddenOp("lock"));
+    await expect.poll(names, { timeout: 15_000 }).not.toEqual(before);
+    await app.close();
+    const keptJson = readFileSync(json);
+    rmSync(json);
+    ({ app, page } = await launch(ws));
+    expect((await hid("check", "pw")).ok).toBe(true);
+    await expect.poll(names, { timeout: 15_000 }).toEqual(before);
+    await expect.poll(() => existsSync(json), { timeout: 15_000 }).toBe(true);
+    expect(keptJson.toString()).not.toContain("Beta Renamed");
     // The same across a restart: started locked (names blank), then opened.
     await page.evaluate(() => window.__canvastDebug.hiddenOp("lock"));
     await expect.poll(names, { timeout: 15_000 }).not.toEqual(before);

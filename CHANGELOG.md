@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.120 — Hidden names safe when the list is lost (2026-12-11)
+
+- **Fixed:** with *Lock hidden names* on and the workspace's `.canvast/hidden.json` lost, the hidden items stayed without their names, tags and notes: they come back from an encrypted copy of it this device keeps ([What the desktop app keeps on this computer](README.md#what-the-desktop-app-keeps-on-this-computer))
+
 ## 1.3.119 — The agent's pointer goes away (2026-12-11)
 
 - **Fixed:** an AI agent's pointer on a button stayed there for good: it goes a few seconds after what it did ([AI agents](README.md#ai-agents))
