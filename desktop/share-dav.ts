@@ -5,7 +5,11 @@
  * delete, see hidden items); the shared password, when on, only reads. Deleting puts a file in the workspace's `.trash/`.
  */
 import { timingSafeEqual } from "node:crypto";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { gzip } from "node:zlib";
+import { promisify } from "node:util";
 
 export interface DavEntry {
   /** Its path under its root, `/`-separated, no leading slash. */
@@ -26,6 +30,8 @@ export interface DavWrites {
 export interface DavRoot {
   list(): Promise<DavEntry[]>;
   read(path: string, from: number, to: number): Promise<Uint8Array | null>;
+  /** Bytes `from` to `to` (exclusive) of a file read straight from the disk, as it is sent; null when it cannot (then `read`, a part at a time). */
+  stream?(path: string, from: number, to: number): Promise<Readable | null>;
   /** The hidden items: for this computer itself, or a login allowed to see them. */
   hidden?: boolean;
   writes?: DavWrites;
@@ -65,6 +71,40 @@ const href = (parts: readonly string[], dir: boolean): string => `/dav/${parts.m
 const TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", pdf: "application/pdf", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg", txt: "text/plain", md: "text/markdown" };
 const typeOf = (name: string): string => TYPES[/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? ""] ?? "application/octet-stream";
 const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+/** A root's list, by path and by folder (each folder's names, a file's entry or null for a folder): made once per list. */
+interface DavIndex { files: Map<string, DavEntry>; dirs: Map<string, Map<string, DavEntry | null>> }
+const indexes = new WeakMap<readonly DavEntry[], DavIndex>();
+function indexOf(entries: readonly DavEntry[]): DavIndex {
+  let ix = indexes.get(entries);
+  if (ix) return ix;
+  ix = { files: new Map(), dirs: new Map([["", new Map()]]) };
+  for (const e of entries) {
+    ix.files.set(e.path, e);
+    const parts = e.path.split("/");
+    for (let i = 0; i < parts.length; i++) {
+      const dir = parts.slice(0, i).join("/");
+      let names = ix.dirs.get(dir);
+      if (!names) ix.dirs.set(dir, (names = new Map()));
+      if (i === parts.length - 1) names.set(parts[i]!, e);
+      else if (!names.has(parts[i]!)) names.set(parts[i]!, null);
+    }
+  }
+  indexes.set(entries, ix);
+  return ix;
+}
+
+/** A tag that changes with the file's size and time: a device that has the file already is told it has not changed. */
+const tagOf = (e: DavEntry): string | null => (e.at ? `"${e.size.toString(36)}-${Math.round(e.at).toString(36)}"` : null);
+const zip = promisify(gzip);
+/** A list past this many bytes goes compressed to a device that takes it so. */
+const ZIP_PAST = 2048;
+
+/** How long a device's connection stays open between requests: setting up a new secure one at each step was most of a phone's wait. */
+export function keepOpen(server: Server): void {
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+}
 
 /** Whether a request comes from this computer. */
 export const isLocal = (req: IncomingMessage): boolean => /^(?:127\.|::1$|::ffff:127\.)/.test(req.socket.remoteAddress ?? "");
@@ -151,8 +191,9 @@ export async function davHandle(req: IncomingMessage, res: ServerResponse, roots
   if (rootName && !root) return void res.writeHead(404).end();
   const under = parts.slice(1).join("/");
   const entries = root ? await root.list() : [];
-  const file = root && under ? entries.find((e) => e.path === under) : undefined;
-  const isDir = !rootName || (!file && (under === "" || entries.some((e) => e.path.startsWith(`${under}/`))));
+  const ix = indexOf(entries);
+  const file = root && under ? ix.files.get(under) : undefined;
+  const isDir = !rootName || (!file && ix.dirs.has(under));
 
   // Changes: each with its own right; never at the top or a root itself, never a name starting with a dot, never in a root that cannot be written.
   if (["PUT", "MKCOL", "DELETE", "MOVE", "COPY"].includes(method)) {
@@ -188,7 +229,7 @@ export async function davHandle(req: IncomingMessage, res: ServerResponse, roots
     const dest = partsOf(new URL(String(req.headers.destination ?? ""), "https://x").pathname);
     if (!dest || dest[0] !== rootName || dest.length < 2 || dest.some((p) => p.startsWith("."))) return refuse("Only to another place in the same folder.");
     const to = dest.slice(1).join("/");
-    const taken = entries.some((e) => e.path === to || e.path.startsWith(`${to}/`));
+    const taken = ix.files.has(to) || ix.dirs.has(to);
     if (taken && req.headers.overwrite === "F") return void res.writeHead(412).end();
     if (taken && !me.rights.edit) return refuse("This device may not replace files.");
     if (method === "MOVE") {
@@ -218,23 +259,18 @@ export async function davHandle(req: IncomingMessage, res: ServerResponse, roots
     const rows = [file ? row(parts, false, file.size, file.at) : row(parts, true)];
     if (depth === 1 && isDir) {
       if (!rootName) for (const [n] of shown) rows.push(row([n], true));
-      else {
-        const prefix = under ? `${under}/` : "";
-        const names = new Set<string>();
-        for (const e of entries) {
-          if (!e.path.startsWith(prefix)) continue;
-          const rest = e.path.slice(prefix.length).split("/");
-          const name = rest[0]!;
-          if (names.has(name)) continue;
-          names.add(name);
-          rows.push(rest.length > 1 ? row([...parts, name], true) : row([...parts, name], false, e.size, e.at));
-        }
-      }
+      else for (const [name, e] of ix.dirs.get(under) ?? []) rows.push(e ? row([...parts, name], false, e.size, e.at) : row([...parts, name], true));
     }
-    res.writeHead(207, { "content-type": 'application/xml; charset="utf-8"' });
-    return void res.end(`<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">${rows.join("")}</d:multistatus>`);
+    const xml = `<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">${rows.join("")}</d:multistatus>`;
+    const zipped = xml.length > ZIP_PAST && /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? "")) ? await zip(xml) : null;
+    res.writeHead(207, { "content-type": 'application/xml; charset="utf-8"', vary: "accept-encoding", ...(zipped ? { "content-encoding": "gzip" } : {}) });
+    return void res.end(zipped ?? xml);
   }
   if (!file) return void res.writeHead(405, { allow: "PROPFIND, OPTIONS" }).end();
+  // (a device that has it already: unchanged, nothing sent)
+  const tag = tagOf(file), seenTag = req.headers["if-none-match"], since = Date.parse(String(req.headers["if-modified-since"] ?? ""));
+  const kept = tag ? { etag: tag, "last-modified": new Date(file.at!).toUTCString(), "cache-control": "no-cache" } : {};
+  if (tag && (seenTag !== undefined ? seenTag.split(/\s*,\s*/).some((t) => t === tag || t === `W/${tag}` || t === "*") : since >= Math.floor(file.at! / 1000) * 1000)) return void res.writeHead(304, kept).end();
   // GET / HEAD, a range at a time.
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
   let from = 0;
@@ -250,15 +286,20 @@ export async function davHandle(req: IncomingMessage, res: ServerResponse, roots
       return void res.end();
     }
   }
-  const head = { "content-type": typeOf(file.path), "accept-ranges": "bytes", "content-length": to - from, ...(range ? { "content-range": `bytes ${from}-${to - 1}/${file.size}` } : {}) };
+  const head = { ...kept, "content-type": typeOf(file.path), "accept-ranges": "bytes", "content-length": to - from, ...(range ? { "content-range": `bytes ${from}-${to - 1}/${file.size}` } : {}) };
   res.writeHead(range ? 206 : 200, head);
   if (method === "HEAD") return void res.end();
   if (from === 0) seen(req, me.name, "opened", root!.hidden ? "a hidden item" : `${rootName}/${file.path}`); // (a hidden item's name is written nowhere) // (a file read from its start: one opening, not each part of it)
+  // (straight from the disk when it can be; else a part at a time, the next one read while this one goes out)
+  const direct = await root!.stream?.(file.path, from, to);
+  if (direct) return void (await pipeline(direct, res).catch(() => res.destroy()));
+  let next = root!.read(file.path, from, Math.min(to, from + MAX_PART));
   for (let at = from; at < to; ) {
-    const part = await root!.read(file.path, at, Math.min(to, at + MAX_PART));
+    const part = await next;
     if (!part?.length) break;
-    if (!res.write(part)) await new Promise((r) => res.once("drain", r));
     at += part.length;
+    if (at < to) next = root!.read(file.path, at, Math.min(to, at + MAX_PART));
+    if (!res.write(part)) await new Promise((r) => res.once("drain", r));
   }
   res.end();
 }

@@ -31,7 +31,7 @@ import { asksMissing } from "../src/assets/library-match";
 import type { LibraryOp } from "../src/storage/desktop-bridge";
 import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
-import { SHARED, SHARE_CALLS, WRITE_CALLS, installShare, shareChanged } from "./share-host";
+import { SHARED, SHARE_CALLS, WRITE_CALLS, installShare, setShareDisk, shareChanged } from "./share-host";
 import { installGuestCalls } from "./guest-window";
 
 const SCHEME = "app";
@@ -1009,6 +1009,15 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
     } catch {
       return false;
     }
+  });
+  // (the folder for file managers reads the library straight from here: its files with their times, a file as it is sent)
+  setShareDisk({
+    files: async () => (await walkFiles(join(root, "library"), "library")).map((f) => ({ path: f.path.slice("library/".length), size: f.size, at: f.mtimeMs })),
+    open: async (rel, from, to) => {
+      const full = await inside(root, rel);
+      if (!(await lstat(full).catch(() => null))?.isFile() || to <= from) return null; // (never a link)
+      return createReadStream(full, { start: from, end: to - 1 });
+    },
   });
   readCall("canvast:tree", async (e, rel: string) => {
     own(e);

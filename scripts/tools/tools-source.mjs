@@ -12,8 +12,8 @@
 // The released file is built from this one and the app's own code (desktop/share-dav.ts, desktop/self-cert.ts) by
 // scripts/tools/build-tools.mjs; decrypting and encrypting are scripts/hidden-items.mjs's.
 import { randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from "node:fs";
-import { mkdir, readdir, rename, stat, writeFile } from "node:fs/promises";
+import { chmodSync, createReadStream, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { lstat, mkdir, open, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:https";
 import { networkInterfaces } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
@@ -21,7 +21,7 @@ import { spawn } from "node:child_process";
 import { PassThrough } from "node:stream";
 import readline from "node:readline/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { davHandle, READ_ONLY } from "../../desktop/share-dav.ts";
+import { davHandle, keepOpen, READ_ONLY } from "../../desktop/share-dav.ts";
 import { certReadable, makeSelfCert } from "../../desktop/self-cert.ts";
 import { toolsHome } from "../../desktop/tools-home.ts";
 import { askPassword, decryptHidden, encryptHidden, hiddenFolder } from "../hidden-items.mjs";
@@ -87,21 +87,33 @@ export function folderRoot(dir, { write = false, dotfiles = false, trash = join(
     if (full !== dir && !full.startsWith(dir + sep)) throw new Error("outside the shared folder");
     return full;
   };
+  // (the list as last read, at once; read again behind it when it is a few seconds old, or first when the folder was changed here)
+  let fresh = null;
   const root = {
     list: () => {
-      if (Date.now() - at > 3000) (at = Date.now()), (last = walk());
+      if (at === 0) (at = Date.now()), (last = walk());
+      else if (Date.now() - at > 3000 && !fresh) {
+        at = Date.now();
+        fresh = walk().then((l) => ((last = Promise.resolve(l)), (fresh = null)), () => (fresh = null));
+      }
       return last;
     },
     read: async (p, from, to) => {
       const full = inside(p);
-      if (lstatSync(full, { throwIfNoEntry: false })?.isFile() !== true) return null;
-      const fd = openSync(full, "r");
+      if ((await lstat(full).catch(() => null))?.isFile() !== true) return null;
+      const fh = await open(full, "r");
       try {
         const b = Buffer.alloc(Math.max(0, to - from));
-        return new Uint8Array(b.subarray(0, readSync(fd, b, 0, b.length, from)));
+        const { bytesRead } = await fh.read(b, 0, b.length, from);
+        return new Uint8Array(b.subarray(0, bytesRead));
       } finally {
-        closeSync(fd);
+        await fh.close();
       }
+    },
+    stream: async (p, from, to) => {
+      const full = inside(p);
+      if ((await lstat(full).catch(() => null))?.isFile() !== true) return null; // (never a link)
+      return to > from ? createReadStream(full, { start: from, end: to - 1 }) : null;
     },
     changed: () => void (at = 0),
   };
@@ -187,6 +199,7 @@ export async function shareFolder(folder, { hiddenPassword = null, write = false
       res.end();
     });
   });
+  keepOpen(server);
   const listen = (p) =>
     new Promise((ok, fail) => {
       server.once("error", fail);
