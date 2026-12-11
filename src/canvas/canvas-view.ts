@@ -18,6 +18,7 @@ import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
 import { coverObject, projectObject, projectedAs } from "../render/projection";
 import { RetainedView } from "../render/retained";
+import { DragSprite } from "./drag-sprite";
 import { adjustReach } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
 import type { SceneTheme } from "../render/scene-renderer";
@@ -88,6 +89,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   /** Extra CSS px round an object's box for antialiasing, line width and adjustments. */
   // (a picture's outline lies past its box, all of it when outside the edge: a shape's is in its box)
   const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : po.obj.kind === "image" && po.obj.stroke !== undefined && !po.cover ? (po.obj.width ?? 0) * po.proj.ppu + 2 : 2) + adjustReach(po);
+  /** What is being dragged, as a picture of its own over the kept one. */
+  const sprite = new DragSprite(doc, index, reach);
   /** The things `what` look different from now on (null: all of it). Where each is now is asked of the document, with the preview going on. */
   const dropKept = (what: Iterable<string> | null): void => {
     const fc = view.frameCamera, vp = view.viewport, editor = d.editor();
@@ -111,15 +114,16 @@ export function createCanvasView(d: CanvasViewDeps) {
      * never hold a hidden picture), and the next frame draws it whole. */
     clear: (): void => {
       retained.clear();
+      sprite.clear();
       invalidate();
     },
     /** These things do. */
     changed: (ids: Iterable<string>): void => dropKept(ids),
     /** A picture that was not ready when drawn is now. */
-    ready: (): void => retained.refresh(),
+    ready: (): void => (sprite.ready(), retained.refresh()),
   };
   /** The preview the kept picture shows, and what it changes. */
-  let keptPreview: { of: EditorState["preview"]; ids: ReadonlySet<string> } = { of: { kind: "none" }, ids: new Set() };
+  let keptPreview: { of: EditorState["preview"]; ids: ReadonlySet<string>; /** Those left out of it: shown by the drag's own picture. */ out: ReadonlySet<string> | null } = { of: { kind: "none" }, ids: new Set(), out: null };
   /** Where the canvas's things lie (in the world frame, those on no sheet): grown as things are added or moved, for the picture of it all. */
   const lo = (a: Dyadic, b: Dyadic): Dyadic => (cmp(a, b) < 0 ? a : b), hi = (a: Dyadic, b: Dyadic): Dyadic => (cmp(a, b) > 0 ? a : b);
   let content: { min: WorldPoint; max: WorldPoint } | null = null;
@@ -262,6 +266,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   let selCache: { key: unknown[]; list: ProjectedObject[] } | null = null;
   /** The frame of the canvas the kept picture was last drawn in (its pictures are carried into the next one the view moves into). */
   let keptFrame: Frame | null = null;
+  /** What is dragged is laid on the frame from its own picture. */
+  let spriteOn = false;
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
   let agentPointerAt: { x: number; y: number } | null = null;
@@ -297,19 +303,27 @@ export function createCanvasView(d: CanvasViewDeps) {
     // drawn on each frame was a few frames a second on a full canvas, and so was a zoom while a text was open. A fill made of it is said to
     // change too, by what follows the preview. Not with an effect in view or a mask in hand, whose look goes past the things changed)
     const live = editor.preview.kind === "none" ? null : previewChanges(doc, editor);
-    if ((!live || (!blendShown && ![...masks].some((id) => live.ids.has(id) || editor.selection.has(id)))) && !blendMode && picture.enabled && !shot) {
+    const masked = !!live && [...masks].some((id) => live.ids.has(id) || editor.selection.has(id));
+    // (what is dragged, in a picture of its own: the kept one is the view without it, whatever the effects in it)
+    const out = live && !masked && !blendMode && picture.enabled && !shot ? sprite.sync(editor, live, { fc, cam, vp, dpr, theme, assets, moving: !still }, blendShown) : null;
+    if (!live) sprite.sync(editor, null, { fc, cam, vp, dpr, theme, assets, moving: !still }, false);
+    spriteOn = !!out;
+    if ((!live || out || (!masked && (!blendShown || editor.preview.kind === "edit"))) && !blendMode && picture.enabled && !shot) {
       // (another canvas: nothing kept of the last one is shown, whatever its frames' numbers)
       if (keptFrame && keptFrame.space !== fc.f.space) retained.clear();
-      if (keptPreview.of !== editor.preview) {
+      if (keptPreview.of !== editor.preview || keptPreview.out !== out) {
         const now = live?.ids ?? new Set<string>();
-        if (keptPreview.ids.size || now.size) dropKept(new Set([...keptPreview.ids, ...now]));
-        keptPreview = { of: editor.preview, ids: now };
+        const drop = new Set([...keptPreview.ids, ...now]);
+        if (out && keptPreview.out === out) for (const id of out) drop.delete(id); // (left out of it already)
+        if (drop.size) dropKept(drop);
+        keptPreview = { of: editor.preview, ids: now, out };
       }
       /** What reaches `area` of a picture (and what lies within an effect's reach of it), projected into the picture's own viewport: a
        * preview's is wider than the view, at a quarter of its pixels. Each thing's place is noted for an edit's areas. */
       const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
-        const list = visibleObjects(doc, index, live ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true);
+        const seen = visibleObjects(doc, index, live ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true);
+        const list = out ? seen.filter((po) => !out.has(po.obj.id)) : seen;
         for (const po of list) {
           if (po.cover) retained.cover(po.obj.id);
           const e = reach(po);
@@ -317,7 +331,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         }
         return list;
       };
-      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at, drawn) => drawObjects(c, listArea(area, at, drawn), assets, drawn.vp, drawn.px, theme, undefined, lod), (area, at, drawn) => {
+      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at, drawn) => drawObjects(c, listArea(area, at, drawn), assets, drawn.vp, drawn.px, theme, undefined, lod, area), (area, at, drawn) => {
         let n = 0;
         for (const { cam: vc, index: ix } of index.views(at)) n += ix.query(vc, drawn.vp, 8, area).candidates;
         return n;
@@ -331,12 +345,12 @@ export function createCanvasView(d: CanvasViewDeps) {
             for (let p = po.obj.parent, k = 0; p !== undefined && k < 32; p = doc.get(p)?.parent, k++) if (adjusted.has(p)) return true;
             return false;
           });
-          return { objs, runs: batchRuns(objs), onAdjusted };
+          return { objs, runs: batchRuns(objs), onAdjusted, area };
         },
         size: (l) => (l as { objs: ProjectedObject[] }).objs.length,
         draw: (c, l, from, to, drawn) => {
-          const { objs, runs } = l as { objs: ProjectedObject[]; runs: ReturnType<typeof batchRuns> };
-          return drawObjects(c, objs.slice(from, to), assets, drawn.vp, drawn.px, theme, runs, lod);
+          const { objs, runs, area } = l as { objs: ProjectedObject[]; runs: ReturnType<typeof batchRuns>; area: { minX: number; minY: number; maxX: number; maxY: number } };
+          return drawObjects(c, objs.slice(from, to), assets, drawn.vp, drawn.px, theme, runs, lod, area);
         },
         end: (l, at) => {
           const { onAdjusted } = l as { onAdjusted: boolean[] };
@@ -355,7 +369,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       }, (id) => (keptFrame && keptFrame.id === id && keptFrame.space === fc.f.space ? cameraIn(fc, keptFrame) : null), (id) => {
         const o = doc.get(id);
         return !!o && isCoarse(fc, o.frame ?? doc.space.world);
-      }, still);
+      }, still && !live); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
       keptFrame = fc.f;
       retained.used = true;
       return { visible: null, t1, t2: t1, retained: true };
@@ -433,6 +447,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       // (the outlines, handles and names next are in CSS px: the canvas is drawn by way of `base`, so nothing else sets its scale. Left out, they
       // lay in the wrong place, at the wrong size, on every screen scaled other than 100%)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (spriteOn) sprite.draw(ctx, editor);
     }
     // (the selection, hover and names below are only looked up when wanted: the drawn things' list is not kept with the picture)
     if (reuse) visible = null;
@@ -486,7 +501,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     if (cropping && (!shot || shot.overlays)) drawCropGhost(ctx, cropping, assets.get(rasterKey(cropping.obj as ImageObject)), vp);
     if (!shot || shot.overlays) {
       const words = selected.length === 1 && selected[0]!.obj.kind === "text" ? (selected[0]!.obj as TextObject).inShape?.shape : undefined;
-      const owner = words !== undefined && (doc.get(words) as PathObject | undefined)?.params?.balloon ? visibleObjects(doc, index, null, fc, vp).find((p) => p.obj.id === words) : undefined;
+      const owner = words !== undefined && (doc.get(words) as PathObject | undefined)?.params?.balloon ? visibleObjects(doc, index, null, fc, vp, undefined, undefined, new Set([words])).find((p) => p.obj.id === words) : undefined;
       // (a picked sheet with auto layout: its gap and padding handles, not while it or something on it is being changed)
       const lh = editor.preview.kind === "none" || editor.preview.kind === "replace" ? layoutHandles(doc, selected) : null;
       // (a comic page or its panels selected: its gutter and corner handles, ADR 0206)

@@ -138,6 +138,8 @@ export function drawObjects(
   /** The canvas view's own picture (never an export or a screenshot): what is too small to see in detail is drawn approximately, as FigCraft does
    * (crates/render/src/lod.rs): letters too small to read as bars, shapes under TINY_PX each way as their colour over their box. */
   lod = false,
+  /** The only part of the view that shows (CSS px): the letters outside it are left out (a long text reaches far past a strip of it). */
+  area?: { minX: number; minY: number; maxX: number; maxY: number },
 ): boolean {
   let pending = false;
   let run: ProjectedObject[] = [];
@@ -182,7 +184,7 @@ export function drawObjects(
       if (po.obj.kind === "image" && !src && !assets.isLocked(rasterKey(po.obj))) pending = true;
       drawCover(c, po, vp, src, theme.imagePlaceholder);
     } else if (po.obj.kind === "stroke") drawStroke(c, po, vp);
-    else if (po.obj.kind === "text") drawText(c, po, vp, dpr, lod);
+    else if (po.obj.kind === "text") drawText(c, po, vp, dpr, lod, c === ctx && !po.obj.adjust ? area : undefined);
     else if (po.obj.kind === "path") {
       if (!(lod && splatTiny(c, po, dpr))) drawPath(c, po, vp);
       if (takeTexturePending()) pending = true; // (a texture fill whose picture was not decoded yet)

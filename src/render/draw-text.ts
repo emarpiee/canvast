@@ -52,8 +52,8 @@ export const GREEK_PX = 4;
 /** How much of a line glyph ink covers (FigCraft's TEXT_INK), and the bar's height as a share of the letters' size (BAR_HEIGHT). */
 const TEXT_INK = 0.25, BAR_HEIGHT = 0.55;
 
-/** `lod`: the canvas view (never an export): letters too small to read are drawn as one bar per line, as FigCraft greeks them. */
-export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport, dpr: number, lod = false): void {
+/** `area`: the only part of the view that shows. `lod`: the canvas view (never an export): letters too small to read are drawn as one bar per line, as FigCraft greeks them. */
+export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport, dpr: number, lod = false, area?: { minX: number; minY: number; maxX: number; maxY: number }): void {
   const o = po.obj as TextObject;
   const p = po.proj;
   const lay = layoutOf(o);
@@ -62,10 +62,12 @@ export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
   // Screen position of a layout coordinate (em).
   const sx = (em: number): number => (po.exact ? exactX(p, D.mul(D.fromNumber(em), SIZE)) : projX(p, em * o.size));
   const sy = (em: number): number => (po.exact ? exactY(p, D.mul(D.fromNumber(em), SIZE)) : projY(p, em * o.size));
-  const minX = -VIEW_MARGIN;
-  const minY = -VIEW_MARGIN;
-  const maxX = vp.width + VIEW_MARGIN;
-  const maxY = vp.height + VIEW_MARGIN;
+  // (letters reach past their places: a slant, an outline)
+  const m = Math.min(VIEW_MARGIN, 8 + emPx * (1 + 2 * (o.outline?.w ?? 0)));
+  const minX = Math.max(-VIEW_MARGIN, area && !po.exact ? area.minX - m : -Infinity);
+  const minY = Math.max(-VIEW_MARGIN, area && !po.exact ? area.minY - m : -Infinity);
+  const maxX = Math.min(vp.width + VIEW_MARGIN, area && !po.exact ? area.maxX + m : Infinity);
+  const maxY = Math.min(vp.height + VIEW_MARGIN, area && !po.exact ? area.maxY + m : Infinity);
   const opaque = o.opacity === 1;
   let font = "";
   const setFont = (f: string): void => {
@@ -184,7 +186,7 @@ function strokeOutline(ctx: CanvasRenderingContext2D, p: Projection, vp: Viewpor
     for (const d of o.onPath ? [] : line.decos) addDeco(ctx, path, o, line, d, deep, sx, sy);
   }
   path.close();
-  ctx.lineJoin = "round";
+  ctx.lineJoin = ctx.lineCap = "round"; // (the letters' outlines end where they begin, not closed: addGlyphFast)
   ctx.lineWidth = Math.min(1e6, 2 * out.w * emPx);
   ctx.strokeStyle = out.c;
   ctx.stroke();
@@ -221,7 +223,7 @@ function addDeco(ctx: CanvasRenderingContext2D, path: ExactPath, o: TextObject, 
   }
 }
 
-/** Glyph outline in doubles (bounded sizes only). */
+/** Glyph outline in doubles (bounded sizes only). Each contour ends where it begins and is not closed: closing one measures the whole path so far, a second for a long outlined text. */
 function addGlyphFast(ctx: CanvasRenderingContext2D, p: Projection, o: TextObject, line: Line, g: PlacedGlyph, shiftEm: number): void {
   const f = glyphFont(o, g);
   const c = (o.size * glyphScale(line, g)) / f.unitsPerEm;
@@ -241,7 +243,6 @@ function addGlyphFast(ctx: CanvasRenderingContext2D, p: Projection, o: TextObjec
           ctx.quadraticCurveTo(cx, cy, ex, ey);
         }
       });
-      ctx.closePath();
     }
     return;
   }
@@ -253,7 +254,6 @@ function addGlyphFast(ctx: CanvasRenderingContext2D, p: Projection, o: TextObjec
       if (s.length === 4) ctx.lineTo(X(s[2]!, s[3]!), Y(s[3]!));
       else ctx.quadraticCurveTo(X(s[2]!, s[3]!), Y(s[3]!), X(s[4]!, s[5]!), Y(s[5]!));
     });
-    ctx.closePath();
   }
 }
 

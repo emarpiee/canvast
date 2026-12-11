@@ -551,12 +551,22 @@ export function strokePoints(o: StrokeObject): readonly number[] {
 const pathBoxes = new WeakMap<PathObject, LocalBounds>();
 const turnedBoxes = new WeakMap<PathObject, LocalBounds>();
 
+/** ... and once per outline and line: a shape being moved is a new object at each step, its outline the same. */
+const subBoxes = new WeakMap<readonly SubPath[], { style: string; b: LocalBounds }>();
+function boxOfSubs(subs: readonly SubPath[], ink: ReturnType<typeof inkStyle>): LocalBounds {
+  const style = JSON.stringify(ink), had = subBoxes.get(subs);
+  if (had?.style === style) return had.b;
+  const b = paintBounds(subs, ink);
+  subBoxes.set(subs, { style, b });
+  return b;
+}
+
 /** Bounds of the object's own geometry before `rot` is applied. */
 export function unrotatedBounds(o: CanvasObject): LocalBounds {
   // (the box of a path is that of the shape as drawn: rounding its corners or changing a star's ratio shrinks the box with it)
   if (o.kind === "path") {
     let b = pathBoxes.get(o);
-    if (!b) pathBoxes.set(o, (b = paintBounds(o.sub, inkStyle(o))));
+    if (!b) pathBoxes.set(o, (b = boxOfSubs(o.sub, inkStyle(o))));
     return b;
   }
   if (o.kind === "image") return { minX: 0, minY: 0, maxX: o.w, maxY: o.h };

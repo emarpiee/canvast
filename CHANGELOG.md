@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.112 — Long texts and drags stay smooth (2026-12-11)
+
+- **Changed:** what is dragged is drawn once, as a picture of its own laid where it is at each step, instead of again on every step: a sheet of long texts dragged at 10 frames a second ([Rendering](README.md#rendering))
+- **Fixed:** a long text with an outline, or in a font drawn from its outlines, took a second to draw each time; a strip or a band of the view drew all the letters of every text that reached it ([Rendering](README.md#rendering))
+- **Fixed before release:** what is round the view was drawn again and again while something was dragged ([Rendering](README.md#rendering))
+
 ## 1.3.109 — Sheets in a selection box and a drag (2026-12-11)
 
 - **Changed:** a selection box or lasso takes a sheet whole when all of it is inside, or nothing is on it; of one it only reaches, what it touches on it, unless another sheet comes whole. A group with a sheet in it comes whole ([Arranging and snapping](README.md#arranging-and-snapping))

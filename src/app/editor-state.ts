@@ -402,6 +402,15 @@ export class EditorState {
   /** The ids of the preview going on, as a set (a list asked about each of thousands of things being moved took a whole frame). */
   private previewSet: { of: Preview; ids: ReadonlySet<ObjectId> } | null = null;
 
+  /** An object moved as far as what is being moved (as it is when nothing is). */
+  movedBy(o: CanvasObject): CanvasObject {
+    const p = this.preview;
+    if (p.kind !== "move") return o;
+    // A displacement only scales between frames: exact shift.
+    const L = levelsBetween(o.frame ?? p.frame.space.world, p.frame);
+    return translate(o, D.shift(p.dx, -L), D.shift(p.dy, -L));
+  }
+
   /** Apply the active preview to an object (identity when not affected; null when hidden). */
   previewed(o: CanvasObject): CanvasObject | null {
     const p = this.preview;
@@ -419,11 +428,7 @@ export class EditorState {
       const sub = p.subs?.get(o.id) ?? p.sub;
       return o.base && o.radius !== undefined ? { ...flat, base: sub, sub: roundCorners(sub, o.radius, o.smoothing) } : { ...flat, sub };
     }
-    if (p.kind === "move" && this.previewIds().has(o.id)) {
-      // A displacement only scales between frames: exact shift.
-      const L = levelsBetween(o.frame ?? p.frame.space.world, p.frame);
-      return translate(o, D.shift(p.dx, -L), D.shift(p.dy, -L));
-    }
+    if (p.kind === "move" && this.previewIds().has(o.id)) return this.movedBy(o);
     if (p.kind === "rotate" && this.previewIds().has(o.id)) {
       const pv = pivotOf(o);
       const f = o.frame ?? p.frame.space.world;

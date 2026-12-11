@@ -102,17 +102,17 @@ export interface VisibleStats {
   candidates: number;
 }
 
-const previewCache = new WeakMap<object, { doc: DocumentStore; revision: number; ids: ReadonlySet<ObjectId>; derived: ReadonlyMap<ObjectId, CanvasObject> }>();
+const previewCache = new WeakMap<object, { doc: DocumentStore; revision: number; ids: ReadonlySet<ObjectId>; derived: ReadonlyMap<ObjectId, CanvasObject>; rigid: ReadonlySet<ObjectId> }>();
 /**
- * What the preview going on changes on screen: the things it is of, and those it changes (`derived`, as they would be). Worked out once for
+ * What the preview going on changes on screen: the things it is of, and those it changes (`derived`, as they would be; `rigid`: those of them a move only carries along). Worked out once for
  * each preview (a preview is replaced at each step of a gesture, never changed): a frame asks for the visible things several times.
  */
-export function previewChanges(doc: DocumentStore, editor: EditorState): { ids: ReadonlySet<ObjectId>; derived: ReadonlyMap<ObjectId, CanvasObject> } {
+export function previewChanges(doc: DocumentStore, editor: EditorState): { ids: ReadonlySet<ObjectId>; derived: ReadonlyMap<ObjectId, CanvasObject>; rigid: ReadonlySet<ObjectId> } {
   const hit = previewCache.get(editor.preview);
   if (hit && hit.doc === doc && hit.revision === doc.revision) return hit;
   const previewIds0 = editor.previewIds();
   // A member being moved or edited changes its group's result: the result as it would be, shown while the gesture goes on (ADR 0103).
-  const derived = new Map<ObjectId, CanvasObject>();
+  const derived = new Map<ObjectId, CanvasObject>(), rigid = new Set<ObjectId>();
   if (previewIds0.size) {
     const shown = new Map<ObjectId, CanvasObject | null>();
     for (const id of previewIds0) {
@@ -129,16 +129,21 @@ export function previewChanges(doc: DocumentStore, editor: EditorState): { ids: 
     for (const t of textsInShapes(doc)) {
       const own = shown.get(parentOf(t)!) ?? doc.get(parentOf(t)!);
       const p = own?.kind === "path" ? shownShape(own, (gid) => results.find((o) => isResult(o) && o.result === gid)) : null;
+      // (its shape only moved: the words go along as they are, not laid out again in it at every step)
+      if (p && p === own && pk === "move" && shown.has(p.id) && !derived.has(p.id)) {
+        if (!shown.has(t.id)) derived.set(t.id, editor.movedBy(t)), rigid.add(t.id);
+        continue;
+      }
       const made = p && (shown.has(p.id) || derived.has(p.id)) ? followed(t, p) : null;
       if (made) derived.set(t.id, made);
     }
   }
-  const out = { doc, revision: doc.revision, ids: derived.size ? new Set([...previewIds0, ...derived.keys()]) : previewIds0, derived };
+  const out = { doc, revision: doc.revision, ids: derived.size ? new Set([...previewIds0, ...derived.keys()]) : previewIds0, derived, rigid };
   previewCache.set(editor.preview, out);
   return out;
 }
 
-const NO_PREVIEW: ReturnType<typeof previewChanges> = { ids: new Set(), derived: new Map() };
+const NO_PREVIEW: ReturnType<typeof previewChanges> = { ids: new Set(), derived: new Map(), rigid: new Set() };
 
 /** What of a boolean group (ADR 0103) the caller wants besides the plain objects: `pick`: the members of the innermost entered group, and not its result (so a click reaches the shape under it); `members`: only those members (to draw their outlines). */
 export interface BoolView {

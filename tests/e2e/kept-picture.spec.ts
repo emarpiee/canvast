@@ -59,7 +59,11 @@ test("an edit, and every step of a drag, draws only its own area again, and show
   const before = (await stats(p)).whole;
   await p.mouse.move(360, 330);
   await p.mouse.down();
-  for (let i = 1; i <= 6; i++) await p.mouse.move(360 + i * 60, 330 + i * 30);
+  await p.mouse.move(380, 340, { steps: 3 });
+  await app.frame();
+  const parts = (await stats(p)).parts;
+  for (let i = 1; i <= 6; i++) { await p.mouse.move(360 + i * 60, 330 + i * 30); await app.frame(); }
+  expect((await stats(p)).parts, "a step of a drag draws nothing again: its own picture is laid where it is").toBe(parts);
   await samePicture(app, "half-way through a drag");
   await p.mouse.up();
   await samePicture(app, "moved");

@@ -390,16 +390,21 @@ const sameSubs = (a: readonly SubPath[], b: readonly SubPath[]): boolean =>
     return true;
   }));
 
+const geometryOfSubs = new WeakMap<readonly SubPath[], Geometry>();
 function geometryFor(o: Extract<CanvasObject, { kind: "path" }>): Geometry {
   let g = geometryOf.get(o);
   if (g) return g;
   const subs = pathSubs(o);
+  // (a shape being moved is a new object at each step, its outline the same)
+  const same = geometryOfSubs.get(subs);
+  if (same) return geometryOf.set(o, same), same;
   const h = hashSubs(subs);
   const refs = (byHash.get(h) ?? []).filter((w) => w.deref());
   g = refs.map((w) => w.deref()!).find((x) => sameSubs(x.subs, subs));
   if (!g) refs.push(new WeakRef((g = { subs, levels: new Map() })));
   byHash.set(h, refs);
   geometryOf.set(o, g);
+  geometryOfSubs.set(subs, g);
   return g;
 }
 
