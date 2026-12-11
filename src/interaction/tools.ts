@@ -351,7 +351,7 @@ export function attachTools(
   const unlocked = (list: readonly ProjectedObject[]): ProjectedObject[] => list.filter((po) => !po.obj.locked);
   /** The innermost sheet (ADR 0108) holding the point, other than `except` and what is inside them: where a new or moved object is put. */
   const sheetAt = (x: number, y: number, except: ReadonlySet<ObjectId> = new Set()): PathObject | null => {
-    const list = visible();
+    const list = visible({ x, y });
     for (let i = list.length - 1; i >= 0; i--) {
       const po = list[i]!;
       const o = po.obj;

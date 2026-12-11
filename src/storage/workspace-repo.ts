@@ -74,6 +74,9 @@ export interface CurrentMeta {
   canvasId: string;
 }
 
+/** Objects written in one go by a commit. */
+const PUTS_AT_ONCE = 400;
+
 export class RevisionConflictError extends Error {
   constructor(
     readonly canvasId: string,
@@ -475,7 +478,12 @@ export class WorkspaceRepo implements WorkspaceStore {
       if (canvas.revision !== expectedRevision) throw new RevisionConflictError(canvasId, expectedRevision, canvas.revision);
       const objects = tx.objectStore("objects");
       for (const f of frames) tx.objectStore("frames").put({ ...f, canvasId } satisfies FrameStoreRecord);
-      for (const o of puts) objects.put({ canvasId, id: o.id, data: serializeObject(o) } satisfies ObjectRecord);
+      // (some at a time, the page going on between: thousands at once held it up for half a second)
+      for (let i = 0; i < puts.length; i += PUTS_AT_ONCE) {
+        let last: IDBRequest | null = null;
+        for (const o of puts.slice(i, i + PUTS_AT_ONCE)) last = objects.put({ canvasId, id: o.id, data: serializeObject(o) } satisfies ObjectRecord);
+        if (last && i + PUTS_AT_ONCE < puts.length) await req(last);
+      }
       for (const id of deletes) objects.delete([canvasId, id]);
       const count = await req(objects.count(IDBKeyRange.bound([canvasId, ""], [canvasId, "￿"])));
       const next: CanvasRecord = { ...canvas, revision: canvas.revision + 1, objectCount: count, updatedAt: Date.now() };

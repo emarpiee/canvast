@@ -1,3 +1,4 @@
+import { MANY_SELECTED, calmly } from "./redraw";
 import { PAGE_LAYOUTS } from "../app/comic";
 import type { ComicOptions } from "../app/comic";
 import { mountBalloonBar, type BalloonActions } from "./balloon-bar";
@@ -1610,8 +1611,9 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     for (const fn of afterUpdate) fn();
   };
   const afterUpdate: Array<() => void> = [];
-  editor.subscribe(update);
-  doc.subscribe(update);
+  const follow = calmly(update, () => editor.selection.size > MANY_SELECTED);
+  editor.subscribe(follow);
+  doc.subscribe(follow);
   // view-state: (the bar's layout on a narrow screen)
   phoneWidth.addEventListener("change", () => {
     placeColours();

@@ -488,7 +488,7 @@ Line studies up along their bottom edges.
 | Moving, resizing, turning, a node, a gradient's handles | To other objects, with guide lines; also to the grid's lines as shown, and to a group's box and middle as a whole |
 | Drawing | A shape, sheet, speech balloon or text box starts on the corner, edge or grid line it is pressed near, and its far corner snaps as a resized one does |
 | Boxes | Line up by their sides and middles |
-| Many at once | Of more than 20 things moved together, the box of them all lines up with others, not the corners and sides of each |
+| Many at once | Of more than 20 things moved together, the box of them all lines up with others, not the corners and sides of each. Of more than 300, they are shown over everything until let go |
 | Moving | Each axis on its own, so a corner can settle on a crossing of two lines, for one object, a group or several selected |
 | Same level | Things on the canvas snap to other things on the canvas; things on a sheet snap to the others on it and to the sheet itself. What is inside another sheet, or inside a group, does not count on its own (a group counts by its box), so a page lines up with a page, not with a line of text on it |
 | What is seen | A sheet that cuts what is on it, and a masked picture, snap by the part that is seen, never by what is hidden past the cut |

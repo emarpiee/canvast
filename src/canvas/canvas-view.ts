@@ -372,7 +372,7 @@ export function createCanvasView(d: CanvasViewDeps) {
        * preview's is wider than the view, at a quarter of its pixels. Each thing's place is noted for an edit's areas. */
       const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
-        const seen = visibleObjects(doc, index, live ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true);
+        const seen = visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true);
         const list = out ? seen.filter((po) => !out.has(po.obj.id)) : seen;
         for (const po of list) {
           if (po.cover) retained.cover(po.obj.id);

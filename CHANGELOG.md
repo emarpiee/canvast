@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.129 — Thousands of things drag smoothly (2026-12-12)
+
+- **Fixed:** Dragging or Alt-dragging thousands of things was a frame a second: where each was, its outline and its name were worked out again at every step. They are drawn once and slid along. Of more than 300 dragged at once, what lies above some of them is shown under them until they are let go ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed:** A selection box or a lasso picked things by the part a sheet cuts off; only what shows of them counts ([Sheets](README.md#sheets))
+- **Fixed:** Saving thousands of changed things no longer stops the app for a moment, and waits until a drag is let go ([Your workspace and data](README.md#your-workspace-and-data))
+
 ## 1.3.128 — Drags and Alt-drags begin and move smoothly (2026-12-11)
 
 - **Fixed:** Alt-dragging many things was slow: each step tried every corner and side of them against everything in view. Of more than 20 things moved at once, the box of them all lines up with others, not each one's corners ([Arranging and snapping](README.md#arranging-and-snapping))

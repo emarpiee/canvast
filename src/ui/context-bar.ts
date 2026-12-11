@@ -1,3 +1,4 @@
+import { MANY_SELECTED, calmly } from "./redraw";
 import type { EditorState } from "../app/editor-state";
 import { desktopBridge } from "../storage/desktop-bridge";
 import type { DocumentStore } from "../doc/document-store";
@@ -589,9 +590,11 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     if (bar.matches(":hover, :focus-within")) placeNames();
     follow();
   };
+  // (as a drag begins it goes at once)
+  const soon = calmly(() => update(), () => editor.selection.size > MANY_SELECTED && !editor.gesturing);
   editor.subscribe(() => {
     changes++;
-    update();
+    soon();
   });
   return { update, wrap };
 }

@@ -39,3 +39,16 @@ export function redraw(host: Element, html: string): void {
     }
   }
 }
+
+/** `fn`, at once; while `many()` (thousands selected, each looked at), once on the next frame however often it is asked for. */
+export function calmly(fn: () => void, many: () => boolean): () => void {
+  let due = false;
+  return () => {
+    if (!many()) return fn();
+    if (due) return;
+    due = true;
+    requestAnimationFrame(() => ((due = false), fn()));
+  };
+}
+/** Past this many selected, a bar follows a change on the next frame. */
+export const MANY_SELECTED = 1000;
