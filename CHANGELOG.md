@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.97 — The fill of a sheet can be given back (2026-12-11)
+
+- **Fixed:** a sheet with things on it whose fill was taken away had no Fill button left to give it one, nor had several shapes with no fill: it stays, and a sheet's changes the sheet alone, not what is on it ([Sheets](README.md#sheets))
+
 ## 1.3.96 — A pattern of a sheet follows what is on it (2026-12-11)
 
 - **Fixed:** with a pattern made of canvas objects in view, dragging or resizing a picture it is made of, or the sheet it is on, showed nothing until it was let go: the moved picture was drawn into the pattern without its size, and every frame failed ([Fill and outline](README.md#fill-and-outline))

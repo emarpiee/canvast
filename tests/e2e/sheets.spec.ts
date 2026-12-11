@@ -241,6 +241,27 @@ test("resizing a sheet moves and stretches what is on it by its pin; Fit to cont
   expect(fit.maxX).toBeCloseTo(Math.max(ba.maxX, bb.maxX), 0);
 });
 
+test("the Fill of a sheet selected with what is on it stays when its fill is taken away, and gives the sheet alone a colour", async ({ app }) => {
+  const p = app.page;
+  await key(app, "u");
+  await drag(app, [560, 360], [640, 420]);
+  const inner = (await objs(app))[0]!;
+  await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
+  await drag(app, [500, 300], [720, 480]);
+  await key(app, "v");
+  const sheet = (await objs(app)).find((o) => o.id !== inner.id)!;
+  await p.evaluate((ids) => window.__canvastDebug.select(ids), [sheet.id, inner.id]);
+  const fillOf = async (id: string) => ((await objs(app)).find((o) => o.id === id) as unknown as { fill: unknown }).fill;
+  const run = (paint: unknown) => p.evaluate((v) => window.__canvastDebug.runCommand("paint.set", { which: "fill", paint: v }), paint);
+  const was = await fillOf(inner.id);
+  await run(null);
+  expect([await fillOf(sheet.id), await fillOf(inner.id)], "the sheet's alone").toEqual([null, was]);
+  await expect(p.locator('[data-paint="fill"]')).not.toHaveAttribute("hidden");
+  await run("#22c55e");
+  expect([await fillOf(sheet.id), await fillOf(inner.id)]).toEqual(["#22c55e", was]);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("a sheet on a sheet is picked first, as a frame in a frame; a double click goes into it; the pointer outlines what a click picks", async ({ app }) => {
   const p = app.page;
   await key(app, "c"); // (every press right of the dev panel)

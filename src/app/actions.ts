@@ -1048,8 +1048,18 @@ export function paintedWithRaw(o: PathObject | TextObject | StrokeObject | Image
 /** The fill and outline of the first selected path, or null when none is selected. */
 export function selectedPaint(doc: DocumentStore, editor: EditorState): { fill: Paint | null; stroke: Paint | null } | null {
   const o = lined(doc, editor)[0];
+  const sheet = o && sheetWithContents(doc, editor);
+  if (sheet) return { fill: sheet.fill, stroke: sheet.stroke };
   if (o?.kind === "path" && o.net && editor.region?.id === o.id) return { fill: regionFillAt(o, editor.region.at), stroke: o.stroke };
   return o ? (o.kind === "image" ? { fill: null, stroke: o.stroke ?? null } : { fill: o.fill, stroke: o.stroke }) : null;
+}
+
+/** The one sheet selected with what is on it (a click on a sheet takes both): its fill is what Fill changes, not what is on it. Null: anything else. */
+export function sheetWithContents(doc: DocumentStore, editor: EditorState): PathObject | null {
+  if (editor.selection.size < 2) return null;
+  const roots = rootsOf(selected(doc, editor));
+  const r = roots.length === 1 ? roots[0] : undefined;
+  return r && isContainer(r) && !r.locked ? r : null;
 }
 
 export interface PaintPatch {
@@ -1059,7 +1069,8 @@ export interface PaintPatch {
 
 /** Show a new fill or outline on the selected paths without storing it (the picker is still being dragged). */
 export function previewPaint(doc: DocumentStore, editor: EditorState, patch: PaintPatch, /** From a field or the colour picker, not a drag on the canvas. */ field = false): void {
-  const ids = lined(doc, editor).map((o) => o.id);
+  const sheet = field && patch.fill !== undefined ? sheetWithContents(doc, editor) : null;
+  const ids = sheet ? [sheet.id] : lined(doc, editor).map((o) => o.id);
   if (!ids.length || editor.blockEdit()) return;
   if (editor.region && patch.fill !== undefined) return; // (a picked region is coloured when the picker lets go)
   editor.preview = { kind: "paint", ids, ...patch, ...(field ? { field: true as const } : {}) };
@@ -1067,7 +1078,7 @@ export function previewPaint(doc: DocumentStore, editor: EditorState, patch: Pai
 }
 
 /** Store a new fill or outline on the selected paths: one undo step. */
-export function commitPaint(doc: DocumentStore, editor: EditorState, patch: PaintPatch, link?: { fill?: string; stroke?: string }): void {
+export function commitPaint(doc: DocumentStore, editor: EditorState, patch: PaintPatch, link?: { fill?: string; stroke?: string }, /** From the Fill button: of a sheet selected with what is on it, the sheet alone. */ field = false): void {
   editor.preview = { kind: "none" };
   const r = editor.region;
   const net = r ? doc.get(r.id) : undefined;
@@ -1081,7 +1092,8 @@ export function commitPaint(doc: DocumentStore, editor: EditorState, patch: Pain
     if (patch.stroke === undefined) { editor.changed(); return; }
     patch = { stroke: patch.stroke };
   }
-  const next = paintTargets(doc, editor).map((o) => [o, paintedWith(o, patch, link)] as const).filter(([o, n]) => JSON.stringify(paintsOf(o)) !== JSON.stringify(paintsOf(n)) || JSON.stringify(o.styles) !== JSON.stringify(n.styles)); // (the paints only: an object holds big numbers JSON cannot write)
+  const sheet = field && patch.fill !== undefined ? sheetWithContents(doc, editor) : null;
+  const next = (sheet ? [sheet] : paintTargets(doc, editor)).map((o) => [o, paintedWith(o, patch, link)] as const).filter(([o, n]) => JSON.stringify(paintsOf(o)) !== JSON.stringify(paintsOf(n)) || JSON.stringify(o.styles) !== JSON.stringify(n.styles)); // (the paints only: an object holds big numbers JSON cannot write)
   if (next.length && !editor.blockEdit()) {
     const what = patch.fill !== undefined && patch.stroke !== undefined ? "fill and outline" : patch.fill !== undefined ? "fill" : "outline";
     doc.commit(doc.transaction(next.length === 1 ? `Change ${what}` : `Change ${what} of ${next.length} objects`, next.map(([, n]) => n)));
