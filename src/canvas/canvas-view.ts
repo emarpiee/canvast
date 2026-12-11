@@ -587,6 +587,14 @@ export function createCanvasView(d: CanvasViewDeps) {
     return b;
   };
 
+  // view-state: (a press right after a pan or zoom: the selection's box, hidden while the view moves, is drawn first, or the press meant for it drew a marquee)
+  ctx.canvas.addEventListener("pointerdown", () => {
+    const editor = d.editor();
+    if (!editor.viewMoving || editor.tool !== "select" || !editor.selection.size) return;
+    movedAt = -Infinity;
+    renderNow();
+  }, true);
+
   let drawCount = 0;
   const draw = (): void => {
     drawCount++;

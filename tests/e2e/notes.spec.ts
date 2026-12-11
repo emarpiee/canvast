@@ -594,7 +594,7 @@ test("a note's card lays its page out at its own size: a side handle flows the w
   await p.getByTestId("asset-place").click();
   await command(p, "go.canvas");
   // Whole note, the default: as tall as the note, never stretched.
-  await expect.poll(async () => (await cardNow()).page).toBe(true);
+  await expect.poll(async () => (await cardNow())?.page).toBe(true); // (placed a moment later)
   const unstretched = (c: Card): void => expect(Math.abs(c.w / c.h / (c.pixelW / c.pixelH) - 1)).toBeLessThan(0.02);
   const c0 = await cardNow();
   unstretched(c0);
@@ -1220,7 +1220,7 @@ test("Ctrl+F in an open note finds in that note with the focus off its words, in
   const box = (await p.locator("canvas").first().boundingBox())!;
   await p.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   const panel = p.getByTestId("note-panel");
-  await expect(heading(p, 1, panel)).toHaveText("Find here");
+  await expect(heading(p, 1, panel)).toHaveText(/^(# )?Find here$/); // (its # shows with the caret on it)
   await panel.locator("header").first().click();
   await p.keyboard.press("Control+f");
   await expect.poll(inFind).toBe(true);

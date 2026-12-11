@@ -67,7 +67,7 @@ export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet
   if (show === "off") return out;
   const groups = new Map<string, { of: ObjectId; name: string; x: number; y: number; x1: number }>();
   for (const po of list) {
-    const g = picked.has(po.obj.id) && !po.cover ? groupOf(po.obj) : null;
+    const g = isLabelled(po.obj) && picked.has(po.obj.id) && !po.cover ? groupOf(po.obj) : null;
     const b = g && shownBox(po);
     if (!g || !b || !Number.isFinite(b.minX + b.maxX + b.minY)) continue;
     const had = groups.get(g.id);

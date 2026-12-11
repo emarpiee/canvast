@@ -213,11 +213,6 @@ export class RetainedView<V> {
     return !this.used || (!this.next && !this.previewNext && !!this.shown && this.shown.z === this.lastZ && this.dirty !== "all" && !this.dirty.length);
   }
 
-  /** The things in the picture shown, where they lie in it (CSS px). */
-  get things(): ReadonlyMap<string, Rect> {
-    return this.shown?.boxes ?? new Map();
-  }
-
   /** How many things the picture shown holds. */
   get count(): number {
     return this.shown?.boxes.size ?? 0;

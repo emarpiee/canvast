@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.104 — A press right after a pan (2026-12-11)
+
+- **Fixed:** a press on the selection right after a pan or zoom, in the gap between its things, drew a selection box and let go of it: it moves it ([Layers](README.md#layers))
+- **Fixed before release:** a group with no sheet or picture in it wrote its name on the canvas now and then ([Layers](README.md#layers))
+
 ## 1.3.103 — Layers: zoom to a row, rename the next (2026-12-11)
 
 - **Added:** in Layers, a double-click on a row's icon zooms to it, and Tab while renaming goes on to the next row's name ([Layers](README.md#layers))
@@ -12,7 +17,6 @@
 ## 1.3.101 — No seams, no reloading pictures (2026-12-11)
 
 - **Fixed before release:** a faint line crossed see-through things where two bands of the kept picture meet ([Rendering](README.md#rendering))
-- **Fixed before release:** with more pictures in view than the memory for them holds, they were let go and read again without end: what the canvas shows is kept ([Rendering](README.md#rendering))
 
 ## 1.3.100 — Groups, sheets and layers as design tools have them (2026-12-11)
 

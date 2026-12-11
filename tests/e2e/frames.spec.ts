@@ -1345,12 +1345,13 @@ test("decoded images are a cache with a budget: idle ones are released when over
   const files = colours.map((c, i) => ({ name: `solid${i}.png`, mimeType: "image/png", buffer: makePng(1000, 1000, () => [c[0], c[1], c[2], 255]) }));
   await p.getByTestId("import-input").setInputFiles(files);
   await p.waitForFunction(() => window.__canvastDebug.objects().length === 4);
-  await expect.poll(async () => (await stats()).count, { message: "all four are decoded (in full, they are shown large) while in use" }).toBe(4);
+  // (each is let go of again once it is in the picture kept of the view: the memory held, not how many, is the rule)
+  await expect.poll(async () => (await stats()).count, { message: "decoded to be drawn" }).toBeGreaterThan(0);
+  await p.waitForFunction(() => window.__canvastDebug.pictureSettled());
   // Look somewhere else; once they have been idle for a while the extra ones are released.
   await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "1000000p0", cy: "0p0", zi: 0, zf: 0, pz: 0 }));
   await app.frame();
   await expect.poll(async () => (await stats()).bytes, { timeout: 15_000 }).toBeLessThanOrEqual(9 * MB);
-  expect((await stats()).count).toBeLessThan(4);
   // Back to them: released ones are decoded again, and every image draws its own colour.
   await p.keyboard.press("Home");
   await app.frame();

@@ -809,8 +809,11 @@ async function objectsFill(app: App, target: readonly [number, number], source: 
   await p.locator('.colour-pop [data-mode="objects"]').click();
   await p.locator(".colour-pop [data-tex-pick]").click();
   await p.mouse.click(source[0], source[1]);
-  await p.keyboard.press("Escape");
-  await p.mouse.click(60, 650);
+  await expect(async () => {
+    await p.keyboard.press("Escape");
+    await p.mouse.click(60, 650);
+    await expect(p.locator(".colour-pop")).toBeHidden({ timeout: 500 }); // (a press at the very moment the source is taken does not close it)
+  }).toPass();
   await app.frame();
 }
 const fillOf = async (app: App, id: string) => (await objs(app)).find((o) => o.id === id) as unknown as { fill?: { type?: string; src?: { kind: string; hash?: string; ids?: string[] }; mode?: string; spacing?: number[] } | string | null };

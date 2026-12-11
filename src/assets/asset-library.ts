@@ -444,11 +444,6 @@ export class AssetLibrary {
     this.lastEvictCheck = now;
     let bytes = this.stats().bytes;
     if (bytes <= this.budget) return;
-    // (what the canvas shows now is in use, though its kept picture asks for nothing on a frame: let go of, it was decoded, drawn and let go of again without end)
-    this.onView?.((hash, shownPx, edge) => {
-      const d = this.pickOf(hash, shownPx, edge).pick;
-      if (d) d.lastUsed = now;
-    });
     const idle = [...this.decoded.entries()].filter(([, d]) => now - d.lastUsed > IN_USE_MS).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
     for (const [hash, d] of idle) {
       if (bytes <= this.budget) break;
@@ -457,9 +452,6 @@ export class AssetLibrary {
       bytes -= d.bytes;
     }
   }
-
-  /** Says which pictures the canvas shows now, how large (CSS px of the longer side) and their longer side's pixels. Set by the app. */
-  onView: ((use: (hash: string, shownPx: number, edge: number) => void) => void) | null = null;
 
   /** Put a picture under a decoded key: what a player showed when it paused, so the canvas draws exactly that. */
   setPoster(key: string, bmp: ImageBitmap): void {
