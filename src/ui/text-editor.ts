@@ -702,6 +702,9 @@ export function mountTextEditor(
   const OPTIONS = ".toolbar, .colour-pop, .pop-menu, dialog.confirm";
   const inside = (n: EventTarget | null): boolean => n instanceof Element && (box.contains(n) || bar.contains(n) || n.closest(OPTIONS) !== null);
   box.addEventListener("focusout", (e) => {
+    // (into a field of the bar right after the words are selected: `selectionchange` comes a moment later, and the field acted on the words before)
+    const r = selectedRange();
+    if (r) wordsRange = r.cloneRange();
     if (inside(e.relatedTarget)) return;
     pressCommand("text.format", { format: "done" });
   });

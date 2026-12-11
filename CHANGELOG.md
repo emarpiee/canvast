@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.118 — The size of the words just selected (2026-12-11)
+
+- **Fixed:** a size typed right after words were selected could go to the words selected a moment before ([Text](README.md#text))
+
 ## 1.3.117 — Hidden names locked from the start (2026-12-11)
 
 - **Changed:** *Lock hidden names* is on unless you turn it off, and says in plain words what it does ([What the desktop app keeps on this computer](README.md#what-the-desktop-app-keeps-on-this-computer))

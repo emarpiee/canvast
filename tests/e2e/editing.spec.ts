@@ -781,7 +781,7 @@ test("Alt held as a drag starts carries a copy; the original stays; F still focu
   const cursor = () => p.evaluate(() => getComputedStyle(document.querySelector(".canvas-surface")!).cursor);
   await p.keyboard.down("Alt");
   await p.mouse.move(cx, cy);
-  expect(await cursor(), "Alt over the selection: the copy cursor, as a drag there makes a copy").toBe("copy");
+  await expect.poll(cursor, { message: "Alt over the selection: the copy cursor, as a drag there makes a copy" }).toBe("copy");
   await p.mouse.down();
   await p.mouse.move(cx + 60, cy + 90, { steps: 6 });
   expect(await cursor(), "and while the copy is dragged").toBe("copy");
