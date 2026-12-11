@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.111 — The chips off a player (2026-12-11)
+
+- **Fixed:** the chips by a selected video or sound stack past its player again once its file has loaded and its bar has grown ([The interface](README.md#the-interface))
+
 ## 1.3.110 — The fixes of 1.3.93 to 1.3.109 on main, without the drawing speed work (2026-12-11)
 
 - **Added:** *Vectorise* for several SVG pictures at once ([Drawing and vector editing](README.md#drawing-and-vector-editing)) (B60)

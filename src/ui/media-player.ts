@@ -506,6 +506,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
     p.loading = 0;
     refresh();
     positionAll();
+    editor.redraw(); // (its bar may have grown with the file's length: the bars by the selection stack past it again after the next frame)
   };
 
   const sync = (): void => {
