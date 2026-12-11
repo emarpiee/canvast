@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.108 — Typing in a balloon (2026-12-11)
+
+- **Fixed:** words typed in a speech balloon or a shape stood on a white box when it had no plain colour, so white ones could not be seen: the shape itself shows behind them, and words of nearly its own colour get a shade while typed ([Text](README.md#text))
+- **Fixed:** a text with a gradient could not be seen while typed ([Text](README.md#text))
+
 ## 1.3.107 — Shift+Enter in texts (2026-12-11)
 
 - **Fixed:** a line started with `Shift+Enter` in a text or a speech balloon was joined to the one before ([Text](README.md#text))
