@@ -3,8 +3,10 @@
 // computer (ws://127.0.0.1:47380) once Settings > AI agents is on and has the pairing code these tools show. A call of the agent goes on to
 // the app as `{ id, method, params }` (list, run, batch) and its answer comes back. Nothing else is listened to: only 127.0.0.1, only a
 // page (a file:// or the desktop app's, never a website), only with the code. No dependency: Node.js 20 or later.
+// Several agents at once: the first one's tools hold the place canvast connects to; those of the others join them there (with the same code)
+// and their calls go through it. When the first one leaves, one of the others takes its place.
 import { createHash, randomInt } from "node:crypto";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 
 export const AGENT_PORT = 47380;
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -159,19 +161,75 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
 
 /**
  * Start the link: the WebSocket server canvast connects to, and the MCP server on `input`/`output` (the agent's). `log` goes to the
- * standard error (the agent's log), never to the output, which is the protocol's. Resolves with `close()`.
+ * standard error (the agent's log), never to the output, which is the protocol's. Resolves with `close()`. `share`: when another agent's
+ * tools have the place already, join them.
  */
-export function startBridge({ code, port = AGENT_PORT, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(`${s}\n`), version = "0", waitMs = WAIT_FOR_APP_MS }) {
-  const session = { connected: () => !!page }; // (the agent's name, from its initialize; whether canvast is connected, for the tool list)
+export function startBridge({ code, port = AGENT_PORT, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(`${s}\n`), version = "0", waitMs = WAIT_FOR_APP_MS, share = false, retryMs = 3000 }) {
+  const session = { connected: () => !!page || there }; // (the agent's name, from its initialize; whether canvast is connected, for the tool list)
   let page = null; // { send(obj), close() }
+  let there = false; // (joined to another agent's tools: whether canvast is connected to them)
+  let host = null; // (their end of it: { send(obj), close() })
+  let closed = false;
+  const guests = new Set(); // (the other agents' tools joined to these)
+  const told = () => output.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })}\n`);
+  const here = () => {
+    for (const w of pageWaiters) w();
+    pageWaiters.clear();
+  };
+  const lost = (why) => {
+    for (const [, w] of waiting) w.reject(new Error(why));
+    waiting.clear();
+  };
+  const answered = (m) => {
+    const w = waiting.get(m.id);
+    if (!w) return;
+    waiting.delete(m.id);
+    if (m.error !== undefined) w.reject(new Error(String(m.error)));
+    else w.resolve(m.result);
+  };
+  /** What comes over `socket`, a JSON message a line. */
+  const lines = (socket, head, each) => {
+    let pending = Buffer.alloc(0);
+    const take = (chunk) => {
+      pending = Buffer.concat([pending, chunk]);
+      if (pending.length > 64 * 1024 * 1024) return socket.destroy();
+      let nl;
+      while ((nl = pending.indexOf(10)) >= 0) {
+        const line = pending.subarray(0, nl).toString("utf8");
+        pending = pending.subarray(nl + 1);
+        let m;
+        try {
+          m = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        each(m);
+      }
+    };
+    if (head?.length) take(head);
+    socket.on("data", take);
+    socket.on("error", () => undefined);
+  };
   const waiting = new Map();
   let next = 1;
   const pageWaiters = new Set();
   const server = createServer((_req, res) => {
     res.writeHead(426, { "content-type": "text/plain" }).end("canvast tools: only canvast connects here.\n");
   });
-  server.on("upgrade", (req, socket) => {
+  server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    // another agent's tools (a page always says where it is from: never a page)
+    if (url.pathname === "/agent" && req.headers.upgrade === "canvast-agent") {
+      if (url.searchParams.get("code") !== code || req.headers.origin !== undefined) return void socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+      socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: canvast-agent\r\nConnection: Upgrade\r\n\r\n");
+      const guest = { send: (obj) => void (socket.destroyed || socket.write(`${JSON.stringify(obj)}\n`)), close: () => socket.destroy() };
+      guests.add(guest);
+      guest.send({ canvast: !!page });
+      lines(socket, head, (m) => void app(String(m.method), m.params).then((result) => guest.send({ id: m.id, result }), (e) => guest.send({ id: m.id, error: e.message })));
+      socket.on("end", () => socket.destroy());
+      socket.on("close", () => guests.delete(guest));
+      return log("canvast tools: another agent joined.");
+    }
     const key = req.headers["sec-websocket-key"];
     if (url.pathname !== "/canvast" || url.searchParams.get("code") !== code || !pageOrigin(req.headers.origin) || typeof key !== "string") {
       socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
@@ -187,9 +245,9 @@ export function startBridge({ code, port = AGENT_PORT, input = process.stdin, ou
     };
     page = me;
     log("canvast tools: canvast is connected.");
-    output.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })}\n`); // (its command groups are tools now)
-    for (const w of pageWaiters) w();
-    pageWaiters.clear();
+    told(); // (its command groups are tools now)
+    for (const g of guests) g.send({ canvast: true });
+    here();
     socket.on("data", (chunk) => {
       buf = Buffer.concat([buf, chunk]);
       if (buf.length > 64 * 1024 * 1024) return socket.destroy(); // (an answer is never this big)
@@ -209,26 +267,22 @@ export function startBridge({ code, port = AGENT_PORT, input = process.stdin, ou
         } catch {
           continue;
         }
-        const w = waiting.get(m.id);
-        if (!w) continue;
-        waiting.delete(m.id);
-        if (m.error !== undefined) w.reject(new Error(String(m.error)));
-        else w.resolve(m.result);
+        answered(m);
       }
     });
     socket.on("close", () => {
       if (page === me) {
         page = null;
         log("canvast tools: canvast disconnected.");
-        for (const [, w] of waiting) w.reject(new Error("canvast closed the link before it answered."));
-        waiting.clear();
+        for (const g of guests) g.send({ canvast: false });
+        lost("canvast closed the link before it answered.");
       }
     });
     socket.on("end", () => socket.destroy()); // (the page went away without a close frame: free the link at once)
     socket.on("error", () => undefined);
   });
   const app = async (method, params) => {
-    if (!page) {
+    if (!page && !host) {
       await new Promise((ok, no) => {
         const t = setTimeout(() => (pageWaiters.delete(go), no(new Error(`canvast is not connected. Open canvast, then Settings > AI agents: turn on "Let AI agents use canvast" and type the pairing code ${code}.`))), waitMs);
         const go = () => (clearTimeout(t), ok());
@@ -239,7 +293,7 @@ export function startBridge({ code, port = AGENT_PORT, input = process.stdin, ou
     return new Promise((resolve, reject) => {
       const t = setTimeout(() => (waiting.delete(id), reject(new Error("canvast did not answer in time (a dialog may be waiting for the person)."))), ANSWER_MS);
       waiting.set(id, { resolve: (v) => (clearTimeout(t), resolve(v)), reject: (e) => (clearTimeout(t), reject(e)) });
-      page.send({ id, method, params });
+      (page ?? host).send({ id, method, params });
     });
   };
   // MCP over the standard input and output: one JSON message a line
@@ -263,8 +317,56 @@ export function startBridge({ code, port = AGENT_PORT, input = process.stdin, ou
       void handleMcp(msg, app, version, session).then(write);
     }
   });
-  return new Promise((resolve, reject) => {
-    server.once("error", (e) => reject(e.code === "EADDRINUSE" ? new Error(`port ${port} is in use: is another canvast-tools mcp running?`) : e));
-    server.listen(port, "127.0.0.1", () => resolve({ close: () => (page?.close(), server.close()), port: server.address().port, app }));
+  // The place canvast connects to; taken by another agent's tools: theirs, joined.
+  const take = () => new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => (server.off("error", reject), resolve()));
   });
+  const join = () => new Promise((resolve, reject) => {
+    const r = request({ host: "127.0.0.1", port, path: `/agent?code=${encodeURIComponent(code)}`, headers: { connection: "Upgrade", upgrade: "canvast-agent" } });
+    r.on("upgrade", (_res, socket, head) => {
+      const me = { send: (obj) => void socket.write(`${JSON.stringify(obj)}\n`), close: () => socket.destroy() };
+      host = me;
+      lines(socket, head, (m) => {
+        if (typeof m.canvast !== "boolean") return answered(m);
+        if (there === m.canvast) return;
+        there = m.canvast;
+        if (there) told();
+      });
+      socket.on("end", () => socket.destroy());
+      socket.on("close", () => {
+        host = null;
+        there = false;
+        lost("the AI agent canvast was connected through has left: try again.");
+        if (!closed) setTimeout(() => void settle().catch((x) => log(x.message)), Math.random() * 300);
+      });
+      log("canvast tools: joined the tools of another AI agent.");
+      here();
+      resolve();
+    });
+    r.on("response", (res) => (res.resume(), reject(new Error(`port ${port} is in use: is another canvast-tools mcp running?`))));
+    r.on("error", reject);
+    r.end();
+  });
+  const settle = async () => {
+    if (closed) return;
+    try {
+      await take();
+    } catch (e) {
+      if (e.code !== "EADDRINUSE" || !share || port === 0) throw e.code === "EADDRINUSE" ? new Error(`port ${port} is in use: is another canvast-tools mcp running?`) : e;
+      // (tools of an older version, or just leaving: tried again)
+      await join().catch((why) => (log(`canvast tools: ${why.message}`), void setTimeout(() => void settle().catch((x) => log(x.message)), retryMs).unref?.()));
+    }
+  };
+  return settle().then(() => ({
+    close: () => {
+      closed = true;
+      page?.close();
+      host?.close();
+      for (const g of guests) g.close();
+      server.close();
+    },
+    port: server.address()?.port ?? port,
+    app,
+  }));
 }

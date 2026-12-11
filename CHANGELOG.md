@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.114 — Several AI agents at once (2026-12-11)
+
+- **Added:** several AI agents can use canvast at once: the second one's tools failed, the place canvast connects to being taken ([AI agents](README.md#ai-agents))
+
 ## 1.3.113 — No freeze when a drag begins or ends (2026-12-11)
 
 - **Changed:** the view without what is dragged, and with it again once let go, is drawn over a few frames instead of in one ([Rendering](README.md#rendering))

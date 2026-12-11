@@ -217,7 +217,17 @@ describe("canvast tools: the link to AI agents (mcp, ADR 0205)", () => {
     await expect.poll(() => !!reply()).toBe(true);
     expect(lines).toContainEqual({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
     expect(JSON.parse(reply()!.result.content[0]!.text)).toEqual({ ok: true, value: "run" });
+    // a second agent: its tools join the first one's and reach the same canvast; without the code they do not; when the first leaves, they take its place
+    const second = await startBridge({ code: "ABCD-EFGH-JKLM", port: bridge.port, input: new PassThrough(), output: new PassThrough(), log: () => undefined, share: true });
+    expect(await second.app("run", { id: "edit.undo" })).toEqual({ ok: true, value: "run" });
+    const stranger = await startBridge({ code: "WRONG", port: bridge.port, input: new PassThrough(), output: new PassThrough(), log: () => undefined, share: true, waitMs: 50 });
+    await expect(stranger.app("run", {})).rejects.toThrow("not connected");
+    stranger.close();
+    await expect(startBridge({ code: "ABCD-EFGH-JKLM", port: bridge.port, input: new PassThrough(), output: new PassThrough(), log: () => undefined })).rejects.toThrow("in use");
     page.destroy();
     bridge.close();
+    const again = async (): Promise<string> => { const s = await connect("/canvast?code=ABCD-EFGH-JKLM"); s.on("error", () => undefined); return Promise.race([firstLine(s), new Promise<string>((ok) => s.once("close", () => ok("")))]).finally(() => s.destroy()); };
+    await expect.poll(again, { timeout: 5000 }).toContain("101");
+    second.close();
   });
 });

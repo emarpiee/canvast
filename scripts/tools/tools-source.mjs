@@ -490,7 +490,8 @@ async function main(args) {
   }
   if (mode === "mcp") {
     // (the agent's: the standard output is the protocol's, so everything said goes to the standard error)
-    await startBridge({ code: agentCode(), version: TOOLS_VERSION });
+    const bridge = await startBridge({ code: agentCode(), version: TOOLS_VERSION, share: true });
+    process.stdin.once("end", () => (bridge.close(), process.exit(0))); // (the agent left: the place is another's)
     process.stderr.write(`canvast tools: waiting for canvast on 127.0.0.1:${AGENT_PORT} (Settings > AI agents, pairing code ${agentCode()}).\n`);
     return new Promise(() => {});
   }

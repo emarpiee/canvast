@@ -2695,6 +2695,7 @@ Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Cod
 | What it never does | Passwords, unlocking hidden items, these settings, sharing on the network and erasing the trash for good stay yours |
 | Only look | **Agents read-only**: it can list, search and read, and changes nothing |
 | Where it connects | To the canvast tools on this computer only (127.0.0.1), and only while it is on |
+| Several agents | As many at once as you like, on this computer with the same pairing code: each starts its own tools, the first holds the place canvast connects to and the others go through it. When it leaves, another takes its place |
 
 #### Seeing what an agent does
 
@@ -2799,7 +2800,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Comic pages | Panels are convex: an L-shaped panel is two panels |
 | AI agents | In alpha: command options and answers may change between versions; many commands work only on what is selected |
 | AI agents | With no window only through the desktop app and the canvast tools; in a browser, canvast must be open |
-| AI agents | The canvast tools need Node.js 20 or later; one agent at a time; a command that waits for you times out for the agent after two minutes |
+| AI agents | The canvast tools need Node.js 20 or later; a command that waits for you times out for the agent after two minutes |
 | AI agents | canvast with no window needs the desktop app and a workspace not open in another canvast; `export` exports the canvas the workspace opens on, all of it |
 | AI agents | Off the view, the pointer finds only items in the canvas's own space, not items deep inside a nested frame (the info bar and the list still say what it did) |
 | Concealed folders | A view filter, not privacy: no password, nothing encrypted, the files stay readable on the disk. The canvas's font list and texture picker still offer their items |
