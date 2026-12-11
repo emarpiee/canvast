@@ -55,10 +55,14 @@ const LID_STEP = 8;
 /** The device rows of a band. */
 const BAND_ROWS = 64;
 
+/** Past this many dragged things, the picture is shown through the whole drag, over everything: what lies above some of them, a mask or a blend
+ * among them, and what comes into view from far outside it are right once let go. Drawn at every step instead, they were a second a frame. */
+export const MANY = 300;
 /** Past this many dragged things, where they meet what is above them is told by the box of them all. */
 const MAX_BOXES = 60;
 /** The time a frame gives a picture drawn ahead (ms). */
 const AHEAD_MS = 5;
+const least = (list: readonly number[]): number => list.reduce((a, b) => Math.min(a, b), Infinity);
 const flush = document.createElement("canvas").getContext("2d")!;
 const shifted = (b: Box, x: number, y: number): Box => ({ minX: b.minX + x, minY: b.minY + y, maxX: b.maxX + x, maxY: b.maxY + y });
 const meet = (a: Box, b: Box): boolean => a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
@@ -119,7 +123,7 @@ export class DragSprite {
       const skip = [...s.skip].map((id) => to.get(id));
       if (!skip.every((id) => id !== undefined)) return null;
       const z = skip.map((id) => this.doc.get(id)?.z ?? 0);
-      Object.assign(s, { gesture: ids, skip: new Set(skip), ref: to.get(s.ref)!, above: [], lid: null, minZ: Math.min(...z), maxZ: Math.max(...z), revision: this.doc.revision });
+      Object.assign(s, { gesture: ids, skip: new Set(skip), ref: to.get(s.ref)!, above: [], lid: null, minZ: least(z), maxZ: -least(z.map((n) => -n)), revision: this.doc.revision });
     } else return null;
     for (let draw = e.draft.rest.shift(); draw; draw = e.draft.rest.shift()) draw();
     return s;
@@ -139,7 +143,7 @@ export class DragSprite {
     if (this.declined === p.ids) return null;
     let s = this.now;
     if (s && ((s.gesture !== p.ids && s.gesture.join() !== p.ids.join()) || s.revision !== this.doc.revision || s.frame !== v.fc.f.id || s.dpr !== v.dpr || (s.z !== v.cam.zi + v.cam.zf && !v.moving))) s = null;
-    if (s && !s.whole) {
+    if (s && !s.whole && s.skip.size <= MANY) {
       const go = this.place(s, editor, v);
       if (!go || Math.abs(go.x - s.at.x) > v.vp.width * 0.4 || Math.abs(go.y - s.at.y) > v.vp.height * 0.4) s = null;
     }
@@ -213,7 +217,7 @@ export class DragSprite {
 
   /** Where it has met what is drawn above it, that is laid over it again. False: what it meets lies among the dragged things, or mixes with what is under it. */
   private over(s: Sprite, editor: EditorState, v: SpriteView, /** (drawn ahead) the steps its drawing is put off to. */ later?: (() => void)[]): boolean {
-    if (!s.above.length || s.z !== v.cam.zi + v.cam.zf) return true;
+    if (!s.above.length || s.skip.size > MANY || s.z !== v.cam.zi + v.cam.zf) return true;
     const at = this.place(s, editor, v), gone = this.gone(s, v);
     if (!at) return false;
     const dx = at.x - s.at.x - gone.x, dy = at.y - s.at.y - gone.y;
@@ -249,28 +253,31 @@ export class DragSprite {
   }
   private plan(editor: EditorState, live: ReturnType<typeof previewChanges>, v: SpriteView, alone: boolean, gesture: readonly ObjectId[]): Draft | null {
     const { doc } = this, { vp, dpr, fc } = v;
-    const skip = new Set<ObjectId>();
+    const skip = new Set<ObjectId>(), many = live.ids.size > MANY;
     for (const id of live.ids) {
       if (live.derived.has(id) && !live.rigid.has(id)) {
         if (alone) return null;
         continue;
       }
       const o = doc.get(id);
-      if (!o || o.blend || o.isMask || o.mask || isBackdrop(o)) return null;
+      if (!o) continue;
+      if (!many && (o.blend || o.isMask || o.mask || isBackdrop(o))) return null;
       skip.add(id);
     }
     // (drawn for a view twice as wide and tall, on the same middle: what comes into view as it is dragged is in it)
     const wide = { width: vp.width * 2, height: vp.height * 2 };
-    const list = visibleObjects(doc, this.index, editor, fc, wide, undefined, undefined, skip).filter((po) => skip.has(po.obj.id));
+    // (many: as they are in the document, found as the view's things are; each worked out as moved took a third of a second)
+    const list = visibleObjects(doc, this.index, many ? null : editor, fc, wide, undefined, undefined, skip).filter((po) => skip.has(po.obj.id));
     const ref = list[0] && (editor.previewed(list[0].obj) ? list[0].obj.id : null);
     const first = ref ? doc.get(gesture.find((id) => skip.has(id))!) : undefined;
-    const refAt = first && this.anchor(editor.previewed(first) ?? first, v);
+    const refAt = first && this.anchor((many ? null : editor.previewed(first)) ?? first, v);
     if (!first || !refAt || list.some((po) => po.cover)) return null;
     let clips: string | null = null, clipIds: ObjectId[] = [];
     for (const po of list) {
       const out = (po.clip ?? []).filter((c) => !skip.has(c.obj.id)).map((c) => c.obj.id);
-      if (clips !== null && clips !== out.join()) return null; // (on different sheets, each cut by its own)
-      [clips, clipIds] = [out.join(), out];
+      const differ: boolean = clips !== null && clips !== out.join();
+      if (differ && !many) return null; // (on different sheets, each cut by its own)
+      [clips, clipIds] = differ ? ["", []] : [out.join(), out];
       const own = po.clip?.filter((c) => skip.has(c.obj.id));
       if (own?.length) po.clip = own;
       else delete po.clip;
@@ -282,8 +289,8 @@ export class DragSprite {
     if (!(cw > 0 && ch > 0)) return null;
     // (from the wide view's places to the view's)
     const ox = -vp.width / 2, oy = -vp.height / 2;
-    const minZ = Math.min(...list.map((po) => po.obj.z)), maxZ = Math.max(...list.map((po) => po.obj.z));
-    const above = visibleObjects(doc, this.index, null, fc, wide)
+    const minZ = least(list.map((po) => po.obj.z)), maxZ = -least(list.map((po) => -po.obj.z));
+    const above = many ? [] : visibleObjects(doc, this.index, null, fc, wide)
       .filter((po) => !skip.has(po.obj.id) && po.obj.z > minZ && !live.derived.has(po.obj.id))
       .flatMap((po) => { const b = shownBox(po); return b ? [{ id: po.obj.id, box: shifted(b, ox, oy), z: po.obj.z, plain: !isBackdrop(po.obj) && !po.obj.blend }] : []; });
     this.made++;
@@ -294,7 +301,7 @@ export class DragSprite {
       clips: clipIds, boxes: (boxes.length > MAX_BOXES ? [all] : boxes).map((b) => shifted(b, ox, oy)), above, minZ, maxZ, lid: null, pending: false,
     };
     // (a sheet drawn as one picture with what is on it is never cut between bands)
-    const rows = list.some((po) => adjustsContents(po.obj)) ? ch : BAND_ROWS;
+    const rows = list.some((po) => adjustsContents(po.obj)) ? ch : many ? BAND_ROWS * 4 : BAND_ROWS;
     const rest: (() => void)[] = [];
     for (let top = 0; top < ch; top += rows) rest.push(() => {
       const canvas = document.createElement("canvas"), tall = Math.min(rows, ch - top);

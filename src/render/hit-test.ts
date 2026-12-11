@@ -1,4 +1,4 @@
-import type { ProjectedObject } from "./projection";
+import { shownBox, type ProjectedObject } from "./projection";
 import type { Rect } from "./geometry2d";
 import { distToSegment, pointInPolygon, polygonsOverlap, polylineTouchesPolygon } from "./geometry2d";
 import { itemCorners } from "./selection-frame";
@@ -208,6 +208,11 @@ export const SHAPE_PICK_MIN_PX = 2;
 function touches(po: ProjectedObject, poly: ArrayLike<number>, filter: LassoFilter): boolean {
   if (po.cover) return false;
   if (Math.max(po.box.maxX - po.box.minX, po.box.maxY - po.box.minY) < SHAPE_PICK_MIN_PX) return false;
+  // (what its sheets cut off is not there to take, as in design tools: only over what shows of it)
+  if (po.clip?.length) {
+    const b = shownBox(po);
+    if (!b || !polygonsOverlap([b.minX, b.minY, b.maxX, b.minY, b.maxX, b.maxY, b.minX, b.maxY], poly)) return false;
+  }
   if (po.obj.kind === "stroke") return polylineTouchesPolygon(po.q, poly);
   // A path is drawing, like a stroke: the lasso takes it when it touches its outline (the closing line of a closed one included).
   if (po.obj.kind === "path") return po.path!.some((f) => polylineTouchesPolygon(f.closed && f.pts.length >= 4 ? closedLine(f.pts) : f.pts, poly));

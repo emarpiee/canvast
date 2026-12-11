@@ -18,7 +18,7 @@ import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
 import { coverObject, projectObject, projectedAs } from "../render/projection";
 import { RetainedView } from "../render/retained";
-import { DragSprite } from "./drag-sprite";
+import { DragSprite, MANY } from "./drag-sprite";
 import { adjustReach } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
 import type { SceneTheme } from "../render/scene-renderer";
@@ -293,6 +293,24 @@ export function createCanvasView(d: CanvasViewDeps) {
     }
     return dragged.ids;
   };
+  /** The outlines, names and handles of many things dragged, drawn once for a view twice as wide and tall. */
+  let slide: { key: unknown[]; canvas: HTMLCanvasElement; ref: string; refAt: ScreenPoint; box: EditorState["selectionBoxOnScreen"]; /** The names of the rest. */ names: ItemLabel[] } | null = null;
+  const makeSlide = (key: unknown[], editor: EditorState, ids: readonly string[], fc: typeof view.frameCamera, vp: typeof view.viewport, dpr: number, theme: Theme & SceneTheme, show: "all" | "picked" | "off", fileName: (h: string) => string | undefined, groupOf: (o: CanvasObject) => { id: string; name: string } | null): NonNullable<typeof slide> => {
+    const wide = { width: vp.width * 2, height: vp.height * 2 }, picked = editor.selection, none = new Set<string>();
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(wide.width * dpr);
+    canvas.height = Math.ceil(wide.height * dpr);
+    const c = canvas.getContext("2d")!;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const list = visibleObjects(doc, index, null, fc, wide, undefined, undefined, picked).filter((po) => picked.has(po.obj.id));
+    // (as they were before the drag: nothing of it, a guide or a number, is drawn with them)
+    const then = Object.create(editor, { preview: { value: { kind: "none" } }, guides: { value: null }, handleLabel: { value: null }, selectionBoxOnScreen: { value: null, writable: true }, drawnHandles: { value: [], writable: true } }) as EditorState;
+    drawOverlays(c, list, then, fc, wide, theme, [], itemLabels(list, picked, wide, fileName, show, groupOf));
+    const ref = ids[0]!, o = doc.get(ref)!, oc = cameraIn(fc, o.frame ?? doc.space.world);
+    const rest = show === "all" ? labelCandidates(labelIds, (id) => doc.get(id), none, show) : none;
+    for (const id of picked) rest.delete(id);
+    return { key, canvas, ref, refAt: oc ? worldToScreen(oc, vp, o.anchor) : { x: 0, y: 0 }, box: then.selectionBoxOnScreen, names: rest.size ? itemLabels(visibleObjects(doc, index, null, fc, vp, undefined, undefined, rest), none, vp, fileName, show) : [] };
+  };
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
   let agentPointerAt: { x: number; y: number } | null = null;
@@ -329,7 +347,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     // drawn on each frame was a few frames a second on a full canvas, and so was a zoom while a text was open. A fill made of it is said to
     // change too, by what follows the preview. Not with an effect in view or a mask in hand, whose look goes past the things changed)
     const live = editor.preview.kind === "none" ? null : previewChanges(doc, editor);
-    const masked = !!live && [...masks].some((id) => live.ids.has(id) || editor.selection.has(id));
+    const masked = !!live && live.ids.size <= MANY && [...masks].some((id) => live.ids.has(id) || editor.selection.has(id));
     // (what is dragged, in a picture of its own: the kept one is the view without it, whatever the effects in it)
     const out = live && !masked && !blendMode && picture.enabled && !shot ? sprite.sync(editor, live, { fc, cam, vp, dpr, theme, assets, moving: !still }, blendShown) : null;
     // (let go, or given up: the things are drawn in the kept picture again)
@@ -340,6 +358,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     if ((!live || out || (!masked && (!blendShown || editor.preview.kind === "edit"))) && !blendMode && picture.enabled && !shot) {
       // (another canvas: nothing kept of the last one is shown, whatever its frames' numbers)
       if (keptFrame && keptFrame.space !== fc.f.space) retained.clear();
+      if (out && live && out === keptPreview.out && live.ids === keptPreview.ids && out.size === live.ids.size) keptPreview.of = editor.preview; // (a step of a drag shown by its own picture: nothing else looks different)
       if (keptPreview.of !== editor.preview || keptPreview.out !== out) {
         const now = live?.ids ?? new Set<string>();
         const drop = new Set([...keptPreview.ids, ...now]);
@@ -472,7 +491,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     }
     // (at rest, the pointer on what is selected: the picture a drag of it would show is drawn ahead, some each frame)
     if (!shot && editor.preview.kind === "none" && !sprite.lingers) {
-      const ids = editor.mayDrag && !moving && !retained.busy && retained.used && !editor.readOnly ? dragIds(editor) : null;
+      const ids = editor.mayDrag && !moving && !retained.busy && retained.used && !editor.readOnly && editor.selection.size <= 10 * MANY ? dragIds(editor) : null;
       const going = (): EditorState => Object.create(editor, { preview: { value: { kind: "move", ids, frame: fc.f, dx: ZERO, dy: ZERO } } }) as EditorState;
       if (sprite.prepare(ids, going, { fc, cam, vp, dpr, theme, assets, moving: false }, effectsShown)) invalidateOverlays();
     }
@@ -523,13 +542,32 @@ export function createCanvasView(d: CanvasViewDeps) {
       }
       return groupCache!.of;
     };
-    const labelList = !moving && labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), labelledIn(editor.selection), settings.get("ui.names")))) : [];
-    labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"), wholeGroups());
+    // Many things dragged: their outlines and names are drawn once and laid where they are now (as FigCraft's selection cache): worked out
+    // again for each of them at each step, thousands were a second a frame.
+    const p = editor.preview;
+    const sliding = !shot && spriteOn && !sprite.lingers && p.kind === "move" && editor.selection.size > MANY && !editor.entered.length && !moving;
+    if (!sliding) slide = null;
+    else {
+      const key = [fc, vp.width, vp.height, dpr, theme, doc.revision, p.ids, settings.get("ui.names")];
+      if (!slide || !key.every((v, i) => v === slide!.key[i])) slide = makeSlide(key, editor, p.ids, fc, vp, dpr, theme, settings.get("ui.names"), (h) => assetNames.get(h), wholeGroups());
+      const o = doc.get(slide.ref), oc = o && cameraIn(fc, o.frame ?? doc.space.world);
+      if (o && oc) {
+        const at = worldToScreen(oc, vp, (editor.previewed(o) ?? o).anchor), dx = at.x - slide.refAt.x, dy = at.y - slide.refAt.y;
+        ctx.drawImage(slide.canvas, dx - vp.width / 2, dy - vp.height / 2, vp.width * 2, vp.height * 2);
+        const by = (q: readonly [number, number]): [number, number] => [q[0] + dx - vp.width / 2, q[1] + dy - vp.height / 2];
+        const b = slide.box;
+        editor.selectionBoxOnScreen = b && { ...b, handle: by(b.handle), frame: { ...b.frame, centre: by(b.frame.centre as [number, number]), corners: b.frame.corners.map((c) => by(c as [number, number])) as unknown as typeof b.frame.corners } };
+      }
+      labels = slide.names;
+      drawOverlays(ctx, [], editor, fc, vp, theme, [], labels);
+    }
+    const labelList = !sliding && !moving && labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), labelledIn(editor.selection), settings.get("ui.names")))) : [];
+    if (!sliding) labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"), wholeGroups());
     const members = editor.entered.length ? visibleObjects(doc, index, editor, fc, vp, undefined, { entered: editor.entered, mode: "members" }) : [];
     // (the selection's outlines and handles hide while the view moves too, as the hover outline and the names)
     // (kept while the view, the canvas, the selection and the preview stay: a pointer's move over thousands selected worked out every one of
     // them again, at 20 frames a second)
-    const selKey = editor.selection.size && !moving ? [fc, vp.width, vp.height, doc.revision, selectionKey(editor.selection), editor.preview, editor.entered, visible] : null;
+    const selKey = editor.selection.size && !moving && !sliding ? [fc, vp.width, vp.height, doc.revision, selectionKey(editor.selection), editor.preview, editor.entered, visible] : null;
     const selected = !selKey
       ? []
       : selCache && selCache.key.length === selKey.length && selCache.key.every((v, i) => v === selKey[i])
@@ -537,7 +575,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         : (selCache = { key: selKey, list: [...(visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.selection)).filter((po) => editor.selection.has(po.obj.id)), ...members.filter((po) => editor.selection.has(po.obj.id))] }).list;
     const cropping = editor.cropId ? selected.find((po) => po.obj.id === editor.cropId && po.obj.kind === "image") : undefined;
     if (cropping && (!shot || shot.overlays)) drawCropGhost(ctx, cropping, assets.get(rasterKey(cropping.obj as ImageObject)), vp);
-    if (!shot || shot.overlays) {
+    if (!sliding && (!shot || shot.overlays)) {
       const words = selected.length === 1 && selected[0]!.obj.kind === "text" ? (selected[0]!.obj as TextObject).inShape?.shape : undefined;
       const owner = words !== undefined && (doc.get(words) as PathObject | undefined)?.params?.balloon ? visibleObjects(doc, index, null, fc, vp, undefined, undefined, new Set([words])).find((p) => p.obj.id === words) : undefined;
       // (a picked sheet with auto layout: its gap and padding handles, not while it or something on it is being changed)

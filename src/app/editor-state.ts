@@ -407,11 +407,11 @@ export class EditorState {
   previewIds(): ReadonlySet<ObjectId> {
     const p = this.preview;
     if (p.kind === "none") return EMPTY;
-    if (this.previewSet?.of !== p) this.previewSet = { of: p, ids: new Set(p.ids) };
+    if (this.previewSet?.of !== p.ids) this.previewSet = { of: p.ids, ids: new Set(p.ids) };
     return this.previewSet.ids;
   }
   /** The ids of the preview going on, as a set (a list asked about each of thousands of things being moved took a whole frame). */
-  private previewSet: { of: Preview; ids: ReadonlySet<ObjectId> } | null = null;
+  private previewSet: { of: readonly ObjectId[]; ids: ReadonlySet<ObjectId> } | null = null;
 
   /** An object moved as far as what is being moved (as it is when nothing is). */
   movedBy(o: CanvasObject): CanvasObject {

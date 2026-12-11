@@ -1925,7 +1925,7 @@ export function attachTools(
         src.push(...sh.pts);
         srcRefs.push(...sh.refs);
         srcSegs.push(...sh.straight);
-      } else if (target(po) && !po.cover && onScreen(b) && tp.length < 2 * MAX_SNAP_POINTS) {
+      } else if (exact && target(po) && !po.cover && onScreen(b) && tp.length < 2 * MAX_SNAP_POINTS) {
         const sh = shapeOnScreen(po);
         // (inside a group, only its level and upright lines below count, not its corners: a grid pattern is a group of lines on its sheet)
         if (loose(po.obj)) {
@@ -1953,6 +1953,7 @@ export function attachTools(
       if (chosen.has(po.obj.id)) {
         if (cut) continue;
         box = box ? { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) } : { ...b };
+        if (!exact && ex && chosen.has(po.obj.parent ?? "")) continue; // (of many, the exact box of what is on no other of them)
         const e = boundsIn(po.obj, frame);
         ex = ex
           ? {

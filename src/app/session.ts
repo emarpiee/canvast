@@ -140,6 +140,7 @@ export class Session {
     }, newObjectId);
     this.lease = new WriterLease();
     this.lease.subscribe(() => void this.onLease());
+    this.persistence.busy = () => this.editor.preview.kind !== "none";
     this.persistence.onCommitted = (canvasId, revision) => {
       // The canvas lists read the tree: its count follows each save (it was read when the tree was, so it went stale after deletes).
       const rec = this.tree?.boards.flatMap((b) => b.canvases).find((c) => c.id === canvasId);

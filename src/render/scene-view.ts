@@ -4,8 +4,12 @@ import type { FrameCamera } from "../core/frames";
 import type { DocumentStore } from "../doc/document-store";
 import type { EditorState } from "../app/editor-state";
 import type { CanvasObject, ObjectId } from "../doc/model";
-import { isBoolMember, isResult, operandOf, operandsOf, previewResults } from "../doc/boolean-group";
-import { previewLayout } from "../doc/auto-layout";
+import { boolGroupsOf, isBoolMember, isResult, operandOf, operandsOf, previewResults } from "../doc/boolean-group";
+import { isLaidOut, previewLayout } from "../doc/auto-layout";
+import * as D from "../core/dyadic";
+import type { Frame } from "../core/frames";
+import type { WorldPoint } from "../core/camera";
+import { worldBounds } from "../doc/edit-ops";
 import type { FrameIndex, FrameView } from "../scene/frame-index";
 import { cameraIn } from "../scene/frame-index";
 import type { ProjectedObject, ScreenRect } from "./projection";
@@ -102,6 +106,56 @@ export interface VisibleStats {
   candidates: number;
 }
 
+/** What a move carries, worked out once for the whole of the drag (its list of ids): null when a step of it may change more than places. */
+const carriedCache = new WeakMap<readonly ObjectId[], { doc: DocumentStore; revision: number; carried: Carried | null }>();
+interface Carried { ids: ReadonlySet<ObjectId>; texts: readonly CanvasObject[]; rigid: ReadonlySet<ObjectId>; frame: Frame; unit: number; from: WorldPoint; /** The middles of what may go onto a sheet with auto layout, and those sheets (numbers, from `from`). */ middles: readonly number[]; laid: readonly number[] }
+function carriedBy(doc: DocumentStore, editor: EditorState, list: readonly ObjectId[]): Carried | null {
+  const ids = editor.previewIds(), bool = new Set<string>(), roots: CanvasObject[] = [];
+  for (const id of ids) {
+    const o = doc.get(id);
+    if (!o) continue;
+    for (const g of boolGroupsOf(o)) if (!g.own) bool.add(g.gid);
+    if (o.parent === undefined) roots.push(o);
+    else if (!ids.has(o.parent) && isLaidOut(doc.get(o.parent))) return null;
+  }
+  if (bool.size) for (const id of ids) { const o = doc.get(id); if (o && isResult(o)) bool.delete(o.result!); }
+  if (bool.size) return null;
+  const texts: CanvasObject[] = [];
+  for (const t of textsInShapes(doc)) {
+    const shape = parentOf(t)!;
+    if (!ids.has(shape)) continue;
+    const s = doc.get(shape);
+    if (s && isBoolMember(s)) return null;
+    if (!ids.has(t.id)) texts.push(t);
+  }
+  const first = doc.get(list[0]!);
+  if (!first) return null;
+  const world = doc.space.world, frame = first.frame ?? world, unit = first.unit, from = first.anchor;
+  const sheets = [...doc.all()].filter((o) => isLaidOut(o) && !o.hidden && !ids.has(o.id));
+  if (sheets.length && [...sheets, ...roots].some((o) => (o.frame ?? world) !== frame)) return null;
+  const n = (a: D.Dyadic, b: D.Dyadic): number => D.toNumber(D.shift(D.sub(a, b), -unit));
+  const box = (o: CanvasObject): [number, number, number, number] => { const b = worldBounds(o); return [n(b.min.x, from.x), n(b.min.y, from.y), n(b.max.x, from.x), n(b.max.y, from.y)]; };
+  const laid = sheets.flatMap(box), middles = sheets.length ? roots.flatMap((o) => { const b = box(o); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; }) : [];
+  if (![...laid, ...middles].every(Number.isFinite)) return null;
+  return { ids: texts.length ? new Set([...ids, ...texts.map((t) => t.id)]) : ids, texts, rigid: new Set(texts.map((t) => t.id)), frame, unit, from, middles, laid };
+}
+/** A move that only carries things along (no boolean result or auto layout to work out): nothing of each thing is worked out at a step. Thousands dragged were a second a frame. */
+function movedWhole(doc: DocumentStore, editor: EditorState, p: Extract<EditorState["preview"], { kind: "move" }>): { doc: DocumentStore; revision: number; ids: ReadonlySet<ObjectId>; derived: ReadonlyMap<ObjectId, CanvasObject>; rigid: ReadonlySet<ObjectId> } | null {
+  let c = carriedCache.get(p.ids);
+  if (!c || c.doc !== doc || c.revision !== doc.revision) carriedCache.set(p.ids, (c = { doc, revision: doc.revision, carried: p.ids.length ? carriedBy(doc, editor, p.ids) : null }));
+  const k = c.carried;
+  if (!k) return null;
+  if (k.laid.length && k.middles.length) {
+    if (p.frame !== k.frame) return null;
+    const dx = D.toNumber(D.shift(p.dx, -k.unit)), dy = D.toNumber(D.shift(p.dy, -k.unit));
+    for (let i = 0; i < k.middles.length; i += 2) {
+      const x = k.middles[i]! + dx, y = k.middles[i + 1]! + dy;
+      for (let j = 0; j < k.laid.length; j += 4) if (x >= k.laid[j]! && y >= k.laid[j + 1]! && x <= k.laid[j + 2]! && y <= k.laid[j + 3]!) return null;
+    }
+  }
+  return { doc, revision: doc.revision, ids: k.ids, derived: new Map(k.texts.map((t) => [t.id, editor.movedBy(t)])), rigid: k.rigid };
+}
+
 const previewCache = new WeakMap<object, { doc: DocumentStore; revision: number; ids: ReadonlySet<ObjectId>; derived: ReadonlyMap<ObjectId, CanvasObject>; rigid: ReadonlySet<ObjectId> }>();
 /**
  * What the preview going on changes on screen: the things it is of, and those it changes (`derived`, as they would be; `rigid`: those of them a move only carries along). Worked out once for
@@ -110,6 +164,11 @@ const previewCache = new WeakMap<object, { doc: DocumentStore; revision: number;
 export function previewChanges(doc: DocumentStore, editor: EditorState): { ids: ReadonlySet<ObjectId>; derived: ReadonlyMap<ObjectId, CanvasObject>; rigid: ReadonlySet<ObjectId> } {
   const hit = previewCache.get(editor.preview);
   if (hit && hit.doc === doc && hit.revision === doc.revision) return hit;
+  const quick = editor.preview.kind === "move" ? movedWhole(doc, editor, editor.preview) : null;
+  if (quick) {
+    previewCache.set(editor.preview, quick);
+    return quick;
+  }
   const previewIds0 = editor.previewIds();
   // A member being moved or edited changes its group's result: the result as it would be, shown while the gesture goes on (ADR 0103).
   const derived = new Map<ObjectId, CanvasObject>(), rigid = new Set<ObjectId>();

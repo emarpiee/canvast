@@ -130,6 +130,13 @@ describe("path objects on screen", () => {
     expect(boxSelect([po], { minX: 350, minY: 280, maxX: 380, maxY: 300 })).toEqual([]); // wholly inside the fill
     expect(lassoSelect([po], [0, 0, 800, 0, 800, 600, 0, 600], "strokes")).toEqual([rect.id]); // around it
   });
+  it("a box takes nothing of what a sheet cuts off, only what shows of it", () => {
+    const po = proj(rect, 200, 150);
+    const b = po.box;
+    po.clip = [{ box: { minX: b.minX, minY: b.minY, maxX: b.minX + 30, maxY: b.maxY } } as unknown as ReturnType<typeof proj>];
+    expect(boxSelect([po], { minX: 280, minY: 250, maxX: 330, maxY: 280 })).toEqual([rect.id]); // over the part that shows
+    expect(boxSelect([po], { minX: b.maxX - 20, minY: b.minY - 20, maxX: b.maxX + 20, maxY: b.minY + 20 })).toEqual([]); // over the part cut off
+  });
   it("a turned path has its own turned corners as the selection outline", () => {
     const turned = { ...rect, rot: TURN / 4 } as PathObject;
     const po = proj(turned, 200, 150);

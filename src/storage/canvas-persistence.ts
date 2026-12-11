@@ -56,6 +56,8 @@ export class CanvasPersistence {
   private readonly listeners = new Set<() => void>();
   /** This canvas's bookmarks (ADR 0025); their frames are kept like the view's. */
   bookmarks: Bookmark[] = [];
+  /** Something is being dragged: what changed is written once it is let go (the copies of an Alt-drag of thousands held it up for a second). */
+  busy: (() => boolean) | null = null;
   /** Called after each verified commit (used to notify read-only tabs). */
   onCommitted: ((canvasId: string, revision: number) => void) | null = null;
 
@@ -114,7 +116,7 @@ export class CanvasPersistence {
   private schedule(): void {
     if (!this.writable) return;
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.flush(), DEBOUNCE_MS);
+    this.timer = setTimeout(() => void (this.busy?.() ? this.schedule() : this.flush()), DEBOUNCE_MS);
   }
 
   /** Write all queued changes now. Resolves when committed and verified (or failed). */
