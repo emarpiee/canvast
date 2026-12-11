@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.101 — No seams, no reloading pictures (2026-12-11)
+
+- **Fixed before release:** a faint line crossed see-through things where two bands of the kept picture meet ([Rendering](README.md#rendering))
+- **Fixed before release:** with more pictures in view than the memory for them holds, they were let go and read again without end: what the canvas shows is kept ([Rendering](README.md#rendering))
+
 ## 1.3.100 — Groups, sheets and layers as design tools have them (2026-12-11)
 
 - **Changed:** a sheet in a group is taken with it: a click on it, or on what is on it, selects the group; a double-click goes in, to the sheet, then to what is on it ([Layers](README.md#layers))

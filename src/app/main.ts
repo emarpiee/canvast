@@ -687,6 +687,12 @@ async function start(): Promise<void> {
     },
     canvasesChanged: (ids) => session.outsideChanged(ids),
   });
+  assets.onView = (use) => {
+    for (const [id, b] of engine.retained.things) {
+      const o = doc.get(id);
+      if (o?.kind === "image" && b.maxX > 0 && b.maxY > 0 && b.minX < view.viewport.width && b.minY < view.viewport.height) use(rasterKey(o), Math.max(b.maxX - b.minX, b.maxY - b.minY), Math.max(o.pixelW, o.pixelH));
+    }
+  };
   assets.setBudget(Number(settings.get("cache.decodedMb")) * 2 ** 20);
   /** The library for what makes a file or a copy: hidden items always a padlock there (see `syncReveal`). */
   const filesAssets = assets.forFiles();

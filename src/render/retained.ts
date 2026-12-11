@@ -213,6 +213,11 @@ export class RetainedView<V> {
     return !this.used || (!this.next && !this.previewNext && !!this.shown && this.shown.z === this.lastZ && this.dirty !== "all" && !this.dirty.length);
   }
 
+  /** The things in the picture shown, where they lie in it (CSS px). */
+  get things(): ReadonlyMap<string, Rect> {
+    return this.shown?.boxes ?? new Map();
+  }
+
   /** How many things the picture shown holds. */
   get count(): number {
     return this.shown?.boxes.size ?? 0;
@@ -523,7 +528,7 @@ export class RetainedView<V> {
       // (nothing of it in the window: not laid. One a zoom has made huge is still read whole by the chip)
       if (px >= W || py >= H || px + w <= 0 || py + h <= 0) continue;
       into.imageSmoothingEnabled = k !== 1 || s.px !== dpr || Math.abs(px - Math.round(px)) > 1e-3 || Math.abs(py - Math.round(py)) > 1e-3;
-      into.drawImage(s.canvas, px, py, w, h);
+      if (s.boxes.size) into.drawImage(s.canvas, px, py, w, h); // (one of an empty part of the canvas is clear: nothing to lay)
       if (i === list.length - 1) break;
       // (cut away where it lies, its edge pixels kept under it: the softer ones fill only round it; once it covers the window, none is laid)
       const x0 = Math.ceil(px), y0 = Math.ceil(py), x1 = Math.floor(px + w), y1 = Math.floor(py + h);
@@ -650,7 +655,7 @@ export class RetainedView<V> {
         const list = k.list(rect.css, n.view, at);
         this.stats.listMs += performance.now() - l0;
         this.target = null;
-        n.band = { rows, list, size: k.size(list), done: 0, rect: rect.css };
+        n.band = { rows, list, size: k.size(list), done: 0, rect: band(rows) }; // (as cleared: grown twice, it was drawn a row past that, see-through things twice there, a faint line across them)
         this.inBand(n, rect, () => undefined, true);
         this.stats.bands++;
       }

@@ -444,6 +444,11 @@ export class AssetLibrary {
     this.lastEvictCheck = now;
     let bytes = this.stats().bytes;
     if (bytes <= this.budget) return;
+    // (what the canvas shows now is in use, though its kept picture asks for nothing on a frame: let go of, it was decoded, drawn and let go of again without end)
+    this.onView?.((hash, shownPx, edge) => {
+      const d = this.pickOf(hash, shownPx, edge).pick;
+      if (d) d.lastUsed = now;
+    });
     const idle = [...this.decoded.entries()].filter(([, d]) => now - d.lastUsed > IN_USE_MS).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
     for (const [hash, d] of idle) {
       if (bytes <= this.budget) break;
@@ -452,6 +457,9 @@ export class AssetLibrary {
       bytes -= d.bytes;
     }
   }
+
+  /** Says which pictures the canvas shows now, how large (CSS px of the longer side) and their longer side's pixels. Set by the app. */
+  onView: ((use: (hash: string, shownPx: number, edge: number) => void) => void) | null = null;
 
   /** Put a picture under a decoded key: what a player showed when it paused, so the canvas draws exactly that. */
   setPoster(key: string, bmp: ImageBitmap): void {
@@ -560,18 +568,23 @@ export class AssetLibrary {
   get(hash: string, shownPx = Infinity, edge = 0): RasterSource | null {
     const now = performance.now();
     if (!this.revealing && this.hidden.has(hash.split("#")[0]!)) return null;
-    const level = this.levelOf(hash, shownPx, edge);
-    const wanted = this.decoded.get(level ? hash + reducedKey(level) : hash);
-    // (while the copy wanted is not ready, another serves: the nearest bigger one, else any)
-    const others = [MID_EDGE, 0, SMALL_EDGE].filter((l) => l !== level).map((l) => this.decoded.get(l ? hash + reducedKey(l) : hash));
-    // (a note's card at a size not drawn yet, being resized: its picture at another size serves meanwhile)
-    const pick = wanted ?? others.find(Boolean) ?? (pageOf(hash) ? this.anyPage(baseOf(hash)) : undefined);
+    const { level, wanted, pick } = this.pickOf(hash, shownPx, edge);
     if (pick) {
       pick.lastUsed = now;
       if (now - this.lastEvictCheck > 500) this.evict(now); // images that fell idle since the last load
     }
     if (!wanted && !this.missing.has(hash)) this.request(hash, level, now);
     return pick ?? null;
+  }
+
+  /** The copy a picture shown so large should be drawn from, and the one there is. */
+  private pickOf(hash: string, shownPx: number, edge: number): { level: ReturnType<AssetLibrary["levelOf"]>; wanted: Decoded | undefined; pick: Decoded | undefined } {
+    const level = this.levelOf(hash, shownPx, edge);
+    const wanted = this.decoded.get(level ? hash + reducedKey(level) : hash);
+    // (while the copy wanted is not ready, another serves: the nearest bigger one, else any)
+    const others = [MID_EDGE, 0, SMALL_EDGE].filter((l) => l !== level).map((l) => this.decoded.get(l ? hash + reducedKey(l) : hash));
+    // (a note's card at a size not drawn yet, being resized: its picture at another size serves meanwhile)
+    return { level, wanted, pick: wanted ?? others.find(Boolean) ?? (pageOf(hash) ? this.anyPage(baseOf(hash)) : undefined) };
   }
 
   private anyPage(base: string): Decoded | undefined {
