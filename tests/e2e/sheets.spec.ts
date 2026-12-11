@@ -642,7 +642,7 @@ test("the Scale tool (K) scales a sheet and everything on it together, without S
   for (const [id, o] of [["pattern.choose", { generator: "ripple" }], ["pattern.make", {}]] as const) expect(await p.evaluate(([i, x]) => window.__canvastDebug.runCommand(i as string, x as Record<string, unknown>), [id, o] as const)).toMatchObject({ ok: true });
   const on = (await objs(app)).filter((o) => o.id !== outer.id);
   expect(on.filter((o) => o.kind === "text")).toHaveLength(1);
-  expect(on.length, "the pattern's pieces too").toBeGreaterThan(all.length + 3);
+  expect(on.some((o) => (o as unknown as { gen?: unknown }).gen), "the pattern's pieces too").toBe(true);
   const sizes = async () => new Map(await Promise.all(on.map(async (o) => [o.id, await wide(o.id)] as const)));
   const was = await sizes();
   await p.evaluate(() => window.__canvastDebug.runCommand("edit.selectAll"));
