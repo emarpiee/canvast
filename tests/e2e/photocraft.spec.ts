@@ -206,6 +206,8 @@ test("PhotoCraft's own settings survive a restart: its theme (which its web buil
   // PhotoCraft's preferences as it holds them now (it saves them when they change): the theme chosen, applied by its own Window › Theme command
   const held = (): Promise<{ interface?: Record<string, unknown>; shortcuts?: Record<string, string>; toolbar?: { hidden?: string[] } }> =>
     p.evaluate(() => JSON.parse(document.querySelector<HTMLIFrameElement>(".photocraft-frame")!.contentWindow!.localStorage.getItem("photocraft.preferences") ?? "{}"));
+  await p.waitForTimeout(8000);
+  console.log("PCDIAG", JSON.stringify((await held()).interface), JSON.stringify((await held()).shortcuts));
   await expect.poll(async () => (await held()).interface?.["darkTheme"], { timeout: 20_000 }).toBe("solarizedDark");
   const now = await held();
   expect(now.interface?.["appearanceMode"]).toBe("dark");

@@ -65,7 +65,7 @@ jobs:
       - name: Run the test
         env:
           CANVAST_NO_MINIFY: ${{ inputs.readable && '1' || '' }}
-        run: npm run test:snap -- --project=${{ inputs.project }} --repeat-each=${{ inputs.repeat }} --trace=on --retries=0 ${{ inputs.spec }}
+        run: npm run test:snap -- --project=${{ inputs.project }} --repeat-each=${{ inputs.repeat }} --retries=0 ${{ inputs.spec }}
       - name: Keep the results and traces
         if: always()
         uses: actions/upload-artifact@v4
