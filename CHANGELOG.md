@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.102 — Balloons snap by their sides (2026-12-11)
+
+- **Fixed:** a speech balloon lined up by the small steps of its curve, as if they were corners: it lines up by its sides ([Comics and storyboards](README.md#comics-and-storyboards))
+
 ## 1.3.101 — No seams, no reloading pictures (2026-12-11)
 
 - **Fixed before release:** a faint line crossed see-through things where two bands of the kept picture meet ([Rendering](README.md#rendering))
@@ -11,7 +15,6 @@
 - **Changed:** grouping puts the group where its topmost thing is, all of it together in the stacking order and on one sheet; Ungroup takes a sheet with no group away from under what is on it ([Layers](README.md#layers))
 - **Changed:** in Layers, what is inside a selected row is tinted lighter than the row, a dragged row of the selection carries all of it, a drag held over a closed row opens it, Alt on an arrow opens all that is in it, and a press under the rows selects nothing ([Layers](README.md#layers))
 - **Changed:** a group selected whole shows its own name on the canvas, not its sheets'; a thing in a group shows none until it is selected ([Layers](README.md#layers))
-- **Fixed:** a speech balloon resized to a line missed it by a few pixels ([Comics and storyboards](README.md#comics-and-storyboards))
 - **Fixed before release:** a picture's outline outside its edge was cut where the view was drawn again ([Rendering](README.md#rendering))
 
 ## 1.3.99 — Sheets group whole; outlines right on scaled screens (2026-12-11)

@@ -1139,9 +1139,8 @@ test("an objects fill of a sheet follows a picture on the sheet: while it is dra
   await p.mouse.down();
   await p.mouse.move(cx + 30, cy + 25, { steps: 6 });
   await app.frame();
-  const during = await fill();
-  expect(await sheet(), "the picture moves on the screen while it is dragged").not.toBe(sheetBefore);
-  expect(during, "and the fill follows").not.toBe(before);
+  await expect.poll(sheet, { message: "the picture moves on the screen while it is dragged" }).not.toBe(sheetBefore);
+  await expect.poll(fill, { message: "and the fill follows" }).not.toBe(before);
   await p.mouse.up();
   await app.frame();
   const after = await fill();

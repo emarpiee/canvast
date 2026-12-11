@@ -11,6 +11,7 @@ import { blockyFixture, makePng } from "./png";
 
 /** At rest, what is on the canvas is what drawing the view directly gives: no piece missing, doubled, stale or soft. */
 async function samePicture(app: App, label: string): Promise<void> {
+  await app.page.waitForTimeout(250); // (the names above things come back a moment after a move)
   await app.frame();
   const r = await app.page.evaluate(() => window.__canvastDebug.shownVsDirect(24));
   expect(r.bad, `${label}: blocks of ${r.blocks} unlike the view drawn directly`).toBe(0);
