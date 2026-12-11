@@ -28,8 +28,8 @@ export function inRotateZone(s: ScreenPoint, frame: SelectionFrame, handle: read
   if (frameIsSmall(frame)) return false; // (a small box only resizes: SMALL_GIZMO_PX)
   if (Math.hypot(s.x - handle[0], s.y - handle[1]) <= HANDLE_SIZE_PX) return true;
   // A press on a resize handle resizes, whatever the box's size: on a small one a corner's handle is within reach of the next corner and on
-  // the box's edge, not inside it (a text a line high turned instead). The reach is the resize's own (a side handle is only its square).
-  if (resizeHandles(frame).some((h) => { const r = h.edge ? HANDLE_SIZE_PX / 2 + 1 : HANDLE_SIZE_PX; return Math.abs(s.x - h.at[0]) <= r && Math.abs(s.y - h.at[1]) <= r; })) return false;
+  // the box's edge, not inside it (a text a line high turned instead). The reach is the resize's own.
+  if (handleAt(frame, s)) return false;
   // Only beyond a corner, out along both of its sides (as a design tool's): never above or beside an edge, which a thin box is mostly
   const c = frame.corners;
   const near = c.some((p, i) => {
@@ -205,6 +205,22 @@ export interface ResizeHandle {
   edge: Edge | null;
 }
 export const mid = (a: readonly [number, number], b: readonly [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+/**
+ * The handle a press at `s` takes: a corner, within its square, or a side, anywhere along it (as design tools): taken only at the square in its
+ * middle, a press a little off it moved the thing instead of resizing it, and with Alt made a copy of it.
+ */
+export function handleAt(frame: SelectionFrame, s: ScreenPoint): ResizeHandle | undefined {
+  const all = resizeHandles(frame), c = frame.corners;
+  const corner = all.find((h) => !h.edge && Math.abs(s.x - h.at[0]) <= HANDLE_SIZE_PX && Math.abs(s.y - h.at[1]) <= HANDLE_SIZE_PX);
+  if (corner) return corner;
+  return all.find((h) => {
+    if (!h.edge) return false;
+    const i = { n: 0, e: 1, s: 2, w: 3 }[h.edge], a = c[i]!, b = c[(i + 1) % 4]!;
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+    const t = ((s.x - a[0]) * dx + (s.y - a[1]) * dy) / (l * l);
+    return t > 0.05 && t < 0.95 && Math.abs((s.x - a[0]) * dy - (s.y - a[1]) * dx) / l <= HANDLE_SIZE_PX / 2 + 1;
+  });
+}
 /** The resize handles of a selection box: its four corners, and (for a box that is long enough, turned or not) the middle of each side. */
 export function resizeHandles(frame: SelectionFrame): ResizeHandle[] {
   const c = frame.corners;

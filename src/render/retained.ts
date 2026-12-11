@@ -58,7 +58,7 @@ interface Shot<V> {
    * are drawn) when it is drawn over several frames. */
   row: number;
   band: { rows: number; list: unknown; size: number; done: number; rect: Rect } | null;
-  /** Areas changed while it was being drawn: drawn again once it is whole and shown. */
+  /** Areas changed while it was being drawn: drawn again once it is whole and shown. (Of a surround: before it is laid again.) */
   later: Rect[] | "all";
   /** The canvas changed since it was drawn (a surround: kept, soft, until drawn again at rest). */
   stale: boolean;
@@ -203,10 +203,6 @@ export class RetainedView<V> {
   private wanted = false;
   /** The one being drawn is wanted soon. */
   private hurry = false;
-  /** The picture shown made anew, a band at a time over the next frames: what it holds is laid from elsewhere meanwhile (what is dragged). */
-  renew(): void {
-    this.wanted = true;
-  }
 
   /** Drop everything: the next frame draws the view whole. */
   clear(): void {
@@ -270,15 +266,20 @@ export class RetainedView<V> {
    * Things changed: draw again where they were and where they are now (`now`, CSS px of the view), and the sheets they were and are on, whole
    * (FigCraft's areas of a change's ancestors, retained.rs: a sheet's auto layout moves the others when one leaves it). null: everything.
    */
-  changed(ids: Iterable<string> | null, now: (id: string) => Rect | null, cam: Camera, vp: Viewport, parentOf: (id: string) => string | undefined = () => undefined): void {
+  changed(ids: Iterable<string> | null, now: (id: string) => Rect | null, cam: Camera, vp: Viewport, parentOf: (id: string) => string | undefined = () => undefined, /** The shown picture is made anew (`renew`), not its areas. */ renewed = false): void {
     this.preview = this.drop(this.preview);
     this.previewNext = this.drop(this.previewNext); // (soft and quick: begun again from the document as it is)
     // (kept, as FigCraft keeps its last surround until the next is done: drawn again once the view rests; dropped, a zoom out showed nothing.
     // Everything changed: dropped, never a picture of what is no longer there)
     if (ids === null) this.dropSurrounds();
-    for (const r of this.surrounds.values()) r.stale = true;
     this.dropSurroundNext();
     const list = ids === null ? null : [...ids];
+    if (list) this.soften(list, now, cam, vp);
+    if (renewed) {
+      this.next = this.drop(this.next); // (it was drawn from what was)
+      this.wanted = true;
+      return;
+    }
     // (the shown picture's areas are drawn on the next frame; a picture being drawn keeps its bands and has its areas drawn once it is whole:
     // begun again on each change, it never came while something kept changing, a panel or a save)
     const s = this.shown;
@@ -292,6 +293,26 @@ export class RetainedView<V> {
       const later = a === "all" ? null : joined([...n.later, ...a]);
       if (!later) (this.next = this.drop(n)), this.stats.drops++;
       else n.later = later;
+    }
+  }
+
+  /** What is round the view, out of date: drawn again at rest, and where the things were and are before it is laid again (a thing moved showed where it had been). */
+  private soften(ids: readonly string[], now: (id: string) => Rect | null, cam: Camera, vp: Viewport): void {
+    const z = cam.zi + cam.zf, places = new Map<string, Rect | null>();
+    for (const r of this.surrounds.values()) {
+      r.stale = true;
+      const at = r.frameId === this.lastFrame ? worldToScreen(cam, vp, r.origin) : null, k = 2 ** (r.z - z);
+      const areas: Rect[] = [];
+      for (const id of ids) {
+        const was = r.boxes.get(id);
+        if (was) areas.push(was);
+        r.boxes.delete(id);
+        if (!at || ids.length > MAX_CHANGED) continue;
+        if (!places.has(id)) places.set(id, now(id));
+        const is = places.get(id);
+        if (is) areas.push({ minX: (is.minX - at.x) * k, minY: (is.minY - at.y) * k, maxX: (is.maxX - at.x) * k, maxY: (is.maxY - at.y) * k });
+      }
+      if (r.later !== "all") r.later = joined([...r.later, ...areas]);
     }
   }
 
@@ -439,6 +460,11 @@ export class RetainedView<V> {
       // (only while the view rests: drawn during a pan, its bands took the pan's frames)
       if (still && !this.next && !this.previewNext && now - this.zoomAt >= SETTLE_MS) this.stepSurround(frameId, dpr, vp, z, cam, draw, budget - (performance.now() - t0));
       return this.layAll(into, [s], cam, vp, z, dpr);
+    }
+    for (const r of this.surrounds.values()) if (r.frameId === frameId && r.later !== "all" && r.later.length) {
+      for (const a of r.later) this.paint(r, a, draw);
+      r.later = [];
+      if (performance.now() - t0 > REST_BUDGET_MS) break; // (the rest on the next frames)
     }
     // Between zooms: every picture kept, the sharpest first and each softer one only where the sharper do not reach (a picture enlarged k
     // times is k times softer; a preview starts PREVIEW_FACTOR times softer). Laid under, a soft one glowed through the sharp one's gaps.

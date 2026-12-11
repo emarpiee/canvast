@@ -694,6 +694,14 @@ test("resize with side handles: corners and sides follow the pointer; Shift keep
   const s4 = await size();
   expect(s4.w - s3.w).toBeGreaterThan(40);
   expect(Math.abs(s4.h - s3.h)).toBeLessThan(1.5);
+  // Alt on a side, off the square in its middle: it resizes, and makes no copy.
+  const many = (await objects(app)).length;
+  c = await frame();
+  const offMid: [number, number] = [c[1]![0] - 3, c[1]![1] + (c[2]![1] - c[1]![1]) * 0.25];
+  await drag(offMid, [offMid[0] + 30, offMid[1]], ["Alt"]);
+  expect((await objects(app)).length, "no copy").toBe(many);
+  expect((await size()).w - s4.w, "about its middle").toBeGreaterThan(50);
+  await key(app, "Control+z");
   // Snapping: the dragged edge lands exactly on another item's edge when it is within a few pixels; Ctrl turns that off.
   const wall = await penStroke(app, [[s4.b.maxX + 140, s4.b.minY - 60], [s4.b.maxX + 140, s4.b.minY + 100]]);
   await key(app, "v");

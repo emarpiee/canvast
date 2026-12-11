@@ -97,6 +97,31 @@ test("a board nudged, then a fast zoom out straight away: the pictures round the
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("a thing dragged away leaves nothing where it was in the pictures round the view: they are drawn again, and shown right at once", async ({ app }) => {
+  const p = app.page;
+  await p.evaluate(() => { window.__canvastDebug.setSetting("ui.pattern", "none"); });
+  await p.keyboard.press("u");
+  await app.drag({ x: 300, y: 300 }, { x: 420, y: 400 });
+  await p.keyboard.press("v");
+  await rested(app);
+  const round = (await stats(p)).surrounds;
+  expect(round, "pictures round the view").toBeGreaterThan(3);
+  await app.drag({ x: 360, y: 350 }, { x: 860, y: 550 });
+  await p.evaluate(() => window.__canvastDebug.select([]));
+  // (out at once, what is round the view shown: at the thing's old place, only paper)
+  const at = await p.evaluate(() => window.__canvastDebug.screenToWorld(360, 350));
+  const paper = await p.evaluate(() => window.__canvastDebug.pixelAt(200, 600));
+  for (let i = 0; i < 6; i++) {
+    await app.wheel(640, 400, 200);
+    await p.evaluate(() => window.__canvastDebug.nextFrame());
+    const s = await p.evaluate((w) => window.__canvastDebug.worldToScreen(w.x, w.y), at);
+    expect(await p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [s.x, s.y]), `zoomed out ${i + 1} times`).toEqual(paper);
+  }
+  await rested(app);
+  expect((await stats(p)).surrounds, "drawn again").toBeGreaterThan(round);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("deep zoom: exact-path strokes and image pixels 1,600 levels in match direct drawing", async ({ app }) => {
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "123456789p-1590", cy: "-98765p-1590", zi: 1600, zf: 0.25, pz: 1600 }));

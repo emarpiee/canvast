@@ -60,7 +60,7 @@ import { projectObject } from "../render/projection";
 import type { Seg, SnapTargets } from "./snap-points";
 import { MAX_SNAP_POINTS, snapTargets } from "./snap-points";
 import { remadePatterns } from "../app/pattern";
-import { HANDLE_SIZE_PX, canRotate, selectedFrame } from "../render/scene-renderer";
+import { canRotate, selectedFrame } from "../render/scene-renderer";
 import { pointInPolygon } from "../render/geometry2d";
 import { TURN, angleFromRadians, cosSin, normAngle, radiansFromAngle } from "../core/angle";
 import { formatRatio } from "../app/export-size";
@@ -68,7 +68,7 @@ import { PanGesture } from "./navigation";
 import { showReplaced, autoLayoutOf, patchAutoLayout, drawSheetOver, finishShapeBuilder, fillGapAt, finishGapFill, attachSelection, commitCornerAt, commitCornerSet, commitCorners, commitShape as commitShapeNumbers, balloonText, setShapeText, setTextStyle, setBalloonLink, commitPaint, deleteSelection, duplicateSelection, previewPaint, redo, undo } from "../app/actions";
 import { expandToUnits, groupObjects, isInside, unitsWithin } from "../doc/groups";
 import { boolGroupsOf, isResult } from "../doc/boolean-group";
-import { cornerCursor, inRotateZone, ANGLE_STEP, MIN_SCALE, MIN_BOX_PX, cornerIn, shapeOnScreen, shapeSnap, exactLines, boundsIn, linesOf, resizeHandles, type SnapContext, type CornerRef, type ExactLines, type Edge } from "./tool-geometry";
+import { cornerCursor, inRotateZone, ANGLE_STEP, MIN_SCALE, MIN_BOX_PX, cornerIn, shapeOnScreen, shapeSnap, exactLines, boundsIn, linesOf, handleAt, type SnapContext, type CornerRef, type ExactLines, type Edge } from "./tool-geometry";
 
 /**
  * Pointer routing and tool behaviour.
@@ -1728,10 +1728,8 @@ export function attachTools(
       }
     }
     if (sel && !editor.blockEdit()) {
-      for (const h of resizeHandles(sel.frame)) {
-        // A side handle is only as big as its square: wider, it would take presses meant for the item under it.
-        const reach = h.edge ? HANDLE_SIZE_PX / 2 + 1 : HANDLE_SIZE_PX;
-        if (Math.abs(s.x - h.at[0]) > reach || Math.abs(s.y - h.at[1]) > reach) continue;
+      const h = handleAt(sel.frame, s);
+      if (h) {
         const picked = [...editor.selection].filter((id) => doc.get(id));
         const ids = editor.scaling ? wholeOf(picked) : picked;
         // Crop mode: the handles move the window of the picture, not its size.
@@ -2508,7 +2506,7 @@ export function attachTools(
   let lastAt: ScreenPoint | null = null;
   const showCopy = (): void => {
     const b = editor.selectionBoxOnScreen;
-    const over = g.kind === "none" && altDown && !!lastAt && !!b && effectiveTool() === "select" && !editor.blockEdit() && pointInPolygon(lastAt.x, lastAt.y, b.frame.corners.flat());
+    const over = g.kind === "none" && altDown && !!lastAt && !!b && effectiveTool() === "select" && !editor.blockEdit() && pointInPolygon(lastAt.x, lastAt.y, b.frame.corners.flat()) && !handleAt(b.frame, lastAt);
     el.classList.toggle("is-copy", (g.kind === "move" && !!g.copy) || over);
   };
   const onPointerMove = (e: PointerEvent): void => {
@@ -2555,10 +2553,7 @@ export function attachTools(
       const rotating = !!b && b.rotatable && inRotateZone(p, b.frame, b.handle) && !itemLabelAt(hooks.labels(), p.x, p.y);
       el.classList.toggle("is-rotate", rotating);
       // A resize cursor over a corner handle, drawn along the diagonal the corner points along (turned boxes included).
-      const hit = b && !el.classList.contains("is-rotate") ? resizeHandles(b.frame).find((q) => {
-        const reach = q.edge ? HANDLE_SIZE_PX / 2 + 1 : HANDLE_SIZE_PX;
-        return Math.abs(p.x - q.at[0]) <= reach && Math.abs(p.y - q.at[1]) <= reach;
-      }) : undefined;
+      const hit = b && !el.classList.contains("is-rotate") ? handleAt(b.frame, p) : undefined;
       if (b && hit) {
         if (hit.edge) el.dataset["hover"] = hit.edge === "n" || hit.edge === "s" ? "ns" : "ew";
         else el.dataset["hover"] = cornerCursor(b.frame.corners, b.frame.corners.findIndex((q) => q[0] === hit.at[0] && q[1] === hit.at[1]));

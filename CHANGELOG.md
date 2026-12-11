@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.127 — Moved things leave no ghost; a side resizes all along it (2026-12-11)
+
+- **Fixed:** After things were dragged, a fast zoom showed them, blocky, where they had been, until another canvas was opened ([The endless canvas](README.md#the-endless-canvas))
+- **Changed:** A selected thing's side resizes wherever along it you press, not only at the square in its middle: an `Alt`-drag that missed the square made a copy instead of resizing ([Keyboard and pointer reference](README.md#keyboard-and-pointer-reference))
+
 ## 1.3.126 — AI agents ask before using your files (2026-12-11)
 
 - **Added:** An AI agent asks before it reaches your files: their names, what is in them, or putting one on a canvas. It asks once, and your answer holds until it disconnects ([AI agents](README.md#ai-agents))

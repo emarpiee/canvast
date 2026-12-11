@@ -92,7 +92,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   /** What is being dragged, as a picture of its own over the kept one. */
   const sprite = new DragSprite(doc, index, reach);
   /** The things `what` look different from now on (null: all of it). Where each is now is asked of the document, with the preview going on. */
-  const dropKept = (what: Iterable<string> | null): void => {
+  const dropKept = (what: Iterable<string> | null, renewed = false): void => {
     const fc = view.frameCamera, vp = view.viewport, editor = d.editor();
     const live = editor.preview.kind === "none" ? null : previewChanges(doc, editor);
     retained.changed(what, (id) => {
@@ -105,7 +105,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       if (!po) return null;
       const e = reach(po);
       return { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e };
-    }, view.camera, vp, (id) => doc.get(id)?.parent);
+    }, view.camera, vp, (id) => doc.get(id)?.parent, renewed);
   };
   /** The kept picture, for what is outside it: `enabled` off draws the view directly (the picture check of the tests). */
   const picture = {
@@ -123,7 +123,9 @@ export function createCanvasView(d: CanvasViewDeps) {
       const held = spriteOn ? sprite.holds : null;
       if (!held) return dropKept(ids);
       const all = [...ids], rest = all.filter((id) => !held.has(id));
-      if (rest.length < all.length && sprite.linger()) lingerSince = retained.made, retained.renew();
+      if (rest.length === all.length || !sprite.linger()) return dropKept(all);
+      lingerSince = retained.made;
+      dropKept(all.filter((id) => held.has(id)), true);
       if (rest.length) dropKept(rest);
     },
     /** A picture that was not ready when drawn is now. */
@@ -316,7 +318,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     // (what is dragged, in a picture of its own: the kept one is the view without it, whatever the effects in it)
     const out = live && !masked && !blendMode && picture.enabled && !shot ? sprite.sync(editor, live, { fc, cam, vp, dpr, theme, assets, moving: !still }, blendShown) : null;
     // (let go, or given up: the things are drawn in the kept picture again)
-    if (!out && !live && spriteOn && !sprite.lingers && sprite.holds && sprite.linger()) (lingerSince = retained.made), retained.renew();
+    if (!out && !live && spriteOn && !sprite.lingers && sprite.holds && sprite.linger()) (lingerSince = retained.made), dropKept(sprite.holds, true);
     if (!live) sprite.sync(editor, null, { fc, cam, vp, dpr, theme, assets, moving: !still }, false);
     if (sprite.lingers && retained.made !== lingerSince) sprite.end();
     spriteOn = !!out || sprite.lingers;
@@ -328,7 +330,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         const drop = new Set([...keptPreview.ids, ...now]);
         // (what its own picture shows: left out of the kept one already, or it is made anew without it, or with it again, over the next frames)
         for (const id of out ?? (sprite.lingers ? (sprite.holds ?? []) : [])) drop.delete(id);
-        if (out && keptPreview.out !== out && ![...out].every((id) => keptPreview.out?.has(id))) retained.renew();
+        if (out && keptPreview.out !== out && ![...out].every((id) => keptPreview.out?.has(id))) dropKept(out, true);
         if (drop.size) dropKept(drop);
         keptPreview = { of: editor.preview, ids: now, out };
       }
