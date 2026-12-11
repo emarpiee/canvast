@@ -226,7 +226,11 @@ describe("canvast tools: the link to AI agents (mcp, ADR 0205)", () => {
     await expect(startBridge({ code: "ABCD-EFGH-JKLM", port: bridge.port, input: new PassThrough(), output: new PassThrough(), log: () => undefined })).rejects.toThrow("in use");
     page.destroy();
     bridge.close();
-    const again = async (): Promise<string> => { const s = await connect("/canvast?code=ABCD-EFGH-JKLM"); s.on("error", () => undefined); return Promise.race([firstLine(s), new Promise<string>((ok) => s.once("close", () => ok("")))]).finally(() => s.destroy()); };
+    const again = (): Promise<string> => new Promise((ok) => {
+      const s = netConnect(bridge.port, "127.0.0.1", () => s.write("GET /canvast?code=ABCD-EFGH-JKLM HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: null\r\n\r\n"));
+      s.once("data", (d: Buffer) => (ok(d.toString()), s.destroy()));
+      s.once("error", () => ok("")); // (nobody has taken the place yet)
+    });
     await expect.poll(again, { timeout: 5000 }).toContain("101");
     second.close();
   });
