@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.98 — A sheet with no fill as a pattern (2026-12-11)
+
+- **Fixed:** a sheet with no fill could not be chosen as the objects of a fill, only the things on it: a click inside it where nothing is, or on its name, takes it with what is on it ([Fill and outline](README.md#fill-and-outline))
+
 ## 1.3.97 — The fill of a sheet can be given back (2026-12-11)
 
 - **Fixed:** a sheet with things on it whose fill was taken away had no Fill button left to give it one, nor had several shapes with no fill: it stays, and a sheet's changes the sheet alone, not what is on it ([Sheets](README.md#sheets))

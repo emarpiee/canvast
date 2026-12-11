@@ -2275,7 +2275,9 @@ export function attachTools(
     el.focus({ preventScroll: true });
     if (editor.sourcePick) {
       // choosing the source of a texture fill: what is under the press is given to it, nothing is picked or started
-      const top = pickAll(visible(), s.x, s.y)[0]?.obj;
+      // (objects: a sheet too by its name, or by its inside where nothing on it is: one with no fill is there all the same)
+      const named = editor.sourcePick.kind === "objects" ? itemLabelAt(hooks.labels(), s.x, s.y) : null;
+      const top = (named && doc.get(named.id)) ?? pickAll(visible(), s.x, s.y)[0]?.obj ?? (editor.sourcePick.kind === "objects" ? sheetAt(s.x, s.y) : null);
       editor.sourcePick.take(top ? expandToUnits(doc.ordered(), [top], editor.entered).map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o) : []);
       return;
     }

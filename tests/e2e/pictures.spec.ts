@@ -1119,6 +1119,8 @@ test("an objects fill of a sheet follows a picture on the sheet: while it is dra
   await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
   await app.drag({ x: b.minX - 60, y: b.minY - 60 }, { x: b.maxX + 60, y: b.maxY + 60 }, 6); // (a sheet drawn round it takes it)
   expect((await objs(app)).find((o) => o.id === icon), "the picture is on the sheet").toHaveProperty("parent");
+  // (with no fill of its own: still the source, clicked inside where nothing on it is)
+  await p.evaluate(async (id) => { window.__canvastDebug.select([id]); await window.__canvastDebug.runCommand("paint.set", { which: "fill", paint: null }); window.__canvastDebug.select([]); }, (await objs(app)).find((o) => o.id !== icon)!.id);
   await pickedRect(app, [880, 200], [1120, 540]);
   await objectsFill(app, [1000, 370], [b.minX - 40, b.maxY + 40]); // the fill: the sheet
   /** The pixels of an area. */
