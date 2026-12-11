@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.132 — A faster folder for file managers (2026-12-12)
+
+- **Improved:** The folder for file managers, in the app and in the canvast tools: folders open at once (their list is read again behind them), pictures a device has already are not sent again, large lists go compressed, files go straight from the disk, and a device's connection stays open between steps ([Sharing on the local network](README.md#sharing-on-the-local-network))
+
 ## 1.3.131 — Sharing without a log (2026-12-12)
 
 - **Added:** *Settings > Sharing > Keep log* can be **Off**: what happens is not written down, and what was is deleted ([Sharing on your network](README.md#sharing-on-the-local-network))

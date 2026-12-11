@@ -10,7 +10,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import type { SelfCert } from "./self-cert";
-import { davHandle } from "./share-dav";
+import { davHandle, keepOpen } from "./share-dav";
 import type { DavLogin, DavRoot } from "./share-dav";
 
 /** A guest the host allowed. Only a hash of its token is kept. */
@@ -332,7 +332,8 @@ export async function startShare(o: ShareOptions): Promise<ShareServer> {
       if (!res.headersSent) json(res, 400, { error: e instanceof Error ? e.message : String(e) });
       else res.end();
     });
-  });
+  });  keepOpen(server);
+
   await new Promise<void>((ok, fail) => {
     server.once("error", fail);
     server.listen(o.port ?? 0, o.host ?? "0.0.0.0", () => ok());
