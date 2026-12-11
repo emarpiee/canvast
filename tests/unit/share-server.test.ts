@@ -253,13 +253,13 @@ describe("the sharing log", () => {
       ask: async () => true,
       devices: { load: () => [], save: () => {} },
       log: (e) => events.push(`${e.what} | ${e.who} | ${e.address}`),
-      dav: { Library: { list: async () => [{ path: "a.txt", size: 2 }], read: async () => new Uint8Array([1, 2]) } },
+      dav: { Library: { list: async () => [{ path: "a.txt", size: 2 }], read: async () => new Uint8Array([1, 2]) }, Hidden: { hidden: true, list: async () => [{ path: "deep/secret name.png", size: 2 }], read: async () => new Uint8Array([1, 2]) } },
     });
     await send(server.port, "POST", "/pair", { code: server.code === "000000" ? "111111" : "000000", name: "Phone" });
     await send(server.port, "POST", "/pair", { code: server.code, name: "Phone" });
-    const davGet = (pw: string): Promise<number> =>
+    const davGet = (pw: string, path = "/dav/Library/a.txt"): Promise<number> =>
       new Promise((ok, fail) => {
-        const r = request({ host: "127.0.0.1", servername: "localhost", port: server!.port, path: "/dav/Library/a.txt", ca: cert.cert, headers: { "user-agent": "Xplore/4.40", authorization: `Basic ${Buffer.from(`me:${pw}`).toString("base64")}` } }, (res) => (res.resume(), res.on("end", () => ok(res.statusCode ?? 0))));
+        const r = request({ host: "127.0.0.1", servername: "localhost", port: server!.port, path, ca: cert.cert, headers: { "user-agent": "Xplore/4.40", authorization: `Basic ${Buffer.from(`me:${pw}`).toString("base64")}` } }, (res) => (res.resume(), res.on("end", () => ok(res.statusCode ?? 0))));
         r.on("error", fail);
         r.end();
       });
@@ -267,6 +267,10 @@ describe("the sharing log", () => {
     expect(await davGet(server.davPassword)).toBe(200);
     expect(events).toEqual(["Wrong code | Phone | 127.0.0.1", "Allowed | Phone | 127.0.0.1", "Folder: not signed in: user name “me” is no device's login, and the password is not the shared one | Xplore | 127.0.0.1", "Folder: signed in (Xplore) | Shared password | 127.0.0.1", "Folder: opened Library/a.txt | Shared password | 127.0.0.1"]);
     expect(server.davClients()).toMatchObject([{ who: "Shared password", app: "Xplore", address: "127.0.0.1", opened: 1 }]);
+    // a hidden item opened: said, never its name
+    expect(await davGet(server.davPassword, "/dav/Hidden/deep/secret%20name.png")).toBe(200);
+    expect(events.at(-1)).toBe("Folder: opened a hidden item | Shared password | 127.0.0.1");
+    expect(events.join()).not.toContain("secret");
   });
 });
 

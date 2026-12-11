@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.116 — Hidden names stay out of the log (2026-12-11)
+
+- **Fixed:** a hidden item opened through the shared folder had its name in the sharing log, as plain text: the log says only that a hidden item was opened ([Sharing](README.md#sharing-on-the-local-network))
+
 ## 1.3.115 — The sharing log cleans itself (2026-12-11)
 
 - **Added:** *Keep log* in Settings > Sharing: the sharing log is kept until canvast closes, or for 1, 7 or 30 days ([Sharing](README.md#sharing-on-the-local-network))

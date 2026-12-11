@@ -253,7 +253,7 @@ export async function davHandle(req: IncomingMessage, res: ServerResponse, roots
   const head = { "content-type": typeOf(file.path), "accept-ranges": "bytes", "content-length": to - from, ...(range ? { "content-range": `bytes ${from}-${to - 1}/${file.size}` } : {}) };
   res.writeHead(range ? 206 : 200, head);
   if (method === "HEAD") return void res.end();
-  if (from === 0) seen(req, me.name, "opened", `${rootName}/${file.path}`); // (a file read from its start: one opening, not each part of it)
+  if (from === 0) seen(req, me.name, "opened", root!.hidden ? "a hidden item" : `${rootName}/${file.path}`); // (a hidden item's name is written nowhere) // (a file read from its start: one opening, not each part of it)
   for (let at = from; at < to; ) {
     const part = await root!.read(file.path, at, Math.min(to, at + MAX_PART));
     if (!part?.length) break;
