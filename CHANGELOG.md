@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.125 — AI agents delete without asking each time (2026-12-11)
+
+- **Changed:** An AI agent deleting things from a canvas no longer asks you each time (`Ctrl+Z` brings them back). *Delete everywhere*, deleting canvases, boards and Library items, hidden items and writing files still ask ([AI agents](README.md#ai-agents))
+
 ## 1.3.124 — Scale tool (2026-12-11)
 
 - **Added:** The Scale tool (`K`): drag a handle and everything selected grows or shrinks together: what is on a sheet, sheets on it, words, outlines and corners. `K` again, `V` or `Esc` ends it; its field takes a percentage ([Sheets](README.md#sheets))

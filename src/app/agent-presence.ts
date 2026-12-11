@@ -36,7 +36,7 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
   // Run by the canvast tools with no window (B29): linked at once with their code, and nothing asks (no one is there): what would ask the
   // person runs only when the tools were told to allow it.
   let headless: { code: string; allow: boolean } | null = null;
-  registry.setConfirmer((c, options) => headless ? Promise.resolve(headless.allow) : confirmDialog({
+  registry.setConfirmer((c, options) => headless ? Promise.resolve(headless.allow) : c.undoable ? Promise.resolve(true) : confirmDialog({
     title: `An AI agent wants to: ${c.title}`,
     lines: [c.hint ?? "", ...(Object.keys(options).length ? [`With: ${JSON.stringify(options).slice(0, 300)}`] : []), "Allow it only if you asked the agent for this."],
     confirmLabel: "Allow",

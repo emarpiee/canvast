@@ -98,6 +98,8 @@ export interface Command {
   paletteOf?: string;
   /** A `confirm` command that shows the person its own dialog first (Delete the item?): an outside caller's run is asked there, not twice. */
   asks?: boolean;
+  /** A `confirm` command Undo takes back whole: an agent's run of it does not ask while canvast is open before the person (with no window it still needs leave). */
+  undoable?: boolean;
   /** Why it cannot run now, or null when it can; given the options of a run (its `ids` are targets even when nothing is selected). */
   why?: (options?: Options) => string | null;
   /** (Old form of `why`) false when it cannot be done now. */
