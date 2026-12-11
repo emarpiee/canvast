@@ -158,14 +158,27 @@ export function createCanvasView(d: CanvasViewDeps) {
       else objectsUsers.delete(id);
     }
   });
-  /** The shapes whose objects fill shows any of `ids` (an objects fill of an objects fill too, down the chain; a cycle ends because an id is added once). */
+  /** The sheet each thing was on before the last change. */
+  const onSheet = new Map<string, string>();
+  /**
+   * The shapes whose objects fill shows any of `ids`, as a source or on a sheet that is one (an objects fill of an objects fill too, down the
+   * chain; a cycle ends because an id is added once).
+   */
   const fillUsersOf = (ids: ReadonlySet<string>): string[] => {
-    const hit = new Set(ids);
-    for (let grew = objectsUsers.size > 0; grew; ) {
+    if (!objectsUsers.size) return [];
+    const hit = new Set<string>(), users = new Set<string>();
+    const add = (id: string | undefined): void => {
+      if (id === undefined || hit.has(id)) return;
+      hit.add(id);
+      add(doc.get(id)?.parent);
+      add(onSheet.get(id)); // (the sheet it was on: one deleted, or taken off it)
+    };
+    for (const id of ids) add(id);
+    for (let grew = true; grew; ) {
       grew = false;
-      for (const [id, src] of objectsUsers) if (!hit.has(id) && src.some((i) => hit.has(i))) (hit.add(id), (grew = true));
+      for (const [id, src] of objectsUsers) if (!users.has(id) && src.some((i) => hit.has(i))) (users.add(id), add(id), (grew = true));
     }
-    return [...hit].filter((id) => !ids.has(id));
+    return [...users].filter((id) => !ids.has(id));
   };
   doc.subscribe((_source, changed) => {
     // What a sheet holds is cut by it: when a sheet changes, so does the look of everything on it (ADR 0108).
@@ -175,6 +188,12 @@ export function createCanvasView(d: CanvasViewDeps) {
     if (sheets.length) more.push(...descendantsOf(doc.all(), new Set(sheets)));
     if (changed) picture.changed(new Set([...changed, ...more]));
     else picture.clear();
+    if (!changed) onSheet.clear();
+    for (const id of changed ?? [...doc.all()].map((o) => o.id)) {
+      const parent = doc.get(id)?.parent;
+      if (parent !== undefined) onSheet.set(id, parent);
+      else onSheet.delete(id);
+    }
   });
   // Objects whose look needs what lies round or under them: a blend mode (ADR 0047), which draws the view directly, as the kept picture holds
   // paint without its backdrop; a blur, sharpen, grain or shadow, whose reach a strip or band takes in.
@@ -272,10 +291,10 @@ export function createCanvasView(d: CanvasViewDeps) {
     // The kept picture (FigCraft's retained rendering): a pan draws the strips it uncovers, an edit its areas, a zoom
     // shows the picture scaled while the new one is drawn a band at a time. (`picture.enabled` off: drawn directly, as the picture check compares.)
     // (what is being moved, resized, written or coloured is drawn in it too, its areas drawn again at each step, as an edit's: the whole view
-    // drawn on each frame was a few frames a second on a full canvas, and so was a zoom while a text was open. Not with an effect in view, a
-    // fill of objects or a mask in hand, whose look goes past the things changed)
+    // drawn on each frame was a few frames a second on a full canvas, and so was a zoom while a text was open. A fill made of it is said to
+    // change too, by what follows the preview. Not with an effect in view or a mask in hand, whose look goes past the things changed)
     const live = editor.preview.kind === "none" ? null : previewChanges(doc, editor);
-    if ((!live || (!blendShown && !objectsUsers.size && ![...masks].some((id) => live.ids.has(id) || editor.selection.has(id)))) && !blendMode && picture.enabled && !shot) {
+    if ((!live || (!blendShown && ![...masks].some((id) => live.ids.has(id) || editor.selection.has(id)))) && !blendMode && picture.enabled && !shot) {
       // (another canvas: nothing kept of the last one is shown, whatever its frames' numbers)
       if (keptFrame && keptFrame.space !== fc.f.space) retained.clear();
       if (keptPreview.of !== editor.preview) {

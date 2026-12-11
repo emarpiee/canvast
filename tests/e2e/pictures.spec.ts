@@ -1109,6 +1109,42 @@ test("an objects fill follows a source while it is being resized, before the rel
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("an objects fill of a sheet follows what is on the sheet: while it is dragged, once let go, and when it is deleted", async ({ app }) => {
+  const p = app.page;
+  await p.keyboard.press("u");
+  await p.locator('[data-shape-kind="ellipse"]').click();
+  await app.drag({ x: 920, y: 270 }, { x: 980, y: 330 }, 6);
+  await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
+  await app.drag({ x: 900, y: 250 }, { x: 1100, y: 450 }, 6); // (a sheet drawn round it takes it)
+  const dot = await p.evaluate(() => window.__canvastDebug.objects().find((o) => (o as { parent?: string }).parent)! as { id: string });
+  expect(dot, "the ellipse is on the sheet").toBeTruthy();
+  await pickedRect(app, [300, 220], [700, 520]);
+  await objectsFill(app, [670, 500], [1080, 440]); // the fill: the sheet
+  const look = async () => {
+    const out: string[] = [];
+    for (let y = 235; y < 520; y += 9) for (let x = 310; x < 700; x += 9) out.push((await px(app, x, y)).join());
+    return out.join(" ");
+  };
+  await p.keyboard.press("v");
+  await p.evaluate((id) => window.__canvastDebug.select([id]), dot.id);
+  await app.frame();
+  const before = await look();
+  await p.mouse.move(950, 300);
+  await p.mouse.down();
+  await p.mouse.move(1030, 390, { steps: 6 });
+  await app.frame();
+  const during = await look();
+  expect(during, "the fill follows while it is dragged").not.toBe(before);
+  await p.mouse.up();
+  await app.frame();
+  const after = await look();
+  expect(after, "and once let go").not.toBe(before);
+  await p.keyboard.press("Delete");
+  await app.frame();
+  expect(await look(), "and when it is deleted").not.toBe(after);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("Vary each copy: turned copies differ from plain ones, stay the same after a reload, change with a new seed, are drawn one by one when shown large, and at nothing varied are exactly the plain fill (ADR 0173)", async ({ app }) => {
   const p = app.page;
   const pop = p.locator(".colour-pop");

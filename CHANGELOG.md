@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.96 — A pattern of a sheet follows what is on it (2026-12-11)
+
+- **Fixed:** a shape filled with a sheet (an objects fill) did not change while a thing on that sheet was dragged, nor once it was let go, added or deleted: it follows anything on the sheet, and on the sheets in it, at each step ([Fill and outline](README.md#fill-and-outline))
+
 ## 1.3.95 — The view never stuck or bare (2026-12-11)
 
 - **Fixed before release:** a fast zoom into another level of the canvas could leave the view cut and stuck: a kept picture's place went past any number, and every frame after failed ([Rendering](README.md#rendering))
