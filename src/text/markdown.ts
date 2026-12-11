@@ -17,6 +17,7 @@
  * They are read as states like the emphasis marks, so `<span>` does not nest.
  *
  * Markdown makes one space of several and drops those that start a line: a space typed there is written `&nbsp;`, and a tab `&#9;`.
+ * A blank line is a paragraph of `&nbsp;` alone: a block "p" with no spans.
  */
 
 export type BlockType = "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol";
@@ -100,6 +101,7 @@ export function parse(md: string): Block[] {
   const end = (): void => {
     if (cur) {
       const spans = parseInline(cur.text.trim());
+      if (!spans.length && cur.type === "p" && /^(&nbsp;|&#9;|\s)+$/.test(cur.text)) blocks.push({ type: "p", spans });
       if (spans.length) blocks.push({ type: cur.type, spans, ...(cur.level ? { level: cur.level } : {}), ...(cur.check !== undefined ? { check: cur.check } : {}) });
     }
     cur = null;
@@ -246,9 +248,11 @@ function parseInline(s: string): Span[] {
   })));
 }
 
-/** Plain words from elsewhere, read as Markdown, with the spaces and tabs between their words kept. */
+/** Plain words from elsewhere, read as Markdown, with their lines, blank lines and the spaces and tabs between their words kept. */
 export const keepSpaces = (words: string): string =>
-  words.replace(/^([ \t]*(?:(?:[-*+]|\d+[.)]|#{1,6})[ \t]+)?)(.*)$/gm, (_, lead: string, rest: string) => lead + rest.trimEnd().replace(/[ \t]+/g, (run) => [...run].map((c, i) => (c === "\t" ? "&#9;" : i ? "&nbsp;" : c)).join("")));
+  words.replace(/^([ \t]*(?:(?:[-*+]|\d+[.)]|#{1,6})[ \t]+)?)(.*)$/gm, (_, lead: string, rest: string) => lead + rest.trimEnd().replace(/[ \t]+/g, (run) => [...run].map((c, i) => (c === "\t" ? "&#9;" : i ? "&nbsp;" : c)).join("")))
+    // (a blank line between two paragraphs is what parts them; more are lines of their own)
+    .replace(/\n\s*\n|\n/g, (gap) => "\n\n" + "&nbsp;\n\n".repeat(Math.max(0, gap.split("\n").length - 3)) + /[ \t]*$/.exec(gap)![0]);
 
 /**
  * Canonical spans: spaces and tabs are kept as typed but for those that end
@@ -307,13 +311,16 @@ export function plainText(md: string, max = 40): string {
 
 export function serialize(blocks: readonly Block[]): string {
   const out: string[] = [];
-  const kept = blocks.filter((b) => normalizeSpans(b.spans).length);
+  const tidied = blocks.map((b) => ({ ...b, spans: normalizeSpans(b.spans) }));
+  // (a paragraph with nothing in it is a blank line, but for those at the end; a list item or a heading with nothing is none)
+  while (tidied.length && !tidied.at(-1)!.spans.length) tidied.pop();
+  const kept = tidied.filter((b) => b.spans.length || b.type === "p");
   const numbers = listNumbers(kept);
   kept.forEach((b, i) => {
-    const spans = normalizeSpans(b.spans);
+    const spans = b.spans;
     const level = b.type === "ul" || b.type === "ol" ? Math.min(MAX_LIST_LEVEL, b.level ?? 0) : 0;
     const prefix = "  ".repeat(level) + { p: "", h1: "# ", h2: "## ", h3: "### ", h4: "#### ", h5: "##### ", h6: "###### ", ul: b.check === undefined ? "- " : b.check ? "- [x] " : "- [ ] ", ol: `${numbers[i]}. ` }[b.type];
-    let s = prefix;
+    let s = spans.length ? prefix : "&nbsp;";
     let bold = false;
     let italic = false;
     let under = false;
@@ -390,7 +397,7 @@ export function decorationOf(md: string): Decoration | null {
 export type ListStyle = "none" | "bullet" | "number";
 export function listed(md: string, l: ListStyle): string {
   return serialize(parse(md).map((b): Block => {
-    if (/^h[1-6]$/.test(b.type)) return b;
+    if (/^h[1-6]$/.test(b.type) || !b.spans.length) return b;
     const { level: _lv, check: _c, ...plain } = b;
     if (l === "none") return { ...plain, type: "p" as const };
     const { check, ...rest } = b;
@@ -399,6 +406,6 @@ export function listed(md: string, l: ListStyle): string {
 }
 /** The list kind all of a text's lines (headings aside) are, or null when they differ. */
 export function listOf(md: string): ListStyle | null {
-  const kinds = new Set(parse(md).filter((b) => !/^h[1-6]$/.test(b.type)).map((b) => (b.type === "ul" ? "bullet" : b.type === "ol" ? "number" : "none")));
+  const kinds = new Set(parse(md).filter((b) => b.spans.length && !/^h[1-6]$/.test(b.type)).map((b) => (b.type === "ul" ? "bullet" : b.type === "ol" ? "number" : "none")));
   return kinds.size === 0 ? "none" : kinds.size === 1 ? ([...kinds][0] as ListStyle) : null;
 }

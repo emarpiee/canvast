@@ -876,7 +876,7 @@ Set a cover's type: a title and a subtitle in fonts of your own.
 | --- | --- |
 | Click or drag | A click makes a text as wide as its words; a drag makes a box of that width |
 | Editing | Double-click to edit; `Esc` or `Ctrl/⌘+Enter` finishes |
-| Spaces and tabs | Kept as typed, but for those at the end of a line; a tab goes to the next stop, one every 4 spaces. Copied as Markdown they are `&nbsp;` and `&#9;`, which Markdown programs show as spaces |
+| Spaces, tabs, blank lines | Kept as typed, but for those at the end of a line or of the text; a tab goes to the next stop, one every 4 spaces. Copied as Markdown they are `&nbsp;` (a blank line too) and `&#9;`, which Markdown programs show as spaces |
 | Resizing | The left and right handles change only the width of the box, and the text wraps again at the same size; the other handles scale the text |
 
 | Feature | What it does |

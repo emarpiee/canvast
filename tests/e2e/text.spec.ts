@@ -46,7 +46,7 @@ async function format(p: Page, menu: string, item: string): Promise<void> {
   await expect(p.getByTestId("text-editor"), "Escape closed the menu, not the text").toBeVisible();
 }
 
-test("spaces and tabs stay as typed, on the canvas and in the box again", async ({ app }) => {
+test("spaces, tabs and blank lines stay as typed, on the canvas and in the box again", async ({ app }) => {
   const p = app.page;
   await newText(p, 400, 300);
   await p.keyboard.type("  a   b");
@@ -63,8 +63,22 @@ test("spaces and tabs stay as typed, on the canvas and in the box again", async 
   const wide = await p.getByTestId("text-editor").evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; });
   const pad = (t!["size"] as number) * 0.4;
   expect(Math.abs(wide - (box.maxX - box.minX)), `${wide} px in the box, ${box.maxX - box.minX} on the canvas`).toBeLessThan(2 * pad);
+  await p.keyboard.press("Control+End");
+  for (let i = 0; i < 3; i++) await p.keyboard.press("Enter");
+  await p.keyboard.type("d");
+  await p.keyboard.press("Shift+Enter");
+  await p.keyboard.press("Shift+Enter");
+  await p.keyboard.type("e");
+  const lines = `${t!.md}\n\n&nbsp;\n\n&nbsp;\n\nd\n\n&nbsp;\n\ne`;
   await finish(p);
-  expect((await textObjects(p))[0]!.md).toBe(t!.md);
+  expect((await textObjects(p))[0]!.md, "two blank lines, then one").toBe(lines);
+  const tall = (await p.evaluate((id) => window.__canvastDebug.objectScreen(id)!.box, t!.id))!;
+  await p.mouse.dblclick(tall.minX + 12, tall.minY + 10);
+  await expect(p.getByTestId("text-editor")).toBeVisible();
+  const high = await p.getByTestId("text-editor").evaluate((e) => e.getBoundingClientRect().height);
+  expect(Math.abs(high - (tall.maxY - tall.minY)), "as tall in the box as on the canvas").toBeLessThan(2 * pad);
+  await finish(p);
+  expect((await textObjects(p))[0]!.md, "edited again, nothing changed").toBe(lines);
   expect(app.consoleErrors).toEqual([]);
 });
 

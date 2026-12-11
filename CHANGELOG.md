@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.106 — Blank lines in texts (2026-12-11)
+
+- **Fixed:** blank lines in a text or a speech balloon were lost, and words pasted on the canvas ran their lines together ([Text](README.md#text))
+
 ## 1.3.105 — Spaces and tabs in texts (2026-12-11)
 
 - **Added:** `Tab` in a text or a balloon's words types a tab ([Text](README.md#text))

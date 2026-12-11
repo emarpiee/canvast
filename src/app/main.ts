@@ -2514,7 +2514,7 @@ async function start(): Promise<void> {
     if (!texts.length || editor.blockEdit() || !session.catalog) return;
     const next: ImageObject[] = [];
     for (const t of texts) {
-      const title = t.md.split("\n").find((l) => l.trim())?.replace(/^[#>*\-\s]+/, "").trim().slice(0, 60);
+      const title = t.md.replace(/&nbsp;|&#9;/g, " ").split("\n").find((l) => l.trim())?.replace(/^[#>*\-\s]+/, "").trim().slice(0, 60);
       const rec = await storeNote(new File([t.md.endsWith("\n") ? t.md : `${t.md}\n`], `${cleanFileName(title || "Note") || "Note"}.md`, { type: "text/markdown" }));
       if (!rec || doc.get(t.id) !== t) continue; // (changed meanwhile: left as it is)
       const { id, frame, anchor, unit, z, opacity, attachmentTargetId, rot, constraint, parent, groups, name, groupNames, blend, tags } = t;

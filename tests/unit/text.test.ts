@@ -104,9 +104,21 @@ describe("markdown", () => {
     expect(broken.lines).toHaveLength(2);
   });
 
-  it("keeps whitespace outside emphasis and drops empty blocks", () => {
+  it("blank lines are kept, but for those at the end; a list item with nothing is none", () => {
+    const p = (...t: string[]): Block => ({ type: "p", spans: t.map((text) => ({ text, bold: false, italic: false })) });
+    const md = serialize([p("a"), p(), p("  "), p("b"), { type: "ul", spans: [] }, p()]);
+    expect(md).toBe("a\n\n&nbsp;\n\n&nbsp;\n\nb");
+    expect(parse(md).map((b) => b.spans.length)).toEqual([1, 0, 0, 1]);
+    expect(canonical(md)).toBe(md);
+    expect(canonical(serialize([p(), p()]))).toBe("");
+    expect(layoutText(md, 100).lines.map((l) => l.glyphs.length)).toEqual([1, 0, 0, 1]);
+    expect(listed(md, "bullet")).toBe("- a\n\n&nbsp;\n\n&nbsp;\n\n- b");
+    expect(canonical(keepSpaces("a\nb\n\nc\n\n\n\nd\n- e\n  - f"))).toBe("a\n\nb\n\nc\n\n&nbsp;\n\n&nbsp;\n\nd\n\n- e\n  - f");
+  });
+
+  it("keeps whitespace outside emphasis", () => {
     expect(serialize([{ type: "p", spans: [{ text: "x", bold: false, italic: false }, { text: " y ", bold: true, italic: false }, { text: "z", bold: false, italic: false }] }])).toBe("x **y** z");
-    expect(serialize([{ type: "p", spans: [{ text: "  ", bold: true, italic: false }] }, { type: "p", spans: [{ text: "k", bold: false, italic: false }] }])).toBe("k");
+    expect(serialize([{ type: "p", spans: [{ text: "  ", bold: true, italic: false }] }, { type: "p", spans: [{ text: "k", bold: false, italic: false }] }])).toBe("&nbsp;\n\nk"); // (a blank line)
   });
 
   it("reads hand-written Markdown into canonical form", () => {

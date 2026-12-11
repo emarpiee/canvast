@@ -803,7 +803,7 @@ function blocksToHtml(blocks: readonly Block[]): string {
     if (!l) {
       closeTo(0);
       const tag = b.type === "p" ? "div" : b.type;
-      html += `<${tag}>${spans(b.spans)}</${tag}>`;
+      html += `<${tag}>${spans(b.spans) || "<br>"}</${tag}>`;
       continue;
     }
     const depth = (b.level ?? 0) + 1;
@@ -883,7 +883,11 @@ export function domToBlocks(root: HTMLElement): Block[] {
     }
     if (!(n instanceof HTMLElement)) return;
     const tag = n.tagName;
-    if (tag === "BR") return end();
+    const blank = (): void => {
+      end();
+      blocks.push({ type: "p", spans: [] });
+    };
+    if (tag === "BR") return type === "ul" || type === "ol" || (cur && (cur as { spans: Span[] }).spans.length) ? end() : blank();
     if (tag === "UL" || tag === "OL") {
       end();
       // (a list inside an item is one level deeper)
@@ -891,6 +895,8 @@ export function domToBlocks(root: HTMLElement): Block[] {
       return end();
     }
     const block = HEADING[tag] ?? (tag === "LI" || tag === "DIV" || tag === "P" ? type : null);
+    // (a line with nothing on it: kept, as one typed between two others is)
+    if (block && block !== "ul" && block !== "ol" && !/\S/.test(n.textContent ?? "") && !n.querySelector("div, p, ul, ol, h1, h2, h3, h4, h5, h6")) return blank();
     if (block) {
       start(block, level, tag === "LI" && (n as HTMLElement).hasAttribute("data-check") ? (n as HTMLElement).dataset["check"] === "true" : undefined);
       const px = parseFloat(getComputedStyle(n).fontSize) || blockPx;
