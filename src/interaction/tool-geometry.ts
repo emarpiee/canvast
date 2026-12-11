@@ -206,13 +206,13 @@ export interface ResizeHandle {
 }
 export const mid = (a: readonly [number, number], b: readonly [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 /**
- * The handle a press at `s` takes: a corner, within its square, or a side, anywhere along it (as design tools): taken only at the square in its
- * middle, a press a little off it moved the thing instead of resizing it, and with Alt made a copy of it.
+ * The handle a press at `s` takes: a corner or the middle of a side, within its square. With Alt, a side anywhere along it (as design tools): a
+ * press a little off the square made a copy of the thing. (Without Alt it moves the thing: a pen line or a word lies on its box's sides.)
  */
-export function handleAt(frame: SelectionFrame, s: ScreenPoint): ResizeHandle | undefined {
+export function handleAt(frame: SelectionFrame, s: ScreenPoint, alt = false): ResizeHandle | undefined {
   const all = resizeHandles(frame), c = frame.corners;
-  const corner = all.find((h) => !h.edge && Math.abs(s.x - h.at[0]) <= HANDLE_SIZE_PX && Math.abs(s.y - h.at[1]) <= HANDLE_SIZE_PX);
-  if (corner) return corner;
+  const square = all.find((h) => { const r = h.edge ? HANDLE_SIZE_PX / 2 + 1 : HANDLE_SIZE_PX; return Math.abs(s.x - h.at[0]) <= r && Math.abs(s.y - h.at[1]) <= r; });
+  if (square || !alt) return square;
   return all.find((h) => {
     if (!h.edge) return false;
     const i = { n: 0, e: 1, s: 2, w: 3 }[h.edge], a = c[i]!, b = c[(i + 1) % 4]!;

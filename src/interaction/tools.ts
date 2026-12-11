@@ -1728,7 +1728,7 @@ export function attachTools(
       }
     }
     if (sel && !editor.blockEdit()) {
-      const h = handleAt(sel.frame, s);
+      const h = handleAt(sel.frame, s, keys(e).alt);
       if (h) {
         const picked = [...editor.selection].filter((id) => doc.get(id));
         const ids = editor.scaling ? wholeOf(picked) : picked;
@@ -2506,7 +2506,7 @@ export function attachTools(
   let lastAt: ScreenPoint | null = null;
   const showCopy = (): void => {
     const b = editor.selectionBoxOnScreen;
-    const over = g.kind === "none" && altDown && !!lastAt && !!b && effectiveTool() === "select" && !editor.blockEdit() && pointInPolygon(lastAt.x, lastAt.y, b.frame.corners.flat()) && !handleAt(b.frame, lastAt);
+    const over = g.kind === "none" && altDown && !!lastAt && !!b && effectiveTool() === "select" && !editor.blockEdit() && pointInPolygon(lastAt.x, lastAt.y, b.frame.corners.flat()) && !handleAt(b.frame, lastAt, true);
     el.classList.toggle("is-copy", (g.kind === "move" && !!g.copy) || over);
   };
   const onPointerMove = (e: PointerEvent): void => {
@@ -2553,7 +2553,7 @@ export function attachTools(
       const rotating = !!b && b.rotatable && inRotateZone(p, b.frame, b.handle) && !itemLabelAt(hooks.labels(), p.x, p.y);
       el.classList.toggle("is-rotate", rotating);
       // A resize cursor over a corner handle, drawn along the diagonal the corner points along (turned boxes included).
-      const hit = b && !el.classList.contains("is-rotate") ? handleAt(b.frame, p) : undefined;
+      const hit = b && !el.classList.contains("is-rotate") ? handleAt(b.frame, p, e.altKey) : undefined;
       if (b && hit) {
         if (hit.edge) el.dataset["hover"] = hit.edge === "n" || hit.edge === "s" ? "ns" : "ew";
         else el.dataset["hover"] = cornerCursor(b.frame.corners, b.frame.corners.findIndex((q) => q[0] === hit.at[0] && q[1] === hit.at[1]));

@@ -2764,7 +2764,7 @@ Change any shortcut, with a warning when two clash.
 | Step to next object | `W` `A` `S` `D` |
 | Zen mode | `Z` (bars fade out until the pointer is over them) |
 | Text editing | `Ctrl/⌘+B` · `Ctrl/⌘+I` · `Tab` nests a list item, elsewhere types a tab · `Esc` or `Ctrl/⌘+Enter` finishes |
-| Resize | Drag a corner, or anywhere along a side: shapes, sheets and note cards stretch (along their own sides when turned), pictures, videos and other files keep their proportions; `Shift` keeps proportions, `Alt` resizes about the middle, `Ctrl` turns snapping off. One turned too little to be seen still snaps. A box stops at a small size and never flips |
+| Resize | Drag a handle (with `Alt`, anywhere along a side): shapes, sheets and note cards stretch (along their own sides when turned), pictures, videos and other files keep their proportions; `Shift` keeps proportions, `Alt` resizes about the middle, `Ctrl` turns snapping off. One turned too little to be seen still snaps. A box stops at a small size and never flips |
 | Turn | Drag the round handle above the selection (below it when the selection is near the top of the window); `Shift` turns by 15° |
 | Move straight | `Shift` while moving: only across or only up and down |
 | Same size | The **Size** menu in the Actions bar gives the selected pictures, note cards, shapes, strokes and text the width or height of the smallest, the middle or the largest of them, in proportion |
