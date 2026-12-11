@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.93 — Turned sheets scale with their contents; several SVG pictures to shapes (2026-12-11)
+
+- **Fixed:** a turned sheet resized with Scale contents moved what is on it out of place and left turned shapes their size: everything grows along the sheet's own sides, shapes turned on the sheet too (B61) ([Sheets](README.md#sheets))
+- **Changed:** Make vector copy works on several SVG pictures selected at once, each turned into shapes in its place, in one undo step (B60) ([Pictures](README.md#pictures))
+
 ## 1.3.92 — Long fast zoom outs land on a picture; no freeze very deep (2026-12-11)
 
 - **Changed:** while the view rests, what is round it is drawn twelve levels out too, so a flick of a dozen levels out lands on a picture rather than bare paper; while part of the view is bare, its preview gets a still view's time a frame, so it fills about three times sooner ([Rendering](README.md#rendering))

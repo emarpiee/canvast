@@ -308,7 +308,7 @@ Give a print rounded corners and a thin outline, as a card on a mood board.
 | **Corners and outline** | Rounded corners and an outline, as shapes have, on pictures, video and GIFs |
 | **Masks** | By a shape, by opacity or by brightness, or a brush mask painted with the Pen (see [Masks](#masks)) |
 | **Make a new picture** | Bakes the crop, flip and adjustments into a new library item; **Copy as picture** puts the result on the clipboard |
-| **Make vector copy** | Turns an SVG picture into editable shapes in its place, at its size, turn and layer (one undo step; the file stays in the library) |
+| **Make vector copy** | Turns the selected SVG pictures, one or many, into editable shapes, each in its place, at its size, turn and layer (one undo step; the files stay in the library) |
 | **Show in library** | Opens the Library with the file selected |
 | **Names on the canvas** | A sheet, picture, video or file card shows its name above its top-left corner; any other object shows its layer name while selected. Where the names of selected objects would overlap (a group selected whole, a sheet and what is on it), only the outermost is written. A selected object cut by its sheet is named at the corner of what shows of it, and not at all where its sheet's name already is |
 
@@ -389,7 +389,7 @@ Put a print and its label on a sheet: the sheet holds them, moves them as one an
 | **Ratio** | The Properties bar's *Ratio* field: `16:9`, `A4 portrait`, a number, or a size in px (`2000 x 1920` becomes `25 : 24`); a preset from *Shapes…*; **Turn** on its side. A new ratio keeps the area and the top-left corner. One selected shape has the same field |
 | **Custom ratios** | *Save this ratio…* at the top of the *Shapes…* list asks in one dialog for its name (left empty: the next free one) and its ratio (the sheet's at first; a ratio or a size in px, made a ratio); they are listed under *Custom* and given as saved, upright or on the side. Rename, change, update from the selection or delete them under *Ratios* in the Styles panel (*Manage custom ratios…*). They are kept in the workspace and always go with a backup and an Advanced export |
 | **Pins** | Each object on a sheet has pins per axis (left, right, both, centre or scale) that decide what it does when the sheet is resized |
-| **Scale contents** | Everything on the sheet grows with it, whatever its pins say |
+| **Scale contents** | Everything on the sheet grows with it, whatever its pins say; on a turned sheet, along the sheet's own sides |
 | **On sheet** | X, Y, W and H of something on a sheet are per cent of the sheet, so they read the same at any zoom |
 | **Picking** | As frames in design tools. A click on an object on a sheet selects that object alone, and the pointer outlines what a click will pick before you click. The empty part of a sheet with things on it is ground: a click there selects nothing and a drag draws a selection box (a sheet with nothing on it is picked by a click). The name above a sheet picks it, and `Shift+Enter` goes from what is on it to the sheet (`Enter` back). A sheet on another sheet, or one wholly covered by what is on it (a picture larger than it), is picked first, whole; a second click (or a double click) picks what is on it. A drag inside a selected sheet moves it, and a click on its empty part keeps it selected |
 

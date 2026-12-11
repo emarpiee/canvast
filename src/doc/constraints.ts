@@ -9,8 +9,9 @@ import { expressExactIn } from "../core/frames";
 import type { Frame, FrameSpace } from "../core/frames";
 import type { CanvasObject, ObjectId } from "./model";
 import { isContainer } from "./containers";
-import { scaleAbout, translate, worldBounds } from "./edit-ops";
-import { expressObjectIn, homeObject } from "./model";
+import { rotateAbout, scaleAbout, translate, worldBounds } from "./edit-ops";
+import { expressObjectIn, homeObject, pivotOf } from "./model";
+import { cosSin } from "../core/angle";
 
 export type HConstraint = "left" | "right" | "both" | "center" | "scale";
 export type VConstraint = "top" | "bottom" | "both" | "center" | "scale";
@@ -52,6 +53,12 @@ export function constrainSpan(kind: HConstraint | VConstraint, L0: number, L1: n
   }
 }
 
+/** The point an object turns about. */
+function worldPivot(o: CanvasObject): WorldPoint {
+  const p = pivotOf(o);
+  return { x: D.add(o.anchor.x, D.shift(D.fromNumber(p.x), o.unit)), y: D.add(o.anchor.y, D.shift(D.fromNumber(p.y), o.unit)) };
+}
+
 /**
  * The new state of everything in `objs` when their top ones are scaled about `fixed`: the sheets and plain objects among them are scaled,
  * what is on a sheet is moved (and stretched) by its constraint to the sheet's old and new box, level by level (a sheet with `container.scale`: all of it
@@ -81,8 +88,11 @@ export function planSheetScale(objs: readonly CanvasObject[], fixed: WorldPoint,
     const now = out.get(pid)!;
     const list = kids.get(pid);
     if (!list || !isContainer(old)) continue;
-    const ob = worldBounds(old);
-    const nb = worldBounds(now);
+    // (a turned sheet: all of it is worked out as if not turned, about the middle it turns on, and turned again about its new middle)
+    const turn = old.rot ?? 0;
+    const was = worldPivot(old), is = worldPivot(now);
+    const ob = worldBounds(turn ? rotateAbout(old, was, -turn) : old);
+    const nb = worldBounds(turn ? rotateAbout(now, is, -turn) : now);
     const u = old.unit;
     const rel = (a: D.Dyadic, from: D.Dyadic): number => D.toNumber(D.shift(D.sub(a, from), -u));
     const Lx0 = rel(ob.max.x, ob.min.x), Ly0 = rel(ob.max.y, ob.min.y);
@@ -96,27 +106,37 @@ export function planSheetScale(objs: readonly CanvasObject[], fixed: WorldPoint,
         rehomed.set(c.id, space);
       }
       queue.push(c.id);
+      if (turn) c = rotateAbout(c, was, -turn);
       const cb = worldBounds(c);
       const x0 = rel(cb.min.x, ob.min.x), x1 = rel(cb.max.x, ob.min.x);
       const y0 = rel(cb.min.y, ob.min.y), y1 = rel(cb.max.y, ob.min.y);
       const k = old.container.scale === true || c.groups?.some((g) => generated.has(g)) ? ({ h: "scale", v: "scale" } as const) : constraintOf(c); // (scale contents: whatever the pins say, everything grows with the sheet)
+      const at = (r: number, axis: "x" | "y"): D.Dyadic => D.add(nb.min[axis], D.shift(D.fromNumber(r), u));
+      const put = (o: CanvasObject): void => void out.set(c.id, turn ? rotateAbout(o, is, turn) : o);
+      if (c.rot && k.h === "scale" && k.v === "scale" && Lx0 > 0 && Ly0 > 0) {
+        // (turned on its sheet: the point it turns about goes where the sheet's stretch takes it, and it stretches along its own sides by what
+        // the stretch does to each; strokes and text only as a whole)
+        const fx = Lx1 / Lx0, fy = Ly1 / Ly0, { c: co, s: si } = cosSin(c.rot), mid = worldPivot(c);
+        const whole = c.kind === "stroke" || c.kind === "text" || Math.abs(fx - fy) < 1e-9 * fx;
+        const a = whole ? Math.sqrt(fx * fy) : Math.hypot(fx * co, fy * si), b = whole ? a : Math.hypot(fx * si, fy * co);
+        put(translate(scaleAbout(c, mid, a, b, keepWidth, keepRadius), D.sub(at(rel(mid.x, ob.min.x) * fx, "x"), mid.x), D.sub(at(rel(mid.y, ob.min.y) * fy, "y"), mid.y)));
+        continue;
+      }
       let [nx0, nx1] = constrainSpan(k.h, Lx0, Lx1, x0, x1);
       let [ny0, ny1] = constrainSpan(k.v, Ly0, Ly1, y0, y1);
       const sx = x1 > x0 ? (nx1 - nx0) / (x1 - x0) : 1;
       const sy = y1 > y0 ? (ny1 - ny0) / (y1 - y0) : 1;
       let kxc = sx, kyc = sy;
-      // Strokes and text keep their shape (they only scale as a whole); turned objects are only moved.
+      // Strokes and text keep their shape (they only scale as a whole); objects turned on their sheet are only moved.
       if (c.kind === "stroke" || c.kind === "text") kxc = kyc = Math.sqrt(sx * sy);
-      if (c.rot && c.kind !== "path") kxc = kyc = 1;
-      if (c.rot && c.kind === "path") kxc = kyc = 1;
+      if (c.rot) kxc = kyc = 1;
       if (Math.abs(kxc - 1) < 1e-12) kxc = 1;
       if (Math.abs(kyc - 1) < 1e-12) kyc = 1;
       // (an object that kept its size sits where its start edge went; one that changed size is scaled about its old corner, then moved)
       if (kxc === 1) nx1 = nx0 + (x1 - x0);
       if (kyc === 1) ny1 = ny0 + (y1 - y0);
       const scaled = kxc !== 1 || kyc !== 1 ? scaleAbout(c, cb.min, kxc, kyc, keepWidth, keepRadius) : c;
-      const at = (r: number, axis: "x" | "y"): D.Dyadic => D.add(nb.min[axis], D.shift(D.fromNumber(r), u));
-      out.set(c.id, translate(scaled, D.sub(at(nx0, "x"), cb.min.x), D.sub(at(ny0, "y"), cb.min.y)));
+      put(translate(scaled, D.sub(at(nx0, "x"), cb.min.x), D.sub(at(ny0, "y"), cb.min.y)));
     }
   }
   for (const [id, space] of rehomed) out.set(id, homeObject(out.get(id)!, space));

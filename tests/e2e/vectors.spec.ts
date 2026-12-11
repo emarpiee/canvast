@@ -3019,6 +3019,15 @@ test("Make vector copy replaces an SVG picture with its shapes in the same place
   for (const k of ["minX", "minY", "maxX", "maxY"] as const) expect(Math.abs(after[k] - before[k]), `${k}: where the picture was`).toBeLessThan(1.5);
   await p.keyboard.press("Control+z");
   await expect.poll(async () => (await objs(app)).map((o) => o.kind)).toEqual(["image"]);
+  // Several at once: each in its own place, in one undo step.
+  await key(app, "Control+a");
+  await key(app, "Control+d");
+  await expect.poll(async () => (await objs(app)).length).toBe(2);
+  await key(app, "Control+a");
+  await p.locator('[data-ctx="vectorise"]').click();
+  await expect.poll(async () => (await objs(app)).map((o) => o.kind)).toEqual(["path", "path", "path", "path"]);
+  await p.keyboard.press("Control+z");
+  await expect.poll(async () => (await objs(app)).map((o) => o.kind)).toEqual(["image", "image"]);
 });
 
 test("WYSIWYG colours: a new shape's default outline is a real colour chosen for the canvas it is drawn on, and the canvas, a picture and an SVG all show exactly what is stored", async ({ app }) => {

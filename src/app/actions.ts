@@ -826,7 +826,7 @@ export function placeLinesBeside(doc: DocumentStore, editor: EditorState, view: 
   const gap = from.w * 0.08;
   const where = translate({ ...from, pixelW: size.w, pixelH: size.h, h: (from.w * size.h) / size.w }, D.shift(D.fromNumber(from.w + gap), from.unit), D.ZERO) as ImageObject;
   const { crop: _crop, ...at } = where;
-  importSvg(doc, editor, view, svg, at, true);
+  importSvg(doc, editor, view, svg, at);
 }
 
 /** New cards of a file, each showing its own page or view, in rows beside `from` (their width its width); one step of undo. */
@@ -2202,17 +2202,51 @@ export function pasteCssPaint(doc: DocumentStore, editor: EditorState, text: str
  * when there are several, picked. False (with a message) when the text is not a drawing the app can read.
  */
 /**
- * SVG text as editable shapes. Pasted, it lands under the pointer at half the view; with `over` (Make vector copy of an SVG picture) it
- * replaces that picture where it is, at its size, turn, layer, sheet and group (one undo step; the file stays in the library).
+ * SVG text as editable shapes. Pasted, it lands under the pointer at half the view; `over`: where that picture is, at its size, turn,
+ * layer, sheet and group (beside a card, its place is worked out by the caller).
  */
-export function importSvg(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject, /** `over` only says where: nothing is replaced. */ beside = false): boolean {
+export function importSvg(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject): boolean {
   if (editor.blockEdit()) return false;
-  const svg = parseSvg(text);
-  if (!svg) {
+  const objs = svgShapes(doc, editor, view, text, over);
+  if (!objs) {
     editor.message = "That is not an SVG drawing this app can read.";
     editor.changed();
     return false;
   }
+  doc.commit(doc.transaction(`Import SVG (${plural(objs.length, "shape")})`, objs));
+  editor.select(objs.map((o) => o.id));
+  editor.changed();
+  return true;
+}
+
+/**
+ * Make vector copy: each SVG picture replaced by its shapes where it is, at its size, turn, layer, sheet and group, all in one undo step (the
+ * files stay in the library). `texts`: each picture's SVG by its file; a picture whose file cannot be read stays as it is.
+ */
+export function vectorisePictures(doc: DocumentStore, editor: EditorState, view: ViewState, ids: readonly ObjectId[], texts: ReadonlyMap<string, string>): void {
+  if (editor.blockEdit()) return;
+  const made: CanvasObject[] = [], gone: ObjectId[] = [];
+  let unread = 0;
+  for (const id of ids) {
+    const o = doc.get(id);
+    if (o?.kind !== "image") continue;
+    const text = texts.get(o.assetId);
+    const objs = text === undefined ? null : svgShapes(doc, editor, view, text, o);
+    if (!objs) unread++;
+    else made.push(...objs), gone.push(id);
+  }
+  if (unread) editor.message = `${unread === 1 ? "One SVG picture" : `${unread} SVG pictures`} could not be read as a drawing.`;
+  if (gone.length) {
+    doc.commit(doc.transaction(`Make vector copy (${plural(made.length, "shape")})`, made, gone));
+    editor.select(made.map((o) => o.id));
+  }
+  editor.changed();
+}
+
+/** The shapes of SVG text, placed (see `importSvg`), not in the document yet; null when it is not a drawing the app can read. */
+function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject): CanvasObject[] | null {
+  const svg = parseSvg(text);
+  if (!svg) return null;
   const cam = view.camera;
   const vp = view.viewport;
   const at = screenToWorld(cam, vp, editor.pointerAt ?? { x: vp.width / 2, y: vp.height / 2 }); // (under the pointer, else the middle)
@@ -2267,12 +2301,7 @@ export function importSvg(doc: DocumentStore, editor: EditorState, view: ViewSta
     ...(s.name ? { name: s.name } : {}),
   } as PathObject));
   objs = [...masks.filter((m): m is PathObject => m !== null), ...objs];
-  if (objs.length > 1) objs = groupObjects(objs, over?.groups?.length ?? 0);
-  const shapes = `${objs.length} ${objs.length === 1 ? "shape" : "shapes"}`;
-  doc.commit(over && !beside ? doc.transaction(`Make vector copy (${shapes})`, objs, [over.id]) : doc.transaction(`Import SVG (${shapes})`, objs));
-  editor.select(objs.map((o) => o.id));
-  editor.changed();
-  return true;
+  return objs.length > 1 ? groupObjects(objs, over?.groups?.length ?? 0) : objs;
 }
 
 /** Whether a sheet hides what lies outside it (ADR 0108): one undo step. */

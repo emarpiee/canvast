@@ -4,8 +4,6 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 
 | ID | Item | Priority | Status | Notes |
 | --- | --- | --- | --- | --- |
-| B60 | "Turn into vector shapes" on the Actions bar shows for several SVG pictures selected at once, and turns each into editable shapes in its place (today it shows for one only) | high | open | Owner asked 2026-12-11 |
-| B61 | Resizing a rotated sheet with "Scale content" on scales the shapes inside with it; today they skew and slide out of place | high | open | Owner asked 2026-12-11 |
 | B3 | Faster test runs: each change runs only the tests whose code it touches, found from recorded coverage | medium | open | Approved, not started |
 | B4 | A vector network can have a fill for each closed region, not one fill for the whole network | medium | open | A limit listed in the README |
 | B5 | Check whether a vector network adds a point where two of its lines cross, so the regions they make are separate | medium | open | The README no longer lists this limit; confirm in the code, then close or keep |
@@ -55,6 +53,8 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 | B54 | The canvas's Dots pattern pans and zooms as smoothly as the grid (it lagged) | high | closed | 1.2.1; asked by the owner 2026-12-07 |
 | B58 | Every kind of item stays visible when zoomed into deeply, inside an auto layout or a clipping mask too, and dashed or dotted outlines keep their place | medium | closed | 1.2.25 |
 | B59 | A setting changed just before a reload (the canvas background colour) is sometimes lost in Chromium when the app is opened as a file, so it comes back as before | high | closed | 1.3.27: the settings' copy is taken back before the app draws anything |
+| B60 | "Turn into vector shapes" on the Actions bar shows for several SVG pictures selected at once, and turns each into editable shapes in its place (today it shows for one only) | high | closed | 1.3.93 |
+| B61 | Resizing a rotated sheet with "Scale content" on scales the shapes inside with it; today they skew and slide out of place | high | closed | 1.3.93 |
 | B14 | Choose what goes in a backup (Advanced export) | medium | removed | Found done: 0.55.34 |
 | B15 | A font's "Aa" on its card on a canvas | low | removed | Found done: 0.50.40 |
 | B16 | Search keywords in the library and on the canvas | medium | removed | Found done: 0.50.40 |
