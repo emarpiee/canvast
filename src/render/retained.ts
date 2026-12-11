@@ -100,6 +100,8 @@ const SURROUND_LEVELS = [2, 4, 6, 8];
 const ALL = Infinity;
 /** A picture enlarged more than this is too coarse to show. */
 const MAX_ENLARGE = 4096;
+/** A picture whose edge is further off than this (CSS px) is not carried into another frame: no number places it well. */
+const MAX_FAR = 2 ** 40;
 /** How many pictures let go are kept to be drawn into again: a new one for each stop of a zoom, left to the browser to clear away, filled a modest
  * chip's memory. */
 const MAX_SPARE = 3;
@@ -209,6 +211,11 @@ export class RetainedView<V> {
   /** The view is shown sharp, as it is: nothing of it is left to draw (what is round it may be; tests read pixels then). */
   get settled(): boolean {
     return !this.used || (!this.next && !this.previewNext && !!this.shown && this.shown.z === this.lastZ && this.dirty !== "all" && !this.dirty.length);
+  }
+
+  /** How many things the picture shown holds. */
+  get count(): number {
+    return this.shown?.boxes.size ?? 0;
   }
 
   /** What is held now: how many pictures, and their bytes (those let go and kept to draw into, too). */
@@ -440,7 +447,7 @@ export class RetainedView<V> {
       if (!s || s.frameId !== old) return this.drop(s);
       const at = worldToScreen(was, vp, s.origin), k = 2 ** (wasZ - s.z);
       // (so far off that its place is past any number: not in view. Carried, it threw on this frame and on every one after, and the view stayed as it was)
-      if (!Number.isFinite(at.x) || !Number.isFinite(at.y) || !Number.isFinite(at.x + s.w * k) || !Number.isFinite(at.y + s.h * k)) return this.drop(s);
+      if (![at.x, at.y, at.x + s.w * k, at.y + s.h * k].every((v) => Math.abs(v) < MAX_FAR)) return this.drop(s);
       if (at.x >= vp.width || at.y >= vp.height || at.x + s.w * k <= 0 || at.y + s.h * k <= 0) return this.drop(s);
       s.frameId = frameId;
       s.z = z - (wasZ - s.z);

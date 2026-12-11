@@ -131,7 +131,7 @@ test("every kind of thing on one canvas: panned, zoomed slow and fast, dragged, 
   // a real canvas of boards, texts, shapes and clipped drawings
   await p.getByTestId("save-status").click();
   await p.getByTestId("set-import-input").setInputFiles(resolve("docs/brand/canvast-brand-guidelines.canvast"));
-  await p.getByTestId("choose-ok").click();
+  await p.getByTestId("choose-ok").click({ timeout: 5000 }).catch(() => undefined); // (asked only when there is something to add it to)
   await p.getByTestId("confirm-ok").click();
   await p.getByTestId("toast").filter({ hasText: /Imported/ }).waitFor({ timeout: 60_000 });
   await p.keyboard.press("Escape");

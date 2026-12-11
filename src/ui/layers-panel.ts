@@ -88,6 +88,22 @@ export function layerTree(objects: readonly CanvasObject[]): Node[] {
   const groups = new Map<string, Node>();
   const byId = new Map(objects.map((o) => [o.id, o]));
   const sheets = new Map<string, Node>();
+  /** The rows `o` goes among: its groups' (made when first needed), in `rows`. A group the sheet it is on is in holds the sheet, not what is on it apart. */
+  const inGroups = (o: CanvasObject, up: readonly CanvasObject[], rows: Node[]): Node[] => {
+    for (const gid of o.groups ?? []) {
+      if (up.some((a) => a.groups?.includes(gid))) continue;
+      let g = groups.get(gid);
+      if (!g) {
+        g = { id: gid, group: true, members: [], children: [], z: o.z };
+        groups.set(gid, g);
+        rows.push(g);
+      }
+      g.members.push(o);
+      g.z = Math.max(g.z, o.z);
+      rows = g.children;
+    }
+    return rows;
+  };
   /** The row of a sheet, made (inside its own sheet's row) when first needed. */
   const sheetNode = (f: PathObject & { container: { clip: boolean } }): Node => {
     let n = sheets.get(f.id);
@@ -95,7 +111,7 @@ export function layerTree(objects: readonly CanvasObject[]): Node[] {
       n = { id: f.id, group: true, sheet: f, members: [f], children: [], z: f.z };
       sheets.set(f.id, n);
       const up = ancestorsOf((id) => byId.get(id), f);
-      (up[0] ? sheetNode(up[0]).children : roots).push(n);
+      inGroups(f, up, up[0] ? sheetNode(up[0]).children : roots).push(n);
       for (const a of up) {
         const an = sheetNode(a);
         an.members.push(f);
@@ -122,16 +138,7 @@ export function layerTree(objects: readonly CanvasObject[]): Node[] {
         siblings = fn.children;
       }
     }
-    for (const gid of o.groups ?? []) {
-      let g = groups.get(gid);
-      if (!g) {
-        g = { id: gid, group: true, members: [], children: [], z: o.z };
-        groups.set(gid, g);
-        siblings.push(g);
-      }
-      g.members.push(o);
-      siblings = g.children;
-    }
+    siblings = inGroups(o, chain, siblings);
     siblings.push({ id: o.id, group: false, members: [o], children: [], z: o.z });
   }
   return roots;

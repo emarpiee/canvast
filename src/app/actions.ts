@@ -109,7 +109,8 @@ export function deleteSelection(doc: DocumentStore, editor: EditorState): void {
 /** Group the selection (at least two units) into one group at the level the user is working at. */
 export function groupSelection(doc: DocumentStore, editor: EditorState): void {
   if (editor.blockEdit()) return;
-  const objs = selected(doc, editor);
+  // (a sheet with what is on it is one thing: the sheets are grouped, and what is on them goes with them as it is)
+  const objs = rootsOf(selected(doc, editor));
   const level = editor.entered.length;
   if (new Set(objs.map((o) => o.groups?.[level] ?? o.id)).size < 2) return;
   doc.commit(doc.transaction(`Group ${objs.length} objects`, groupObjects(objs, level)));
@@ -119,7 +120,8 @@ export function groupSelection(doc: DocumentStore, editor: EditorState): void {
 /** Dissolve the selected groups (one level): the members stay selected. */
 export function ungroupSelection(doc: DocumentStore, editor: EditorState): void {
   if (editor.blockEdit()) return;
-  const changed = ungroupObjects(selected(doc, editor), editor.entered.length);
+  // (the groups of the sheets selected, not those of what is on them)
+  const changed = ungroupObjects(rootsOf(selected(doc, editor)), editor.entered.length);
   if (!changed.length) return;
   doc.commit(doc.transaction("Ungroup", changed));
   editor.changed();

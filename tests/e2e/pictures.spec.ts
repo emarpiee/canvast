@@ -1111,7 +1111,7 @@ test("an objects fill follows a source while it is being resized, before the rel
 
 test("an objects fill of a sheet follows a picture on the sheet: while it is dragged (the rest of the view too), once let go, and when it is deleted", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("import-input").setInputFiles({ name: "icon.png", mimeType: "image/png", buffer: makePng(48, 48, (x, y) => ((x >> 3) + (y >> 3)) % 2 ? [220, 40, 40, 255] : [40, 80, 230, 255]) });
+  await p.getByTestId("import-input").setInputFiles({ name: "icon.png", mimeType: "image/png", buffer: makePng(120, 120, (x, y) => ((x >> 3) + (y >> 3)) % 2 ? [220, 40, 40, 255] : [40, 80, 230, 255]) });
   await expect.poll(async () => (await objs(app)).length).toBe(1);
   const icon = (await objs(app))[0]!.id;
   const boxOf = async () => (await p.evaluate((id) => window.__canvastDebug.objectScreen(id)!.box, icon));

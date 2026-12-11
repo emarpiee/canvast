@@ -414,7 +414,6 @@ export function createCanvasView(d: CanvasViewDeps) {
       const into = shot ? ctx : baseCtx;
       if (!shot) {
         if (base.width !== ctx.canvas.width || base.height !== ctx.canvas.height) (base.width = ctx.canvas.width), (base.height = ctx.canvas.height);
-        baseCtx.setTransform(ctx.getTransform());
       }
       baseKey = shot ? null : key;
       let kept = false;
@@ -428,6 +427,9 @@ export function createCanvasView(d: CanvasViewDeps) {
       ctx.globalCompositeOperation = "copy"; // (the picture replaces what was there, its see-through parts too)
       ctx.drawImage(base, 0, 0);
       ctx.restore();
+      // (the outlines, handles and names next are in CSS px: the canvas is drawn by way of `base`, so nothing else sets its scale. Left out, they
+      // lay in the wrong place, at the wrong size, on every screen scaled other than 100%)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     // (the selection, hover and names below are only looked up when wanted: the drawn things' list is not kept with the picture)
     if (reuse) visible = null;
@@ -554,7 +556,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       baseMs: t1 - t0,
       visibleMs: t2 - t1,
       drawMs: t3 - t2,
-      visibleCount: visible?.length ?? 0,
+      visibleCount: visible?.length ?? (retained.used ? retained.count : 0),
     };
     stats.last = b;
     return b;

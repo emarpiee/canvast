@@ -48,6 +48,27 @@ describe("layers panel data (ADR 0024)", () => {
     expect(tree.map((n) => n.group)).toEqual([true, false]); // the group (its top member is c) in front of b
     expect(tree[0]!.children.map((n) => n.id)).toEqual([c!.id, a!.id]);
   });
+
+  it("sheets in a group: a row of the group with each sheet's row in it, what is on them still on them, its own groups too", async () => {
+    const { layerTree } = await import("../../src/ui/layers-panel");
+    const { rowMembers, rowMembersIndex, planLayerMove } = await import("../../src/doc/layer-move");
+    const sheet = (z: number) => ({ ...stroke(z), kind: "path", sub: [], fill: null, stroke: null, container: { clip: true } }) as unknown as CanvasObject;
+    const [s1, s2] = groupObjects([sheet(1), sheet(4)], 0) as [CanvasObject, CanvasObject];
+    const gid = s1.groups![0]!;
+    const own = groupObjects([{ ...stroke(2), parent: s1.id }, { ...stroke(3), parent: s1.id }], 0); // a group on the first sheet
+    const on2 = { ...stroke(5), parent: s2.id, groups: [gid] }; // (as grouped before this: the sheet's group on what is on it too)
+    const all: CanvasObject[] = [s1, s2, ...own, on2, stroke(6)];
+    const tree = layerTree(all);
+    expect(tree.map((n) => n.id)).toEqual([all[5]!.id, gid]);
+    expect(tree[1]!.children.map((n) => n.id)).toEqual([s2.id, s1.id]);
+    expect(tree[1]!.children[0]!.children.map((n) => n.id), "on the second sheet").toEqual([on2.id]);
+    expect(tree[1]!.children[1]!.children.map((n) => n.id), "its own group, on the first").toEqual([own[0]!.groups![0]]);
+    for (const members of [rowMembers(all, gid), rowMembersIndex(all)(gid)]) expect(new Set(ids(members)), "the group's row is all of it").toEqual(new Set(ids(all.slice(0, 5))));
+    const moved = planLayerMove(all, [gid], all[5]!.id, "before");
+    if ("problem" in moved) throw new Error(moved.problem);
+    const now = new Map(moved.next.map((o) => [o.id, o]));
+    expect(own.map((o) => [now.get(o.id)!.parent, now.get(o.id)!.groups]), "moved, what is on a sheet stays on it, in its own group").toEqual(own.map((o) => [s1.id, o.groups]));
+  });
 });
 
 describe("import grid (ADR 0030)", () => {

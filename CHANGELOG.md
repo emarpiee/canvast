@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.99 — Sheets group whole; outlines right on scaled screens (2026-12-11)
+
+- **Fixed:** grouping sheets put what is on them in a group on the first one, in Layers: the sheets are in the group, and what is on each stays on it, ungrouping too ([Layers panel](README.md#layers-panel))
+- **Fixed before release:** on a screen scaled other than 100%, the outlines, handles and names lay in the wrong place ([Rendering](README.md#rendering))
+- **Fixed before release:** a jump of hundreds of zoom levels could leave the view stuck; the info bar said 0 in view ([Rendering](README.md#rendering))
+
 ## 1.3.98 — A sheet with no fill as a pattern (2026-12-11)
 
 - **Fixed:** a sheet with no fill could not be chosen as the objects of a fill, only the things on it: a click inside it where nothing is, or on its name, takes it with what is on it ([Fill and outline](README.md#fill-and-outline))
