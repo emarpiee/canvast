@@ -12,11 +12,11 @@ import { fromLocal, normalize } from "../core/frames";
 import type { WorldPoint } from "../core/camera";
 import type { AssetLibrary } from "../assets/asset-library";
 import type { DocumentStore } from "../doc/document-store";
-import type { ObjectId, PathObject } from "../doc/model";
+import type { CanvasObject, ObjectId, PathObject } from "../doc/model";
 import { drawObjects } from "../render/scene-renderer";
 import type { EditorState } from "./editor-state";
 import type { SceneTheme } from "../render/scene-renderer";
-import { projectObject } from "../render/projection";
+import { projectObject, projectedAs } from "../render/projection";
 import type { ProjectedObject } from "../render/projection";
 import { visibleObjects } from "../render/scene-view";
 import type { FrameIndex } from "../scene/frame-index";
@@ -100,7 +100,7 @@ export function paintExport(deps: RenderDeps, t: ExportTarget, ctx: CanvasRender
   if (deps.editor) {
     // (the canvas shows a selection being moved see-through; a picture of it shows the objects as they will be)
     const moving = deps.editor.previewIds();
-    list = list.map((po) => (moving.has(po.obj.id) ? { ...po, obj: { ...po.obj, opacity: deps.doc.get(po.obj.id)?.opacity ?? po.obj.opacity } } : po));
+    list = list.map((po) => (moving.has(po.obj.id) ? projectedAs(po, { ...po.obj, opacity: deps.doc.get(po.obj.id)?.opacity ?? po.obj.opacity } as CanvasObject) : po));
   }
   if (withHidden) {
     // (a texture's tile may be made of objects that are hidden: they are in no index, so they are projected on their own, and put in paint order)

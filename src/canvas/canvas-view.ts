@@ -16,7 +16,7 @@ import type { Theme } from "../render/canvas2d-renderer";
 import { batchRuns, drawObjects, drawOverlays, drawCropGhost } from "../render/scene-renderer";
 import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
-import { coverObject, projectObject } from "../render/projection";
+import { coverObject, projectObject, projectedAs } from "../render/projection";
 import { RetainedView } from "../render/retained";
 import { adjustReach } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
@@ -527,7 +527,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       const rows: Choice[] = hits.length ? [] : d.choicesAt(editor.revealAt).filter((c) => c.from === "selection");
       // (each row by its own key, a group's id for a group: shown by its first thing, so two rows never share one)
       const keyOf = (c: Choice): string => c.key ?? c.ids[0]!;
-      if (rows.length) hits = rows.flatMap((c) => all.filter((po) => po.obj.id === c.ids[0]).map((po) => (keyOf(c) === po.obj.id ? po : { ...po, obj: { ...po.obj, id: keyOf(c) } as CanvasObject })));
+      if (rows.length) hits = rows.flatMap((c) => all.filter((po) => po.obj.id === c.ids[0]).map((po) => (keyOf(c) === po.obj.id ? po : projectedAs(po, { ...po.obj, id: keyOf(c) } as CanvasObject))));
       editor.revealRows = rows.length ? new Map(rows.map((c) => [keyOf(c), { ids: c.ids, enter: c.enter }])) : null;
       const rowName = new Map(rows.map((c) => [keyOf(c), c.label]));
       const name = (po: ProjectedObject): string => rowName.get(po.obj.id) ?? name0(po);

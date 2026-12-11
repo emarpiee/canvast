@@ -175,6 +175,11 @@ export interface RotatedView {
   readonly cy: number;
 }
 
+/** `po` with another object in it, its lazy parts (its projection, a path's points) kept: a plain copy loses them, and drawing it fails. */
+export function projectedAs(po: ProjectedObject, obj: CanvasObject): ProjectedObject {
+  return Object.create(Object.getPrototypeOf(po) as object, { ...Object.getOwnPropertyDescriptors(po), obj: { value: obj, enumerable: true, configurable: true, writable: true } }) as ProjectedObject;
+}
+
 class Projected implements ProjectedObject {
   private p: Projection | null;
   constructor(

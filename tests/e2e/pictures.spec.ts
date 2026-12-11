@@ -1109,39 +1109,44 @@ test("an objects fill follows a source while it is being resized, before the rel
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("an objects fill of a sheet follows what is on the sheet: while it is dragged, once let go, and when it is deleted", async ({ app }) => {
+test("an objects fill of a sheet follows a picture on the sheet: while it is dragged (the rest of the view too), once let go, and when it is deleted", async ({ app }) => {
   const p = app.page;
-  await p.keyboard.press("u");
-  await p.locator('[data-shape-kind="ellipse"]').click();
-  await app.drag({ x: 920, y: 270 }, { x: 980, y: 330 }, 6);
+  await p.getByTestId("import-input").setInputFiles({ name: "icon.png", mimeType: "image/png", buffer: makePng(48, 48, (x, y) => ((x >> 3) + (y >> 3)) % 2 ? [220, 40, 40, 255] : [40, 80, 230, 255]) });
+  await expect.poll(async () => (await objs(app)).length).toBe(1);
+  const icon = (await objs(app))[0]!.id;
+  const boxOf = async () => (await p.evaluate((id) => window.__canvastDebug.objectScreen(id)!.box, icon));
+  const b = await boxOf();
   await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
-  await app.drag({ x: 900, y: 250 }, { x: 1100, y: 450 }, 6); // (a sheet drawn round it takes it)
-  const dot = await p.evaluate(() => window.__canvastDebug.objects().find((o) => (o as { parent?: string }).parent)! as { id: string });
-  expect(dot, "the ellipse is on the sheet").toBeTruthy();
-  await pickedRect(app, [400, 220], [700, 520]);
-  await objectsFill(app, [670, 500], [1080, 440]); // the fill: the sheet
-  const look = async () => {
-    const out: string[] = [];
-    for (let y = 235; y < 520; y += 9) for (let x = 410; x < 700; x += 9) out.push((await px(app, x, y)).join());
-    return out.join(" ");
-  };
+  await app.drag({ x: b.minX - 60, y: b.minY - 60 }, { x: b.maxX + 60, y: b.maxY + 60 }, 6); // (a sheet drawn round it takes it)
+  expect((await objs(app)).find((o) => o.id === icon), "the picture is on the sheet").toHaveProperty("parent");
+  await pickedRect(app, [880, 200], [1120, 540]);
+  await objectsFill(app, [1000, 370], [b.minX - 40, b.maxY + 40]); // the fill: the sheet
+  /** The pixels of an area. */
+  const look = (x0: number, y0: number, x1: number, y1: number) => p.evaluate(([a0, c0, a1, c1]) => {
+    const c = document.getElementById("canvas") as HTMLCanvasElement, k = c.width / c.clientWidth;
+    return [...c.getContext("2d")!.getImageData(a0! * k, c0! * k, (a1! - a0!) * k, (c1! - c0!) * k).data].join();
+  }, [x0, y0, x1, y1]);
+  const fill = () => look(890, 210, 1110, 530);
+  const sheet = () => look(b.minX - 55, b.minY - 55, b.maxX + 55, b.maxY + 55);
   await p.keyboard.press("v");
-  await p.evaluate((id) => window.__canvastDebug.select([id]), dot.id);
+  await p.evaluate((id) => window.__canvastDebug.select([id]), icon);
   await app.frame();
-  const before = await look();
-  await p.mouse.move(950, 300);
+  const before = await fill(), sheetBefore = await sheet();
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  await p.mouse.move(cx, cy);
   await p.mouse.down();
-  await p.mouse.move(1030, 390, { steps: 6 });
+  await p.mouse.move(cx + 30, cy + 25, { steps: 6 });
   await app.frame();
-  const during = await look();
-  expect(during, "the fill follows while it is dragged").not.toBe(before);
+  const during = await fill();
+  expect(await sheet(), "the picture moves on the screen while it is dragged").not.toBe(sheetBefore);
+  expect(during, "and the fill follows").not.toBe(before);
   await p.mouse.up();
   await app.frame();
-  const after = await look();
+  const after = await fill();
   expect(after, "and once let go").not.toBe(before);
   await p.keyboard.press("Delete");
   await app.frame();
-  expect(await look(), "and when it is deleted").not.toBe(after);
+  expect(await fill(), "and when it is deleted").not.toBe(after);
   expect(app.consoleErrors).toEqual([]);
 });
 

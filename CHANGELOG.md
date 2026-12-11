@@ -2,6 +2,7 @@
 
 ## 1.3.96 — A pattern of a sheet follows what is on it (2026-12-11)
 
+- **Fixed:** with a pattern made of canvas objects in view, dragging or resizing a picture it is made of, or the sheet it is on, showed nothing until it was let go: the moved picture was drawn into the pattern without its size, and every frame failed ([Fill and outline](README.md#fill-and-outline))
 - **Fixed:** a shape filled with a sheet (an objects fill) did not change while a thing on that sheet was dragged, nor once it was let go, added or deleted: it follows anything on the sheet, and on the sheets in it, at each step ([Fill and outline](README.md#fill-and-outline))
 
 ## 1.3.95 — The view never stuck or bare (2026-12-11)
