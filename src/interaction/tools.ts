@@ -658,6 +658,26 @@ export function attachTools(
     return !!b && [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]].every(([x, y]) => pointInPolygon(x!, y!, poly));
   };
 
+  /**
+   * What a selection box takes of sheets, as design tools' frames: a sheet all in it, or with nothing on it, is taken whole; of one it only
+   * reaches, what it touches on it; but once one sheet is taken whole, so is every other it reaches. A sheet in a group not gone into: the group.
+   */
+  const boxed = (ids: readonly ObjectId[], poly: ArrayLike<number>): ObjectId[] => {
+    const objs = ids.map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o);
+    if (!objs.some((o) => isContainer(o) || o.parent !== undefined)) return [...ids];
+    const holds = new Set([...doc.all()].flatMap((o) => (o.parent !== undefined && !o.hidden ? [o.parent] : [])));
+    const isSheet = (o: CanvasObject): boolean => isContainer(o) && !isMaskSheet(o);
+    const whole = (o: CanvasObject): boolean => !holds.has(o.id) || withinShape(o, poly);
+    const sheetsWhole = objs.some((o) => isSheet(o) && o.parent === undefined && whole(o));
+    const out = new Set<ObjectId>();
+    for (const o of objs) {
+      const root = ancestorsOf((id) => doc.get(id), o).at(-1) ?? o;
+      if (isSheet(root) && (inClosedGroup(root) || sheetsWhole)) out.add(root.id);
+      else if (!isSheet(o) || whole(o)) out.add(o.id);
+    }
+    return [...out];
+  };
+
   // ---- object eraser (ADR 0022) ------------------------------------------
   /** What a swipe will remove: the touched objects, widened to whole groups or not; locked members never. */
   const erasing = (picked: ReadonlySet<ObjectId>): Set<ObjectId> => {
@@ -2235,9 +2255,13 @@ export function attachTools(
     if (![...doc.all()].some((o) => isContainer(o)) || editor.readOnly) return moved;
     const ids = new Set(moved.map((o) => o.id));
     const target = sheetAt(pointer.x, pointer.y, ids)?.id;
+    // (what is in a group stays where its group is: moved on its own inside it, it goes into no sheet; the whole group moved, it does)
+    const split = new Set<string>();
+    if (moved.some((o) => o.groups?.length)) for (const o of doc.all()) if (!ids.has(o.id)) for (const gid of o.groups ?? []) split.add(gid);
     const changed = new Set<ObjectId>();
     const reparented = moved.map((o) => {
       if (o.parent !== undefined && ids.has(o.parent)) return o;
+      if (o.groups?.some((gid) => split.has(gid))) return o;
       if (o.parent === target) return o;
       changed.add(o.id);
       const { parent: _p, ...rest } = o;
@@ -2790,7 +2814,7 @@ export function attachTools(
       case "lasso": {
         const poly = editor.lasso!;
         editor.lasso = null;
-        if (!cancelled) pick(lassoSelect(unlocked(visible()), poly, editor.lassoFilter), e.shiftKey, poly);
+        if (!cancelled) { const got = lassoSelect(unlocked(visible()), poly, editor.lassoFilter); pick(editor.lassoFilter === "all" ? boxed(got, poly) : got, e.shiftKey, poly); };
         break;
       }
       case "press": {
@@ -2831,7 +2855,8 @@ export function attachTools(
         editor.marquee = null;
         if (!cancelled) {
           const box = { minX: Math.min(m.x0, m.x1), minY: Math.min(m.y0, m.y1), maxX: Math.max(m.x0, m.x1), maxY: Math.max(m.y0, m.y1) };
-          pick(boxSelect(unlocked(visible()), box), g.additive, [box.minX, box.minY, box.maxX, box.minY, box.maxX, box.maxY, box.minX, box.maxY]);
+          const poly = [box.minX, box.minY, box.maxX, box.minY, box.maxX, box.maxY, box.minX, box.maxY];
+          pick(boxed(boxSelect(unlocked(visible()), box), poly), g.additive, poly);
         }
         break;
       }

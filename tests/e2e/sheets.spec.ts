@@ -292,12 +292,52 @@ test("sheets in a group, as design tools: the group holds the sheets, what is on
   const first = (kids[0] as unknown as { parent: string }).parent;
   await p.mouse.dblclick(x0, 370);
   await expect.poll(sel, { message: "a double-click goes in: the sheet" }).toEqual([first, kids[0]!.id].sort());
-  await key(app, "Escape");
-  await key(app, "Escape");
+  const none = async () => { await key(app, "Escape"); await key(app, "Escape"); await p.mouse.click(1150, 650); await expect.poll(sel).toEqual([]); };
+  await none();
+  await app.drag({ x: 400, y: 500 }, { x: 500, y: 380 }, 6);
+  await expect.poll(sel, { message: "a selection box that reaches into a grouped sheet takes the group" }).toEqual(everything);
+  await none();
   await key(app, "Control+a");
   await key(app, "Control+Shift+g");
   expect(Object.values(await groups()), "ungrouped: the sheets are as they were").toEqual(all.map(() => 0));
   expect((await objs(app)).map((o) => (o as unknown as { parent?: string }).parent).filter(Boolean).length).toBe(2);
+  // loose sheets and a selection box, as frames: one only reached gives what is touched on it; one all in the box comes whole, and then so does one reached
+  await none();
+  await app.drag({ x: 400, y: 500 }, { x: 500, y: 380 }, 6);
+  await expect.poll(sel, { message: "reached: what is touched on it" }).toEqual([kids[0]!.id]);
+  await none();
+  await app.drag({ x: 400, y: 500 }, { x: 660, y: 260 }, 6);
+  await expect.poll(sel, { message: "all in the box: the sheet" }).toEqual([first, kids[0]!.id].sort());
+  await none();
+  await app.drag({ x: 400, y: 500 }, { x: 750, y: 260 }, 6);
+  await expect.poll(sel, { message: "and the one it reaches, whole" }).toEqual(everything);
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("a group and a sheet, as design tools: one thing of it dragged stays in the group, off the sheet; the whole group dragged goes onto it, and off again", async ({ app }) => {
+  const p = app.page;
+  await key(app, "u");
+  await drag(app, [420, 320], [480, 380]);
+  await drag(app, [420, 420], [480, 480]);
+  await key(app, "v");
+  const [a, b] = (await objs(app)).map((o) => o.id);
+  await key(app, "Control+a");
+  await key(app, "Control+g");
+  await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
+  await drag(app, [700, 280], [1000, 580]);
+  const sheet = (await objs(app)).at(-1)!.id;
+  await key(app, "v");
+  const on = async () => Object.fromEntries((await objs(app)).map((o) => [o.id, (o as unknown as { parent?: string }).parent ?? null]));
+  const select = (ids: string[]) => p.evaluate((x) => window.__canvastDebug.select(x), ids);
+  await select([a!]);
+  await app.drag({ x: 450, y: 350 }, { x: 850, y: 350 }, 8);
+  expect((await on())[a!], "one of a group stays in it").toBeNull();
+  await key(app, "Control+z");
+  await select([a!, b!]);
+  await app.drag({ x: 450, y: 350 }, { x: 850, y: 350 }, 8);
+  expect(await on(), "the whole group goes onto the sheet").toEqual({ [a!]: sheet, [b!]: sheet, [sheet]: null });
+  await app.drag({ x: 850, y: 350 }, { x: 450, y: 350 }, 8);
+  expect(await on(), "and off it").toEqual({ [a!]: null, [b!]: null, [sheet]: null });
   expect(app.consoleErrors).toEqual([]);
 });
 

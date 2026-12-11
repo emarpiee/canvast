@@ -869,6 +869,12 @@ test("a text can be filled with a gradient and given an outline: set in the opti
   const left = await ink(b0.minX, mid), right = await ink(mid, b0.maxX);
   expect(left.n).toBeGreaterThan(50);
   expect(right.red - left.red).toBeGreaterThan(80); // (a new gradient runs from the colour to nothing: the right half is lighter)
+  // typed in, its letters have the gradient too
+  await p.mouse.dblclick(mid, (b0.minY + b0.maxY) / 2);
+  await expect(p.getByTestId("text-editor")).toBeVisible();
+  expect(await p.getByTestId("text-editor").evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundImage.startsWith("linear-gradient("), c.backgroundClip]; })).toEqual([true, "text"]);
+  await finish(p);
+  await p.evaluate((id) => { window.__canvastDebug.setTool("select"); window.__canvastDebug.select([id]); }, (await textObjects(p))[0]!.id);
 
   // An outline: a colour and a width; more is drawn round the letters, and it is stored as a share of the size.
   const before = (await ink(b0.minX - 10, b0.maxX + 10)).n;

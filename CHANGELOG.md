@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.109 — Sheets in a selection box and a drag (2026-12-11)
+
+- **Changed:** a selection box or lasso takes a sheet whole when all of it is inside, or nothing is on it; of one it only reaches, what it touches on it, unless another sheet comes whole. A group with a sheet in it comes whole ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed:** one thing of a group dragged over a sheet went onto it and stayed in the group too: it goes onto a sheet with its whole group ([Layers](README.md#layers))
+
 ## 1.3.108 — Typing in a balloon (2026-12-11)
 
 - **Fixed:** words typed in a speech balloon or a shape stood on a white box when it had no plain colour, so white ones could not be seen: the shape itself shows behind them, and words of nearly its own colour get a shade while typed ([Text](README.md#text))
