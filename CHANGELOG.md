@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.121 — Paste where you point, as big as it is (2026-12-11)
+
+- **Changed:** what is pasted is as big as it is, whatever the zoom it was copied at: it came out at about the size it had on the screen, rounded up or down ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed:** what was cut from a sheet and pasted elsewhere stayed on that sheet, which cut it off, or moved it into its auto layout: it goes on the sheet under the pointer, or on none ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed:** a sheet with things past its edge was pasted off the pointer, and a paste across very deep zooms came out at another size and place ([Arranging and snapping](README.md#arranging-and-snapping))
+
 ## 1.3.120 — Hidden names safe when the list is lost (2026-12-11)
 
 - **Fixed:** with *Lock hidden names* on and the workspace's `.canvast/hidden.json` lost, the hidden items stayed without their names, tags and notes: they come back from an encrypted copy of it this device keeps ([What the desktop app keeps on this computer](README.md#what-the-desktop-app-keeps-on-this-computer))

@@ -291,6 +291,8 @@ export class EditorState {
   openMask: string | null = null;
   /** Where the pointer is on the canvas (CSS px from its corner), or null when it is elsewhere: pasted things land there. Not a change: nothing redraws for it. */
   pointerAt: { x: number; y: number } | null = null;
+  /** The sheet under a point of the view, if any, but for `except` and what is on them. Set by the tools. */
+  sheetUnder: ((at: { x: number; y: number }, except: ReadonlySet<ObjectId>) => ObjectId | undefined) | null = null;
   /** A button for the notice that takes `message` (its label and what it does); the notice stack takes it with the message. */
   messageAction: { label: string; /** The command it runs (ADR 0205). */ command?: string; run(): void } | null = null;
   /** Work in progress (app/progress.ts): the notice stack shows it as a progress notice that stays until the work ends. */

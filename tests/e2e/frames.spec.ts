@@ -1924,7 +1924,7 @@ test("the pens differ: fine is one stroke, marker one translucent wide one, penc
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("copy, cut, paste and duplicate: Ctrl+C/X/V/D on the selection, pasted at the size it had on screen, one undo step each (ADR 0038)", async ({ app }) => {
+test("copy, cut, paste and duplicate: Ctrl+C/X/V/D on the selection, pasted as big as it is, under the pointer, one undo step each (ADR 0038)", async ({ app }) => {
   const p = app.page;
   const strokes = async () => (await p.evaluate(() => window.__canvastDebug.objects())) as unknown as Array<{ id: string }>;
   const boxOf = (id: string) => p.evaluate((i) => window.__canvastDebug.objectScreen(i)!.box, id);
@@ -1945,7 +1945,7 @@ test("copy, cut, paste and duplicate: Ctrl+C/X/V/D on the selection, pasted at t
   expect(await p.evaluate(() => window.__canvastDebug.selection())).toEqual([dup.id]);
   await p.keyboard.press("Control+z");
   expect(await strokes()).toHaveLength(1);
-  // Ctrl+C then, after zooming in two levels, Ctrl+V: the same size on screen, centred in the view.
+  // Ctrl+C then, after zooming in two levels, Ctrl+V: as big as it is (four times as many px), under the pointer.
   await p.keyboard.press("Control+a");
   await p.keyboard.press("Control+c");
   await p.evaluate(() => {
@@ -1957,7 +1957,7 @@ test("copy, cut, paste and duplicate: Ctrl+C/X/V/D on the selection, pasted at t
   await p.keyboard.press("Control+v");
   const pasted = (await strokes()).find((o) => o.id !== orig!.id)!;
   const pb = await boxOf(pasted.id);
-  expect(Math.abs(pb.maxX - pb.minX - (ob.maxX - ob.minX))).toBeLessThan(1.5);
+  expect(Math.abs(pb.maxX - pb.minX - 4 * (ob.maxX - ob.minX))).toBeLessThan(6);
   // it lands under the pointer
   expect(Math.abs((pb.minX + pb.maxX) / 2 - 900)).toBeLessThan(4);
   expect(Math.abs((pb.minY + pb.maxY) / 2 - 500)).toBeLessThan(4);

@@ -1223,6 +1223,92 @@ test("two selected move from a gap between them, in their box", async ({ app }) 
   expect(Math.abs((await boxOf(b.id)).minY - y0.minY - 80), "moved").toBeLessThan(8);
 });
 
+test("what is cut lands under the pointer, as big as it is: at any zoom and place, on another canvas, and off the sheet it was on", async ({ app }) => {
+  const p = app.page;
+  type O = { id: string; kind: string; parent?: string; groups?: string[] };
+  const objs = async () => (await p.evaluate(() => window.__canvastDebug.objects())) as unknown as O[];
+  const run = (id: string, options: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>), [id, options] as const);
+  /** The box of all of them on the screen, and px per world unit there. */
+  const all = () => p.evaluate(() => {
+    const d = window.__canvastDebug, seen = d.objects().filter((o) => !(o as { parent?: string }).parent).flatMap((o) => { const b = d.objectScreen(o.id)?.box; return b ? [b] : []; });
+    const c = d.camera();
+    return { minX: Math.min(...seen.map((b) => b.minX)), minY: Math.min(...seen.map((b) => b.minY)), maxX: Math.max(...seen.map((b) => b.maxX)), maxY: Math.max(...seen.map((b) => b.maxY)), zoom: c.zi + c.zf };
+  });
+  await p.evaluate(() => window.__canvastDebug.setSetting("snap.grid", false));
+  // a balloon with words, a text, a group, and a clipping sheet with a shape sticking far out of it
+  await key(app, "k");
+  await app.drag({ x: 420, y: 220 }, { x: 560, y: 330 });
+  await p.mouse.dblclick(490, 275);
+  await p.keyboard.type("Hello");
+  await p.mouse.click(1150, 690);
+  for (const x of [600, 660]) { await key(app, "u"); await app.drag({ x, y: 220 }, { x: x + 40, y: 260 }); }
+  await key(app, "v");
+  await app.drag({ x: 590, y: 210 }, { x: 720, y: 280 });
+  await key(app, "Control+g");
+  await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
+  await app.drag({ x: 760, y: 220 }, { x: 900, y: 340 });
+  await key(app, "u");
+  await app.drag({ x: 800, y: 260 }, { x: 1100, y: 600 }); // (begun on the sheet: on it)
+  await key(app, "v");
+  await key(app, "Escape");
+  const count = (await objs()).length;
+  const cam0 = await p.evaluate(() => window.__canvastDebug.camera());
+  const first = await all();
+  const size0 = (first.maxX - first.minX) / 2 ** first.zoom;
+  const spots = [{ x: 640, y: 400 }, { x: 700, y: 430 }, { x: 660, y: 380 }, { x: 720, y: 400 }];
+  let n = 0;
+  const moveAndCheck = async (what: string, go: () => Promise<void>): Promise<void> => {
+    await key(app, "Escape");
+    await key(app, "Control+a");
+    await key(app, "Control+x");
+    await expect.poll(async () => (await objs()).length, { message: `${what}: cut` }).toBe(0);
+    await go();
+    await app.frame();
+    const at = spots[n++ % spots.length]!;
+    await p.mouse.move(at.x - 20, at.y - 10);
+    await p.mouse.move(at.x, at.y);
+    await key(app, "Control+v");
+    await expect.poll(async () => (await objs()).length, { message: `${what}: pasted` }).toBe(count);
+    await app.frame();
+    const b = await all();
+    expect(Math.abs((b.minX + b.maxX) / 2 - at.x), `${what}: under the pointer, across`).toBeLessThan(4);
+    expect(Math.abs((b.minY + b.maxY) / 2 - at.y), `${what}: under the pointer, up and down`).toBeLessThan(4);
+    expect((b.maxX - b.minX) / 2 ** b.zoom / size0, `${what}: as big as it is`).toBeCloseTo(1, 2);
+  };
+  const cam = (zi: number, zf: number, cx = cam0.cx) => async () => void (await p.evaluate(([c, i, f, x]) => window.__canvastDebug.setCamera({ ...(c as object), cx: x, zi: i, zf: f, pz: Math.max(0, i as number) } as never), [cam0, zi, zf, cx] as const));
+  await moveAndCheck("the same view", async () => undefined);
+  await moveAndCheck("zoomed out a bit", cam(-1, 0.4));
+  await moveAndCheck("zoomed in a bit", cam(0, 0.4));
+  await moveAndCheck("far off", cam(0, 0.3, "5000000p0"));
+  await moveAndCheck("zoomed out a lot", cam(-5, 0.6));
+  // another canvas, at another zoom, and back
+  const go = async (click: () => Promise<void>, where: string) => {
+    if (await p.getByTestId("workspace-menu").isHidden()) await p.getByTestId("workspace-nav").click();
+    await click();
+    await expect(p.getByTestId("workspace-nav")).toContainText(where);
+    await key(app, "Escape");
+  };
+  await moveAndCheck("another canvas", async () => { await go(() => p.getByRole("button", { name: /^\+ New canvas/ }).last().click(), "Canvas 2"); await cam(-1, 0.8, "777p0")(); });
+  await moveAndCheck("back on the first canvas", async () => { await go(() => p.getByRole("menuitemradio", { name: /Canvas 1/ }).click(), "Canvas 1"); await cam(0, 0)(); });
+  // one thing of a sheet with auto layout: onto the bare canvas it is on no sheet; over the sheet, on it
+  const sheet = (await objs()).find((o) => (o as unknown as { container?: unknown }).container)!.id, kid = (await objs()).find((o) => o.parent === sheet)!.id;
+  await run("layer.setAutoLayout", { id: sheet, on: true });
+  await p.evaluate((i) => window.__canvastDebug.select([i]), kid);
+  await key(app, "Control+x");
+  await p.mouse.move(1140, 640);
+  await key(app, "Control+v");
+  const loose = (await objs()).at(-1)!;
+  expect(loose.parent, "off the sheet").toBeUndefined();
+  const lb = (await screenOfObject(app, loose.id))!.box;
+  expect(Math.abs((lb.minX + lb.maxX) / 2 - 1140), "under the pointer").toBeLessThan(4);
+  await key(app, "Control+x");
+  const sb = (await screenOfObject(app, sheet))!.box;
+  await p.mouse.move((sb.minX + sb.maxX) / 2, (sb.minY + sb.maxY) / 2);
+  await key(app, "Control+v");
+  expect((await objs()).find((o) => o.kind === "path" && o.parent === sheet), "on the sheet under the pointer").toBeTruthy();
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("copy, cut, paste and duplicate keep every kind of object whole, on the same canvas and on another", async ({ app }) => {
   const p = app.page;
   const drag = (a: [number, number], b: [number, number]) => app.drag({ x: a[0], y: a[1] }, { x: b[0], y: b[1] }, 6);

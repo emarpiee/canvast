@@ -360,6 +360,7 @@ export function attachTools(
     }
     return null;
   };
+  editor.sheetUnder = (at, except) => sheetAt(at.x, at.y, except)?.id;
   const nextPageName = (): string => {
     let n = 0;
     for (const o of doc.all()) if (isComicPage(o)) n = Math.max(n, Number(/^Page (\d+)$/.exec(o.name ?? "")?.[1] ?? 0));

@@ -283,7 +283,7 @@ export function copySelection(doc: DocumentStore, editor: EditorState, view: Vie
   const objs = copiedObjects(doc, editor);
   if (!objs.length) return false;
   const depth = depthOf(view.frameCamera);
-  const payload = buildPayload(objs, view.frame, Number(depth.levels) + depth.frac);
+  const payload = buildPayload(objs, view.frame, Number(depth.levels) + depth.frac, view.frameCamera.z);
   const text = plain ?? clipboardText(objs);
   inMemory = { payload, text };
   ownClipboard = true;
@@ -351,7 +351,7 @@ export const canPaste = (systemText: string | null): boolean => readClipboard(sy
 
 /**
  * Paste the copied objects centred under the pointer (on the middle of the view when the pointer has not been over it yet, each repeat
- * shifting them a little), at the size they had on screen when copied (as one undo step). They become the selection. Returns false if there is nothing to paste.
+ * shifting them a little), as big as they are (as one undo step). They become the selection. Returns false if there is nothing to paste.
  */
 export function pasteObjects(doc: DocumentStore, editor: EditorState, view: ViewState, systemText: string | null = null, inPlaceOffset = true): boolean {
   if (editor.blockEdit()) return false;
@@ -361,10 +361,14 @@ export function pasteObjects(doc: DocumentStore, editor: EditorState, view: View
   const vp = view.viewport;
   const shift = PASTE_STEP_PX * pastes;
   const p = editor.pointerAt;
-  const at = screenToWorld(cam, vp, p ?? { x: vp.width / 2 + (inPlaceOffset ? shift : 0), y: vp.height / 2 + (inPlaceOffset ? shift : 0) });
+  const to = p ?? { x: vp.width / 2 + (inPlaceOffset ? shift : 0), y: vp.height / 2 + (inPlaceOffset ? shift : 0) };
+  const at = screenToWorld(cam, vp, to);
   const depth = depthOf(view.frameCamera);
   try {
-    const { objects, moved } = instantiate(payload, doc.space, doc.topZ(), { frame: view.frame, at, depth: Number(depth.levels) + depth.frac });
+    // (on the sheet under the pointer, as what is dragged there goes on it, never still on the one it came from: that cut it off, or its auto
+    // layout moved it back into its row. Not on a sheet that was copied itself: its copy goes beside it)
+    const onto = editor.sheetUnder?.(to, new Set(payload.objects.map((o) => String(o["id"])))) ?? null;
+    const { objects, moved } = instantiate(payload, doc.space, doc.topZ(), { frame: view.frame, at, depth: Number(depth.levels) + depth.frac, zoom: view.frameCamera.z, view: Math.max(vp.width, vp.height), onto });
     doc.commit(doc.transaction(`Paste ${plural(objects.length, "object")}`, objects));
     editor.select(objects.map((o) => o.id));
     editor.message = moved ? "" : "Pasted in place (copied from a different space)";
@@ -384,7 +388,7 @@ export function duplicateSelection(doc: DocumentStore, editor: EditorState, view
   if (!objs.length) return;
   // Not through the clipboard, which keeps what was copied: the copy lands where the original is, a little offset.
   const depth = depthOf(view.frameCamera);
-  const payload = buildPayload(objs, view.frame, Number(depth.levels) + depth.frac);
+  const payload = buildPayload(objs, view.frame, Number(depth.levels) + depth.frac, view.frameCamera.z);
   const cam = view.camera;
   const centre = payload.centre;
   const at = centre

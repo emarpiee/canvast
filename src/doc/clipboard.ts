@@ -1,14 +1,16 @@
 import * as D from "../core/dyadic";
 import type { WorldPoint } from "../core/camera";
 import type { Frame, FrameSpace } from "../core/frames";
-import type { CanvasObject, SerializedObject } from "./model";
+import type { CanvasObject, ObjectId, SerializedObject } from "./model";
 import { deserializeObject, expressObjectIn, homeObject, inFrame, newObjectId, serializeObject } from "./model";
 import { unionBounds } from "./edit-ops";
+import { ancestorsOf, isContainer } from "./containers";
 
 /**
  * Copy and paste of canvas objects (ADR 0038). The clipboard holds the objects' stored form, the frame and depth
  * (log2 pixels per unit) of the view they were copied from, and the centre of their box. Pasting puts them centred
- * on a chosen point of the current view at the size they had on screen when copied: positions and sizes move by an
+ * on a chosen point of the current view at the size they are, as design tools do (or, where that could not be seen or would be far larger
+ * than the view, at the size they had on screen when copied): positions and sizes move by an
  * exact power of two (`unit` and the anchor offset shift together), so the geometry is never recomputed and
  * nothing is rounded, at any depth.
  */
@@ -20,15 +22,23 @@ export interface ClipboardPayload {
   depth: number;
   /** Centre of the objects' box in that frame (dyadic strings); null only in a payload of an older version, when they were in other frames. */
   centre: [string, string] | null;
+  /** The view's zoom in its frame, and their size on the screen then (log2 px of the longer side); absent in a payload of an older version. */
+  zoom?: number;
+  size?: number;
 }
+
+/** Pasted as big as they are while that is at least this many px on the screen, and at most this many views: else as big as they looked. */
+const MIN_PASTED_PX = 4, MAX_PASTED_VIEWS = 32;
 
 export class ClipboardError extends Error {}
 
-export function buildPayload(objs: readonly CanvasObject[], viewFrame: Frame, depth: number): ClipboardPayload {
+export function buildPayload(objs: readonly CanvasObject[], viewFrame: Frame, depth: number, zoom?: number): ClipboardPayload {
   const space = viewFrame.space;
   // (all in the view's frame, whichever frames they live in: what is pasted is placed from the view, never from where it came)
   const here = objs.map((o) => expressObjectIn(o, viewFrame));
-  const b = unionBounds(here);
+  // (the middle of what is seen: what a copied sheet cuts off lies past its edge)
+  const cutting = new Set(here.filter((o) => isContainer(o) && o.container.clip).map((o) => o.id)), byId = new Map(here.map((o) => [o.id, o]));
+  const b = unionBounds(here.filter((o) => !ancestorsOf((id) => byId.get(id), o).some((a) => cutting.has(a.id))));
   return {
     v: 1,
     // Hidden and locked are states of the copy's origin, not of the objects as pasted.
@@ -40,6 +50,7 @@ export function buildPayload(objs: readonly CanvasObject[], viewFrame: Frame, de
     }),
     viewFrame: space.uidOf(viewFrame),
     depth,
+    ...(zoom !== undefined && b ? { zoom, size: zoom + Math.max(D.log2Abs(D.sub(b.max.x, b.min.x)), D.log2Abs(D.sub(b.max.y, b.min.y))) } : {}),
     centre: b ? [D.toString(D.shift(D.add(b.min.x, b.max.x), -1)), D.toString(D.shift(D.add(b.min.y, b.max.y), -1))] : null,
   };
 }
@@ -56,8 +67,9 @@ export function parsePayload(text: string): ClipboardPayload | null {
 
 /**
  * New objects (new ids, groups renamed together) from a payload, for `space`. With a `target` (the view's frame, the
- * point to centre them on and the view's depth) they are moved there at their on-screen size, from any frame or canvas: the
+ * point to centre them on, the view's depth, its zoom in its frame and its size in px) they are moved there, as big as they are, from any frame or canvas: the
  * payload holds them in the frame of the view they were copied from. Without one they come back where they were. Stacking order is kept: `z` starts above `zTop`.
+ * `onto`: the sheet they are put on (null: the canvas itself), whatever sheet they came from; a sheet that was on none stays on none.
  */
 /** What a copy holds that names other objects, pointed at their copies: words stay with a shape that is copied too, and a connector with its balloons. */
 function linksCopied(o: CanvasObject, copyId: ReadonlyMap<string, string>): Partial<CanvasObject> {
@@ -76,7 +88,7 @@ function linksCopied(o: CanvasObject, copyId: ReadonlyMap<string, string>): Part
   return {};
 }
 
-export function instantiate(p: ClipboardPayload, space: FrameSpace, zTop: number, target?: { frame: Frame; at: WorldPoint; depth: number }): { objects: CanvasObject[]; moved: boolean } {
+export function instantiate(p: ClipboardPayload, space: FrameSpace, zTop: number, target?: { frame: Frame; at: WorldPoint; depth: number; zoom?: number; view?: number; onto?: ObjectId | null }): { objects: CanvasObject[]; moved: boolean } {
   let objs: CanvasObject[];
   try {
     // (placed from the view: the frame they came from need not exist here, on another canvas)
@@ -92,7 +104,13 @@ export function instantiate(p: ClipboardPayload, space: FrameSpace, zTop: number
   const groupIds = new Map<string, string>();
   const regroup = (g: string): string => groupIds.get(g) ?? (groupIds.set(g, newObjectId()), groupIds.get(g)!);
   const sameFrame = !!target && !!p.centre;
-  const k = sameFrame ? Math.round(p.depth - target!.depth) : 0;
+  let k = sameFrame ? Math.round(p.depth - target!.depth) : 0;
+  if (sameFrame && target!.zoom !== undefined && p.zoom !== undefined) {
+    // (as big as they are: only the levels between the two frames; their size on the screen changes by as much as the depth)
+    const px = (p.size ?? 0) + target!.depth - p.depth;
+    const seen = px >= Math.log2(MIN_PASTED_PX) && px <= Math.log2(Math.max(1, target!.view ?? 1) * MAX_PASTED_VIEWS);
+    k = Math.round(seen ? target!.depth - target!.zoom - (p.depth - p.zoom) : p.zoom - target!.zoom);
+  }
   const centre = sameFrame ? { x: D.parse(p.centre![0]), y: D.parse(p.centre![1]) } : null;
   const ordered = [...objs].sort((a, b) => a.z - b.z);
   // (a frame copied with what is inside it: the copies name the copied frame; one copied alone keeps its frame)
@@ -110,7 +128,9 @@ export function instantiate(p: ClipboardPayload, space: FrameSpace, zTop: number
         )
       : o;
     const links = linksCopied(moved, copyId);
-    return homeObject({ ...moved, ...links, id: copyId.get(o.id)!, z: zTop + 1 + i, ...(o.parent !== undefined ? { parent: copyId.get(o.parent) ?? o.parent } : {}), ...(o.attachmentTargetId !== null ? { attachmentTargetId: copyId.get(o.attachmentTargetId) ?? null } : {}), ...(o.groups ? { groups: o.groups.map(regroup) } : {}), ...(o.groupNames ? { groupNames: Object.fromEntries(Object.entries(o.groupNames).map(([k, v]) => [regroup(k), v])) } : {}), ...(o.boolOps ? { boolOps: Object.fromEntries(Object.entries(o.boolOps).map(([k, v]) => [regroup(k), v])) } : {}), ...(o.mask ? { mask: { ...o.mask, by: regroup(o.mask.by) } } : {}), ...(o.gen ? { gen: { ...o.gen, gid: regroup(o.gen.gid) } } : {}), ...(o.kind === "path" && o.result !== undefined ? { result: regroup(o.result) } : {}) } as CanvasObject, space);
+    const { parent: from, ...loose } = moved;
+    const on = from !== undefined && copyId.has(from) ? copyId.get(from) : target?.onto === undefined ? from : isContainer(o) && from === undefined ? undefined : (target.onto ?? undefined);
+    return homeObject({ ...loose, ...links, id: copyId.get(o.id)!, z: zTop + 1 + i, ...(on !== undefined ? { parent: on } : {}), ...(o.attachmentTargetId !== null ? { attachmentTargetId: copyId.get(o.attachmentTargetId) ?? null } : {}), ...(o.groups ? { groups: o.groups.map(regroup) } : {}), ...(o.groupNames ? { groupNames: Object.fromEntries(Object.entries(o.groupNames).map(([k, v]) => [regroup(k), v])) } : {}), ...(o.boolOps ? { boolOps: Object.fromEntries(Object.entries(o.boolOps).map(([k, v]) => [regroup(k), v])) } : {}), ...(o.mask ? { mask: { ...o.mask, by: regroup(o.mask.by) } } : {}), ...(o.gen ? { gen: { ...o.gen, gid: regroup(o.gen.gid) } } : {}), ...(o.kind === "path" && o.result !== undefined ? { result: regroup(o.result) } : {}) } as CanvasObject, space);
   });
   return { objects: out, moved: sameFrame };
 }
