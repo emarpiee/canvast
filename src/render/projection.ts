@@ -629,7 +629,7 @@ export function projectEntry(e: IndexEntry, cf: CellFrame, cam: Camera, vp: View
   }
   if (within && !o.adjust) {
     // (only what may reach that part of the view: its box, grown by its outline's half width and a few px; an adjustment or a shadow may reach further: kept)
-    const r = (o.kind === "path" || o.kind === "stroke" ? (o.width / 2) * s : 0) + 8;
+    const r = (o.kind === "path" || o.kind === "stroke" ? (o.width / 2) * s : o.kind === "image" && o.stroke !== undefined ? (o.width ?? 0) * s : 0) + 8;
     if (within.maxX < box.minX - r || within.minX > box.maxX + r || within.maxY < box.minY - r || within.minY > box.maxY + r) return null;
   }
   // No size cull here: the index only returns cells of levels drawn individually.

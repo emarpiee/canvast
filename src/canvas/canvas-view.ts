@@ -37,6 +37,7 @@ import { be } from "../doc/plural";
 import { labelOf } from "../ui/layers-panel";
 import { layoutHandles } from "../interaction/layout-handles";
 import { adjustsContents, descendantsOf, isContainer } from "../doc/containers";
+import { isInside } from "../doc/groups";
 import { hasShadow, needsNeighbours } from "../doc/adjust";
 import { AssetNames } from "../app/asset-names";
 import { isLabelled, itemLabels, labelCandidates } from "../render/item-label";
@@ -85,7 +86,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   // The canvas's things are drawn into a kept picture of the view (FigCraft's retained rendering).
   const retained = new RetainedView<typeof view.frameCamera>();
   /** Extra CSS px round an object's box for antialiasing, line width and adjustments. */
-  const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : 2) + adjustReach(po);
+  // (a picture's outline lies past its box, all of it when outside the edge: a shape's is in its box)
+  const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : po.obj.kind === "image" && po.obj.stroke !== undefined && !po.cover ? (po.obj.width ?? 0) * po.proj.ppu + 2 : 2) + adjustReach(po);
   /** The things `what` look different from now on (null: all of it). Where each is now is asked of the document, with the preview going on. */
   const dropKept = (what: Iterable<string> | null): void => {
     const fc = view.frameCamera, vp = view.viewport, editor = d.editor();
@@ -256,6 +258,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   // (the hover outline waits while the view pans or zooms, so the picture moves clean; cameras are replaced, never changed, on a move)
   let lastCam: unknown = null, movedAt = -Infinity, hoverTimer: ReturnType<typeof setTimeout> | null = null;
   /** The selected things as last projected, and what they were projected for. */
+  let groupCache: { key: string; of: (o: CanvasObject) => { id: string; name: string } | null } | null = null;
   let selCache: { key: unknown[]; list: ProjectedObject[] } | null = null;
   /** The frame of the canvas the kept picture was last drawn in (its pictures are carried into the next one the view moves into). */
   let keptFrame: Frame | null = null;
@@ -445,8 +448,30 @@ export function createCanvasView(d: CanvasViewDeps) {
       else for (const id of labelIds) if (sel.has(id)) out.add(id);
       return out;
     };
+    /** The groups selected whole, by the things in them (and on the sheets in them). Kept while the canvas and the selection stay. */
+    const wholeGroups = (): ((o: CanvasObject) => { id: string; name: string } | null) => {
+      const key = editor.selection.size ? `${doc.revision} ${selectionKey(editor.selection)} ${editor.entered.join()}` : "";
+      if (groupCache?.key !== key) {
+        const parts = new Map<string, { name: string; whole: boolean }>();
+        const level = editor.entered.length;
+        const of = (o: CanvasObject): string | undefined => (isInside(o, editor.entered) ? o.groups?.[level] : undefined);
+        if (key && [...editor.selection].some((id) => doc.get(id)?.groups?.length)) for (const o of doc.all()) {
+          const gid = of(o);
+          if (gid === undefined || o.hidden) continue;
+          parts.set(gid, { name: o.groupNames?.[gid] ?? parts.get(gid)?.name ?? "Group", whole: (parts.get(gid)?.whole ?? true) && editor.selection.has(o.id) });
+        }
+        groupCache = { key, of: (o) => {
+          for (let p: CanvasObject | undefined = o, n = 0; p && n < 32; p = p.parent === undefined ? undefined : doc.get(p.parent), n++) {
+            const gid = of(p), g = gid === undefined ? undefined : parts.get(gid);
+            if (g?.whole) return { id: gid!, name: g.name };
+          }
+          return null;
+        } };
+      }
+      return groupCache!.of;
+    };
     const labelList = !moving && labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), labelledIn(editor.selection), settings.get("ui.names")))) : [];
-    labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"));
+    labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"), wholeGroups());
     const members = editor.entered.length ? visibleObjects(doc, index, editor, fc, vp, undefined, { entered: editor.entered, mode: "members" }) : [];
     // (the selection's outlines and handles hide while the view moves too, as the hover outline and the names)
     // (kept while the view, the canvas, the selection and the preview stay: a pointer's move over thousands selected worked out every one of

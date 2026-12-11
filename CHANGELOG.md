@@ -1,8 +1,17 @@
 # Changelog
 
+## 1.3.100 — Groups, sheets and layers as design tools have them (2026-12-11)
+
+- **Changed:** a sheet in a group is taken with it: a click on it, or on what is on it, selects the group; a double-click goes in, to the sheet, then to what is on it ([Layers](README.md#layers))
+- **Changed:** grouping puts the group where its topmost thing is, all of it together in the stacking order and on one sheet; Ungroup takes a sheet with no group away from under what is on it ([Layers](README.md#layers))
+- **Changed:** in Layers, what is inside a selected row is tinted lighter than the row, a dragged row of the selection carries all of it, a drag held over a closed row opens it, Alt on an arrow opens all that is in it, and a press under the rows selects nothing ([Layers](README.md#layers))
+- **Changed:** a group selected whole shows its own name on the canvas, not its sheets'; a thing in a group shows none until it is selected ([Layers](README.md#layers))
+- **Fixed:** a speech balloon resized to a line missed it by a few pixels ([Comics and storyboards](README.md#comics-and-storyboards))
+- **Fixed before release:** a picture's outline outside its edge was cut where the view was drawn again ([Rendering](README.md#rendering))
+
 ## 1.3.99 — Sheets group whole; outlines right on scaled screens (2026-12-11)
 
-- **Fixed:** grouping sheets put what is on them in a group on the first one, in Layers: the sheets are in the group, and what is on each stays on it, ungrouping too ([Layers panel](README.md#layers-panel))
+- **Fixed:** grouping sheets put what is on them in a group on the first one, in Layers: the sheets are in the group, and what is on each stays on it, ungrouping too ([Layers](README.md#layers))
 - **Fixed before release:** on a screen scaled other than 100%, the outlines, handles and names lay in the wrong place ([Rendering](README.md#rendering))
 - **Fixed before release:** a jump of hundreds of zoom levels could leave the view stuck; the info bar said 0 in view ([Rendering](README.md#rendering))
 

@@ -56,19 +56,35 @@ export function labelCandidates(ids: Iterable<ObjectId>, get: (id: ObjectId) => 
   const out = new Set<ObjectId>(picked);
   if (show === "all") for (const id of ids) {
     const o = get(id);
-    if (o && o.parent === undefined && (isContainer(o) || o.kind === "image")) out.add(id);
+    if (o && o.parent === undefined && !o.groups?.length && (isContainer(o) || o.kind === "image")) out.add(id);
   }
   return out;
 }
 
-export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet<ObjectId>, vp: Viewport, fileName: (hash: string) => string | undefined, show: "all" | "picked" | "off" = "all"): ItemLabel[] {
+export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet<ObjectId>, vp: Viewport, fileName: (hash: string) => string | undefined, show: "all" | "picked" | "off" = "all", /** The group an item is in (or its sheet), when all of that group is picked: its name is the one written. */ groupOf: (o: CanvasObject) => { id: string; name: string } | null = () => null): ItemLabel[] {
   const out: ItemLabel[] = [];
   const shown: ItemLabel[] = []; // (the names of picked items, which are the ones that pile up)
   if (show === "off") return out;
+  const groups = new Map<string, { of: ObjectId; name: string; x: number; y: number; x1: number }>();
+  for (const po of list) {
+    const g = picked.has(po.obj.id) && !po.cover ? groupOf(po.obj) : null;
+    const b = g && shownBox(po);
+    if (!g || !b || !Number.isFinite(b.minX + b.maxX + b.minY)) continue;
+    const had = groups.get(g.id);
+    groups.set(g.id, { of: had?.of ?? po.obj.id, name: g.name, x: Math.min(had?.x ?? Infinity, b.minX), y: Math.min(had?.y ?? Infinity, b.minY), x1: Math.max(had?.x1 ?? -Infinity, b.maxX) });
+  }
+  for (const g of groups.values()) {
+    if (g.x1 - g.x < MIN_SHEET_PX || g.x1 < 0 || g.x > vp.width || g.y > vp.height) continue;
+    const y = g.y - LABEL_H - GAP;
+    const label = { id: g.of, x: Math.max(0, g.x), y: y < 0 ? GAP : y, w: Math.min(widthOf(g.name) + 2 * PAD, g.x1 - g.x), h: LABEL_H, text: g.name };
+    shown.push(label);
+    out.push(label);
+  }
   for (const po of list) {
     const o = po.obj;
-    if (!isLabelled(o) || o.hidden || po.cover) continue;
-    if ((show === "picked" || o.parent !== undefined || !(isContainer(o) || o.kind === "image")) && !picked.has(o.id)) continue;
+    if (!isLabelled(o) || o.hidden || po.cover || (picked.has(o.id) && groupOf(o))) continue;
+    // (in a group, and not selected: no name, as design tools name only what lies on the canvas itself)
+    if ((show === "picked" || o.parent !== undefined || !!o.groups?.length || !(isContainer(o) || o.kind === "image")) && !picked.has(o.id)) continue;
     // (a thing cut by its sheets is named at the corner of what shows of it, not of its whole box far past the sheet)
     const b = shownBox(po);
     if (!b) continue;

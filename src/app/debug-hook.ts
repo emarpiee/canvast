@@ -739,7 +739,7 @@ export function installDebugHook(
         }
         return e;
       };
-      const sharp = edges(a) / Math.max(1, edges(b));
+      const eb = edges(b), sharp = eb < w * h ? 1 : edges(a) / eb; // (too little on the view to tell: a faint grid alone)
       return bad || sharp < 0.8 ? { blocks, bad, sharp, shown: shown.toDataURL("image/jpeg", 0.7), direct: direct.toDataURL("image/jpeg", 0.7) } : { blocks, bad, sharp };
     },
     pictureSettled: () => !deps.picture.enabled || deps.retained.settled,

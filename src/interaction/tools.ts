@@ -9,7 +9,7 @@ import { commands, pressCommand } from "../commands/registry";
 import { TOOL_COMMAND } from "../settings/shortcuts";
 import * as D from "../core/dyadic";
 import type { ScreenPoint, WorldPoint } from "../core/camera";
-import { screenToWorld } from "../core/camera";
+import { worldToScreen, screenToWorld } from "../core/camera";
 import type { ViewState } from "../app/view-state";
 import type { EditorState, Tool } from "../app/editor-state";
 import type { DocumentStore } from "../doc/document-store";
@@ -38,7 +38,7 @@ import type { EdgeBox } from "./edge-pan";
 import { penWidthNow } from "./pen-width";
 import { ropeFor, ropeStep } from "./stabilizer";
 import { TILT_FULL_DEG, expandStroke } from "./pens";
-import { normalizeUnit, restack, unionBounds } from "../doc/edit-ops";
+import { normalizeUnit, restack, scaleAbout, unionBounds } from "../doc/edit-ops";
 import { MAX_SNAP_TARGETS, SNAP_PX, bestSnap } from "./snap";
 import { frameBox } from "../render/selection-frame";
 import { visibleObjects } from "../render/scene-view";
@@ -538,6 +538,8 @@ export function attachTools(
    * is, unless something on it is picked already (the click stays at that level); a double click goes one sheet deeper (`into`). A comic
    * page's panels and a mask sheet keep their own rules.
    */
+  /** In a group that has not been gone into. */
+  const inClosedGroup = (o: CanvasObject): boolean => !!o.groups?.length && (!isInside(o, editor.entered) || o.groups.length > editor.entered.length);
   const clickPick = (vis: readonly ProjectedObject[], s: ScreenPoint, into?: ObjectId): CanvasObject | null => {
     const hit = pickAll(unlocked(vis), s.x, s.y)[0]?.obj ?? null;
     if (!hit) return null;
@@ -550,6 +552,10 @@ export function attachTools(
       if (o) for (const a of ancestorsOf(get, o)) open.add(a.id);
     }
     const chain = [...ancestorsOf(get, hit).reverse(), ...(isContainer(hit) ? [hit] : [])]; // (outermost first)
+    // A sheet in a group is picked as the group's other things are: the group whole, until it is gone into (a double-click) or something on the
+    // sheet is what is selected.
+    const outer = chain[0];
+    if (outer && inClosedGroup(outer) && !([...editor.selection].some((id) => { const o = doc.get(id); return !!o && o.id !== outer.id && inside(o, outer.id); }) && !editor.selection.has(outer.id))) return outer;
     const panel = (c: CanvasObject): boolean => c.parent !== undefined && !!(doc.get(c.parent) as PathObject | undefined)?.container?.comic;
     for (let i = 1; i < chain.length; i++) {
       const c = chain[i]!;
@@ -2189,6 +2195,17 @@ export function attachTools(
         }
       }
     }
+    // (a balloon's outline does not grow evenly with it, its corners and tail keep their own measures: the size is found at which its side is on the line)
+    const balloon = editor.guides && gs.ids.length ? gs.ids.map((id) => doc.get(id)).find((o): o is PathObject => o?.kind === "path" && !!o.params?.balloon) : undefined;
+    if (balloon && gs.ids.every((id) => id === balloon.id || doc.get(id)?.kind === "text")) for (let n = 0; n < 5 && kx > 0 && ky > 0; n++) {
+      const b = boundsIn(scaleAbout(balloon, worldIn(fixed, gs.frame), kx, ky, editor.lock !== null, editor.lockRadius), gs.frame);
+      const lo = worldToScreen(view.camera, view.viewport, b.min), hi = worldToScreen(view.camera, view.viewport, b.max);
+      const off = (line: number | undefined, from: number, way: number, a: number, z: number): number => { const side = way > 0 ? z : a; return line === undefined || Math.abs(side - from) < 1 ? 1 : (line - from) / (side - from); };
+      const fx = moveX ? off(editor.guides?.x, fixed.x, sx, lo.x, hi.x) : 1, fy = moveY ? off(editor.guides?.y, fixed.y, sy, lo.y, hi.y) : 1;
+      if (!(fx > 0.5 && fx < 2 && fy > 0.5 && fy < 2) || (Math.abs(fx - 1) < 1e-4 && Math.abs(fy - 1) < 1e-4)) break;
+      if (proportional) kx = ky = kx * (editor.guides?.x !== undefined ? fx : fy);
+      else (kx *= fx), (ky *= fy);
+    }
     // Dragged towards or past its far side, a box stops at a small size on the screen: it never collapses to nothing (a box already that small stays as it is).
     const floorX = gs.size0.w > 0 ? Math.min(1, MIN_BOX_PX / gs.size0.w) : MIN_SCALE;
     const floorY = gs.size0.h > 0 ? Math.min(1, MIN_BOX_PX / gs.size0.h) : MIN_SCALE;
@@ -3068,6 +3085,13 @@ export function attachTools(
       editor.openMask = mask.id;
       editor.select(expandToUnits(doc.ordered(), [hit], editor.entered));
       editor.changed();
+      return;
+    }
+    // (a sheet in a group: into the group, the sheet first)
+    const sheet = hit && ancestorsOf((id) => doc.get(id), hit).at(-1);
+    if (sheet && inClosedGroup(sheet) && isInside(sheet, editor.entered)) {
+      editor.entered = sheet.groups!.slice(0, editor.entered.length + 1);
+      editor.select(expandToUnits(doc.ordered(), [sheet], editor.entered));
       return;
     }
     // A double-click on a grouped object goes one group deeper; once inside, it edits (text) as before.

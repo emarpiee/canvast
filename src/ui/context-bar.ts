@@ -9,7 +9,8 @@ import type { GapKey } from "../doc/arrange";
 import { LAYOUT_MENU } from "./toolbar";
 import { captionedGroup, hoverNames, syncGroups, syncScroll } from "./bar";
 import { placeBy, selectionBoxIn, uiScale, edgeBarsIn } from "./near-selection";
-import { isContainer } from "../doc/containers";
+import { isContainer, rootsOf } from "../doc/containers";
+import type { CanvasObject } from "../doc/model";
 import { closeMoreMenu, commandRows as rowsOf, MENU_GAP, openMoreMenu } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
 import { REASON } from "../commands/types";
@@ -534,7 +535,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     const sel = [...editor.selection].map((id) => doc.get(id)).filter((o) => !!o);
     const many = sel.length >= 2;
     q("group").hidden = !many || sel.every((o) => (o!.groups?.length ?? 0) > 0 && new Set(sel.map((x) => x!.groups?.[0])).size === 1);
-    q("ungroup").hidden = !sel.some((o) => o!.groups?.length);
+    q("ungroup").hidden = !rootsOf(sel as CanvasObject[]).some((o) => o.groups?.length); // (what is on a sheet has its own groups, which are not taken apart with it)
     const lined = many || (sel.length === 1 && ((sel[0]!.groups?.length ?? 0) > 0 || sel[0]!.parent !== undefined)); // (one thing inside a group or on a sheet is lined up with it)
     q("arrangemenu").hidden = !many;
     q("alignmenu").hidden = !lined;

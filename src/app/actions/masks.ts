@@ -224,7 +224,7 @@ export function makeClippingMask(doc: DocumentStore, editor: EditorState): void 
 /** Release the picked sheets (ADR 0108): what is on them stays where it is, on the sheet around them (or on the canvas); the sheets go. */
 export function releaseSheets(doc: DocumentStore, editor: EditorState): void {
   if (editor.blockEdit()) return;
-  const frames = selected(doc, editor).filter(isContainer);
+  const frames = rootsOf(selected(doc, editor)).filter(isContainer); // (a sheet is selected with what is on it: the sheets on it stay)
   if (!frames.length) return;
   const gone = new Map(frames.map((f) => [f.id, f]));
   const next: CanvasObject[] = [];
@@ -238,10 +238,11 @@ export function releaseSheets(doc: DocumentStore, editor: EditorState): void {
   });
   for (const o of doc.all()) {
     if (gone.has(o.id) || o.parent === undefined || !gone.has(o.parent)) continue;
+    const groups = [...(gone.get(o.parent)!.groups ?? []), ...(o.groups ?? [])]; // (in the group its sheet was in)
     let up = gone.get(o.parent)!.parent;
     while (up !== undefined && gone.has(up)) up = gone.get(up)!.parent; // (a released sheet inside a released sheet)
     const { parent: _p, ...rest } = o;
-    next.push((up !== undefined ? { ...rest, parent: up } : rest) as CanvasObject);
+    next.push({ ...rest, ...(groups.length ? { groups } : {}), ...(up !== undefined ? { parent: up } : {}) } as CanvasObject);
   }
   const kept = new Set(shapes.map((s) => s.id));
   doc.commit(doc.transaction(frames.length === 1 ? "Release sheet" : `Release ${frames.length} sheets`, [...next, ...shapes], [...gone.keys()].filter((id) => !kept.has(id))));

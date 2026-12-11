@@ -262,6 +262,45 @@ test("the Fill of a sheet selected with what is on it stays when its fill is tak
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("sheets in a group, as design tools: the group holds the sheets, what is on them stays on them; a click takes the group whole, a double-click goes in; its name is the one written", async ({ app }) => {
+  const p = app.page;
+  for (const x of [420, 720]) {
+    await key(app, "u");
+    await drag(app, [x + 60, 340], [x + 140, 400]);
+    await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
+    await drag(app, [x, 280], [x + 220, 460]);
+    await key(app, "Escape");
+  }
+  await key(app, "v");
+  const all = await objs(app);
+  const sheets = all.filter((o) => (o as unknown as { container?: unknown }).container), kids = all.filter((o) => (o as unknown as { parent?: string }).parent);
+  expect([sheets.length, kids.length]).toEqual([2, 2]);
+  const sel = () => p.evaluate(() => window.__canvastDebug.selection());
+  const everything = all.map((o) => o.id).sort();
+  await key(app, "Control+a");
+  await key(app, "Control+g");
+  const groups = async () => Object.fromEntries((await objs(app)).map((o) => [o.id, (o as unknown as { groups?: string[] }).groups?.length ?? 0]));
+  expect(await groups(), "the sheets are grouped, not what is on them").toEqual(Object.fromEntries(all.map((o) => [o.id, sheets.some((s) => s.id === o.id) ? 1 : 0])));
+  await p.waitForTimeout(300); // (the names are back once the view rests)
+  await app.frame();
+  expect((await p.evaluate(() => window.__canvastDebug.itemLabels())).map((l) => l.text), "one name: the group's").toEqual(["Group"]);
+  const x0 = 420 + 100;
+  await p.mouse.click(1150, 650);
+  await expect.poll(sel).toEqual([]);
+  await p.mouse.click(x0, 370);
+  await expect.poll(sel, { message: "a click on what is on a sheet of it takes the group whole" }).toEqual(everything);
+  const first = (kids[0] as unknown as { parent: string }).parent;
+  await p.mouse.dblclick(x0, 370);
+  await expect.poll(sel, { message: "a double-click goes in: the sheet" }).toEqual([first, kids[0]!.id].sort());
+  await key(app, "Escape");
+  await key(app, "Escape");
+  await key(app, "Control+a");
+  await key(app, "Control+Shift+g");
+  expect(Object.values(await groups()), "ungrouped: the sheets are as they were").toEqual(all.map(() => 0));
+  expect((await objs(app)).map((o) => (o as unknown as { parent?: string }).parent).filter(Boolean).length).toBe(2);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("a sheet on a sheet is picked first, as a frame in a frame; a double click goes into it; the pointer outlines what a click picks", async ({ app }) => {
   const p = app.page;
   await key(app, "c"); // (every press right of the dev panel)

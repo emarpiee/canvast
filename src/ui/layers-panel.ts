@@ -244,7 +244,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     }
     let rows = 0;
     /** `last`: the last item of its group; `conts`: for each ancestor below the top, whether its own branch goes on below it (its guide line continues). */
-    const row = (n: Node, depth: number, last: boolean, conts: readonly boolean[]): string => {
+    const row = (n: Node, depth: number, last: boolean, conts: readonly boolean[], inSelected = false): string => {
       if (rows >= limit) return "";
       rows++;
       const first = n.members[0]!;
@@ -262,13 +262,13 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
       const partLocked = !locked && parts.some((m) => m.locked);
       const expanded = n.group && open.has(n.id);
       const key = n.group ? n.id : first.id;
-      const head = `<li role="treeitem" ${n.group ? `aria-expanded="${expanded}"` : ""} aria-selected="${selected}" class="layer tree-row${n.group ? " is-group" : ""}${selected ? " is-selected" : ""}${hidden ? " is-hidden" : ""}${locked ? " is-locked" : ""}" data-key="${key}" data-ids="${n.members.map((m) => m.id).join(",")}" data-group="${n.group}" draggable="true" style="--depth:${depth}">
+      const head = `<li role="treeitem" ${n.group ? `aria-expanded="${expanded}"` : ""} aria-selected="${selected}" class="layer tree-row${n.group ? " is-group" : ""}${selected ? (inSelected ? " is-in-selected" : " is-selected") : ""}${hidden ? " is-hidden" : ""}${locked ? " is-locked" : ""}" data-key="${key}" data-ids="${n.members.map((m) => m.id).join(",")}" data-group="${n.group}" draggable="true" style="--depth:${depth}">
         ${treeGuides(depth, last, conts)}${treeSlot({ hasKids: !!n.group, open: !!expanded }, "data-twist")}
         <span class="layer-icon">${lab.icon}</span>${lab.swatch ? `<span class="layer-swatch" style="background:${swatchBackground(lab.swatch)}"></span>` : ""}
         ${renaming?.key === key ? `<input class="layer-rename" data-rename maxlength="${MAX_NAME_LENGTH}" value="${esc(renaming.value)}" aria-label="Layer name">` : `<span class="layer-name" title="${esc([...(first.groups ?? []).slice(0, n.group && !n.sheet ? first.groups!.indexOf(n.id) : undefined).map((g) => first.groupNames?.[g] ?? "Group"), lab.text].join(" › "))} (double-click to rename)">${splitName(lab.text)}</span>${n.group ? `<span class="layer-count" title="${plural(n.members.length, "item")} inside">${n.members.length}</span>` : ""}`}
         ${n.sheet ? `<button type="button" class="layer-state layer-clip" data-clip aria-pressed="${n.sheet.container!.clip}" aria-label="Clip content of ${esc(lab.text)}" title="${n.sheet.container!.clip ? "Clipping: what is outside the sheet is hidden. Click to show it" : "Not clipping: click to hide what is outside the sheet"}">${ICONS.scissorsLineDashed}</button><button type="button" class="layer-state" data-auto-layout aria-pressed="${!!n.sheet.container!.layout}" aria-label="Auto layout of ${esc(lab.text)}" title="${n.sheet.container!.layout ? `Auto layout: what is on it is laid out as a ${n.sheet.container!.layout.flow}. Click to turn it off` : "Click to lay out what is on it: a row, a column, a wrap or a grid (Shift+A)"}">${ICONS.autoLayout}</button>` : ""}${hidden || partHidden ? `<button type="button" class="layer-state" data-eye aria-pressed="true" aria-label="${partHidden ? "Show the hidden parts of" : "Show"} ${esc(lab.text)}" title="${partHidden ? "Partly hidden: show all of it" : "Hidden: show it"}">${ICONS.eyeOff}</button>` : ""}${locked || partLocked ? `<button type="button" class="layer-state" data-lock aria-pressed="true" aria-label="${partLocked ? "Unlock the locked parts of" : "Unlock"} ${esc(lab.text)}" title="${partLocked ? "Partly locked: unlock all of it" : "Locked: unlock it"}">${ICONS.lockKeyhole}</button>` : ""}
       </li>`;
-      return head + (expanded ? n.children.map((c, i) => row(c, depth + 1, i === n.children.length - 1, depth >= 1 ? [...conts, !last] : conts)).join("") : "");
+      return head + (expanded ? n.children.map((c, i) => row(c, depth + 1, i === n.children.length - 1, depth >= 1 ? [...conts, !last] : conts, selected)).join("") : "");
     };
     // Filtering lists the matching items flat, front first (a group matches by its name or any of its groups' names).
     const q = filter.trim().toLowerCase();
@@ -320,7 +320,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     for (const id of editor.selection) {
       const o = doc.get(id);
       for (const g of o?.groups ?? []) open.add(g);
-      if (o) for (const f of ancestorsOf((x) => doc.get(x), o)) open.add(f.id); // (a picked object's sheets open to show it)
+      if (o) for (const f of ancestorsOf((x) => doc.get(x), o)) for (const k of [f.id, ...(f.groups ?? [])]) open.add(k); // (a picked object's sheets open to show it)
     }
   };
   doc.subscribe(schedule);
@@ -496,7 +496,7 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
       return;
     }
     if (t.closest("[data-fold-all]")) {
-      const groups = new Set(doc.ordered().flatMap((o) => o.groups ?? []));
+      const groups = new Set(doc.ordered().flatMap((o) => [...(o.groups ?? []), ...(isContainer(o) ? [o.id] : [])]));
       if ([...groups].some((g) => !open.has(g))) for (const g of groups) open.add(g);
       else open.clear();
       render();
@@ -504,13 +504,19 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     }
     if (t.closest("[data-close]")) return void pressCommand("panel.layers");
     const li = t.closest<HTMLElement>("li.layer");
-    if (!li) return;
+    if (!li) {
+      // (the empty room under the rows: nothing selected, as on the canvas)
+      if (t.closest("[role=tree]") || t.matches(".panel-body")) pressCommand("select.items", { ids: [] });
+      return;
+    }
     const key = li.dataset["key"]!;
     const objs = members(key);
 
     if (t.closest("[data-twist]")) {
-      if (open.has(key)) open.delete(key);
-      else open.add(key);
+      // (Alt: all that is in it too)
+      const inIt = [key, ...(e.altKey ? objs.flatMap((o) => [...(o.groups ?? []), ...(isContainer(o) ? [o.id] : [])]).filter((k) => !doc.get(li.dataset["ids"]!.split(",")[0]!)?.groups?.slice(0, -1).includes(k)) : [])];
+      const was = open.has(key);
+      for (const k of inIt) was ? open.delete(k) : open.add(k);
       render();
     } else if (t.closest("[data-clip]")) {
       const f = doc.get(key);
@@ -548,7 +554,19 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
 
   // Drag a row: dropped on the top quarter of another row it goes before it (in front), on the bottom quarter after it; on the middle of a
   // group, a boolean group or a sheet it goes inside. Into or out of any of them, as deep as their limits allow (doc/layer-move.ts).
+  // A row of the selection carries all of it.
   let draggedKey: string | null = null;
+  const draggedKeys = (): string[] => {
+    const tops = [...panel.querySelectorAll<HTMLElement>("li.layer.is-selected")].map((l) => l.dataset["key"]!);
+    const li = panel.querySelector<HTMLElement>(`li.layer[data-key="${CSS.escape(draggedKey!)}"]`);
+    return li?.classList.contains("is-selected") ? tops : [draggedKey!];
+  };
+  /** Held over a closed row that holds others, a drag opens it. */
+  let holdOpen: { key: string; timer: number } | null = null;
+  const dropHold = (): void => {
+    if (holdOpen) window.clearTimeout(holdOpen.timer);
+    holdOpen = null;
+  };
   let marked: HTMLElement | null = null;
   const unmark = (): void => {
     marked?.classList.remove("is-drop-before", "is-drop-after", "drop-zone", "is-drop-target");
@@ -568,9 +586,16 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
   });
   panel.addEventListener("dragover", (e) => {
     const li = (e.target as HTMLElement).closest<HTMLElement>("li.layer");
-    if (!draggedKey || !li || li.dataset["key"] === draggedKey) return unmark();
+    if (!draggedKey || !li || draggedKeys().includes(li.dataset["key"]!)) return dropHold(), unmark();
     e.preventDefault();
     const place = placeAt(li, e.clientY);
+    const over = li.dataset["key"]!;
+    if (place === "inside" && li.getAttribute("aria-expanded") === "false") {
+      if (holdOpen?.key !== over) {
+        dropHold();
+        holdOpen = { key: over, timer: window.setTimeout(() => { open.add(over); render(); }, 600) };
+      }
+    } else dropHold();
     if (marked !== li) unmark();
     marked = li;
     li.classList.toggle("is-drop-before", place === "before");
@@ -583,16 +608,18 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
   });
   // view-state: (a layer's drag ends)
   panel.addEventListener("dragend", () => {
+    dropHold();
     unmark();
     draggedKey = null;
   });
   panel.addEventListener("drop", (e) => {
     const li = (e.target as HTMLElement).closest<HTMLElement>("li.layer");
-    const key = draggedKey;
+    const keys = draggedKey ? draggedKeys() : [];
+    dropHold();
     unmark();
     draggedKey = null;
-    if (!li || !key || li.dataset["key"] === key) return;
+    if (!li || !keys.length || keys.includes(li.dataset["key"]!)) return;
     e.preventDefault();
-    pressCommand("layer.move", { keys: [key], target: li.dataset["key"]!, place: placeAt(li, e.clientY) });
+    pressCommand("layer.move", { keys, target: li.dataset["key"]!, place: placeAt(li, e.clientY) });
   });
 }

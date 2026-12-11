@@ -72,6 +72,7 @@ import { duplicateNotice } from "../assets/asset-library";
 import { selectionKey, type EditorState } from "./editor-state";
 import type { ViewState } from "./view-state";
 import { dividable, selected } from "./actions/shared";
+import { releaseSheets } from "./actions/masks";
 // (groups of actions in modules of their own, B34: what they export is the app's as before)
 export * from "./actions/masks";
 export * from "./actions/gaps";
@@ -113,7 +114,21 @@ export function groupSelection(doc: DocumentStore, editor: EditorState): void {
   const objs = rootsOf(selected(doc, editor));
   const level = editor.entered.length;
   if (new Set(objs.map((o) => o.groups?.[level] ?? o.id)).size < 2) return;
-  doc.commit(doc.transaction(`Group ${objs.length} objects`, groupObjects(objs, level)));
+  // (as design tools: the group goes where its topmost thing is, on the same sheet, all of it together in the stacking order)
+  const all = doc.ordered();
+  const parent = objs.at(-1)!.parent;
+  const whole = new Set([...objs.map((o) => o.id), ...descendantsOf(all, new Set(objs.map((o) => o.id)))]);
+  const at = all.flatMap((o, i) => (whole.has(o.id) ? [i] : []));
+  let under = at.at(-1)!;
+  while (under >= 0 && whole.has(all[under]!.id)) under--;
+  const below = all[under];
+  const apart = !!below && at[0]! < under;
+  const placed = new Map((apart ? placeAbove(all, all.filter((o) => whole.has(o.id)), below) : []).map((o) => [o.id, o]));
+  for (const o of groupObjects(objs, level)) {
+    const { parent: _p, ...rest } = o;
+    placed.set(o.id, { ...rest, z: placed.get(o.id)?.z ?? o.z, ...(parent !== undefined ? { parent } : {}) } as CanvasObject);
+  }
+  doc.commit(doc.transaction(`Group ${plural(objs.length, "object")}`, [...placed.values()]));
   editor.changed();
 }
 
@@ -122,7 +137,7 @@ export function ungroupSelection(doc: DocumentStore, editor: EditorState): void 
   if (editor.blockEdit()) return;
   // (the groups of the sheets selected, not those of what is on them)
   const changed = ungroupObjects(rootsOf(selected(doc, editor)), editor.entered.length);
-  if (!changed.length) return;
+  if (!changed.length) return releaseSheets(doc, editor); // (no group: a sheet is taken away from under what is on it, as design tools ungroup a frame)
   doc.commit(doc.transaction("Ungroup", changed));
   editor.changed();
 }
