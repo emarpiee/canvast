@@ -3694,7 +3694,8 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 
 /* An AI agent's pointer (ADR 0205, ui/agent-pointer.ts): it glides to the control of each command an agent runs and presses it, its command's
    name beside it. In the top layer, never taking a press. */
-.agent-pointer { position: fixed; inset: 0 auto auto 0; margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none; display: flex; align-items: flex-start; gap: var(--s-2); color: var(--hud-accent); transition: transform var(--dur-slow) var(--ease-out); }
+.agent-pointer { position: fixed; inset: 0 auto auto 0; margin: 0; padding: 0; border: 0; background: none; overflow: visible; pointer-events: none; align-items: flex-start; gap: var(--s-2); color: var(--hud-accent); transition: transform var(--dur-slow) var(--ease-out); }
+.agent-pointer:popover-open, .agent-pointer:not([popover]) { display: flex; } /* (only while it is shown: a display of its own kept it on the screen once hidden) */
 .agent-pointer svg { flex: none; filter: drop-shadow(0 0 var(--line-w) var(--hud-bg)); }
 .agent-pointer svg path { fill: currentColor; stroke: var(--hud-bg); stroke-width: var(--ring-w); stroke-linejoin: round; paint-order: stroke; }
 .agent-pointer-label { margin-top: var(--s-10); padding: var(--s-1) var(--s-4); border-radius: var(--r-sm); background: var(--hud-accent); color: var(--hud-accent-fg); font-size: var(--text-xs); white-space: nowrap; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.119 — The agent's pointer goes away (2026-12-11)
+
+- **Fixed:** an AI agent's pointer on a button stayed there for good: it goes a few seconds after what it did ([AI agents](README.md#ai-agents))
+
 ## 1.3.118 — The size of the words just selected (2026-12-11)
 
 - **Fixed:** a size typed right after words were selected could go to the words selected a moment before ([Text](README.md#text))

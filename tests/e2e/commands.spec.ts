@@ -178,6 +178,7 @@ test("an AI agent's pointer goes to the control of the command it runs: the tool
     const r = await p.locator(".agent-pointer").boundingBox();
     return !!r && Math.abs(r.y - (pen.y + pen.height / 2)) < 2 && r.x >= pen.x && r.x <= pen.x + pen.width;
   }).toBe(true);
+  await expect(p.locator(".agent-pointer"), "and goes, a few seconds after").toBeHidden({ timeout: 8000 });
 });
 
 test("each button at the top right runs its own command when pressed (a data-command alone wires nothing)", async ({ app }) => {
