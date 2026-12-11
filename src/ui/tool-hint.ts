@@ -45,6 +45,7 @@ export function toolHint(editor: EditorState, doc: DocumentStore): string | null
       return paths.length === 1 ? "Drag a node or a handle · click a line to add a node · double-click: a whole closed path · Alt-click a node: smooth or corner · Delete removes it · Enter or Esc to finish" : "Click a shape to edit its nodes";
     case "select": {
       if (editor.cropId) return "Crop: drag a side or a corner of the picture; drag outward to bring back what was cut · Enter or Esc finishes";
+      if (editor.scaling) return "Scale: drag a corner or a side of the selection, and everything in it grows or shrinks together (Alt: from the middle) · K, V or Esc ends";
       if (editor.attachMode) return "Click the object to attach the selected ones to · they will follow it when it moves · Esc cancels";
       const inside = editor.entered.length ? editor.entered[editor.entered.length - 1]! : null;
       // (a group entered with nothing picked is found among all the objects: a rare moment, so the scan is fine)

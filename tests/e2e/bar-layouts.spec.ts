@@ -131,7 +131,7 @@ test("every chip of a sheet, a thing on it, several things and a mix keeps the r
 test("a speech balloon's options are chips (Body, Tail) with the forms of every chip; a value set there reaches the balloon, and Add tail adds one", async ({ app }) => {
   const p = app.page;
   await set(app, "ui.properties", "near");
-  await p.keyboard.press("k");
+  await p.keyboard.press("q");
   await app.drag({ x: 560, y: 420 }, { x: 800, y: 580 }, 5);
   await p.keyboard.press("v");
   await p.mouse.click(680, 480);

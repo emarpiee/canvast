@@ -231,6 +231,7 @@ import penLine from "lucide-static/icons/pen-line.svg";
 import highlighter from "lucide-static/icons/highlighter.svg";
 import bold from "lucide-static/icons/bold.svg";
 import expandSvg from "lucide-static/icons/expand.svg";
+import scaleTool from "lucide-static/icons/square-arrow-out-up-right.svg";
 import scalingSvg from "lucide-static/icons/scaling.svg";
 import pencilRulerSvg from "lucide-static/icons/pencil-ruler.svg";
 import chartSplineSvg from "lucide-static/icons/chart-spline.svg";
@@ -572,6 +573,7 @@ export const ICONS = {
   textLink: clean(link2Svg),
   fontOptions: clean(caseSensitiveSvg),
   sheetScale: clean(expandSvg),
+  scaleTool: clean(scaleTool),
   stretchToSheet: clean(scalingSvg),
   pencilRuler: clean(pencilRulerSvg),
   chartSpline: clean(chartSplineSvg),

@@ -729,7 +729,7 @@ async function start(): Promise<void> {
 
   /** The tools' way to make a shape or a sheet without a drag (`item.create`). */
   let makeShape: ((tool: "shape" | "sheet", kind: Exclude<ShapeKind, "balloon">, a: ScreenPoint, b: ScreenPoint) => boolean) | null = null;
-  let mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean } | null = null;
+  let mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean; scaleAll(ids: readonly ObjectId[], fixed: ScreenPoint, k: number): boolean } | null = null;
 
   let appView: AppView = "canvas";
   let contextUpdate: (full?: boolean) => void = () => undefined;
@@ -2598,6 +2598,8 @@ async function start(): Promise<void> {
       const k = keymap.display(TOOL_COMMAND[t]);
       document.querySelector<HTMLElement>(`button[data-tool="${t}"]`)?.setAttribute("title", k ? `${TOOL_NAME[t]} (${k})` : TOOL_NAME[t]);
     }
+    const k = keymap.display("tool.scale");
+    document.querySelector("button[data-scale-tool]")?.setAttribute("title", `Scale${k ? ` (${k})` : ""}: resizing scales everything in the selection together, what is on a sheet too`);
   };
   updateToolTitles();
   // The buttons that name a key name the one in use now (Settings > Shortcuts): the words are fixed here, the keys are the keymap's.
@@ -2957,6 +2959,12 @@ async function start(): Promise<void> {
       const ky = h !== undefined ? h / bh : kx;
       return mover?.scale(ids, { x: box.minX, y: box.minY }, kx, ky) ? null : "They could not be sized now (a tool is in use, or the canvas cannot be changed).";
     },
+    scaleSelected: (k) => {
+      const ids = rootsOf([...editor.selection].map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o)).map((o) => o.id);
+      const box = boxOnViewOf(doc, editor, view, index, ids);
+      if (typeof box === "string") return box;
+      return mover?.scaleAll(ids, { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, k) ? null : "They could not be scaled now (a tool is in use, or the canvas cannot be changed).";
+    },
     make: (kind, b, text, paint, outline) => {
       if (kind === "text") return textEditor.add(text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)) });
       // (the paint asked for is the tool's for this one shape only: the person's own choice comes back after)
@@ -2975,7 +2983,7 @@ async function start(): Promise<void> {
       }
     },
     keys: keysOf,
-    tools: TOOL_ORDER.map((t) => ({ id: TOOL_COMMAND[t], title: TOOL_NAME[t], use: () => editor.setTool(t) })),
+    tools: [...TOOL_ORDER.map((t) => ({ id: TOOL_COMMAND[t], title: TOOL_NAME[t], use: () => editor.setTool(t) })), { id: "tool.scale", title: "Scale", use: () => { editor.setTool("select"); editor.scaling = true; editor.changed(); } }],
     canUndo: () => doc.canUndo,
     canRedo: () => doc.canRedo,
     undo: () => undo(doc, editor),

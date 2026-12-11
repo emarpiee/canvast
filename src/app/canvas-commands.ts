@@ -47,6 +47,8 @@ export interface CanvasActions {
   /** Move items (their box together) to a place of the view or by px: an error, or null when done. */
   moveItems(ids: readonly string[], to: { x?: number; y?: number; dx?: number; dy?: number }): string | null;
   /** Give items (their box together, from its top left) a width and a height in px of the view; one alone keeps the proportions. An error, or null. */
+  /** The selected items and all in them, `k` times as big about their middle; why not, if they cannot be. */
+  scaleSelected(k: number): string | null;
   sizeItems(ids: readonly string[], w?: number, h?: number): string | null;
   tools: ReadonlyArray<{ id: string; title: string; use(): void }>;
 
@@ -276,6 +278,11 @@ export function canvasCommands(a: CanvasActions): Command[] {
       { name: "w", type: "number", doc: "their box's width in px (alone: the height follows)", min: 1, max: 100000 },
       { name: "h", type: "number", doc: "their box's height in px (alone: the width follows)", min: 1, max: 100000 },
     ], words: "resize scale size width height bigger smaller" }),
+    cmd("item.scale", "Edit", "Scale items", "Everything in them too, by a percentage", "edit", writable(picked), async (o) => {
+      let error: string | null = null;
+      const r = await onItems(() => void (error = a.scaleSelected((o["percent"] as number) / 100)))(o);
+      return error ? { ok: false, error } : r;
+    }, { options: [IDS, { name: "percent", type: "number", doc: "how big (200: twice)", required: true, min: 1, max: 10000 }], words: "resize size bigger smaller enlarge" }),
     cmd("read.items", "Read", "List the items", "Their id, kind, name and place on the view", "read", canvas, (o) => {
       const { rows, total } = a.items(o["all"] === true ? "all" : "view");
       return { ok: true, value: { items: rows, total }, ...(rows.length < total ? { note: `The first ${rows.length} of ${total}.` } : {}) };

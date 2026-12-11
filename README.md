@@ -390,6 +390,7 @@ Put a print and its label on a sheet: the sheet holds them, moves them as one an
 | **Custom ratios** | *Save this ratio…* at the top of the *Shapes…* list asks in one dialog for its name (left empty: the next free one) and its ratio (the sheet's at first; a ratio or a size in px, made a ratio); they are listed under *Custom* and given as saved, upright or on the side. Rename, change, update from the selection or delete them under *Ratios* in the Styles panel (*Manage custom ratios…*). They are kept in the workspace and always go with a backup and an Advanced export |
 | **Pins** | Each object on a sheet has pins per axis (left, right, both, centre or scale) that decide what it does when the sheet is resized |
 | **Scale contents** | Everything on the sheet grows with it, the sheets on it and what is on them too, whatever the pins say; on a turned sheet, along the sheet's own sides |
+| **Scale tool** (`K`) | While it is on, dragging a handle scales everything selected together, its shape kept: what is on a sheet and on the sheets on it, words, outlines and corners, whatever the pins say. *Scale* in the options bar takes a percentage (`200` is twice as big). `K` again, `V` or `Esc` turns it off |
 | **On sheet** | X, Y, W and H of something on a sheet are per cent of the sheet, so they read the same at any zoom |
 | **Picking** | As frames in design tools. A click on an object on a sheet selects that object alone, and the pointer outlines what a click will pick before you click. The empty part of a sheet with things on it is ground: a click there selects nothing and a drag draws a selection box (a sheet with nothing on it is picked by a click). The name above a sheet picks it, and `Shift+Enter` goes from what is on it to the sheet (`Enter` back). A sheet on another sheet, or one wholly covered by what is on it (a picture larger than it), is picked first, whole; a second click (or a double click) picks what is on it. A drag inside a selected sheet moves it, and a click on its empty part keeps it selected |
 
@@ -837,7 +838,7 @@ Plan a page by cutting it into panels at any angle, as you would with a knife, a
 
 ### Speech balloons
 
-Press `K`, drag to draw a balloon, and double-click it to type its words. A balloon starts as a white oval with a black outline; the colours and body you set are the tool's for the next one, apart from the Shape tool's.
+Press `Q`, drag to draw a balloon, and double-click it to type its words. A balloon starts as a white oval with a black outline; the colours and body you set are the tool's for the next one, apart from the Shape tool's.
 
 Pick the balloon that fits the line: speech, thought, a shout or a caption box.
 
@@ -2742,7 +2743,7 @@ Change any shortcut, with a warning when two clash.
 | Zoom at centre | `+` / `−` (`Shift` = 4× step) |
 | Pan | Middle-drag · `Space`+drag · Hand tool · two fingers · `Shift`+wheel · arrow keys |
 | Return to origin | `0` · `Home` |
-| Tools | `V` select · `P` pen · `L` lasso · `H` hand · `T` text · `M` note · `U` shape · `K` speech balloon · `J` comic panels · `B` path · `N` nodes · `C` sheet · `E` eraser |
+| Tools | `V` select · `K` scale · `P` pen · `L` lasso · `H` hand · `T` text · `M` note · `U` shape · `Q` speech balloon · `J` comic panels · `B` path · `N` nodes · `C` sheet · `E` eraser |
 | Pins (a canvas or the library's pictures in a window above every view) | `Shift+R` |
 | Undo · redo | `Ctrl/⌘+Z` · `Ctrl/⌘+Shift+Z` or `Ctrl+Y` |
 | Copy · cut · paste · duplicate | `Ctrl/⌘+C` · `X` · `V` · `D` |

@@ -119,10 +119,11 @@ export const NOTES_GROUP = "Notes";
 export const KEY_COMMANDS: readonly KeyCommand[] = [
   cmd("tool.hand", "Hand (pan)", TOOLS_GROUP, "H"),
   cmd("tool.select", "Select", TOOLS_GROUP, "V"),
+  cmd("tool.scale", "Scale", TOOLS_GROUP, "K"),
   cmd("tool.node", "Edit nodes", TOOLS_GROUP, "N"),
   cmd("tool.pen", "Pen", TOOLS_GROUP, "P"),
   cmd("tool.shape", "Shape", TOOLS_GROUP, "U"),
-  cmd("tool.balloon", "Speech balloon", TOOLS_GROUP, "K"),
+  cmd("tool.balloon", "Speech balloon", TOOLS_GROUP, "Q"),
   cmd("tool.panel", "Comic panel", TOOLS_GROUP, "J"),
   cmd("tool.path", "Path (curves)", TOOLS_GROUP, "B"),
   cmd("tool.sheet", "Sheet", TOOLS_GROUP, "C"),

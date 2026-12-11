@@ -603,6 +603,41 @@ test("Scale contents on a sheet with sheets on it: its button is there and works
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("the Scale tool (K) scales a sheet and everything on it together, without Scale contents, and is off again with V", async ({ app }) => {
+  const p = app.page;
+  await key(app, "c");
+  await drag(app, [400, 260], [700, 460]);
+  await drag(app, [440, 300], [640, 420]);
+  await key(app, "u");
+  await drag(app, [460, 320], [540, 380]);
+  await key(app, "v");
+  const all = await objs(app);
+  const shape = all.at(-1)!, outer = all.find((o) => o.container && !(o as unknown as { parent?: string }).parent)!;
+  const boxOf = async (id: string) => (await p.evaluate((i) => window.__canvastDebug.objectScreen(i), id))!.box;
+  const wide = async (id: string) => { const b = await boxOf(id); return b.maxX - b.minX; };
+  await p.evaluate((ids) => window.__canvastDebug.select(ids), all.map((o) => o.id));
+  const button = p.locator("[data-scale-tool]");
+  await key(app, "k");
+  await expect(button).toHaveAttribute("aria-checked", "true");
+  await expect(p.locator('.rail [data-tool="select"]')).toHaveAttribute("aria-checked", "false");
+  // (a side handle scales the whole, its shape kept)
+  const s0 = await wide(shape.id), b = await boxOf(outer.id);
+  await drag(app, [Math.round(b.maxX), Math.round((b.minY + b.maxY) / 2)], [Math.round(b.maxX) + 150, Math.round((b.minY + b.maxY) / 2)]);
+  await app.frame();
+  const b1 = await boxOf(outer.id), k = (b1.maxX - b1.minX) / (b.maxX - b.minX);
+  expect(k).toBeGreaterThan(1.3);
+  expect((b1.maxY - b1.minY) / (b.maxY - b.minY), "its shape kept").toBeCloseTo(k, 1);
+  expect((await wide(shape.id)) / s0, "what is on the sheet on it, as much").toBeCloseTo(k, 1);
+  // typed: half as big
+  const s1 = await wide(shape.id);
+  expect(await p.evaluate(() => window.__canvastDebug.runCommand("item.scale", { percent: 50 }))).toMatchObject({ ok: true });
+  await app.frame();
+  expect((await wide(shape.id)) / s1).toBeCloseTo(0.5, 1);
+  await key(app, "v");
+  await expect(button).toHaveAttribute("aria-checked", "false");
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("a sheet resized with its handle takes what is on it along when deep in a zoom, where near objects are filed in different frames (Scale contents)", async ({ app }) => {
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "0p0", cy: "0p0", zi: 16, zf: 0, pz: 16 }));
@@ -1081,7 +1116,7 @@ test("several selected items: a sheet each, one undo step; and in Export, each o
   await drag(app, [300, 300], [400, 380]);
   await drag(app, [500, 300], [600, 380]);
   // (a balloon and its words are one item)
-  await key(app, "k");
+  await key(app, "q");
   await drag(app, [700, 200], [920, 360]);
   await p.mouse.dblclick(810, 280);
   await p.keyboard.type("Hi");

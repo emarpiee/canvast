@@ -3839,7 +3839,7 @@ test("a whole closed path: a double-click in Edit nodes picks it with its hole, 
 test("speech balloon: drawn with its key; its tail tip follows the handle, in one undo step, and keeps its numbers when resized", async ({ app }) => {
   const p = app.page;
   type B = Obj & { params?: { box: number[]; balloon?: { body: string; tails: Array<{ tip: number[] }> } } };
-  await key(app, "k");
+  await key(app, "q");
   await drag(app, [500, 300], [700, 420]);
   const made = (await last(app)) as B;
   expect(made.shape).toBe("balloon");
@@ -3858,7 +3858,7 @@ test("speech balloon: drawn with its key; its tail tip follows the handle, in on
 
 test("speech balloon: a double-click makes its words, kept in the body; nothing is drawn while nothing changes", async ({ app }) => {
   const p = app.page;
-  await key(app, "k");
+  await key(app, "q");
   await drag(app, [500, 300], [800, 500]);
   // (its tail, near the tip: where a click picks the balloon alone, its words' box being as big as its body)
   const dots = await p.evaluate(() => window.__canvastDebug.balloonDots());
@@ -3883,7 +3883,7 @@ test("speech balloon: a double-click makes its words, kept in the body; nothing 
   await p.waitForTimeout(500);
   expect(await p.evaluate(() => window.__canvastDebug.draws()), "no frame while idle").toBe(before);
   // Copy, cut and duplicate take a balloon's words with it, and a connector only with both its balloons.
-  await key(app, "k");
+  await key(app, "q");
   await drag(app, [850, 200], [1100, 350]);
   await p.mouse.dblclick(975, 275);
   await p.keyboard.type("Bye");
@@ -3931,7 +3931,7 @@ test("a balloon's words and connector belong to it: in its group and sheet, in f
   await command(p, "panel.layers");
   const panel = p.getByTestId("layers-panel");
   for (const [a, b, words] of [[[400, 250], [560, 360], "One"], [[700, 250], [860, 360], "Two"]] as const) {
-    await key(app, "k");
+    await key(app, "q");
     await drag(app, [...a], [...b]);
     await p.mouse.dblclick((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
     await p.keyboard.type(words);

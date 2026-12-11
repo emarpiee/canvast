@@ -1236,7 +1236,7 @@ test("what is cut lands under the pointer, as big as it is: at any zoom and plac
   });
   await p.evaluate(() => window.__canvastDebug.setSetting("snap.grid", false));
   // a balloon with words, a text, a group, and a clipping sheet with a shape sticking far out of it
-  await key(app, "k");
+  await key(app, "q");
   await app.drag({ x: 420, y: 220 }, { x: 560, y: 330 });
   await p.mouse.dblclick(490, 275);
   await p.keyboard.type("Hello");
@@ -1386,7 +1386,7 @@ test("copy, cut, paste and duplicate keep every kind of object whole, on the sam
   await clear();
   // (90 px tall: their words are 10 px, readable, so opening them zooms nothing: under 9 px the text editor zooms to edit)
   for (const [a, b, words] of [[[400, 510], [510, 600], "One"], [[560, 510], [670, 600], "Two"]] as const) {
-    await key(app, "k");
+    await key(app, "q");
     await drag([...a], [...b]);
     await p.mouse.dblclick((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
     await p.keyboard.type(words);
@@ -1636,7 +1636,7 @@ test("every kind of object snaps when resized by a handle: to another object's e
     }],
     ["picture on its own sheet", async () => { await picture(); await sheetWith(p, "puton"); await expect.poll(async () => (await objects(app)).filter((o) => o["container"]).length).toBe(1); }],
     ["pen stroke", async () => { await key(app, "p"); await app.drag({ x: 450, y: 320 }, { x: 560, y: 360 }); await key(app, "v"); await p.mouse.click(505, 340); }],
-    ["speech balloon", async () => { await key(app, "k"); await app.drag({ x: 450, y: 300 }, { x: 560, y: 380 }); await key(app, "v"); }],
+    ["speech balloon", async () => { await key(app, "q"); await app.drag({ x: 450, y: 300 }, { x: 560, y: 380 }); await key(app, "v"); }],
     ["group", async () => { await key(app, "u"); await app.drag({ x: 450, y: 300 }, { x: 500, y: 340 }); await app.drag({ x: 510, y: 350 }, { x: 560, y: 390 }); await key(app, "v"); await app.drag({ x: 440, y: 290 }, { x: 570, y: 400 }); await key(app, "Control+g"); }],
     ["sheet", async () => { await key(app, "c"); await app.drag({ x: 450, y: 300 }, { x: 560, y: 380 }); await key(app, "v"); }],
   ];

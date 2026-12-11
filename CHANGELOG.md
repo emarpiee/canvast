@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.124 — Scale tool (2026-12-11)
+
+- **Added:** The Scale tool (`K`): drag a handle and everything selected grows or shrinks together: what is on a sheet, sheets on it, words, outlines and corners. `K` again, `V` or `Esc` ends it; its field takes a percentage ([Sheets](README.md#sheets))
+- **Changed:** The Speech balloon's key is `Q` ([Speech balloons](README.md#speech-balloons))
+
 ## 1.3.123 — Scale contents reaches every sheet inside (2026-12-11)
 
 - **Fixed:** *Scale contents* of a sheet with other sheets on it: its button, and the sheet's ratio, size and auto layout, did nothing, and what is on the inner sheets kept its size. It works on several sheets at once too ([Sheets](README.md#sheets))

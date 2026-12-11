@@ -121,7 +121,7 @@ export const PEN_WIDTHS = [1.5, 3, 8] as const;
  * its handles, a draft): a pinned view (Pins) takes the main view's, so the toolbar and the Properties bar set the tools of every view.
  */
 export const TOOL_OPTIONS = [
-  "tool", "lassoFilter", "penColor", "textLook", "penWidthPx", "penKind", "lock", "eraserPx", "eraseWholeGroups", "eraseParts", "snap", "gridStep",
+  "tool", "scaling", "lassoFilter", "penColor", "textLook", "penWidthPx", "penKind", "lock", "eraserPx", "eraseWholeGroups", "eraseParts", "snap", "gridStep",
   "shapeKind", "shapeFill", "shapeStroke", "otherPaint", "shapeWidthPx", "lockRadius", "shapeJoin", "shapeCap", "shapeAlign", "shapeDash", "shapeSides", "comic", "comicStyle", "shapeTips", "attachMode",
 ] as const;
 
@@ -196,6 +196,8 @@ export class EditorState {
    *  Path tools theirs; the fill and outline above are the tool in use's, swapped with these when the tool changes to or from the Balloon. */
   otherPaint: { fill: Paint | null; stroke: Paint | null } = { fill: "#ffffff", stroke: "#000000" };
   shapeWidthPx = 2;
+  /** The Scale tool: the Select tool, its handles scaling everything in proportion (what is on a sheet, outlines, corners, words). Any other tool ends it. */
+  scaling = false;
   /** Resizing keeps the corner radius its size (off: the radius scales with the shape, so it keeps its look). */
   lockRadius = false;
   /** Resizing a sheet scales what is on it too (all of it grows with the sheet), whatever its pins say. */
@@ -348,6 +350,7 @@ export class EditorState {
       this.otherPaint = now;
     }
     this.tool = t;
+    this.scaling = false;
     this.eraser = null;
     this.heldTool = null;
     this.region = null;

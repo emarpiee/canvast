@@ -171,7 +171,7 @@ const TOOLS: Array<{ tool: Tool; icon: string; label: string; key: string }> = [
   { tool: "node", icon: ICONS.nodeTool, label: "Edit nodes", key: "N" },
   { tool: "pen", icon: ICONS.pencil, label: "Pen", key: "P" },
   { tool: "shape", icon: ICONS.shapeTool, label: "Shape and path", key: "U" },
-  { tool: "balloon", icon: ICONS.speechBalloon, label: "Speech balloon", key: "K" },
+  { tool: "balloon", icon: ICONS.speechBalloon, label: "Speech balloon", key: "Q" },
   { tool: "panel", icon: ICONS.comicPanel, label: "Comic panel", key: "J" },
   { tool: "sheet", icon: ICONS.sheetTool, label: "Sheet", key: "C" },
   { tool: "lasso", icon: ICONS.lasso, label: "Lasso", key: "L" },
@@ -274,6 +274,7 @@ export interface PropertiesBar {
 /** Each control of the bars and the command it runs (ADR 0205: markCommands). */
 const BAR_COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ...TOOL_ORDER.map((t) => [`[data-tool="${t}"]`, TOOL_COMMAND[t]] as const),
+  ["[data-scale-tool]", "tool.scale"], ["[data-scale-by]", "item.scale"],
   ["[data-bookmarks]", "panel.bookmarks"], ["[data-styles]", "panel.styles"], ["[data-tags]", "panel.tags"], ["[data-layers]", "panel.layers"], ["[data-pattern-panel]", "panel.pattern"], ["[data-adjust-panel]", "panel.adjust"],
   ["[data-size]", "tools.set"], ["[data-shape-width]", "tools.set"], ["[data-sides]", "tools.set"], ["[data-comic-opt]", "comic.setOption"], ["[data-comic-save]", "comic.saveStyle"], ["[data-tips]", "tools.set"], ["[data-width]", "tools.set"], ["[data-eraser-size]", "tools.set"], ["[data-strength]", "tools.set"],
   ["[data-stab]", "tools.toggle"], ["[data-erase-parts]", "tools.toggle"], ["[data-erase-groups]", "tools.toggle"], ["[data-box-axis]", "tools.toggle"], ["[data-ignore-fill]", "tools.toggle"], ["[data-snap]", "tools.toggle"], ["[data-follow]", "tools.toggle"], ["[data-lock-radius]", "tools.toggle"], ["[data-lock]", "tools.toggle"],
@@ -309,7 +310,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       <div class="rail-tools" role="radiogroup" aria-label="Tool" aria-orientation="vertical">
       ${TOOLS.map(
         // (Import sits with the tools that put something on the canvas: after the Note tool)
-        (t) => `<button type="button" role="radio" data-tool="${t.tool}"${t.tool === "shape" || t.tool === "pen" ? ' aria-haspopup="true" aria-expanded="false"' : ""} aria-label="${t.label}" title="${t.label} (${t.key})">${t.icon}</button>${t.tool === "note" ? `<button type="button" data-action="import" aria-label="Import files" title="Import files: pictures, video, audio, or any other file (kept as a card you can download)">${ICONS.arrowDownToLine}</button>` : ""}`,
+        (t) => `<button type="button" role="radio" data-tool="${t.tool}"${t.tool === "shape" || t.tool === "pen" ? ' aria-haspopup="true" aria-expanded="false"' : ""} aria-label="${t.label}" title="${t.label} (${t.key})">${t.icon}</button>${t.tool === "select" ? `<button type="button" role="radio" data-scale-tool aria-label="Scale" title="Scale (K): resizing scales everything in the selection together, what is on a sheet too">${ICONS.scaleTool}</button>` : t.tool === "note" ? `<button type="button" data-action="import" aria-label="Import files" title="Import files: pictures, video, audio, or any other file (kept as a card you can download)">${ICONS.arrowDownToLine}</button>` : ""}`,
       ).join("")}
       </div>
       <span class="rail-sep" role="separator"></span>
@@ -363,6 +364,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         <button type="button" data-kind="picture shape" data-flip="x" hidden aria-pressed="false" aria-label="Flip horizontally" title="Flip horizontally: mirror the selection left to right (Shift+H)">${ICONS.flipHorizontal}</button>
         <button type="button" data-kind="picture shape" data-flip="y" hidden aria-pressed="false" aria-label="Flip vertically" title="Flip vertically: mirror the selection top to bottom (Shift+V)">${ICONS.flipVertical}</button>
         <button type="button" data-kind="picture" data-unflip hidden aria-label="Reset flip" title="Reset flip: show the picture the right way round again">${ICONS.resetFlip}</button>
+        <span class="tb-count" data-kind="any" data-scale-wrap hidden><label>Scale <input type="number" data-scale-by data-name="Scale, %" min="1" max="10000" step="any" value="100" inputmode="decimal" aria-label="Scale the selection (per cent)" title="Scale the selection and everything in it: 200 is twice as big"></label></span>
         <span class="tb-count" data-kind="any" data-on-sheet hidden title="Where it is on its sheet, in per cent of the sheet: X and Y from its top-left corner, W and H of its width and height">On sheet
           <label>X <input type="number" data-on-x data-name="Left, % of the sheet" step="any" inputmode="decimal" aria-label="Position from the left of the sheet (per cent of its width)"></label> <label>Y <input type="number" data-on-y data-name="Top, % of the sheet" step="any" inputmode="decimal" aria-label="Position from the top of the sheet (per cent of its height)"></label>
           <span data-on-size><label>W <input type="number" data-on-w data-name="Width, % of the sheet" min="0" step="any" inputmode="decimal" aria-label="Width (per cent of the sheet's width)"></label> <label>H <input type="number" data-on-h data-name="Height, % of the sheet" min="0" step="any" inputmode="decimal" aria-label="Height (per cent of the sheet's height)"></label></span> %</span>
@@ -493,7 +495,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     ["[data-pin-wrap], [data-on-sheet]", "position"],
     ["[data-crop], [data-uncrop]", "picture"],
     ["[data-flip], [data-unflip]", "flip"],
-    ["[data-sheet-size]", "size"],
+    ["[data-sheet-size], [data-scale-wrap]", "size"],
     ["[data-auto-layout] > label:has([data-layout-gap]), [data-auto-layout] > label:has([data-layout-pad]), [data-layout-pad-sides], [data-layout-pad-each], [data-layout-link]", "spacing"],
     ["[data-layout-columns-wrap], [data-layout-colsby], [data-layout-tracks], [data-layout-rowh-wrap], [data-layout-sort]", "columns"],
     ["[data-auto-layout]", "layout"],
@@ -873,6 +875,11 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   liveNumber(q<HTMLInputElement>("[data-text-track]")!, (v, final) => textStyle({ tracking: v / 100 }, final));
   q<HTMLSelectElement>("[data-pin-h]")!.addEventListener("change", (e) => void pressCommand("item.setPin", { h: (e.target as HTMLSelectElement).value }));
   q<HTMLSelectElement>("[data-pin-v]")!.addEventListener("change", (e) => void pressCommand("item.setPin", { v: (e.target as HTMLSelectElement).value }));
+  q<HTMLInputElement>("[data-scale-by]")!.addEventListener("change", (e) => {
+    const f = e.target as HTMLInputElement, percent = Number(f.value);
+    f.value = "100";
+    if (percent > 0 && percent !== 100) pressCommand("item.scale", { percent });
+  });
   const sheetField = (sel: string): HTMLInputElement => q<HTMLInputElement>(sel)!;
   const onSheet = (sel: string): HTMLInputElement => q<HTMLInputElement>(sel)!;
   for (const f of ["[data-on-x]", "[data-on-y]"]) liveNumber(onSheet(f), (_v, final) => pressCommand("item.moveOnSheet", { x: Number(onSheet("[data-on-x]").value), y: Number(onSheet("[data-on-y]").value), live: !final }));
@@ -1202,6 +1209,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       pressCommand(d["maskInk"] === "show" ? "mask.paintWhite" : d["maskInk"] === "hide" ? "mask.paintBlack" : "mask.paintDone");
     } else if (d["penKind"]) {
       pressCommand("tools.choose", { name: "penKind", value: d["penKind"] });
+    } else if (d["scaleTool"] !== undefined) {
+      pressCommand(editor.scaling ? "tool.select" : "tool.scale");
     } else if (d["tool"]) {
       // the button of a tool with kinds (Shape, Pen), pressed while it is the tool, closes its kinds; pressed again, opens them
       const t = d["tool"] as Tool;
@@ -1287,9 +1296,10 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     balloonBar.sync(); // (before the groups are sorted: what applies is shown)
     for (const b of qa<HTMLElement>("[data-tool]")) {
       // (Shape and Path are one place on the rail: the Shape button stays lit on the Path tool, which is chosen in the options beside the shapes)
-      const on = b.dataset["tool"] === editor.tool || (b.dataset["tool"] === "shape" && editor.tool === "path" && !b.closest(".tb-options"));
+      const on = (b.dataset["tool"] === editor.tool && !editor.scaling) || (b.dataset["tool"] === "shape" && editor.tool === "path" && !b.closest(".tb-options"));
       b.setAttribute("aria-checked", String(on));
     }
+    q<HTMLElement>("[data-scale-tool]")!.setAttribute("aria-checked", String(editor.scaling));
     // The tools with kinds: their kinds open beside the button while the tool is active, and the button wears the icon of the kind in use.
     const flyAt = (name: "shape" | "pen", tool: string, on: boolean, icon: string): void => {
       const fly = q<HTMLElement>(`[data-fly="${name}"]`)!;
@@ -1373,6 +1383,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       b.setAttribute("aria-pressed", String(!!flip?.[b.dataset["flip"] as "x" | "y"]));
     }
     q<HTMLElement>("[data-unflip]")!.hidden = !(flip && (flip.x || flip.y));
+    q<HTMLElement>("[data-scale-wrap]")!.hidden = !(pick && still && editor.scaling);
     const on = pick && still ? actions.boxOnSheet() : null;
     q<HTMLElement>("[data-on-sheet]")!.hidden = !on;
     if (on) {

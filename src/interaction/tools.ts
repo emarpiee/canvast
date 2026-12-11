@@ -51,6 +51,7 @@ import { EDGE_PICK_PX, createReveal, deepPick, isDeepPress, revealHits, revealRo
 import { ancestorsOf, descendantsOf, isContainer, isMaskSheet, rootsOf } from "../doc/containers";
 import { cutStroke } from "../doc/stroke-cut";
 import { planSheetScale } from "../doc/constraints";
+import { belongingTo } from "../doc/belongs";
 import { cropEdges } from "../doc/crop";
 import { itemLabelAt } from "../render/item-label";
 import type { ItemLabel } from "../render/item-label";
@@ -204,7 +205,7 @@ export interface ToolHooks {
   /** Takes the way to make a shape or a sheet from corner `a` to corner `b` without a drag (a command's: `item.create`), drawn as the tool draws it. */
   setMaker?(make: (tool: "shape" | "sheet", kind: Exclude<ShapeKind, "balloon">, a: ScreenPoint, b: ScreenPoint) => boolean): void;
   /** Takes the way to move items by px of the view, or scale them about a point of it, without a drag (`item.move`, `item.size`): as a drag of the Select tool does, one undo step. */
-  setMover?(mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean }): void;
+  setMover?(mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean; scaleAll(ids: readonly ObjectId[], fixed: ScreenPoint, k: number): boolean }): void;
   /** Objects dragged off the canvas and let go over something that takes them (a reference window's board, ADR 0207): whether it took them (then they do not move). */
   droppedOff?(ids: readonly ObjectId[], clientX: number, clientY: number): boolean;
   /** This view is the one in use (several views of canvases: the main one, a pinned one): the keys are its own only then. Default: always. */
@@ -978,6 +979,12 @@ export function attachTools(
     editor.selectMade([obj.id]); // (the tool stays; its handles, a balloon's tail too, work on it: madeHandlePress)
   };
 
+  /** What the Scale tool scales: the items, all that is on their sheets, and the words of their shapes. */
+  const wholeOf = (ids: readonly ObjectId[]): ObjectId[] => {
+    const all = [...doc.all()], set = new Set([...ids, ...descendantsOf(all, new Set(ids.filter((id) => isContainer(doc.get(id)))))]);
+    return [...set, ...belongingTo(all, set).filter((o) => o.kind === "text").map((o) => o.id)];
+  };
+
   hooks.setMover?.((() => {
     // (as a drag commits, without taking the items into the sheet under the pointer: a command keeps where each item belongs)
     const apply = (label: string, preview: EditorState["preview"], ids: readonly ObjectId[]): boolean => {
@@ -1007,6 +1014,11 @@ export function attachTools(
         if (g.kind !== "none" || editor.blockEdit()) return false;
         const all = carried(ids);
         return apply("Resize", { kind: "scale", ids: all, frame: view.frame, fixed: worldIn(fixed, view.frame), kx, ky, keepWidth: editor.lock !== null, keepRadius: editor.lockRadius }, all);
+      },
+      scaleAll: (ids, fixed, k) => {
+        if (g.kind !== "none" || editor.blockEdit()) return false;
+        const all = wholeOf(ids);
+        return apply("Scale", { kind: "scale", ids: all, frame: view.frame, fixed: worldIn(fixed, view.frame), kx: k, ky: k }, all);
       },
     };
   })());
@@ -1720,7 +1732,8 @@ export function attachTools(
         // A side handle is only as big as its square: wider, it would take presses meant for the item under it.
         const reach = h.edge ? HANDLE_SIZE_PX / 2 + 1 : HANDLE_SIZE_PX;
         if (Math.abs(s.x - h.at[0]) > reach || Math.abs(s.y - h.at[1]) > reach) continue;
-        const ids = [...editor.selection].filter((id) => doc.get(id));
+        const picked = [...editor.selection].filter((id) => doc.get(id));
+        const ids = editor.scaling ? wholeOf(picked) : picked;
         // Crop mode: the handles move the window of the picture, not its size.
         const pic = ids.length === 1 && editor.cropId === ids[0] ? doc.get(ids[0]!) : undefined;
         const po = pic && vis.find((q) => q.obj.id === pic.id);
@@ -1731,7 +1744,7 @@ export function attachTools(
           return;
         }
         const words = ids.length === 1 ? doc.get(ids[0]!) : undefined;
-        const wordsPo = words?.kind === "text" && words.inShape?.shape !== undefined && h.edge ? visible().find((p) => p.obj.id === words.id) : undefined;
+        const wordsPo = !editor.scaling && words?.kind === "text" && words.inShape?.shape !== undefined && h.edge ? visible().find((p) => p.obj.id === words.id) : undefined;
         if (words?.kind === "text" && wordsPo && h.edge && wordsPo.proj.ppu > 0 && Number.isFinite(wordsPo.proj.ppu)) {
           const { padX = 0.4, padY = 0, padR, padB } = words.inShape!;
           g = { kind: "textpad", pointerId: e.pointerId, start: s, edge: h.edge, pads: { padX, padY, padR: padR ?? padX, padB: padB ?? padY }, emPx: words.size * wordsPo.proj.ppu, moved: false };
@@ -1742,9 +1755,9 @@ export function attachTools(
         const boxTurn = ((sel.frame.angle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
         const same = (rot: number | undefined): boolean => Math.abs(turnOf(rot) - boxTurn) < 1e-6 || Math.abs(Math.abs(turnOf(rot) - boxTurn) - 2 * Math.PI) < 1e-6;
         // (with a sheet, what is on it follows constraints: only the top objects decide whether the box may be stretched)
-        const sheets = ids.some((id) => isContainer(doc.get(id)));
+        const sheets = !editor.scaling && ids.some((id) => isContainer(doc.get(id)));
         const decide = sheets ? ids.filter((id) => !ids.includes(doc.get(id)!.parent ?? "")) : ids;
-        const free = decide.length > 0 && decide.every((id) => {
+        const free = !editor.scaling && decide.length > 0 && decide.every((id) => {
           const o = doc.get(id)!;
           // (a text: its left and right handles change the width of its box, the words wrap again; a text on a path or in a shape takes its width from that)
           if (o.kind === "text") return (h.edge === "e" || h.edge === "w") && !o.rot && sel.frame.angle === 0 && !o.onPath && !o.inShape;
@@ -2302,7 +2315,7 @@ export function attachTools(
     } else if (p.kind === "scale" && !(p.kx === 1 && p.ky === 1)) {
       const n = next(p.ids);
       editor.preview = { kind: "none" };
-      commit("Resize", n);
+      commit(editor.scaling ? "Scale" : "Resize", n);
     }
     editor.preview = { kind: "none" };
   };
@@ -2731,14 +2744,15 @@ export function attachTools(
       case "scale": {
         const { kx, ky, fixed } = scaleFactors(g, s, { shift: keys(e).shift, alt: keys(e).alt, noSnap: e.ctrlKey || e.metaKey });
         // the shape of the box as it is resized, as a ratio (width : height), beside the finger or pointer
-        if (g.size0.w > 0 && g.size0.h > 0 && kx > 0 && ky > 0) showRatio(s, g.size0.w * kx, g.size0.h * ky);
+        if (editor.scaling) editor.handleLabel = { x: s.x, y: s.y, text: `${Math.round(kx * 1000) / 10}%` };
+        else if (g.size0.w > 0 && g.size0.h > 0 && kx > 0 && ky > 0) showRatio(s, g.size0.w * kx, g.size0.h * ky);
         if (g.sheets) {
           // the sheets with what is on them (picked or not), which follows by its pins, as the ratio and size fields do
           const withContents = new Set([...g.ids, ...descendantsOf(doc.all(), new Set(g.ids.filter((id) => isContainer(doc.get(id)))))]);
           const plan = planSheetScale([...withContents].map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o), worldIn(fixed, g.frame), kx, ky, editor.lock !== null, editor.lockRadius, g.frame);
           editor.preview = { kind: "replace", ids: [...plan.keys()], objs: plan };
           replaceCommit = "Resize";
-        } else editor.preview = { kind: "scale", ids: g.ids, frame: g.frame, fixed: worldIn(fixed, g.frame), kx, ky, keepWidth: editor.lock !== null, keepRadius: editor.lockRadius };
+        } else editor.preview = { kind: "scale", ids: g.ids, frame: g.frame, fixed: worldIn(fixed, g.frame), kx, ky, keepWidth: !editor.scaling && editor.lock !== null, keepRadius: !editor.scaling && editor.lockRadius };
         editor.changed();
         break;
       }
@@ -3221,6 +3235,7 @@ export function attachTools(
         el.classList.add("is-hand");
       }
     } else if (hooks.navForKey(key)) press(`nav.${hooks.navForKey(key)!}`);
+    else if (key === "k") press(editor.scaling ? "tool.select" : "tool.scale"); // (pressed again: off)
     else if (hooks.toolForKey(key)) press(TOOL_COMMAND[hooks.toolForKey(key)!]);
     else if (e.key === "Enter" && editor.pathDraft) {
       commitPath(false);
@@ -3243,6 +3258,7 @@ export function attachTools(
       } else if (editor.pathDraft) commitPath(false); // Esc ends the path being drawn, open
       else if (g.kind !== "none" && g.kind !== "pan") cancelGesture();
       else if (editor.tool !== "select") editor.setTool("select"); // Esc: back to the Select tool
+      else if (editor.scaling) editor.setTool("select");
       else if (editor.openMask) {
         // Leave the clipping mask that was gone into: the mask is picked again, whole.
         const m = doc.get(editor.openMask);
