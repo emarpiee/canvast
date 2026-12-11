@@ -1755,7 +1755,7 @@ Show a project on a tablet on the same network, read-only, without copying it th
 | **The code and the folder's password** | Stay the same across starts, until you click **New code**, **New password** or **Set a password…** (at least 8 characters). Devices already allowed stay allowed. Five wrong codes in a row pause pairing for a minute |
 | **The desktop app as a guest** | Checks the fingerprint the first time (compare it with the sharing computer's *Settings > Sharing*) and then accepts only that certificate |
 | **Share on start** | Off by default. The hidden items are never shared at a start: you turn that on yourself each time |
-| **Activity** | *Settings > Sharing* lists what happened (devices allowed or refused, wrong codes, connected and left, the folder's sign-ins and files opened, with time and address) and the apps using the folder; **Open the log file** shows all of it (a file in the app's own settings folder, the latest megabyte and one older file) |
+| **Activity** | *Settings > Sharing* lists what happened (devices allowed or refused, wrong codes, connected and left, the folder's sign-ins and files opened, with time and address) and the apps using the folder; **Open the log file** shows all of it (a file in the app's own settings folder, the latest megabyte and one older file). **Keep log** says how long: until canvast closes (at first), or 1, 7 or 30 days; what is older is deleted by itself |
 
 | A folder for file managers | |
 | --- | --- |

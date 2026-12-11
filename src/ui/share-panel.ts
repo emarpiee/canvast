@@ -46,6 +46,8 @@ export function installShareAsk(share: ShareCalls): void {
 /** A row of the settings (their one look is settings-view.ts's): its name and help, and its control. */
 export type SettingRow = (o: { id?: string; label: string; help: string; control: string }) => string;
 
+/** How long the sharing log can be kept: days (0: until the app closes). */
+const LOG_KEPT: ReadonlyArray<readonly [number, string]> = [[0, "Until canvast closes"], [1, "1 day"], [7, "7 days"], [30, "30 days"]];
 type Dialog = { refresh: () => void; open: () => boolean };
 let shown: ((st: ShareStatus) => void) | null = null;
 
@@ -145,7 +147,7 @@ export function mountSharing(host: HTMLElement, share: ShareCalls, row: SettingR
         testid: "share-activity-dialog",
         body: () =>
           (cur?.log.map((e) => row({ label: esc(e.what), help: `${esc(new Date(e.at).toLocaleString())}${e.who ? ` · ${esc(e.who)}` : ""}${e.address ? ` · ${esc(e.address)}` : ""}`, control: "" })).join("") || `<p class="set-help">Nothing yet.</p>`) +
-          row({ label: "The whole log", help: "In a file in the app's settings folder (the latest megabyte, and one older file).", control: btn("data-share-open-log", "Open the log file") }),
+          row({ label: "The whole log", help: `In a file in the app's settings folder (the latest megabyte, and one older file), deleted ${cur?.logDays ? `after ${plural(cur.logDays, "day")}` : "when canvast closes"}.`, control: btn("data-share-open-log", "Open the log file") }),
         onClick: (t) => void (t.closest("[data-share-open-log]") && share.call("openLog")),
       }),
     );
@@ -193,6 +195,7 @@ export function mountSharing(host: HTMLElement, share: ShareCalls, row: SettingR
         "share-log",
         "Both: start and activity",
         row({ id: "share-auto", label: "Share on start", help: "What was on when the app closed starts again: guests, the folder, or both. The hidden items are never shared with guests at a start.", control: check("share-auto", 'data-share-auto data-testid="share-auto"', st.autoStart) }) +
+          row({ id: "share-log-days", label: "Keep log", help: "How long what happened is kept, in a file in the app's settings folder. Older is deleted by itself.", control: `<select id="share-log-days" data-share-log-days data-testid="share-log-days" aria-label="Keep log">${LOG_KEPT.map(([d, l]) => `<option value="${d}"${d === st.logDays ? " selected" : ""}>${l}</option>`).join("")}</select>` }) +
           row({ label: "Activity", help: latest ? `Latest: ${esc(latest.what)}${latest.who ? ` · ${esc(latest.who)}` : ""} · ${esc(new Date(latest.at).toLocaleString())}` : "Nothing yet.", control: btn('data-share-activity data-testid="share-activity"', "Show…") }),
       )
     );
@@ -204,12 +207,15 @@ export function mountSharing(host: HTMLElement, share: ShareCalls, row: SettingR
     { id: "share.set", group: "Sharing", kind: "share", title: "Share on network", hint: "Turn a kind of sharing on or off", risk: "refused", why: () => null,
       options: [{ name: "what", type: "choice", doc: SHARE_WHAT.join(", "), required: true, choices: SHARE_WHAT }, { name: "on", type: "boolean", doc: "on or off", required: true }],
       exec: (o) => act(o["what"] as (typeof SHARE_WHAT)[number], o["on"] === true) },
+    { id: "share.keepLog", group: "Sharing", kind: "share", title: "Keep sharing log", hint: "Until canvast closes, or some days", risk: "refused", why: () => null,
+      options: [{ name: "days", type: "number", doc: "0 (until canvast closes), 1, 7 or 30", required: true }], exec: (o) => act("logDays", Number(o["days"])) },
     { id: "share.newCode", group: "Sharing", kind: "share", title: "New sharing code", hint: "Devices sign in again", risk: "refused", why: () => null, exec: () => void act("newCode") },
   ]);
   host.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
     const what = t.matches("[data-share-on]") ? "guests" : t.matches("[data-share-dav-on]") ? "dav" : t.matches("[data-share-dav-shared]") ? "davShared" : t.matches("[data-share-auto]") ? "autoStart" : t.matches("[data-share-hidden]") ? "hidden" : null;
     if (what) pressCommand("share.set", { what, on: t.checked });
+    if (t.matches("[data-share-log-days]")) pressCommand("share.keepLog", { days: Number(t.value) });
   });
   // commands: (a new code runs share.newCode; the rest opens lists to read)
   host.addEventListener("click", (e) => {

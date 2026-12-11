@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { LOG_DAYS, cleanLog } from "./share-log";
 import { certReadable, makeSelfCert } from "./self-cert";
 import type { SelfCert } from "./self-cert";
 import { guestPage, newCode, newDavPassword, pathAllowed, startShare } from "./share-server";
@@ -34,6 +35,8 @@ interface Saved {
   /** The devices' own logins to the folder, and the shared password turned off. */
   davLogins?: DavLogin[];
   davSharedOff?: boolean;
+  /** How many days the log is kept (none or 0: until the app closes). */
+  logDays?: number;
   devices?: ShareDevice[];
   port?: number;
 }
@@ -64,6 +67,13 @@ function logEvent(e: ShareEvent): void {
   }
 }
 
+/** The log kept as long as the person chose: what is older goes now, and all of it when the app closes (or at the next start, after a crash). */
+function cleanLogs(days: number): void {
+  cleanLog([logFile(), `${logFile()}.1`], days);
+  const i = days > 0 ? recent.findIndex((e) => e.at < Date.now() - days * 86_400_000) : -1;
+  if (i >= 0) recent.length = i; // (the newest first)
+}
+
 let server: ShareServer | null = null;
 /** What is shared now: with guests, and the file managers' folder (the server runs while either is on). */
 const parts = { guests: false, dav: false };
@@ -85,6 +95,8 @@ export interface ShareStatus {
   addresses: string[];
   fingerprint: string;
   autoStart: boolean;
+  /** How many days the log is kept; 0: until the app closes. */
+  logDays: number;
   /** The latest of the log, the newest first. */
   log: ShareEvent[];
   /** The apps that used the file managers' folder since sharing started. */
@@ -119,6 +131,10 @@ export const WRITE_CALLS = new Map<string, ShareCall>();
 export function installShare(win: BrowserWindow, html: string, workspaceName: string): void {
   let stopFind: (() => void) | null = null;
   const saved = load();
+  cleanLogs(saved.logDays ?? 0);
+  const cleaning = setInterval(() => saved.logDays && cleanLogs(saved.logDays), 3_600_000);
+  cleaning.unref();
+  app.on("quit", () => !saved.logDays && cleanLogs(0)); // (the last of all: after sharing has stopped and said so)
   const answers = new Map<string, (ok: boolean) => void>();
   // The hidden items are opened by the page (it holds their key while they are open): asked there, and answered back.
   const davAsks = new Map<string, (v: unknown) => void>();
@@ -173,6 +189,7 @@ export function installShare(win: BrowserWindow, html: string, workspaceName: st
       davOn: parts.dav,
       hidden,
       autoStart: saved.autoStart === true,
+      logDays: saved.logDays ?? 0,
       log: recent.slice(0, 15),
       davClients: server?.davClients() ?? [],
       davLogins: saved.davLogins ?? [],
@@ -316,6 +333,13 @@ export function installShare(win: BrowserWindow, html: string, workspaceName: st
       case "autoStart":
         saved.autoStart = arg === true;
         keep(saved);
+        push();
+        return status();
+      case "logDays":
+        if (!LOG_DAYS.includes(arg as 0)) throw new Error("a number of days expected");
+        saved.logDays = arg as number;
+        keep(saved);
+        if (saved.logDays) cleanLogs(saved.logDays);
         push();
         return status();
       case "openLog":

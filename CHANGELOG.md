@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.115 — The sharing log cleans itself (2026-12-11)
+
+- **Added:** *Keep log* in Settings > Sharing: the sharing log is kept until canvast closes, or for 1, 7 or 30 days ([Sharing](README.md#sharing-on-the-local-network))
+- **Changed:** the sharing log is deleted when canvast closes, unless a number of days is chosen; what was kept from before goes at the first start ([Sharing](README.md#sharing-on-the-local-network))
+
 ## 1.3.114 — Several AI agents at once (2026-12-11)
 
 - **Added:** several AI agents can use canvast at once: the second one's tools failed, the place canvast connects to being taken ([AI agents](README.md#ai-agents))

@@ -2998,6 +2998,11 @@ test("sharing (ADR 0184): on in Settings, a guest pairs with the code and the ho
     await expect(page.getByTestId("share-guests-dialog")).toContainText("Test laptop");
     await page.getByTestId("share-guests-dialog-close").click();
     await expect(page.getByTestId("share-log")).toContainText("Allowed"); // (the latest event, and the dialog with all of them)
+    // kept until the app closes at first; a number of days instead is remembered
+    const days = page.getByTestId("share-log-days");
+    await expect(days).toHaveValue("0");
+    await days.selectOption("7");
+    await expect(days).toHaveValue("7");
     await page.getByTestId("share-activity").click();
     await expect(page.getByTestId("share-activity-dialog")).toContainText("Test laptop");
     await page.getByTestId("share-activity-dialog-close").click();

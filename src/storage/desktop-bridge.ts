@@ -88,6 +88,8 @@ export interface ShareStatus {
   fingerprint: string;
   /** Sharing starts with the app. */
   autoStart: boolean;
+  /** How many days the sharing log is kept; 0: until the app closes. */
+  logDays: number;
   /** The latest of the sharing log, the newest first. */
   log: Array<{ at: number; what: string; who: string; address: string }>;
   /** The apps that used the folder for file managers since sharing started. */
@@ -101,7 +103,7 @@ export interface ShareStatus {
 }
 export interface ShareCalls {
   /** start, stop, status; hidden (on: boolean); remove (a device's id); answer ({ id, ok }); view (the host's view, for guests that follow it). */
-  call(op: "status" | "start" | "stop" | "hidden" | "remove" | "answer" | "view" | "davAnswer" | "openDav" | "newCode" | "newDavPassword" | "setDavPassword" | "autoStart" | "openLog" | "davAdd" | "davLogin" | "davShared" | "guests" | "dav", arg?: unknown): Promise<ShareStatus | null>;
+  call(op: "status" | "start" | "stop" | "hidden" | "remove" | "answer" | "view" | "davAnswer" | "openDav" | "newCode" | "newDavPassword" | "setDavPassword" | "autoStart" | "logDays" | "openLog" | "davAdd" | "davLogin" | "davShared" | "guests" | "dav", arg?: unknown): Promise<ShareStatus | null>;
   onStatus(fn: (st: ShareStatus) => void): void;
   /** A device asks to connect (it typed the code): answer with `call("answer", …)`. */
   onAsk(fn: (ask: { id: string; name: string; address: string }) => void): void;
