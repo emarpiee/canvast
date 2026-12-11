@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.113 — No freeze when a drag begins or ends (2026-12-11)
+
+- **Changed:** the view without what is dragged, and with it again once let go, is drawn over a few frames instead of in one ([Rendering](README.md#rendering))
+
 ## 1.3.112 — Long texts and drags stay smooth (2026-12-11)
 
 - **Changed:** what is dragged is drawn once, as a picture of its own laid where it is at each step, instead of again on every step: a sheet of long texts dragged at 10 frames a second ([Rendering](README.md#rendering))

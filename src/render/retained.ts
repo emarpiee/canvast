@@ -78,6 +78,8 @@ const MAX_SHARE = 0.5;
 const BAND_BUDGET_MS = 8;
 /** ... and once the view rests (FigCraft's STEP_MS): nothing moves then, and a full canvas's sharp picture came in a second at 8 ms a frame. */
 const REST_BUDGET_MS = 24;
+/** ... and for a picture a drag waits for: most of a frame that has little else to draw. */
+const HURRY_BUDGET_MS = 12;
 /** A zoom's new picture is begun once the zoom has held still this long (FigCraft's SETTLE_MS): one begun between wheel steps held the zoom up. */
 const SETTLE_MS = 120;
 /** What drawing one thing costs at first (ms), until bands measure it. */
@@ -196,6 +198,16 @@ export class RetainedView<V> {
   /** Frames drawn whole, strips and areas drawn, bands drawn (for the debug panel and tests). */
   readonly stats = { whole: 0, parts: 0, bands: 0, swaps: 0, longestBandMs: 0, longestDrawMs: 0, longestWholeMs: 0, starts: 0, drops: 0, waits: 0, previews: 0, surrounds: 0, bare: 0, bareFrames: 0, bareSum: 0, laid: 0, bareNow: 0, listMs: 0, drawMs: 0, drawnThings: 0 };
 
+  /** How many times the picture shown was made anew, whole (a drag's own picture stays over it until it is). */
+  made = 0;
+  private wanted = false;
+  /** The one being drawn is wanted soon. */
+  private hurry = false;
+  /** The picture shown made anew, a band at a time over the next frames: what it holds is laid from elsewhere meanwhile (what is dragged). */
+  renew(): void {
+    this.wanted = true;
+  }
+
   /** Drop everything: the next frame draws the view whole. */
   clear(): void {
     this.shown = this.drop(this.shown);
@@ -210,7 +222,7 @@ export class RetainedView<V> {
   used = false;
   /** The view is shown sharp, as it is: nothing of it is left to draw (what is round it may be; tests read pixels then). */
   get settled(): boolean {
-    return !this.used || (!this.next && !this.previewNext && !!this.shown && this.shown.z === this.lastZ && this.dirty !== "all" && !this.dirty.length);
+    return !this.used || (!this.wanted && !this.next && !this.previewNext && !!this.shown && this.shown.z === this.lastZ && this.dirty !== "all" && !this.dirty.length);
   }
 
   /** How many things the picture shown holds. */
@@ -365,6 +377,7 @@ export class RetainedView<V> {
         if (parts.reduce((a, r) => a + area(r), 0) > MAX_SHARE * vp.width * vp.height) this.whole(s, cam, vp, draw);
         else for (const r of parts) this.paint(s, r, draw), this.stats.parts++;
       }
+      if (this.wanted) (this.next = this.drop(this.next)), (this.next = makeShot(this.spare, view, frameId, dpr, vp, cam)), this.stats.starts++;
       const rest = worldToScreen(cam, vp, s.origin);
       if (still && !this.next && (s.pending || Math.abs(rest.x) > 1e-3 || Math.abs(rest.y) > 1e-3)) (this.next = makeShot(this.spare, view, frameId, dpr, vp, cam)), this.stats.starts++;
     } else if (s && s.frameId === frameId) {
@@ -400,7 +413,8 @@ export class RetainedView<V> {
     }
     // (the bands first, then the newest pictures are laid down: one whole in this frame shows in this frame, never only in a next one that may not come)
     const t0 = performance.now();
-    const budget = (still && now - this.zoomAt >= SETTLE_MS ? REST_BUDGET_MS : BAND_BUDGET_MS) * this.pace;
+    if (this.wanted && this.next) (this.wanted = false), (this.hurry = true);
+    const budget = (this.hurry ? HURRY_BUDGET_MS : still && now - this.zoomAt >= SETTLE_MS ? REST_BUDGET_MS : BAND_BUDGET_MS) * this.pace;
     // (a zoom out past every picture kept: the preview has a still view's time a frame, so the bare paper goes three times sooner; finished
     // in one frame, a far view of thousands of things took 200 to 500 ms)
     const previewBudget = (this.previewNext && this.roughShare(frameId, cam, vp, z, dpr) > BARE_FINISH ? REST_BUDGET_MS : BAND_BUDGET_MS) * this.pace;
@@ -416,6 +430,8 @@ export class RetainedView<V> {
       this.dirty = this.shown.later; // (what changed while it was drawn: drawn again on the next frame)
       this.shown.later = [];
       this.stats.swaps++;
+      this.made++;
+      this.hurry = false;
     }
     s = this.shown!;
     if (s.z === z && s.dpr === dpr) {
@@ -609,6 +625,8 @@ export class RetainedView<V> {
 
   /** The whole picture drawn again now, for the view as it is. */
   private whole(s: Shot<V>, cam: Camera, vp: Viewport, draw: DrawArea<V>): void {
+    this.made++;
+    this.wanted = this.hurry = false;
     this.dirty = [];
     s.pending = false;
     s.boxes.clear();

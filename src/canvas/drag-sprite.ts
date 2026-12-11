@@ -57,6 +57,8 @@ export class DragSprite {
   /** A drag it cannot show: drawn as before until it ends. */
   private declined: readonly ObjectId[] | null = null;
   private shown: SpriteView | null = null;
+  /** The drag is over: it stays, where the things are now, until the kept picture holds them again (as FigCraft's). */
+  private ending = false;
   /** How many were made (tests). */
   made = 0;
 
@@ -64,7 +66,7 @@ export class DragSprite {
 
   /** A picture it drew was not ready and is now, or everything looks different: made again. */
   clear(): void {
-    this.now = null;
+    this.end();
   }
   ready(): void {
     if (this.now?.pending) this.now = null;
@@ -74,10 +76,16 @@ export class DragSprite {
   sync(editor: EditorState, live: ReturnType<typeof previewChanges> | null, v: SpriteView, alone: boolean): ReadonlySet<ObjectId> | null {
     const p = editor.preview;
     this.shown = null;
-    if (p.kind !== "move" || !live) return (this.now = this.declined = null);
+    if (p.kind !== "move" || !live) {
+      this.declined = null;
+      if (this.ending && this.now) this.shown = v;
+      else this.now = null;
+      return null;
+    }
+    this.ending = false;
     if (this.declined === p.ids) return null;
     let s = this.now;
-    if (s && (s.gesture !== p.ids || s.revision !== this.doc.revision || s.frame !== v.fc.f.id || s.dpr !== v.dpr || (s.z !== v.cam.zi + v.cam.zf && !v.moving))) s = null;
+    if (s && ((s.gesture !== p.ids && s.gesture.join() !== p.ids.join()) || s.revision !== this.doc.revision || s.frame !== v.fc.f.id || s.dpr !== v.dpr || (s.z !== v.cam.zi + v.cam.zf && !v.moving))) s = null;
     if (s && !s.whole) {
       const go = this.place(s, editor, v);
       if (!go || Math.abs(go.x - s.at.x) > v.vp.width * 0.4 || Math.abs(go.y - s.at.y) > v.vp.height * 0.4) s = null;
@@ -90,10 +98,26 @@ export class DragSprite {
     return s?.skip ?? null;
   }
 
+  /** The things it shows (null: it shows nothing). */
+  get holds(): ReadonlySet<ObjectId> | null {
+    return this.now?.skip ?? null;
+  }
+  /** The drag ended, the kept picture still without the things: it stays (true) until `end`. */
+  linger(): boolean {
+    return (this.ending = !!this.now);
+  }
+  get lingers(): boolean {
+    return this.ending;
+  }
+  end(): void {
+    this.ending = false;
+    this.now = null;
+  }
+
   /** Lay it (in CSS px), in the last view `sync` said it shows in. */
   draw(ctx: CanvasRenderingContext2D, editor: EditorState): void {
     const s = this.now, v = this.shown;
-    const at = s && v && editor.preview.kind === "move" && editor.preview.ids === s.gesture ? this.place(s, editor, v) : null;
+    const at = s && v ? this.place(s, editor, v) : null;
     if (!s || !v || !at) return;
     const k = 2 ** (v.cam.zi + v.cam.zf - s.z), px = (n: number): number => Math.round(n * v.dpr) / v.dpr;
     ctx.save();

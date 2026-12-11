@@ -118,7 +118,14 @@ export function createCanvasView(d: CanvasViewDeps) {
       invalidate();
     },
     /** These things do. */
-    changed: (ids: Iterable<string>): void => dropKept(ids),
+    changed: (ids: Iterable<string>): void => {
+      // (what was dragged, let go: its own picture stays over the kept one until that holds it again, drawn over the next frames)
+      const held = spriteOn ? sprite.holds : null;
+      if (!held) return dropKept(ids);
+      const all = [...ids], rest = all.filter((id) => !held.has(id));
+      if (rest.length < all.length && sprite.linger()) lingerSince = retained.made, retained.renew();
+      if (rest.length) dropKept(rest);
+    },
     /** A picture that was not ready when drawn is now. */
     ready: (): void => (sprite.ready(), retained.refresh()),
   };
@@ -268,6 +275,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   let keptFrame: Frame | null = null;
   /** What is dragged is laid on the frame from its own picture. */
   let spriteOn = false;
+  /** How often the kept picture had been made anew when a drag ended. */
+  let lingerSince = -1;
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
   let agentPointerAt: { x: number; y: number } | null = null;
@@ -306,15 +315,20 @@ export function createCanvasView(d: CanvasViewDeps) {
     const masked = !!live && [...masks].some((id) => live.ids.has(id) || editor.selection.has(id));
     // (what is dragged, in a picture of its own: the kept one is the view without it, whatever the effects in it)
     const out = live && !masked && !blendMode && picture.enabled && !shot ? sprite.sync(editor, live, { fc, cam, vp, dpr, theme, assets, moving: !still }, blendShown) : null;
+    // (let go, or given up: the things are drawn in the kept picture again)
+    if (!out && !live && spriteOn && !sprite.lingers && sprite.holds && sprite.linger()) (lingerSince = retained.made), retained.renew();
     if (!live) sprite.sync(editor, null, { fc, cam, vp, dpr, theme, assets, moving: !still }, false);
-    spriteOn = !!out;
+    if (sprite.lingers && retained.made !== lingerSince) sprite.end();
+    spriteOn = !!out || sprite.lingers;
     if ((!live || out || (!masked && (!blendShown || editor.preview.kind === "edit"))) && !blendMode && picture.enabled && !shot) {
       // (another canvas: nothing kept of the last one is shown, whatever its frames' numbers)
       if (keptFrame && keptFrame.space !== fc.f.space) retained.clear();
       if (keptPreview.of !== editor.preview || keptPreview.out !== out) {
         const now = live?.ids ?? new Set<string>();
         const drop = new Set([...keptPreview.ids, ...now]);
-        if (out && keptPreview.out === out) for (const id of out) drop.delete(id); // (left out of it already)
+        // (what its own picture shows: left out of the kept one already, or it is made anew without it, or with it again, over the next frames)
+        for (const id of out ?? (sprite.lingers ? (sprite.holds ?? []) : [])) drop.delete(id);
+        if (out && keptPreview.out !== out && ![...out].every((id) => keptPreview.out?.has(id))) retained.renew();
         if (drop.size) dropKept(drop);
         keptPreview = { of: editor.preview, ids: now, out };
       }
@@ -375,6 +389,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       return { visible: null, t1, t2: t1, retained: true };
     }
     if (!shot) retained.used = false;
+    if (!shot && sprite.lingers) sprite.end(), (spriteOn = false); // (drawn directly: the things are there)
     const visible = visibleObjects(doc, index, editor, fc, vp);
     const t2 = performance.now();
     if (visible.some((po) => isBackdrop(po.obj))) {
