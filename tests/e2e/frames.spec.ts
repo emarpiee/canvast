@@ -1436,7 +1436,7 @@ test("a batch import is laid out in a grid in one undo step, and big images draw
     const b = (await boxOf(app, ids[i]!))!;
     await expect.poll(() => p.evaluate(([a, c]) => window.__canvastDebug.pixelAt(a!, c!).join(","), [Math.round((b.minX + b.maxX) / 2), Math.round((b.minY + b.maxY) / 2)]), { timeout: 10_000 }).toBe(colours[i]!.join(","));
   }
-  await expect.poll(async () => (await stats()).bytes, { timeout: 15_000 }).toBeLessThanOrEqual(16 * MB);
+  await expect.poll(async () => (await stats()).bytes, { timeout: 15_000 }).toBeLessThanOrEqual(19 * MB); // (their 512 px copies too, 0.6 MB each: the view zoomed out is drawn ahead)
   // One undo step takes the whole batch away.
   await p.keyboard.press("Control+z");
   expect(await p.evaluate(() => window.__canvastDebug.objects().length)).toBe(0);
