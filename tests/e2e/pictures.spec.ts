@@ -1118,11 +1118,11 @@ test("an objects fill of a sheet follows what is on the sheet: while it is dragg
   await app.drag({ x: 900, y: 250 }, { x: 1100, y: 450 }, 6); // (a sheet drawn round it takes it)
   const dot = await p.evaluate(() => window.__canvastDebug.objects().find((o) => (o as { parent?: string }).parent)! as { id: string });
   expect(dot, "the ellipse is on the sheet").toBeTruthy();
-  await pickedRect(app, [300, 220], [700, 520]);
+  await pickedRect(app, [400, 220], [700, 520]);
   await objectsFill(app, [670, 500], [1080, 440]); // the fill: the sheet
   const look = async () => {
     const out: string[] = [];
-    for (let y = 235; y < 520; y += 9) for (let x = 310; x < 700; x += 9) out.push((await px(app, x, y)).join());
+    for (let y = 235; y < 520; y += 9) for (let x = 410; x < 700; x += 9) out.push((await px(app, x, y)).join());
     return out.join(" ");
   };
   await p.keyboard.press("v");
