@@ -4,6 +4,8 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 
 | ID | Item | Priority | Status | Notes |
 | --- | --- | --- | --- | --- |
+| B60 | "Turn into vector shapes" on the Actions bar shows for several SVG pictures selected at once, and turns each into editable shapes in its place (today it shows for one only) | high | open | Owner asked 2026-12-11 |
+| B61 | Resizing a rotated sheet with "Scale content" on scales the shapes inside with it; today they skew and slide out of place | high | open | Owner asked 2026-12-11 |
 | B3 | Faster test runs: each change runs only the tests whose code it touches, found from recorded coverage | medium | open | Approved, not started |
 | B4 | A vector network can have a fill for each closed region, not one fill for the whole network | medium | open | A limit listed in the README |
 | B5 | Check whether a vector network adds a point where two of its lines cross, so the regions they make are separate | medium | open | The README no longer lists this limit; confirm in the code, then close or keep |
