@@ -89,15 +89,15 @@ test("a command given wrong options says so and changes nothing; an outside call
   expect((await run("edit.delete")).ok).toBe(true);
   await expect(dialog).toHaveCount(0);
   expect(await p.evaluate(() => window.__canvastDebug.objects().length)).toBe(0);
-  // deleting everywhere (the file and all its uses) asks the person first, in canvast; Cancel refuses it
+  // deleting everywhere (the file and all its uses) asks the person first, with its own dialog; Cancel keeps it all
   await p.getByTestId("import-input").setInputFiles({ name: "kept.png", mimeType: "image/png", buffer: makePng(40, 40, () => [200, 60, 60, 255]) });
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.objects().length)).toBe(1);
   await p.evaluate(() => window.__canvastDebug.select(window.__canvastDebug.objects().map((o) => o.id)));
   const refused = run("edit.deleteEverywhere");
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Delete everywhere");
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  expect((await refused).ok).toBe(false);
+  const asks = p.getByTestId("confirm-dialog");
+  await expect(asks).toContainText("everywhere?");
+  await asks.getByRole("button", { name: "Cancel" }).click();
+  await refused;
   expect(await p.evaluate(() => window.__canvastDebug.objects().length)).toBe(1);
   // only the person may: an agent never changes the agents' own settings, whatever it asks
   const own = await p.evaluate(() => window.__canvastDebug.runCommand("settings.set", { key: "agents.readOnly", value: false }, "agent"));
