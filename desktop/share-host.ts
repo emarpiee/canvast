@@ -56,7 +56,10 @@ function keep(s: Saved): void {
 /** The sharing log: a file in the app's settings folder (one older file kept past 1 MiB), the latest lines in memory for Settings. */
 const logFile = (): string => join(app.getPath("userData"), "share-log.txt");
 const recent: ShareEvent[] = [];
+/** Keep log is Off: what happens is not written down. */
+let unlogged = false;
 function logEvent(e: ShareEvent): void {
+  if (unlogged) return;
   recent.unshift(e);
   recent.length = Math.min(recent.length, 50);
   try {
@@ -70,6 +73,7 @@ function logEvent(e: ShareEvent): void {
 /** The log kept as long as the person chose: what is older goes now, and all of it when the app closes (or at the next start, after a crash). */
 function cleanLogs(days: number): void {
   cleanLog([logFile(), `${logFile()}.1`], days);
+  if (days <= 0) recent.length = 0;
   const i = days > 0 ? recent.findIndex((e) => e.at < Date.now() - days * 86_400_000) : -1;
   if (i >= 0) recent.length = i; // (the newest first)
 }
@@ -131,8 +135,9 @@ export const WRITE_CALLS = new Map<string, ShareCall>();
 export function installShare(win: BrowserWindow, html: string, workspaceName: string): void {
   let stopFind: (() => void) | null = null;
   const saved = load();
-  cleanLogs(saved.logDays ?? 0);
-  const cleaning = setInterval(() => saved.logDays && cleanLogs(saved.logDays), 3_600_000);
+  unlogged = saved.logDays === -1;
+  cleanLogs(Math.max(0, saved.logDays ?? 0));
+  const cleaning = setInterval(() => (saved.logDays ?? 0) > 0 && cleanLogs(saved.logDays!), 3_600_000);
   cleaning.unref();
   app.on("quit", () => !saved.logDays && cleanLogs(0)); // (the last of all: after sharing has stopped and said so)
   const answers = new Map<string, (ok: boolean) => void>();
@@ -339,7 +344,8 @@ export function installShare(win: BrowserWindow, html: string, workspaceName: st
         if (!LOG_DAYS.includes(arg as 0)) throw new Error("a number of days expected");
         saved.logDays = arg as number;
         keep(saved);
-        if (saved.logDays) cleanLogs(saved.logDays);
+        unlogged = saved.logDays === -1;
+        if (saved.logDays) cleanLogs(Math.max(0, saved.logDays)); // (Off: all of it goes now)
         push();
         return status();
       case "openLog":

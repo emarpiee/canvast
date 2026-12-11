@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.131 — Sharing without a log (2026-12-12)
+
+- **Added:** *Settings > Sharing > Keep log* can be **Off**: what happens is not written down, and what was is deleted ([Sharing on your network](README.md#sharing-on-the-local-network))
+
 ## 1.3.130 — A canvas takes a deleted one's name (2026-12-12)
 
 - **Fixed:** With two canvases of one name on a board, deleting the first stopped changes from being written to the workspace folder (*… .cvst is already there*); they were kept in the app. It mends itself at the next start ([Your workspace and data](README.md#your-workspace-and-data))
