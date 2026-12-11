@@ -809,8 +809,11 @@ async function objectsFill(app: App, target: readonly [number, number], source: 
   await p.locator('.colour-pop [data-mode="objects"]').click();
   await p.locator(".colour-pop [data-tex-pick]").click();
   await p.mouse.click(source[0], source[1]);
-  await p.keyboard.press("Escape");
-  await p.mouse.click(60, 650);
+  await expect(async () => {
+    await p.keyboard.press("Escape");
+    await p.mouse.click(60, 650);
+    await expect(p.locator(".colour-pop")).toBeHidden({ timeout: 500 }); // (a press at the very moment the source is taken does not close it)
+  }).toPass();
   await app.frame();
 }
 const fillOf = async (app: App, id: string) => (await objs(app)).find((o) => o.id === id) as unknown as { fill?: { type?: string; src?: { kind: string; hash?: string; ids?: string[] }; mode?: string; spacing?: number[] } | string | null };
@@ -1106,6 +1109,48 @@ test("an objects fill follows a source while it is being resized, before the rel
   const after = (await look()).split(" ");
   const off = during.split(" ").filter((v, i) => v !== after[i]).length;
   expect(off, `and ends as it was shown (${off} of ${after.length} points differ; a point on an edge may be smoothed differently)`).toBeLessThanOrEqual(after.length / 100);
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("an objects fill of a sheet follows a picture on the sheet: while it is dragged (the rest of the view too), once let go, and when it is deleted", async ({ app }) => {
+  const p = app.page;
+  await p.getByTestId("import-input").setInputFiles({ name: "icon.png", mimeType: "image/png", buffer: makePng(120, 120, (x, y) => ((x >> 3) + (y >> 3)) % 2 ? [220, 40, 40, 255] : [40, 80, 230, 255]) });
+  await expect.poll(async () => (await objs(app)).length).toBe(1);
+  const icon = (await objs(app))[0]!.id;
+  const boxOf = async () => (await p.evaluate((id) => window.__canvastDebug.objectScreen(id)!.box, icon));
+  const b = await boxOf();
+  await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
+  await app.drag({ x: b.minX - 60, y: b.minY - 60 }, { x: b.maxX + 60, y: b.maxY + 60 }, 6); // (a sheet drawn round it takes it)
+  expect((await objs(app)).find((o) => o.id === icon), "the picture is on the sheet").toHaveProperty("parent");
+  // (with no fill of its own: still the source, clicked inside where nothing on it is)
+  await p.evaluate(async (id) => { window.__canvastDebug.setTool("select"); window.__canvastDebug.select([id]); await window.__canvastDebug.runCommand("paint.set", { which: "fill", paint: null }); window.__canvastDebug.select([]); }, (await objs(app)).find((o) => o.id !== icon)!.id);
+  await pickedRect(app, [880, 200], [1120, 540]);
+  await objectsFill(app, [1000, 370], [b.minX - 40, b.maxY + 40]); // the fill: the sheet
+  /** The pixels of an area. */
+  const look = (x0: number, y0: number, x1: number, y1: number) => p.evaluate(([a0, c0, a1, c1]) => {
+    const c = document.getElementById("canvas") as HTMLCanvasElement, k = c.width / c.clientWidth;
+    return [...c.getContext("2d")!.getImageData(a0! * k, c0! * k, (a1! - a0!) * k, (c1! - c0!) * k).data].join();
+  }, [x0, y0, x1, y1]);
+  const fill = () => look(890, 210, 1110, 530);
+  const sheet = () => look(b.minX - 55, b.minY - 55, b.maxX + 55, b.maxY + 55);
+  await p.keyboard.press("v");
+  await p.evaluate((id) => window.__canvastDebug.select([id]), icon);
+  await app.frame();
+  const before = await fill(), sheetBefore = await sheet();
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  await p.mouse.move(cx, cy);
+  await p.mouse.down();
+  await p.mouse.move(cx + 30, cy + 25, { steps: 6 });
+  await app.frame();
+  await expect.poll(sheet, { message: "the picture moves on the screen while it is dragged" }).not.toBe(sheetBefore);
+  await expect.poll(fill, { message: "and the fill follows" }).not.toBe(before);
+  await p.mouse.up();
+  await app.frame();
+  const after = await fill();
+  expect(after, "and once let go").not.toBe(before);
+  await p.keyboard.press("Delete");
+  await app.frame();
+  expect(await fill(), "and when it is deleted").not.toBe(after);
   expect(app.consoleErrors).toEqual([]);
 });
 

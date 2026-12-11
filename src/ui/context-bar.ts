@@ -9,7 +9,8 @@ import type { GapKey } from "../doc/arrange";
 import { LAYOUT_MENU } from "./toolbar";
 import { captionedGroup, hoverNames, syncGroups, syncScroll } from "./bar";
 import { placeBy, selectionBoxIn, uiScale, edgeBarsIn } from "./near-selection";
-import { isContainer } from "../doc/containers";
+import { isContainer, rootsOf } from "../doc/containers";
+import type { CanvasObject } from "../doc/model";
 import { closeMoreMenu, commandRows as rowsOf, MENU_GAP, openMoreMenu } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
 import { REASON } from "../commands/types";
@@ -90,7 +91,7 @@ export interface ContextActions {
   bake(): void;
   /** Edit in PhotoCraft (Settings > ArtCraft > PhotoCraft): the selected pictures or sheet (`offered`); null where it is not in the app. */
   photoCraft: { run(anchor: HTMLElement, how?: "each" | "layers"): Promise<void> | void; offered(): boolean } | null;
-  /** A picked SVG picture: its shapes can be made into vectors (a copy beside it). */
+  /** An SVG picture is selected: its shapes can be made into vectors, in its place (each one, when several are). */
   svgPicture(): boolean;
   vectorise(): Promise<void> | void;
   /** Picked paths can be saved as an SVG file. */
@@ -220,7 +221,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
       btn("copypng", ICONS.clipboardPlain, "Copy the picture to the clipboard as it looks now (crop and adjustments included)"),
       btn("bake", ICONS.copyPlus, "Make a new picture of it as it looks now, beside it"),
       btn("photocraft", ICONS.photoCraft, "Edit in PhotoCraft: the selected pictures (each in its own document, or as layers of one) or sheet (each object a layer); what it saves comes back to the library and the canvas"),
-      btn("vectorise", ICONS.vectorPolygon, "Turn this SVG picture into editable vector shapes, in its place (the file stays in the library)")) +
+      btn("vectorise", ICONS.vectorPolygon, "Turn the selected SVG pictures into editable vector shapes, each in its place (the files stay in the library)")) +
     // (the adjustments, for any picture, shape or text: one group, with their copy and paste: ADR 0198)
     group("Adjust",
       btn("adjust", ICONS.slidersVertical, "Adjust the picture", 'aria-pressed="false"'),
@@ -308,7 +309,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     cmd("item.editNote", "Open in view", "A note, a PDF or a 3D model in its own view", ICONS.filePenLine, () => actions.editNote(), can(() => { const f = actions.fileSelection(); return !!f && (f.note || f.view); }, "Select a note, a PDF or a model.")),
     cmd("item.makeNotes", "Make note file", "A note file for each selected note card", ICONS.fileInput, () => actions.makeNoteFiles(), can(() => actions.canMakeNoteFiles(), "Select note cards.")),
     cmd("item.attach", "Attach", "Make it follow another object", ICONS.link, () => actions.attach()),
-    cmd("picture.vectorise", "Vectorise", "Make the SVG picture shapes you can edit", ICONS.vectorPolygon, () => actions.vectorise(), can(() => actions.svgPicture(), "Select an SVG picture.")),
+    cmd("picture.vectorise", "Vectorise", "Make the SVG pictures shapes you can edit", ICONS.vectorPolygon, () => actions.vectorise(), can(() => actions.svgPicture(), "Select an SVG picture.")),
     cmd("picture.adjust", "Adjust the picture", "Exposure, contrast, colour and more", ICONS.slidersVertical, () => actions.toggleAdjust(), can(() => !!actions.adjustState(), "Select a picture.")),
     cmd("picture.resetAdjust", "Reset adjustments", "The picture as it was", ICONS.listRestart, () => actions.resetAdjust(), can(() => !!actions.adjustState()?.adjusted, "The picture has no adjustments.")),
     cmd("picture.copyAdjust", "Copy adjustments", "To paste on other pictures", ICONS.clipboardList, () => actions.copyAdjust(), picture),
@@ -534,7 +535,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     const sel = [...editor.selection].map((id) => doc.get(id)).filter((o) => !!o);
     const many = sel.length >= 2;
     q("group").hidden = !many || sel.every((o) => (o!.groups?.length ?? 0) > 0 && new Set(sel.map((x) => x!.groups?.[0])).size === 1);
-    q("ungroup").hidden = !sel.some((o) => o!.groups?.length);
+    q("ungroup").hidden = !rootsOf(sel as CanvasObject[]).some((o) => o.groups?.length); // (what is on a sheet has its own groups, which are not taken apart with it)
     const lined = many || (sel.length === 1 && ((sel[0]!.groups?.length ?? 0) > 0 || sel[0]!.parent !== undefined)); // (one thing inside a group or on a sheet is lined up with it)
     q("arrangemenu").hidden = !many;
     q("alignmenu").hidden = !lined;

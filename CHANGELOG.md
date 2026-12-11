@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.110 — The fixes of 1.3.93 to 1.3.109 on main, without the drawing speed work (2026-12-11)
+
+- **Added:** *Vectorise* for several SVG pictures at once ([Drawing and vector editing](README.md#drawing-and-vector-editing)) (B60)
+- **Added:** in Layers, a double-click on a row's icon zooms to it, and `Tab` while renaming goes on to the next row's name ([Layers](README.md#layers))
+- **Added:** `Tab` in a text or a balloon's words types a tab ([Text](README.md#text))
+- **Changed:** sheets are grouped whole and what is on them stays on them; a click on a grouped sheet takes the group, a double-click goes in; a group goes where its topmost thing is, all of it together; a group selected whole shows its own name; Escape in a group lets go of everything ([Layers](README.md#layers))
+- **Changed:** in Layers, what is inside a selected row is tinted lighter, a dragged row of the selection carries all of it, a drag held over a closed row opens it, `Alt` on an arrow opens all in it, and a press under the rows selects nothing ([Layers](README.md#layers))
+- **Changed:** a selection box or lasso takes a sheet whole when all of it is inside, or nothing is on it; of one it only reaches, what it touches on it, unless another sheet comes whole. A group with a sheet in it comes whole ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed:** spaces, tabs, blank lines and lines of `Shift+Enter` in a text or a speech balloon were lost ([Text](README.md#text))
+- **Fixed:** words typed in a balloon or a shape stood on a white box, so white ones could not be seen; a text with a gradient could not be seen while typed ([Text](README.md#text))
+- **Fixed:** a turned sheet scaled with its contents pulled them out of shape (B61); a fill made of a sheet did not follow what is on it, or could not be taken from a sheet with no fill; Fill went away from a sheet with things on it ([Drawing and vector editing](README.md#drawing-and-vector-editing))
+- **Fixed:** a notice about missing library files came back again and again ([The Library](README.md#the-library))
+- **Fixed:** a speech balloon lined up by the small steps of its curve; one thing of a group dragged over a sheet went onto it and stayed in the group; a press right after a pan did not move the selection ([Arranging and snapping](README.md#arranging-and-snapping))
+
 ## 1.3.78 — Checks run again (2026-12-10)
 
 ### For developers

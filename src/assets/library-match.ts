@@ -45,6 +45,9 @@ export interface LibraryQuery {
   hidden?: boolean;
 }
 
+/** Whether a query lists the items whose file is missing (the Missing category, or the words of the search). */
+export const asksMissing = (q: Pick<LibraryQuery, "scope" | "text">): boolean => q.scope === "missing" || /missing/i.test(q.text);
+
 /** What a keyword reads besides the entry: the canvases' names, files' lengths and pictures' looks (unknown where not given). */
 export interface MatchContext {
   folders: readonly AssetFolder[];

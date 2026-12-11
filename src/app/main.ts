@@ -62,7 +62,7 @@ import { EditorState, copyToolOptions } from "./editor-state";
 import type { LayoutCommand } from "./actions";
 import { flattenSelection } from "./actions";
 import { applyBalloonStyle, balloonStyle, balloonsToPaths, canConnectBalloons, connectBalloons, selectedBalloon, selectedLink, selectedShapeText, setBalloonLink, setShapeText } from "./actions";
-import { copiedPictureHashes, backdropState, setBackdrop, canSplitPaths, splitPaths, placeCardViews, placeLinesBeside, imageAt, pasteCssPaint, copiedText, setCopiedText, renderedStill, isPlaceholderText, markCopiedPicture, isCopiedPicture, forgetCopiedPicture, applyRotation, showReplaced, arrangeSelection, copySelection, cutSelection, duplicateSelection, pasteObjects, layoutSelection, clearFlag, deleteSelection, groupSelection, importImages, moveAbove, moveLayers, setStackOrder, tagObjects, resetRotation, resetProportions, resettable, resetSize, sizeResets, recolourOldInk, svgWarningOfTargets, svgWarningOfSelection, extractFrame, placePictureBeside, applyLayoutStyle, canTakeLayoutStyle, laidOutSheetOfSelection, arrangeAsLayout, pruneSelection, redo, setFlag, setMedia, setFlagOn, setOpacityOn, setBlendOn, renameLayer, ungroupSelection, undo, selectedPaint, previewPaint, commitPaint, combineSelection, canCombine, selectedOutline, commitOutline, selectedDashNumbers, commitDashNumbers, selectedArrows, commitArrows, selectedMiterAngle, commitMiterAngle, selectedShape, commitShape, selectedCorners, commitCorners, selectedSmoothing, commitSmoothing, selectionPaints, recolour, initialShapeState, setInitialShape, resetToInitialShape, groupJoinMode, addToBooleanGroup, takeOutOfBooleanGroup, convertTextToPath, simplifySelection, canSimplify, outlineStroke, setWidthProfile, canOutlineStroke, makeMask, makeClippingMask, canMakeMask, changeMask, selectTheMask, canReleaseMask, selectedMask, startBrushMask, paintMask, divide, startShapeBuilder, finishShapeBuilder, canDivide, canFillGaps, fillAllGaps, startGapFill, finishGapFill, makeNetwork, releaseNetwork, canMakeNetwork, canReleaseNetwork, strokeToPath, canStrokeToPath, setTextOnPath, canSetOnPath, canSetInShape, setTextInShape, takeTextOffPath, canTakeOffPath, canOutline, booleanSelection, releaseBoolean, flattenBoolean, canExportSvg, exportTarget, buildTarget, exportTargets, exportEachTargets, canSheetEach, sheetEach, svgOfTarget, pdfVectorOfTarget, svgOfSelection, importSvg, setSheetClip, sheetSelection, releaseSheets, selectedPin, setPin, canFitSheet, fitSheet, autoLayoutOf, autoLayoutState, setAutoLayout, autoLayoutShortcut, patchAutoLayout, setSheetLayout, selectedInLayout, setInLayout, sheetRatio, ratioOfSheet, setSheetRatio, sheetScalesContents, setSheetScale, boxOnSheet, moveOnSheet, resizeOnSheet, fitOnSheet, canFitOnSheet, canDetach, detachSelection, selectedTextStyle, setTextStyle, croppablePicture, isCropped, uncropPicture, selectedFlip, flipSelection, unflipPictures, selectedAdjust, pictureCount, applyGradientMap, paintTargetCount, selectionColours, previewAdjust, commitAdjust, copyAdjustments, pasteAdjustments, canPasteAdjustments, copyRenderedPicture, bakePicture, sizeResetBlock, matchSize, sizable } from "./actions";
+import { copiedPictureHashes, backdropState, setBackdrop, canSplitPaths, splitPaths, placeCardViews, placeLinesBeside, imageAt, pasteCssPaint, copiedText, setCopiedText, renderedStill, isPlaceholderText, markCopiedPicture, isCopiedPicture, forgetCopiedPicture, applyRotation, showReplaced, arrangeSelection, copySelection, cutSelection, duplicateSelection, pasteObjects, layoutSelection, clearFlag, deleteSelection, groupSelection, importImages, moveAbove, moveLayers, setStackOrder, tagObjects, resetRotation, resetProportions, resettable, resetSize, sizeResets, recolourOldInk, svgWarningOfTargets, svgWarningOfSelection, extractFrame, placePictureBeside, applyLayoutStyle, canTakeLayoutStyle, laidOutSheetOfSelection, arrangeAsLayout, pruneSelection, redo, setFlag, setMedia, setFlagOn, setOpacityOn, setBlendOn, renameLayer, ungroupSelection, undo, selectedPaint, sheetWithContents, previewPaint, commitPaint, combineSelection, canCombine, selectedOutline, commitOutline, selectedDashNumbers, commitDashNumbers, selectedArrows, commitArrows, selectedMiterAngle, commitMiterAngle, selectedShape, commitShape, selectedCorners, commitCorners, selectedSmoothing, commitSmoothing, selectionPaints, recolour, initialShapeState, setInitialShape, resetToInitialShape, groupJoinMode, addToBooleanGroup, takeOutOfBooleanGroup, convertTextToPath, simplifySelection, canSimplify, outlineStroke, setWidthProfile, canOutlineStroke, makeMask, makeClippingMask, canMakeMask, changeMask, selectTheMask, canReleaseMask, selectedMask, startBrushMask, paintMask, divide, startShapeBuilder, finishShapeBuilder, canDivide, canFillGaps, fillAllGaps, startGapFill, finishGapFill, makeNetwork, releaseNetwork, canMakeNetwork, canReleaseNetwork, strokeToPath, canStrokeToPath, setTextOnPath, canSetOnPath, canSetInShape, setTextInShape, takeTextOffPath, canTakeOffPath, canOutline, booleanSelection, releaseBoolean, flattenBoolean, canExportSvg, exportTarget, buildTarget, exportTargets, exportEachTargets, canSheetEach, sheetEach, svgOfTarget, pdfVectorOfTarget, svgOfSelection, importSvg, vectorisePictures, setSheetClip, sheetSelection, releaseSheets, selectedPin, setPin, canFitSheet, fitSheet, autoLayoutOf, autoLayoutState, setAutoLayout, autoLayoutShortcut, patchAutoLayout, setSheetLayout, selectedInLayout, setInLayout, sheetRatio, ratioOfSheet, setSheetRatio, sheetScalesContents, setSheetScale, boxOnSheet, moveOnSheet, resizeOnSheet, fitOnSheet, canFitOnSheet, canDetach, detachSelection, selectedTextStyle, setTextStyle, croppablePicture, isCropped, uncropPicture, selectedFlip, flipSelection, unflipPictures, selectedAdjust, pictureCount, applyGradientMap, paintTargetCount, selectionColours, previewAdjust, commitAdjust, copyAdjustments, pasteAdjustments, canPasteAdjustments, copyRenderedPicture, bakePicture, sizeResetBlock, matchSize, sizable } from "./actions";
 import { attachNavigation } from "../interaction/navigation";
 import { attachTools, selectEverything } from "../interaction/tools";
 import type { ToolHooks } from "../interaction/tools";
@@ -179,7 +179,7 @@ import { PHOTOCRAFT_FEATURES, createPhotoCraft } from "../artcraft/photocraft/ap
 import { describeFile } from "../assets/file-kind";
 import { styleOf, toolLook } from "../text/text-style";
 import { installTextFont } from "../text/inter";
-import { plainText } from "../text/markdown";
+import { keepSpaces, plainText } from "../text/markdown";
 import { descendantsOf, isContainer, rootsOf } from "../doc/containers";
 import { isResult } from "../doc/boolean-group";
 import { CameraHistory } from "./camera-history";
@@ -1591,6 +1591,7 @@ async function start(): Promise<void> {
       editor.changed();
     },
     selectedPaint: () => selectedPaint(doc, editor),
+    sheetWithContents: () => sheetWithContents(doc, editor) !== null,
     selectedOutline: () => {
       const o = selectedOutline(doc, editor);
       if (!o) return null;
@@ -1705,7 +1706,7 @@ async function start(): Promise<void> {
         return po && !po.cover ? po.proj.ppu : 0;
       }, final), final);
     },
-    paintSelected: (patch, final) => (final ? asChange("Fill and outline", () => commitPaint(doc, editor, patch)) : previewPaint(doc, editor, patch, true)),
+    paintSelected: (patch, final) => (final ? asChange("Fill and outline", () => commitPaint(doc, editor, patch, undefined, true)) : previewPaint(doc, editor, patch, true)),
   });
   // How the Properties bar shows (ADR 0198): the bar at the top, or value chips just above the selection.
   const PROPS_WHERE = { bar: "in the bar above", near: "under Look just above the selection" } as const;
@@ -2032,13 +2033,15 @@ async function start(): Promise<void> {
     if (!fileKinds.has(hash)) {
       fileKinds.set(hash, { card: false, open: false, svg: false, note: false, view: false });
       void session.catalog?.entry(hash).then((e) => {
-        if (!e) return;
+        if (!e) return void fileKinds.delete(hash); // (not in the library yet, a picture just placed: asked again)
         fileKinds.set(hash, { card: isCard(e), open: desktopBridge() ? !meta(e).hidden : fileActionsOf(e.name, e.type).canOpen, svg: e.type === "image/svg+xml", note: !!noteKindOf(e.name), view: !!viewKindNamed(e.name) });
         contextBar.update();
       });
     }
     return fileKinds.get(hash)!;
   };
+  /** The SVG pictures selected, those among anything else selected too. */
+  const svgPictures = (): ImageObject[] => [...editor.selection].map((id) => doc.get(id)).filter((o): o is ImageObject => o?.kind === "image" && fileKindOf(o.assetId).svg);
   /** A note card's size when placed (Settings > Notes, Note card size); null for any other picture. */
   const noteWidth = (o: ImageObject): number | null => (fileKindOf(o.assetId).note ? settings.get("notes.cardWidth") : null);
   // The selection action bar follows the selection box (updated after each drawn frame).
@@ -2150,24 +2153,14 @@ async function start(): Promise<void> {
       copyRendered: () => void copyAsShown(),
       bake: () => bakePicture(doc, editor, filesAssets, (shot) => storeFrame(assets, session, settings, shot)),
       photoCraft: PHOTOCRAFT_FEATURES.entry.canvasPictures && photoCraft.available ? { run: (anchor, how) => photoCraft.editSelection(anchor, how), offered: () => photoCraft.offered() } : null,
-      svgPicture: () => {
-        const ids = [...editor.selection];
-        const o = ids.length === 1 ? doc.get(ids[0]!) : undefined;
-        if (o?.kind !== "image") return false;
-        void session.catalog?.entry(o.assetId).then((e) => {
-          if (e && !fileKinds.get(o.assetId)?.svg && e.type === "image/svg+xml") {
-            fileKinds.set(o.assetId, { card: isCard(e), open: fileActionsOf(e.name, e.type).canOpen, svg: true, note: false, view: false });
-            contextBar.update();
-          }
-        });
-        return fileKinds.get(o.assetId)?.svg === true;
-      },
-      vectorise: () => {
-        const o = [...editor.selection].map((id) => doc.get(id)).find((x) => x?.kind === "image");
-        if (o?.kind !== "image") return;
-        return assets.record(o.assetId).then(async (rec) => {
-          if (rec) importSvg(doc, editor, view, await rec.blob.text(), o); // (in the picture's place; the file stays in the library)
-        });
+      svgPicture: () => svgPictures().length > 0,
+      vectorise: async () => {
+        const pics = svgPictures(), texts = new Map<string, string>();
+        for (const hash of new Set(pics.map((o) => o.assetId))) {
+          const rec = await assets.record(hash);
+          if (rec) texts.set(hash, await rec.blob.text());
+        }
+        vectorisePictures(doc, editor, view, pics.map((o) => o.id), texts);
       },
       canExportSvg: () => canExportSvg(doc, editor),
       saveSvgToLibrary: () => void saveSvgToLibrary(),
@@ -2523,7 +2516,7 @@ async function start(): Promise<void> {
     if (!texts.length || editor.blockEdit() || !session.catalog) return;
     const next: ImageObject[] = [];
     for (const t of texts) {
-      const title = t.md.split("\n").find((l) => l.trim())?.replace(/^[#>*\-\s]+/, "").trim().slice(0, 60);
+      const title = t.md.replace(/&nbsp;|&#9;/g, " ").split("\n").find((l) => l.trim())?.replace(/^[#>*\-\s]+/, "").trim().slice(0, 60);
       const rec = await storeNote(new File([t.md.endsWith("\n") ? t.md : `${t.md}\n`], `${cleanFileName(title || "Note") || "Note"}.md`, { type: "text/markdown" }));
       if (!rec || doc.get(t.id) !== t) continue; // (changed meanwhile: left as it is)
       const { id, frame, anchor, unit, z, opacity, attachmentTargetId, rot, constraint, parent, groups, name, groupNames, blend, tags } = t;
@@ -3473,7 +3466,7 @@ async function start(): Promise<void> {
     if (!words || isPlaceholderText(words)) return false;
     const vp = view.viewport;
     const at = screenToWorld(view.camera, vp, editor.pointerAt ?? { x: vp.width / 2, y: vp.height / 2 });
-    return textEditor.add(words, at, words.length > 60 || words.includes("\n") ? { widthPx: PASTED_TEXT_WRAP_PX } : undefined);
+    return textEditor.add(keepSpaces(words), at, words.length > 60 || words.includes("\n") ? { widthPx: PASTED_TEXT_WRAP_PX } : undefined);
   };
   // A picture of the copied things (PNG: one still at full size with its crop and adjustments, else at most 1024 px) next to the text (alone when the text would only say "N objects"), for other apps; the text stays what copySelection set,
   // which is how a paste here knows the objects are still ours. Best effort: a browser without the clipboard picture API keeps the text.

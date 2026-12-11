@@ -16,7 +16,8 @@ import type { Theme } from "../render/canvas2d-renderer";
 import { batchRuns, drawObjects, drawOverlays, drawCropGhost } from "../render/scene-renderer";
 import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
-import { coverObject, projectObject } from "../render/projection";
+import { isInside } from "../doc/groups";
+import { coverObject, projectObject, projectedAs } from "../render/projection";
 import { TileCache } from "../render/tile-cache";
 import { adjustReach } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
@@ -113,14 +114,27 @@ export function createCanvasView(d: CanvasViewDeps) {
       else objectsUsers.delete(id);
     }
   });
-  /** The shapes whose objects fill shows any of `ids` (an objects fill of an objects fill too, down the chain; a cycle ends because an id is added once). */
+  /** The sheet each thing was on before the last change. */
+  const onSheet = new Map<string, string>();
+  /**
+   * The shapes whose objects fill shows any of `ids`, as a source or on a sheet that is one (an objects fill of an objects fill too, down the
+   * chain; a cycle ends because an id is added once).
+   */
   const fillUsersOf = (ids: ReadonlySet<string>): string[] => {
-    const hit = new Set(ids);
-    for (let grew = objectsUsers.size > 0; grew; ) {
+    if (!objectsUsers.size) return [];
+    const hit = new Set<string>(), users = new Set<string>();
+    const add = (id: string | undefined): void => {
+      if (id === undefined || hit.has(id)) return;
+      hit.add(id);
+      add(doc.get(id)?.parent);
+      add(onSheet.get(id)); // (the sheet it was on: one deleted, or taken off it)
+    };
+    for (const id of ids) add(id);
+    for (let grew = true; grew; ) {
       grew = false;
-      for (const [id, src] of objectsUsers) if (!hit.has(id) && src.some((i) => hit.has(i))) (hit.add(id), (grew = true));
+      for (const [id, src] of objectsUsers) if (!users.has(id) && src.some((i) => hit.has(i))) (users.add(id), add(id), (grew = true));
     }
-    return [...hit].filter((id) => !ids.has(id));
+    return [...users].filter((id) => !ids.has(id));
   };
   doc.subscribe((_source, changed) => {
     // What a sheet holds is cut by it: when a sheet changes, so does the look of everything on it (ADR 0108).
@@ -129,6 +143,12 @@ export function createCanvasView(d: CanvasViewDeps) {
     // (a pattern is replaced in one step, its pieces and sheet together: every tile is drawn again, so none keeps a piece of what was there)
     const pattern = changed !== null && (sheets.length > 0 || [...changed].some((id) => doc.get(id)?.gen !== undefined));
     tiles.invalidate(pattern ? null : more.length ? new Set([...changed!, ...more]) : changed);
+    if (!changed) onSheet.clear();
+    for (const id of changed ?? [...doc.all()].map((o) => o.id)) {
+      const parent = doc.get(id)?.parent;
+      if (parent !== undefined) onSheet.set(id, parent);
+      else onSheet.delete(id);
+    }
   });
   // Objects with a blend mode (ADR 0047): tiles hold paint without its backdrop, so a view that shows one is drawn directly.
   // So is one with a blur, sharpen or grain on a shape or text: it needs what lies beyond a tile's edge, so a tile would show seams.
@@ -161,6 +181,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   };
 
   // (the hover outline waits while the view pans or zooms, so the picture moves clean; cameras are replaced, never changed, on a move)
+  let groupCache: { key: string; of: (o: CanvasObject) => { id: string; name: string } | null } | null = null;
   let lastCam: unknown = null, movedAt = -Infinity, hoverTimer: ReturnType<typeof setTimeout> | null = null;
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
@@ -282,8 +303,30 @@ export function createCanvasView(d: CanvasViewDeps) {
     // The names above the items (ADR 0108, 0125): only looked for when the canvas has an item that can carry one.
     // (each overlay projects only the things it draws: the whole view's curves are in the tiles, not worked out again on every frame, B55)
     // (hidden while the view pans or zooms, as the hover outline: back once it rests, HOVER_REST_MS)
+    /** The groups selected whole, by the things in them (and on the sheets in them). Kept while the canvas and the selection stay. */
+    const wholeGroups = (): ((o: CanvasObject) => { id: string; name: string } | null) => {
+      const key = editor.selection.size ? `${doc.revision} ${[...editor.selection].join()} ${editor.entered.join()}` : "";
+      if (groupCache?.key !== key) {
+        const parts = new Map<string, { name: string; whole: boolean }>();
+        const level = editor.entered.length;
+        const of = (o: CanvasObject): string | undefined => (isInside(o, editor.entered) ? o.groups?.[level] : undefined);
+        if (key && [...editor.selection].some((id) => doc.get(id)?.groups?.length)) for (const o of doc.all()) {
+          const gid = of(o);
+          if (gid === undefined || o.hidden) continue;
+          parts.set(gid, { name: o.groupNames?.[gid] ?? parts.get(gid)?.name ?? "Group", whole: (parts.get(gid)?.whole ?? true) && editor.selection.has(o.id) });
+        }
+        groupCache = { key, of: (o) => {
+          for (let p: CanvasObject | undefined = o, n = 0; p && n < 32; p = p.parent === undefined ? undefined : doc.get(p.parent), n++) {
+            const gid = of(p), g = gid === undefined ? undefined : parts.get(gid);
+            if (g?.whole) return { id: gid!, name: g.name };
+          }
+          return null;
+        } };
+      }
+      return groupCache!.of;
+    };
     const labelList = !moving && labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), editor.selection, settings.get("ui.names")))) : [];
-    labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"));
+    labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"), wholeGroups());
     const members = editor.entered.length ? visibleObjects(doc, index, editor, fc, vp, undefined, { entered: editor.entered, mode: "members" }) : [];
     // (the selection's outlines and handles hide while the view moves too, as the hover outline and the names)
     const selected = editor.selection.size && !moving
@@ -361,7 +404,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       const rows: Choice[] = hits.length ? [] : d.choicesAt(editor.revealAt).filter((c) => c.from === "selection");
       // (each row by its own key, a group's id for a group: shown by its first thing, so two rows never share one)
       const keyOf = (c: Choice): string => c.key ?? c.ids[0]!;
-      if (rows.length) hits = rows.flatMap((c) => all.filter((po) => po.obj.id === c.ids[0]).map((po) => (keyOf(c) === po.obj.id ? po : { ...po, obj: { ...po.obj, id: keyOf(c) } as CanvasObject })));
+      if (rows.length) hits = rows.flatMap((c) => all.filter((po) => po.obj.id === c.ids[0]).map((po) => (keyOf(c) === po.obj.id ? po : projectedAs(po, { ...po.obj, id: keyOf(c) } as CanvasObject))));
       editor.revealRows = rows.length ? new Map(rows.map((c) => [keyOf(c), { ids: c.ids, enter: c.enter }])) : null;
       const rowName = new Map(rows.map((c) => [keyOf(c), c.label]));
       const name = (po: ProjectedObject): string => rowName.get(po.obj.id) ?? name0(po);
@@ -394,6 +437,14 @@ export function createCanvasView(d: CanvasViewDeps) {
     stats.last = b;
     return b;
   };
+
+  // view-state: (a press right after a pan or zoom: the selection's box, hidden while the view moves, is drawn first, or the press meant for it drew a marquee)
+  ctx.canvas.addEventListener("pointerdown", () => {
+    const editor = d.editor();
+    if (!editor.viewMoving || editor.tool !== "select" || !editor.selection.size) return;
+    movedAt = -Infinity;
+    renderNow();
+  }, true);
 
   let drawCount = 0;
   const draw = (): void => {

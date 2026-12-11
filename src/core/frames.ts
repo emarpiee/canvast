@@ -454,8 +454,12 @@ export function depthOf(c: FrameCamera): { levels: bigint; frac: number } {
 type Terms = D.Dyadic[];
 const GAP = 64;
 
-/** Add `c` at the coarse end, merging terms that overlap and removing zeros. */
+/**
+ * Add `c` (usually at the coarse end), merging terms that overlap and removing zeros. A `c` finer than the sum goes in its place: merged at
+ * the coarse end, the sum of a point far off a frame 10^12 levels down was a 10^13-bit number, past what the browser holds, and every frame threw.
+ */
 function addTerm(c: D.Dyadic, ts: Terms): Terms {
+  if (ts.length && c.m !== 0n && D.log2Abs(c) < D.log2Abs(ts[0]!)) return normalizeTerms([c, ...ts]);
   const out = c.m === 0n ? ts.slice() : [c, ...ts];
   while (out.length > 1 && (out[0]!.m === 0n || D.log2Abs(out[1]!) >= out[0]!.e - GAP)) {
     out.splice(0, 2, D.add(out[0]!, out[1]!));

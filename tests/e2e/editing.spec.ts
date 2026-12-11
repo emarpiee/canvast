@@ -1810,7 +1810,8 @@ test("the list to choose from shows a group inside the selection by its name and
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("every kind snaps by the box that is seen: a clipped sheet, a cropped or masked picture, a turned shape, text, a group, a thick outline", async ({ app }) => {
+test("every kind snaps by the box that is seen: a clipped sheet, a cropped or masked picture, a turned shape, text, a group, a thick outline", async ({ app, browserName }) => {
+  test.skip(browserName === "firefox", "a synthetic paste event carries no data in Firefox");
   const p = app.page;
   await p.evaluate(() => { window.__canvastDebug.setSetting("snap.grid", true); window.__canvastDebug.setSetting("snap.reachPx", 8); });
   const clear = async (): Promise<void> => { await key(app, "v"); await key(app, "Control+a"); await key(app, "Delete"); await app.frame(); };

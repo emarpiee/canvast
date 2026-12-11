@@ -241,6 +241,106 @@ test("resizing a sheet moves and stretches what is on it by its pin; Fit to cont
   expect(fit.maxX).toBeCloseTo(Math.max(ba.maxX, bb.maxX), 0);
 });
 
+test("the Fill of a sheet selected with what is on it stays when its fill is taken away, and gives the sheet alone a colour", async ({ app }) => {
+  const p = app.page;
+  await key(app, "u");
+  await drag(app, [560, 360], [640, 420]);
+  const inner = (await objs(app))[0]!;
+  await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
+  await drag(app, [500, 300], [720, 480]);
+  await key(app, "v");
+  const sheet = (await objs(app)).find((o) => o.id !== inner.id)!;
+  await p.evaluate((ids) => window.__canvastDebug.select(ids), [sheet.id, inner.id]);
+  const fillOf = async (id: string) => ((await objs(app)).find((o) => o.id === id) as unknown as { fill: unknown }).fill;
+  const run = (paint: unknown) => p.evaluate((v) => window.__canvastDebug.runCommand("paint.set", { which: "fill", paint: v }), paint);
+  const was = await fillOf(inner.id);
+  await run(null);
+  expect([await fillOf(sheet.id), await fillOf(inner.id)], "the sheet's alone").toEqual([null, was]);
+  await expect(p.locator('[data-paint="fill"]')).not.toHaveAttribute("hidden");
+  await run("#22c55e");
+  expect([await fillOf(sheet.id), await fillOf(inner.id)]).toEqual(["#22c55e", was]);
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("sheets in a group, as design tools: the group holds the sheets, what is on them stays on them; a click takes the group whole, a double-click goes in; its name is the one written", async ({ app }) => {
+  const p = app.page;
+  for (const x of [420, 720]) {
+    await key(app, "u");
+    await drag(app, [x + 60, 340], [x + 140, 400]);
+    await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
+    await drag(app, [x, 280], [x + 220, 460]);
+    await key(app, "Escape");
+  }
+  await key(app, "v");
+  const all = await objs(app);
+  const sheets = all.filter((o) => (o as unknown as { container?: unknown }).container), kids = all.filter((o) => (o as unknown as { parent?: string }).parent);
+  expect([sheets.length, kids.length]).toEqual([2, 2]);
+  const sel = () => p.evaluate(() => window.__canvastDebug.selection());
+  const everything = all.map((o) => o.id).sort();
+  await key(app, "Control+a");
+  await key(app, "Control+g");
+  const groups = async () => Object.fromEntries((await objs(app)).map((o) => [o.id, (o as unknown as { groups?: string[] }).groups?.length ?? 0]));
+  expect(await groups(), "the sheets are grouped, not what is on them").toEqual(Object.fromEntries(all.map((o) => [o.id, sheets.some((s) => s.id === o.id) ? 1 : 0])));
+  await p.waitForTimeout(300); // (the names are back once the view rests)
+  await app.frame();
+  expect((await p.evaluate(() => window.__canvastDebug.itemLabels())).map((l) => l.text), "one name: the group's").toEqual(["Group"]);
+  const x0 = 420 + 100;
+  await p.mouse.click(1150, 650);
+  await expect.poll(sel).toEqual([]);
+  await p.mouse.click(x0, 370);
+  await expect.poll(sel, { message: "a click on what is on a sheet of it takes the group whole" }).toEqual(everything);
+  const first = (kids[0] as unknown as { parent: string }).parent;
+  await p.mouse.dblclick(x0, 370);
+  await expect.poll(sel, { message: "a double-click goes in: the sheet" }).toEqual([first, kids[0]!.id].sort());
+  const none = async () => { await key(app, "Escape"); await key(app, "Escape"); await p.mouse.click(1150, 650); await expect.poll(sel).toEqual([]); };
+  await none();
+  await app.drag({ x: 400, y: 500 }, { x: 500, y: 380 }, 6);
+  await expect.poll(sel, { message: "a selection box that reaches into a grouped sheet takes the group" }).toEqual(everything);
+  await none();
+  await key(app, "Control+a");
+  await key(app, "Control+Shift+g");
+  expect(Object.values(await groups()), "ungrouped: the sheets are as they were").toEqual(all.map(() => 0));
+  expect((await objs(app)).map((o) => (o as unknown as { parent?: string }).parent).filter(Boolean).length).toBe(2);
+  // loose sheets and a selection box, as frames: one only reached gives what is touched on it; one all in the box comes whole, and then so does one reached
+  await none();
+  await app.drag({ x: 400, y: 500 }, { x: 500, y: 380 }, 6);
+  await expect.poll(sel, { message: "reached: what is touched on it" }).toEqual([kids[0]!.id]);
+  await none();
+  await app.drag({ x: 400, y: 500 }, { x: 660, y: 260 }, 6);
+  await expect.poll(sel, { message: "all in the box: the sheet" }).toEqual([first, kids[0]!.id].sort());
+  await none();
+  await app.drag({ x: 400, y: 500 }, { x: 750, y: 260 }, 6);
+  await expect.poll(sel, { message: "and the one it reaches, whole" }).toEqual(everything);
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("a group and a sheet, as design tools: one thing of it dragged stays in the group, off the sheet; the whole group dragged goes onto it, and off again", async ({ app }) => {
+  const p = app.page;
+  await key(app, "u");
+  await drag(app, [420, 320], [480, 380]);
+  await drag(app, [420, 420], [480, 480]);
+  await key(app, "v");
+  const [a, b] = (await objs(app)).map((o) => o.id);
+  await key(app, "Control+a");
+  await key(app, "Control+g");
+  await p.evaluate(() => window.__canvastDebug.setTool("sheet"));
+  await drag(app, [700, 280], [1000, 580]);
+  const sheet = (await objs(app)).at(-1)!.id;
+  await key(app, "v");
+  const on = async () => Object.fromEntries((await objs(app)).map((o) => [o.id, (o as unknown as { parent?: string }).parent ?? null]));
+  const select = (ids: string[]) => p.evaluate((x) => window.__canvastDebug.select(x), ids);
+  await select([a!]);
+  await app.drag({ x: 450, y: 350 }, { x: 850, y: 350 }, 8);
+  expect((await on())[a!], "one of a group stays in it").toBeNull();
+  await key(app, "Control+z");
+  await select([a!, b!]);
+  await app.drag({ x: 450, y: 350 }, { x: 850, y: 350 }, 8);
+  expect(await on(), "the whole group goes onto the sheet").toEqual({ [a!]: sheet, [b!]: sheet, [sheet]: null });
+  await app.drag({ x: 850, y: 350 }, { x: 450, y: 350 }, 8);
+  expect(await on(), "and off it").toEqual({ [a!]: null, [b!]: null, [sheet]: null });
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("a sheet on a sheet is picked first, as a frame in a frame; a double click goes into it; the pointer outlines what a click picks", async ({ app }) => {
   const p = app.page;
   await key(app, "c"); // (every press right of the dev panel)

@@ -15,6 +15,9 @@
  * Three more looks are kept as the forms other Markdown readers know: `~~strikethrough~~`, `<u>underline</u>` and
  * `<span style="color:#rrggbb;font-size:150%">a colour and a size of its own</span>` (a size is a share of the block's size, 10% to 1000%).
  * They are read as states like the emphasis marks, so `<span>` does not nest.
+ *
+ * Markdown makes one space of several and drops those that start a line: a space typed there is written `&nbsp;`, and a tab `&#9;`.
+ * A blank line is a paragraph of `&nbsp;` alone: a block "p" with no spans.
  */
 
 export type BlockType = "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol";
@@ -98,6 +101,7 @@ export function parse(md: string): Block[] {
   const end = (): void => {
     if (cur) {
       const spans = parseInline(cur.text.trim());
+      if (!spans.length && cur.type === "p" && /^(&nbsp;|&#9;|\s)+$/.test(cur.text)) blocks.push({ type: "p", spans });
       if (spans.length) blocks.push({ type: cur.type, spans, ...(cur.level ? { level: cur.level } : {}), ...(cur.check !== undefined ? { check: cur.check } : {}) });
     }
     cur = null;
@@ -166,7 +170,11 @@ function parseRuns(s: string, init: Look = { bold: false, italic: false }): Span
   };
   for (let i = 0; i < s.length; i++) {
     const ch = s[i]!;
-    if (ch === "\\" && i + 1 < s.length && PUNCT.test(s[i + 1]!)) {
+    if (ch === "&" && /^&(nbsp|#9);/.test(s.slice(i, i + 6))) {
+      const tab = s[i + 1] === "#";
+      text += tab ? "\t" : NBSP;
+      i += tab ? 3 : 5;
+    } else if (ch === "\\" && i + 1 < s.length && PUNCT.test(s[i + 1]!)) {
       text += s[++i];
     } else if (ch === "*" || ch === "_") {
       let n = 1;
@@ -225,36 +233,56 @@ function parseRuns(s: string, init: Look = { bold: false, italic: false }): Span
   return out;
 }
 
-const parseInline = (s: string): Span[] => normalizeSpans(parseRuns(s));
+/** A space to be kept as typed, as read from Markdown (a plain one beside another is one space there). */
+const NBSP = "\u00a0";
+/** Written Markdown's own spaces: several are one, and none starts or ends a block; the kept ones become plain. */
+function parseInline(s: string): Span[] {
+  let before = " "; // (what comes just before: a space at the start is dropped)
+  return normalizeSpans(parseRuns(s.replace(/[^\S\u00a0]+/g, " ")).map((r) => ({
+    ...r,
+    text: [...r.text].filter((c) => {
+      const drop = c === " " && before === " ";
+      before = c;
+      return !drop;
+    }).join(""),
+  })));
+}
+
+/** Plain words from elsewhere, read as Markdown, with their lines, blank lines and the spaces and tabs between their words kept. */
+export const keepSpaces = (words: string): string =>
+  words.replace(/^([ \t]*(?:(?:[-*+]|\d+[.)]|#{1,6})[ \t]+)?)(.*)$/gm, (_, lead: string, rest: string) => lead + rest.trimEnd().replace(/[ \t]+/g, (run) => [...run].map((c, i) => (c === "\t" ? "&#9;" : i ? "&nbsp;" : c)).join("")))
+    // (a blank line between two paragraphs is what parts them; more are lines of their own)
+    .replace(/\n\s*\n|\n/g, (gap) => "\n\n" + "&nbsp;\n\n".repeat(Math.max(0, gap.split("\n").length - 3)) + /[ \t]*$/.exec(gap)![0]);
 
 /**
- * Canonical spans: whitespace runs collapse to one space, whitespace takes
- * the styles shared by its neighbours (it is invisible, and this keeps it
- * outside emphasis delimiters), block edges are trimmed, and adjacent spans
- * of equal style merge.
+ * Canonical spans: spaces and tabs are kept as typed but for those that end
+ * the block, whitespace takes the styles shared by its neighbours (it is
+ * invisible, and this keeps it outside emphasis delimiters), and adjacent
+ * spans of equal style merge.
  */
 export function normalizeSpans(spans: readonly Span[]): Span[] {
   type Ch = { c: string } & Omit<Span, "text">;
   const chars: Ch[] = [];
   for (const s of spans) {
     const { text, ...look } = s;
-    for (const c of text.replace(/\s+/g, " ")) chars.push({ c, ...look });
+    for (const c of text.replace(/\r\n|[^\S\t]/g, " ")) chars.push({ c, ...look });
   }
-  let a = 0;
+  const blank = (c: Ch): boolean => c.c === " " || c.c === "\t";
   let b = chars.length;
-  while (a < b && chars[a]!.c === " ") a++;
-  while (b > a && chars[b - 1]!.c === " ") b--;
-  const t = chars.slice(a, b).filter((ch, i, arr) => !(ch.c === " " && arr[i - 1]?.c === " "));
+  while (b > 0 && blank(chars[b - 1]!)) b--;
+  const t = chars.slice(0, b);
   const tidy = (c: Ch): Ch => {
     const { underline, strike, color, scale, font, link, ...rest } = c;
     return { ...rest, ...(underline ? { underline } : {}), ...(strike ? { strike } : {}), ...(color ? { color } : {}), ...(scale && scale !== 1 ? { scale: clampScale(scale) } : {}), ...(font && FONT_HASH.test(font) ? { font } : {}), ...(link ? { link } : {}) };
   };
   for (let i = 0; i < t.length; i++) {
-    if (t[i]!.c !== " ") continue;
-    const prev = t[i - 1]!;
-    const next = t[i + 1]!;
+    if (!blank(t[i]!)) continue;
+    let n = i + 1;
+    while (blank(t[n]!)) n++; // (the last is never blank)
+    const next = t[n]!;
+    const prev = t[i - 1] ?? { ...next, bold: false, italic: false, underline: false, strike: false, link: undefined };
     // a space takes the looks its neighbours share (it is invisible, and this keeps it outside the marks)
-    t[i] = { c: " ", bold: prev.bold && next.bold, italic: prev.italic && next.italic, ...(prev.underline && next.underline ? { underline: true } : {}), ...(prev.strike && next.strike ? { strike: true } : {}), ...(prev.color && prev.color === next.color ? { color: prev.color } : {}), ...(prev.scale && prev.scale === next.scale ? { scale: prev.scale } : {}), ...(prev.font && prev.font === next.font ? { font: prev.font } : {}), ...(prev.link && prev.link === next.link ? { link: prev.link } : {}) };
+    t[i] = { c: t[i]!.c, bold: prev.bold && next.bold, italic: prev.italic && next.italic, ...(prev.underline && next.underline ? { underline: true } : {}), ...(prev.strike && next.strike ? { strike: true } : {}), ...(prev.color && prev.color === next.color ? { color: prev.color } : {}), ...(prev.scale && prev.scale === next.scale ? { scale: prev.scale } : {}), ...(prev.font && prev.font === next.font ? { font: prev.font } : {}), ...(prev.link && prev.link === next.link ? { link: prev.link } : {}) };
   }
   const out: Span[] = [];
   for (const raw of t) {
@@ -269,32 +297,37 @@ export function normalizeSpans(spans: readonly Span[]): Span[] {
 
 const ESCAPE = /[\\*_`[\]<&~]/g;
 
-function escapeText(s: string, blockStart: boolean): string {
+/** `after`: what comes before it on the line ends in a space, or there is nothing. */
+function escapeText(s: string, blockStart: boolean, after: boolean): string {
   let e = s.replace(ESCAPE, "\\$&");
   if (blockStart) e = e.replace(/^([#>+-])/, "\\$1").replace(/^(\d+)([.)])/, "$1\\$2");
-  return e;
+  return e.replace(/[ \t]/g, (c, i: number) => (c === "\t" ? "&#9;" : (i ? /[ \t]/.test(e[i - 1]!) : after) ? "&nbsp;" : " "));
 }
 
 /** The text without Markup on one line (names in lists). */
 export function plainText(md: string, max = 40): string {
-  return parse(md).map((b) => b.spans.map((s) => s.text).join("")).join(" ").slice(0, max);
+  return parse(md).map((b) => b.spans.map((s) => s.text).join("")).join(" ").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
 export function serialize(blocks: readonly Block[]): string {
   const out: string[] = [];
-  const kept = blocks.filter((b) => normalizeSpans(b.spans).length);
+  const tidied = blocks.map((b) => ({ ...b, spans: normalizeSpans(b.spans) }));
+  // (a paragraph with nothing in it is a blank line, but for those at the end; a list item or a heading with nothing is none)
+  while (tidied.length && !tidied.at(-1)!.spans.length) tidied.pop();
+  const kept = tidied.filter((b) => b.spans.length || b.type === "p");
   const numbers = listNumbers(kept);
   kept.forEach((b, i) => {
-    const spans = normalizeSpans(b.spans);
+    const spans = b.spans;
     const level = b.type === "ul" || b.type === "ol" ? Math.min(MAX_LIST_LEVEL, b.level ?? 0) : 0;
     const prefix = "  ".repeat(level) + { p: "", h1: "# ", h2: "## ", h3: "### ", h4: "#### ", h5: "##### ", h6: "###### ", ul: b.check === undefined ? "- " : b.check ? "- [x] " : "- [ ] ", ol: `${numbers[i]}. ` }[b.type];
-    let s = prefix;
+    let s = spans.length ? prefix : "&nbsp;";
     let bold = false;
     let italic = false;
     let under = false;
     let strike = false;
     let spanKey = "";
     let linkNow: string | undefined;
+    let blank = true; // (the words so far end in a space, or there are none)
     const spanTag = (c: string | undefined, k: number | undefined, f: string | undefined): string => `<span style="${[c ? `color:${c}` : "", k && k !== 1 ? `font-size:${Math.round(k * 10000) / 100}%` : "", f ? `font-family:${f}` : ""].filter(Boolean).join(";")}">`;
     const delim = (sp: Span | null): string => {
       const nb = sp?.bold ?? false, ni = sp?.italic ?? false, nu = sp?.underline ?? false, ns = sp?.strike ?? false;
@@ -316,7 +349,8 @@ export function serialize(blocks: readonly Block[]): string {
         pre = delim(null) + closeLink() + (sp.link ? "[" : "");
         linkNow = sp.link;
       }
-      s += pre + delim(sp) + escapeText(sp.text, j === 0 && !sp.link);
+      s += pre + delim(sp) + escapeText(sp.text, j === 0 && !sp.link, blank);
+      blank = /[ \t]$/.test(sp.text);
     });
     s += delim(null) + closeLink();
     if (b.type[0] === "h") s = s.replace(/(\s)(#+)$/, (_, w: string, h: string) => w + h.replace(/#/g, "\\#")); // a closing run of # would be dropped on reading
@@ -363,7 +397,7 @@ export function decorationOf(md: string): Decoration | null {
 export type ListStyle = "none" | "bullet" | "number";
 export function listed(md: string, l: ListStyle): string {
   return serialize(parse(md).map((b): Block => {
-    if (/^h[1-6]$/.test(b.type)) return b;
+    if (/^h[1-6]$/.test(b.type) || !b.spans.length) return b;
     const { level: _lv, check: _c, ...plain } = b;
     if (l === "none") return { ...plain, type: "p" as const };
     const { check, ...rest } = b;
@@ -372,6 +406,6 @@ export function listed(md: string, l: ListStyle): string {
 }
 /** The list kind all of a text's lines (headings aside) are, or null when they differ. */
 export function listOf(md: string): ListStyle | null {
-  const kinds = new Set(parse(md).filter((b) => !/^h[1-6]$/.test(b.type)).map((b) => (b.type === "ul" ? "bullet" : b.type === "ol" ? "number" : "none")));
+  const kinds = new Set(parse(md).filter((b) => b.spans.length && !/^h[1-6]$/.test(b.type)).map((b) => (b.type === "ul" ? "bullet" : b.type === "ol" ? "number" : "none")));
   return kinds.size === 0 ? "none" : kinds.size === 1 ? ([...kinds][0] as ListStyle) : null;
 }

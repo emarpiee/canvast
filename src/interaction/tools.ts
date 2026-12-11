@@ -9,7 +9,7 @@ import { commands, pressCommand } from "../commands/registry";
 import { TOOL_COMMAND } from "../settings/shortcuts";
 import * as D from "../core/dyadic";
 import type { ScreenPoint, WorldPoint } from "../core/camera";
-import { screenToWorld } from "../core/camera";
+import { worldToScreen, screenToWorld } from "../core/camera";
 import type { ViewState } from "../app/view-state";
 import type { EditorState, Tool } from "../app/editor-state";
 import type { DocumentStore } from "../doc/document-store";
@@ -38,7 +38,7 @@ import type { EdgeBox } from "./edge-pan";
 import { penWidthNow } from "./pen-width";
 import { ropeFor, ropeStep } from "./stabilizer";
 import { TILT_FULL_DEG, expandStroke } from "./pens";
-import { normalizeUnit, restack, unionBounds } from "../doc/edit-ops";
+import { normalizeUnit, restack, scaleAbout, unionBounds } from "../doc/edit-ops";
 import { MAX_SNAP_TARGETS, SNAP_PX, bestSnap } from "./snap";
 import { frameBox } from "../render/selection-frame";
 import { visibleObjects } from "../render/scene-view";
@@ -538,6 +538,8 @@ export function attachTools(
    * is, unless something on it is picked already (the click stays at that level); a double click goes one sheet deeper (`into`). A comic
    * page's panels and a mask sheet keep their own rules.
    */
+  /** In a group that has not been gone into. */
+  const inClosedGroup = (o: CanvasObject): boolean => !!o.groups?.length && (!isInside(o, editor.entered) || o.groups.length > editor.entered.length);
   const clickPick = (vis: readonly ProjectedObject[], s: ScreenPoint, into?: ObjectId): CanvasObject | null => {
     const hit = pickAll(unlocked(vis), s.x, s.y)[0]?.obj ?? null;
     if (!hit) return null;
@@ -550,6 +552,10 @@ export function attachTools(
       if (o) for (const a of ancestorsOf(get, o)) open.add(a.id);
     }
     const chain = [...ancestorsOf(get, hit).reverse(), ...(isContainer(hit) ? [hit] : [])]; // (outermost first)
+    // A sheet in a group is picked as the group's other things are: the group whole, until it is gone into (a double-click) or something on the
+    // sheet is what is selected.
+    const outer = chain[0];
+    if (outer && inClosedGroup(outer) && !([...editor.selection].some((id) => { const o = doc.get(id); return !!o && o.id !== outer.id && inside(o, outer.id); }) && !editor.selection.has(outer.id))) return outer;
     const panel = (c: CanvasObject): boolean => c.parent !== undefined && !!(doc.get(c.parent) as PathObject | undefined)?.container?.comic;
     for (let i = 1; i < chain.length; i++) {
       const c = chain[i]!;
@@ -650,6 +656,26 @@ export function attachTools(
     const cam = cameraIn(view.frameCamera, o.frame ?? doc.space.world);
     const b = cam && projectObject(o, cam, view.viewport, { keepTiny: true })?.box;
     return !!b && [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]].every(([x, y]) => pointInPolygon(x!, y!, poly));
+  };
+
+  /**
+   * What a selection box takes of sheets, as design tools' frames: a sheet all in it, or with nothing on it, is taken whole; of one it only
+   * reaches, what it touches on it; but once one sheet is taken whole, so is every other it reaches. A sheet in a group not gone into: the group.
+   */
+  const boxed = (ids: readonly ObjectId[], poly: ArrayLike<number>): ObjectId[] => {
+    const objs = ids.map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o);
+    if (!objs.some((o) => isContainer(o) || o.parent !== undefined)) return [...ids];
+    const holds = new Set([...doc.all()].flatMap((o) => (o.parent !== undefined && !o.hidden ? [o.parent] : [])));
+    const isSheet = (o: CanvasObject): boolean => isContainer(o) && !isMaskSheet(o);
+    const whole = (o: CanvasObject): boolean => !holds.has(o.id) || withinShape(o, poly);
+    const sheetsWhole = objs.some((o) => isSheet(o) && o.parent === undefined && whole(o));
+    const out = new Set<ObjectId>();
+    for (const o of objs) {
+      const root = ancestorsOf((id) => doc.get(id), o).at(-1) ?? o;
+      if (isSheet(root) && (inClosedGroup(root) || sheetsWhole)) out.add(root.id);
+      else if (!isSheet(o) || whole(o)) out.add(o.id);
+    }
+    return [...out];
   };
 
   // ---- object eraser (ADR 0022) ------------------------------------------
@@ -2189,6 +2215,17 @@ export function attachTools(
         }
       }
     }
+    // (a balloon's outline does not grow evenly with it, its corners and tail keep their own measures: the size is found at which its side is on the line)
+    const balloon = editor.guides && gs.ids.length ? gs.ids.map((id) => doc.get(id)).find((o): o is PathObject => o?.kind === "path" && !!o.params?.balloon) : undefined;
+    if (balloon && gs.ids.every((id) => id === balloon.id || doc.get(id)?.kind === "text")) for (let n = 0; n < 5 && kx > 0 && ky > 0; n++) {
+      const b = boundsIn(scaleAbout(balloon, worldIn(fixed, gs.frame), kx, ky, editor.lock !== null, editor.lockRadius), gs.frame);
+      const lo = worldToScreen(view.camera, view.viewport, b.min), hi = worldToScreen(view.camera, view.viewport, b.max);
+      const off = (line: number | undefined, from: number, way: number, a: number, z: number): number => { const side = way > 0 ? z : a; return line === undefined || Math.abs(side - from) < 1 ? 1 : (line - from) / (side - from); };
+      const fx = moveX ? off(editor.guides?.x, fixed.x, sx, lo.x, hi.x) : 1, fy = moveY ? off(editor.guides?.y, fixed.y, sy, lo.y, hi.y) : 1;
+      if (!(fx > 0.5 && fx < 2 && fy > 0.5 && fy < 2) || (Math.abs(fx - 1) < 1e-4 && Math.abs(fy - 1) < 1e-4)) break;
+      if (proportional) kx = ky = kx * (editor.guides?.x !== undefined ? fx : fy);
+      else (kx *= fx), (ky *= fy);
+    }
     // Dragged towards or past its far side, a box stops at a small size on the screen: it never collapses to nothing (a box already that small stays as it is).
     const floorX = gs.size0.w > 0 ? Math.min(1, MIN_BOX_PX / gs.size0.w) : MIN_SCALE;
     const floorY = gs.size0.h > 0 ? Math.min(1, MIN_BOX_PX / gs.size0.h) : MIN_SCALE;
@@ -2218,9 +2255,13 @@ export function attachTools(
     if (![...doc.all()].some((o) => isContainer(o)) || editor.readOnly) return moved;
     const ids = new Set(moved.map((o) => o.id));
     const target = sheetAt(pointer.x, pointer.y, ids)?.id;
+    // (what is in a group stays where its group is: moved on its own inside it, it goes into no sheet; the whole group moved, it does)
+    const split = new Set<string>();
+    if (moved.some((o) => o.groups?.length)) for (const o of doc.all()) if (!ids.has(o.id)) for (const gid of o.groups ?? []) split.add(gid);
     const changed = new Set<ObjectId>();
     const reparented = moved.map((o) => {
       if (o.parent !== undefined && ids.has(o.parent)) return o;
+      if (o.groups?.some((gid) => split.has(gid))) return o;
       if (o.parent === target) return o;
       changed.add(o.id);
       const { parent: _p, ...rest } = o;
@@ -2275,7 +2316,9 @@ export function attachTools(
     el.focus({ preventScroll: true });
     if (editor.sourcePick) {
       // choosing the source of a texture fill: what is under the press is given to it, nothing is picked or started
-      const top = pickAll(visible(), s.x, s.y)[0]?.obj;
+      // (objects: a sheet too by its name, or by its inside where nothing on it is: one with no fill is there all the same)
+      const named = editor.sourcePick.kind === "objects" ? itemLabelAt(hooks.labels(), s.x, s.y) : null;
+      const top = (named && doc.get(named.id)) ?? pickAll(visible(), s.x, s.y)[0]?.obj ?? (editor.sourcePick.kind === "objects" ? sheetAt(s.x, s.y) : null);
       editor.sourcePick.take(top ? expandToUnits(doc.ordered(), [top], editor.entered).map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o) : []);
       return;
     }
@@ -2771,7 +2814,7 @@ export function attachTools(
       case "lasso": {
         const poly = editor.lasso!;
         editor.lasso = null;
-        if (!cancelled) pick(lassoSelect(unlocked(visible()), poly, editor.lassoFilter), e.shiftKey, poly);
+        if (!cancelled) { const got = lassoSelect(unlocked(visible()), poly, editor.lassoFilter); pick(editor.lassoFilter === "all" ? boxed(got, poly) : got, e.shiftKey, poly); };
         break;
       }
       case "press": {
@@ -2812,7 +2855,8 @@ export function attachTools(
         editor.marquee = null;
         if (!cancelled) {
           const box = { minX: Math.min(m.x0, m.x1), minY: Math.min(m.y0, m.y1), maxX: Math.max(m.x0, m.x1), maxY: Math.max(m.y0, m.y1) };
-          pick(boxSelect(unlocked(visible()), box), g.additive, [box.minX, box.minY, box.maxX, box.minY, box.maxX, box.maxY, box.minX, box.maxY]);
+          const poly = [box.minX, box.minY, box.maxX, box.minY, box.maxX, box.maxY, box.minX, box.maxY];
+          pick(boxed(boxSelect(unlocked(visible()), box), poly), g.additive, poly);
         }
         break;
       }
@@ -3068,6 +3112,13 @@ export function attachTools(
       editor.changed();
       return;
     }
+    // (a sheet in a group: into the group, the sheet first)
+    const sheet = hit && ancestorsOf((id) => doc.get(id), hit).at(-1);
+    if (sheet && inClosedGroup(sheet) && isInside(sheet, editor.entered)) {
+      editor.entered = sheet.groups!.slice(0, editor.entered.length + 1);
+      editor.select(expandToUnits(doc.ordered(), [sheet], editor.entered));
+      return;
+    }
     // A double-click on a grouped object goes one group deeper; once inside, it edits (text) as before.
     if (hit?.groups && hit.groups.length > editor.entered.length && isInside(hit, editor.entered)) {
       editor.entered = hit.groups.slice(0, editor.entered.length + 1);
@@ -3196,11 +3247,14 @@ export function attachTools(
         const m = doc.get(editor.openMask);
         editor.openMask = null;
         editor.select(m ? expandToUnits(doc.ordered(), [m], editor.entered) : []);
-      } else if (editor.entered.length) {
-        // Leave the group entered last; what was picked inside it stays selected.
+      } else if (editor.entered.length && [...doc.all()].some((o) => o.boolOps?.[editor.entered.at(-1)!])) {
+        // Leave the boolean group entered last; what was picked inside it stays selected. (any other group: everything is let go of at once)
         editor.entered = editor.entered.slice(0, -1);
         editor.changed();
-      } else editor.select([]);
+      } else {
+        editor.entered = [];
+        editor.select([]);
+      }
     } else if (e.key === "Delete" || e.key === "Backspace") {
       const d = editor.pathDraft;
       if (d) {

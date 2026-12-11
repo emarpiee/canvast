@@ -72,6 +72,7 @@ import { duplicateNotice } from "../assets/asset-library";
 import type { EditorState } from "./editor-state";
 import type { ViewState } from "./view-state";
 import { dividable, selected } from "./actions/shared";
+import { releaseSheets } from "./actions/masks";
 // (groups of actions in modules of their own, B34: what they export is the app's as before)
 export * from "./actions/masks";
 export * from "./actions/gaps";
@@ -109,18 +110,34 @@ export function deleteSelection(doc: DocumentStore, editor: EditorState): void {
 /** Group the selection (at least two units) into one group at the level the user is working at. */
 export function groupSelection(doc: DocumentStore, editor: EditorState): void {
   if (editor.blockEdit()) return;
-  const objs = selected(doc, editor);
+  // (a sheet with what is on it is one thing: the sheets are grouped, and what is on them goes with them as it is)
+  const objs = rootsOf(selected(doc, editor));
   const level = editor.entered.length;
   if (new Set(objs.map((o) => o.groups?.[level] ?? o.id)).size < 2) return;
-  doc.commit(doc.transaction(`Group ${objs.length} objects`, groupObjects(objs, level)));
+  // (as design tools: the group goes where its topmost thing is, on the same sheet, all of it together in the stacking order)
+  const all = doc.ordered();
+  const parent = objs.at(-1)!.parent;
+  const whole = new Set([...objs.map((o) => o.id), ...descendantsOf(all, new Set(objs.map((o) => o.id)))]);
+  const at = all.flatMap((o, i) => (whole.has(o.id) ? [i] : []));
+  let under = at.at(-1)!;
+  while (under >= 0 && whole.has(all[under]!.id)) under--;
+  const below = all[under];
+  const apart = !!below && at[0]! < under;
+  const placed = new Map((apart ? placeAbove(all, all.filter((o) => whole.has(o.id)), below) : []).map((o) => [o.id, o]));
+  for (const o of groupObjects(objs, level)) {
+    const { parent: _p, ...rest } = o;
+    placed.set(o.id, { ...rest, z: placed.get(o.id)?.z ?? o.z, ...(parent !== undefined ? { parent } : {}) } as CanvasObject);
+  }
+  doc.commit(doc.transaction(`Group ${plural(objs.length, "object")}`, [...placed.values()]));
   editor.changed();
 }
 
 /** Dissolve the selected groups (one level): the members stay selected. */
 export function ungroupSelection(doc: DocumentStore, editor: EditorState): void {
   if (editor.blockEdit()) return;
-  const changed = ungroupObjects(selected(doc, editor), editor.entered.length);
-  if (!changed.length) return;
+  // (the groups of the sheets selected, not those of what is on them)
+  const changed = ungroupObjects(rootsOf(selected(doc, editor)), editor.entered.length);
+  if (!changed.length) return releaseSheets(doc, editor); // (no group: a sheet is taken away from under what is on it, as design tools ungroup a frame)
   doc.commit(doc.transaction("Ungroup", changed));
   editor.changed();
 }
@@ -826,7 +843,7 @@ export function placeLinesBeside(doc: DocumentStore, editor: EditorState, view: 
   const gap = from.w * 0.08;
   const where = translate({ ...from, pixelW: size.w, pixelH: size.h, h: (from.w * size.h) / size.w }, D.shift(D.fromNumber(from.w + gap), from.unit), D.ZERO) as ImageObject;
   const { crop: _crop, ...at } = where;
-  importSvg(doc, editor, view, svg, at, true);
+  importSvg(doc, editor, view, svg, at);
 }
 
 /** New cards of a file, each showing its own page or view, in rows beside `from` (their width its width); one step of undo. */
@@ -1048,8 +1065,18 @@ export function paintedWithRaw(o: PathObject | TextObject | StrokeObject | Image
 /** The fill and outline of the first selected path, or null when none is selected. */
 export function selectedPaint(doc: DocumentStore, editor: EditorState): { fill: Paint | null; stroke: Paint | null } | null {
   const o = lined(doc, editor)[0];
+  const sheet = o && sheetWithContents(doc, editor);
+  if (sheet) return { fill: sheet.fill, stroke: sheet.stroke };
   if (o?.kind === "path" && o.net && editor.region?.id === o.id) return { fill: regionFillAt(o, editor.region.at), stroke: o.stroke };
   return o ? (o.kind === "image" ? { fill: null, stroke: o.stroke ?? null } : { fill: o.fill, stroke: o.stroke }) : null;
+}
+
+/** The one sheet selected with what is on it (a click on a sheet takes both): its fill is what Fill changes, not what is on it. Null: anything else. */
+export function sheetWithContents(doc: DocumentStore, editor: EditorState): PathObject | null {
+  if (editor.selection.size < 2) return null;
+  const roots = rootsOf(selected(doc, editor));
+  const r = roots.length === 1 ? roots[0] : undefined;
+  return r && isContainer(r) && !r.locked ? r : null;
 }
 
 export interface PaintPatch {
@@ -1059,7 +1086,8 @@ export interface PaintPatch {
 
 /** Show a new fill or outline on the selected paths without storing it (the picker is still being dragged). */
 export function previewPaint(doc: DocumentStore, editor: EditorState, patch: PaintPatch, /** From a field or the colour picker, not a drag on the canvas. */ field = false): void {
-  const ids = lined(doc, editor).map((o) => o.id);
+  const sheet = field && patch.fill !== undefined ? sheetWithContents(doc, editor) : null;
+  const ids = sheet ? [sheet.id] : lined(doc, editor).map((o) => o.id);
   if (!ids.length || editor.blockEdit()) return;
   if (editor.region && patch.fill !== undefined) return; // (a picked region is coloured when the picker lets go)
   editor.preview = { kind: "paint", ids, ...patch, ...(field ? { field: true as const } : {}) };
@@ -1067,7 +1095,7 @@ export function previewPaint(doc: DocumentStore, editor: EditorState, patch: Pai
 }
 
 /** Store a new fill or outline on the selected paths: one undo step. */
-export function commitPaint(doc: DocumentStore, editor: EditorState, patch: PaintPatch, link?: { fill?: string; stroke?: string }): void {
+export function commitPaint(doc: DocumentStore, editor: EditorState, patch: PaintPatch, link?: { fill?: string; stroke?: string }, /** From the Fill button: of a sheet selected with what is on it, the sheet alone. */ field = false): void {
   editor.preview = { kind: "none" };
   const r = editor.region;
   const net = r ? doc.get(r.id) : undefined;
@@ -1081,7 +1109,8 @@ export function commitPaint(doc: DocumentStore, editor: EditorState, patch: Pain
     if (patch.stroke === undefined) { editor.changed(); return; }
     patch = { stroke: patch.stroke };
   }
-  const next = paintTargets(doc, editor).map((o) => [o, paintedWith(o, patch, link)] as const).filter(([o, n]) => JSON.stringify(paintsOf(o)) !== JSON.stringify(paintsOf(n)) || JSON.stringify(o.styles) !== JSON.stringify(n.styles)); // (the paints only: an object holds big numbers JSON cannot write)
+  const sheet = field && patch.fill !== undefined ? sheetWithContents(doc, editor) : null;
+  const next = (sheet ? [sheet] : paintTargets(doc, editor)).map((o) => [o, paintedWith(o, patch, link)] as const).filter(([o, n]) => JSON.stringify(paintsOf(o)) !== JSON.stringify(paintsOf(n)) || JSON.stringify(o.styles) !== JSON.stringify(n.styles)); // (the paints only: an object holds big numbers JSON cannot write)
   if (next.length && !editor.blockEdit()) {
     const what = patch.fill !== undefined && patch.stroke !== undefined ? "fill and outline" : patch.fill !== undefined ? "fill" : "outline";
     doc.commit(doc.transaction(next.length === 1 ? `Change ${what}` : `Change ${what} of ${next.length} objects`, next.map(([, n]) => n)));
@@ -2191,17 +2220,51 @@ export function pasteCssPaint(doc: DocumentStore, editor: EditorState, text: str
  * when there are several, picked. False (with a message) when the text is not a drawing the app can read.
  */
 /**
- * SVG text as editable shapes. Pasted, it lands under the pointer at half the view; with `over` (Make vector copy of an SVG picture) it
- * replaces that picture where it is, at its size, turn, layer, sheet and group (one undo step; the file stays in the library).
+ * SVG text as editable shapes. Pasted, it lands under the pointer at half the view; `over`: where that picture is, at its size, turn,
+ * layer, sheet and group (beside a card, its place is worked out by the caller).
  */
-export function importSvg(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject, /** `over` only says where: nothing is replaced. */ beside = false): boolean {
+export function importSvg(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject): boolean {
   if (editor.blockEdit()) return false;
-  const svg = parseSvg(text);
-  if (!svg) {
+  const objs = svgShapes(doc, editor, view, text, over);
+  if (!objs) {
     editor.message = "That is not an SVG drawing this app can read.";
     editor.changed();
     return false;
   }
+  doc.commit(doc.transaction(`Import SVG (${plural(objs.length, "shape")})`, objs));
+  editor.select(objs.map((o) => o.id));
+  editor.changed();
+  return true;
+}
+
+/**
+ * Make vector copy: each SVG picture replaced by its shapes where it is, at its size, turn, layer, sheet and group, all in one undo step (the
+ * files stay in the library). `texts`: each picture's SVG by its file; a picture whose file cannot be read stays as it is.
+ */
+export function vectorisePictures(doc: DocumentStore, editor: EditorState, view: ViewState, ids: readonly ObjectId[], texts: ReadonlyMap<string, string>): void {
+  if (editor.blockEdit()) return;
+  const made: CanvasObject[] = [], gone: ObjectId[] = [];
+  let unread = 0;
+  for (const id of ids) {
+    const o = doc.get(id);
+    if (o?.kind !== "image") continue;
+    const text = texts.get(o.assetId);
+    const objs = text === undefined ? null : svgShapes(doc, editor, view, text, o);
+    if (!objs) unread++;
+    else made.push(...objs), gone.push(id);
+  }
+  if (unread) editor.message = `${unread === 1 ? "One SVG picture" : `${unread} SVG pictures`} could not be read as a drawing.`;
+  if (gone.length) {
+    doc.commit(doc.transaction(`Make vector copy (${plural(made.length, "shape")})`, made, gone));
+    editor.select(made.map((o) => o.id));
+  }
+  editor.changed();
+}
+
+/** The shapes of SVG text, placed (see `importSvg`), not in the document yet; null when it is not a drawing the app can read. */
+function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject): CanvasObject[] | null {
+  const svg = parseSvg(text);
+  if (!svg) return null;
   const cam = view.camera;
   const vp = view.viewport;
   const at = screenToWorld(cam, vp, editor.pointerAt ?? { x: vp.width / 2, y: vp.height / 2 }); // (under the pointer, else the middle)
@@ -2256,12 +2319,7 @@ export function importSvg(doc: DocumentStore, editor: EditorState, view: ViewSta
     ...(s.name ? { name: s.name } : {}),
   } as PathObject));
   objs = [...masks.filter((m): m is PathObject => m !== null), ...objs];
-  if (objs.length > 1) objs = groupObjects(objs, over?.groups?.length ?? 0);
-  const shapes = `${objs.length} ${objs.length === 1 ? "shape" : "shapes"}`;
-  doc.commit(over && !beside ? doc.transaction(`Make vector copy (${shapes})`, objs, [over.id]) : doc.transaction(`Import SVG (${shapes})`, objs));
-  editor.select(objs.map((o) => o.id));
-  editor.changed();
-  return true;
+  return objs.length > 1 ? groupObjects(objs, over?.groups?.length ?? 0) : objs;
 }
 
 /** Whether a sheet hides what lies outside it (ADR 0108): one undo step. */

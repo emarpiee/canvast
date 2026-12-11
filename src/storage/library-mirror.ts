@@ -142,6 +142,8 @@ export function nameOnDisk(entry: CatalogEntry, file: string): string | null {
 
 /** How long a changed file's size must stay still before it is taken (a program may still be saving it). */
 const SETTLE_MS = 1500;
+/** How many files changed outside the app are taken as new versions at a time. */
+const FOLLOW_LOT = 20;
 
 const usable = (path: string): boolean => {
   const name = path.slice(path.lastIndexOf("/") + 1);
@@ -843,8 +845,16 @@ export class LibraryMirror {
 
   /** `inApp`: the files were just written by the app itself (a note saved), so they are taken at once, not after they settle. */
   async followChanged(paths: readonly string[], inApp = false): Promise<boolean> {
-    const found: FolderFile[] = [];
-    const olds: string[] = [];
+    let any = false;
+    // (a few at a time, each lot whole: all let go of first, a change of thousands of files waited on one by one left every one not taken yet
+    // without its file, an item missing for good, when the app closed half-way)
+    for (let at = 0; at < paths.length; at += FOLLOW_LOT) any = (await this.followLot(paths.slice(at, at + FOLLOW_LOT), inApp)) || any;
+    return any;
+  }
+
+  private async followLot(paths: readonly string[], inApp: boolean): Promise<boolean> {
+    if (!this.importFiles) return false;
+    const seen: Array<{ path: string; old: string; size: number; hash: string }> = [];
     for (const path of paths) {
       if (!path.startsWith("library/") || isHiddenFile(path)) continue;
       const old = await this.lib.calls.byFile(path);
@@ -854,8 +864,14 @@ export class LibraryMirror {
       if (size === null || size === undefined) continue;
       const hash = await this.bridge.hash(path);
       if (!hash || hash === contentOf(old)) continue; // (the same content: nothing changed)
+      seen.push({ path, old, size, hash });
+    }
+    if (!seen.length) return false;
+    if (!inApp) await new Promise((r) => setTimeout(r, SETTLE_MS));
+    const found: FolderFile[] = [];
+    const olds: Array<{ old: string; path: string; hash: string }> = [];
+    for (const { path, old, size, hash } of seen) {
       if (!inApp) {
-        await new Promise((r) => setTimeout(r, SETTLE_MS));
         const [again] = await this.bridge.sizes([path]);
         if (again !== size || (await this.bridge.hash(path)) !== hash) continue; // (still being saved: the watcher says it again)
       }
@@ -867,7 +883,7 @@ export class LibraryMirror {
           await this.lib.apply([{ t: "rec", hash: old, v: rest as AssetRecord }]);
         }
       });
-      olds.push(old);
+      olds.push({ old, path, hash });
       found.push({
         path,
         name: e?.name || path.slice(path.lastIndexOf("/") + 1),
@@ -883,13 +899,27 @@ export class LibraryMirror {
         ...(e ? { meta: { tags: e.tags ?? [], favorite: !!e.favorite, note: e.note ?? "", fields: e.fields ?? [] } } : {}),
       });
     }
-    if (!found.length || !this.importFiles) return false;
-    await this.importFiles(found);
-    // The old items go (their files are the new versions now: nothing of theirs is erased).
-    await this.lib.serial(() => this.lib.apply(olds.flatMap((h): LibraryOp[] => [{ t: "entry", hash: h, v: null }, { t: "rec", hash: h, v: null }, { t: "seen", hash: h, v: null }])));
-    const tx = this.db.transaction(["assets", "thumbs"], "readwrite");
-    for (const h of olds) (tx.objectStore("assets").delete(h), tx.objectStore("thumbs").delete(h));
-    await done(tx);
+    if (!found.length) return false;
+    try {
+      await this.importFiles(found);
+    } finally {
+      // The old items go (their files are the new versions now: nothing of theirs is erased); one whose new version did not come in keeps its file.
+      const gone: string[] = [];
+      await this.lib.serial(async () => {
+        const ops: LibraryOp[] = [];
+        for (const { old, path, hash } of olds) {
+          if (await this.recOf(hash)) (gone.push(old), ops.push({ t: "entry", hash: old, v: null }, { t: "rec", hash: old, v: null }, { t: "seen", hash: old, v: null }));
+          else {
+            const cur = await this.lib.rec(old);
+            if (cur?.ext && !cur.file && (await this.lib.calls.byFile(path)) === null) ops.push({ t: "rec", hash: old, v: { ...cur, file: path } });
+          }
+        }
+        await this.lib.apply(ops);
+      });
+      const tx = this.db.transaction(["assets", "thumbs"], "readwrite");
+      for (const h of gone) (tx.objectStore("assets").delete(h), tx.objectStore("thumbs").delete(h));
+      await done(tx);
+    }
     return true;
   }
 

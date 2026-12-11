@@ -308,7 +308,7 @@ Give a print rounded corners and a thin outline, as a card on a mood board.
 | **Corners and outline** | Rounded corners and an outline, as shapes have, on pictures, video and GIFs |
 | **Masks** | By a shape, by opacity or by brightness, or a brush mask painted with the Pen (see [Masks](#masks)) |
 | **Make a new picture** | Bakes the crop, flip and adjustments into a new library item; **Copy as picture** puts the result on the clipboard |
-| **Make vector copy** | Turns an SVG picture into editable shapes in its place, at its size, turn and layer (one undo step; the file stays in the library) |
+| **Make vector copy** | Turns the selected SVG pictures, one or many, into editable shapes, each in its place, at its size, turn and layer (one undo step; the files stay in the library) |
 | **Show in library** | Opens the Library with the file selected |
 | **Names on the canvas** | A sheet, picture, video or file card shows its name above its top-left corner; any other object shows its layer name while selected. Where the names of selected objects would overlap (a group selected whole, a sheet and what is on it), only the outermost is written. A selected object cut by its sheet is named at the corner of what shows of it, and not at all where its sheet's name already is |
 
@@ -389,7 +389,7 @@ Put a print and its label on a sheet: the sheet holds them, moves them as one an
 | **Ratio** | The Properties bar's *Ratio* field: `16:9`, `A4 portrait`, a number, or a size in px (`2000 x 1920` becomes `25 : 24`); a preset from *Shapes…*; **Turn** on its side. A new ratio keeps the area and the top-left corner. One selected shape has the same field |
 | **Custom ratios** | *Save this ratio…* at the top of the *Shapes…* list asks in one dialog for its name (left empty: the next free one) and its ratio (the sheet's at first; a ratio or a size in px, made a ratio); they are listed under *Custom* and given as saved, upright or on the side. Rename, change, update from the selection or delete them under *Ratios* in the Styles panel (*Manage custom ratios…*). They are kept in the workspace and always go with a backup and an Advanced export |
 | **Pins** | Each object on a sheet has pins per axis (left, right, both, centre or scale) that decide what it does when the sheet is resized |
-| **Scale contents** | Everything on the sheet grows with it, whatever its pins say |
+| **Scale contents** | Everything on the sheet grows with it, whatever its pins say; on a turned sheet, along the sheet's own sides |
 | **On sheet** | X, Y, W and H of something on a sheet are per cent of the sheet, so they read the same at any zoom |
 | **Picking** | As frames in design tools. A click on an object on a sheet selects that object alone, and the pointer outlines what a click will pick before you click. The empty part of a sheet with things on it is ground: a click there selects nothing and a drag draws a selection box (a sheet with nothing on it is picked by a click). The name above a sheet picks it, and `Shift+Enter` goes from what is on it to the sheet (`Enter` back). A sheet on another sheet, or one wholly covered by what is on it (a picture larger than it), is picked first, whole; a second click (or a double click) picks what is on it. A drag inside a selected sheet moves it, and a click on its empty part keeps it selected |
 
@@ -476,7 +476,7 @@ Line studies up along their bottom edges.
 | **Size** menu | Gives the selected pictures, note cards, shapes, strokes and text the width or height of the smallest, the middle or the largest of them, in proportion. **Reset size** puts pictures, videos, GIFs, sounds and note cards back to the size they are placed at, at the current zoom (one pixel of the file for one of the screen; a note card at Settings > Notes > Note card size), about their middle. Several selected keep their layout: they move apart only as far as it takes to keep their gaps |
 | **Copy, cut, paste, duplicate** | `Ctrl/⌘+C`, `X`, `V`, `D`; `Alt`+drag copies (holding `Alt` over the selection shows the copy cursor, +) |
 | **Groups** | `Ctrl/⌘+G`; a click on a group (also a boolean group) selects all of it; its shapes line up with each other only when you select them one by one (in Layers, or inside the group). A group or several selected move from anywhere in their box, gaps too; press outside it to draw a selection box |
-| **Selection box and lasso** | Take what they touch. A group comes whole only when all of it is inside; otherwise only the parts touched (a pencil or ink line, a boolean group and a pattern always come whole). Nothing smaller than 2 pixels on the screen is taken, such as what lies deep inside a dot when zoomed far out |
+| **Selection box and lasso** | Take what they touch. A group comes whole only when all of it is inside; otherwise only the parts touched (a pencil or ink line, a boolean group and a pattern always come whole, and so does a group with a sheet in it). A sheet comes whole when all of it is inside, or when nothing is on it; of one only reached, what is touched on it, unless another sheet comes whole, then it does too. Nothing smaller than 2 pixels on the screen is taken, such as what lies deep inside a dot when zoomed far out |
 | **Kind chips** | With a mixed selection, chips at the start of the Actions bar (All, Pictures, Media, Shapes, Strokes, Texts) narrow it to one kind |
 | **Hide and lock** | *Show all hidden* and *Unlock all* bring everything back |
 
@@ -507,11 +507,13 @@ Keep a master study in groups: the reference locked, the construction and the li
 
 | Feature | What it does |
 | --- | --- |
-| **Rows** | Group and nest, rename, hide, lock, re-stack, set opacity and blend mode, rotate. Select with `Ctrl` (toggle) and `Shift` (range) |
-| **Dragging rows** | Onto the middle of a group, a boolean group or a sheet to put it inside, or onto the top or bottom edge of a row to put it before or after it at that row's level (out of a group or a sheet too), as deep as groups (16) and sheets (32) go; a line or a highlight shows where it will land |
+| **Rows** | Group and nest, rename, hide, lock, re-stack, set opacity and blend mode, rotate. Select with `Ctrl` (toggle) and `Shift` (range). While renaming, `Tab` goes on to the next row (`Shift+Tab` the one before); a double-click on a row's icon zooms to it |
+| **Dragging rows** | One, or all of the selection. Onto the middle of a group, a boolean group or a sheet to put it inside, or onto the top or bottom edge of a row to put it before or after it at that row's level (out of a group or a sheet too), as deep as groups (16) and sheets (32) go; a line or a highlight shows where it will land. Held over a closed row, it opens |
 | **Names** | An item placed from the library takes the file's name at that moment as its layer name, and keeps it when the file is renamed later; a hidden item's name is not stored |
 | **What belongs to a shape** | A shape's words and a balloon's connectors are in its row: hiding, locking, moving or grouping the row takes them along. A row partly hidden or locked says so, and its eye or lock shows or unlocks all of it |
 | **Sheets** | A sheet's row holds what is on it, with its clip button and its auto layout badge |
+| **Groups with sheets** | A group holds the sheets, and what is on each stays on it. On the canvas a click takes the whole group; a double-click goes in, to the sheet, and another to what is on it; `Esc` lets go of everything. A group selected whole shows its own name. **Group** puts the group where its topmost thing is, all of it together; **Ungroup** (`Ctrl/⌘+Shift+G`) takes the group apart, or a sheet away from under what is on it |
+| **What is selected** | Its row is in the accent, what is inside it tinted lighter. A press under the rows selects nothing; `Alt` with a row's arrow opens all that is in it |
 
 ### Reveal and the Ctrl list
 
@@ -873,7 +875,8 @@ Set a cover's type: a title and a subtitle in fonts of your own.
 | Making text | |
 | --- | --- |
 | Click or drag | A click makes a text as wide as its words; a drag makes a box of that width |
-| Editing | Double-click to edit; `Esc` or `Ctrl/⌘+Enter` finishes |
+| Editing | Double-click to edit; `Esc` or `Ctrl/⌘+Enter` finishes. In a balloon or a shape, words of nearly its own colour (white on white) get a shade behind them while you type |
+| Spaces, tabs, blank lines | Kept as typed, but for those at the end of a line or of the text; a tab goes to the next stop, one every 4 spaces. Copied as Markdown they are `&nbsp;` (a blank line too) and `&#9;`, which Markdown programs show as spaces |
 | Resizing | The left and right handles change only the width of the box, and the text wraps again at the same size; the other handles scale the text |
 
 | Feature | What it does |
@@ -2247,7 +2250,7 @@ By a sync tool, another device or a file manager: canvast watches the folder whi
 | A new file in `library/` | Imports it where it lies, into the library folder of its folder (made if needed); a batch shows a progress notice |
 | A copy of a library file put in another folder (the same content, any name) | Makes it an item of its own, never removed for being a copy; its details list the others, and `is:copy` finds them |
 | A library folder deleted from `library/` | Stays deleted: it leaves the library, and its items stay, shown as missing when their files went with it. Only a place this device has seen on disk counts, so a folder from another device is made, and with `library/` itself gone nothing is concluded |
-| A file deleted from `library/` | Shows the item as missing (see [Remove missing items](#deleting-and-trash)). Deleting such an item, or any item, removes its file only when the file still holds what the item does: a file that changed (someone's newer work) is left where it is |
+| A file deleted from `library/` | Shows the item as missing (see [Remove missing items](#deleting-and-trash)). A file that only changed, still in its place, is never missing. Deleting an item moves its file to the trash as it is now, changes included |
 | A file still being written (temporary, partial download) | Leaves it alone |
 | A canvas file that does not read whole (damaged, or still arriving) | Opens the workspace anyway, keeps showing this device's copy of that canvas, says so once, and reads the file again when it changes. It never writes over that file: delete it, or put a good copy back, to have this device's version written again |
 | The library's files (`.canvast/library/`) on a device with no copy yet | Takes the library from them; a device with no copy at all opens the whole workspace from the folder |
@@ -2546,7 +2549,7 @@ Open the panels from the right edge: they dock beside the column of their button
 | **View buttons** | Top left | Three sets apart: **Library**; the canvas (its icon goes to it, its name opens the board and canvas menu); **PhotoCraft** (its tab, and its **×** while it runs). **Settings** is the gear in the top right corner |
 | **Panels' buttons** | Right edge | A column under the Settings button: Adjust, Layers, Tags, Styles, Pattern and Bookmarks. The panels docked on the right open beside it; a short window scrolls it |
 | **Tool rail** | Left | Undo and Redo, the tools (Import after Note), then Screenshot and Search |
-| **Properties bar** | By the selection, or at the top (the whole top row is its own) | The options of the tool or of what is selected, as named chips just above what is selected, each showing its first value; a chip opens its options as a short form, one named option a row; the menus it opens (Outline, Paragraph and box, Font, Columns and rows) are forms too, with switches for what is on or off. They never stand under the bars on the edges: just past or beside the one in the way. With nothing selected, or another tool picked, the chips stand at the top. On a small window the chips scroll sideways |
+| **Properties bar** | By the selection, or at the top (the whole top row is its own) | The options of the tool or of what is selected, as named chips just above what is selected, each showing its first value; a chip opens its options as a short form, one named option a row; the menus it opens (Outline, Paragraph and box, Font, Columns and rows) are forms too, with switches for what is on or off. They never stand under the bars on the edges nor over another floating bar (a video's or a sound's player): just past or beside the one in the way, stacked. With nothing selected, or another tool picked, the chips stand at the top. On a small window the chips scroll sideways |
 | **Actions bar** | Bottom | What can be done with the selection, in named groups (Objects, Files, Adjust, Edit shapes, Arrange, Attach, Selection, Find), always in that order, some of them menus (Align, Arrange, Shapes, Masks, Path tools, Sheets, Export, Initial state) that list only what applies. The names of its groups show over the buttons. When wider than the window it shows a fade and an arrow; the mouse wheel scrolls it sideways |
 | **Panels** | Either side, or floating | Layers, Bookmarks, Tags, Styles, Adjust, Pattern: they float or dock to either side, are resizable, and can minimize when inactive. *Reset panel layout* puts them back |
 | **Zen mode** | `Z`, or the leaf button | Fades the bars and panels until the pointer is over them |
@@ -2757,7 +2760,7 @@ Change any shortcut, with a warning when two clash.
 | Focus on selection · fit everything | `F` · `F` again |
 | Step to next object | `W` `A` `S` `D` |
 | Zen mode | `Z` (bars fade out until the pointer is over them) |
-| Text editing | `Ctrl/⌘+B` · `Ctrl/⌘+I` · `Tab` nests a list item · `Esc` or `Ctrl/⌘+Enter` finishes |
+| Text editing | `Ctrl/⌘+B` · `Ctrl/⌘+I` · `Tab` nests a list item, elsewhere types a tab · `Esc` or `Ctrl/⌘+Enter` finishes |
 | Resize | Drag a handle: shapes, sheets and note cards stretch (along their own sides when turned), pictures, videos and other files keep their proportions; `Shift` keeps proportions, `Alt` resizes about the middle, `Ctrl` turns snapping off. One turned too little to be seen still snaps. A box stops at a small size and never flips |
 | Turn | Drag the round handle above the selection (below it when the selection is near the top of the window); `Shift` turns by 15° |
 | Move straight | `Shift` while moving: only across or only up and down |

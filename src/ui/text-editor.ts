@@ -19,6 +19,7 @@ import { normalizeUnit } from "../doc/edit-ops";
 import type { Block, BlockType, Span } from "../text/markdown";
 import { SCALE_RANGE, MAX_MARKDOWN_LENGTH, decorated, isLinkUrl, linkUrlOf, listed, parse, serialize } from "../text/markdown";
 import { BLOCK_GAP, BLOCK_SCALE, BULLETS, ITEM_GAP, LINE_HEIGHT, LIST_INDENT, MARK_AT, TASK_BOX, layoutOf } from "../text/layout";
+import { contrastRatio, parseHex, prefersDarkText } from "../colour-picker/colour";
 import { paintCss } from "../doc/paint";
 import { NEW_TEXT_PX, fitWidth, lookOf, withLook } from "../text/text-style";
 import type { TextLook } from "../text/text-style";
@@ -195,6 +196,7 @@ export function mountTextEditor(
     // (a gradient fills the words that have no colour of their own, as on the canvas; on a card the card's colour is the box's background)
     // shortcut: a gradient text on a card shows its first colour while typed, until the card is drawn by its own layer
     const grad = target.gradient && !target.card;
+    box.style.background = target.card ? target.card.fill : ""; // (before the gradient, which it would take away)
     box.style.backgroundImage = grad ? paintCss(target.gradient!) : "";
     box.style.setProperty("background-clip", grad ? "text" : "");
     box.style.setProperty("-webkit-background-clip", grad ? "text" : "");
@@ -203,7 +205,6 @@ export function mountTextEditor(
     // A card (a note): the space round the words, its colour and its rounding, inside the box.
     box.style.boxSizing = target.card ? "border-box" : "";
     box.style.padding = target.card ? `${target.card.pad * em}px` : "";
-    box.style.background = target.card ? target.card.fill : "";
     box.style.borderRadius = target.card ? `${target.card.radius * em}px` : "";
     box.style.setProperty("--gap", String(target.paraGap ?? BLOCK_GAP));
     box.style.setProperty("--indent", String(target.indent ?? 0));
@@ -228,7 +229,7 @@ export function mountTextEditor(
     const lt = target.trim ? layoutOf(target).lines[0] : undefined, lo = lt ? layoutOf((({ trim: _t, ...loose }) => loose)(target)).lines[0] : undefined;
     box.style.translate = lt && lo ? `${((lt.glyphs[0]?.x ?? 0) - (lo.glyphs[0]?.x ?? 0)) * em}px ${(lt.baseline - lo.baseline) * em}px` : "";
     if (target.inShape) {
-      // Words in a shape are typed in the shape: on the body's middle, as wide as its widest part less the padding, on the shape's own colour, so they read as they will.
+      // Words in a shape are typed in the shape: on the body's middle, as wide as its widest part less the padding, the shape itself behind them (readable).
       const flow = flowOf(target.inShape, target.size);
       let x0 = 0, x1 = target.w / target.size;
       let widest = 0;
@@ -236,16 +237,23 @@ export function mountTextEditor(
         const band = flow.span(y, y + 1.3);
         if (band && band.x1 - band.x0 > widest) ({ x0, x1 } = band), (widest = band.x1 - band.x0);
       }
-      const fill = (doc.get(target.inShape.shape ?? "") as PathObject | undefined)?.fill;
       box.style.left = `${s.x + x0 * em}px`;
       box.style.width = `${(x1 - x0) * em}px`;
       box.style.minWidth = "";
       box.style.top = `${s.y + (flow.height * em) / 2}px`;
       box.style.transformOrigin = "";
       box.style.transform = "translateY(-50%)";
-      box.style.background = typeof fill === "string" ? fill : "#ffffff";
       box.style.borderRadius = `${0.3 * em}px`;
+      readable();
     }
+  };
+  /** Words in a shape of nearly their own colour (white ones in a white balloon) could not be seen while typed: they get a shade behind them. */
+  const readable = (): void => {
+    if (!target?.inShape || target.gradient) return;
+    const fill = (doc.get(target.inShape.shape ?? "") as PathObject | undefined)?.fill;
+    const back = typeof fill === "string" && !(fill.length === 9 && parseInt(fill.slice(7), 16) < 128) ? parseHex(fill.slice(0, 7)) : null; // (see-through or a pattern: what shows through it is not known)
+    const unseen = back && [box, ...box.querySelectorAll<HTMLElement>("[style]")].map((e) => parseHex(hexOfCss(getComputedStyle(e).color).slice(0, 7))).find((c) => c && contrastRatio(c, back) < 1.5);
+    box.style.background = !unseen ? "" : prefersDarkText(unseen) ? "rgb(0 0 0 / 0.65)" : "rgb(255 255 255 / 0.8)";
   };
 
   /** Zoom so the text is at a readable size, with its top-left corner in view. */
@@ -666,12 +674,15 @@ export function mountTextEditor(
     }
     // (typing: Tab in a list is a level deeper, as a word processor's)
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      // In a list, Tab makes the item a level deeper and Shift+Tab a level shallower; elsewhere the key leaves the box as usual.
+      // In a list, Tab makes the item a level deeper and Shift+Tab a level shallower; elsewhere Tab types a tab, and Shift+Tab leaves the box as usual.
       const at = getSelection()?.anchorNode;
       const inList = !!(at && (at.nodeType === Node.TEXT_NODE ? at.parentElement : (at as HTMLElement))?.closest("li"));
       if (inList) {
         e.preventDefault();
         document.execCommand(e.shiftKey ? "outdent" : "indent");
+      } else if (!e.shiftKey) {
+        e.preventDefault();
+        document.execCommand("insertText", false, "\t");
       }
       return;
     }
@@ -764,6 +775,7 @@ export function mountTextEditor(
       ];
       const words = done.some(Boolean);
       if (words) {
+        readable();
         paintFont();
         paintSize();
         look = whole;
@@ -800,7 +812,7 @@ function blocksToHtml(blocks: readonly Block[]): string {
     if (!l) {
       closeTo(0);
       const tag = b.type === "p" ? "div" : b.type;
-      html += `<${tag}>${spans(b.spans)}</${tag}>`;
+      html += `<${tag}>${spans(b.spans) || "<br>"}</${tag}>`;
       continue;
     }
     const depth = (b.level ?? 0) + 1;
@@ -856,31 +868,24 @@ export function domToBlocks(root: HTMLElement): Block[] {
     for (; el && el !== root; el = el.parentElement) if (el.tagName !== "A" && getComputedStyle(el).textDecorationLine.includes(line)) return true;
     return false;
   };
+  const blank = (): void => {
+    end();
+    blocks.push({ type: "p", spans: [] });
+  };
+  /** A line ends here: with nothing on it, it is a blank line. */
+  const lineBreak = (type: BlockType): void => (type === "ul" || type === "ol" || (cur && (cur as { spans: Span[] }).spans.length) ? end() : blank());
   const walk = (n: Node, type: BlockType, blockPx = rootPx, level = 0): void => {
     if (n.nodeType === Node.TEXT_NODE) {
-      const text = (n as Text).data.replace(/[ \r\n\t]/g, " ");
-      if (!text) return;
-      if (!cur) start(type, level);
-      const el = n.parentElement!;
-      const cs = getComputedStyle(el);
-      const scale = Math.round((parseFloat(cs.fontSize) / blockPx) * 10000) / 10000;
-      const link = linkOf(el);
-      cur!.spans.push({
-        text,
-        bold: Number(cs.fontWeight) >= 600 && Number(cs.fontWeight) > rootWeight,
-        italic: cs.fontStyle !== rootStyle,
-        ...(decorated(el, "underline") ? { underline: true } : {}),
-        ...(decorated(el, "line-through") ? { strike: true } : {}),
-        ...(cs.color !== rootColor ? { color: hexOfCss(cs.color) } : {}),
-        ...(Math.abs(scale - 1) > 0.004 ? { scale } : {}),
-        ...(fontOf(cs.fontFamily) ? { font: fontOf(cs.fontFamily)! } : {}),
-        ...(link ? { link } : {}),
+      // (Shift+Enter: Chromium types a line break into the words themselves)
+      (n as Text).data.split(/\r?\n/).forEach((line, i) => {
+        if (i) lineBreak(type);
+        words(n, line.replace(/[\u00a0\r]/g, " "), type, blockPx, level);
       });
       return;
     }
     if (!(n instanceof HTMLElement)) return;
     const tag = n.tagName;
-    if (tag === "BR") return end();
+    if (tag === "BR") return lineBreak(type);
     if (tag === "UL" || tag === "OL") {
       end();
       // (a list inside an item is one level deeper)
@@ -888,6 +893,8 @@ export function domToBlocks(root: HTMLElement): Block[] {
       return end();
     }
     const block = HEADING[tag] ?? (tag === "LI" || tag === "DIV" || tag === "P" ? type : null);
+    // (a line with nothing on it: kept, as one typed between two others is)
+    if (block && block !== "ul" && block !== "ol" && !/\S/.test(n.textContent ?? "") && !n.querySelector("div, p, ul, ol, h1, h2, h3, h4, h5, h6")) return blank();
     if (block) {
       start(block, level, tag === "LI" && (n as HTMLElement).hasAttribute("data-check") ? (n as HTMLElement).dataset["check"] === "true" : undefined);
       const px = parseFloat(getComputedStyle(n).fontSize) || blockPx;
@@ -895,6 +902,25 @@ export function domToBlocks(root: HTMLElement): Block[] {
       return end();
     }
     for (const c of n.childNodes) walk(c, type, blockPx, level);
+  };
+  const words = (n: Node, text: string, type: BlockType, blockPx: number, level: number): void => {
+    if (!text) return;
+    if (!cur) start(type, level);
+    const el = n.parentElement!;
+    const cs = getComputedStyle(el);
+    const scale = Math.round((parseFloat(cs.fontSize) / blockPx) * 10000) / 10000;
+    const link = linkOf(el);
+    cur!.spans.push({
+      text,
+      bold: Number(cs.fontWeight) >= 600 && Number(cs.fontWeight) > rootWeight,
+      italic: cs.fontStyle !== rootStyle,
+      ...(decorated(el, "underline") ? { underline: true } : {}),
+      ...(decorated(el, "line-through") ? { strike: true } : {}),
+      ...(cs.color !== rootColor ? { color: hexOfCss(cs.color) } : {}),
+      ...(Math.abs(scale - 1) > 0.004 ? { scale } : {}),
+      ...(fontOf(cs.fontFamily) ? { font: fontOf(cs.fontFamily)! } : {}),
+      ...(link ? { link } : {}),
+    });
   };
   for (const c of root.childNodes) walk(c, "p");
   end();

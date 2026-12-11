@@ -3019,6 +3019,15 @@ test("Make vector copy replaces an SVG picture with its shapes in the same place
   for (const k of ["minX", "minY", "maxX", "maxY"] as const) expect(Math.abs(after[k] - before[k]), `${k}: where the picture was`).toBeLessThan(1.5);
   await p.keyboard.press("Control+z");
   await expect.poll(async () => (await objs(app)).map((o) => o.kind)).toEqual(["image"]);
+  // Several at once: each in its own place, in one undo step.
+  await key(app, "Control+a");
+  await key(app, "Control+d");
+  await expect.poll(async () => (await objs(app)).length).toBe(2);
+  await key(app, "Control+a");
+  await p.locator('[data-ctx="vectorise"]').click();
+  await expect.poll(async () => (await objs(app)).map((o) => o.kind)).toEqual(["path", "path", "path", "path"]);
+  await p.keyboard.press("Control+z");
+  await expect.poll(async () => (await objs(app)).map((o) => o.kind)).toEqual(["image", "image"]);
 });
 
 test("WYSIWYG colours: a new shape's default outline is a real colour chosen for the canvas it is drawn on, and the canvas, a picture and an SVG all show exactly what is stored", async ({ app }) => {
@@ -3857,6 +3866,14 @@ test("speech balloon: a double-click makes its words, kept in the body; nothing 
   const onTail = { x: tip.x + (base.x - tip.x) * 0.3, y: tip.y + (base.y - tip.y) * 0.3 };
   await p.mouse.dblclick(650, 400);
   await p.keyboard.type("Hello");
+  // typed on the balloon itself; white words in the white balloon are on a shade, or they could not be seen
+  const behind = () => p.getByTestId("text-editor").evaluate((e) => getComputedStyle(e).backgroundColor);
+  const colour = (color: string) => p.evaluate((c) => window.__canvastDebug.runCommand("text.setStyle", { style: { color: c } }), color);
+  expect(await behind()).toBe("rgba(0, 0, 0, 0)");
+  await colour("#ffffff");
+  await expect.poll(behind).toBe("rgba(0, 0, 0, 0.65)");
+  await colour("#1f2329");
+  await expect.poll(behind).toBe("rgba(0, 0, 0, 0)");
   await click(app, 1000, 650);
   const words = (await objs(app)).find((o) => o.kind === "text") as unknown as { w: number; inShape: { shape: string } };
   const balloon = (await objs(app)).find((o) => o.shape === "balloon")!;

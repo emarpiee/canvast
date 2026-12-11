@@ -116,7 +116,8 @@ export function shapeOnScreen(po: ProjectedObject): { pts: number[]; refs: Corne
   const o = po.obj;
   const out = { pts: [] as number[], refs: [] as CornerRef[], mids: [] as number[], midRefs: [] as CornerRef[], straight: [] as Seg[], curved: [] as Seg[] };
   if (o.kind === "path") {
-    pathSubs(o).forEach((sp, s) => {
+    // (a balloon's outline is many short lines drawn as a curve: where they meet are no corners to line up by)
+    if (!o.params?.balloon) pathSubs(o).forEach((sp, s) => {
       const n = sp.n;
       const count = n.length / NODE;
       const px = (k: number, j: number): [number, number] => [exactX(po.proj, n[k * NODE + j]!), exactY(po.proj, n[k * NODE + j + 1]!)];

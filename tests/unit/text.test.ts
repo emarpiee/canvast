@@ -5,7 +5,7 @@ import { parseFont } from "../../src/text/font";
 import type { Font } from "../../src/text/font";
 import { layoutOf, layoutText, setFont, LINE_HEIGHT } from "../../src/text/layout";
 import { LOOK_LIMITS, lookOf, withLook } from "../../src/text/text-style";
-import { allEmphasised, canonical, decorated, decorationOf, emphasised, listNumbers, listOf, listed, normalizeSpans, parse, serialize } from "../../src/text/markdown";
+import { allEmphasised, canonical, decorated, decorationOf, emphasised, keepSpaces, listNumbers, listOf, listed, normalizeSpans, parse, serialize } from "../../src/text/markdown";
 import type { Block } from "../../src/text/markdown";
 import { deserializeObject, frameBounds, localBounds, newObjectId, serializeObject, validateObject } from "../../src/doc/model";
 import type { TextObject } from "../../src/doc/model";
@@ -81,9 +81,44 @@ describe("markdown", () => {
     expect(canonical(md)).toBe(md);
   });
 
-  it("keeps whitespace outside emphasis and drops empty blocks", () => {
+  it("spaces and tabs are kept as typed, but for those that end a block: written so that Markdown keeps them", () => {
+    const sp = (text: string, bold = false) => ({ text, bold, italic: false });
+    const md = serialize([{ type: "p", spans: [sp("  a  b\tc   ")] }, { type: "p", spans: [sp("x ", true), sp("  y")] }]);
+    expect(md).toBe("&nbsp;&nbsp;a &nbsp;b&#9;c\n\n**x** &nbsp;&nbsp;y");
+    expect(parse(md).map((b) => b.spans.map((s) => s.text).join(""))).toEqual(["  a  b\tc", "x   y"]);
+    expect(canonical(md)).toBe(md);
+    expect(canonical("a   b")).toBe("a b"); // (hand-written Markdown: several are one)
+    expect(canonical("a ** b**")).toBe("a **b**");
+    expect(canonical(serialize([{ type: "p", spans: [sp("&nbsp; typed")] }]))).toBe("\\&nbsp; typed");
+    expect(canonical(keepSpaces("one   two\tthree\n\n-   item"))).toBe("one &nbsp;&nbsp;two&#9;three\n\n- item");
+    const at = (text: string, width = 100) => layoutText(text, width).lines.map((l) => l.glyphs.filter((g) => g.cp !== 32));
+    const w = layoutText("a b", 100).lines[0]!.glyphs[1]!.adv;
+    expect(at("a &nbsp;&nbsp;b")[0]![1]!.x - at("a b")[0]![1]!.x).toBeCloseTo(2 * w);
+    expect(at("&nbsp;&nbsp;b")[0]![0]!.x).toBeCloseTo(2 * w);
+    // a tab goes to a stop, the same for words of different lengths
+    expect(at("i&#9;b")[0]!.at(-1)!.x).toBeCloseTo(4 * w);
+    expect(at("l&#9;b")[0]!.at(-1)!.x).toBeCloseTo(4 * w);
+    // the spaces a line breaks at are not part of it (a centred line stays centred)
+    const broken = layoutText("word &nbsp;&nbsp;&nbsp;next", 3);
+    expect(broken.lines[0]!.glyphs.every((g) => g.cp !== 32)).toBe(true);
+    expect(broken.lines).toHaveLength(2);
+  });
+
+  it("blank lines are kept, but for those at the end; a list item with nothing is none", () => {
+    const p = (...t: string[]): Block => ({ type: "p", spans: t.map((text) => ({ text, bold: false, italic: false })) });
+    const md = serialize([p("a"), p(), p("  "), p("b"), { type: "ul", spans: [] }, p()]);
+    expect(md).toBe("a\n\n&nbsp;\n\n&nbsp;\n\nb");
+    expect(parse(md).map((b) => b.spans.length)).toEqual([1, 0, 0, 1]);
+    expect(canonical(md)).toBe(md);
+    expect(canonical(serialize([p(), p()]))).toBe("");
+    expect(layoutText(md, 100).lines.map((l) => l.glyphs.length)).toEqual([1, 0, 0, 1]);
+    expect(listed(md, "bullet")).toBe("- a\n\n&nbsp;\n\n&nbsp;\n\n- b");
+    expect(canonical(keepSpaces("a\nb\n\nc\n\n\n\nd\n- e\n  - f"))).toBe("a\n\nb\n\nc\n\n&nbsp;\n\n&nbsp;\n\nd\n\n- e\n  - f");
+  });
+
+  it("keeps whitespace outside emphasis", () => {
     expect(serialize([{ type: "p", spans: [{ text: "x", bold: false, italic: false }, { text: " y ", bold: true, italic: false }, { text: "z", bold: false, italic: false }] }])).toBe("x **y** z");
-    expect(serialize([{ type: "p", spans: [{ text: "  ", bold: true, italic: false }] }, { type: "p", spans: [{ text: "k", bold: false, italic: false }] }])).toBe("k");
+    expect(serialize([{ type: "p", spans: [{ text: "  ", bold: true, italic: false }] }, { type: "p", spans: [{ text: "k", bold: false, italic: false }] }])).toBe("&nbsp;\n\nk"); // (a blank line)
   });
 
   it("reads hand-written Markdown into canonical form", () => {
@@ -137,7 +172,7 @@ describe("markdown", () => {
   it("round-trips arbitrary text exactly (canonical form is a fixed point)", () => {
     let seed = 7;
     const rnd = (n: number): number => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed % n);
-    const alphabet = "ab *_\\#-+1.)[]<>&`~ é中";
+    const alphabet = "ab \t*_\\#-+1.)[]<>&`~ é中";
     const types = ["p", "h1", "h2", "h3", "ul", "ol"] as const;
     for (let t = 0; t < 300; t++) {
       const bs: Block[] = [];
@@ -162,9 +197,10 @@ describe("markdown", () => {
       }
       const md = serialize(bs);
       expect(serialize(parse(md)), md).toBe(md);
-      expect(parse(md).map((b) => b.spans.map((s) => s.text).join("")), md).toEqual(
-        bs.map((b) => b.spans.map((s) => s.text).join("").replace(/\s+/g, " ").trim()).filter((s) => s),
-      );
+      // (blank paragraphs stay, but for those at the end; a list item or a heading with nothing is none)
+      const want = bs.map((b) => ({ type: b.type, text: b.spans.map((s) => s.text).join("").trimEnd() })).filter((b) => b.text || b.type === "p").map((b) => b.text);
+      while (want.length && !want.at(-1)) want.pop();
+      expect(parse(md).map((b) => b.spans.map((s) => s.text).join("")), md).toEqual(want);
     }
   });
 });

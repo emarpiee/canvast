@@ -847,6 +847,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
   padding: 0;
   min-height: 1lh; /* (one line of the text's own line height, set on the box with every other number from the layout) */
   white-space: pre-wrap;
+  tab-size: 4; /* (TAB_SPACES of text/layout.ts) */
   overflow-wrap: anywhere;
   font-kerning: none;
   font-variant-ligatures: none;
@@ -1996,6 +1997,8 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
   background-image: repeating-linear-gradient(to right, transparent 0, transparent 7px, color-mix(in oklch, var(--hud-fg) 22%, transparent) 7px, color-mix(in oklch, var(--hud-fg) 22%, transparent) 8px, transparent 8px, transparent 16px); }
 .layers-panel .layer.is-group { font-weight: 600; background: color-mix(in oklch, var(--hud-fg) 6%, transparent); }
 .layers-panel .layer.is-group.is-selected { background: var(--hud-accent); }
+/* (what is in a selected row: the same colour, fainter, so the row that is selected stands out) */
+.layers-panel .layer.is-in-selected, .layers-panel .layer.is-group.is-in-selected { background: color-mix(in oklch, var(--hud-accent) 22%, transparent); }
 .layers-panel .layer.is-group .layer-icon { opacity: 0.9; }
 .layers-panel .layer:not(.is-group) .layer-name { font-weight: 400; }
 .layer-count { flex: none; min-width: 18px; padding: 0 var(--s-4); font-size: var(--text-xs); font-weight: 500; line-height: 16px; text-align: center; border-radius: var(--r-pill); background: color-mix(in oklch, var(--hud-fg) 12%, transparent); }

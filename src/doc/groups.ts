@@ -1,6 +1,6 @@
 import type { CanvasObject, ObjectId } from "./model";
 import { newObjectId } from "./model";
-import { withDescendants } from "./containers";
+import { isContainer, withDescendants } from "./containers";
 
 /**
  * Groups (ADR 0020). A group is membership, not a transform: every object
@@ -54,8 +54,8 @@ export function unitsWithin(all: readonly CanvasObject[], picked: readonly Canva
     return w;
   };
   // A group that is one thing is never split, as a single object is not: a boolean group (its result is made from its shapes), a pen's
-  // mark (a pencil or ink line is a group of strokes), a pattern (made as one).
-  const oneThing = (gid: string): boolean => membersOf(gid).some((m) => m.boolOps?.[gid] !== undefined || m.gen?.gid === gid) || membersOf(gid).every((m) => m.kind === "stroke");
+  // mark (a pencil or ink line is a group of strokes), a pattern (made as one), a group with a sheet in it (a click takes it whole too).
+  const oneThing = (gid: string): boolean => membersOf(gid).some((m) => m.boolOps?.[gid] !== undefined || m.gen?.gid === gid || isContainer(m)) || membersOf(gid).every((m) => m.kind === "stroke");
   const ids = new Set<ObjectId>();
   for (const o of picked) {
     const path = o.groups ?? [];

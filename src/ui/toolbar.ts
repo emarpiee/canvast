@@ -57,6 +57,8 @@ export interface ToolbarActions {
   /** Set the thickness (screen px at this zoom) of the selected strokes and paths: one undo step. */
   setSelectedWidth(px: number, final?: boolean): void;
   /** The fill and outline of the first selected path, or null when no path is selected. */
+  /** A sheet is selected with what is on it: Fill is the sheet's. */
+  sheetWithContents(): boolean;
   selectedPaint(): { fill: Paint | null; stroke: Paint | null } | null;
   /** Show (final false: while the picker is dragged) or store (final true) a new fill or outline on the selected paths. */
   paintSelected(patch: PaintPatch, final: boolean): void;
@@ -1484,8 +1486,6 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     // The paint chips show the next shape's colours, or the selected paths' (and are there only when something has them).
     const sel = editor.editsSelection ? actions.selectedPaint() : null;
     const several = editor.editsSelection && !editor.gesturing ? actions.selectionPaints().count >= 2 : false;
-    if (!editor.gesturing) {
-    }
     // (beside the colours of the selection when several shapes are picked; near the selection the outline stays in Look, its own section)
     const outlineAt = several && !barEl.hasAttribute("data-parked") ? q<HTMLElement>("[data-sel-colours]")! : outlineHome;
     if (outlineBtn.parentElement !== outlineAt) outlineAt.append(outlineW, outlineBtn);
@@ -1499,7 +1499,10 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     for (const b of qa<HTMLButtonElement>("[data-paint]")) {
       const which = b.dataset["paint"] as "fill" | "stroke";
       const value = sel ? sel[which] : which === "fill" ? editor.shapeFill : editor.shapeStroke;
-      b.hidden = editor.editsSelection && (!sel || several);
+      // (several: their colours are chips instead. Fill stays for a sheet selected with what is on it, and while none of them has a fill, or
+      // nothing was left to give one with; and while it is open)
+      const keeps = which === "fill" && (b.getAttribute("aria-expanded") === "true" || (several && (actions.sheetWithContents() || (!!sel && !actions.selectionPaints().items.some((it) => it.fills) && [...editor.selection].some((id) => doc.get(id)?.kind === "path")))));
+      b.hidden = editor.editsSelection && (!sel || (several && !keeps));
       b.classList.toggle("is-none", value === null);
       (b.querySelector("[data-paint-chip]") as HTMLElement).style.setProperty("--paint", value === null ? "linear-gradient(transparent, transparent)" : typeof value === "string" ? `linear-gradient(${sel ? value : newInk(value)}, ${sel ? value : newInk(value)})` : paintCss(value)); // (what the next shape gets is the colour it will have)
     }

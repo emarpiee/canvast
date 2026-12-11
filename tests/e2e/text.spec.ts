@@ -46,6 +46,42 @@ async function format(p: Page, menu: string, item: string): Promise<void> {
   await expect(p.getByTestId("text-editor"), "Escape closed the menu, not the text").toBeVisible();
 }
 
+test("spaces, tabs and blank lines stay as typed, on the canvas and in the box again", async ({ app }) => {
+  const p = app.page;
+  await newText(p, 400, 300);
+  await p.keyboard.type("  a   b");
+  await p.keyboard.press("Tab");
+  await p.keyboard.type("c");
+  await expect(p.getByTestId("text-editor"), "Tab types a tab").toBeFocused();
+  await finish(p);
+  const [t] = await textObjects(p);
+  expect(t!.md).toBe("&nbsp;&nbsp;a &nbsp;&nbsp;b&#9;c");
+  const box = (await p.evaluate((id) => window.__canvastDebug.objectScreen(id)!.box, t!.id))!;
+  await p.mouse.dblclick((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2);
+  await expect.poll(() => p.getByTestId("text-editor").evaluate((e) => e.textContent)).toBe("  a   b\tc");
+  // (on the canvas the words are as wide as in the box)
+  const wide = await p.getByTestId("text-editor").evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; });
+  const pad = (t!["size"] as number) * 0.4;
+  expect(Math.abs(wide - (box.maxX - box.minX)), `${wide} px in the box, ${box.maxX - box.minX} on the canvas`).toBeLessThan(2 * pad);
+  await p.keyboard.press("Control+End");
+  for (let i = 0; i < 3; i++) await p.keyboard.press("Enter");
+  await p.keyboard.type("d");
+  await p.keyboard.press("Shift+Enter");
+  await p.keyboard.press("Shift+Enter");
+  await p.keyboard.type("e");
+  const lines = `${t!.md}\n\n&nbsp;\n\n&nbsp;\n\nd\n\n&nbsp;\n\ne`;
+  await finish(p);
+  expect((await textObjects(p))[0]!.md, "two blank lines, then one").toBe(lines);
+  const tall = (await p.evaluate((id) => window.__canvastDebug.objectScreen(id)!.box, t!.id))!;
+  await p.mouse.dblclick(tall.minX + 12, tall.minY + 10);
+  await expect(p.getByTestId("text-editor")).toBeVisible();
+  const high = await p.getByTestId("text-editor").evaluate((e) => e.getBoundingClientRect().height);
+  expect(Math.abs(high - (tall.maxY - tall.minY)), "as tall in the box as on the canvas").toBeLessThan(2 * pad);
+  await finish(p);
+  expect((await textObjects(p))[0]!.md, "edited again, nothing changed").toBe(lines);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("type, format, save, reload and copy a text object as Markdown", async ({ app }) => {
   const p = app.page;
   await newText(p, 300, 300);
@@ -833,6 +869,12 @@ test("a text can be filled with a gradient and given an outline: set in the opti
   const left = await ink(b0.minX, mid), right = await ink(mid, b0.maxX);
   expect(left.n).toBeGreaterThan(50);
   expect(right.red - left.red).toBeGreaterThan(80); // (a new gradient runs from the colour to nothing: the right half is lighter)
+  // typed in, its letters have the gradient too
+  await p.mouse.dblclick(mid, (b0.minY + b0.maxY) / 2);
+  await expect(p.getByTestId("text-editor")).toBeVisible();
+  expect(await p.getByTestId("text-editor").evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundImage.startsWith("linear-gradient("), c.backgroundClip]; })).toEqual([true, "text"]);
+  await finish(p);
+  await p.evaluate((id) => { window.__canvastDebug.setTool("select"); window.__canvastDebug.select([id]); }, (await textObjects(p))[0]!.id);
 
   // An outline: a colour and a width; more is drawn round the letters, and it is stored as a share of the size.
   const before = (await ink(b0.minX - 10, b0.maxX + 10)).n;

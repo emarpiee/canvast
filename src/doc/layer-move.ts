@@ -18,7 +18,11 @@ export function rowMembers(all: readonly CanvasObject[], key: string): CanvasObj
   if (o) {
     const ids = new Set(isContainer(o) ? [o.id, ...descendantsOf(all, new Set([o.id]))] : [o.id]);
     found = all.filter((x) => ids.has(x.id));
-  } else found = all.filter((x) => x.groups?.includes(key));
+  } else {
+    found = all.filter((x) => x.groups?.includes(key));
+    const inside = new Set(descendantsOf(all, new Set(found.filter(isContainer).map((x) => x.id)))); // (a sheet in the group, with what is on it)
+    found = [...found, ...all.filter((x) => inside.has(x.id) && !x.groups?.includes(key))];
+  }
   // (and what belongs to them: a shape's words, a balloon's connectors: doc/belongs.ts)
   const ids = new Set(found.map((x) => x.id));
   return [...found, ...belongingTo(all, ids).filter((x) => !ids.has(x.id))];
@@ -51,7 +55,10 @@ export function rowMembersIndex(all: readonly CanvasObject[]): (key: string) => 
     if (o) {
       found.set(o.id, o);
       if (isContainer(o)) for (let i: CanvasObject[] = [o]; i.length; ) i = i.flatMap((x) => (kids.get(x.id) ?? []).filter((k) => !found.has(k.id) && found.set(k.id, k)));
-    } else for (const m of inGroup.get(key) ?? []) found.set(m.id, m);
+    } else {
+      for (const m of inGroup.get(key) ?? []) found.set(m.id, m);
+      for (let i = [...found.values()].filter(isContainer) as CanvasObject[]; i.length; ) i = i.flatMap((x) => (kids.get(x.id) ?? []).filter((k) => !found.has(k.id) && found.set(k.id, k)));
+    }
     // (and what belongs to them, as belongingTo: a shape's words, a balloon's connectors and their cover pieces)
     const extra = new Map<ObjectId, CanvasObject>();
     for (const id of found.keys()) for (const x of owned.get(id) ?? []) if (!found.has(x.id)) extra.set(x.id, x);
@@ -91,8 +98,8 @@ export function planLayerMove(all: readonly CanvasObject[], keys: readonly strin
     const own = get.get(key);
     for (const m of rowMembers(all, key)) {
       if (moving.has(m.id)) continue;
-      const inner = !!own && m.id !== own.id;
-      const keep = own ? (inner ? (m.groups ?? []) : []) : (m.groups ?? []).slice(m.groups!.indexOf(key));
+      const inner = own ? m.id !== own.id : !m.groups?.includes(key); // (what is on a sheet of a group that moves, too)
+      const keep = inner ? (m.groups ?? []) : own ? [] : (m.groups ?? []).slice(m.groups!.indexOf(key));
       moving.set(m.id, { o: m, keep, inner });
     }
   }

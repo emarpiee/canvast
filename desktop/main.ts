@@ -27,6 +27,7 @@ import { LibraryIndex } from "./library-index";
 // crash dialog (Electron logs a refused request too). A lost log line is harmless.
 for (const out of [process.stdout, process.stderr]) out.on("error", () => undefined);
 import type { LibraryQuery } from "./library-index";
+import { asksMissing } from "../src/assets/library-match";
 import type { LibraryOp } from "../src/storage/desktop-bridge";
 import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
@@ -1057,7 +1058,7 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
     return lib;
   };
   // The active items whose file is not there, kept until a file or a record changes.
-  let absentCache: Set<string> | null = null;
+  let absentCache: { absent: Set<string>; gone: Set<string> } | null = null;
   walkedListeners.push(() => (absentCache = null));
   /** Whether each of these items' file is there (and of its size): looked at for them alone. */
   const presentOf = async (rows: Array<[string, string | null, number | null]>): Promise<Set<string>> => {
@@ -1066,20 +1067,22 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
       if (!file || size === null || !isSafeRelativePath(file) || !(file.startsWith("library/") || isHiddenFile(file))) return;
       let got = walkedSizes.get(file);
       if (got === undefined) got = await lstat(join(root, ...file.split("/"))).then((st) => (st.isFile() ? st.size : -1), () => -1);
-      if (isHiddenFile(file) ? got >= size + SEAL_OVERHEAD : got === size) out.add(hash);
+      if (isHiddenFile(file) ? got >= size + SEAL_OVERHEAD : got >= 0) out.add(hash); // (changed outside, it is there: not missing)
     }));
     return out;
   };
-  const absentNow = async (l: Library): Promise<Set<string>> => {
+  /** The active items whose file is not there (`gone`: what the library calls missing, so never a file that was only changed outside the app, which deleting a missing item would trash), and those and the changed ones (`absent`: what a look through the folder asks about). */
+  const absentNow = async (l: Library): Promise<{ absent: Set<string>; gone: Set<string> }> => {
     if (absentCache) return absentCache;
     const rows = l.db.prepare("SELECT e.hash, r.file, json_extract(r.json, '$.size') FROM entries e LEFT JOIN recs r ON r.hash = e.hash WHERE e.state = 'active'").raw().all() as Array<[string, string | null, number | null]>;
-    const out = new Set<string>();
+    const out = { absent: new Set<string>(), gone: new Set<string>() };
     for (let i = 0; i < rows.length; i += 2000) {
       await Promise.all(rows.slice(i, i + 2000).map(async ([hash, file, size]) => {
-        if (!file || size === null || !isSafeRelativePath(file) || !(file.startsWith("library/") || isHiddenFile(file))) return void out.add(hash);
+        if (!file || size === null || !isSafeRelativePath(file) || !(file.startsWith("library/") || isHiddenFile(file))) return void (out.absent.add(hash), out.gone.add(hash));
         let got = walkedSizes.get(file);
         if (got === undefined) got = await lstat(join(root, ...file.split("/"))).then((st) => (st.isFile() ? st.size : -1), () => -1);
-        if (isHiddenFile(file) ? got < size + SEAL_OVERHEAD : got !== size) out.add(hash);
+        if (isHiddenFile(file) ? got < size + SEAL_OVERHEAD : got !== size) out.absent.add(hash);
+        if (isHiddenFile(file) ? got < size + SEAL_OVERHEAD : got < 0) out.gone.add(hash);
       }));
     }
     return (absentCache = out);
@@ -1154,14 +1157,16 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
       case "holds":
         return typeof args[0] === "string" && l.holds(args[0]);
       case "absent":
-        // Which active items' files are not there (or not of their size), looked at here: the sizes of the start-up walk, else each file.
-        return [...(await absentNow(l))];
+        // Which active items' files are not there (or, but for `gone`, not of their size), looked at here: the sizes of the start-up walk, else each file.
+        return [...(await absentNow(l))[args[0] === true ? "gone" : "absent"]];
       case "query": {
         // (which files are missing is looked at over the whole library only for a search that asks for them)
         const q = args[0] as LibraryQuery;
-        return index!.query(q, /missing/i.test(q.text) ? await absentNow(l) : new Set());
+        return index!.query(q, asksMissing(q) ? (await absentNow(l)).gone : null);
       }
       case "counts":
+        // (how many are missing is looked at again after each change; in a very large library, only when its missing items are listed)
+        if (index!.size <= 100_000) index!.setAbsent((await absentNow(l)).gone);
         return index!.counts(args[0] === true, Array.isArray(args[1]) ? args[1].filter((x): x is string => typeof x === "string").slice(0, 5000) : []);
       case "fieldKeys":
         return index!.fieldKeys(args[0] === true);
