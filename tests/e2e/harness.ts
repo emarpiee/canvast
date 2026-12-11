@@ -117,8 +117,8 @@ export const test = base.extend<{ app: App }>({
     });
     // (a drag in a test goes by the pixels it says: the grid catching it is tested on its own)
     await page.evaluate(() => window.__canvastDebug.setSetting("snap.grid", false));
-    // (the text font loads after the start, and when it is ready every tile is drawn again: on a slow machine that came in the middle of a
-    // test counting the tiles built, which saw a whole set built twice. A test starts once it is in)
+    // (the text font loads after the start, and when it is ready the whole view is drawn again: on a slow machine that came in the
+    // middle of a test. A test starts once it is in)
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.evaluate(() => window.__canvastDebug.nextFrame());
 
@@ -127,7 +127,12 @@ export const test = base.extend<{ app: App }>({
       externalRequests,
       consoleErrors,
       camera: () => page.evaluate(() => window.__canvastDebug.camera()),
-      frame: () => page.evaluate(() => window.__canvastDebug.nextFrame()),
+      // (and until the view is drawn sharp: after a zoom its picture is drawn over the next frames, and a pixel read before is the soft one's)
+      frame: () => page.evaluate(async () => {
+        const h = window.__canvastDebug, t0 = performance.now();
+        await h.nextFrame();
+        while (!h.pictureSettled() && performance.now() - t0 < 2000) await new Promise((r) => requestAnimationFrame(r));
+      }),
       landmark: (id) => page.evaluate((i) => window.__canvastDebug.landmarkScreen(i), id),
       worldAt: (x, y) => page.evaluate(([a, b]) => window.__canvastDebug.screenToWorld(a!, b!), [x, y]),
       screenOf: (w) => page.evaluate((p) => window.__canvastDebug.worldToScreen(p.x, p.y), w),

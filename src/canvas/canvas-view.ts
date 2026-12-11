@@ -5,7 +5,7 @@ import { isComicPage, selectedComicPage } from "../app/comic";
 import { ViewState } from "../app/view-state";
 import { isBackdrop, rasterKey } from "../doc/model";
 import type { CanvasObject, ImageObject, ObjectId, TextObject } from "../doc/model";
-import { worldToScreen, type ScreenPoint } from "../core/camera";
+import { fitRect, worldToScreen, type ScreenPoint, type WorldPoint } from "../core/camera";
 import { drawAgentPointer } from "../render/agent-mark";
 import type { PathObject } from "../doc/model";
 import { FrameStats } from "../app/frame-stats";
@@ -17,12 +17,11 @@ import { batchRuns, drawObjects, drawOverlays, drawCropGhost } from "../render/s
 import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
 import { coverObject, projectObject } from "../render/projection";
-import { TileCache } from "../render/tile-cache";
 import { RetainedView } from "../render/retained";
 import { adjustReach } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
 import type { SceneTheme } from "../render/scene-renderer";
-import { hiddenInView, visibleObjects } from "../render/scene-view";
+import { hiddenInView, previewChanges, visibleObjects } from "../render/scene-view";
 import { isTexture } from "../doc/texture";
 import { dimHits, revealHits, type RevealWhy } from "../interaction/reveal";
 import { LANDMARKS } from "../scene/landmarks";
@@ -30,12 +29,14 @@ import { DocumentStore } from "../doc/document-store";
 import { syncIndex } from "../scene/spatial-index";
 import { FrameIndex, cameraIn, isCoarse, worldBackdrop } from "../scene/frame-index";
 import type { Frame } from "../core/frames";
-import { localCamera, normalize } from "../core/frames";
+import { fromLocal, localCamera, normalize } from "../core/frames";
+import { cmp, type Dyadic } from "../core/dyadic";
+import { worldBounds } from "../doc/edit-ops";
 import { AssetLibrary } from "../assets/asset-library";
 import { be } from "../doc/plural";
 import { labelOf } from "../ui/layers-panel";
 import { layoutHandles } from "../interaction/layout-handles";
-import { adjustsContents, isContainer } from "../doc/containers";
+import { adjustsContents, descendantsOf, isContainer } from "../doc/containers";
 import { hasShadow, needsNeighbours } from "../doc/adjust";
 import { AssetNames } from "../app/asset-names";
 import { isLabelled, itemLabels, labelCandidates } from "../render/item-label";
@@ -81,20 +82,17 @@ export function createCanvasView(d: CanvasViewDeps) {
       invalidate();
     },
   });
-  // Committed objects are drawn through a raster tile cache (ADR 0009).
-  const tiles = new TileCache(
-    (id) => doc.get(id),
-    () => invalidate(),
-  );
-  // The kept picture of the view (FigCraft's retained rendering): drawn in place of the tiles; it drops what they drop.
+  // The canvas's things are drawn into a kept picture of the view (FigCraft's retained rendering).
   const retained = new RetainedView<typeof view.frameCamera>();
   /** Extra CSS px round an object's box for antialiasing, line width and adjustments. */
   const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : 2) + adjustReach(po);
-  tiles.onDrop = (what) => {
-    if (what === "pending") return retained.refresh();
-    const fc = view.frameCamera, vp = view.viewport;
+  /** The things `what` look different from now on (null: all of it). Where each is now is asked of the document, with the preview going on. */
+  const dropKept = (what: Iterable<string> | null): void => {
+    const fc = view.frameCamera, vp = view.viewport, editor = d.editor();
+    const live = editor.preview.kind === "none" ? null : previewChanges(doc, editor);
     retained.changed(what, (id) => {
-      const o = doc.get(id);
+      const base = doc.get(id);
+      const o = base && live?.ids.has(id) ? (live.derived.get(id) ?? editor.previewed(base)) : base;
       if (!o || o.hidden) return null;
       if (isCoarse(fc, o.frame ?? doc.space.world)) return { minX: -1e9, minY: -1e9, maxX: 1e9, maxY: 1e9 };
       const oc = cameraIn(fc, o.frame ?? doc.space.world);
@@ -104,6 +102,34 @@ export function createCanvasView(d: CanvasViewDeps) {
       return { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e };
     }, view.camera, vp, (id) => doc.get(id)?.parent);
   };
+  /** The kept picture, for what is outside it: `enabled` off draws the view directly (the picture check of the tests). */
+  const picture = {
+    enabled: true,
+    /** Everything looks different (the theme, a font, hidden things shown or not): nothing kept of it is laid again, not even soft (a capture must
+     * never hold a hidden picture), and the next frame draws it whole. */
+    clear: (): void => {
+      retained.clear();
+      invalidate();
+    },
+    /** These things do. */
+    changed: (ids: Iterable<string>): void => dropKept(ids),
+    /** A picture that was not ready when drawn is now. */
+    ready: (): void => retained.refresh(),
+  };
+  /** The preview the kept picture shows, and what it changes. */
+  let keptPreview: { of: EditorState["preview"]; ids: ReadonlySet<string> } = { of: { kind: "none" }, ids: new Set() };
+  /** Where the canvas's things lie (in the world frame, those on no sheet): grown as things are added or moved, for the picture of it all. */
+  const lo = (a: Dyadic, b: Dyadic): Dyadic => (cmp(a, b) < 0 ? a : b), hi = (a: Dyadic, b: Dyadic): Dyadic => (cmp(a, b) > 0 ? a : b);
+  let content: { min: WorldPoint; max: WorldPoint } | null = null;
+  doc.subscribe((_source, changed) => {
+    if (!changed) content = null;
+    const list = changed ? [...changed].map((id) => doc.get(id)) : doc.all();
+    for (const o of list) {
+      if (!o || o.hidden || o.parent !== undefined || (o.frame ?? doc.space.world) !== doc.space.world) continue;
+      const b = worldBounds(o);
+      content = content ? { min: { x: lo(content.min.x, b.min.x), y: lo(content.min.y, b.min.y) }, max: { x: hi(content.max.x, b.max.x), y: hi(content.max.y, b.max.y) } } : b;
+    }
+  });
   // Content too small to draw individually is shown as a density preview (ADR 0010).
   const density = new DensityLayer();
   /** Which objects are sheets (kept up to date from the changes), and the names drawn above them as last painted. */
@@ -145,19 +171,19 @@ export function createCanvasView(d: CanvasViewDeps) {
     // What a sheet holds is cut by it: when a sheet changes, so does the look of everything on it (ADR 0108).
     const sheets = changed ? [...changed].filter((id) => isContainer(doc.get(id))) : [];
     const more = changed ? fillUsersOf(changed) : [];
-    // (a pattern is replaced in one step, its pieces and sheet together: every tile is drawn again, so none keeps a piece of what was there)
-    const pattern = changed !== null && (sheets.length > 0 || [...changed].some((id) => doc.get(id)?.gen !== undefined));
-    tiles.invalidate(pattern ? null : more.length ? new Set([...changed!, ...more]) : changed);
+    // (only those: everything dropped, a board nudged by a click drew the whole canvas again in one frame, and a zoom just after showed bare paper)
+    if (sheets.length) more.push(...descendantsOf(doc.all(), new Set(sheets)));
+    if (changed) picture.changed(new Set([...changed, ...more]));
+    else picture.clear();
   });
-  // Objects with a blend mode (ADR 0047): tiles hold paint without its backdrop, so a view that shows one is drawn directly.
-  // So is one with a blur, sharpen or grain on a shape or text: it needs what lies beyond a tile's edge, so a tile would show seams.
+  // Objects whose look needs what lies round or under them: a blend mode (ADR 0047), which draws the view directly, as the kept picture holds
+  // paint without its backdrop; a blur, sharpen, grain or shadow, whose reach a strip or band takes in.
   const needsDirect = (o: CanvasObject | undefined): boolean => !!o && (!!o.blend || (o.kind !== "image" && needsNeighbours(o.adjust)) || hasShadow(o.adjust));
   /** How far (CSS px) a band or strip of the kept picture looks past itself for effects that spread into it, at most; and past how many
    * objects with effects in view it stops looking and takes the most. */
   const MAX_EFFECT_REACH = 256, MAX_EFFECTS_LOOKED = 64;
   /** The objects drawn on their own while an adjustment shape is in view and the view is drawn directly (ADR 0188). */
   let objectsLayer: HTMLCanvasElement | null = null;
-  let objectsSoft: HTMLCanvasElement | null = null;
   const blended = new Set<string>();
   doc.subscribe((_source, changed) => {
     if (changed === null) {
@@ -217,7 +243,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
   let agentPointerAt: { x: number; y: number } | null = null;
-  /** The canvas's things (the paper, the dots of what is too small, the tiles or the things drawn directly) onto `into`: the kept picture, or a screenshot. */
+  /** The canvas's things (the paper, the dots of what is too small, the things) onto `into`: the kept picture, or a screenshot. */
   const drawScene = (into: CanvasRenderingContext2D, editor: EditorState, settings: SettingsStore, assets: AssetLibrary, theme: Theme & SceneTheme, dpr: number, cam: typeof view.camera, fc: typeof view.frameCamera, vp: typeof view.viewport, shot: { pattern: boolean; overlays: boolean; transparent: boolean } | undefined, still: boolean) => {
     // Axes and landmarks are world-frame content, re-expressed in the camera frame (once per frame change).
     if (backdrop?.f !== fc.f) backdrop = { f: fc.f, ...worldBackdrop(fc.f, LANDMARKS) };
@@ -226,13 +252,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     const t1 = performance.now();
     // (the view's own picture is drawn approximately where too small to see, as FigCraft's previews; a screenshot is exact, as its exports)
     const lod = !shot;
-    // Previews (move/resize in progress) change committed objects' appearance: draw directly.
-    let runs: Map<ProjectedObject, number> | undefined;
-    let runsOf: readonly ProjectedObject[] | null = null; // (the list `runs` was made from: tiles built from another query get their own)
     let blendShown = false;
-    let tiled: ReturnType<TileCache["draw"]> = null;
-    let visible: ReturnType<typeof visibleObjects> | null = null;
-    let t2 = t1;
     // (a blend mode mixes with the paper under it, which the kept picture does not hold: such a view is drawn directly. Other effects, a blur,
     // a shadow, a sheet's adjustments, are drawn in the kept picture, its bands and strips taking in what lies within their reach, as FigCraft's
     // bands overlap by what blurs read: `effectReach`, the farthest an effect in view spreads)
@@ -249,16 +269,25 @@ export function createCanvasView(d: CanvasViewDeps) {
       effectReach = Math.max(effectReach, coarse || ++looked > MAX_EFFECTS_LOOKED ? MAX_EFFECT_REACH : Math.min(MAX_EFFECT_REACH, adjustReach(po!)));
       if (blendMode || effectReach >= MAX_EFFECT_REACH) break;
     }
-    // The kept picture (FigCraft's retained rendering) in place of the tiles: a pan draws the strips it uncovers, an edit its areas, a zoom
-    // shows the picture scaled while the new one is drawn a band at a time. (`tiles.enabled` off: drawn directly, as the picture check compares.)
-    if (editor.preview.kind === "none" && !blendMode && tiles.enabled && !shot) {
+    // The kept picture (FigCraft's retained rendering): a pan draws the strips it uncovers, an edit its areas, a zoom
+    // shows the picture scaled while the new one is drawn a band at a time. (`picture.enabled` off: drawn directly, as the picture check compares.)
+    // (what is being moved, resized, written or coloured is drawn in it too, its areas drawn again at each step, as an edit's: the whole view
+    // drawn on each frame was a few frames a second on a full canvas, and so was a zoom while a text was open. Not with an effect in view, a
+    // fill of objects or a mask in hand, whose look goes past the things changed)
+    const live = editor.preview.kind === "none" ? null : previewChanges(doc, editor);
+    if ((!live || (!blendShown && !objectsUsers.size && ![...masks].some((id) => live.ids.has(id) || editor.selection.has(id)))) && !blendMode && picture.enabled && !shot) {
       // (another canvas: nothing kept of the last one is shown, whatever its frames' numbers)
       if (keptFrame && keptFrame.space !== fc.f.space) retained.clear();
+      if (keptPreview.of !== editor.preview) {
+        const now = live?.ids ?? new Set<string>();
+        if (keptPreview.ids.size || now.size) dropKept(new Set([...keptPreview.ids, ...now]));
+        keptPreview = { of: editor.preview, ids: now };
+      }
       /** What reaches `area` of a picture (and what lies within an effect's reach of it), projected into the picture's own viewport: a
        * preview's is wider than the view, at a quarter of its pixels. Each thing's place is noted for an edit's areas. */
       const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
-        const list = visibleObjects(doc, index, null, at, drawn.vp, undefined, undefined, undefined, near, true);
+        const list = visibleObjects(doc, index, live ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true);
         for (const po of list) {
           if (po.cover) retained.cover(po.obj.id);
           const e = reach(po);
@@ -295,7 +324,9 @@ export function createCanvasView(d: CanvasViewDeps) {
       }, (dz) => {
         // (the view dz levels out: what is round the view. Out in a coarser frame of the canvas, its camera is that view in this frame's
         // numbers, so the picture lies with the others; its things are drawn from that frame as any view draws them)
-        const fc2 = normalize(fc.f.space, { ...fc, z: fc.z + dz });
+        // (-Infinity: all of the canvas)
+        if (dz === -Infinity && !content) return null;
+        const fc2 = normalize(fc.f.space, dz === -Infinity ? fromLocal(doc.space.world, fitRect(content!.min, content!.max, vp, 0.9, 0)) : { ...fc, z: fc.z + dz });
         if (fc2.f === fc.f) return { view: fc2, cam: localCamera(fc2) };
         const cam2 = cameraIn(fc2, fc.f);
         return cam2 ? { view: fc2, cam: cam2 } : null;
@@ -304,82 +335,26 @@ export function createCanvasView(d: CanvasViewDeps) {
         return !!o && isCoarse(fc, o.frame ?? doc.space.world);
       }, still);
       keptFrame = fc.f;
-      return { tiled: null, visible: null, t1, t2: performance.now(), retained: true };
+      retained.used = true;
+      return { visible: null, t1, t2: t1, retained: true };
     }
-    tiled =
-      editor.preview.kind === "none" && !blendShown
-        ? tiles.draw(
-            into,
-            cam,
-            fc.f.id,
-            vp,
-            dpr,
-            (infl, within) => visibleObjects(doc, index, null, fc, infl, undefined, undefined, undefined, within),
-            (c, list, all, infl) => drawObjects(c, list, assets, infl, dpr, theme, all === runsOf ? runs : ((runsOf = all), (runs = batchRuns(all))), lod),
-            reach,
-            (o, infl) => {
-              // A changed coarse object may cover any tile: drop them all.
-              if (isCoarse(fc, o.frame ?? doc.space.world)) return coverObject(o, infl, {});
-              const oc = cameraIn(fc, o.frame ?? doc.space.world);
-              return oc && projectObject(o, oc, infl, { keepTiny: true });
-            },
-            // Idle-time prebuild of the zoom levels around this one (ADR 0033), in the same frame.
-            (dz) => {
-              const fc2 = normalize(fc.f.space, { ...fc, z: fc.z + dz });
-              if (fc2.f !== fc.f) return null;
-              let lastAll: readonly ProjectedObject[] | null = null;
-              let lastRuns: Map<ProjectedObject, number> | undefined;
-              return {
-                cam: localCamera(fc2),
-                query: (infl) => visibleObjects(doc, index, null, fc2, infl),
-                draw: (c, list, all, infl) => {
-                  if (all !== lastAll) lastRuns = batchRuns((lastAll = all));
-                  return drawObjects(c, list, assets, infl, dpr, theme, lastRuns, lod);
-                },
-              };
-            },
-            // Zooming out with no set that covers the view: what lies outside the scaled tiles is drawn directly, clipped to that border.
-            (layer, hole) => {
-              const all = visibleObjects(doc, index, null, fc, vp);
-              const out = all.filter((po) => {
-                const e = reach(po);
-                return po.box.minX - e < hole.l || po.box.minY - e < hole.t || po.box.maxX + e > hole.r || po.box.maxY + e > hole.b;
-              });
-              if (!out.length) return;
-              const c = layer();
-              c.save();
-              c.beginPath();
-              c.rect(0, 0, vp.width, vp.height);
-              c.rect(hole.l, hole.t, hole.r - hole.l, hole.b - hole.t);
-              c.clip("evenodd");
-              drawObjects(c, out, assets, vp, dpr, theme, batchRuns(all), lod);
-              c.restore();
-            },
-          )
-        : null;
-    t2 = performance.now();
-    if (!tiled) {
-      const direct0 = performance.now();
-      visible = visibleObjects(doc, index, editor, fc, vp);
-      t2 = performance.now();
-      const heavy = tiles.heavy;
-      if (visible.length && (heavy || visible.some((po) => isBackdrop(po.obj)))) {
-        // (on a layer of their own: an adjustment shape adjusts objects only, not the grid under them; a view heavy in curves is drawn there by
-        // the processor, as its tiles are, B55. One canvas per kind: a canvas keeps the kind it was first given)
-        const own = heavy ? (objectsSoft ??= document.createElement("canvas")) : (objectsLayer ??= document.createElement("canvas"));
-        own.width = into.canvas.width; // (also clears it)
-        own.height = into.canvas.height;
-        const oc = own.getContext("2d", heavy ? { willReadFrequently: true } : undefined)!;
-        oc.setTransform(into.getTransform());
-        drawObjects(oc, visible, assets, vp, dpr, theme, undefined, lod);
-        into.save();
-        into.setTransform(1, 0, 0, 1, 0, 0);
-        into.drawImage(own, 0, 0);
-        into.restore();
-      } else drawObjects(into, visible, assets, vp, dpr, theme, undefined, lod);
-      tiles.directMs = performance.now() - direct0; // (a view slow to draw directly zooms over its scaled tiles instead)
-    }
-    return { tiled, visible, t1, t2, retained: false };
+    if (!shot) retained.used = false;
+    const visible = visibleObjects(doc, index, editor, fc, vp);
+    const t2 = performance.now();
+    if (visible.some((po) => isBackdrop(po.obj))) {
+      // (on a layer of their own: an adjustment shape adjusts objects only, not the grid under them)
+      const own = (objectsLayer ??= document.createElement("canvas"));
+      own.width = into.canvas.width; // (also clears it)
+      own.height = into.canvas.height;
+      const oc = own.getContext("2d")!;
+      oc.setTransform(into.getTransform());
+      drawObjects(oc, visible, assets, vp, dpr, theme, undefined, lod);
+      into.save();
+      into.setTransform(1, 0, 0, 1, 0, 0);
+      into.drawImage(own, 0, 0);
+      into.restore();
+    } else drawObjects(into, visible, assets, vp, dpr, theme, undefined, lod);
+    return { visible, t1, t2, retained: false };
   };
   /** Render synchronously and return the timing breakdown. */
   const renderNow = (shot?: { pattern: boolean; overlays: boolean; transparent: boolean }): FrameBreakdown => {
@@ -409,14 +384,12 @@ export function createCanvasView(d: CanvasViewDeps) {
     const vp = view.viewport;
     // Everything the kept picture shows; when none of it changed (a hover, a selection, a handle) the picture is laid down as it is.
     const selectedMasks = masks.size ? [...masks].filter((id) => editor.selection.has(id)).join() : "";
-    const key = [cam, fc, vp.width, vp.height, ctx.canvas.width, ctx.canvas.height, dpr, theme, settings.get("ui.pattern"), doc.revision, editor.preview, selectedMasks, tiles.enabled];
+    const key = [cam, fc, vp.width, vp.height, ctx.canvas.width, ctx.canvas.height, dpr, theme, settings.get("ui.pattern"), doc.revision, editor.preview, selectedMasks, picture.enabled];
     const reuse = !shot && baseKey !== null && key.length === baseKey.length && key.every((v, i) => v === baseKey![i]);
-    let tiled: ReturnType<TileCache["draw"]> = null;
     let visible: ReturnType<typeof visibleObjects> | null = null;
     let t1 = t0, t2 = t0;
     if (reuse) {
       t1 = t2 = performance.now();
-      tiled = stats.last?.tiles ?? null;
     } else {
       // (a screenshot is drawn straight onto the canvas, its own way: the next frame draws the kept picture again)
       const into = shot ? ctx : baseCtx;
@@ -426,7 +399,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       }
       baseKey = shot ? null : key;
       let kept = false;
-      ({ tiled, visible, t1, t2, retained: kept } = drawScene(into, editor, settings, assets, theme, dpr, cam, fc, vp, shot, !moving));
+      ({ visible, t1, t2, retained: kept } = drawScene(into, editor, settings, assets, theme, dpr, cam, fc, vp, shot, !moving));
       // (a new picture being drawn a band at a time: the next frame goes on with it)
       if (kept && retained.busy) invalidate();
     }
@@ -442,7 +415,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     // Selection outlines need the visible selected objects; query only when something is selected.
     // Inside a boolean group (ADR 0103) its members are drawn as outlines over its result, and are what can be selected.
     // The names above the items (ADR 0108, 0125): only looked for when the canvas has an item that can carry one.
-    // (each overlay projects only the things it draws: the whole view's curves are in the tiles, not worked out again on every frame, B55)
+    // (each overlay projects only the things it draws: the whole view's curves are in the kept picture, not worked out again on every frame, B55)
     // (hidden while the view pans or zooms, as the hover outline: back once it rests, HOVER_REST_MS)
     // (of the selected, only what can carry a name: all of a selection of thousands was projected on every frame, the pointer's moves too)
     const labelledIn = (sel: ReadonlySet<string>): Set<string> => {
@@ -560,10 +533,9 @@ export function createCanvasView(d: CanvasViewDeps) {
     const b: FrameBreakdown = {
       totalMs: t3 - t0,
       baseMs: t1 - t0,
-      visibleMs: tiled ? 0 : t2 - t1,
-      drawMs: tiled ? t3 - t1 : t3 - t2,
-      visibleCount: tiled ? tiled.visible : (visible?.length ?? 0),
-      tiles: tiled,
+      visibleMs: t2 - t1,
+      drawMs: t3 - t2,
+      visibleCount: visible?.length ?? 0,
     };
     stats.last = b;
     return b;
@@ -588,7 +560,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   };
   return {
     follow,
-    index, indexSync, tiles, retained, density, objectsUsers, fillUsersOf, invalidate, renderNow, draw,
+    index, indexSync, picture, retained, density, objectsUsers, fillUsersOf, invalidate, renderNow, draw,
     labels: (): ItemLabel[] => labels,
     agentPointerAt: () => agentPointerAt,
     draws: () => drawCount,

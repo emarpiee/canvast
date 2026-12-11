@@ -760,7 +760,7 @@ test("each player has its own volume: setting one leaves the other, and a new on
   // Scrolled up till only its foot shows, the player sits at the window's top where the chips go too: they stack past it (the owner's rule).
   const ob = (await p.evaluate((id) => window.__canvastDebug.objectScreen(id), first!.id))!.box;
   await p.keyboard.press("h");
-  await app.drag({ x: 500, y: 500 }, { x: 500, y: 500 - (ob.maxY - 20) });
+  await app.drag({ x: 120, y: 650 }, { x: 120, y: 650 - (ob.maxY - 20) }); // (from beside the players: on them, the press is theirs)
   await p.keyboard.press("v");
   await expect.poll(async () => (await floatingProblems(p)).filter((m) => / over /.test(m)), "no floating bar over another").toEqual([]);
   expect(app.consoleErrors).toEqual([]);

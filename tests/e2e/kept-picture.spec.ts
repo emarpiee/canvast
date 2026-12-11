@@ -1,0 +1,180 @@
+import type { Page } from "@playwright/test";
+import { resolve } from "node:path";
+import type { App } from "./harness";
+import { expect, reps, test } from "./harness";
+import { blockyFixture, makePng } from "./png";
+
+/**
+ * The kept picture of the view (src/render/retained.ts): what is on the canvas is the same as the view drawn directly, whatever was done to
+ * reach it; an edit draws only its own area again; and a zoom always has a picture to show.
+ */
+
+/** At rest, what is on the canvas is what drawing the view directly gives: no piece missing, doubled, stale or soft. */
+async function samePicture(app: App, label: string): Promise<void> {
+  await app.frame();
+  const r = await app.page.evaluate(() => window.__canvastDebug.shownVsDirect(24));
+  expect(r.bad, `${label}: blocks of ${r.blocks} unlike the view drawn directly`).toBe(0);
+  expect(r.sharp, `${label}: as sharp as drawn directly`).toBeGreaterThan(0.9);
+}
+const stats = (p: Page) => p.evaluate(() => window.__canvastDebug.retainedStats());
+/** The view at rest with what is round it drawn too (a zoom out shows that at once). */
+async function rested(app: App): Promise<void> {
+  await expect.poll(async () => (await stats(app.page)).busy, { message: "everything round the view drawn", timeout: 30_000 }).toBe(false);
+}
+const dense = (p: Page, n: number) => p.evaluate((k) => window.__canvastDebug.benchLoad({ kind: "dense", n: k }), n);
+
+test("the canvas shows what drawing it directly does: after a pan (by part of a pixel too), zooms in and out, a jump", async ({ app }) => {
+  const p = app.page;
+  await dense(p, 3000);
+  await samePicture(app, "home");
+  for (const [dx, dy] of [[300, 170], [3.375, 0.6]]) {
+    await p.evaluate(([x, y]) => {
+      const h = window.__canvastDebug, v = h.viewport(), w = h.screenToWorld(v.width / 2 + x!, v.height / 2 + y!);
+      h.setCamera({ ...h.camera(), cx: w.x, cy: w.y });
+    }, [dx, dy]);
+    await rested(app);
+    await samePicture(app, `panned by ${dx}, ${dy}`);
+  }
+  for (const d of [-300, 500, 900, -1200]) {
+    for (let i = 0; i < 3; i++) await app.wheel(500, 350, d);
+    await rested(app);
+    await samePicture(app, `wheel ${d}`);
+  }
+  await p.evaluate(() => window.__canvastDebug.jump(-9));
+  await rested(app);
+  await samePicture(app, "nine levels out at once");
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("an edit, and every step of a drag, draws only its own area again, and shows what drawing directly does", async ({ app }) => {
+  const p = app.page;
+  await dense(p, 300);
+  await p.keyboard.press("p");
+  await app.drag({ x: 300, y: 300 }, { x: 420, y: 360 });
+  await samePicture(app, "drawn");
+  await p.keyboard.press("v");
+  await p.mouse.click(360, 330);
+  await rested(app);
+  const before = (await stats(p)).whole;
+  await p.mouse.move(360, 330);
+  await p.mouse.down();
+  for (let i = 1; i <= 6; i++) await p.mouse.move(360 + i * 60, 330 + i * 30);
+  await samePicture(app, "half-way through a drag");
+  await p.mouse.up();
+  await samePicture(app, "moved");
+  await p.keyboard.press("Control+z");
+  await samePicture(app, "undone");
+  expect((await stats(p)).whole, "the view was never drawn again whole").toBe(before);
+  await p.keyboard.press("Delete");
+  await samePicture(app, "deleted");
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("a board nudged, then a fast zoom out straight away: the pictures round the view are kept, and none of it is bare", async ({ app }) => {
+  const p = app.page;
+  await dense(p, 3000);
+  await p.keyboard.press("f");
+  await p.evaluate(() => window.__canvastDebug.select([]));
+  // a sheet, as a board is
+  const id = await p.evaluate(async () => { await window.__canvastDebug.runCommand("edit.selectAll"); await window.__canvastDebug.runCommand("edit.sheet"); return window.__canvastDebug.selection()[0]; });
+  expect(id).toBeTruthy();
+  await rested(app);
+  const round = ((await stats(p)).zooms as { surrounds: number[] }).surrounds.length;
+  expect(round, "pictures round the view").toBeGreaterThan(3);
+  await p.keyboard.press("ArrowRight");
+  await p.evaluate(() => window.__canvastDebug.nextFrame());
+  expect(((await stats(p)).zooms as { surrounds: number[] }).surrounds.length, "still there").toBe(round);
+  await p.evaluate(() => { const w = window as unknown as { __bare: number }; w.__bare = 0; const f = (): void => { w.__bare = Math.max(w.__bare, window.__canvastDebug.retainedStats().bareNow); requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  for (let i = 0; i < 16; i++) await app.wheel(640, 400, 400);
+  expect(await p.evaluate(() => (window as unknown as { __bare: number }).__bare), "the most of the view left bare on any frame").toBeLessThan(0.03);
+  await rested(app);
+  await samePicture(app, "zoomed out");
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("deep zoom: exact-path strokes and image pixels 1,600 levels in match direct drawing", async ({ app }) => {
+  const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "123456789p-1590", cy: "-98765p-1590", zi: 1600, zf: 0.25, pz: 1600 }));
+  await p.getByTestId("import-input").setInputFiles({ name: "blocks.png", mimeType: "image/png", buffer: blockyFixture() });
+  await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.objects())).length).toBe(1);
+  await p.keyboard.press("p");
+  await app.drag({ x: 500, y: 300 }, { x: 800, y: 500 });
+  await p.keyboard.press("v");
+  for (const extra of [0, 8, 30]) {
+    await p.evaluate((k) => {
+      const h = window.__canvastDebug, v = h.viewport(), w = h.screenToWorld(v.width / 2 + 40, v.height / 2 + 20);
+      h.setCamera({ cx: w.x, cy: w.y, zi: 1600 + k, zf: 0.25, pz: 1600 + k });
+    }, extra);
+    await rested(app);
+    await samePicture(app, `deep +${extra}`);
+  }
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("a picture that was still loading when drawn is drawn again once it is ready", async ({ app }) => {
+  const p = app.page;
+  await p.getByTestId("import-input").setInputFiles({ name: "blocks.png", mimeType: "image/png", buffer: blockyFixture() });
+  await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.objects())).length).toBe(1);
+  await p.evaluate(() => window.__canvastDebug.flushSave());
+  await p.reload();
+  await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "0p0", cy: "0p0", zi: 6, zf: 0, pz: 6 }));
+  await app.frame();
+  const box = await p.evaluate((i) => window.__canvastDebug.objectScreen(i)!.box, (await p.evaluate(() => window.__canvastDebug.objects()))[0]!.id);
+  const at: [number, number] = [box.minX + ((box.maxX - box.minX) * 4.5) / 8, box.minY + ((box.maxY - box.minY) * 3.5) / 6];
+  await expect.poll(async () => { await app.frame(); return p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), at); }).toEqual([40, 140, 220]);
+});
+
+test("every kind of thing on one canvas: panned, zoomed slow and fast, dragged, and random zooms with things clicked and nudged: always the right picture at rest (frame times in the log)", async ({ app }) => {
+  test.setTimeout(420_000);
+  const p = app.page;
+  // a real canvas of boards, texts, shapes and clipped drawings
+  await p.getByTestId("save-status").click();
+  await p.getByTestId("set-import-input").setInputFiles(resolve("docs/brand/canvast-brand-guidelines.canvast"));
+  await p.getByTestId("choose-ok").click();
+  await p.getByTestId("confirm-ok").click();
+  await p.getByTestId("toast").filter({ hasText: /Imported/ }).waitFor({ timeout: 60_000 });
+  await p.keyboard.press("Escape");
+  const run = (id: string, options?: Record<string, unknown>) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>), [id, options ?? {}] as const);
+  const logo = (await p.evaluate(() => window.__canvastDebug.commandList().filter((c) => c.id.startsWith("canvas.open:") && /Logo and guidelines/.test(c.title)).map((c) => c.id)))[0]!;
+  await run(logo);
+  await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.objects())).length, { timeout: 30_000 }).toBeGreaterThan(500);
+  await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // with a photo, effects, a pen stroke
+  await p.getByTestId("import-input").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: makePng(320, 200, (x, y) => [x % 256, y % 256, (x ^ y) % 256, 255]) });
+  const boards = await p.evaluate(() => window.__canvastDebug.objects().filter((o) => !(o as { parent?: string }).parent && o.kind === "path").map((o) => o.id));
+  for (const [i, values] of [{ blur: 40 }, { pixelate: 40 }, { dropOpacity: 60, dropY: 20, dropBlur: 40 }].entries()) {
+    await p.evaluate((id) => window.__canvastDebug.select([id]), boards[i]!);
+    await run("picture.setAdjust", { values });
+  }
+  await p.evaluate(() => window.__canvastDebug.select([]));
+  await run("view.fitAll");
+  await rested(app);
+  await samePicture(app, "all in view");
+  /** One action, its frames timed for the log, then the picture at rest checked. */
+  const act = async (label: string, body: () => Promise<void>): Promise<void> => {
+    await p.evaluate(() => { const w = window as unknown as { __ts: number[] | null }; w.__ts = []; const f = (t: number): void => { if (!w.__ts) return; w.__ts.push(t); requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    await body();
+    const ts = await p.evaluate(() => { const w = window as unknown as { __ts: number[] | null }; const t = w.__ts!; w.__ts = null; return t; });
+    const gaps = ts.slice(1).map((t, i) => t - ts[i]!).sort((a, b) => a - b);
+    console.log(`kept picture, ${label}: ${((1000 * gaps.length) / Math.max(1, ts.at(-1)! - ts[0]!)).toFixed(0)} fps, p95 ${gaps[Math.floor(gaps.length * 0.95)]?.toFixed(0)} ms, worst ${gaps.at(-1)?.toFixed(0)} ms`);
+    await rested(app);
+    await samePicture(app, label);
+  };
+  const wheel = (n: number, d: number) => async () => { await p.mouse.move(640, 400); for (let i = 0; i < n; i++) { await p.mouse.wheel(0, d); await p.waitForTimeout(16); } };
+  await act("zoom in slow", wheel(20, -60));
+  await act("pan", async () => { await p.keyboard.press("h"); await p.mouse.move(640, 400); await p.mouse.down(); for (let i = 0; i < 20; i++) { await p.mouse.move(640 - i * 12, 400 - i * 6); await p.waitForTimeout(16); } await p.mouse.up(); await p.keyboard.press("v"); });
+  await act("zoom out fast", wheel(10, 300));
+  await act("zoom in fast", wheel(10, -250));
+  await act("everything dragged", async () => { await p.keyboard.press("Control+a"); await p.mouse.move(640, 400); await p.mouse.down(); for (let i = 0; i < 12; i++) { await p.mouse.move(640 + i * 6, 400 + i * 3); await p.waitForTimeout(16); } await p.mouse.up(); await p.keyboard.press("Control+z"); await p.keyboard.press("Escape"); });
+  let seed = 7;
+  const rnd = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let step = 0; step < reps(24, 10); step++) await act(`random ${step}`, async () => {
+    const x = 420 + rnd() * 500, y = 200 + rnd() * 350;
+    if (rnd() < 0.5) { await p.mouse.click(x, y); if (rnd() < 0.5) await p.keyboard.press("ArrowRight"); }
+    await p.mouse.move(x, y);
+    const n = 2 + Math.floor(rnd() * 10), d = (rnd() < 0.5 ? -1 : 1) * (40 + rnd() * 300);
+    for (let i = 0; i < n; i++) { await p.mouse.wheel(0, d); await p.waitForTimeout(4 + rnd() * 16); }
+  });
+  expect(app.consoleErrors).toEqual([]);
+});

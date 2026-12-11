@@ -5,16 +5,13 @@
  * and a fast one never loses anything.
  *
  * Level 0 is full quality. Level 1 caps the canvas resolution at 1.5 device
- * pixels per CSS px and shows the zoom preview of the tile cache for cheaper
- * scenes. Level 2 caps it at 1 and prefers the preview even more. The decision
+ * pixels per CSS px. Level 2 caps it at 1. The decision
  * is made on whole windows of frames, with hysteresis, so it never flaps.
  */
 export type QualityLevel = 0 | 1 | 2;
 
 /** Highest device pixel ratio the canvas is drawn at, per level. */
 export const DPR_CAP: Record<QualityLevel, number> = { 0: Infinity, 1: 1.5, 2: 1 };
-/** Frame time (ms) above which the tile cache treats a scene as dense and shows a zoom preview, per level. */
-export const DENSE_MS: Record<QualityLevel, number> = { 0: 12, 1: 6, 2: 3 };
 
 /** Frames per decision. */
 export const WINDOW = 60;

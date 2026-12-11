@@ -395,38 +395,42 @@ export class EditorState {
   /** Ids of objects whose displayed state differs from the document (empty when idle). */
   previewIds(): ReadonlySet<ObjectId> {
     const p = this.preview;
-    return p.kind === "none" ? EMPTY : new Set(p.ids);
+    if (p.kind === "none") return EMPTY;
+    if (this.previewSet?.of !== p) this.previewSet = { of: p, ids: new Set(p.ids) };
+    return this.previewSet.ids;
   }
+  /** The ids of the preview going on, as a set (a list asked about each of thousands of things being moved took a whole frame). */
+  private previewSet: { of: Preview; ids: ReadonlySet<ObjectId> } | null = null;
 
   /** Apply the active preview to an object (identity when not affected; null when hidden). */
   previewed(o: CanvasObject): CanvasObject | null {
     const p = this.preview;
-    if (p.kind === "edit" && p.ids.includes(o.id)) return null;
+    if (p.kind === "edit" && this.previewIds().has(o.id)) return null;
     if (p.kind === "replace") return p.objs.get(o.id) ?? o;
-    if (p.kind === "paint" && p.ids.includes(o.id) && o.kind === "path") {
+    if (p.kind === "paint" && this.previewIds().has(o.id) && o.kind === "path") {
       return { ...o, ...(p.fill !== undefined ? { fill: p.fill } : {}), ...(p.stroke !== undefined ? { stroke: p.stroke } : {}) };
     }
-    if (p.kind === "paint" && p.ids.includes(o.id) && o.kind === "image" && p.stroke !== undefined) {
+    if (p.kind === "paint" && this.previewIds().has(o.id) && o.kind === "image" && p.stroke !== undefined) {
       const { stroke: _s, ...bare } = o; 
       return p.stroke === null ? bare : { ...bare, stroke: p.stroke, width: o.width ?? Math.max(Math.min(o.w, o.h) / 50, Number.MIN_VALUE) };
     }
-    if (p.kind === "nodes" && p.ids.includes(o.id) && o.kind === "path") {
+    if (p.kind === "nodes" && this.previewIds().has(o.id) && o.kind === "path") {
       const { rot: _turned, ...flat } = o;
       const sub = p.subs?.get(o.id) ?? p.sub;
       return o.base && o.radius !== undefined ? { ...flat, base: sub, sub: roundCorners(sub, o.radius, o.smoothing) } : { ...flat, sub };
     }
-    if (p.kind === "move" && p.ids.includes(o.id)) {
+    if (p.kind === "move" && this.previewIds().has(o.id)) {
       // A displacement only scales between frames: exact shift.
       const L = levelsBetween(o.frame ?? p.frame.space.world, p.frame);
       return translate(o, D.shift(p.dx, -L), D.shift(p.dy, -L));
     }
-    if (p.kind === "rotate" && p.ids.includes(o.id)) {
+    if (p.kind === "rotate" && this.previewIds().has(o.id)) {
       const pv = pivotOf(o);
       const f = o.frame ?? p.frame.space.world;
       const about = p.about === null ? localToWorld(o, pv.x, pv.y) : f === p.frame ? p.about : expressExactIn(f.space, p.frame, p.about, f);
       return rotateAbout(o, about, p.delta);
     }
-    if (p.kind === "scale" && p.ids.includes(o.id)) {
+    if (p.kind === "scale" && this.previewIds().has(o.id)) {
       const f = o.frame ?? p.frame.space.world;
       const fixed = f === p.frame ? p.fixed : expressExactIn(f.space, p.frame, p.fixed, f);
       return scaleAbout(o, fixed, p.kx, o.kind === "stroke" ? p.kx : p.ky, p.keepWidth, p.keepRadius);

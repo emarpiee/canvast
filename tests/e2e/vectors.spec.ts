@@ -3576,19 +3576,19 @@ test("adjustments on a shape: drawn on what it looks like, blur spreads past its
   const outside = await px(Math.round(box.maxX) + 3, 350);
   expect(await px(Math.round(box.maxX) + 60, 350), "far outside is the background").not.toEqual(outside);
   expect(await px(Math.round(box.maxX) + 3, 350), "the blur reaches past the edge").not.toEqual(await px(Math.round(box.maxX) + 60, 350));
-  // a blur needs what lies beyond a tile's edge: with the tile cache on, the picture is the same as without it (no seams)
+  // a blur needs what lies beyond a band's edge: the kept picture is the same as drawn directly (no seams)
   await key(app, "=");
   await key(app, "=");
   await app.frame();
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.viewMoving())).toBe(false); // (while it moves the hover outline is hidden: both rows read at rest)
   const row = () => p.evaluate(() => Array.from({ length: 60 }, (_, i) => window.__canvastDebug.pixelAt(300 + i * 12, 350)));
-  await p.evaluate(() => window.__canvastDebug.setTileCache(true));
+  await p.evaluate(() => window.__canvastDebug.setKeptPicture(true));
   await app.frame();
   const tiled = await row();
-  await p.evaluate(() => window.__canvastDebug.setTileCache(false));
+  await p.evaluate(() => window.__canvastDebug.setKeptPicture(false));
   await app.frame();
   expect(tiled).toEqual(await row());
-  await p.evaluate(() => window.__canvastDebug.setTileCache(true));
+  await p.evaluate(() => window.__canvastDebug.setKeptPicture(true));
   await key(app, "-");
   await key(app, "-");
   await app.frame();
@@ -3653,10 +3653,10 @@ test("an adjustment shape (ADR 0188): a shape with no fill adjusts what is under
   const across = await p.evaluate(() => Array.from({ length: 14 }, (_, i) => window.__canvastDebug.pixelAt(630, 314 + i)));
   expect(across.map(lum).filter((v) => v < floor), "a seam round the shape").toEqual([]);
   const row = () => p.evaluate(() => Array.from({ length: 30 }, (_, i) => window.__canvastDebug.pixelAt(520 + i * 9, 375)));
-  await p.evaluate(() => window.__canvastDebug.setTileCache(false));
+  await p.evaluate(() => window.__canvastDebug.setKeptPicture(false));
   await app.frame();
   const direct = await row();
-  await p.evaluate(() => window.__canvastDebug.setTileCache(true));
+  await p.evaluate(() => window.__canvastDebug.setKeptPicture(true));
   await app.frame();
   expect(await row()).toEqual(direct);
   // picked anywhere inside it, though it has no fill
@@ -3988,7 +3988,7 @@ test("a number field of the bar keeps the focus while it is typed in", async ({ 
   await expect(field).toBeFocused();
 });
 
-test("a large vector drawing of tens of thousands of curves (text made of outlines) weighs as a dense view, so it zooms on tiles; its paths are flattened once per zoom step (B55)", async ({ app }) => {
+test("a large vector drawing of tens of thousands of curves (text made of outlines) is panned, zoomed and hovered: what its frames cost, for the run's log (B55)", async ({ app }) => {
   test.setTimeout(420_000); // (its timed runs and profile: chromium only, once)
   test.skip(app.page.context().browser()?.browserType().name() !== "chromium", "Firefox ignores the text of a made-up paste event");
   const p = app.page;
@@ -4003,14 +4003,11 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   await expect.poll(async () => (await objs(app)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(120);
   const n = (await objs(app)).length;
   await key(app, "Escape");
-  await app.wheel(640, 400, -100); // (a new tile set, measured whole)
+  await app.wheel(640, 400, -100); // (a new picture, drawn whole)
   await app.frame();
   await app.wheel(640, 400, 100);
   await app.frame();
-  // fewer objects than a dense view's count, but their points weigh more
-  await expect.poll(() => p.evaluate(() => window.__canvastDebug.tileStats().weight), { message: `the view weighs as dense (${n} objects)` }).toBeGreaterThan(1500);
-  expect(n).toBeLessThan(1500);
-  // (what the pans and zooms of the drawing cost, for the run's log: tiles on, then drawn directly)
+  // (what the pans and zooms of the drawing cost, for the run's log: from the kept picture, then drawn directly)
   const home = await p.evaluate(() => window.__canvastDebug.camera());
   const run = () => p.evaluate(() => window.__canvastDebug.benchRun(60));
   // (where the time goes, for the run's log: the functions that took the most of it while panning and zooming)
@@ -4027,19 +4024,19 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   await cdp.send("Profiler.start");
   await p.evaluate(() => { const w = window as unknown as { __b55: number[] | null }; w.__b55 = []; const tick = (t: number) => { if (!w.__b55) return; w.__b55.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   await p.mouse.move(640, 400);
-  const notches: Array<{ i: number; at: number; draw: number; tiles: unknown }> = [];
+  const notches: Array<{ i: number; at: number; draw: number }> = [];
   for (let i = 0; i < 120; i++) {
     const t0 = Date.now();
     await p.mouse.wheel(0, i < 60 ? -40 : 40);
     await p.waitForTimeout(16);
-    // (what each notch cost, for the log: the slowest notches with what the tiles did then)
-    const n = await p.evaluate(() => ({ draw: window.__canvastDebug.frameTimes().at(-1) ?? 0, tiles: window.__canvastDebug.tileStats() }));
-    notches.push({ i, at: Date.now() - t0, draw: n.draw, tiles: { last: n.tiles.last, built: n.tiles.renderedTotal, key: n.tiles.restarts.key } });
+    // (what each notch cost, for the log: the slowest notches)
+    const n = await p.evaluate(() => ({ draw: window.__canvastDebug.frameTimes().at(-1) ?? 0 }));
+    notches.push({ i, at: Date.now() - t0, draw: n.draw });
   }
   console.log(`B55 slowest notches: ${JSON.stringify(notches.sort((a, b) => b.at - a.at).slice(0, 6))}`);
   const ticks = await p.evaluate(() => { const w = window as unknown as { __b55: number[] | null }; const t = w.__b55!; w.__b55 = null; return t; });
   const gaps = ticks.slice(1).map((t, i) => t - ticks[i]!).sort((a, b) => a - b);
-  console.log(`B55 wheel: ${((1000 * (ticks.length - 1)) / (ticks.at(-1)! - ticks[0]!)).toFixed(1)} fps, frame p50 ${gaps[Math.floor(gaps.length / 2)]!.toFixed(0)} ms, p95 ${gaps[Math.floor(gaps.length * 0.95)]!.toFixed(0)} ms, worst ${gaps.at(-1)!.toFixed(0)} ms; tiles ${JSON.stringify(await p.evaluate(() => window.__canvastDebug.tileStats()))}`);
+  console.log(`B55 wheel: ${((1000 * (ticks.length - 1)) / (ticks.at(-1)! - ticks[0]!)).toFixed(1)} fps, frame p50 ${gaps[Math.floor(gaps.length / 2)]!.toFixed(0)} ms, p95 ${gaps[Math.floor(gaps.length * 0.95)]!.toFixed(0)} ms, worst ${gaps.at(-1)!.toFixed(0)} ms`);
   await p.evaluate((c) => window.__canvastDebug.setCamera(c), home);
   const { profile } = (await cdp.send("Profiler.stop")) as { profile: { nodes: Array<{ id: number; hitCount?: number; callFrame: { functionName: string; lineNumber: number } }> } };
   const self = new Map<string, number>();
@@ -4060,9 +4057,9 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   expect(hovered, "the pasted drawing (one group) under the pointer is outlined, as its box").toBeGreaterThan(0);
   const hovering = await run();
   await p.mouse.move(1200, 700);
-  await p.evaluate(() => window.__canvastDebug.setTileCache(false));
+  await p.evaluate(() => window.__canvastDebug.setKeptPicture(false));
   const direct = await run();
-  await p.evaluate(() => window.__canvastDebug.setTileCache(true));
-  console.log(`B55 drawing of ${n} paths: frame p50/p95 ${ms(tiled)} ms with tiles (pan ${ms(pan)}, zoom ${ms(zoom)}), ${ms(hovering)} ms hovering, ${ms(direct)} ms drawn directly`);
+  await p.evaluate(() => window.__canvastDebug.setKeptPicture(true));
+  console.log(`B55 drawing of ${n} paths: frame p50/p95 ${ms(tiled)} ms from the kept picture (pan ${ms(pan)}, zoom ${ms(zoom)}), ${ms(hovering)} ms hovering, ${ms(direct)} ms drawn directly`);
   expect(app.consoleErrors).toEqual([]);
 });

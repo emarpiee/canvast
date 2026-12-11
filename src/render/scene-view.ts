@@ -102,54 +102,18 @@ export interface VisibleStats {
   candidates: number;
 }
 
+const previewCache = new WeakMap<object, { doc: DocumentStore; revision: number; ids: ReadonlySet<ObjectId>; derived: ReadonlyMap<ObjectId, CanvasObject> }>();
 /**
- * Visible objects in paint order, projected for the current camera, with
- * any interaction preview applied. Rendering and hit testing both consume this
- * list, so they always agree.
- *
- * Candidates come from each frame's spatial index, queried with the camera
- * expressed in that frame (ADR 0014), so every number stays small (cells
- * overlapping the viewport at every level whose objects can be at least a
- * quarter pixel); each candidate
- * is then projected and culled exactly. Objects with an active preview (being
- * moved or resized) are projected from their preview state instead, since the
- * index holds their committed position.
+ * What the preview going on changes on screen: the things it is of, and those it changes (`derived`, as they would be). Worked out once for
+ * each preview (a preview is replaced at each step of a gesture, never changed): a frame asks for the visible things several times.
  */
-/** What of a boolean group (ADR 0103) the caller wants besides the plain objects: `pick`: the members of the innermost entered group, and not its result (so a click reaches the shape under it); `members`: only those members (to draw their outlines). */
-export interface BoolView {
-  readonly entered: readonly string[];
-  readonly mode: "pick" | "members";
-  /** Also these objects when they are masks (ADR 0144): a picked mask is shown and reachable, though it is in no index. */
-  readonly also?: ReadonlySet<ObjectId>;
-}
-
-const operandCache = new WeakMap<DocumentStore, { revision: number; byGroup: Map<string, CanvasObject[]> }>();
-/** The direct operands of a boolean group, back to front (cached until the document changes). */
-function operandsIn(doc: DocumentStore, gid: string): CanvasObject[] {
-  let c = operandCache.get(doc);
-  if (!c || c.revision !== doc.revision) operandCache.set(doc, (c = { revision: doc.revision, byGroup: new Map() }));
-  let list = c.byGroup.get(gid);
-  if (!list) c.byGroup.set(gid, (list = operandsOf(doc.all(), gid)));
-  return list;
-}
-
-export function visibleObjects(
-  doc: DocumentStore,
-  index: FrameIndex,
-  editor: EditorState | null,
-  fc: FrameCamera,
-  vp: Viewport,
-  stats?: VisibleStats,
-  bool?: BoolView,
-  only?: ReadonlySet<ObjectId>,
-  within?: ScreenRect,
-  /** Only the cells that reach `within` are asked for (picking under the pointer: what an adjustment spreads past its box is not picked). */
-  cellsWithin = false,
-): ProjectedObject[] {
-  const previewIds0: ReadonlySet<ObjectId> = editor ? editor.previewIds() : new Set();
+export function previewChanges(doc: DocumentStore, editor: EditorState): { ids: ReadonlySet<ObjectId>; derived: ReadonlyMap<ObjectId, CanvasObject> } {
+  const hit = previewCache.get(editor.preview);
+  if (hit && hit.doc === doc && hit.revision === doc.revision) return hit;
+  const previewIds0 = editor.previewIds();
   // A member being moved or edited changes its group's result: the result as it would be, shown while the gesture goes on (ADR 0103).
   const derived = new Map<ObjectId, CanvasObject>();
-  if (editor && previewIds0.size) {
+  if (previewIds0.size) {
     const shown = new Map<ObjectId, CanvasObject | null>();
     for (const id of previewIds0) {
       const o = doc.get(id);
@@ -169,7 +133,58 @@ export function visibleObjects(
       if (made) derived.set(t.id, made);
     }
   }
-  const previewIds: ReadonlySet<ObjectId> = derived.size ? new Set([...previewIds0, ...derived.keys()]) : previewIds0;
+  const out = { doc, revision: doc.revision, ids: derived.size ? new Set([...previewIds0, ...derived.keys()]) : previewIds0, derived };
+  previewCache.set(editor.preview, out);
+  return out;
+}
+
+const NO_PREVIEW: ReturnType<typeof previewChanges> = { ids: new Set(), derived: new Map() };
+
+/** What of a boolean group (ADR 0103) the caller wants besides the plain objects: `pick`: the members of the innermost entered group, and not its result (so a click reaches the shape under it); `members`: only those members (to draw their outlines). */
+export interface BoolView {
+  readonly entered: readonly string[];
+  readonly mode: "pick" | "members";
+  /** Also these objects when they are masks (ADR 0144): a picked mask is shown and reachable, though it is in no index. */
+  readonly also?: ReadonlySet<ObjectId>;
+}
+
+const operandCache = new WeakMap<DocumentStore, { revision: number; byGroup: Map<string, CanvasObject[]> }>();
+/** The direct operands of a boolean group, back to front (cached until the document changes). */
+function operandsIn(doc: DocumentStore, gid: string): CanvasObject[] {
+  let c = operandCache.get(doc);
+  if (!c || c.revision !== doc.revision) operandCache.set(doc, (c = { revision: doc.revision, byGroup: new Map() }));
+  let list = c.byGroup.get(gid);
+  if (!list) c.byGroup.set(gid, (list = operandsOf(doc.all(), gid)));
+  return list;
+}
+
+/**
+ * Visible objects in paint order, projected for the current camera, with
+ * any interaction preview applied. Rendering and hit testing both consume this
+ * list, so they always agree.
+ *
+ * Candidates come from each frame's spatial index, queried with the camera
+ * expressed in that frame (ADR 0014), so every number stays small (cells
+ * overlapping the viewport at every level whose objects can be at least a
+ * quarter pixel); each candidate
+ * is then projected and culled exactly. Objects with an active preview (being
+ * moved or resized) are projected from their preview state instead, since the
+ * index holds their committed position.
+ */
+export function visibleObjects(
+  doc: DocumentStore,
+  index: FrameIndex,
+  editor: EditorState | null,
+  fc: FrameCamera,
+  vp: Viewport,
+  stats?: VisibleStats,
+  bool?: BoolView,
+  only?: ReadonlySet<ObjectId>,
+  within?: ScreenRect,
+  /** Only the cells that reach `within` are asked for (picking under the pointer: what an adjustment spreads past its box is not picked). */
+  cellsWithin = false,
+): ProjectedObject[] {
+  const { ids: previewIds, derived } = editor ? previewChanges(doc, editor) : NO_PREVIEW;
   const out: ProjectedObject[] = [];
   const entered = bool?.entered ?? [];
   const inner = entered[entered.length - 1];

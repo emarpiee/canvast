@@ -2,7 +2,7 @@
 // a picture, a GIF, a video, a PDF, a 3D model, a note, a clipping mask, a boolean shape, an adjusted picture, an adjustment shape over a
 // picture, a pen stroke) loose, and the same set in an auto layout. Each is zoomed into at one of its inked points, aimed by a real
 // middle-drag: fast wheel flicks, then jumps hundreds of levels deep and back out, the pixel at the centre read while moving and at rest.
-// Prints ✅ or ❌ per item (with the depth, how the frame was drawn, T tiles, P preview, D directly, and the colour seen) and saves a
+// Prints ✅ or ❌ per item (with the depth, how the frame was drawn, S sharp, P still being drawn, and the colour seen) and saves a
 // screenshot of the first failures. The media are made here. Run from the repo root:
 //   node scripts/bench-vanish.mjs [canvast-x.AppImage] [shotsDir]
 // (an AppImage opens on a throwaway workspace and profile, never the person's; without one: the build in Chromium, CANVAST_BUILD_DIR or dist)
@@ -163,8 +163,8 @@ try {
     const med = (idx) => [0, 1, 2].map((k) => idx.map((i) => d[i * 4 + k]).sort((a, b) => a - b)[idx.length >> 1]);
     const small = med([96, 97, 98, 111, 112, 113, 126, 127, 128]);
     const wide = med(Array.from({ length: 225 }, (_, i) => i));
-    const L = window.__canvastDebug.tileStats().last, cam = window.__canvastDebug.camera();
-    return { rgb: small, wide, z: +(cam.zi + cam.zf).toFixed(2), st: L ? (L.preview ? "P" : "T") + (L.rendered ? "r" + L.rendered : "") + (L.holes ? "h" : "") : "D" };
+    const cam = window.__canvastDebug.camera();
+    return { rgb: small, wide, z: +(cam.zi + cam.zf).toFixed(2), st: window.__canvastDebug.pictureSettled() ? "S" : "P" };
   });
   const nextFrame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const off = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));

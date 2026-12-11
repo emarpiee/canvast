@@ -5,7 +5,7 @@
 export const GROUPS = {
   navigation: ["navigation", "zoom-controls", "deep-zoom-rendering", "depth-suite", "extreme-depth", "bookmarks", "frames"],
   drawing: ["editing", "vectors", "text", "sheets", "styles", "pattern", "pins"],
-  rendering: ["tiles", "density", "lowmem"],
+  rendering: ["kept-picture", "density", "lowmem"],
   pictures: ["pictures", "files", "screenshot"],
   library: ["assets", "organize", "components", "library-folder", "notes", "file-views"],
   storage: ["storage", "archive", "upgrade"],

@@ -86,7 +86,6 @@ import { exactStrokeEdgeDistancePx } from "../render/stroke-coverage";
 import type { ScreenBox } from "../render/projection";
 import type { LassoFilter } from "../render/hit-test";
 import type { AppView } from "../ui/view-switch";
-import type { TileCache, TileFrame } from "../render/tile-cache";
 import type { DensityLayer } from "../render/density";
 import type { CatalogEntry, CatalogListing, GcReport, ThumbRecord } from "../assets/asset-catalog";
 import { done, req } from "../storage/idb";
@@ -239,9 +238,8 @@ export interface DebugHook {
   /** Turn the density preview on or off; and the squares it drew in the last recomputed frame. */
   setDensity(on: boolean): void;
   densityCells(): number;
-  /** Turn the raster tile cache on or off (to compare against direct rendering). */
-  setTileCache(on: boolean): void;
-  /** Tile use of the last rendered frame (null: rendered directly), and tiles held. */
+  /** The kept picture of the view on, or off: drawn directly (to compare). */
+  setKeptPicture(on: boolean): void;
   /**
    * What the canvas shows now against the same frame drawn directly (pictures off, everything else the same: the outlines, the names, a
    * drag going on): the share of 16 × 16 blocks whose mean colour differs by more than `limit`. A soft picture while moving matches; a
@@ -252,7 +250,8 @@ export interface DebugHook {
   /** What the kept picture of the view has drawn: whole views, strips and areas, bands of a new picture, and new pictures swapped in. */
   /** Things in view that the kept picture's bands would miss: the view asked whole, and as `bands` horizontal bands of the area query. */
   retainedStats(): { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number; previews: number; surrounds: number; bare: number; bareFrames: number; bareSum: number; laid: number; bareNow: number; listMs: number; drawMs: number; drawnThings: number; busy: boolean; zooms: unknown; laidList: unknown };
-  tileStats(): { last: TileFrame | null; weight: number; held: number; renderedTotal: number; ahead: number; ringLeft: number; ringTotal: number; restarts: { offset: number; key: number; lastOffset: null | { ax: number; ay: number } } };
+  /** The canvas shows its things sharp, with nothing of the view left to draw. */
+  pictureSettled(): boolean;
   /** Decoded images held (count, bytes, budget), and set the budget in bytes (ADR 0027). */
   decodedStats(): { count: number; bytes: number; budget: number; maxRunning: number };
   /** The box of the selection on screen: its rotation (radians) and corners (top-left first, in the box's own axes). */
@@ -370,9 +369,9 @@ export interface DebugDeps {
   setSetting: (key: string, value: unknown) => void;
   getSetting: (key: string) => unknown;
   setView: (v: AppView) => void;
-  tiles: TileCache;
+  picture: { enabled: boolean; clear(): void };
   /** The kept picture of the view (render/retained.ts). */
-  retained: { readonly stats: { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number; previews: number; surrounds: number; bare: number; bareFrames: number; bareSum: number; laid: number; bareNow: number; listMs: number; drawMs: number; drawnThings: number }; readonly busy: boolean; readonly zooms: unknown; readonly laidNow: unknown };
+  retained: { readonly stats: { whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number; previews: number; surrounds: number; bare: number; bareFrames: number; bareSum: number; laid: number; bareNow: number; listMs: number; drawMs: number; drawnThings: number }; readonly busy: boolean; readonly settled: boolean; readonly zooms: unknown; readonly laidNow: unknown };
   density: DensityLayer;
   quality: QualityGovernor;
   /** Resolves when the index of a big document has been built slice by slice. */
@@ -383,7 +382,7 @@ export interface DebugDeps {
 
 /**
  * Bench trajectories. "panzoom": pan 37 px and zoom ±0.05 every frame (the
- * Phase 0C trajectory: the zoom changes each frame, so no tiles are used).
+ * Phase 0C trajectory: the zoom changes each frame).
  * "pan": pan 37 px per frame in a square, fixed zoom. "static": the camera
  * stays put and only an overlay changes (like drawing a stroke). "zoom":
  * zoom ±0.05 about the centre every frame, no pan (stays on the content).
@@ -666,9 +665,9 @@ export function installDebugHook(
       deps.density.enabled = on;
     },
     densityCells: () => deps.density.lastCells,
-    setTileCache: (on) => {
-      deps.tiles.enabled = on;
-      deps.tiles.clear();
+    setKeptPicture: (on) => {
+      deps.picture.enabled = on;
+      deps.picture.clear();
     },
     decodedStats: () => ({ ...session.assets!.stats(), maxRunning: session.assets!.maxRunning }),
     selectionFrame: () => {
@@ -710,10 +709,10 @@ export function installDebugHook(
       };
       // (the canvas as it is on the screen, not drawn again first: a picture left stale by the last frame is what the person sees, and is caught)
       const shown = grab();
-      deps.tiles.enabled = false; // (drawn directly; the tiles are kept, not cleared: the next frame uses them again)
+      deps.picture.enabled = false; // (drawn directly; what is kept stays)
       renderNow();
       const direct = grab();
-      deps.tiles.enabled = true;
+      deps.picture.enabled = true;
 
       renderNow();
       const a = shown.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
@@ -743,8 +742,8 @@ export function installDebugHook(
       const sharp = edges(a) / Math.max(1, edges(b));
       return bad || sharp < 0.8 ? { blocks, bad, sharp, shown: shown.toDataURL("image/jpeg", 0.7), direct: direct.toDataURL("image/jpeg", 0.7) } : { blocks, bad, sharp };
     },
+    pictureSettled: () => !deps.picture.enabled || deps.retained.settled,
     retainedStats: () => ({ ...deps.retained.stats, busy: deps.retained.busy, zooms: deps.retained.zooms, laidList: deps.retained.laidNow }),
-    tileStats: () => ({ last: stats.last?.tiles ?? null, weight: deps.tiles.lastFullObjects, held: deps.tiles.tileCount, renderedTotal: deps.tiles.renderedTotal, ahead: deps.tiles.aheadTiles, ringLeft: deps.tiles.ringLeft, ringTotal: deps.tiles.ringTotal, restarts: { ...deps.tiles.restarts } }),
     benchRun: (frames, mode = "panzoom") => {
       const total: number[] = [];
       const frame: number[] = [];

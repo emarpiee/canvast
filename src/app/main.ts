@@ -118,7 +118,7 @@ import { toolCursor } from "../ui/tool-cursor";
 import { groupLabel, labelOf, mountLayersPanel } from "../ui/layers-panel";
 import { mountMediaPlayer } from "../ui/media-player";
 import { mountBookmarksPanel } from "../ui/bookmarks-panel";
-import { DENSE_MS, DPR_CAP, QualityGovernor } from "./quality";
+import { DPR_CAP, QualityGovernor } from "./quality";
 import type { QualityLevel } from "./quality";
 import { startErrorLog } from "./diagnostics";
 import { BookmarkList, captureThumb } from "./bookmarks";
@@ -274,7 +274,7 @@ async function start(): Promise<void> {
   const stats = new FrameStats();
   /** A startup mark (read by the startup benchmark, `startupMarks` in the debug hook): defined first, the frame loop may run before the canvas is loaded. */
   const mark = (name: string): void => void performance.mark(`canvast:${name}`);
-  // The canvas engine (src/canvas/canvas-view.ts): the index, the tiles, the drawing and its frame loop, made once for each view of a canvas.
+  // The canvas engine (src/canvas/canvas-view.ts): the index, the kept picture, the drawing and its frame loop, made once for each view of a canvas.
   const engine = createCanvasView({
     canvas, ctx, doc, view, stats,
     editor: () => editor, settings: () => settings, assets: () => assets, assetNames: () => assetNames, theme: () => theme, dpr: () => dpr,
@@ -289,7 +289,7 @@ async function start(): Promise<void> {
       textFollow(); // (the format bar of the words being typed where the Properties bar is)
     },
   });
-  const { index, indexSync, tiles, density, objectsUsers, fillUsersOf, invalidate, renderNow } = engine;
+  const { index, indexSync, picture, density, objectsUsers, fillUsersOf, invalidate, renderNow } = engine;
   const editor = new EditorState();
   engine.follow(editor); // (drawn again on every change, as every view of a canvas is)
   addCanvasView("main", null, editor, doc); // (the main view, from its start: what follows the view in use reads it; its actions come later)
@@ -479,10 +479,8 @@ async function start(): Promise<void> {
   let theme = readTheme(document.documentElement);
   setCanvasInk(theme.ink);
   let dpr = window.devicePixelRatio || 1;
-  // Adaptive quality (ADR 0028): slow frames lower the canvas resolution and make zoom previews more eager.
-  const quality = new QualityGovernor((level) => {
-    tiles.denseMs = DENSE_MS[level];
-    tiles.idleBuild = level === 0;
+  // Adaptive quality (ADR 0028): slow frames lower the canvas resolution.
+  const quality = new QualityGovernor(() => {
     resize();
   });
   // In debug mode (the tests) the level changes only when asked to, so a slow machine cannot change what a test measures.
@@ -546,13 +544,13 @@ async function start(): Promise<void> {
 
   // Before any document loads: text bounds come from the bundled font's metrics.
   installTextFont(() => {
-    tiles.clear(); // text drawn before the font was ready used the interim fallback
+    picture.clear(); // text drawn before the font was ready used the interim fallback
     invalidate();
   });
   /** The other views of canvases (Pins), drawn again too when a picture finished loading. */
   const assetsReady = new Set<() => void>();
   const assets = new AssetLibrary(storage?.originals ?? null, () => {
-    tiles.dropPending(); // an original finished loading: redraw tiles that showed its placeholder
+    picture.ready(); // an original finished loading: draw again what showed its placeholder
     invalidate();
     for (const fn of assetsReady) fn();
   });
@@ -565,7 +563,7 @@ async function start(): Promise<void> {
     forgetHiddenPassword();
     void desktopBridge()?.dropOpened(); // (readable copies of hidden items opened in other apps)
     void assets.dropLocked().then(() => {
-      tiles.clear();
+      picture.clear();
       invalidate();
     });
   });
@@ -705,7 +703,7 @@ async function start(): Promise<void> {
     const users = p.kind === "none" || p.kind === "edit" || !objectsUsers.size ? [] : fillUsersOf(editor.previewIds());
     if (users.length) textureHost.live(true);
     else if (liveUsers.length) textureHost.live(false);
-    if (users.length || liveUsers.length) tiles.invalidate(new Set([...users, ...liveUsers]));
+    if (users.length || liveUsers.length) picture.changed(new Set([...users, ...liveUsers]));
     liveUsers = users;
   };
   editor.subscribe(followPreview);
@@ -723,7 +721,7 @@ async function start(): Promise<void> {
   doc.subscribe((_source, changed) => wantFonts(changed ? [...changed].map((id) => doc.get(id)) : doc.all()));
   onFontsChange(() => {
     doc.refresh(new Set([...doc.all()].filter((o) => o.kind === "text" && (o.assetId || o.md.includes("font-family:"))).map((o) => o.id)));
-    tiles.clear();
+    picture.clear();
     invalidate();
   });
   // Decoded images nothing has asked for lately are released when over budget, even if nothing is drawn (ADR 0027).
@@ -791,7 +789,7 @@ async function start(): Promise<void> {
     }
     if (hidden && assets.setHidden(hidden)) {
       assetNames.clear();
-      tiles.clear();
+      picture.clear();
       invalidate();
     }
   };
@@ -809,20 +807,20 @@ async function start(): Promise<void> {
     pinsWindows?.refresh(); // (Pins' galleries show hidden pictures only while they show here)
     assets.reveal(on);
     assetNames.clear();
-    tiles.clear();
+    picture.clear();
     invalidate();
   };
   onHiddenRemembered(syncReveal);
-  /** Run a capture of the screen with hidden items drawn as padlocks (the tiles are drawn again before and after). */
+  /** Run a capture of the screen with hidden items drawn as padlocks (the picture is drawn again before and after). */
   const padlocked = <T>(capture: () => T): T => {
     if (!assets.revealing) return capture();
     assets.revealing = false;
-    tiles.clear();
+    picture.clear();
     try {
       return capture();
     } finally {
       assets.revealing = true;
-      tiles.clear();
+      picture.clear();
       invalidate();
     }
   };
@@ -894,7 +892,7 @@ async function start(): Promise<void> {
     editor.message = result.length === 1 ? `Renamed to “${result[0]!.name}”.` : `Renamed ${result.length} items.`;
   };
   session.onAssetsRenamed = () => {
-    tiles.clear(); // cards drawn with the old name
+    picture.clear(); // cards drawn with the old name
     invalidate();
   };
 
@@ -911,19 +909,19 @@ async function start(): Promise<void> {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     theme = readTheme(document.documentElement);
     setCanvasInk(theme.ink);
-    tiles.clear();
+    picture.clear();
     invalidate();
   });
 
   // Backend recovery (ADR 0023): if the browser takes the 2D drawing surface away (a GPU reset, memory pressure), keep the
-  // document and the camera, drop every cached raster (tiles are canvases of their own and may be lost with it), and redraw.
+  // document and the camera, drop every cached raster (they are canvases of their own and may be lost with it), and redraw.
   canvas.addEventListener("contextlost", (e) => {
     e.preventDefault(); // allows the browser to restore the context
     editor.message = "The browser reset the drawing surface; redrawing.";
     editor.changed();
   });
   canvas.addEventListener("contextrestored", () => {
-    tiles.clear();
+    picture.clear();
     editor.message = "";
     editor.changed();
     invalidate();
@@ -1256,7 +1254,7 @@ async function start(): Promise<void> {
   });
   const bookmarkTour = mountTour(document.body, view, bookmarkList, settings);
   mountBookmarksPanel(side, editor, bookmarkList, () => (assets.revealing ? padlocked(() => (renderNow(), captureThumb(canvas))) : captureThumb(canvas)), () => bookmarkTour.start(), { update: (ids) => refreshThumbs(ids) }, () => void bookmarkPicked());
-  mountMediaPlayer(host, view, doc, editor, assets, settings, { setMedia: (id, patch, label) => setMedia(doc, editor, id, patch, label), extract: (id, png, label) => extractFrame(doc, editor, assets, id, png, label, (shot) => storeFrame(assets, session, settings, shot)), repaint: (id) => { tiles.invalidate(new Set([id])); invalidate(); }, mediaUrl: (h) => session.storage?.originals.mediaUrl(h) ?? Promise.resolve(null) });
+  mountMediaPlayer(host, view, doc, editor, assets, settings, { setMedia: (id, patch, label) => setMedia(doc, editor, id, patch, label), extract: (id, png, label) => extractFrame(doc, editor, assets, id, png, label, (shot) => storeFrame(assets, session, settings, shot)), repaint: (id) => { picture.changed([id]); invalidate(); }, mediaUrl: (h) => session.storage?.originals.mediaUrl(h) ?? Promise.resolve(null) });
   mountLayersPanel(side, editor, doc, {
     setFlagOn: (ids, flag, on) => setFlagOn(doc, editor, ids, flag, on),
     setClip: (id, clip) => setSheetClip(doc, editor, id, clip),
@@ -1873,7 +1871,7 @@ async function start(): Promise<void> {
     if (thumbsRunning || !list.length || appView !== "canvas") return;
     thumbsRunning = true;
     const revealed = assets.revealing; // (the bookmarks' pictures are kept in the canvas files: drawn with padlocks)
-    if (revealed) (assets.revealing = false), tiles.clear();
+    if (revealed) (assets.revealing = false), picture.clear();
     try {
       await updateThumbs({
         bookmarks: list,
@@ -1896,7 +1894,7 @@ async function start(): Promise<void> {
       });
     } finally {
       thumbsRunning = false;
-      if (revealed) (assets.revealing = true), tiles.clear(), invalidate(), syncReveal();
+      if (revealed) (assets.revealing = true), picture.clear(), invalidate(), syncReveal();
     }
   };
   editor.subscribe(() => {
@@ -1936,13 +1934,13 @@ async function start(): Promise<void> {
       void pollProcesses();
       const mem = assets.stats();
       const q = assets.decodeLoad();
-      const tileMem = tiles.memory();
+      const keptMem = engine.retained.memory();
       const heap = (performance as unknown as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory; // (Chromium and the desktop app only)
       const mib = (b: number): string => (b / 2 ** 20).toFixed(0);
       return [
         `objects ${doc.size.toLocaleString()} · drawn ${stats.last?.visibleCount.toLocaleString() ?? 0}${indexSync.building() ? " · indexing…" : ""}`,
         `decoded ${mem.count} images · ${mib(mem.bytes)} / ${mib(mem.budget)} MiB · decoding ${q.running} · waiting ${q.queued}`,
-        `tiles ${tileMem.tiles} · ${mib(tileMem.bytes)} MiB · undo ${doc.historySteps} steps · ${mib(doc.historyBytes())} MiB · library thumbnails ${assetsView.thumbsHeld()}${heap ? ` · JS ${mib(heap.usedJSHeapSize)} / ${mib(heap.jsHeapSizeLimit)} MiB` : ""}`,
+        `pictures ${keptMem.pictures} · ${mib(keptMem.bytes)} MiB · undo ${doc.historySteps} steps · ${mib(doc.historyBytes())} MiB · library thumbnails ${assetsView.thumbsHeld()}${heap ? ` · JS ${mib(heap.usedJSHeapSize)} / ${mib(heap.jsHeapSizeLimit)} MiB` : ""}`,
         ...(processes ? [processes] : []),
         ...(freeze ? [`longest stop ${Math.round(freeze.ms)} ms, ${Math.round((performance.now() - freeze.at) / 1000)} s ago`] : []),
         ...(assetsView.lastOpen() ? [assetsView.lastOpen()] : []),
@@ -2343,9 +2341,9 @@ async function start(): Promise<void> {
     host.inert = v !== "canvas";
     closeMoreMenu(); // (a menu opened on the canvas, e.g. the long-press list, does not follow to another view)
     if (was === "assets") assetsView.hide();
-    // Leaving the canvas: its tiles and the pictures it decoded are let go (made again when it is back), so the Library does not run on top of them.
+    // Leaving the canvas: its kept picture and the pictures it decoded are let go (made again when it is back), so the Library does not run on top of them.
     if (was === "canvas") {
-      tiles.clear();
+      picture.clear();
       assets.releaseIdle();
     }
     if (was === "settings") settingsView.hide();
@@ -2373,7 +2371,7 @@ async function start(): Promise<void> {
   const fontCardsLook = (): void => {
     setFontCardLook({ sample: session.fontSample, ground: session.viewGround });
     for (const [h, n] of assetNames.map) if (isFontFile({ type: "", name: n })) assets.forget(h);
-    tiles.clear();
+    picture.clear();
     invalidate();
   };
   session.onFontLook = fontCardsLook;
@@ -2382,7 +2380,7 @@ async function start(): Promise<void> {
   settings.subscribe((key) => {
     if (key !== "quality.artCards") return;
     for (const [h, n] of assetNames.map) if (isArtFile(n)) assets.forget(h);
-    tiles.clear();
+    picture.clear();
     invalidate();
   });
   fontCardsLook();
@@ -2528,7 +2526,7 @@ async function start(): Promise<void> {
   };
   redrawNoteCards = () => {
     for (const [h, n] of assetNames.map) if (noteKindOf(n)) assets.forget(h);
-    tiles.clear();
+    picture.clear();
     invalidate();
     assetsView.redrawNotes();
   };
@@ -2865,14 +2863,14 @@ async function start(): Promise<void> {
         applyAppearance();
         theme = readTheme(document.documentElement);
         setCanvasInk(theme.ink);
-        tiles.clear();
+        picture.clear();
         invalidate();
         return;
       case "ui.theme":
         applyThemeAttribute();
         theme = readTheme(document.documentElement);
         setCanvasInk(theme.ink);
-        tiles.clear();
+        picture.clear();
         invalidate();
         return;
       default:
@@ -3290,7 +3288,7 @@ async function start(): Promise<void> {
         editor: () => o.editor, settings: () => settings, assets: () => assets, assetNames: () => assetNames, theme: () => theme, dpr: () => dpr,
         choicesAt: () => [], hintRefresh: () => undefined, shown: o.shown, drawn: () => undefined,
       });
-      const ready = (): void => { e.tiles.dropPending(); e.invalidate(); };
+      const ready = (): void => { e.picture.ready(); e.invalidate(); };
       // (followed while the window shows it: its pictures that finish loading are drawn too, over any view)
       return { ...e, follow: (ed: EditorState) => { const off = e.follow(ed); assetsReady.add(ready); return () => { off(); assetsReady.delete(ready); }; } };
     },
@@ -3361,11 +3359,6 @@ async function start(): Promise<void> {
     if (x >= 0 && y >= 0 && x <= r.width && y <= r.height) editor.pointerAt = { x, y };
   };
   window.addEventListener("pointermove", trackPointer, true);
-  // A pointer held on the canvas (a drag pan): the tiles never take the view for resting while it is (a heavy canvas's slow frame is no rest).
-  // view-state: (the tiles wait while a pointer is held)
-  canvas.addEventListener("pointerdown", () => void (tiles.holding = true));
-  // view-state: (the tiles wait while a pointer is held)
-  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, (e) => void ((e as PointerEvent).buttons === 0 && (tiles.holding = false)), true);
   // view-state: (where the pointer is, for what is pasted or dropped there)
   window.addEventListener("pointerdown", trackPointer, true);
   /** How long after the paste keys a paste event is waited for before what was copied here is pasted without one (see the keydown below). */
@@ -3655,7 +3648,7 @@ async function start(): Promise<void> {
         invalidate();
         return engine.nextFrame();
       },
-      { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, tiles, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
+      { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
         agentRun: async (id, options) => { const r = await answer(registry, "run", { id, options }, settings.get("agents.readOnly"), watchItems); agentRan("run", { id, options }, r); return r; },
         agentShown: (connected) => showAgentChip(connected) },

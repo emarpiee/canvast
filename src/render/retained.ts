@@ -71,6 +71,8 @@ interface Shot<V> {
 
 /** Changed areas past this many, or covering more than this share of the view, draw the view again whole. */
 const MAX_AREAS = 24;
+/** More things changed than this: the view is drawn again whole, without looking where each is. */
+const MAX_CHANGED = 400;
 const MAX_SHARE = 0.5;
 /** Time a frame gives a new picture's bands (ms): the rest of the frame is the app's. */
 const BAND_BUDGET_MS = 8;
@@ -93,21 +95,33 @@ const PREVIEW_MIN_ROWS = 4;
 /** The pictures of what is round the view (FigCraft's `Surround`): the view drawn this many levels out (the first four views wide at a
  * quarter of the resolution, as FigCraft's), made in frames with time to spare while the view rests, laid only where the sharper pictures do
  * not reach (a farther one is as sharp as the view once the zoom is out that far): a fast zoom out of many levels shows them at once. */
-const SURROUND_LEVELS = [2, 4, 6, 8, 12]; // (12: a flick of a dozen levels out lands on a picture, at most four times enlarged, never on bare paper)
+const SURROUND_LEVELS = [2, 4, 6, 8];
+/** The surround that is all of the canvas at once, whatever the view: past the others, a zoom out of any length lands on it, never on bare paper. */
+const ALL = Infinity;
+/** A picture enlarged more than this is too coarse to show. */
+const MAX_ENLARGE = 4096;
+/** How many pictures let go are kept to be drawn into again: a new one for each stop of a zoom, left to the browser to clear away, filled a modest
+ * chip's memory. */
+const MAX_SPARE = 3;
+/** The chip is behind when the time between two frames that draw, less the app's own share of it, is over SLOW_MS: the bands then take less of
+ * each frame, down to MIN_PACE, until it is under FAST_MS. (The time a band takes here is only to ask the chip for it.) */
+const SLOW_MS = 40, FAST_MS = 22, MIN_PACE = 0.25;
 
-/** The view and its camera `dz` levels from the view as it is (null: in another frame of the canvas). */
+/** The view and its camera `dz` levels from the view as it is, or of the whole canvas (-Infinity); null: too far off to show with it. */
 export type ViewAt<V> = (dz: number) => { view: V; cam: Camera } | null;
 
 const area = (r: Rect): number => Math.max(0, r.maxX - r.minX) * Math.max(0, r.maxY - r.minY);
 const moved = (b: Rect, x: number, y: number): Rect => ({ minX: b.minX + x, minY: b.minY + y, maxX: b.maxX + x, maxY: b.maxY + y });
 
 /** A picture of the view (`preview`: soft, and as much again round it). */
-function makeShot<V>(view: V, frameId: number, dpr: number, vp: Viewport, cam: Camera, preview = false): Shot<V> {
+function makeShot<V>(spare: HTMLCanvasElement[], view: V, frameId: number, dpr: number, vp: Viewport, cam: Camera, preview = false): Shot<V> {
   const px = preview ? dpr / PREVIEW_FACTOR : dpr;
   const w = vp.width, h = vp.height;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(w * px));
-  canvas.height = Math.max(1, Math.round(h * px));
+  const cw = Math.max(1, Math.round(w * px)), ch = Math.max(1, Math.round(h * px));
+  const i = spare.findIndex((c) => c.width === cw && c.height === ch);
+  const canvas = i >= 0 ? spare.splice(i, 1)[0]! : document.createElement("canvas");
+  canvas.width = cw; // (also clears one drawn into before)
+  canvas.height = ch;
   // (on the graphics chip, as the canvas it is laid on: a pan copies it within the chip and only the strips are drawn. Drawn by the processor,
   // the whole picture went up to the chip on every frame: 40 ms a frame on a modest chip)
   const ctx = canvas.getContext("2d")!;
@@ -120,7 +134,7 @@ function makeShot<V>(view: V, frameId: number, dpr: number, vp: Viewport, cam: C
  * or the picture is at another zoom.
  */
 function areasOf<V>(s: Shot<V>, ids: readonly string[] | null, now: (id: string) => Rect | null, parentOf: (id: string) => string | undefined, cam: Camera, vp: Viewport): Rect[] | "all" {
-  if (ids === null || s.z !== cam.zi + cam.zf) return "all";
+  if (ids === null || ids.length > MAX_CHANGED || s.z !== cam.zi + cam.zf) return "all";
   // (the view may have moved since the picture was last laid down: where things are now, in the picture's own place)
   const at = worldToScreen(cam, vp, s.origin);
   const out: Rect[] = [];
@@ -137,10 +151,12 @@ function areasOf<V>(s: Shot<V>, ids: readonly string[] | null, now: (id: string)
     add(id);
     for (let p = s.parents.get(id), n = 0; p !== undefined && n < 32; p = s.parents.get(p), n++) add(p);
     for (let p = parentOf(id), n = 0; p !== undefined && n < 32; p = parentOf(p), n++) add(p);
-    if (out.length > MAX_AREAS) return "all";
   }
-  return out;
+  return joined(out);
 }
+
+/** The areas, or the one that holds them all when they are many (a board's things, the steps of a drag). */
+const joined = (list: Rect[]): Rect[] => (list.length > MAX_AREAS ? [list.reduce((a, b) => ({ minX: Math.min(a.minX, b.minX), minY: Math.min(a.minY, b.minY), maxX: Math.max(a.maxX, b.maxX), maxY: Math.max(a.maxY, b.maxY) }))] : list);
 
 export class RetainedView<V> {
   private shown: Shot<V> | null = null;
@@ -180,12 +196,44 @@ export class RetainedView<V> {
 
   /** Drop everything: the next frame draws the view whole. */
   clear(): void {
-    this.shown = null;
-    this.next = null;
-    this.preview = this.previewNext = null;
-    this.surrounds.clear();
-    this.surroundNext = null;
+    this.shown = this.drop(this.shown);
+    this.next = this.drop(this.next);
+    this.preview = this.drop(this.preview);
+    this.previewNext = this.drop(this.previewNext);
+    this.dropSurrounds();
     this.dirty = [];
+  }
+
+  /** The last frame was drawn from here (not directly, as with a blend mode in view). */
+  used = false;
+  /** The view is shown sharp, as it is: nothing of it is left to draw (what is round it may be; tests read pixels then). */
+  get settled(): boolean {
+    return !this.used || (!this.next && !this.previewNext && !!this.shown && this.shown.z === this.lastZ && this.dirty !== "all" && !this.dirty.length);
+  }
+
+  /** What is held now: how many pictures, and their bytes (those let go and kept to draw into, too). */
+  memory(): { pictures: number; bytes: number } {
+    const held = [this.shown, this.next, this.preview, this.previewNext, ...this.surrounds.values(), this.surroundNext?.shot].flatMap((s) => (s ? [s.canvas] : []));
+    return { pictures: held.length, bytes: [...held, ...this.spare].reduce((n, c) => n + c.width * c.height * 4, 0) };
+  }
+
+  /** Pictures let go, to be drawn into again. */
+  private spare: HTMLCanvasElement[] = [];
+  /** Let a picture go (null, for the place it was in). */
+  private drop(s: Shot<V> | null): null {
+    if (!s) return null;
+    if (this.spare.length < MAX_SPARE) this.spare.push(s.canvas);
+    else s.canvas.width = s.canvas.height = 0; // (its memory on the chip given back now)
+    return null;
+  }
+  private dropSurrounds(): void {
+    for (const s of this.surrounds.values()) this.drop(s);
+    this.surrounds.clear();
+    this.dropSurroundNext();
+  }
+  private dropSurroundNext(): void {
+    this.drop(this.surroundNext?.shot ?? null);
+    this.surroundNext = null;
   }
 
   /** What is being drawn holds thing `id`, far coarser than the view, drawn as its colour over the whole view. */
@@ -204,26 +252,26 @@ export class RetainedView<V> {
    * (FigCraft's areas of a change's ancestors, retained.rs: a sheet's auto layout moves the others when one leaves it). null: everything.
    */
   changed(ids: Iterable<string> | null, now: (id: string) => Rect | null, cam: Camera, vp: Viewport, parentOf: (id: string) => string | undefined = () => undefined): void {
-    this.preview = this.previewNext = null; // (soft and quick: begun again from the document as it is)
+    this.preview = this.drop(this.preview);
+    this.previewNext = this.drop(this.previewNext); // (soft and quick: begun again from the document as it is)
     // (kept, as FigCraft keeps its last surround until the next is done: drawn again once the view rests; dropped, a zoom out showed nothing.
     // Everything changed: dropped, never a picture of what is no longer there)
-    if (ids === null) this.surrounds.clear();
+    if (ids === null) this.dropSurrounds();
     for (const r of this.surrounds.values()) r.stale = true;
-    this.surroundNext = null;
+    this.dropSurroundNext();
     const list = ids === null ? null : [...ids];
     // (the shown picture's areas are drawn on the next frame; a picture being drawn keeps its bands and has its areas drawn once it is whole:
     // begun again on each change, it never came while something kept changing, a panel or a save)
     const s = this.shown;
     if (s && this.dirty !== "all") {
       const a = areasOf(s, list, now, parentOf, cam, vp);
-      this.dirty = a === "all" ? "all" : [...this.dirty, ...a];
-      if (this.dirty !== "all" && this.dirty.length > MAX_AREAS) this.dirty = "all";
+      this.dirty = a === "all" ? "all" : joined([...this.dirty, ...a]);
     }
     const n = this.next;
     if (n && n.later !== "all") {
       const a = areasOf(n, list, now, parentOf, cam, vp);
-      const later = a === "all" ? null : [...n.later, ...a];
-      if (!later || later.length > MAX_AREAS) (this.next = null), this.stats.drops++;
+      const later = a === "all" ? null : joined([...n.later, ...a]);
+      if (!later) (this.next = this.drop(n)), this.stats.drops++;
       else n.later = later;
     }
   }
@@ -231,8 +279,8 @@ export class RetainedView<V> {
   /** Pictures that were not ready are now: a picture that showed one is drawn again, a band at a time, over the one shown. */
   refresh(): void {
     const s = this.shown;
-    if (s?.pending && !this.next) this.next = makeShot(s.view, s.frameId, s.dpr, { width: s.w, height: s.h }, s.cam);
-    if (this.preview?.pending) this.preview = null;
+    if (s?.pending && !this.next) this.next = makeShot(this.spare, s.view, s.frameId, s.dpr, { width: s.w, height: s.h }, s.cam);
+    if (this.preview?.pending) this.preview = this.drop(this.preview);
   }
 
   /** The zooms of the picture shown and of the one being drawn, and the last zoom laid down (for the debug panel and tests). */
@@ -254,14 +302,28 @@ export class RetainedView<V> {
    */
   draw(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, weigh: WeighArea<V>, chunks: Chunks<V, unknown>, viewAt: ViewAt<V>, camIn: (id: number) => Camera | null, coarseNow: (id: string) => boolean, still: boolean): void {
     const t0 = performance.now();
+    if (this.wasBusy) {
+      const behind = t0 - this.drawnAt - this.drawnMs;
+      if (behind > SLOW_MS) this.pace = Math.max(MIN_PACE, this.pace * 0.6);
+      else if (behind < FAST_MS) this.pace = Math.min(1, this.pace * 1.3);
+    }
     this.camIn = camIn;
     this.coarseNow = coarseNow;
     this.weigh = weigh;
     this.chunks = chunks;
     this.viewAt = viewAt;
     this.drawIn(into, view, cam, frameId, vp, dpr, draw, still);
-    this.stats.longestDrawMs = Math.max(this.stats.longestDrawMs, performance.now() - t0);
+    this.drawnAt = t0;
+    this.drawnMs = performance.now() - t0;
+    this.wasBusy = this.busy;
+    this.stats.longestDrawMs = Math.max(this.stats.longestDrawMs, this.drawnMs);
   }
+
+  /** When the last frame was drawn, how long it took here, whether it drew some of a picture; and the share of their time the bands get. */
+  private drawnAt = 0;
+  private drawnMs = 0;
+  private wasBusy = false;
+  private pace = 1;
 
   private weigh: WeighArea<V> = () => 0;
   private viewAt: ViewAt<V> = () => null;
@@ -297,49 +359,51 @@ export class RetainedView<V> {
         else for (const r of parts) this.paint(s, r, draw), this.stats.parts++;
       }
       const rest = worldToScreen(cam, vp, s.origin);
-      if (still && !this.next && (s.pending || Math.abs(rest.x) > 1e-3 || Math.abs(rest.y) > 1e-3)) (this.next = makeShot(view, frameId, dpr, vp, cam)), this.stats.starts++;
+      if (still && !this.next && (s.pending || Math.abs(rest.x) > 1e-3 || Math.abs(rest.y) > 1e-3)) (this.next = makeShot(this.spare, view, frameId, dpr, vp, cam)), this.stats.starts++;
     } else if (s && s.frameId === frameId) {
       // Another zoom or size: the kept picture scaled (soft, as FigCraft's zoom preview, at any distance) until the zoom holds still, then the
       // new one is drawn a band at a time. A picture begun for another zoom is dropped: the newest view wins, as FigCraft's newest request.
-      if (this.next && (this.next.z !== z || this.next.w !== vp.width || this.next.h !== vp.height || this.next.dpr !== dpr)) this.next = null;
+      if (this.next && (this.next.z !== z || this.next.w !== vp.width || this.next.h !== vp.height || this.next.dpr !== dpr)) this.next = this.drop(this.next);
       const moving = now - this.zoomAt < SETTLE_MS;
       if (!this.next) {
         if (moving) (this.waiting = true), this.stats.waits++;
-        else (this.next = makeShot(view, frameId, dpr, vp, cam)), this.stats.starts++;
+        else (this.next = makeShot(this.spare, view, frameId, dpr, vp, cam)), this.stats.starts++;
       }
       // (while it moves, a preview of the view as it is now; one begun is finished first, so one always comes: the newest view is the next one's)
       // (FigCraft's kept_image_is_as_sharp_as_a_preview: none while a picture kept covers the view no softer than a preview would be)
-      const kept = this.kept(frameId);
+      const kept = this.kept(frameId, z);
       const covered = kept.some((x) => this.soft(x, z, dpr) <= PREVIEW_FACTOR && this.covers(x, cam, vp, z, 0));
       // (once the zoom stops, the sharp picture has the frames: a preview costs as much a thing, and drawn first it held the sharp one up.
       // Unless part of the view is bare: then a preview of it, whole at once, before the sharp one's bands)
-      const bare = !covered && this.bareShare(kept, cam, vp, z) > BARE_FINISH;
-      if (covered || (!moving && !bare)) this.previewNext = null;
+      const bare = !covered && this.roughShare(frameId, cam, vp, z, dpr) > BARE_FINISH;
+      if (covered || (!moving && !bare)) this.previewNext = this.drop(this.previewNext);
       else if (!this.previewNext && !(this.preview && this.preview.z === z && this.preview.frameId === frameId)) {
         // (a zoom out's preview as far out as the zoom will be when it is done, at most three levels)
         const lead = moving ? Math.max(-3, Math.min(0, this.zoomSpeed * this.previewMs * 2, this.zoomStep * 1.5)) : 0;
         // (a lead that reaches into another frame of the canvas is shortened: the preview stays in this one)
         let at: ReturnType<ViewAt<V>> = null;
         for (let l = lead; l < -0.05 && !at; l /= 2) at = this.viewAt(l);
-        this.previewNext = at ? makeShot(at.view, frameId, dpr, vp, at.cam, true) : makeShot(view, frameId, dpr, vp, cam, true);
+        this.previewNext = at ? makeShot(this.spare, at.view, frameId, dpr, vp, at.cam, true) : makeShot(this.spare, view, frameId, dpr, vp, cam, true);
       }
     } else {
       // Nothing to show scaled (the first frame, another frame of the canvas, a jump of many levels): drawn whole at once.
       this.clear();
-      this.shown = s = makeShot(view, frameId, dpr, vp, cam);
+      this.shown = s = makeShot(this.spare, view, frameId, dpr, vp, cam);
       this.whole(s, cam, vp, draw);
     }
     // (the bands first, then the newest pictures are laid down: one whole in this frame shows in this frame, never only in a next one that may not come)
     const t0 = performance.now();
-    const budget = still && now - this.zoomAt >= SETTLE_MS ? REST_BUDGET_MS : BAND_BUDGET_MS;
+    const budget = (still && now - this.zoomAt >= SETTLE_MS ? REST_BUDGET_MS : BAND_BUDGET_MS) * this.pace;
     // (a zoom out past every picture kept: the preview has a still view's time a frame, so the bare paper goes three times sooner; finished
     // in one frame, a far view of thousands of things took 200 to 500 ms)
-    const previewBudget = this.previewNext && this.bareShare(this.kept(frameId), cam, vp, z) > BARE_FINISH ? REST_BUDGET_MS : BAND_BUDGET_MS;
+    const previewBudget = (this.previewNext && this.roughShare(frameId, cam, vp, z, dpr) > BARE_FINISH ? REST_BUDGET_MS : BAND_BUDGET_MS) * this.pace;
     if (this.previewNext && this.stepShot(this.previewNext, draw, previewBudget)) {
       this.previewMs = 0.5 * this.previewMs + 0.5 * (performance.now() - this.previewNext.begun);
+      this.drop(this.preview);
       (this.preview = this.previewNext), (this.previewNext = null), this.stats.previews++;
     }
     if (this.next && this.stepShot(this.next, draw, budget - (performance.now() - t0))) {
+      this.drop(this.shown);
       this.shown = this.next;
       this.next = null;
       this.dirty = this.shown.later; // (what changed while it was drawn: drawn again on the next frame)
@@ -355,7 +419,7 @@ export class RetainedView<V> {
     }
     // Between zooms: every picture kept, the sharpest first and each softer one only where the sharper do not reach (a picture enlarged k
     // times is k times softer; a preview starts PREVIEW_FACTOR times softer). Laid under, a soft one glowed through the sharp one's gaps.
-    this.layAll(into, this.kept(frameId).sort((a, b) => this.soft(a, z, dpr) - this.soft(b, z, dpr)), cam, vp, z, dpr);
+    this.layAll(into, this.kept(frameId, z).sort((a, b) => this.soft(a, z, dpr) - this.soft(b, z, dpr)), cam, vp, z, dpr);
   }
 
   /**
@@ -366,14 +430,18 @@ export class RetainedView<V> {
   private rebase(frameId: number, cam: Camera, vp: Viewport, z: number): void {
     // (the view as it is now, in the old frame's numbers: the camera last laid down was a zoom step ago, and put them a step off)
     const old = this.lastFrame, was = this.camIn(old);
-    this.next = this.previewNext = this.surroundNext = null;
+    this.next = this.drop(this.next);
+    this.previewNext = this.drop(this.previewNext);
+    this.dropSurroundNext();
     if (!was) return this.clear();
     const wasZ = was.zi + was.zf;
     this.lastZ = z - (wasZ - this.lastZ); // (the zoom's speed goes on across)
     const carry = (s: Shot<V> | null): Shot<V> | null => {
-      if (!s || s.frameId !== old) return null;
+      if (!s || s.frameId !== old) return this.drop(s);
       const at = worldToScreen(was, vp, s.origin), k = 2 ** (wasZ - s.z);
-      if (at.x >= vp.width || at.y >= vp.height || at.x + s.w * k <= 0 || at.y + s.h * k <= 0) return null;
+      // (so far off that its place is past any number: not in view. Carried, it threw on this frame and on every one after, and the view stayed as it was)
+      if (!Number.isFinite(at.x) || !Number.isFinite(at.y) || !Number.isFinite(at.x + s.w * k) || !Number.isFinite(at.y + s.h * k)) return this.drop(s);
+      if (at.x >= vp.width || at.y >= vp.height || at.x + s.w * k <= 0 || at.y + s.h * k <= 0) return this.drop(s);
       s.frameId = frameId;
       s.z = z - (wasZ - s.z);
       s.origin = screenToWorld(cam, vp, at);
@@ -388,9 +456,14 @@ export class RetainedView<V> {
     if (!this.shown) this.clear();
   }
 
-  /** The whole pictures of frame `frameId`: the one shown, the preview, what is round the view. */
-  private kept(frameId: number): Shot<V>[] {
-    return [this.shown, this.preview, ...this.surrounds.values()].filter((x): x is Shot<V> => !!x && x.frameId === frameId);
+  /** The whole pictures of frame `frameId` worth showing at zoom `z`: the one shown, the preview, what is round the view. */
+  private kept(frameId: number, z: number): Shot<V>[] {
+    return [this.shown, this.preview, ...this.surrounds.values()].filter((x): x is Shot<V> => !!x && x.frameId === frameId && (x === this.shown || 2 ** (z - x.z) <= MAX_ENLARGE));
+  }
+
+  /** How much of the view has nothing better than a very soft picture. */
+  private roughShare(frameId: number, cam: Camera, vp: Viewport, z: number, dpr: number): number {
+    return this.bareShare(this.kept(frameId, z).filter((x) => this.soft(x, z, dpr) <= PREVIEW_FACTOR ** 2), cam, vp, z);
   }
 
   /** How soft `x` looks laid at zoom `z` (1: sharp). One shrunk, with a thing drawn flat there that is no longer that coarse, is laid last, only where nothing else reaches: that thing is a flat box in it. */
@@ -407,7 +480,8 @@ export class RetainedView<V> {
 
   /** Where each picture lies laid at zoom `z` (CSS px: left, top, right, bottom). */
   private rectsOf(list: Shot<V>[], cam: Camera, vp: Viewport, z: number): number[][] {
-    return list.map((s) => { const at = worldToScreen(cam, vp, s.origin), k = 2 ** (z - s.z); return [at.x, at.y, at.x + s.w * k, at.y + s.h * k]; });
+    // (past the edges of the picture of all of the canvas there is only paper)
+    return list.map((s) => { if (s === this.surrounds.get(ALL) && !s.stale) return [-1e9, -1e9, 1e9, 1e9]; const at = worldToScreen(cam, vp, s.origin), k = 2 ** (z - s.z); return [at.x, at.y, at.x + s.w * k, at.y + s.h * k]; });
   }
 
   /** How much of the view no picture of `list` reaches (0 to 1, on a 16 by 16 grid). */
@@ -458,21 +532,27 @@ export class RetainedView<V> {
 
   /** Draw (some of) the first picture of what is round the view that is missing, out of date, for another zoom, or short of the view. */
   private stepSurround(frameId: number, dpr: number, vp: Viewport, z: number, cam: Camera, draw: DrawArea<V>, budget: number): void {
+    if (this.surroundNext && this.surroundNext.level !== ALL && Math.abs(this.surroundNext.shot.z - (z - this.surroundNext.level)) > 1e-3) this.dropSurroundNext(); // (begun for another zoom)
     if (!this.surroundNext) {
       // (FigCraft's `reaches`: drawn again once a pan takes the view within a third of a view of its edge; a zoom a hair off, as the camera
       // rounds it, is the same zoom)
-      const level = SURROUND_LEVELS.find((l) => { const r = this.surrounds.get(l); return !r || r.stale || Math.abs(r.z - (z - l)) > 1e-3 || r.frameId !== frameId || r.dpr !== dpr || r.w !== vp.width || r.h !== vp.height || !this.covers(r, cam, vp, z, 1 / 3); });
+      const level = [ALL, ...SURROUND_LEVELS].find((l) => {
+        const r = this.surrounds.get(l);
+        if (!r || r.stale || r.frameId !== frameId || r.dpr !== dpr || r.w !== vp.width || r.h !== vp.height) return this.viewAt(-l) !== null;
+        return l !== ALL && this.viewAt(-l) !== null && (Math.abs(r.z - (z - l)) > 1e-3 || !this.covers(r, cam, vp, z, 1 / 3));
+      });
       if (level === undefined) return;
       // (no time left in this frame: another is asked for. Returning quietly here, when the sharp picture had just taken the frame, left
       // nothing to ask for one, and what is round the view was never drawn)
       if (budget < 1) return void (this.waiting = true);
       const at = this.viewAt(-level);
       if (!at) return;
-      this.surroundNext = { level, shot: makeShot(at.view, frameId, dpr, vp, at.cam) };
+      this.surroundNext = { level, shot: makeShot(this.spare, at.view, frameId, dpr, vp, at.cam) };
     }
     const n = this.surroundNext;
     if (budget < 1) return;
     if (this.stepShot(n.shot, draw, budget)) {
+      this.drop(this.surrounds.get(n.level) ?? null);
       this.surrounds.set(n.level, n.shot);
       this.surroundNext = null;
       this.stats.surrounds++;
