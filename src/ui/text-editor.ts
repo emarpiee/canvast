@@ -859,35 +859,24 @@ export function domToBlocks(root: HTMLElement): Block[] {
     for (; el && el !== root; el = el.parentElement) if (el.tagName !== "A" && getComputedStyle(el).textDecorationLine.includes(line)) return true;
     return false;
   };
+  const blank = (): void => {
+    end();
+    blocks.push({ type: "p", spans: [] });
+  };
+  /** A line ends here: with nothing on it, it is a blank line. */
+  const lineBreak = (type: BlockType): void => (type === "ul" || type === "ol" || (cur && (cur as { spans: Span[] }).spans.length) ? end() : blank());
   const walk = (n: Node, type: BlockType, blockPx = rootPx, level = 0): void => {
     if (n.nodeType === Node.TEXT_NODE) {
-      const text = (n as Text).data.replace(/[\u00a0\r\n]/g, " ");
-      if (!text) return;
-      if (!cur) start(type, level);
-      const el = n.parentElement!;
-      const cs = getComputedStyle(el);
-      const scale = Math.round((parseFloat(cs.fontSize) / blockPx) * 10000) / 10000;
-      const link = linkOf(el);
-      cur!.spans.push({
-        text,
-        bold: Number(cs.fontWeight) >= 600 && Number(cs.fontWeight) > rootWeight,
-        italic: cs.fontStyle !== rootStyle,
-        ...(decorated(el, "underline") ? { underline: true } : {}),
-        ...(decorated(el, "line-through") ? { strike: true } : {}),
-        ...(cs.color !== rootColor ? { color: hexOfCss(cs.color) } : {}),
-        ...(Math.abs(scale - 1) > 0.004 ? { scale } : {}),
-        ...(fontOf(cs.fontFamily) ? { font: fontOf(cs.fontFamily)! } : {}),
-        ...(link ? { link } : {}),
+      // (Shift+Enter: Chromium types a line break into the words themselves)
+      (n as Text).data.split(/\r?\n/).forEach((line, i) => {
+        if (i) lineBreak(type);
+        words(n, line.replace(/[\u00a0\r]/g, " "), type, blockPx, level);
       });
       return;
     }
     if (!(n instanceof HTMLElement)) return;
     const tag = n.tagName;
-    const blank = (): void => {
-      end();
-      blocks.push({ type: "p", spans: [] });
-    };
-    if (tag === "BR") return type === "ul" || type === "ol" || (cur && (cur as { spans: Span[] }).spans.length) ? end() : blank();
+    if (tag === "BR") return lineBreak(type);
     if (tag === "UL" || tag === "OL") {
       end();
       // (a list inside an item is one level deeper)
@@ -904,6 +893,25 @@ export function domToBlocks(root: HTMLElement): Block[] {
       return end();
     }
     for (const c of n.childNodes) walk(c, type, blockPx, level);
+  };
+  const words = (n: Node, text: string, type: BlockType, blockPx: number, level: number): void => {
+    if (!text) return;
+    if (!cur) start(type, level);
+    const el = n.parentElement!;
+    const cs = getComputedStyle(el);
+    const scale = Math.round((parseFloat(cs.fontSize) / blockPx) * 10000) / 10000;
+    const link = linkOf(el);
+    cur!.spans.push({
+      text,
+      bold: Number(cs.fontWeight) >= 600 && Number(cs.fontWeight) > rootWeight,
+      italic: cs.fontStyle !== rootStyle,
+      ...(decorated(el, "underline") ? { underline: true } : {}),
+      ...(decorated(el, "line-through") ? { strike: true } : {}),
+      ...(cs.color !== rootColor ? { color: hexOfCss(cs.color) } : {}),
+      ...(Math.abs(scale - 1) > 0.004 ? { scale } : {}),
+      ...(fontOf(cs.fontFamily) ? { font: fontOf(cs.fontFamily)! } : {}),
+      ...(link ? { link } : {}),
+    });
   };
   for (const c of root.childNodes) walk(c, "p");
   end();

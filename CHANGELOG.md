@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.107 — Shift+Enter in texts (2026-12-11)
+
+- **Fixed:** a line started with `Shift+Enter` in a text or a speech balloon was joined to the one before ([Text](README.md#text))
+
 ## 1.3.106 — Blank lines in texts (2026-12-11)
 
 - **Fixed:** blank lines in a text or a speech balloon were lost, and words pasted on the canvas ran their lines together ([Text](README.md#text))
