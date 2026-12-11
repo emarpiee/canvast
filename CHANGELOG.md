@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.122 — Things called what they are (2026-12-11)
+
+- **Fixed:** the canvas search called a sheet, a shape, a speech balloon, a video or a note a stroke or a picture, and found every shape for *stroke*; a sheet without a name was a rectangle in the list `Ctrl` shows. Each is called what it is, with its icon ([Search on the canvas](README.md#search-on-the-canvas))
+
 ## 1.3.121 — Paste where you point, as big as it is (2026-12-11)
 
 - **Changed:** what is pasted is as big as it is, whatever the zoom it was copied at: it came out at about the size it had on the screen, rounded up or down ([Arranging and snapping](README.md#arranging-and-snapping))

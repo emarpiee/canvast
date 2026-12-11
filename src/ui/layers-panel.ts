@@ -15,6 +15,7 @@ import { isBoolMember, isResult } from "../doc/boolean-group";
 import { ancestorsOf, isContainer } from "../doc/containers";
 import type { BoolOp } from "../doc/boolean";
 import { plainText } from "../text/markdown";
+import { kindName } from "../search/kind-name";
 import { esc } from "./format";
 import { ICONS } from "./icons";
 import { panelHtml } from "./panel";
@@ -176,6 +177,8 @@ const boolIcon = (op: BoolOp): string => (op === "union" ? ICONS.squaresUnite : 
 export function labelOf(o: CanvasObject, names?: ReadonlyMap<string, string>): { icon: string; text: string; swatch?: string } {
   // (an adjustment shape: what it does, not its colour, ADR 0188)
   if (isBackdrop(o)) return { icon: ICONS.adjustShape, text: o.name || `Adjustment ${SHAPE_NAMES[o.shape ?? "path"].toLowerCase()}` };
+  if (o.kind === "path" && o.container) return { icon: o.container.comic ? ICONS.comicPanel : ICONS.sheetTool, text: o.name || kindName(o) };
+  if (o.kind === "path" && o.params?.link && !o.name) return { icon: ICONS.balloonConnector, text: kindName(o), swatch: inkOf(o).rgb };
   if (o.name) return { icon: o.kind === "stroke" ? ICONS.spline : o.kind === "image" ? ICONS.image : o.kind === "path" ? ICONS.vectorSquare : ICONS.type, text: o.name, ...(o.kind !== "image" ? { swatch: inkOf(o).rgb } : {}) };
   if (o.kind === "stroke") return { icon: ICONS.spline, text: "Stroke", swatch: o.color };
   if (o.kind === "path") return { icon: ICONS.vectorSquare, text: SHAPE_NAMES[o.shape ?? "path"], swatch: inkOf(o).rgb };

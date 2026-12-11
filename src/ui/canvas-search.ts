@@ -3,6 +3,7 @@ import { searchKeysHtml, searchWaysHtml } from "./search-parts";
 import { tagIsOrUnder } from "../doc/tags";
 import { mountSuggest } from "./search-suggest";
 import { extOf } from "../assets/file-kind";
+import { kindName } from "../search/kind-name";
 import { CANVAS_RECENT, rememberSearch } from "../search/history";
 import { paintRecent, paintSaveToggle, saveToggleHtml, wireRecent, wireSaveToggle, type SavedStore } from "./search-recent";
 import { CANVAS_ROWS, searchHelpButton, wireSearchHelp } from "./search-help";
@@ -156,7 +157,7 @@ export function mountCanvasSearch(host: HTMLElement, deps: SearchDeps): { open(p
     active = Math.min(active, Math.max(0, results.length - 1));
     paint();
   };
-  const noteOf = (o: CanvasObject): string => (o.kind === "image" ? "Picture" : o.kind === "text" ? "Text" : "Stroke") + (o.groups?.length ? " · in a group" : "");
+  const noteOf = (o: CanvasObject): string => kindName(o, o.kind === "image" ? names.get(o.assetId) : undefined, o.parent !== undefined ? deps.doc.get(o.parent) : undefined) + (o.groups?.length ? " · in a group" : "");
 
   mountSuggest(root.querySelector<HTMLElement>(".search-suggest")!, input, () => {
     // What the canvas has: in-canvas tags and the tags of the pictures' originals, and the file types of the items' names.

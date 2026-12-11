@@ -26,6 +26,7 @@ import { textOutline } from "../text/outline";
 import type { GradientStop, Paint } from "../doc/paint";
 import { isGradient, solidOf } from "../doc/paint";
 import { allEmphasised, plainText } from "../text/markdown";
+import { kindName } from "../search/kind-name";
 import type { BoolOp } from "../doc/boolean";
 import { boolGroupsOf, isBoolMember, isResult, operandOf, resultOf } from "../doc/boolean-group";
 import { ancestorsOf, descendantsOf, isContainer, isMaskSheet, rootsOf } from "../doc/containers";
@@ -2181,8 +2182,7 @@ function selectionName(doc: DocumentStore, sel: readonly CanvasObject[]): string
     const words = sel.find((w): w is TextObject => w.kind === "text" && parentOf(w) === o.id);
     if (words && firstWords(words.md)) return firstWords(words.md);
     // (what it is, in words a file name can say: a rectangle, a star, a speech balloon …)
-    const SHAPES: Record<string, string> = { rect: "rectangle", ellipse: "ellipse", line: "line", polygon: "polygon", star: "star", balloon: "speech balloon" };
-    return o.kind === "image" ? "picture" : o.kind === "path" ? (o.container ? "sheet" : (o.shape && SHAPES[o.shape]) || "path") : "drawing";
+    return o.kind === "stroke" ? "drawing" : kindName(o).toLowerCase();
   };
   const first = units[0] ?? sel[0];
   if (!first) return "selection";
