@@ -3027,14 +3027,18 @@ test("sharing (ADR 0184): on in Settings, a guest pairs with the code and the ho
     // kept until the app closes at first; a number of days instead is remembered
     const days = page.getByTestId("share-log-days");
     await expect(days).toHaveValue("0");
-    // Off: what was kept goes, and nothing more is written down
-    await days.selectOption("-1");
-    await expect(page.getByTestId("share-log")).toContainText("Keep log is off");
     await days.selectOption("7");
     await expect(days).toHaveValue("7");
     await page.getByTestId("share-activity").click();
     await expect(page.getByTestId("share-activity-dialog")).toContainText("Test laptop");
     await page.getByTestId("share-activity-dialog-close").click();
+    // Off: what was kept goes, and nothing more is written down
+    await days.selectOption("-1");
+    await expect(page.getByTestId("share-log")).toContainText("Keep log is off");
+    await page.getByTestId("share-activity").click();
+    await expect(page.getByTestId("share-activity-dialog")).toContainText("Nothing yet");
+    await page.getByTestId("share-activity-dialog-close").click();
+    await days.selectOption("7");
     // Reads only; hidden items' files only when shared.
     const file = await call(st.port, "/call", { ch: "canvast:read", args: ["library/shared.png"] }, token);
     expect(file.status).toBe(200);
