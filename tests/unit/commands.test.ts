@@ -131,6 +131,22 @@ describe("the command contract (ADR 0205)", () => {
     expect((await r.execute("edit:rename", { name: "y" })).ok).toBe(true);
   });
 
+  it("an outside caller reaches the person's files, a read too, only with their leave", async () => {
+    const r = new CommandRegistry();
+    let done = 0;
+    const c = (id: string, files?: () => boolean): Command => ({ id, title: "T", group: "G", hint: "h", risk: "read", ...(files ? { files } : {}), exec: () => void done++ });
+    r.setProvider("app", () => [c("library.search"), c("library.place"), c("notes.read"), c("read.items", () => true), c("item.move")]);
+    const reach = ["library.search", "library.place", "notes.read", "read.items"];
+    for (const id of reach) expect((await r.execute(id, {}, { caller: "agent" })).ok, id).toBe(false); // (no one to ask: refused)
+    r.setFileAsker(async () => false);
+    for (const id of reach) expect((await r.execute(id, {}, { caller: "agent" })).ok, id).toBe(false);
+    expect(done).toBe(0);
+    expect((await r.execute("item.move", {}, { caller: "agent" })).ok).toBe(true);
+    expect((await r.execute("library.search", {}, { caller: "ui" })).ok).toBe(true); // (the person's own)
+    r.setFileAsker(async () => true);
+    for (const id of reach) expect((await r.execute(id, {}, { caller: "agent" })).ok, id).toBe(true);
+  });
+
   it("an outside caller cannot run a refused command, and its run of a risky one waits for the person", async () => {
     const { r, log } = mk();
     expect((await r.execute("hidden.password", {}, { caller: "agent" })).ok).toBe(false);

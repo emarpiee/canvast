@@ -2336,7 +2336,7 @@ node canvast-tools.mjs mcp --headless ~/Art/my-workspace                        
 | **Export** | Everything on the canvas the workspace opens on, as one file in the folder (`--format` png, webp, jpeg, svg or pdf; `--background`), with Export's other choices as you last set them. The file's path is printed; a name already there gets ` (2)` |
 | **An AI agent** | `mcp --headless <workspace>` is the agent's MCP server, as `mcp` is, to canvast with no window: the agent starts it in its settings, and canvast opens and closes with the agent |
 | **The app** | `--app` names the desktop app (its AppImage or program), or set `CANVAST_APP` once |
-| **Asking first** | Commands that ask you in the app (deleting, hidden items, writing files) are refused with no window, unless `--allow` lets them run. The password and the AI agent settings are never the tools' |
+| **Asking first** | Commands that ask you in the app (deleting, hidden items, using or writing files) are refused with no window, unless `--allow` lets them run. The password and the AI agent settings are never the tools' |
 | **Pairing** | Each run makes a pairing code of its own and gives it to the app it starts; Settings > AI agents is not changed |
 
 ⚠️ Anyone on your network with a password can read what is shared (hidden items too, when you share them), and their device may keep copies or thumbnails of what it opened. Stop sharing when you are done.
@@ -2692,6 +2692,7 @@ Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Cod
 | Turn it on | **Settings > AI agents > Allow AI agents**. Off until you turn it on |
 | Pairing | Run the [canvast tools](#canvast-tools-without-the-app) and choose **Connect an AI agent**: they show a pairing code and what to put in the agent's settings. Type the code in **Pairing code**. The desktop app finds the code of the canvast tools on the same computer by itself: leave the field empty |
 | What it can do | Every action of canvast is a command with a name: the agent lists them, then runs them with their options (which items, which colour, which folder) and reads what happened: what it made, changed or removed. It can also make shapes, sheets and texts with their fill and outline, and read the items of a canvas (with their paint, and a pattern's settings), the boards and canvases, and a search of the Library |
+| Your files | Before an agent sees the names of your files, reads them or puts one on a canvas, canvast asks **Let … use your files?** It asks once for each agent; your answer, **Allow** or **Cancel**, holds until the agent disconnects. Canvases with files on them count: their items' names are the files' |
 | What asks you first | Deleting for good (*Delete everywhere*, Library items, canvases, boards), hidden items, replacing the workspace and writing files to the disk: canvast shows **An AI agent wants to…** with **Allow** and **Cancel**. Deleting things from a canvas does not ask: Undo brings them back |
 | What it never does | Passwords, unlocking hidden items, these settings, sharing on the network and erasing the trash for good stay yours |
 | Only look | **Agents read-only**: it can list, search and read, and changes nothing |

@@ -100,6 +100,8 @@ export interface Command {
   asks?: boolean;
   /** A `confirm` command Undo takes back whole: an agent's run of it does not ask while canvast is open before the person (with no window it still needs leave). */
   undoable?: boolean;
+  /** Whether this run tells or uses the person's files (their names too): an agent needs their leave (commands/files.ts). */
+  files?: (options: Options) => boolean;
   /** Why it cannot run now, or null when it can; given the options of a run (its `ids` are targets even when nothing is selected). */
   why?: (options?: Options) => string | null;
   /** (Old form of `why`) false when it cannot be done now. */

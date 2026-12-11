@@ -42,6 +42,19 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
     confirmLabel: "Allow",
     danger: true,
   }));
+  // The person's files (their names too) are theirs to give: each agent asks once, and the answer, yes or no, holds until the link closes.
+  const filesAllowed = new Map<string, Promise<boolean>>();
+  registry.setFileAsker((c, agent) => {
+    if (headless) return Promise.resolve(headless.allow);
+    let said = filesAllowed.get(agent);
+    if (!said) filesAllowed.set(agent, (said = confirmDialog({
+      title: `Let ${agent || "an AI agent"} use your files?`,
+      lines: [`It wants to: ${c.title}.`, "If you allow it, it can see the names of your files, read them and put them on a canvas.", "It asks only once: your answer holds until the agent disconnects."],
+      confirmLabel: "Allow",
+      danger: false,
+    })));
+    return said;
+  });
   // The desktop app pairs by itself: the canvast tools on this computer keep their code where the app can read it (desktop/tools-home.ts).
   let toolsCode = "";
   const readToolsCode = (): void => void desktopBridge()?.agentCode?.().then((c) => {
@@ -124,7 +137,10 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
     code: () => headless?.code || settings.get("agents.code") || toolsCode, // (typed, or the desktop app's: the code the canvast tools made on this computer)
     readOnly: () => settings.get("agents.readOnly"),
     say: (text) => { editor.message = text; editor.changed(); },
-    changed: showAgentChip,
+    changed: (on) => {
+      if (!on) filesAllowed.clear();
+      showAgentChip(on);
+    },
     watch: watchItems,
     ran: agentRan,
   });

@@ -1,3 +1,4 @@
+import { reachesFiles } from "./files";
 import { commandGuard } from "./guard";
 import type { Caller, Command, CommandProvider, CommandRow, Options, OptionSpec, ResolvedCommand, Result, RunContext } from "./types";
 import { REASON } from "./types";
@@ -35,6 +36,11 @@ export class CommandRegistry {
     this.aliases.set(old, now);
   }
 
+  /** Asks the person whether an outside caller may reach their files (the app sets it, and keeps the answer; without one the run is refused). */
+  private fileAsker: ((c: ResolvedCommand, agent: string) => Promise<boolean>) | null = null;
+  setFileAsker(fn: (c: ResolvedCommand, agent: string) => Promise<boolean>): void {
+    this.fileAsker = fn;
+  }
   setConfirmer(fn: (c: ResolvedCommand, options: Options, caller: Caller) => Promise<boolean>): void {
     this.confirmer = fn;
   }
@@ -199,10 +205,12 @@ export class CommandRegistry {
       if (c.paletteOnly) return { ok: false, error: `"${c.title}" is a control of the bar: run its command (${c.paletteOf ?? "see command_list"}).` };
       if (risk === "refused") return { ok: false, error: `"${c.title}" can only be done by the person, in the app.` };
       if (this.readOnlyCallers && risk !== "read") return { ok: false, error: "Outside callers may only read now (Settings: the connection is read-only)." };
-      if (risk === "confirm" && !c.asks) {
-        const ask = this.confirmer ? this.confirmer(c, options, ctx.caller).catch(() => false) : Promise.resolve(false);
-        return ask.then((yes) => (yes ? this.perform(c, options, ctx) : { ok: false, error: `The person did not allow "${c.title}".` }));
-      }
+      const files = reachesFiles(c, options), asks = risk === "confirm" && !c.asks;
+      if (files || asks) return (async (): Promise<Result> => {
+        if (files && !(await (this.fileAsker?.(c, ctx.agent ?? "") ?? Promise.resolve(false)).catch(() => false))) return { ok: false, error: `The person did not allow access to their files ("${c.title}"). Do not try again: ask them.` };
+        if (asks && !(await (this.confirmer?.(c, options, ctx.caller) ?? Promise.resolve(false)).catch(() => false))) return { ok: false, error: `The person did not allow "${c.title}".` };
+        return this.perform(c, options, ctx);
+      })();
     }
     return this.perform(c, options, ctx);
   }

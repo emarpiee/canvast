@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.126 — AI agents ask before using your files (2026-12-11)
+
+- **Added:** An AI agent asks before it reaches your files: their names, what is in them, or putting one on a canvas. It asks once, and your answer holds until it disconnects ([AI agents](README.md#ai-agents))
+
 ## 1.3.125 — AI agents delete without asking each time (2026-12-11)
 
 - **Changed:** An AI agent deleting things from a canvas no longer asks you each time (`Ctrl+Z` brings them back). *Delete everywhere*, deleting canvases, boards and Library items, hidden items and writing files still ask ([AI agents](README.md#ai-agents))

@@ -286,11 +286,11 @@ export function canvasCommands(a: CanvasActions): Command[] {
     cmd("read.items", "Read", "List the items", "Their id, kind, name and place on the view", "read", canvas, (o) => {
       const { rows, total } = a.items(o["all"] === true ? "all" : "view");
       return { ok: true, value: { items: rows, total }, ...(rows.length < total ? { note: `The first ${rows.length} of ${total}.` } : {}) };
-    }, { options: [{ name: "all", type: "boolean", doc: `every item of the canvas, not only those on the view (at most ${ITEMS_MAX.toLocaleString()})` }] }),
+    }, { files: (o) => a.items(o["all"] === true ? "all" : "view").rows.some((r) => r.kind === "image"), options: [{ name: "all", type: "boolean", doc: `every item of the canvas, not only those on the view (at most ${ITEMS_MAX.toLocaleString()})` }] }),
     cmd("read.selection", "Read", "List selected items", "Their id, kind, name and place on the view", "read", canvas, () => {
       const { rows, total } = a.items("selection");
       return { ok: true, value: { items: rows, total } };
-    }),
+    }, { files: () => a.items("selection").rows.some((r) => r.kind === "image") }),
 
     item("edit.group", "Arrange", "Group", "Move them as one", () => a.group()),
     item("edit.ungroup", "Arrange", "Ungroup", "Separate them again", () => a.ungroup()),

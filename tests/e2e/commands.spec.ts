@@ -99,6 +99,14 @@ test("a command given wrong options says so and changes nothing; an outside call
   await asks.getByRole("button", { name: "Cancel" }).click();
   await refused;
   expect(await p.evaluate(() => window.__canvastDebug.objects().length)).toBe(1);
+  // the person's files, even their names: an agent asks once, and the answer holds
+  const search = (): Promise<{ ok: boolean }> => p.evaluate(() => window.__canvastDebug.runCommand("library.search", { query: "kept" }, "agent"));
+  const first = search(), second = search();
+  await expect(asks).toContainText("use your files?");
+  await asks.getByRole("button", { name: "Allow" }).click();
+  expect((await first).ok && (await second).ok).toBe(true);
+  expect((await run("read.items")).ok).toBe(true);
+  await expect(asks).toHaveCount(0);
   // only the person may: an agent never changes the agents' own settings, whatever it asks
   const own = await p.evaluate(() => window.__canvastDebug.runCommand("settings.set", { key: "agents.readOnly", value: false }, "agent"));
   expect(own.ok).toBe(false);
