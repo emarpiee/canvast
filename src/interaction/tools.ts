@@ -58,7 +58,7 @@ import type { ItemLabel } from "../render/item-label";
 import type { ProjectedObject, ScreenBox } from "../render/projection";
 import { projectObject } from "../render/projection";
 import type { Seg, SnapTargets } from "./snap-points";
-import { MAX_SNAP_POINTS, snapTargets } from "./snap-points";
+import { MAX_SNAP_POINTS, MAX_SNAP_SHAPES, snapTargets } from "./snap-points";
 import { remadePatterns } from "../app/pattern";
 import { canRotate, selectedFrame } from "../render/scene-renderer";
 import { pointInPolygon } from "../render/geometry2d";
@@ -1906,6 +1906,9 @@ export function attachTools(
     // (nothing moving, a new shape being drawn: it has no level yet, and every thing is a line to start or end on)
     const sameLevel = (o: CanvasObject): boolean => !ids.length || levels.has(o.parent) || levels.has(o.id);
     const loose = (o: CanvasObject): boolean => !ids.length || !o.groups?.length || o.groups.some((gid) => movedGroups.has(gid));
+    // (the corners and sides of what moves line up with others' only for a few things, and never those of what is on a sheet that moves: of
+    // many, their box does, as design tools snap. Every corner of a full board tried at each step was a second a frame)
+    const exact = ids.reduce((n, id) => n + (chosen.has(doc.get(id)?.parent ?? "") ? 0 : 1), 0) <= MAX_SNAP_SHAPES;
     const target = (po: { obj: CanvasObject }): boolean => !chosen.has(po.obj.id) && !carried.has(po.obj.id) && sameLevel(po.obj);
     let box: ScreenBox | null = null;
     let ex: { minX: D.Dyadic; minY: D.Dyadic; maxX: D.Dyadic; maxY: D.Dyadic } | null = null;
@@ -1917,7 +1920,7 @@ export function attachTools(
       const b = frameBox(po); // (a text by its lines, as it is selected)
       // What a moving sheet or mask cuts is seen only inside it: it snaps by the cut's box (as the selection box shows), never by what is hidden.
       const cut = !!po.clip?.some((c) => chosen.has(c.obj.id));
-      if (chosen.has(po.obj.id) && !cut && !po.cover && onScreen(b) && src.length < 2 * MAX_SNAP_TARGETS) {
+      if (exact && chosen.has(po.obj.id) && !chosen.has(po.obj.parent ?? "") && !cut && !po.cover && onScreen(b) && src.length < 2 * MAX_SNAP_TARGETS) {
         const sh = shapeOnScreen(po);
         src.push(...sh.pts);
         srcRefs.push(...sh.refs);
@@ -2508,6 +2511,9 @@ export function attachTools(
     const b = editor.selectionBoxOnScreen;
     const over = g.kind === "none" && altDown && !!lastAt && !!b && effectiveTool() === "select" && !editor.blockEdit() && pointInPolygon(lastAt.x, lastAt.y, b.frame.corners.flat()) && !handleAt(b.frame, lastAt, true);
     el.classList.toggle("is-copy", (g.kind === "move" && !!g.copy) || over);
+    // (its picture is drawn ahead: canvas/drag-sprite.ts)
+    const may = !!lastAt && !!b && effectiveTool() === "select" && (g.kind === "press" || (g.kind === "none" && pointInPolygon(lastAt.x, lastAt.y, b.frame.corners.flat())));
+    if (may !== editor.mayDrag) (editor.mayDrag = may), editor.redraw();
   };
   const onPointerMove = (e: PointerEvent): void => {
     let boxLabel: string | null = null;

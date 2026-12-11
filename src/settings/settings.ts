@@ -388,6 +388,8 @@ export class SettingsStore {
   private wsAt = 0;
   /** Nothing was stored yet (a new browser, or after Start from scratch): the bars are in the app's own places already (ADR 0198). */
   readonly fresh: boolean = true;
+  /** The page was just wiped (Start from scratch): what the page before it wrote last, told late, is not taken back. */
+  wiped = false;
 
   constructor(private readonly storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null = safeLocalStorage()) {
     let raw: Record<string, unknown> = {};
@@ -430,7 +432,7 @@ export class SettingsStore {
    * before the reload came back as it was (B24). Keys this page changed since are not in that diff, so they are kept.
    */
   takeOutside(before: string | null, after: string | null): void {
-    if (after === null) return; // (cleared: Start from scratch, which reloads)
+    if (after === null || this.wiped) return; // (cleared: Start from scratch, which reloads)
     const parse = (t: string | null): Record<string, unknown> => {
       try {
         const v: unknown = t ? JSON.parse(t) : {};

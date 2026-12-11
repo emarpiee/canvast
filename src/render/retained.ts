@@ -221,6 +221,12 @@ export class RetainedView<V> {
     return !this.used || (!this.wanted && !this.next && !this.previewNext && !!this.shown && this.shown.z === this.lastZ && this.dirty !== "all" && !this.dirty.length);
   }
 
+  /** Whether a picture shown, or being drawn, has any of these things in it. */
+  holdsAny(ids: Iterable<string>): boolean {
+    for (const id of ids) if (this.shown?.boxes.has(id) || this.next?.boxes.has(id)) return true;
+    return false;
+  }
+
   /** How many things the picture shown holds. */
   get count(): number {
     return this.shown?.boxes.size ?? 0;

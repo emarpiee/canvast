@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.128 — Drags and Alt-drags begin and move smoothly (2026-12-11)
+
+- **Fixed:** Alt-dragging many things was slow: each step tried every corner and side of them against everything in view. Of more than 20 things moved at once, the box of them all lines up with others, not each one's corners ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Fixed:** A drag of things with many words no longer pauses as it begins: their picture is drawn while the pointer rests on them ([The endless canvas](README.md#the-endless-canvas))
+- **Fixed:** *Start from scratch* could leave the settings behind ([Your workspace and data](README.md#your-workspace-and-data))
+
+### For developers
+
+- An Alt-drag's copies share their originals' data (`copyInPlace`), and no text of them is made and read back.
+
 ## 1.3.127 — Moved things leave no ghost; Alt on a side resizes (2026-12-11)
 
 - **Fixed:** After things were dragged, a fast zoom showed them, blocky, where they had been, until another canvas was opened ([The endless canvas](README.md#the-endless-canvas))

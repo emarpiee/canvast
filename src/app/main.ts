@@ -1,3 +1,4 @@
+import { finishReset } from "../storage/reset";
 import { resizeEdges, resized } from "../ui/resize-edges";
 import { noteStyleVars } from "../notes/note-styles";
 import { setNoteKeyNames } from "../ui/note-editor";
@@ -297,7 +298,9 @@ async function start(): Promise<void> {
   const mainDoc = doc, mainEditor = editor, mainView = view;
   const notices = mountNotices(document.body, editor);
   // Device settings (ADR 0017): pen and select options come back after a reload.
+  const wiped = finishReset();
   const settings = new SettingsStore();
+  settings.wiped = wiped;
   // (any setting by its key, a command from the start: every part of the app writes a setting through it, setSetting)
   commands.setProvider("settings-core", () => settingsCore(settings, (k) => k in SETTINGS, refusedToAgents));
   // The places of the bars are the app's own now, not settings (ADR 0198): the Properties bar near the selection, the Actions bar at the bottom,

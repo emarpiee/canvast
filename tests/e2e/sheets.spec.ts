@@ -628,6 +628,29 @@ test("the Scale tool (K) scales a sheet and everything on it together, without S
   expect(k).toBeGreaterThan(1.3);
   expect((b1.maxY - b1.minY) / (b.maxY - b.minY), "its shape kept").toBeCloseTo(k, 1);
   expect((await wide(shape.id)) / s0, "what is on the sheet on it, as much").toBeCloseTo(k, 1);
+  // a balloon with words and a pattern on the inner sheet: all of them, as much
+  await p.evaluate(() => window.__canvastDebug.select([]));
+  const inner = all.find((o) => o.container && o.id !== outer.id)!;
+  const ib = await boxOf(inner.id);
+  await key(app, "q");
+  await drag(app, [Math.round(ib.minX) + 150, Math.round(ib.minY) + 20], [Math.round(ib.minX) + 250, Math.round(ib.minY) + 90]);
+  await p.mouse.dblclick(Math.round(ib.minX) + 200, Math.round(ib.minY) + 55);
+  await p.keyboard.type("Hi there");
+  await p.keyboard.press("Escape");
+  await key(app, "v");
+  await p.evaluate((id) => window.__canvastDebug.select([id]), inner.id);
+  for (const [id, o] of [["pattern.choose", { generator: "ripple" }], ["pattern.make", {}]] as const) expect(await p.evaluate(([i, x]) => window.__canvastDebug.runCommand(i as string, x as Record<string, unknown>), [id, o] as const)).toMatchObject({ ok: true });
+  const on = (await objs(app)).filter((o) => o.id !== outer.id);
+  expect(on.filter((o) => o.kind === "text")).toHaveLength(1);
+  expect(on.length, "the pattern's pieces too").toBeGreaterThan(all.length + 3);
+  const sizes = async () => new Map(await Promise.all(on.map(async (o) => [o.id, await wide(o.id)] as const)));
+  const was = await sizes();
+  await p.evaluate(() => window.__canvastDebug.runCommand("edit.selectAll"));
+  expect(await p.evaluate(() => window.__canvastDebug.runCommand("item.scale", { percent: 70 }))).toMatchObject({ ok: true });
+  await app.frame();
+  for (const [id, w] of await sizes()) expect(Math.abs(w - was.get(id)! * 0.7), `${on.find((o) => o.id === id)!.kind}: ${was.get(id)} to ${w}`).toBeLessThan(3);
+  await key(app, "Control+z");
+  await app.frame();
   // typed: half as big
   const s1 = await wide(shape.id);
   expect(await p.evaluate(() => window.__canvastDebug.runCommand("item.scale", { percent: 50 }))).toMatchObject({ ok: true });

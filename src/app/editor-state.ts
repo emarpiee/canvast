@@ -303,6 +303,12 @@ export class EditorState {
   readonly progressDone = new Set<string>();
   /** Another tab holds the writer lease: navigation and selection only. */
   readOnly = false;
+  /** The pointer rests over the selection, or presses it: a drag of it may begin. */
+  mayDrag = false;
+  /** Copies are being made right on their originals, to be dragged off. */
+  copying = false;
+  /** The copies last made right on their originals (an Alt-drag's): each one's original, and the document's revision before and after. */
+  copiedFrom: { of: ReadonlyMap<ObjectId, ObjectId>; was: number; revision: number } | null = null;
   private readonly listeners = new Set<() => void>();
 
   subscribe(fn: () => void): () => void {

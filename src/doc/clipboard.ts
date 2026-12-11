@@ -101,8 +101,6 @@ export function instantiate(p: ClipboardPayload, space: FrameSpace, zTop: number
   } catch (e) {
     throw new ClipboardError(`These objects belong to a space that this canvas does not have (${(e as Error).message}).`);
   }
-  const groupIds = new Map<string, string>();
-  const regroup = (g: string): string => groupIds.get(g) ?? (groupIds.set(g, newObjectId()), groupIds.get(g)!);
   const sameFrame = !!target && !!p.centre;
   let k = sameFrame ? Math.round(p.depth - target!.depth) : 0;
   if (sameFrame && target!.zoom !== undefined && p.zoom !== undefined) {
@@ -112,6 +110,26 @@ export function instantiate(p: ClipboardPayload, space: FrameSpace, zTop: number
     k = Math.round(seen ? target!.depth - target!.zoom - (p.depth - p.zoom) : p.zoom - target!.zoom);
   }
   const centre = sameFrame ? { x: D.parse(p.centre![0]), y: D.parse(p.centre![1]) } : null;
+  return { objects: copiesOf(objs, space, zTop, centre ? (o) => inFrame(
+    o,
+    target!.frame,
+    { x: D.add(target!.at.x, D.shift(D.sub(o.anchor.x, centre.x), k)), y: D.add(target!.at.y, D.shift(D.sub(o.anchor.y, centre.y), k)) },
+    o.unit + k,
+  ) : null, target?.onto), moved: sameFrame };
+}
+
+/**
+ * Copies of objects of this canvas where they are (an Alt-drag): new ids and links, every other field shared with the original (objects are
+ * never changed in place), so no text of it all is made and read back. In the order given, which is their stacking order.
+ */
+export function copyInPlace(objs: readonly CanvasObject[], space: FrameSpace, zTop: number): CanvasObject[] {
+  return copiesOf(objs.map((o) => (o.hidden || o.locked ? (({ hidden: _h, locked: _l, ...rest }) => rest as CanvasObject)(o) : o)), space, zTop, null);
+}
+
+/** `objs` with new ids, pointed at each other, placed by `place`, on top of everything. `onto`: as `instantiate`'s. */
+function copiesOf(objs: readonly CanvasObject[], space: FrameSpace, zTop: number, place: ((o: CanvasObject) => CanvasObject) | null, onto?: ObjectId | null): CanvasObject[] {
+  const groupIds = new Map<string, string>();
+  const regroup = (g: string): string => groupIds.get(g) ?? (groupIds.set(g, newObjectId()), groupIds.get(g)!);
   const ordered = [...objs].sort((a, b) => a.z - b.z);
   // (a frame copied with what is inside it: the copies name the copied frame; one copied alone keeps its frame)
   const copyId = new Map(ordered.map((o) => [o.id, newObjectId()]));
@@ -119,18 +137,11 @@ export function instantiate(p: ClipboardPayload, space: FrameSpace, zTop: number
   const cuts = new Set(ordered.flatMap((o) => (o.mask ? [o.mask.by] : [])));
   const out = ordered.map((o0, i): CanvasObject => {
     const o: CanvasObject = o0.isMask && !(o0.groups ?? []).some((g) => cuts.has(g)) ? (({ isMask: _m, ...rest }) => rest as CanvasObject)(o0) : o0;
-    const moved: CanvasObject = centre
-      ? inFrame(
-          o,
-          target!.frame,
-          { x: D.add(target!.at.x, D.shift(D.sub(o.anchor.x, centre.x), k)), y: D.add(target!.at.y, D.shift(D.sub(o.anchor.y, centre.y), k)) },
-          o.unit + k,
-        )
-      : o;
+    const moved = place ? place(o) : o;
     const links = linksCopied(moved, copyId);
     const { parent: from, ...loose } = moved;
-    const on = from !== undefined && copyId.has(from) ? copyId.get(from) : target?.onto === undefined ? from : isContainer(o) && from === undefined ? undefined : (target.onto ?? undefined);
+    const on = from !== undefined && copyId.has(from) ? copyId.get(from) : onto === undefined ? from : isContainer(o) && from === undefined ? undefined : (onto ?? undefined);
     return homeObject({ ...loose, ...links, id: copyId.get(o.id)!, z: zTop + 1 + i, ...(on !== undefined ? { parent: on } : {}), ...(o.attachmentTargetId !== null ? { attachmentTargetId: copyId.get(o.attachmentTargetId) ?? null } : {}), ...(o.groups ? { groups: o.groups.map(regroup) } : {}), ...(o.groupNames ? { groupNames: Object.fromEntries(Object.entries(o.groupNames).map(([k, v]) => [regroup(k), v])) } : {}), ...(o.boolOps ? { boolOps: Object.fromEntries(Object.entries(o.boolOps).map(([k, v]) => [regroup(k), v])) } : {}), ...(o.mask ? { mask: { ...o.mask, by: regroup(o.mask.by) } } : {}), ...(o.gen ? { gen: { ...o.gen, gid: regroup(o.gen.gid) } } : {}), ...(o.kind === "path" && o.result !== undefined ? { result: regroup(o.result) } : {}) } as CanvasObject, space);
   });
-  return { objects: out, moved: sameFrame };
+  return out;
 }

@@ -70,6 +70,24 @@ test("an edit, and every step of a drag, draws only its own area again, and show
   await p.keyboard.press("Control+z");
   await samePicture(app, "undone");
   expect((await stats(p)).whole, "the view was never drawn again whole").toBe(before);
+  // a copy dragged off with Alt, from a picture drawn ahead while the pointer rested on it: the thing stays, its copy goes along
+  const n = await p.evaluate(() => window.__canvastDebug.objects().length);
+  await p.mouse.move(361, 331);
+  await p.waitForTimeout(500);
+  await p.keyboard.down("Alt");
+  await p.mouse.down();
+  for (let i = 1; i <= 4; i++) { await p.mouse.move(361 + i * 60, 331 + i * 30); await app.frame(); }
+  await samePicture(app, "half-way through a copy's drag");
+  await p.mouse.up();
+  await p.keyboard.up("Alt");
+  await samePicture(app, "copied");
+  expect(await p.evaluate(() => window.__canvastDebug.objects().length)).toBe(n + 1);
+  await p.keyboard.press("Control+z");
+  await p.keyboard.press("Control+z");
+  await samePicture(app, "the copy undone");
+  await p.evaluate(() => window.__canvastDebug.runCommand("edit.selectAll"));
+  expect(await p.evaluate(() => window.__canvastDebug.objects().length)).toBe(n);
+  await p.evaluate(() => window.__canvastDebug.select([window.__canvastDebug.objects().at(-1)!.id]));
   await p.keyboard.press("Delete");
   await samePicture(app, "deleted");
   expect(app.consoleErrors).toEqual([]);

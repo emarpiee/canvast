@@ -12,12 +12,18 @@ export type Seg = readonly [number, number, number, number];
 /** Most corners and sides kept for one gesture (a dense view would make the gesture start slow). */
 export const MAX_SNAP_POINTS = 20_000;
 export const MAX_SNAP_SEGS = 20_000;
+/** Of more things moved at once than this, only the box of them all lines up with others. */
+export const MAX_SNAP_SHAPES = 20;
 /** Most moving corners and sides tested on one pointer move, spread evenly over all of them: a large drawing moved has hundreds of thousands, and its box still snaps whole (snap.ts). */
-export const MAX_SNAP_SOURCES = 1000;
+export const MAX_SNAP_SOURCES = 300;
 /** Sides closer to parallel than this (in radians, about 3°) can lie flush. */
 export const FLUSH_ANGLE = 0.052;
 
-const CELL = 32;
+/** The side of a cell (px), and how far apart a side is entered along itself: small, so a corner meets only the few sides truly near it (cells of 32 px
+ * and those round them held most of a zoomed-out canvas, thousands of sides a step of a drag). */
+const CELL = 16, STEP = 8;
+/** Sides are entered only this far out (px): past it nothing is dragged to. */
+const FAR = 20_000;
 const key = (cx: number, cy: number): number => cx * 100_003 + cy; // (screen cells: a few thousand per axis at most)
 
 export interface SnapTargets {
@@ -44,19 +50,28 @@ export function snapTargets(points: readonly number[], segs: readonly Seg[], str
   const kept = segs.slice(0, MAX_SNAP_SEGS);
   const segCells = new Map<number, number[]>();
   kept.forEach(([x0, y0, x1, y1], i) => {
-    const steps = Math.min(4000, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / CELL)); // (a query looks at the cells round it, so a cell a step misses is covered)
+    let from = 0, to = 1;
+    for (const [a, v] of [[x0, x1 - x0], [y0, y1 - y0]] as const) {
+      if (v !== 0) (from = Math.max(from, Math.min((-FAR - a) / v, (FAR - a) / v))), (to = Math.min(to, Math.max((-FAR - a) / v, (FAR - a) / v)));
+      else if (Math.abs(a) > FAR) to = -1;
+    }
+    if (to < from) return;
+    const steps = Math.ceil((Math.hypot(x1 - x0, y1 - y0) * (to - from)) / STEP); // (a query reaches half a step further: no cell is missed)
     for (let t = 0; t <= steps; t++) {
-      const f = steps ? t / steps : 0;
+      const f = from + (steps ? (t / steps) * (to - from) : 0);
       add(segCells, key(Math.floor((x0 + (x1 - x0) * f) / CELL), Math.floor((y0 + (y1 - y0) * f) / CELL)), i);
     }
   });
   return { pts, segs: kept, straight: new Set([...straight].filter((i) => i < kept.length)), ptCells, segCells };
 }
 
-/** Each target in the cells round (x, y); one in two cells is met twice, which a search for the closest does not mind. */
-function* near(cells: Map<number, number[]>, x: number, y: number): Generator<number> {
-  const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = cells.get(key(cx + i, cy + j)); if (l) yield* l; }
+/** The targets in the cells within `reach` of (x, y); one in two cells is met twice, which a search for the closest does not mind. */
+function near(cells: Map<number, number[]>, x: number, y: number, reach: number, each: (i: number) => void): void {
+  const x1 = Math.floor((x + reach) / CELL), y1 = Math.floor((y + reach) / CELL);
+  for (let cx = Math.floor((x - reach) / CELL); cx <= x1; cx++) for (let cy = Math.floor((y - reach) / CELL); cy <= y1; cy++) {
+    const l = cells.get(key(cx, cy));
+    if (l) for (let i = 0; i < l.length; i++) each(l[i]!);
+  }
 }
 
 /** The step through `n` sources that tests at most MAX_SNAP_SOURCES of them. */
@@ -80,14 +95,14 @@ export interface PointSnap {
 
 /** The closest corner-to-corner pair within `threshold`; `sources` are x, y pairs already moved by the pointer. */
 export function bestPointSnap(sources: ArrayLike<number>, t: SnapTargets, threshold = SNAP_PX): PointSnap | null {
-  let best: PointSnap | null = null;
+  let best = null as PointSnap | null;
   const n = sources.length / 2;
   for (let s = 0, step = strideOf(n); s < n; s += step) {
     const x = sources[2 * s]!, y = sources[2 * s + 1]!;
-    for (const i of near(t.ptCells, x, y)) {
+    near(t.ptCells, x, y, threshold, (i) => {
       const dist = Math.hypot(t.pts[2 * i]! - x, t.pts[2 * i + 1]! - y);
       if (dist <= threshold && (!best || dist < best.dist)) best = { source: s, target: i, dist };
-    }
+    });
   }
   return best;
 }
@@ -103,14 +118,14 @@ export interface OffsetSnap {
 
 /** The closest moving corner to any point of a side, within `threshold`. */
 export function bestEdgeSnap(sources: ArrayLike<number>, t: SnapTargets, threshold = SNAP_PX): OffsetSnap | null {
-  let best: OffsetSnap | null = null;
+  let best = null as OffsetSnap | null;
   const n = sources.length / 2;
   for (let s = 0, step = strideOf(n); s < n; s += step) {
     const x = sources[2 * s]!, y = sources[2 * s + 1]!;
-    for (const i of near(t.segCells, x, y)) {
+    near(t.segCells, x, y, threshold + STEP / 2, (i) => {
       const c = closestOnSeg(t.segs[i]!, x, y);
       if (c.dist <= threshold && (!best || c.dist < best.dist)) best = { source: s, dx: c.x - x, dy: c.y - y, dist: c.dist, seg: t.segs[i]! };
-    }
+    });
   }
   return best;
 }
@@ -120,26 +135,26 @@ export function bestEdgeSnap(sources: ArrayLike<number>, t: SnapTargets, thresho
  * `threshold` of that side: the move is along the side's normal only, so the shapes still slide along each other.
  */
 export function bestFlushSnap(sources: readonly Seg[], t: SnapTargets, threshold = SNAP_PX): OffsetSnap | null {
-  let best: OffsetSnap | null = null;
+  let best = null as OffsetSnap | null;
   for (let src = 0, step = strideOf(sources.length); src < sources.length; src += step) {
     const [a0, b0, a1, b1] = sources[src]!;
     const mx = (a0 + a1) / 2, my = (b0 + b1) / 2;
     const sa = Math.atan2(b1 - b0, a1 - a0);
-    for (const i of near(t.segCells, mx, my)) {
-      if (!t.straight.has(i)) continue;
+    near(t.segCells, mx, my, threshold + STEP / 2, (i) => {
+      if (!t.straight.has(i)) return;
       const seg = t.segs[i]!;
       const [x0, y0, x1, y1] = seg;
       let da = Math.abs(sa - Math.atan2(y1 - y0, x1 - x0)) % Math.PI;
       if (da > Math.PI / 2) da = Math.PI - da;
-      if (da > FLUSH_ANGLE) continue;
+      if (da > FLUSH_ANGLE) return;
       const len = Math.hypot(x1 - x0, y1 - y0);
-      if (!(len > 0)) continue;
+      if (!(len > 0)) return;
       const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
       const along = ((mx - x0) * (x1 - x0) + (my - y0) * (y1 - y0)) / len;
-      if (along < 0 || along > len) continue; // (the sides must face each other)
+      if (along < 0 || along > len) return; // (the sides must face each other)
       const d = (mx - x0) * nx + (my - y0) * ny;
       if (Math.abs(d) <= threshold && (!best || Math.abs(d) < best.dist)) best = { source: src, dx: -d * nx, dy: -d * ny, dist: Math.abs(d), seg };
-    }
+    });
   }
   return best;
 }

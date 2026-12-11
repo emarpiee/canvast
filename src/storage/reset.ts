@@ -41,10 +41,32 @@ export async function resetAllData(o: ResetOptions): Promise<void> {
     Storage.prototype.setItem = function (this: Storage, k: string, v: string): void {
       if (!k.startsWith("canvast") || k === "canvast-writer-lease") set.call(this, k, v);
     };
-    for (const k of Object.keys(localStorage)) if (k.startsWith("canvast")) localStorage.removeItem(k);
-    for (const k of Object.keys(sessionStorage)) if (k.startsWith("canvast")) sessionStorage.removeItem(k);
+    wipe();
   } catch {
     // blocked storage: nothing was kept there
   }
+  if (!o.keepSettings) history.replaceState({ ...(history.state as object | null), [WIPED]: true }, "");
   location.reload();
+}
+
+/** Says, across the reload, that everything was deleted. */
+const WIPED = "canvastWiped";
+const wipe = (): void => {
+  for (const k of Object.keys(localStorage)) if (k.startsWith("canvast")) localStorage.removeItem(k);
+  for (const k of Object.keys(sessionStorage)) if (k.startsWith("canvast")) sessionStorage.removeItem(k);
+};
+
+/** At the start, before any setting is read: whether the page was just wiped. What a page opened from a file wrote last can be lost over a
+ * reload (Chromium: settings/local-copy.ts), the deletion too: the settings came back, so they are deleted again. */
+export function finishReset(): boolean {
+  const state = history.state as Record<string, unknown> | null;
+  if (!state?.[WIPED]) return false;
+  const { [WIPED]: _done, ...rest } = state;
+  history.replaceState(Object.keys(rest).length ? rest : null, "");
+  try {
+    wipe();
+  } catch {
+    // blocked storage: nothing was kept there
+  }
+  return true;
 }

@@ -31,7 +31,7 @@ import { syncIndex } from "../scene/spatial-index";
 import { FrameIndex, cameraIn, isCoarse, worldBackdrop } from "../scene/frame-index";
 import type { Frame } from "../core/frames";
 import { fromLocal, localCamera, normalize } from "../core/frames";
-import { cmp, type Dyadic } from "../core/dyadic";
+import { cmp, ZERO, type Dyadic } from "../core/dyadic";
 import { worldBounds } from "../doc/edit-ops";
 import { AssetLibrary } from "../assets/asset-library";
 import { be } from "../doc/plural";
@@ -119,6 +119,8 @@ export function createCanvasView(d: CanvasViewDeps) {
     },
     /** These things do. */
     changed: (ids: Iterable<string>): void => {
+      // (copies right on what they were made from, about to be dragged: nothing looks different)
+      if (d.editor().copying) return;
       // (what was dragged, let go: its own picture stays over the kept one until that holds it again, drawn over the next frames)
       const held = spriteOn ? sprite.holds : null;
       if (!held) return dropKept(ids);
@@ -279,6 +281,18 @@ export function createCanvasView(d: CanvasViewDeps) {
   let spriteOn = false;
   /** How often the kept picture had been made anew when a drag ended. */
   let lingerSince = -1;
+  /** An effect was in view at the last frame drawn. */
+  let effectsShown = false;
+  /** What a drag of the selection moves: it, and what is on its sheets (one list until either changes). */
+  let dragged: { key: string; ids: string[] } | null = null;
+  const dragIds = (editor: EditorState): readonly string[] => {
+    const key = `${doc.revision}:${selectionKey(editor.selection)}`;
+    if (dragged?.key !== key) {
+      const picked = [...editor.selection].filter((id) => doc.get(id));
+      dragged = { key, ids: [...new Set([...picked, ...descendantsOf(doc.all(), new Set(picked.filter((id) => isContainer(doc.get(id)))))])] };
+    }
+    return dragged.ids;
+  };
   let backdrop: ({ f: Frame } & ReturnType<typeof worldBackdrop>) | null = null;
   /** Where the AI agent's pointer was last drawn (its next move glides from there). */
   let agentPointerAt: { x: number; y: number } | null = null;
@@ -308,6 +322,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       effectReach = Math.max(effectReach, coarse || ++looked > MAX_EFFECTS_LOOKED ? MAX_EFFECT_REACH : Math.min(MAX_EFFECT_REACH, adjustReach(po!)));
       if (blendMode || effectReach >= MAX_EFFECT_REACH) break;
     }
+    effectsShown = blendShown;
     // The kept picture (FigCraft's retained rendering): a pan draws the strips it uncovers, an edit its areas, a zoom
     // shows the picture scaled while the new one is drawn a band at a time. (`picture.enabled` off: drawn directly, as the picture check compares.)
     // (what is being moved, resized, written or coloured is drawn in it too, its areas drawn again at each step, as an edit's: the whole view
@@ -330,7 +345,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         const drop = new Set([...keptPreview.ids, ...now]);
         // (what its own picture shows: left out of the kept one already, or it is made anew without it, or with it again, over the next frames)
         for (const id of out ?? (sprite.lingers ? (sprite.holds ?? []) : [])) drop.delete(id);
-        if (out && keptPreview.out !== out && ![...out].every((id) => keptPreview.out?.has(id))) dropKept(out, true);
+        if (out && keptPreview.out !== out && ![...out].every((id) => keptPreview.out?.has(id)) && retained.holdsAny(out)) dropKept(out, true); // (copies just made for the drag are in no picture yet)
         if (drop.size) dropKept(drop);
         keptPreview = { of: editor.preview, ids: now, out };
       }
@@ -454,6 +469,12 @@ export function createCanvasView(d: CanvasViewDeps) {
       ({ visible, t1, t2, retained: kept } = drawScene(into, editor, settings, assets, theme, dpr, cam, fc, vp, shot, !moving));
       // (a new picture being drawn a band at a time: the next frame goes on with it)
       if (kept && retained.busy) invalidate();
+    }
+    // (at rest, the pointer on what is selected: the picture a drag of it would show is drawn ahead, some each frame)
+    if (!shot && editor.preview.kind === "none" && !sprite.lingers) {
+      const ids = editor.mayDrag && !moving && !retained.busy && retained.used && !editor.readOnly ? dragIds(editor) : null;
+      const going = (): EditorState => Object.create(editor, { preview: { value: { kind: "move", ids, frame: fc.f, dx: ZERO, dy: ZERO } } }) as EditorState;
+      if (sprite.prepare(ids, going, { fc, cam, vp, dpr, theme, assets, moving: false }, effectsShown)) invalidateOverlays();
     }
     if (!shot) {
       ctx.save();

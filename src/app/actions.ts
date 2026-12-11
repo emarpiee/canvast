@@ -63,7 +63,7 @@ import type { LayoutPatch, SheetLayout } from "../doc/model";
 import { localToWorld, mirrored, normalizeUnit, placeAbove, unionBounds, restack, rotateAbout, translate } from "../doc/edit-ops";
 import { expandToUnits, groupObjects, ungroupObjects, unitKey } from "../doc/groups";
 import type { AlignKey, GapKey, SortKey, Unit } from "../doc/arrange";
-import { buildPayload, ClipboardError, instantiate, parsePayload } from "../doc/clipboard";
+import { buildPayload, copyInPlace, ClipboardError, instantiate, parsePayload } from "../doc/clipboard";
 import { isOwnWriting, writeSystemClipboard } from "./system-clipboard";
 import type { ClipboardPayload } from "../doc/clipboard";
 import { depthOf } from "../core/frames";
@@ -387,6 +387,19 @@ export function duplicateSelection(doc: DocumentStore, editor: EditorState, view
   if (editor.blockEdit()) return;
   const objs = copiedObjects(doc, editor);
   if (!objs.length) return;
+  // (exactly on the originals, an Alt-drag's: nothing to place)
+  if (stepPx === 0) {
+    const copies = copyInPlace(objs, doc.space, doc.topZ()), was = doc.revision;
+    editor.copying = true;
+    try {
+      doc.commit(doc.transaction(`Duplicate ${copies.length} object${copies.length === 1 ? "" : "s"}`, copies));
+    } finally {
+      editor.copying = false;
+    }
+    editor.copiedFrom = { of: new Map(copies.map((o, i) => [o.id, objs[i]!.id])), was, revision: doc.revision };
+    editor.select(copies.map((o) => o.id));
+    return editor.changed();
+  }
   // Not through the clipboard, which keeps what was copied: the copy lands where the original is, a little offset.
   const depth = depthOf(view.frameCamera);
   const payload = buildPayload(objs, view.frame, Number(depth.levels) + depth.frac, view.frameCamera.z);
