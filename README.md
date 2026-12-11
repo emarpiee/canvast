@@ -183,7 +183,7 @@ Outside your workspace folders, in the app's data folder (above):
 
 | What | Where | Holds |
 | --- | --- | --- |
-| A working copy of each workspace | `Partitions/`, `library-db/`, `library-looks/` | Boards, canvases and the library, so the app opens fast. Hidden items' pictures and thumbnails are encrypted there; their names, tags and notes are readable there unless *Lock hidden names* is on (Settings > Privacy) |
+| A working copy of each workspace | `Partitions/`, `library-db/`, `library-looks/` | Boards, canvases and the library, so the app opens fast. Hidden items' pictures and thumbnails are encrypted there; their names, tags and notes are readable there only while they are open, or with *Lock hidden names* (Settings > Privacy) off |
 | This device's settings | `Partitions/` | Theme, shortcuts, panels, tools and the other *This device* settings (the workspace's are in its folder, with a copy here). Deleting it resets them; a backup restores them |
 | Recent workspaces | `workspaces.json`, `partitions.json` | Their folders' paths |
 | The window | `window.json` | Its frame, and its last size and place while *Remember window size* is on |
@@ -193,7 +193,7 @@ Outside your workspace folders, in the app's data folder (above):
 
 | Do | Why |
 | --- | --- |
-| Turn on *Lock hidden names* | The working copy then keeps no hidden item's name |
+| Leave *Lock hidden names* on | While the hidden items are locked, the working copy keeps no hidden item's name |
 | Leave *Remember the Hidden password* off | The password is asked each time |
 | Lock the hidden items before leaving the computer | Closing the app locks them too |
 | Avoid *Open in default app* for hidden items | The other app may keep its own copy or recent-files entry |
@@ -2947,7 +2947,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | ⚠️ Canvas files | Written about 2 s after editing pauses; another device waits for that |
 | ⚠️ Hidden items: deleted file | Deleting the readable file does not overwrite its disk blocks |
 | ⚠️ Hidden items: while locked | An item hidden while locked stays readable until the password is given |
-| ⚠️ Hidden items: this device | The app's cache keeps names and tags, unless *Lock hidden names* is on |
+| ⚠️ Hidden items: this device | The app's cache keeps names and tags while the hidden items are open (locked too, with *Lock hidden names* off) |
 | ⚠️ Hidden items: what shows | Canvas files and backups name content hashes; how many, how deep and how big can be seen in `.hidden/` |
 | ⚠️ Hidden items: browser backups | A backup made in the browser includes hidden items encrypted with its Hidden password (as the desktop app's); with no Hidden password set there, they go in readable |
 | ⚠️ Hidden items: lost keys | Losing both `.canvast/hidden.json` and its spare loses every hidden item: keep backups |
@@ -2962,7 +2962,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | Area | Limitation |
 | --- | --- |
 | Platform | Built for Linux: Windows, macOS and other systems are out of scope for now (open for contribution), with no packages for them or a Flatpak; watching the folder for outside changes is verified on Linux only. A `.cvst` copied in from another workspace is not taken in. A file changed in `library/` outside the app is looked at alone; a folder added or removed there makes canvast look through the whole of `library/` again. At start-up only the files that changed since the last look on this device are looked at (all of them the first time). A canvas file is written about 2 seconds after editing pauses: until then the edit is safe in the app's own storage on this device, but another device does not see it yet |
-| Hidden items in the desktop app | The files and index are encrypted, but: deleting the readable file does not overwrite the disk blocks it used; an item hidden while the key is locked stays a readable file until the password is given; the app's own cache on the device keeps hidden items' names and tags (their thumbnails only encrypted), unless *Lock hidden names* (Settings > Privacy) is on; a canvas file names the content hash of each picture placed on it (and a backup, the content hash of each hidden item); a backup made in the browser with no Hidden password set carries its hidden items readable. The names of `.hidden/`'s folders and files are encrypted, but how many there are, how deep they go and their sizes can be seen (as with other encrypting sync tools), and one name always gives the same encrypted name, so two hidden files or folders of the same name in one place can be told to share it. A name too long to encrypt into a file name (more than about 140 bytes) is kept, encrypted, in a small `.name` file beside it |
+| Hidden items in the desktop app | The files and index are encrypted, but: deleting the readable file does not overwrite the disk blocks it used; an item hidden while the key is locked stays a readable file until the password is given; the app's own cache on the device keeps hidden items' names and tags (their thumbnails only encrypted) while they are open, and locked too with *Lock hidden names* (Settings > Privacy) off; a canvas file names the content hash of each picture placed on it (and a backup, the content hash of each hidden item); a backup made in the browser with no Hidden password set carries its hidden items readable. The names of `.hidden/`'s folders and files are encrypted, but how many there are, how deep they go and their sizes can be seen (as with other encrypting sync tools), and one name always gives the same encrypted name, so two hidden files or folders of the same name in one place can be told to share it. A name too long to encrypt into a file name (more than about 140 bytes) is kept, encrypted, in a small `.name` file beside it |
 | Hiding speed | ⚠️ Hiding a file checks it fully before the original goes, so it takes time: about 40 MB/s and showing about 50 MB/s on a GitHub test machine, up to 2 GB a file. A faster disk helps |
 | Sync tools | Tested with the copy names sync tools use (`name (1).ext`, `name.sync-conflict-….ext`), not live with each tool. The same canvas changed on two devices at once is kept as two canvases, not merged; the same library item changed on both keeps the kept file's version. A canvas copy saved by another device waits 10 minutes before this device takes it. A copy of the hidden items under another Hidden password is opened only with `hidden-items.mjs`, and a hidden file encrypted by an older version whose entry was lost comes back without its name (`recovered-…`) if it was not sealed again first. Losing both `.canvast/hidden.json` and its spare `.canvast/keys/hidden.json` loses every hidden item: keep backups |
 | Copy file | The paste has been tried in KDE's file manager on a desktop; the `File managers` workflow tries it on a virtual screen (X11) in five Linux file managers. |

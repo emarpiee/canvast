@@ -52,7 +52,8 @@ export const libraryTesting = { compatMax: COMPAT_MAX_ITEMS };
 export const HIDDEN_ORPHAN_WAIT = { ms: 30_000 };
 /** Hidden items (hashes) and folders (`folder:<id>`) blanked in this device's cache while locked (app storage `meta`). */
 const BLANK_KEY = "hiddenBlanked";
-/** The hidden items the sealed index held when it was last written here: only those may be blanked (their details come back from it). */
+/** The hidden items (hashes) and folders (`folder:<id>`) the sealed index held when it was last written or read here: only those may be blanked
+ * (their details come back from it). */
 const INDEXED_KEY = "hiddenIndexed";
 /** Sealed files a backup put into `.hidden/`, taken in without that wait (app storage `meta`). */
 const NO_WAIT_KEY = "hiddenNoWait";
@@ -425,7 +426,11 @@ export class LibraryMirror {
       if (!read?.whole) hiddenWhole = false;
       hiddenFolders = read?.whole ? read.folders : (await this.lib.folders().catch(() => [])).filter((f) => f.hidden);
       const items = (read?.items ?? []).map(readItem).filter((i): i is LibraryItem => i !== null);
-      if (read?.whole) await this.refill(items, readFolders(hiddenFolders));
+      if (read?.whole) {
+        const held = readFolders(hiddenFolders);
+        await this.refill(items, held);
+        await this.setMeta(INDEXED_KEY, [...items.map((i) => i.hash), ...held.map((f) => `folder:${f.id}`)]);
+      }
       return items;
     };
     const withHidden = (raw: unknown): AssetFolder[] => readFolders([...(Array.isArray(raw) ? raw : []), ...hiddenFolders]);
@@ -518,7 +523,9 @@ export class LibraryMirror {
         blanked.add(e.hash);
       }
       const folders = await this.lib.folders();
-      const blankFolders = folders.map((f) => (f.hidden && !blanked.has(`folder:${f.id}`) ? (blanked.add(`folder:${f.id}`), { ...f, name: "Hidden folder" }) : f));
+      // (a folder hidden while the key was locked is not in the sealed index yet: its name is nowhere else)
+      const shown = new Set(visibleFolders(folders).map((f) => f.id));
+      const blankFolders = folders.map((f) => (!shown.has(f.id) && indexed.has(`folder:${f.id}`) && !blanked.has(`folder:${f.id}`) ? (blanked.add(`folder:${f.id}`), { ...f, name: "Hidden folder" }) : f));
       ops.push({ t: "meta", k: FOLDERS_KEY, v: blankFolders }, { t: "meta", k: BLANK_KEY, v: [...blanked] });
       await this.lib.apply(ops);
     });
@@ -1905,7 +1912,7 @@ export class LibraryMirror {
     const sealing = !!this.vault.dataKey && !blank;
     if (sealing && (index !== this.lastIndex || sealedFolders !== this.lastFolders || this.vault.indexWaiting) && (index !== "[]" || sealedFolders !== "[]" || (await this.vault.state()) !== "none")) {
       await this.vault.writeIndex(index, sealedFolders);
-      await this.setMeta(INDEXED_KEY, [...this.hiddenItems.keys()]);
+      await this.setMeta(INDEXED_KEY, [...this.hiddenItems.keys(), ...folders.filter((f) => !shown.includes(f)).map((f) => `folder:${f.id}`)]);
     }
     if (this.vault.dataKey) (this.lastIndex = index), (this.lastFolders = sealedFolders);
     // (the folders are now what the files say: with the hidden ones only when the sealed index was written; a folder hidden while locked

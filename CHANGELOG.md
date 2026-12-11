@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.117 — Hidden names locked from the start (2026-12-11)
+
+- **Changed:** *Lock hidden names* is on unless you turn it off, and says in plain words what it does ([What the desktop app keeps on this computer](README.md#what-the-desktop-app-keeps-on-this-computer))
+- **Fixed:** with *Lock hidden names* on, a folder hidden while the hidden items were locked could lose its name ([What the desktop app keeps on this computer](README.md#what-the-desktop-app-keeps-on-this-computer))
+
 ## 1.3.116 — Hidden names stay out of the log (2026-12-11)
 
 - **Fixed:** a hidden item opened through the shared folder had its name in the sharing log, as plain text: the log says only that a hidden item was opened ([Sharing](README.md#sharing-on-the-local-network))
