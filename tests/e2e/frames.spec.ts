@@ -1218,6 +1218,17 @@ test("layers panel: lists objects front to back, selects, hides and locks from i
   await p.keyboard.press("Enter");
   await expect(rows.nth(1).locator(".layer-name")).toHaveText("sky line");
   expect(await field(ids[1]!, "name")).toBe("sky line");
+  // Tab goes on to the next row's name; a double-click on a row's icon zooms to it.
+  await rows.nth(0).locator(".layer-name").dblclick();
+  await expect(panel.locator("[data-rename]")).toBeVisible();
+  await p.keyboard.press("Tab");
+  await expect(rows.nth(1).locator("[data-rename]")).toHaveValue("sky line");
+  await p.keyboard.press("Escape");
+  const cam = () => p.evaluate(() => JSON.stringify(window.__canvastDebug.camera()));
+  const camBefore = await cam();
+  await rows.nth(1).locator(".layer-icon").dblclick();
+  await expect.poll(cam).not.toBe(camBefore);
+  await p.keyboard.press("Home");
   // Group two layers and name the group.
   await rows.nth(0).click();
   await rows.nth(2).click({ modifiers: ["Control"] }); // Ctrl adds a row (Shift takes a range)

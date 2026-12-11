@@ -42,7 +42,7 @@ export const FIXED_SHORTCUTS: ReadonlyArray<{ group: string; items: readonly Fix
     group: "The browser's own",
     items: [
       { keys: "Ctrl+C, Ctrl+X, Ctrl+V", does: "Copy, cut and paste (the browser's clipboard: a page cannot give these other keys)" },
-      { keys: "Escape", does: "Cancel the gesture, then back to Select, then leave a group, then clear the selection" },
+      { keys: "Escape", does: "Cancel the gesture, then back to Select, then leave a boolean group, then clear the selection" },
       { keys: "Enter", does: "Finish what is being edited (a path, nodes, a crop, a text)" },
       { keys: "Tab", does: "Move between the buttons and fields" },
       { keys: "?", does: "Open this list (also the question mark button in the dock)" },

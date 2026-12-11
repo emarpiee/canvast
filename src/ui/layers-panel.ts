@@ -355,9 +355,18 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     if (source === "load") lastPress = null;
   });
   let renameOpenedAt = 0;
-  // view-state: (two presses on a name open its rename box)
+  // commands: view.fitSelection (two presses on an icon, the first having selected its row); (two on a name open its rename box)
   panel.addEventListener("pointerdown", (e) => {
     startRename = null;
+    const icon = (e.target as HTMLElement).closest(".layer-icon")?.closest<HTMLElement>("li.layer")?.dataset["key"];
+    if (icon) {
+      const now = performance.now();
+      if (lastPress?.key === `icon:${icon}` && now - lastPress.at < 500) {
+        lastPress = null;
+        pressCommand("view.fitSelection");
+      } else lastPress = { key: `icon:${icon}`, at: now };
+      return;
+    }
     const name = (e.target as HTMLElement).closest(".layer-name");
     const li = name?.closest<HTMLElement>("li.layer");
     if (!name || !li) return;
@@ -394,6 +403,17 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     e.stopPropagation();
     if (e.key === "Enter") endRename(true);
     else if (e.key === "Escape") endRename(false);
+    else if (e.key === "Tab" && renaming) {
+      // Tab: on to the next row's name (Shift+Tab: the one before)
+      e.preventDefault();
+      const rows = [...panel.querySelectorAll<HTMLElement>("li.layer")], at = rows.findIndex((r) => r.dataset["key"] === renaming!.key);
+      const next = rows[at + (e.shiftKey ? -1 : 1)];
+      endRename(true);
+      if (at < 0 || !next) return;
+      renaming = { key: next.dataset["key"]!, value: next.querySelector(".layer-name")?.textContent ?? "" };
+      renameOpenedAt = performance.now();
+      render();
+    }
   });
   // commands: layer.rename (endRename presses it)
   panel.addEventListener("focusout", (e) => {

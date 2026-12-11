@@ -3222,11 +3222,14 @@ export function attachTools(
         const m = doc.get(editor.openMask);
         editor.openMask = null;
         editor.select(m ? expandToUnits(doc.ordered(), [m], editor.entered) : []);
-      } else if (editor.entered.length) {
-        // Leave the group entered last; what was picked inside it stays selected.
+      } else if (editor.entered.length && [...doc.all()].some((o) => o.boolOps?.[editor.entered.at(-1)!])) {
+        // Leave the boolean group entered last; what was picked inside it stays selected. (any other group: everything is let go of at once)
         editor.entered = editor.entered.slice(0, -1);
         editor.changed();
-      } else editor.select([]);
+      } else {
+        editor.entered = [];
+        editor.select([]);
+      }
     } else if (e.key === "Delete" || e.key === "Backspace") {
       const d = editor.pathDraft;
       if (d) {

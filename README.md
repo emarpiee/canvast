@@ -507,12 +507,12 @@ Keep a master study in groups: the reference locked, the construction and the li
 
 | Feature | What it does |
 | --- | --- |
-| **Rows** | Group and nest, rename, hide, lock, re-stack, set opacity and blend mode, rotate. Select with `Ctrl` (toggle) and `Shift` (range) |
+| **Rows** | Group and nest, rename, hide, lock, re-stack, set opacity and blend mode, rotate. Select with `Ctrl` (toggle) and `Shift` (range). While renaming, `Tab` goes on to the next row (`Shift+Tab` the one before); a double-click on a row's icon zooms to it |
 | **Dragging rows** | One, or all of the selection. Onto the middle of a group, a boolean group or a sheet to put it inside, or onto the top or bottom edge of a row to put it before or after it at that row's level (out of a group or a sheet too), as deep as groups (16) and sheets (32) go; a line or a highlight shows where it will land. Held over a closed row, it opens |
 | **Names** | An item placed from the library takes the file's name at that moment as its layer name, and keeps it when the file is renamed later; a hidden item's name is not stored |
 | **What belongs to a shape** | A shape's words and a balloon's connectors are in its row: hiding, locking, moving or grouping the row takes them along. A row partly hidden or locked says so, and its eye or lock shows or unlocks all of it |
 | **Sheets** | A sheet's row holds what is on it, with its clip button and its auto layout badge |
-| **Groups with sheets** | A group holds the sheets, and what is on each stays on it. On the canvas a click takes the whole group; a double-click goes in, to the sheet, and another to what is on it. A group selected whole shows its own name. **Group** puts the group where its topmost thing is, all of it together; **Ungroup** (`Ctrl/⌘+Shift+G`) takes the group apart, or a sheet away from under what is on it |
+| **Groups with sheets** | A group holds the sheets, and what is on each stays on it. On the canvas a click takes the whole group; a double-click goes in, to the sheet, and another to what is on it; `Esc` lets go of everything. A group selected whole shows its own name. **Group** puts the group where its topmost thing is, all of it together; **Ungroup** (`Ctrl/⌘+Shift+G`) takes the group apart, or a sheet away from under what is on it |
 | **What is selected** | Its row is in the accent, what is inside it tinted lighter. A press under the rows selects nothing; `Alt` with a row's arrow opens all that is in it |
 
 ### Reveal and the Ctrl list

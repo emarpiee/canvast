@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.103 — Layers: zoom to a row, rename the next (2026-12-11)
+
+- **Added:** in Layers, a double-click on a row's icon zooms to it, and Tab while renaming goes on to the next row's name ([Layers](README.md#layers))
+- **Changed:** Escape in a group lets go of everything at once; a boolean group is still left first ([Layers](README.md#layers))
+
 ## 1.3.102 — Balloons snap by their sides (2026-12-11)
 
 - **Fixed:** a speech balloon lined up by the small steps of its curve, as if they were corners: it lines up by its sides ([Comics and storyboards](README.md#comics-and-storyboards))
