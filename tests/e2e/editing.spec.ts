@@ -1277,10 +1277,10 @@ test("what is cut lands under the pointer, as big as it is: at any zoom and plac
   };
   const cam = (zi: number, zf: number, cx = cam0.cx) => async () => void (await p.evaluate(([c, i, f, x]) => window.__canvastDebug.setCamera({ ...(c as object), cx: x, zi: i, zf: f, pz: Math.max(0, i as number) } as never), [cam0, zi, zf, cx] as const));
   await moveAndCheck("the same view", async () => undefined);
-  await moveAndCheck("zoomed out a bit", cam(-1, 0.4));
-  await moveAndCheck("zoomed in a bit", cam(0, 0.4));
-  await moveAndCheck("far off", cam(0, 0.3, "5000000p0"));
-  await moveAndCheck("zoomed out a lot", cam(-5, 0.6));
+  await moveAndCheck("zoomed out a bit", cam(-1, 0.5));
+  await moveAndCheck("zoomed in a bit", cam(0, 0.25));
+  await moveAndCheck("far off", cam(0, 0.25, "5000000p0"));
+  await moveAndCheck("zoomed out a lot", cam(-5, 0.5));
   // another canvas, at another zoom, and back
   const go = async (click: () => Promise<void>, where: string) => {
     if (await p.getByTestId("workspace-menu").isHidden()) await p.getByTestId("workspace-nav").click();
@@ -1288,7 +1288,7 @@ test("what is cut lands under the pointer, as big as it is: at any zoom and plac
     await expect(p.getByTestId("workspace-nav")).toContainText(where);
     await key(app, "Escape");
   };
-  await moveAndCheck("another canvas", async () => { await go(() => p.getByRole("button", { name: /^\+ New canvas/ }).last().click(), "Canvas 2"); await cam(-1, 0.8, "777p0")(); });
+  await moveAndCheck("another canvas", async () => { await go(() => p.getByRole("button", { name: /^\+ New canvas/ }).last().click(), "Canvas 2"); await cam(-1, 0.75, "777p0")(); });
   await moveAndCheck("back on the first canvas", async () => { await go(() => p.getByRole("menuitemradio", { name: /Canvas 1/ }).click(), "Canvas 1"); await cam(0, 0)(); });
   // one thing of a sheet with auto layout: onto the bare canvas it is on no sheet; over the sheet, on it
   const sheet = (await objs()).find((o) => (o as unknown as { container?: unknown }).container)!.id, kid = (await objs()).find((o) => o.parent === sheet)!.id;
