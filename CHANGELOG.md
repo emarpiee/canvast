@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.105 — Spaces and tabs in texts (2026-12-11)
+
+- **Added:** `Tab` in a text or a balloon's words types a tab ([Text](README.md#text))
+- **Fixed:** spaces and tabs typed in a text or a speech balloon were lost: several spaces became one, and those at the start of a line went ([Text](README.md#text))
+
 ## 1.3.104 — A press right after a pan (2026-12-11)
 
 - **Fixed:** a press on the selection right after a pan or zoom, in the gap between its things, drew a selection box and let go of it: it moves it ([Layers](README.md#layers))

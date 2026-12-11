@@ -5,7 +5,7 @@ import { parseFont } from "../../src/text/font";
 import type { Font } from "../../src/text/font";
 import { layoutOf, layoutText, setFont, LINE_HEIGHT } from "../../src/text/layout";
 import { LOOK_LIMITS, lookOf, withLook } from "../../src/text/text-style";
-import { allEmphasised, canonical, decorated, decorationOf, emphasised, listNumbers, listOf, listed, normalizeSpans, parse, serialize } from "../../src/text/markdown";
+import { allEmphasised, canonical, decorated, decorationOf, emphasised, keepSpaces, listNumbers, listOf, listed, normalizeSpans, parse, serialize } from "../../src/text/markdown";
 import type { Block } from "../../src/text/markdown";
 import { deserializeObject, frameBounds, localBounds, newObjectId, serializeObject, validateObject } from "../../src/doc/model";
 import type { TextObject } from "../../src/doc/model";
@@ -79,6 +79,29 @@ describe("markdown", () => {
     );
     expect(parse(md)).toEqual(blocks.map((b) => ({ type: b.type, spans: normalizeSpans(b.spans) })));
     expect(canonical(md)).toBe(md);
+  });
+
+  it("spaces and tabs are kept as typed, but for those that end a block: written so that Markdown keeps them", () => {
+    const sp = (text: string, bold = false) => ({ text, bold, italic: false });
+    const md = serialize([{ type: "p", spans: [sp("  a  b\tc   ")] }, { type: "p", spans: [sp("x ", true), sp("  y")] }]);
+    expect(md).toBe("&nbsp;&nbsp;a &nbsp;b&#9;c\n\n**x** &nbsp;&nbsp;y");
+    expect(parse(md).map((b) => b.spans.map((s) => s.text).join(""))).toEqual(["  a  b\tc", "x   y"]);
+    expect(canonical(md)).toBe(md);
+    expect(canonical("a   b")).toBe("a b"); // (hand-written Markdown: several are one)
+    expect(canonical("a ** b**")).toBe("a **b**");
+    expect(canonical(serialize([{ type: "p", spans: [sp("&nbsp; typed")] }]))).toBe("\\&nbsp; typed");
+    expect(canonical(keepSpaces("one   two\tthree\n\n-   item"))).toBe("one &nbsp;&nbsp;two&#9;three\n\n- item");
+    const at = (text: string, width = 100) => layoutText(text, width).lines.map((l) => l.glyphs.filter((g) => g.cp !== 32));
+    const w = layoutText("a b", 100).lines[0]!.glyphs[1]!.adv;
+    expect(at("a &nbsp;&nbsp;b")[0]![1]!.x - at("a b")[0]![1]!.x).toBeCloseTo(2 * w);
+    expect(at("&nbsp;&nbsp;b")[0]![0]!.x).toBeCloseTo(2 * w);
+    // a tab goes to a stop, the same for words of different lengths
+    expect(at("i&#9;b")[0]!.at(-1)!.x).toBeCloseTo(4 * w);
+    expect(at("l&#9;b")[0]!.at(-1)!.x).toBeCloseTo(4 * w);
+    // the spaces a line breaks at are not part of it (a centred line stays centred)
+    const broken = layoutText("word &nbsp;&nbsp;&nbsp;next", 3);
+    expect(broken.lines[0]!.glyphs.every((g) => g.cp !== 32)).toBe(true);
+    expect(broken.lines).toHaveLength(2);
   });
 
   it("keeps whitespace outside emphasis and drops empty blocks", () => {

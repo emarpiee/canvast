@@ -46,6 +46,28 @@ async function format(p: Page, menu: string, item: string): Promise<void> {
   await expect(p.getByTestId("text-editor"), "Escape closed the menu, not the text").toBeVisible();
 }
 
+test("spaces and tabs stay as typed, on the canvas and in the box again", async ({ app }) => {
+  const p = app.page;
+  await newText(p, 400, 300);
+  await p.keyboard.type("  a   b");
+  await p.keyboard.press("Tab");
+  await p.keyboard.type("c");
+  await expect(p.getByTestId("text-editor"), "Tab types a tab").toBeFocused();
+  await finish(p);
+  const [t] = await textObjects(p);
+  expect(t!.md).toBe("&nbsp;&nbsp;a &nbsp;&nbsp;b&#9;c");
+  const box = (await p.evaluate((id) => window.__canvastDebug.objectScreen(id)!.box, t!.id))!;
+  await p.mouse.dblclick((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2);
+  await expect.poll(() => p.getByTestId("text-editor").evaluate((e) => e.textContent)).toBe("  a   b\tc");
+  // (on the canvas the words are as wide as in the box)
+  const wide = await p.getByTestId("text-editor").evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; });
+  const pad = (t!["size"] as number) * 0.4;
+  expect(Math.abs(wide - (box.maxX - box.minX)), `${wide} px in the box, ${box.maxX - box.minX} on the canvas`).toBeLessThan(2 * pad);
+  await finish(p);
+  expect((await textObjects(p))[0]!.md).toBe(t!.md);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("type, format, save, reload and copy a text object as Markdown", async ({ app }) => {
   const p = app.page;
   await newText(p, 300, 300);

@@ -876,6 +876,7 @@ Set a cover's type: a title and a subtitle in fonts of your own.
 | --- | --- |
 | Click or drag | A click makes a text as wide as its words; a drag makes a box of that width |
 | Editing | Double-click to edit; `Esc` or `Ctrl/⌘+Enter` finishes |
+| Spaces and tabs | Kept as typed, but for those at the end of a line; a tab goes to the next stop, one every 4 spaces. Copied as Markdown they are `&nbsp;` and `&#9;`, which Markdown programs show as spaces |
 | Resizing | The left and right handles change only the width of the box, and the text wraps again at the same size; the other handles scale the text |
 
 | Feature | What it does |
@@ -2759,7 +2760,7 @@ Change any shortcut, with a warning when two clash.
 | Focus on selection · fit everything | `F` · `F` again |
 | Step to next object | `W` `A` `S` `D` |
 | Zen mode | `Z` (bars fade out until the pointer is over them) |
-| Text editing | `Ctrl/⌘+B` · `Ctrl/⌘+I` · `Tab` nests a list item · `Esc` or `Ctrl/⌘+Enter` finishes |
+| Text editing | `Ctrl/⌘+B` · `Ctrl/⌘+I` · `Tab` nests a list item, elsewhere types a tab · `Esc` or `Ctrl/⌘+Enter` finishes |
 | Resize | Drag a handle: shapes, sheets and note cards stretch (along their own sides when turned), pictures, videos and other files keep their proportions; `Shift` keeps proportions, `Alt` resizes about the middle, `Ctrl` turns snapping off. One turned too little to be seen still snaps. A box stops at a small size and never flips |
 | Turn | Drag the round handle above the selection (below it when the selection is near the top of the window); `Shift` turns by 15° |
 | Move straight | `Shift` while moving: only across or only up and down |

@@ -666,12 +666,15 @@ export function mountTextEditor(
     }
     // (typing: Tab in a list is a level deeper, as a word processor's)
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      // In a list, Tab makes the item a level deeper and Shift+Tab a level shallower; elsewhere the key leaves the box as usual.
+      // In a list, Tab makes the item a level deeper and Shift+Tab a level shallower; elsewhere Tab types a tab, and Shift+Tab leaves the box as usual.
       const at = getSelection()?.anchorNode;
       const inList = !!(at && (at.nodeType === Node.TEXT_NODE ? at.parentElement : (at as HTMLElement))?.closest("li"));
       if (inList) {
         e.preventDefault();
         document.execCommand(e.shiftKey ? "outdent" : "indent");
+      } else if (!e.shiftKey) {
+        e.preventDefault();
+        document.execCommand("insertText", false, "\t");
       }
       return;
     }
@@ -858,7 +861,7 @@ export function domToBlocks(root: HTMLElement): Block[] {
   };
   const walk = (n: Node, type: BlockType, blockPx = rootPx, level = 0): void => {
     if (n.nodeType === Node.TEXT_NODE) {
-      const text = (n as Text).data.replace(/[ \r\n\t]/g, " ");
+      const text = (n as Text).data.replace(/[\u00a0\r\n]/g, " ");
       if (!text) return;
       if (!cur) start(type, level);
       const el = n.parentElement!;

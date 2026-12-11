@@ -135,6 +135,8 @@ export const MARK_AT = 0.4;
 export const TASK_BOX = 0.62;
 export const ITEM_GAP = 0.2;
 export const LIST_INDENT = 1.5;
+/** A tab goes on to the next stop, one every so many spaces (the editing box: `tab-size` of `.text-editor`). */
+const TAB_SPACES = 4;
 export const BLOCK_SCALE: Record<BlockType, number> = { p: 1, h1: 2, h2: 1.5, h3: 1.25, h4: 1.1, h5: 0.9, h6: 0.8, ul: 1, ol: 1 };
 
 /** Advance in em of a character the bundled font lacks. */
@@ -256,6 +258,7 @@ interface Ch {
 interface Item extends Ch {
   gid: number;
   adv: number;
+  tab?: true;
   sub: boolean;
   /** The embedding level of the letter (0 left to right, 1 right to left, 2 a number in right to left text): see bidi.ts. */
   level: number;
@@ -333,6 +336,12 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
     const sameRun = (a: Ch, b: Ch): boolean => a.face === b.face && a.bold === b.bold && a.italic === b.italic && a.k === b.k && a.color === b.color && a.under === b.under && a.strike === b.strike && a.link === b.link;
     for (let i = 0; i < chars.length; ) {
       const c = chars[i]!;
+      if (c.cp === 9) {
+        // (a tab is a space as wide as the way to the next stop, known once its place on the line is)
+        out.push({ ...c, cp: 32, gid: advance(32, c.face).gid, adv: 0, sub: false, level: 0, tab: true });
+        i++;
+        continue;
+      }
       if (c.cp < 32) {
         i++;
         continue;
@@ -366,6 +375,13 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
     }
     return out;
   };
+  /** The stop after `x` (em of the block): every TAB_SPACES spaces, the one after when it is less than half a digit away, as a browser's. */
+  const tabStop = (x: number): number => {
+    const step = TAB_SPACES * advance(32).adv;
+    if (!(step > 0)) return x;
+    const next = (Math.floor(x / step + 1e-9) + 1) * step;
+    return next - x < advance(48).adv / 2 ? next + step : next;
+  };
   const lines: Line[] = [];
   let width = Number.isFinite(wrapEm) ? wrapEm : 0;
   let y = startY;
@@ -394,7 +410,7 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
     for (const sp of b.spans) {
       for (const c of sp.text) {
         const { cps, k } = caseOf(c.codePointAt(0)!, caps, wordStart);
-        wordStart = c === " ";
+        wordStart = c === " " || c === "\t";
         for (const cp of cps) {
           // bold and italic words: the family's own bold or italic file when the library has one, else made from the outline
           const v = variantOf(sp.font ?? assetId, sp.bold, sp.italic);
@@ -475,10 +491,14 @@ function compute(md: string, wrapEm: number, style: Required<Pick<TextStyle, "li
     };
     for (const c of items) {
       const a = { gid: c.gid, adv: c.adv };
+      if (c.tab) a.adv = (tabStop(x / s) - x / s) / c.k;
       const adv = a.adv * c.k * s;
       if (c.cp !== 32 && x + adv > avail && line.some((g) => g.cp !== 32) && !(lastSpace < 0 && roomBelow(x + adv))) {
         const carry = lastSpace >= 0 ? line.slice(lastSpace + 1) : [];
-        emit(lastSpace >= 0 ? line.slice(0, lastSpace) : line);
+        // (the spaces it breaks at hang past its end: a centred line is centred by its words)
+        let to = lastSpace >= 0 ? lastSpace : line.length;
+        while (to > 0 && line[to - 1]!.cp === 32) to--;
+        emit(line.slice(0, to));
         refit();
         line = carry;
         x = restIn + carry.reduce((t, g) => t + g.adv * s, 0);

@@ -847,6 +847,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
   padding: 0;
   min-height: 1lh; /* (one line of the text's own line height, set on the box with every other number from the layout) */
   white-space: pre-wrap;
+  tab-size: 4; /* (TAB_SPACES of text/layout.ts) */
   overflow-wrap: anywhere;
   font-kerning: none;
   font-variant-ligatures: none;

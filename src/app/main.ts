@@ -179,7 +179,7 @@ import { PHOTOCRAFT_FEATURES, createPhotoCraft } from "../artcraft/photocraft/ap
 import { describeFile } from "../assets/file-kind";
 import { styleOf, toolLook } from "../text/text-style";
 import { installTextFont } from "../text/inter";
-import { plainText } from "../text/markdown";
+import { keepSpaces, plainText } from "../text/markdown";
 import { descendantsOf, isContainer, rootsOf } from "../doc/containers";
 import { isResult } from "../doc/boolean-group";
 import { CameraHistory } from "./camera-history";
@@ -3459,7 +3459,7 @@ async function start(): Promise<void> {
     if (!words || isPlaceholderText(words)) return false;
     const vp = view.viewport;
     const at = screenToWorld(view.camera, vp, editor.pointerAt ?? { x: vp.width / 2, y: vp.height / 2 });
-    return textEditor.add(words, at, words.length > 60 || words.includes("\n") ? { widthPx: PASTED_TEXT_WRAP_PX } : undefined);
+    return textEditor.add(keepSpaces(words), at, words.length > 60 || words.includes("\n") ? { widthPx: PASTED_TEXT_WRAP_PX } : undefined);
   };
   // A picture of the copied things (PNG: one still at full size with its crop and adjustments, else at most 1024 px) next to the text (alone when the text would only say "N objects"), for other apps; the text stays what copySelection set,
   // which is how a paste here knows the objects are still ours. Best effort: a browser without the clipboard picture API keeps the text.
