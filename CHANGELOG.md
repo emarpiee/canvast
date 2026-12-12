@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.5 — Hiding big files reads ahead (2026-12-13)
+
+- **Changed:** hiding a big file reads its next part while the one before is encrypted and written, instead of one step after another (B9) ([Privacy and hidden items](README.md#privacy-and-hidden-items))
+
+### For developers
+
+- `Stress hidden` gives each step's longest freeze, and `half` hides only half the folders (a workspace half hidden, half not: B27)
+
 ## 1.4.4 — Gutters past corners (2026-12-13)
 
 - **Changed:** a comic page's gutter, a slanted one too, can be dragged past a panel's corner: the panels on each side are cut again along it (one gains the corner, the other loses it) instead of stopping there; it still stops where a panel would vanish or run into another (B49) ([Comic pages](README.md#comic-pages))

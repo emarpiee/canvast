@@ -14,6 +14,23 @@ const sealedTo = async (k: CryptoKey, src: Uint8Array, item: object, chunk?: num
 };
 
 describe("a file too big for the page", () => {
+  it("sealed past several windows, reading ahead while a slow write runs, the parts land in order and open to the same bytes (B9)", async () => {
+    const k = await key();
+    const src = new Uint8Array(40 * 1024 * 1024 + 12_345);
+    for (let i = 0; i < src.length; i += 4096) src[i] = (i >> 12) & 255;
+    const parts: Uint8Array[] = [];
+    let writing = 0;
+    await sealFileTo(k, onDisk(src), { hash: "big" }, async (b) => {
+      expect(++writing, "one write at a time").toBe(1);
+      await new Promise((r) => setTimeout(r, 5));
+      parts.push(b);
+      writing--;
+    });
+    const opened = await openFile(k, new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()));
+    expect(opened?.bytes.length).toBe(src.length);
+    expect(await sha256Hex(opened!.bytes.slice().buffer)).toBe(await sha256Hex(src.slice().buffer));
+  });
+
   it("SHA-256 a part at a time is the browser's, however it is cut", async () => {
     for (const n of [0, 1, 55, 56, 63, 64, 65, 119, 120, 1000, 100_003]) {
       const b = bytesOf(n);

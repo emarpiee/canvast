@@ -313,20 +313,31 @@ export async function sealFileTo(key: CryptoKey, src: Blob | DiskFile, item: obj
   await put(head);
   const n = Math.max(1, Math.ceil(src.size / chunk));
   const reach = Math.max(1, Math.floor(WINDOW / chunk)) * chunk;
-  for (let at = 0; at < n; ) {
-    const from = at * chunk;
-    const bytes = new Uint8Array(await src.slice(from, Math.min(src.size, from + reach)).arrayBuffer());
-    const count = Math.max(1, Math.ceil(bytes.length / chunk));
-    const sealed = await Promise.all(Array.from({ length: count }, async (_, k) => {
-      const i = at + k;
-      seen?.(i, bytes.subarray(k * chunk, Math.min(bytes.length, (k + 1) * chunk)));
-      return new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: streamNonce(prefix, i, i === n - 1) }, key, bytes.subarray(k * chunk, Math.min(bytes.length, (k + 1) * chunk))));
-    }));
-    const out = new Uint8Array(sealed.reduce((s, c) => s + c.length, 0));
-    let p = 0;
-    for (const c of sealed) (out.set(c, p), (p += c.length));
-    await put(out);
-    at += count;
+  // (B9: the next window is read while this one is sealed and the last one written: at most three windows held, the parts in order)
+  const windowAt = (at: number): Promise<ArrayBuffer> => src.slice(at * chunk, Math.min(src.size, at * chunk + reach)).arrayBuffer();
+  let next = windowAt(0);
+  let writing: Promise<void> = Promise.resolve();
+  try {
+    for (let at = 0; at < n; ) {
+      const bytes = new Uint8Array(await next);
+      const count = Math.max(1, Math.ceil(bytes.length / chunk));
+      if (at + count < n) next = windowAt(at + count);
+      const sealed = await Promise.all(Array.from({ length: count }, async (_, k) => {
+        const i = at + k;
+        seen?.(i, bytes.subarray(k * chunk, Math.min(bytes.length, (k + 1) * chunk)));
+        return new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: streamNonce(prefix, i, i === n - 1) }, key, bytes.subarray(k * chunk, Math.min(bytes.length, (k + 1) * chunk))));
+      }));
+      const out = new Uint8Array(sealed.reduce((s, c) => s + c.length, 0));
+      let p = 0;
+      for (const c of sealed) (out.set(c, p), (p += c.length));
+      await writing;
+      writing = put(out);
+      at += count;
+    }
+    await writing;
+  } finally {
+    next.catch(() => undefined); // (a read begun ahead of a failure is let go)
+    writing.catch(() => undefined);
   }
 }
 
