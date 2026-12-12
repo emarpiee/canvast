@@ -1,13 +1,14 @@
 # Changelog
 
+## 1.4.14 — The Library redraws at once again (2026-12-13)
+
+- **Fixed before release:** the Library's redraw a moment after a change (1.4.13) could come while words were typed in the details panel and take them away: it redraws at once again ([Privacy and hidden items](README.md#privacy-and-hidden-items))
+- Showing many items one after another stays as it was in memory: B67 is open for it
+
 ## 1.4.13 — Hiding light on memory (2026-12-13)
 
 - **Fixed:** hiding a big file reads a little at a time again: as fast as 1.4.5 (about 45 MB/s) and lower in memory than before it (under 1 GB at its peak for a 2 GB file) (B9) ([Privacy and hidden items](README.md#privacy-and-hidden-items))
-- **Fixed:** the Library redraws at most a few times a second while items are shown or hidden one after another, instead of once for each (B27) ([Privacy and hidden items](README.md#privacy-and-hidden-items))
-
-### For developers
-
-- `paced(run, ms)` (`src/ui/paced.ts`): runs at once, never twice at the same time, at most once each `ms`
+- **Fixed before release:** the Library redrew at most a few times a second while items changed one after another (undone in 1.4.14)
 
 ## 1.4.12 — Fewer files looked at (2026-12-13)
 
