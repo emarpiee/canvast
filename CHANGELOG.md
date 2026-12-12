@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.0 — A canvas that keeps up (2026-12-12)
+
+The canvas is drawn from one picture of the view kept as you work, as FigCraft does, so panning, zooming, hovering and dragging stay smooth on big boards, thousands of things at once included. A Scale tool scales everything together, paste lands under the pointer, AI agents ask before they reach your files, and the folder you share with other devices opens much faster.
+
+### Highlights
+
+- **Smooth on big boards:** pan, zoom, hover and drag stay smooth on a full canvas; dragging or Alt-dragging thousands of things runs at full speed. ([Rendering](README.md#rendering))
+- **Scale tool:** press `K` and drag a handle: everything selected grows or shrinks together, what is on its sheets too. The speech balloon moves to `Q`. ([Sheets](README.md#sheets))
+- **Paste where you point:** what you cut or copy lands under the pointer, as big as it was, on the sheet that is there. ([Arranging and snapping](README.md#arranging-and-snapping))
+- **AI agents ask first:** an agent asks once before it reads or uses your files, and no longer asks each time it deletes something you can undo. ([AI agents](README.md#ai-agents))
+- **A faster shared folder:** folders open at once, pictures a device already has are not sent again, in the app and the canvast tools; the sharing log can be turned off. ([Sharing on the local network](README.md#sharing-on-the-local-network))
+- **Text kept as typed:** spaces, tabs, blank lines and task lists stay in texts and balloons. ([Text](README.md#text))
+
+- **Docs:** the animation at the top of the README made again from the app as it is
+
 ## 1.3.133 — The manual and its pictures brought up to date (2026-12-12)
 
 - **Fixed:** right after a picture was placed, the Actions bar did not offer *Edit in PhotoCraft* for it until something else was selected ([PhotoCraft](README.md#photocraft))
