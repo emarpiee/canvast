@@ -20,7 +20,6 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 | B65 | An AI agent's permission box names the agent that asks, as the box for files does | medium | open | Offered; waits for the owner's yes |
 | B66 | PhotoCraft inside canvast moves to 0.24 or later once it keeps the theme chosen: its 0.24.6 web build goes back to its Pro theme at each start, and canvast can no longer choose the theme again for it | medium | open | Owner 2026-12-12: stay on 0.23.1 (the newest 0.23) until then; 0.24.6 also makes canvast 55 MB instead of 30 |
 | B9 | Hiding and showing big hidden items faster (about 30 to 60 MB/s today) | low | open | Waits for a decision: encrypting in the desktop app's main process means the key leaves the page |
-| B10 | Speed and memory measured on real devices (an older laptop, a phone), not only on the test machine | low | open | The benchmarks and the qualification matrix exist and were run on the test machine |
 | B26 | The Layers panel's row buttons show which state they are in: today some icons (such as the clipping and the frame toggles) look the same whether on or off | low | open | Icon audit of every Layers panel toggle first |
 | B6 | The next release (a minor version), with the patches since the last one | medium | closed | 1.4.0 (2026-12-12) |
 | B12 | Math in notes (formulas) | low | closed | 0.63.19 (branch feat/note-editor): KaTeX in the notes editor, with Mermaid diagrams |
@@ -51,6 +50,7 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 | B59 | A setting changed just before a reload (the canvas background colour) is sometimes lost in Chromium when the app is opened as a file, so it comes back as before | high | closed | 1.3.27: the settings' copy is taken back before the app draws anything |
 | B60 | "Turn into vector shapes" on the Actions bar shows for several SVG pictures selected at once, and turns each into editable shapes in its place (today it shows for one only) | high | closed | 1.3.93 |
 | B61 | Resizing a rotated sheet with "Scale content" on scales the shapes inside with it; today they skew and slide out of place | high | closed | 1.3.93 |
+| B10 | Speed and memory measured on real devices (an older laptop, a phone), not only on the test machine | low | removed | Dropped by the owner 2026-12-13 |
 | B14 | Choose what goes in a backup (Advanced export) | medium | removed | Found done: 0.55.34 |
 | B15 | A font's "Aa" on its card on a canvas | low | removed | Found done: 0.50.40 |
 | B16 | Search keywords in the library and on the canvas | medium | removed | Found done: 0.50.40 |
