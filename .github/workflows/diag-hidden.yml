@@ -1,0 +1,30 @@
+name: Diag hidden
+on:
+  push:
+    branches: [diag/hidden]
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: npx playwright install --with-deps chromium
+      - run: xvfb-run -a npm run test:snap -- --project=desktop tests/e2e/desktop.spec.ts -g sandboxed
+        env:
+          ELECTRON_DISABLE_SANDBOX: "1"
+      - run: mkdir -p prof && xvfb-run -a node scripts/stress-hidden.mjs --items 20000 --rounds 0 --big 0 --half --dir "$RUNNER_TEMP/stress" | tee stress.txt
+        env:
+          ELECTRON_DISABLE_SANDBOX: "1"
+          SHOWN: "300"
+          PROF: prof/p
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prof
+          path: prof
