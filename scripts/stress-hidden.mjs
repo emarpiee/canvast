@@ -126,9 +126,10 @@ async function measured(app, fn) {
       await sample();
     }
   })();
-  // (the longest the window froze: the longest time between two of its frames, B27)
+  // (the longest the window froze: its longest task, B27; not the time between frames, which a window in the background of the test's
+  // display draws once a second)
   const page = app.windows()[0];
-  await page?.evaluate(() => { const w = window, gaps = { max: 0, last: 0 }; w.__freeze = gaps; const tick = (t) => { if (w.__freeze !== gaps) return; if (gaps.last) gaps.max = Math.max(gaps.max, t - gaps.last); gaps.last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick); }).catch(() => undefined);
+  await page?.evaluate(() => { const gaps = { max: 0, obs: new PerformanceObserver((l) => { for (const e of l.getEntries()) gaps.max = Math.max(gaps.max, e.duration); }) }; gaps.obs.observe({ type: "longtask" }); window.__freeze = gaps; }).catch(() => undefined);
   const t = performance.now();
   try {
     await fn();
@@ -137,7 +138,7 @@ async function measured(app, fn) {
     await loop;
   }
   await new Promise((r) => setTimeout(r, 300));
-  const freeze = (await page?.evaluate(() => { const g = window.__freeze; window.__freeze = null; return g ? Math.round(g.max) : 0; }).catch(() => 0)) ?? 0;
+  const freeze = (await page?.evaluate(() => { const g = window.__freeze; window.__freeze = null; g?.obs.disconnect(); return g ? Math.round(g.max) : 0; }).catch(() => 0)) ?? 0;
   return { time: performance.now() - t, cpu, peak, byType, freeze };
 }
 
@@ -230,9 +231,9 @@ if (N > 0 && !BIG) {
     if (await asked.isVisible({ timeout: 2000 }).catch(() => false)) (await asked.fill(PW), await s.page.getByTestId("prompt-ok").click());
     await s.page.locator('[data-testid="assets-count"]').filter({ hasText: new RegExp(`^${H} items?$`) }).waitFor();
   }));
-  note("hidden mode ended (Exit), the Library view empty again", await measured(s.app, async () => {
+  note(`hidden mode ended (Exit), the Library view lists the ${(N - H).toLocaleString()} never hidden again`, await measured(s.app, async () => {
     await s.page.getByTestId("hidden-mode-exit").click();
-    await s.page.locator('[data-testid="assets-count"]').filter({ hasText: /^0 items?$/ }).waitFor();
+    await s.page.locator('[data-testid="assets-count"]').filter({ hasText: new RegExp(`^${N - H} items?$`) }).waitFor();
   }));
   const some = hiddenItems.slice(0, SHOWN).map((i) => i.hash);
   note(`show ${SHOWN.toLocaleString()} items one at a time`, await measured(s.app, async () => {
