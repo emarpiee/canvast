@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.9 — Grab measured (2026-12-13)
+
+- **Fixed before release:** the drawing changes of 1.4.6 to 1.4.8 for grabbing thousands are undone: measured, they did not shorten the pause (it is the one drawing of what is moved, B62 stays open) ([Names on the canvas](README.md#pictures))
+
 ## 1.4.8 — Outlines of thousands (2026-12-13)
 
 - **Fixed before release:** the outlines of thousands of selected things, drawn as one shape in 1.4.6, slowed every frame of a grab: they are drawn in batches of 200 (B62) ([Names on the canvas](README.md#pictures))
@@ -11,7 +15,7 @@
 
 ## 1.4.6 — Grabbing thousands at once (2026-12-13)
 
-- **Changed:** grabbing and letting go of thousands of selected things pauses less: their names are cut to fit once instead of clipped one by one, a name is checked only against the names near it, and their outlines are drawn as one stroke (B62) ([Rendering](README.md#rendering))
+- **Fixed before release:** tried for grabbing and letting go of thousands of selected things (undone in 1.4.9): their names are cut to fit once instead of clipped one by one, a name is checked only against the names near it, and their outlines are drawn as one stroke (B62) ([Rendering](README.md#rendering))
 
 ### For developers
 

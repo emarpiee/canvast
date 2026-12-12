@@ -326,10 +326,14 @@ export function drawOverlays(
     ctx.save();
     ctx.font = LABEL_FONT;
     ctx.textBaseline = "middle";
-    // (each already cut to its room with …: no clip, no save and restore per name, B62)
     for (const l of labels) {
       ctx.fillStyle = editor.selection.has(l.id) ? theme.selection : theme.landmarkLabel;
-      ctx.fillText(l.fit, l.x + 4, l.y + l.h / 2);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(l.x, l.y, l.w, l.h);
+      ctx.clip();
+      ctx.fillText(l.text, l.x + 4, l.y + l.h / 2);
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -926,7 +930,6 @@ export function canRotate(visible: readonly ProjectedObject[], editor: EditorSta
   return any;
 }
 
-const OUTLINES_A_STROKE = 200;
 const finite = (p: Pt): boolean => Math.abs(p[0]) < 1e6 && Math.abs(p[1]) < 1e6;
 
 function drawSelection(
@@ -943,39 +946,24 @@ function drawSelection(
   ctx.save();
   ctx.strokeStyle = theme.selection;
   ctx.lineWidth = 1;
-  // Each selected object is outlined by the rectangle it occupies, turned with it: OUTLINES_A_STROKE to a path, stroked together (thousands
-  // selected stay a few strokes a frame, B62; one path of thousands costs more per outline added); the lit ones (the shapes that use the colour
-  // the pointer is on) once more, thicker.
-  let inPath = 0;
-  const outline = (c: readonly Pt[]): void => {
-    if (inPath === OUTLINES_A_STROKE) {
-      ctx.stroke();
-      ctx.beginPath();
-      inPath = 0;
-    }
-    inPath++;
-    ctx.moveTo(c[0]![0], c[0]![1]);
-    for (let i = 1; i < c.length; i++) ctx.lineTo(c[i]![0], c[i]![1]);
-    ctx.closePath();
-  };
-  const lit: Pt[][] = [];
-  ctx.beginPath();
+  // Each selected object is outlined by the rectangle it occupies, turned with it.
   for (const po of visible) {
     if (!editor.selection.has(po.obj.id) || underPickedMask(po, editor)) continue;
     // (a panel is outlined by its own shape, a slanted one too)
     const c = isPanelPo(po) ? nodesOnScreen(po).map((n) => [n.p[0], n.p[1]] as Pt) : itemCorners(po);
     if (!c.every(finite)) continue;
-    outline(c);
-    if (editor.highlight?.has(po.obj.id)) lit.push(c);
-  }
-  ctx.stroke();
-  if (lit.length) {
-    ctx.lineWidth = 3;
     ctx.beginPath();
-    inPath = 0;
-    for (const c of lit) outline(c);
+    ctx.moveTo(c[0]![0], c[0]![1]);
+    for (let i = 1; i < c.length; i++) ctx.lineTo(c[i]![0], c[i]![1]);
+    ctx.closePath();
     ctx.stroke();
-    ctx.lineWidth = 1;
+    if (editor.highlight?.has(po.obj.id)) {
+      // Lit up: the shapes that use the colour the pointer is on.
+      ctx.save();
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
   // Editing nodes: the nodes are the handles; the selection's own handles would sit on top of them.
   const sel = editor.tool === "node" ? null : selectedFrame(visible, editor, vp);

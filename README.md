@@ -310,7 +310,7 @@ Give a print rounded corners and a thin outline, as a card on a mood board.
 | **Make a new picture** | Bakes the crop, flip and adjustments into a new library item; **Copy as picture** puts the result on the clipboard |
 | **Make vector copy** | Turns the selected SVG pictures, one or many, into editable shapes, each in its place, at its size, turn and layer (one undo step; the files stay in the library) |
 | **Show in library** | Opens the Library with the file selected |
-| **Names on the canvas** | A sheet, picture, video or file card shows its name above its top-left corner; any other object shows its layer name while selected (with more than 300 selected, only sheets and pictures keep theirs, so thousands selected at once stay quick). Where the names of selected objects would overlap (a group selected whole, a sheet and what is on it), only the outermost is written. A selected object cut by its sheet is named at the corner of what shows of it, and not at all where its sheet's name already is |
+| **Names on the canvas** | A sheet, picture, video or file card shows its name above its top-left corner; any other object shows its layer name while selected. Where the names of selected objects would overlap (a group selected whole, a sheet and what is on it), only the outermost is written. A selected object cut by its sheet is named at the corner of what shows of it, and not at all where its sheet's name already is |
 
 ### Adjust
 
