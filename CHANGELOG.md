@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.6 — Grabbing thousands at once (2026-12-13)
+
+- **Changed:** grabbing and letting go of thousands of selected things pauses less: their names are cut to fit once instead of clipped one by one, a name is checked only against the names near it, and their outlines are drawn as one stroke (B62) ([Rendering](README.md#rendering))
+
+### For developers
+
+- `scripts/bench-drag.mjs`: the pause at the grab and after the drop of many things, with real input and CPU profiles
+
 ## 1.4.5 — Hiding big files reads ahead (2026-12-13)
 
 - **Changed:** hiding a big file reads its next part while the one before is encrypted and written, instead of one step after another (B9) ([Privacy and hidden items](README.md#privacy-and-hidden-items))

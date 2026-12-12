@@ -19,6 +19,8 @@ export interface ItemLabel {
   w: number;
   h: number;
   text: string;
+  /** What is written: the name, cut with … where it is wider than the label (so it is drawn with no clip: B62). */
+  fit: string;
 }
 
 export const LABEL_H = 16;
@@ -40,6 +42,31 @@ const widthOf = (text: string): number => {
   }
   return w;
 };
+
+/** `text` cut to fit `room` px with an ellipsis: measured once or twice, not letter by letter. */
+function fitted(text: string, room: number): string {
+  const w = widthOf(text);
+  if (w <= room) return text;
+  let n = Math.max(0, Math.floor((text.length * (room - widthOf("…"))) / w));
+  while (n > 0 && widthOf(`${text.slice(0, n)}…`) > room) n--;
+  return n ? `${text.slice(0, n)}…` : "";
+}
+
+/** Where names already are, in cells of the screen: whether a new one would lie over one is asked of its cells only, not of every name (B62). */
+class Placed {
+  private readonly cells = new Map<number, ItemLabel[]>();
+  private keys(l: ItemLabel): number[] {
+    const out: number[] = [];
+    for (let cx = Math.floor(l.x / 64); cx <= Math.floor((l.x + l.w) / 64); cx++) for (let cy = Math.floor(l.y / 64); cy <= Math.floor((l.y + l.h) / 64); cy++) out.push(cx * 100_003 + cy);
+    return out;
+  }
+  add(l: ItemLabel): void {
+    for (const k of this.keys(l)) (this.cells.get(k) ?? this.cells.set(k, []).get(k)!).push(l);
+  }
+  hits(l: ItemLabel): boolean {
+    return this.keys(l).some((k) => this.cells.get(k)?.some((o) => l.x < o.x + o.w && o.x < l.x + l.w && l.y < o.y + o.h && o.y < l.y + l.h));
+  }
+}
 
 /** Whether an item can carry a name above it at all (what the renderer keeps a list of, so a canvas with none costs nothing). */
 export const isLabelled = (o: CanvasObject): boolean => isContainer(o) || o.kind === "image" || o.name !== undefined;
@@ -63,7 +90,8 @@ export function labelCandidates(ids: Iterable<ObjectId>, get: (id: ObjectId) => 
 
 export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet<ObjectId>, vp: Viewport, fileName: (hash: string) => string | undefined, show: "all" | "picked" | "off" = "all", /** The group an item is in (or its sheet), when all of that group is picked: its name is the one written. */ groupOf: (o: CanvasObject) => { id: string; name: string } | null = () => null): ItemLabel[] {
   const out: ItemLabel[] = [];
-  const shown: ItemLabel[] = []; // (the names of picked items, which are the ones that pile up)
+  const shown = new Placed(); // (the names of picked items, which are the ones that pile up)
+  const byId = new Map<ObjectId, ItemLabel>();
   if (show === "off") return out;
   const groups = new Map<string, { of: ObjectId; name: string; x: number; y: number; x1: number }>();
   for (const po of list) {
@@ -76,9 +104,11 @@ export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet
   for (const g of groups.values()) {
     if (g.x1 - g.x < MIN_SHEET_PX || g.x1 < 0 || g.x > vp.width || g.y > vp.height) continue;
     const y = g.y - LABEL_H - GAP;
-    const label = { id: g.of, x: Math.max(0, g.x), y: y < 0 ? GAP : y, w: Math.min(widthOf(g.name) + 2 * PAD, g.x1 - g.x), h: LABEL_H, text: g.name };
-    shown.push(label);
+    const w = Math.min(widthOf(g.name) + 2 * PAD, g.x1 - g.x);
+    const label = { id: g.of, x: Math.max(0, g.x), y: y < 0 ? GAP : y, w, h: LABEL_H, text: g.name, fit: fitted(g.name, w - PAD) };
+    shown.add(label);
     out.push(label);
+    byId.set(label.id, label);
   }
   for (const po of list) {
     const o = po.obj;
@@ -93,15 +123,16 @@ export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet
     if (!text) continue;
     const w = Math.min(widthOf(text) + 2 * PAD, Math.max(MIN_SHEET_PX, b.maxX - b.minX));
     const y = b.minY - LABEL_H - GAP;
-    const label = { id: o.id, x: Math.max(0, b.minX), y: y < 0 ? Math.min(b.minY + GAP, vp.height - LABEL_H) : y, w, h: LABEL_H, text };
+    const label = { id: o.id, x: Math.max(0, b.minX), y: y < 0 ? Math.min(b.minY + GAP, vp.height - LABEL_H) : y, w, h: LABEL_H, text, fit: fitted(text, w - PAD) };
     if (picked.has(o.id)) {
       // Several picked items that start at one corner (a group, a sheet and what is on it) would write their names over each other: the first, the outermost, keeps the place.
       // (and a thing on a sheet named where its sheet's name already is leaves the place to the sheet, as design tools name the frame)
-      const sheets = new Set((po.clip ?? []).map((c) => c.obj.id));
-      if ([...shown, ...out.filter((l) => sheets.has(l.id))].some((l) => label.x < l.x + l.w && l.x < label.x + label.w && label.y < l.y + l.h && l.y < label.y + label.h)) continue;
-      shown.push(label);
+      const over = (l: ItemLabel | undefined): boolean => !!l && label.x < l.x + l.w && l.x < label.x + label.w && label.y < l.y + l.h && l.y < label.y + label.h;
+      if (shown.hits(label) || (po.clip ?? []).some((c) => over(byId.get(c.obj.id)))) continue;
+      shown.add(label);
     }
     out.push(label);
+    byId.set(label.id, label);
   }
   return out;
 }
