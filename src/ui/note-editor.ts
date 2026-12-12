@@ -303,7 +303,7 @@ const NOTE_ICONS = {
 };
 
 /** Open a note in the notes editor inside `el`. Its links to library items show those items (pictures, videos, sounds); files added go into the library. */
-export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<NoteKind, "rich">; text: string; mode: EditorMode; host: NoteHost; /** A sign typed over selected words goes round them (Settings). */ wrapSelection?: boolean; /** Code blocks in a language are coloured (Settings). */ codeColours?: boolean; /** Code cards' line numbers, kept (Settings: notes.codeNumbers). */ codeNumbers?: { on: boolean; set(on: boolean): void }; /** The note's name (no extension), for {{title}}. */ title: string; /** The whole place it is shown in (else the library's viewer). */ root?: HTMLElement | null; /** Shown at the top of the note (its properties, from the details panel). */ top?: HTMLElement; /** Where its outline floats, and where the person puts it (kept: Settings). */ outline?: { side: "off" | "left" | "right"; set(side: "off" | "left" | "right"): void } }): Promise<NoteEditor> {
+export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<NoteKind, "rich">; text: string; mode: EditorMode; host: NoteHost; /** A sign typed over selected words goes round them (Settings). */ wrapSelection?: boolean; /** Copying the whole note takes its properties too (Settings > Notes, asked at each copy). Default: no, its words only. */ copyProperties?: () => boolean; /** Code blocks in a language are coloured (Settings). */ codeColours?: boolean; /** Code cards' line numbers, kept (Settings: notes.codeNumbers). */ codeNumbers?: { on: boolean; set(on: boolean): void }; /** The note's name (no extension), for {{title}}. */ title: string; /** The whole place it is shown in (else the library's viewer). */ root?: HTMLElement | null; /** Shown at the top of the note (its properties, from the details panel). */ top?: HTMLElement; /** Where its outline floats, and where the person puts it (kept: Settings). */ outline?: { side: "off" | "left" | "right"; set(side: "off" | "left" | "right"): void } }): Promise<NoteEditor> {
   const { host } = opts;
   const md = opts.kind === "md";
   /** Each library item shown, by its link as written: its temporary address (let go when the note closes). */
@@ -493,11 +493,12 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
   // commands: notes.undo, notes.redo, notes.save, notes.liveOrPreview, notes.source (keys presses them); Ctrl+F opens the note's find
   window.addEventListener("keydown", keys, true);
 
-  // Copying the whole note takes its properties along, as the markdown file it is: pasted at the top of a note elsewhere, they are properties there.
+  // Copying the whole note takes its properties along when Settings say so (off at first: the words only), as the markdown file it is:
+  // pasted at the top of a note elsewhere, they are properties there.
   // typing: (reading what the properties are now, for a copy of the whole note)
   el.addEventListener("focusin", () => void host.refreshWhole());
   const copyWhole = (e: ClipboardEvent): void => {
-    if (!md || !e.clipboardData || !editor.allSelected()) return;
+    if (!md || !e.clipboardData || !editor.allSelected() || !opts.copyProperties?.()) return;
     const whole = host.whole(editor.value, self.pastedProps());
     if (whole === null) return;
     e.clipboardData.setData("text/plain", whole);

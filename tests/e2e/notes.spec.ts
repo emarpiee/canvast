@@ -818,7 +818,7 @@ test("a note copied from another notes app: its source, or the page it drew, sho
   expect((await entry()).fields?.find((f) => f.key === "undone")).toBeUndefined();
 });
 
-test("copying the whole note takes its properties, as the file's YAML; a part is copied as it is written; Copy in the library too", async ({ app, browserName }) => {
+test("copying the whole note takes its words, and its properties as the file's YAML once Settings say so; a part is copied as it is written; Copy in the library too", async ({ app, browserName }) => {
   test.skip(browserName === "firefox", "Firefox does not let a test give a copy its data, or read the clipboard");
   const p = app.page;
   const FILE = '---\ntitle: "Sample"\ncast:\n  - "Smith, John"\n---\n# Words\n\nMore **words**\n\n- one\n- two\n';
@@ -831,10 +831,16 @@ test("copying the whole note takes its properties, as the file's YAML; a part is
   await p.locator('[data-testid="asset-card"][data-name="c.md"]').dblclick();
   await expect(heading(p)).toBeVisible();
   await heading(p).click();
-  await p.keyboard.press("Control+a");
-  await p.evaluate(() => navigator.clipboard.writeText(""));
-  await p.keyboard.press("Control+c");
-  await expect.poll(() => p.evaluate(() => navigator.clipboard.readText())).toBe(FILE);
+  const copyAll = async (): Promise<string> => {
+    await p.keyboard.press("Control+a");
+    await p.evaluate(() => navigator.clipboard.writeText(""));
+    await p.keyboard.press("Control+c");
+    return p.evaluate(() => navigator.clipboard.readText());
+  };
+  // Off at first: the words only, never the properties by accident.
+  await expect.poll(copyAll).toBe(FILE.slice(FILE.indexOf("# Words")));
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.copyProperties", true));
+  await expect.poll(copyAll).toBe(FILE);
   // A part: as written, a heading with its mark, list items with theirs.
   await heading(p).click();
   await p.keyboard.press("Home");

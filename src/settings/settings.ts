@@ -217,6 +217,7 @@ export const SETTINGS = {
   "notes.codeColours": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.codeNumbers": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.wrapSelection": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "notes.copyProperties": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   // (off: whatever changes what is typed by itself ships off)
   "notes.saveOnClose": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.cardShows": { scope: "workspace", default: "whole", validate: oneOf("part", "whole"), effect: "immediate" } as Def<"part" | "whole">,

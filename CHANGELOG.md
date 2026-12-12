@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.15 — Copy a note's words only (2026-12-13)
+
+- **Changed:** `Ctrl+A` then `Ctrl+C` in a note copies its words only, not its properties; **Copy with properties** (Settings > Notes, off at first) brings back the YAML at the top ([Working with Obsidian](README.md#working-with-obsidian))
+
 ## 1.4.14 — The Library redraws at once again (2026-12-13)
 
 - **Fixed before release:** the Library's redraw a moment after a change (1.4.13) could come while words were typed in the details panel and take them away: it redraws at once again ([Privacy and hidden items](README.md#privacy-and-hidden-items))
