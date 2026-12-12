@@ -86,7 +86,7 @@ export function mountTrashView(deps: TrashDeps): TrashView {
   }, { root: box, rootMargin: "400px" });
 
   const cardHtml = (f: TrashFile): string => `<div class="asset-cell" role="listitem" style="--ar: ${PICTURE.test(f.name) ? 1.33 : 1}">
-      <button type="button" class="asset-card" data-testid="trash-card" data-path="${esc(f.path)}" aria-pressed="${picked.has(f.path)}" aria-label="${esc(f.name)}, ${fmtBytes(f.size)}" title="${esc(f.name)}">
+      <button type="button" class="asset-card" data-testid="trash-card" data-path="${esc(f.path)}" data-name="${esc(f.name)}" aria-pressed="${picked.has(f.path)}" aria-label="${esc(f.name)}, ${fmtBytes(f.size)}" title="${esc(f.name)}">
         <span class="asset-thumb thumb-slot" data-path="${esc(f.path)}" data-name="${esc(f.name)}">${deps.tile(f.name)}</span>
         <span class="asset-info"><span class="asset-name">${esc(f.name)}</span><span class="asset-size">${fmtBytes(f.size)}</span></span>
       </button></div>`;

@@ -79,7 +79,7 @@ async function files(s: Scene): Promise<void> {
 test("pdf-view", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 210 });
   await files(s);
-  await s.p.locator('[data-testid="asset-card"][title="reading_a_woodblock_print.pdf"]').dblclick();
+  await s.p.locator('[data-testid="asset-card"][data-name="reading_a_woodblock_print.pdf"]').dblclick();
   await s.p.locator('[data-testid="pdf-view"] .pdf-page[data-page="1"][data-drawn]').waitFor();
   await s.settle(800);
   await s.shot("pdf-view");
@@ -88,7 +88,7 @@ test("pdf-view", async ({ scene: s }) => {
 test("model-view", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 30 });
   await files(s);
-  await s.p.locator('[data-testid="asset-card"][title="vase_for_light_study.stl"]').dblclick();
+  await s.p.locator('[data-testid="asset-card"][data-name="vase_for_light_study.stl"]').dblclick();
   await s.p.locator('[data-testid="model-stage"][data-drawn]').waitFor({ timeout: 60_000 });
   const box = (await s.p.getByTestId("model-stage").boundingBox())!;
   await s.p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -102,7 +102,7 @@ test("model-view", async ({ scene: s }) => {
 test("pdf-extract", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 30 });
   await files(s);
-  await s.p.locator('[data-testid="asset-card"][title="reading_a_woodblock_print.pdf"]').dblclick();
+  await s.p.locator('[data-testid="asset-card"][data-name="reading_a_woodblock_print.pdf"]').dblclick();
   await s.p.locator('[data-testid="pdf-view"] .pdf-page[data-page="1"][data-drawn]').waitFor();
   await expect(async () => {
     if (!(await s.p.getByTestId("asset-place").isVisible())) await s.p.locator(".viewer-details").click();
@@ -129,7 +129,7 @@ test("pdf-extract", async ({ scene: s }) => {
 
 /** The vase open in its 3D view, in a line style (turned a little to be seen from above, unless asked not to); the Lines tab shown. */
 async function vaseInLines(s: Scene, style: string, turn = true): Promise<void> {
-  await s.p.locator('[data-testid="asset-card"][title="vase_for_light_study.stl"]').dblclick();
+  await s.p.locator('[data-testid="asset-card"][data-name="vase_for_light_study.stl"]').dblclick();
   const stage = s.p.locator('[data-testid="model-stage"][data-drawn]');
   await stage.waitFor({ timeout: 60_000 });
   if (turn) {
@@ -191,7 +191,7 @@ test("zip-view", async ({ scene: s }) => {
   ]);
   await s.library([{ name: "degas_dancer_studies.zip", mimeType: "application/zip", buffer: Buffer.from(await zip.arrayBuffer()) }]);
   await s.p.getByTestId("view-assets").click();
-  await s.p.locator('[data-testid="asset-card"][title="degas_dancer_studies.zip"]').dblclick();
+  await s.p.locator('[data-testid="asset-card"][data-name="degas_dancer_studies.zip"]').dblclick();
   await expect(s.p.getByTestId("archive-view")).toBeVisible();
   const row = s.p.getByTestId("archive-row");
   await expect(row.first()).toBeVisible();

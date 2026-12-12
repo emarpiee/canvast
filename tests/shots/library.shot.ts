@@ -183,7 +183,7 @@ test("art-files", async ({ scene: s }) => {
   await collection(s, artFilesMade());
   await s.p.getByTestId("assets-search").fill(".ora OR .kra");
   await s.p.getByTestId("assets-search").press("Enter");
-  await s.p.locator('[data-testid="asset-card"][title="dancer_paintover.kra"]').click();
+  await s.p.locator('[data-testid="asset-card"][data-name="dancer_paintover.kra"]').click();
   await s.settle();
   await s.shot("art-files");
 });
@@ -194,7 +194,7 @@ test("font", async ({ scene: s }) => {
   await s.p.getByTestId("view-assets").click();
   await s.p.getByTestId("assets-search").fill("kind:font");
   await s.p.getByTestId("assets-search").press("Enter");
-  await s.p.locator('[data-testid="asset-card"][title^="Bangers"]').click();
+  await s.p.locator('[data-testid="asset-card"][data-name^="Bangers"]').click();
   await s.p.locator(".asset-preview .font-sample.is-ready").waitFor();
   await s.settle();
   await s.shot("font");

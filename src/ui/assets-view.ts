@@ -139,9 +139,9 @@ export interface AssetsView {
  * A library card (one markup for every list of library items: the Library's grid and a Pins gallery): its cell, its button, its picture's slot
  * and what it says under it. `thumb` is the slot's inside (the picture, or a file's tile); `info` the words (the Library's columns, or a name).
  */
-export function libraryCardHtml(o: { hash: string; label: string; title: string; draggable: boolean; missing?: boolean; testid?: string; thumb: string; info: string; attrs?: string }): string {
+export function libraryCardHtml(o: { hash: string; /** Its file name, as `data-name` (the title is held aside while a tooltip shows). */ name: string; label: string; title: string; draggable: boolean; missing?: boolean; testid?: string; thumb: string; info: string; attrs?: string }): string {
   return `<div class="asset-cell" role="listitem"${o.attrs ?? ""}>
-        <button type="button" class="asset-card${o.missing ? " is-missing" : ""}"${o.testid ? ` data-testid="${o.testid}"` : ""} data-hash="${esc(o.hash)}" draggable="${o.draggable ? "true" : "false"}"
+        <button type="button" class="asset-card${o.missing ? " is-missing" : ""}"${o.testid ? ` data-testid="${o.testid}"` : ""} data-hash="${esc(o.hash)}" data-name="${esc(o.name)}" draggable="${o.draggable ? "true" : "false"}"
           aria-pressed="false" aria-label="${esc(o.label)}" title="${esc(o.title)}">
         <span class="asset-thumb thumb-slot">${o.thumb}</span>
         ${o.info}
@@ -1688,7 +1688,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const small = Math.max(e.pixelW, e.pixelH) < THUMB_PX ? " is-pixelated" : "";
     const name = e.name || "Untitled";
     const html = libraryCardHtml({
-      hash: e.hash, testid: "asset-card", draggable: !session.readOnly, missing: !e.present,
+      hash: e.hash, name, testid: "asset-card", draggable: !session.readOnly, missing: !e.present,
       label: `${name}, ${e.pixelW} × ${e.pixelH} px`, title: `${name}${isAutoCopy(e.name) ? `. ${AUTO_COPY_NOTE}` : ""}`,
       thumb: `${!hasThumb(e) && !meta(e).thumb ? fileTile(e) : `<img alt="" draggable="false" class="${small.trim()}${isFontFile(e) ? " is-font-thumb" : ""}" data-hash="${e.hash}"><span class="ext-chip">${esc(chipOf(e.name, e.type))}${isAutoCopy(e.name) ? " backup" : ""}</span>`}`,
       info: `        ${e.present ? "" : `<span class="asset-missing-label">File missing</span>`}

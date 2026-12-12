@@ -342,7 +342,8 @@ test("a font file is imported from the options bar, a text is set in it, and it 
   await expect(row.locator(".combo-sample")).toHaveText("Hello font");
   await expect(row.locator(".combo-sample")).toHaveCSS("font-weight", "900");
   await expect(row.locator(".combo-hint")).toContainText("Inter");
-  await expect(row).toHaveAttribute("title", "Inter-Black");
+  // (its title, or where it is held while the pointer rests on the row and the tooltip shows it)
+  await expect.poll(() => row.evaluate((e) => e.getAttribute("title") ?? (e as HTMLElement).dataset["tt"])).toBe("Inter-Black");
   await p.keyboard.press("Enter");
   await expect(list).toHaveCount(0);
   await expect.poll(async () => width(t!.id)).toBeCloseTo(after, 0);

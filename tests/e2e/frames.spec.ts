@@ -1484,6 +1484,7 @@ test("information readout: one button cycles Simple, More, Technical and Hidden,
   await app.drag({ x: 500, y: 300 }, { x: 600, y: 400 }, 6);
   await expect(sel).toHaveText("1/1");
   await expect(sel).toHaveAttribute("title", "1 of 1 object selected");
+  await p.keyboard.press("v"); // (the Shape tool keeps what it made selected: back to Select, then nothing selected)
   await p.keyboard.press("Escape");
   await expect(sel).toHaveText("0/1");
   await p.keyboard.press("Control+z");

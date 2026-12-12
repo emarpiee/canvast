@@ -890,7 +890,7 @@ test("a property's type belongs to its name: the value's control follows it, and
   await command(p, "go.library");
   const png = (c: number) => makePng(8, 8, () => [c, 90, 200, 255]);
   await p.getByTestId("assets-import-input").setInputFiles(["a", "b"].map((n, i) => ({ name: `${n}.png`, mimeType: "image/png", buffer: png(40 + i * 40) })));
-  const card = (n: string) => p.locator(`[data-testid="asset-card"][title="${n}.png"]`);
+  const card = (n: string) => p.locator(`[data-testid="asset-card"][data-name="${n}.png"]`);
   const stored = (n: string, key: string) => p.evaluate(async ([n, key]) => (await window.__canvastDebug.assetListing()).entries.find((e) => e.name === `${n}.png`)!.fields?.find((f) => f.key === key)?.value, [n, key]);
   const add = async (n: string, key: string, value: string): Promise<void> => {
     await card(n).click();
@@ -997,7 +997,7 @@ test("properties: a column, a sort, typed search, suggested values; a saved sear
   await command(p, "go.library");
   const png = (c: number) => makePng(8, 8, () => [c, 90, 200, 255]);
   await p.getByTestId("assets-import-input").setInputFiles(["a", "b", "c"].map((n, i) => ({ name: `${n}.png`, mimeType: "image/png", buffer: png(40 + i * 40) })));
-  const card = (n: string) => p.locator(`[data-testid="asset-card"][title="${n}.png"]`);
+  const card = (n: string) => p.locator(`[data-testid="asset-card"][data-name="${n}.png"]`);
   await expect(card("c")).toBeAttached();
   const setProp = async (n: string, key: string, value: string): Promise<void> => {
     await card(n).click();
@@ -1034,7 +1034,7 @@ test("properties: a column, a sort, typed search, suggested values; a saved sear
   expect(await p.locator(".field-key").last().evaluate((b) => (b as HTMLInputElement).scrollWidth <= b.clientWidth), "the name shows").toBe(true);
   await p.getByRole("button", { name: /Remove the property/ }).last().click();
   // Typed search.
-  const names = () => p.locator('[data-testid="asset-card"]').evaluateAll((l) => l.map((c) => c.getAttribute("title")));
+  const names = () => p.locator('[data-testid="asset-card"]').evaluateAll((l) => l.map((c) => c.getAttribute("data-name")));
   const search = p.getByTestId("assets-search");
   await search.fill("property:created>2025-01");
   await expect.poll(names).toEqual(["b.png"]);

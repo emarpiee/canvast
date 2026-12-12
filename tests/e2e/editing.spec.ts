@@ -764,7 +764,7 @@ test("panning while dragging goes by the pointer: near an edge of the view it pa
   const p = app.page;
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "o.png", mimeType: "image/png", buffer: makePng(480, 80, () => [200, 60, 40, 255]) });
-  await p.locator('[data-testid="asset-card"][title="o.png"]').click();
+  await p.locator('[data-testid="asset-card"][data-name="o.png"]').click();
   await p.getByTestId("asset-place").click();
   await command(p, "go.canvas");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.objects().length)).toBe(1);
@@ -1628,7 +1628,7 @@ test("every kind of object snaps when resized by a handle: to another object's e
     const n = await count();
     await command(p, "go.library");
     await p.getByTestId("assets-import-input").setInputFiles({ name: "big.png", mimeType: "image/png", buffer: bigPng });
-    await p.locator('[data-testid="asset-card"][title="big.png"]').click();
+    await p.locator('[data-testid="asset-card"][data-name="big.png"]').click();
     await p.getByTestId("asset-place").click();
     await command(p, "go.canvas");
     await expect.poll(count).toBe(n + 1);

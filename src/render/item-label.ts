@@ -28,6 +28,10 @@ const GAP = 3;
 const PAD = 4;
 const MIN_SHEET_PX = 24;
 export const LABEL_FONT = "500 12px system-ui, sans-serif";
+/** Past this many selected, only sheets and pictures keep their names, as on the canvas at rest: thousands of names cannot be read, and each costs a frame its time (B62). */
+export const MAX_PICKED_NAMES = 300;
+/** Whether a selected item shows its name: a sheet or a picture always; anything else while few are selected. */
+const namedWhenPicked = (o: CanvasObject, picked: ReadonlySet<ObjectId>): boolean => picked.size <= MAX_PICKED_NAMES || isContainer(o) || o.kind === "image";
 
 let ruler: CanvasRenderingContext2D | null = null;
 const widths = new Map<string, number>();
@@ -37,19 +41,29 @@ const widthOf = (text: string): number => {
     ruler ??= document.createElement("canvas").getContext("2d");
     if (ruler) ruler.font = LABEL_FONT;
     w = ruler ? ruler.measureText(text).width : text.length * 7;
-    if (widths.size > 2000) widths.clear();
+    if (widths.size > 4000) widths.clear();
     widths.set(text, w);
   }
   return w;
 };
 
 /** `text` cut to fit `room` px with an ellipsis: measured once or twice, not letter by letter. */
+const cuts = new Map<string, string>();
 function fitted(text: string, room: number): string {
   const w = widthOf(text);
   if (w <= room) return text;
-  let n = Math.max(0, Math.floor((text.length * (room - widthOf("…"))) / w));
-  while (n > 0 && widthOf(`${text.slice(0, n)}…`) > room) n--;
-  return n ? `${text.slice(0, n)}…` : "";
+  const key = `${Math.round(room)}\u0000${text}`;
+  let cut = cuts.get(key);
+  if (cut === undefined) {
+    // (the measure of the cut text itself, not of every prefix: kept out of the widths' memory)
+    const measure = (t: string): number => (ruler ? ruler.measureText(t).width : t.length * 7);
+    let n = Math.max(0, Math.floor((text.length * (room - widthOf("…"))) / w));
+    while (n > 0 && measure(`${text.slice(0, n)}…`) > room) n--;
+    cut = n ? `${text.slice(0, n)}…` : "";
+    if (cuts.size > 4000) cuts.clear();
+    cuts.set(key, cut);
+  }
+  return cut;
 }
 
 /** Where names already are, in cells of the screen: whether a new one would lie over one is asked of its cells only, not of every name (B62). */
@@ -80,7 +94,7 @@ export function itemName(o: CanvasObject, fileName: (hash: string) => string | u
 
 /** What can carry a name now (the rule of `itemLabels`): a sheet or picture on no sheet, and anything picked. Only these are projected for the names (B55). */
 export function labelCandidates(ids: Iterable<ObjectId>, get: (id: ObjectId) => CanvasObject | undefined, picked: ReadonlySet<ObjectId>, show: "all" | "picked" | "off"): Set<ObjectId> {
-  const out = new Set<ObjectId>(picked);
+  const out = new Set<ObjectId>(picked.size <= MAX_PICKED_NAMES ? picked : [...picked].filter((id) => { const o = get(id); return !!o && namedWhenPicked(o, picked); }));
   if (show === "all") for (const id of ids) {
     const o = get(id);
     if (o && o.parent === undefined && !o.groups?.length && (isContainer(o) || o.kind === "image")) out.add(id);
@@ -95,7 +109,7 @@ export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet
   if (show === "off") return out;
   const groups = new Map<string, { of: ObjectId; name: string; x: number; y: number; x1: number }>();
   for (const po of list) {
-    const g = isLabelled(po.obj) && picked.has(po.obj.id) && !po.cover ? groupOf(po.obj) : null;
+    const g = isLabelled(po.obj) && picked.has(po.obj.id) && !po.cover && namedWhenPicked(po.obj, picked) ? groupOf(po.obj) : null;
     const b = g && shownBox(po);
     if (!g || !b || !Number.isFinite(b.minX + b.maxX + b.minY)) continue;
     const had = groups.get(g.id);
@@ -112,7 +126,7 @@ export function itemLabels(list: readonly ProjectedObject[], picked: ReadonlySet
   }
   for (const po of list) {
     const o = po.obj;
-    if (!isLabelled(o) || o.hidden || po.cover || (picked.has(o.id) && groupOf(o))) continue;
+    if (!isLabelled(o) || o.hidden || po.cover || (picked.has(o.id) && (!namedWhenPicked(o, picked) || groupOf(o)))) continue;
     // (in a group, and not selected: no name, as design tools name only what lies on the canvas itself)
     if ((show === "picked" || o.parent !== undefined || !!o.groups?.length || !(isContainer(o) || o.kind === "image")) && !picked.has(o.id)) continue;
     // (a thing cut by its sheets is named at the corner of what shows of it, not of its whole box far past the sheet)

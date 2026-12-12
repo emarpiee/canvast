@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.7 — Grabbing thousands, again (2026-12-13)
+
+- **Fixed before release:** grabbing thousands of selected things paused for seconds in 1.4.6: a cut name is now measured once and remembered, and past 300 selected only sheets and pictures show their names (B62) ([Names on the canvas](README.md#pictures))
+- **Fixed before release:** a library card keeps its file name for scripts and tests while its tooltip shows (`data-name`) ([Tooltips](README.md#the-interface-settings-and-keys))
+
 ## 1.4.6 — Grabbing thousands at once (2026-12-13)
 
 - **Changed:** grabbing and letting go of thousands of selected things pauses less: their names are cut to fit once instead of clipped one by one, a name is checked only against the names near it, and their outlines are drawn as one stroke (B62) ([Rendering](README.md#rendering))

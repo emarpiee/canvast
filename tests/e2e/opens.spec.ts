@@ -26,7 +26,7 @@ test("a note opens in the viewer in live, source and preview, finds in each (no 
   // A text file: the whole width, its lines numbered.
   await p.keyboard.press("Escape");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "plain.txt", mimeType: "text/plain", buffer: Buffer.from("one\ntwo\nthree\n") });
-  await p.locator('[data-testid="asset-card"][title="plain.txt"]').dblclick();
+  await p.locator('[data-testid="asset-card"][data-name="plain.txt"]').dblclick();
   await expect(view.locator(".cm-lineNumbers .cm-gutterElement", { hasText: /^3$/ })).toHaveCount(1);
   expect(errors, "no error thrown while the views were made").toEqual([]);
 });

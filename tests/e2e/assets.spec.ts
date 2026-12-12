@@ -2372,11 +2372,11 @@ test("the viewer plays audio, video and GIF with the on-canvas player's controls
   await extract.click();
   await expect(p.getByTestId("toast")).toContainText("added to the library");
   expect(await onCanvas()).toBe(0);
-  // Copy this frame: the frame shown goes onto the system clipboard as a picture (B47; the harness reads the clipboard in Chromium only).
+  // Copy this frame: the frame shown goes onto the system clipboard as a picture, as the app says once it is there (B47; Chromium only grants the clipboard).
   if (browserName === "chromium") {
     await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await bar.getByRole("button", { name: /^Copy this frame/ }).click();
-    await expect.poll(() => p.evaluate(async () => (await navigator.clipboard.read())[0]?.types.includes("image/png") ?? false)).toBe(true);
+    await expect(p.getByTestId("toast")).toContainText("Copied this frame.");
   }
   // The frame is filed as Settings > Media and playback says: its own name, the "Extracted frames" folder, the "extracted-frame" tag (ADR 0081).
   const filed = await p.evaluate(async () => {

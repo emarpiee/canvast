@@ -271,7 +271,7 @@ const modelView = (p: Page) => p.getByTestId("model-view");
 const importModel = async (p: Page, name: string, buffer: Buffer): Promise<ReturnType<Page["locator"]>> => {
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name, mimeType: "application/octet-stream", buffer });
-  const c = p.locator(`[data-testid="asset-card"][title="${name}"]`);
+  const c = p.locator(`[data-testid="asset-card"][data-name="${name}"]`);
   await expect(c).toHaveCount(1, { timeout: 15_000 });
   return c;
 };
@@ -437,7 +437,7 @@ function lockedPdf(password: string): Buffer {
 const openPdfNamed = async (p: Page, name: string, buffer: Buffer): Promise<void> => {
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name, mimeType: "application/pdf", buffer });
-  const c = p.locator(`[data-testid="asset-card"][title="${name}"]`);
+  const c = p.locator(`[data-testid="asset-card"][data-name="${name}"]`);
   await expect(c).toHaveCount(1, { timeout: 15_000 });
   await c.dblclick();
 };
@@ -461,7 +461,7 @@ test("a PDF with a password asks for it, says when it is wrong, and stays a card
   await expect(p.getByTestId("pdf-page")).toHaveValue("1");
   await p.keyboard.press("Escape");
   await expect(view(p)).toBeHidden();
-  await p.locator('[data-testid="asset-card"][title="locked.pdf"]').dblclick();
+  await p.locator('[data-testid="asset-card"][data-name="locked.pdf"]').dblclick();
   await p.getByTestId("prompt-dialog").getByRole("button", { name: "Cancel" }).click();
   await expect(p.locator('[data-testid="slide-view"] figcaption')).toContainText("has a password");
   expect(app.consoleErrors).toEqual([]);
@@ -491,7 +491,7 @@ test("a comic book (CBZ) opens on its pages in natural order, its cover on the c
   const p = app.page;
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "issue.cbz", mimeType: "application/vnd.comicbook+zip", buffer: await makeCbz() });
-  const comic = p.locator('[data-testid="asset-card"][title="issue.cbz"]');
+  const comic = p.locator('[data-testid="asset-card"][data-name="issue.cbz"]');
   await expect(comic).toHaveCount(1, { timeout: 15_000 });
   // The card shows its cover (the first page, its shape: taller than wide).
   await expect.poll(() => comic.locator(".asset-thumb img").evaluate((i: HTMLImageElement) => i.naturalWidth > 0 && i.naturalWidth < i.naturalHeight).catch(() => false)).toBe(true);
@@ -525,7 +525,7 @@ test("a comic book (CBZ) opens on its pages in natural order, its cover on the c
   await expect(p.getByTestId("asset-card")).toHaveCount(before + 1, { timeout: 15_000 });
   // A ZIP with a password (the old PKZIP kind, made by zip -P): it opens on its files; a file asks for the password.
   await p.getByTestId("assets-import-input").setInputFiles({ name: "locked.zip", mimeType: "application/zip", buffer: Buffer.from(ZIPS.zipCrypto, "base64") });
-  const locked = p.locator('[data-testid="asset-card"][title="locked.zip"]');
+  const locked = p.locator('[data-testid="asset-card"][data-name="locked.zip"]');
   await expect(locked).toHaveCount(1, { timeout: 15_000 });
   await locked.dblclick();
   await expect(p.getByTestId("archive-summary")).toContainText("with a password");
@@ -561,7 +561,7 @@ test("a long PDF: only what is near is drawn; find goes to the page; the library
   await p.keyboard.press("Escape");
   await expect(view(p)).toBeHidden();
   await p.getByTestId("assets-search").fill("needle");
-  await expect(p.locator('[data-testid="asset-card"][title="long.pdf"]')).toHaveCount(1, { timeout: 30_000 });
+  await expect(p.locator('[data-testid="asset-card"][data-name="long.pdf"]')).toHaveCount(1, { timeout: 30_000 });
   await p.getByTestId("assets-search").fill("nothingofthiskind");
   await expect(p.locator('[data-testid="asset-card"]')).toHaveCount(0);
   expect(app.consoleErrors).toEqual([]);
@@ -716,7 +716,7 @@ test("a large 3D model (over 64 MB, read off the page): a picture in the library
   writeFileSync(file, big);
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles(file);
-  const c = p.locator('[data-testid="asset-card"][title="big.stl"]');
+  const c = p.locator('[data-testid="asset-card"][data-name="big.stl"]');
   await expect(c).toHaveCount(1, { timeout: 120_000 });
   await expect.poll(() => c.locator(".asset-thumb img").evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 60_000 }).toBeGreaterThan(0);
   await c.dblclick();

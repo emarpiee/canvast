@@ -615,7 +615,7 @@ test("a big library (past the size library.json is kept for) writes only what ch
     await expect.poll(names).toEqual(["again.png", "pic_0.png", "pic_1.png", "pic_3.png", "pic_4.png", "pic_5.png"]);
     // A property: suggested and sorted by where the library is, too.
     const setProp = async (name: string, key: string, value: string): Promise<void> => {
-      await page.locator(`[data-testid="asset-card"][title="${name}"]`).click();
+      await page.locator(`[data-testid="asset-card"][data-name="${name}"]`).click();
       await page.getByTestId("asset-field-add").click();
       await page.locator(".field-key").last().fill(key);
       await page.locator(".field-value").last().fill(value);
@@ -624,7 +624,7 @@ test("a big library (past the size library.json is kept for) writes only what ch
     };
     await setProp("pic_3.png", "rank", "10");
     await setProp("pic_4.png", "rank", "9");
-    await page.locator('[data-testid="asset-card"][title="pic_5.png"]').click();
+    await page.locator('[data-testid="asset-card"][data-name="pic_5.png"]').click();
     await page.getByTestId("asset-field-add").click();
     await page.locator(".field-key").last().fill("rank");
     await page.locator(".field-value").last().focus();
@@ -632,7 +632,7 @@ test("a big library (past the size library.json is kept for) writes only what ch
     await page.getByTestId("assets-sort").selectOption("prop:rank");
     await expect.poll(() => page.locator('[data-testid="asset-card"] .asset-name').allTextContents().then((n) => n.slice(0, 2))).toEqual(["pic_4.png", "pic_3.png"]);
     // A list's items stay whole: in the library's files, and read again.
-    await page.locator('[data-testid="asset-card"][title="pic_3.png"]').click();
+    await page.locator('[data-testid="asset-card"][data-name="pic_3.png"]').click();
     await page.getByTestId("asset-field-add").click();
     await page.locator(".field-key").last().fill("aliases");
     await page.locator(".field-key").last().blur();
@@ -642,7 +642,7 @@ test("a big library (past the size library.json is kept for) writes only what ch
     await page.reload();
     await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
     await command(page, "go.library");
-    await page.locator('[data-testid="asset-card"][title="pic_3.png"]').click();
+    await page.locator('[data-testid="asset-card"][data-name="pic_3.png"]').click();
     await expect(page.locator(".field-item")).toHaveText(["Smith, John×"]);
   } finally {
     await app.close();
@@ -2285,7 +2285,7 @@ test("a note's pictures are found by their files: pasted ones (the disk's name n
   const { app, page } = await launch(ws);
   const words = page.getByTestId("note-editor").locator(".cm-content").first();
   const shown = () => words.locator(".me-media img").evaluateAll((l) => l.map((i) => (i as HTMLImageElement).naturalWidth > 0));
-  const entry = (name: string) => page.locator(`[data-testid="asset-card"][title="${name}"]`).first();
+  const entry = (name: string) => page.locator(`[data-testid="asset-card"][data-name="${name}"]`).first();
   const png = (seed: number): Buffer => makePng(6, 4, () => [seed, 90, 40, 255]);
   await command(page, "go.library");
   await page.getByTestId("assets-import-input").setInputFiles({ name: "note.md", mimeType: "text/markdown", buffer: Buffer.from("# Note\n\nWords.\n") });
@@ -2309,7 +2309,7 @@ test("a note's pictures are found by their files: pasted ones (the disk's name n
   await page.getByTestId("slide-view").locator('[data-act="close"]').click();
   await entry("note.md").waitFor();
   await page.waitForTimeout(300);
-  await page.locator('[data-testid="asset-card"][title="note.md"]').first().dblclick();
+  await page.locator('[data-testid="asset-card"][data-name="note.md"]').first().dblclick();
   await expect.poll(shown).toEqual([true, true, true, true]);
   await page.getByTestId("slide-view").locator('[data-act="close"]').click();
   // From outside the app: however the link is written, and a copy of a file the library has (an item of its own).
@@ -2334,7 +2334,7 @@ test("a file renamed outside the app keeps its place in notes: the links follow,
   writeFileSync(join(ws, "library/ext/pic_one.png"), makePng(6, 4, () => [70, 90, 40, 255]));
   writeFileSync(note, "# N\n\n![a](pic_one.png)\n\n![[pic_one.png]]\n");
   await command(page, "go.library");
-  await expect(page.locator('[data-testid="asset-card"][title="n.md"]')).toBeAttached({ timeout: 15_000 });
+  await expect(page.locator('[data-testid="asset-card"][data-name="n.md"]')).toBeAttached({ timeout: 15_000 });
   // While it runs (a name the disk writes its own way).
   renameSync(join(ws, "library/ext/pic_one.png"), join(ws, "library/ext/Second Name.png"));
   await expect.poll(() => readFileSync(note, "utf8"), { timeout: 15_000 }).toContain("![a](ext/second_name.png)");
@@ -2347,7 +2347,7 @@ test("a file renamed outside the app keeps its place in notes: the links follow,
   await expect.poll(() => readFileSync(note, "utf8"), { timeout: 15_000 }).toContain("![a](ext/third.png)");
   expect(readFileSync(note, "utf8")).toContain("![[third.png]]");
   await command(page, "go.library");
-  await page.locator('[data-testid="asset-card"][title="n.md"]').dblclick();
+  await page.locator('[data-testid="asset-card"][data-name="n.md"]').dblclick();
   const words = page.getByTestId("note-editor").locator(".cm-content").first();
   await expect.poll(() => words.locator(".me-media img").evaluateAll((l) => l.map((i) => (i as HTMLImageElement).naturalWidth > 0))).toEqual([true, true]);
   await app.close();
@@ -2455,7 +2455,7 @@ test("the Trash is a state of the library: this workspace's .trash for the mode,
     await page.evaluate((h) => window.__canvastDebug.deleteEverywhere(h), [await hashOf("words.md")]);
     await expect.poll(() => files(ws).some((f) => f.startsWith(".trash/library/") && f.endsWith("words.md")), { timeout: 15_000 }).toBe(true);
     await page.locator('[data-scope="trash"]').click();
-    const note = page.locator('[data-testid="trash-card"][title="words.md"]');
+    const note = page.locator('[data-testid="trash-card"][data-name="words.md"]');
     await expect.poll(() => note.locator(".thumb-slot img").evaluateAll((l) => l.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length), { timeout: 15_000 }).toBe(1);
   } finally {
     await app.close();
@@ -2518,7 +2518,7 @@ test("Copy file: the real files on the clipboard, from the library, as a list of
   try {
     await command(page, "go.library");
     await page.getByTestId("assets-import-input").setInputFiles([{ name: "a.zip", mimeType: "application/zip", buffer: Buffer.from("PK") }, { name: "b file.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") }]);
-    const on = (n: string) => page.locator(`[data-testid="asset-card"][title="${n}"]`);
+    const on = (n: string) => page.locator(`[data-testid="asset-card"][data-name="${n}"]`);
     await expect(on("b file.pdf")).toBeAttached();
     await expect.poll(() => files(ws).filter((f) => f.startsWith("library/")).length, { timeout: 15_000 }).toBe(2);
     await on("a.zip").click();
@@ -2652,7 +2652,7 @@ test("Copy of vectors reaches other programs as SVG and PNG; a hidden SVG asks f
     // In the library: an SVG goes as itself.
     await command(page, "go.library");
     await page.getByTestId("assets-import-input").setInputFiles({ name: "shelf.svg", mimeType: "image/svg+xml", buffer: MARK("shelf-mark") });
-    const shelf = page.locator('[data-testid="asset-card"][title="shelf.svg"]');
+    const shelf = page.locator('[data-testid="asset-card"][data-name="shelf.svg"]');
     await expect(shelf).toBeAttached();
     await shelf.click();
     await clear();
@@ -2665,7 +2665,7 @@ test("Copy of vectors reaches other programs as SVG and PNG; a hidden SVG asks f
     expect(readFileSync(shelfFile, "utf8")).toContain("shelf-mark");
     // Several in the library: every file, of any kind.
     await page.getByTestId("assets-import-input").setInputFiles({ name: "clip.mp4", mimeType: "video/mp4", buffer: Buffer.from("not really a video") });
-    const clip = page.locator('[data-testid="asset-card"][title="clip.mp4"]');
+    const clip = page.locator('[data-testid="asset-card"][data-name="clip.mp4"]');
     await expect(clip).toBeAttached();
     await expect.poll(() => files(ws).filter((f) => f.endsWith("clip.mp4")).length, { timeout: 15_000 }).toBe(1);
     await clip.click({ modifiers: ["Control"] });
@@ -2858,11 +2858,11 @@ test("an item's name is its file's on disk, one to one: two items of one name ar
     await command(page, "go.library");
     const pic = (name: string, seed: number) => ({ name, mimeType: "image/png", buffer: makePng(6, 4, () => [seed, 90, 40, 255]) });
     await page.getByTestId("assets-import-input").setInputFiles([pic("image.png", 10)]);
-    await expect(page.locator('[data-testid="asset-card"][title="image.png"]')).toBeAttached();
+    await expect(page.locator('[data-testid="asset-card"][data-name="image.png"]')).toBeAttached();
     await page.getByTestId("assets-import-input").setInputFiles([pic("image.png", 200)]);
     await expect.poll(() => files(ws).filter((f) => f.startsWith("library/")).sort(), { timeout: 15_000 }).toEqual(["library/images/image-2.png", "library/images/image.png"]);
-    await expect(page.locator('[data-testid="asset-card"][title="image-2.png"]')).toBeAttached();
-    await expect(page.locator('[data-testid="asset-card"][title="image.png"]')).toHaveCount(1);
+    await expect(page.locator('[data-testid="asset-card"][data-name="image-2.png"]')).toBeAttached();
+    await expect(page.locator('[data-testid="asset-card"][data-name="image.png"]')).toHaveCount(1);
     // A library from before: an item says the other's name, its file is -2.
     const hash = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === "image-2.png")!.hash));
     await page.evaluate((h) => window.__canvastDebug.libraryOp("rename", h, "image.png"), hash);
@@ -2901,7 +2901,7 @@ test("Keep file names (the default) with Sort by kind off: names, places and fol
   put(FILES[5]!, "![b](My%20Refs/Red-Dress%20Sky%20Blue.png)\n\n![[Root Pic.PNG]]\n");
   let { app, page } = await launch(ws, "userdata", true);
   await command(page, "go.library");
-  const card = (name: string) => page.locator(`[data-testid="asset-card"][title="${name}"]`);
+  const card = (name: string) => page.locator(`[data-testid="asset-card"][data-name="${name}"]`);
   await expect(card("plain.md")).toBeAttached({ timeout: 15_000 });
   // A new file: named as written, in its kind's folder (only what a system forbids is replaced).
   await page.getByTestId("assets-import-input").setInputFiles([{ name: "Hand (Loomis) #2.PNG", mimeType: "image/png", buffer: png(20) }, { name: "a:b?.png", mimeType: "image/png", buffer: png(21) }]);
@@ -2951,7 +2951,7 @@ test("cut, a pan with the middle button (a paste on Linux) places nothing; the p
   const { app, page } = await launch(ws);
   await command(page, "go.library");
   await page.getByTestId("assets-import-input").setInputFiles({ name: "o.png", mimeType: "image/png", buffer: makePng(120, 80, () => [70, 90, 40, 255]) });
-  await page.locator('[data-testid="asset-card"][title="o.png"]').click();
+  await page.locator('[data-testid="asset-card"][data-name="o.png"]').click();
   await page.getByTestId("asset-place").click();
   await page.getByTestId("view-canvas").click();
   await expect.poll(() => page.evaluate(() => window.__canvastDebug.objects().length)).toBe(1);
@@ -3085,7 +3085,7 @@ test("sharing (ADR 0184): a browser guest pairs, sees the host's library and can
   try {
     await command(page, "go.library");
     await page.getByTestId("assets-import-input").setInputFiles({ name: "Shared Picture.png", mimeType: "image/png", buffer: makePng(8, 8, () => [200, 40, 40, 255]) });
-    await expect(page.locator('[data-testid="asset-card"][title="Shared Picture.png"]')).toHaveCount(1);
+    await expect(page.locator('[data-testid="asset-card"][data-name="Shared Picture.png"]')).toHaveCount(1);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
     await page.getByTestId("view-canvas").click(); // (the storage status is on the canvas's bar)
     await page.getByTestId("save-status").click();
@@ -3110,7 +3110,7 @@ test("sharing (ADR 0184): a browser guest pairs, sees the host's library and can
     await expect(g.getByTestId("readonly-banner")).toContainText("shared with you");
     await expect(g.getByTestId("readonly-banner").getByRole("button", { name: "Take over" })).toHaveCount(0);
     await g.getByTestId("view-assets").click();
-    await expect(g.locator('[data-testid="asset-card"][title="Shared Picture.png"]')).toHaveCount(1, { timeout: 30_000 });
+    await expect(g.locator('[data-testid="asset-card"][data-name="Shared Picture.png"]')).toHaveCount(1, { timeout: 30_000 });
     await page.getByTestId("share-guests").click();
     await expect(page.getByTestId("share-guests-dialog")).toContainText(/on Linux/);
     await page.getByTestId("share-guests-dialog-close").click();
@@ -3159,7 +3159,7 @@ test("sharing (ADR 0184): hidden items reach a guest only when shared, encrypted
   try {
     await command(page, "go.library");
     await page.getByTestId("assets-import-input").setInputFiles([{ name: "Secret.png", mimeType: "image/png", buffer: secret }, { name: "Open.png", mimeType: "image/png", buffer: makePng(6, 6, () => [220, 20, 20, 255]) }]);
-    await expect(page.locator('[data-testid="asset-card"][title="Open.png"]')).toHaveCount(1);
+    await expect(page.locator('[data-testid="asset-card"][data-name="Open.png"]')).toHaveCount(1);
     expect(await page.evaluate(() => window.__canvastDebug.hiddenOp("set", "pw"))).toEqual({ ok: true, state: "open" });
     await page.evaluate((h) => window.__canvastDebug.libraryOp("hide", h, "1"), sha(secret));
     await page.evaluate(() => window.__canvastDebug.flushStorage());
