@@ -1,6 +1,7 @@
 import type { SettingsStore } from "../settings/settings";
 import { ICONS } from "./icons";
 import type { Engine } from "./media-player";
+import { classWhen } from "./class-when";
 
 /**
  * The control bar of the on-canvas media player, reused for the Assets viewer (ADR 0064): the same engines (a video or audio file by an
@@ -26,6 +27,7 @@ export function mountPlayerControls(host: HTMLElement, settings: SettingsStore, 
   bar.dataset["testid"] = "viewer-media-bar";
   bar.tabIndex = -1; // (a click on its empty space puts the focus in the player, so its keys are the player's)
   bar.hidden = true;
+  classWhen(document.body, "has-media-bar", () => !bar.hidden, [bar], ["hidden"]); // (notices go above it, never over its buttons)
   const btn = (cmd: string, icon: string, label: string): string => `<button type="button" data-cmd="${cmd}" aria-label="${label}" title="${label}">${icon}</button>`;
   bar.innerHTML = `<div class="media-row"><input type="range" class="media-scrub" min="0" max="1" step="any" value="0" aria-label="Position"><output class="media-time">0:00 / 0:00</output></div>
     <div class="media-row">${btn("back", ICONS.rewind, "Step back")}${btn("play", ICONS.play, "Play")}${btn("fwd", ICONS.fastForward, "Step forward")}${btn("extract", ICONS.imageDown, "Extract frame: keeps this frame as a picture in the library (Settings > Saving to the library can also place it on the open canvas)")}${btn("copy", ICONS.clipboardPlain, "Copy this frame: onto the clipboard, as a picture")}${btn("repeat", ICONS.repeat, "Repeat")}<span class="media-gap"></span>${btn("mute", ICONS.volume, "Mute")}<input type="range" class="media-volume" min="0" max="100" step="1" aria-label="Volume"></div>`;

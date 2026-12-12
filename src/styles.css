@@ -1341,6 +1341,8 @@ dialog.busy-screen .busy-detail { margin: 0; color: var(--hud-muted); font-varia
 @keyframes notice-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @keyframes notice-spin { to { transform: rotate(360deg); } }
 body[data-view="assets"] #notices { bottom: 92px; }
+/* (over the viewer's player bar, never on it: a notice there would take the presses meant for its buttons) */
+body[data-view="assets"].has-media-bar #notices { bottom: calc(92px + var(--bar-h) + 2 * var(--near)); }
 @media (max-width: 640px) { #notices { bottom: 72px; } }
 /* The Actions bar at the bottom is never covered by a notice: they stack above it. */
 body.has-ctx-bar:not([data-view="assets"]) #notices { bottom: calc(2 * var(--s-14) + var(--edge) + var(--bar-h) + var(--near)); }

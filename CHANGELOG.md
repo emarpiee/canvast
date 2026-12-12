@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.10 — Notices clear of the player (2026-12-13)
+
+- **Fixed before release:** in the Library's viewer a notice sat over the player bar (wider since Copy this frame) and took the presses meant for its buttons: notices now sit above it ([Video, audio and GIFs](README.md#video-audio-and-gifs))
+
 ## 1.4.9 — Grab measured (2026-12-13)
 
 - **Fixed before release:** the drawing changes of 1.4.6 to 1.4.8 for grabbing thousands are undone: measured, they did not shorten the pause (it is the one drawing of what is moved, B62 stays open) ([Names on the canvas](README.md#pictures))
