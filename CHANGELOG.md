@@ -2,6 +2,7 @@
 
 ## 1.3.132 — A faster folder for file managers (2026-12-12)
 
+- **Docs:** a vector network can have a fill for each region (a click in a region, then Fill); the limit saying it could not is taken out
 - **Improved:** The folder for file managers, in the app and in the canvast tools: folders open at once (their list is read again behind them), pictures a device has already are not sent again, large lists go compressed, files go straight from the disk, and a device's connection stays open between steps ([Sharing on the local network](README.md#sharing-on-the-local-network))
 
 ## 1.3.131 — Sharing without a log (2026-12-12)

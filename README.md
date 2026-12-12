@@ -788,7 +788,7 @@ Set a title along a curve for a cover.
 
 | Tool | What it does |
 | --- | --- |
-| **Vector networks** | Paths that meet at vertices, with the regions between them filled. Edges are split where they cross |
+| **Vector networks** | Paths that meet at vertices, with the regions between them filled. Edges are split where they cross. With the network selected, a click inside a region picks it, and **Fill** then colours that region alone |
 | **Initial state** | *Set*, *Update* and *Reset to initial* remember a shape's geometry (and, by default, its fill and outline) so you can experiment and go back. *Apply rotation* makes a shape's current turn its new zero |
 | **Eraser** (`E`) | Removes whole objects (optionally whole groups), or trims strokes in scissors mode |
 | **SVG in** | Paste SVG text to get editable paths: gradients (including a radial one sized by its own transform, and an angular one written as a CSS conic gradient box), dashes, transforms, `<use>`, symbols and clip paths, which become clipping masks. Or make a vector copy of an SVG picture |
@@ -2839,7 +2839,6 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | 3D line art | Lines from a model's edges are worked out off the page, a view at a time: on a model of millions of triangles they come a moment after the view, and coarser while it turns (*The picture* keeps up with any model). Placed lines are paths only: the model's own surface is not placed, and an SVG holds it as a picture only when the lines are over the model. Hidden edges, shading and hand-drawn lines come only from the model's edges |
 | Place in a file | The page or view a file was left at is written to the library when its view closes, not at each page turned: each write is a change of the library, and in the desktop app a write of its files, which made turning pages lag. Bookmarks are written at once |
 | Text | Complex scripts that need Indic shaping are not supported; OpenType positioning goes no further than kerning. Characters missing from the interface font fall back to a system font: their width then comes from the browser, so such text can wrap differently on another computer and pixelates at extreme depth |
-| Vector networks | One fill for the whole network (no fill per region) |
 | Note zoom | Only a note's text grows; pictures keep their size |
 | Size menu | Locked objects, sheets and a flat line on the side it has no size are left out. Objects at different depths of the canvas keep their layout separately, so they could overlap |
 | Notes | Markdown cannot hold fonts, sizes, alignment, table styles or the page layout: such a note is saved as a rich text note (or that formatting is dropped). Math, embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A save changes only the blocks that were edited; those are written in one spelling (`- ` for lists, `**` for bold, ` ``` ` for code, an underlined heading as `#`). Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
