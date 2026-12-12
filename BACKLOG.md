@@ -5,7 +5,6 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 | ID | Item | Priority | Status | Notes |
 | --- | --- | --- | --- | --- |
 | B3 | Faster test runs: each change runs only the tests whose code it touches, found from recorded coverage | medium | open | Approved, not started |
-| B6 | The next release (a minor version), with the patches since the last one | medium | open | On the owner's go |
 | B7 | PhotoCraft: a brush stroke lands where the pointer is on a display scaled above 100% | medium | open | Seen only with an emulated pixel ratio of 1.5; to check on a real scaled display |
 | B8 | Flaky end-to-end tests: check `dock.spec.ts:38` (a panel dropped at the right edge left Tags hidden), watch `frames.spec.ts:1850` and `photocraft.spec.ts:153` (an older version of a saved picture still listed when checked) | medium | open | 0.60.13 fixed the `tiles.spec.ts` ones (the text font arriving mid-test); a test that fails again is fixed, not re-run; `photocraft.spec.ts:153` was two PhotoCraft saves overlapping (fixed in 0.61.1: saves run one after another), watch it; failed once on 0.61.1 and passed on re-run: `tiles.spec.ts:99` (no tile frame yet, chromium-cpu), `storage.spec.ts:370` (3 `canvast` keys left after Start from scratch, perhaps a save after the clear), Pan and zoom `wheel-zoom-slow` p95 33 ms; merged with B64 (2026-12-12): `storage.spec.ts:370` (settings left after Start from scratch) mended in 1.3.128, close once it passes a few full runs |
 | B27 | No lags or hangs in a large workspace (about 20,000 items: half hidden, half not) when locking and unlocking hidden mode or going in and out of it | medium | open | Benchmark first (on GitHub), then investigate and report before any fix |
@@ -23,6 +22,7 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 | B9 | Hiding and showing big hidden items faster (about 30 to 60 MB/s today) | low | open | Waits for a decision: encrypting in the desktop app's main process means the key leaves the page |
 | B10 | Speed and memory measured on real devices (an older laptop, a phone), not only on the test machine | low | open | The benchmarks and the qualification matrix exist and were run on the test machine |
 | B26 | The Layers panel's row buttons show which state they are in: today some icons (such as the clipping and the frame toggles) look the same whether on or off | low | open | Icon audit of every Layers panel toggle first |
+| B6 | The next release (a minor version), with the patches since the last one | medium | closed | 1.4.0 (2026-12-12) |
 | B12 | Math in notes (formulas) | low | closed | 0.63.19 (branch feat/note-editor): KaTeX in the notes editor, with Mermaid diagrams |
 | B35 | The Library opens without expanding every folder (a library of many subfolders opened slowly), and still remembers which folders you expanded or collapsed | medium | closed | 0.62.3 |
 | B36 | The Pins button and Pins rows show a pin icon | low | closed | 0.62.3 |
