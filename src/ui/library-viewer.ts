@@ -29,7 +29,8 @@ import { noteKindOf } from "../notes/note-file";
 import { hasAlpha } from "./alpha";
 import { VIEW_GROUNDS, type ViewGround } from "../storage/workspace-repo";
 import type { Engine } from "./media-player";
-import { avEngine, gifEngine } from "./media-player";
+import { avEngine, frameOf, gifEngine } from "./media-player";
+import { copyFrame } from "../app/copy-items";
 import { mountPlayerControls } from "./player-controls";
 import type { ImageObject } from "../doc/model";
 import type { SettingsStore } from "../settings/settings";
@@ -396,10 +397,13 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
   const gifEng = gifEngine(slideGif);
   const controls = mountPlayerControls(stage, ctx.settings, {
     extract: () => void commands.press("viewer.extractFrame"),
+    copy: () => void commands.press("viewer.copyFrame"),
   });
   commands.setProvider("viewer-media", () => [
     { id: "viewer.extractFrame", group: "Library", kind: "library", title: "Extract frame", hint: "The frame shown, as a new picture", risk: "edit",
       why: () => (eng && slideHash ? null : "Open a video or a GIF in the viewer."), exec: () => extractFrame() },
+    { id: "viewer.copyFrame", group: "Library", kind: "library", title: "Copy this frame", hint: "The frame shown, to the clipboard", risk: "read",
+      why: () => (eng && slideHash ? null : "Open a video or a GIF in the viewer."), exec: () => copyThisFrame() },
     { id: "viewer.ground", group: "Library", kind: "library", title: "See-through ground", hint: "Chequered, grey, black or white", risk: "edit",
       options: [{ name: "ground", type: "choice", doc: "which", required: true, choices: [...VIEW_GROUNDS] }],
       why: () => null, exec: (o) => ctx.session.setViewGround(o["ground"] as (typeof VIEW_GROUNDS)[number]).then(() => paintVector()) },
@@ -424,16 +428,19 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     const engine = eng;
     const at = slideHash;
     if (!engine || !at || ctx.session.editor.blockEdit()) return;
-    let png: Blob | null = null;
-    for (let i = 0; i < 4 && !png; i++) {
-      png = await engine.frame().catch(() => null);
-      if (!png) await new Promise((r) => setTimeout(r, 250));
-    }
+    const png = await frameOf(engine, () => eng === engine);
     if (!png || eng !== engine) return;
     const src = ctx.entryOf(at);
     // The name, format, folder and tags come from Settings > Saving to the library (ADR 0081).
     await keepFrame(ctx.assets, ctx.session, ctx.settings, { png, label: engine.label(), sourceName: src?.name ?? "frame", sourceHash: at }, "Frame");
     await ctx.refresh();
+  };
+  const copyThisFrame = async (): Promise<void> => {
+    const engine = eng;
+    const at = slideHash;
+    if (!engine || !at) return;
+    const png = await frameOf(engine, () => eng === engine);
+    if (png && eng === engine) await copyFrame(png, ctx.entryOf(at), (m) => { ctx.session.editor.message = m; ctx.session.editor.changed(); });
   };
   // The player floats over the picture: while the pointer rests it fades away after Settings > Library (Hide the player),
   // playing or paused, also with the pointer resting on it; only a move of the mouse, a click or a touch brings it back. Keys (step,

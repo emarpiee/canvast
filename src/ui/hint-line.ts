@@ -1,7 +1,7 @@
 /**
  * The hint (ADR 0104): a small note floating at the bottom of the canvas, above the status bar, that says what the current tool does and what to press next
  * (`toolHint`), and, while the pointer or the keyboard focus is on a button of a toolbar, what that button does. It replaces the strip of text that
- * took the room above the canvas. Settings > Appearance > Hints and tooltips: all (this line and the browser's own tooltips),
+ * took the room above the canvas. Settings > Appearance > Hints and tooltips: all (this line and the app's tooltips, ui/tooltip.ts),
  * this line only, or none.
  */
 import type { DocumentStore } from "../doc/document-store";
@@ -37,21 +37,12 @@ export function mountHintLine(editor: EditorState, doc: DocumentStore, mode: () 
   document.addEventListener("pointerover", (e) => {
     const b = buttonUnder(e.target);
     if (!b) return;
-    hover = say(b);
-    // Without the browser's tooltips the title is set aside while the pointer is over the button (it comes back when it leaves).
-    if (mode() !== "all" && b.hasAttribute("title")) {
-      b.dataset["tt"] = b.getAttribute("title")!;
-      b.removeAttribute("title");
-    }
+    hover = say(b); // (its title is held aside in data-tt while the pointer is on it: ui/tooltip.ts)
     render();
   });
   document.addEventListener("pointerout", (e) => {
     const b = buttonUnder(e.target);
     if (!b) return;
-    if (b.dataset["tt"] !== undefined) {
-      b.setAttribute("title", b.dataset["tt"]);
-      delete b.dataset["tt"];
-    }
     hover = null;
     render();
   });

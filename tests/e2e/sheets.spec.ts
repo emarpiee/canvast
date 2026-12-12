@@ -1224,8 +1224,11 @@ test("auto layout: Shift+A puts the picked things on a sheet that lays them out 
   await p.locator("[data-layers]").click();
   const badge = p.locator(".layers-panel [data-auto-layout]");
   await expect(badge).toHaveAttribute("aria-pressed", "true");
+  const look = (): Promise<string> => badge.evaluate((el) => `${getComputedStyle(el).color} ${getComputedStyle(el).opacity}`);
+  const onLook = await look();
   await badge.click();
   await expect.poll(async () => (await laid()).find((o) => o.id === sheet.id)!.container!.layout).toBeUndefined();
+  await expect.poll(look, "the badge looks off once off (B26)").not.toBe(onLook);
   await badge.click();
   await expect.poll(async () => (await laid()).find((o) => o.id === sheet.id)!.container!.layout?.flow).toBe("row");
   await pickSheet(app);

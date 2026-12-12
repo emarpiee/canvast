@@ -29,10 +29,23 @@ import { ICONS } from "./icons";
  * instance unloads it; one that is playing keeps playing (at most MAX_PLAYING at once) until it ends, is paused, is
  * deleted or leaves the view.
  */
+/** The picture shown now, as a PNG. It may not be presented yet (a seek just landed, the machine is busy): tried a few times instead of doing nothing; null once `still` says the player went. */
+export async function frameOf(eng: Engine, still: () => boolean): Promise<Blob | null> {
+  for (let i = 0; i < 4; i++) {
+    if (!still()) return null;
+    const png = await eng.frame().catch(() => null);
+    if (png) return png;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return null;
+}
+
 export interface MediaPlayerActions {
   setMedia(id: string, patch: { t?: number; repeat?: boolean; range?: readonly [number, number] | null; speed?: number }, label: string): void;
   /** The picture shown now, as a PNG, to become a new image next to the instance. */
   extract(id: string, png: Blob, label: string): Promise<unknown> | void;
+  /** The picture shown now, as a PNG, onto the system clipboard. */
+  copy(id: string, png: Blob): Promise<void>;
   /** Draw the instance again (its picture was replaced). */
   repaint(id: string): void;
   /** Where a video or sound plays from a part at a time (`OriginalStore.mediaUrl`), or null: its file is read whole. */
@@ -293,7 +306,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
   bar.hidden = true;
   const btn = (cmd: string, icon: string, label: string): string => `<button type="button" data-cmd="${cmd}" aria-label="${label}" title="${label}">${icon}</button>`;
   bar.innerHTML = `<div class="media-row"><input type="range" class="media-scrub" min="0" max="1" step="any" value="0" aria-label="Position"><output class="media-time">0:00 / 0:00</output></div>
-    <div class="media-row">${btn("back", ICONS.rewind, "Step back")}${btn("play", ICONS.play, "Play")}${btn("fwd", ICONS.fastForward, "Step forward")}${btn("extract", ICONS.imageDown, "Extract frame")}${btn("repeat", ICONS.repeat, "Repeat")}${btn("download", ICONS.download, "Download the file (to open in your system player)")}<span class="media-gap"></span>${btn("mute", ICONS.volume, "Mute")}<input type="range" class="media-volume" min="0" max="100" step="1" aria-label="Volume">${btn("settings", ICONS.settings, "Media & Playback settings")}</div>
+    <div class="media-row">${btn("back", ICONS.rewind, "Step back")}${btn("play", ICONS.play, "Play")}${btn("fwd", ICONS.fastForward, "Step forward")}${btn("extract", ICONS.imageDown, "Extract frame")}${btn("copy", ICONS.clipboardPlain, "Copy this frame: onto the clipboard, as a picture")}${btn("repeat", ICONS.repeat, "Repeat")}${btn("download", ICONS.download, "Download the file (to open in your system player)")}<span class="media-gap"></span>${btn("mute", ICONS.volume, "Mute")}<input type="range" class="media-volume" min="0" max="100" step="1" aria-label="Volume">${btn("settings", ICONS.settings, "Media & Playback settings")}</div>
     <div class="media-settings" role="group" aria-label="Media &amp; Playback" hidden>
       <label>Video step (s) <input type="number" min="0.1" max="600" step="any" data-step="media.step.video"></label>
       <label>Audio step (s) <input type="number" min="0.1" max="600" step="any" data-step="media.step.audio"></label>
@@ -314,6 +327,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
   const muteBtn = $<HTMLButtonElement>('[data-cmd="mute"]');
   const volume = $<HTMLInputElement>(".media-volume");
   const extractBtn = $<HTMLButtonElement>('[data-cmd="extract"]');
+  const copyBtn = $<HTMLButtonElement>('[data-cmd="copy"]');
 
   const players = new Map<string, Player>();
   /** The volume each item was last set to (a paused player unloads when it is left, and starts again from this, not from the setting). Kept while the app is open. */
@@ -346,7 +360,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
     const speedSel = bar.querySelector<HTMLSelectElement>("[data-speed]")!;
     if (document.activeElement !== speedSel) speedSel.value = String(o.media?.speed ?? 1);
     muteBtn.hidden = volume.hidden = o.media?.kind === "gif";
-    extractBtn.hidden = o.media?.kind === "audio";
+    extractBtn.hidden = copyBtn.hidden = o.media?.kind === "audio";
     const muted = videoOf(sel)?.muted ?? false;
     muteBtn.setAttribute("aria-pressed", String(muted));
     muteBtn.innerHTML = muted ? ICONS.volumeOff : ICONS.volume;
@@ -639,24 +653,18 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
       const box = bar.querySelector<HTMLElement>(".media-settings")!;
       box.hidden = !box.hidden;
       for (const i of box.querySelectorAll<HTMLInputElement>("[data-step]")) i.value = String(settings.get(i.dataset["step"] as SettingKey));
-    } else if (cmd === "extract") {
+    } else if (cmd === "extract" || cmd === "copy") {
       const id = o.id;
-      // The picture may not be presented yet (a seek just landed, the machine is busy): try a few times instead of doing nothing.
-      return (async () => {
-        for (let i = 0; i < 4; i++) {
-          if (!players.get(id) || players.get(id)!.eng !== eng) return;
-          const png = await eng.frame().catch(() => null);
-          if (png) return actions.extract(id, png, eng.label());
-          await new Promise((r) => setTimeout(r, 250));
-        }
-      })().finally(refresh);
+      return frameOf(eng, () => players.get(id)?.eng === eng)
+        .then((png) => png && (cmd === "copy" ? actions.copy(id, png) : actions.extract(id, png, eng.label())))
+        .finally(refresh);
     }
     refresh();
   };
-  const MEDIA_ACTIONS = ["play", "back", "fwd", "rin", "rout", "rclear", "repeat", "download", "mute", "settings", "extract", "speed"] as const;
+  const MEDIA_ACTIONS = ["play", "back", "fwd", "rin", "rout", "rclear", "repeat", "download", "mute", "settings", "extract", "copy", "speed"] as const;
   commands.setProvider("media", () => [
     { id: "media.control", group: "Media", kind: "selection", title: "Media player", hint: "Play, step, range, repeat, speed, a frame", risk: "edit", words: "play pause step video audio gif frame speed range repeat",
-      options: [{ name: "action", type: "choice", required: true, doc: "play (or pause), back, fwd, rin (start here), rout (end here), rclear (the whole file), repeat, download, mute, settings, extract (a frame), speed", choices: [...MEDIA_ACTIONS] }, { name: "speed", type: "number", doc: "for speed: 0.25 to 4", min: 0.25, max: 4 }],
+      options: [{ name: "action", type: "choice", required: true, doc: "play (or pause), back, fwd, rin (start here), rout (end here), rclear (the whole file), repeat, download, mute, settings, extract (a frame), copy (the frame, to the clipboard), speed", choices: [...MEDIA_ACTIONS] }, { name: "speed", type: "number", doc: "for speed: 0.25 to 4", min: 0.25, max: 4 }],
       why: () => (sel ? null : "Select a video, a sound or a GIF."),
       exec: (o) => {
         const r = control(String(o["action"]), o["speed"] === undefined ? undefined : Number(o["speed"]));

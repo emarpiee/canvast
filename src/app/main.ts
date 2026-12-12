@@ -21,7 +21,7 @@ import { guestBridge } from "./guest";
 import { installShareAsk, installShareFolder } from "../ui/share-panel";
 import { deleteEverywhere } from "../ui/delete-everywhere";
 import type { CatalogEntry } from "../assets/asset-catalog";
-import { copyItemsAsFiles, copyItemsToClipboard, filesOf, hiddenFine, sayingProgress, type CopyDeps } from "./copy-items";
+import { copyFrame, copyItemsAsFiles, copyItemsToClipboard, filesOf, hiddenFine, sayingProgress, type CopyDeps } from "./copy-items";
 import { clipboardFor } from "../assets/clipboard-kinds";
 import { externalFolder } from "../storage/external-folder";
 import { askHiddenPassword } from "../ui/hidden-access";
@@ -138,6 +138,7 @@ import type { ContextActions } from "../ui/context-bar";
 import { mountPropertiesLayout } from "../ui/properties-layout";
 import { setPropsWhere } from "../ui/tool-hint";
 import { installCombobox } from "../ui/combobox";
+import { installTooltips } from "../ui/tooltip";
 import { installMenuKeys } from "../ui/more-menu";
 import { chooseDialog, confirmDialog, promptDialog, promptFields } from "../ui/confirm";
 import { busyProgress, currentBusy, openBusyScreen, openStartScreen } from "../ui/busy-screen";
@@ -263,6 +264,7 @@ const SAVE_TEXT: Record<SaveState, string> = {
 
 async function start(): Promise<void> {
   installCombobox(); // (every dropdown of the app opens the one list: ui/combobox.ts, ADR 0198)
+  installTooltips(() => settings.get("ui.hints") === "all"); // (every title shows as the app's own tip, whole inside the window: ui/tooltip.ts, B45)
   const host = document.getElementById("canvas-host")!;
   const canvas = document.getElementById("canvas") as HTMLCanvasElement;
   const ctx = canvas.getContext("2d", { alpha: false });
@@ -1258,7 +1260,11 @@ async function start(): Promise<void> {
   });
   const bookmarkTour = mountTour(document.body, view, bookmarkList, settings);
   mountBookmarksPanel(side, editor, bookmarkList, () => (assets.revealing ? padlocked(() => (renderNow(), captureThumb(canvas))) : captureThumb(canvas)), () => bookmarkTour.start(), { update: (ids) => refreshThumbs(ids) }, () => void bookmarkPicked());
-  mountMediaPlayer(host, view, doc, editor, assets, settings, { setMedia: (id, patch, label) => setMedia(doc, editor, id, patch, label), extract: (id, png, label) => extractFrame(doc, editor, assets, id, png, label, (shot) => storeFrame(assets, session, settings, shot)), repaint: (id) => { picture.changed([id]); invalidate(); }, mediaUrl: (h) => session.storage?.originals.mediaUrl(h) ?? Promise.resolve(null) });
+  mountMediaPlayer(host, view, doc, editor, assets, settings, { setMedia: (id, patch, label) => setMedia(doc, editor, id, patch, label), extract: (id, png, label) => extractFrame(doc, editor, assets, id, png, label, (shot) => storeFrame(assets, session, settings, shot)), copy: async (id, png) => {
+    const o = doc.get(id);
+    const ent = o?.kind === "image" ? await session.catalog?.entry(o.assetId).catch(() => undefined) : undefined;
+    await copyFrame(png, ent, copyOnCanvas.say);
+  }, repaint: (id) => { picture.changed([id]); invalidate(); }, mediaUrl: (h) => session.storage?.originals.mediaUrl(h) ?? Promise.resolve(null) });
   mountLayersPanel(side, editor, doc, {
     setFlagOn: (ids, flag, on) => setFlagOn(doc, editor, ids, flag, on),
     setClip: (id, clip) => setSheetClip(doc, editor, id, clip),

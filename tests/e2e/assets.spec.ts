@@ -2299,7 +2299,7 @@ test("Ctrl+F searches the canvas (or the library in the Assets view); Ctrl+Shift
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("the viewer plays audio, video and GIF with the on-canvas player's controls (ADR 0064)", async ({ app }) => {
+test("the viewer plays audio, video and GIF with the on-canvas player's controls (ADR 0064)", async ({ app, browserName }) => {
   const p = app.page;
   await toAssets(p);
   const gif = Buffer.from(encodeGif(16, 16, [[255, 0, 0], [0, 255, 0], [0, 0, 255]], [0, 1, 2].map((c) => ({ w: 16, h: 16, pixels: Array(256).fill(c) }))));
@@ -2372,6 +2372,12 @@ test("the viewer plays audio, video and GIF with the on-canvas player's controls
   await extract.click();
   await expect(p.getByTestId("toast")).toContainText("added to the library");
   expect(await onCanvas()).toBe(0);
+  // Copy this frame: the frame shown goes onto the system clipboard as a picture (B47; the harness reads the clipboard in Chromium only).
+  if (browserName === "chromium") {
+    await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await bar.getByRole("button", { name: /^Copy this frame/ }).click();
+    await expect.poll(() => p.evaluate(async () => (await navigator.clipboard.read())[0]?.types.includes("image/png") ?? false)).toBe(true);
+  }
   // The frame is filed as Settings > Media and playback says: its own name, the "Extracted frames" folder, the "extracted-frame" tag (ADR 0081).
   const filed = await p.evaluate(async () => {
     const l = await window.__canvastDebug.assetListing();

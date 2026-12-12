@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.1 — Counts, frames, toggles and tooltips (2026-12-13)
+
+- **Added:** the info bar shows how many objects are selected out of all on the canvas, as `3/120` (B48) ([The info bar](README.md#the-info-bar))
+- **Added:** *Copy this frame* on the video and GIF player, on a canvas and in the Library's viewer: the frame shown goes on the clipboard as a picture (B47) ([Media](README.md#video-audio-and-gifs))
+- **Changed:** in the Layers panel, a sheet's clip button and auto layout badge are in the accent while on and grey while off (B26) ([Layers](README.md#layers))
+- **Changed:** tooltips are drawn by the app, always inside the window, so a long one by an edge is shown whole (B45) ([The interface](README.md#the-interface))
+
 ## 1.4.0 — A canvas that keeps up (2026-12-12)
 
 The canvas is drawn from one picture of the view kept as you work, as FigCraft does, so panning, zooming, hovering and dragging stay smooth on big boards, thousands of things at once included. A Scale tool scales everything together, paste lands under the pointer, AI agents ask before they reach your files, and the folder you share with other devices opens much faster.

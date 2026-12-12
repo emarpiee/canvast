@@ -1477,14 +1477,28 @@ test("information readout: one button cycles Simple, More, Technical and Hidden,
   await expect(fps).toBeHidden();
   await expect(p.getByTestId("diagnostics")).toBeHidden();
   await expect(p.getByTestId("save-status")).toHaveText("Saved");
-  // What is selected is said too, Simple included; nothing while nothing is
+  // Selected out of all on the canvas (NN/NN), Simple included; nothing on an empty canvas
   const sel = p.getByTestId("selection-readout");
   await expect(sel).toBeHidden();
   await p.keyboard.press("u");
   await app.drag({ x: 500, y: 300 }, { x: 600, y: 400 }, 6);
-  await expect(sel).toHaveText("1 selected");
+  await expect(sel).toHaveText("1/1");
+  await expect(sel).toHaveAttribute("title", "1 of 1 object selected");
+  await p.keyboard.press("Escape");
+  await expect(sel).toHaveText("0/1");
   await p.keyboard.press("Control+z");
   await expect(sel).toBeHidden();
+  // The app draws its own tooltips (B45): a long one by the window's edge is shown whole, and the button keeps its title once left.
+  const zen = p.locator('.hud-controls [data-action="zen"]');
+  await zen.hover();
+  const tip = p.getByTestId("tooltip");
+  await expect(tip).toContainText("Zen mode");
+  const tb = (await tip.boundingBox())!;
+  const vw = p.viewportSize()!;
+  expect(tb.x >= 0 && tb.y >= 0 && tb.x + tb.width <= vw.width && tb.y + tb.height <= vw.height, "the tip is inside the window").toBe(true);
+  await p.mouse.move(500, 300);
+  await expect(tip).toBeHidden();
+  await expect(zen).toHaveAttribute("title", /^Zen mode/);
   await p.keyboard.press("v");
   await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "0p0", cy: "0p0", zi: 3, zf: 0, pz: 3 }));
   await expect(zoom).toHaveText("Zoom 8×");

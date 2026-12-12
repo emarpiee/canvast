@@ -116,6 +116,7 @@
   --icon-btn-disabled: 0.55;             /* opacity when it cannot be used: fainter than normal, still seen */
   --r-2xs: 3px;
   --r-xs: 4px;
+  --tip-w: 320px; /* (the widest a tooltip grows before its words wrap) */
   --r-sm: 6px; --prop-key-w: 9em; /* (the name column of a note's properties, as notes apps) */
   --r-md: 8px;
   --r-lg: 12px;
@@ -2415,6 +2416,11 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .layer-state svg { width: 14px; height: 14px; }
 .layer-state:hover { background: var(--hud-hover); color: var(--hud-fg); }
 .layer.is-selected .layer-state { color: inherit; }
+/* (B26: a row's toggle says whether it is on: on in the accent, off grey; on a selected row, off fainter, as the header's toggles) */
+.layer-state[aria-pressed="true"] { color: var(--hud-accent-text); }
+.layer.is-selected .layer-state[aria-pressed="false"] { opacity: 0.6; }
+/* The app's own tooltip (ui/tooltip.ts, B45): in the top layer, placed inside the window by its script. */
+.app-tip { position: fixed; inset: auto; margin: 0; max-width: min(var(--tip-w), calc(100vw - 2 * var(--near))); padding: var(--s-2) var(--s-4); color: var(--hud-fg); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); box-shadow: var(--hud-lift); font-size: var(--text-sm); line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
 .layers-panel .layer .more-btn { width: var(--row-btn); height: var(--row-btn); }
 .layers-panel .layer.is-selected .more-btn { color: inherit; }
 @media (hover: none), (max-width: 640px) { .layers-panel .layer .more-btn { width: 32px; height: 32px; } }

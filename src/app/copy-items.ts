@@ -47,6 +47,14 @@ async function wordsOf(e: CatalogEntry, file: string): Promise<string> {
 }
 
 /** A copy that takes a moment says so, and says when it can be pasted; one that fails says that, whatever went wrong. */
+/** A player's frame shown, onto the system clipboard as a picture (B47). A frame of a hidden item asks first and leaves the clipboard again, as its file would. */
+export async function copyFrame(png: Blob, ent: CatalogEntry | undefined, say: (text: string) => void): Promise<void> {
+  const ents = ent ? [ent] : [];
+  if (!(await hiddenFine(ents))) return;
+  const done = await writeSystemClipboard({ image: png, hidden: ents.some((e) => meta(e).hidden) });
+  say(done === "image" ? "Copied this frame." : "Could not copy to the clipboard.");
+}
+
 export async function sayingProgress(say: (text: string) => void, work: () => Promise<void>): Promise<void> {
   let slow = false;
   const timer = setTimeout(() => {

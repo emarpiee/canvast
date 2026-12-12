@@ -234,7 +234,7 @@ See [Building from source](#building-from-source), in the developers' part.
 | Find any command | Press `Ctrl/⌘+K` |
 | Undo | `Ctrl/⌘+Z` (undoing a delete brings the objects back selected) |
 
-The info bar at the bottom left shows the zoom level, the save state and what is selected. Click the zoom, type a level (`3000`, `2^-500`, `10^900`) and press Enter to jump there.
+The info bar at the bottom left shows the zoom level, the save state and how many objects are selected out of all on the canvas (`3/120`). Click the zoom, type a level (`3000`, `2^-500`, `10^900`) and press Enter to jump there.
 
 ### Terms
 
@@ -370,6 +370,7 @@ Keep a key frame of a clip as a still picture, to draw from or to place in a sto
 | --- | --- |
 | Out of view | Playback continues when the item scrolls out of view |
 | **Extract frame** | Turns the current frame of a video or GIF into a picture in the library (PNG, WebP or JPEG). Settings name it, file it in a folder and tag it, optionally placing it on the canvas. A PDF's page is extracted the same way, with **Extract this page** in its [view](#pdfs-and-3d-models) |
+| **Copy this frame** | Puts the frame shown of a video or GIF on the clipboard as a picture, to paste in another program, on the canvas player and in the Library's viewer. A frame of a hidden item asks first |
 | On a sheet that clips | A playing video is cut by the sheet's shape, as the canvas cuts it |
 | Long films (desktop app) | A video or sound file in the workspace's `library/` plays as it is read, on the canvas and in the gallery: an hour-long film starts at once, and in the gallery a file past the import limit plays too. A hidden one plays the same way while the Hidden items are open: only the parts played are decrypted, in memory, never written |
 
@@ -513,7 +514,7 @@ Keep a master study in groups: the reference locked, the construction and the li
 | **Dragging rows** | One, or all of the selection. Onto the middle of a group, a boolean group or a sheet to put it inside, or onto the top or bottom edge of a row to put it before or after it at that row's level (out of a group or a sheet too), as deep as groups (16) and sheets (32) go; a line or a highlight shows where it will land. Held over a closed row, it opens |
 | **Names** | An item placed from the library takes the file's name at that moment as its layer name, and keeps it when the file is renamed later; a hidden item's name is not stored |
 | **What belongs to a shape** | A shape's words and a balloon's connectors are in its row: hiding, locking, moving or grouping the row takes them along. A row partly hidden or locked says so, and its eye or lock shows or unlocks all of it |
-| **Sheets** | A sheet's row holds what is on it, with its clip button and its auto layout badge |
+| **Sheets** | A sheet's row holds what is on it, with its clip button and its auto layout badge: each in the accent while on, grey while off |
 | **Groups with sheets** | A group holds the sheets, and what is on each stays on it. On the canvas a click takes the whole group; a double-click goes in, to the sheet, and another to what is on it; `Esc` lets go of everything. A group selected whole shows its own name. **Group** puts the group where its topmost thing is, all of it together; **Ungroup** (`Ctrl/⌘+Shift+G`) takes the group apart, or a sheet away from under what is on it |
 | **What is selected** | Its row is in the accent, what is inside it tinted lighter. A press under the rows selects nothing; `Alt` with a row's arrow opens all that is in it |
 
@@ -2557,6 +2558,7 @@ Open the panels from the right edge: they dock beside the column of their button
 | **Zen mode** | `Z`, or the leaf button | Fades the bars and panels until the pointer is over them |
 | **Screenshot** | The camera button | Saves the selection, or the whole view, to the library. Settings choose the format, quality, name, folder and tags, and whether to include the canvas pattern and the interface, a transparent background, and a copy on the clipboard |
 | **Hint line** | Bottom | What the tool does, and what each key does over a handle |
+| **Tooltips** | Over a button | Drawn by the app, always inside the window, so a long one by an edge is shown whole. *Hints and tooltips* in Settings > Appearance turns them off |
 | **Notices** | Above the Actions bar | Report results, often with a *View* button that opens what was made. They fade after a time that fits their length (an error stays to be read), and stack above the Actions bar, never over it |
 | **Long work** | A notice | Exporting, importing, opening a library, moving files, deleting everything: a notice with a progress bar and its current stage, which stays until the work ends and then says the result |
 | **Layouts** | | Adapt to large, medium and phone-sized screens, with scroll cues on bars that scroll. The panels keep their place when the options at the top come and go |
@@ -2613,7 +2615,7 @@ Reach what fits the object under the pointer with a right click.
 
 ### The info bar
 
-The bottom left shows the zoom, the save state and how many objects are selected (the position and more under *Information shown*); the bottom-right buttons cycle the canvas pattern (grid and others) and the object names (always, when selected, hidden). *Information shown* (the ⓘ button) switches between simple, more and technical.
+The bottom left shows the zoom, the save state and how many objects are selected out of all on the canvas, as `3/120` (the position and more under *Information shown*); the bottom-right buttons cycle the canvas pattern (grid and others) and the object names (always, when selected, hidden). *Information shown* (the ⓘ button) switches between simple, more and technical.
 
 See what the app is doing: zoom, frame times and memory, with Information shown set to Technical.
 

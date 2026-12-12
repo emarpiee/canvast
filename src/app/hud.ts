@@ -14,6 +14,7 @@ import { commands, pressCommand, runCommand } from "../commands/registry";
 import { markCommands } from "../commands/from-bars";
 import type { Command } from "../commands/types";
 import { classWhen } from "../ui/class-when";
+import { plural } from "../doc/plural";
 
 /** Simple: zoom and whether it is saved, in plain words. More: adds position, objects and how smoothly it runs. Technical: the numbers. Hidden: nothing. */
 export type InfoMode = "simple" | "more" | "technical" | "hidden";
@@ -172,12 +173,15 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
   const selEl = root.querySelector<HTMLElement>(".hud-sel")!;
   const syncFit = (): void => {
     fitSelectionButton.disabled = !status.hasSelection();
-    // (every mode says what is selected, Simple too: nothing while nothing is)
+    // (selected out of all on the canvas, NN/NN; nothing on an empty canvas)
     const n = status.selectedCount();
-    selEl.textContent = n ? `${n.toLocaleString("en")} selected` : "";
-    selEl.hidden = n === 0;
+    const all = status.scene().objects;
+    selEl.textContent = all ? `${n.toLocaleString("en")}/${all.toLocaleString("en")}` : "";
+    selEl.title = `${n.toLocaleString("en")} of ${plural(all, "object")} selected`;
+    selEl.hidden = all === 0;
   };
   status.subscribeSelection(syncFit);
+  status.subscribe(syncFit);
   syncFit();
   const camBack = root.querySelector<HTMLButtonElement>('[data-action="cam-back"]')!;
   const camFwd = root.querySelector<HTMLButtonElement>('[data-action="cam-fwd"]')!;
