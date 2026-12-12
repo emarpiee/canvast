@@ -137,7 +137,7 @@ const bookmark = async (name) => {
 await p.getByTestId("workspace-nav").click();
 await p.getByRole("button", { name: "More actions for board Board 1" }).last().click();
 await p.getByRole("menuitem", { name: "Rename board Board 1" }).click();
-await p.locator(".nav-rename").fill("Cosmos");
+await p.locator(".nav-rename").fill("Studies");
 await p.locator(".nav-rename").press("Enter");
 await p.getByRole("button", { name: "More actions for canvas Canvas 1" }).last().click();
 await p.getByRole("menuitem", { name: "Rename canvas Canvas 1" }).click();

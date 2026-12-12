@@ -12,7 +12,7 @@
 
 ## Known limitation (open)
 
-Firefox on Android, with the owner's phone videos (H.265): playback in the page works, but drawing the element into a canvas gives nothing and WebCodecs does not decode the file there. The instances show the card and Extract Frame gives nothing; playing from the player still works. Firefox on desktop (H.264 and H.265) and Chrome on Android are not affected. Not reproducible here (no device). Ideas for later: show the paused picture as a page overlay for such items (the player's own element, as `kambas-web` does), or a software decoder in a worker.
+Firefox on Android, with phone videos (H.265): playback in the page works, but drawing the element into a canvas gives nothing and WebCodecs does not decode the file there. The instances show the card and Extract Frame gives nothing; playing from the player still works. Firefox on desktop (H.264 and H.265) and Chrome on Android are not affected. Not reproducible here (no device). Ideas for later: show the paused picture as a page overlay for such items (the player's own element, as `kambas-web` does), or a software decoder in a worker.
 
 ## Not built
 

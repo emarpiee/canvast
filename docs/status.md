@@ -493,7 +493,7 @@ Unverified / Committed / Next bounded task**.
 - **Implemented:** `cardRatio` (src/assets/file-kind.ts), one rule for the grid's card shape in the browser library (`assets-view`) and the desktop index (`library-index`): a note's is `NOTE_THUMB_RATIO` (4:3, its thumbnail's, thumb.ts), whatever its `pixelW`/`pixelH` (its whole page, as tall as the note); the rest as before (0.4 to 3).
 - **Tested:** typecheck and build here; unit test in library-layout.test.ts (CI); Tests on GitHub.
 - **Known failures:** none known.
-- **Unverified:** by hand on the owner's library.
+- **Unverified:** by hand on a real library.
 - **Committed:** v0.57.11 on `main`.
 - **Next bounded task:** read this push's runs.
 
@@ -2155,7 +2155,7 @@ Unverified / Committed / Next bounded task**.
 **Implemented:** the lock screen checks against the lock read before it opened (`checkLock`), with a *Checking…* state; the close handler returns at once until the session has started; `holdWorkspace` in `desktop/main.ts` (a pid file per workspace in the app's data folder; a running canvast holding it is waited for 20 s, then asked about).
 **Tested:** desktop spec and the workspace password test (see the commit).
 **Known failures:** none.
-**Unverified:** the second start while the first is closing (native dialog, no E2E); why the owner's workspace takes about 15 s to open (2,510 items) and longer right after an import.
+**Unverified:** the second start while the first is closing (native dialog, no E2E); why a workspace of a few thousand items takes about 15 s to open and longer right after an import.
 **Committed:** on `main`, not pushed.
 **Next bounded task:** time the start-up of a 2,500-item workspace and remove what blocks it.
 
@@ -2971,7 +2971,7 @@ visible strokes). Alternatives:
 - **Implemented:** `adjust` moved to every object (`ObjectBase`); `render/adjust-shape.ts` draws a shape, stroke or text on a scratch layer (cut to the canvas, made smaller when the blur is wide or the layer big), through the SVG filter of `adjust-filter.ts` on the graphics card (`ctx.filter`; the pixel path of `adjustInto` where there is none), then the inner shadow (erode, offset, blur, kept inside) and the drop shadow (dilate for the spread, offset, blur) behind; pictures get only their shadows here. Blur and shadows are shares of the object's size, capped at `REF_MAX` (2^14 px) so they stay bounded at depth; geometry clips leave room for the layer (`withClipExtra`); a coarse object seen from inside takes the colour adjustments on its colour (`adjustHex`). A view with a blurred or shadowed object is drawn directly (like blend modes). Export of a selection grows by `reachFraction`; SVG export writes `<filter>` primitives plus `data-canvast-adjust`, read back by the importer. Scrub: Shift snaps to `niceStep` (shared `scrub.ts`); the picker's names point at their number fields. Group Reset buttons in the Adjust panel. Pattern generators: `LOOSE` setting in nine generators, a note when the seed changes nothing, Scales capped at 12 across. `pattern` style kind (`PATTERN_KIND`), Save as a style in the Pattern panel, card with a picture, apply (one or several picked), update from the panel. Zoom-out preview swaps in a prebuilt tile set when the scaled one leaves a border (`tile-cache.ts`).
 - **Tested:** chromium runs of pictures, styles, tiles, vectors, text, release, pattern, dock and colour-picker specs (last full group 149 passed); the shape tests, the scrub test and the pattern specs also in Firefox. New: shape adjustments (blur past the edge, undo, reload, SVG round trip), shadows (drop, spread, inner, SVG), deep zoom and export room, scrub with Shift (adjust and picker), group Reset, picture shadow, seeds in every generator, pattern styles (save, apply, update, several shapes).
 - **Known failures:** none in the last runs. "Saved to the library" in `pattern.spec` failed twice in long parallel runs (a race on the library entry being written); its checks now wait for the folder and tags, 44 specs passed after.
-- **Unverified:** the zoom lag fix and the seams fix by eye on the owner's machine; the full suite (not run); shadows on a playing video (not drawn while it plays); SVG filters in Firefox beyond the tests.
+- **Unverified:** the zoom lag fix and the seams fix by eye on a real machine; the full suite (not run); shadows on a playing video (not drawn while it plays); SVG filters in Firefox beyond the tests.
 - **Committed:** v0.27.0 on `main`, local, not pushed.
 - **Next bounded task:** run the full suite (all four projects) and record it; a spread control check by eye; the toolbar's own scrub (Radius, Sides, Points, Ratio) still has its own code and no Shift snap.
 
@@ -3121,7 +3121,7 @@ visible strokes). Alternatives:
 
 - **Implemented:** SVG types restored for folder files (0.22.1), one Storage page in Settings (0.22.2), `<hash>.<ext>` names with a card button for older files (0.22.3), the library index (save and open, manual) and Start from scratch (0.23.0); [ADR 0159](adr/0159-library-folder.md).
 - **Tested:** unit `external-folder.test.ts`; E2E `library-folder.spec` (Chromium, 7: import, reload, backup, file gone, moves, GC, bare names, the library index, reset keeps the folder's files, choosing a folder with a library offers to open it) and `storage.spec` (Chromium and Firefox: save indicator page, Start from scratch in Chromium run); archive, settings, release, organize and frames archive specs after the Storage page change. The full quick suite has not been run since 0.22.0.
-- **Unverified:** the real folder picker and permission prompt on the owner's machines (the owner uses it; the tests use a stand-in directory); opening a library index on a second real device; two devices writing the library index at once; Start from scratch with other tabs open (the other tab is told to close; the wait message is not tested).
+- **Unverified:** the real folder picker and permission prompt on real machines (the tests use a stand-in directory); opening a library index on a second real device; two devices writing the library index at once; Start from scratch with other tabs open (the other tab is told to close; the wait message is not tested).
 - **Next bounded task:** the full suite; opening a library index on a second real device.
 
 ## v0.21.1 and v0.22.0 — storage limits made visible; the library folder (2026-10-20)

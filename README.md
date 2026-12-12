@@ -2550,7 +2550,7 @@ Open the panels from the right edge: they dock beside the column of their button
 | --- | --- | --- |
 | **View buttons** | Top left | Three sets apart: **Library**; the canvas (its icon goes to it, its name opens the board and canvas menu); **PhotoCraft** (its tab, and its **×** while it runs). **Settings** is the gear in the top right corner |
 | **Panels' buttons** | Right edge | A column under the Settings button: Adjust, Layers, Tags, Styles, Pattern and Bookmarks. The panels docked on the right open beside it; a short window scrolls it |
-| **Tool rail** | Left | Undo and Redo, the tools (Import after Note), then Screenshot and Search |
+| **Tool rail** | Left | Undo and Redo, the tools (Scale after Select, Import after Note), then Screenshot and Search |
 | **Properties bar** | By the selection, or at the top (the whole top row is its own) | The options of the tool or of what is selected, as named chips just above what is selected, each showing its first value; a chip opens its options as a short form, one named option a row; the menus it opens (Outline, Paragraph and box, Font, Columns and rows) are forms too, with switches for what is on or off. They never stand under the bars on the edges nor over another floating bar (a video's or a sound's player): just past or beside the one in the way, stacked. With nothing selected, or another tool picked, the chips stand at the top. On a small window the chips scroll sideways |
 | **Actions bar** | Bottom | What can be done with the selection, in named groups (Objects, Files, Adjust, Edit shapes, Arrange, Attach, Selection, Find), always in that order, some of them menus (Align, Arrange, Shapes, Masks, Path tools, Sheets, Export, Initial state) that list only what applies. The names of its groups show over the buttons. When wider than the window it shows a fade and an arrow; the mouse wheel scrolls it sideways |
 | **Panels** | Either side, or floating | Layers, Bookmarks, Tags, Styles, Adjust, Pattern: they float or dock to either side, are resizable, and can minimize when inactive. *Reset panel layout* puts them back |
@@ -2622,7 +2622,7 @@ See what the app is doing: zoom, frame times and memory, with Information shown 
 | Technical shows | |
 | --- | --- |
 | Zoom and frames | The exact zoom as a power of two, the frame rate and frame times |
-| Memory | What the pictures, tiles, undo history (at most 64 MiB: big edits keep fewer steps), the Library's thumbnails and the JS heap hold; in the desktop app, each of its processes (the app, the page, the GPU) as the system's own list shows them |
+| Memory | What the pictures, the kept pictures of the view, undo history (at most 64 MiB: big edits keep fewer steps), the Library's thumbnails and the JS heap hold; in the desktop app, each of its processes (the app, the page, the GPU) as the system's own list shows them |
 | Stops | How long the Library took to open and its slowest steps; the longest time the page could not answer in the last minute (Chromium and the desktop app) |
 | A long row | It scrolls sideways with the wheel, with a fade at the end that has more |
 
@@ -2799,6 +2799,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Text | While a text with a gradient on a card is typed, its words show the gradient's first colour; a text's line limit shows all its lines while typed |
 | Partial backups | ⚠️ An Advanced export can only be added, never used to update a workspace. Links in notes to items left out find nothing until those items are there |
 | Pins | A pinned canvas edits text, lists what lies under the pointer and searches only through the main view; the Actions and Properties bars follow the main view |
+| Dragging | Of more than 300 things dragged at once, they show over what lies above some of them, and things far outside the view come into it only once let go |
 | Pins | A pinned canvas is for looking and arranging: a text is written or edited, the list of what is under the pointer opened and the canvas searched in the main view; Always on top is a picture of the window, updated as it changes, not a window you can work in |
 | Comic pages | Panels are convex: an L-shaped panel is two panels |
 | AI agents | In alpha: command options and answers may change between versions; many commands work only on what is selected |
@@ -2814,7 +2815,6 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Text in a shape | A text moved on its own goes back into its shape; on a turned balloon the words stay upright |
 | Text on a path | A text set along a path by an older version does not follow it until it is set again |
 | Speech balloons | Connectors join balloons in the same frame; two far apart in zoom may not connect |
-| Vector networks | One fill for the whole network |
 | ⚠️ Notes | No autosave and no version history: a saved note replaces the file |
 | Notes | Markdown holds no fonts, sizes or alignment: notes have none (inline HTML can colour words). Rich text notes of older versions (`.note.html`) open as pages of the library, not as notes. Embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A table's cells hold inline Markdown on one line. HTML other than the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) is drawn only in Preview, cleaned of scripts. No grammar or spelling check of the app's own. Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
 | Angular gradient in SVG | Exported as a picture, not vectors, with a warning |
@@ -3004,8 +3004,9 @@ Rendering is CPU-first **Canvas 2D**.
 | Spatial index | A multi-scale index (levels × `BigInt` cells) with no world bounds returns the visible objects. Off-screen content costs almost nothing, even when it is 2^5000 away. |
 | Level of detail | Content far below a pixel is skipped or summarized; identical opaque strokes are drawn in one call. On the canvas (never in an export or a screenshot), words smaller than 4 screen pixels are drawn as one faint bar per line, and a plain filled shape smaller than 2 pixels each way as its colour over its box |
 | Kept layouts and a near lookup | Each text is laid out once and kept until it, or the fonts, change. What is under the pointer is looked up only in the index cells under it, so moving the pointer over a full canvas costs next to nothing |
-| Kept picture | The canvas's things are drawn once into a kept picture; each frame lays it down and draws the hover outline, the selection's outlines and handles, and the names over it. Hovering, selecting or showing handles never draws the things again; the picture is drawn again only when the view, the document, a change in progress or a setting it shows changes |
 | Kept picture of the view | The canvas's things are drawn once into a picture of the view, kept on the graphics card. A pan moves it by whole pixels and draws only the strips it uncovers; an edit draws again only where the changed things were and are; a zoom shows it scaled, with quick soft previews of the view drawn meanwhile (ahead of a fast zoom out, and none while a kept picture is as sharp), until the zoom holds still for 0.12 s; then the new picture is drawn in bands sized by how many things they hold (a crowded band over several frames), and swapped in whole. While the view rests, what is round it is drawn two, four, six and eight levels out, and all of the canvas once (while part of the view has nothing but a very soft picture, its preview has a still view's time a frame), and the sharp picture is drawn with up to 24 ms a frame (8 ms while the view moves). During a zoom the sharpest picture is laid first and each softer one only where the sharper do not reach; the pictures are carried on when the view moves into another frame of the canvas. A change while a picture is being drawn is drawn again once it is whole. What is being moved, resized, written or coloured is drawn in it too, its areas drawn again at each step. Pictures let go are drawn into again, and the bands take less of each frame while the graphics card is behind. Blurs, shadows and a sheet's adjustments are drawn in it too, each band taking in what lies within their reach; only a view with a blend mode is drawn directly. A pan by part of a pixel, or a picture not ready when drawn, is made exact once the view rests |
+| Overlays over it | The hover outline, the selection's outlines and handles and the names are drawn over the kept picture each frame: hovering, selecting or showing handles never draws the things again |
+| What is dragged | A picture of its own, drawn once and laid where it is at each step (drawn ahead while the pointer rests on the selection), over the kept picture made without it; its outlines and names too when many are dragged. Of more than 300 things it is laid over everything until they are let go |
 | Shared outlines | A path's curves are flattened once per octave of zoom (each doubling) and shared by every path with the same points: copies of a drawing, and a path moved, flatten nothing again; the last three octaves of each shape are kept. A zoom always uses its own octave, so the same view draws the same pixels whatever was zoomed to before. |
 | Pictures at their shown size | A big picture (a photo, a long note's page) is drawn from a 512 px copy when it is small on the screen and from a 1024 px copy at a middle size; all its pixels are read only when it is shown big. Each copy is made once, then kept while memory allows. |
 | Deep zoom into any kind of object | Every kind has a sampler so its colour never disappears when the view is inside it. |
@@ -3140,7 +3141,7 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | VS Code | `.vscode/mcp.json` | |
 | Any other (Claude Desktop, …) | Its own settings | The command `node /full/path/to/canvast/scripts/mcp.mjs`, or the line the canvast tools show under **Connect an AI agent** |
 
-Then turn on Settings > AI agents: in the desktop app nothing more; in a browser, type the code the canvast tools show under **Connect an AI agent**. One agent at a time: the tools listen on one port.
+Then turn on Settings > AI agents: in the desktop app nothing more; in a browser, type the code the canvast tools show under **Connect an AI agent**. Several agents can use canvast at once: the first one's tools hold the port, and the others go through them.
 
 | Risk | Means |
 | --- | --- |
