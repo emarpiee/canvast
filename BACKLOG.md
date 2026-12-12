@@ -26,6 +26,7 @@ The work on canvast that is not done yet, and what became of each item. **Priori
 | B63 | A drag begun at once on things with many words can still pause for a moment, before their picture is ready (it is drawn while the pointer rests on them, 1.3.128) | medium | open | To measure with a grab right after the click |
 | B64 | Start from scratch sometimes left the settings behind (`storage.spec.ts:370`) | medium | open | Mended in 1.3.128 (the settings are deleted again after the restart); close once it has passed a few full test runs |
 | B65 | An AI agent's permission box names the agent that asks, as the box for files does | medium | open | Offered; waits for the owner's yes |
+| B66 | PhotoCraft inside canvast moves to 0.24 or later once it keeps the theme chosen: its 0.24.6 web build goes back to its Pro theme at each start, and canvast can no longer choose the theme again for it | medium | open | Owner 2026-12-12: stay on 0.23.1 (the newest 0.23) until then; 0.24.6 also makes canvast 55 MB instead of 30 |
 | B9 | Hiding and showing big hidden items faster (about 30 to 60 MB/s today) | low | open | Waits for a decision: encrypting in the desktop app's main process means the key leaves the page |
 | B10 | Speed and memory measured on real devices (an older laptop, a phone), not only on the test machine | low | open | The benchmarks and the qualification matrix exist and were run on the test machine |
 | B11 | The Retroma theme | low | open | Parked on the `retroma-v4` branch until the owner resumes it |
