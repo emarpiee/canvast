@@ -483,6 +483,38 @@ test("W A S D step the selection between items (nearest in view, by layer) and f
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("W A S D step among the items at the selection's level: from a sheet to the next sheet (auto layout too), with what it holds; on a sheet, from one thing on it to the next", async ({ app }) => {
+  const p = app.page;
+  // Two auto layout sheets of two squares each, side by side.
+  await key(app, "u");
+  for (const x of [200, 330, 700, 830]) await drag(app, [x, 400], [x + 80, 480]);
+  await key(app, "v");
+  const squares = (await objects(app)).map((o) => o.id);
+  for (const pair of [squares.slice(0, 2), squares.slice(2)]) {
+    await p.evaluate((ids) => window.__canvastDebug.select(ids), pair);
+    await key(app, "Shift+A");
+  }
+  await expect.poll(async () => (await objects(app)).filter((o) => o["container"]).length).toBe(2);
+  const all = await objects(app);
+  const [left, right] = all.filter((o) => o["container"]).sort((a, b) => fromDyadic(a.ax) - fromDyadic(b.ax));
+  const kidsOf = (sheet: Obj): string[] => all.filter((o) => o["parent"] === sheet.id).map((o) => o.id).sort();
+  // From the left sheet, D goes to the right sheet (taken with what is on it, as a click takes it), not onto a square of its own.
+  await p.evaluate((ids) => window.__canvastDebug.select(ids), [left!.id, ...kidsOf(left!)]);
+  await key(app, "d");
+  await expect.poll(async () => (await selection(app)).sort()).toEqual([right!.id, ...kidsOf(right!)].sort());
+  await key(app, "a");
+  await expect.poll(async () => (await selection(app)).sort()).toEqual([left!.id, ...kidsOf(left!)].sort());
+  // On a sheet, the step stays among what is on it: from its first square to its second, and no further.
+  const [k1, k2] = kidsOf(left!).map((id) => all.find((o) => o.id === id)!).sort((a, b) => fromDyadic(a.ax) - fromDyadic(b.ax));
+  await p.evaluate((id) => window.__canvastDebug.select([id]), k1!.id);
+  await key(app, "d");
+  await expect.poll(() => selection(app)).toEqual([k2!.id]);
+  await key(app, "d");
+  await app.frame();
+  expect(await selection(app), "the right sheet's squares are not on this sheet").toEqual([k2!.id]);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("W A S D by name A to Z, anywhere and in view: in the order of the names in the Layers list; in view skips what is off the screen (ADR 0058)", async ({ app }) => {
   const p = app.page;
   // three texts, their names out of order on the canvas: cherry, apple, banana from left to right

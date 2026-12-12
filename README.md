@@ -1950,6 +1950,7 @@ The save button in the search box keeps the search typed (pressed while it is sa
 | Key | What it does |
 | --- | --- |
 | `W` `A` `S` `D` | Step to the next object: the nearest in view (when you are zoomed in on an object and nothing is near enough on the screen, the nearest of its size that way, however far), the nearest anywhere, by layer or by name A to Z (each either among the objects in the window or among all of them; `W` and `A` go back, `S` and `D` on). On arriving, focus on the object or keep the zoom (Settings > Navigation) |
+| On sheets | A step stays at the level of what is selected: from a sheet to the next sheet (taken with what is on it, as a click takes it), and from something on a sheet to the next thing on that sheet (`Enter` goes onto a sheet, `Shift+Enter` back) |
 | `F` | Brings the selection into view; press it again to fit everything, a third time to go back to the selection |
 
 ### Camera travel

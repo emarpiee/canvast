@@ -5,7 +5,7 @@ import { fromLocal, levelsBetween, serializeFrameCamera } from "../core/frames";
 import type { CanvasObject, ObjectId } from "../doc/model";
 import { expressObjectIn } from "../doc/model";
 import { unionBounds } from "../doc/edit-ops";
-import { isInside, unitKey } from "../doc/groups";
+import { expandToUnits, isInside, unitKey } from "../doc/groups";
 import type { DocumentStore } from "../doc/document-store";
 import type { EditorState } from "../app/editor-state";
 import type { ViewState } from "../app/view-state";
@@ -37,12 +37,26 @@ interface Unit {
   z: number;
 }
 
+/**
+ * Where the step happens: among what lies on the sheet the selection is on (Enter goes onto a sheet), else on the canvas itself. What lies on
+ * a sheet is not stepped to from outside it, as a click on the sheet takes it with all it holds: from a sheet, the next sheet.
+ */
+function scopeOf(doc: DocumentStore, editor: EditorState): ObjectId | undefined {
+  const parents = new Set<ObjectId | undefined>();
+  for (const id of editor.selection) {
+    const o = doc.get(id);
+    if (o && !(o.parent !== undefined && editor.selection.has(o.parent))) parents.add(o.parent);
+  }
+  return parents.size === 1 ? [...parents][0] : undefined;
+}
+
 /** The items (groups as one) that can be stepped to at the level the user is working at. */
 function unitsOf(doc: DocumentStore, editor: EditorState): Unit[] {
   const level = editor.entered.length;
+  const scope = scopeOf(doc, editor);
   const map = new Map<string, Unit>();
   for (const o of doc.ordered()) {
-    if (o.hidden || o.locked || !isInside(o, editor.entered)) continue;
+    if (o.hidden || o.locked || o.parent !== scope || !isInside(o, editor.entered)) continue;
     const key = unitKey(o, level);
     const u = map.get(key);
     if (u) {
@@ -253,10 +267,12 @@ export function focusObjects(doc: DocumentStore, view: ViewState, ids: readonly 
 
 /** Step from the selection to a neighbour and bring it into view. Returns whether anything changed. */
 export function stepToNeighbour(doc: DocumentStore, view: ViewState, editor: EditorState, dir: NavDir, mode: NavMode, zoom: boolean, nameOf?: Parameters<typeof pickNeighbour>[5]): boolean {
-  const ids = pickNeighbour(doc, view, editor, dir, mode, nameOf);
-  if (!ids) return false;
+  const unit = pickNeighbour(doc, view, editor, dir, mode, nameOf);
+  if (!unit) return false;
+  // (as a click takes it: a sheet with what is on it)
+  const ids = expandToUnits(doc.ordered(), unit.map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o), editor.entered);
   editor.select(ids);
-  focusObjects(doc, view, ids, zoom);
+  focusObjects(doc, view, unit, zoom);
   return true;
 }
 

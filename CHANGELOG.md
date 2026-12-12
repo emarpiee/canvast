@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2 — Stepping on sheets (2026-12-13)
+
+- **Fixed:** `W` `A` `S` `D` on sheets: from a sheet they stepped onto the things on it (auto layout made this worse, packing them close), instead of to the next sheet. A step now stays at the level of what is selected, as a click does: sheet to sheet, or among the things on one sheet ([Stepping from object to object](README.md#stepping-from-object-to-object))
+
 ## 1.4.1 — Counts, frames, toggles and tooltips (2026-12-13)
 
 - **Added:** the info bar shows how many objects are selected out of all on the canvas, as `3/120` (B48) ([The info bar](README.md#the-info-bar))
