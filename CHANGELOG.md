@@ -13,7 +13,6 @@ The canvas is drawn from one picture of the view kept as you work, as FigCraft d
 - **A faster shared folder:** folders open at once, pictures a device already has are not sent again, in the app and the canvast tools; the sharing log can be turned off. ([Sharing on the local network](README.md#sharing-on-the-local-network))
 - **Text kept as typed:** spaces, tabs, blank lines and task lists stay in texts and balloons. ([Text](README.md#text))
 
-- **Docs:** the animation at the top of the README made again from the app as it is
 
 ## 1.3.133 — The manual and its pictures brought up to date (2026-12-12)
 
