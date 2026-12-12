@@ -312,7 +312,7 @@ export async function sealFileTo(key: CryptoKey, src: Blob | DiskFile, item: obj
   head.set(header, MAGIC.length + 16);
   await put(head);
   const n = Math.max(1, Math.ceil(src.size / chunk));
-  const reach = Math.max(1, Math.floor(WINDOW / chunk)) * chunk;
+  const reach = Math.max(1, Math.floor(4 * 2 ** 20 / chunk)) * chunk;
   // (B9: the next window is read while this one is sealed and the last one written: at most three windows held, the parts in order)
   const windowAt = (at: number): Promise<ArrayBuffer> => src.slice(at * chunk, Math.min(src.size, at * chunk + reach)).arrayBuffer();
   let next = windowAt(0);
