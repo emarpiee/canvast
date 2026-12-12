@@ -18,7 +18,7 @@
 // Never point --dir inside a synced folder.
 import { _electron as electron } from "@playwright/test";
 import { createHash } from "node:crypto";
-import { closeSync, createReadStream, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, writeSync } from "node:fs";
+import { closeSync, createReadStream, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { request as httpsRequest } from "node:https";
 import { randomFillSync } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -40,7 +40,7 @@ const PW = "stress password";
 /** `--half`: only half the folders hidden, the other half's items left as they are (B27: a workspace half hidden, half not). */
 const HALF = args.includes("--half");
 let H = N;
-const SHOWN = Math.min(1000, N);
+const SHOWN = Math.min(Number(process.env.SHOWN) || 1000, N);
 
 /** A seeded random number in [0, 1) (mulberry32), so a failing run can be run again. */
 let seed = SEED;
@@ -236,10 +236,25 @@ if (N > 0 && !BIG) {
     await s.page.locator('[data-testid="assets-count"]').filter({ hasText: new RegExp(`^${N - H} items?$`) }).waitFor();
   }));
   const some = hiddenItems.slice(0, SHOWN).map((i) => i.hash);
-  note(`show ${SHOWN.toLocaleString()} items one at a time`, await measured(s.app, async () => {
+  // PROF=<prefix>: a CPU profile of each loop, to see what one show or hide costs and what it makes
+  const profiled = async (name, fn) => {
+    if (!process.env.PROF) return fn();
+    const cdp = await s.page.context().newCDPSession(s.page);
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
+    await cdp.send("Profiler.start");
+    try {
+      return await fn();
+    } finally {
+      const { profile } = await cdp.send("Profiler.stop");
+      writeFileSync(`${process.env.PROF}-${name}.cpuprofile`, JSON.stringify(profile));
+      await cdp.detach();
+    }
+  };
+  note(`show ${SHOWN.toLocaleString()} items one at a time`, await measured(s.app, () => profiled("show", async () => {
     for (const h of some) await s.lib("hide", h, "");
     await s.flush();
-  }));
+  })));
   const back = new Set(filesUnder(join(ws, "library")).map((f) => sha(readFileSync(f))));
   if (!some.every((h) => back.has(h))) (failed = true), console.error(`FAILED: not every shown item is readable in library/ (${back.size} of ${SHOWN})`);
   // Held or only not collected yet: the page's live heap a while after that (what the next major collection keeps).
@@ -252,10 +267,10 @@ if (N > 0 && !BIG) {
     return `${before} MB, ${await s.page.evaluate(() => Math.round(performance.memory.usedJSHeapSize / 2 ** 20))} MB after a full collection`;
   };
   console.log(`  page heap in use 10 s after showing them: ${await live()}`);
-  note(`hide them again one at a time`, await measured(s.app, async () => {
+  note(`hide them again one at a time`, await measured(s.app, () => profiled("hide", async () => {
     for (const h of some) await s.lib("hide", h, "1");
     await s.flush();
-  }));
+  })));
   console.log(`  page heap in use 10 s after hiding them again: ${await live()}`);
   await s.app.close();
   const t = performance.now();
