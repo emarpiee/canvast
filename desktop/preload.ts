@@ -52,6 +52,7 @@ const bridge: DesktopBridge = {
   lib: {
     get: (hashes) => ipcRenderer.invoke("canvast:lib", "get", hashes),
     entries: (which) => ipcRenderer.invoke("canvast:lib", "entries", which ?? "all"),
+    changes: (since, epoch) => ipcRenderer.invoke("canvast:lib", "changes", since, epoch),
     recs: (which) => ipcRenderer.invoke("canvast:lib", "recs", which ?? "all"),
     write: (only, compatMax, blank) => ipcRenderer.invoke("canvast:lib", "write", only, compatMax, blank === true),
     byFile: (file) => ipcRenderer.invoke("canvast:lib", "byFile", file),

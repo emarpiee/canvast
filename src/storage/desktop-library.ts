@@ -53,8 +53,51 @@ export class DesktopLibrary {
     }
     return { entries, recs, seen };
   }
+  /**
+   * Every entry (or the active, the deleted or the hidden ones). Kept here and brought up to date by the entries changed since (B27): a
+   * change to one item no longer reads, sends and parses every entry of the library again. The entries given are this copy's own:
+   * never changed in place (every change is a new entry, through `apply`).
+   */
   async entries(which: "all" | "active" | "deleted" | "hidden" = "all"): Promise<CatalogEntry[]> {
-    return JSON.parse(await this.calls.entries(which)) as CatalogEntry[];
+    const all = await this.allEntries();
+    if (!all) return JSON.parse(await this.calls.entries(which)) as CatalogEntry[];
+    const out: CatalogEntry[] = [];
+    for (const e of all.values()) if (which === "all" || (which === "hidden" ? !!e.hidden : e.state === which)) out.push(e);
+    return out;
+  }
+  private copy: { epoch: string; rev: number; all: Map<string, CatalogEntry> } | null = null;
+  private copying: Promise<unknown> = Promise.resolve();
+  /**
+   * The copy of every entry, current (null where the calls cannot say what changed: a guest's). One read at a time, each begun after
+   * the one before: never one begun before a change its caller has just made.
+   */
+  private allEntries(): Promise<Map<string, CatalogEntry> | null> {
+    const run = this.copying.then(() => this.bringUp(), () => this.bringUp());
+    this.copying = run.catch(() => undefined);
+    return run;
+  }
+  private async bringUp(): Promise<Map<string, CatalogEntry> | null> {
+    if (!this.calls.changes) return null;
+    const c = this.copy;
+    const ch = await this.calls.changes(c?.rev ?? -1, c?.epoch ?? "").catch(() => null);
+    if (!ch) return null; // (an app whose library cannot say: every entry read, as before)
+    if (c && ch.hashes) {
+      for (let at = 0; at < ch.hashes.length; at += 5000) {
+        const some = ch.hashes.slice(at, at + 5000);
+        const got = new Map((await this.calls.get(some)).map(([h, e]) => [h, e]));
+        for (const h of some) {
+          const e = got.get(h);
+          c.all.delete(h); // (a changed entry comes last, as the library's own order has it)
+          if (e) c.all.set(h, e);
+        }
+      }
+      c.rev = ch.rev;
+      return c.all;
+    }
+    // (the number is taken before the read: a change made meanwhile is read again next time, never missed)
+    const all = new Map((JSON.parse(await this.calls.entries("all")) as CatalogEntry[]).map((e) => [e.hash, e]));
+    this.copy = { epoch: ch.epoch, rev: ch.rev, all };
+    return all;
   }
   async recs(which: "all" | "sealed" = "all"): Promise<AssetRecord[]> {
     return JSON.parse(await this.calls.recs(which)) as AssetRecord[];

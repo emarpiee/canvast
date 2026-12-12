@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { Library, openLibraryDb } from "../../desktop/library-db";
 import { asksMissing, folderScope, pickedKeys, scopeFolders, toggleFolder, togglePicked } from "../../src/assets/library-match";
 import { LibraryIndex } from "../../desktop/library-index";
+import { DesktopLibrary } from "../../src/storage/desktop-library";
+import type { LibraryCalls } from "../../src/storage/desktop-bridge";
 import { leanLine, libraryPartText, readItem } from "../../src/storage/library-mirror";
 import type { LibraryItem } from "../../src/storage/library-mirror";
 
@@ -132,6 +134,40 @@ describe("library database (desktop)", () => {
     lib.apply([{ t: "entry", hash: item(1).hash, v: { ...lib.entry(item(1).hash)!, name: "0.png" } }]);
     expect(list()).toEqual([item(1).hash, item(2).hash]);
     expect(index.counts().tags).toEqual([["cat", "Cat", 1]]);
+  });
+  it("the page's copy of the entries follows each change by reading only what changed; after a wipe, or for a guest, all of them (B27)", async () => {
+    const lib = new Library(openLibraryDb(":memory:"));
+    const f = folder([item(1), item(2), item(3, { hidden: true })]);
+    lib.sync(f.keys, f.read, [], true);
+    let whole = 0;
+    let asked: string[] = [];
+    const WHERE = { all: "1", active: "state = 'active'", deleted: "state = 'deleted'", hidden: "hidden = 1" } as const;
+    const calls = {
+      get: async (hs: readonly string[]) => ((asked = [...asked, ...hs]), lib.get(hs)),
+      entries: async (w: keyof typeof WHERE = "all") => (whole++, lib.entriesText(WHERE[w])),
+      changes: async (since: number, epoch: string) => lib.changes(since, epoch),
+      apply: async (ops: Parameters<Library["apply"]>[0]) => lib.apply(ops),
+    } as unknown as LibraryCalls;
+    const page = new DesktopLibrary(calls);
+    const names = async (w: "all" | "hidden" = "all") => (await page.entries(w)).map((e) => e.name).sort();
+    expect(await names()).toEqual(["p1.png", "p2.png", "p3.png"]);
+    expect(whole).toBe(1);
+    expect(await names("hidden")).toEqual(["p3.png"]);
+    expect([whole, asked]).toEqual([1, []]); // (nothing changed: nothing read)
+    await calls.apply([{ t: "entry", hash: item(1).hash, v: { ...lib.entry(item(1).hash)!, hidden: true } }]);
+    expect(await names("hidden")).toEqual(["p1.png", "p3.png"]);
+    expect([whole, asked]).toEqual([1, [item(1).hash]]); // (the one changed, and only it)
+    await calls.apply([{ t: "entry", hash: item(2).hash, v: null }]);
+    expect(await names()).toEqual(["p1.png", "p3.png"]);
+    // Many reads at once each see what was done before them.
+    await Promise.all([calls.apply([{ t: "entry", hash: item(3).hash, v: { ...lib.entry(item(3).hash)!, name: "q.png" } }]), page.entries()]);
+    expect(await names()).toEqual(["p1.png", "q.png"]);
+    lib.reset();
+    expect(await names()).toEqual([]);
+    expect(whole).toBe(2);
+    const guest = new DesktopLibrary({ ...calls, changes: undefined } as unknown as LibraryCalls);
+    expect((await guest.entries()).length).toBe(0);
+    expect(whole).toBe(3);
   });
 });
 

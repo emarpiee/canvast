@@ -27,6 +27,8 @@ export interface LibraryCalls {
   get(hashes: readonly string[]): Promise<Array<[string, CatalogEntry | null, AssetRecord | null, string | null]>>;
   /** Every entry (or the active, or the deleted ones), as JSON array text. */
   entries(which?: "all" | "active" | "deleted" | "hidden"): Promise<string>;
+  /** The entries changed since change `since` of run `epoch`, and the number now (`hashes` null: read them all). A guest has none. */
+  changes?(since: number, epoch: string): Promise<{ epoch: string; rev: number; hashes: string[] | null }>;
   /** Every record (or those of sealed files), as JSON array text. */
   recs(which?: "all" | "sealed"): Promise<string>;
   /** The item whose record names this file. */

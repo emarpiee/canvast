@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.11 — Less memory hiding and showing (2026-12-13)
+
+- **Fixed:** in the desktop app, hiding or showing items one at a time in a large library no longer reads every item's details again after each one: the app keeps them and reads only what changed, so memory stays lower and each step is quicker (B27) ([Privacy and hidden items](README.md#privacy-and-hidden-items))
+
+### For developers
+
+- `Library.changes(since, epoch)` in the desktop library: the entries changed since a number, so the page's `DesktopLibrary.entries` keeps a current copy instead of parsing the whole library on each read
+- `scripts/stress-hidden.mjs`: `PROF=<prefix>` profiles the show and hide loops, `SHOWN` sets how many
+
 ## 1.4.10 — Notices clear of the player (2026-12-13)
 
 - **Fixed before release:** in the Library's viewer a notice sat over the player bar (wider since Copy this frame) and took the presses meant for its buttons: notices now sit above it ([Video, audio and GIFs](README.md#video-audio-and-gifs))

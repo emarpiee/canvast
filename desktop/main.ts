@@ -1119,6 +1119,8 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
         return l.get(hashes(args[0]));
       case "entries":
         return l.entriesText(WHERE[args[0] as keyof typeof WHERE] ?? WHERE.all);
+      case "changes":
+        return l.changes(Number(args[0]), String(args[1]));
       case "recs":
         return l.recsText(args[0] === "sealed");
       case "byFile":
@@ -1197,7 +1199,7 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
       case "reset":
         index?.reset();
         absentCache = null;
-        return void l.db.exec("DELETE FROM entries; DELETE FROM recs; DELETE FROM seen; DELETE FROM parts; DELETE FROM meta; DELETE FROM changed;");
+        return void l.reset();
       default:
         throw new Error("not a library call");
     }

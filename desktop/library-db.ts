@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 /**
  * The desktop build's library (SQLite, main process, ADR 0177): the two stores the browser build keeps in IndexedDB, `assetCatalog`
  * (entries) and the records of `assets` (where each original's file is; never bytes), and what this device last read or wrote of each
@@ -49,8 +50,17 @@ const stubOf = (r: AssetRecord): AssetRecord => {
 };
 
 /** The library's statements, made once per database. */
+/** How many changed entries `Library.changes` remembers: a page further behind reads every entry again. */
+const CHANGE_LOG = 20_000;
+
 export class Library {
   private readonly s;
+  /** This library's own run of changes (a page's copy from another run, or from before a reopen, is never taken for this one's). */
+  private epoch = randomUUID();
+  /** Changes to entries so far, and the hashes of the last `CHANGE_LOG` of them (`log[0]` is change number `logFrom + 1`). */
+  private rev = 0;
+  private logFrom = 0;
+  private log: string[] = [];
 
   constructor(readonly db: LibraryDb) {
     this.s = {
@@ -156,6 +166,23 @@ export class Library {
     if (ops.some((o) => o.t === "meta" && o.k === "hiddenBlanked")) this.db.pragma("wal_checkpoint(TRUNCATE)");
   }
 
+  /**
+   * The entries changed since change number `since` of run `epoch` (each once), and the number now: what a page's copy of the entries
+   * needs to be current (B27: a page read every entry again after each change). `hashes` null: read them all (another run, or too far behind).
+   */
+  changes(since: number, epoch: string): { epoch: string; rev: number; hashes: string[] | null } {
+    const known = epoch === this.epoch && Number.isSafeInteger(since) && since >= this.logFrom && since <= this.rev;
+    return { epoch: this.epoch, rev: this.rev, hashes: known ? [...new Set(this.log.slice(since - this.logFrom))] : null };
+  }
+
+  /** Everything erased: a new run of changes, so no page's copy is taken for what is here now. */
+  reset(): void {
+    this.db.exec("DELETE FROM entries; DELETE FROM recs; DELETE FROM seen; DELETE FROM parts; DELETE FROM meta; DELETE FROM changed;");
+    this.epoch = randomUUID();
+    this.rev = this.logFrom = 0;
+    this.log = [];
+  }
+
   /** Told of each change made (the view's lists and the missing files follow it). */
   readonly listeners: Array<(op: LibraryOp) => void> = [];
 
@@ -165,6 +192,9 @@ export class Library {
     const s = this.s;
     if (mark && (op.t === "entry" || op.t === "rec")) s.mark.run(op.hash);
     if (op.t === "entry") {
+      this.rev++;
+      this.log.push(op.hash);
+      if (this.log.length > 2 * CHANGE_LOG) (this.logFrom += this.log.length - CHANGE_LOG), (this.log = this.log.slice(-CHANGE_LOG));
       if (!op.v) return void s.delEntry.run(op.hash);
       const e = op.v;
       s.putEntry.run(op.hash, e.state, e.importedAt, e.name, e.folderIds?.[0] ?? null, e.favorite ? 1 : 0, e.hidden ? 1 : 0, e.size, e.type, (e.tags ?? []).join("\n"), JSON.stringify(e));
