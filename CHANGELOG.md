@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.12 — Fewer files looked at (2026-12-13)
+
+- **Fixed:** in the desktop app, after each change to an item the app looked at every file of the library on disk again to find the missing ones; it now looks only at the files of the items that changed, so hiding, showing and organizing one item at a time in a large library is quicker (B27) ([Privacy and hidden items](README.md#privacy-and-hidden-items))
+
 ## 1.4.11 — Less memory hiding and showing (2026-12-13)
 
 - **Fixed:** in the desktop app, hiding or showing items one at a time in a large library no longer reads every item's details again after each one: the app keeps them and reads only what changed, so memory stays lower and each step is quicker (B27) ([Privacy and hidden items](README.md#privacy-and-hidden-items))
