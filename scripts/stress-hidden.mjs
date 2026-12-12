@@ -246,12 +246,33 @@ if (N > 0 && !BIG) {
     await cdp.send("Profiler.enable");
     await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
     await cdp.send("Profiler.start");
+    await cdp.send("HeapProfiler.enable");
+    await cdp.send("HeapProfiler.startSampling", { samplingInterval: 64 * 1024, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+    // (and the main process's own time: what a show or hide does there)
+    await s.app.evaluate(async () => {
+      const { Session } = await import("node:inspector");
+      const ss = new Session();
+      ss.connect();
+      const post = (m, p = {}) => new Promise((res, rej) => ss.post(m, p, (e, r) => (e ? rej(e) : res(r))));
+      await post("Profiler.enable");
+      await post("Profiler.start");
+      globalThis.__prof = { ss, post };
+    });
     try {
       return await fn();
     } finally {
       const { profile } = await cdp.send("Profiler.stop");
       writeFileSync(`${process.env.PROF}-${name}.cpuprofile`, JSON.stringify(profile));
+      const { profile: heap } = await cdp.send("HeapProfiler.stopSampling");
+      writeFileSync(`${process.env.PROF}-${name}.heapprofile`, JSON.stringify(heap));
       await cdp.detach();
+      const main = await s.app.evaluate(async () => {
+        const { ss, post } = globalThis.__prof;
+        const { profile } = await post("Profiler.stop");
+        ss.disconnect();
+        return JSON.stringify(profile);
+      });
+      writeFileSync(`${process.env.PROF}-${name}-main.cpuprofile`, main);
     }
   };
   note(`show ${SHOWN.toLocaleString()} items one at a time`, await measured(s.app, () => profiled("show", async () => {
