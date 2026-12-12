@@ -190,10 +190,53 @@ export function moveGutter(panels: readonly Poly[], g: { a: readonly Edge[]; b: 
   const out = panels.map((p) => p.map((q) => q as Pt));
   for (const e of [...g.a, ...g.b]) {
     const next = moveEdge(out[e.panel]!, e.edge, g.nx * d, g.ny * d);
-    if (!next || !big(next, min)) return null;
+    if (!next || !big(next, min)) return recutGutter(panels, g, d, min);
     out[e.panel] = next;
   }
   return out;
+}
+
+/**
+ * A gutter moved past a corner (B49): where sliding its panels' corners would fold one, each panel on it is cut again instead: all its
+ * other edges kept, its edge on the gutter on the moved line, so it gains or loses a corner. Null when a panel would vanish or grow
+ * thinner than `min`, or run into another panel.
+ */
+function recutGutter(panels: readonly Poly[], g: { a: readonly Edge[]; b: readonly Edge[]; nx: number; ny: number }, d: number, min: number): Pt[][] | null {
+  const xs = panels.flat().map((q) => q[0]), ys = panels.flat().map((q) => q[1]);
+  const room: Pt[] = [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)], [Math.min(...xs), Math.max(...ys)]];
+  const out = panels.map((p) => p.map((q) => q as Pt));
+  const moved = new Set<number>();
+  for (const e of [...g.a, ...g.b]) {
+    const p = panels[e.panel]!, turn = Math.sign(area2(p)) || 1;
+    // (inside an edge a→b is where turn · cross > 0: kept by keepSide with the edge the panel's way round)
+    const inside = (a: Pt, b: Pt): [Pt, Pt] => (turn > 0 ? [a, b] : [b, a]);
+    let cut: Pt[] = room;
+    p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length]!;
+      const [u, v] = i === e.edge ? inside([a[0] + g.nx * d, a[1] + g.ny * d] as Pt, [b[0] + g.nx * d, b[1] + g.ny * d] as Pt) : inside(a as Pt, b as Pt);
+      cut = keepSide(cut, u, v, 0);
+    });
+    if (!big(cut, min)) return null;
+    out[e.panel] = Math.sign(area2(cut)) === turn ? cut : cut.reverse();
+    moved.add(e.panel);
+  }
+  for (const k of moved) for (let j = 0; j < out.length; j++) if (j !== k && overlap(out[k]!, out[j]!)) return null;
+  return out;
+}
+
+/** Whether two convex outlines overlap by more than a touch (no line between them, along any of their edges). */
+function overlap(p: Poly, q: Poly): boolean {
+  for (const poly of [p, q])
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!, nx = b[1] - a[1], ny = a[0] - b[0];
+      const span = (r: Poly): [number, number] => {
+        const v = r.map((x) => x[0] * nx + x[1] * ny);
+        return [Math.min(...v), Math.max(...v)];
+      };
+      const [p0, p1] = span(p), [q0, q1] = span(q), eps = 1e-6 * Math.hypot(nx, ny) * Math.max(1, Math.abs(p0), Math.abs(q0));
+      if (p1 <= q0 + eps || q1 <= p0 + eps) return false;
+    }
+  return true;
 }
 
 /** The panels with every gutter `by` wider (narrower when negative): each edge that faces another panel's moves back by half of it. */

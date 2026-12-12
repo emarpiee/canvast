@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.4 — Gutters past corners (2026-12-13)
+
+- **Changed:** a comic page's gutter, a slanted one too, can be dragged past a panel's corner: the panels on each side are cut again along it (one gains the corner, the other loses it) instead of stopping there; it still stops where a panel would vanish or run into another (B49) ([Comic pages](README.md#comic-pages))
+
 ## 1.4.3 — Agents change any item by its id (2026-12-13)
 
 - **Added:** AI agents change any item by its id without selecting it: every command that works on what is selected also takes `ids`, and the person's selection stays as it was; a text made by an agent takes its colour from `fill` (B28) ([AI agents](README.md#ai-agents))

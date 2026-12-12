@@ -33,8 +33,21 @@ describe("comic page panels (ADR 0206)", () => {
     const v = gutterAt(panels, [50, 80], 20)!;
     expect(v.a.length + v.b.length).toBe(2);
     expect(gutterAt(panels, [20, 20], 20), "inside a panel: no gutter").toBeNull();
-    // too far: a panel would fold
+    // too far: a panel would vanish
     expect(moveGutter(panels, g, g.ny > 0 ? 200 : -200, 1)).toBeNull();
+  });
+
+  it("a slanted gutter moved past a corner cuts its panels again instead of stopping: one gains the corner, the other loses it (B49)", () => {
+    const panels: Pt[][] = [[[0, 0], [60, 0], [40, 100], [0, 100]], [[70, 0], [100, 0], [100, 100], [50, 100]]];
+    const g = gutterAt(panels, [55, 50], 20)!;
+    const moved = moveGutter(panels, g, g.nx > 0 ? 45 : -45, 1)!;
+    expect(moved, "past the top right corner: cut again").not.toBeNull();
+    expect(moved.map((p) => p.length).sort()).toEqual([3, 5]);
+    const grown = moved.find((p) => p.length === 5)!;
+    expect(grown.some((q) => Math.hypot(q[0] - 100, q[1]) < 1e-6), "the panel that grew takes the page's corner").toBe(true);
+    expect(Math.sign(area2(grown))).toBe(Math.sign(area2(panels[0]!)));
+    // further, until the panel on the other side would vanish: refused
+    expect(moveGutter(panels, g, g.nx > 0 ? 80 : -80, 1)).toBeNull();
   });
 
   it("two panels merge into the outline round both; gutters widen by half on each side; a layout fills the page inside its margin", () => {
