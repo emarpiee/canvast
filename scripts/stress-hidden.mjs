@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Hidden items under load and under crashes, in the desktop app of a test snapshot (GitHub's machine: `Stress hidden` workflow).
 //   node scripts/stress-hidden.mjs [--items N] [--rounds R] [--kill-items M] [--seed S] [--build <test-builds/…>] [--dir <folder>] [--keep]
-// 1. Scale: a workspace of N library files (default 10,000) in nested folders; every folder hidden (each file sealed into .hidden/),
+// 1. Scale: a workspace of N library files (default 10,000) in nested folders; every folder hidden (`--half`: half of them, B27) (each file sealed into .hidden/),
 //    locked, opened, the app restarted and opened again, hidden mode begun and ended, 1,000 items shown one at a time and hidden
 //    again, then the outside tool
 //    (scripts/hidden-items.mjs) decrypts them all. Each step's time, the app's CPU time and its peak memory (every process); every file
-//    checked by SHA-256.
+//    checked by SHA-256, and the longest the window froze in each step.
 // 2. Crashes: a workspace of M files (default 300), R rounds (default 30): an action (hide a folder, hide or show some items, file some
 //    into a folder, lock and open) started, the app killed (SIGKILL, every process) at a random moment, started again and opened. After
 //    each round, on disk: no item lost (each is a readable file in library/ or a sealed file the password opens, with its bytes), no
@@ -37,6 +37,9 @@ const root = resolve(opt("--dir", join(tmpdir(), "canvast-stress-hidden")));
 const build = resolve(opt("--build", join("test-builds", readdirSync("test-builds").filter((d) => existsSync(join("test-builds", d, "desktop"))).sort().pop() ?? "")));
 if (!existsSync(join(build, "desktop"))) throw new Error(`no desktop build in ${build}: run a test:snap first`);
 const PW = "stress password";
+/** `--half`: only half the folders hidden, the other half's items left as they are (B27: a workspace half hidden, half not). */
+const HALF = args.includes("--half");
+let H = N;
 const SHOWN = Math.min(1000, N);
 
 /** A seeded random number in [0, 1) (mulberry32), so a failing run can be run again. */
@@ -123,6 +126,9 @@ async function measured(app, fn) {
       await sample();
     }
   })();
+  // (the longest the window froze: the longest time between two of its frames, B27)
+  const page = app.windows()[0];
+  await page?.evaluate(() => { const w = window, gaps = { max: 0, last: 0 }; w.__freeze = gaps; const tick = (t) => { if (w.__freeze !== gaps) return; if (gaps.last) gaps.max = Math.max(gaps.max, t - gaps.last); gaps.last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick); }).catch(() => undefined);
   const t = performance.now();
   try {
     await fn();
@@ -130,7 +136,9 @@ async function measured(app, fn) {
     on = false;
     await loop;
   }
-  return { time: performance.now() - t, cpu, peak, byType };
+  await new Promise((r) => setTimeout(r, 300));
+  const freeze = (await page?.evaluate(() => { const g = window.__freeze; window.__freeze = null; return g ? Math.round(g.max) : 0; }).catch(() => 0)) ?? 0;
+  return { time: performance.now() - t, cpu, peak, byType, freeze };
 }
 
 // ---- what is on disk ----
@@ -173,8 +181,8 @@ async function onDisk(ws) {
 
 const rows = [];
 const note = (what, m) => {
-  rows.push([what, secs(m.time), `${m.cpu.toFixed(1)} s`, `${Math.round(m.peak)} MB`]);
-  console.log(`${what}: ${secs(m.time)}, CPU ${m.cpu.toFixed(1)} s, peak ${Math.round(m.peak)} MB (${Object.entries(m.byType).map(([k, v]) => `${k} ${v}`).join(", ")})`);
+  rows.push([what, secs(m.time), `${m.cpu.toFixed(1)} s`, `${Math.round(m.peak)} MB`, `${m.freeze} ms`]);
+  console.log(`${what}: ${secs(m.time)}, CPU ${m.cpu.toFixed(1)} s, peak ${Math.round(m.peak)} MB, longest freeze ${m.freeze} ms (${Object.entries(m.byType).map(([k, v]) => `${k} ${v}`).join(", ")})`);
 };
 let failed = false;
 console.log(`seed ${SEED}`);
@@ -185,43 +193,48 @@ if (N > 0 && !BIG) {
   rmSync(`${ws}-data`, { recursive: true, force: true });
   const { items, folders } = makeWorkspace(ws, N, { perFolder: 100, nest: 4 });
   const expected = new Set(items.map((i) => i.hash));
+  // (the folders to hide: every top one, or half of them; an item is hidden with the top folder it is under)
+  const tops = folders.filter((f) => !f.parentId), hideTops = new Set(tops.slice(0, HALF ? Math.ceil(tops.length / 2) : tops.length).map((f) => f.id));
+  const topOf = (id) => { let f = folders.find((x) => x.id === id); while (f?.parentId) f = folders.find((x) => x.id === f.parentId); return f?.id; };
+  const hiddenItems = items.filter((i) => hideTops.has(topOf(i.folderId)));
+  H = hiddenItems.length;
   let s = await launch(ws);
   await s.page.evaluate(() => window.__canvastDebug.setView("assets"));
   await s.page.locator('[data-testid="assets-count"]').filter({ hasText: new RegExp(`^${N} items?$`) }).waitFor();
   if (!(await s.hid("set", PW)).ok) throw new Error("the Hidden password was not set");
-  note(`hide every folder (${N.toLocaleString()} items sealed)`, await measured(s.app, async () => {
-    for (const f of folders.filter((f) => !f.parentId)) await s.lib("hideFolder", f.id);
+  note(`hide ${HALF ? "half the" : "every"} folder${HALF ? "s" : ""} (${H.toLocaleString()} items sealed)`, await measured(s.app, async () => {
+    for (const f of tops.filter((f) => hideTops.has(f.id))) await s.lib("hideFolder", f.id);
     await s.flush();
   }));
   const left = filesUnder(join(ws, "library")).length;
   const bins = filesUnder(join(ws, ".hidden")).filter((f) => !/\.name$|\.json$|[\\/]thumbnails[\\/]/.test(f)).length; // (in their encrypted folders, under encrypted names)
   console.log(`  library/ files left: ${left}; sealed files: ${bins}`);
-  if (left || bins !== N) (failed = true), console.error(`FAILED: expected 0 readable and ${N} sealed files`);
+  if (left !== N - H || bins !== H) (failed = true), console.error(`FAILED: expected ${N - H} readable and ${H} sealed files`);
   note("lock", await measured(s.app, () => s.hid("lock")));
-  note(`open (password), until the ${N.toLocaleString()} hidden items are listed`, await measured(s.app, async () => {
+  note(`open (password), until the ${H.toLocaleString()} hidden items are listed`, await measured(s.app, async () => {
     await s.hid("check", PW);
-    await until(s.hiddenCount, N);
+    await until(s.hiddenCount, H);
   }));
   await s.flush();
   await s.app.close();
   s = await launch(ws);
   note("restart, open, until listed", await measured(s.app, async () => {
     await s.hid("check", PW);
-    await until(s.hiddenCount, N);
+    await until(s.hiddenCount, H);
   }));
   // Hidden mode: the Library view over every hidden item (the word, then the password if asked), and back.
-  note(`hidden mode: the Library view lists the ${N.toLocaleString()} hidden items`, await measured(s.app, async () => {
+  note(`hidden mode: the Library view lists the ${H.toLocaleString()} hidden items`, await measured(s.app, async () => {
     await s.page.evaluate(() => window.__canvastDebug.setView("assets"));
     await s.page.getByTestId("assets-search").fill("hidden:");
     const asked = s.page.getByTestId("prompt-input");
     if (await asked.isVisible({ timeout: 2000 }).catch(() => false)) (await asked.fill(PW), await s.page.getByTestId("prompt-ok").click());
-    await s.page.locator('[data-testid="assets-count"]').filter({ hasText: new RegExp(`^${N} items?$`) }).waitFor();
+    await s.page.locator('[data-testid="assets-count"]').filter({ hasText: new RegExp(`^${H} items?$`) }).waitFor();
   }));
   note("hidden mode ended (Exit), the Library view empty again", await measured(s.app, async () => {
     await s.page.getByTestId("hidden-mode-exit").click();
     await s.page.locator('[data-testid="assets-count"]').filter({ hasText: /^0 items?$/ }).waitFor();
   }));
-  const some = items.slice(0, SHOWN).map((i) => i.hash);
+  const some = hiddenItems.slice(0, SHOWN).map((i) => i.hash);
   note(`show ${SHOWN.toLocaleString()} items one at a time`, await measured(s.app, async () => {
     for (const h of some) await s.lib("hide", h, "");
     await s.flush();
@@ -246,10 +259,13 @@ if (N > 0 && !BIG) {
   await s.app.close();
   const t = performance.now();
   const disk = await onDisk(ws);
-  rows.push([`outside tool: decrypt ${N.toLocaleString()} files`, secs(performance.now() - t), "", ""]);
-  const lost = [...expected].filter((h) => !disk.sealed.has(h));
-  console.log(`  decrypted ${disk.opened}, lost ${lost.length}, damaged ${disk.damaged.length}, readable left ${disk.readable.size}`);
-  if (lost.length || disk.damaged.length || disk.readable.size) (failed = true), console.error("FAILED: the outside tool did not give back every item, each with its bytes");
+  rows.push([`outside tool: decrypt ${H.toLocaleString()} files`, secs(performance.now() - t), "", "", ""]);
+  // (every item is back: a hidden one by the outside tool, one never hidden as it was in library/)
+  const lost = [...expected].filter((h) => !disk.sealed.has(h) && !disk.readable.has(h));
+  const wasHidden = new Set(hiddenItems.map((i) => i.hash));
+  const shownLeft = [...disk.readable].filter((h) => wasHidden.has(h)).length;
+  console.log(`  decrypted ${disk.opened}, lost ${lost.length}, damaged ${disk.damaged.length}, readable left ${disk.readable.size} (never hidden: ${N - H})`);
+  if (lost.length || disk.damaged.length || shownLeft || disk.readable.size !== N - H) (failed = true), console.error("FAILED: the outside tool did not give back every item, each with its bytes");
   if (!args.includes("--keep")) for (const d of [ws, `${ws}-data`, `${ws}-data2`]) rmSync(d, { recursive: true, force: true });
 }
 
@@ -538,7 +554,7 @@ if (BIG > 0) {
 }
 if (bigRows.length) console.log(`\n| big files | size | time | speed | peak memory | disk beyond the files |\n| --- | --- | --- | --- | --- | --- |\n${bigRows.map((r) => `| ${r.join(" | ")} |`).join("\n")}`);
 
-console.log(`\nseed ${SEED}\n\n| ${N.toLocaleString()} hidden items | time | CPU | peak memory |\n| --- | --- | --- | --- |\n${rows.map((r) => `| ${r.join(" | ")} |`).join("\n")}`);
+console.log(`\nseed ${SEED}\n\n| ${H.toLocaleString()} hidden items${H < N ? ` of ${N.toLocaleString()}` : ""} | time | CPU | peak memory | longest freeze |\n| --- | --- | --- | --- | --- |\n${rows.map((r) => `| ${r.join(" | ")} |`).join("\n")}`);
 console.log(`\n| round | action | killed after | cut off | lost | damaged | unknown | readable and sealed | temporary files |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n${crashes.map((r) => `| ${r.join(" | ")} |`).join("\n")}`);
 console.log(`\n${crashes.filter((r) => r[3] === "yes").length} of ${crashes.length} kills cut an action off`);
 console.log(failed ? "\n❌ items were lost or damaged (see above)" : "\n✅ nothing lost or damaged");

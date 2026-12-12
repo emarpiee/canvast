@@ -17,6 +17,10 @@ on:
       big:
         description: Big files instead of the scale part (0 off; 1 = about 15 GB from 50 KB to 2 GB, beside the small items above)
         default: "0"
+      half:
+        description: Hide only half the folders (a workspace half hidden, half not)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,7 +46,7 @@ jobs:
       - run: |
           sudo mkdir -p /mnt/stress && sudo chown "$(id -u)" /mnt/stress
           df -h "$RUNNER_TEMP" /mnt
-      - run: set -o pipefail; xvfb-run -a node scripts/stress-hidden.mjs --items ${{ inputs.items }} --rounds ${{ inputs.rounds }} --big ${{ inputs.big }} ${{ inputs.seed && format('--seed {0}', inputs.seed) || '' }} --dir "${{ inputs.big != '0' && '/mnt/stress' || format('{0}/stress', runner.temp) }}" | tee stress.txt
+      - run: set -o pipefail; xvfb-run -a node scripts/stress-hidden.mjs --items ${{ inputs.items }} --rounds ${{ inputs.rounds }} --big ${{ inputs.big }} ${{ inputs.half && '--half' || '' }} ${{ inputs.seed && format('--seed {0}', inputs.seed) || '' }} --dir "${{ inputs.big != '0' && '/mnt/stress' || format('{0}/stress', runner.temp) }}" | tee stress.txt
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
           STRESS_KEEP: ${{ runner.temp }}/stress-keep
