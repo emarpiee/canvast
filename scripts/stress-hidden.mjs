@@ -250,7 +250,7 @@ if (N > 0 && !BIG) {
     await cdp.send("HeapProfiler.startSampling", { samplingInterval: 64 * 1024, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
     // (and the main process's own time: what a show or hide does there)
     await s.app.evaluate(async () => {
-      const { Session } = await import("node:inspector");
+      const { Session } = process.getBuiltinModule("node:inspector");
       const ss = new Session();
       ss.connect();
       const post = (m, p = {}) => new Promise((res, rej) => ss.post(m, p, (e, r) => (e ? rej(e) : res(r))));
