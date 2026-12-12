@@ -38,6 +38,11 @@ export class CommandRegistry {
 
   /** Asks the person whether an outside caller may reach their files (the app sets it, and keeps the answer; without one the run is refused). */
   private fileAsker: ((c: ResolvedCommand, agent: string) => Promise<boolean>) | null = null;
+  private targeter: Targeter | null = null;
+  /** How a command of the selection runs on the items its `ids` name instead, the selection left as it was (B28): the app's. */
+  setTargeter(fn: Targeter): void {
+    this.targeter = fn;
+  }
   setFileAsker(fn: (c: ResolvedCommand, agent: string) => Promise<boolean>): void {
     this.fileAsker = fn;
   }
@@ -198,6 +203,15 @@ export class CommandRegistry {
     }
     const bad = checkOptions(optionsOf(c), options, c);
     if (bad) return { ok: false, error: bad };
+    // (a command of the selection given ids: run on those items, as if they were selected, and the selection is put back)
+    if (targets(c) && options["ids"] !== undefined) {
+      if (!this.targeter) return { ok: false, error: `"${c.title}" works on the selection here: leave out ids.` };
+      const { ids, ...rest } = options;
+      return this.targeter(ids as string[], () => this.checkedRun(c, rest, ctx));
+    }
+    return this.checkedRun(c, options, ctx);
+  }
+  private checkedRun(c: ResolvedCommand, options: Options, ctx: RunContext): Result | Promise<Result> {
     const reason = this.reasonOf(c, options);
     if (reason) return { ok: false, error: reason };
     const risk = c.risk ?? "edit";
@@ -359,7 +373,14 @@ export const MAX_BATCH = 256;
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /** The options of a command: its own, or the one value a `takes` command asks for. */
+/** A command of the selection that does not name its items itself: it takes `ids` all the same (B28). */
+const targets = (c: Command): boolean => c.kind === "selection" && !(c.options ?? []).some((o) => o.name === "ids");
+const IDS_OPTION: OptionSpec = { name: "ids", type: "ids", doc: "the items to act on (default: the selection); the selection stays as it is" };
+/** Runs `run` with `ids` as the selection, then puts the selection back. */
+export type Targeter = (ids: readonly string[], run: () => Result | Promise<Result>) => Result | Promise<Result>;
+
 export function optionsOf(c: Command): readonly OptionSpec[] {
+  if (targets(c)) return [...(c.options ?? (c.takes ? [{ name: c.takes.option ?? "value", type: "text", doc: c.takes.prompt, required: true } as OptionSpec] : [])), IDS_OPTION];
   if (c.options) return c.options;
   if (c.takes) return [{ name: c.takes.option ?? "value", type: "text", doc: c.takes.prompt, required: true }];
   return [];

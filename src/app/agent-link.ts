@@ -29,6 +29,9 @@ export interface AgentLinkDeps {
   ran?(method: string, params: unknown, result: unknown): void;
 }
 
+/** A batch's answer lists the ids it touched up to this many of each; past it, only how many (`madeCount` and the rest). */
+const FEW_IDS = 20;
+
 export type Touched = { made: string[]; changed: string[]; removed: string[] };
 export type Watch = () => () => Touched;
 
@@ -58,7 +61,11 @@ export async function answer(registry: CommandRegistry, method: string, params: 
   };
   if (method === "run") {
     if (typeof p.id !== "string") throw new Error('"run" needs the id of a command.');
-    return told(registry.execute(p.id, (p.options ?? {}) as Options, { caller: "agent", ...agentOf(p as Record<string, unknown>) }));
+    const r = await told(registry.execute(p.id, (p.options ?? {}) as Options, { caller: "agent", ...agentOf(p as Record<string, unknown>) }));
+    // (an edit of items that touched none says so, rather than a bare ok: B28)
+    const c = registry.get(p.id);
+    const quiet = r.ok && !["made", "changed", "removed", "value", "note"].some((k) => (r as Record<string, unknown>)[k] !== undefined);
+    return quiet && c && (c.risk ?? "edit") !== "read" && (c.kind === "selection" || c.id.startsWith("item.")) ? { ...r, note: "It changed nothing: check the ids, or what is selected." } : r;
   }
   if (method === "batch") {
     if (!Array.isArray(p.steps)) throw new Error('"batch" needs its steps: [{ id, options }].');
@@ -68,7 +75,15 @@ export async function answer(registry: CommandRegistry, method: string, params: 
     // (short by default: only the steps that failed or have something to say, by their number; what was made is told once for the batch)
     const { results, ...rest } = r as typeof r & { results: Array<Record<string, unknown>> };
     const said = results.flatMap((x, step) => (x["ok"] === false || x["value"] !== undefined || x["note"] !== undefined ? [{ step, ...x, made: undefined, changed: undefined }] : []));
-    return { ...rest, ...(said.length ? { results: said } : {}) };
+    // (what the batch touched, counted; the ids only while few: B28)
+    const out: Record<string, unknown> = { ...rest };
+    for (const k of ["made", "changed", "removed"] as const) {
+      const list = out[k];
+      if (!Array.isArray(list)) continue;
+      out[`${k}Count`] = list.length;
+      if (list.length > FEW_IDS) delete out[k];
+    }
+    return { ...out, ...(said.length ? { results: said } : {}) };
   }
   throw new Error(`There is no method "${method}": list, run or batch.`);
 }

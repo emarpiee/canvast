@@ -1,3 +1,4 @@
+import { commands } from "../commands/registry";
 import type { Command, Options, OptionSpec, Result, Risk } from "../commands/types";
 import { REASON } from "../commands/types";
 import { EXPORT_WORDS } from "../ui/export-words";
@@ -218,7 +219,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
     cmd("library.reveal", "Go to", "Show in Library", "These files, in the Library", "edit", () => null, (o) => a.revealInLibrary(o["hashes"] as string[]), { options: [{ name: "hashes", type: "ids", doc: "the library files", required: true }] }),
     cmd("edit.selectAll", "Edit", "Select everything", "All on this canvas", "edit", canvas, () => a.selectAll(), { words: "all"}),
     cmd("select.none", "Edit", "Select nothing", "Nothing stays selected", "edit", canvas, () => a.select([]), { words: "deselect clear none" }),
-    cmd("item.create", "Edit", "Make an item", "A shape, a sheet or a text, at a place on the view", "edit", writable(canvas), (o) => {
+    cmd("item.create", "Edit", "Make an item", "A shape, a sheet or a text, at a place on the view", "edit", writable(canvas), async (o) => {
       const v = a.viewSize();
       const kind = o["kind"] as MakeKind;
       const w = typeof o["w"] === "number" ? o["w"] : kind === "text" ? 320 : 240;
@@ -241,7 +242,13 @@ export function canvasCommands(a: CanvasActions): Command[] {
       const before = a.itemIds();
       if (!a.make(kind, { x, y, w, h }, text, paint, outline)) return { ok: false, error: "Nothing could be made now (a tool is in use, or the canvas cannot be changed)." };
       const made = [...a.itemIds()].filter((id) => !before.has(id));
-      return made.length ? { ok: true, made } : { ok: false, error: "Nothing was made." };
+      if (!made.length) return { ok: false, error: "Nothing was made." };
+      // (a text's fill is the colour of its words: set as the text bar sets it, on the text just made)
+      if (kind === "text" && typeof paint.fill === "string") {
+        const r = await commands.execute("text.setStyle", { style: { color: paint.fill }, ids: made }, { caller: "macro" });
+        if (!r.ok) return { ok: true, made, note: `Made, but its colour could not be set: ${r.error}` };
+      }
+      return { ok: true, made };
     }, { options: [
       { name: "kind", type: "choice", doc: "what to make", choices: MAKE_KINDS, required: true },
       { name: "x", type: "number", doc: "its left, in px of the view (default: centred)", min: -100000, max: 100000 },
@@ -249,7 +256,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
       { name: "w", type: "number", doc: "its width in px (default 240; a line goes from x, y to x + w, y + h)", min: -100000, max: 100000 },
       { name: "h", type: "number", doc: "its height in px (default 160)", min: -100000, max: 100000 },
       { name: "text", type: "text", doc: "a text's words (Markdown)" },
-      { name: "fill", type: "json", doc: "its fill: a colour (#rrggbb), a gradient, or null for none (default: the shape tool's)" },
+      { name: "fill", type: "json", doc: "its fill: a colour (#rrggbb), a gradient, or null for none (default: the shape tool's); a text's: the colour of its words" },
       { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, or null for none (default: the shape tool's)" },
       { name: "width", type: "number", doc: "its outline's width in px (default: the shape tool's)", min: 0.5, max: 128 },
       { name: "dash", type: "choice", doc: "its outline solid, dashed or dotted (default: the shape tool's)", choices: ["solid", "dashed", "dotted"] },

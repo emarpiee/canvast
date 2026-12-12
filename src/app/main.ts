@@ -2407,6 +2407,24 @@ async function start(): Promise<void> {
     return rec;
   };
   // The Note tool's click or box (ADR 0205: a command, which waits for the note's file).
+  // A command of the selection given ids works on those items, and the selection is put back after (B28: an agent changes any item by its id).
+  commands.setTargeter((ids, run) => {
+    const missing = ids.filter((id) => !doc.get(id));
+    if (missing.length) return { ok: false, error: `No item has the id ${missing.slice(0, 3).map((id) => `"${id}"`).join(", ")}${missing.length > 3 ? ` (and ${plural(missing.length - 3, "more")})` : ""}.` };
+    if (!ids.length) return { ok: false, error: "ids is empty: name at least one item." };
+    const was = [...editor.selection];
+    const back = (): void => editor.select(was.filter((id) => doc.get(id)));
+    editor.select(ids);
+    try {
+      const r = run();
+      if (r instanceof Promise) return r.finally(back);
+      back();
+      return r;
+    } catch (e) {
+      back();
+      throw e;
+    }
+  });
   commands.setProvider("note-tool", () => [
     { id: "canvas.newNoteAt", group: "Canvas", kind: "canvas", title: "New canvas note", hint: "A note file, its card where you click", risk: "edit", why: () => null,
       options: [{ name: "x", type: "number", doc: "where, in px from the canvas's left", required: true }, { name: "y", type: "number", doc: "where, in px from its top", required: true }, { name: "width", type: "number", doc: "its card's width in px", min: 1, max: 100000 }],

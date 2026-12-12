@@ -257,6 +257,31 @@ describe("the link to AI agents, the app's side (ADR 0205)", () => {
   });
 });
 
+describe("agents change any item by its id (B28)", () => {
+  it("a command of the selection takes ids: run as if they were selected, the selection put back; an edit that touched nothing says so; a batch counts what it touched", async () => {
+    const r = new CommandRegistry();
+    let selection = ["s"];
+    const seen: string[][] = [];
+    r.setProvider("app", () => [{ id: "b.paint", title: "Paint", group: "G", kind: "selection", hint: "h", risk: "edit", exec: () => void seen.push([...selection]) }]);
+    r.setTargeter((ids, run) => {
+      const was = selection;
+      selection = [...ids];
+      try {
+        return run();
+      } finally {
+        selection = was;
+      }
+    });
+    expect(r.list().find((c) => c.id === "b.paint")!.options.map((o) => o.name)).toContain("ids");
+    expect((await r.execute("b.paint", { ids: ["x", "y"] })).ok).toBe(true);
+    expect(seen).toEqual([["x", "y"]]);
+    expect(selection).toEqual(["s"]);
+    expect(await answer(r, "run", { id: "b.paint" }, false)).toMatchObject({ ok: true, note: expect.stringContaining("changed nothing") });
+    const many = () => () => ({ made: Array.from({ length: 30 }, (_, i) => `m${i}`), changed: ["c1"], removed: [] });
+    expect(await answer(r, "batch", { steps: [{ id: "b.paint" }] }, false, many)).toEqual({ ok: true, completed: 1, madeCount: 30, changed: ["c1"], changedCount: 1 });
+  });
+});
+
 describe("the command guard (ADR 0205): every change of the person's data is a command's", () => {
   it("reports a write made while no command runs; a command's (sync or until its promise is done) and the app's own are not", async () => {
     const { commandGuard, edited, internal } = await import("../../src/commands/guard");

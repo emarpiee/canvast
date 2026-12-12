@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.3 — Agents change any item by its id (2026-12-13)
+
+- **Added:** AI agents change any item by its id without selecting it: every command that works on what is selected also takes `ids`, and the person's selection stays as it was; a text made by an agent takes its colour from `fill` (B28) ([AI agents](README.md#ai-agents))
+- **Changed:** an agent's edit that changed nothing says so, and a batch answers with how many items it made, changed or removed, their ids only while there are 20 or fewer (B28) ([AI agents](README.md#ai-agents))
+
+### For developers
+
+- The command registry gives every command of kind `selection` an `ids` option (`setTargeter` runs it on those items and puts the selection back); `tests/unit/commands.test.ts` covers it
+
 ## 1.4.2 — Stepping on sheets (2026-12-13)
 
 - **Fixed:** `W` `A` `S` `D` on sheets: from a sheet they stepped onto the things on it (auto layout made this worse, packing them close), instead of to the next sheet. A step now stays at the level of what is selected, as a click does: sheet to sheet, or among the things on one sheet ([Stepping from object to object](README.md#stepping-from-object-to-object))
