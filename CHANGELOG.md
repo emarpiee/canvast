@@ -3,7 +3,6 @@
 ## 1.4.14 — The Library redraws at once again (2026-12-13)
 
 - **Fixed before release:** the Library's redraw a moment after a change (1.4.13) could come while words were typed in the details panel and take them away: it redraws at once again ([Privacy and hidden items](README.md#privacy-and-hidden-items))
-- Showing many items one after another stays as it was in memory: B67 is open for it
 
 ## 1.4.13 — Hiding light on memory (2026-12-13)
 
