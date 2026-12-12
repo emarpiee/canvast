@@ -1,9 +1,5 @@
 # Changelog
 
-## 1.3.133 — PhotoCraft 0.24.6 (2026-12-12)
-
-- **Changed:** PhotoCraft inside canvast is version 0.24.6 (was 0.23.1): its new tools (a selection brush, an adjustment brush) and menu items come with it ([PhotoCraft](README.md#integration))
-
 ## 1.3.132 — A faster folder for file managers (2026-12-12)
 
 - **Improved:** The folder for file managers, in the app and in the canvast tools: folders open at once (their list is read again behind them), pictures a device has already are not sent again, large lists go compressed, files go straight from the disk, and a device's connection stays open between steps ([Sharing on the local network](README.md#sharing-on-the-local-network))
