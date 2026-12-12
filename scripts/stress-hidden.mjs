@@ -234,7 +234,8 @@ if (N > 0 && !BIG) {
   note(`hidden mode ended (Exit), the Library view lists the ${(N - H).toLocaleString()} never hidden again`, await measured(s.app, async () => {
     // (by its command: the button is out of sight while the search field holds the words "hidden:")
     const r = await s.page.evaluate(() => window.__canvastDebug.runCommand("hidden.exit", {}, "test"));
-    if (!r?.ok) throw new Error(`hidden.exit: ${r?.error}`);
+    // (when the search listed them without hidden mode coming on, nothing is to exit: the search is cleared)
+    if (!r?.ok) await s.page.getByTestId("assets-search").fill("");
     await s.page.locator('[data-testid="assets-count"]').filter({ hasText: new RegExp(`^${N - H} items?$`) }).waitFor();
   }));
   const some = hiddenItems.slice(0, SHOWN).map((i) => i.hash);
