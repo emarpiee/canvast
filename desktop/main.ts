@@ -1063,12 +1063,27 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
     mkdirSync(dir, { recursive: true });
     lib = new Library(openLibraryDb(join(dir, `${cacheKey(partition)}.sqlite`)));
     index = new LibraryIndex(lib);
-    lib.listeners.push((op) => void ((op.t === "rec" || op.t === "entry") && (absentCache = null)));
+    // (an item's file or record changed: only it is looked at again, not every file of the library, B27)
+    // (also while the first look runs: what changed during it is looked at again)
+    lib.listeners.push((op) => {
+      if (op.t !== "rec" && op.t !== "entry") return;
+      if (absentDirty.size < 50_000) return void absentDirty.add(op.hash);
+      absentDrop(); // (past that many, everything is looked at again: fewer to hold)
+    });
     return lib;
   };
   // The active items whose file is not there, kept until a file or a record changes.
   let absentCache: { absent: Set<string>; gone: Set<string> } | null = null;
-  walkedListeners.push(() => (absentCache = null));
+  /** The items changed since `absentCache` was made: looked at again on the next ask. */
+  const absentDirty = new Set<string>();
+  /** Counts each time the whole look is started over: a look begun before it is not kept. */
+  let absentGen = 0;
+  const absentDrop = (): void => {
+    absentCache = null;
+    absentDirty.clear();
+    absentGen++;
+  };
+  walkedListeners.push(absentDrop);
   /** Whether each of these items' file is there (and of its size): looked at for them alone. */
   const presentOf = async (rows: Array<[string, string | null, number | null]>): Promise<Set<string>> => {
     const out = new Set<string>();
@@ -1082,19 +1097,33 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
   };
   /** The active items whose file is not there (`gone`: what the library calls missing, so never a file that was only changed outside the app, which deleting a missing item would trash), and those and the changed ones (`absent`: what a look through the folder asks about). */
   const absentNow = async (l: Library): Promise<{ absent: Set<string>; gone: Set<string> }> => {
-    if (absentCache) return absentCache;
-    const rows = l.db.prepare("SELECT e.hash, r.file, json_extract(r.json, '$.size') FROM entries e LEFT JOIN recs r ON r.hash = e.hash WHERE e.state = 'active'").raw().all() as Array<[string, string | null, number | null]>;
+    const look = async (out: { absent: Set<string>; gone: Set<string> }, [hash, file, size]: [string, string | null, number | null]): Promise<void> => {
+      if (!file || size === null || !isSafeRelativePath(file) || !(file.startsWith("library/") || isHiddenFile(file))) return void (out.absent.add(hash), out.gone.add(hash));
+      let got = walkedSizes.get(file);
+      if (got === undefined) got = await lstat(join(root, ...file.split("/"))).then((st) => (st.isFile() ? st.size : -1), () => -1);
+      if (isHiddenFile(file) ? got < size + SEAL_OVERHEAD : got !== size) out.absent.add(hash);
+      if (isHiddenFile(file) ? got < size + SEAL_OVERHEAD : got < 0) out.gone.add(hash);
+    };
+    const SELECT = "SELECT e.hash, r.file, json_extract(r.json, '$.size') FROM entries e LEFT JOIN recs r ON r.hash = e.hash WHERE e.state = 'active'";
+    if (absentCache) {
+      if (!absentDirty.size) return absentCache;
+      const cache = absentCache;
+      const changed = [...absentDirty];
+      absentDirty.clear(); // (a change made while these are looked at is looked at next time)
+      for (const h of changed) (cache.absent.delete(h), cache.gone.delete(h));
+      const some = l.db.prepare(`${SELECT} AND e.hash IN (SELECT value FROM json_each(?))`).raw().all(JSON.stringify(changed)) as Array<[string, string | null, number | null]>;
+      await Promise.all(some.map((row) => look(cache, row)));
+      return cache;
+    }
+    absentDirty.clear();
+    const gen = absentGen;
+    const rows = l.db.prepare(SELECT).raw().all() as Array<[string, string | null, number | null]>;
     const out = { absent: new Set<string>(), gone: new Set<string>() };
     for (let i = 0; i < rows.length; i += 2000) {
-      await Promise.all(rows.slice(i, i + 2000).map(async ([hash, file, size]) => {
-        if (!file || size === null || !isSafeRelativePath(file) || !(file.startsWith("library/") || isHiddenFile(file))) return void (out.absent.add(hash), out.gone.add(hash));
-        let got = walkedSizes.get(file);
-        if (got === undefined) got = await lstat(join(root, ...file.split("/"))).then((st) => (st.isFile() ? st.size : -1), () => -1);
-        if (isHiddenFile(file) ? got < size + SEAL_OVERHEAD : got !== size) out.absent.add(hash);
-        if (isHiddenFile(file) ? got < size + SEAL_OVERHEAD : got < 0) out.gone.add(hash);
-      }));
+      await Promise.all(rows.slice(i, i + 2000).map((row) => look(out, row)));
     }
-    return (absentCache = out);
+    if (gen === absentGen) absentCache = out;
+    return out;
   };
   const HASH = /^[0-9a-f]{64}(~[1-9][0-9]{0,5})?$/; // (an item: its content's hash, or a copy's `<hash>~<n>`, as ITEM_KEY_RE)
   const hashes = (a: unknown): string[] => (Array.isArray(a) ? a.filter((h): h is string => typeof h === "string" && HASH.test(h)) : []);
@@ -1198,7 +1227,7 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
       }
       case "reset":
         index?.reset();
-        absentCache = null;
+        absentDrop();
         return void l.reset();
       default:
         throw new Error("not a library call");
