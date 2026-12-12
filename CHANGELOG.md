@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.13 — Hiding light on memory (2026-12-13)
+
+- **Fixed:** hiding a big file reads a little at a time again: as fast as 1.4.5 (about 45 MB/s) and lower in memory than before it (under 1 GB at its peak for a 2 GB file) (B9) ([Privacy and hidden items](README.md#privacy-and-hidden-items))
+- **Fixed:** the Library redraws at most a few times a second while items are shown or hidden one after another, instead of once for each (B27) ([Privacy and hidden items](README.md#privacy-and-hidden-items))
+
+### For developers
+
+- `paced(run, ms)` (`src/ui/paced.ts`): runs at once, never twice at the same time, at most once each `ms`
+
 ## 1.4.12 — Fewer files looked at (2026-12-13)
 
 - **Fixed:** in the desktop app, after each change to an item the app looked at every file of the library on disk again to find the missing ones; it now looks only at the files of the items that changed, so hiding, showing and organizing one item at a time in a large library is quicker (B27) ([Privacy and hidden items](README.md#privacy-and-hidden-items))

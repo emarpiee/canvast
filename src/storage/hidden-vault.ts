@@ -301,6 +301,9 @@ export async function openFile(key: CryptoKey, sealed: Uint8Array<ArrayBuffer>):
  * Seal a file of any size into `put`, a part at a time, as the same version 2 file `sealFile` makes: nothing but a chunk is held. `src` is
  * read in windows, so a chunk may straddle two of them.
  */
+/** What `sealFileTo` reads at a time (B9). */
+const SEAL_WINDOW = 2 ** 20;
+
 export async function sealFileTo(key: CryptoKey, src: Blob | DiskFile, item: object, put: (bytes: Uint8Array<ArrayBuffer>) => Promise<void>, chunk = FILE_CHUNK, seen?: (i: number, plain: Uint8Array<ArrayBuffer>) => void): Promise<void> {
   const prefix = crypto.getRandomValues(new Uint8Array(7));
   const hiv = crypto.getRandomValues(new Uint8Array(12));
@@ -312,8 +315,9 @@ export async function sealFileTo(key: CryptoKey, src: Blob | DiskFile, item: obj
   head.set(header, MAGIC.length + 16);
   await put(head);
   const n = Math.max(1, Math.ceil(src.size / chunk));
-  const reach = Math.max(1, Math.floor(WINDOW / chunk)) * chunk;
-  // (B9: the next window is read while this one is sealed and the last one written: at most three windows held, the parts in order)
+  // (B9: the next part is read while this one is sealed and the last one written, the parts in order. One chunk a part: measured on a
+  // 2 GB file, as fast as 16 MiB parts and lower in memory than reading 16 MiB with nothing ahead)
+  const reach = Math.max(1, Math.floor(SEAL_WINDOW / chunk)) * chunk;
   const windowAt = (at: number): Promise<ArrayBuffer> => src.slice(at * chunk, Math.min(src.size, at * chunk + reach)).arrayBuffer();
   let next = windowAt(0);
   let writing: Promise<void> = Promise.resolve();

@@ -92,6 +92,10 @@ import { freeFolderName, mergeFolderInto } from "../app/folder-merge";
 import type { SettingsStore } from "../settings/settings";
 import { mountLibraryViewer } from "./library-viewer";
 import { classWhen } from "./class-when";
+import { paced } from "./paced";
+
+/** The least time between two reads of the library while changes keep coming (ms). */
+const REFRESH_PACE_MS = 250;
 
 /**
  * Assets view: the full-window library of the workspace's shared originals
@@ -5490,22 +5494,16 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (visible) status.textContent = text;
   });
   // A burst of changes (an import filing hundreds of files) reads and draws the library once more after the read in flight, not once per change.
-  let refreshing = false;
-  let refreshAgain = false;
+  // (and items shown or hidden one by one: at most a few reads a second while they come, B27)
   let wantFull = false;
+  const refreshPaced = paced(() => {
+    const full = wantFull; // (whole or not, as the changes that came meanwhile asked)
+    wantFull = false;
+    return refresh(!full);
+  }, REFRESH_PACE_MS);
   const refreshSoon = (metaOnly = false): void => {
     if (!metaOnly) wantFull = true; // (any change that is not only organization makes the next read a whole one)
-    if (refreshing) return void (refreshAgain = true);
-    refreshing = true;
-    const full = wantFull;
-    wantFull = false;
-    void refresh(!full).finally(() => {
-      refreshing = false;
-      if (refreshAgain) {
-        refreshAgain = false;
-        refreshSoon(true); // (whole or not, as the changes that came meanwhile asked)
-      }
-    });
+    refreshPaced();
   };
   session.subscribeAssets(refreshSoon);
   session.subscribe(() => refreshSoon()); // tree renamed, role changed
