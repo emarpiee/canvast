@@ -112,7 +112,7 @@ export const SHOTS: Record<string, ShotSpec> = {
   "paste-name": { section: "#taking-files-out", use: "Name the references you paste after the canvas they are for.", alt: "Settings, Saving to the library: Pasted picture name set to ref-{canvas}-{yyyymmdd}" },
   "settings": { section: "#settings", use: "Make the app yours: theme, theme colour, density and the canvas.", alt: "Settings, Appearance, in the light theme: theme, theme colour, colourfulness and the canvas and info bar rows" },
   "shortcuts": { section: "#keyboard-and-pointer-reference", use: "Change any shortcut, with a warning when two clash.", alt: "Settings, Shortcuts: every command with its keys, in the dark theme" },
-  "info-bar": { section: "#the-info-bar", use: "See what the app is doing: zoom, frame times and memory, with Information shown set to Technical.", alt: "The info bar with Information shown set to Technical: the exact zoom, frame times and what the pictures, tiles and undo history hold in memory" },
+  "info-bar": { section: "#the-info-bar", use: "See what the app is doing: zoom, frame times and memory, with Information shown set to Technical.", alt: "The info bar with Information shown set to Technical: the exact zoom, frame times and what the pictures and the undo history hold in memory" },
   // Your workspace and data
   "storage": { section: "#saving", use: "See that the work is saved and verified, how much space it takes, and make a backup.", alt: "Settings, Storage: the space used, the saving state, and the backup buttons" },
   "advanced-export": { section: "#advanced-export", use: "Back up only part of a collection: three prints, ticked.", alt: "Advanced export: a search field, three Hokusai prints ticked among the items, and the size of what is chosen" },

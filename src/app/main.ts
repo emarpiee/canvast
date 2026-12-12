@@ -1,3 +1,4 @@
+import { calmly } from "../ui/redraw";
 import { finishReset } from "../storage/reset";
 import { resizeEdges, resized } from "../ui/resize-edges";
 import { noteStyleVars } from "../notes/note-styles";
@@ -2259,6 +2260,8 @@ async function start(): Promise<void> {
     if (contextBar.wrap.parentElement !== into) into.appendChild(contextBar.wrap);
   });
   contextUpdate = contextBar.update;
+  // (a picture's file name comes a moment after it is placed: what the bar offers for it, Edit in PhotoCraft, depends on its kind)
+  assetNames.subscribe(calmly(() => contextBar.update(), () => true));
   // (where the Actions bar stands is no longer a row of Settings: a change by a command or the debug hook takes effect at once, not at the next frame)
   settings.subscribe((key) => key === "ui.actions" && contextUpdate());
 

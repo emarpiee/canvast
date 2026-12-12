@@ -2617,7 +2617,7 @@ The bottom left shows the zoom, the save state and how many objects are selected
 
 See what the app is doing: zoom, frame times and memory, with Information shown set to Technical.
 
-![The info bar with Information shown set to Technical: the exact zoom, frame times and what the pictures, tiles and undo history hold in memory](docs/screenshots/info-bar.webp)
+![The info bar with Information shown set to Technical: the exact zoom, frame times and what the pictures and the undo history hold in memory](docs/screenshots/info-bar.webp)
 
 | Technical shows | |
 | --- | --- |

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.133 — The manual and its pictures brought up to date (2026-12-12)
+
+- **Fixed:** right after a picture was placed, the Actions bar did not offer *Edit in PhotoCraft* for it until something else was selected ([PhotoCraft](README.md#photocraft))
+- **Docs:** the README's pictures and the animation taken again from the app as it is; several AI agents at once, the Scale tool on the rail, what is dragged and the info bar's memory said as they are now
+
 ## 1.3.132 — A faster folder for file managers (2026-12-12)
 
 - **Docs:** a vector network can have a fill for each region (a click in a region, then Fill); the limit saying it could not is taken out
