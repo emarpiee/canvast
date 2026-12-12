@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.8 — Outlines of thousands (2026-12-13)
+
+- **Fixed before release:** the outlines of thousands of selected things, drawn as one shape in 1.4.6, slowed every frame of a grab: they are drawn in batches of 200 (B62) ([Names on the canvas](README.md#pictures))
+
 ## 1.4.7 — Grabbing thousands, again (2026-12-13)
 
 - **Fixed before release:** grabbing thousands of selected things paused for seconds in 1.4.6: a cut name is now measured once and remembered, and past 300 selected only sheets and pictures show their names (B62) ([Names on the canvas](README.md#pictures))

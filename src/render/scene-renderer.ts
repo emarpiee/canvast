@@ -926,6 +926,7 @@ export function canRotate(visible: readonly ProjectedObject[], editor: EditorSta
   return any;
 }
 
+const OUTLINES_A_STROKE = 200;
 const finite = (p: Pt): boolean => Math.abs(p[0]) < 1e6 && Math.abs(p[1]) < 1e6;
 
 function drawSelection(
@@ -942,9 +943,17 @@ function drawSelection(
   ctx.save();
   ctx.strokeStyle = theme.selection;
   ctx.lineWidth = 1;
-  // Each selected object is outlined by the rectangle it occupies, turned with it: all in one path, stroked once (thousands selected stay
-  // one stroke a frame, B62); the lit ones (the shapes that use the colour the pointer is on) once more, thicker.
+  // Each selected object is outlined by the rectangle it occupies, turned with it: OUTLINES_A_STROKE to a path, stroked together (thousands
+  // selected stay a few strokes a frame, B62; one path of thousands costs more per outline added); the lit ones (the shapes that use the colour
+  // the pointer is on) once more, thicker.
+  let inPath = 0;
   const outline = (c: readonly Pt[]): void => {
+    if (inPath === OUTLINES_A_STROKE) {
+      ctx.stroke();
+      ctx.beginPath();
+      inPath = 0;
+    }
+    inPath++;
     ctx.moveTo(c[0]![0], c[0]![1]);
     for (let i = 1; i < c.length; i++) ctx.lineTo(c[i]![0], c[i]![1]);
     ctx.closePath();
@@ -963,6 +972,7 @@ function drawSelection(
   if (lit.length) {
     ctx.lineWidth = 3;
     ctx.beginPath();
+    inPath = 0;
     for (const c of lit) outline(c);
     ctx.stroke();
     ctx.lineWidth = 1;
