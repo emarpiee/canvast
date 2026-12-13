@@ -54,18 +54,13 @@ for (const [i, spec] of (process.env.BENCH_ADJUST ?? "").split(",").filter(Boole
   await H(() => window.__canvastDebug.jump(-2));
   await H(() => window.__canvastDebug.nextFrame());
   await page.keyboard.press("u");
-  if (i === 0) {
-    await page.click('[data-shape-kind="ellipse"]');
-    await page.locator('[data-paint="fill"]').click();
-    await page.locator('.colour-pop [data-mode="none"]').click();
-    await page.locator('[data-paint="fill"]').click();
-  }
+  if (i === 0) await page.click('[data-shape-kind="ellipse"]');
   await page.mouse.move(380 + i * 8, 60 + i * 8);
   await page.mouse.down();
   await page.mouse.move(800, 450, { steps: 4 });
   await page.mouse.move(1400 - i * 8, 860 - i * 8, { steps: 4 });
   await page.mouse.up();
-  for (const [id, o] of [["adjust.setBackdrop", { on: true }], ["picture.setAdjust", { values: { [kind]: Number(value) } }]]) {
+  for (const [id, o] of [["paint.set", { which: "fill", paint: null }], ["adjust.setBackdrop", { on: true }], ["picture.setAdjust", { values: { [kind]: Number(value) } }]]) {
     const r = await H(([c, opts]) => window.__canvastDebug.runCommand(c, opts, "test"), [id, o]);
     if (!r.ok) throw new Error(`${id}: ${r.error}`);
   }
