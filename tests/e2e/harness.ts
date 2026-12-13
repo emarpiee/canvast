@@ -281,7 +281,7 @@ export async function chooseInMenu(page: Page, button: GroupMenu, id: string, ke
  */
 export async function command(page: Page, id: string, options: Record<string, unknown> = {}): Promise<void> {
   const r = await page.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, options] as const);
-  expect(r, `the command ${id}`).toMatchObject({ ok: true });
+  expect(r, `the command ${id}: ${(r as { error?: string }).error ?? ""}`).toMatchObject({ ok: true });
 }
 /** Show the saved styles of a kind in the Styles panel: its one list of kinds (the shared menu). */
 export async function styleKind(page: Page, kind: string): Promise<void> {

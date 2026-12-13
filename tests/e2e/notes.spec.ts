@@ -201,7 +201,8 @@ test("New note makes a markdown note in the open folder and opens it to write in
     return l.entries.filter((e) => e.name.endsWith(".md") && e.folderIds?.[0] === id).length;
   }));
   await expect.poll(inComics).toBe(1);
-  await p.evaluate(() => window.__canvastDebug.runCommand("notes.newNote", {}));
+  await page(p).click(); // (the command is the open note's, as /Page in it)
+  await command(p, "notes.newNote");
   await expect.poll(inComics).toBe(2);
 });
 

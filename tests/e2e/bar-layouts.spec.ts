@@ -80,10 +80,13 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   expect(await near.locator('[data-vchip="look"][aria-label="Fill"]').evaluate((e) => getComputedStyle(e, "::after").content), "Fill's mark").not.toBe("none");
   expect(await near.locator('[data-vchip="shape"]').evaluate((e) => getComputedStyle(e, "::after").content), "no mark on a worded chip").toBe("none");
   // a section's button shown at once runs as the bar's own does: Flip mirrors the shape (its own listener, not only the bar's shared one)
+  // (a shape is mirrored in its points: what it is changes, and a second Flip gives it back)
+  const shapeNow = async () => JSON.stringify((await objects(app))[0]);
+  const unflipped = await shapeNow();
   await near.locator('[data-vchip="flip"][aria-label="Flip horizontally"]').click();
-  await expect.poll(async () => (await objects(app))[0]!.flipX, "Flip from the chips").toBe(true);
+  await expect.poll(shapeNow, "Flip from the chips").not.toBe(unflipped);
   await near.locator('[data-vchip="flip"][aria-label="Flip horizontally"]').click();
-  await expect.poll(async () => (await objects(app))[0]!.flipX, "flipped back").toBeUndefined();
+  await expect.poll(shapeNow, "flipped back").toBe(unflipped);
   await near.locator('[data-vchip="look"][aria-label="Fill"]').click();
   await expect(p.locator(".vchip-pop"), "no popover first").toBeHidden();
   // a colour tried by dragging in the picker is no drag on the canvas: the chips stay the selection's (not the tool's own, Brush and Options)

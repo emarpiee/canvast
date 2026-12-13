@@ -1054,7 +1054,7 @@ test("viewer: opens from a card, steps through the library with a filmstrip, and
   if (await p.getByTestId("asset-inspector").isHidden()) await p.keyboard.press("i");
   await p.getByTestId("asset-delete").click();
   await p.getByTestId("confirm-ok").click(); // (a delete always asks first)
-  await expect(p.getByTestId("asset-card")).toHaveCount(2);
+  await expect(viewer.locator(".film-item"), "the viewer's strip (the grid under it is drawn when it shows again)").toHaveCount(2);
   await expect(viewer).toBeVisible();
   await expect(viewer.locator(".viewer-pos")).toHaveText("1 of 2");
   await expect(viewer.locator(".film-item.is-current")).toHaveAttribute("data-hash", before!);

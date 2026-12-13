@@ -7,7 +7,7 @@
 
 ### For developers
 
-- Tests that could never pass fixed: a delete in the viewer answers its question, a new note closed with a table typed in answers Unsaved changes, the text tool's first chip is Appearance, the picker's Value field read by its own field
+- The test helper `command` says the command's error when it fails. Tests that could never pass fixed: the Flip check reads a shape's points (a shape is mirrored, not marked), the picker's turn snaps with Shift (Firefox), the board drag sends the drag events, a new note from a note runs in the focused note, the search help is closed before a card is clicked; a delete in the viewer answers its question, a new note closed with a table typed in answers Unsaved changes, the text tool's first chip is Appearance, the picker's Value field read by its own field
 
 ## 1.4.59 — Crop and Flip work from the chips; shorter tooltips (2026-12-14)
 

@@ -211,6 +211,7 @@ test("tags and favourites: edit in the inspector, filter by sidebar and search, 
   await searchFor(".png -#ref", 1);
   await searchFor(".jpg", 0);
   await searchFor("", 3);
+  await p.keyboard.press("Escape"); // (an empty search box shows its help over the grid until Escape or a press elsewhere)
 
   // Removing a tag.
   await card(p, HASH).click();

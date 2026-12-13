@@ -45,8 +45,10 @@ test("colour picker package: six layouts (the triangle and the circle too), plan
     await page.mouse.move(cx + inner * 0.9, cy);
     await page.mouse.down();
     await page.mouse.move(cx + inner * 0.64, cy + inner * 0.64, { steps: 4 });
+    await page.keyboard.down("Shift"); // (in steps of 15°: Firefox's whole-pixel pointer lands a fraction off 90°)
     await page.mouse.move(cx, cy + inner * 0.9, { steps: 4 });
     await page.mouse.up();
+    await page.keyboard.up("Shift");
     await expect(cp.locator(".cp-box")).toHaveAttribute("style", /rotate\(90deg\)/);
     expect(await hex.inputValue(), "turning keeps the colour").toBe(before);
     await expect(cp.locator(".cp-wheel [data-turn-reset]")).toBeVisible();
