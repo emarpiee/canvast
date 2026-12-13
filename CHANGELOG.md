@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.47 — No empty room beside a group's buttons (2026-12-14)
+
+- **Fixed:** a group of a bar whose name is longer than its buttons (Attach, Files, a chip's name) was as wide as its name, leaving empty room beside its buttons; a group is as wide as its buttons and its name reaches into the room round the line ([The interface](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `.tb-captioned`: even padding round each line, the name's negative inline margin (half of `--near`) so it never sets the width. Test: `bar-layouts.spec` (Attach)
+
 ## 1.4.46 — Triangle and circle in the colour picker (2026-12-14)
 
 - **Added:** two layouts of the colour picker: **Ring and triangle** (the hue on the ring, a triangle of it with white and black inside) and **Circle** (the hue round it, the saturation out from its middle, the lightness on a slider) ([The colour picker](README.md#the-colour-picker))

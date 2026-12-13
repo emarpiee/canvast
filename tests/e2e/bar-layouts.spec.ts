@@ -34,6 +34,9 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   const near = p.locator(".props-near");
   // (named groups as the Actions bar's: the section's name, and on its chip the section's icon and value)
   await expect(near.locator(".tb-cap")).toHaveText(["Appearance", "Shape", "Flip", "Size"]);
+  // a group's name never leaves empty room beside its controls: the Actions bar's Attach (one button, a longer name) is as wide as its button
+  const attach = await p.locator('.ctx-bar .tb-captioned:has([data-ctx="attach"])').evaluate((g) => { const row = g.querySelector(".tb-row")!.getBoundingClientRect(), cs = getComputedStyle(g); return g.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - row.width; });
+  expect(attach, "no empty room beside Attach's button").toBeLessThanOrEqual(1);
   expect((await near.boundingBox())!.y + (await near.boundingBox())!.height, "the chips above the shape, clear of its rotate handle (26 px over it)").toBeLessThanOrEqual(380 - 26 - 6);
   // the Shape chip: its corner radius is the drawn shape's
   const chip = near.locator('[data-vchip="shape"]');

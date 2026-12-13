@@ -1128,7 +1128,12 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 /* A group with its name under its controls (ADR 0197): the Actions bar's groups say what they hold. */
 .tb-captioned { flex-direction: column; align-items: stretch; gap: 0; }
 .tb-captioned > .tb-row { display: flex; gap: var(--s-1); align-items: center; justify-content: center; }
-.tb-captioned > .tb-cap { order: 1; padding-inline: var(--s-2); font: var(--font-meta); color: var(--hud-muted); line-height: 1; text-align: center; white-space: nowrap; }
+/* A group's name never widens it: the group is as wide as its controls, the room between groups is split evenly round the line, and a name
+   longer than its controls reaches into that room (half of it, never to the line) rather than leaving empty space beside them. */
+.tb-captioned:not([hidden]) ~ .tb-captioned:not([hidden]) { padding-left: calc(var(--near) / 2); }
+.tb-captioned { padding-inline: calc(var(--near) / 2); } /* (at the bar's two ends too, so its first and last names have the same room) */
+.tb-captioned > .tb-cap { margin-inline: calc(var(--near) / -2); }
+.tb-captioned > .tb-cap { order: 1; padding-inline: 0; font: var(--font-meta); color: var(--hud-muted); line-height: 1; text-align: center; white-space: nowrap; }
 /* Where the names show (Settings > Appearance > Actions bar group names): over the buttons, only while the pointer is on the bar, or not at all. */
 :root[data-group-names^="top"] .tb-captioned > .tb-cap { order: -1; }
 :root[data-group-names="off"] .tb-captioned > .tb-cap { display: none; }
