@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.20 — A grey shape for big drags (2026-12-13)
+
+- **Added:** from 2,000 things selected, a drag or an `Alt`+drag shows one solid grey shape made of their boxes, and they are drawn once let go; **Grey drag from** in Settings > Drawing sets the number. Grabbing 4,000 texts went from half a second to about a seventh (B62) ([Arranging and snapping](README.md#arranging-and-snapping))
+
+### For developers
+
+- `DragSprite` takes `standInFrom` (the setting `drag.standInFrom`); `bench-drag.mjs` takes `ALT`, `STAND_IN` and `SCENE` (`words`: a new bench scene of short texts)
+
 ## 1.4.19 — Adjustment shapes pan smoothly (2026-12-13)
 
 - **Fixed:** panning past an adjustment shape makes again only the strip that comes into view, not all under the shape: a pan frame over grain went from 121 to 15 ms, pixelate from 41 to 12, blur from 49 to 39 (B30) ([Adjust](README.md#adjust))

@@ -60,6 +60,8 @@ const BAND_ROWS = 64;
 export const MANY = 300;
 /** Past this many dragged things, where they meet what is above them is told by the box of them all. */
 const MAX_BOXES = 60;
+/** The grey of the shape shown for very many dragged things (B62): the same in both themes, neither of the canvas's own. */
+const STAND_IN = "#8c8c8c";
 /** The time a frame gives a picture drawn ahead (ms). */
 const AHEAD_MS = 5;
 const least = (list: readonly number[]): number => list.reduce((a, b) => Math.min(a, b), Infinity);
@@ -81,7 +83,8 @@ export class DragSprite {
   /** How many were made (tests). */
   made = 0;
 
-  constructor(private readonly doc: DocumentStore, private readonly index: FrameIndex, private readonly reach: (po: ProjectedObject) => number) {}
+  /** `standInFrom`: from this many dragged things, the picture is one grey shape of their boxes, not the things (B62, Settings). */
+  constructor(private readonly doc: DocumentStore, private readonly index: FrameIndex, private readonly reach: (po: ProjectedObject) => number, private readonly standInFrom: () => number = () => Infinity) {}
 
   /** A picture it drew was not ready and is now, or everything looks different: made again. */
   clear(): void {
@@ -253,7 +256,7 @@ export class DragSprite {
   }
   private plan(editor: EditorState, live: ReturnType<typeof previewChanges>, v: SpriteView, alone: boolean, gesture: readonly ObjectId[]): Draft | null {
     const { doc } = this, { vp, dpr, fc } = v;
-    const skip = new Set<ObjectId>(), many = live.ids.size > MANY;
+    const skip = new Set<ObjectId>(), many = live.ids.size > MANY, grey = live.ids.size >= this.standInFrom();
     for (const id of live.ids) {
       if (live.derived.has(id) && !live.rigid.has(id)) {
         if (alone) return null;
@@ -310,8 +313,16 @@ export class DragSprite {
       const c = canvas.getContext("2d")!;
       c.setTransform(dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr - top);
       const area = { minX: x0, minY: y0 + top / dpr, maxX: x0 + cw / dpr, maxY: y0 + (top + tall) / dpr };
-      const here = tall === ch ? list : list.filter((_po, i) => meet(boxes[i]!, area));
-      if (here.length && drawObjects(c, here, v.assets, wide, dpr, v.theme, undefined, true, area)) s.pending = true;
+      if (grey) {
+        // (one shape: the boxes of them all, filled as one path, where they overlap too; drawing tens of thousands held a grab up half a second)
+        c.beginPath();
+        for (const po of list) if (meet(po.box, area)) c.rect(po.box.minX, po.box.minY, po.box.maxX - po.box.minX, po.box.maxY - po.box.minY);
+        c.fillStyle = STAND_IN;
+        c.fill();
+      } else {
+        const here = tall === ch ? list : list.filter((_po, i) => meet(boxes[i]!, area));
+        if (here.length && drawObjects(c, here, v.assets, wide, dpr, v.theme, undefined, true, area)) s.pending = true;
+      }
       // (drawn now, not all at once when the picture is first laid)
       flush.drawImage(canvas, 0, 0, 1, 1, 0, 0, 1, 1);
       s.bands.push({ canvas, y: top / dpr, h: tall / dpr });

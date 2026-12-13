@@ -2047,3 +2047,31 @@ test("every kind snaps by the box that is seen: a clipped sheet, a cropped or ma
   expect(Math.abs(w1.y - w0.y), `Shift: not moved up or down ${info}`).toBeLessThan(1e-6);
   expect(Math.abs(w1.x - w0.x), `Shift: moved across ${info}`).toBeGreaterThan(1);
 });
+
+test("from Grey drag from on, a drag of that many shows one grey shape of their boxes, and the things again once let go (B62)", async ({ app }) => {
+  const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.benchStore({ kind: "words", n: 120, seed: 3 }));
+  await p.evaluate(() => window.__canvastDebug.setSetting("drag.standInFrom", 100));
+  await p.evaluate(() => window.__canvastDebug.select(window.__canvastDebug.objects().map((o) => o.id)));
+  await app.frame();
+  const ids = await p.evaluate(() => window.__canvastDebug.objects().map((o) => o.id));
+  // (a text near the middle, pressed in its box's middle)
+  const at = await p.evaluate((list) => {
+    let best: { x: number; y: number; d: number } | null = null;
+    for (const id of list) {
+      const s = window.__canvastDebug.objectScreen(id);
+      if (!s) continue;
+      const x = (s.box.minX + s.box.maxX) / 2, y = (s.box.minY + s.box.maxY) / 2, d = Math.hypot(x - 640, y - 420);
+      if (!best || d < best.d) best = { x, y, d };
+    }
+    return best!;
+  }, ids);
+  const GREY = [140, 140, 140];
+  await p.mouse.move(at.x, at.y);
+  await p.mouse.down();
+  for (let i = 1; i <= 6; i++) await p.mouse.move(at.x + i * 10, at.y + i * 4);
+  await expect.poll(() => p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 60, at.y + 24]), { message: "grey under the pointer while dragged" }).toEqual(GREY);
+  await p.mouse.up();
+  await expect.poll(() => p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 60, at.y + 24]), { message: "the things once let go" }).not.toEqual(GREY);
+  expect(app.consoleErrors).toEqual([]);
+});
