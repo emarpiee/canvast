@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.49 — Even edges in panels (2026-12-14)
+
+- **Fixed:** in the Adjust panel, **Reset curve** broke onto two lines against the channel list; it sits on one line at the row's end (Levels too). A panel's footer (the Save button) stood farther out than what is above it: every panel keeps its scrollbar's room, and the parts under and over it stop at the same edge ([The interface](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `.panel-body { scrollbar-gutter: stable }`; `.panel-sub` and `.panel-foot` end at the same edge (`--scroll-size`, and `--dock-grip-room` in a left dock). Curves and Levels rows are `.has-select`. Test: `pictures.spec` (Reset curve)
+
 ## 1.4.48 — Appearance at one press (2026-12-14)
 
 - **Changed:** by the selection, a group of three buttons at most shows them at once instead of a chip to open first: **Appearance** is Fill, Outline and Outline options, **Flip** its buttons ([The interface](README.md#the-interface-settings-and-keys))

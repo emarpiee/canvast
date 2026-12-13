@@ -2332,7 +2332,10 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .bookmarks-panel > ul { overflow-y: auto; min-height: 0; }
 /* The one shape of a panel (ui/panel.ts): a header and a strip that stay put, a body that scrolls, a footer that stays put; a panel has the parts it needs. */
 .panel-head, .panel-sub, .panel-foot { flex: none; }
-.panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+/* (the body keeps its scrollbar's room whether it scrolls or not, and the parts under and over it stop at the same edge: a footer's button is
+   never farther out than what is above it) */
+.panel-sub, .panel-foot { padding-right: calc(var(--dock-grip-room, 0px) + var(--scroll-size)); }
 .panel-foot { border-top: var(--line-w) solid var(--hud-border); padding-bottom: var(--s-4); }
 .panel-sub[hidden], .panel-foot[hidden] { display: none; }
 .layers-filter { padding: var(--s-4) var(--s-4) var(--s-1); }

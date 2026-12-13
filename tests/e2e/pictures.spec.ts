@@ -543,6 +543,9 @@ test("adjustments: red, green and blue, levels, a curve and a stack of layers ar
   expect((await adjust())!["levels"]).toEqual({ r: { white: 120 } });
   // a curve of the blue channel: a point added by a click on the curve, then moved down with the keyboard
   await pop.locator("[data-cv-ch]").selectOption("b");
+  // (Reset curve on one line, beside the channel)
+  expect(await pop.locator("[data-cv-reset]").evaluate((b) => b.getClientRects().length), "Reset curve on one line").toBe(1);
+  expect((await pop.locator("[data-cv-reset]").boundingBox())!.height).toBeLessThanOrEqual((await pop.locator("[data-cv-ch]").boundingBox())!.height + 1);
   const curve = pop.locator("[data-curve]");
   await curve.scrollIntoViewIfNeeded();
   const cb = (await curve.boundingBox())!;
