@@ -14,7 +14,7 @@
 
 ### For developers
 
-- PhotoCraft's frame is told `devicePixelRatio` 1 (`src/artcraft/photocraft/frame.ts`); `photocraft.spec.ts` paints a stroke and finds it under the pointer, in every Chromium project (`chromium-dpr2` at 200%)
+- PhotoCraft's frame is told `devicePixelRatio` 1 (`src/artcraft/photocraft/frame.ts`); `photocraft.spec.ts` paints a stroke at 200% and finds it under the pointer
 
 ## 1.4.17 — Steadier tests (2026-12-13)
 
