@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.55 — The corner mark on the top bar (2026-12-14)
+
+- **Fixed:** an icon alone on the top bar that opens something (Appearance's Fill, Outline and Outline options, the text's and auto layout's own buttons) had no corner mark, as the same buttons on the Actions bar do; a chip with its value still has none, and looks held down while open ([The interface](README.md#the-interface))
+
+### For developers
+
+- The corner mark's rule in `src/styles.css` takes in `.toolbar`, `.props-chips` and `.props-near` (not a worded chip, a chip's popover, a form or an applied button). Test: `bar-layouts.spec` (Fill's mark, none on a worded chip)
+
 ## 1.4.54 — Shift snaps every drag (2026-12-14)
 
 - **Added:** holding `Shift` snaps every drag on the canvas the same way: the Path tool's next point to 45° steps and its curve handle to 15°; a node in Edit nodes straight across or down, and its handles to 15°; a Shift-press of the pen draws a straight line on from where the last stroke ended; a gradient's direction and a balloon's tail to 15°; a picture's crop corner keeps its proportions; a corner radius and an auto layout gap or padding to 5 px; a star's ratio to 5%; a text's padding in a shape to a quarter of its size ([Keyboard and pointer reference](README.md#keyboard-and-pointer-reference))

@@ -76,6 +76,9 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   // options); a fill for this shape is the next one's too
   await expect(near.locator('[data-vchip="look"]')).toHaveAttribute("data-part", "0");
   expect(await near.locator('[data-vchip="look"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).toEqual(["Fill", "Outline", "Outline options"]);
+  // an icon alone on the top bar wears the corner mark, as on the Actions bar; a chip with its value has none (held down while open)
+  expect(await near.locator('[data-vchip="look"][aria-label="Fill"]').evaluate((e) => getComputedStyle(e, "::after").content), "Fill's mark").not.toBe("none");
+  expect(await near.locator('[data-vchip="shape"]').evaluate((e) => getComputedStyle(e, "::after").content), "no mark on a worded chip").toBe("none");
   await near.locator('[data-vchip="look"][aria-label="Fill"]').click();
   await expect(p.locator(".vchip-pop"), "no popover first").toBeHidden();
   // a colour tried by dragging in the picker is no drag on the canvas: the chips stay the selection's (not the tool's own, Brush and Options)
