@@ -270,6 +270,32 @@ export function formRows(pop: HTMLElement, opts: { keepOrder?: boolean } = {}): 
  * swatches (a fill a dot, an outline a ring of its colour, the same size), then the first values (a number with its unit, a choice, the
  * option on). HTML, short.
  */
+/** A colour swatch of the bar as a chip shows it: a dot for a fill, a ring for an outline (null: not a swatch). */
+function swatchDot(el: HTMLElement): string | null {
+  const chip = el.classList.contains("swatch") ? el.querySelector<HTMLElement>("[data-paint-chip], [data-colour-chip]") : null;
+  if (!chip) return null;
+  const bg = chip.style.getPropertyValue("--paint") || chip.style.background;
+  const ring = el.dataset["paint"] === "stroke" || el.hasAttribute("data-text-outline") ? " is-ring" : "";
+  return el.classList.contains("is-none") || !bg ? `<span class="vchip-sw is-none${ring}" title="${esc(nameOf(el))}: none"></span>` : `<span class="vchip-sw${ring}" style="--sw:${esc(bg)}" title="${esc(nameOf(el))}"></span>`;
+}
+
+/**
+ * A section shown as its own buttons, with no chip to open first (the owner's rule: Appearance is Fill, Outline and Outline options at once):
+ * when what shows of it is buttons only (no choice of one among several), three at most. Null: it is a chip.
+ */
+export function sectionButtons(row: HTMLElement, id: string): HTMLElement[] | null {
+  const controls = units(row)
+    .filter((u) => sectionOf(u) === id && shows(u, row))
+    .flatMap((u) => [u, ...u.querySelectorAll<HTMLElement>("button, input, select, textarea")].filter((e) => e.matches("button, input, select, textarea") && shows(e, row)));
+  // (a choice of one among several (the kinds to edit) stays a chip that says which is chosen)
+  return controls.length > 0 && controls.length <= 3 && controls.every((c) => c instanceof HTMLButtonElement && c.getAttribute("role") !== "radio") ? controls : null;
+}
+
+/** A button of the bar as a part of its section's chips: a swatch's dot or ring, else its icon. */
+export const partHtml = (b: HTMLElement): string => swatchDot(b) ?? b.querySelector("svg")?.outerHTML ?? esc(b.textContent?.trim() ?? "");
+/** Its name, for its tooltip and screen readers. */
+export const partName = (b: HTMLElement): string => nameOf(b);
+
 export function sectionSummary(row: HTMLElement, id: string): string {
   const swatches: string[] = [];
   const words: string[] = [];
@@ -277,11 +303,9 @@ export function sectionSummary(row: HTMLElement, id: string): string {
     if (sectionOf(u) !== id || !shows(u, row)) continue;
     const els = [u, ...u.querySelectorAll<HTMLElement>("*")].filter((e) => shows(e, row));
     for (const el of els) {
-      if (el.classList.contains("swatch") && el.querySelector("[data-paint-chip], [data-colour-chip]")) {
-        const chip = el.querySelector<HTMLElement>("[data-paint-chip], [data-colour-chip]")!;
-        const bg = chip.style.getPropertyValue("--paint") || chip.style.background;
-        const ring = el.dataset["paint"] === "stroke" || el.hasAttribute("data-text-outline") ? " is-ring" : "";
-        swatches.push(el.classList.contains("is-none") || !bg ? `<span class="vchip-sw is-none${ring}" title="${esc(nameOf(el))}: none"></span>` : `<span class="vchip-sw${ring}" style="--sw:${esc(bg)}" title="${esc(nameOf(el))}"></span>`);
+      const dot = swatchDot(el);
+      if (dot) {
+        swatches.push(dot);
       } else if (el instanceof HTMLInputElement && (el.type === "number" || el.type === "text") && (el.value || el.placeholder)) {
         words.push(el.value ? `${el.value}${unitOf(el.getAttribute("aria-label") ?? "")}` : el.placeholder);
       } else if (el instanceof HTMLInputElement && el.type === "range") {

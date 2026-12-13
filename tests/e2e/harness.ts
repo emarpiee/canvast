@@ -216,6 +216,13 @@ type GroupMenu = "alignmenu" | "arrangemenu" | "boolmenu" | "maskmenu" | "pathme
 export async function barControl(page: Page, sel: string): Promise<Locator> {
   const shown = page.locator(sel).filter({ visible: true });
   if (await shown.count()) return shown.first();
+  // (a section of a few buttons shows them at once, each a part of its chips: the part stands for the control)
+  const key = await page.locator(sel).first().getAttribute("data-part-key");
+  if (key) {
+    const [vchip, part] = key.split("/");
+    const shownPart = page.locator(`.props-near:not([hidden]) [data-vchip="${vchip}"][data-part="${part}"], .props-chips:not([hidden]) [data-vchip="${vchip}"][data-part="${part}"]`).filter({ visible: true });
+    if (await shownPart.count()) return shownPart.first();
+  }
   const section = await page.locator(sel).first().evaluate((el) => (el.closest("[data-section]") as HTMLElement | null)?.dataset["section"] ?? null);
   expect(section, `${sel} belongs to a section of the Properties bar`).not.toBeNull();
   const chip = page.locator(`.props-near:not([hidden]) [data-vchip="${section}"], .props-chips:not([hidden]) [data-vchip="${section}"]`).first();

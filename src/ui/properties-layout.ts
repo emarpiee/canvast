@@ -1,6 +1,6 @@
 import { createBar, hoverNames, syncScroll } from "./bar";
 import { ICONS } from "./icons";
-import { arrangeForm, nameControls, sectionIcon, sectionLabel, sectionSummary, showSections, shownSections, sectionOfControl } from "./bar-sections";
+import { arrangeForm, nameControls, partHtml, partName, sectionButtons, sectionIcon, sectionLabel, sectionSummary, showSections, shownSections, sectionOfControl } from "./bar-sections";
 import { scrubbing } from "../colour-picker/scrub";
 import { closeChipPopover, followChip, openChipPopover, placeChipPopover, syncChips } from "./value-chips";
 import type { ChipSpec } from "./value-chips";
@@ -96,7 +96,20 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
   // (a section that is one choice, the kind to edit, shows the icon of what is chosen: the Sheet tool's for a sheet)
   const chipIcon = (id: string): string => (id === "kind" ? row.querySelector('[data-subject][aria-checked="true"] svg')?.outerHTML : undefined) ?? sectionIcon(id);
   const coloursValue = (): string => [...colours.querySelectorAll<HTMLElement>("[data-sel-colour]")].slice(0, 3).map((b) => `<span class="vchip-sw${b.hasAttribute("data-ring") ? " is-ring" : ""}" style="--sw:${b.querySelector<HTMLElement>("[data-paint-chip]")?.style.getPropertyValue("--paint") ?? ""}"></span>`).join("");
-  const chipsOf = (ids: readonly string[]): ChipSpec[] => ids.map((id) => (id === COLOURS ? { id, label: "Colours", icon: ICONS.palette, value: coloursValue(), title: "Colours: every colour of the selection, each to change everywhere" } : { id, label: sectionLabel(id), icon: chipIcon(id), value: sectionSummary(row, id), title: `${sectionLabel(id)}: open its options` }));
+  /** The bar's buttons each section shows at once (a section of a few buttons), by its id: a part's click presses its button. */
+  const parts = new Map<string, HTMLElement[]>();
+  const chipsOf = (ids: readonly string[]): ChipSpec[] => {
+    parts.clear();
+    return ids.map((id) => {
+      if (id === COLOURS) return { id, label: "Colours", icon: ICONS.palette, value: coloursValue(), title: "Colours: every colour of the selection, each to change everywhere" };
+      const own = sectionButtons(row, id);
+      if (own) {
+        parts.set(id, own);
+        own.forEach((b, i) => (b.dataset["partKey"] = `${id}/${i}`)); // (which part stands for it, for whoever looks for the control: the specs' barControl)
+      }
+      return { id, label: sectionLabel(id), icon: chipIcon(id), value: own ? "" : sectionSummary(row, id), title: `${sectionLabel(id)}: open its options`, ...(own ? { parts: own.map((b) => ({ html: partHtml(b), label: partName(b), title: b.title || partName(b), popup: b.hasAttribute("aria-haspopup"), pressed: b.getAttribute("aria-pressed") ?? b.getAttribute("aria-checked") })) } : {}) };
+    });
+  };
 
   /** Lay everything out for the current place, after every update of the bar and every frame. */
   /**
@@ -192,7 +205,12 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
 
   const onChip = (e: MouseEvent): void => {
     const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-vchip]");
-    if (chip) popSection(chip, chip.dataset["vchip"]!);
+    if (!chip) return;
+    const part = chip.dataset["part"];
+    if (part === undefined) return popSection(chip, chip.dataset["vchip"]!);
+    closePop();
+    const b = parts.get(chip.dataset["vchip"]!)?.[Number(part)];
+    if (b) pb.press(b, chip); // (the bar's own button runs, what it opens stands by this one)
   };
   // view-state: (a chip opens its popover; what it changes is a command)
   for (const el of [top.row, nearRow]) el.addEventListener("click", onChip);
@@ -204,7 +222,7 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
   setControlRevealer((el) => {
     if (!(bar.contains(el) || colours.contains(el)) || now === "bar") return;
     const id = colours.contains(el) ? COLOURS : sectionOfControl(row, el);
-    if (popped === id) return;
+    if (popped === id || parts.has(id)) return; // (a section shown as its buttons has no chip to open)
     const chip = document.querySelector<HTMLElement>(`.props-chips:not([hidden]) [data-vchip="${CSS.escape(id)}"], .props-near:not([hidden]) [data-vchip="${CSS.escape(id)}"]`);
     if (chip) popSection(chip, id);
   });

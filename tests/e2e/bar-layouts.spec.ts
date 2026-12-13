@@ -13,7 +13,7 @@ const select = (app: App, ids: string[]) => app.page.evaluate((x) => window.__ca
 async function auditChips(app: App, where: string): Promise<string[]> {
   const p = app.page;
   const out: string[] = [];
-  const ids = await p.locator(`${where} [data-vchip]`).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["vchip"]!));
+  const ids = await p.locator(`${where} [data-vchip]:not([data-part])`).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["vchip"]!));
   expect(ids.length, `chips in ${where}`).toBeGreaterThan(0);
   for (const id of ids) {
     await p.locator(`${where} [data-vchip="${id}"]`).click();
@@ -69,9 +69,12 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   await expect(near).toBeVisible();
   await expect(p.getByTestId("context-bar")).toBeVisible();
   await expect(p.locator(".vchip-pop")).toBeHidden();
-  // the Appearance chip: a fill for this shape is the next one's too
-  await near.locator('[data-vchip="look"]').click();
-  await p.locator(".vchip-pop [data-paint=fill]").click();
+  // Appearance is its three buttons at once (Fill, Outline, Outline options: no chip to open first, no width beside them, that is in the
+  // options); a fill for this shape is the next one's too
+  await expect(near.locator('[data-vchip="look"]')).toHaveAttribute("data-part", "0");
+  expect(await near.locator('[data-vchip="look"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).toEqual(["Fill", "Outline", "Outline options"]);
+  await near.locator('[data-vchip="look"][aria-label="Fill"]').click();
+  await expect(p.locator(".vchip-pop"), "no popover first").toBeHidden();
   // a colour tried by dragging in the picker is no drag on the canvas: the chips stay the selection's (not the tool's own, Brush and Options)
   const slider = (await p.locator(".colour-pop .cp-wheel, .colour-pop .cp-plane, .colour-pop [data-slider='1']").first().boundingBox())!; // (whichever the picker's layout shows)
   await p.mouse.move(slider.x + slider.width * 0.3, slider.y + slider.height / 2);
@@ -99,7 +102,7 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
     return !c.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
   }).map((c) => c.dataset["vchip"]));
   await expect.poll(covered, "every chip can be pressed").toEqual([]);
-  await near.locator('[data-vchip="look"]').click();
+  await near.locator('[data-vchip="shape"]').click();
   await expect(p.locator(".vchip-pop")).toBeVisible();
   await p.keyboard.press("Escape");
   expect(app.consoleErrors).toEqual([]);

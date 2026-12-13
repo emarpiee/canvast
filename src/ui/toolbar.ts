@@ -270,6 +270,8 @@ export interface PropertiesBar {
   colours: HTMLElement;
   onUpdate(fn: () => void): void;
   refresh(): void;
+  /** Press one of the bar's buttons from elsewhere: what it opens stands by `anchor` (a section's button shown by the selection). */
+  press(control: HTMLElement, anchor: HTMLElement): void;
 }
 
 /** Each control of the bars and the command it runs (ADR 0205: markCommands). */
@@ -287,7 +289,7 @@ const BAR_COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ["[data-auto-layout] input, [data-auto-layout] select, [data-layout-flow], [data-layout-overflow], [data-layout-tracks]", "sheet.setLayout"], ["[data-layout-styles]", "layout.applyStyle"], ["[data-layout-pad-each]", "sheet.setLayout"], ["[data-layout-link]", "sheet.setLayout"],
   ["[data-in-span], [data-in-min], [data-in-max], [data-in-fill], [data-in-free]", "item.setInLayout"],
   ["[data-crop]", "picture.crop"], ["[data-uncrop]", "picture.uncrop"], ["[data-flip=x]", "edit.flipH"], ["[data-flip=y]", "edit.flipV"], ["[data-unflip]", "item.unflip"],
-  ["[data-sel-radius]", "shape.setCorners"], ["[data-sel-sides], [data-sel-tips], [data-sel-inner]", "shape.set"], ["[data-sel-smooth]", "path.setSmoothing"], ["[data-outline-w]", "item.setStrokeWidth"],
+  ["[data-sel-radius]", "shape.setCorners"], ["[data-sel-sides], [data-sel-tips], [data-sel-inner]", "shape.set"], ["[data-sel-smooth]", "path.setSmoothing"],
   ["[data-paint]", "paint.set"], ["[data-outline-options]", "paint.set"], ["[data-sel-colour]", "paint.replace"], ["[data-sel-more]", "paint.replace"],
   ['[data-action="import"]', "canvas.importFiles"], ['[data-action="search"]', "find.canvas"], ['[data-action="screenshot"]', "view.screenshot"], ['[data-action="undo"]', "edit.undo"], ['[data-action="redo"]', "edit.redo"],
 ];
@@ -421,7 +423,6 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       <div class="tb-group tb-options" data-for="shape balloon panel path select node" data-kind="shape sheet picture">
         <button type="button" class="swatch swatch-paint" data-kind="shape sheet" data-paint="fill" aria-haspopup="dialog" aria-expanded="false" aria-label="Fill" title="Fill colour: open the colour picker"><span data-paint-chip></span><b class="swatch-name">Fill</b></button>
         <button type="button" class="swatch swatch-paint" data-paint="stroke" aria-haspopup="dialog" aria-expanded="false" aria-label="Outline" title="Outline colour: open the colour picker"><span data-paint-chip></span><b class="swatch-name">Outline</b></button>
-      <label class="tb-count" data-scrub="outline-w" data-outline-w-wrap hidden title="Outline width, in px at this zoom (0: none). Drag the field left or right to change it">Width <input type="number" data-outline-w min="0" step="0.5" inputmode="decimal" aria-label="Outline width (px at this zoom)"></label>
       <button type="button" class="swatch swatch-outline" data-outline-options aria-haspopup="dialog" aria-expanded="false" aria-label="Outline options" title="Outline options: width, position (inside, centre, outside), corners and ends">${ICONS.outlineOptions}</button>
       </div>
       <div class="tb-group tb-options" data-for="shape balloon panel path">
@@ -522,9 +523,6 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   colourBar.row.append(q("[data-sel-colours]")!);
   // The Outline options button sits beside the Outline colour: in this bar, after the chips, when several shapes are picked.
   const outlineBtn = q<HTMLElement>("[data-outline-options]")!;
-  // (the outline's width beside it, between the Outline colour and its options: the quick way to the width every outline has)
-  const outlineW = q<HTMLElement>("[data-outline-w-wrap]")!;
-  const outlineWInput = outlineW.querySelector<HTMLInputElement>("input")!;
   const outlineHome = outlineBtn.parentElement!;
   barEl.after(colourBar.el);
   // On a phone the colours of the selection share the row of the Properties bar (one row less at the top); wider, they are a bar of their own under it.
@@ -1031,7 +1029,6 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   shapeInput("[data-sel-sides]", (v) => (v >= 3 && v <= 24 ? { sides: Math.round(v) } : null));
   shapeInput("[data-sel-tips]", (v) => (v >= 3 && v <= 24 ? { tips: Math.round(v) } : null));
   liveNumber(q<HTMLInputElement>("[data-sel-smooth]")!, (v, final) => v >= 0 && v <= 100 && pressCommand("path.setSmoothing", { value: v, live: !final }));
-  liveNumber(outlineWInput, (v, final) => v >= 0 && pressCommand("item.setStrokeWidth", { px: v, live: !final }));
   shapeInput("[data-sel-inner]", (v) => (v >= 5 && v <= 95 ? { inner: v / 100 } : null));
 
   // Drag a number's field to change it, live (one undo step when released): the quick way to a radius, a count, a ratio. Each runs the field's own command.
@@ -1041,7 +1038,6 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     sides: { to: (v, dx) => Math.max(3, Math.min(24, Math.round(v + dx / 12))), apply: (v, f) => void pressCommand("shape.set", { shape: { sides: v }, live: !f }) },
     tips: { to: (v, dx) => Math.max(3, Math.min(24, Math.round(v + dx / 12))), apply: (v, f) => void pressCommand("shape.set", { shape: { tips: v }, live: !f }) },
     inner: { to: (v, dx) => Math.max(5, Math.min(95, Math.round(v + dx / 2))), apply: (v, f) => void pressCommand("shape.set", { shape: { inner: v / 100 }, live: !f }) },
-    "outline-w": { to: (v, dx) => Math.max(0, Math.round((v + dx / 4) * 2) / 2), apply: (v, f) => void pressCommand("item.setStrokeWidth", { px: v, live: !f }) },
   };
   let scrub: { label: HTMLElement; input: HTMLInputElement; key: string; start: number; x: number; moved: boolean; last: number; steps: ReturnType<typeof stepper> } | null = null;
   listen("pointerdown", (e) => {
@@ -1068,7 +1064,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     if (!scrub.moved && Math.abs(dx) < 3) return;
     scrub.moved = true;
     document.documentElement.dataset["scrubbing"] = ""; // (the chips stay under the pointer until it is let go: scrubbing())
-    scrub.steps.to(scrub.start, scrubs[scrub.key]!.to(scrub.start, dx), scrub.key === "outline-w" ? 0.5 : 1);
+    scrub.steps.to(scrub.start, scrubs[scrub.key]!.to(scrub.start, dx), 1);
   });
   const endScrub = (e: PointerEvent, cancelled: boolean): void => {
     const sc = scrub;
@@ -1198,6 +1194,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   q<HTMLInputElement>("[data-eraser-size]")!.addEventListener("input", (e) => void pressCommand("tools.set", { name: "eraser", value: Number((e.target as HTMLInputElement).value) }));
   q<HTMLInputElement>("[data-strength]")!.addEventListener("input", (e) => void pressCommand("tools.set", { name: "stabilizer", value: Number((e.target as HTMLInputElement).value) }));
 
+  /** Where what a control opens stands, when the control is pressed from elsewhere (its section's buttons shown by the selection): `press`. */
+  let pressAnchor: HTMLElement | null = null;
   const onClick = (e: Event): void => {
     const b = (e.target as HTMLElement).closest("button");
     if (!b) return;
@@ -1225,15 +1223,15 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     } else if (d["shapeKind"]) {
       pressCommand("tools.choose", { name: "shapeKind", value: d["shapeKind"] });
     } else if (d["selColour"] !== undefined) {
-      editColour(b, Number(d["selColour"]));
+      editColour(pressAnchor ?? b, Number(d["selColour"]));
     } else if (d["selMore"] !== undefined) {
       // the colours past the chips, as a list: each opens the paint chooser, on this button (what it picks is a command)
       const rest = actions.selectionPaints().items.slice(SEL_CHIPS);
       openMoreMenu(b, rest.map((it, j): MenuItem => ({ label: paintName(it.paint), hint: usage(it), icon: `<span class="menu-swatch" style="--paint:${chipPaint(it.paint)}"></span>`, aria: `${paintName(it.paint)}, used by ${usage(it)}: change it`, command: "paint.replace", run: () => editColour(b, SEL_CHIPS + j) })), "More colours of the selection", { compact: true });
     } else if (d["outlineOptions"] !== undefined) {
-      openOutline(b);
+      openOutline(pressAnchor ?? b);
     } else if (d["paint"]) {
-      openPaint(b, d["paint"] as "fill" | "stroke");
+      openPaint(pressAnchor ?? b, d["paint"] as "fill" | "stroke");
     } else if (d["colourOpen"] !== undefined) {
       openColourPopover(b, {
         name: "Pen colour",
@@ -1500,14 +1498,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const several = editor.editsSelection && !editor.gesturing ? actions.selectionPaints().count >= 2 : false;
     // (beside the colours of the selection when several shapes are picked; near the selection the outline stays in Look, its own section)
     const outlineAt = several && !barEl.hasAttribute("data-parked") ? q<HTMLElement>("[data-sel-colours]")! : outlineHome;
-    if (outlineBtn.parentElement !== outlineAt) outlineAt.append(outlineW, outlineBtn);
+    if (outlineBtn.parentElement !== outlineAt) outlineAt.append(outlineBtn);
     outlineBtn.hidden = editor.editsSelection && !sel;
-    const ol = editor.editsSelection && sel && !editor.gesturing ? actions.selectedOutline() : null;
-    outlineW.hidden = !ol;
-    if (ol && free(outlineWInput)) {
-      outlineWInput.value = ol.widthPx === null ? "" : String(Math.round(ol.widthPx * 100) / 100);
-      outlineWInput.placeholder = ol.widthPx === null ? "Mixed" : "";
-    }
     for (const b of qa<HTMLButtonElement>("[data-paint]")) {
       const which = b.dataset["paint"] as "fill" | "stroke";
       const value = sel ? sel[which] : which === "fill" ? editor.shapeFill : editor.shapeStroke;
@@ -1620,5 +1612,13 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     update();
   });
   update();
-  return { bar: barEl, row: barRow, colours: colourBar.el, onUpdate: (fn) => void afterUpdate.push(fn), refresh: update };
+  const press = (control: HTMLElement, anchor: HTMLElement): void => {
+    pressAnchor = anchor;
+    try {
+      onClick({ target: control } as unknown as Event);
+    } finally {
+      pressAnchor = null;
+    }
+  };
+  return { bar: barEl, row: barRow, colours: colourBar.el, onUpdate: (fn) => void afterUpdate.push(fn), refresh: update, press };
 }

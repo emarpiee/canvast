@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.48 — Appearance at one press (2026-12-14)
+
+- **Changed:** by the selection, a group of three buttons at most shows them at once instead of a chip to open first: **Appearance** is Fill, Outline and Outline options, **Flip** its buttons ([The interface](README.md#the-interface-settings-and-keys))
+- **Removed:** the outline's width field beside its colour: it is in **Outline options** ([The interface](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `sectionButtons` (bar-sections): a section of three buttons at most, none a radio, is shown as `ChipSpec.parts` (value-chips); a part's click is `PropertiesBar.press(control, anchor)`, which runs the bar's own click with what it opens placed by the part. A control shown as a part carries `data-part-key`, which `barControl` follows. Tests: `bar-layouts.spec`
+
 ## 1.4.47 — No empty room beside a group's buttons (2026-12-14)
 
 - **Fixed:** a group of a bar whose name is longer than its buttons (Attach, Files, a chip's name) was as wide as its name, leaving empty room beside its buttons; a group is as wide as its buttons and its name reaches into the room round the line ([The interface](README.md#the-interface-settings-and-keys))
