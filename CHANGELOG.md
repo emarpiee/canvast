@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.23 — One grey rectangle for a big drag (2026-12-13)
+
+- **Fixed before release:** a big drag shows one grey rectangle, the box round all of it (gaps between sheets too), not one shape per sheet; what a sheet cuts off is still left out (B62) ([Arranging and snapping](README.md#arranging-and-snapping))
+
 ## 1.4.22 — The grey drag shape shows only what is seen (2026-12-13)
 
 - **Fixed before release:** the grey shape of a big drag leaves out what a sheet cuts off, so it is the shape of what is seen (B62) ([Arranging and snapping](README.md#arranging-and-snapping))

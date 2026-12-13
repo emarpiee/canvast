@@ -2073,7 +2073,7 @@ test("from Grey drag from on, a drag of that many shows one grey shape of their 
   await expect.poll(() => p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 60, at.y + 24]), { message: "grey under the pointer while dragged" }).toEqual(GREY);
   await p.mouse.up();
   await expect.poll(() => p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 60, at.y + 24]), { message: "the things once let go" }).not.toEqual(GREY);
-  // What a sheet cuts off is not in the grey shape: a rectangle on a sheet, past its right edge (x 700), is grey only inside it.
+  // One grey rectangle round all, gaps too; what a sheet cuts off is not in it: a rectangle on a sheet, past its right edge (x 700), is grey only inside it.
   await key(app, "Control+a");
   await key(app, "Delete");
   await p.evaluate(() => window.__canvastDebug.setSetting("drag.standInFrom", 1));
