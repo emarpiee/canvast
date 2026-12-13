@@ -426,13 +426,6 @@ test("hiding: a hidden item is in no list until the word is typed (and the passw
   await p.getByTestId("prompt-input").fill("secret");
   await p.getByTestId("prompt-ok").click();
   await expect(side(p, /^All hidden items/)).toContainText("1");
-  // A note made here, from the Library's Import menu: hidden.
-  await p.locator('[data-action="import-menu"]').click();
-  await p.getByRole("menuitem", { name: /New note/ }).click();
-  await expect(p.getByTestId("slide-view")).toBeVisible();
-  await expect.poll(() => p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.filter((e) => e.name.endsWith(".md")).map((e) => !!e.hidden)))).toEqual([true]);
-  await p.getByTestId("slide-view").locator('[data-act="close"]').click();
-  await expect(side(p, /^All hidden items/)).toContainText("2");
 
   // The password and these settings stay out of a backup unless the person includes them when asked.
   const backup = async (include: boolean): Promise<{ hiddenLock?: string; settings?: Record<string, unknown> }> => {

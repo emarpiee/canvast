@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.36 — Import menu as before (2026-12-13)
+
+- **Fixed before release:** the Import menu's **New note** row is taken out again: New note stays the button at the top right ([Writing](README.md#writing))
+
 ## 1.4.35 — New note in the Library's Import menu (2026-12-13)
 
 - **Added:** **New note** in the Library's Import menu (`↓`), beside the button at the top right: in the open folder, and hidden in hidden mode ([Writing](README.md#writing))
