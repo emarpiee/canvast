@@ -113,7 +113,7 @@ export const SETTINGS = {
   "library.hiddenNamesOff": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "storage.autoIndex": { scope: "device", default: true, validate: (v: unknown) => (typeof v === "boolean" ? v : undefined), effect: "immediate" } as Def<boolean>,
   "ui.patternTab": { scope: "device", default: "patterns", validate: oneOf("patterns", "guides"), effect: "immediate" } as Def<"patterns" | "guides">,
-  "ui.view": { scope: "device", default: "canvas", validate: oneOf("canvas", "assets"), effect: "restart" } as Def<"canvas" | "assets">,
+  "ui.view": { scope: "device", default: "canvas", validate: oneOf("canvas", "assets", "notes"), effect: "restart" } as Def<"canvas" | "assets" | "notes">,
   "pen.color": { scope: "device", default: "#1f2329", validate: colour, effect: "immediate" } as Def<string>,
   // The colour picker (ADR 0098): which colour model and layout it opens in, and the colours picked lately.
   "colour.model": { scope: "device", default: "okhsv", validate: (v: unknown) => (v === "okhcl" ? "oklch" : oneOf("okhsl", "okhsv", "oklch")(v)), effect: "immediate" } as Def<"okhsl" | "okhsv" | "oklch">,
@@ -218,6 +218,17 @@ export const SETTINGS = {
   "ui.background": { scope: "device", default: "", validate: (v: unknown) => (typeof v === "string" && (v === "" || /^#[0-9a-f]{6}$/.test(v)) ? v : undefined), effect: "immediate" } as Def<string>,
   "ui.corners": { scope: "device", default: "round", validate: oneOf("round", "sharp"), effect: "immediate" } as Def<"round" | "sharp">,
   "ui.density": { scope: "device", default: "compact", validate: oneOf("comfortable", "compact", "dense"), effect: "immediate" } as Def<"comfortable" | "compact" | "dense">,
+  // The Notes view (notes, tasks, boards, calendars: src/planner): whether it is offered, and its alarms
+  "planner.on": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "planner.alarms": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "planner.sound": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "planner.systemAlarms": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "planner.weekStart": { scope: "device", default: "monday", validate: oneOf("monday", "sunday"), effect: "immediate" } as Def<"monday" | "sunday">,
+  "planner.inbox": { scope: "workspace", default: "Inbox", validate: text(120), effect: "immediate" } as Def<string>,
+  /** The alarms rung and snoozed, and when they were last looked for (JSON, written by the alarms themselves). */
+  "planner.alarmState": { scope: "device", default: "", validate: text(200_000), effect: "immediate" } as Def<string>,
+  /** The page of the Notes view open last (Notes, Tasks, Boards, Calendar). */
+  "planner.tab": { scope: "device", default: "notes", validate: oneOf("notes", "tasks", "boards", "calendar"), effect: "immediate" } as Def<"notes" | "tasks" | "boards" | "calendar">,
   "notes.writeProps": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.codeColours": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.codeNumbers": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,

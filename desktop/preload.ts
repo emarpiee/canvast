@@ -9,6 +9,7 @@ const bridge: DesktopBridge = {
   workspace: () => ipcRenderer.invoke("canvast:workspace"),
   memory: () => ipcRenderer.invoke("canvast:memory"),
   windowPicture: () => ipcRenderer.invoke("canvast:windowPicture"),
+  notify: (title, body) => ipcRenderer.invoke("canvast:notify", title, body),
   agentCode: () => ipcRenderer.invoke("canvast:agentCode"),
   headless: () => ipcRenderer.invoke("canvast:headless"),
   read: (path) => ipcRenderer.invoke("canvast:read", path),

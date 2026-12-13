@@ -1,0 +1,356 @@
+import type { Command, Options, Result } from "../commands/types";
+import { REASON } from "../commands/types";
+import { ICONS } from "../ui/icons";
+import { type Day, dateOf, isDay, isTime, MONTHS, today, WEEKDAYS } from "./dates";
+import { parseQuick } from "./dates";
+import { type Status, addTask, changeTask, newTaskLine, removeTask } from "./tasks";
+import { moveCard, newBoard, readBoard, writeBoard } from "./kanban";
+import { type CalEvent, CALENDAR_COLOURS, newCalendar, newUid, readCalendar, writeCalendar } from "./ics";
+import type { PlannerStore } from "./store";
+import type { AlarmClock } from "./alarms";
+import { askNotifications } from "./alarms";
+
+/** What the commands reach: the store, the alarm clock, and the view (shown on a page, a file open in it). */
+export interface PlannerHost {
+  store: PlannerStore;
+  clock(): AlarmClock | null;
+  show(tab?: PlannerTab, open?: { hash?: string; day?: Day }): Promise<void>;
+}
+
+export type PlannerTab = "notes" | "tasks" | "boards" | "calendar";
+export const PLANNER_TABS: ReadonlyArray<{ id: PlannerTab; label: string; icon: string; hint: string }> = [
+  { id: "notes", label: "Notes", icon: ICONS.notebookPen, hint: "Every note, by folder, tag or property" },
+  { id: "tasks", label: "Tasks", icon: ICONS.squareCheckBig, hint: "Every task of every note" },
+  { id: "boards", label: "Boards", icon: ICONS.columns3, hint: "Boards of cards" },
+  { id: "calendar", label: "Calendar", icon: ICONS.calendarDays, hint: "Events, tasks and day notes" },
+];
+
+const ok = (changed?: string | null, value?: unknown): Result => ({ ok: true, ...(changed ? { changed: [changed] } : {}), ...(value !== undefined ? { value } : {}) });
+const fail = (error: string): Result => ({ ok: false, error });
+const str = (o: Options, k: string): string => (typeof o[k] === "string" ? (o[k] as string) : "");
+const num = (o: Options, k: string): number => (typeof o[k] === "number" ? (o[k] as number) : Number.NaN);
+
+/** A day's note: its name and its first words. */
+export const dayNoteName = (day: Day): string => `${day}.md`;
+export function dayNoteText(day: Day): string {
+  const d = dateOf(day);
+  return `# ${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}\n\n## Tasks\n\n## Notes\n\n`;
+}
+
+/** A name not used yet by a file of the library: `Board.md`, `Board 2.md`… */
+export function freeName(store: PlannerStore, base: string, ext: string): string {
+  for (let i = 1; ; i++) {
+    const name = `${base}${i > 1 ? ` ${i}` : ""}${ext}`;
+    if (!store.named(name)) return name;
+  }
+}
+
+export function plannerCommands(h: PlannerHost): Command[] {
+  const { store } = h;
+  const s = store.deps.session;
+  const writable = (): string | null => (!s.catalog ? REASON.noWorkspace : s.readOnly ? REASON.readOnly : null);
+  /** A file's text changed by `fn` and saved as its new version. */
+  const rewrite = async (hash: string, fn: (text: string) => string | null, gone = "It changed meanwhile: try again."): Promise<Result> => {
+    const text = await store.readText(hash);
+    if (text === null) return fail("That file is not in the library any more.");
+    const next = fn(text);
+    if (next === null) return fail(gone);
+    if (next === text) return { ok: true, unchanged: true } as Result;
+    const to = await store.write(hash, next);
+    return to ? ok(to) : fail("It could not be saved.");
+  };
+  const calendarEdit = (hash: string, fn: (events: CalEvent[]) => CalEvent[] | null): Promise<Result> =>
+    rewrite(hash, (text) => {
+      const cal = readCalendar(text, store.row(hash)?.title);
+      const events = fn(cal.events);
+      return events ? writeCalendar({ ...cal, events }) : null;
+    }, "That event is not in the calendar any more.");
+  const boardEdit = (hash: string, fn: (b: ReturnType<typeof readBoard>) => ReturnType<typeof readBoard> | null): Promise<Result> =>
+    rewrite(hash, (text) => {
+      const b = fn(readBoard(text));
+      return b ? writeBoard(b) : null;
+    }, "That card is not on the board any more.");
+  const taskAt = [
+    { name: "note", type: "id", doc: "The note's hash", required: true },
+    { name: "line", type: "number", doc: "The task's line", required: true },
+    { name: "raw", type: "text", doc: "The task's line as written", required: true },
+  ] as const;
+  const boardOpt = { name: "board", type: "id", doc: "The board's hash", required: true } as const;
+  const calOpt = { name: "calendar", type: "id", doc: "The calendar's hash", required: true } as const;
+
+  return [
+    {
+      id: "go.notes", group: "Go to", title: "Notes view", kind: "go", icon: ICONS.notebookPen, hint: "Notes, tasks, boards and calendars", risk: "edit", record: false, words: "planner tasks todo kanban board calendar agenda",
+      options: [{ name: "tab", type: "choice", doc: "The page to show", choices: PLANNER_TABS.map((t) => t.id) }, { name: "open", type: "id", doc: "A note, board or calendar to open" }, { name: "day", type: "text", doc: "A day to show (YYYY-MM-DD)" }],
+      exec: async (o) => {
+        const tab = str(o, "tab") as PlannerTab;
+        await h.show(tab || undefined, { ...(str(o, "open") ? { hash: str(o, "open") } : {}), ...(isDay(str(o, "day")) ? { day: str(o, "day") } : {}) });
+        return ok();
+      },
+    },
+    {
+      id: "planner.newNote", group: "Notes", title: "New note", icon: ICONS.notebookPen, hint: "A note in the folder shown", risk: "edit", why: writable,
+      options: [{ name: "name", type: "text", doc: "Its name" }, { name: "folder", type: "id", doc: "The folder it goes into" }],
+      exec: async (o) => {
+        const base = str(o, "name").trim() || "Untitled";
+        const name = freeName(store, base, ".md");
+        const hash = await store.create(name, `# ${name.slice(0, -3)}\n\n`, str(o, "folder") || null);
+        if (!hash) return fail("The note could not be made.");
+        await h.show("notes", { hash });
+        return { ok: true, made: [hash] };
+      },
+    },
+    {
+      id: "planner.newBoard", group: "Notes", title: "New board", icon: ICONS.columns3, hint: "A board of cards (a note)", risk: "edit", why: writable,
+      options: [{ name: "name", type: "text", doc: "Its name" }],
+      exec: async (o) => {
+        const name = freeName(store, str(o, "name").trim() || "Board", ".md");
+        const hash = await store.create(name, newBoard());
+        if (!hash) return fail("The board could not be made.");
+        await h.show("boards", { hash });
+        return { ok: true, made: [hash] };
+      },
+    },
+    {
+      id: "planner.newCalendar", group: "Notes", title: "New calendar", icon: ICONS.calendarDays, hint: "A calendar file (.ics)", risk: "edit", why: writable,
+      options: [{ name: "name", type: "text", doc: "Its name" }],
+      exec: async (o) => {
+        const base = str(o, "name").trim() || "Calendar";
+        const name = freeName(store, base, ".ics");
+        const colour = CALENDAR_COLOURS[store.rows.filter((r) => r.kind === "calendar").length % CALENDAR_COLOURS.length]!;
+        const hash = await store.create(name, newCalendar(name.slice(0, -4), colour));
+        if (!hash) return fail("The calendar could not be made.");
+        await h.show("calendar", { hash });
+        return { ok: true, made: [hash] };
+      },
+    },
+    {
+      id: "planner.openDay", group: "Notes", title: "Day note", icon: ICONS.calendarDays, hint: "Open a day's note, made if needed", risk: "edit",
+      options: [{ name: "day", type: "text", doc: "The day (YYYY-MM-DD), today when left out" }],
+      why: writable,
+      exec: async (o) => {
+        const day = isDay(str(o, "day")) ? str(o, "day") : today();
+        let hash = store.named(dayNoteName(day))?.hash;
+        if (!hash) hash = (await store.create(dayNoteName(day), dayNoteText(day))) ?? undefined;
+        if (!hash) return fail("The day's note could not be made.");
+        await h.show("notes", { hash });
+        return ok(hash);
+      },
+    },
+    {
+      id: "planner.addTask", group: "Tasks", title: "Add task", icon: ICONS.squareCheckBig, hint: "In plain words: “Ink fri 9am !high”", risk: "edit", why: writable,
+      options: [
+        { name: "text", type: "text", doc: "The task in plain words: a day, a time (a reminder), !high, every week", required: true },
+        { name: "note", type: "id", doc: "The note it goes into (default: the inbox note, Settings > Notes)" },
+        { name: "under", type: "text", doc: "The heading it goes under" },
+        { name: "day", type: "text", doc: "Its day when the words say none (YYYY-MM-DD)" },
+      ],
+      exec: async (o) => {
+        const q = parseQuick(str(o, "text"));
+        if (!q.text) return fail("Say what the task is.");
+        const due = q.due ?? (isDay(str(o, "day")) ? str(o, "day") : undefined);
+        const line = newTaskLine({ text: q.text, priority: q.priority, ...(due ? { due } : {}), ...(q.repeat ? { repeat: q.repeat } : {}), ...(q.time && due ? { remind: { day: due, time: q.time } } : {}) });
+        let note = str(o, "note");
+        if (!note) {
+          const inbox = `${store.deps.settings.get("planner.inbox").trim() || "Inbox"}.md`;
+          note = store.named(inbox)?.hash ?? (await store.create(inbox, `# ${inbox.slice(0, -3)}\n\n`)) ?? "";
+          if (!note) return fail("The inbox note could not be made.");
+        }
+        return rewrite(note, (text) => addTask(text, line, str(o, "under") || undefined));
+      },
+    },
+    {
+      id: "planner.setTask", group: "Tasks", title: "Change task", icon: ICONS.squareCheckBig, hint: "Tick it, or its day, alarm, priority", risk: "edit", why: writable,
+      options: [
+        ...taskAt,
+        { name: "status", type: "choice", doc: "To do, doing, done or dropped", choices: ["todo", "doing", "x", "dropped", " ", "/", "-"] },
+        { name: "due", type: "text", doc: "Its day (YYYY-MM-DD), or none" },
+        { name: "remind", type: "text", doc: "A reminder: YYYY-MM-DD HH:mm, HH:mm (on its day), or none" },
+        { name: "priority", type: "number", doc: "0 none, 1 low, 2 medium, 3 high", min: 0, max: 3 },
+        { name: "text", type: "text", doc: "Its words" },
+      ],
+      exec: (o) => {
+        const change: Parameters<typeof changeTask>[2] = {};
+        const st = str(o, "status");
+        if (st) change.status = ({ todo: " ", doing: "/", dropped: "-" } as Record<string, Status>)[st] ?? (st as Status);
+        if (typeof o["due"] === "string") {
+          if (o["due"] === "none" || o["due"] === "") change.due = undefined;
+          else if (isDay(o["due"])) change.due = o["due"];
+          else return fail("A day is written YYYY-MM-DD.");
+        }
+        if (typeof o["priority"] === "number") change.priority = Math.round(o["priority"]) as 0 | 1 | 2 | 3;
+        if (str(o, "text").trim()) change.text = str(o, "text").trim();
+        const remind = str(o, "remind").trim();
+        return rewrite(str(o, "note"), (text) => {
+          if (remind) {
+            if (remind === "none") change.remind = null;
+            else {
+              const m = /^(?:(\d{4}-\d{2}-\d{2})\s+)?(\d{1,2}:\d{2})$/.exec(remind);
+              const t = store.tasksOf(str(o, "note")).find((x) => x.raw === str(o, "raw"));
+              const day = m?.[1] ?? change.due ?? t?.due ?? t?.scheduled ?? today();
+              const time = m?.[2]?.padStart(5, "0") ?? "";
+              if (!m || !isTime(time) || !isDay(day)) return null;
+              change.remind = { day, time };
+            }
+          }
+          return changeTask(text, { line: num(o, "line"), raw: str(o, "raw") }, change, today());
+        });
+      },
+    },
+    {
+      id: "planner.removeTask", group: "Tasks", title: "Delete task", icon: ICONS.trash2, hint: "Take the task's line out of its note", risk: "edit", why: writable,
+      options: [...taskAt],
+      exec: (o) => rewrite(str(o, "note"), (text) => removeTask(text, { line: num(o, "line"), raw: str(o, "raw") })),
+    },
+    {
+      id: "planner.addCard", group: "Boards", title: "Add card", icon: ICONS.squarePlus, hint: "A card at the end of a column", risk: "edit", why: writable,
+      options: [boardOpt, { name: "col", type: "number", doc: "The column, from 0", required: true }, { name: "text", type: "text", doc: "Its words (a day, a time, !high are read)", required: true }],
+      exec: (o) => {
+        const q = parseQuick(str(o, "text"));
+        if (!q.text) return Promise.resolve(fail("Say what the card is."));
+        const line = newTaskLine({ text: q.text, priority: q.priority, ...(q.due ? { due: q.due } : {}), ...(q.repeat ? { repeat: q.repeat } : {}), ...(q.time && q.due ? { remind: { day: q.due, time: q.time } } : {}) });
+        return boardEdit(str(o, "board"), (b) => {
+          const c = b.columns[num(o, "col")];
+          if (!c) return null;
+          c.cards.push({ text: line.replace(/^- \[ \] /, ""), checked: c.complete, more: [] });
+          return b;
+        });
+      },
+    },
+    {
+      id: "planner.editCard", group: "Boards", title: "Edit card", icon: ICONS.textCursorInput, hint: "Change a card's words", risk: "edit", why: writable,
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }, { name: "text", type: "text", doc: "Its words", required: true }, { name: "checked", type: "boolean", doc: "Ticked" }],
+      exec: (o) => boardEdit(str(o, "board"), (b) => {
+        const c = b.columns[num(o, "col")]?.cards[num(o, "card")];
+        if (!c) return null;
+        if (str(o, "text").trim()) c.text = str(o, "text").trim();
+        if (typeof o["checked"] === "boolean") c.checked = o["checked"];
+        return b;
+      }),
+    },
+    {
+      id: "planner.removeCard", group: "Boards", title: "Delete card", icon: ICONS.trash2, hint: "Take a card off the board", risk: "edit", why: writable,
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }],
+      exec: (o) => boardEdit(str(o, "board"), (b) => {
+        const c = b.columns[num(o, "col")];
+        if (!c?.cards[num(o, "card")]) return null;
+        c.cards.splice(num(o, "card"), 1);
+        return b;
+      }),
+    },
+    {
+      id: "planner.moveCard", group: "Boards", title: "Move card", icon: ICONS.columns3, hint: "To another place or column", risk: "edit", why: writable,
+      options: [boardOpt, { name: "fromCol", type: "number", doc: "Its column", required: true }, { name: "fromCard", type: "number", doc: "Its place", required: true }, { name: "toCol", type: "number", doc: "The column it goes to", required: true }, { name: "toCard", type: "number", doc: "The place it goes to", required: true }],
+      exec: (o) => boardEdit(str(o, "board"), (b) => (b.columns[num(o, "fromCol")]?.cards[num(o, "fromCard")] && b.columns[num(o, "toCol")] ? moveCard(b, { col: num(o, "fromCol"), card: num(o, "fromCard") }, { col: num(o, "toCol"), card: num(o, "toCard") }) : null)),
+    },
+    {
+      id: "planner.addColumn", group: "Boards", title: "Add column", icon: ICONS.squarePlus, hint: "A column at the end of the board", risk: "edit", why: writable,
+      options: [boardOpt, { name: "title", type: "text", doc: "Its name", required: true }],
+      exec: (o) => boardEdit(str(o, "board"), (b) => (str(o, "title").trim() ? (b.columns.push({ title: str(o, "title").trim(), complete: false, cards: [] }), b) : null)),
+    },
+    {
+      id: "planner.renameColumn", group: "Boards", title: "Rename column", icon: ICONS.textCursorInput, hint: "Give a column another name", risk: "edit", why: writable,
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "title", type: "text", doc: "Its name", required: true }],
+      exec: (o) => boardEdit(str(o, "board"), (b) => {
+        const c = b.columns[num(o, "col")];
+        if (!c || !str(o, "title").trim()) return null;
+        c.title = str(o, "title").trim();
+        return b;
+      }),
+    },
+    {
+      id: "planner.columnDone", group: "Boards", title: "Column marks done", icon: ICONS.squareCheckBig, hint: "Cards moved into it are ticked", risk: "edit", why: writable,
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "on", type: "boolean", doc: "On or off", required: true }],
+      exec: (o) => boardEdit(str(o, "board"), (b) => {
+        const c = b.columns[num(o, "col")];
+        if (!c) return null;
+        c.complete = o["on"] === true;
+        return b;
+      }),
+    },
+    {
+      id: "planner.moveColumn", group: "Boards", title: "Move column", icon: ICONS.arrowLeftRight, hint: "Another place on the board", risk: "edit", why: writable,
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "to", type: "number", doc: "Its new place", required: true }],
+      exec: (o) => boardEdit(str(o, "board"), (b) => {
+        const [c] = b.columns.splice(num(o, "col"), 1);
+        if (!c) return null;
+        b.columns.splice(Math.max(0, Math.min(num(o, "to"), b.columns.length)), 0, c);
+        return b;
+      }),
+    },
+    {
+      id: "planner.removeColumn", group: "Boards", title: "Delete column", icon: ICONS.trash2, hint: "The column and its cards", risk: "edit", why: writable,
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }],
+      exec: (o) => boardEdit(str(o, "board"), (b) => (b.columns[num(o, "col")] ? (b.columns.splice(num(o, "col"), 1), b) : null)),
+    },
+    {
+      id: "planner.saveEvent", group: "Calendar", title: "Save event", icon: ICONS.calendarDays, hint: "A new event, or one changed", risk: "edit", why: writable,
+      options: [calOpt, { name: "event", type: "json", doc: "The event: uid (none: new), title, start, startTime, end, endTime, rule, alarms, location, notes", required: true }, { name: "from", type: "id", doc: "The calendar it was in, when it moves to another" }],
+      exec: async (o) => {
+        const e = o["event"] as Partial<CalEvent> | undefined;
+        if (!e || typeof e !== "object" || !isDay(e.start ?? "")) return fail("An event needs a start day (YYYY-MM-DD).");
+        const ev: CalEvent = { uid: e.uid || newUid(), title: String(e.title ?? "").trim() || "Event", notes: String(e.notes ?? ""), location: String(e.location ?? ""), start: e.start!, end: isDay(e.end ?? "") && e.end! >= e.start! ? e.end! : e.start!, except: Array.isArray(e.except) ? e.except.filter(isDay) : [], alarms: Array.isArray(e.alarms) ? e.alarms.filter((m) => typeof m === "number" && m >= 0) : [], extra: Array.isArray(e.extra) ? e.extra.filter((l) => typeof l === "string") : [], ...(e.rule ? { rule: e.rule } : {}) };
+        if (e.startTime && isTime(e.startTime)) {
+          ev.startTime = e.startTime;
+          ev.endTime = e.endTime && (isTime(e.endTime) || e.endTime === "24:00") ? e.endTime : e.startTime;
+          if (ev.end === ev.start && ev.endTime < ev.startTime) ev.endTime = ev.startTime;
+        }
+        const from = str(o, "from");
+        if (from && from !== str(o, "calendar")) {
+          const gone = await calendarEdit(from, (events) => events.filter((x) => x.uid !== ev.uid));
+          if (!gone.ok) return gone;
+        }
+        return calendarEdit(str(o, "calendar"), (events) => (events.some((x) => x.uid === ev.uid) ? events.map((x) => (x.uid === ev.uid ? ev : x)) : [...events, ev]));
+      },
+    },
+    {
+      id: "planner.moveEvent", group: "Calendar", title: "Move event", icon: ICONS.calendarDays, hint: "To another day", risk: "edit", why: writable,
+      options: [calOpt, { name: "uid", type: "text", doc: "The event", required: true }, { name: "day", type: "text", doc: "Its new first day", required: true }],
+      exec: (o) => {
+        const day = str(o, "day");
+        if (!isDay(day)) return Promise.resolve(fail("A day is written YYYY-MM-DD."));
+        return calendarEdit(str(o, "calendar"), (events) => {
+          const e = events.find((x) => x.uid === str(o, "uid"));
+          if (!e) return null;
+          const span = Math.round((dateOf(e.end).getTime() - dateOf(e.start).getTime()) / 86_400_000);
+          const end = new Date(dateOf(day));
+          end.setDate(end.getDate() + span);
+          return events.map((x) => (x === e ? { ...e, start: day, end: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}` } : x));
+        });
+      },
+    },
+    {
+      id: "planner.removeEvent", group: "Calendar", title: "Delete event", icon: ICONS.trash2, hint: "Take the event out of its calendar", risk: "confirm", asks: true, why: writable,
+      options: [calOpt, { name: "uid", type: "text", doc: "The event", required: true }, { name: "day", type: "text", doc: "Only this day of a repeating event" }],
+      exec: (o) => calendarEdit(str(o, "calendar"), (events) => {
+        const e = events.find((x) => x.uid === str(o, "uid"));
+        if (!e) return null;
+        const day = str(o, "day");
+        if (day && e.rule) return events.map((x) => (x === e ? { ...e, except: [...e.except, day] } : x));
+        return events.filter((x) => x !== e);
+      }),
+    },
+    {
+      id: "planner.snooze", group: "Alarms", title: "Snooze alarm", icon: ICONS.bell, hint: "Ring again later", risk: "edit", record: false,
+      options: [{ name: "id", type: "text", doc: "The alarm", required: true }, { name: "minutes", type: "number", doc: "How long", required: true, min: 1, max: 10_080 }],
+      exec: (o) => (h.clock()?.snooze(str(o, "id"), num(o, "minutes")) ? ok() : fail("That alarm is not ringing.")),
+    },
+    {
+      id: "planner.dismiss", group: "Alarms", title: "Dismiss alarm", icon: ICONS.x, hint: "Stop it ringing", risk: "edit", record: false,
+      options: [{ name: "id", type: "text", doc: "The alarm", required: true }],
+      exec: (o) => (h.clock()?.dismiss(str(o, "id")), ok()),
+    },
+    {
+      id: "planner.tryAlarm", group: "Alarms", title: "Try alarm", icon: ICONS.bell, hint: "Ring a sample alarm now", risk: "read",
+      why: () => (h.clock() ? null : "Alarms are off (Settings > Notes)."),
+      exec: () => (h.clock()?.test(), ok()),
+    },
+    {
+      id: "planner.allowNotifications", group: "Alarms", title: "Allow notifications", icon: ICONS.bell, hint: "Let alarms show outside the window", risk: "edit",
+      exec: async () => {
+        const answer = await askNotifications();
+        return answer === "granted" ? ok(null, answer) : fail(answer === "unsupported" ? "This browser shows no notifications: the alarms ring in the window." : "The browser said no: allow notifications for this page in its settings.");
+      },
+    },
+  ];
+}

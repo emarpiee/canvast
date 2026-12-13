@@ -1,0 +1,219 @@
+import type { Session } from "../app/session";
+import type { AssetLibrary } from "../assets/asset-library";
+import { type AssetField, type AssetFolder, type CatalogEntry, meta } from "../assets/asset-catalog";
+import { fileInLibrary } from "../app/library-filing";
+import type { SettingsStore } from "../settings/settings";
+import { noteKindOf } from "../notes/note-file";
+import { stampNote } from "../notes/note-dates";
+import { type Task, readTasks } from "./tasks";
+import { isBoard } from "./kanban";
+import { type Calendar, readCalendar } from "./ics";
+import { splitFrontmatter } from "../notes/frontmatter";
+
+/**
+ * What the planner knows of the workspace: every note (its folder, tags and properties, from the library, which reads nothing), and
+ * what is written in them (their tasks; which are boards), and every calendar (`.ics`). Files are read once each: an item is its bytes
+ * (a change is a new item), so what was read of a hash is never out of date, and after a change only the new items are read. Hidden
+ * items are left out unless the library shows them.
+ */
+
+export type RowKind = "note" | "board" | "calendar";
+
+export interface Row {
+  hash: string;
+  name: string;
+  /** Its name without the extension. */
+  title: string;
+  kind: RowKind;
+  folderId: string | null;
+  tags: string[];
+  fields: AssetField[];
+  /** When this version was saved (ms). */
+  at: number;
+  size: number;
+  favorite: boolean;
+}
+
+export interface PlannerDeps {
+  session: Session;
+  assets: AssetLibrary;
+  settings: SettingsStore;
+}
+
+/** A note bigger than this is listed, never read for tasks (a log, a data file). */
+const READ_MAX = 2 * 1024 * 1024;
+const READ_AT_ONCE = 8;
+export const isCalendarName = (name: string): boolean => /\.ics$/i.test(name);
+const titleOf = (name: string): string => name.replace(/\.(md|markdown|txt|ics)$/i, "");
+const SNIPPET = 220;
+
+/** What is kept of a file's text. */
+interface Facts {
+  tasks: Task[];
+  board: boolean;
+  /** Its first words (the list's second line), without its properties and marks. */
+  snippet: string;
+  calendar?: Calendar;
+}
+
+function factsOf(row: Pick<Row, "name" | "title">, text: string): Facts {
+  if (isCalendarName(row.name)) return { tasks: [], board: false, snippet: "", calendar: readCalendar(text, row.title) };
+  const md = noteKindOf(row.name) === "md";
+  const body = md ? splitFrontmatter(text).body : text;
+  const snippet = body.slice(0, SNIPPET * 3).replace(/^#{1,6}\s+.*$/m, "").replace(/[#>*_`~[\]|-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, SNIPPET);
+  return { tasks: md ? readTasks(text) : [], board: md && isBoard(text), snippet };
+}
+
+export class PlannerStore {
+  rows: Row[] = [];
+  folders: AssetFolder[] = [];
+  /** Read once: its first full read has ended. */
+  ready = false;
+  /** What was read of each file (its text is not kept: a library of many notes stays small in memory). */
+  private readonly read = new Map<string, Facts>();
+  private readonly listeners = new Set<() => void>();
+  private loading: Promise<void> | null = null;
+  private again = false;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private stopFollow: (() => void) | null = null;
+
+  constructor(readonly deps: PlannerDeps) {}
+
+  /** Follow the library: read again a moment after it changes (while anyone listens). */
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    this.stopFollow ??= this.deps.session.subscribeAssets((metaOnly, usageOnly) => {
+      if (usageOnly) return;
+      void metaOnly;
+      this.soon();
+    });
+    return () => {
+      this.listeners.delete(fn);
+      if (!this.listeners.size) {
+        this.stopFollow?.();
+        this.stopFollow = null;
+      }
+    };
+  }
+
+  private soon(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => void ((this.timer = null), this.refresh()), 250);
+  }
+
+  /** Read the library again (and the new items in it); a call while one runs runs once more after it. */
+  refresh(): Promise<void> {
+    if (this.loading) {
+      this.again = true;
+      return this.loading;
+    }
+    this.loading = this.load().finally(() => {
+      this.loading = null;
+      if (this.again) {
+        this.again = false;
+        void this.refresh();
+      }
+    });
+    return this.loading;
+  }
+
+  private async load(): Promise<void> {
+    const catalog = this.deps.session.catalog;
+    if (!catalog) return;
+    const listing = await catalog.list().catch(() => null);
+    if (!listing) return;
+    const showHidden = this.deps.assets.revealing;
+    const rows: Row[] = [];
+    for (const e of listing.entries as Array<CatalogEntry & { present: boolean }>) {
+      if (e.state !== "active" || !e.present) continue;
+      const m = meta(e);
+      if (m.hidden && !showHidden) continue;
+      const cal = isCalendarName(e.name);
+      if (!cal && !noteKindOf(e.name)) continue;
+      rows.push({ hash: e.hash, name: e.name, title: titleOf(e.name), kind: cal ? "calendar" : "note", folderId: m.folderIds[0] ?? null, tags: m.tags, fields: m.fields, at: e.importedAt, size: e.size, favorite: m.favorite });
+    }
+    // read what is new (a few at a time), let go of what is gone
+    const wanted = rows.filter((r) => r.size <= READ_MAX && !this.read.has(r.hash));
+    for (let i = 0; i < wanted.length; i += READ_AT_ONCE)
+      await Promise.all(wanted.slice(i, i + READ_AT_ONCE).map(async (r) => this.read.set(r.hash, factsOf(r, (await this.readText(r.hash)) ?? ""))));
+    const live = new Set(rows.map((r) => r.hash));
+    for (const k of [...this.read.keys()]) if (!live.has(k)) this.read.delete(k);
+    for (const r of rows) if (r.kind === "note" && this.read.get(r.hash)?.board) r.kind = "board";
+    rows.sort((a, b) => b.at - a.at);
+    this.rows = rows;
+    this.folders = listing.folders;
+    this.ready = true;
+    for (const fn of [...this.listeners]) fn();
+  }
+
+  row(hash: string): Row | undefined {
+    return this.rows.find((r) => r.hash === hash);
+  }
+  /** The file's text now, read from the library (null: it cannot be read). */
+  async readText(hash: string): Promise<string | null> {
+    const rec = await this.deps.assets.record(hash).catch(() => undefined);
+    return rec ? await rec.blob.text().catch(() => null) : null;
+  }
+  snippet(hash: string): string {
+    return this.read.get(hash)?.snippet ?? "";
+  }
+  tasksOf(hash: string): Task[] {
+    return this.read.get(hash)?.tasks ?? [];
+  }
+  /** Every task, with its note. */
+  allTasks(): Array<{ row: Row; task: Task }> {
+    return this.rows.filter((r) => r.kind !== "calendar").flatMap((row) => this.tasksOf(row.hash).map((task) => ({ row, task })));
+  }
+  calendarOf(hash: string): Calendar | null {
+    return this.read.get(hash)?.calendar ?? null;
+  }
+  calendars(): Array<{ row: Row; calendar: Calendar }> {
+    return this.rows.filter((r) => r.kind === "calendar").flatMap((row) => {
+      const calendar = this.calendarOf(row.hash);
+      return calendar ? [{ row, calendar }] : [];
+    });
+  }
+  /** The note named `name` (a day's note: `2026-12-20.md`), the newest when there are more. */
+  named(name: string): Row | undefined {
+    const n = name.toLowerCase();
+    return this.rows.find((r) => r.name.toLowerCase() === n);
+  }
+
+  /**
+   * The file's new text saved as its new version (a note's modified date stamped as a save in the editor does): its new hash, or null
+   * when it could not be. What was read is known at once (no reading again).
+   */
+  async write(hash: string, text: string): Promise<string | null> {
+    const row = this.row(hash);
+    if (!row) return null;
+    const kind = noteKindOf(row.name);
+    const out = kind ? stampNote(kind, text, undefined, Date.now()) : text;
+    const type = row.kind === "calendar" ? "text/calendar" : "text/markdown";
+    const to = await this.deps.session.saveVersion(hash, new File([out], row.name, { type }));
+    if (!to) return null;
+    const facts = factsOf(row, out);
+    this.read.set(to, facts);
+    if (to !== hash) {
+      const r = { ...row, hash: to, at: Date.now(), size: out.length, kind: row.kind === "calendar" ? row.kind : facts.board ? "board" : "note" } satisfies Row;
+      this.rows = [r, ...this.rows.filter((x) => x.hash !== hash)];
+    }
+    for (const fn of [...this.listeners]) fn();
+    this.soon();
+    return to;
+  }
+
+  /** A new file in the library (a note into `folderId`, else where new notes go: Settings > Notes): its hash. */
+  async create(name: string, text: string, folderId: string | null = null): Promise<string | null> {
+    const { session, assets, settings } = this.deps;
+    if (session.editor.blockEdit() || !session.catalog) return null;
+    const type = isCalendarName(name) ? "text/calendar" : "text/markdown";
+    const out = noteKindOf(name) ? stampNote(noteKindOf(name)!, text, Date.now(), Date.now()) : text;
+    const { record } = await assets.importFileDetailed(new File([out], name, { type }), false);
+    if (noteKindOf(name)) await session.adoptNoteProps(record.hash);
+    if (folderId) await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folderId] }), "File a note");
+    else await fileInLibrary(session, record.hash, settings.get("notes.folder"), []);
+    this.read.set(record.hash, factsOf({ name, title: titleOf(name) }, out));
+    await this.refresh();
+    return record.hash;
+  }
+}

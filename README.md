@@ -1402,6 +1402,11 @@ Keep study notes on a reference: its facts as properties, the print embedded, a 
 | [Links and tags](#links-and-tags) | `[[links]]`, the link popover, backlinks, `#tags`, renames that follow |
 | [Properties](#properties-1) | YAML properties, types, automatic ones |
 | [Working with Obsidian](#working-with-obsidian) | Pasting from it and copying to it |
+| [The Notes view](#the-notes-view) | Every note by folder, tag or property, beside the editor |
+| [Tasks](#tasks) | Every checklist line of every note, added in plain words, by day |
+| [Boards](#boards) | Columns of cards to drag, saved as notes |
+| [Calendar](#calendar) | A month of events, dated tasks and day notes |
+| [Alarms](#alarms) | Reminders that ring in the app, and outside it |
 
 ### Writing
 
@@ -1683,6 +1688,78 @@ See and edit a study's facts at the top of the note while you write.
 | **Copy** on one markdown note in the library | Its markdown file, with its properties as YAML at the top. Copying (or cutting) part of a note copies that part as it is written |
 | Callouts, task states, comments, highlights, embeds, escapes | Written and drawn as Obsidian and its themes write and draw them, so a note reads the same in both |
 | Keep `.obsidian/` in `library/` | Any folder starting with a dot is never taken in |
+
+### The Notes view
+
+Plan a comic, keep a study journal and track commissions in one place: the **Notes** tab beside Library shows every note of the workspace with its tasks, boards and calendars, all made of ordinary files in the library.
+
+| Page | What it shows |
+| --- | --- |
+| **Notes** | Every note, by folder, tag or property (or All, Day notes, Boards, Favourites), with its first words, its date, its tags and how many of its tasks are done. A click opens it in the notes editor beside the list; **Place on the canvas** and **Show in the Library** are in its header |
+| **Tasks** | Every task of every note and board (see [Tasks](#tasks)) |
+| **Boards** | One board at a time, its columns side by side (see [Boards](#boards)) |
+| **Calendar** | A month, with the chosen day's list beside it (see [Calendar](#calendar)) |
+
+| | |
+| --- | --- |
+| Search | Finds notes by their name, first words or tags, and tasks by their words or their note's name |
+| **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |
+| Turn it off | Settings > Notes > **Notes view**: the tab, its alarms and its commands go; every note, board and calendar stays a file of the library |
+
+### Tasks
+
+Write `- [ ] Ink page 4` in any note and it is a task: the Tasks page gathers them from every note and board, by when they are due.
+
+| Do this | What you get |
+| --- | --- |
+| Type in the box at the top: `Ink page 4 fri 9am !high every week` | A task in the inbox note (Settings > Notes > **Inbox note**), on Friday, with an alarm at 9:00, high priority, repeating weekly. What it read shows under the box as you type |
+| Words it reads | A day (`today`, `tomorrow`, `fri`, `next week`, `in 3 days`, `dec 24`, `2026-12-24`), a time (`9am`, `14:30`, `at 5pm`), a priority (`!high`, `!med`, `!low`, `!!!`), a repeat (`every day`, `every 2 weeks`, `every weekday`) |
+| Today, Upcoming, Anytime, All, Done | What is due today and late, the next two weeks, the tasks with no day, all, and what was done (by the day it was ticked) |
+| Tick its box | Done, with today's date (`✅ 2026-12-14`) written in its note; a repeating task adds its next one above it |
+| Its **⋯** | Today, Tomorrow, Next week or No day; a reminder at a time; its priority; Doing; Open note; Delete |
+| A tag | Shows only the tasks with that `#tag` |
+
+Tasks are written as the Obsidian Tasks plugin writes them (`📅` due, `⏳` scheduled, `🛫` start, `✅` done, `🔁` repeat, `⏫ 🔼 🔽` priority), so the same notes work in both; a reminder is `⏰ 2026-12-14 09:00`.
+
+### Boards
+
+Track a project's pages from sketch to ink: a board is a note of columns and cards, in the Obsidian Kanban format.
+
+| Do this | What you get |
+| --- | --- |
+| **New board** | A board with To do, Doing and Done |
+| Drag a card | Moves it, within a column or to another; into a column marked done it is ticked |
+| Type in a column's box, Enter | A new card at its end (a day, a time or `!high` in it are read as in the Tasks box) |
+| Double-click a card | Edit its words (Enter saves, Escape leaves it as it was) |
+| A column's **⋯** | Rename, mark it as the done column, move it left or right, delete it |
+| **Text** | The board's Markdown, in the notes editor |
+
+A card is a task: its day, reminder and priority show on it, on the Tasks page and on the calendar. A board opens as a board in the library's viewer and beside a canvas too.
+
+### Calendar
+
+See the month's classes, deadlines and journal days together: events come from calendar files (`.ics`), and tasks with a day and day notes show with them.
+
+| Do this | What you get |
+| --- | --- |
+| Click a day | Its list beside the month: events, tasks, its day note, a box to add a task to that day |
+| Double-click a day, or **Event** | A new event: title, start and end, all day or times, repeat, reminder, calendar, place, notes |
+| Drag an event or a task to another day | It moves there (a repeating event moves every time it happens) |
+| Drag a task from **No day yet** onto a day | It is due that day |
+| A calendar's box | Shows or hides its events |
+| **New calendar** | A `.ics` file in the library, in its own colour |
+
+A calendar is a standard `.ics` file: one exported from another calendar app opens here, and one made here opens in them. A `.ics` file opens as its month in the library's viewer and beside a canvas.
+
+### Alarms
+
+A task's reminder (`⏰`) and an event's reminder ring while the app is open.
+
+| | |
+| --- | --- |
+| The alarm | A notice that stays until answered: **Snooze** (5 minutes to tomorrow), **Done** (ticks the task), **Open**, or dismiss. A short chime plays (**Alarm sound**) |
+| Missed | Alarms of the last day that rang while the app was closed ring when it opens, marked *Missed* |
+| Outside the window | **Desktop alarms** (Settings > Notes): the system's notification in the desktop app; the browser's notification in the browser (it asks once) |
 
 ---
 
@@ -2688,7 +2765,7 @@ Make the app yours: theme, theme colour, density and the canvas.
 | Drawing and selection | Pen, colour picker model and layout, pen width and stabilizer, lasso filter, snapping, align to the selection box, grid spacing for Arrange, from how many things a drag is grey, initial shape and paint, the distance Fill gaps closes openings by, eraser |
 | Navigation | How `W` `A` `S` `D` choose the next object (nearest in view or anywhere, by layer or by name A to Z, in view or anywhere); focus on the object or keep the zoom; camera travel (style, time, longest trip, easing) and the wait at each tour stop; whether dragging near an edge pans the view, and how fast (Pan at the edge while dragging, Edge panning speed) |
 | Shortcuts | Rebind any shortcut to a key or a chord; the full list is also on `?` |
-| Notes | On a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Keys in notes (Normal, Vim or Helix), Auto-surround selected text, Copy with properties; Save on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Cards show properties); light or dark previews (Preview look); Write note properties, automatic dates, titles and renames on save; Repair note links; Note styles (headings, words, lists, tasks, tables) |
+| Notes | The Notes view, its alarms, their sound, desktop alarms, the week's first day and the inbox note; on a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Keys in notes (Normal, Vim or Helix), Auto-surround selected text, Copy with properties; Save on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Cards show properties); light or dark previews (Preview look); Write note properties, automatic dates, titles and renames on save; Repair note links; Note styles (headings, words, lists, tasks, tables) |
 | Media and playback | Players: starting volume and step sizes. The library viewer: its edges (a click on the left or right goes to the previous or next item), how long the player stays while a video plays, slideshow time |
 | Saving to the library | Extracted frames and PDF pages (format, quality, a page's resolution, folder, name, tags) and edited pictures (format, quality, folder, name, tags), and the folder and tags of what is saved to the library from the canvas, one pair for each kind: pictures from Export… (*Exports*, `export`), patterns (*Patterns*, `pattern`) and shapes saved as SVG (*Shapes*, `shape`); screenshots have theirs in the Screenshot group. **Pasted picture name**: a picture pasted from another app has no name of its own (browsers call it `image.png`), so it is named by this pattern, `pasted-{yyyy}-{mm}-{dd}-{hhmmss}` by default, with the words of a screenshot's name; a file copied in a file manager keeps its own. In the desktop app, Keep file names and Sort by kind |
 | Folder settings | Every setting that names a library folder (notes, frames, pages, edited pictures, exports, patterns, shapes, screenshots) suggests the library's folders as you type; the arrows and `Enter`, or a click, take one |
@@ -2857,6 +2934,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Speech balloons | Connectors join balloons in the same frame; two far apart in zoom may not connect |
 | ⚠️ Notes | No autosave and no version history: a saved note replaces the file |
 | Notes | Markdown holds no fonts, sizes or alignment: notes have none (inline HTML can colour words). Rich text notes of older versions (`.note.html`) open as pages of the library, not as notes. Embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A table's cells hold inline Markdown on one line. HTML other than the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) is drawn only in Preview, cleaned of scripts. No grammar or spelling check of the app's own. Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
+| Notes view | Alarms ring only while the app is open (one missed in the last day rings when it opens). An event's times are kept in the computer's own time: one made in another time zone shows at its local time. A calendar shows events that repeat by day, week, month or year; rarer rules (the last Friday of a month) show only their first time. Notes larger than 2 MB are listed but their tasks are not read |
 | Angular gradient in SVG | Exported as a picture, not vectors, with a warning |
 | Varied fills | Repeat after 16 to 31 cells |
 | Pattern | No rotated sheets; at most 600 shapes |

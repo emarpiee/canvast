@@ -32,6 +32,7 @@ import { setPropTypes } from "../notes/prop-types";
 import { CARD_SCALE, notePageHeight, setNoteItemMeta, setNoteLook, setNotePictures, setNoteStyles, setShownProps } from "../notes/note-preview";
 import { anyNoteDirty, leaveAllNotes } from "../ui/note-session";
 import { mountFilePanel } from "../ui/file-panel";
+import { installPlanner, planner } from "../planner";
 import type { FilePanelDeps } from "../ui/file-panel";
 import { viewKindNamed } from "../ui/file-views";
 import type { CardActions } from "../ui/file-views";
@@ -2362,17 +2363,19 @@ async function start(): Promise<void> {
       assets.releaseIdle();
     }
     if (was === "settings") settingsView.hide();
+    if (was === "notes") void planner()?.view().then((p) => p.hide());
     if (was === "photocraft") photoCraft.hide();
     else if (v === "photocraft") viewBeforePhotoCraft = was;
     if (v === "assets") assetsView.show();
     else if (v === "settings") settingsView.show();
+    else if (v === "notes") void planner()?.view().then((p) => p.show());
     else if (v === "photocraft") photoCraft.show();
     else {
       invalidate();
       canvas.focus();
     }
     // The Settings view is not remembered: a reload opens the canvas or the Assets view.
-    if (v === "canvas" || v === "assets") setSetting("ui.view", v);
+    if (v === "canvas" || v === "assets" || v === "notes") setSetting("ui.view", v);
   };
   const markTab = mountViewSwitch(document.getElementById("view-switch")!, setView, PHOTOCRAFT_FEATURES.entry.view && photoCraft.available);
   void followFrameSetting(settings);
@@ -2585,6 +2588,15 @@ async function start(): Promise<void> {
   });
   installNoBrowserMenu(commands); // (no right click anywhere opens the browser's own menu: a view's, the text menu on a field, or none)
   notePanelReady({ session, assets, settings, importFiles: (files) => assetsView.importFiles(files), newNote: (file) => assetsView.fileNote(file, false), showInLibrary: (h) => (setView("assets"), void assetsView.reveal([h])), hidden: hiddenModeOn, details: (host, hash, v) => assetsView.detailsIn(host, hash, v) });
+  // The Notes view (notes, tasks, boards, calendars, alarms): one part, turned off in one place (Settings > Notes > Notes view).
+  installPlanner({ session, assets, settings, notices, root: document.getElementById("notes-view")!, enter: () => setView("notes"), importFiles: (files) => assetsView.importFiles(files), fileNote: (file) => assetsView.fileNote(file, false), showInLibrary: (h) => (setView("assets"), void assetsView.reveal([h])), showCanvas: () => setView("canvas") });
+  const notesTab = document.querySelector<HTMLElement>('[data-testid="view-notes"]');
+  const followPlannerOn = (): void => {
+    if (notesTab) notesTab.hidden = !settings.get("planner.on");
+    if (!settings.get("planner.on") && appView === "notes") setView("canvas");
+  };
+  followPlannerOn();
+  settings.subscribe((key) => key === "planner.on" && followPlannerOn());
   // Alt+Shift+Left and Alt+Shift+Right: previous and next view (ADR 0116), on the canvas. (Alt with an arrow alone pans, as ever.)
   window.addEventListener("keydown", (e) => {
     if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
@@ -3710,6 +3722,7 @@ async function start(): Promise<void> {
   canvas.focus();
   editor.changed();
   if (settings.get("ui.view") === "assets") setView("assets");
+  else if (settings.get("ui.view") === "notes" && planner()) setView("notes");
 }
 
 startErrorLog();

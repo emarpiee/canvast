@@ -7,7 +7,7 @@
  * one opened, else the one chosen in the start dialog (recent ones, open a folder, a new workspace).
  */
 import { COPY_MARK, clipboardEntries, type ClipboardAlso } from "./clipboard-entries";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, screen, session, shell, clipboard, ClipboardItem } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, screen, session, shell, clipboard, ClipboardItem } from "electron";
 import { execFile } from "node:child_process";
 import { createHash, randomBytes, randomUUID, scrypt } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
@@ -634,6 +634,19 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
   ipcMain.handle("canvast:windowPicture", async (e) => {
     own(e);
     return new Uint8Array((await win.webContents.capturePage()).toPNG());
+  });
+  // An alarm of the Notes view as the system's notification (Settings > Notes > Desktop alarms): a click brings the window up.
+  ipcMain.handle("canvast:notify", (e, title: unknown, body: unknown) => {
+    own(e);
+    if (!Notification.isSupported()) return false;
+    const n = new Notification({ title: String(title).slice(0, 200), body: String(body).slice(0, 500), silent: false });
+    n.on("click", () => {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    });
+    n.show();
+    return true;
   });
   ipcMain.handle("canvast:memory", (e) => {
     own(e);
@@ -1587,6 +1600,7 @@ app.on("will-quit", (e) => {
 });
 
 void app.whenReady().then(async () => {
+  if (process.platform === "win32") app.setAppUserModelId("canvast"); // (Windows shows a notification only for an app with an id)
   if (!existsSync(HTML)) {
     dialog.showErrorBox("canvast", `The app file is missing: ${HTML}`);
     return app.exit(1);

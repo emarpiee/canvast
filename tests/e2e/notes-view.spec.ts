@@ -1,0 +1,98 @@
+import type { Page } from "@playwright/test";
+import { command, expect, test } from "./harness";
+
+/**
+ * The Notes view (src/planner): notes by folder, tag or property; every task of every note; boards whose cards are tasks; calendars
+ * (.ics) with the dated tasks; alarms. Driven with real clicks, typing and drags; what each change saved is read back from its file.
+ */
+
+const today = (p: Page) => p.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
+const fileText = (p: Page, name: string) => p.evaluate((n) => window.__canvastDebug.plannerText(n), name);
+const view = (p: Page) => p.locator("#notes-view");
+const tab = (p: Page, id: string) => view(p).locator(`[data-tab="${id}"]`);
+
+const BOARD = "---\n\nkanban-plugin: board\n\n---\n\n## To do\n\n- [ ] Sketch thumbnails\n- [ ] Pick a palette\n\n## Done\n\n**Complete**\n\n";
+const ics = (day: string) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nX-WR-CALNAME:Studio\r\nBEGIN:VEVENT\r\nUID:life-drawing@test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:${day.replace(/-/g, "")}T180000\r\nDTEND:${day.replace(/-/g, "")}T200000\r\nSUMMARY:Life drawing\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+
+test("the Notes view: notes by tag, tasks from every note added in plain words and ticked, a board's card dragged to Done, a calendar's day with its event and tasks, an alarm, and all of it turned off", async ({ app }) => {
+  const p = app.page;
+  const day = await today(p);
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles([
+    { name: "comic plan.md", mimeType: "text/markdown", buffer: Buffer.from(`---\ntags: [comic]\n---\n# Comic plan\n\n- [ ] Ink page 4 📅 ${day}\n- [x] Script ✅ ${day}\n`) },
+    { name: "Shopping.md", mimeType: "text/markdown", buffer: Buffer.from("# Shopping\n\nInk and paper.\n") },
+    { name: "Studio board.md", mimeType: "text/markdown", buffer: Buffer.from(BOARD) },
+    { name: "Studio.ics", mimeType: "text/calendar", buffer: Buffer.from(ics(day)) },
+  ]);
+  await expect.poll(() => fileText(p, "Studio.ics")).toContain("Life drawing");
+
+  // Notes: all of them (the calendar is not a note), then by the tag; one opens in the notes editor beside the list.
+  await p.getByTestId("view-notes").click();
+  await expect(p.locator("body")).toHaveAttribute("data-view", "notes");
+  await tab(p, "notes").click();
+  await expect(view(p).locator(".pl-note")).toHaveCount(3);
+  await view(p).locator('[data-scope="tag:comic"]').click();
+  await expect(view(p).locator(".pl-note")).toHaveCount(1);
+  await view(p).locator(".pl-note").click();
+  await expect(view(p).locator(".pl-editor .cm-content")).toContainText("Ink page 4");
+  await view(p).locator('[data-scope="all"]').click();
+  await view(p).locator(".pl-search").fill("paper");
+  await expect(view(p).locator(".pl-note")).toHaveCount(1);
+  await expect(view(p).locator(".pl-note-title")).toHaveText("Shopping");
+  await view(p).locator(".pl-search").fill("");
+
+  // Tasks: Today holds the dated task; a task typed in plain words is read as it is typed and lands on its day with its alarm and priority.
+  await tab(p, "tasks").click();
+  await expect(view(p).locator(".pl-task").filter({ hasText: "Ink page 4" })).toHaveCount(1);
+  const quick = view(p).locator("[data-quick]");
+  await quick.fill("Buy ink tomorrow 9am !high");
+  await expect(view(p).locator(".pl-quick-read")).toContainText("Tomorrow");
+  await quick.press("Enter");
+  await view(p).locator('[data-list-pick="upcoming"]').click();
+  const buy = view(p).locator(".pl-task").filter({ hasText: "Buy ink" });
+  await expect(buy).toHaveCount(1);
+  await expect(buy.locator(".pl-chip.is-p3")).toHaveCount(1);
+  await expect.poll(async () => (await fileText(p, "Inbox.md")) ?? "").toMatch(/- \[ \] Buy ink ⏫ 📅 \d{4}-\d\d-\d\d ⏰ \d{4}-\d\d-\d\d 09:00/);
+  // Ticked in the list: its note says done, with today's date.
+  await view(p).locator('[data-list-pick="today"]').click();
+  await view(p).locator(".pl-task").filter({ hasText: "Ink page 4" }).locator(".pl-check").click();
+  await expect.poll(() => fileText(p, "comic plan.md")).toContain(`- [x] Ink page 4 📅 ${day} ✅ ${day}`);
+
+  // Boards: a card dragged into the Done column is moved there in the file and ticked.
+  await tab(p, "boards").click();
+  const card = view(p).locator(".pl-card").filter({ hasText: "Sketch thumbnails" });
+  await card.dragTo(view(p).locator('[data-cards="1"]'));
+  await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/## Done\n\n\*\*Complete\*\*\n- \[x\] Sketch thumbnails/);
+  // A card added at the end of a column.
+  await view(p).locator('[data-add-card="0"]').fill("Ink cover");
+  await view(p).locator('[data-add-card="0"]').press("Enter");
+  await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/- \[ \] Pick a palette\n- \[ \] Ink cover/);
+
+  // Calendar: today holds the event and the dated task; an event made by a double-click on a day is saved into the calendar file.
+  await tab(p, "calendar").click();
+  const cell = view(p).locator(`.pl-day[data-day="${day}"]`);
+  await expect(cell.locator(".pl-ev").filter({ hasText: "Life drawing" })).toHaveCount(1);
+  await expect(cell.locator(".pl-ev.is-task").filter({ hasText: "Ink page 4" })).toHaveCount(1);
+  await cell.dblclick({ position: { x: 4, y: 4 } });
+  const dlg = p.getByTestId("event-dialog");
+  await dlg.locator('[name="title"]').fill("Figure class");
+  await dlg.locator('[name="alarm"]').selectOption("15");
+  await dlg.locator("button[value=ok]").click();
+  await expect.poll(() => fileText(p, "Studio.ics")).toMatch(/SUMMARY:Figure class[\s\S]*TRIGGER:-PT15M/);
+  await expect(cell.locator(".pl-ev").filter({ hasText: "Figure class" })).toHaveCount(1);
+
+  // An alarm rings as a notice that stays until it is answered.
+  await command(p, "planner.tryAlarm");
+  const alarm = p.locator('#notices [data-notice^="alarm:"]');
+  await expect(alarm).toBeVisible();
+  await alarm.locator(".notice-close").click();
+  await expect(alarm).toHaveCount(0);
+
+  // Turned off: the tab goes, the app goes back to the canvas, the commands are not offered; the files stay.
+  await p.evaluate(() => window.__canvastDebug.setSetting("planner.on", false));
+  await expect(p.getByTestId("view-notes")).toBeHidden();
+  await expect(p.locator("body")).toHaveAttribute("data-view", "canvas");
+  expect(await p.evaluate(() => window.__canvastDebug.commandList("planner.").length)).toBe(0);
+  await command(p, "go.library");
+  await expect(p.locator('[data-testid="asset-card"]')).toHaveCount(5);
+});

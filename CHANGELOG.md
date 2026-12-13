@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.58 — The Notes view: notes, tasks, boards and a calendar (2026-12-14)
+
+- **Added:** the Notes view, a tab beside Library: every note of the workspace by folder, tag or property, searched, and open in the notes editor beside the list ([The Notes view](README.md#the-notes-view))
+- **Added:** Tasks: every checklist line of every note and board, by Today, Upcoming, Anytime and Done, added in plain words ("Ink page 4 fri 9am !high every week"), ticked, moved to a day, given a reminder or a priority ([Tasks](README.md#tasks))
+- **Added:** Boards: columns of cards to drag from To do to Done, saved as notes in the Obsidian Kanban format; their cards are tasks, with days and reminders ([Boards](README.md#boards))
+- **Added:** Calendar: a month of events from `.ics` calendar files, with the tasks that have a day and the day notes; events made, edited and dragged to another day; a day's list with its own task box ([Calendar](README.md#calendar))
+- **Added:** alarms for task and event reminders, in the app with a chime, and optionally as the system's notifications in the desktop app (or the browser's); missed ones ring when the app opens ([Alarms](README.md#alarms))
+- **Added:** a board and a `.ics` calendar open as a board and a month in the library's viewer and beside a canvas ([Boards](README.md#boards))
+- **Added:** Settings > Notes > Notes view turns all of it off in one place; the files stay ([The Notes view](README.md#the-notes-view))
+
+### For developers
+
+- `src/planner/`: one part (`installPlanner`), its formats (`tasks.ts` Obsidian Tasks, `kanban.ts` Obsidian Kanban, `ics.ts` RFC 5545, `dates.ts` plain-word dates), `PlannerStore` (keeps each item's facts, not its text), `AlarmClock`; commands `go.notes` and `planner.*`; settings `planner.*`. Notices take `actions`, `detail`, `icon`, `stay`, `id`, `dismiss` and `close(id)`. Desktop bridge `notify` (Electron `Notification`). Debug hook `plannerText`. Unit tests `tests/unit/planner.test.ts`, E2E `tests/e2e/notes-view.spec.ts` (library group)
+- BACKLOG B68: memory at rest (high)
+
 ## 1.4.57 — A sharper colour picker you can turn (2026-12-14)
 
 - **Fixed:** the colour picker's triangle and disc are sharp, with smooth edges, at any screen ([The colour picker](README.md#the-colour-picker))

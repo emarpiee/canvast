@@ -7,7 +7,7 @@ export const GROUPS = {
   drawing: ["editing", "vectors", "text", "sheets", "styles", "pattern", "pins"],
   rendering: ["kept-picture", "density", "lowmem"],
   pictures: ["pictures", "files", "screenshot"],
-  library: ["assets", "organize", "components", "library-folder", "notes", "file-views"],
+  library: ["assets", "organize", "components", "library-folder", "notes", "notes-view", "file-views"],
   storage: ["storage", "archive", "upgrade"],
   desktop: ["desktop"],
   interface: ["settings", "dock", "a11y", "contrast", "icon-audit", "scrub-audit", "bar-layouts", "commands", "spacing"],
@@ -52,6 +52,7 @@ export const RULES = [
   [/^src\/storage\//, ["storage", "library", "desktop"]],
   [/^src\/assets\/(asset-catalog|asset-library|hidden-lock|sha256)\.ts$/, ["library", "storage", "pictures", "desktop"]],
   [/^src\/assets\//, ["library", "pictures"]],
+  [/^src\/planner\/.+\.ts$/, ["library"]],
   [/^src\/(ui\/(assets-view|library-[a-z-]+|batch-rename|hidden-access|note-editor|file-views|file-panel|pdf-view|model-view|archive-view|view-state|setting-rows)\.ts|notes\/.+\.ts)$/, ["library"]],
   [/^src\/ui\/(archive-ui|library-folder-card|reset-dialog)\.ts$/, ["storage", "library"]],
   [/^src\/pins\//, ["library", "drawing"]], // (Pins: a canvas in a window above every view)

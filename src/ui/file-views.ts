@@ -74,7 +74,7 @@ export interface FileFacts {
 }
 
 export interface FileViewKind {
-  readonly id: "note" | "pdf" | "model" | "archive";
+  readonly id: "note" | "pdf" | "model" | "archive" | "board" | "calendar";
   /** What the interface calls it. */
   readonly noun: string;
   /** What its bookmarks mark (listed in the details: "Bookmark current page"), or false when it has none. */
@@ -90,6 +90,26 @@ export interface FileViewKind {
 }
 
 const KINDS: readonly FileViewKind[] = [
+  {
+    // A board (a note in Obsidian's Kanban format), while the Notes view is on: its columns and cards (else it opens as the note it is).
+    id: "board",
+    noun: "board",
+    marks: false,
+    named: () => false,
+    claims: async (f) => !!noteKindOf(f.name) && !!(await import("../planner")).planner() && f.blob.size < 2 ** 21 && (await import("../planner/kanban")).isBoard(await f.blob.text()),
+    words: (blob) => blob.text(),
+    open: async (el, f) => (await import("../planner/file-views")).openBoardFile(el, f.hash),
+  },
+  {
+    // A calendar (.ics), while the Notes view is on: its month, its events.
+    id: "calendar",
+    noun: "calendar",
+    marks: false,
+    named: (name) => /\.ics$/i.test(name),
+    claims: async (f) => /\.ics$/i.test(f.name) && !!(await import("../planner")).planner(),
+    words: (blob) => blob.text(),
+    open: async (el, f) => (await import("../planner/file-views")).openCalendarFile(el, f.hash),
+  },
   {
     id: "note",
     noun: "note",

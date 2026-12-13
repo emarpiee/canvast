@@ -24,6 +24,18 @@ export interface Notice {
   readonly channel?: string;
   /** A button on the notice (e.g. View); it runs and the notice goes. */
   readonly action?: { readonly label: string; /** The command it runs (ADR 0205). */ readonly command?: string; run(): void };
+  /** More buttons (an alarm's Snooze, Done, Open): `run` gets its button (a menu opens from it); the notice goes unless it says "keep". */
+  readonly actions?: ReadonlyArray<{ readonly label: string; readonly command?: string; readonly title?: string; readonly menu?: boolean; run(button: HTMLElement): void | "keep" }>;
+  /** A second line under the text. */
+  readonly detail?: string;
+  /** Its own icon (an alarm's bell). */
+  readonly icon?: string;
+  /** Stays until it is answered (no timer, never pushed out by newer ones): an alarm. */
+  readonly stay?: boolean;
+  /** Its name, to close it with `close`. */
+  readonly id?: string;
+  /** Run when its × is pressed (in place of only closing it). */
+  readonly dismiss?: { readonly command?: string; run(): void };
 }
 
 /** The kind, progress and channel a plain message means. */
@@ -53,7 +65,14 @@ interface Shown {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-export function mountNotices(host: HTMLElement, editor: EditorState): { push(n: Notice): void; subscribe(fn: (text: string) => void): void } {
+export interface Notices {
+  push(n: Notice): void;
+  /** Close the notice of this id (`Notice.id`). */
+  close(id: string): void;
+  subscribe(fn: (text: string) => void): void;
+}
+
+export function mountNotices(host: HTMLElement, editor: EditorState): Notices {
   const stack = document.createElement("div");
   stack.id = "notices";
   stack.dataset["testid"] = "toast";
@@ -64,12 +83,14 @@ export function mountNotices(host: HTMLElement, editor: EditorState): { push(n: 
   const shown: Shown[] = [];
   const mirrors: Array<(text: string) => void> = [];
 
-  const icon = (n: Notice): string => (n.kind === "progress" ? `<span class="notice-spin">${ICONS.loader}</span>` : n.kind === "success" ? ICONS.circleCheck : n.kind === "error" ? ICONS.circleAlert : n.kind === "warning" ? ICONS.triangleAlert : ICONS.info);
+  const icon = (n: Notice): string => n.icon ?? (n.kind === "progress" ? `<span class="notice-spin">${ICONS.loader}</span>` : n.kind === "success" ? ICONS.circleCheck : n.kind === "error" ? ICONS.circleAlert : n.kind === "warning" ? ICONS.triangleAlert : ICONS.info);
   const fill = (s: Shown, n: Notice): void => {
     const bar = n.kind === "progress" ? `<span class="notice-bar${n.progress == null ? " is-unknown" : ""}"><span style="width:${Math.round((n.progress ?? 0) * 100)}%"></span></span>` : "";
     s.el.className = `notice is-${n.kind}`;
     s.el.setAttribute("role", n.kind === "error" ? "alert" : "status");
-    s.el.innerHTML = `<span class="notice-icon">${icon(n)}</span><span class="notice-body"><span class="notice-text">${esc(n.text)}</span>${bar}</span>${n.action ? `<button type="button" class="notice-action">${esc(n.action.label)}</button>` : ""}<button type="button" class="notice-close" aria-label="Dismiss">${ICONS.x}</button>`;
+    if (n.id) s.el.dataset["notice"] = n.id;
+    const more = n.actions?.length ? `<span class="notice-actions">${n.actions.map((a, i) => `<button type="button" class="notice-action" data-act="${i}"${a.command ? ` data-command="${esc(a.command)}"` : ""}${a.menu ? ' aria-haspopup="menu"' : ""}${a.title ? ` title="${esc(a.title)}"` : ""}>${esc(a.label)}</button>`).join("")}</span>` : "";
+    s.el.innerHTML = `<span class="notice-icon">${icon(n)}</span><span class="notice-body"><span class="notice-text">${esc(n.text)}</span>${n.detail ? `<span class="notice-detail">${esc(n.detail)}</span>` : ""}${bar}${more}</span>${n.action ? `<button type="button" class="notice-action">${esc(n.action.label)}</button>` : ""}<button type="button" class="notice-close"${n.dismiss?.command ? ` data-command="${esc(n.dismiss.command)}"` : ""} aria-label="Dismiss" title="Dismiss">${ICONS.x}</button>`;
   };
   const remove = (s: Shown): void => {
     if (s.timer) clearTimeout(s.timer);
@@ -79,13 +100,14 @@ export function mountNotices(host: HTMLElement, editor: EditorState): { push(n: 
   };
   const arm = (s: Shown): void => {
     if (s.timer) clearTimeout(s.timer);
+    if (s.notice.stay) return;
     s.timer = setTimeout(() => remove(s), s.notice.sticky ? WATCHDOG_MS : lifetimeOf(s.notice));
   };
 
   const push = (n: Notice): void => {
     for (const fn of mirrors) fn(n.text);
     // The same activity replaces its earlier notice; an identical text only renews its time.
-    const same = shown.find((s) => (n.channel && s.notice.channel === n.channel) || s.notice.text === n.text);
+    const same = shown.find((s) => (n.id ? s.notice.id === n.id : (n.channel && s.notice.channel === n.channel) || s.notice.text === n.text));
     if (same) {
       (same as { notice: Notice }).notice = n;
       fill(same, n);
@@ -100,8 +122,13 @@ export function mountNotices(host: HTMLElement, editor: EditorState): { push(n: 
     // commands: (a notice's button runs its action's command)
     el.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
-      if (t.closest(".notice-close")) remove(s);
-      else if (t.closest(".notice-action")) {
+      const act = t.closest<HTMLElement>("[data-act]");
+      if (t.closest(".notice-close")) {
+        s.notice.dismiss?.run();
+        remove(s);
+      } else if (act) {
+        if (s.notice.actions?.[Number(act.dataset["act"])]?.run(act) !== "keep") remove(s);
+      } else if (t.closest(".notice-action")) {
         s.notice.action?.run();
         remove(s);
       }
@@ -110,7 +137,7 @@ export function mountNotices(host: HTMLElement, editor: EditorState): { push(n: 
     el.addEventListener("pointerleave", () => arm(s));
     stack.appendChild(el);
     shown.push(s);
-    while (shown.length > MAX_SHOWN) remove(shown[0]!);
+    for (let over = shown.length - MAX_SHOWN, i = 0; over > 0 && i < shown.length; ) if (shown[i]!.notice.stay) i++; else (remove(shown[i]!), over--);
     stack.hidden = false;
     arm(s);
   };
@@ -132,5 +159,12 @@ export function mountNotices(host: HTMLElement, editor: EditorState): { push(n: 
     editor.messageAction = null;
     push(action ? { ...classify(text), action } : classify(text));
   });
-  return { push, subscribe: (fn) => void mirrors.push(fn) };
+  return {
+    push,
+    close: (id) => {
+      const s = shown.find((x) => x.notice.id === id);
+      if (s) remove(s);
+    },
+    subscribe: (fn) => void mirrors.push(fn),
+  };
 }

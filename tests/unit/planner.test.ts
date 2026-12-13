@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+import { addMonths, monthGrid, momentOf, nextRepeat, parseQuick, parseRepeat } from "../../src/planner/dates";
+import { addTask, changeTask, readTasks, taskOrder, writeTask } from "../../src/planner/tasks";
+import { cardLines, isBoard, moveCard, newBoard, readBoard, writeBoard } from "../../src/planner/kanban";
+import { newCalendar, occurrences, readCalendar, writeCalendar } from "../../src/planner/ics";
+import { alarmsBetween } from "../../src/planner/alarm-times";
+
+// A fixed "now": Wednesday 16 December 2026, 10:00 local.
+const NOW = new Date(2026, 11, 16, 10, 0).getTime();
+
+describe("quick add", () => {
+  it("reads days, times, priority and repeats out of the words", () => {
+    expect(parseQuick("Ink page 4 tomorrow 9am !high", NOW)).toEqual({ text: "Ink page 4", due: "2026-12-17", time: "09:00", priority: 3 });
+    expect(parseQuick("Call Ana fri at 14:30", NOW)).toMatchObject({ text: "Call Ana", due: "2026-12-18", time: "14:30" });
+    expect(parseQuick("Sketch every week", NOW)).toMatchObject({ text: "Sketch", due: "2026-12-16", repeat: { every: 1, unit: "week" } });
+    expect(parseQuick("Send files 20 dec", NOW)).toMatchObject({ text: "Send files", due: "2026-12-20" });
+    expect(parseQuick("Renew 5 jan", NOW).due).toBe("2027-01-05"); // (a day already past this year: next year's)
+    expect(parseQuick("Review in 3 days", NOW).due).toBe("2026-12-19");
+    expect(parseQuick("Stretch 8:00", NOW)).toMatchObject({ due: "2026-12-17", time: "08:00" }); // (a time already past today: tomorrow's)
+    expect(parseQuick("Read page 12 of the book", NOW)).toEqual({ text: "Read page 12 of the book", priority: 0 });
+    expect(parseQuick("Monday meeting next monday", NOW).due).toBe("2026-12-21");
+  });
+  it("repeats and months", () => {
+    expect(parseRepeat("every 2 weeks")).toEqual({ every: 2, unit: "week" });
+    expect(nextRepeat("2026-12-18", { every: 1, unit: "weekday" })).toBe("2026-12-21");
+    expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
+    const g = monthGrid(2026, 11, 1);
+    expect(g).toHaveLength(42);
+    expect(g[0]).toBe("2026-11-30"); // (December 2026 starts on a Tuesday: the page starts on the Monday before)
+  });
+});
+
+const NOTE = `---
+tags: [comic]
+---
+# Page 4
+
+- [ ] Pencils #comic 📅 2026-12-17 ⏫
+- [x] Script ✅ 2026-12-10
+  - [/] Thumbnails ⏰ 2026-12-16 15:00
+
+\`\`\`
+- [ ] not a task
+\`\`\`
+
+## Later
+- [ ] Colours 🔁 every week 📅 2026-12-18 ⏰ 09:30
+`;
+
+describe("tasks", () => {
+  it("reads every task, its marks, heading and depth", () => {
+    const t = readTasks(NOTE);
+    expect(t.map((x) => x.text)).toEqual(["Pencils #comic", "Script", "Thumbnails", "Colours"]);
+    expect(t[0]).toMatchObject({ status: " ", due: "2026-12-17", priority: 3, tags: ["comic"], heading: "Page 4", depth: 0 });
+    expect(t[1]).toMatchObject({ status: "x", done: "2026-12-10" });
+    expect(t[2]).toMatchObject({ status: "/", depth: 1, remind: { day: "2026-12-16", time: "15:00" } });
+    expect(t[3]).toMatchObject({ heading: "Later", repeat: { every: 1, unit: "week" }, remind: { day: "2026-12-18", time: "09:30" } });
+  });
+  it("writes a task back as it read it", () => {
+    const parts = (t: ReturnType<typeof readTasks>[number]) => [t.text, t.status, t.due ?? null, t.priority, t.repeat ?? null, t.remind ?? null, t.done ?? null];
+    for (const t of readTasks(NOTE)) expect(parts(readTasks(writeTask(t))[0]!)).toEqual(parts(t));
+  });
+  it("ticks a task with today's date, and a repeat leaves its next one", () => {
+    const [pencils, , , colours] = readTasks(NOTE);
+    const done = changeTask(NOTE, pencils!, { status: "x" }, "2026-12-16")!;
+    expect(done.split("\n")[5]).toBe("- [x] Pencils #comic ⏫ 📅 2026-12-17 ✅ 2026-12-16");
+    const rep = changeTask(NOTE, colours!, { status: "x" }, "2026-12-16")!;
+    const after = readTasks(rep).filter((x) => x.text === "Colours");
+    expect(after.map((x) => [x.status, x.due, x.remind?.day])).toEqual([[" ", "2026-12-25", "2026-12-25"], ["x", "2026-12-18", "2026-12-18"]]);
+    // a file changed meanwhile (a line added above): the task is found by its words
+    expect(changeTask("Intro\n" + NOTE, pencils!, { status: "x" }, "2026-12-16")).toContain("- [x] Pencils");
+    expect(changeTask("nothing here", pencils!, { status: "x" }, "2026-12-16")).toBeNull();
+  });
+  it("adds a task under a heading, making the heading when there is none", () => {
+    expect(addTask("# Inbox\n", "- [ ] One")).toBe("# Inbox\n\n- [ ] One\n");
+    expect(addTask("# Day\n\n## Tasks\n- [ ] One\n\n## Notes\nHi\n", "- [ ] Two", "Tasks")).toBe("# Day\n\n## Tasks\n- [ ] One\n- [ ] Two\n\n## Notes\nHi\n");
+    expect(addTask("# Day\n", "- [ ] One", "Tasks")).toBe("# Day\n\n## Tasks\n\n- [ ] One\n");
+  });
+  it("orders: open first, earliest day, then priority", () => {
+    const t = readTasks("- [x] a 📅 2026-01-01\n- [ ] b\n- [ ] c 📅 2026-12-20 🔽\n- [ ] d 📅 2026-12-20 ⏫");
+    expect([...t].sort(taskOrder).map((x) => x.text)).toEqual(["d", "c", "b", "a"]);
+  });
+});
+
+describe("boards", () => {
+  it("reads and writes an Obsidian Kanban board without losing anything", () => {
+    const text = newBoard(["To do", "Done"]);
+    expect(isBoard(text)).toBe(true);
+    expect(isBoard("# Just a note")).toBe(false);
+    const b = readBoard(text);
+    b.columns[0]!.cards.push({ text: "Pencils 📅 2026-12-17", checked: false, more: ["  details"] });
+    const written = writeBoard(b);
+    expect(readBoard(written)).toEqual(b);
+    expect(written).toContain("**Complete**");
+    expect(written).toContain("%% kanban:settings");
+    // its cards are tasks, at the lines the board says
+    const t = readTasks(written);
+    expect(t.map((x) => [x.text, x.heading])).toEqual([["Pencils", "To do"]]);
+    expect(cardLines(written)).toEqual([{ col: 0, card: 0, line: t[0]!.line }]);
+  });
+  it("moving a card into a Complete column ticks it; out of one unticks it", () => {
+    let b = readBoard(newBoard(["To do", "Done"]));
+    b.columns[0]!.cards.push({ text: "A", checked: false, more: [] }, { text: "B", checked: false, more: [] });
+    b = moveCard(b, { col: 0, card: 0 }, { col: 1, card: 0 });
+    expect(b.columns[1]!.cards[0]).toMatchObject({ text: "A", checked: true });
+    b = moveCard(b, { col: 1, card: 0 }, { col: 0, card: 5 });
+    expect(b.columns[0]!.cards.map((c) => [c.text, c.checked])).toEqual([["B", false], ["A", false]]);
+    // within a column, down one
+    b = moveCard(b, { col: 0, card: 0 }, { col: 0, card: 2 });
+    expect(b.columns[0]!.cards.map((c) => c.text)).toEqual(["A", "B"]);
+  });
+});
+
+const ICS = [
+  "BEGIN:VCALENDAR",
+  "VERSION:2.0",
+  "PRODID:-//Other//EN",
+  "X-WR-CALNAME:Studio",
+  "X-APPLE-CALENDAR-COLOR:#30A46C",
+  "BEGIN:VTIMEZONE",
+  "TZID:Europe/Paris",
+  "BEGIN:STANDARD",
+  "TZOFFSETFROM:+0200",
+  "END:STANDARD",
+  "END:VTIMEZONE",
+  "BEGIN:VEVENT",
+  "UID:a@x",
+  "DTSTART;TZID=Europe/Paris:20261216T140000",
+  "DTEND;TZID=Europe/Paris:20261216T153000",
+  "SUMMARY:Life drawing\\, room 2",
+  "LOCATION:Atelier",
+  "RRULE:FREQ=WEEKLY;BYDAY=WE,FR;COUNT=4",
+  "EXDATE;TZID=Europe/Paris:20261218T140000",
+  "X-OTHER:kept",
+  "BEGIN:VALARM",
+  "TRIGGER:-PT15M",
+  "ACTION:DISPLAY",
+  "END:VALARM",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:b@x",
+  "DTSTART;VALUE=DATE:20261224",
+  "DTEND;VALUE=DATE:20261226",
+  "SUMMARY:Holidays",
+  "DESCRIPTION:Long line that goes on and on so that it has to be folded by the writer across more than one line of the file",
+  "END:VEVENT",
+  "END:VCALENDAR",
+].join("\r\n");
+
+describe("calendars", () => {
+  it("reads events, repeats, reminders and keeps what it does not use", () => {
+    const c = readCalendar(ICS);
+    expect(c).toMatchObject({ name: "Studio", colour: "#30A46C" });
+    const [life, hol] = c.events;
+    expect(life).toMatchObject({ title: "Life drawing, room 2", start: "2026-12-16", startTime: "14:00", end: "2026-12-16", endTime: "15:30", alarms: [15], except: ["2026-12-18"] });
+    expect(life!.rule).toEqual({ freq: "WEEKLY", interval: 1, count: 4, byDay: [3, 5] });
+    expect(hol).toMatchObject({ start: "2026-12-24", end: "2026-12-25" });
+    expect(hol!.startTime).toBeUndefined();
+    // the same calendar after a round trip
+    const again = readCalendar(writeCalendar(c));
+    expect(again.events.map(({ extra, ...e }) => e)).toEqual(c.events.map(({ extra, ...e }) => e));
+    expect(writeCalendar(c)).toContain("X-OTHER:kept");
+    expect(writeCalendar(c)).toContain("BEGIN:VTIMEZONE");
+    expect(writeCalendar(c).split("\r\n").every((l) => l.length <= 75)).toBe(true);
+  });
+  it("lists the times a repeating event happens", () => {
+    const [life, hol] = readCalendar(ICS).events;
+    // Wed 16, (Fri 18 left out), Wed 23, Fri 25: four counted, three shown
+    expect(occurrences(life!, "2026-12-01", "2027-01-31").map((o) => o.start)).toEqual(["2026-12-16", "2026-12-23", "2026-12-25"]);
+    expect(occurrences(hol!, "2026-12-25", "2026-12-25").map((o) => o.start)).toEqual(["2026-12-24"]); // (its second day is in view)
+    const daily = readCalendar(newCalendar("x")).events;
+    expect(daily).toEqual([]);
+    const monthly = readCalendar(ICS.replace("RRULE:FREQ=WEEKLY;BYDAY=WE,FR;COUNT=4", "RRULE:FREQ=MONTHLY;INTERVAL=2").replace("EXDATE;TZID=Europe/Paris:20261218T140000\r\n", "")).events[0]!;
+    expect(occurrences(monthly, "2027-01-01", "2027-06-30").map((o) => o.start)).toEqual(["2027-02-16", "2027-04-16", "2027-06-16"]);
+  });
+});
+
+describe("alarms", () => {
+  it("rings tasks' reminders and events' reminders in order, never a done task", () => {
+    const tasks = readTasks(NOTE);
+    const calendar = readCalendar(ICS);
+    const from = momentOf("2026-12-16", "00:00"), to = momentOf("2026-12-18", "23:59");
+    const a = alarmsBetween({ tasks: [{ hash: "n1", name: "Page 4.md", tasks }], calendars: [{ hash: "c1", calendar }] }, from, to);
+    expect(a.map((x) => [x.kind, x.title, new Date(x.at).getHours(), new Date(x.at).getMinutes()])).toEqual([
+      ["event", "Life drawing, room 2", 13, 45],
+      ["task", "Thumbnails", 15, 0],
+      ["task", "Colours", 9, 30],
+    ]);
+    expect(a[1]!.detail).toBe("Page 4");
+    const ticked = readTasks(changeTask(NOTE, tasks[2]!, { status: "x" }, "2026-12-16")!);
+    expect(alarmsBetween({ tasks: [{ hash: "n1", name: "Page 4.md", tasks: ticked }], calendars: [] }, from, to).map((x) => x.title)).toEqual(["Colours"]);
+  });
+});

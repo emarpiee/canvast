@@ -1,0 +1,39 @@
+import { esc } from "../ui/format";
+import { ICONS } from "../ui/icons";
+import { type Day, dayWords, daysBetween, repeatWords, timeWords, today } from "./dates";
+import { type Task, isDone } from "./tasks";
+
+/** The look of a task, the same in the list of tasks, on a board's card and on the calendar: its words, its tags and its chips. */
+
+const PRIORITY_WORDS = ["", "Low", "Medium", "High"] as const;
+
+/** Its words, with each #tag as a chip. */
+export function taskWords(text: string): string {
+  return esc(text).replace(/(^|\s)#([\p{L}\p{N}_/-]+)/gu, (_m, sp: string, tag: string) => `${sp}<span class="pl-tag">#${tag}</span>`);
+}
+
+/** How near a day is: past (overdue), today, soon (this week), later. */
+export function dayTone(day: Day, done = false, now = Date.now()): "late" | "today" | "soon" | "later" {
+  const n = daysBetween(today(now), day);
+  return n < 0 && !done ? "late" : n === 0 ? "today" : n <= 7 ? "soon" : "later";
+}
+
+/** Its chips: its day, its reminder, its repeat, its priority (and, when asked, its note). */
+export function taskChips(t: Task, note?: { title: string; hash: string }): string {
+  const out: string[] = [];
+  const day = t.due ?? t.scheduled;
+  if (day) out.push(`<span class="pl-chip is-${dayTone(day, isDone(t))}" title="${t.due ? "Due" : "Scheduled"} ${esc(day)}">${ICONS.calendarDays}${esc(dayWords(day))}</span>`);
+  if (t.remind) out.push(`<span class="pl-chip" title="Reminder ${esc(`${t.remind.day} ${t.remind.time}`)}">${ICONS.bell}${esc(t.remind.day === day ? timeWords(t.remind.time) : `${dayWords(t.remind.day)} ${timeWords(t.remind.time)}`)}</span>`);
+  if (t.repeat) out.push(`<span class="pl-chip" title="Repeats ${esc(repeatWords(t.repeat))}">${ICONS.repeat}</span>`);
+  if (t.priority) out.push(`<span class="pl-chip is-p${t.priority}" title="${PRIORITY_WORDS[t.priority]} priority">${ICONS.triangleAlert}</span>`);
+  if (note) out.push(`<button type="button" class="pl-chip is-note" data-open-note="${esc(note.hash)}" data-command="go.notes" title="Open its note">${ICONS.fileText}${esc(note.title)}</button>`);
+  return out.join("");
+}
+
+/** A task's checkbox: its state for a screen reader, `[/]` (doing) shown half. */
+export const taskBox = (t: Pick<Task, "status">, name: string): string =>
+  `<input type="checkbox" class="pl-check${t.status === "/" ? " is-doing" : ""}" data-command="planner.setTask" ${isDone(t) ? "checked" : ""} aria-label="${esc(isDone(t) ? `Not done: ${name}` : `Done: ${name}`)}">`;
+
+/** An empty page's words: what it is for and how to start. */
+export const emptyHtml = (icon: string, title: string, lines: readonly string[]): string =>
+  `<div class="pl-empty">${icon}<strong>${esc(title)}</strong>${lines.map((l) => `<span>${l}</span>`).join("")}</div>`;

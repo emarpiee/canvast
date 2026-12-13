@@ -1,4 +1,5 @@
 import { commandGuard, internal } from "../commands/guard";
+import { planner } from "../planner";
 import { copiesWritten } from "../settings/local-copy";
 import { clipboardState } from "./actions";
 import { commands } from "../commands/registry";
@@ -216,6 +217,8 @@ export interface DebugHook {
   /** Organize the library as its panel does, with the library's undo: a new folder (`id`, `name`, parent id or ""), file an item (`hash`, folder id or "" for none), rename an item or a folder, undo, redo. */
   /** Each open note as markdown or text, and whether that keeps all of it (what Save asks about). */
   notesAsText(): Array<{ name: string; text: string }>;
+  /** The text of the Notes view's note, board or calendar of this name, as its file holds it now (null: none). */
+  plannerText(name: string): Promise<string | null>;
   /** Whether a desktop backup's key file opens with a password here (the browser's scrypt): true, false, or the error it threw. */
   backupKeyOpens(keyText: string, password: string): Promise<boolean | string>;
   /** The desktop library mirror's kept state (its folders, the folders seen on disk), for a failing test to say. */
@@ -610,6 +613,13 @@ export function installDebugHook(
       else await session.moveCanvas(a, b, c);
     },
     notesAsText: () => openNotesAsText(),
+    plannerText: async (name) => {
+      const p = planner();
+      if (!p) return null;
+      await p.store.refresh();
+      const r = p.store.named(name);
+      return r ? p.store.readText(r.hash) : null;
+    },
     libraryOp: async (op, a = "", b = "", c = "") => {
       if (op === "createFolder") await session.organize((cat) => cat.createFolder(b, c || null, a));
       else if (op === "file") await session.organize((cat) => cat.updateMeta(a, b ? { addFolders: [b] } : { clearFolder: true }));
