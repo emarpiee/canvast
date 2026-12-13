@@ -2620,7 +2620,7 @@ Reach what fits the object under the pointer with a right click.
 | In every menu | |
 | --- | --- |
 | Colours by family | An action's words and icon say what it does: green what makes (Add, New, Insert, Duplicate, Restore), blue what goes through the clipboard (Copy, Cut, Paste), amber what moves (Move, Send, Bring, Organize), violet what hides (Hide, Lock, Encrypt, Conceal), red what takes away (Delete, Remove, Empty) |
-| Long lists | A list of many short choices (a note's task states) opens in two columns, never taller than the window |
+| Long lists | A menu is at most about sixteen rows tall, and scrolls past them (the many colours of a selection, any long list); a list of many short choices (a note's task states) opens in two columns |
 
 ### The info bar
 

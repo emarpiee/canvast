@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.39 — Menus a size of their own (2026-12-14)
+
+- **Changed:** a long menu (the many colours of a selection, any other) is at most about sixteen rows tall and scrolls, instead of taking the window's whole height ([Context menus](README.md#context-menus))
+
+### For developers
+
+- `--menu-max` (sixteen `--menu-h`, by Density) caps `.pop-menu`, the one menu of the app. Test: `editing.spec` (the colours menu)
+
 ## 1.4.38 — A clear canvas while it moves; corners for any mix (2026-12-13)
 
 - **Changed:** while the view pans or zooms, the selection's chips at the top and the Actions bar docked at the bottom step aside too (as those by the selection did), and a chip's open options close; they come back when it rests ([Moving around](README.md#moving-around))

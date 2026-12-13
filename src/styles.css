@@ -1229,7 +1229,7 @@ input[type="radio"]:checked::before { content: ""; width: var(--sp-3); height: v
    Every floating element on the canvas has the same height (a 36 px control and 4 px of padding on each side, 44 px), the same
    radius, border and shadow, sits 12 px from the window edge, and keeps 8 px from its neighbour. */
 :root { --status-pad: var(--s-2); --status-h: calc(var(--ctl) + 2 * var(--status-pad) + 1px); } /* (the status bar of the canvas and of the library: one height, room around its buttons) */
-:root { --edge: 12px; --ctl: 36px; --pad: 4px; --gap: 2px; --near: 8px; --field-h: var(--sp-11); --menu-h: 34px; --list-h: var(--sp-12); } /* (--field-h: the height of an input or select in a bar; --menu-h: a row of a menu) */
+:root { --edge: 12px; --ctl: 36px; --pad: 4px; --gap: 2px; --near: 8px; --field-h: var(--sp-11); --menu-h: 34px; --list-h: var(--sp-12); --menu-max: calc(16 * var(--menu-h)); } /* (--field-h: the height of an input or select in a bar; --menu-h: a row of a menu; --menu-max: the tallest a menu grows, past it it scrolls) */
 /* The thickness every floating bar has (the Properties bar, the Actions bar, the dock, the rail, the view controls, the view tabs): a control, the padding on both sides and the border. */
 :root { --bar-h: calc(var(--ctl) + 2 * var(--pad) + 2px); }
 .rail, .dock, .toolbar, .view-switch, .hud-controls, .ctx-bar, .props-near { padding: var(--pad); gap: var(--gap); border-radius: var(--r-lg); border: var(--line-w) solid var(--hud-border); background: var(--hud-bg); box-shadow: var(--hud-lift); backdrop-filter: blur(8px); }
@@ -2381,7 +2381,7 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .pop-menu button { display: flex; align-items: center; gap: var(--pair-gap); width: 100%; min-height: var(--menu-h); padding: 0 var(--pair-pad); font: var(--font-control); color: inherit; text-align: left; background: transparent; border: 0; border-radius: var(--r-md); cursor: pointer; }
 .pop-menu button:hover:not(:disabled), .pop-menu button:focus-visible { background: var(--hud-hover); outline: 0; }
 /* A menu never grows past the window: it scrolls. A compact one has closer rows (a long list to choose from). */
-.pop-menu { max-height: calc(100dvh - 2 * var(--edge)); overflow-y: auto; }
+.pop-menu { max-height: min(var(--menu-max), calc(100dvh - 2 * var(--edge))); overflow-y: auto; } /* (a long list, as a selection's many colours, scrolls in a menu of its size, never the window's height) */
 .pop-menu.is-compact button { min-height: var(--field-h); gap: var(--s-4); font: var(--font-value); }
 .pop-menu.is-compact .menu-hint { display: inline; margin-left: var(--s-4); }
 .pop-menu.is-compact .menu-text { display: flex; align-items: baseline; gap: var(--s-4); }

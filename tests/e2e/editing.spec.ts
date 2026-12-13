@@ -1146,6 +1146,9 @@ test("the colours of a big selection: seven chips, then one \"+N\" button that l
   await expect(row.locator("[data-sel-more]")).toHaveAccessibleName(/^2 more colours/);
   await row.locator("[data-sel-more]").click();
   await expect(p.locator(".pop-menu [role=menuitem]")).toHaveCount(2);
+  // A menu is never as tall as the window: past sixteen rows it scrolls (a selection of many colours, any long menu).
+  const cap = await p.locator(".pop-menu").evaluate((e) => ({ max: parseFloat(getComputedStyle(e).maxHeight), row: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--menu-h")), win: window.innerHeight }));
+  expect(cap.max).toBeLessThanOrEqual(Math.min(cap.row * 16, cap.win) + 1);
 });
 
 test("Reset size on several keeps their layout: each is its own size again, and they move apart only as far as it takes to keep their gap", async ({ app }) => {
