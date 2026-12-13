@@ -46,8 +46,8 @@ test("B7: where PhotoCraft's brush paints against the pointer", async ({ app }) 
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0;
     for (let y = 0; y < B.height; y++) for (let x = 0; x < B.width; x++) {
       const i = (y * B.width + x) * 4;
-      const d = Math.abs(B.data[i]! - A.data[i]!) + Math.abs(B.data[i + 1]! - A.data[i + 1]!) + Math.abs(B.data[i + 2]! - A.data[i + 2]!);
-      if (d > 60) (n++, (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (y0 = Math.min(y0, y)), (y1 = Math.max(y1, y)));
+      const dark = (D: ImageData) => D.data[i]! + D.data[i + 1]! + D.data[i + 2]! < 200;
+      if (dark(B) && !dark(A)) (n++, (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (y0 = Math.min(y0, y)), (y1 = Math.max(y1, y)));
     }
     return { w: B.width, n, x0, x1, y0, y1 };
   }, [before, after]);

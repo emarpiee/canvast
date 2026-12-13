@@ -26,7 +26,7 @@ on:
       project:
         description: "With a spec: the browser set-up it runs in"
         type: choice
-        options: [chromium, chromium-cpu, chromium-dpr2, firefox, b7-emulated, b7-forced]
+        options: [chromium, chromium-cpu, chromium-dpr2, firefox, b7-emulated, b7-forced, b7-two]
         default: chromium
       repeat:
         description: "With a spec: how many times it runs (a failure that comes now and then shows up)"
