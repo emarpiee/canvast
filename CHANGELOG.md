@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.30 — Palette: every button found (2026-12-13)
+
+- **Fixed before release:** a bar button whose command needs a value (as **Object names** on the view bar) is listed in the command palette again under its own name ([Find any command](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- A bar entry is merged only into a command the palette lists and runs as it is (listed, not quiet, no required value)
+
 ## 1.4.29 — Missing items kept up to date (2026-12-13)
 
 - **Fixed before release:** in the desktop app, a file added to the library folder from outside could stay counted as missing for a moment after it arrived, so a note's picture of it was not shown ([The Library](README.md#the-library))

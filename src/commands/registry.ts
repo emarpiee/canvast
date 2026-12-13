@@ -89,7 +89,8 @@ export class CommandRegistry {
     const byId = new Map(out.map((c) => [c.id, c]));
     return out.filter((c) => {
       const same = c.paletteOnly && c.paletteOf && !c.paletteShows ? byId.get(c.paletteOf) : undefined;
-      if (!same || same === c) return true;
+      // (only into a command the palette lists and runs as the button does: one that needs values, or is not listed, keeps the button's entry)
+      if (!same || same === c || same.unlisted || same.quiet || (!same.takes && same.options?.some((o) => o.required))) return true;
       if (!same.kinds!.includes(c.kind!)) same.kinds!.push(c.kind!);
       same.words = `${same.words ?? ""} ${c.title} ${c.words ?? ""}`.trim(); // (found by the button's name too)
       return false;
