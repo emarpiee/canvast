@@ -1047,6 +1047,20 @@ test("viewer: opens from a card, steps through the library with a filmstrip, and
   await expect(grey).toHaveAttribute("aria-pressed", "false");
   await p.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
+  // The open item deleted: the viewer stays, on the item before it (the first one gone: on the next); it closes when none is left.
+  await p.getByTestId("asset-card").nth(1).dblclick();
+  await expect(viewer.locator(".viewer-pos")).toHaveText("2 of 3");
+  const before = await p.getByTestId("asset-card").nth(0).getAttribute("data-hash");
+  if (await p.getByTestId("asset-inspector").isHidden()) await p.keyboard.press("i");
+  await p.getByTestId("asset-delete").click();
+  await expect(p.getByTestId("asset-card")).toHaveCount(2);
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator(".viewer-pos")).toHaveText("1 of 2");
+  await expect(viewer.locator(".film-item.is-current")).toHaveAttribute("data-hash", before!);
+  await p.getByTestId("asset-delete").click();
+  await expect(viewer.locator(".viewer-pos")).toHaveText("1 of 1");
+  await p.getByTestId("asset-delete").click();
+  await expect(viewer).toBeHidden();
   expect(app.consoleErrors).toEqual([]);
 });
 

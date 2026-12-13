@@ -1060,6 +1060,7 @@ Check a print's values: see it in greyscale in the viewer.
 | **Moving** | The arrows go to the previous and next file; a click on the left or right edge does too (Settings > Media and playback) |
 | **Controls** | The button beside the details button (or `F`) hides and shows them; with them hidden, the picture gets their room, and they come back while the pointer is about as near their edge as they are tall (a note's header then waits at the bottom, as its own toolbar is at the top) |
 | **Back to the library** | **Library**, at the left of its header, or `Esc` goes back to the grid; the viewer and its details panel fill the page edge to edge |
+| **Deleting** | Deleting the open file keeps the viewer open, on the file before it in the list (the first one deleted: the next); it closes when none is left |
 | **Background** | A button switches the background behind the picture: chequered, grey, black, white and the theme's own colour |
 | **Greyscale** | Another button shows the picture in greyscale for now (it goes with the next item or on closing, and the file stays as it is) |
 | **Where it is used** | The details show where an item is used (*Used on 3 canvases (4 times)*, then each canvas with its own count; past five canvases, **Show all** lists the rest), and the locate button beside one takes you to it on the canvas at any depth |

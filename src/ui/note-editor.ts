@@ -350,10 +350,16 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
 
   /** The names `[[` links can reach (notes without `.md`, files whole, `canvas:` names), in lower case; read once the editor is open. */
   let known: Set<string> | null = null;
-  void host.linkables().then((list) => {
-    known = new Set(list.flatMap((l) => [l.key.toLowerCase(), l.name.toLowerCase()]));
-    editor?.refresh();
-  }, () => undefined);
+  /** Read when a link is first drawn (a note with none never reads the library's names). */
+  let knowing = false;
+  const knowLinks = (): void => {
+    if (knowing) return;
+    knowing = true;
+    void host.linkables().then((list) => {
+      known = new Set(list.flatMap((l) => [l.key.toLowerCase(), l.name.toLowerCase()]));
+      editor?.refresh();
+    }, () => undefined);
+  };
   let editor!: MarkdownEditor;
   /** A write of this note's (a save, a note made, files put in) as its command, on this note: its value. */
   const viaCommand = <T>(id: string, o: Record<string, unknown>): Promise<T | undefined> => {
@@ -387,7 +393,7 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
       open: (f) => host.open(hostLink(f)),
       links: async () => (await host.linkables()).map((l) => ({ target: l.key, label: l.name, ...(l.key !== l.name ? { detail: l.key } : {}) })),
       // (a link to nothing is drawn muted; known once the library's names have been read)
-      wikiExists: (target) => (known ? known.has(target.toLowerCase()) || known.has(target.toLowerCase().split("/").pop()!) : undefined),
+      wikiExists: (target) => (known ? known.has(target.toLowerCase()) || known.has(target.toLowerCase().split("/").pop()!) : (knowLinks(), undefined)),
       languages: CODE_LANGUAGES.filter((l) => !/^(js|ts|py|sh|shell|yml|md|cs|c\+\+)$/.test(l)),
       tags: () => host.tags(),
       files: (files) => viaCommand<string | null>("notes.addFiles", { files }).then((v) => v ?? null),

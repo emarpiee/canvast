@@ -134,6 +134,8 @@ export interface CatalogStore {
   /** The desktop app: the Library view lists a page at a time (absent: it lists from `list()`). */
   readonly pages?: LibraryPages;
   list(): Promise<CatalogListing>;
+  /** Every folder, the hidden ones too, without the items (what a path needs). */
+  allFolders(): Promise<AssetFolder[]>;
   /** The listing again only when something changed since `prev` (null when nothing did). */
   relist(prev: CatalogListing): Promise<CatalogListing | null>;
   entry(hash: string): Promise<CatalogEntry | undefined>;

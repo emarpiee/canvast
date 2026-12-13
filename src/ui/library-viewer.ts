@@ -199,7 +199,10 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     if (lastLinks?.hash === hash && lastLinks.hiddenMode === ctx.hiddenMode && ctx.inspector.dataset["hash"] === hash) paintLinks(hash, lastLinks.cards); // (at once, so a card does not go and come back)
     if (linksBusy) return void (linksNext = hash);
     linksBusy = true;
-    const cards = await ctx.session.linkCards(hash, ctx.hiddenMode).catch(() => null);
+    // (after the item is on screen and drawn: the cards are read when nothing waits for them)
+    await opening;
+    await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    const cards = ctx.inspector.dataset["hash"] === hash ? await ctx.session.linkCards(hash, ctx.hiddenMode).catch(() => null) : null;
     linksBusy = false;
     if (linksNext !== null) {
       const next = linksNext;
@@ -680,18 +683,26 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
    * it before it says which item it replaces, so a viewer just closed for the old one opens again on the new.
    */
   const versionOf = new Map<string, string>();
-  let goneAt: { hash: string; at: number } | null = null;
+  /** The item that was open and went (`then`: the one the viewer moved on to), for a moment: its new version, coming late, opens in its place. */
+  let goneAt: { hash: string; at: number; then?: string } | null = null;
   ctx.session.onVersion((from, to) => {
     if (!ctx.root.isConnected) return;
     versionOf.set(from, to);
     if (slideHash === from && !ctx.viewer.hidden) void showSlide(to);
-    else if (goneAt?.hash === from && performance.now() - goneAt.at < 5000 && ctx.viewer.hidden) void showSlide(to);
+    else if (goneAt?.hash === from && performance.now() - goneAt.at < 5000 && (ctx.viewer.hidden || (goneAt.then !== undefined && slideHash === goneAt.then))) void showSlide(to);
     goneAt = null;
   });
   /** Back and forward through the items shown here (file-history.ts): every item shown is a step, by a link, the strip or the arrows. */
   const history = ctx.navPlace ? new FileHistory(ctx.navPlace, { show: async (h) => (await showSlide(h), slideHash === h && !ctx.viewer.hidden), root: () => ctx.viewer }) : null;
   if (history) (history.listen(ctx.viewer), wireNav(ctx.viewer, history));
-  const showSlide = async (hash: string): Promise<void> => {
+  /** The item being opened in the viewer, until it is shown: what is only described (its link cards) waits for it, never the other way. */
+  let opening: Promise<void> = Promise.resolve();
+  const showSlide = (hash: string): Promise<void> => {
+    const p = showSlideNow(hash);
+    opening = p.catch(() => undefined);
+    return p;
+  };
+  const showSlideNow = async (hash: string): Promise<void> => {
     if (!ctx.entryOf(hash)) await ctx.ensure([hash]).catch(() => undefined); // (a long library: what a link points at need not be on a page read yet)
     if (!ctx.entryOf(hash)) {
       // (a note just saved as a new version is not listed yet, and shows by itself when it is: only what is really gone is said)
@@ -1107,7 +1118,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
     get eng() { return eng; },
     fillLinks,
     filmMounted,
-    get goneAt() { return goneAt; }, set goneAt(v: { hash: string; at: number; } | null) { goneAt = v; },
+    get goneAt() { return goneAt; }, set goneAt(v: { hash: string; at: number; then?: string } | null) { goneAt = v; },
     labelGround,
     get note() { return note; },
     renderFilm,

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.37 — Notes open at once; deleting in the viewer (2026-12-13)
+
+- **Fixed:** a note took about a second to open in a large library (and any file opened a little late): the details' *Linked from* and *Links* went through the whole library and every note each time. Now a note opens as fast as a picture, whatever the library's size, and the link cards follow a moment after ([Linked from and Links](README.md#writing))
+- **Changed:** deleting the file open in the viewer keeps the viewer open, on the file before it (the first one: the next); it closes only when none is left ([The viewer](README.md#the-viewer))
+
+### For developers
+
+- `Session.linkIndexNow`: the listing and the notes that link to anything, kept until the library changes (`emitAssets`, except usage alone, and `AssetLibrary.onStored`); `backlinks` and `linkCards` read it. The viewer reads the link cards after the item is shown (`opening`). A note's editor host reads the folders (`CatalogStore.allFolders`, new) and its own entry, and the whole library only when a link, tag, template or the picker asks (`Session.hashAtPath` finds a file of the workspace folder without it); the link names that grey out missing `[[links]]` are read when a link is first drawn. Measured on a 30,000-item library (2,000 notes): a note's open 1.0 s → 0.2 s, a picture's 0.22 s → 0.18 s. Test: `assets.spec` viewer (delete while open)
+
 ## 1.4.36 — Import menu as before (2026-12-13)
 
 - **Fixed before release:** the Import menu's **New note** row is taken out again: New note stays the button at the top right ([Writing](README.md#writing))

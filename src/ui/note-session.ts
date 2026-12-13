@@ -127,14 +127,29 @@ export class OpenNote {
     return this.saving;
   }
 
-  /** What the editor needs from the library, read once when the note opens. */
+  /**
+   * What the editor needs from the library. The note opens on its own entry and the folders alone: the whole library (every item, for
+   * links, tags, templates and the picker) is read only when one of those is first asked for, and again after `reread` only when asked
+   * again, so a note opens as fast in a library of a hundred thousand items as in an empty one.
+   */
   private async host(): Promise<NoteHost> {
     const { session, assets } = this.deps;
     const hash = this.hash;
-    const listing = await session.catalog?.list().catch(() => null);
-    let folders = listing?.folders ?? [];
-    const shownOf = (l: typeof listing): CatalogEntry[] => (l?.entries ?? []).filter((x) => x.present && (this.place.hidden() || !meta(x).hidden));
-    const all: CatalogEntry[] = shownOf(listing);
+    let folders = (await session.catalog?.allFolders().catch(() => null)) ?? [];
+    const shown = (x: CatalogEntry & { present?: boolean }): boolean => x.present !== false && (this.place.hidden() || !meta(x).hidden);
+    /** Every item a note may reach, read at the first need (null: not yet). */
+    let all: Promise<CatalogEntry[]> | null = null;
+    const known = (): Promise<CatalogEntry[]> =>
+      (all ??= (async () => {
+        const l = await session.catalog?.list().catch(() => null);
+        if (l) folders = [...l.folders, ...(l.hiddenFolders ?? [])];
+        return (l?.entries ?? []).filter(shown);
+      })());
+    /** One item, without reading them all. */
+    const entryOf = async (h: string): Promise<CatalogEntry | undefined> => {
+      const x = await session.catalog?.entry(h).catch(() => undefined);
+      return x && x.state === "active" && shown(x) ? x : undefined;
+    };
     const pathOf = (x: Pick<CatalogEntry, "hash" | "name" | "folderIds">): Promise<string[]> => session.itemPath(x, folders);
     const item = (x: CatalogEntry): NoteItem => ({ hash: x.hash, name: x.name, type: x.type });
     const fits = (kind: AttachKind | "any", x: CatalogEntry): boolean => kind === "any" || kind === "file" || (x.type.startsWith(`${kind}/`) && !x.card);
@@ -143,7 +158,7 @@ export class OpenNote {
       for (const h of await this.place.importFiles(files)) {
         const x = await session.catalog?.entry(h).catch(() => undefined);
         if (!x) continue;
-        if (!all.some((y) => y.hash === h)) all.push(x);
+        if (all) void all.then((list) => void (list.some((y) => y.hash === h) || list.push(x)));
         got.push(item(x));
       }
       return got;
@@ -153,41 +168,46 @@ export class OpenNote {
       const h = await this.place.newNote(file);
       const x = h ? await session.catalog?.entry(h).catch(() => undefined) : undefined;
       if (!x) return undefined;
-      if (!all.some((y) => y.hash === h)) all.push(x);
+      if (all) void all.then((list) => void (list.some((y) => y.hash === h) || list.push(x)));
       return item(x);
     };
     // What is offered (the picker, link and tag suggestions) leaves out a concealed folder's items; a link already written still finds them.
-    const offered = (): CatalogEntry[] => {
+    const offered = async (): Promise<CatalogEntry[]> => {
+      const list = await known();
       const hush = concealedUnder(folders, JSON.parse(this.deps.settings.get("library.concealed")) as string[]);
-      return hush ? all.filter((x) => !(x.folderIds ?? []).some((id) => hush.has(id))) : all;
+      return hush ? list.filter((x) => !(x.folderIds ?? []).some((id) => hush.has(id))) : list;
     };
-    const self = all.find((x) => x.hash === hash);
+    const self = await session.catalog?.entry(hash).catch(() => undefined);
     const dir = (await pathOf(self ?? { hash, name: this.name, folderIds: [] })).slice(0, -1);
     const host: NoteHost = {
       dir,
       async reread() {
-        const now = await session.catalog?.list().catch(() => null);
-        if (!now) return;
-        folders = now.folders;
-        all.splice(0, all.length, ...shownOf(now));
+        // (read again at the next need, not now: a note open while files come in does not read the library at each one)
+        all = null;
+        folders = (await session.catalog?.allFolders().catch(() => null)) ?? folders;
       },
       async find(t) {
-        const x = "hash" in t ? all.find((y) => y.hash === t.hash) : await session.itemAtPath(t, all, folders);
+        if ("hash" in t) {
+          const x = await entryOf(t.hash);
+          return x ? item(x) : null;
+        }
+        // (a file of the workspace folder: by its place on the disk, without reading the library)
+        const at = await session.hashAtPath(t);
+        const quick = at ? await entryOf(at) : undefined;
+        if (quick) return item(quick);
+        const x = await session.itemAtPath(t, await known(), folders);
         return x ? item(x) : null;
       },
       blob: async (h) => (await assets.record(h).catch(() => undefined))?.blob ?? null,
-      pathOf: (h) => {
-        const x = all.find((y) => y.hash === h);
-        return pathOf(x ?? { hash: h, name: "", folderIds: [] });
-      },
+      pathOf: async (h) => pathOf((await entryOf(h)) ?? { hash: h, name: "", folderIds: [] }),
       async choose(kind) {
-        const list = offered().filter((x) => fits(kind, x)).sort((a, b) => b.importedAt - a.importedAt);
+        const list = (await offered()).filter((x) => fits(kind, x)).sort((a, b) => b.importedAt - a.importedAt);
         const chosen = await openLibraryPicker(
           null,
           list.map((x) => ({ hash: x.hash, name: x.name, ...(x.type.startsWith("image/") && !x.card ? {} : { chip: chipOf(x.name, x.type) }), thumb: () => session.thumbBlob(x.hash) })),
           { noun: NOUNS[kind], importFiles: { accept: kind === "file" || kind === "any" ? "" : `${kind}/*`, run: async (files) => (await take(files)).map((i) => i.hash) } },
         );
-        const x = chosen ? all.find((y) => y.hash === chosen) : undefined;
+        const x = chosen ? await entryOf(chosen) : undefined;
         return x ? item(x) : null;
       },
       importFiles: take,
@@ -195,12 +215,12 @@ export class OpenNote {
         // A note by its name without `.md`, any other file by its whole name; a name two items share gets its folders in front.
         const keyOf = (x: CatalogEntry): string => (noteKindOf(x.name) === "md" ? x.name.replace(/\.(md|markdown)$/i, "") : x.name);
         const count = new Map<string, number>();
-        const shown = offered();
-        for (const x of shown) count.set(keyOf(x).toLowerCase(), (count.get(keyOf(x).toLowerCase()) ?? 0) + 1);
+        const reach = await offered();
+        for (const x of reach) count.set(keyOf(x).toLowerCase(), (count.get(keyOf(x).toLowerCase()) ?? 0) + 1);
         const canvases = (session.tree?.boards ?? []).flatMap(({ board, canvases }) => canvases.map((c) => ({ key: `canvas:${c.name}`, name: c.name, hash: board.id })));
         return Promise.all([
           ...canvases,
-          ...shown.filter((x) => x.hash !== hash).map(async (x) => {
+          ...reach.filter((x) => x.hash !== hash).map(async (x) => {
             const key = keyOf(x);
             if ((count.get(key.toLowerCase()) ?? 0) < 2) return { key, name: key, hash: x.hash };
             const path = (await pathOf(x)).slice(0, -1);
@@ -213,10 +233,10 @@ export class OpenNote {
         const found = link.startsWith(WIKI) ? await host.findWiki(decodeURIComponent(link.slice(WIKI.length))) : target ? await host.find(target) : null;
         return found ? ((await session.thumbBlob(found.hash)) ?? null) : null;
       },
-      tags: async () => [...new Set(offered().flatMap((x) => x.tags ?? []))].sort((a, b) => a.localeCompare(b)),
+      tags: async () => [...new Set((await offered()).flatMap((x) => x.tags ?? []))].sort((a, b) => a.localeCompare(b)),
       async findWiki(target) {
         const t = wikiTarget(target);
-        const named = all.filter((x) => x.name.toLowerCase() === t.name || wikiKeyOf(x.name) === t.name);
+        const named = (await known()).filter((x) => x.name.toLowerCase() === t.name || wikiKeyOf(x.name) === t.name);
         if (named.length < 2 || !t.dirs.length) return named[0] ? item(named[0]) : null;
         for (const x of named) {
           const dirs = (await pathOf(x)).slice(0, -1).map((d) => d.toLowerCase());
@@ -252,7 +272,7 @@ export class OpenNote {
         })();
       },
       async templates() {
-        const tagged = all.filter((x) => x.hash !== hash && noteKindOf(x.name) && meta(x).tags.some((t) => t.toLowerCase() === TEMPLATE_TAG));
+        const tagged = (await known()).filter((x) => x.hash !== hash && noteKindOf(x.name) && meta(x).tags.some((t) => t.toLowerCase() === TEMPLATE_TAG));
         const read = await Promise.all(
           tagged.map(async (x) => {
             const blob = (await assets.record(x.hash).catch(() => undefined))?.blob;

@@ -688,6 +688,10 @@ export class AssetCatalog implements CatalogStore {
     });
   }
 
+  async allFolders(): Promise<AssetFolder[]> {
+    return this.readFolders(this.db.transaction(["meta"], "readonly"));
+  }
+
   private async readFolders(tx: IDBTransaction): Promise<AssetFolder[]> {
     return (await req(tx.objectStore("meta").get(FOLDERS_KEY) as IDBRequest<AssetFolder[] | undefined>)) ?? [];
   }

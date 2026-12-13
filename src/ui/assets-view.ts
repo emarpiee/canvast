@@ -2026,6 +2026,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         // Not in the listing: closed only once the library says it is gone. A new version of an open note (its properties written into its
         // file, saved here or elsewhere) may be listed a moment after this redraw: closing on that alone shut the editor under the person.
         const h = vw.slideHash;
+        const was = filmOf ?? []; // (the list as it was shown, with the item still in it: where its neighbours were)
         void (async () => {
           await ensure([h]).catch(() => undefined);
           if (vw.slideHash !== h || viewer.hidden) return;
@@ -2034,7 +2035,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           if (vw.slideHash === h && !viewer.hidden && (!e || e.state !== "active")) {
             const next = vw.versionOf.get(h);
             if (next) return void vw.showSlide(next); // (saved again, by PhotoCraft or another program: its new version, in its place)
-            vw.goneAt = { hash: h, at: performance.now() };
+            // Deleted (here or elsewhere): the viewer stays open on the item before it in the list, else the one after; closed only when none is left.
+            const now = vw.viewList().at;
+            const i = was.indexOf(h);
+            const then = i < 0 ? undefined : [...was.slice(0, i).reverse(), ...was.slice(i + 1)].find((x) => now.has(x));
+            vw.goneAt = { hash: h, at: performance.now(), ...(then ? { then } : {}) };
+            if (then) return void vw.showSlide(then);
             vw.closeSlide();
           }
         })();

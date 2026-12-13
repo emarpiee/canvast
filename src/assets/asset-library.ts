@@ -253,6 +253,8 @@ export class AssetLibrary {
 
   /** Told once when storage is nearly full (set by the app, which shows it as a notice). */
   onNotice: ((text: string) => void) | null = null;
+  /** Told when an item's entry is stored (an import, a new version): what was read of the library is old. */
+  onStored: (() => void) | null = null;
 
   /** Import a file: hash, decode (validates it is an image), store once. */
   async importFile(file: Blob & { name?: string }): Promise<AssetRecord> {
@@ -398,6 +400,7 @@ export class AssetLibrary {
   /** Store the original (when new) and its library entry; a new one gets its thumbnail made in the background. */
   private async save(record: AssetRecord, writeBytes: boolean): Promise<void> {
     await this.store!.put(record, writeBytes);
+    this.onStored?.();
     if (writeBytes) this.queueThumb(record);
   }
 

@@ -284,6 +284,10 @@ export class DesktopCatalog implements CatalogStore {
     return { entries: out, missing: prev.missing, pendingDeletion: entries.length - active.length, ...folders };
   }
 
+  allFolders(): Promise<AssetFolder[]> {
+    return this.lib.folders();
+  }
+
   async list(): Promise<CatalogListing> {
     // (which files are there is looked at in the main process: the records of a million files never come here)
     const [folders, entries, absent] = await Promise.all([this.lib.folders(), this.lib.entries(), this.lib.calls.absent(true)]);

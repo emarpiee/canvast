@@ -13,7 +13,7 @@ import type { PathTarget } from "../notes/note-file";
 import { nameBase } from "../storage/workspace-names";
 import type { NoteKind } from "../notes/note-file";
 import { MAX_FIELD_KEY, MAX_FIELD_VALUE, MAX_NOTE, MAX_TAG_TEXT, folderPath } from "../assets/asset-catalog";
-import type { AssetFolder, CatalogEntry } from "../assets/asset-catalog";
+import type { AssetFolder, CatalogEntry, CatalogListing } from "../assets/asset-catalog";
 import type { MetaChange } from "../assets/asset-catalog";
 import { HOME, deserializeCamera, fitRect, zoomLevel } from "../core/camera";
 import { startStep } from "./startup-log";
@@ -100,6 +100,9 @@ export interface LinkCards {
 /** The name a newly placed item keeps as its layer's: the file's now. A hidden item's name is never written on a canvas. */
 const placedNameOf = (e: { name: string; hidden?: boolean } | undefined): { placedName?: string } => (e && !e.hidden ? { placedName: e.name } : {});
 
+/** What the link cards read: the library, by hash, and the notes that link to anything (see `Session.linkIndexNow`). */
+type LinkIndex = { listing: CatalogListing; byHash: Map<string, CatalogEntry>; notes: Array<{ e: CatalogEntry; links: { wiki: string[]; paths: string[] } }>; dirs: Map<string, Promise<string[]>> };
+
 export class Session {
   current: CurrentMeta | null = null;
   tree: WorkspaceTree | null = null;
@@ -133,6 +136,7 @@ export class Session {
     this.backups = storage?.backups ?? null;
     this.persistence = new CanvasPersistence(this.repo, doc, view);
     this.catalog = storage?.catalog ?? null;
+    if (assets) assets.onStored = () => this.dropLinkIndex(); // (an import or a new version tells no one else: the link cards read again)
     this.styles = new StyleLibrary(async (items) => {
       if (!this.repo || this.readOnly) throw new Error("read-only");
       await this.repo.saveStyles(items);
@@ -232,6 +236,7 @@ export class Session {
   }
 
   private emitAssets(metaOnly = false, usageOnly = false): void {
+    if (!usageOnly) this.dropLinkIndex(); // (a canvas edit changes no item, name, folder or note)
     for (const fn of this.assetListeners) fn(metaOnly, usageOnly);
   }
 
@@ -553,20 +558,57 @@ export class Session {
   /** The name a `[[link]]` names an item by: a markdown note without `.md`, any other file by its whole name (lower case). */
   private static wikiKey = wikiKeyOf;
 
+  /**
+   * The library as the link cards read it, and the notes that link to anything, with their links: made at the first ask after a change
+   * of the library and kept until the next one, so opening an item (and its details' Linked from and Links) never reads the whole
+   * library and every note again.
+   */
+  private linkIndex: Promise<LinkIndex | null> | null = null;
+  private linkGen = 0;
+  private dropLinkIndex(): void {
+    this.linkGen++;
+    this.linkIndex = null;
+  }
+  private linkIndexNow(): Promise<LinkIndex | null> {
+    if (this.linkIndex) return this.linkIndex;
+    const gen = this.linkGen;
+    const made = (async (): Promise<LinkIndex | null> => {
+      const listing = await this.catalog?.list().catch(() => null);
+      if (!listing) return null;
+      const notes: LinkIndex["notes"] = [];
+      const candidates = listing.entries.filter((e) => e.present && noteKindOf(e.name) && noteKindOf(e.name) !== "txt");
+      // (each note's words read once per version, a few at a time)
+      for (let i = 0; i < candidates.length; i += 32) {
+        const part = candidates.slice(i, i + 32);
+        const links = await Promise.all(part.map((e) => this.linksOf(e, noteKindOf(e.name)!)));
+        part.forEach((e, j) => (links[j]!.wiki.length || links[j]!.paths.length) && notes.push({ e, links: links[j]! }));
+      }
+      return { listing, byHash: new Map(listing.entries.map((e) => [e.hash, e])), notes, dirs: new Map() };
+    })();
+    this.linkIndex = made;
+    // (made while the library changed: used for this ask, not kept)
+    void made.then((x) => void ((gen !== this.linkGen || !x) && this.linkIndex === made && (this.linkIndex = null)));
+    return made;
+  }
+  /** A note's folder path (its links are read from it), kept with the index. */
+  private dirOf(index: LinkIndex, e: CatalogEntry): Promise<string[]> {
+    let d = index.dirs.get(e.hash);
+    if (!d) index.dirs.set(e.hash, (d = this.itemPath(e, index.listing.folders).then((p) => p.slice(0, -1))));
+    return d;
+  }
+
   /** The notes that link to an item (`[[its name]]`, a path to it, `canvast:<its hash>`). Hidden notes only when `hidden`. */
   async backlinks(hash: string, hidden = false): Promise<CatalogEntry[]> {
-    const listing = await this.catalog?.list().catch(() => null);
-    const target = listing?.entries.find((x) => x.hash === hash);
-    if (!listing || !target) return [];
+    const index = await this.linkIndexNow();
+    const target = index?.byHash.get(hash);
+    if (!index || !target) return [];
+    const listing = index.listing;
     const where = (await this.itemPath(target, listing.folders)).join("/");
     const key = Session.wikiKey(target.name);
     const out: CatalogEntry[] = [];
-    for (const e of listing.entries) {
-      const kind = noteKindOf(e.name);
-      if (!kind || kind === "txt" || e.hash === hash || !e.present || (!hidden && e.hidden)) continue;
-      const links = await this.linksOf(e, kind);
-      if (!links.wiki.length && !links.paths.length) continue;
-      const dir = (await this.itemPath(e, listing.folders)).slice(0, -1);
+    for (const { e, links } of index.notes) {
+      if (e.hash === hash || (!hidden && e.hidden)) continue;
+      const dir = links.paths.length ? await this.dirOf(index, e) : [];
       const hit =
         links.wiki.some((w) => wikiTarget(w).name === key || w.toLowerCase() === target.name.toLowerCase()) ||
         links.paths.some((p) => {
@@ -580,9 +622,11 @@ export class Session {
 
   /** The two link cards of an item: the notes that link to it, and what it links to (notes, pictures, any file), with links that find nothing. */
   async linkCards(hash: string, hidden = false): Promise<LinkCards> {
-    const listing = await this.catalog?.list();
-    const self = listing?.entries.find((x) => x.hash === hash);
-    if (!listing || !self) return { from: [], to: [], missing: [] };
+    const index = await this.linkIndexNow();
+    if (!index) throw new Error("the library could not be read"); // (the viewer tries again in a moment)
+    const listing = index.listing;
+    const self = index.byHash.get(hash);
+    if (!self) return { from: [], to: [], missing: [] };
     const row = async (x: CatalogEntry): Promise<LinkRow> => ({ hash: x.hash, name: x.name, folder: (await this.itemPath(x, listing.folders)).slice(0, -1).join("/") });
     const to = new Map<string, CatalogEntry>();
     const missing = new Set<string>();
@@ -614,7 +658,7 @@ export class Session {
         const t = linkTarget(p, dir);
         if (!t) continue;
         if ("hash" in t) {
-          const x = listing.entries.find((y) => y.hash === t.hash);
+          const x = index.byHash.get(t.hash);
           if (x) found(x);
           else missing.add(p);
           continue;
@@ -847,8 +891,20 @@ export class Session {
    * (a copy of an item's file is that item). Then the item's own name and folders (a build without files), and last the one item of that name
    * anywhere (moved since), which a link written elsewhere with only the file's name also finds.
    */
+  /** The item a path names by its file's place in the workspace folder (the desktop app), without reading the library; null when none. */
+  async hashAtPath(t: PathTarget): Promise<string | null> {
+    for (const way of this.pathWays(t)) {
+      const hash = await this.storage?.originals.hashAt(`library/${way.join("/")}`).catch(() => null);
+      if (hash) return hash;
+    }
+    return null;
+  }
+  private pathWays(t: PathTarget): string[][] {
+    return [t.path, ...(t.root && t.root.join("/") !== t.path.join("/") ? [t.root] : [])];
+  }
+
   async itemAtPath<E extends Pick<CatalogEntry, "hash" | "name" | "folderIds">>(t: PathTarget, entries: readonly E[], folders: readonly AssetFolder[]): Promise<E | null> {
-    const ways = [t.path, ...(t.root && t.root.join("/") !== t.path.join("/") ? [t.root] : [])];
+    const ways = this.pathWays(t);
     for (const way of ways) {
       const hash = await this.storage?.originals.hashAt(`library/${way.join("/")}`).catch(() => null);
       const found = hash ? entries.find((e) => e.hash === hash) : undefined;
