@@ -60,6 +60,24 @@ export function cornerCursor(c: SelectionFrame["corners"], i: number): "ew" | "n
 /** Shift while rotating snaps to whole steps of 15 degrees. */
 export const ANGLE_STEP = TURN / 24;
 /** Smallest scale factor a resize drag can produce (prevents flips/zero size). */
+/**
+ * Shift is the magnet of every drag (the owner's rule): an angle goes to whole steps, a point to straight across or down, a value to a
+ * round step. Each drag that has a direction or a value calls one of these with its own start; nothing rounds on its own.
+ */
+export const SHIFT_ANGLE = Math.PI / 12; // (15°)
+/** `to` turned about `from` to the nearest whole `step` (radians), at the same distance. */
+export function snapAngle(from: readonly [number, number], to: readonly [number, number], step = SHIFT_ANGLE): [number, number] {
+  const dx = to[0] - from[0], dy = to[1] - from[1], len = Math.hypot(dx, dy);
+  if (len === 0) return [to[0], to[1]];
+  const a = Math.round(Math.atan2(dy, dx) / step) * step;
+  return [from[0] + len * Math.cos(a), from[1] + len * Math.sin(a)];
+}
+/** `to` kept straight across or straight down from `from`, whichever it is nearer. */
+export const snapAxis = (from: readonly [number, number], to: readonly [number, number]): [number, number] =>
+  Math.abs(to[0] - from[0]) >= Math.abs(to[1] - from[1]) ? [to[0], from[1]] : [from[0], to[1]];
+/** A value to the nearest whole `step`. */
+export const snapStep = (v: number, step: number): number => Math.round(v / step) * step;
+
 export const MIN_SCALE = 1e-6;
 /** The smallest a box can be made by dragging a handle, on the screen. */
 export const MIN_BOX_PX = 8;

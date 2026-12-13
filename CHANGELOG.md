@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.54 — Shift snaps every drag (2026-12-14)
+
+- **Added:** holding `Shift` snaps every drag on the canvas the same way: the Path tool's next point to 45° steps and its curve handle to 15°; a node in Edit nodes straight across or down, and its handles to 15°; a Shift-press of the pen draws a straight line on from where the last stroke ended; a gradient's direction and a balloon's tail to 15°; a picture's crop corner keeps its proportions; a corner radius and an auto layout gap or padding to 5 px; a star's ratio to 5%; a text's padding in a shape to a quarter of its size ([Keyboard and pointer reference](README.md#keyboard-and-pointer-reference))
+
+### For developers
+
+- `snapAngle`, `snapAxis`, `snapStep` in `interaction/tool-geometry.ts`: every Shift snap of `tools.ts` goes through them (the comic page's cut and gutter too, which had their own). Test: `vectors.spec` (Path tool: a Shift-click level with the last node; the pen's Shift-press line)
+
 ## 1.4.53 — The online copy asks; hints name what is there (2026-12-14)
 
 - **Changed:** the online copy first asks which edition to open, canvast Lite (recommended) or the full edition ([Trying it online](README.md#trying-it-online))

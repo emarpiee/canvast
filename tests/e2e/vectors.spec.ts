@@ -135,6 +135,29 @@ test("Path tool: corners, a dragged smooth node, closing on the first node, Ente
   await key(app, "v");
   expect(await objs(app)).toHaveLength(3);
   expect((await last(app)).sub[0]!.closed).toBe(false);
+
+  // Shift snaps (one rule for every drag): the next node at a step of 45 degrees from the last (here: level with it)
+  await key(app, "b");
+  await click(app, 520, 620);
+  await click(app, 640, 650, ["Shift"]);
+  await key(app, "Enter");
+  const sn = (await last(app)).sub[0]!.n;
+  expect(sn[7]! - sn[1]!, "level with the last node").toBeCloseTo(0, 3);
+  expect(sn[6]! - sn[0]!).toBeGreaterThan(100);
+  // a Shift-press of the pen draws a straight line on from where the last stroke ended
+  await key(app, "p");
+  await drag(app, [420, 200], [470, 230]);
+  const before = (await objs(app)).length;
+  await p.keyboard.down("Shift");
+  await p.mouse.move(600, 260);
+  await p.mouse.down();
+  await p.mouse.up();
+  await p.keyboard.up("Shift");
+  await app.frame();
+  await expect.poll(async () => (await objs(app)).length).toBe(before + 1);
+  const lb = await screenBox(app, (await last(app)).id);
+  expect(lb.minX, "from the last stroke's end").toBeLessThan(480);
+  expect(lb.maxX, "to the press").toBeGreaterThan(590);
 });
 
 test("select: a filled shape is picked inside, an outline only on its line; move, stretch from a side, turn, undo", async ({ app }) => {

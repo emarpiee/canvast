@@ -68,7 +68,7 @@ import { PanGesture } from "./navigation";
 import { showReplaced, autoLayoutOf, patchAutoLayout, drawSheetOver, finishShapeBuilder, fillGapAt, finishGapFill, attachSelection, commitCornerAt, commitCornerSet, commitCorners, commitShape as commitShapeNumbers, balloonText, setShapeText, setTextStyle, setBalloonLink, commitPaint, deleteSelection, duplicateSelection, previewPaint, redo, undo } from "../app/actions";
 import { expandToUnits, groupObjects, isInside, unitsWithin } from "../doc/groups";
 import { boolGroupsOf, isResult } from "../doc/boolean-group";
-import { cornerCursor, inRotateZone, ANGLE_STEP, MIN_SCALE, MIN_BOX_PX, cornerIn, shapeOnScreen, shapeSnap, exactLines, boundsIn, linesOf, handleAt, type SnapContext, type CornerRef, type ExactLines, type Edge } from "./tool-geometry";
+import { cornerCursor, inRotateZone, snapAngle, snapAxis, snapStep, ANGLE_STEP, MIN_SCALE, MIN_BOX_PX, cornerIn, shapeOnScreen, shapeSnap, exactLines, boundsIn, linesOf, handleAt, type SnapContext, type CornerRef, type ExactLines, type Edge } from "./tool-geometry";
 
 /**
  * Pointer routing and tool behaviour.
@@ -427,10 +427,7 @@ export function attachTools(
       } else {
         const fixed = gu.ends[h.end === 0 ? 1 : 0];
         // Shift: the gutter at a step of 15 degrees
-        if (keys(e).shift) {
-          const dx = to[0] - fixed[0], dy = to[1] - fixed[1], a = Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) * (Math.PI / 12), len = Math.hypot(dx, dy);
-          to = [fixed[0] + len * Math.cos(a), fixed[1] + len * Math.sin(a)];
-        }
+        if (keys(e).shift) to = snapAngle(fixed, to);
         next = gutterTurned(doc, ch.page, ch.panels, ch.polys, gu, fixed, to);
         label = `Gutter ${Math.round((((Math.atan2(to[1] - fixed[1], to[0] - fixed[0]) * 180) / Math.PI) + 360) % 180)}°`;
       }
@@ -471,10 +468,7 @@ export function attachTools(
     let to: [number, number] = [l.x, l.y];
     if (gc.mode === "cut") {
       // Shift: straight across, down, or at 45 degrees
-      if (keys(e).shift) {
-        const dx = to[0] - gc.start[0], dy = to[1] - gc.start[1], a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4), len = Math.hypot(dx, dy);
-        to = [gc.start[0] + len * Math.cos(a), gc.start[1] + len * Math.sin(a)];
-      }
+      if (keys(e).shift) to = snapAngle(gc.start, to, Math.PI / 4);
       // let go in the panel it started in: that panel, along the line; else every panel the stroke crosses
       const started = doc.get(gc.target) as PathObject | undefined;
       const inOne = started && started.id !== page.id && insidePoly(panelPoly(doc, page, started), to);
@@ -796,11 +790,15 @@ export function attachTools(
     g.px = px;
   };
 
+  /** Where the last stroke ended (its frame and world point): a Shift-press of the pen draws a straight line on from it. */
+  let penEnd: { frame: Frame; at: WorldPoint } | null = null;
   const commitPen = (): void => {
     const pieces = [...editor.draftDone, ...(editor.draft ? [editor.draft] : [])];
     editor.draft = null;
     editor.draftDone = [];
     if (!pieces.length || pieces[pieces.length - 1]!.points.length < 2) return;
+    const last = pieces[pieces.length - 1]!, n = last.points.length;
+    penEnd = { frame: last.frame, at: { x: D.add(last.anchor.x, D.shift(D.fromNumber(last.points[n - 2]!), last.unit)), y: D.add(last.anchor.y, D.shift(D.fromNumber(last.points[n - 1]!), last.unit)) } };
     const z = doc.topZ();
     let at = 0;
     // A pen can make several strokes from one gesture (pencil passes, ink pieces); they are grouped to act as one.
@@ -1044,6 +1042,14 @@ export function attachTools(
   // The Path tool: a click adds a corner, a drag pulls a smooth node's handles out, a click on the first node closes the path;
   // Enter or a double-click ends it open.
   let pathSheet: ObjectId | undefined;
+  /** Where the next node of the path goes: the pointer, or with Shift at a step of 45 degrees from the last node. */
+  const pathPoint = (d: NonNullable<typeof editor.pathDraft>, s: ScreenPoint, shift: boolean): { x: number; y: number } => {
+    const l = localIn(d.frame, d.anchor, d.unit, s);
+    if (!shift || d.n.length < NODE) return l;
+    const b = d.n.length - NODE;
+    const [x, y] = snapAngle([d.n[b]!, d.n[b + 1]!], [l.x, l.y], Math.PI / 4);
+    return { x, y };
+  };
   const startPathNode = (s: ScreenPoint, e: PointerEvent): void => {
     if (editor.blockEdit()) return;
     let d = editor.pathDraft;
@@ -1052,7 +1058,7 @@ export function attachTools(
       const cam = view.camera;
       d = editor.pathDraft = { frame: view.frame, anchor: world(s), unit: -cam.zi, n: [], cursor: null, fill: paintOf(editor.shapeFill), stroke: paintOf(editor.shapeStroke), width: editor.shapeWidthPx / 2 ** cam.zf };
     }
-    const l = localIn(d.frame, d.anchor, d.unit, s);
+    const l = pathPoint(d, s, keys(e).shift);
     if (d.n.length >= 3 * NODE) {
       const reach = 8 * localPerPx(d.frame, d.anchor, d.unit, s);
       if (Math.hypot(l.x - d.n[0]!, l.y - d.n[1]!) <= reach) {
@@ -1066,13 +1072,15 @@ export function attachTools(
     editor.changed();
   };
 
-  const dragPathHandle = (s: ScreenPoint): void => {
+  const dragPathHandle = (s: ScreenPoint, shift: boolean): void => {
     const d = editor.pathDraft;
     if (!d || g.kind !== "pathnode") return;
-    const l = localIn(d.frame, d.anchor, d.unit, s);
     const b = d.n.length - NODE;
     const x = d.n[b]!;
     const y = d.n[b + 1]!;
+    const p = localIn(d.frame, d.anchor, d.unit, s);
+    const [hx, hy] = shift ? snapAngle([x, y], [p.x, p.y]) : [p.x, p.y]; // (Shift: the handle's angle in steps of 15 degrees)
+    const l = { x: hx, y: hy };
     // The handle follows the pointer; the other side mirrors it (a smooth node).
     d.n[b + 4] = l.x;
     d.n[b + 5] = l.y;
@@ -1217,29 +1225,31 @@ export function attachTools(
     } else if (pick.what === "corner" && sel && !(sel.id === id && sel.idx.has(pick.dot.index))) editor.cornerSel = null; // (another corner: the picked ones are let go)
     return true;
   };
-  const updateLayoutHandle = (s: ScreenPoint, final: boolean): void => {
+  const updateLayoutHandle = (s: ScreenPoint, final: boolean, shift: boolean): void => {
     if (g.kind !== "layouthandle") return;
     if (Math.hypot(s.x - g.start.x, s.y - g.start.y) >= DRAG_THRESHOLD_PX) g.moved = true;
     if (!g.moved) return;
     const got = autoLayoutOf(doc, editor);
     if (!got) return;
-    const v = draggedLength(g.h, g.flow, g.v0, s.x - g.start.x, s.y - g.start.y, g.ppu);
+    const v0 = draggedLength(g.h, g.flow, g.v0, s.x - g.start.x, s.y - g.start.y, g.ppu);
+    const v = shift ? snapStep(v0 * g.ppu, 5) / g.ppu : v0; // (Shift: in steps of 5 px, as the label reads it)
     patchAutoLayout(doc, editor, withHandleLength(got.layout, g.h, v), final);
     const px = Math.round(v * g.ppu * 10) / 10;
     editor.handleLabel = final ? null : { x: s.x, y: s.y, text: `${g.h.what === "pad" ? "Padding" : "Gap"} ${px} px` };
   };
-  const updatePadding = (s: ScreenPoint, final: boolean): void => {
+  const updatePadding = (s: ScreenPoint, final: boolean, shift: boolean): void => {
     if (g.kind !== "textpad") return;
     if (Math.hypot(s.x - g.start.x, s.y - g.start.y) >= DRAG_THRESHOLD_PX) g.moved = true;
     if (!g.moved) return;
     // Dragged in: more padding, dragged out: less.
     const inward = g.edge === "e" ? g.start.x - s.x : g.edge === "w" ? s.x - g.start.x : g.edge === "s" ? g.start.y - s.y : s.y - g.start.y;
     const side = g.edge === "e" ? "padR" : g.edge === "w" ? "padX" : g.edge === "s" ? "padB" : "padY";
-    const pad = Math.max(0, Math.round((g.pads[side] + inward / g.emPx) * 100) / 100);
+    const raw = g.pads[side] + inward / g.emPx;
+    const pad = Math.max(0, shift ? snapStep(raw, 0.25) : Math.round(raw * 100) / 100); // (Shift: in quarters of the text size)
     setShapeText(doc, editor, { shapeOpts: { ...g.pads, [side]: pad } }, final);
     editor.handleLabel = final ? null : { x: s.x, y: s.y, text: `Padding ${pad}` };
   };
-  const updateCorner = (s: ScreenPoint, final: boolean): void => {
+  const updateCorner = (s: ScreenPoint, final: boolean, shift: boolean): void => {
     if (g.kind !== "round") return;
     if (!g.moved && Math.hypot(s.x - g.start.x, s.y - g.start.y) >= DRAG_THRESHOLD_PX) {
       g.moved = true;
@@ -1274,7 +1284,14 @@ export function attachTools(
       const sx = g.snap ? nearerOf(s.x, hx ? sn!.tx[hx.target]![hx.line]! : null, gridScreen(s.x, "x")) : null;
       const sy = g.snap ? nearerOf(s.y, hy ? sn!.ty[hy.target]![hy.line]! : null, gridScreen(s.y, "y")) : null;
       editor.guides = !final && (sx !== null || sy !== null) ? { ...(sx !== null ? { x: sx } : {}), ...(sy !== null ? { y: sy } : {}) } : null;
-      const l = localOf(tgt.po, sx ?? s.x, sy ?? s.y);
+      let l = localOf(tgt.po, sx ?? s.x, sy ?? s.y);
+      if (shift && part === "tip") {
+        // Shift: the tail points from the balloon's middle in steps of 15 degrees
+        const { c } = boxShape((tgt.o as PathObject).params!.box as Box);
+        const [x, y] = snapAngle(c, [l.x, l.y]);
+        l = { x, y };
+        editor.guides = null;
+      }
       if (part === "linkW" || part === "linkBend" || part === "linkA" || part === "linkB") {
         const q = (tgt.o as PathObject).params!;
         setBalloonLink(doc, editor, linkDragged(q.box, q.link!, part, [l.x, l.y]), final);
@@ -1293,7 +1310,8 @@ export function attachTools(
     if (g.what === "ratio" && h.ratio) {
       const q = h.ratio;
       // Only along its line (from the middle through the handle), wherever the pointer strays to.
-      const inner = Math.max(0.05, Math.min(0.95, ((s.x - q.cx) * g.ax + (s.y - q.cy) * g.ay) / Math.max(1e-6, q.outer)));
+      const along = ((s.x - q.cx) * g.ax + (s.y - q.cy) * g.ay) / Math.max(1e-6, q.outer);
+      const inner = Math.max(0.05, Math.min(0.95, shift ? snapStep(along, 0.05) : along)); // (Shift: in steps of 5%)
       commitShapeNumbers(doc, editor, { inner }, final);
       editor.handleLabel = final ? null : { x: s.x, y: s.y, text: `Ratio ${Math.round(inner * 100)}%`, guide: handleGuide(h, { what: "ratio" }, open) };
       return;
@@ -1312,7 +1330,7 @@ export function attachTools(
     if (!dot) return;
     // Along the corner's bisector, from where the dot was taken (so it never jumps); the main dot in the middle of an opened-out shape: sideways.
     const delta = g.what === "main" && open ? s.x - g.x0 : ((s.x - dot.cx) * dot.ux + (s.y - dot.cy) * dot.uy - g.proj0) * dot.sinHalf;
-    const px = Math.max(0, Math.min(g.what === "corner" ? dot.max : dot.maxAll, g.r0 + delta));
+    const px = Math.max(0, Math.min(g.what === "corner" ? dot.max : dot.maxAll, shift ? snapStep(g.r0 + delta, 5) : g.r0 + delta)); // (Shift: in steps of 5 px, as the label reads it)
     if (g.what === "corner" && g.multi) commitCornerSet(doc, editor, g.id, new Map([...g.multi].map(([i, c]) => [i, Math.max(0, Math.min(c.max, c.r0 + delta))])), ppu, final);
     else if (g.what === "corner") commitCornerAt(doc, editor, g.id, g.index, px, ppu, final);
     else commitCorners(doc, editor, [px], () => ppu, final);
@@ -1344,11 +1362,14 @@ export function attachTools(
     if (sy !== null) editor.guides = { ...editor.guides, y: sy };
     return { ...s, x: sx ?? s.x, y: sy ?? s.y };
   };
-  const updateGradient = (s0: ScreenPoint): void => {
+  const updateGradient = (s0: ScreenPoint, shift: boolean): void => {
     if (g.kind !== "grad") return;
     const tgt = gradientTarget();
     if (!tgt) return;
-    const s = snapGradientPoint(s0);
+    // Shift: the gradient's direction in steps of 15 degrees, about the handle that stays (the other end, or the centre)
+    const stays = g.handle === "p0" ? "p1" : g.handle === "p1" ? "p0" : g.handle === "r" ? "c" : null;
+    const pivot = shift && stays ? gradientHandles(tgt.po, g.which)?.pts.find((h) => h.id === stays) : undefined;
+    const s = pivot ? (([x, y]) => ({ ...s0, x, y }))(snapAngle([pivot.x, pivot.y], [s0.x, s0.y])) : snapGradientPoint(s0);
     const l = localOf(tgt.po, s.x, s.y);
     const moved = moveGradientHandle(tgt.o, g.g, g.handle, l.x, l.y);
     previewPaint(doc, editor, { [g.which]: moved });
@@ -1479,7 +1500,7 @@ export function attachTools(
   };
 
   let nodeSnap: { g: Gesture; t: SnapTargets } | null = null; // (built once per node drag)
-  const updateNode = (s: ScreenPoint, alt: boolean): void => {
+  const updateNode = (s: ScreenPoint, alt: boolean, shift: boolean): void => {
     if (g.kind !== "node" || g.what === "seg") return;
     if (!g.moved && Math.hypot(s.x - g.start.x, s.y - g.start.y) < DRAG_THRESHOLD_PX) return;
     const tgt = nodeTarget();
@@ -1487,7 +1508,7 @@ export function attachTools(
     g.moved = true;
     // Snapping a node (the Snap toggle): its x or y lines up with another node of this shape or of another shape in view, within SNAP_PX.
     editor.guides = null;
-    if (g.what === "point" && editor.snap) {
+    if (g.what === "point" && editor.snap && !shift) {
       const { s: gs, k: gk } = g;
       const self = nodesOnScreen(tgt.po).find((n) => n.s === gs && n.k === gk);
       if (self) {
@@ -1526,10 +1547,18 @@ export function attachTools(
       }
     }
     const l = localOf(tgt.po, s.x, s.y);
-    const dx = l.x - g.startLocal.x;
-    const dy = l.y - g.startLocal.y;
+    let dx = l.x - g.startLocal.x;
+    let dy = l.y - g.startLocal.y;
     const sp = g.base[g.s]!;
     const b = g.k * NODE;
+    // Shift: a node moves straight across or down; a handle turns in steps of 15 degrees about its node
+    if (shift && g.what === "point") [dx, dy] = snapAxis([0, 0], [dx, dy]);
+    else if (shift) {
+      const h = g.what === "in" ? 2 : 4;
+      const [hx, hy] = snapAngle([sp.n[b]!, sp.n[b + 1]!], [sp.n[b + h]! + dx, sp.n[b + h + 1]! + dy]);
+      dx = hx - sp.n[b + h]!;
+      dy = hy - sp.n[b + h + 1]!;
+    }
     const sub =
       g.what === "point"
         ? (tgt.o.net ? moveNodes(g.base, [[g.s, g.k]], dx, dy) : moveNode(g.base, g.s, g.k, dx, dy))
@@ -2429,6 +2458,12 @@ export function attachTools(
         sheetStart = sheetAt(s.x, s.y)?.id;
         editor.draft = { frame: view.frame, anchor: world(s), unit: -cam.zi, points: [], width: px / f, color: newInk(editor.penColor), kind: editor.penKind, ...(editor.penKind === "ink" ? { pressure: [], speed: [] } : {}), ...(editor.penKind === "ink" || editor.penKind === "pencil" ? { tilt: [], tiltAz: [] } : {}) };
         editor.draftDone = [];
+        // Shift: a straight line on from where the last stroke ended (in this view's frame), then the stroke goes on as drawn
+        if (keys(e).shift && penEnd && penEnd.frame === view.frame) {
+          const from = worldToScreen(view.camera, view.viewport, penEnd.at);
+          editor.draft.anchor = penEnd.at;
+          penPoint(from, e);
+        }
         penPoint(s, e);
         g = { kind: "pen", pointerId: e.pointerId, last: s, tip: s, depth, px, at: e.timeStamp };
         editor.changed();
@@ -2591,7 +2626,7 @@ export function attachTools(
     if (g.kind === "none" && effectiveTool() === "path" && editor.pathDraft) {
       // The line from the last node follows the pointer.
       const d = editor.pathDraft;
-      editor.pathDraft = { ...d, cursor: localIn(d.frame, d.anchor, d.unit, local(e)) };
+      editor.pathDraft = { ...d, cursor: pathPoint(d, local(e), keys(e).shift) };
       editor.changed();
       return;
     }
@@ -2653,8 +2688,10 @@ export function attachTools(
         if (!g.moved && Math.hypot(s.x - g.start.x, s.y - g.start.y) < DRAG_THRESHOLD_PX) break;
         g.moved = true;
         const subs = new Map<ObjectId, readonly SubPath[]>();
+        // (Shift: the picked nodes move straight across or down, as one node does)
+        const to = keys(e).shift ? (([x, y]) => ({ ...s, x, y }))(snapAxis([g.start.x, g.start.y], [s.x, s.y])) : s;
         for (const [id, b] of g.bases) {
-          const l = localOf(b.po, s.x, s.y);
+          const l = localOf(b.po, to.x, to.y);
           const picks = [...(editor.nodeMulti.get(id) ?? [])].map((key) => key.split(":").map(Number) as [number, number]);
           // (an end of an edge of a network moves its whole vertex: moveNodes does that; a plain path moves the nodes one by one)
           const o = doc.get(id);
@@ -2708,16 +2745,16 @@ export function attachTools(
         break;
       }
       case "grad":
-        updateGradient(s);
+        updateGradient(s, keys(e).shift);
         break;
       case "round":
-        updateCorner(s, false);
+        updateCorner(s, false, keys(e).shift);
         break;
       case "textpad":
-        updatePadding(s, false);
+        updatePadding(s, false, keys(e).shift);
         break;
       case "layouthandle":
-        updateLayoutHandle(s, false);
+        updateLayoutHandle(s, false, keys(e).shift);
         break;
       case "shape":
         updateShape(s, e);
@@ -2738,10 +2775,10 @@ export function attachTools(
         break;
       case "pathnode":
         if (!g.dragging && Math.hypot(s.x - g.start.x, s.y - g.start.y) >= DRAG_THRESHOLD_PX) g.dragging = true;
-        if (g.dragging) dragPathHandle(s);
+        if (g.dragging) dragPathHandle(s, keys(e).shift);
         break;
       case "node":
-        updateNode(s, keys(e).alt);
+        updateNode(s, keys(e).alt, keys(e).shift);
         break;
       case "crop": {
         // The edge being cropped snaps to the lines round it (its sheet's edges, other objects, the grid), as a resized one does; Ctrl: no snapping.
@@ -2749,7 +2786,15 @@ export function attachTools(
         const moveX = g.sides.l || g.sides.r, moveY = g.sides.t || g.sides.b;
         const sn = g.snap && !(e.ctrlKey || e.metaKey) ? lineSnap(ex, ey, g.snap, moveX, moveY) : { x: null, y: null };
         editor.guides = sn.x !== null || sn.y !== null ? { ...(sn.x !== null ? { x: sn.x } : {}), ...(sn.y !== null ? { y: sn.y } : {}) } : null;
-        const dx = ((sn.x ?? ex) - g.at.x) / g.ppu, dy = ((sn.y ?? ey) - g.at.y) / g.ppu; // (local units: an upright picture's box is aligned with the screen)
+        let dx = ((sn.x ?? ex) - g.at.x) / g.ppu, dy = ((sn.y ?? ey) - g.at.y) / g.ppu; // (local units: an upright picture's box is aligned with the screen)
+        if (keys(e).shift && moveX && moveY && g.base.w > 0 && g.base.h > 0) {
+          // Shift on a corner: the picture keeps its proportions (the side that moved more, relative to its length, leads)
+          const dw = g.sides.l ? -dx : dx, dh = g.sides.t ? -dy : dy;
+          const k = Math.abs(dw / g.base.w) >= Math.abs(dh / g.base.h) ? dw / g.base.w : dh / g.base.h;
+          dx = (g.sides.l ? -1 : 1) * k * g.base.w;
+          dy = (g.sides.t ? -1 : 1) * k * g.base.h;
+          editor.guides = null;
+        }
         const next = cropEdges(g.base, g.sides.l ? dx : 0, g.sides.t ? dy : 0, g.sides.r ? -dx : 0, g.sides.b ? -dy : 0);
         editor.preview = { kind: "replace", ids: [next.id], objs: new Map([[next.id, next]]) };
         replaceCommit = "Crop picture";
@@ -2914,17 +2959,17 @@ export function attachTools(
         window.clearTimeout(g.timer);
         editor.handleLabel = null;
         if (cancelled || !g.moved) editor.preview = { kind: "none" };
-        else updateCorner(s, true);
+        else updateCorner(s, true, keys(e).shift);
         break;
       case "layouthandle":
         editor.handleLabel = null;
         if (cancelled || !g.moved) editor.preview = { kind: "none" };
-        else updateLayoutHandle(s, true);
+        else updateLayoutHandle(s, true, keys(e).shift);
         break;
       case "textpad":
         editor.handleLabel = null;
         if (cancelled || !g.moved) editor.preview = { kind: "none" };
-        else updatePadding(s, true);
+        else updatePadding(s, true, keys(e).shift);
         break;
       case "shape":
         commitShape(s, cancelled, e, g.start);

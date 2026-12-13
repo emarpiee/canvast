@@ -44,10 +44,10 @@ export function toolHint(editor: EditorState, doc: DocumentStore): string | null
       return `Drag to draw a sheet · what you draw or move into it is held and cut by it${keysOf("edit.sheet") ? ` · ${keysOf("edit.sheet")} puts the selected objects on a sheet` : ""}`;
     case "path":
       return editor.pathDraft
-        ? "Click the first node to close the shape · Enter or double-click to finish · Backspace takes back a node · Esc ends it open"
-        : "Click to place a corner · drag to pull out a curve · click the first node to close the shape";
+        ? "Click the first node to close the shape · Enter or double-click to finish · Backspace takes back a node · Esc ends it open · Shift: 45° steps"
+        : "Click to place a corner · drag to pull out a curve (Shift: 15° steps) · click the first node to close the shape";
     case "node":
-      return paths.length === 1 ? "Drag a node or a handle · click a line to add a node · double-click: a whole closed path · Alt-click a node: smooth or corner · Delete removes it · Enter or Esc to finish" : "Click a shape to edit its nodes";
+      return paths.length === 1 ? "Drag a node or a handle · click a line to add a node · double-click: a whole closed path · Alt-click a node: smooth or corner · Shift: straight, or a handle in 15° steps · Delete removes it · Enter or Esc to finish" : "Click a shape to edit its nodes";
     case "select": {
       if (editor.cropId) return "Crop: drag a side or a corner of the picture; drag outward to bring back what was cut · Enter or Esc finishes";
       if (editor.scaling) return "Scale: drag a corner or a side of the selection, and everything in it grows or shrinks together (Alt: from the middle) · K, V or Esc ends";
