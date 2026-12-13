@@ -79,9 +79,9 @@ for (const m of readFileSync("src/markdown-editor/style.ts", "utf8").matchAll(/(
 }
 // One arrow for what opens: the chevron icon or --chevron-mask, never a character.
 for (const f of [...all, "src/styles.css", "src/index.html"]) if (/[▾▼▿▽⌄˅⏷]/.test(readFileSync(f, "utf8"))) failed.push(`Arrows: ${f} writes an arrow as a character. Use ICONS.chevronDown or --chevron-mask.`);
-// A button that opens a list wears the corner mark (.drop-mark, or aria-haspopup on a bar), never an arrow taking room beside its words; only a button
-// that is nothing but its arrow (data-arrow-only) and what folds open in place (aria-expanded, no aria-haspopup) keep the arrow. A list field
-// (<select>) wears the mark too: --chevron-mask is only for what folds.
+// What opens a list never has an arrow taking room beside its words (the owner's rule): a button with words, a chip or a list field has no mark at
+// all (it is held down while open); an icon alone on a bar wears the corner mark (aria-haspopup). Only a button that is nothing but its arrow
+// (data-arrow-only) and what folds open in place (aria-expanded, no aria-haspopup) keep the arrow; --chevron-mask is only for what folds.
 const ARROW = /ICONS\.chevronDown|icons\.chevron\b/g;
 for (const f of all) {
   const text = readFileSync(f, "utf8");
@@ -91,12 +91,12 @@ for (const f of all) {
     const tag = open > shut ? text.slice(open, text.indexOf(">", open) + 1) : "";
     const line = before.split("\n").length;
     if (!tag) {
-      if (!/^\s*\w+: ICONS\.chevronDown,?/.test(text.slice(text.lastIndexOf("\n", m.index) + 1, m.index + 20))) failed.push(`Drop marks: ${f}:${line} puts an arrow outside a button's own markup. A button that opens a list wears .drop-mark instead.`);
-    } else if (/aria-haspopup/.test(tag) && !/data-arrow-only/.test(tag)) failed.push(`Drop marks: ${f}:${line} gives a button that opens a list an arrow beside its words. Give it the class drop-mark (the corner mark) instead.`);
+      if (!/^\s*\w+: ICONS\.chevronDown,?/.test(text.slice(text.lastIndexOf("\n", m.index) + 1, m.index + 20))) failed.push(`Drop marks: ${f}:${line} puts an arrow outside a button's own markup. A button that opens a list has no arrow (an icon alone on a bar takes the corner mark from aria-haspopup).`);
+    } else if (/aria-haspopup/.test(tag) && !/data-arrow-only/.test(tag)) failed.push(`Drop marks: ${f}:${line} gives a button that opens a list an arrow beside its words. Take the arrow out: its look says it opens (an icon alone on a bar gets the corner mark from aria-haspopup).`);
   }
 }
-for (const rule of css.split("}")) if (/--chevron-(mask|image)\)/.test(rule) && /select|vchip|drop-mark/.test(rule.split("{")[0] ?? "")) failed.push(`Drop marks: src/styles.css gives a list field an arrow (${(rule.split("{")[0] ?? "").trim().slice(0, 60)}). Use --mark-mask.`);
-console.log("Drop marks: a list's button wears .drop-mark; arrows only on arrow-only buttons (data-arrow-only) and folds");
+for (const rule of css.split("}")) if (/--chevron-(mask|image)\)/.test(rule) && /select|vchip/.test(rule.split("{")[0] ?? "")) failed.push(`Drop marks: src/styles.css gives a list field an arrow (${(rule.split("{")[0] ?? "").trim().slice(0, 60)}). A list field has no arrow.`);
+console.log("Drop marks: no arrow on what opens a list; arrows only on arrow-only buttons (data-arrow-only) and folds");
 // The browser's own colour picker: every colour is chosen in the app's (ui/colour-popover.ts), which keeps transparency, the swatches and the
 // recent colours, and stays inside the window. Desktop and the built page are read too.
 const NATIVE_COLOUR = /type\s*=\s*\\?["'`]?color\b|\.type\s*=\s*["'`]color["'`]|setAttribute\(\s*["'`]type["'`]\s*,\s*["'`]color/;

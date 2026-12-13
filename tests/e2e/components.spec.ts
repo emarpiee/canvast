@@ -314,15 +314,18 @@ test("a folder folds, stays folded after a reload, and Organize moves to a folde
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("what opens a list wears the corner mark, not an arrow beside its words: a select, the board switcher; a button that is only its arrow keeps it", async ({ app, browserName }) => {
+test("what opens a list and has words wears no arrow and no mark, and is held down while open; a button that is only its arrow keeps it", async ({ app }) => {
   const switcher = app.page.getByTestId("workspace-chevron");
   expect(await switcher.locator("svg").count(), "no arrow in the board switcher").toBe(0);
-  expect(await switcher.evaluate((e) => getComputedStyle(e, "::after").clipPath)).toContain("polygon");
+  expect(await switcher.evaluate((e) => getComputedStyle(e, "::after").content), "and no mark").toBe("none");
+  await switcher.click();
+  expect(await switcher.evaluate((e) => getComputedStyle(e).boxShadow), "held down while open").toContain("inset");
+  await app.page.keyboard.press("Escape");
   await command(app.page, "go.library");
   const select = app.page.getByTestId("assets-usage");
   await expect(select).toBeVisible();
-  const mark = await select.evaluate((e) => (CSS.supports("appearance: base-select") ? getComputedStyle(e, "::picker-icon").maskImage : getComputedStyle(e).backgroundImage));
-  expect(mark, browserName).toContain("polygon");
+  const mark = await select.evaluate((e) => (CSS.supports("appearance: base-select") ? getComputedStyle(e, "::picker-icon").display : getComputedStyle(e).backgroundImage));
+  expect(["none"], "a list field: no arrow, no mark").toContain(mark);
   await expect(app.page.getByTestId("assets-import-menu").locator("svg")).toHaveCount(1);
 });
 

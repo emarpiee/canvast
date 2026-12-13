@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.43 — No marks beside words (2026-12-14)
+
+- **Changed:** what opens a list and has words (the chips of the selection, every list field, the board switcher, the panels' choosers, a note's Format and Insert) has no mark at all and is held down while its list is open; the corner mark stays only on icons alone (the Actions bar's groups, the tools with kinds) ([The interface](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `.drop-mark`, `--mark-mask` and `--mark-image` are gone; one `[aria-expanded="true"]` rule holds down `.vchip`, `.nav-name-btn`, `.pick-current`, `.pins-source`, `.me-drop` and `select`; `select::picker-icon` is hidden. `check:components` keeps refusing an arrow on what opens a list. Test: `components.spec`
+
 ## 1.4.42 — Only the selection's bars move aside (2026-12-14)
 
 - **Changed:** only what opens from the bars that edit the selection (its chips and their options, the Actions bar) moves aside to keep the shape in view; menus of panels, the Library and Settings open where you asked ([The interface](README.md#the-interface-settings-and-keys))

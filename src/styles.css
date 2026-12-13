@@ -176,8 +176,6 @@
   /* Icon sizes */
   /* The one arrow of what opens or folds, the chevron-down icon as a mask, for what CSS draws (a select, a summary): colour it with its background. Without masks on selects: a fixed grey that reads on both themes. */
   --chevron-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --mark-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpolygon points='8,0 8,8 0,8' fill='black'/%3E%3C/svg%3E");
-  --mark-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpolygon points='8,0 8,8 0,8' fill='gray'/%3E%3C/svg%3E"); /* (the corner mark of a list field, where a browser keeps its own select) */
   --check-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
   --ground-gray: #808080; /* the fixed grounds of see-through pictures and fonts */
   --ground-black: #000000;
@@ -1147,11 +1145,12 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .ctx-bar button[hidden] { display: none; }
 /* A button that opens a menu of tools wears a small corner mark (bottom right), so it reads as a group without changing the bar's size. */
 /* One mark for every button that opens a group of choices (a menu on the Actions bar, the kinds of a tool on the rail): `aria-haspopup` says it, the mark shows it. */
-/* The same mark on every other button that opens a list (`drop-mark`: the chips, the board switcher, the choosers, a note's menus) and on every
-   list field: no arrow taking room beside the words. Only a button that is nothing but its arrow (data-arrow-only) and what folds keep the arrow. */
-:is(.ctx-bar, .rail, .text-format) button:is([aria-haspopup="menu"], [aria-haspopup="true"]), .drop-mark { position: relative; }
-:is(.ctx-bar, .rail, .text-format) button:is([aria-haspopup="menu"], [aria-haspopup="true"])::after, .drop-mark::after { content: ""; position: absolute; right: var(--s-2); bottom: var(--s-2); width: var(--sp-3); height: var(--sp-3); background: currentColor; clip-path: polygon(100% 0, 100% 100%, 0 100%); opacity: var(--mark-opacity); pointer-events: none; }
-:is(.ctx-bar, .rail, .text-format) button:is([aria-haspopup="menu"], [aria-haspopup="true"])[aria-expanded="true"]::after, .drop-mark[aria-expanded="true"]::after { opacity: 1; }
+:is(.ctx-bar, .rail, .text-format) button:is([aria-haspopup="menu"], [aria-haspopup="true"]) { position: relative; }
+:is(.ctx-bar, .rail, .text-format) button:is([aria-haspopup="menu"], [aria-haspopup="true"])::after { content: ""; position: absolute; right: var(--s-2); bottom: var(--s-2); width: var(--sp-3); height: var(--sp-3); background: currentColor; clip-path: polygon(100% 0, 100% 100%, 0 100%); opacity: var(--mark-opacity); pointer-events: none; }
+:is(.ctx-bar, .rail, .text-format) button:is([aria-haspopup="menu"], [aria-haspopup="true"])[aria-expanded="true"]::after { opacity: 1; }
+/* What opens a list and has words (a chip, a list field, a panel's chooser, the board switcher, a note's menus) wears no mark at all: its look says
+   it (a field, a chip, a word in a menu bar). While its list is open it is held down, as a pressed button. Only icons alone wear the mark above. */
+:is(.vchip, .nav-name-btn, .pick-current, .pins-source, .me-drop, select)[aria-expanded="true"] { background: var(--hud-hover); box-shadow: inset 0 0 0 var(--line-w) var(--hud-accent); }
 .ctx-bar button[data-ctx="delete"]:hover { color: var(--canvas-danger); }
 .ctx-bar button:hover:not(:disabled) { background: var(--hud-hover); }
 .ctx-bar .ctx-gap { width: auto; min-width: var(--ctl); padding: 0 var(--s-4); font: var(--font-meta); }
@@ -3154,12 +3153,11 @@ select option, select optgroup { color: var(--hud-fg); background: var(--hud-bg)
   select option:checked:focus-visible { box-shadow: inset 0 0 0 var(--line-w) var(--hud-accent-fg); }
   select option:hover, select option:focus-visible { background: var(--hud-hover); }
   select option:checked { color: var(--hud-accent-fg); background: var(--hud-accent); }
-  select { position: relative; }
-  select::picker-icon { content: ""; position: absolute; right: var(--s-2); bottom: var(--s-2); width: var(--sp-3); height: var(--sp-3); background: currentColor; mask: var(--mark-mask) center / contain no-repeat; opacity: var(--mark-opacity); }
+  select::picker-icon { display: none; } /* (a list field looks like a field: no arrow, no mark) */
 }
 /* (a browser that keeps its own select: the same arrow, as a picture; every rule that sets a select's background or padding gives way to it) */
 @supports not (appearance: base-select) {
-  select { appearance: none; background-image: var(--mark-image) !important; background-repeat: no-repeat !important; background-position: right var(--s-2) bottom var(--s-2) !important; background-size: var(--sp-3) !important; padding-right: var(--s-6) !important; }
+  select { appearance: none; }
 }
 /* What folds in Settings: the same arrow, pointing right until it is open. In a note's toolbar, the menus named in words end in it. */
 #settings-view details > summary { list-style: none; }
@@ -3575,7 +3573,6 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .vchip-ic { display: inline-flex; margin-inline-end: var(--s-4); } /* (room between the section's icon and what it shows) */
 .vchip .vchip-ic svg { width: var(--icon-md); height: var(--icon-md); }
 .vchip:hover { background: var(--hud-hover); }
-.vchip[aria-expanded="true"] { border-color: var(--hud-accent); background: var(--hud-hover); }
 .vchip-v { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--hud-muted); font: var(--font-meta); }
 /* A colour in a chip: a fill a dot, an outline a ring of its colour, both the size of a swatch in the bar. */
 .vchip-sw { flex: none; width: var(--icon-sm); height: var(--icon-sm); background: var(--sw); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-dot); }

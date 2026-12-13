@@ -190,7 +190,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     const paints = k.id === "gradient" || k.id === "colour" || k.id === "palette";
     const countOf = (id: string): number => styles.of(id).filter((s) => !q || s.name.toLowerCase().includes(q)).length;
     // (the kinds are one list to choose from, the shared menu: a row each with its icon, its name and how many there are)
-    const kindButton = `<button type="button" class="pick-current styles-kind drop-mark" data-kind-pick aria-haspopup="menu" aria-expanded="false" aria-label="Kind of style: ${esc(k.plural)}, ${countOf(k.id)}" title="Choose a kind of style">${TAB_ICON[k.id] ?? ""}<span class="pg-name">${esc(k.plural)}</span><span class="menu-count">${countOf(k.id)}</span></button>`;
+    const kindButton = `<button type="button" class="pick-current styles-kind" data-kind-pick aria-haspopup="menu" aria-expanded="false" aria-label="Kind of style: ${esc(k.plural)}, ${countOf(k.id)}" title="Choose a kind of style">${TAB_ICON[k.id] ?? ""}<span class="pg-name">${esc(k.plural)}</span><span class="menu-count">${countOf(k.id)}</span></button>`;
     const seg = (v: "fill" | "stroke" | "both", text: string, tip: string): string => `<button type="button" role="radio" data-target="${v}" aria-checked="${target === v}" title="${tip}">${text}</button>`;
     const actions =
       k.id === "palette"

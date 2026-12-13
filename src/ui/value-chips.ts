@@ -8,7 +8,7 @@ import { captionedGroup } from "./bar";
  * ("Sheet", "16 : 9", a fill's dot), opening the section's options under it.
  */
 export function chipHtml(o: ChipSpec): string {
-  const button = `<button type="button" class="vchip drop-mark" data-vchip="${esc(o.id)}" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(o.label)}" title="${esc(o.title)}"><span class="vchip-ic">${o.icon}</span>${o.value ? `<span class="vchip-v">${o.value}</span>` : ""}</button>`;
+  const button = `<button type="button" class="vchip" data-vchip="${esc(o.id)}" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(o.label)}" title="${esc(o.title)}"><span class="vchip-ic">${o.icon}</span>${o.value ? `<span class="vchip-v">${o.value}</span>` : ""}</button>`;
   return captionedGroup(esc(o.label), button);
 }
 

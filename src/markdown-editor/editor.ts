@@ -946,14 +946,14 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const mod = isMac ? "⌘" : "Ctrl+";
   /** A toolbar button that opens a list (Format, Insert): its icon, its name and the arrow. */
   const drop = (name: string, icon: string, label: string): string =>
-    `<button type="button" class="me-btn me-drop drop-mark" data-me="${name}" aria-haspopup="menu" aria-label="${esc(label)}" title="${esc(label)}">${icon}<span>${esc(label)}</span></button>`;
+    `<button type="button" class="me-btn me-drop" data-me="${name}" aria-haspopup="menu" aria-label="${esc(label)}" title="${esc(label)}">${icon}<span>${esc(label)}</span></button>`;
   const KEYS: Partial<Record<string, string>> = { bold: `${mod}B`, italic: `${mod}I`, strike: `${mod}Shift+S`, highlight: `${mod}Shift+H`, link: `${mod}K`, taskList: `${mod}L`, find: `${mod}F`, save: `${mod}S`, live: opts.keyNames?.liveOrPreview ?? `${mod}E`, source: opts.keyNames?.source ?? `${mod}Shift+E`, preview: opts.keyNames?.liveOrPreview ?? `${mod}E` };
   const drawBar = (): void => {
     const groups: string[] = [];
     if (!plain) {
       groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.history)}">${btn("undo", icons.undo, labels.undo, `${mod}Z`)}${btn("redo", icons.redo, labels.redo, isMac ? "⇧⌘Z" : "Ctrl+Y")}</div>`);
       // (the mode: one list showing the current one; the formats used most on the bar, the others and the blocks in two lists)
-      groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.modes)}"><button type="button" class="me-btn me-drop drop-mark" data-me="modes" aria-haspopup="menu" aria-label="${esc(labels.mode)}: ${esc(labels[mode])}" title="${esc(labels.mode)}">${icons[mode]}<span>${esc(labels[mode])}</span></button></div>`);
+      groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.modes)}"><button type="button" class="me-btn me-drop" data-me="modes" aria-haspopup="menu" aria-label="${esc(labels.mode)}: ${esc(labels[mode])}" title="${esc(labels.mode)}">${icons[mode]}<span>${esc(labels[mode])}</span></button></div>`);
       groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.format)}">${BAR_FORMATS.map((n) => btn(n, icons[n], labels[n], KEYS[n])).join("")}${drop("formats", icons.format, labels.format)}${drop("blocks", icons.insert, labels.insert)}</div>`);
     }
     groups.push(`<div class="me-group">${plain ? "" : btn("outline", icons.outline, labels.outline)}${btn("find", icons.find, labels.find, KEYS["find"])}${host.save ? btn("save", icons.save, labels.save, KEYS["save"]) : ""}</div>`);
