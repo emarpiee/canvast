@@ -103,7 +103,7 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await p.evaluate(() => window.__canvastDebug.setSetting("planner.on", false));
   await expect(p.getByTestId("view-notes")).toBeHidden();
   await expect(p.locator("body")).toHaveAttribute("data-view", "canvas");
-  expect(await p.evaluate(() => window.__canvastDebug.commandList("planner.").length)).toBe(0);
+  expect(await p.evaluate(() => window.__canvastDebug.commandList("planner.").filter((c) => c.id.startsWith("planner.")).map((c) => c.id)), "the Notes view's own commands (its settings' stay)").toEqual([]);
   await command(p, "go.library");
   await expect(p.locator('[data-testid="asset-card"]')).toHaveCount(5);
 });

@@ -76,7 +76,8 @@ test("colour picker package: six layouts (the triangle and the circle too), plan
   await cp.locator("[data-view-select]").selectOption("triangle");
   await expect(cp.locator(".cp-tri")).toBeVisible();
   const w = (await cp.locator(".cp-wheel").boundingBox())!, r = 0.375 * w.width;
-  await page.mouse.click(w.x + w.width / 2 - r * 0.866 + 1, w.y + w.height / 2 + r / 2 - 1);
+  // (a little in from the corner toward the middle: Firefox's whole-pixel pointer at the very corner can land on the ring)
+  await page.mouse.click(w.x + w.width / 2 - 0.97 * r * 0.866, w.y + w.height / 2 + 0.97 * r / 2);
   expect(Math.max(...(await rgbOf())), "the black corner").toBeLessThan(16);
   await cp.locator("[data-view-select]").selectOption("circle");
   // (the disc is hue and saturation; its brightness is the slider under it, still black from the triangle's corner: full first)
