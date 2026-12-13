@@ -91,7 +91,7 @@ export class BoardView {
   private wire(): void {
     const el = this.el;
     const spot = (t: EventTarget | null): { col: number; card: number } | null => {
-      const c = (t as HTMLElement | null)?.closest<HTMLElement>("[data-card]");
+      const c = elementOf(t)?.closest<HTMLElement>("[data-card]");
       const col = c?.closest<HTMLElement>("[data-col]");
       return c && col ? { col: Number(col.dataset["col"]), card: Number(c.dataset["card"]) } : null;
     };
@@ -140,19 +140,20 @@ export class BoardView {
       const at = spot(e.target);
       if (!at || !e.dataTransfer) return;
       e.dataTransfer.setData(CARD_TYPE, JSON.stringify(at));
-      e.dataTransfer.setData("text/plain", (e.target as HTMLElement).textContent ?? "");
+      const card = elementOf(e.target)?.closest<HTMLElement>("[data-card]");
+      e.dataTransfer.setData("text/plain", card?.textContent ?? "");
       e.dataTransfer.effectAllowed = "move";
-      (e.target as HTMLElement).classList.add("is-dragging");
+      card?.classList.add("is-dragging");
       this.dragging = true;
     });
     // view-state: (only the look of the card being dragged; the board is drawn again if it changed meanwhile)
     el.addEventListener("dragend", (e) => {
-      (e.target as HTMLElement).classList?.remove("is-dragging");
+      for (const x of el.querySelectorAll(".is-dragging")) x.classList.remove("is-dragging");
       this.dragging = false;
       if (this.stale) (this.stale = false), void this.render();
     });
     const placeOf = (e: DragEvent): { col: number; card: number } | null => {
-      const list = (e.target as HTMLElement).closest<HTMLElement>("[data-col]")?.querySelector<HTMLElement>("[data-cards]");
+      const list = elementOf(e.target)?.closest<HTMLElement>("[data-col]")?.querySelector<HTMLElement>("[data-cards]");
       if (!list) return null;
       const cards = [...list.querySelectorAll<HTMLElement>("[data-card]")];
       const i = cards.findIndex((c) => e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
@@ -228,3 +229,6 @@ export class BoardView {
     });
   }
 }
+
+/** The element an event is on: in Firefox a drag's target can be the words' text node inside it. */
+export const elementOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? (t as HTMLElement) : t instanceof Node ? t.parentElement : null);

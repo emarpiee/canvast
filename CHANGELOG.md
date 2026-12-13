@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.60 — Notes view: double-click a day, drag in Firefox (2026-12-14)
+
+- **Fixed before release:** in the Notes view's calendar, a double-click on a day opens a new event (the first click no longer drew the month again under it); cards, tasks and events drag in Firefox too
+- **Changed:** the Library and Notes tabs at the top are two buttons with room between them, as the sets beside them ([The interface](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- Tests that could never pass fixed: a delete in the viewer answers its question, a new note closed with a table typed in answers Unsaved changes, the text tool's first chip is Appearance, the picker's Value field read by its own field
+
 ## 1.4.59 — Crop and Flip work from the chips; shorter tooltips (2026-12-14)
 
 - **Fixed:** Crop, Flip and the other buttons shown straight on a chip bar (a section of a few buttons) did nothing when pressed ([The Properties bar](README.md#the-interface-settings-and-keys))

@@ -1253,15 +1253,13 @@ input[type="radio"]:checked::before { content: ""; width: var(--sp-3); height: v
 .view-switch button svg { width: var(--icon-md); height: var(--icon-md); }
 .nav-pill { height: var(--bar-h); }
 /* The buttons that change the view (Library, Canvas, Settings) have a look of their own, a tint of the accent, so they read apart from the tools. Library and Canvas are joined as one set; the one in use is filled. */
-.view-switch { height: var(--bar-h); align-items: center; padding: 0; gap: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; }
-.view-switch button { box-sizing: border-box; height: var(--bar-h); border: var(--line-w) solid var(--view-edge); border-right: 0; border-radius: var(--ctl-r) 0 0 var(--ctl-r); box-shadow: var(--hud-lift); }
+.view-switch { height: var(--bar-h); align-items: center; padding: 0; gap: var(--near); background: none; border: 0; box-shadow: none; backdrop-filter: none; }
+.view-switch button { box-sizing: border-box; height: var(--bar-h); border: var(--line-w) solid var(--view-edge); border-radius: var(--ctl-r); box-shadow: var(--hud-lift); } /* (each view its own button, apart as the sets beside them) */
 .view-switch button:not([aria-selected="true"]), .nav-pill:not([data-active="true"]) .nav-crumb, .nav-pill .nav-name-btn, .view-settings button:not([aria-pressed="true"]) { color: var(--hud-accent-text); background: var(--view-tint); }
-.view-switch button + button { border-radius: 0; } /* (one set: only the first is rounded on the left, the name after it on the right) */
 .nav-pill .nav-crumb { border: var(--line-w) solid var(--view-edge); border-radius: 0 var(--ctl-r) var(--ctl-r) 0; }
 .view-settings button { border: var(--line-w) solid var(--view-edge); border-radius: var(--ctl-r); box-shadow: var(--hud-lift); }
 /* (three sets apart, each joined in itself: Library; the canvas (∞ and its name); PhotoCraft (its tab, and its × while it runs)) */
 #nav { gap: var(--near); }
-.view-switch button:only-of-type { border-right: var(--line-w) solid var(--view-edge); border-radius: var(--ctl-r); }
 .nav-pill .nav-crumb { border-radius: var(--ctl-r) 0 0 var(--ctl-r); }
 .nav-pill { gap: 0; } /* (∞ and the canvas's name are one pill) */
 .nav-pill .nav-name-btn, .nav-pill .nav-name-btn svg { color: var(--hud-accent-text); text-shadow: none; } /* (in the pill, as the other view buttons: no glow over the canvas, its arrow its colour) */

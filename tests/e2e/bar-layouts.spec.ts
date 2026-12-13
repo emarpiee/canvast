@@ -74,7 +74,7 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   await expect(p.locator(".vchip-pop")).toBeHidden();
   // Appearance is its three buttons at once (Fill, Outline, Outline options: no chip to open first, no width beside them, that is in the
   // options); a fill for this shape is the next one's too
-  await expect(near.locator('[data-vchip="look"]')).toHaveAttribute("data-part", "0");
+  await expect(near.locator('[data-vchip="look"]').first()).toHaveAttribute("data-part", "0");
   expect(await near.locator('[data-vchip="look"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).toEqual(["Fill", "Outline", "Outline options"]);
   // an icon alone on the top bar wears the corner mark, as on the Actions bar; a chip with its value has none (held down while open)
   expect(await near.locator('[data-vchip="look"][aria-label="Fill"]').evaluate((e) => getComputedStyle(e, "::after").content), "Fill's mark").not.toBe("none");
@@ -244,7 +244,7 @@ test("with something selected, another tool's options stand at the top, never by
   await p.keyboard.press("v");
   const barBottom = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bar-bottom"));
   const bottom = await barBottom();
-  for (const [key, first] of [["e", "Eraser"], ["t", "Text"], ["p", "Appearance"], ["l", "Lasso"], ["u", "Appearance"]] as const) {
+  for (const [key, first] of [["e", "Eraser"], ["t", "Appearance"], ["p", "Appearance"], ["l", "Lasso"], ["u", "Appearance"]] as const) {
     await p.keyboard.press(key);
     expect(await barBottom(), `${key}: the panels under the bars do not move as the chips come and go`).toBe(bottom);
     await expect(p.locator(".props-near"), `${key}: not by the selection`).toBeHidden();

@@ -190,7 +190,9 @@ test("New note makes a markdown note in the open folder and opens it to write in
   }), name.source);
   await expect.poll(() => folderOf(/^Note /)).toBe("Notes");
   await p.getByTestId("slide-view").locator('[data-act="close"]').click();
-  await expect(p.getByTestId("slide-view"), `closed: ${JSON.stringify(await p.evaluate(() => ({ moving: window.__canvastDebug.viewMoving(), tool: window.__canvastDebug.tool(), focus: document.activeElement?.outerHTML.slice(0, 140), list: !!document.querySelector(".combo-pop"), dialog: document.querySelector("dialog[open]")?.textContent?.slice(0, 120) ?? null })))}`).toBeHidden();
+  // (the table typed in is not saved yet: the viewer asks first)
+  await p.getByTestId("choose-dialog").getByRole("button", { name: "Go on" }).click();
+  await expect(p.getByTestId("slide-view")).toBeHidden();
   await p.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f-comics", "Comics"));
   await p.getByTestId("assets-side").getByRole("button", { name: /^Comics/ }).click({ position: { x: 24, y: 8 } });
   await p.getByTestId("new-note").click();

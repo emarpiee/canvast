@@ -10,7 +10,7 @@ import { viewKindOf, type OpenView, type ViewPlace } from "../ui/file-views";
 import { treeSlot, treeTwist, walkTree } from "../ui/tree";
 import { type Day, addDays, dayOf, dayWords, isDay, MONTHS, parseQuick, timeWords, today, dateOf } from "./dates";
 import { type Task, isDone, taskDay, taskOrder } from "./tasks";
-import { BoardView } from "./board-ui";
+import { BoardView, elementOf } from "./board-ui";
 import { EVENT_TYPE, TASK_TYPE, dayHtml, eventDialog, monthHtml, monthOf, monthStep } from "./calendar-ui";
 import { PLANNER_TABS, type PlannerTab } from "./commands";
 import { emptyHtml, taskBox, taskChips, taskWords } from "./parts";
@@ -528,7 +528,15 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const day = t.closest<HTMLElement>(".pl-day");
     if (more || day) {
       selected = (more?.dataset["dayMore"] ?? day!.dataset["day"])!;
-      return renderCalendar();
+      // (only the mark and the day's list change: the month is not drawn again under the pointer, which would lose a double-click)
+      for (const c of root.querySelectorAll<HTMLElement>(".pl-cal-month .pl-day")) {
+        const on = c.dataset["day"] === selected;
+        c.classList.toggle("is-selected", on);
+        c.setAttribute("aria-selected", String(on));
+        c.tabIndex = on ? 0 : -1;
+      }
+      $("[data-dayside]").innerHTML = dayHtml(store, selected, calOptions());
+      return;
     }
   });
   const firstCal = (): string | null => store.calendars().find((c) => !hiddenCals.has(c.row.name))?.row.hash ?? null;
@@ -597,7 +605,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   // Drag a task (from the list, the calendar or the tray) or an event onto a day of the calendar: it moves there.
   // view-state: (what is dragged; the drop runs planner.setTask or planner.moveEvent)
   root.addEventListener("dragstart", (e) => {
-    const t = e.target as HTMLElement;
+    const t = elementOf(e.target);
+    if (!t) return;
     if (!e.dataTransfer) return;
     const task = t.closest<HTMLElement>("[data-task-note]");
     const ev = t.closest<HTMLElement>("[data-event]");
@@ -614,7 +623,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   });
   // view-state: (where a dragged task or event would go)
   root.addEventListener("dragover", (e) => {
-    const day = (e.target as HTMLElement).closest<HTMLElement>(".pl-day");
+    const day = elementOf(e.target)?.closest<HTMLElement>(".pl-day");
     if (!day || !e.dataTransfer || (!e.dataTransfer.types.includes(TASK_TYPE) && !e.dataTransfer.types.includes(EVENT_TYPE))) return;
     e.preventDefault();
     for (const d of root.querySelectorAll(".pl-day.is-drop")) if (d !== day) d.classList.remove("is-drop");
@@ -622,7 +631,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   });
   // commands: (planner.setTask, planner.moveEvent)
   root.addEventListener("drop", (e) => {
-    const day = (e.target as HTMLElement).closest<HTMLElement>(".pl-day");
+    const day = elementOf(e.target)?.closest<HTMLElement>(".pl-day");
     for (const d of root.querySelectorAll(".pl-day.is-drop")) d.classList.remove("is-drop");
     if (!day || !e.dataTransfer) return;
     const task = e.dataTransfer.getData(TASK_TYPE), ev = e.dataTransfer.getData(EVENT_TYPE);
