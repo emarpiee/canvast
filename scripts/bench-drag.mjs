@@ -13,7 +13,7 @@ const { page, close } = await openApp(target);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   console.log("app", await page.evaluate(() => document.title), "things", n);
-  await page.evaluate((n) => window.__canvastDebug.benchStore({ kind: process.env.SCENE ?? "dense", n, seed: 7 }), n);
+  await page.evaluate(([n, kind]) => window.__canvastDebug.benchStore({ kind, n, seed: 7 }), [n, process.env.SCENE ?? "dense"]);
   if (process.env.STAND_IN) await page.evaluate((v) => window.__canvastDebug.setSetting("drag.standInFrom", v), Number(process.env.STAND_IN));
   await page.keyboard.press("Control+a");
   await page.keyboard.press("f");
