@@ -13,6 +13,8 @@ import { REASON } from "../commands/types";
 export interface FilePanelDeps extends ViewDeps {
   /** Files into the library (the library's own import): their hashes. */
   importFiles(files: File[]): Promise<string[]>;
+  /** A new note into the library, in the Notes folder (a note made on a canvas): its hash. */
+  newNote(file: File): Promise<string | undefined>;
   /** An item that is not a note, followed from a link: shown in the library. */
   showInLibrary(hash: string): void;
   /** Hidden items are listed (hidden mode, kept on outside the library). */
@@ -96,6 +98,7 @@ export function mountFilePanel(
   const place: ViewPlace = {
     root: () => el,
     importFiles: (files) => deps.importFiles(files),
+    newNote: (file) => deps.newNote(file),
     // A link to another note opens it here; to anything else, in the library.
     show: async (hash) => {
       const rec = await deps.assets.record(hash).catch(() => undefined);

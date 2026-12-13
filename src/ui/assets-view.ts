@@ -124,6 +124,8 @@ export interface AssetsView {
   reveal(hashes: readonly string[]): Promise<void>;
   /** Import files into the library only (no placement): the hashes of those taken in (or already there). `here`: new ones go into the folder, tag or favourites open in the sidebar. */
   importFiles(files: File[], here?: boolean): Promise<string[]>;
+  /** A new note into the library, filed by the one rule for every way a note is made: `here` (made in the library) into the folder open in the sidebar, else (and when none is open) into the Notes folder of Settings > Notes. Its hash. */
+  fileNote(file: File, here: boolean): Promise<string | undefined>;
   /** Draw the notes' cards again (the preview look changed). */
   redrawNotes(): void;
   /**
@@ -5465,13 +5467,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   );
   /** A new markdown note (its first line says when it was made, so no two are the same file), in the folder open in the sidebar. */
   const newNote = async (): Promise<void> => {
-    const [hash] = await view.importFiles([newNoteFile(newNoteName(session, settings))]);
-    if (!hash) return;
-    // (in the open folder; else in the Notes folder of Settings > Notes)
-    if (scope.startsWith("folder:")) await session.organize((c) => c.updateMeta(hash, { addFolders: scopeFolders(scope).slice(0, 1) }), "File a note");
-    else await fileInLibrary(session, hash, settings.get("notes.folder"), []);
-    await refresh();
-    await vw.showSlide(hash);
+    const hash = await view.fileNote(newNoteFile(newNoteName(session, settings)), true);
+    if (hash) await vw.showSlide(hash);
   };
   // (the pickers of library.import and library.importFolder: what is chosen is imported by the same commands)
   folderInput.addEventListener("change", () => {
@@ -5659,6 +5656,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       await refresh();
       await offerNewNames(renamed);
       return hashes;
+    },
+    async fileNote(file, here) {
+      const [hash] = await view.importFiles([file]);
+      if (!hash) return undefined;
+      if (here && scope.startsWith("folder:")) await session.organize((c) => c.updateMeta(hash, { addFolders: scopeFolders(scope).slice(0, 1) }), "File a note");
+      else await fileInLibrary(session, hash, settings.get("notes.folder"), []);
+      await refresh();
+      return hash;
     },
   };
   return view;

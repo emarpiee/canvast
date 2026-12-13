@@ -30,6 +30,8 @@ export interface NotePlace {
   root?(): HTMLElement | null;
   /** Files into the library: their hashes. */
   importFiles(files: File[]): Promise<string[]>;
+  /** A new note into the library, filed where a note made here goes (AssetsView.fileNote): its hash. */
+  newNote(file: File): Promise<string | undefined>;
   /** Show another item (a link followed). */
   show(hash: string): Promise<void>;
   /** A `[[canvas:Name]]` link was followed and that canvas opened: the canvas is shown. */
@@ -145,6 +147,14 @@ export class OpenNote {
         got.push(item(x));
       }
       return got;
+    };
+    /** A note made from this one (a [[link]] to nothing, /Page): filed as any new note made where this one is shown. */
+    const makeNote = async (file: File): Promise<NoteItem | undefined> => {
+      const h = await this.place.newNote(file);
+      const x = h ? await session.catalog?.entry(h).catch(() => undefined) : undefined;
+      if (!x) return undefined;
+      if (!all.some((y) => y.hash === h)) all.push(x);
+      return item(x);
     };
     // What is offered (the picker, link and tag suggestions) leaves out a concealed folder's items; a link already written still finds them.
     const offered = (): CatalogEntry[] => {
@@ -280,12 +290,9 @@ export class OpenNote {
         const text = stampNote(kind, kind === "md" ? underProps(file, words) : words, undefined, Date.now());
         return (await session.saveVersion(h, new File([text], rec.name, { type: rec.blob.type || "text/markdown" }))) ?? null;
       },
-      createNote: async (name) => {
-        const [made] = await take([newNoteFile(name)]);
-        return made ?? null;
-      },
+      createNote: async (name) => (await makeNote(newNoteFile(name))) ?? null,
       newNote: () =>
-        take([newNoteFile(newNoteName(session, this.deps.settings))]).then(async ([made]) => {
+        makeNote(newNoteFile(newNoteName(session, this.deps.settings))).then(async (made) => {
           if (made && (await this.leave())) await this.place.show(made.hash);
         }),
       whole: (words, pasted) => (this.kind === "txt" ? null : wholeMarkdown(this.fileNow, words, this.metaNow, pasted)),

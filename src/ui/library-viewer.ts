@@ -116,6 +116,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
   const noteDeps: ViewDeps = { session: ctx.session, assets: ctx.assets, settings: ctx.settings };
   const notePlace: ViewPlace = {
     importFiles: (files) => ctx.view.importFiles(files),
+    newNote: (file) => ctx.view.fileNote(file, true),
     show: (hash) => showSlide(hash),
     showCanvas: ctx.showCanvas,
     close: () => void leaveNote().then((ok) => ok && closeSlide()),

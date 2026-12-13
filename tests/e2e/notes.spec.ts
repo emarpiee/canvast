@@ -183,6 +183,24 @@ test("New note makes a markdown note in the open folder and opens it to write in
   await p.keyboard.type("Paper");
   await p.keyboard.press("Escape");
   await expect.poll(() => text(p)).toContain("| Ink | Paper |");
+  // Made with no folder open: in the Notes folder (Settings > Notes). With a folder open: there, the button or a note made from a note alike.
+  const folderOf = (name: RegExp) => p.evaluate((src) => window.__canvastDebug.assetListing().then((l) => {
+    const e = l.entries.find((x) => new RegExp(src).test(x.name) && x.name.endsWith(".md"));
+    return l.folders.find((f) => f.id === e?.folderIds?.[0])?.name ?? null;
+  }), name.source);
+  await expect.poll(() => folderOf(/^Note /)).toBe("Notes");
+  await p.getByTestId("slide-view").locator('[data-act="close"]').click();
+  await expect(p.getByTestId("slide-view")).toBeHidden();
+  await p.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f-comics", "Comics"));
+  await p.getByTestId("assets-side").getByRole("button", { name: /^Comics/ }).click({ position: { x: 24, y: 8 } });
+  await p.getByTestId("new-note").click();
+  const inComics = () => p.evaluate(() => window.__canvastDebug.assetListing().then((l) => {
+    const id = l.folders.find((f) => f.name === "Comics")?.id;
+    return l.entries.filter((e) => e.name.endsWith(".md") && e.folderIds?.[0] === id).length;
+  }));
+  await expect.poll(inComics).toBe(1);
+  await p.evaluate(() => window.__canvastDebug.runCommand("notes.newNote", {}));
+  await expect.poll(inComics).toBe(2);
 });
 
 test("a table cell is the note's own words: one selection, the note's keys, its one undo (a sort too), cells selected together", async ({ app }) => {

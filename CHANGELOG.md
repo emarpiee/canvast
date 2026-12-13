@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.34 — New notes go where you are (2026-12-13)
+
+- **Fixed:** a note made from another note (its `/Page`, a `[[link]]` to a note not made yet) was filed in no folder: like **New note**, it goes in the folder open in the Library, else in the Notes folder; on a canvas, in the Notes folder ([Notes](README.md#writing))
+- **Fixed:** in the desktop app, a file moved or saved while the Library asked which files are missing could be taken as missing until the next change, and left out of its folder ([Deleting and Trash](README.md#deleting-and-trash))
+
+### For developers
+
+- One filing rule for new notes: `AssetsView.fileNote(file, here)`, used by the Library's New note, the note editor's `notes.newNote` / `notes.createNote` (`NotePlace.newNote`) and the canvas's Note tool and panel; `desktop/main.ts` `changingFiles` forgets the files' known state before and after each write, move and removal. Test: `notes.spec` New note (Notes folder, open folder, from a note)
+
 ## 1.4.33 — Hidden copies and Isolate work (2026-12-13)
 
 - **Fixed before release:** *Select hidden copies* missed copies whose details were saved in another order, and `Shift+I` did not isolate (only the command did) ([Arranging and snapping](README.md#arranging-and-snapping))

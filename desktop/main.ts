@@ -566,6 +566,18 @@ function forgetWalked(rel: string): void {
   walkedSizes.delete(rel);
   if (!/\.[^/]+$/.test(rel)) for (const p of walkedSizes.keys()) if (p.startsWith(`${rel}/`)) walkedSizes.delete(p); // (a folder)
 }
+/**
+ * A change of these files by the app: what was known of them is forgotten when it starts and again when it is done, so a look taken
+ * while it ran (a moved file not yet at its new place, seen as missing) is never kept as the answer.
+ */
+async function changingFiles<T>(rels: readonly string[], fn: () => Promise<T>): Promise<T> {
+  for (const r of rels) forgetWalked(r);
+  try {
+    return await fn();
+  } finally {
+    for (const r of rels) forgetWalked(r);
+  }
+}
 
 /** The file calls of the bridge, each answering only this window's page and only inside its workspace folder. */
 /** The name of this device's caches of a workspace folder in the app's own data (library database, start-up look): by its partition, so per folder, not per path. */
@@ -792,9 +804,8 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
   });
   writeCall("canvast:write", async (e, rel: string, bytes: Uint8Array, durable: unknown = true) => {
     own(e);
-    forgetWalked(String(rel));
     if (!(bytes instanceof Uint8Array)) throw new Error("bytes expected");
-    await writeAtomic(await inside(root, rel), bytes, durable !== false);
+    await changingFiles([String(rel)], async () => writeAtomic(await inside(root, rel), bytes, durable !== false));
   });
   // Many files' sizes at once (whether the library's files are still there), without reading them. A link is not followed (lstat), so a
   // path can only ever say something about the workspace folder itself.
@@ -964,13 +975,14 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
   });
   writeCall("canvast:remove", async (e, rel: string, how: unknown = "trash") => {
     own(e);
-    forgetWalked(String(rel));
-    const full = await inside(root, rel);
-    if (!existsSync(full)) return;
-    if (how === "erase") return rm(full, { recursive: true, force: true });
-    if (how === "system") return shell.trashItem(full);
-    if (rel === ".trash" || rel.startsWith(".trash/")) throw new Error("already in the trash");
-    await toTrash(root, rel, full);
+    await changingFiles([String(rel)], async () => {
+      const full = await inside(root, rel);
+      if (!existsSync(full)) return;
+      if (how === "erase") return rm(full, { recursive: true, force: true });
+      if (how === "system") return shell.trashItem(full);
+      if (rel === ".trash" || rel.startsWith(".trash/")) throw new Error("already in the trash");
+      await toTrash(root, rel, full);
+    });
   });
   ipcMain.handle("canvast:emptyOldTrash", async (e, days: unknown) => {
     own(e);
@@ -979,22 +991,23 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
   });
   writeCall("canvast:rename", async (e, from: string, to: string) => {
     own(e);
-    forgetWalked(String(from));
-    forgetWalked(String(to));
-    const a = await inside(root, from);
-    const b = await inside(root, to);
-    if (existsSync(b) && a.toLowerCase() !== b.toLowerCase()) throw new Error(`${to} is already there`);
-    await mkdir(dirname(b), { recursive: true });
-    await rename(a, b);
+    await changingFiles([String(from), String(to)], async () => {
+      const a = await inside(root, from);
+      const b = await inside(root, to);
+      if (existsSync(b) && a.toLowerCase() !== b.toLowerCase()) throw new Error(`${to} is already there`);
+      await mkdir(dirname(b), { recursive: true });
+      await rename(a, b);
+    });
   });
   ipcMain.handle("canvast:erase", async (e, rel: string) => {
     own(e);
-    forgetWalked(String(rel));
-    try {
-      if ((await stat(await inside(root, rel))).isFile()) await unlink(await inside(root, rel));
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    }
+    await changingFiles([String(rel)], async () => {
+      try {
+        if ((await stat(await inside(root, rel))).isFile()) await unlink(await inside(root, rel));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      }
+    });
   });
   writeCall("canvast:makeFolder", async (e, rel: string) => {
     own(e);

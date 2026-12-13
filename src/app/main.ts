@@ -2401,10 +2401,8 @@ async function start(): Promise<void> {
   // A note's card on a canvas opens in the note panel (a double-click, Edit note): the same editor and saving as in the library.
   /** Into the library as a note, filed in the Notes folder (Settings > Notes): its record, or undefined. */
   const storeNote = async (file: File): Promise<AssetRecord | undefined> => {
-    const [hash] = await assetsView.importFiles([file]);
-    const rec = hash ? await assets.record(hash).catch(() => undefined) : undefined;
-    if (rec) await fileInLibrary(session, rec.hash, settings.get("notes.folder"), []);
-    return rec;
+    const hash = await assetsView.fileNote(file, false);
+    return hash ? await assets.record(hash).catch(() => undefined) : undefined;
   };
   // The Note tool's click or box (ADR 0205: a command, which waits for the note's file).
   // A command of the selection given ids works on those items, and the selection is put back after (B28: an agent changes any item by its id).
@@ -2584,7 +2582,7 @@ async function start(): Promise<void> {
     pressCommand("pins.open", {}, "key");
   });
   installNoBrowserMenu(commands); // (no right click anywhere opens the browser's own menu: a view's, the text menu on a field, or none)
-  notePanelReady({ session, assets, settings, importFiles: (files) => assetsView.importFiles(files), showInLibrary: (h) => (setView("assets"), void assetsView.reveal([h])), hidden: hiddenModeOn, details: (host, hash, v) => assetsView.detailsIn(host, hash, v) });
+  notePanelReady({ session, assets, settings, importFiles: (files) => assetsView.importFiles(files), newNote: (file) => assetsView.fileNote(file, false), showInLibrary: (h) => (setView("assets"), void assetsView.reveal([h])), hidden: hiddenModeOn, details: (host, hash, v) => assetsView.detailsIn(host, hash, v) });
   // Alt+Shift+Left and Alt+Shift+Right: previous and next view (ADR 0116), on the canvas. (Alt with an arrow alone pans, as ever.)
   window.addEventListener("keydown", (e) => {
     if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
