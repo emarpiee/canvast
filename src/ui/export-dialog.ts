@@ -558,12 +558,16 @@ function openDialog(deps: ExportDeps, again = false): void {
     big.innerHTML = `<canvas class="ex-thumb" aria-label="Preview of ${esc(itemName(i))}"></canvas><figcaption>${esc(itemName(i))} · <b>${z.w} × ${z.h} px</b> · click or Escape to go back</figcaption>`;
     dlg.querySelector(".ex-stage")!.append(big);
     big.focus();
-    const close = (): void => big.remove();
+    // (a native dialog closes on Escape by its cancel: while the large picture shows, Escape only closes it)
+    const keep = (c: Event): void => (c.preventDefault(), close(), fig.focus());
+    const close = (): void => (big.remove(), dlg.removeEventListener("cancel", keep));
+    dlg.addEventListener("cancel", keep);
     // view-state: (back to the list)
     big.addEventListener("click", close);
     // view-state: (Escape here goes back to the list, not out of the dialog)
     big.addEventListener("keydown", (k) => {
       if (k.key !== "Escape") return;
+      k.preventDefault();
       k.stopPropagation();
       close();
       fig.focus();

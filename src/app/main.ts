@@ -3048,6 +3048,7 @@ async function start(): Promise<void> {
         editor.isolated = new Set([...editor.selection, ...descendantsOf(doc.all(), editor.selection)]);
       }
       editor.changed();
+      editor.redraw(); // (the veil is on the picture, not among the overlays)
     },
     selectCopies: () => {
       const n = selectCopies(doc, editor);

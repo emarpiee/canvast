@@ -3396,14 +3396,14 @@ export function selectEverything(doc: DocumentStore, editor: EditorState): void 
 
 /**
  * Select the hidden copies: each thing that lies exactly on an identical one (same kind, place, size and look; its name and group
- * aside), all but the lowest of each set. A sheet's copy carries its own things, which go with it. Returns how many.
+ * aside, and its place in the stack), all but the lowest of each set. A sheet's copy carries its own things, which go with it. Returns how many.
  */
 export function selectCopies(doc: DocumentStore, editor: EditorState): number {
   const seen = new Set<string>();
   const copies: ObjectId[] = [];
   for (const o of doc.ordered()) {
     if (o.locked) continue;
-    const { id: _id, name: _name, groups: _groups, groupNames: _names, ...rest } = serializeObject(o) as Record<string, unknown>;
+    const { id: _id, z: _z, name: _name, groups: _groups, groupNames: _names, ...rest } = serializeObject(o) as Record<string, unknown>;
     const key = JSON.stringify(rest);
     if (seen.has(key)) copies.push(o.id);
     else seen.add(key);

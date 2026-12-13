@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.32 — Fixes to the new tools (2026-12-13)
+
+- **Fixed before release:** *Select hidden copies* found none, as every thing has its own place in the stack; *Isolate selection* showed only once the view moved; `Esc` on Export's large picture closed the whole dialog ([Arranging and snapping](README.md#arranging-and-snapping))
+
 ## 1.4.31 — Finding hidden copies, Layers follows, Isolate (2026-12-13)
 
 - **Added:** **Select hidden copies** (a right click on empty canvas, or `/`) selects every thing lying exactly on an identical one, as the copies an `Alt` drag on a side made before 1.3.127; `Delete` removes them ([Arranging and snapping](README.md#arranging-and-snapping))
