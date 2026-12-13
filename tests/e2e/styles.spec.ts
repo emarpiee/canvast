@@ -38,6 +38,13 @@ test("Styles: a shape painted with a saved colour follows it when the colour is 
   await p.mouse.click(...(await centre(app, a.id)));
   await command(p, "panel.styles");
   const panel = p.getByTestId("styles-panel");
+  // the list of kinds is a drop-down: it opens straight under its field, left edges aligned, with a shape selected too (never beside the selection)
+  await panel.locator("[data-kind-pick]").click();
+  const [btn, list] = await Promise.all([panel.locator("[data-kind-pick]").boundingBox(), p.locator(".pop-menu").boundingBox()]);
+  expect(Math.abs(list!.x - btn!.x), "left edges aligned").toBeLessThanOrEqual(2);
+  expect(list!.y - (btn!.y + btn!.height), "just under it").toBeGreaterThanOrEqual(0);
+  expect(list!.y - (btn!.y + btn!.height), "just under it").toBeLessThanOrEqual(12);
+  await panel.locator("[data-kind-pick]").click();
   await styleKind(p, "colour");
   await expect(panel.locator("[data-kind-pick] .menu-count")).toHaveText("0");
   await panel.getByRole("button", { name: "Add a colour" }).click();

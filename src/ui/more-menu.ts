@@ -130,7 +130,8 @@ export const menuAvoid = (): ReturnType<typeof avoidBox> => avoidBox();
 
 /**
  * Keep a menu inside the window, under its button (above it when there is no room), right edges aligned; and not over the selected items:
- * if that is where it would land it goes beside them instead (right, then left), or as far from them as the window allows.
+ * if that is where it would land it goes beside them instead (right, then left), or as far from them as the window allows. A chooser's
+ * list (CHOOSER) opens straight under its field, left edges aligned, or above it, and never beside.
  */
 /** The room a menu keeps clear: a button inside a bar of the app (a horizontal one) stands for the whole bar, so the menu clears the bar's edge, not only the button's. */
 export function clearRect(anchor: HTMLElement): DOMRect {
@@ -139,15 +140,20 @@ export function clearRect(anchor: HTMLElement): DOMRect {
 
 export const MENU_GAP = 8; // (the space between a bar or button and the menu it opens; the same for every menu and popover)
 
+/** A field to choose one thing in (a list field, a panel's chooser): its list opens straight under it, left edges aligned, as a drop-down does. */
+const CHOOSER = "select, input, .pick-current, .pins-source";
+
 export function placeMenu(menu: HTMLElement, anchor: HTMLElement): void {
   const r = anchor.getBoundingClientRect();
-  const c = clearRect(anchor);
+  const chooser = anchor.matches(CHOOSER);
+  // (a chooser in a panel clears only itself, never the whole panel; in a bar along an edge, the bar)
+  const c = chooser ? (anchor.closest(".toolbar, .ctx-bar, .props-near, .hud-controls, .assets-bar") ?? anchor).getBoundingClientRect() : clearRect(anchor);
   const w = menu.offsetWidth;
   const h = menu.offsetHeight;
   const gap = 8;
   // (under a button, right edges aligned; at a point (a context menu), its left edge there, or its right edge when there is no room)
   const point = anchor.dataset["atPoint"] !== undefined;
-  const at = point ? (r.left + w + gap <= window.innerWidth ? r.left : r.left - w) : r.right - w;
+  const at = point ? (r.left + w + gap <= window.innerWidth ? r.left : r.left - w) : chooser ? r.left : r.right - w;
   const left0 = Math.max(gap, Math.min(window.innerWidth - w - gap, at));
   const space = point ? 2 : MENU_GAP;
   let top = c.bottom + space;
@@ -163,11 +169,13 @@ export function placeMenu(menu: HTMLElement, anchor: HTMLElement): void {
       { l: left0, t: top },
       fit(left0, c.top - MENU_GAP - h),
       fit(left0, c.bottom + MENU_GAP),
+    ];
+    if (!chooser) options.push(
       fit(avoid.right + gap * 2, top),
       fit(avoid.left - gap * 2 - w, top),
       fit(avoid.right + gap * 2, avoid.top),
       fit(avoid.left - gap * 2 - w, avoid.top),
-    ];
+    ); // (a chooser's list stays on its field: under it or above it, never beside the selection)
     const best = options.reduce((a, b) => (overlap(b.l, b.t) < overlap(a.l, a.t) ? b : a));
     left = best.l;
     top = best.t;

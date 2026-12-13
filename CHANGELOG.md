@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.41 — Drop-downs open under their field (2026-12-14)
+
+- **Fixed:** a drop-down in a panel (the Styles panel's kinds, a list field, the Pins source) opened off to the side of the selection or under the whole panel; it now opens straight under its field, from its left edge, or above it when there is no room ([The interface](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `placeMenu`: an anchor matching `CHOOSER` (`select`, `input`, `.pick-current`, `.pins-source`) clears only itself (or the edge bar it is in), aligns left and picks only under or above. Test: `styles.spec` (the kinds list with a shape selected)
+
 ## 1.4.40 — The corner mark everywhere (2026-12-14)
 
 - **Changed:** what opens a list wears the small corner mark instead of an arrow beside its words, saving room: the chips of the selection, every list field, the board switcher, the choosers of the Patterns, Styles and Pins panels and a note's Format, Insert and view menus. Arrow-only buttons and what folds keep their arrow ([The interface](README.md#the-interface-settings-and-keys))
