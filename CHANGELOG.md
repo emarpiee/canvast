@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.35 — New note in the Library's Import menu (2026-12-13)
+
+- **Added:** **New note** in the Library's Import menu (`↓`), beside the button at the top right: in the open folder, and hidden in hidden mode ([Writing](README.md#writing))
+
 ## 1.4.34 — New notes go where you are (2026-12-13)
 
 - **Fixed:** a note made from another note (its `/Page`, a `[[link]]` to a note not made yet) was filed in no folder: like **New note**, it goes in the folder open in the Library, else in the Notes folder; on a canvas, in the Notes folder ([Notes](README.md#writing))
