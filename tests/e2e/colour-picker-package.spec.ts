@@ -103,7 +103,7 @@ test("colour picker package: six layouts (the triangle and the circle too), plan
   expect(picked).not.toBe(before);
   await cp.locator('[data-slider="0"]').focus();
   await page.keyboard.press("PageUp");
-  expect(await hex.inputValue()).not.toBe(picked);
+  await expect(hex).not.toHaveValue(picked);
 
   // Transparency: the opacity slider adds two digits; typing rgb() with a slash takes the alpha; the format switch rewrites the text.
   await expect(cp.locator(".cp-alpha")).toBeVisible();

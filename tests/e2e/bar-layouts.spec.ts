@@ -105,7 +105,10 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   await p.keyboard.press("Escape");
   const first = (await objects(app))[0]!;
   expect(JSON.stringify(first.fill)).toContain("ff8800");
+  await expect(p.getByRole("radio", { name: "Shape and path" }), "still the Shape tool").toHaveAttribute("aria-checked", "true");
+  const count = (await objects(app)).length;
   await app.drag({ x: 800, y: 180 }, { x: 920, y: 260 }, 6); // (clear of the chips, the Actions bar the drawn shape now has, and the dev panel)
+  await expect.poll(async () => (await objects(app)).length, `a second shape: ${JSON.stringify(await p.evaluate(() => ({ tool: window.__canvastDebug.tool(), at: document.elementFromPoint(800, 180)?.outerHTML.slice(0, 120), near: document.querySelector(".props-near")?.getBoundingClientRect().toJSON(), ctx: document.querySelector(".ctx-bar")?.getBoundingClientRect().toJSON() })))}`).toBe(count + 1);
   const second = (await objects(app)).at(-1)!;
   expect(second.id).not.toBe(first.id);
   expect(JSON.stringify(second.fill), "the tool kept the colour").toContain("ff8800");
