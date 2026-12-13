@@ -117,7 +117,7 @@ export const SETTINGS = {
   "pen.color": { scope: "device", default: "#1f2329", validate: colour, effect: "immediate" } as Def<string>,
   // The colour picker (ADR 0098): which colour model and layout it opens in, and the colours picked lately.
   "colour.model": { scope: "device", default: "okhsv", validate: (v: unknown) => (v === "okhcl" ? "oklch" : oneOf("okhsl", "okhsv", "oklch")(v)), effect: "immediate" } as Def<"okhsl" | "okhsv" | "oklch">,
-  "colour.view": { scope: "device", default: "wheel", validate: oneOf("wheel", "plane", "sliders", "mixer"), effect: "immediate" } as Def<"wheel" | "plane" | "sliders" | "mixer">,
+  "colour.view": { scope: "device", default: "wheel", validate: oneOf("wheel", "triangle", "circle", "plane", "sliders", "mixer"), effect: "immediate" } as Def<"wheel" | "triangle" | "circle" | "plane" | "sliders" | "mixer">,
   "colour.format": { scope: "device", default: "hex", validate: oneOf("hex", "rgb", "oklch"), effect: "immediate" } as Def<"hex" | "rgb" | "oklch">,
   "colour.recent": { scope: "device", default: "#1f2329,#2563eb,#dc2626,#16a34a", validate: colourList, effect: "immediate" } as Def<string>,
   // Saved searches (search/saved.ts): the library's and the canvas search's own lists, as JSON. Not shown in Settings: the search boxes manage them.

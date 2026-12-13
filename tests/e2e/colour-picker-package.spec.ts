@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 // the picker's demo page: the snapshot's own copy (`npm run test:snap`, CANVAST_PICKER_DIR), else `dist-picker/` (`npm run build:picker`)
 const DEMO = `file://${process.env["CANVAST_PICKER_DIR"] ? resolve(process.env["CANVAST_PICKER_DIR"], "demo.html") : fileURLToPath(new URL("../../dist-picker/demo.html", import.meta.url))}`;
 
-test("colour picker package: four layouts, plane, transparency, text formats, contrast, harmonies, and a drag stays fast", async ({ page }) => {
+test("colour picker package: six layouts (the triangle and the circle too), plane, transparency, text formats, contrast, harmonies, and a drag stays fast", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(DEMO);
@@ -18,6 +18,8 @@ test("colour picker package: four layouts, plane, transparency, text formats, co
   const parts: Record<string, [boolean, boolean, boolean, boolean]> = {
     // [ring and box, plane, slider rows, number strip]
     wheel: [true, false, false, true],
+    triangle: [true, false, false, true],
+    circle: [false, false, true, true],
     plane: [false, true, true, true],
     sliders: [false, false, true, false],
     mixer: [true, false, true, false],
@@ -26,6 +28,22 @@ test("colour picker package: four layouts, plane, transparency, text formats, co
     await cp.locator("[data-view-select]").selectOption(view);
     expect([await visible(".cp-wheel"), await visible(".cp-plane"), await visible(".cp-fields"), await visible(".cp-nums")], view).toEqual(want);
   }
+
+  const rgbOf = async () => { const h = (await hex.inputValue()).replace("#", ""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  // The triangle: its lower left corner is black; the circle: its middle is a grey, its right edge the hue 0 at full strength.
+  await cp.locator("[data-view-select]").selectOption("triangle");
+  await expect(cp.locator(".cp-tri")).toBeVisible();
+  const w = (await cp.locator(".cp-wheel").boundingBox())!, r = 0.375 * w.width;
+  await page.mouse.click(w.x + w.width / 2 - r * 0.866 + 1, w.y + w.height / 2 + r / 2 - 1);
+  expect(Math.max(...(await rgbOf())), "the black corner").toBeLessThan(16);
+  await cp.locator("[data-view-select]").selectOption("circle");
+  const c = (await cp.locator(".cp-disc").boundingBox())!;
+  await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+  const [r0, g0, b0] = await rgbOf();
+  expect(Math.max(Math.abs(r0! - g0!), Math.abs(g0! - b0!)), "the middle: a grey").toBeLessThanOrEqual(3);
+  await page.mouse.click(c.x + c.width - 2, c.y + c.height / 2);
+  const [r1, g1, b1] = await rgbOf();
+  expect(r1! > g1! && r1! > b1!, "the right edge: a red").toBe(true);
 
   // The plane: a press in it sets saturation and value; the hue bar above it sets the hue.
   await cp.locator("[data-view-select]").selectOption("plane");

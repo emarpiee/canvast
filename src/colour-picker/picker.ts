@@ -41,8 +41,8 @@ import { ensureStyles } from "./style";
 import { pagePicture, pickFromPicture, type ScreenPicture } from "./eyedropper";
 import { scrubNumbers } from "./scrub";
 
-export type View = "wheel" | "plane" | "sliders" | "mixer";
-export const VIEWS: readonly View[] = ["wheel", "plane", "sliders", "mixer"];
+export type View = "wheel" | "triangle" | "circle" | "plane" | "sliders" | "mixer";
+export const VIEWS: readonly View[] = ["wheel", "triangle", "circle", "plane", "sliders", "mixer"];
 
 export interface Labels {
   models: Record<Model, string>;
@@ -127,7 +127,7 @@ export interface ColourPicker {
 
 const DEFAULT_LABELS: Labels = {
   models: { okhsl: "OKHSL", okhsv: "OKHSV", oklch: "OKLCH" },
-  views: { wheel: "Ring and box", plane: "Plane and bar", sliders: "Sliders", mixer: "Ring and sliders" },
+  views: { wheel: "Ring and box", triangle: "Ring and triangle", circle: "Circle", plane: "Plane and bar", sliders: "Sliders", mixer: "Ring and sliders" },
   channels: { okhsl: ["Hue", "Saturation", "Lightness"], okhsv: ["Hue", "Saturation", "Value"], oklch: ["Hue", "Chroma", "Lightness"] },
   formats: { hex: "HEX", rgb: "RGB", oklch: "OKLCH" },
   harmonies: { complementary: "Complement", split: "Split", triad: "Triad", analogous: "Analogous", tetrad: "Tetrad" },
@@ -156,6 +156,7 @@ const HUE_REF: Record<Model, readonly [number, number]> = { okhsl: [0.9, 0.65], 
 const RING = 0.1; // the ring's thickness, as a fraction of the size
 const GAP = 0.025; // between the ring and the box
 const BOX_PX = 80; // the ring's box is painted at this many pixels a side and stretched
+const SHAPE_PX = 112; // the triangle and the circle are painted at this many pixels a side and stretched
 const PLANE_W = 104; // the plane is painted at this size and stretched
 const PLANE_H = 64;
 const PLANE_RATIO = 0.62; // its height as a fraction of its width
@@ -219,6 +220,12 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       <div class="cp-hue" data-hue tabindex="0" role="slider" aria-label="${esc(L.hue)}" aria-valuemin="0" aria-valuemax="360"></div>
       <span class="cp-thumb" data-hue-thumb></span>
       <span class="cp-thumb" data-area-thumb></span>
+      <canvas class="cp-tri" data-tri width="${SHAPE_PX}" height="${SHAPE_PX}"></canvas>
+      <span class="cp-thumb" data-tri-thumb></span>
+    </div>
+    <div class="cp-disc" data-disc>
+      <canvas class="cp-disc-box" data-disc-box width="${SHAPE_PX}" height="${SHAPE_PX}"></canvas>
+      <span class="cp-thumb" data-disc-thumb></span>
     </div>
     <div class="cp-plane" data-plane>
       <canvas class="cp-plane-box" data-plane-box width="${PLANE_W}" height="${PLANE_H}"></canvas>
@@ -246,6 +253,11 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   const hueEl = q<HTMLElement>("[data-hue]");
   const hueThumb = q<HTMLElement>("[data-hue-thumb]");
   const areaThumb = q<HTMLElement>("[data-area-thumb]");
+  const triBox = q<HTMLCanvasElement>("[data-tri]");
+  const triThumb = q<HTMLElement>("[data-tri-thumb]");
+  const disc = q<HTMLElement>("[data-disc]");
+  const discBox = q<HTMLCanvasElement>("[data-disc-box]");
+  const discThumb = q<HTMLElement>("[data-disc-thumb]");
   const plane = q<HTMLElement>("[data-plane]");
   const planeBox = q<HTMLCanvasElement>("[data-plane-box]");
   const planeArea = q<HTMLElement>("[data-plane-area]");
@@ -279,8 +291,30 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       el.style.width = `${side}px`;
       el.style.height = `${side}px`;
     }
+    const r = innerR();
+    Object.assign(triBox.style, { left: `${size / 2 - r}px`, top: `${size / 2 - r}px`, width: `${2 * r}px`, height: `${2 * r}px` });
     plane.style.height = `${planeH()}px`;
     paintRing();
+  };
+  // The triangle, inside the ring (as painters' HSV triangles): its corners the hue at full strength (s 1, x 1), white (s 0, x 1) and black
+  // (x 0); a point is black + x·(white − black) + x·s·(hue − white). In px of the picker, from its top left.
+  const innerR = (): number => (0.5 - RING - GAP) * size;
+  const corners = (): { H: [number, number]; W: [number, number]; B: [number, number] } => {
+    const c = size / 2, r = innerR(), k = r * Math.cos(Math.PI / 6);
+    return { H: [c, c - r], W: [c + k, c + r / 2], B: [c - k, c + r / 2] };
+  };
+  const triAt = (s: number, x: number): [number, number] => {
+    const { H, W, B } = corners();
+    return [B[0] + x * (W[0] - B[0]) + x * s * (H[0] - W[0]), B[1] + x * (W[1] - B[1]) + x * s * (H[1] - W[1])];
+  };
+  /** The saturation and value at a point (clamped into the triangle): `inside` says whether it was in it. */
+  const triOf = (px: number, py: number): { s: number; x: number; inside: boolean } => {
+    const { H, W, B } = corners();
+    const u = [W[0] - B[0], W[1] - B[1]], v = [H[0] - W[0], H[1] - W[1]], d = [px - B[0], py - B[1]];
+    const det = u[0]! * v[1]! - u[1]! * v[0]!;
+    const a = (d[0]! * v[1]! - d[1]! * v[0]!) / det, b = (u[0]! * d[1]! - u[1]! * d[0]!) / det;
+    const x = clamp(a, 0, 1);
+    return { s: x > 0 ? clamp(b / x, 0, 1) : 0, x, inside: a >= 0 && a <= 1 && b >= 0 && b <= a };
   };
 
   /** The ring is one CSS conic gradient: crisp at any pixel ratio and nothing to paint when the hue moves. */
@@ -293,14 +327,38 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
 
   // The boxes are painted by paintPlane into one reused buffer; only when the hue (to a quarter degree) or the model changed.
   const boxData = new ImageData(BOX_PX, BOX_PX);
+  const shapeData = new ImageData(SHAPE_PX, SHAPE_PX);
+  /** The triangle (at this hue) or the circle (hue round it, the second channel out from its middle, at this third one). */
+  function paintShape(): void {
+    const n = SHAPE_PX, px = shapeData.data, r = innerR(), scale = (2 * r) / n, half = n / 2;
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const o = (j * n + i) * 4;
+        let rgb: Rgb | null = null;
+        if (view === "triangle") {
+          const t = triOf(size / 2 - r + (i + 0.5) * scale, size / 2 - r + (j + 0.5) * scale);
+          if (t.inside) rgb = toRgb(model, tri.h, t.s, t.x);
+        } else {
+          const dx = i + 0.5 - half, dy = j + 0.5 - half, d = Math.hypot(dx, dy) / half;
+          if (d <= 1.02) rgb = toRgb(model, ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360, Math.min(1, d), tri.x);
+        }
+        px[o] = rgb ? rgb[0] : 0;
+        px[o + 1] = rgb ? rgb[1] : 0;
+        px[o + 2] = rgb ? rgb[2] : 0;
+        px[o + 3] = rgb ? 255 : 0;
+      }
+    }
+    (view === "triangle" ? triBox : discBox).getContext("2d")?.putImageData(shapeData, 0, 0);
+  }
   const planeData = new ImageData(PLANE_W, PLANE_H);
   let boxFrame = 0;
   let boxKey = "";
   function paintBoxes(): void {
     boxFrame = 0;
-    const key = `${model}:${Math.round(tri.h * 4)}:${view}`;
+    const key = `${model}:${view === "circle" ? Math.round(tri.x * 400) : Math.round(tri.h * 4)}:${view}`;
     if (key === boxKey) return;
     boxKey = key;
+    if (view === "triangle" || view === "circle") return paintShape();
     const active = view === "plane" ? planeBox : box;
     const data = view === "plane" ? planeData : boxData;
     paintPlane(model, tri.h, data.width, data.height, data.data);
@@ -393,6 +451,12 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const off = (size - side) / 2;
     areaThumb.style.transform = `translate(${off + effS() * side}px, ${off + (1 - tri.x) * side}px)`;
     areaThumb.style.background = solid;
+    const [tx, ty] = triAt(effS(), tri.x);
+    triThumb.style.transform = `translate(${tx}px, ${ty}px)`;
+    triThumb.style.background = solid;
+    const dr = (effS() * size) / 2;
+    discThumb.style.transform = `translate(${size / 2 + Math.cos(rad) * dr}px, ${size / 2 + Math.sin(rad) * dr}px)`;
+    discThumb.style.background = solid;
     planeThumb.style.transform = `translate(${effS() * size}px, ${(1 - tri.x) * planeH()}px)`;
     planeThumb.style.background = solid;
     hueEl.setAttribute("aria-valuenow", String(Math.round(tri.h)));
@@ -488,7 +552,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   }
 
   // ---- Pointer and key handling ----------------------------------------------------------------------------------------------
-  type Mode = "hue" | "area";
+  type Mode = "hue" | "area" | "tri" | "disc";
   let mode: Mode | null = null;
   let activeArea: HTMLElement = area;
   const apply = (e: PointerEvent): void => {
@@ -497,6 +561,14 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       const dx = e.clientX - (r.left + r.width / 2);
       const dy = e.clientY - (r.top + r.height / 2);
       setTriple({ h: ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360 });
+    } else if (mode === "tri") {
+      const r = wheel.getBoundingClientRect(), k = size / r.width; // (the picker may be shown scaled)
+      const t = triOf((e.clientX - r.left) * k, (e.clientY - r.top) * k);
+      setTriple({ s: t.s, x: t.x });
+    } else if (mode === "disc") {
+      const r = disc.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      setTriple({ h: ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360, s: Math.min(1, Math.hypot(dx, dy) / (r.width / 2)) });
     } else if (mode === "area") {
       const a = activeArea.getBoundingClientRect();
       setTriple({ s: (e.clientX - a.left) / a.width, x: 1 - (e.clientY - a.top) / a.height });
@@ -509,9 +581,15 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
     const a = area.getBoundingClientRect();
     const inBox = e.clientX >= a.left && e.clientX <= a.right && e.clientY >= a.top && e.clientY <= a.bottom;
-    // The ring is the outer 10%; the grab zone reaches into the gap, so a thin ring is easy to hit.
-    mode = inBox ? "area" : d >= (0.5 - RING - GAP) * r.width ? "hue" : null;
+    // The ring is the outer 10%; the grab zone reaches into the gap, so a thin ring is easy to hit. With the triangle, all inside the ring is it.
+    const inside = d < (0.5 - RING - GAP) * r.width;
+    mode = view === "triangle" ? (inside ? "tri" : "hue") : inBox ? "area" : !inside ? "hue" : null;
     if (!mode) return;
+    if (mode === "tri") {
+      wheel.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      return apply(e);
+    }
     activeArea = area;
     wheel.setPointerCapture(e.pointerId);
     (mode === "hue" ? hueEl : area).focus({ preventScroll: true });
@@ -528,7 +606,15 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     e.preventDefault();
     apply(e);
   });
-  for (const el of [wheel, plane]) {
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
+  disc.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    mode = "disc";
+    disc.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    apply(e);
+  });
+  for (const el of [wheel, plane, disc]) {
     el.addEventListener("pointermove", (e) => {
       if (mode) apply(e);
     });

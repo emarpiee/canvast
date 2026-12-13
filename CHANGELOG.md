@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.46 — Triangle and circle in the colour picker (2026-12-14)
+
+- **Added:** two layouts of the colour picker: **Ring and triangle** (the hue on the ring, a triangle of it with white and black inside) and **Circle** (the hue round it, the saturation out from its middle, the lightness on a slider) ([The colour picker](README.md#the-colour-picker))
+
+### For developers
+
+- `View` gains `triangle` and `circle` (`VIEWS`, the `colour.view` setting). They are painted at `SHAPE_PX` and stretched; the triangle's point is `black + x·(white − black) + x·s·(hue − white)`. Test: `colour-picker-package.spec`
+
 ## 1.4.45 — The picker's own eyedropper (2026-12-14)
 
 - **Added:** the colour picker's eyedropper is its own, on every system (none from the browser or the desktop needed, so it works on KDE too): a crosshair with the colour under it, a magnifier of the pixels while `Ctrl` is held, a click to take it, `Esc` to leave ([The colour picker](README.md#the-colour-picker))

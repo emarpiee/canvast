@@ -5,7 +5,7 @@ import { popHost } from "./modal";
 import type { AlignChoice, CapChoice, DashChoice, JoinChoice } from "../doc/stroke-look";
 import { NOTE_CARD, NOTE_COLOURS } from "../text/text-style";
 import type { Arrow } from "../doc/path";
-import { createColourPicker, type ColourPicker, type SwatchGroup } from "../colour-picker/picker";
+import { createColourPicker, type ColourPicker, type SwatchGroup, type View } from "../colour-picker/picker";
 import { pagePicture, type ScreenPicture } from "../colour-picker/eyedropper";
 import { desktopBridge } from "../storage/desktop-bridge";
 import { copyToClipboard, flashCopied, onLongPress } from "../colour-picker/press";
@@ -379,7 +379,7 @@ function editorPicker(relayout: () => void) {
     display: swatchBackground,
     onModel: (m: "okhsl" | "okhsv" | "oklch") => void (store && setSetting("colour.model", m)),
     onFormat: (f: "hex" | "rgb" | "oklch") => void (store && setSetting("colour.format", f)),
-    onView: (v: "wheel" | "plane" | "sliders" | "mixer") => {
+    onView: (v: View) => {
       void (store && setSetting("colour.view", v));
       relayout();
     },
@@ -559,7 +559,7 @@ export function openPaintPopover(anchor: HTMLElement, o: PaintPopoverOptions): v
     display: swatchBackground,
     onModel: (m: "okhsl" | "okhsv" | "oklch") => void (store && setSetting("colour.model", m)),
     onFormat: (f: "hex" | "rgb" | "oklch") => void (store && setSetting("colour.format", f)),
-    onView: (v: "wheel" | "plane" | "sliders" | "mixer") => {
+    onView: (v: View) => {
       void (store && setSetting("colour.view", v));
       place(pop, anchor);
     },

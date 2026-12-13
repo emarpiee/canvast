@@ -748,7 +748,7 @@ Match a colour by eye: mix a swatch until it sits beside the Prussian blue of th
 | Feature | What it does |
 | --- | --- |
 | **Models** | OKHSL, OKHSV or OKLCH (CSS `oklch()`'s own lightness, chroma and hue) |
-| **Layouts** | A ring and box, a plane with a hue bar, sliders, or the ring with sliders under it |
+| **Layouts** | A ring and box, the ring and a triangle (the hue at full strength, white and black at its corners), a circle (the hue round it, the saturation out from its middle, the lightness on a slider), a plane with a hue bar, sliders, or the ring with sliders under it |
 | **Text** | The colour as hex or another format |
 | **Eyedropper** | The picker's own, on every system (none from the browser or the desktop is needed): a crosshair, the colour under it beside it, a magnifier of the pixels while `Ctrl` is held; a click takes the colour, `Esc` or a right click leaves. On the desktop app it picks from the whole window; in a browser from what is drawn (the canvas, pictures and videos), the bars and panels not included |
 | **Recent** and **saved** colours | As in any picker |
