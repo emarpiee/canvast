@@ -104,7 +104,7 @@ Which tests when (see `docs/testing/README.md` for commands, groups and duration
 
 - **Button shapes:** a button is a rounded square (`--ctl-r`, or `--r-sm` on a row); `--r-pill` and `--r-dot` are for chips, what is on them, and dots (`check:tokens`).
 
-- **One arrow for what opens or folds:** `ICONS.chevronDown`, or `--chevron-mask` where CSS draws it (selects, summaries); never a character (`check:components`). The corner mark is for a button that opens a group of tools.
+- **The corner mark for what opens a list, the arrow only for what folds (the owner's rule, to save room).** A button that opens a list or a popover wears the corner mark: the class `drop-mark` (or `aria-haspopup` on the Actions bar, rail and text bar), and every `<select>` (`--mark-mask`); never an arrow beside its words. `ICONS.chevronDown` / `--chevron-mask` only for what folds in place (`aria-expanded`, no `aria-haspopup`) and a button that is nothing but its arrow (`data-arrow-only`, a split button's half); a menu row that opens a group beside it ends in `ICONS.chevronRight`. Never an arrow as a character. `check:components` fails otherwise.
 
 - **Checkboxes and radios** are one rule in `src/styles.css`, sized by Density: an element sets only where it sits, never its size or colours.
 

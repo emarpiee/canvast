@@ -314,12 +314,16 @@ test("a folder folds, stays folded after a reload, and Organize moves to a folde
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("a select's arrow is the app's chevron, not the browser's", async ({ app, browserName }) => {
+test("what opens a list wears the corner mark, not an arrow beside its words: a select, the board switcher; a button that is only its arrow keeps it", async ({ app, browserName }) => {
+  const switcher = app.page.getByTestId("workspace-chevron");
+  expect(await switcher.locator("svg").count(), "no arrow in the board switcher").toBe(0);
+  expect(await switcher.evaluate((e) => getComputedStyle(e, "::after").clipPath)).toContain("polygon");
   await command(app.page, "go.library");
   const select = app.page.getByTestId("assets-usage");
   await expect(select).toBeVisible();
-  const arrow = await select.evaluate((e) => (CSS.supports("appearance: base-select") ? getComputedStyle(e, "::picker-icon").maskImage : getComputedStyle(e).backgroundImage));
-  expect(arrow, browserName).toContain("data:image/svg+xml");
+  const mark = await select.evaluate((e) => (CSS.supports("appearance: base-select") ? getComputedStyle(e, "::picker-icon").maskImage : getComputedStyle(e).backgroundImage));
+  expect(mark, browserName).toContain("polygon");
+  await expect(app.page.getByTestId("assets-import-menu").locator("svg")).toHaveCount(1);
 });
 
 test("a checkbox is the app's, not the browser's", async ({ app }) => {

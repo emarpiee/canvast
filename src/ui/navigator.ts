@@ -28,7 +28,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     <div class="nav">
       <div class="nav-pill" data-cmd-group="Navigate" data-testid="workspace-nav" data-active="true">
         <button type="button" class="nav-crumb" data-view-state data-command="go.canvas" data-testid="view-canvas" aria-current="page" aria-label="Canvas view" title="Canvas view">${ICONS.infinity}</button>
-        <button type="button" class="nav-name-btn" data-view-state data-testid="workspace-chevron" aria-label="Switch board or canvas" aria-haspopup="true" aria-expanded="false" title="Switch board or canvas"><span class="nav-crumb-text"></span>${ICONS.chevronDown}</button>
+        <button type="button" class="nav-name-btn drop-mark" data-view-state data-testid="workspace-chevron" aria-label="Switch board or canvas" aria-haspopup="true" aria-expanded="false" title="Switch board or canvas"><span class="nav-crumb-text"></span></button>
       </div>
       <div class="nav-menu" role="menu" data-testid="workspace-menu" hidden></div>
     </div>

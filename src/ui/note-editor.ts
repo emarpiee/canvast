@@ -295,7 +295,7 @@ function openChoices(at: DOMRect, items: readonly PopItem[], label: string): voi
 
 /** The app's icons on the editor's toolbar (the same thing shows the same icon everywhere). */
 const NOTE_ICONS = {
-  undo: ICONS.undo, redo: ICONS.redo, format: ICONS.type, insert: ICONS.plus, chevron: ICONS.chevronDown, video: ICONS.fileVideo, audio: ICONS.fileAudio, replaceLink: ICONS.replaceFile, file: ICONS.fileIcon, diagram: ICONS.diagram,
+  undo: ICONS.undo, redo: ICONS.redo, format: ICONS.type, insert: ICONS.plus, video: ICONS.fileVideo, audio: ICONS.fileAudio, replaceLink: ICONS.replaceFile, file: ICONS.fileIcon, diagram: ICONS.diagram,
   live: ICONS.pencilLine, source: ICONS.fileCode, preview: ICONS.eye,
   bold: ICONS.bold, italic: ICONS.italic, strike: ICONS.strikethrough, highlight: ICONS.highlighter, link: ICONS.link,
   heading1: ICONS.heading1, heading2: ICONS.heading2, heading3: ICONS.heading3, bulletList: ICONS.list, orderedList: ICONS.listOrdered, taskList: ICONS.listChecks,

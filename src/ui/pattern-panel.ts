@@ -66,7 +66,7 @@ export function mountPatternPanel(host: HTMLElement, editor: EditorState, action
     title: "Pattern",
     tools: `<button type="button" class="layer-btn" data-pg-reset aria-label="Reset the settings" title="Reset the settings of this generator">${ICONS.listRestart}</button>`,
     sub: `<div class="seg pg-tabs" role="tablist" aria-label="Kinds of pattern" data-pg-tabs></div><div class="pg-pick">
-      <button type="button" class="pg-current" data-pg-pick aria-expanded="false" aria-label="Generator"><span class="pg-thumb" data-pg-cur></span><span class="pg-name" data-pg-name></span>${ICONS.chevronDown}</button>
+      <button type="button" class="pick-current pg-current drop-mark" data-pg-pick aria-haspopup="menu" aria-expanded="false" aria-label="Generator"><span class="pg-thumb" data-pg-cur></span><span class="pg-name" data-pg-name></span></button>
       <div class="pg-grid" data-pg-grid hidden>${families.map((f) => `<div data-pg-family="${tabOfFamily(f)}"><h5>${f}</h5><div class="pg-tiles">${GENERATORS.filter((g) => g.family === f && !g.hidden).map((g) => `<button type="button" class="pg-tile" data-gen="${g.id}" aria-label="${esc(g.label)}: ${esc(g.about)}" title="${esc(g.about)}"><span class="pg-thumb"></span><span>${esc(g.label)}</span></button>`).join("")}</div></div>`).join("")}</div>
       <p class="adj-note" data-pg-about></p>
       <p class="adj-note">On: <b data-pg-target></b></p>

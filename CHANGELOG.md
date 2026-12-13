@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.40 — The corner mark everywhere (2026-12-14)
+
+- **Changed:** what opens a list wears the small corner mark instead of an arrow beside its words, saving room: the chips of the selection, every list field, the board switcher, the choosers of the Patterns, Styles and Pins panels and a note's Format, Insert and view menus. Arrow-only buttons and what folds keep their arrow ([The interface](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `.drop-mark` puts the Actions bar's corner mark on any button; `<select>` draws it with `--mark-mask` (`--mark-image` where the browser keeps its own select). `check:components` fails on `ICONS.chevronDown` in a button with `aria-haspopup` (unless `data-arrow-only`), on an arrow outside a button's markup, and on `--chevron-*` in a select's rule. A menu row's group mark is `ICONS.chevronRight`; the notes editor's `chevron` icon is gone. Test: `components.spec`
+
 ## 1.4.39 — Menus a size of their own (2026-12-14)
 
 - **Changed:** a long menu (the many colours of a selection, any other) is at most about sixteen rows tall and scrolls, instead of taking the window's whole height ([Context menus](README.md#context-menus))
