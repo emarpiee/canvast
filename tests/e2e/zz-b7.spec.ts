@@ -35,7 +35,9 @@ test("B7: where PhotoCraft's brush paints against the pointer", async ({ app }) 
   // changed pixels, in CSS px of the page
   const r = await p.evaluate(async ([a, b]) => {
     const read = async (b64: string) => {
-      const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
       const c = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
       c.drawImage(img, 0, 0);
       return c.getImageData(0, 0, img.width, img.height);

@@ -28,7 +28,7 @@ export default defineConfig({
       use: { browserName: "chromium", launchOptions: { args: ["--disable-gpu", "--disable-gpu-compositing", "--disable-accelerated-2d-canvas"] } },
     },
     { name: "b7-emulated", testMatch: "**/zz-b7.spec.ts", use: { browserName: "chromium", deviceScaleFactor: 1.5 } },
-    { name: "b7-forced", testMatch: "**/zz-b7.spec.ts", use: { browserName: "chromium", deviceScaleFactor: undefined, launchOptions: { args: ["--force-device-scale-factor=1.5"] } } },
+    { name: "b7-forced", testMatch: "**/zz-b7.spec.ts", use: { browserName: "chromium", deviceScaleFactor: 1.25 } },
     { name: "chromium-dpr2", testIgnore: LOGIC_ONLY, use: { browserName: "chromium", deviceScaleFactor: 2, hasTouch: true } },
     // The project owner's main browser. file:// storage and input differ from Chromium.
     { name: "firefox", testIgnore: DESKTOP, use: { browserName: "firefox" } },
