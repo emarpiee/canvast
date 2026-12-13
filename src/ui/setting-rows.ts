@@ -117,7 +117,7 @@ export function mountSettings(host: HTMLElement, o: {
           setNow(st.k, opt["value"] as SettingValue);
           return { ok: true };
         } },
-      { id: `${c.id}Reset`, group: c.group, title: `${c.title}: reset`, hint: "Back to their usual values", risk: "edit", why: () => (host.isConnected ? null : "It is not open."),
+      { id: `${c.id}Reset`, group: c.group, title: `${c.title}: reset`, hint: "Back to their usual values", risk: "edit", unlisted: true, why: () => (host.isConnected ? null : "It is not open."),
         options: [{ name: "keys", type: "ids", doc: "which (default: all)" }],
         exec: (opt) => resetNow(all().filter((x) => !opt["keys"] || (opt["keys"] as string[]).includes(x.k))) },
     ]);

@@ -84,6 +84,9 @@ export interface Command {
   words?: string;
   /** Found only when a kind is typed (`@shortcut undo`). */
   quiet?: boolean;
+  /** Never offered in the palette: a command for AI agents, macros or tests (a list of ids), or one a field's own keys run (Copy in a text
+   * box). It still runs by its id. */
+  unlisted?: boolean;
   /** What it takes. A run is checked against these before it starts. */
   options?: readonly OptionSpec[];
   /** What it may touch (see `Risk`). */

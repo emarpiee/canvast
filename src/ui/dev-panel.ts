@@ -76,7 +76,7 @@ export function mountDevPanel(root: HTMLElement, view: ViewState, doc: DocumentS
 
   // (Clear: every object of this canvas gone, one undoable step, saved like any edit; the developer panel's, #debug only)
   commands.setProvider("dev-panel", () => [
-    { id: "dev.clearCanvas", group: "Developer", kind: "canvas", title: "Clear the canvas", hint: "Every object, one undo step", risk: "confirm", why: () => null,
+    { id: "dev.clearCanvas", unlisted: true, group: "Developer", kind: "canvas", title: "Clear the canvas", hint: "Every object, one undo step", risk: "confirm", why: () => null,
       exec: () => {
         const ids = [...doc.all()].map((o) => o.id);
         if (ids.length) doc.commit(doc.transaction("Clear canvas", [], ids));

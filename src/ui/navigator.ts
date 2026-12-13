@@ -28,7 +28,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     <div class="nav">
       <div class="nav-pill" data-cmd-group="Navigate" data-testid="workspace-nav" data-active="true">
         <button type="button" class="nav-crumb" data-view-state data-command="go.canvas" data-testid="view-canvas" aria-current="page" aria-label="Canvas view" title="Canvas view">${ICONS.infinity}</button>
-        <button type="button" class="nav-name-btn" data-view-state data-testid="workspace-chevron" aria-haspopup="true" aria-expanded="false" title="Switch board or canvas"><span class="nav-crumb-text"></span>${ICONS.chevronDown}</button>
+        <button type="button" class="nav-name-btn" data-view-state data-testid="workspace-chevron" aria-label="Switch board or canvas" aria-haspopup="true" aria-expanded="false" title="Switch board or canvas"><span class="nav-crumb-text"></span>${ICONS.chevronDown}</button>
       </div>
       <div class="nav-menu" role="menu" data-testid="workspace-menu" hidden></div>
     </div>
@@ -232,7 +232,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     },
   });
   commands.setProvider("navigator-actions", () => [
-    { id: "read.canvases", group: "Boards and canvases", kind: "canvas", title: "List boards, canvases", hint: "Their ids and names, and which is open", risk: "read", why: () => (session.tree ? null : REASON.noWorkspace),
+    { id: "read.canvases", unlisted: true, group: "Boards and canvases", kind: "canvas", title: "List boards, canvases", hint: "Their ids and names, and which is open", risk: "read", why: () => (session.tree ? null : REASON.noWorkspace),
       exec: () => ({ ok: true, value: session.tree!.boards.map((b) => ({ id: b.board.id, name: b.board.name, canvases: b.canvases.map((c) => ({ id: c.id, name: c.name, items: c.objectCount, open: session.current?.canvasId === c.id })) })) }) },
     nav("canvas.openId", "Open a canvas", "By its id", "edit", [ID], (o) => session.openCanvas(String(o["id"])), hasCanvas),
     nav("canvas.newIn", "New canvas on a board", "An empty canvas", "edit", [{ ...ID, doc: "the board" }], (o) => session.newCanvas(String(o["id"])), hasBoard),

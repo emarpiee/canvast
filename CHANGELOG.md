@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.26 — A shorter command palette (2026-12-13)
+
+- **Changed:** the command palette lists each action once (a bar's button is the command it runs, found by either name) and leaves out what is only for AI agents, macros and tests (listing items or canvases, a paste with a value, clearing the canvas) and a text field's own Copy, Cut, Paste, Undo and Select all ([Command palette](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- A command with `unlisted: true` is never offered in the palette and still runs by its id; a bar's button with `data-command` is merged into that command (`CommandRegistry.all`)
+
 ## 1.4.25 — Folder suggestions, and / for commands (2026-12-13)
 
 - **Added:** every setting that names a library folder suggests the library's folders as you type, in the app's own list ([Settings](README.md#the-interface-settings-and-keys))

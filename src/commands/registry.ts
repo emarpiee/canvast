@@ -85,7 +85,15 @@ export class CommandRegistry {
       }
       for (const [k, r] of mine) if (!byTitle.has(k)) byTitle.set(k, r);
     }
-    return out;
+    // A bar's button that runs a command listed already is that command, by another name: listed once, also under the bar's kind.
+    const byId = new Map(out.map((c) => [c.id, c]));
+    return out.filter((c) => {
+      const same = c.paletteOnly && c.paletteOf ? byId.get(c.paletteOf) : undefined;
+      if (!same || same === c) return true;
+      if (!same.kinds!.includes(c.kind!)) same.kinds!.push(c.kind!);
+      same.words = `${same.words ?? ""} ${c.title} ${c.words ?? ""}`.trim(); // (found by the button's name too)
+      return false;
+    });
   }
 
   get(id: string): ResolvedCommand | undefined {
@@ -490,7 +498,7 @@ export function findCommands(all: readonly Command[], query: string): Command[] 
   const scored: Array<{ c: Command; score: number }> = [];
   for (const c of all) {
     if (!usable(c)) continue;
-    if (c.quiet && !kind) continue;
+    if (c.unlisted || (c.quiet && !kind)) continue;
     if (!c.takes && c.options?.some((o) => o.required)) continue; // (the palette asks for one value at most: a command that needs more is for a caller that gives them)
     if (kind !== null && kind !== "" && ![kindOf(c), ...(c.kinds ?? [])].some((k) => k.startsWith(kind)) && !c.group.toLowerCase().startsWith(kind)) continue;
     const title = c.title.toLowerCase();

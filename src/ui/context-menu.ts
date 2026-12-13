@@ -197,7 +197,7 @@ const inField = (run: (f: HTMLElement) => void) => (): void => {
 
 /** The field's commands: Cut, Copy, Paste, Select all, Undo, Redo, on the field under the menu (or the focused one). */
 export function installFieldCommands(registry: CommandRegistry): void {
-  const field = (id: string, title: string, hint: string, icon: string, keys: string, run: (f: HTMLElement) => void, risk: "read" | "edit" = "edit") => ({ id, title, group: "Text", hint, icon, keys, risk, exec: inField(run) });
+  const field = (id: string, title: string, hint: string, icon: string, keys: string, run: (f: HTMLElement) => void, risk: "read" | "edit" = "edit") => ({ id, title, group: "Text", unlisted: true, hint, icon, keys, risk, exec: inField(run) });
   registry.setProvider("text-fields", () => [
     field("text.cut", "Cut", "Take the selected words out", ICONS.scissors, "Ctrl+X", () => void document.execCommand("cut")),
     field("text.copy", "Copy", "Copy the selected words", ICONS.copy, "Ctrl+C", (f) => void navigator.clipboard?.writeText(selectedIn(f)).catch(() => document.execCommand("copy")), "read"),

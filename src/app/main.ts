@@ -3475,7 +3475,7 @@ async function start(): Promise<void> {
     return onPaste(e);
   };
   commands.setProvider("paste-event", () => [{
-    id: "edit.pasted", group: "Edit", kind: "edit", title: "Paste clipboard", hint: "Objects, pictures, words or a colour", risk: "refused", why: () => null,
+    id: "edit.pasted", unlisted: true, group: "Edit", kind: "edit", title: "Paste clipboard", hint: "Objects, pictures, words or a colour", risk: "refused", why: () => null,
     options: [{ name: "event", type: "json", doc: "the paste (in the page)" }, { name: "copied", type: "boolean", doc: "what was copied here" }],
     exec: (o) => {
       if (o["copied"] === true) return void pasteObjects(doc, editor, view, null);

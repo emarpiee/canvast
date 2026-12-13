@@ -188,7 +188,7 @@ export class Macros {
       out.push({ id: "macro.cancel", group: "Macro", kind: "macro", title: "Cancel the recording", hint: "Stop without keeping it", risk: "edit", exec: () => { this.steps = null; } });
     }
     out.push(
-      { id: "macro.list", group: "Macro", kind: "macro", title: "List the macros", hint: "The saved lists of commands", risk: "read", words: "recipes saved actions",
+      { id: "macro.list", unlisted: true, group: "Macro", kind: "macro", title: "List the macros", hint: "The saved lists of commands", risk: "read", words: "recipes saved actions",
         exec: () => ({ ok: true, value: this.list.map((m) => ({ name: m.name, ...(m.description ? { description: m.description } : {}), steps: m.steps.length })) }) },
       { id: "macro.get", group: "Macro", kind: "macro", title: "Read a macro", hint: "Its steps: each command's id and options", risk: "read", options: [NAME],
         exec: (o) => {

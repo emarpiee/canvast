@@ -2572,7 +2572,7 @@ Open the panels from the right edge: they dock beside the column of their button
 
 ### The command palette
 
-`/` runs any command by name, anywhere in the app but while typing in a field, takes a value where one is needed (`@kind` narrows the list), and runs [macros](#macros).
+`/` runs any command by name (each action once; what is only for AI agents and tests is left out), anywhere in the app but while typing in a field, takes a value where one is needed (`@kind` narrows the list), and runs [macros](#macros).
 
 Run any command by name: typing flip finds the flip commands for the selected print.
 

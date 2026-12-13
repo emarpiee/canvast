@@ -388,6 +388,16 @@ test("the command palette has the bars' buttons and the settings as commands, an
   await expect(palette.locator(".palette-group").first()).toHaveText("Actions");
   await p.keyboard.press("Enter");
   await expect.poll(async () => ((await p.evaluate(() => window.__canvastDebug.objects())) as Array<Record<string, unknown>>).filter((o) => o["locked"] === true).length).toBe(1);
+  // Listed once: a bar's button is the command it runs (found by either name), and what is for AI agents and tests is not listed.
+  await p.keyboard.press("/");
+  await box.fill("lock");
+  await expect.poll(titles).toContain("Lock or unlock");
+  expect(await titles()).not.toContain("Lock selection");
+  for (const q of ["list the items", "list selected items", "paste clipboard", "clear the canvas"]) {
+    await box.fill(q);
+    await expect(palette.getByText("No command matches."), q).toBeVisible();
+  }
+  await p.keyboard.press("Escape");
   // Controls of the Properties bar and the view buttons are there too (a field is focused, a button pressed).
   await p.keyboard.press("/");
   await box.fill("@toolbar object names");
