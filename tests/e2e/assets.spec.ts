@@ -2894,7 +2894,7 @@ test("library Copy puts the picture on the system clipboard and Copy file name i
 test("a library of thousands keeps only the cards near the view in the page; End, scrolling, search and Ctrl+A still reach every item", async ({ app }) => {
   const p = app.page;
   const N = 3000;
-  // Written straight into storage (no originals, one shared stored thumbnail): importing thousands of files would take minutes.
+  // Written straight into storage (one tiny shared file and thumbnail): importing thousands of files would take minutes.
   await p.evaluate(async (n) => {
     const c = document.createElement("canvas");
     c.width = 32;
@@ -2906,9 +2906,10 @@ test("a library of thousands keeps only the cards near the view in the page; End
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
     });
-    const tx = db.transaction(["assetCatalog", "thumbs"], "readwrite");
+    const tx = db.transaction(["assetCatalog", "thumbs", "assets"], "readwrite");
     for (let i = 0; i < n; i++) {
       const hash = i.toString(16).padStart(64, "0");
+      tx.objectStore("assets").put({ hash, blob }, hash); // (a stored file, or the item is missing and listed under Missing only)
       tx.objectStore("assetCatalog").put({ hash, name: `item-${i}.png`, type: "image/png", size: 100, pixelW: 100 + (i % 9) * 40, pixelH: 120, importedAt: 1e12 - i, state: "active", deletedAt: null, tags: [], favorite: false, folderIds: [] });
       tx.objectStore("thumbs").put({ hash, blob, w: 32, h: 24 });
     }

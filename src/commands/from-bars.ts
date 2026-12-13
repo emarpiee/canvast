@@ -63,6 +63,8 @@ export function barCommands(root: ParentNode = document): Command[] {
         risk: "edit",
         paletteOnly: true,
         ...(runs ? { paletteOf: runs } : {}),
+        // (a field, or a control kept in a closed chip, is shown by its entry: it stays listed beside the command it runs)
+        ...(field || el.closest("[data-parked]") ? { paletteShows: true } : {}),
         title: field ? `Edit ${title.toLowerCase()}` : title,
         group,
         kind: "toolbar",

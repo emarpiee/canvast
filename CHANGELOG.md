@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.28 — Palette fixes (2026-12-13)
+
+- **Fixed before release:** in the command palette, a setting kept in a closed chip (as the Pen's Stabilizer) or a field of a bar is listed again by its own name, and running it opens the chip or the field as before; the same button is still listed once ([Find any command](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- A bar entry that shows its control (`paletteShows`: a field, or a control in a closed chip) is not merged into the command it runs. Tests that opened the palette with Ctrl+K use `/`; the 3000-item library test stores a file for each item (an item with none is missing, listed under Missing only)
+
 ## 1.4.27 — Missing items in one place (2026-12-13)
 
 - **Changed:** an item whose file is gone is listed only under **Missing** (with where it was) and by an `is:missing` search, no longer in its folder, a tag or All items ([The Library](README.md#the-library))

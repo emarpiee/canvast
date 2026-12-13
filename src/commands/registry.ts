@@ -88,7 +88,7 @@ export class CommandRegistry {
     // A bar's button that runs a command listed already is that command, by another name: listed once, also under the bar's kind.
     const byId = new Map(out.map((c) => [c.id, c]));
     return out.filter((c) => {
-      const same = c.paletteOnly && c.paletteOf ? byId.get(c.paletteOf) : undefined;
+      const same = c.paletteOnly && c.paletteOf && !c.paletteShows ? byId.get(c.paletteOf) : undefined;
       if (!same || same === c) return true;
       if (!same.kinds!.includes(c.kind!)) same.kinds!.push(c.kind!);
       same.words = `${same.words ?? ""} ${c.title} ${c.words ?? ""}`.trim(); // (found by the button's name too)

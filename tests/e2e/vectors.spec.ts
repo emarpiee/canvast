@@ -2301,7 +2301,7 @@ test("pasted SVG text with <use> and a symbol becomes shapes (the used shape dra
   // copy the picked shapes as SVG text
   await key(app, "v");
   await key(app, "Control+a");
-  await p.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })));
+  await p.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true })));
   await p.keyboard.type("Copy the selection as SVG");
   await key(app, "Enter");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.lastCopied())).toMatch(/^<svg[\s\S]*<path/);
@@ -3593,7 +3593,7 @@ test("adjustments on a shape: drawn on what it looks like, blur spreads past its
   await key(app, "-");
   await app.frame();
   // the SVG written for it carries the adjustments as a filter
-  await p.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })));
+  await p.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true })));
   await p.keyboard.type("Copy the selection as SVG");
   await key(app, "Enter");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.lastCopied())).toMatch(/<filter[\s\S]*<feComponentTransfer[\s\S]*<g filter="url\(#/);
@@ -3740,7 +3740,7 @@ test("shadows in the Adjust panel: a drop shadow is drawn below the shape (start
   await p.locator('.adjust-pop [data-adj-num="innerOpacity"]').blur();
   await app.frame();
   expect(await px(inside[0], inside[1]), "the inner shadow changes the edge of the fill").not.toEqual(fill);
-  await p.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })));
+  await p.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true })));
   await p.keyboard.type("Copy the selection as SVG");
   await key(app, "Enter");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.lastCopied())).toMatch(/<filter[\s\S]*feOffset[\s\S]*feFlood[\s\S]*<g filter="url\(#/);

@@ -44,7 +44,7 @@ const pasteAt = async (w, L, svg) => {
 };
 const esc = async () => { await p.keyboard.press("Escape"); await p.evaluate(() => document.activeElement?.blur()); await frame(); };
 const command = async (name) => {
-  await p.keyboard.press("Control+k");
+  await p.keyboard.press("/");
   await p.keyboard.type(name);
   await p.waitForTimeout(150);
   await p.keyboard.press("Enter");

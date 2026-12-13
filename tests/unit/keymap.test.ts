@@ -72,7 +72,7 @@ describe("the keymap", () => {
     expect(km.owners("Ctrl+Z").map((c) => c.id)).toEqual(["edit.undo"]);
     expect(km.owners("Ctrl+Z", "edit.undo")).toEqual([]);
     km.set("find.palette", ["Ctrl+P"]);
-    expect(km.resolve("Ctrl+P", "global")).toEqual({ kind: "to", combo: "Ctrl+K" });
+    expect(km.resolve("Ctrl+P", "global")).toEqual({ kind: "to", combo: "/" });
     expect(km.resolve("Ctrl+Z", "global"), "an editing key is not for the Assets view").toEqual({ kind: "pass" });
   });
   it("is kept in the device settings, and takes over the letters chosen before it existed", () => {

@@ -99,6 +99,8 @@ export interface Command {
   paletteOnly?: boolean;
   /** (A palette-only entry) the command its control runs. */
   paletteOf?: string;
+  /** A bar entry that shows its control (focuses a field, opens a closed chip): listed beside `paletteOf`, not merged into it. */
+  paletteShows?: boolean;
   /** A `confirm` command that shows the person its own dialog first (Delete the item?): an outside caller's run is asked there, not twice. */
   asks?: boolean;
   /** A `confirm` command Undo takes back whole: an agent's run of it does not ask while canvast is open before the person (with no window it still needs leave). */
