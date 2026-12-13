@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.42 — Only the selection's bars move aside (2026-12-14)
+
+- **Changed:** only what opens from the bars that edit the selection (its chips and their options, the Actions bar) moves aside to keep the shape in view; menus of panels, the Library and Settings open where you asked ([The interface](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `placeMenu` keeps clear of `menuAvoid()` only for an anchor inside `SELECTION_BARS`; a chooser may go beside it there too. Test: `styles.spec` (a panel's chooser stays under its field)
+
 ## 1.4.41 — Drop-downs open under their field (2026-12-14)
 
 - **Fixed:** a drop-down in a panel (the Styles panel's kinds, a list field, the Pins source) opened off to the side of the selection or under the whole panel; it now opens straight under its field, from its left edge, or above it when there is no room ([The interface](README.md#the-interface-settings-and-keys))

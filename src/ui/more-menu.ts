@@ -130,8 +130,8 @@ export const menuAvoid = (): ReturnType<typeof avoidBox> => avoidBox();
 
 /**
  * Keep a menu inside the window, under its button (above it when there is no room), right edges aligned; and not over the selected items:
- * if that is where it would land it goes beside them instead (right, then left), or as far from them as the window allows. A chooser's
- * list (CHOOSER) opens straight under its field, left edges aligned, or above it, and never beside.
+ * if that is where it would land it goes beside them instead (right, then left), or as far from them as the window allows; this only for
+ * what opens from the bars that edit the selection (SELECTION_BARS). A chooser's list (CHOOSER) opens under its field, left edges aligned.
  */
 /** The room a menu keeps clear: a button inside a bar of the app (a horizontal one) stands for the whole bar, so the menu clears the bar's edge, not only the button's. */
 export function clearRect(anchor: HTMLElement): DOMRect {
@@ -139,6 +139,9 @@ export function clearRect(anchor: HTMLElement): DOMRect {
 }
 
 export const MENU_GAP = 8; // (the space between a bar or button and the menu it opens; the same for every menu and popover)
+
+/** The bars and popovers that edit the selection: what opens from them keeps clear of it. */
+const SELECTION_BARS = ".toolbar, .ctx-bar, .props-near, .props-chips, .vchip-pop, .colour-pop, .adjust-pop, .text-format, .rail, .pop-menu";
 
 /** A field to choose one thing in (a list field, a panel's chooser): its list opens straight under it, left edges aligned, as a drop-down does. */
 const CHOOSER = "select, input, .pick-current, .pins-source";
@@ -159,7 +162,9 @@ export function placeMenu(menu: HTMLElement, anchor: HTMLElement): void {
   let top = c.bottom + space;
   if (top + h > window.innerHeight - gap) top = Math.max(gap, c.top - space - h);
   let left = left0;
-  const avoid = avoidBox();
+  // (only what opens from the bars that edit the selection moves off it, so the shape being edited stays in view; a menu of a panel, the Library,
+  // Settings or a note opens where it is asked, as a drop-down does)
+  const avoid = anchor.closest(SELECTION_BARS) ? avoidBox() : null;
   if (avoid) {
     // (what a place covers: of the selected things, and of the menu's own bar, so it never hides the chip or button it came from)
     const over = (b: { left: number; top: number; right: number; bottom: number }, l: number, t: number): number => Math.max(0, Math.min(l + w, b.right + gap) - Math.max(l, b.left - gap)) * Math.max(0, Math.min(t + h, b.bottom + gap) - Math.max(t, b.top - gap));
@@ -169,13 +174,11 @@ export function placeMenu(menu: HTMLElement, anchor: HTMLElement): void {
       { l: left0, t: top },
       fit(left0, c.top - MENU_GAP - h),
       fit(left0, c.bottom + MENU_GAP),
-    ];
-    if (!chooser) options.push(
       fit(avoid.right + gap * 2, top),
       fit(avoid.left - gap * 2 - w, top),
       fit(avoid.right + gap * 2, avoid.top),
       fit(avoid.left - gap * 2 - w, avoid.top),
-    ); // (a chooser's list stays on its field: under it or above it, never beside the selection)
+    ];
     const best = options.reduce((a, b) => (overlap(b.l, b.t) < overlap(a.l, a.t) ? b : a));
     left = best.l;
     top = best.t;
