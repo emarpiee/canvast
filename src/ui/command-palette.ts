@@ -29,6 +29,7 @@ export function mountCommandPalette(registry: CommandRegistry): { open(): void; 
   root.innerHTML = `<input class="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="Type a command (select, zoom, export…); @ narrows it to a kind (@settings, @toolbar, @tool…)" autocomplete="off" spellcheck="false" aria-label="Command">
     <ul class="palette-list" id="palette-list" role="listbox" aria-label="Commands"></ul>`;
   document.body.appendChild(root);
+  (window as unknown as { __canvastPalette: unknown }).__canvastPalette = { findCommands, all: () => registry.all() }; // (diag only)
   const input = root.querySelector<HTMLInputElement>(".palette-input")!;
   const list = root.querySelector<HTMLUListElement>(".palette-list")!;
   let shown: Row[] = [];
