@@ -19,7 +19,9 @@ export type BenchScene =
   | { kind: "clusters"; n: number; clusters: number; seed?: number }
   | { kind: "mixed"; n: number; visible: number; seed?: number }
   /** Hatching: `n` long strokes of many points (a drawing's shading), spread over twice the view so a pan keeps finding more. */
-  | { kind: "hatch"; n: number; seed?: number };
+  | { kind: "hatch"; n: number; seed?: number }
+  /** Words: `n` short texts of a few lines each over the view (what is slow to draw: B62's drag of many things with words). */
+  | { kind: "words"; n: number; seed?: number };
 
 const COLORS = ["#1f2329", "#2563eb", "#dc2626", "#16a34a"];
 
@@ -94,6 +96,15 @@ export function generateBenchScene(scene: BenchScene): { objects: CanvasObject[]
     for (let i = 0; i < scene.n; i++) {
       const x = D.fromNumber(Math.round((r() - 0.5) * 2600)), y = D.fromNumber(Math.round((r() - 0.5) * 1600));
       out.push(normalizeUnit({ id: benchId(i), kind: "stroke", anchor: { x, y }, unit: 0, z: i, opacity: 1, attachmentTargetId: null, points: hatch(r, 40 + Math.floor(r() * 120), 150 + r() * 450), width: 2 + Math.floor(r() * 3) * 2, color: COLORS[i % 2 ? 0 : 1]! }) as StrokeObject);
+    }
+    return { objects: out, camera: lookAt({ x: D.ZERO, y: D.ZERO }, 0) };
+  }
+  if (scene.kind === "words") {
+    const LINES = ["Panel three: the harbour at dawn", "Ink the outlines first, then **tones**", "Check the hands against the reference", "Notes for the next page"];
+    for (let i = 0; i < scene.n; i++) {
+      const x = D.fromNumber(Math.round((r() - 0.5) * 1200)), y = D.fromNumber(Math.round((r() - 0.5) * 740));
+      const md = [LINES[i % 4]!, LINES[(i + 1) % 4]!, LINES[(i + 2) % 4]!].join("\n\n");
+      out.push(normalizeUnit({ id: benchId(i), kind: "text", anchor: { x, y }, unit: 0, z: i, opacity: 1, attachmentTargetId: null, md, w: 160, size: 9, color: COLORS[i % COLORS.length]! } as CanvasObject));
     }
     return { objects: out, camera: lookAt({ x: D.ZERO, y: D.ZERO }, 0) };
   }

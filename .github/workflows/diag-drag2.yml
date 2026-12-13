@@ -12,6 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [grey, old, grey-alt, old-alt]
+        scene: [dense, words]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,13 +23,14 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y xvfb
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: mkdir -p out && xvfb-run -a node scripts/bench-drag.mjs "" 16000
+      - run: mkdir -p out && xvfb-run -a node scripts/bench-drag.mjs "" ${{ matrix.scene == 'words' && '4000' || '16000' }}
         env:
           PROF: out/p
           STAND_IN: ${{ startsWith(matrix.mode, 'old') && '100000' || '2000' }}
           ALT: ${{ endsWith(matrix.mode, 'alt') && '1' || '' }}
+          SCENE: ${{ matrix.scene }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: drag-${{ matrix.mode }}
+          name: drag-${{ matrix.mode }}-${{ matrix.scene }}
           path: out/
