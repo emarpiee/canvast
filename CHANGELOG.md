@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.53 — The online copy asks; hints name what is there (2026-12-14)
+
+- **Changed:** the online copy first asks which edition to open, canvast Lite (recommended) or the full edition ([Trying it online](README.md#trying-it-online))
+- **Fixed:** the hint line at the bottom named parts that are gone or renamed: Fill and Outline are under **Appearance** (it said Look), a shape's **Initial state** and a boolean group's **Shapes** are in Edit shapes on the Actions bar (it said "the pin" and "Combine in the bar above"), a star's ratio handle is a small star (it said a diamond), a polygon's sides and a star's points are under Shape, and the sheet's key is the one set in Settings > Shortcuts ([The interface](README.md#the-interface))
+
+### For developers
+
+- `.github/workflows/pages.yml` publishes both files of the release behind `scripts/pages/index.html` (sizes and version filled in; a release without the lite file is served alone, as before). `ui/tool-hint.ts`: `setHintKeys` (the keymap's keys); test: `vectors.spec` (gradient hints)
+
 ## 1.4.52 — canvast Lite (2026-12-14)
 
 - **Added:** **canvast Lite** (`canvast-lite.html`), the lightest canvast: the whole app in one file of about 9 MB (the full one is about 30 MB), without the apps of other projects built into the full edition. Nothing of PhotoCraft is left in it: no tab, no *Edit in PhotoCraft*, no commands, no Settings tab. Your workspace and backups open in either ([canvast Lite](README.md#canvast-lite-the-lightest))

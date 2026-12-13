@@ -16,14 +16,19 @@ const SHAPE_HINT: Record<ShapeKind, string> = {
   rect: "Drag to draw a rectangle · Shift: square · Alt: from the centre",
   ellipse: "Drag to draw an ellipse · Shift: circle · Alt: from the centre",
   line: "Drag to draw a line · Shift: steps of 45° · Alt: from the middle",
-  polygon: "Drag to draw a polygon (the sides are set beside it) · Shift: even · Alt: from the centre",
-  star: "Drag to draw a star (the points are set beside it) · Shift: even · Alt: from the centre",
+  polygon: "Drag to draw a polygon (its sides are under Shape) · Shift: even · Alt: from the centre",
+  star: "Drag to draw a star (its points are under Shape) · Shift: even · Alt: from the centre",
   balloon: "Drag to draw a speech balloon · then drag its handles: tail tip, base and width · Shift: even · Alt: from the centre",
 };
 
 /** Where Fill and Outline are, in the words of the hints (ADR 0198): it depends on how the Properties bar is shown. */
-let propsWhere = "in the bar above";
+let propsWhere = "under Appearance in the bar above";
 export const setPropsWhere = (words: string): void => void (propsWhere = words);
+/** The keys of a command as the person has them (Settings > Shortcuts): a hint names the keys that work, never a default they changed. */
+let keysOf: (id: string) => string = () => "";
+export const setHintKeys = (fn: (id: string) => string): void => void (keysOf = fn);
+/** Where the shape commands are (the Actions bar's Edit shapes group). */
+const EDIT_SHAPES = "in Edit shapes on the Actions bar";
 
 export function toolHint(editor: EditorState, doc: DocumentStore): string | null {
   const sel = [...editor.selection].map((id) => doc.get(id)).filter((o) => !!o);
@@ -36,7 +41,7 @@ export function toolHint(editor: EditorState, doc: DocumentStore): string | null
     case "panel":
       return editor.shapeDraft ? null : "Drag to make a comic page · on a page, drag a line at any angle: it cuts every panel it crosses (Shift: straight; Alt: start on a gutter) · drag a gutter to move it · double-click a gutter to merge";
     case "sheet":
-      return "Drag to draw a sheet · what you draw or move into it is held and cut by it · Ctrl+Alt+G puts the selected objects on a sheet";
+      return `Drag to draw a sheet · what you draw or move into it is held and cut by it${keysOf("edit.sheet") ? ` · ${keysOf("edit.sheet")} puts the selected objects on a sheet` : ""}`;
     case "path":
       return editor.pathDraft
         ? "Click the first node to close the shape · Enter or double-click to finish · Backspace takes back a node · Esc ends it open"
@@ -58,12 +63,12 @@ export function toolHint(editor: EditorState, doc: DocumentStore): string | null
       const handles = sides
         ? ` · Drag the round handles on the shape to move its ${paintName(sides.active).toLowerCase()}'s ${gradientName(sides.g)} gradient${sides.other ? ` · Press ${paintName(sides.other.which)} ${propsWhere} to edit its ${gradientName(sides.other.g)} gradient instead` : ""}`
         : gradient ? " · Drag the round handles on the shape to move its gradient (Fill or Outline selects which one)" : "";
-      if (sel.length && sel.every((o) => boolGroupsOf(o!).length > 0 && boolGroupsOf(o!).some((g) => !editor.entered.includes(g.gid)))) return "Boolean group · double-click to edit the shapes inside · Combine in the bar above changes the operation, flattens or releases · The pin saves its initial state" + handles;
+      if (sel.length && sel.every((o) => boolGroupsOf(o!).length > 0 && boolGroupsOf(o!).some((g) => !editor.entered.includes(g.gid)))) return `Boolean group · double-click to edit the shapes inside · Shapes ${EDIT_SHAPES} changes the operation, flattens or releases · Initial state there saves it to come back to` + handles;
       if (paths.length === 1 && sel.length === 1) {
         const shape = (paths[0] as PathObject).shape;
         const radius = " · Big dot: the radius of every corner (double-click: one dot for each)";
-        const dots = !hasCorners(paths[0] as PathObject) ? (shape === "polygon" || shape === "star" ? " · Triangle: how many" : "") : radius + (shape === "star" ? " · Diamond: the ratio · Triangle: how many" : shape === "polygon" ? " · Triangle: how many" : "");
-        return `Enter or double-click edits its nodes · Fill and Outline are ${propsWhere} · The pin saves its initial state` + dots + handles;
+        const dots = !hasCorners(paths[0] as PathObject) ? (shape === "polygon" || shape === "star" ? " · Triangle: how many" : "") : radius + (shape === "star" ? " · Small star: the ratio · Triangle: how many" : shape === "polygon" ? " · Triangle: how many" : "");
+        return `Enter or double-click edits its nodes · Fill and Outline are ${propsWhere} · Initial state ${EDIT_SHAPES} saves it to come back to` + dots + handles;
       }
       return null;
     }

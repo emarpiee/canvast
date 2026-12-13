@@ -3181,7 +3181,9 @@ test("fill and outline both gradients: the hint line and the handle names say wh
   await p.mouse.move(300, 600);
   // both are gradients: the hint names the ones the handles are on, and the way to the other
   await expect(hint).toContainText("its outline's radial gradient");
-  await expect(hint).toContainText("Press Fill in the bar above to edit its linear gradient instead");
+  await expect(hint).toContainText("Press Fill under Appearance in the bar above to edit its linear gradient instead");
+  // (the hint names the parts as they are now: Appearance and the Actions bar's Initial state)
+  await expect(hint).toContainText("Initial state in Edit shapes on the Actions bar");
   const handleNames = async (): Promise<string[]> => {
     const names: string[] = [];
     for (const [x, y] of await p.evaluate(() => window.__canvastDebug.drawnHandles())) {

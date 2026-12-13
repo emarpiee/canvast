@@ -137,7 +137,7 @@ import { ICONS } from "../ui/icons";
 import { mountContextBar } from "../ui/context-bar";
 import type { ContextActions } from "../ui/context-bar";
 import { mountPropertiesLayout } from "../ui/properties-layout";
-import { setPropsWhere } from "../ui/tool-hint";
+import { setHintKeys, setPropsWhere } from "../ui/tool-hint";
 import { installCombobox } from "../ui/combobox";
 import { installTooltips } from "../ui/tooltip";
 import { installMenuKeys } from "../ui/more-menu";
@@ -1719,7 +1719,7 @@ async function start(): Promise<void> {
     paintSelected: (patch, final) => (final ? asChange("Fill and outline", () => commitPaint(doc, editor, patch, undefined, true)) : previewPaint(doc, editor, patch, true)),
   });
   // How the Properties bar shows (ADR 0198): the bar at the top, or value chips just above the selection.
-  const PROPS_WHERE = { bar: "in the bar above", near: "under Look just above the selection" } as const;
+  const PROPS_WHERE = { bar: "under Appearance in the bar above", near: "under Appearance, just above the selection" } as const;
   const propsLayout = mountPropertiesLayout(document.getElementById("toolbar")!, host, editor, propsBar, () => settings.get("ui.properties"), { get: () => settings.get("ui.chipsGap"), set: (px) => setSetting("ui.chipsGap", px) });
   propsFollow = propsLayout.follow;
   const placeProps = (): void => {
@@ -2938,6 +2938,7 @@ async function start(): Promise<void> {
   };
   // The canvas's own commands (src/app/canvas-commands.ts): what each does is reached through these actions, so the commands draw nothing.
   const keysOf = (id: string): string => keymap.bindings(id).map(displayCombo).join(", ");
+  setHintKeys(keysOf);
   // The canvas's actions for a view of a canvas (its document, editor, camera and focus key): the main view's, and a pinned one's (Pins)
   /** The box on the view of these items together (`item.move`, `item.size`), or why there is none. */
   const boxOnViewOf = (doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, ids: readonly string[]): ScreenBox | string => {

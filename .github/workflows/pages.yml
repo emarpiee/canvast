@@ -1,7 +1,7 @@
 name: Try it online
 
-# The online copy of the app on GitHub Pages (https://emarpiee.github.io/canvast/): the single file of the latest release, served as
-# index.html, so anyone can try canvast without downloading it. It is the released file itself (checked against its SHA-256), never a
+# The online copy of the app on GitHub Pages (https://emarpiee.github.io/canvast/): the files of the latest release (canvast Lite and the
+# full edition), behind a first page that asks which to open (scripts/pages/index.html), so anyone can try canvast without downloading it. It is the released file itself (checked against its SHA-256), never a
 # new build. Runs after the Release packages workflow (which every published release starts), and by hand with "Run workflow" to publish
 # the latest release again. (Not on the release itself: that run belongs to the tag, and the github-pages environment deploys from main
 # only; a workflow_run runs on main.)
@@ -29,13 +29,24 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: The latest release's single file
+      # (the first page, which asks which edition to open)
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/pages
+      - name: The latest release's files, and the page that asks which to open
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --pattern 'canvast.html*' --dir site --repo "$GITHUB_REPOSITORY"
-          cd site && sha256sum -c canvast.html.sha256
-          cp canvast.html index.html
+          gh release download --pattern 'canvast*.html*' --dir site --repo "$GITHUB_REPOSITORY"
+          cd site
+          for f in canvast*.html.sha256; do sha256sum -c "$f"; done
+          if [ -f canvast-lite.html ]; then
+            mb() { awk -v b="$(stat -c %s "$1")" 'BEGIN { printf "%d", b / 1048576 + 0.5 }'; }
+            version="$(gh release view --json tagName -q .tagName --repo "$GITHUB_REPOSITORY")"
+            sed -e "s/__VERSION__/${version#v}/" -e "s/__LITE_MB__/$(mb canvast-lite.html)/" -e "s/__FULL_MB__/$(mb canvast.html)/" ../scripts/pages/index.html > index.html
+          else
+            cp canvast.html index.html # (a release from before the lite edition: the one file, as before)
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
