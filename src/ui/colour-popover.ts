@@ -253,13 +253,9 @@ export function openColourPopover(anchor: HTMLElement, o: ColourPopoverOptions):
   const groups = swatchGroups;
   let lastHex = o.value;
   const picker = createColourPicker({
+    ...pickerPrefs(() => place(pop, anchor)), // (the layouts differ in height)
     screen: windowPicture,
     value: o.value,
-    model: store?.get("colour.model") ?? "okhsv",
-    view: store?.get("colour.view") ?? "wheel",
-    format: store?.get("colour.format") ?? "hex",
-    groups: groups(),
-    display: swatchBackground,
     alpha: o.alpha === true,
     onInput: (hex) => {
       lastHex = hex;
@@ -274,12 +270,6 @@ export function openColourPopover(anchor: HTMLElement, o: ColourPopoverOptions):
       rememberColour(hex);
       o.onChange?.(hex);
       picker.setGroups(groups());
-    },
-    onModel: (m) => void (store && setSetting("colour.model", m)),
-    onFormat: (f) => void (store && setSetting("colour.format", f)),
-    onView: (v) => {
-      void (store && setSetting("colour.view", v));
-      place(pop, anchor); // the two layouts differ in height
     },
   });
   const pop = document.createElement("div");
@@ -370,11 +360,16 @@ export function gradientFromValue(prev: Gradient, v: GradientValue): Gradient {
   return kept ? { ...kept, stops } : { type: "radial", cx: v.cx, cy: v.cy, r: v.r, stops };
 }
 
-/** The options of a colour picker inside a gradient editor, as the paint chooser gives them (the person's model, view and format are kept). */
-function editorPicker(relayout: () => void) {
+/**
+ * What every colour picker of the app keeps as the person left it: its model, layout, Sliders switch, turns and text format (settings),
+ * and how it shows colours. `relayout` places it again when its height changes (another layout, the sliders shown).
+ */
+function pickerPrefs(relayout: () => void) {
   return {
     model: store?.get("colour.model") ?? "okhsv",
     view: store?.get("colour.view") ?? "wheel",
+    sliders: store?.get("colour.sliders") ?? false,
+    turn: { shape: store?.get("colour.turnShape") ?? 0, hue: store?.get("colour.turnHue") ?? 0 },
     format: store?.get("colour.format") ?? "hex",
     groups: swatchGroups(),
     display: swatchBackground,
@@ -383,6 +378,15 @@ function editorPicker(relayout: () => void) {
     onView: (v: View) => {
       void (store && setSetting("colour.view", v));
       relayout();
+    },
+    onSliders: (on: boolean) => {
+      void (store && setSetting("colour.sliders", on));
+      relayout();
+    },
+    onTurn: (t: { shape: number; hue: number }) => {
+      if (!store) return;
+      void setSetting("colour.turnShape", t.shape);
+      void setSetting("colour.turnHue", t.hue);
     },
   } as const;
 }
@@ -407,7 +411,7 @@ export function openGradientPopover(anchor: HTMLElement, o: GradientPopoverOptio
   pop.setAttribute("aria-label", o.name);
   const ed = createGradientEditor({
     value: gradientToValue(g),
-    picker: editorPicker(() => place(pop, anchor)),
+    picker: pickerPrefs(() => place(pop, anchor)),
     typeSwitch: true,
     onInput: (v) => (g = gradientFromValue(g, v)),
     onChange: (v) => o.onChange((g = gradientFromValue(g, v))),
@@ -439,7 +443,7 @@ function openChildGradient(parent: HTMLElement, o: ChildGradientOptions): void {
   pop.setAttribute("aria-label", o.name);
   const ed = createGradientEditor({
     value: gradientToValue(g),
-    picker: editorPicker(() => put()),
+    picker: pickerPrefs(() => put()),
     typeSwitch: false,
     onInput: (v) => {
       g = gradientFromValue(g, v);
@@ -503,7 +507,7 @@ function openChildColour(parent: HTMLElement, o: ChildColourOptions): void {
   pop.setAttribute("aria-label", o.name);
   const picker = createColourPicker({
     screen: windowPicture,
-    ...editorPicker(() => putBeside(pop, parent)),
+    ...pickerPrefs(() => putBeside(pop, parent)),
     value: o.value,
     alpha: false,
     onInput: o.onInput,
@@ -552,19 +556,7 @@ export function openPaintPopover(anchor: HTMLElement, o: PaintPopoverOptions): v
   let draft: "image" | "objects" | null = null;
   const modeOf = (): Mode => (draft ? draft : paint === null ? "none" : isTexture(paint) ? (paint.src.kind === "asset" ? "image" : "objects") : isGradient(paint) ? paint.type : "solid");
   const groups = swatchGroups;
-  const pickerOptions = {
-    model: store?.get("colour.model") ?? "okhsv",
-    view: store?.get("colour.view") ?? "wheel",
-    format: store?.get("colour.format") ?? "hex",
-    groups: groups(),
-    display: swatchBackground,
-    onModel: (m: "okhsl" | "okhsv" | "oklch") => void (store && setSetting("colour.model", m)),
-    onFormat: (f: "hex" | "rgb" | "oklch") => void (store && setSetting("colour.format", f)),
-    onView: (v: View) => {
-      void (store && setSetting("colour.view", v));
-      place(pop, anchor);
-    },
-  } as const;
+  const pickerOptions = pickerPrefs(() => place(pop, anchor));
 
   const pop = document.createElement("div");
   pop.className = "colour-pop";

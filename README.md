@@ -768,7 +768,9 @@ Match a colour by eye: mix a swatch until it sits beside the Prussian blue of th
 | Feature | What it does |
 | --- | --- |
 | **Models** | OKHSL, OKHSV or OKLCH (CSS `oklch()`'s own lightness, chroma and hue) |
-| **Layouts** | *Wheel and square* (a hue wheel round a square), *Wheel and triangle* (the hue at full strength, white and black at its corners), *Colour disc* (the hue round it, the saturation out from its middle, the lightness on a slider), *Square and slider* (a square with a hue slider), *Sliders*, and *Wheel and sliders* |
+| **Layouts** | *Wheel and square* (a hue wheel round a square), *Wheel and triangle* (the hue at full strength, white and black at its corners), *Colour disc* (the hue round it, the saturation out from its middle, the lightness on a slider), *Square and slider* (a square with a hue slider) and *Sliders* |
+| **Sliders** | The button beside the layout shows the three sliders under any shape (the wheel's square, the triangle, the disc), each with its number |
+| **Turning** | Drag inside the ring, round the square or the triangle, to turn it; hold `Ctrl` and drag the ring (or the disc) to turn the hues round it; `Shift` turns in steps of 15°. A double-click there, or the round arrow in the corner, sets them upright again. The picker keeps the turns for next time |
 | **Text** | The colour as hex or another format |
 | **Eyedropper** | The picker's own, on every system (none from the browser or the desktop is needed): a crosshair, the colour under it beside it, a magnifier of the pixels while `Ctrl` is held; a click takes the colour, `Esc` or a right click leaves. On the desktop app it picks from the whole window; in a browser from what is drawn (the canvas, pictures and videos), the bars and panels not included |
 | **Recent** and **saved** colours | As in any picker |
@@ -2802,7 +2804,7 @@ Change any shortcut, with a warning when two clash.
 | Step to next object | `W` `A` `S` `D` |
 | Zen mode | `Z` (bars fade out until the pointer is over them) |
 | Text editing | `Ctrl/⌘+B` · `Ctrl/⌘+I` · `Tab` nests a list item, elsewhere types a tab · `Esc` or `Ctrl/⌘+Enter` finishes |
-| Resize | Drag a handle (with `Alt`, anywhere along a side): shapes, sheets and note cards stretch (along their own sides when turned), pictures, videos and other files keep their proportions; `Shift` keeps proportions, `Alt` resizes about the middle, `Ctrl` turns snapping off. One turned too little to be seen still snaps. A box stops at a small size and never flips |
+| Resize | Drag a handle (with `Alt`, anywhere along a side): shapes, sheets and note cards stretch (along their own sides when turned), pictures, videos and other files keep their proportions; `Shift` keeps proportions, `Alt` resizes about the middle, `Ctrl` turns snapping off. One turned too little to be seen still snaps. A box stops at a small size and never flips. A note card lays its words out again for its new size; until then its paper fills the box |
 | Turn | Drag the round handle above the selection (below it when the selection is near the top of the window); `Shift` turns by 15° |
 | Move straight | `Shift` while moving: only across or only up and down |
 | Shift snaps | `Shift` while dragging snaps what is dragged: the Path tool's next point to 45° steps and a curve handle to 15°; a node across or down only; a Shift-press of the pen draws a straight line on from where the last stroke ended; a gradient's direction and a balloon's tail to 15°; a picture's crop corner keeps its proportions; a corner radius, an auto layout gap or padding to 5 px; a star's ratio to 5%; a text's padding in a shape to a quarter of its size |

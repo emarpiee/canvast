@@ -42,7 +42,8 @@ import { pagePicture, pickFromPicture, type ScreenPicture } from "./eyedropper";
 import { scrubNumbers } from "./scrub";
 
 export type View = "wheel" | "triangle" | "circle" | "plane" | "sliders" | "mixer";
-export const VIEWS: readonly View[] = ["wheel", "triangle", "circle", "plane", "sliders", "mixer"];
+/** The layouts offered. ("mixer", the wheel with its sliders, is still taken: it is the wheel and square with Sliders on.) */
+export const VIEWS: readonly View[] = ["wheel", "triangle", "circle", "plane", "sliders"];
 
 export interface Labels {
   models: Record<Model, string>;
@@ -60,6 +61,12 @@ export interface Labels {
   alpha: string;
   text: string;
   eyedropper: string;
+  /** The switch that shows the three channels' sliders under any layout. */
+  sliders: string;
+  /** The button that sets the shape and the hues back to upright. */
+  turnReset: string;
+  /** What the wheel says when the pointer rests on it: how to turn it. */
+  turnHint: string;
   before: string;
   after: string;
   /** The grade of a contrast ratio below every WCAG level. */
@@ -105,6 +112,12 @@ export interface PickerOptions {
   onChange?: (hex: string) => void;
   onModel?: (model: Model) => void;
   onView?: (view: View) => void;
+  /** Show the three channels' sliders under the layout (default false; always shown with "sliders"). */
+  sliders?: boolean;
+  onSliders?: (on: boolean) => void;
+  /** How far the shape inside the wheel (the square, the triangle) and the hues are turned, in degrees clockwise (default 0, 0). */
+  turn?: { shape: number; hue: number };
+  onTurn?: (turn: { shape: number; hue: number }) => void;
   onFormat?: (format: TextFormat) => void;
   /** A swatch was long-pressed, right-clicked or copied with Ctrl/Cmd+C: its colour (`#RRGGBB`) is on the clipboard and was not chosen. */
   onCopy?: (text: string) => void;
@@ -120,6 +133,7 @@ export interface ColourPicker {
   setValue(text: string, asOriginal?: boolean): void;
   setModel(model: Model): void;
   setView(view: View): void;
+  setSliders(on: boolean): void;
   setFormat(format: TextFormat): void;
   setGroups(groups: readonly SwatchGroup[]): void;
   destroy(): void;
@@ -143,6 +157,9 @@ const DEFAULT_LABELS: Labels = {
   alpha: "Opacity",
   text: "Colour",
   eyedropper: "Pick a colour from the window (hold Ctrl to magnify)",
+  sliders: "Show the sliders",
+  turnReset: "Set the shape and the hues upright",
+  turnHint: "Drag inside the ring, round the shape, to turn the shape; Ctrl-drag the ring to turn the hues; Shift turns in steps of 15°; double-click sets them back",
   before: "Before: click to go back to it",
   after: "Now",
   fail: "Fail",
@@ -159,13 +176,16 @@ const HUE_REF: Record<Model, readonly [number, number]> = { okhsl: [0.9, 0.65], 
 const RING = 0.1; // the ring's thickness, as a fraction of the size
 const GAP = 0.025; // between the ring and the box
 const BOX_PX = 80; // the ring's box is painted at this many pixels a side and stretched
-const SHAPE_PX = 112; // the triangle and the circle are painted at this many pixels a side and stretched
+const SHAPE_MAX = 192; // the triangle and the disc are painted at up to this many pixels a side (their colours, smooth when stretched); their edges are drawn by the browser, crisp
+const TURN_SNAP = 15; // degrees: a turn with Shift goes in these steps
 const PLANE_W = 104; // the plane is painted at this size and stretched
 const PLANE_H = 64;
 const PLANE_RATIO = 0.62; // its height as a fraction of its width
 const STOPS = 13;
 const RING_STEP = 4; // degrees between the ring's gradient stops
 
+const SLIDERS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>';
+const UNDO_TURN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
 const EYE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12"/><path d="m18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z"/><path d="m2 22 .414-.414"/></svg>';
 
 const grade = (r: number, fail: string): string => (r >= 7 ? "AAA" : r >= 4.5 ? "AA" : r >= 3 ? "AA large" : fail);
@@ -182,7 +202,9 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   const eye = options.eyedropper !== false && typeof window !== "undefined";
 
   let model: Model = options.model ?? "okhsv";
-  let view: View = views.includes(options.view ?? "wheel") ? (options.view ?? "wheel") : views[0]!;
+  let view: View = views.includes(options.view ?? "wheel") ? (options.view ?? "wheel") : options.view === "mixer" && views.includes("wheel") ? "wheel" : views[0]!;
+  let withSliders = options.sliders === true || options.view === "mixer";
+  const turn = { shape: options.turn?.shape ?? 0, hue: options.turn?.hue ?? 0 };
   let format: TextFormat = options.format ?? "hex";
   let groups = options.groups ?? [];
   let tri: Triple = { h: 200, s: 0.7, x: 0.7 };
@@ -204,6 +226,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   if (options.theme === "light" || options.theme === "dark") root.dataset["cpTheme"] = options.theme;
   root.style.setProperty("--cp-size", `${size}px`);
   root.dataset["view"] = view;
+  if (withSliders) root.dataset["sliders"] = "";
   root.dataset["alpha"] = String(useAlpha);
 
   const row = (i: number): string =>
@@ -213,21 +236,24 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       <div class="cp-seg" role="radiogroup" aria-label="${esc(L.modelGroup)}">${MODELS.map((m) => `<button type="button" role="radio" data-model="${m}">${esc(L.models[m])}</button>`).join("")}</div>
       <div class="cp-row">
         <select class="cp-select cp-view" data-view-select aria-label="${esc(L.layout)}">${views.map((v) => `<option value="${v}">${esc(L.views[v])}</option>`).join("")}</select>
+        <button type="button" class="cp-tool" data-sliders-toggle aria-pressed="${withSliders}" title="${esc(L.sliders)}" aria-label="${esc(L.sliders)}">${SLIDERS}</button>
         ${eye ? `<button type="button" class="cp-tool" data-eye title="${esc(L.eyedropper)}" aria-label="${esc(L.eyedropper)}">${EYE}</button>` : ""}
       </div>
     </div>
-    <div class="cp-wheel" data-wheel>
+    <div class="cp-wheel" data-wheel title="${esc(L.turnHint)}">
+      <button type="button" class="cp-turn-reset" data-turn-reset hidden title="${esc(L.turnReset)}" aria-label="${esc(L.turnReset)}">${UNDO_TURN}</button>
       <div class="cp-ring" data-ring></div>
       <canvas class="cp-box" data-box width="${BOX_PX}" height="${BOX_PX}"></canvas>
       <div class="cp-area" data-area tabindex="0" role="application" aria-roledescription="${esc(L.box)}" aria-label="${esc(L.box)}"></div>
       <div class="cp-hue" data-hue tabindex="0" role="slider" aria-label="${esc(L.hue)}" aria-valuemin="0" aria-valuemax="360"></div>
       <span class="cp-thumb" data-hue-thumb></span>
       <span class="cp-thumb" data-area-thumb></span>
-      <canvas class="cp-tri" data-tri width="${SHAPE_PX}" height="${SHAPE_PX}"></canvas>
+      <canvas class="cp-tri" data-tri width="${SHAPE_MAX}" height="${SHAPE_MAX}"></canvas>
       <span class="cp-thumb" data-tri-thumb></span>
     </div>
-    <div class="cp-disc" data-disc>
-      <canvas class="cp-disc-box" data-disc-box width="${SHAPE_PX}" height="${SHAPE_PX}"></canvas>
+    <div class="cp-disc" data-disc title="${esc(L.turnHint)}">
+      <button type="button" class="cp-turn-reset" data-turn-reset hidden title="${esc(L.turnReset)}" aria-label="${esc(L.turnReset)}">${UNDO_TURN}</button>
+      <canvas class="cp-disc-box" data-disc-box width="${SHAPE_MAX}" height="${SHAPE_MAX}"></canvas>
       <span class="cp-thumb" data-disc-thumb></span>
     </div>
     <div class="cp-plane" data-plane>
@@ -258,6 +284,8 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   const areaThumb = q<HTMLElement>("[data-area-thumb]");
   const triBox = q<HTMLCanvasElement>("[data-tri]");
   const triThumb = q<HTMLElement>("[data-tri-thumb]");
+  const resets = [...root.querySelectorAll<HTMLButtonElement>("[data-turn-reset]")];
+  const slidersBtn = q<HTMLButtonElement>("[data-sliders-toggle]");
   const disc = q<HTMLElement>("[data-disc]");
   const discBox = q<HTMLCanvasElement>("[data-disc-box]");
   const discThumb = q<HTMLElement>("[data-disc-thumb]");
@@ -296,16 +324,31 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     }
     const r = innerR();
     Object.assign(triBox.style, { left: `${size / 2 - r}px`, top: `${size / 2 - r}px`, width: `${2 * r}px`, height: `${2 * r}px` });
+    for (const el of [box, area]) el.style.transform = turn.shape ? `rotate(${turn.shape}deg)` : "";
+    // (the triangle's edge is the browser's, crisp at any pixel ratio: its colours are painted past it and cut along it)
+    const { H, W, B } = corners();
+    const at = (p: [number, number]): string => `${p[0] - (size / 2 - r)}px ${p[1] - (size / 2 - r)}px`;
+    triBox.style.clipPath = `polygon(${at(H)}, ${at(W)}, ${at(B)})`;
+    for (const b of resets) b.hidden = !turn.shape && !turn.hue;
     plane.style.height = `${planeH()}px`;
     paintRing();
   };
   // The triangle, inside the ring (as painters' HSV triangles): its corners the hue at full strength (s 1, x 1), white (s 0, x 1) and black
   // (x 0); a point is black + x·(white − black) + x·s·(hue − white). In px of the picker, from its top left.
   const innerR = (): number => (0.5 - RING - GAP) * size;
+  /** A point of the picker turned about its middle by `deg` degrees (clockwise on screen). */
+  const turnedBy = (p: readonly [number, number], deg: number): [number, number] => {
+    if (!deg) return [p[0], p[1]];
+    const a = (deg * Math.PI) / 180, c = size / 2, dx = p[0] - c, dy = p[1] - c;
+    return [c + dx * Math.cos(a) - dy * Math.sin(a), c + dx * Math.sin(a) + dy * Math.cos(a)];
+  };
   const corners = (): { H: [number, number]; W: [number, number]; B: [number, number] } => {
     const c = size / 2, r = innerR(), k = r * Math.cos(Math.PI / 6);
-    return { H: [c, c - r], W: [c + k, c + r / 2], B: [c - k, c + r / 2] };
+    return { H: turnedBy([c, c - r], turn.shape), W: turnedBy([c + k, c + r / 2], turn.shape), B: turnedBy([c - k, c + r / 2], turn.shape) };
   };
+  /** A hue's direction on screen (radians), and the hue in a direction: the ring and the disc turned by `turn.hue`. */
+  const hueRad = (h: number): number => ((h + turn.hue) * Math.PI) / 180;
+  const hueFrom = (dx: number, dy: number): number => ((((Math.atan2(dy, dx) * 180) / Math.PI - turn.hue) % 360) + 360) % 360;
   const triAt = (s: number, x: number): [number, number] => {
     const { H, W, B } = corners();
     return [B[0] + x * (W[0] - B[0]) + x * s * (H[0] - W[0]), B[1] + x * (W[1] - B[1]) + x * s * (H[1] - W[1])];
@@ -325,25 +368,34 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const [s, x] = HUE_REF[model];
     const stops: string[] = [];
     for (let h = 0; h <= 360; h += RING_STEP) stops.push(`${css(toRgb(model, h, s, x))} ${h}deg`);
-    ring.style.background = `conic-gradient(from 90deg, ${stops.join(", ")})`;
+    ring.style.background = `conic-gradient(from ${90 + turn.hue}deg, ${stops.join(", ")})`;
   }
 
   // The boxes are painted by paintPlane into one reused buffer; only when the hue (to a quarter degree) or the model changed.
   const boxData = new ImageData(BOX_PX, BOX_PX);
-  const shapeData = new ImageData(SHAPE_PX, SHAPE_PX);
-  /** The triangle (at this hue) or the circle (hue round it, the second channel out from its middle, at this third one). */
+  let shapeData: ImageData | null = null;
+  /**
+   * The triangle (at this hue) or the disc (hue round it, the second channel out from its middle, at this third one). Its colours are painted
+   * as finely as the screen shows them (up to SHAPE_MAX a side) and a little past its edge; the edge itself is the browser's (the triangle's
+   * clip-path, the disc's round corners), so it is smooth at any pixel ratio, never stepped.
+   */
   function paintShape(): void {
-    const n = SHAPE_PX, px = shapeData.data, r = innerR(), scale = (2 * r) / n, half = n / 2;
+    const target = view === "triangle" ? triBox : discBox, r = innerR();
+    const across = view === "triangle" ? 2 * r : size;
+    const n = Math.max(32, Math.min(SHAPE_MAX, Math.round(across * (typeof devicePixelRatio === "number" ? devicePixelRatio : 1))));
+    if (target.width !== n) target.width = target.height = n;
+    if (shapeData?.width !== n) shapeData = new ImageData(n, n);
+    const px = shapeData.data, scale = across / n, half = n / 2, pad = 2 / n; // (pad: a pixel or two past the edge, so the cut never shows the ground)
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const o = (j * n + i) * 4;
         let rgb: Rgb | null = null;
         if (view === "triangle") {
           const t = triOf(size / 2 - r + (i + 0.5) * scale, size / 2 - r + (j + 0.5) * scale);
-          if (t.inside) rgb = toRgb(model, tri.h, t.s, t.x);
+          rgb = toRgb(model, tri.h, t.s, t.x); // (clamped into the triangle: past its edge, the colour of the edge)
         } else {
           const dx = i + 0.5 - half, dy = j + 0.5 - half, d = Math.hypot(dx, dy) / half;
-          if (d <= 1.02) rgb = toRgb(model, ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360, Math.min(1, d), tri.x);
+          if (d <= 1 + 2 * pad) rgb = toRgb(model, hueFrom(dx, dy), Math.min(1, d), tri.x);
         }
         px[o] = rgb ? rgb[0] : 0;
         px[o + 1] = rgb ? rgb[1] : 0;
@@ -351,7 +403,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
         px[o + 3] = rgb ? 255 : 0;
       }
     }
-    (view === "triangle" ? triBox : discBox).getContext("2d")?.putImageData(shapeData, 0, 0);
+    target.getContext("2d")?.putImageData(shapeData, 0, 0);
   }
   const planeData = new ImageData(PLANE_W, PLANE_H);
   let boxFrame = 0;
@@ -446,13 +498,14 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     beforeBtn.style.background = display(original);
     root.style.setProperty("--cp-current", shown);
 
-    const rad = (tri.h * Math.PI) / 180;
+    const rad = hueRad(tri.h);
     const rMid = (0.5 - RING / 2) * size;
     hueThumb.style.transform = `translate(${size / 2 + Math.cos(rad) * rMid}px, ${size / 2 + Math.sin(rad) * rMid}px)`;
     hueThumb.style.background = css(toRgb(model, tri.h, HUE_REF[model][0], HUE_REF[model][1]));
     const side = boxSide();
     const off = (size - side) / 2;
-    areaThumb.style.transform = `translate(${off + effS() * side}px, ${off + (1 - tri.x) * side}px)`;
+    const [ax, ay] = turnedBy([off + effS() * side, off + (1 - tri.x) * side], turn.shape);
+    areaThumb.style.transform = `translate(${ax}px, ${ay}px)`;
     areaThumb.style.background = solid;
     const [tx, ty] = triAt(effS(), tri.x);
     triThumb.style.transform = `translate(${tx}px, ${ty}px)`;
@@ -555,15 +608,43 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   }
 
   // ---- Pointer and key handling ----------------------------------------------------------------------------------------------
-  type Mode = "hue" | "area" | "tri" | "disc";
+  type Mode = "hue" | "area" | "tri" | "disc" | "turn" | "spin";
   let mode: Mode | null = null;
   let activeArea: HTMLElement = area;
+  /** A point of the event in the picker's own px (it may be shown scaled), from the top left of `el`. */
+  const localOf = (e: { clientX: number; clientY: number }, el: HTMLElement): [number, number] => {
+    const r = el.getBoundingClientRect(), k = size / r.width;
+    return [(e.clientX - r.left) * k, (e.clientY - r.top) * k];
+  };
+  /** Where in the wheel's square a point is (0 to 1 each way), the square being turned with the shape. */
+  const inSquare = (p: [number, number]): [number, number] => {
+    const side = boxSide(), off = (size - side) / 2, [x, y] = turnedBy(p, -turn.shape);
+    return [(x - off) / side, (y - off) / side];
+  };
+  // Turning (the shape, or the hues): the angle the drag started at and the turn then.
+  let grab = { a0: 0, t0: 0 };
+  const angleOf = (p: [number, number]): number => (Math.atan2(p[1] - size / 2, p[0] - size / 2) * 180) / Math.PI;
+  const setTurn = (shape: number, hue: number, notify: boolean): void => {
+    turn.shape = ((shape % 360) + 360) % 360;
+    turn.hue = ((hue % 360) + 360) % 360;
+    boxKey = "";
+    place();
+    scheduleBox();
+    show();
+    if (notify) options.onTurn?.({ ...turn });
+  };
   const apply = (e: PointerEvent): void => {
-    if (mode === "hue") {
+    if (mode === "turn" || mode === "spin") {
+      const p = localOf(e, mode === "spin" && view === "circle" ? disc : wheel);
+      let t = grab.t0 + angleOf(p) - grab.a0;
+      if (e.shiftKey) t = Math.round(t / TURN_SNAP) * TURN_SNAP;
+      if (mode === "turn") setTurn(t, turn.hue, false);
+      else setTurn(turn.shape, t, false);
+    } else if (mode === "hue") {
       const r = wheel.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2);
       const dy = e.clientY - (r.top + r.height / 2);
-      setTriple({ h: ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360 });
+      setTriple({ h: hueFrom(dx, dy) });
     } else if (mode === "tri") {
       const r = wheel.getBoundingClientRect(), k = size / r.width; // (the picker may be shown scaled)
       const t = triOf((e.clientX - r.left) * k, (e.clientY - r.top) * k);
@@ -571,23 +652,33 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     } else if (mode === "disc") {
       const r = disc.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-      setTriple({ h: ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360, s: Math.min(1, Math.hypot(dx, dy) / (r.width / 2)) });
+      setTriple({ h: hueFrom(dx, dy), s: Math.min(1, Math.hypot(dx, dy) / (r.width / 2)) });
+    } else if (mode === "area" && activeArea === area) {
+      const [u, v] = inSquare(localOf(e, wheel));
+      setTriple({ s: clamp(u, 0, 1), x: 1 - clamp(v, 0, 1) });
     } else if (mode === "area") {
       const a = activeArea.getBoundingClientRect();
       setTriple({ s: (e.clientX - a.left) / a.width, x: 1 - (e.clientY - a.top) / a.height });
     }
   };
+  /** What a press at `p` (picker px) on the wheel does: pick a hue on the ring (Ctrl: turn the hues), a colour in the shape, or turn the shape round it. */
+  const wheelModeAt = (p: [number, number], ctrl: boolean): Mode => {
+    // The ring is the outer 10%; the grab zone reaches into the gap, so a thin ring is easy to hit.
+    if (Math.hypot(p[0] - size / 2, p[1] - size / 2) >= innerR()) return ctrl ? "spin" : "hue";
+    if (view === "triangle") return triOf(p[0], p[1]).inside ? "tri" : "turn";
+    const [u, v] = inSquare(p);
+    return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? "area" : "turn";
+  };
+  const startTurn = (e: PointerEvent, el: HTMLElement): void => {
+    grab = { a0: angleOf(localOf(e, el)), t0: mode === "turn" ? turn.shape : turn.hue };
+    el.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   wheel.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    const r = wheel.getBoundingClientRect();
-    const d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
-    const a = area.getBoundingClientRect();
-    const inBox = e.clientX >= a.left && e.clientX <= a.right && e.clientY >= a.top && e.clientY <= a.bottom;
-    // The ring is the outer 10%; the grab zone reaches into the gap, so a thin ring is easy to hit. With the triangle, all inside the ring is it.
-    const inside = d < (0.5 - RING - GAP) * r.width;
-    mode = view === "triangle" ? (inside ? "tri" : "hue") : inBox ? "area" : !inside ? "hue" : null;
-    if (!mode) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest("[data-turn-reset]")) return;
+    mode = wheelModeAt(localOf(e, wheel), e.ctrlKey || e.metaKey);
+    if (mode === "turn" || mode === "spin") return startTurn(e, wheel);
     if (mode === "tri") {
       wheel.setPointerCapture(e.pointerId);
       e.preventDefault();
@@ -611,7 +702,12 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   });
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   disc.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest("[data-turn-reset]")) return;
+    // (Ctrl: the disc's hues turn round it; the disc is its hues, so that is its turn)
+    if (e.ctrlKey || e.metaKey) {
+      mode = "spin";
+      return startTurn(e, disc);
+    }
     mode = "disc";
     disc.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -623,9 +719,26 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     });
     const end = (): void => {
       if (!mode) return;
+      const was = mode;
       mode = null;
-      commit();
+      if (was === "turn" || was === "spin") options.onTurn?.({ ...turn });
+      else commit();
     };
+    // (the pointer says what a press there does: a hand round the shape, where it turns)
+    // view-state: (only the pointer's look)
+    el.addEventListener("pointermove", (e) => {
+      if (mode || el !== wheel) return;
+      wheel.style.cursor = wheelModeAt(localOf(e, wheel), e.ctrlKey || e.metaKey) === "turn" || e.ctrlKey || e.metaKey ? "grab" : "";
+    });
+    // A double-click where a drag turns sets that turn back (round the shape: the shape; Ctrl on the ring or the disc: the hues).
+    // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
+    el.addEventListener("dblclick", (e) => {
+      if (el === plane) return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      const m = el === disc ? (ctrl ? "spin" : null) : wheelModeAt(localOf(e, wheel), ctrl);
+      if (m === "turn" && turn.shape) setTurn(0, turn.hue, true);
+      else if (m === "spin" && turn.hue) setTurn(turn.shape, 0, true);
+    });
     // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
     el.addEventListener("pointerup", end);
     // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
@@ -785,7 +898,20 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     show();
     if (notify) options.onModel?.(m);
   };
+  const setSliders = (on: boolean, notify = false): void => {
+    if (on === withSliders) return;
+    withSliders = on;
+    if (on) root.dataset["sliders"] = "";
+    else delete root.dataset["sliders"];
+    slidersBtn.setAttribute("aria-pressed", String(on));
+    show();
+    if (notify) options.onSliders?.(on);
+  };
   const setView = (v: View, notify = false): void => {
+    if (v === "mixer" && views.includes("wheel")) {
+      setSliders(true, notify);
+      v = "wheel";
+    }
     if (v === view || !views.includes(v)) return;
     view = v;
     root.dataset["view"] = v;
@@ -798,8 +924,11 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   viewSel.addEventListener("change", () => setView(viewSel.value as View, true));
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-model]");
+    const t = e.target as HTMLElement;
+    const b = t.closest<HTMLElement>("[data-model]");
     if (b) setModel(b.dataset["model"] as Model, true);
+    if (t.closest("[data-sliders-toggle]")) setSliders(!withSliders, true);
+    if (t.closest("[data-turn-reset]")) setTurn(0, 0, true);
   });
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("keydown", (e) => {
@@ -854,6 +983,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     },
     setModel: (m) => setModel(m),
     setView: (v) => setView(v),
+    setSliders: (on) => setSliders(on),
     setFormat(f) {
       format = f;
       syncFormat();

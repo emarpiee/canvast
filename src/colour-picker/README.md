@@ -11,7 +11,8 @@ A colour picker for the web with no dependencies and no link to the app it was m
 ## What it has
 
 * **Three perceptual models:** OKHSL and OKHSV (Ottosson's) and OKLCH (the polar form of OKLab, as CSS `oklch()` writes it). OKHSL and OKHSV keep every slider inside the sRGB gamut; in OKLCH chroma stops where sRGB cannot show more. The same step looks like the same change of colour anywhere.
-* **Six layouts:** *Wheel and square* (a hue wheel round a square), *Wheel and triangle* (the hue at full strength, white and black at its corners), *Colour disc* (hue round it, saturation out from its middle, the third channel on a slider), *Square and slider* (a square with a hue slider), *Sliders*, and *Wheel and sliders*.
+* **Five layouts:** *Wheel and square* (a hue wheel round a square), *Wheel and triangle* (the hue at full strength, white and black at its corners), *Colour disc* (hue round it, saturation out from its middle, the third channel on a slider), *Square and slider* (a square with a hue slider) and *Sliders*. A **Sliders** switch shows the three channels' sliders under any of the shapes (`sliders`, `onSliders`).
+* **Turning, by hand:** drag inside the ring round the square or the triangle to turn it; Ctrl-drag the ring (or the disc) to turn the hues; Shift turns in 15° steps; a double-click there or the reset in the corner sets them upright (`turn`, `onTurn`).
 * **Transparency** (optional), with a chequered preview.
 * **Text in three formats:** hex, `rgb()`, `oklch()`. Any of them can be typed or pasted, in any format, with or without `#`.
 * **Eyedropper** of its own (no browser or system picker: a crosshair, the colour under it, a magnifier while Ctrl is held), **WCAG contrast** against a colour you choose, **colour harmonies**, **swatch groups** you supply, and a **before and after** preview.
@@ -63,7 +64,9 @@ The full reference, with types and every option, is [docs/api.md](docs/api.md). 
 | --- | --- | --- |
 | `value` | `"#2563eb"` | The start colour: hex of 3, 4, 6 or 8 digits, `rgb()` or `oklch()`. |
 | `model` | `"okhsv"` | `"okhsl"`, `"okhsv"` or `"oklch"`: the channels the sliders are in. The user can switch it. |
-| `view` | `"wheel"` | `"wheel"`, `"plane"`, `"sliders"` or `"mixer"`. The user can switch it. |
+| `view` | `"wheel"` | `"wheel"`, `"triangle"`, `"circle"`, `"plane"` or `"sliders"` (`"mixer"` still works: the wheel with `sliders` on). The user can switch it. |
+| `sliders` | `false` | Show the three channels' sliders under the layout's shape. The user can switch it (`onSliders`). |
+| `turn` | `{ shape: 0, hue: 0 }` | How far the square or triangle and the hues are turned, degrees clockwise. The user turns them by dragging (`onTurn`). |
 | `alpha` | `false` | Offer transparency; values then carry `#rrggbbaa` when not opaque. |
 | `format` | `"hex"` | How the text field writes the colour (`"hex"`, `"rgb"`, `"oklch"`). |
 | `theme` | `"auto"` | `"light"`, `"dark"`, or `"auto"` (follows the system). |
@@ -109,7 +112,7 @@ Light and dark: the defaults follow `prefers-color-scheme`. To choose whatever t
 ## The custom element
 
 ```html
-<colour-picker value="#2563eb" view="mixer" alpha contrast="#ffffff" theme="dark"></colour-picker>
+<colour-picker value="#2563eb" view="wheel" sliders alpha contrast="#ffffff" theme="dark"></colour-picker>
 <script type="module">
   import { defineColourPickerElement } from "./colour-picker";
   defineColourPickerElement();   // once; the tag name can be passed

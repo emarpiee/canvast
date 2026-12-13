@@ -78,6 +78,17 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
 .cp[data-alpha="true"] .cp-alpha { display: grid; }
 .cp-nums { display: none; grid-template-columns: repeat(3, 1fr); gap: var(--cp-gap-sm); }
 .cp:is([data-view="wheel"], [data-view="triangle"], [data-view="circle"], [data-view="plane"]) .cp-nums { display: grid; }
+/* Sliders (the switch beside the layout): the three channels' sliders under any shape, each with its number (the row of numbers goes) */
+.cp[data-sliders] .cp-fields { display: grid; }
+.cp[data-sliders][data-view] .cp-field[data-row] { display: grid; grid-template-columns: 1.4em 1fr 4.2em; }
+.cp[data-sliders][data-view] .cp-field[data-row] .cp-num { display: block; }
+.cp[data-sliders] .cp-nums { display: none; }
+.cp[data-view="sliders"] [data-sliders-toggle] { display: none; }
+.cp-tool[aria-pressed="true"] { background: var(--cp-accent); color: var(--cp-accent-fg); }
+/* Set upright: in the wheel's free corner, only while something is turned */
+.cp-turn-reset { position: absolute; left: 0; top: 0; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: calc(var(--cp-thumb) + 8px); height: calc(var(--cp-thumb) + 8px); padding: 0; color: var(--cp-fg); background: var(--cp-field); border: 0; border-radius: var(--cp-radius-sm); cursor: pointer; }
+.cp-turn-reset:hover { background: var(--cp-hover); }
+.cp-turn-reset[hidden] { display: none; }
 .cp-numcell { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--cp-gap-sm); color: var(--cp-muted); font-size: var(--cp-text-sm); }
 .cp-num, .cp-hex { background: var(--cp-field); border: 1px solid transparent; border-radius: var(--cp-radius-sm); }
 .cp .cp-num { width: 100%; min-width: 0; min-height: var(--cp-field-h, 0px); padding: 3px var(--cp-gap-sm); text-align: right; font-family: var(--cp-mono); color: var(--cp-fg); appearance: textfield; -moz-appearance: textfield; }
@@ -97,7 +108,7 @@ input[data-scrub-input]:focus { cursor: text; }
 .cp-hex { display: flex; align-items: center; flex: 1; min-width: 0; min-height: var(--cp-field-h, 0px); padding: 0 var(--cp-gap-sm); }
 .cp-hex span { color: var(--cp-muted); font-family: var(--cp-mono); }
 .cp-hex input { flex: 1; min-width: 0; padding: 3px 0 3px 2px; border: 0; background: transparent; font-family: var(--cp-mono); outline: none; }
-.cp-fmt { flex: none; padding-inline: 2px; }
+.cp-fmt { flex: none; padding-inline: 2px; text-align: center; text-align-last: center; } /* (its word in the middle of its box: it has no arrow) */
 .cp[data-format="hex"] .cp-fmt { width: 4.4em; }
 /* A long text (rgb(), oklch()) gets a row of its own, under the preview and the format switch. */
 .cp[data-format="rgb"] .cp-hex, .cp[data-format="oklch"] .cp-hex { order: 3; flex: 1 1 100%; }

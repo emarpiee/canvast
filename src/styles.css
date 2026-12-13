@@ -2954,6 +2954,9 @@ button, select, input, textarea, summary, [role="tab"] { transition: background-
 .colour-pop .cp :is(.cp-num, .cp-hex, .cp-select) { height: var(--field-h); min-height: var(--field-h); color: var(--hud-fg); background: var(--hud-bg); border: var(--line-w) solid var(--hud-edge); border-radius: var(--r-sm); font: var(--font-value); font-variant-numeric: tabular-nums; }
 .colour-pop .cp :is(.cp-num, .cp-select) { padding: 0 var(--s-4); }
 .colour-pop .cp .cp-hex :is(input, span) { font: var(--font-value); }
+/* A box holding a bare field (the hex box: its # and the text) shows the focus round the whole box, as one field, never round the text alone */
+.colour-pop .cp .cp-hex input { outline: none; }
+.colour-pop .cp .cp-hex:focus-within { outline: var(--ring-w-field) solid var(--edge-focus); outline-offset: calc(-1 * var(--ring-w-field)); }
 .colour-pop, .pop-menu { animation: pop-in var(--dur-base) var(--ease-out) backwards; }
 /* Settings: the colour row is a button showing the colour and its hex; it opens the picker. */
 .set-colour { display: inline-flex; align-items: center; gap: var(--s-4); height: var(--ctl); padding: 0 var(--s-6); font: var(--font-control); color: inherit; background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); cursor: pointer; }

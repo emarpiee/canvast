@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.57 — A sharper colour picker you can turn (2026-12-14)
+
+- **Fixed:** the colour picker's triangle and disc are sharp, with smooth edges, at any screen ([The colour picker](README.md#the-colour-picker))
+- **Fixed:** the text format chooser (HEX) has its word in the middle of its box ([The colour picker](README.md#the-colour-picker))
+- **Fixed:** while typing a hex colour, the focus ring goes round the whole box, not the text alone ([The colour picker](README.md#the-colour-picker))
+- **Added:** a Sliders button beside the layout shows the three sliders under any shape: the wheel's square, the triangle or the disc ([The colour picker](README.md#the-colour-picker))
+- **Added:** turn the square or the triangle by dragging round it, and the hues by dragging the ring with `Ctrl`; `Shift` turns in steps of 15°, a double-click or the round arrow sets them upright ([The colour picker](README.md#the-colour-picker))
+- **Changed:** *Wheel and sliders* is now the wheel and square with Sliders on ([The colour picker](README.md#the-colour-picker))
+- **Fixed:** a note card being resized fills its whole box with its paper until its words are laid out again, never a page with an empty strip beside it ([Keyboard and pointer reference](README.md#keyboard-and-pointer-reference))
+
+### Before you update
+
+- If your colour picker was set to *Wheel and sliders*, it opens as *Wheel and square*: press the Sliders button once to get the sliders back
+
+### For developers
+
+- Colour picker package: options `sliders` / `onSliders` and `turn` / `onTurn`, the `sliders` attribute of `<colour-picker>`, `setSliders()`; the `"mixer"` view is kept as the wheel with sliders on. Settings `colour.sliders`, `colour.turnShape`, `colour.turnHue`; one `pickerPrefs` for every picker of the app
+
 ## 1.4.56 — Colour picker layouts named as painting programs do (2026-12-14)
 
 - **Changed:** the colour picker's layouts have the names painting programs give them: *Wheel and square*, *Wheel and triangle*, *Colour disc*, *Square and slider*, *Sliders* and *Wheel and sliders* (they were Ring and box, Ring and triangle, Circle, Plane and bar, Ring and sliders) ([The colour picker](README.md#the-colour-picker))

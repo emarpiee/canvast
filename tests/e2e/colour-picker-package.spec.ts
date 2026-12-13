@@ -22,11 +22,49 @@ test("colour picker package: six layouts (the triangle and the circle too), plan
     circle: [false, false, true, true],
     plane: [false, true, true, true],
     sliders: [false, false, true, false],
-    mixer: [true, false, true, false],
   };
   for (const [view, want] of Object.entries(parts)) {
     await cp.locator("[data-view-select]").selectOption(view);
     expect([await visible(".cp-wheel"), await visible(".cp-plane"), await visible(".cp-fields"), await visible(".cp-nums")], view).toEqual(want);
+  }
+  // The Sliders switch: under every shape its three sliders (the strip of numbers goes); off again, as it was.
+  for (const view of ["wheel", "triangle", "circle"]) {
+    await cp.locator("[data-view-select]").selectOption(view);
+    await cp.locator("[data-sliders-toggle]").click();
+    expect([await visible('[data-slider="0"]'), await visible('[data-slider="1"]'), await visible('[data-slider="2"]'), await visible(".cp-nums")], `${view} with sliders`).toEqual([true, true, true, false]);
+    await cp.locator("[data-sliders-toggle]").click();
+    expect([await visible(".cp-nums")], view).toEqual([parts[view]![3]]);
+  }
+
+  // Turning: a drag round the square (inside the ring, off the square) turns it; Ctrl on the ring turns the hues; a double-click, or the
+  // reset that shows while something is turned, sets them back. The colour is not changed by turning.
+  await cp.locator("[data-view-select]").selectOption("wheel");
+  {
+    const before = await hex.inputValue();
+    const wb = (await cp.locator(".cp-wheel").boundingBox())!, cx = wb.x + wb.width / 2, cy = wb.y + wb.height / 2, inner = 0.375 * wb.width;
+    await page.mouse.move(cx + inner * 0.9, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + inner * 0.64, cy + inner * 0.64, { steps: 4 });
+    await page.mouse.move(cx, cy + inner * 0.9, { steps: 4 });
+    await page.mouse.up();
+    await expect(cp.locator(".cp-box")).toHaveAttribute("style", /rotate\(90deg\)/);
+    expect(await hex.inputValue(), "turning keeps the colour").toBe(before);
+    await expect(cp.locator(".cp-wheel [data-turn-reset]")).toBeVisible();
+    await page.mouse.dblclick(cx, cy + inner * 0.9);
+    await expect(cp.locator(".cp-box")).not.toHaveAttribute("style", /rotate/);
+    const ring = 0.45 * wb.width;
+    await page.keyboard.down("Control");
+    await page.mouse.move(cx + ring, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + ring * 0.7, cy + ring * 0.7, { steps: 4 });
+    await page.mouse.move(cx, cy + ring, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up("Control");
+    await expect(cp.locator(".cp-ring")).toHaveAttribute("style", /from 180deg/);
+    expect(await hex.inputValue(), "turning the hues keeps the colour").toBe(before);
+    await cp.locator(".cp-wheel [data-turn-reset]").click();
+    await expect(cp.locator(".cp-ring")).toHaveAttribute("style", /from 90deg/);
+    await expect(cp.locator(".cp-wheel [data-turn-reset]")).toBeHidden();
   }
 
   const rgbOf = async () => { const h = (await hex.inputValue()).replace("#", ""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
@@ -85,7 +123,8 @@ test("colour picker package: six layouts (the triangle and the circle too), plan
   expect(await page.evaluate(() => (window as unknown as { picker: { value: string } }).picker.value)).toBe(`${first}80`); // an opaque swatch keeps the current opacity (50%)
 
   // Speed: 120 hue steps (each repaints the box, the tracks and the thumbs) finish in a moment; this is a regression guard, not a benchmark.
-  await cp.locator("[data-view-select]").selectOption("mixer");
+  await cp.locator("[data-view-select]").selectOption("wheel");
+  await cp.locator("[data-sliders-toggle]").click();
   const ms = await page.evaluate(async () => {
     const s = document.querySelector<HTMLInputElement>('.cp [data-slider="0"]')!;
     const t = performance.now();

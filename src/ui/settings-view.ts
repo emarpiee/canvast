@@ -1,5 +1,5 @@
 import { mountSharing } from "./share-panel";
-import { VIEW_LABELS } from "../colour-picker";
+import { VIEWS, VIEW_LABELS } from "../colour-picker";
 import { integrated, type IntegrationId } from "../integrations";
 import { confirmDialog, listDialog } from "./confirm";
 import { EXPORT_WORDS } from "./export-words";
@@ -214,7 +214,7 @@ const ALL_TABS: readonly Tab[] = [
       { key: "eraser.diameterPx", label: "Eraser size", control: { kind: "range", min: 4, max: 128, step: 1, unit: "px" } },
       { key: "eraser.wholeGroups", label: "Erase whole groups", control: { kind: "toggle" } },
       { key: "colour.model", label: "Colour picker model", help: "All three are even to the eye; they differ in how they reach a screen's limits.", more: "OKHSL and OKHSV keep every slider inside the colours a screen can show; OKLCH is OKLab's own lightness, chroma and hue, as CSS oklch() writes them, and stops chroma where a screen cannot show more. All three are even to the eye: the same step looks like the same change of colour.", control: { kind: "select", options: [["okhsv", "OKHSV (hue, saturation, value)"], ["okhsl", "OKHSL (hue, saturation, lightness)"], ["oklch", "OKLCH (hue, chroma, lightness)"]] } },
-      { key: "colour.view", label: "Colour picker layout", help: "A hue wheel with a square or a triangle inside it, a colour disc, a square with a hue slider, sliders, or the wheel with sliders.", control: { kind: "select", options: Object.entries(VIEW_LABELS) } },
+      { key: "colour.view", label: "Colour picker layout", help: "A hue wheel with a square or a triangle inside it, a colour disc, a square with a hue slider, or sliders. The Sliders button in the picker adds sliders under any shape.", control: { kind: "select", options: VIEWS.map((v) => [v, VIEW_LABELS[v]] as [string, string]) } },
       { key: "colour.format", label: "Colour picker text", help: "How the colour is written in the picker's text field. Any of them can be typed or pasted.", control: { kind: "select", options: [["hex", "Hex (#2563eb)"], ["rgb", "RGB (rgb(37 99 235))"], ["oklch", "OKLCH (oklch(0.55 0.19 262))"]] } },
     ],
   },

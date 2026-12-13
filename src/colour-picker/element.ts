@@ -2,12 +2,12 @@
  * `<colour-picker>`: the picker as a custom element, for plain HTML, React, Vue or anything else that can write a tag. The picker lives
  * in a shadow root, so a page's CSS cannot reach into it; the `--cp-*` custom properties still pass through, so it is themed the same way.
  *
- *   <colour-picker value="#2563eb" model="okhsv" view="mixer" alpha contrast="#ffffff"></colour-picker>
+ *   <colour-picker value="#2563eb" model="okhsv" view="wheel" alpha contrast="#ffffff"></colour-picker>
  *   el.addEventListener("input", (e) => e.detail.value);    // every step
  *   el.addEventListener("change", (e) => e.detail.value);   // when a gesture ends
  *   el.value = "#ff0000";                                    // set from outside
  *
- * Attributes: value, model (okhsl | okhsv | oklch), view (wheel | plane | sliders | mixer), format (hex | rgb | oklch), alpha, contrast,
+ * Attributes: value, model (okhsl | okhsv | oklch), view (wheel | triangle | circle | plane | sliders), sliders, format (hex | rgb | oklch), alpha, contrast,
  * size, theme (auto | light | dark), eyedropper="false". Call `defineColourPickerElement()` once (the name can be changed) before the tag is used.
  */
 import { createColourPicker, VIEWS, type ColourPicker, type View } from "./picker";
@@ -33,7 +33,7 @@ export function defineColourPickerElement(name = "colour-picker"): void {
         };
         const size = Number(this.getAttribute("size"));
         const model = pick<Model>("model", MODELS);
-        const view = pick<View>("view", VIEWS);
+        const view = pick<View>("view", [...VIEWS, "mixer"]);
         const format = pick<TextFormat>("format", TEXT_FORMATS);
         const fire = (type: "input" | "change", value: string): void => void this.dispatchEvent(new CustomEvent(type, { detail: { value }, bubbles: true, composed: true }));
         this.picker = createColourPicker({
@@ -45,6 +45,7 @@ export function defineColourPickerElement(name = "colour-picker"): void {
           ...(this.getAttribute("contrast") ? { contrast: this.getAttribute("contrast")! } : {}),
           ...(this.getAttribute("theme") === "light" || this.getAttribute("theme") === "dark" ? { theme: this.getAttribute("theme") as "light" | "dark" } : {}),
           alpha: this.hasAttribute("alpha"),
+          sliders: this.hasAttribute("sliders"),
           eyedropper: this.getAttribute("eyedropper") !== "false",
           injectStyles: false,
           onInput: (v) => fire("input", v),

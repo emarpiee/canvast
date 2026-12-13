@@ -733,6 +733,13 @@ export function drawImageObject(
       if (filter) ctx.filter = filter;
       const adj = isNeutral(o.adjust) || o.media ? null : adjustedSource(src, o.adjust!);
       const f = adj?.f ?? 1; // (the adjusted copy may be smaller than the source while a slider is dragged)
+      // A note's card being resized is drawn from its page at the size it had until the new one is laid out: the paper fills the whole
+      // card meanwhile (its colour, from the page's margin), so the card grows as one sheet, never a page with an empty box round it.
+      if (o.page && (sx1 > src.pixelW + 0.5 || sy1 > src.pixelH + 0.5)) {
+        const [pr, pg, pb] = src.readPixels(src.pixelW - 1, 0, 1, 1);
+        ctx.fillStyle = `rgb(${pr},${pg},${pb})`;
+        ctx.fillRect(dl, dt, dr - dl, db - dt);
+      }
       ctx.drawImage(adj?.img ?? src.source, sx0 * f, sy0 * f, (sx1 - sx0) * f, (sy1 - sy0) * f, dl, dt, dr - dl, db - dt);
       if (filter) ctx.filter = "none";
       if (o.flipX || o.flipY) ctx.restore();
