@@ -54,7 +54,7 @@ export function installPlanner(o: InstallOptions): Planner {
     if (want && !clock) (clock = new AlarmClock(store, o.notices)).start();
     else if (!want && clock) (clock.end(), (clock = null));
   };
-  setTimeout(followAlarms, 3000); // (after the app has opened: it reads the notes)
+  followAlarms(); // (on at once: what it reads of the notes waits until the app has opened, AlarmClock.start)
   o.settings.subscribe((key) => {
     if (key === "planner.on" || key === "planner.alarms") followAlarms();
     // (the browser asks once whether it may show notifications, when they are turned on)

@@ -5473,7 +5473,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   );
   /** A new markdown note (its first line says when it was made, so no two are the same file), in the folder open in the sidebar. */
   const newNote = async (): Promise<void> => {
-    const hash = await view.fileNote(newNoteFile(newNoteName(session, settings)), true);
+    const hash = await view.fileNote(newNoteFile(await newNoteName(session, settings)), true);
     if (hash) await vw.showSlide(hash);
   };
   // (the pickers of library.import and library.importFolder: what is chosen is imported by the same commands)

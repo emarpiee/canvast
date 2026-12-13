@@ -2436,7 +2436,7 @@ async function start(): Promise<void> {
   // The Note tool (M): a new markdown note, its card placed where the canvas was clicked (as wide as a box dragged), opened in the note panel.
   newNoteAt = async (at, widthPx = settings.get("notes.cardWidth")) => {
     if (editor.blockEdit() || !session.catalog) return;
-    const rec = await storeNote(newNoteFile(newNoteName(session, settings)));
+    const rec = await storeNote(newNoteFile(await newNoteName(session, settings)));
     if (!rec) return;
     const o = imageAt(rec, doc, view, at.x, at.y, widthPx, (widthPx * rec.pixelH) / rec.pixelW, doc.topZ() + 1);
     doc.commit(doc.transaction("New note", [o]));

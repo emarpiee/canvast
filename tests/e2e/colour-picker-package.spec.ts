@@ -59,8 +59,10 @@ test("colour picker package: six layouts (the triangle and the circle too), plan
     await page.mouse.move(cx + ring, cy);
     await page.mouse.down();
     await page.mouse.move(cx + ring * 0.7, cy + ring * 0.7, { steps: 4 });
+    await page.keyboard.down("Shift"); // (in steps of 15°, as the shape's turn above)
     await page.mouse.move(cx, cy + ring, { steps: 4 });
     await page.mouse.up();
+    await page.keyboard.up("Shift");
     await page.keyboard.up("Control");
     await expect(cp.locator(".cp-ring")).toHaveAttribute("style", /from 180deg/);
     expect(await hex.inputValue(), "turning the hues keeps the colour").toBe(before);

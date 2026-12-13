@@ -65,9 +65,12 @@ export class AlarmClock {
     this.stop = this.store.subscribe(() => this.look());
     this.timer = setInterval(() => this.look(), LOOK_EVERY);
     document.addEventListener("visibilitychange", this.onVisible); // view-state: (looks for alarms when the window is back; its title back too)
-    void this.store.refresh().then(() => this.look());
+    // (the notes are first read once the app has opened, not while it opens)
+    this.first = setTimeout(() => void this.store.refresh().then(() => this.timer && this.look()), 3000);
   }
+  private first: ReturnType<typeof setTimeout> | undefined;
   end(): void {
+    clearTimeout(this.first);
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.stop?.();

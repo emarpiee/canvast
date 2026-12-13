@@ -312,7 +312,7 @@ export class OpenNote {
       },
       createNote: async (name) => (await makeNote(newNoteFile(name))) ?? null,
       newNote: () =>
-        makeNote(newNoteFile(newNoteName(session, this.deps.settings))).then(async (made) => {
+        newNoteName(session, this.deps.settings).then((name) => makeNote(newNoteFile(name))).then(async (made) => {
           if (made && (await this.leave())) await this.place.show(made.hash);
         }),
       whole: (words, pasted) => (this.kind === "txt" ? null : wholeMarkdown(this.fileNow, words, this.metaNow, pasted)),

@@ -1,3 +1,4 @@
+import { freeNameIn } from "../doc/file-names";
 import type { AssetLibrary, AssetRecord } from "../assets/asset-library";
 import type { SettingsStore } from "../settings/settings";
 import type { Session } from "./session";
@@ -65,8 +66,15 @@ function placeParts(session: Session): { workspace: string; board: string; canva
   return { workspace: tree?.workspace.displayName ?? "workspace", board: board?.board.name ?? "board", canvas: canvas?.name ?? "canvas", at: new Date() };
 }
 
-/** The name a new note gets (Settings > Notes > New note name), without its extension. */
-export const newNoteName = (session: Session, settings: SettingsStore): string => shotFileName(settings.get("notes.name"), placeParts(session), "keep");
+/**
+ * The name a new note gets (Settings > Notes > New note name), without its extension: numbered free of the library's names, since two new
+ * notes of one name (made in the same second, or a name with no time) are the same file and the second would only open the first.
+ */
+export async function newNoteName(session: Session, settings: SettingsStore): Promise<string> {
+  const name = shotFileName(settings.get("notes.name"), placeParts(session), "keep");
+  const taken = new Set(((await session.catalog?.list().catch(() => null))?.entries ?? []).map((e) => e.name.toLowerCase()));
+  return freeNameIn(taken, `${name}.md`).slice(0, -3);
+}
 
 /** The name an edited picture gets (Settings > Edited pictures), without its extension: from the original's name. */
 export function editedName(session: Session, settings: SettingsStore, sourceName: string): string {

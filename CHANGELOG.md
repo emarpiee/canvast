@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.61 — Two new notes are two notes (2026-12-14)
+
+- **Fixed:** a new note made in the same second as another (or with a New note name without the time) only opened the first one; it gets the next free name ([Notes](README.md#notes))
+- **Fixed before release:** the Notes view's alarms were only ready a few seconds after the app opened: Try alarm said they were off
+
+### For developers
+
+- Tests fixed that could not pass: the hue turn snaps with Shift (Firefox), the Flip clicks say where they wait
+
 ## 1.4.60 — Notes view: double-click a day, drag in Firefox (2026-12-14)
 
 - **Fixed before release:** in the Notes view's calendar, a double-click on a day opens a new event (the first click no longer drew the month again under it); cards, tasks and events drag in Firefox too
