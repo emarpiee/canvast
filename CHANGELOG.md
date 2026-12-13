@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.33 — Hidden copies and Isolate work (2026-12-13)
+
+- **Fixed before release:** *Select hidden copies* missed copies whose details were saved in another order, and `Shift+I` did not isolate (only the command did) ([Arranging and snapping](README.md#arranging-and-snapping))
+
 ## 1.4.32 — Fixes to the new tools (2026-12-13)
 
 - **Fixed before release:** *Select hidden copies* found none, as every thing has its own place in the stack; *Isolate selection* showed only once the view moved; `Esc` on Export's large picture closed the whole dialog ([Arranging and snapping](README.md#arranging-and-snapping))

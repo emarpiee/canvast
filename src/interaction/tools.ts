@@ -3229,6 +3229,8 @@ export function attachTools(
       press("edit.autoLayout");
     } else if (!mod && e.shiftKey && !e.altKey && (key === "h" || key === "v") && editor.selection.size && g.kind === "none") {
       press(key === "h" ? "edit.flipH" : "edit.flipV");
+    } else if (!mod && e.shiftKey && !e.altKey && key === "i" && g.kind === "none") {
+      press("view.isolate");
     } else if (mod && key === "g") {
       press(e.shiftKey ? "edit.ungroup" : "edit.group");
     } else if (mod && key === "e") {
@@ -3404,10 +3406,17 @@ export function selectCopies(doc: DocumentStore, editor: EditorState): number {
   for (const o of doc.ordered()) {
     if (o.locked) continue;
     const { id: _id, z: _z, name: _name, groups: _groups, groupNames: _names, ...rest } = serializeObject(o) as Record<string, unknown>;
-    const key = JSON.stringify(rest);
+    const key = canonical(rest);
     if (seen.has(key)) copies.push(o.id);
     else seen.add(key);
   }
   editor.select(copies);
   return copies.length;
+}
+
+/** The same value written the same way whatever order its fields were set in (a copy's record may list them in another order). */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (v && typeof v === "object") return `{${Object.keys(v).filter((k) => (v as Record<string, unknown>)[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(v) ?? "null";
 }
