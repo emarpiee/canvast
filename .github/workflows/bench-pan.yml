@@ -16,6 +16,9 @@ on:
       bookmark:
         description: The showcase's bookmark to bench at
         default: "1 · The Solar System"
+      adjust:
+        description: "Adjustment shapes over the scene, kind:value apart by commas (blur:40,pixelate:30); empty: none"
+        default: ""
 
 permissions:
   contents: read
@@ -40,6 +43,7 @@ jobs:
       - run: xvfb-run -a node scripts/bench-pan.mjs ${{ inputs.scene == 'showcase' && 'showcase.canvast' || inputs.strokes }} bench-pan
         env:
           BENCH_BOOKMARK: ${{ inputs.bookmark }}
+          BENCH_ADJUST: ${{ inputs.adjust }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

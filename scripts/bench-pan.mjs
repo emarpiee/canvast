@@ -47,6 +47,34 @@ else {
   loaded = { objects: (await H(() => window.__canvastDebug.objects())).length, generateMs: 0 };
   console.log(`showcase at "${BOOKMARK}": ${loaded.objects} objects in view's canvas`);
 }
+// BENCH_ADJUST: adjustment shapes over the scene (B30), "kind:value" each, apart by commas ("blur:40,pixelate:30"): each an ellipse with
+// no fill, drawn zoomed out so it covers four times the view, that adjusts what is under it.
+for (const [i, spec] of (process.env.BENCH_ADJUST ?? "").split(",").filter(Boolean).entries()) {
+  const [kind, value] = spec.split(":");
+  await H(() => window.__canvastDebug.jump(-2));
+  await H(() => window.__canvastDebug.nextFrame());
+  await page.keyboard.press("u");
+  if (i === 0) {
+    await page.click('[data-shape-kind="ellipse"]');
+    await page.locator('[data-paint="fill"]').click();
+    await page.locator('.colour-pop [data-mode="none"]').click();
+    await page.locator('[data-paint="fill"]').click();
+  }
+  await page.mouse.move(380 + i * 8, 60 + i * 8);
+  await page.mouse.down();
+  await page.mouse.move(800, 450, { steps: 4 });
+  await page.mouse.move(1400 - i * 8, 860 - i * 8, { steps: 4 });
+  await page.mouse.up();
+  for (const [id, o] of [["adjust.setBackdrop", { on: true }], ["picture.setAdjust", { values: { [kind]: Number(value) } }]]) {
+    const r = await H(([c, opts]) => window.__canvastDebug.runCommand(c, opts, "test"), [id, o]);
+    if (!r.ok) throw new Error(`${id}: ${r.error}`);
+  }
+  await page.keyboard.press("Escape");
+  await H(() => window.__canvastDebug.select([]));
+  await H(() => window.__canvastDebug.jump(2));
+  await H(() => window.__canvastDebug.nextFrame());
+  console.log(`adjustment shape ${i + 1}: ${kind} ${value}`);
+}
 await H(() => window.__canvastDebug.setSetting("ui.info", "technical"));
 await H(() => window.__canvastDebug.setTool("hand"));
 await H(() => window.__canvastDebug.nextFrame());
