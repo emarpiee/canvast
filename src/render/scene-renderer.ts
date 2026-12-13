@@ -250,7 +250,7 @@ export function drawObjects(
       if (isBackdrop(po.obj)) {
         // An adjustment shape (ADR 0188): what is under it is adjusted inside its outline, then its own fill and outline go over that, plain.
         const ev = !!po.obj.evenodd;
-        if (a && !isNeutral(a)) drawBackdrop(c, po, a, (g) => (po.cover ? g.rect(0, 0, vp.width, vp.height) : addFillPath(g, po, vp)), ev && !po.cover);
+        if (a && !isNeutral(a)) drawBackdrop(c, po, a, (g) => (po.cover ? g.rect(0, 0, vp.width, vp.height) : addFillPath(g, po, vp)), ev && !po.cover, area);
         paintOne(c, po, false);
         return;
       }

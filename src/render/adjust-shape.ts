@@ -66,7 +66,8 @@ const rgba = (hex: string, a: number): string => `rgba(${parseInt(hex.slice(1, 3
  * A blur wider than SMOOTH_PX px (deep in, where it is as wide as the view) or a layer bigger than MAX_PIXELS is made at half, quarter ... the
  * resolution and drawn scaled up: what is blurred has no detail to lose, and the cost stays the same at any zoom.
  */
-export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: (c: CanvasRenderingContext2D) => void, colour = true, alpha = 1): void {
+/** `at`: the place on `ctx` (device px) grain and pixel cells start from, so that a part made apart lines up with the rest (B30); none: the layer's corner. */
+export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: (c: CanvasRenderingContext2D) => void, colour = true, alpha = 1, at?: { x: number; y: number }): void {
   const t = ctx.getTransform();
   const W = ctx.canvas.width, H = ctx.canvas.height;
   if (t.b !== 0 || t.c !== 0 || t.a <= 0 || t.d <= 0) return body(ctx); // (the canvas is only ever scaled and moved here)
@@ -87,6 +88,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   while ((sigma / s > SMOOTH_PX || spreadFull / s > MAX_SPREAD_PX || (fw / s) * (fh / s) > MAX_PIXELS) && s < 1024) s *= 2;
   const w = Math.ceil(fw / s), h = Math.ceil(fh / s);
   const refDev = refFull / s; // (the size every blur and offset is a share of, at the layer's resolution)
+  const from = at && { x: (x0 - at.x) / s, y: (y0 - at.y) / s }; // (the layer's first pixel, from where the cells start, at its resolution)
   const draw = (g: CanvasRenderingContext2D): void => {
     g.setTransform(t.a / s, 0, 0, t.d / s, (t.e - x0) / s, (t.f - y0) / s);
     base += NESTED;
@@ -121,11 +123,11 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
     const c = (layers[base] ??= document.createElement("canvas"));
     c.width = w;
     c.height = h;
-    if (!adjustInto(c, draw, a, refDev)) return body(ctx);
+    if (!adjustInto(c, draw, a, refDev, from)) return body(ctx);
     out = c;
   }
   if (typed && gpu) out = typedBlur(out, typed, (maxBlur(a) / 100) * 0.02 * refDev, a);
-  if (colour && a.pixelate && gpu) pixelateInto(out, pixelCell(a.pixelate, refDev), a.pixelShape === "dots");
+  if (colour && a.pixelate && gpu) pixelateInto(out, pixelCell(a.pixelate, refDev), a.pixelShape === "dots", from);
   const inner = shadowOf(a, "inner");
   if (inner) {
     // the inside of the edge: what is not under the object (made smaller by the spread) moved by the offset, blurred, kept where the object is
@@ -191,13 +193,20 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
  * TileCache), with room round the outline for a blur to read what lies next to it. The shape's opacity is how much of the adjusted picture covers
  * the plain one; its shadows are not made (it has nothing of its own to cast one).
  */
-export function drawBackdrop(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, outline: (c: CanvasRenderingContext2D) => void, evenodd = false): void {
+export function drawBackdrop(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, outline: (c: CanvasRenderingContext2D) => void, evenodd = false,
+  /** The only part being drawn (CSS px, a strip a pan uncovered): only it is made again, from what lies round it as far as the adjustments
+   * reach. Made for the whole shape at each strip, one blur over the view took 40 ms a frame and grain 120 (B30). */
+  area?: { minX: number; minY: number; maxX: number; maxY: number }): void {
   const t = ctx.getTransform();
   if (t.b !== 0 || t.c !== 0 || t.a <= 0 || t.d <= 0) return;
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const pad = adjustReach(po, Math.max(W / t.a, H / t.d)) || MARGIN;
-  const x0 = Math.max(0, Math.floor((po.box.minX - pad) * t.a + t.e)), y0 = Math.max(0, Math.floor((po.box.minY - pad) * t.d + t.f));
-  const x1 = Math.min(W, Math.ceil((po.box.maxX + pad) * t.a + t.e)), y1 = Math.min(H, Math.ceil((po.box.maxY + pad) * t.d + t.f));
+  // (what is written: the shape's box and its reach, on the canvas, in the area; what is read: that and the reach round it)
+  const wx0 = Math.max(0, Math.floor((Math.max(po.box.minX - pad, area?.minX ?? -Infinity)) * t.a + t.e)), wy0 = Math.max(0, Math.floor((Math.max(po.box.minY - pad, area?.minY ?? -Infinity)) * t.d + t.f));
+  const wx1 = Math.min(W, Math.ceil((Math.min(po.box.maxX + pad, area?.maxX ?? Infinity)) * t.a + t.e)), wy1 = Math.min(H, Math.ceil((Math.min(po.box.maxY + pad, area?.maxY ?? Infinity)) * t.d + t.f));
+  if (!(wx1 > wx0 && wy1 > wy0)) return;
+  const x0 = Math.max(0, Math.floor((po.box.minX - pad) * t.a + t.e), area ? wx0 - Math.ceil(pad * t.a) : 0), y0 = Math.max(0, Math.floor((po.box.minY - pad) * t.d + t.f), area ? wy0 - Math.ceil(pad * t.d) : 0);
+  const x1 = Math.min(W, Math.ceil((po.box.maxX + pad) * t.a + t.e), area ? wx1 + Math.ceil(pad * t.a) : W), y1 = Math.min(H, Math.ceil((po.box.maxY + pad) * t.d + t.f), area ? wy1 + Math.ceil(pad * t.d) : H);
   const w = x1 - x0, h = y1 - y0;
   if (!(w > 0 && h > 0)) return;
   const snap = layer(6, w, h);
@@ -207,7 +216,9 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   // The adjusted picture of what is under it, on a layer of the snapshot's size (the canvas's transform, moved to the snapshot's corner).
   const adj = layer(7, w, h);
   adj.setTransform(t.a, 0, 0, t.d, t.e - x0, t.f - y0);
-  drawAdjusted(adj, po, plain, (g) => g.drawImage(snap.canvas, (x0 - t.e) / t.a, (y0 - t.f) / t.d, w / t.a, h / t.d));
+  // (grain and pixel cells start from the shape's corner, as it lies on the canvas: a strip made apart lines up with the rest)
+  const corner = Number.isFinite(po.box.minX) && Number.isFinite(po.box.minY) ? { x: po.box.minX * t.a + t.e - x0, y: po.box.minY * t.d + t.f - y0 } : undefined;
+  drawAdjusted(adj, po, plain, (g) => g.drawImage(snap.canvas, (x0 - t.e) / t.a, (y0 - t.f) / t.d, w / t.a, h / t.d), true, 1, corner);
   adj.setTransform(1, 0, 0, 1, 0, 0);
   let inside: CanvasRenderingContext2D = adj;
   if (strength < 1) {
@@ -237,7 +248,7 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   snap.globalCompositeOperation = "source-over";
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(x0, y0, w, h);
-  ctx.drawImage(snap.canvas, x0, y0);
+  ctx.clearRect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+  ctx.drawImage(snap.canvas, wx0 - x0, wy0 - y0, wx1 - wx0, wy1 - wy0, wx0, wy0, wx1 - wx0, wy1 - wy0);
   ctx.restore();
 }

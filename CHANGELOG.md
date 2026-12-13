@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.19 — Adjustment shapes pan smoothly (2026-12-13)
+
+- **Fixed:** panning past an adjustment shape makes again only the strip that comes into view, not all under the shape: a pan frame over grain went from 121 to 15 ms, pixelate from 41 to 12, blur from 49 to 39 (B30) ([Adjust](README.md#adjust))
+
+### For developers
+
+- `drawBackdrop` takes the area being drawn; grain and pixel cells start from the shape's corner (`at` of `drawAdjusted`, `adjustInto`, `pixelateInto`), so a strip lines up with the rest. `bench-pan.mjs` puts adjustment shapes over its scene (`BENCH_ADJUST`, the *Bench pan* workflow's `adjust`)
+
 ## 1.4.18 — PhotoCraft on scaled screens (2026-12-13)
 
 - **Fixed:** on a screen scaled above 100%, a brush stroke in PhotoCraft lands under the pointer and its interface is its usual size; it looks a little soft there (B7) ([PhotoCraft limitations](README.md#photocraft-1))
