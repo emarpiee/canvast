@@ -16,7 +16,7 @@ export class CommandRegistry {
    * every command of the app (the bars' are found by reading the page) on each press: a pan started and ended with two such lists. */
   private readonly sourceOf = new Map<string, string>();
   /** Asks the person whether an outside caller may run a `confirm` command (the app sets it; without one the run is refused). */
-  private confirmer: ((c: ResolvedCommand, options: Options, caller: Caller) => Promise<boolean>) | null = null;
+  private confirmer: ((c: ResolvedCommand, options: Options, caller: Caller, agent: string) => Promise<boolean>) | null = null;
   /** Outside callers may only read (the control channel's read-only switch). */
   readOnlyCallers = false;
   /** How many commands have started running (one that finishes later, a promise's, counts at once: `canvas.gesture` leaves a change to it). */
@@ -46,7 +46,7 @@ export class CommandRegistry {
   setFileAsker(fn: (c: ResolvedCommand, agent: string) => Promise<boolean>): void {
     this.fileAsker = fn;
   }
-  setConfirmer(fn: (c: ResolvedCommand, options: Options, caller: Caller) => Promise<boolean>): void {
+  setConfirmer(fn: (c: ResolvedCommand, options: Options, caller: Caller, agent: string) => Promise<boolean>): void {
     this.confirmer = fn;
   }
 
@@ -222,7 +222,7 @@ export class CommandRegistry {
       const files = reachesFiles(c, options), asks = risk === "confirm" && !c.asks;
       if (files || asks) return (async (): Promise<Result> => {
         if (files && !(await (this.fileAsker?.(c, ctx.agent ?? "") ?? Promise.resolve(false)).catch(() => false))) return { ok: false, error: `The person did not allow access to their files ("${c.title}"). Do not try again: ask them.` };
-        if (asks && !(await (this.confirmer?.(c, options, ctx.caller) ?? Promise.resolve(false)).catch(() => false))) return { ok: false, error: `The person did not allow "${c.title}".` };
+        if (asks && !(await (this.confirmer?.(c, options, ctx.caller, ctx.agent ?? "") ?? Promise.resolve(false)).catch(() => false))) return { ok: false, error: `The person did not allow "${c.title}".` };
         return this.perform(c, options, ctx);
       })();
     }

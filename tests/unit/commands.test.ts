@@ -155,8 +155,10 @@ describe("the command contract (ADR 0205)", () => {
     let asked = 0;
     r.setConfirmer(async () => (asked++, false));
     expect((await r.execute("item.delete", {}, { caller: "agent" })).ok).toBe(false);
-    r.setConfirmer(async () => (asked++, true));
-    expect((await r.execute("item.delete", {}, { caller: "agent" })).ok).toBe(true);
+    let who = "";
+    r.setConfirmer(async (_c, _o, _caller, agent) => ((asked++, (who = agent)), true));
+    expect((await r.execute("item.delete", {}, { caller: "agent", agent: "Claude Code" })).ok).toBe(true);
+    expect(who).toBe("Claude Code"); // (the box names the agent that asks, B65)
     expect(asked).toBe(2);
     expect((await r.execute("item.delete", {}, { caller: "ui" })).ok).toBe(true); // (the person's own run asks in its own way)
     r.setProvider("asks", () => [{ id: "item.deleteAsks", title: "Delete, asking", group: "Edit", hint: "h", risk: "confirm", asks: true, exec: () => void log.push("asked itself") }]);

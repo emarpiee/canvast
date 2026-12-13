@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.16 — The agent that asks, named (2026-12-13)
+
+- **Changed:** an AI agent's request to do something risky names the agent that asks (**Claude Code wants to…**), as the request for your files does (B65) ([AI agents](README.md#ai-agents))
+
+### For developers
+
+- `setConfirmer`'s function also gets the agent's name (`RunContext.agent`)
+
 ## 1.4.15 — Copy a note's words only (2026-12-13)
 
 - **Changed:** `Ctrl+A` then `Ctrl+C` in a note copies its words only, not its properties; **Copy with properties** (Settings > Notes, off at first) brings back the YAML at the top ([Working with Obsidian](README.md#working-with-obsidian))
