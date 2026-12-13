@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { resolve } from "node:path";
 import type { App } from "./harness";
-import { expect, reps, test } from "./harness";
+import { command, expect, reps, test } from "./harness";
 import { blockyFixture, makePng } from "./png";
 
 /**
@@ -112,6 +112,20 @@ test("a board nudged, then a fast zoom out straight away: the pictures round the
   expect(await p.evaluate(() => (window as unknown as { __bare: number }).__bare), "the most of the view left bare on any frame").toBeLessThan(0.03);
   await rested(app);
   await samePicture(app, "zoomed out");
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("a zoom in from far out never lays a picture taken closer in whose text is letters where the view shows lines (they came and went)", async ({ app }) => {
+  const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.benchStore({ kind: "words", n: 1, seed: 1 }));
+  await command(p, "view.fitAll"); // (fit: the text big, in letters; the picture of all the canvas is taken at about this zoom)
+  await rested(app);
+  await p.evaluate(() => window.__canvastDebug.jump(-7)); // (its letters a pixel or two: lines)
+  await rested(app);
+  await app.wheel(640, 400, -100);
+  await app.frame();
+  const laid = (await stats(p)).laidList as { kind: string; soft: number }[];
+  expect(laid.filter((x) => x.kind === "surround" && x.soft < 2), `mid-zoom, nothing shrunk with letters laid: ${JSON.stringify(laid)}`).toEqual([]);
   expect(app.consoleErrors).toEqual([]);
 });
 

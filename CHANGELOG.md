@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.24 — Small text stays lines while zooming (2026-12-13)
+
+- **Fixed:** zooming in from far out no longer shows small text as letters for a moment before it turns back into grey lines: a picture taken closer in is not laid over the view where its text would be lines now ([Limitations](README.md#limitations))
+
+### For developers
+
+- Each kept picture notes its smallest text drawn in letters (`lettersDrawn` in `draw-text.ts`, `letters` of a shot); shrunk past `GREEK_PX` it is laid last, as one with a thing drawn flat. `kept-picture.spec.ts` checks it mid-zoom
+
 ## 1.4.23 — One grey rectangle for a big drag (2026-12-13)
 
 - **Fixed before release:** a big drag shows one grey rectangle, the box round all of it (gaps between sheets too), not one shape per sheet; what a sheet cuts off is still left out. **Grey drag from** can now be set as low as 1 (B62) ([Arranging and snapping](README.md#arranging-and-snapping))

@@ -9,6 +9,7 @@
 // surround, drawn while the view rests. Pictures are laid sharpest first, each softer one only where the sharper ones do not reach.
 import type { Camera, Viewport, WorldPoint } from "../core/camera";
 import { screenToWorld, worldToScreen } from "../core/camera";
+import { GREEK_PX } from "./draw-text";
 
 export interface Rect { minX: number; minY: number; maxX: number; maxY: number }
 
@@ -67,6 +68,9 @@ interface Shot<V> {
   /** Things far coarser than its view, drawn as their colour over all of it (render/coarse.ts): right at its own zoom and closer; once
    * shrunk by a zoom out, a flat box wherever such a thing is no longer that coarse (a glow it was drawn deep inside). */
   flat: Set<string>;
+  /** Its smallest text drawn in letters, not bars (render/draw-text.ts `lettersDrawn`, CSS px at its own zoom): shrunk past GREEK_PX, it shows
+   * letters where the view shows bars, and is laid last, as a flat one is (they came and went mid-zoom). */
+  letters: number;
 }
 
 /** Changed areas past this many, or covering more than this share of the view, draw the view again whole. */
@@ -129,7 +133,7 @@ function makeShot<V>(spare: HTMLCanvasElement[], view: V, frameId: number, dpr: 
   // (on the graphics chip, as the canvas it is laid on: a pan copies it within the chip and only the strips are drawn. Drawn by the processor,
   // the whole picture went up to the chip on every frame: 40 ms a frame on a modest chip)
   const ctx = canvas.getContext("2d")!;
-  return { view, canvas, ctx, frameId, dpr, px, w, h, z: cam.zi + cam.zf, origin: screenToWorld(cam, vp, { x: 0, y: 0 }), cam, boxes: new Map(), parents: new Map(), pending: false, row: 0, band: null, later: [], stale: false, begun: performance.now(), flat: new Set() };
+  return { view, canvas, ctx, frameId, dpr, px, w, h, z: cam.zi + cam.zf, origin: screenToWorld(cam, vp, { x: 0, y: 0 }), cam, boxes: new Map(), parents: new Map(), pending: false, row: 0, band: null, later: [], stale: false, begun: performance.now(), flat: new Set(), letters: Infinity };
 }
 
 /**
@@ -260,6 +264,11 @@ export class RetainedView<V> {
   /** What is being drawn holds thing `id`, far coarser than the view, drawn as its colour over the whole view. */
   cover(id: string): void {
     this.target?.flat.add(id);
+  }
+
+  /** What is being drawn holds text drawn in letters, its biggest `px` (CSS px of the view being drawn). */
+  letters(px: number): void {
+    if (this.target) this.target.letters = Math.min(this.target.letters, px);
   }
 
   /** The thing `id` was drawn at `box` (CSS px of the view being drawn): the caller's `DrawArea` says so for each thing it draws. */
@@ -523,7 +532,7 @@ export class RetainedView<V> {
 
   /** How soft `x` looks laid at zoom `z` (1: sharp). One shrunk, with a thing drawn flat there that is no longer that coarse, is laid last, only where nothing else reaches: that thing is a flat box in it. */
   private soft(x: Shot<V>, z: number, dpr: number): number {
-    const flat = z < x.z - 1e-6 && [...x.flat].some((id) => !this.coarseNow(id));
+    const flat = z < x.z - 1e-6 && ([...x.flat].some((id) => !this.coarseNow(id)) || x.letters * 2 ** (z - x.z) * dpr < GREEK_PX);
     return (dpr / x.px) * Math.max(1, 2 ** (z - x.z)) * (flat ? 1e6 : 1);
   }
 
