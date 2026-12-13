@@ -1,7 +1,8 @@
 // Grabbing, dragging and letting go of many things at once, with real input (B62): `n` shapes (default 16,000) are made, all selected,
 // and dragged at hand speed. Prints the pause at the grab (from the press to the first frame that shows them moved), the frames while
 // dragging, and the pause at the drop (from the release until the frames run again), with the long tasks of each. PROF=<prefix>: a CPU
-// profile of the grab and of the drop (read them with `npm run bench:profile -- <file>`).
+// profile of the grab and of the drop (read them with `npm run bench:profile -- <file>`). ALT=1: dragged with Alt held (a copy is dragged);
+// STAND_IN=<n>: Settings' Grey drag from (from how many things a drag shows one grey shape).
 // Run from the repo root: node scripts/bench-drag.mjs [canvast-x.AppImage] [n]
 import { writeFileSync } from "node:fs";
 import { openApp } from "./lib/bench-app.mjs";
@@ -13,6 +14,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   console.log("app", await page.evaluate(() => document.title), "things", n);
   await page.evaluate((n) => window.__canvastDebug.benchStore({ kind: "dense", n, seed: 7 }), n);
+  if (process.env.STAND_IN) await page.evaluate((v) => window.__canvastDebug.setSetting("drag.standInFrom", v), Number(process.env.STAND_IN));
   await page.keyboard.press("Control+a");
   await page.keyboard.press("f");
   await wait(2500);
@@ -52,6 +54,7 @@ try {
     await wait(800);
     await watch();
     if (round === 1) await profile(true);
+    if (process.env.ALT) await page.keyboard.down("Alt");
     const tDown = await now();
     await page.mouse.down();
     // (hand speed: a step every 16 ms, 60 steps)
@@ -65,6 +68,7 @@ try {
     await profile(true);
     const tUp = await now();
     await page.mouse.up();
+    if (process.env.ALT) await page.keyboard.up("Alt");
     await wait(2500);
     await profile(false, `drop${round}`);
     const r = await page.evaluate(() => ({ f: window.__f, l: window.__l }));

@@ -90,7 +90,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   // (a picture's outline lies past its box, all of it when outside the edge: a shape's is in its box)
   const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : po.obj.kind === "image" && po.obj.stroke !== undefined && !po.cover ? (po.obj.width ?? 0) * po.proj.ppu + 2 : 2) + adjustReach(po);
   /** What is being dragged, as a picture of its own over the kept one. */
-  const sprite = new DragSprite(doc, index, reach);
+  const sprite = new DragSprite(doc, index, reach, () => d.settings().get("drag.standInFrom"));
   /** The things `what` look different from now on (null: all of it). Where each is now is asked of the document, with the preview going on. */
   const dropKept = (what: Iterable<string> | null, renewed = false): void => {
     const fc = view.frameCamera, vp = view.viewport, editor = d.editor();
