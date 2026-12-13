@@ -31,7 +31,7 @@ export interface Rect { left: number; top: number; right: number; bottom: number
  * other floating bars (a video's or a sound's player, which never moves from under its picture): what floats by the selection keeps off
  * them, stacked past them, so no bar hides another (the owner's rule; menus are not bars). */
 // (a file open on the canvas, its panel or window, is not one: it is drawn over the chips by its layer (--z-edge), so they never move for it)
-const EDGE_BARS = "#nav > *, .rail, .view-settings, .dock, #side-panels > *, #side-panels-left > *, .ctx-wrap, .media-bar, .hud-controls, .hud-readout, .hud-dev"; // (all on the edge layer, drawn over what follows the selection; not the #debug readout:
+const EDGE_BARS = "#nav > *, .rail, .rail-fly, .view-settings, .dock, #side-panels > *, #side-panels-left > *, .ctx-wrap, .media-bar, .hud-controls, .hud-readout, .hud-dev"; // (all on the edge layer, drawn over what follows the selection; not the #debug readout:
 // words only, under everything and never pressed, it grew with the Technical info and pushed the bars away in every test, never for a person)
 
 /** The edge bars shown now, as boxes relative to `host` in the interface's px; `self` (and what holds it or is in it) left out. */

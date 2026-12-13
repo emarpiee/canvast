@@ -3,6 +3,7 @@
 ## 1.4.61 — Two new notes are two notes (2026-12-14)
 
 - **Fixed:** a new note made in the same second as another (or with a New note name without the time) only opened the first one; it gets the next free name ([Notes](README.md#notes))
+- **Fixed:** the chips by a selection could stand under the Shape tool's kinds beside the tool bar, where they could not be pressed; they keep clear of them as of every bar on the edges ([The interface](README.md#the-interface-settings-and-keys))
 - **Fixed before release:** the Notes view's alarms were only ready a few seconds after the app opened: Try alarm said they were off
 
 ### For developers
