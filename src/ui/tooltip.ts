@@ -70,9 +70,11 @@ export function installTooltips(on: () => boolean): void {
   document.addEventListener("pointerover", (e) => {
     if (e.pointerType === "touch") return;
     const target = e.target as Element;
-    if (el?.contains(target)) return;
-    close();
+    // (still on what shows its tip, unless onto something inside it with a title of its own (a lock in a row's name): that one's tip, alone;
+    // its title left as it was, the system drew its own beside the app's)
     const t = target.closest?.<HTMLElement>("[title]");
+    if (el?.contains(target) && !(t && t !== el && el.contains(t))) return;
+    close();
     if (!(t instanceof HTMLElement) || !t.title) return;
     el = t;
     hold(t);

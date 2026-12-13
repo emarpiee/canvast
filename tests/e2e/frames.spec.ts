@@ -1500,6 +1500,26 @@ test("information readout: one button cycles Simple, More, Technical and Hidden,
   await p.mouse.move(500, 300);
   await expect(tip).toBeHidden();
   await expect(zen).toHaveAttribute("title", /^Zen mode/);
+  // something with a title of its own inside a titled one (a lock in a row's name): only its tip, its title held aside too (no second, the system's)
+  const inner = await p.evaluate(() => {
+    const outer = document.createElement("label");
+    outer.title = "Outer tip";
+    outer.style.cssText = "position:fixed;left:400px;top:400px;padding:20px;background:#333";
+    const b = document.createElement("button");
+    b.title = "Inner tip";
+    b.textContent = "x";
+    outer.append(b);
+    document.body.append(outer);
+    return true;
+  });
+  expect(inner).toBe(true);
+  await p.mouse.move(405, 405);
+  await expect(tip).toHaveText("Outer tip");
+  await p.locator('button[title="Inner tip"]').hover();
+  await expect(tip).toHaveText("Inner tip");
+  await expect(p.locator("label", { has: p.locator("button") }).filter({ hasText: "x" }).locator("button")).not.toHaveAttribute("title", /./);
+  await p.mouse.move(500, 300);
+  await p.evaluate(() => document.querySelector('label[title="Outer tip"]')?.remove());
   await p.keyboard.press("v");
   await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "0p0", cy: "0p0", zi: 3, zf: 0, pz: 3 }));
   await expect(zoom).toHaveText("Zoom 8×");

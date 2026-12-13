@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.50 — One tooltip at a time (2026-12-14)
+
+- **Fixed:** pointing at a button inside something with a tooltip of its own (a lock in a Pattern row's name) showed two tooltips over each other; only the button's shows ([The interface](README.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `ui/tooltip.ts`: an inner element with its own `title` takes over the tip (its title held aside too). Test: `frames.spec` (tooltips)
+
 ## 1.4.49 — Even edges in panels (2026-12-14)
 
 - **Fixed:** in the Adjust panel, **Reset curve** broke onto two lines against the channel list; it sits on one line at the row's end (Levels too). A panel's footer (the Save button) stood farther out than what is above it: every panel keeps its scrollbar's room, and the parts under and over it stop at the same edge ([The interface](README.md#the-interface-settings-and-keys))
