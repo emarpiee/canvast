@@ -1912,6 +1912,7 @@ export function attachTools(
     const target = (po: { obj: CanvasObject }): boolean => !chosen.has(po.obj.id) && !carried.has(po.obj.id) && sameLevel(po.obj);
     let box: ScreenBox | null = null;
     let ex: { minX: D.Dyadic; minY: D.Dyadic; maxX: D.Dyadic; maxY: D.Dyadic } | null = null;
+    const movers: typeof vis = [];
     const ctx: SnapContext = { box: undefined as unknown as ScreenBox, src: undefined as unknown as ExactLines, tx: [], ty: [], objs: [], groupLines: new Map(), shape: undefined as unknown as SnapContext["shape"] };
     const tp: number[] = [], refs: CornerRef[] = [], segs: Seg[] = [], straight = new Set<number>();
     const src: number[] = [], srcRefs: CornerRef[] = [], srcSegs: Seg[] = [];
@@ -1953,7 +1954,24 @@ export function attachTools(
       if (chosen.has(po.obj.id)) {
         if (cut) continue;
         box = box ? { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) } : { ...b };
-        if (!exact && ex && chosen.has(po.obj.parent ?? "")) continue; // (of many, the exact box of what is on no other of them)
+        if (!exact && movers.length && chosen.has(po.obj.parent ?? "")) continue; // (of many, the exact box of what is on no other of them)
+        movers.push(po);
+      } else if (target(po) && loose(po.obj) && !po.cover && [b.minX, b.minY, b.maxX, b.maxY].every((v) => Math.abs(v) < 1e7)) {
+        ctx.tx.push([b.minX, (b.minX + b.maxX) / 2, b.maxX]);
+        ctx.ty.push([b.minY, (b.minY + b.maxY) / 2, b.maxY]);
+        ctx.objs.push(po.obj);
+      }
+    }
+    // A group is a target as a whole too: its box's edges and middle, as one object has (what moves out of it leaves it).
+    // The exact box of what moves: of many, worked out only from those at its edges on the screen (each exact box is big-number work: of
+    // tens of thousands, a tenth of a second as the drag began, B62); a box that is not a finite one on the screen is always looked at.
+    if (movers.length) {
+      const far = (po: (typeof movers)[number]): boolean => !onScreen(po.box);
+      const on = movers.filter((po) => !far(po));
+      const mb = on.length ? on.reduce((m, po) => ({ minX: Math.min(m.minX, po.box.minX), minY: Math.min(m.minY, po.box.minY), maxX: Math.max(m.maxX, po.box.maxX), maxY: Math.max(m.maxY, po.box.maxY) }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }) : null;
+      const NEAR = 2; // (screen px: what is this close to an edge may be the one that holds it, exactly)
+      const edge = (po: (typeof movers)[number]): boolean => far(po) || !mb || po.box.minX <= mb.minX + NEAR || po.box.minY <= mb.minY + NEAR || po.box.maxX >= mb.maxX - NEAR || po.box.maxY >= mb.maxY - NEAR;
+      for (const po of movers.length > 64 ? movers.filter(edge) : movers) {
         const e = boundsIn(po.obj, frame);
         ex = ex
           ? {
@@ -1963,13 +1981,8 @@ export function attachTools(
               maxY: D.cmp(e.max.y, ex.maxY) > 0 ? e.max.y : ex.maxY,
             }
           : { minX: e.min.x, minY: e.min.y, maxX: e.max.x, maxY: e.max.y };
-      } else if (target(po) && loose(po.obj) && !po.cover && [b.minX, b.minY, b.maxX, b.maxY].every((v) => Math.abs(v) < 1e7)) {
-        ctx.tx.push([b.minX, (b.minX + b.maxX) / 2, b.maxX]);
-        ctx.ty.push([b.minY, (b.minY + b.maxY) / 2, b.maxY]);
-        ctx.objs.push(po.obj);
       }
     }
-    // A group is a target as a whole too: its box's edges and middle, as one object has (what moves out of it leaves it).
     const groups = new Map<string, { o: CanvasObject; b: ScreenBox; min: WorldPoint; max: WorldPoint }>();
     for (const po of vis) {
       if (!target(po) || po.cover || !onScreen(po.box)) continue;
