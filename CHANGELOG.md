@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.29 — Missing items kept up to date (2026-12-13)
+
+- **Fixed before release:** in the desktop app, a file added to the library folder from outside could stay counted as missing for a moment after it arrived, so a note's picture of it was not shown ([The Library](README.md#the-library))
+
+### For developers
+
+- `absentNow` gives a new answer after each change instead of changing the last one in place, so the index never keeps an old one. The palette test checks the agents' commands by title; the 3000-item test stores a whole file record for each item
+
 ## 1.4.28 — Palette fixes (2026-12-13)
 
 - **Fixed before release:** in the command palette, a setting kept in a closed chip (as the Pen's Stabilizer) or a field of a bar is listed again by its own name, and running it opens the chip or the field as before; the same button is still listed once ([Find any command](README.md#the-interface-settings-and-keys))

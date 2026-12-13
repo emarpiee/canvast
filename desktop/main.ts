@@ -1106,7 +1106,9 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
     const SELECT = "SELECT e.hash, r.file, json_extract(r.json, '$.size') FROM entries e LEFT JOIN recs r ON r.hash = e.hash WHERE e.state = 'active'";
     if (absentCache) {
       if (!absentDirty.size) return absentCache;
-      const cache = absentCache;
+      // (a new answer, not the old one changed in place: the index takes the same one as already known and would keep what it set)
+      const cache = { absent: new Set(absentCache.absent), gone: new Set(absentCache.gone) };
+      absentCache = cache;
       const changed = [...absentDirty];
       absentDirty.clear(); // (a change made while these are looked at is looked at next time)
       for (const h of changed) (cache.absent.delete(h), cache.gone.delete(h));

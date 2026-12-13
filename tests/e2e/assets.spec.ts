@@ -2909,7 +2909,7 @@ test("a library of thousands keeps only the cards near the view in the page; End
     const tx = db.transaction(["assetCatalog", "thumbs", "assets"], "readwrite");
     for (let i = 0; i < n; i++) {
       const hash = i.toString(16).padStart(64, "0");
-      tx.objectStore("assets").put({ hash, blob }, hash); // (a stored file, or the item is missing and listed under Missing only)
+      tx.objectStore("assets").put({ hash, type: "image/png", size: 100, name: `item-${i}.png`, pixelW: 100 + (i % 9) * 40, pixelH: 120, blob, importedAt: 1e12 - i }, hash); // (a stored file, or the item is missing and listed under Missing only)
       tx.objectStore("assetCatalog").put({ hash, name: `item-${i}.png`, type: "image/png", size: 100, pixelW: 100 + (i % 9) * 40, pixelH: 120, importedAt: 1e12 - i, state: "active", deletedAt: null, tags: [], favorite: false, folderIds: [] });
       tx.objectStore("thumbs").put({ hash, blob, w: 32, h: 24 });
     }
