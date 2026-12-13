@@ -314,9 +314,14 @@ export class DragSprite {
       c.setTransform(dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr - top);
       const area = { minX: x0, minY: y0 + top / dpr, maxX: x0 + cw / dpr, maxY: y0 + (top + tall) / dpr };
       if (grey) {
-        // (one shape: the boxes of them all, filled as one path, where they overlap too; drawing tens of thousands held a grab up half a second)
+        // (one shape: the boxes of them all, filled as one path, where they overlap too; drawing tens of thousands held a grab up half a second.
+        // A box is cut to the boxes of the sheets and masks that clip it: only what is seen turns grey)
         c.beginPath();
-        for (const po of list) if (meet(po.box, area)) c.rect(po.box.minX, po.box.minY, po.box.maxX - po.box.minX, po.box.maxY - po.box.minY);
+        for (const po of list) {
+          let { minX, minY, maxX, maxY } = po.box;
+          for (const k of po.clip ?? []) ({ minX, minY, maxX, maxY } = { minX: Math.max(minX, k.box.minX), minY: Math.max(minY, k.box.minY), maxX: Math.min(maxX, k.box.maxX), maxY: Math.min(maxY, k.box.maxY) });
+          if (maxX > minX && maxY > minY && meet({ minX, minY, maxX, maxY }, area)) c.rect(minX, minY, maxX - minX, maxY - minY);
+        }
         c.fillStyle = STAND_IN;
         c.fill();
       } else {

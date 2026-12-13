@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.22 — The grey drag shape shows only what is seen (2026-12-13)
+
+- **Fixed before release:** the grey shape of a big drag leaves out what a sheet cuts off, so it is the shape of what is seen (B62) ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Changed:** a drag turns grey from 500 things selected (it was 2,000); **Grey drag from** in Settings > Drawing still sets it (B62) ([Arranging and snapping](README.md#arranging-and-snapping))
+
 ## 1.4.21 — A shorter grab of thousands (2026-12-13)
 
 - **Changed:** grabbing thousands of things works out the exact box snapping needs only from those at the selection's edges (B62) ([Arranging and snapping](README.md#arranging-and-snapping))

@@ -2073,5 +2073,21 @@ test("from Grey drag from on, a drag of that many shows one grey shape of their 
   await expect.poll(() => p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 60, at.y + 24]), { message: "grey under the pointer while dragged" }).toEqual(GREY);
   await p.mouse.up();
   await expect.poll(() => p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 60, at.y + 24]), { message: "the things once let go" }).not.toEqual(GREY);
+  // What a sheet cuts off is not in the grey shape: a rectangle on a sheet, past its right edge (x 700), is grey only inside it.
+  await key(app, "Control+a");
+  await key(app, "Delete");
+  await p.evaluate(() => window.__canvastDebug.setSetting("drag.standInFrom", 1));
+  await key(app, "c");
+  await drag(app, [400, 300], [700, 500]);
+  await key(app, "u");
+  await drag(app, [550, 400], [850, 450]);
+  await key(app, "v");
+  await key(app, "Control+a");
+  await p.mouse.move(450, 330);
+  await p.mouse.down();
+  for (let i = 1; i <= 5; i++) await p.mouse.move(450, 330 + i * 4);
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.pixelAt(600, 445)), { message: "the sheet and what it shows are grey" }).toEqual(GREY);
+  expect(await p.evaluate(() => window.__canvastDebug.pixelAt(780, 445)), "what it cuts off is not").not.toEqual(GREY);
+  await p.mouse.up();
   expect(app.consoleErrors).toEqual([]);
 });
