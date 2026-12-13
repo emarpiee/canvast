@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.38 — A clear canvas while it moves; corners for any mix (2026-12-13)
+
+- **Changed:** while the view pans or zooms, the selection's chips at the top and the Actions bar docked at the bottom step aside too (as those by the selection did), and a chip's open options close; they come back when it rests ([Moving around](README.md#moving-around))
+- **Changed:** **Radius** is there for any mix of selected things (shapes, sheets, pictures, video, with **All** chosen) and rounds each one that has corners; texts and pen strokes are left as they are ([Pictures](README.md#pictures))
+
+### For developers
+
+- `properties-layout.ts`: `editor.viewMoving` hides the near and top chips and closes the chip popover; `context-bar.ts` hides the bar while it moves whatever its placement. The radius field's `data-kind` takes `sheet` and `all` (`commitCorners` already rounded every path and picture of the selection). Tests: `bar-layouts.spec` (nothing of the selection's shown on any frame while the view moves), `vectors.spec` Corner smoothing (All: shape and sheet rounded)
+
 ## 1.4.37 — Notes open at once; deleting in the viewer (2026-12-13)
 
 - **Fixed:** a note took about a second to open in a large library (and any file opened a little late): the details' *Linked from* and *Links* went through the whole library and every note each time. Now a note opens as fast as a picture, whatever the library's size, and the link cards follow a moment after ([Linked from and Links](README.md#writing))

@@ -2371,6 +2371,20 @@ test("Corner smoothing: the Smooth number starts the rounded corners farther out
   await key(app, "Control+Shift+z");
   await reload(app);
   expect(((await last(app)) as unknown as { smoothing?: number }).smoothing).toBe(1);
+  // Several kinds selected, All chosen: the radius is there and rounds every one that has corners (the shape and a sheet; a pen stroke has none).
+  await key(app, "c");
+  await drag(app, [760, 300], [900, 420]);
+  await key(app, "p");
+  await drag(app, [760, 480], [900, 560]);
+  await key(app, "v");
+  await key(app, "Control+a");
+  await p.locator('.tb-subject [data-subject="all"]').click();
+  await expect(p.locator(".tb-subject")).toContainText("Sheet");
+  await expect(radius).toBeVisible();
+  await radius.fill("12");
+  await radius.press("Enter");
+  const radii = async () => (await objs(app)).filter((o) => o.kind === "path").map((o) => (o as unknown as { radius?: number }).radius !== undefined);
+  await expect.poll(radii).toEqual([true, true]);
 });
 
 test("Angular gradient: chosen in the paint chooser, goes round its centre, its angle handle turns it; kept by undo and a reload", async ({ app }) => {

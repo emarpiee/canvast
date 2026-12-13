@@ -43,6 +43,29 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   await radius.press("Enter");
   await expect(chip, "the chip reads it, its popover still open").toContainText("20 px");
   await p.keyboard.press("Escape");
+  // While the view moves (a wheel zoom), nothing of the selection's floats over the canvas: its chips, a popover open from one (closed),
+  // the Actions bar (docked at the bottom too); they are back when it rests.
+  await chip.click();
+  await expect(p.locator(".vchip-pop")).toBeVisible();
+  await p.evaluate(() => {
+    const w = window as unknown as { __mv: boolean[][] };
+    w.__mv = [];
+    const vis = (sel: string): boolean => [...document.querySelectorAll<HTMLElement>(sel)].some((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden");
+    const loop = (): void => {
+      w.__mv.push([window.__canvastDebug.viewMoving(), vis(".props-near"), vis(".props-chips"), vis(".vchip-pop"), vis('[data-testid="context-bar"]')]);
+      if (w.__mv.length < 600) requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  });
+  await p.mouse.move(900, 650);
+  for (let i = 0; i < 4; i++) await p.mouse.wheel(0, -120);
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.viewMoving())).toBe(false);
+  const moving = await p.evaluate(() => (window as unknown as { __mv: boolean[][] }).__mv.filter((r) => r[0]));
+  expect(moving.length, "frames while the view moved").toBeGreaterThan(0);
+  expect(moving.filter((r) => r.slice(1).some(Boolean)), "shown while the view moved").toEqual([]);
+  await expect(near).toBeVisible();
+  await expect(p.getByTestId("context-bar")).toBeVisible();
+  await expect(p.locator(".vchip-pop")).toBeHidden();
   // the Appearance chip: a fill for this shape is the next one's too
   await near.locator('[data-vchip="look"]').click();
   await p.locator(".vchip-pop [data-paint=fill]").click();

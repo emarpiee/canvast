@@ -522,7 +522,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
   let changes = 0;
   let lastKey = "";
   const update = (full = true): void => {
-    const show = !hidden() && editor.selection.size > 0 && (editor.editsSelection || editor.tool === "lasso") && !editor.gesturing && !(editor.viewMoving && placement() === "follow"); // (by the selection, it steps aside while the view moves; docked, it stays)
+    const show = !hidden() && editor.selection.size > 0 && (editor.editsSelection || editor.tool === "lasso") && !editor.gesturing && !editor.viewMoving; // (it steps aside while the view moves, by the selection or docked: the owner's ask)
     if (!show) {
       if (!bar.hidden) bar.hidden = true;
       lastKey = "";

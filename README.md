@@ -305,7 +305,7 @@ Give a print rounded corners and a thin outline, as a card on a mood board.
 | --- | --- |
 | **Crop** | The **Crop** button of the Properties bar: the picture's handles move its window, what stays does not move, and pulling back out restores it. The edge being cropped snaps to the lines near it (its sheet's edges, other objects, the grid) as a resized one does; `Ctrl` while dragging turns that off. On a flipped picture, crop cuts the side you drag |
 | **Flip horizontally**, **Flip vertically** | In the **Flip** chip, or `Shift+H` and `Shift+V`: mirrored in the same box; **Reset flip** turns it back. Several selected objects are mirrored as one: they change sides too |
-| **Corners and outline** | Rounded corners and an outline, as shapes have, on pictures, video and GIFs |
+| **Corners and outline** | Rounded corners and an outline, as shapes have, on pictures, video and GIFs. With several things selected (shapes, sheets, pictures, video, of any mix, with **All** chosen at the start of the bar), one **Radius** rounds every one of them; texts and pen strokes have no corners and are left as they are |
 | **Masks** | By a shape, by opacity or by brightness, or a brush mask painted with the Pen (see [Masks](#masks)) |
 | **Make a new picture** | Bakes the crop, flip and adjustments into a new library item; **Copy as picture** puts the result on the clipboard |
 | **Make vector copy** | Turns the selected SVG pictures, one or many, into editable shapes, each in its place, at its size, turn and layer (one undo step; the files stay in the library) |
@@ -1883,7 +1883,7 @@ Go anywhere on one canvas: the showcase's Solar System at home.
 | --- | --- |
 | Zoom | The wheel, a trackpad pinch, `+` and `−` (`Shift` for a 4× step), or the on-screen buttons. The point under the pointer (or between your fingers) stays where it is |
 | Pan | The middle button, `Space`+drag, the Hand tool (`H`), two fingers, `Shift`+wheel or the arrow keys |
-| A clean picture while it moves | While the view pans or zooms, the hover outline, the object names, the selection's outlines and handles, and the chips (and the Actions bar, when it follows the selection) by the selection step aside; they come back as soon as it rests. The selection itself stays, and an Actions bar docked at the bottom stays too |
+| A clean picture while it moves | While the view pans or zooms, the hover outline, the object names, the selection's outlines and handles, the selection's chips and its Actions bar step aside, at the top or docked at the bottom too, with a chip's options closed; they come back as soon as it rests. The selection itself stays |
 | Pan while dragging objects | With the pointer near an edge of the view the view pans too, the nearer the edge the faster, and keeps panning while the pointer rests there; what you drag follows the pointer. **Pan while dragging** (Settings > Navigation) turns this off, and **Drag pan speed** sets how fast |
 | Go back to the start | `0`, `Home` or the house button |
 | Walk back and forth | *Previous view* and *Next view* (`Alt+Shift+←`, `Alt+Shift+→`) go through where you have been; the dice button takes you to a random empty place |
