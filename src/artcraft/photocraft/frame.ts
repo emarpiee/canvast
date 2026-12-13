@@ -78,6 +78,7 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   iframe.setAttribute("allow", "fullscreen"); // (same origin: the clipboard is the page's)
   container.append(iframe);
   const win = iframe.contentWindow as FrameWindow;
+  Object.defineProperty(win, "devicePixelRatio", { get: () => 1, configurable: true }); // DIAG B7
   const doc = iframe.contentDocument!;
   doc.open();
   doc.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PhotoCraft</title><style>${payload.style}${features.bridge.openFromLibrary ? BRIDGE_STYLE : ""}</style></head><body>${payload.body}</body></html>`);
