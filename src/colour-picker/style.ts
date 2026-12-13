@@ -113,14 +113,19 @@ input[data-scrub-input]:focus { cursor: text; }
 .cg-text { width: 28px; font-size: var(--cp-text); }
 .cg-text:disabled { opacity: 0.4; cursor: default; }
 .cg[data-type="linear"] .cg-radial, .cg[data-type="radial"] .cg-linear, .cg[data-type="angular"] .cg-r { display: none; }
-.cp-groups { display: flex; flex-direction: column; gap: var(--cp-gap-sm); }
+.cp-groups { display: flex; flex-direction: column; gap: var(--cp-gap); } /* (paired: a group's name is close to its colours, groups farther apart) */
 .cp-groups:empty { display: none; }
-.cp-group-h { color: var(--cp-muted); font-size: var(--cp-text-sm); margin-bottom: 3px; }
+.cp-group-h { color: var(--cp-muted); font-size: var(--cp-text-sm); margin-bottom: var(--cp-gap-sm); }
 .cp-swatches { display: flex; flex-wrap: wrap; gap: var(--cp-gap-sm); width: 0; min-width: 100%; max-height: calc(4 * var(--cp-swatch) + 3 * var(--cp-gap-sm) + 8px); overflow-y: auto; padding: 4px; margin: -4px; } /* (a long list wraps in the width of the picker and scrolls after four rows: it never makes the picker wider; the room round it is the chosen ring's, 4px, so the scroll never cuts it) */
 .cp-swatch { width: var(--cp-swatch); height: var(--cp-swatch); padding: 0; border-radius: var(--cp-dot, 50%); border: 0; box-shadow: 0 0 0 1px var(--cp-border); cursor: pointer; }
 .cp-swatch { -webkit-touch-callout: none; user-select: none; }
 .cp-swatch.is-copied { box-shadow: 0 0 0 2px var(--cp-bg), 0 0 0 4px var(--cp-fg); }
 .cp-swatch:hover { box-shadow: 0 0 0 2px var(--cp-fg); }
+.cp.cp-eye-layer { position: fixed; inset: 0; z-index: 2147483647; display: block; width: auto; padding: 0; cursor: crosshair; background: transparent; }
+.cp-eye-tag { position: absolute; display: grid; gap: var(--cp-gap-sm); padding: var(--cp-gap-sm); background: var(--cp-bg); border: 1px solid var(--cp-border); border-radius: var(--cp-radius); box-shadow: 0 4px 16px rgb(0 0 0 / 0.3); pointer-events: none; }
+.cp-eye-loupe { display: block; border-radius: var(--cp-radius-sm); }
+.cp-eye-row { display: flex; align-items: center; gap: var(--cp-gap-sm); font: var(--cp-text) var(--cp-mono); }
+.cp-eye-dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 1px var(--cp-border); }
 .cp-swatch.is-on { box-shadow: 0 0 0 2px var(--cp-bg), 0 0 0 4px var(--cp-accent); }
 `;
 

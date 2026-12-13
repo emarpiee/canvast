@@ -1005,14 +1005,14 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 :is(.toolbar, .ctx-bar) button.is-applied { position: relative; }
 :is(.toolbar, .ctx-bar) button.is-applied::after { content: ""; position: absolute; top: var(--s-2); right: var(--s-2); width: var(--sp-4); height: var(--sp-4); border-radius: var(--r-pill); background: var(--hud-accent); border: var(--line-w) solid var(--hud-bg); }
 .gradient-styles { display: grid; gap: var(--s-4); margin-top: var(--s-4); }
-.gradient-styles .cp-group-h { color: var(--hud-muted); font-size: var(--text-xs); margin-bottom: var(--s-2); }
+.gradient-styles .cp-group-h { color: var(--hud-muted); font-size: var(--text-xs); margin-bottom: var(--cp-gap-sm, var(--s-4)); }
 .gradient-chips { display: flex; flex-wrap: wrap; gap: var(--s-4); width: 0; min-width: 100%; max-height: calc(3 * var(--sp-9) + 2 * var(--sp-3) + var(--sp-2)); overflow-y: auto; padding: 1px; margin: -1px; } /* (many saved gradients wrap in the width of the picker and scroll after three rows) */
 .gradient-styles .cp-group-h { display: flex; align-items: center; justify-content: space-between; }
 .gradient-show { height: var(--field-h); padding: 0 var(--s-4); font: var(--font-meta); color: var(--hud-muted); background: none; border: 0; border-radius: var(--r-sm); cursor: pointer; }
 .gradient-show:hover { color: var(--hud-fg); background: var(--hud-hover); }
 .gradient-chip { width: var(--sp-15); height: var(--sp-9); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); cursor: pointer; padding: 0; }
 .gradient-chip:hover, .gradient-chip:focus-visible { border-color: var(--hud-accent); outline: 0; }
-.colour-save { margin-top: var(--s-4); height: var(--field-h); padding: 0 var(--s-6); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); cursor: pointer; font: var(--font-value); }
+.colour-save { margin-top: var(--cp-gap, var(--s-6)); height: var(--field-h); padding: 0 var(--s-6); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); cursor: pointer; font: var(--font-value); }
 .colour-save:hover { background: var(--hud-hover); }
 .palette { position: fixed; top: 14vh; left: 50%; transform: translateX(-50%); z-index: var(--z-pop); width: min(34rem, calc(100vw - var(--sp-8))); display: flex; flex-direction: column; background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); box-shadow: var(--hud-lift); overflow: hidden; }
 .palette[hidden] { display: none; }

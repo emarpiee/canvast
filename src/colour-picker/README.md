@@ -14,7 +14,7 @@ A colour picker for the web with no dependencies and no link to the app it was m
 * **Four layouts:** a hue ring around a box, a plane with a hue bar, sliders, or the ring with sliders under it.
 * **Transparency** (optional), with a chequered preview.
 * **Text in three formats:** hex, `rgb()`, `oklch()`. Any of them can be typed or pasted, in any format, with or without `#`.
-* **Eyedropper** where the browser has one, **WCAG contrast** against a colour you choose, **colour harmonies**, **swatch groups** you supply, and a **before and after** preview.
+* **Eyedropper** of its own (no browser or system picker: a crosshair, the colour under it, a magnifier while Ctrl is held), **WCAG contrast** against a colour you choose, **colour harmonies**, **swatch groups** you supply, and a **before and after** preview.
 * **Keyboard and screen reader complete**, **translatable** (every word is an option), **light and dark** by default (it follows the system) or by choice (`theme`, or `data-cp-theme` on it or around it), every colour a `--cp-*` custom property.
 * **A gradient editor** (`createGradientEditor`): stops on a bar, linear or radial (and an angular gradient, which the host places), angle or centre and radius, and this picker for the selected stop.
 * **Numbers you can drag:** every number field (the channels, the opacity) changes by dragging it left or right, and `Shift` snaps to round steps. **Swatches copy** by a long press, a right click or `Ctrl/⌘+C`, and a `#` in the hex field copies and pastes cleanly.
@@ -140,7 +140,7 @@ What it does not do, so you can decide before you build on it.
 * **No npm package and no type declarations to install.** You take the source folder (TypeScript) or the built script (no `.d.ts`). No React or Vue wrappers; the custom element works in them.
 * **Needs a DOM** to be made (no server-side rendering). `colour.ts` does not.
 * **The tag is not a form control:** it takes no `name` and joins no form (no `ElementInternals`), and `alpha`, `contrast`, `size`, `format` and `eyedropper` are read once.
-* **The eyedropper** needs the browser's `EyeDropper` API (Chromium, in a secure context); where it is missing the button is hidden. There is no fallback.
+* **The eyedropper** picks from a picture of the page made of its canvases, pictures and videos (drawn stretched to their boxes); a host that can take a picture of its whole window passes it as `screen` (`() => Promise<ImageBitmap | HTMLCanvasElement>`). Text and other page parts are not in the page's own picture.
 * **One value:** no colour lists, palettes import and export, colour-blindness preview, or recent-colour memory of its own (you supply `groups`, and keep what you want).
 * **Styling the inside** is by `--cp-*` properties only (and by the classes in `style.ts`, which are not a stable API). The tag's shadow root hides them from page CSS.
 * **Right-to-left layouts and tiny sizes** (under about 160 px) have not been checked.

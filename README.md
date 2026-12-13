@@ -750,7 +750,8 @@ Match a colour by eye: mix a swatch until it sits beside the Prussian blue of th
 | **Models** | OKHSL, OKHSV or OKLCH (CSS `oklch()`'s own lightness, chroma and hue) |
 | **Layouts** | A ring and box, a plane with a hue bar, sliders, or the ring with sliders under it |
 | **Text** | The colour as hex or another format |
-| **Eyedropper**, **recent** and **saved** colours | As in any picker |
+| **Eyedropper** | The picker's own, on every system (none from the browser or the desktop is needed): a crosshair, the colour under it beside it, a magnifier of the pixels while `Ctrl` is held; a click takes the colour, `Esc` or a right click leaves. On the desktop app it picks from the whole window; in a browser from what is drawn (the canvas, pictures and videos), the bars and panels not included |
+| **Recent** and **saved** colours | As in any picker |
 | **Numbers** | Change by dragging the field left or right: the value follows the pointer at once, a step every few pixels, and is saved as one undo step when you let go, and what floats round the field stays in place until you let go; with `Shift` they snap to round steps worked out from the range (steps of 5 for 0–100, 10 for 0–255), or move ten times faster when the range is long or open |
 | **Copy and paste** | A long press (or right click) on a swatch or saved gradient copies it without choosing it. Copying the hex field includes the `#`; pasting one drops it |
 | **Pasting CSS** | With shapes selected, a pasted CSS colour (hex, `rgb()`, `hsl()`, `oklch()` and the other notations, or a name such as `rebeccapurple`) or gradient (`linear-gradient(...)`, `radial-gradient(...)`, `conic-gradient(...)`) becomes their fill |
@@ -2941,6 +2942,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | ⚠️ Library folder | Files removed there show as missing, outside the browser's protection |
 | ⚠️ Origin | Data belongs to the browser profile: another browser, profile or private window starts empty |
 | Browsers | Tested in Chromium and Firefox on Linux; Safari is untested; touch by emulation |
+| Eyedropper | Picks only from what is drawn (the canvas, pictures, videos): not the bars, panels or text; pictures fitted inside their box are read stretched |
 | ⚠️ Passwords | Gates, not encryption: they do not stop someone with access to the storage or an export, and cannot be recovered |
 
 #### Browser limits, in full

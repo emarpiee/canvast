@@ -38,6 +38,7 @@ import {
   type Triple,
 } from "./colour";
 import { ensureStyles } from "./style";
+import { pagePicture, pickFromPicture, type ScreenPicture } from "./eyedropper";
 import { scrubNumbers } from "./scrub";
 
 export type View = "wheel" | "plane" | "sliders" | "mixer";
@@ -84,8 +85,10 @@ export interface PickerOptions {
   alpha?: boolean;
   /** How the text field shows the colour (default "hex"); any format is accepted when typing. */
   format?: TextFormat;
-  /** A button that picks a colour from the screen, where the browser has the EyeDropper API (default true; hidden where it is missing). */
+  /** A button that picks a colour from the window, by the picker's own eyedropper (default true): a crosshair, the colour under it, a magnifier while Ctrl is held. */
   eyedropper?: boolean;
+  /** The picture the eyedropper picks from (default: the page's canvases, pictures and videos, `pagePicture`); a host that can take a picture of its whole window gives it here. */
+  screen?: () => Promise<ScreenPicture>;
   /** Show the WCAG contrast of the colour against this one ("#ffffff"). */
   contrast?: string;
   /** Show these colour harmonies of the current colour, as swatches that follow it. */
@@ -136,7 +139,7 @@ const DEFAULT_LABELS: Labels = {
   plane: "Colour plane",
   alpha: "Opacity",
   text: "Colour",
-  eyedropper: "Pick a colour from the screen",
+  eyedropper: "Pick a colour from the window (hold Ctrl to magnify)",
   before: "Before: click to go back to it",
   after: "Now",
   fail: "Fail",
@@ -172,7 +175,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   const views = (options.views?.length ? options.views : VIEWS).filter((v) => VIEWS.includes(v));
   const harmony = options.harmony ?? [];
   const contrastWith = options.contrast ? parseColour(options.contrast) : null;
-  const eye = options.eyedropper !== false && typeof window !== "undefined" && "EyeDropper" in window;
+  const eye = options.eyedropper !== false && typeof window !== "undefined";
 
   let model: Model = options.model ?? "okhsv";
   let view: View = views.includes(options.view ?? "wheel") ? (options.view ?? "wheel") : views[0]!;
@@ -676,10 +679,10 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.querySelector("[data-eye]")?.addEventListener("click", async () => {
     try {
-      const r = await new (window as unknown as { EyeDropper: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper().open();
-      if (!destroyed && setText(r.sRGBHex)) commit();
+      const hex = await pickFromPicture(options.screen ? await options.screen() : pagePicture(), root);
+      if (hex && !destroyed && setText(hex)) commit();
     } catch {
-      // closed without a pick
+      // (no picture to pick from: nothing is chosen)
     }
   });
 

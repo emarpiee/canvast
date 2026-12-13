@@ -631,6 +631,10 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
     own(e);
     return headlessLink();
   });
+  ipcMain.handle("canvast:windowPicture", async (e) => {
+    own(e);
+    return new Uint8Array((await win.webContents.capturePage()).toPNG());
+  });
   ipcMain.handle("canvast:memory", (e) => {
     own(e);
     return app.getAppMetrics().map((m) => ({ type: m.type, mb: Math.round(m.memory.workingSetSize / 1024) }));

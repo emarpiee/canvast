@@ -120,6 +120,8 @@ export type DeleteMode = "trash" | "system" | "erase";
 export type WindowFrame = "system" | "off";
 
 export interface DesktopBridge {
+  /** A picture of the app's window as it is now (PNG, at the screen's pixels), for the colour picker's eyedropper. */
+  windowPicture?(): Promise<Uint8Array<ArrayBuffer>>;
   /** What each of the app's processes holds in memory (MB): its kind (Browser, Tab, GPU, Utility) and size. */
   memory?(): Promise<Array<{ type: string; mb: number }>>;
   /** The pairing code the canvast tools made on this computer, for the link to AI agents (null: none yet). */

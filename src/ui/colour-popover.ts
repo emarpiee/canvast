@@ -6,6 +6,8 @@ import type { AlignChoice, CapChoice, DashChoice, JoinChoice } from "../doc/stro
 import { NOTE_CARD, NOTE_COLOURS } from "../text/text-style";
 import type { Arrow } from "../doc/path";
 import { createColourPicker, type ColourPicker, type SwatchGroup } from "../colour-picker/picker";
+import { pagePicture, type ScreenPicture } from "../colour-picker/eyedropper";
+import { desktopBridge } from "../storage/desktop-bridge";
 import { copyToClipboard, flashCopied, onLongPress } from "../colour-picker/press";
 import { cssOfPaint } from "../app/css-paint";
 import { createGradientEditor, type GradientValue } from "../colour-picker/gradient";
@@ -237,6 +239,12 @@ function gradientStyles(now: () => Gradient, use: (g: Gradient) => void, stop: (
 }
 
 /** Open the picker under `anchor`; a second press on the same button closes it. */
+/** The eyedropper's picture: on the desktop build the whole window (its bars and panels too), else the page's canvases and pictures. */
+const windowPicture = async (): Promise<ScreenPicture> => {
+  const take = desktopBridge()?.windowPicture;
+  return take ? createImageBitmap(new Blob([await take()], { type: "image/png" })) : pagePicture();
+};
+
 export function openColourPopover(anchor: HTMLElement, o: ColourPopoverOptions): void {
   if (open && open.anchor === anchor) return closeColourPopover(true);
   closeColourPopover();
@@ -244,6 +252,7 @@ export function openColourPopover(anchor: HTMLElement, o: ColourPopoverOptions):
   const groups = swatchGroups;
   let lastHex = o.value;
   const picker = createColourPicker({
+    screen: windowPicture,
     value: o.value,
     model: store?.get("colour.model") ?? "okhsv",
     view: store?.get("colour.view") ?? "wheel",
@@ -492,6 +501,7 @@ function openChildColour(parent: HTMLElement, o: ChildColourOptions): void {
   pop.setAttribute("role", "dialog");
   pop.setAttribute("aria-label", o.name);
   const picker = createColourPicker({
+    screen: windowPicture,
     ...editorPicker(() => putBeside(pop, parent)),
     value: o.value,
     alpha: false,
@@ -622,6 +632,7 @@ export function openPaintPopover(anchor: HTMLElement, o: PaintPopoverOptions): v
       current = ed;
     } else {
       const picker = createColourPicker({
+    screen: windowPicture,
         ...pickerOptions,
         value: solid,
         alpha: true,

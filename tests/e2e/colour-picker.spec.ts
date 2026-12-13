@@ -110,3 +110,33 @@ test("colour picker: a copied hex takes the #, a pasted one loses it; a long pre
   expect(await hex.inputValue(), "a click chooses").toBe(want.slice(1));
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("the eyedropper is the picker's own (no system picker): a crosshair over the window, a magnifier while Ctrl is held, the colour clicked chosen", async ({ app }) => {
+  const p = app.page;
+  await p.keyboard.press("p");
+  await p.locator("[data-colour-open]").click();
+  const pop = p.locator(".colour-pop");
+  const want = await p.evaluate(() => `#${window.__canvastDebug.pixelAt(900, 600).map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase());
+  await pop.locator("[data-eye]").click();
+  const layer = p.locator(".cp-eye-layer");
+  await expect(layer).toBeVisible();
+  await p.mouse.move(890, 590);
+  await p.mouse.move(900, 600);
+  await expect(layer.locator(".cp-eye-loupe")).toBeHidden();
+  await expect(layer.locator(".cp-eye-hex")).toHaveText(want);
+  await p.keyboard.down("Control");
+  await p.mouse.move(901, 600);
+  await p.mouse.move(900, 600);
+  await expect(layer.locator(".cp-eye-loupe"), "Ctrl: the magnifier").toBeVisible();
+  await p.keyboard.up("Control");
+  const before = (await p.evaluate(() => window.__canvastDebug.objects().length));
+  await p.mouse.click(900, 600);
+  await expect(layer).toHaveCount(0);
+  await expect(pop, "the picker stays open").toBeVisible();
+  await expect(pop.locator("[data-hex]")).toHaveValue(want.slice(1));
+  expect((await p.evaluate(() => window.__canvastDebug.objects().length)), "the click drew nothing").toBe(before);
+  // Escape leaves without a colour
+  await pop.locator("[data-eye]").click();
+  await p.keyboard.press("Escape");
+  await expect(layer).toHaveCount(0);
+});

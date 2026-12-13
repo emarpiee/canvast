@@ -8,6 +8,7 @@ import type { DesktopBridge } from "../src/storage/desktop-bridge";
 const bridge: DesktopBridge = {
   workspace: () => ipcRenderer.invoke("canvast:workspace"),
   memory: () => ipcRenderer.invoke("canvast:memory"),
+  windowPicture: () => ipcRenderer.invoke("canvast:windowPicture"),
   agentCode: () => ipcRenderer.invoke("canvast:agentCode"),
   headless: () => ipcRenderer.invoke("canvast:headless"),
   read: (path) => ipcRenderer.invoke("canvast:read", path),

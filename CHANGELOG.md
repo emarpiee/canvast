@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.45 — The picker's own eyedropper (2026-12-14)
+
+- **Added:** the colour picker's eyedropper is its own, on every system (none from the browser or the desktop needed, so it works on KDE too): a crosshair with the colour under it, a magnifier of the pixels while `Ctrl` is held, a click to take it, `Esc` to leave ([The colour picker](README.md#the-colour-picker))
+- **Changed:** in the colour picker, a group's name sits close to its colours and the groups and the Save colour button farther apart ([The colour picker](README.md#the-colour-picker))
+
+### For developers
+
+- `src/colour-picker/eyedropper.ts`: `pickFromPicture`, `pagePicture` (the page's canvases, pictures and videos); the picker's `screen` option gives a better picture. The desktop build gives the whole window (`windowPicture`, `webContents.capturePage`). The browser's `EyeDropper` is no longer used. Test: `colour-picker.spec`
+
 ## 1.4.44 — The chosen swatch's ring shows whole (2026-12-14)
 
 - **Fixed:** in the colour picker, the ring round the chosen saved or recent colour was cut at its top and bottom; its row leaves room for it ([The colour picker](README.md#the-colour-picker))
