@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.56 — Colour picker layouts named as painting programs do (2026-12-14)
+
+- **Changed:** the colour picker's layouts have the names painting programs give them: *Wheel and square*, *Wheel and triangle*, *Colour disc*, *Square and slider*, *Sliders* and *Wheel and sliders* (they were Ring and box, Ring and triangle, Circle, Plane and bar, Ring and sliders) ([The colour picker](README.md#the-colour-picker))
+
+### For developers
+
+- `VIEW_LABELS` (exported by the colour picker package) is the one list of the layouts' names: the picker's own and Settings > Colour picker layout use it
+
 ## 1.4.55 — The corner mark on the top bar (2026-12-14)
 
 - **Fixed:** an icon alone on the top bar that opens something (Appearance's Fill, Outline and Outline options, the text's and auto layout's own buttons) had no corner mark, as the same buttons on the Actions bar do; a chip with its value still has none, and looks held down while open ([The interface](README.md#the-interface))

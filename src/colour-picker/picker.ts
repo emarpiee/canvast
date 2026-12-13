@@ -125,9 +125,12 @@ export interface ColourPicker {
   destroy(): void;
 }
 
+/** The layouts' names, as painting programs name them: a hue wheel with a square or a triangle inside, a colour disc, a square with a hue slider. */
+export const VIEW_LABELS: Labels["views"] = { wheel: "Wheel and square", triangle: "Wheel and triangle", circle: "Colour disc", plane: "Square and slider", sliders: "Sliders", mixer: "Wheel and sliders" };
+
 const DEFAULT_LABELS: Labels = {
   models: { okhsl: "OKHSL", okhsv: "OKHSV", oklch: "OKLCH" },
-  views: { wheel: "Ring and box", triangle: "Ring and triangle", circle: "Circle", plane: "Plane and bar", sliders: "Sliders", mixer: "Ring and sliders" },
+  views: VIEW_LABELS,
   channels: { okhsl: ["Hue", "Saturation", "Lightness"], okhsv: ["Hue", "Saturation", "Value"], oklch: ["Hue", "Chroma", "Lightness"] },
   formats: { hex: "HEX", rgb: "RGB", oklch: "OKLCH" },
   harmonies: { complementary: "Complement", split: "Split", triad: "Triad", analogous: "Analogous", tetrad: "Tetrad" },

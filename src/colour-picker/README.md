@@ -11,7 +11,7 @@ A colour picker for the web with no dependencies and no link to the app it was m
 ## What it has
 
 * **Three perceptual models:** OKHSL and OKHSV (Ottosson's) and OKLCH (the polar form of OKLab, as CSS `oklch()` writes it). OKHSL and OKHSV keep every slider inside the sRGB gamut; in OKLCH chroma stops where sRGB cannot show more. The same step looks like the same change of colour anywhere.
-* **Six layouts:** a hue ring around a box, the ring around a triangle (the hue at full strength, white and black at its corners), a circle (hue round it, saturation out from its middle, the third channel on a slider), a plane with a hue bar, sliders, or the ring with sliders under it.
+* **Six layouts:** *Wheel and square* (a hue wheel round a square), *Wheel and triangle* (the hue at full strength, white and black at its corners), *Colour disc* (hue round it, saturation out from its middle, the third channel on a slider), *Square and slider* (a square with a hue slider), *Sliders*, and *Wheel and sliders*.
 * **Transparency** (optional), with a chequered preview.
 * **Text in three formats:** hex, `rgb()`, `oklch()`. Any of them can be typed or pasted, in any format, with or without `#`.
 * **Eyedropper** of its own (no browser or system picker: a crosshair, the colour under it, a magnifier while Ctrl is held), **WCAG contrast** against a colour you choose, **colour harmonies**, **swatch groups** you supply, and a **before and after** preview.
