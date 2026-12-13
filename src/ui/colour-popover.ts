@@ -1,3 +1,4 @@
+import { MITER_LIMIT } from "../doc/path";
 import { setSetting } from "../commands/settings-commands";
 import { internal } from "../commands/guard";
 import { formRows } from "./bar-sections";
@@ -718,19 +719,20 @@ export function openOutlinePopover(anchor: HTMLElement, o: OutlineOptions): void
   pop.className = "colour-pop outline-pop";
   pop.setAttribute("role", "dialog");
   pop.setAttribute("aria-label", "Outline options");
-  const choices = <T extends string>(key: string, label: string, items: ReadonlyArray<[T, string, string]>, value: T, disabled = false): string =>
+  // (each row's usual choice is marked: a double-click on its name goes back to it, ui/double-reset.ts)
+  const choices = <T extends string>(key: string, label: string, items: ReadonlyArray<[T, string, string]>, value: T, disabled = false, def?: T): string =>
     `<div class="op-row"><span class="op-label" id="op-${key}">${label}</span><div class="seg paint-modes op-choices" role="radiogroup" aria-labelledby="op-${key}">${items
-      .map(([v, text, tip]) => `<button type="button" role="radio" data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${v}" aria-checked="${v === value}" title="${tip}"${disabled ? " disabled" : ""}>${text}</button>`)
+      .map(([v, text, tip]) => `<button type="button" role="radio" data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${v}" aria-checked="${v === value}" title="${tip}"${disabled ? " disabled" : ""}${v === def ? " data-default" : ""}>${text}</button>`)
       .join("")}</div></div>`;
   pop.innerHTML =
-    `<div class="op-row"><label class="op-label" for="op-width">Width</label><input id="op-width" class="op-width" type="number" min="0" step="0.5" inputmode="decimal" value="${o.widthPx === null ? "" : String(Math.round(o.widthPx * 100) / 100)}"><span class="op-unit">px</span></div>` +
-    choices("align", "Position", [["inside", "Inside", "Inside: the whole width is inside the edge"], ["centre", "Centre", "Centre: half on each side of the edge"], ["outside", "Outside", "Outside: the whole width is outside the edge"]] as const, o.align, !o.closed) +
-    choices("join", "Corners", [["miter", "Sharp", "Sharp corners"], ["round", "Round", "Round corners"], ["bevel", "Cut", "Cut (bevelled) corners"]] as const, o.join) +
-    (o.miterAngle != null ? `<div class="op-row" data-miter-row${o.join === "miter" ? "" : " hidden"}><label class="op-label" for="op-miter">Cut below</label><input id="op-miter" class="op-num" data-miter type="number" min="1" max="90" step="1" inputmode="decimal" value="${o.miterAngle}"><span class="op-unit">° corners</span></div>` : "") +
-    choices("dash", "Line", [["solid", "Solid", "A solid line"], ["dashed", "Dashed", "Dashes (three widths long, two apart)"], ["dotted", "Dotted", "Dots (round ends)"]] as const, o.dash) +
-    (o.dashNumbers ? [["len", "Dash", o.dashNumbers.len, "0"], ["gap", "Gap", o.dashNumbers.gap, "0"], ["offset", "Start", o.dashNumbers.offset, ""]].map(([k, l, v, min]) => `<div class="op-row" data-dash-row${o.dash === "solid" ? " hidden" : ""}><label class="op-label" for="op-d-${k}">${l}</label><input id="op-d-${k}" class="op-num" data-dash="${k}" type="number"${min !== "" ? ` min="${min}"` : ""} step="0.25" inputmode="decimal" value="${Math.round(Number(v) * 1000) / 1000}"><span class="op-unit">widths</span></div>`).join("") : "") +
-    choices("cap", "Ends", [["butt", "Flat", "Flat ends, cut at the last node"], ["round", "Round", "Round ends"], ["square", "Square", "Square ends, reaching half the width past the last node"]] as const, o.cap) +
-    (o.arrows ? (["start", "end"] as const).map((k) => choices(`arrow-${k}`, k === "start" ? "Start" : "End", [["none", "None", "No arrow head"], ["triangle", "Solid", "A solid triangle"], ["open", "Open", "Two lines"], ["dot", "Dot", "A dot"]] as const, o.arrows![k])).join("") : "") +
+    `<div class="op-row"><label class="op-label" for="op-width">Width</label><input id="op-width" class="op-width" type="number" data-default="0" min="0" step="0.5" inputmode="decimal" value="${o.widthPx === null ? "" : String(Math.round(o.widthPx * 100) / 100)}"><span class="op-unit">px</span></div>` +
+    choices("align", "Position", [["inside", "Inside", "Inside: the whole width is inside the edge"], ["centre", "Centre", "Centre: half on each side of the edge"], ["outside", "Outside", "Outside: the whole width is outside the edge"]] as const, o.align, !o.closed, "centre") +
+    choices("join", "Corners", [["miter", "Sharp", "Sharp corners"], ["round", "Round", "Round corners"], ["bevel", "Cut", "Cut (bevelled) corners"]] as const, o.join, false, "miter") +
+    (o.miterAngle != null ? `<div class="op-row" data-miter-row${o.join === "miter" ? "" : " hidden"}><label class="op-label" for="op-miter">Cut below</label><input id="op-miter" class="op-num" data-miter data-default="${Math.round((2 * Math.asin(1 / MITER_LIMIT) * 180) / Math.PI)}" type="number" min="1" max="90" step="1" inputmode="decimal" value="${o.miterAngle}"><span class="op-unit">° corners</span></div>` : "") +
+    choices("dash", "Line", [["solid", "Solid", "A solid line"], ["dashed", "Dashed", "Dashes (three widths long, two apart)"], ["dotted", "Dotted", "Dots (round ends)"]] as const, o.dash, false, "solid") +
+    (o.dashNumbers ? [["len", "Dash", o.dashNumbers.len, "0"], ["gap", "Gap", o.dashNumbers.gap, "0"], ["offset", "Start", o.dashNumbers.offset, ""]].map(([k, l, v, min]) => `<div class="op-row" data-dash-row${o.dash === "solid" ? " hidden" : ""}><label class="op-label" for="op-d-${k}">${l}</label><input id="op-d-${k}" class="op-num" data-dash="${k}" data-default="${k === "len" ? (o.dash === "dotted" ? 0 : 3) : k === "gap" ? 2 : 0}" type="number"${min !== "" ? ` min="${min}"` : ""} step="0.25" inputmode="decimal" value="${Math.round(Number(v) * 1000) / 1000}"><span class="op-unit">widths</span></div>`).join("") : "") +
+    choices("cap", "Ends", [["butt", "Flat", "Flat ends, cut at the last node"], ["round", "Round", "Round ends"], ["square", "Square", "Square ends, reaching half the width past the last node"]] as const, o.cap, false, "round") +
+    (o.arrows ? (["start", "end"] as const).map((k) => choices(`arrow-${k}`, k === "start" ? "Start" : "End", [["none", "None", "No arrow head"], ["triangle", "Solid", "A solid triangle"], ["open", "Open", "Two lines"], ["dot", "Dot", "A dot"]] as const, o.arrows![k], false, "none")).join("") : "") +
     (o.closed ? "" : `<p class="op-note">An open line is always centred on its path.</p>`);
   scrubNumbers(pop);
   const width = pop.querySelector<HTMLInputElement>(".op-width")!;

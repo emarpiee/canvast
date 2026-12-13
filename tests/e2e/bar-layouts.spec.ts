@@ -45,6 +45,9 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   await radius.fill("20");
   await radius.press("Enter");
   await expect(chip, "the chip reads it, its popover still open").toContainText("20 px");
+  // a double-click on a value's name puts it back to its usual value, as in Adjust and Patterns (every value of the app that has one)
+  await p.locator(".vchip-pop label", { has: radius }).dblclick({ position: { x: 4, y: 6 } });
+  await expect(chip, "the radius back to 0").toContainText("0 px");
   await p.keyboard.press("Escape");
   // While the view moves (a wheel zoom), nothing of the selection's floats over the canvas: its chips, a popover open from one (closed),
   // the Actions bar (docked at the bottom too); they are back when it rests.

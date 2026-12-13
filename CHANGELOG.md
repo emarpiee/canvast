@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.51 — Double-click resets a value everywhere (2026-12-14)
+
+- **Added:** a double-click on a value's name puts it back to its usual value everywhere, as in Adjust and Patterns: the shape chips (radius, smoothing, sides, points, star ratio, scale), text (outline, line height, letter spacing), auto layout (gaps, padding, columns, spans), comic pages (gutter, margin) and every row of Outline options; the name's tooltip says so ([The interface](README.md#the-interface))
+
+### For developers
+
+- `ui/double-reset.ts`, installed once at start: a control says its usual value with `data-default` (a choice row: on the choice); a double-click on its name changes it as a person would (input and change, or the choice's click), so its own command runs. Tests: `bar-layouts.spec` (Radius), `vectors.spec` (Corners; the removed bar width field's check is gone)
+
 ## 1.4.50 — One tooltip at a time (2026-12-14)
 
 - **Fixed:** pointing at a button inside something with a tooltip of its own (a lock in a Pattern row's name) showed two tooltips over each other; only the button's shows ([The interface](README.md#the-interface-settings-and-keys))

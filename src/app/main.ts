@@ -1,3 +1,4 @@
+import { installDoubleReset } from "../ui/double-reset";
 import { calmly } from "../ui/redraw";
 import { finishReset } from "../storage/reset";
 import { resizeEdges, resized } from "../ui/resize-edges";
@@ -264,6 +265,7 @@ const SAVE_TEXT: Record<SaveState, string> = {
 
 async function start(): Promise<void> {
   installCombobox(); // (every dropdown of the app opens the one list: ui/combobox.ts, ADR 0198)
+  installDoubleReset(); // (a double-click on a value's name puts it back: before the tooltips, so a name says so in its tip)
   installTooltips(() => settings.get("ui.hints") === "all"); // (every title shows as the app's own tip, whole inside the window: ui/tooltip.ts, B45)
   const host = document.getElementById("canvas-host")!;
   const canvas = document.getElementById("canvas") as HTMLCanvasElement;
