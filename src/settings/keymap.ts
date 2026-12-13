@@ -165,6 +165,7 @@ export const KEY_COMMANDS: readonly KeyCommand[] = [
   cmd("edit.ungroup", "Ungroup", EDIT_GROUP, "Ctrl+Shift+G"),
   cmd("edit.autoLayout", "Auto layout: on or off for the selected sheets, or a new sheet that lays out the selected objects", EDIT_GROUP, "Shift+A"),
   cmd("edit.flipH", "Flip horizontally", EDIT_GROUP, "Shift+H"),
+  cmd("view.isolate", "Isolate selection", VIEW_GROUP, "Shift+I"),
   cmd("edit.flipV", "Flip vertically", EDIT_GROUP, "Shift+V"),
   cmd("edit.front", "Bring to front", EDIT_GROUP, "Ctrl+]"),
   cmd("edit.back", "Send to back", EDIT_GROUP, "Ctrl+["),

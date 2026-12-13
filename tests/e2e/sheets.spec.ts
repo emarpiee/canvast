@@ -1023,6 +1023,14 @@ test("Export… of several sheets: each at the width chosen with its own shape, 
   await expect(dlg.getByTestId("export-count")).toHaveText("0 of 2 objects");
   await dlg.locator('[data-ex="all"]').click();
   await expect(dlg.getByTestId("export-count")).toHaveText("All 2 objects");
+  // a double-click shows one large, with its file's size; Escape goes back to the list, the dialog still open (and the double-click left both in)
+  await dlg.locator('[data-mini="1"] .ex-frame').dblclick();
+  await expect(dlg.getByTestId("export-big")).toContainText("× 1200 px");
+  await expect.poll(() => dlg.getByTestId("export-big").locator("canvas").evaluate((c: HTMLCanvasElement) => c.width)).toBeGreaterThan(300);
+  await p.keyboard.press("Escape");
+  await expect(dlg.getByTestId("export-big")).toHaveCount(0);
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByTestId("export-count")).toHaveText("All 2 objects");
   // the same sheets as one PDF: a page each, at the physical size (600 px at 300 ppi is 2 in = 144 pt)
   await dlg.locator('[data-output="pdf"]').click();
   await expect(dlg.locator('[data-ex="copy"]')).toBeDisabled();

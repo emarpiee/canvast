@@ -154,6 +154,8 @@ export class EditorState {
   lock: PenLock | null = null;
   /** The floating Layers panel is open (ui/layers-panel.ts). */
   layersOpen = false;
+  /** Isolate selection: only these are drawn as they are, everything else faded under them (null: all as it is). */
+  isolated: ReadonlySet<string> | null = null;
   /** The floating Bookmarks panel is open (ui/bookmarks-panel.ts). */
   bookmarksOpen = false;
   /** The Tags panel is shown (ADR 0076). */

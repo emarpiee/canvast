@@ -2139,6 +2139,27 @@ test("panels stack without squeezing each other; many layers get a filter, the l
   await expect(layers.locator("li.layer")).toHaveCount(18);
   await p.keyboard.press("Escape");
   await expect(filter).toHaveValue("");
+  // The list follows a selection made on the canvas: the front one and the back one (18 rows apart), the last picked one shown.
+  const byZ = await p.evaluate(() => (window.__canvastDebug.objects() as unknown as Array<{ id: string; z: number }>).sort((a, b) => b.z - a.z).map((o) => o.id));
+  const [front, back] = [byZ[0]!, byZ.at(-1)!];
+  const rowOf = (id: string) => layers.locator(`li.layer[data-key="${id}"]`);
+  await layers.locator('ul[role="tree"]').evaluate((ul) => ul.closest(".panel-body")?.scrollTo(0, 0));
+  await command(p, "select.items", { ids: [front, back] });
+  await expect(layers.locator(".layers-picks")).toContainText("2 selected");
+  await expect(rowOf(back)).toBeInViewport();
+  // ‹ › go to each selected row (front first) without changing the selection.
+  await layers.getByRole("button", { name: "Next selected" }).click();
+  await expect(rowOf(front)).toBeInViewport();
+  await layers.getByRole("button", { name: "Next selected" }).click();
+  await expect(rowOf(back)).toBeInViewport();
+  expect((await p.evaluate(() => window.__canvastDebug.selection())).sort()).toEqual([front, back].sort());
+  // Selected only: the rows between are not listed, and come back.
+  await layers.getByRole("button", { name: "Selected only" }).click();
+  await expect(layers.locator("li.layer")).toHaveCount(2);
+  await layers.getByRole("button", { name: "Selected only" }).click();
+  await expect(layers.locator("li.layer")).toHaveCount(18);
+  await command(p, "select.none");
+  await expect(layers.locator(".layers-picks")).toHaveCount(0);
   // A selection brings the settings under the list.
   await layers.locator("li.layer").first().click();
   await expect(layers.locator("[data-opacity]")).toBeVisible();

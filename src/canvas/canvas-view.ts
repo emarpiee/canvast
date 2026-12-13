@@ -47,6 +47,9 @@ import { drawReveal, drawRevealBox, drawRevealOutlines, revealWords } from "../r
 import type { ItemLabel } from "../render/item-label";
 import { SettingsStore } from "../settings/settings";
 
+/** Isolate selection: how much of the rest the veil of the paper hides. */
+const ISOLATE_VEIL = 0.85;
+
 /** A row of the list a click over the selection's box opens (main.ts `choicesAt`). */
 export interface Choice { /** The row's own key: a group's id, else its thing's. */ key?: string; /** How deep under a group of the selection (0: the selection's own items). */ depth?: number; ids: ObjectId[]; enter: string[]; label: string; icon: string; why?: RevealWhy; from: "here" | "selection"; sep?: boolean }
 
@@ -513,6 +516,15 @@ export function createCanvasView(d: CanvasViewDeps) {
       // lay in the wrong place, at the wrong size, on every screen scaled other than 100%)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (spriteOn) sprite.draw(ctx, editor);
+      // Isolate selection: the rest faded under a veil of the paper, the isolated things drawn again over it as they are.
+      if (editor.isolated) {
+        ctx.save();
+        ctx.globalAlpha = ISOLATE_VEIL;
+        ctx.fillStyle = theme.background;
+        ctx.fillRect(0, 0, vp.width, vp.height);
+        ctx.restore();
+        drawObjects(ctx, visibleObjects(doc, index, editor, fc, vp, undefined, undefined, editor.isolated), assets, vp, dpr, theme, undefined, true);
+      }
     }
     // (the selection, hover and names below are only looked up when wanted: the drawn things' list is not kept with the picture)
     if (reuse) visible = null;

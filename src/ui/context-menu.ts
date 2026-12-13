@@ -11,7 +11,7 @@ const ON_ITEMS: ReadonlyArray<readonly string[]> = [
   ["Export… (choose a size)", "Copy the selection as SVG", "Save the selection to the library as SVG"],
   ["Delete the selection", "Delete everywhere"],
 ];
-const ON_EMPTY: ReadonlyArray<readonly string[]> = [["Paste", "Select everything"], ["Show all hidden", "Unlock all"], ["Fit all", "Return to origin"]];
+const ON_EMPTY: ReadonlyArray<readonly string[]> = [["Paste", "Select everything", "Select hidden copies"], ["Show all hidden", "Unlock all"], ["Fit all", "Return to origin"]];
 /** The icon and the short line of each row: the same icon as the button that does the same thing elsewhere (one icon for one function). */
 export const ROWS: Readonly<Record<string, { icon: string; hint: string }>> = {
   Copy: { icon: ICONS.clipboardCopy, hint: "To paste elsewhere" },
@@ -32,6 +32,7 @@ export const ROWS: Readonly<Record<string, { icon: string; hint: string }>> = {
   "Delete the selection": { icon: ICONS.trash, hint: "From this canvas" },
   "Delete everywhere": { icon: ICONS.trash, hint: "From every canvas" },
   "Select everything": { icon: ICONS.selectAll, hint: "All on this canvas" },
+  "Select hidden copies": { icon: ICONS.copy, hint: "Exactly on an identical one" },
   "Show all hidden": { icon: ICONS.eye, hint: "Items hidden on this canvas" },
   "Unlock all": { icon: ICONS.lockKeyholeOpen, hint: "So they can be moved" },
   "Fit all": { icon: ICONS.frame, hint: "Zoom to see it all" },

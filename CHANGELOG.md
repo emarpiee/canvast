@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.31 — Finding hidden copies, Layers follows, Isolate (2026-12-13)
+
+- **Added:** **Select hidden copies** (a right click on empty canvas, or `/`) selects every thing lying exactly on an identical one, as the copies an `Alt` drag on a side made before 1.3.127; `Delete` removes them ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Added:** the Layers list follows the selection: it scrolls to the last thing picked (opening its sheets and groups, past the first rows drawn too); *N selected* with ‹ › goes to each selected row in turn, and *Selected only* lists only them ([Layers](README.md#layers))
+- **Added:** **Isolate selection** (`Shift+I`): only the selection, with what is on its sheets, shows as it is, the rest faded under it; `Shift+I` again shows all ([Arranging and snapping](README.md#arranging-and-snapping))
+- **Added:** in Export with several items, a double-click on one shows it large with its file's size; a click or `Esc` goes back ([Export…](README.md#export))
+
+### For developers
+
+- `select.copies` (`selectCopies` in `interaction/tools.ts`: the serialized object without its id, name and groups as the key), `view.isolate` (`EditorState.isolated`, a veil of the paper and the isolated things drawn over it in `canvas-view.ts`); the Layers panel's `rowOf`, `selOnly` and ‹ › are view state. Tests: `commands.spec` (copies), `editing.spec` (isolate), `frames.spec` (Layers), `sheets.spec` (Export preview)
+
 ## 1.4.30 — Palette: every button found (2026-12-13)
 
 - **Fixed before release:** a bar button whose command needs a value (as **Object names** on the view bar) is listed in the command palette again under its own name ([Find any command](README.md#the-interface-settings-and-keys))

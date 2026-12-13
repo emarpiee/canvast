@@ -164,6 +164,18 @@ test("item.move and item.size place items on the view, sheet and all, one undo s
   await p.keyboard.press("Control+z");
   expect((await box()).x).toBe(620);
   expect(await run("item.move", { ids: ["nothing"], x: 0 })).toMatchObject({ ok: false });
+  // Select hidden copies: a copy put back exactly on the one it came from is selected, not the one under it.
+  const sel = () => p.evaluate(() => window.__canvastDebug.selection());
+  await run("select.items", { ids: made });
+  await run("edit.duplicate", {});
+  const copy = await sel();
+  expect(copy).toHaveLength(1);
+  expect(copy).not.toEqual(made);
+  await run("select.copies", {});
+  expect(await sel(), "beside it, it is no hidden copy").toEqual([]);
+  await run("item.move", { ids: copy, x: 620, y: 200 });
+  await run("select.copies", {});
+  expect(await sel()).toEqual(copy);
 });
 
 test("a key's command is one row in Activity, its repeats folded: not listed again as the press it came in", async ({ app }) => {

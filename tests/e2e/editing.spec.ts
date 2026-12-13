@@ -2091,3 +2091,23 @@ test("from Grey drag from on, a drag of that many shows one grey shape of their 
   await p.mouse.up();
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("Isolate selection (Shift+I): only the selection shows as it is, the rest faded under it; again, all as it was", async ({ app }) => {
+  const p = app.page;
+  const px = (x: number, y: number) => p.evaluate(([xx, yy]) => window.__canvastDebug.pixelAt(xx!, yy!), [x, y]);
+  const paper = await px(900, 150);
+  await key(app, "u");
+  await drag(app, [450, 300], [600, 400]);
+  await drag(app, [700, 300], [850, 400]);
+  await key(app, "v");
+  const [a0, b0] = [await px(520, 350), await px(780, 350)];
+  expect(b0, "the second shape is drawn").not.toEqual(paper);
+  await p.mouse.click(520, 350);
+  await key(app, "Shift+I");
+  const far = (c: number[], d: number[]) => Math.max(...c.map((v, i) => Math.abs(v - d[i]!)));
+  await expect.poll(async () => far(await px(780, 350), paper), { message: "the other one is faded nearly to the paper" }).toBeLessThan(far(b0, paper) / 4);
+  expect(await px(520, 350), "the isolated one is as it was").toEqual(a0);
+  await key(app, "Shift+I");
+  await expect.poll(() => px(780, 350), { message: "all as it was" }).toEqual(b0);
+  expect(app.consoleErrors).toEqual([]);
+});

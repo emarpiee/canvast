@@ -200,6 +200,11 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
   /** Filter by name (shown once there are many layers) and how many rows are drawn so far. */
   let filter = "";
   let limit = MAX_ROWS;
+  /** Only the selected rows are listed (flat, front first), and which of them ‹ › last went to. */
+  let selOnly = false;
+  let jumpAt = -1;
+  /** The selection the list was last scrolled to (it follows a new selection once, so it can still be scrolled away from). */
+  let shownFor = "";
   let refocusFilter = false;
   let lastSelection = "";
   /** Groups the panel has already listed: a group seen for the first time (just made) opens. */
@@ -275,10 +280,12 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     };
     // Filtering lists the matching items flat, front first (a group matches by its name or any of its groups' names).
     const q = filter.trim().toLowerCase();
-    const shownTree: Node[] = q
+    const only = selOnly && editor.selection.size > 0;
+    const shownTree: Node[] = q || only
       ? [...all]
           .sort((a, b) => b.z - a.z || (a.id < b.id ? 1 : -1))
-          .filter((o) => `${labelOf(o, names).text} ${(o.groups ?? []).map((g) => o.groupNames?.[g] ?? "").join(" ")}`.toLowerCase().includes(q))
+          .filter((o) => !only || editor.selection.has(o.id))
+          .filter((o) => !q || `${labelOf(o, names).text} ${(o.groups ?? []).map((g) => o.groupNames?.[g] ?? "").join(" ")}`.toLowerCase().includes(q))
           .map((o): Node => ({ id: o.id, group: false, members: [o], children: [], z: o.z }))
       : tree;
     const list = shownTree.map((n) => row(n, 0, false, [])).join("");
@@ -287,10 +294,27 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
       count: all.length,
       tools: `<button type="button" class="layer-btn" data-sort-toggle aria-pressed="${sortOpen}" aria-expanded="${sortOpen}" aria-label="Sort the layers by name" title="Sort the layers by name">${ICONS.arrowDownAZ}</button>
           <button type="button" class="layer-btn" data-fold-all aria-label="${tree.some((n) => n.group && !open.has(n.id)) ? "Expand all groups" : "Collapse all groups"}" title="${tree.some((n) => n.group && !open.has(n.id)) ? "Expand all groups" : "Collapse all groups"}">${tree.some((n) => n.group && !open.has(n.id)) ? ICONS.chevronsUpDown : ICONS.chevronsDownUp}</button>`,
-      sub: `${all.length > 12 || filter ? `<div class="layers-filter"><input type="search" data-layers-filter placeholder="Filter ${plural(all.length, "layer")} by name" aria-label="Filter the layers by name" autocomplete="off" value="${esc(filter)}"></div>` : ""}${sortOpen ? `<div class="layers-sort" role="group" aria-label="Sort by name"><span>Sort by name</span><button type="button" data-sort="asc">A to Z</button><button type="button" data-sort="desc">Z to A</button><small>Only the stacking order changes; nothing moves on the canvas.</small></div>` : ""}`,
+      sub: `${editor.selection.size ? `<div class="layers-picks" role="group" aria-label="The selection in the list"><span>${editor.selection.size} selected</span>
+        <button type="button" class="layer-btn" data-jump="-1" data-view-state aria-label="Previous selected" title="Previous selected: shown in the list">${ICONS.chevronUp}</button>
+        <button type="button" class="layer-btn" data-jump="1" data-view-state aria-label="Next selected" title="Next selected: shown in the list">${ICONS.chevronDown}</button>
+        <button type="button" class="layers-only" data-sel-only data-view-state aria-pressed="${selOnly}" title="List only what is selected, hiding the rows between">Selected only</button></div>` : ""}${all.length > 12 || filter ? `<div class="layers-filter"><input type="search" data-layers-filter placeholder="Filter ${plural(all.length, "layer")} by name" aria-label="Filter the layers by name" autocomplete="off" value="${esc(filter)}"></div>` : ""}${sortOpen ? `<div class="layers-sort" role="group" aria-label="Sort by name"><span>Sort by name</span><button type="button" data-sort="asc">A to Z</button><button type="button" data-sort="desc">Z to A</button><small>Only the stacking order changes; nothing moves on the canvas.</small></div>` : ""}`,
       body: `<ul role="tree" aria-label="Objects, front to back">${list || `<li class="layers-empty">${q ? "No layer has that name." : "Nothing on this canvas yet."}</li>`}${rows >= limit ? `<li class="layers-more-row">${showMoreButton({ attrs: "data-more", label: `Show ${MAX_ROWS} more rows` })}</li>` : ""}</ul>`,
       foot: footer(),
     }));
+    // A new selection is shown in the list once (its sheets and groups were opened): its last picked row, the rows after the first
+    // drawn ones brought in when it is further down.
+    const selKey = [...editor.selection].join(",");
+    if (selKey !== shownFor) {
+      const last = [...editor.selection].at(-1);
+      const li = last ? rowOf(last) : null;
+      if (last && !li && rows >= limit && limit < all.length) {
+        limit += MAX_ROWS;
+        return render();
+      }
+      shownFor = selKey;
+      jumpAt = -1;
+      li?.scrollIntoView({ block: "nearest" });
+    }
     if (refocusFilter) {
       refocusFilter = false;
       const f = panel.querySelector<HTMLInputElement>("[data-layers-filter]");
@@ -306,6 +330,15 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
         input.select();
       }
     }
+  };
+  /** The row that shows this object: its own, or the closed group's or sheet's it is in. */
+  const rowOf = (id: string): HTMLElement | null => {
+    const o = doc.get(id);
+    for (const k of [id, ...(o?.groups ?? []).slice().reverse(), ...(o ? ancestorsOf((x) => doc.get(x), o).map((f) => f.id) : [])]) {
+      const li = panel.querySelector<HTMLElement>(`li.layer[data-key="${CSS.escape(k)}"]`);
+      if (li) return li;
+    }
+    return null;
   };
   const schedule = (): void => {
     if (!scheduled) {
@@ -489,6 +522,30 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
   panel.addEventListener("focusout", () => revealRow(editor, null));
   panel.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    // view-state: (‹ › go to the selected rows one by one, front to back; Selected only hides the rows between: the selection is not changed)
+    const jump = t.closest<HTMLElement>("[data-jump]");
+    if (jump) {
+      const picked = doc.ordered().filter((o) => editor.selection.has(o.id)).reverse();
+      if (!picked.length) return;
+      const dir = Number(jump.dataset["jump"]);
+      jumpAt = jumpAt < 0 ? (dir > 0 ? 0 : picked.length - 1) : (jumpAt + dir + picked.length) % picked.length;
+      const o = picked[jumpAt]!;
+      for (const g of o.groups ?? []) open.add(g);
+      for (const f of ancestorsOf((x) => doc.get(x), o)) for (const k of [f.id, ...(f.groups ?? [])]) open.add(k);
+      render();
+      if (!rowOf(o.id) && limit < doc.size) {
+        limit = doc.size; // (further down than the rows drawn: all of them, as Show more would)
+        render();
+      }
+      rowOf(o.id)?.scrollIntoView({ block: "center" });
+      return;
+    }
+    if (t.closest("[data-sel-only]")) {
+      selOnly = !selOnly;
+      shownFor = ""; // (back to every row: the last picked one is shown again)
+      render();
+      return;
+    }
     const doBtn = t.closest<HTMLButtonElement>("[data-do]");
     if (doBtn && !doBtn.disabled) {
       const sel = selectedObjs();

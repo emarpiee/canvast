@@ -482,6 +482,8 @@ Line studies up along their bottom edges.
 | **Selection box and lasso** | Take what they touch. A group comes whole only when all of it is inside; otherwise only the parts touched (a pencil or ink line, a boolean group and a pattern always come whole, and so does a group with a sheet in it). A sheet comes whole when all of it is inside, or when nothing is on it; of one only reached, what is touched on it, unless another sheet comes whole, then it does too. Nothing smaller than 2 pixels on the screen is taken, such as what lies deep inside a dot when zoomed far out |
 | **Kind chips** | With a mixed selection, chips at the start of the Actions bar (All, Pictures, Media, Shapes, Strokes, Texts) narrow it to one kind |
 | **Hide and lock** | *Show all hidden* and *Unlock all* bring everything back |
+| **Hidden copies** | *Select hidden copies* (a right click on empty canvas, or `/`) selects every thing lying exactly on an identical one (same kind, place, size and look), all but the lowest; `Delete` removes them. A sheet's copy takes what is on it along |
+| **Isolate selection** | `Shift+I`: only the selection (with what is on its sheets) shows as it is, the rest faded under it, however far apart in the layers; `Shift+I` again shows all |
 
 **Snapping** (the magnet button turns it off; *Snap to grid* and *Snap distance* are in Settings > Drawing):
 
@@ -518,6 +520,7 @@ Keep a master study in groups: the reference locked, the construction and the li
 | **Sheets** | A sheet's row holds what is on it, with its clip button and its auto layout badge: each in the accent while on, grey while off |
 | **Groups with sheets** | A group holds the sheets, and what is on each stays on it. On the canvas a click takes the whole group; a double-click goes in, to the sheet, and another to what is on it; `Esc` lets go of everything. A group selected whole shows its own name. **Group** puts the group where its topmost thing is, all of it together; **Ungroup** (`Ctrl/⌘+Shift+G`) takes the group apart, or a sheet away from under what is on it |
 | **What is selected** | Its row is in the accent, what is inside it tinted lighter. A press under the rows selects nothing; `Alt` with a row's arrow opens all that is in it |
+| **Following the selection** | Something selected on the canvas is shown in the list: its sheets and groups open, the list scrolls to the last one picked. *N selected* with ‹ › goes to each selected row in turn (front first) without changing the selection; *Selected only* lists only them, the rows between hidden |
 
 ### Reveal and the Ctrl list
 
@@ -1722,6 +1725,7 @@ Export several pictures at once: leave some out, name the files by a pattern, an
 | Result | Download it, copy it, or keep it in the library |
 | Several objects | Selected sheets, or with *Separate files* any selected objects (pictures at their own pixels). A balloon and its text are one object, and a connector is none. Otherwise a selection is one picture |
 | What goes | Each item has a tick: click an item anywhere to leave it out (it fades and loses its number) or bring it back; `Ctrl`+click (`⌘` on a Mac) several, `Shift`+click to set a whole run like the last one clicked, or use *All* and *None*. `Space` on an item ticks or unticks it, `Delete` leaves it out. Reorder them with the arrows or by dragging |
+| Large preview | For several items, a double-click on one shows it large with its file's size; a click or `Esc` goes back to the list |
 | Output | For several items: *Separate files* (one ZIP), *PDF pages* (one PDF, a page for each, in the order shown) or *One picture* (all of them together) |
 | Size of each | For several objects: *Same width*, *Same height*, *Longest side*, or *Scale* (1× to 4× each one's size on the canvas, so big objects stay bigger) |
 | Names | A name pattern, the same as the Library's Rename: `###` (the number, as many digits as `#`, from *Starting with*; `{n}` is `##`), `{name}` (without its file's extension; click an item's name to give it another), `{date}` or `{date:YYYYMMDD}` (today or a day you set, see [Rename](#rename)), and Export's own `{w}` `{h}` (pixels), `{canvas}`, `{format}`. The files it makes are listed under it before you export; two alike get `-2`. The ZIP or PDF has its own name |
@@ -2768,6 +2772,7 @@ Change any shortcut, with a warning when two clash.
 | Context menu | Right-click the canvas |
 | Search | `Ctrl+F` (library: `Ctrl+Shift+F`); on the canvas `#` searches tags and `@` bookmarks; `/` is the command palette and `?` the shortcut list |
 | Focus on selection · fit everything | `F` · `F` again |
+| Isolate selection · show all again | `Shift+I` · `Shift+I` |
 | Step to next object | `W` `A` `S` `D` |
 | Zen mode | `Z` (bars fade out until the pointer is over them) |
 | Text editing | `Ctrl/⌘+B` · `Ctrl/⌘+I` · `Tab` nests a list item, elsewhere types a tab · `Esc` or `Ctrl/⌘+Enter` finishes |

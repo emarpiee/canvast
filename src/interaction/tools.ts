@@ -14,7 +14,7 @@ import type { ViewState } from "../app/view-state";
 import type { EditorState, Tool } from "../app/editor-state";
 import type { DocumentStore } from "../doc/document-store";
 import type { CanvasObject, ImageObject, ObjectId, PathObject, SheetLayout, StrokeObject, TextObject } from "../doc/model";
-import { editSubs, homeObject, newObjectId, strokePoints, stretchable } from "../doc/model";
+import { editSubs, homeObject, newObjectId, serializeObject, strokePoints, stretchable } from "../doc/model";
 import type { Paint } from "../doc/paint";
 import type { ShapeKind, SubPath } from "../doc/path";
 import { holesOf } from "../doc/path-pieces";
@@ -3392,4 +3392,22 @@ export function attachTools(
 export function selectEverything(doc: DocumentStore, editor: EditorState): void {
   const shown = doc.ordered().filter((o) => !o.hidden && !o.locked && boolGroupsOf(o).every((g) => g.own || editor.entered.includes(g.gid)));
   editor.select(expandToUnits(doc.ordered(), shown, editor.entered));
+}
+
+/**
+ * Select the hidden copies: each thing that lies exactly on an identical one (same kind, place, size and look; its name and group
+ * aside), all but the lowest of each set. A sheet's copy carries its own things, which go with it. Returns how many.
+ */
+export function selectCopies(doc: DocumentStore, editor: EditorState): number {
+  const seen = new Set<string>();
+  const copies: ObjectId[] = [];
+  for (const o of doc.ordered()) {
+    if (o.locked) continue;
+    const { id: _id, name: _name, groups: _groups, groupNames: _names, ...rest } = serializeObject(o) as Record<string, unknown>;
+    const key = JSON.stringify(rest);
+    if (seen.has(key)) copies.push(o.id);
+    else seen.add(key);
+  }
+  editor.select(copies);
+  return copies.length;
 }

@@ -74,6 +74,11 @@ export interface CanvasActions {
   anyLocked(): boolean;
   unlockAll(): void;
   selectAll(): void;
+  /** Isolate the selection (with what is on it), or show everything again. */
+  isolate(): void;
+  isolated(): boolean;
+  /** Select the things lying exactly on an identical one, and say how many. */
+  selectCopies(): void;
   canRecolour(): boolean;
   recolour(): Promise<void>;
 
@@ -218,6 +223,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
     ...(["hidden", "locked"] as const).map((flag) => cmd(flag === "hidden" ? "item.unhide" : "item.unlock", "Edit", flag === "hidden" ? "Show items" : "Unlock items", flag === "hidden" ? "Hidden items on this canvas, shown again" : "So they can be moved", "edit", canvas, (o) => a.clearFlagOn(o["ids"] as string[], flag), { options: [{ name: "ids", type: "ids", doc: "the items", required: true }] })),
     cmd("library.reveal", "Go to", "Show in Library", "These files, in the Library", "edit", () => null, (o) => a.revealInLibrary(o["hashes"] as string[]), { options: [{ name: "hashes", type: "ids", doc: "the library files", required: true }] }),
     cmd("edit.selectAll", "Edit", "Select everything", "All on this canvas", "edit", canvas, () => a.selectAll(), { words: "all"}),
+    cmd("select.copies", "Edit", "Select hidden copies", "Things lying exactly on an identical one", "edit", canvas, () => a.selectCopies(), { words: "duplicates doubles stacked same place twins find" }),
     cmd("select.none", "Edit", "Select nothing", "Nothing stays selected", "edit", canvas, () => a.select([]), { words: "deselect clear none" }),
     cmd("item.create", "Edit", "Make an item", "A shape, a sheet or a text, at a place on the view", "edit", writable(canvas), async (o) => {
       const v = a.viewSize();
@@ -370,6 +376,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
     cmd("view.home", "View", "Return to origin", "Back to the start", "edit", canvas, () => a.home(), { keys: a.keys("view.home") || "0", words: "home reset"}),
     cmd("view.focus", "View", "Fit selection", "Again: everything visible", "edit", canvas, () => a.focus(), { keys: a.keys("view.focus") || "F"}),
     cmd("view.fitAll", "View", "Fit all", "Zoom to see it all", "edit", canvas, () => a.fit("all")),
+    cmd("view.isolate", "View", "Isolate selection", "Only it shows, the rest faded; again shows all", "edit", () => (a.isolated() ? null : picked()), () => a.isolate(), { keys: "Shift+I", words: "solo focus alone only hide others" }),
     cmd("view.fitSelection", "View", "Zoom to selection", "The selected items fill the view", "edit", picked, () => a.fit("selection")),
     cmd("view.back", "View", "Previous view", "Where the view was before", "edit", when(canvas, a.canBack, "There is no earlier view."), () => a.back(), { words: "back camera"}),
     cmd("view.forward", "View", "Next view", "Where the view went next", "edit", when(canvas, a.canForward, "There is no later view."), () => a.forward(), { words: "forward camera"}),

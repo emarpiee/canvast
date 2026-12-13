@@ -128,6 +128,8 @@ const UNIT_LABEL: Record<Unit, string> = { px: "px", in: "in", cm: "cm", mm: "mm
 const decimals = (u: Unit): number => (u === "px" ? 0 : u === "in" ? 2 : 1);
 const shown = (v: number, u: Unit): string => String(Number(v.toFixed(decimals(u))));
 const PREVIEW_PX = 320;
+/** A small picture of several, shown large (double-clicked). */
+const BIG_PX = 640;
 
 function openEach(deps: ExportDeps): void {
   const { each, ...rest } = deps;
@@ -542,6 +544,38 @@ function openDialog(deps: ExportDeps, again = false): void {
   });
   // view-state: (a page's drag ends)
   minis?.addEventListener("dragend", () => (dragging = -1));
+  // view-state: (a double-click on a small picture shows it large, with its file's size; a click or Escape goes back to the list)
+  dlg.querySelector("[data-ex-minis]")?.addEventListener("dblclick", (e) => {
+    const fig = (e.target as HTMLElement).closest<HTMLElement>("[data-mini]");
+    const i = Number(fig?.dataset["mini"]);
+    if (!fig || !Number.isInteger(i) || (e.target as HTMLElement).closest("[data-move]")) return;
+    const x = ts[i]!, z = sizeOf(i);
+    const w = Math.max(8, Math.round(x.ratio >= 1 ? BIG_PX : BIG_PX * x.ratio)), h = Math.max(8, Math.round(w / x.ratio));
+    const big = document.createElement("figure");
+    big.className = "ex-big";
+    big.dataset["testid"] = "export-big";
+    big.tabIndex = 0;
+    big.innerHTML = `<canvas class="ex-thumb" aria-label="Preview of ${esc(itemName(i))}"></canvas><figcaption>${esc(itemName(i))} · <b>${z.w} × ${z.h} px</b> · click or Escape to go back</figcaption>`;
+    dlg.querySelector(".ex-stage")!.append(big);
+    big.focus();
+    const close = (): void => big.remove();
+    // view-state: (back to the list)
+    big.addEventListener("click", close);
+    // view-state: (Escape here goes back to the list, not out of the dialog)
+    big.addEventListener("keydown", (k) => {
+      if (k.key !== "Escape") return;
+      k.stopPropagation();
+      close();
+      fig.focus();
+    });
+    void deps.render(x, w, h, previewBg()).then((c) => {
+      const cv = big.querySelector("canvas")!;
+      cv.width = w;
+      cv.height = h;
+      cv.getContext("2d")!.drawImage(c, 0, 0);
+      big.classList.toggle("is-checker", previewBg() === "transparent");
+    }, () => undefined);
+  });
   // view-state: (a choice of the export: the dialog's own, used when it runs export.dialogRun)
   dlg.querySelector("[data-ex-minis]")?.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-move]");
