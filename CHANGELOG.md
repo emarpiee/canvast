@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.44 — The chosen swatch's ring shows whole (2026-12-14)
+
+- **Fixed:** in the colour picker, the ring round the chosen saved or recent colour was cut at its top and bottom; its row leaves room for it ([The colour picker](README.md#the-colour-picker))
+
 ## 1.4.43 — No marks beside words (2026-12-14)
 
 - **Changed:** what opens a list and has words (the chips of the selection, every list field, the board switcher, the panels' choosers, a note's Format and Insert) has no mark at all and is held down while its list is open; the corner mark stays only on icons alone (the Actions bar's groups, the tools with kinds) ([The interface](README.md#the-interface-settings-and-keys))
