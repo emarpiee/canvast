@@ -3517,7 +3517,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   /** The details' commands that show the person their own dialog first (ADR 0205: an agent's run is asked there, once). */
   const ASKS = new Set(["delete", "delete-all", "delete-everywhere"]);
   const panelData: OptionSpec = { name: "data", type: "json", doc: "what the button carries: canvas (an id), tag, index" };
-  provideLibraryCommands(root, "library-panel", () => Object.entries(PANEL_COMMANDS).map(([action, [id, title, hint, risk]]): Command => ({
+  provideLibraryCommands(root, "library-panel", () => Object.entries(PANEL_COMMANDS).filter(([action]) => action !== "photocraft" || !!editInPhotoCraft).map(([action, [id, title, hint, risk]]): Command => ({
     id, group: "Library", kind: "library", title, hint, risk, ...(ASKS.has(action) ? { asks: true } : {}),
     options: [{ name: "hash", type: "id", doc: "the item (default: the one shown in the details)" }, { name: "hashes", type: "ids", doc: "the items (default: the selected)" }, panelData, { name: "on", type: "boolean", doc: "on or off (default: the other of what it is now)" }],
     why: () => (!visible ? "This works in the Library." : session.readOnly && risk !== "read" && action !== "download" && action !== "show" ? REASON.readOnly : !selected ? REASON.noSelection : null),

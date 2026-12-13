@@ -1,4 +1,5 @@
 import { setSetting } from "../../commands/settings-commands";
+import { integrated } from "../../integrations";
 import { commands } from "../../commands/registry";
 import * as D from "../../core/dyadic";
 import { normalizeUnit, translate } from "../../doc/edit-ops";
@@ -444,7 +445,7 @@ export function createPhotoCraft(deps: PhotoCraftDeps): PhotoCraftApp {
   }
 
   return {
-    available: !!photoCraftPayload(),
+    available: integrated("photocraft") && !!photoCraftPayload(), // (the lite edition carries no integration: src/integrations)
     offered() {
       const sel = [...editor.selection].map((id) => doc.get(id));
       if (F.entry.sheets && sel.length >= 1 && isContainer(sel[0])) return true;

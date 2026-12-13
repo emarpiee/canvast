@@ -1,4 +1,5 @@
 import { mountSharing } from "./share-panel";
+import { integrated, type IntegrationId } from "../integrations";
 import { confirmDialog, listDialog } from "./confirm";
 import { EXPORT_WORDS } from "./export-words";
 import type { SettingRow } from "./share-panel";
@@ -66,6 +67,8 @@ interface Tab {
   readonly id: string;
   readonly label: string;
   readonly rows?: readonly Row[];
+  /** An integration's tab: shown only in a build that carries it (src/integrations). */
+  readonly integration?: IntegrationId;
 }
 
 /** The Note styles card's sample: every style it sets, drawn as a note's preview is. Its look comes from the same --me-* values the settings
@@ -185,7 +188,7 @@ const SCOPE_LABEL = { device: "This device", workspace: "This workspace", board:
 /** A pointer that can hover (a mouse, a pen over a tablet): choices that show things on hover are not offered on a touch screen alone. */
 const CAN_HOVER = typeof matchMedia === "function" && matchMedia("(any-hover: hover)").matches;
 
-export const SETTINGS_TABS: readonly Tab[] = [
+const ALL_TABS: readonly Tab[] = [
   {
     id: "drawing",
     label: "Drawing and selection",
@@ -409,6 +412,7 @@ export const SETTINGS_TABS: readonly Tab[] = [
   {
     id: "photocraft",
     label: "PhotoCraft",
+    integration: "photocraft",
     rows: [
       { key: "photocraft.saveType", label: "Save as type", help: "What a new document is saved as, when PhotoCraft writes it as a layered file.", more: "A document opened from a file of the library or the canvas is saved into that file, in its own kind, as Save does on a desktop: a PNG stays a PNG (its layers merged), a PSD stays a PSD; the canvases that show it follow, and the older version goes to the trash. Save a Copy makes a new item beside it. A new document has no file yet: PhotoCraft in canvast writes it as PSD with its layers. Ask (the default): asked at its first save, with Always this type. Its later saves keep the type. Other types (TIFF, OpenEXR, JPEG XL…): File › Export › Export As… in PhotoCraft.", control: { kind: "select", options: [["ask", "Ask at the first save"], ["keep", "As PhotoCraft saves it (PSD)"], ["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"]] } },
     ],
@@ -447,6 +451,9 @@ export const SETTINGS_TABS: readonly Tab[] = [
     ],
   },
 ];
+
+/** The tabs of this build: an integration's only where it is carried (the lite edition has none). */
+export const SETTINGS_TABS: readonly Tab[] = ALL_TABS.filter((t) => !t.integration || integrated(t.integration));
 
 /** The desktop app's one setting of the Storage tab, shown as a row of the Workspace folder card. */
 const DELETE_TO_ROW: Row = {
@@ -528,7 +535,7 @@ const pwCard = (kind: "hidden" | "workspace", title: string, help: string): stri
 
 export function mountSettingsView(root: HTMLElement, settings: SettingsStore, keymap: Keymap, onClose: () => void, backup?: BackupHooks): { show(tab?: string): void; hide(): void } {
   const tabButton = (t: Tab): string => `<button type="button" role="tab" id="set-tab-${t.id}" aria-controls="set-panel-${t.id}" data-tab="${t.id}"><span class="set-tab-icon" aria-hidden="true">${ICONS[TAB_ICON[t.id] ?? "tabAbout"]}</span><span class="set-tab-label">${esc(t.label)}</span><span class="set-hits" aria-hidden="true"></span></button>`;
-  const tabsHtml = TAB_GROUPS.map(
+  const tabsHtml = TAB_GROUPS.filter(([, ids]) => SETTINGS_TABS.some((t) => ids.includes(t.id))).map(
     ([title, ids]) => `<div class="set-tabs-h" role="presentation">${esc(title)}</div>${ids.flatMap((id) => SETTINGS_TABS.filter((t) => t.id === id)).map(tabButton).join("")}`,
   ).join("");
   const panelsHtml = SETTINGS_TABS.map((t) => {
@@ -1013,7 +1020,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
       }
       return { ok: true, result: r };
     }, () => (backup?.repairNoteLinks ? null : "Not in this build.")),
-    setCmd("photocraft.resetPrefs", "Reset PhotoCraft's preferences", "Its own, the next time it opens", "confirm", [], (_o, ctx) => {
+    ...(!integrated("photocraft") ? [] : [setCmd("photocraft.resetPrefs", "Reset PhotoCraft's preferences", "Its own, the next time it opens", "confirm", [], (_o, ctx) => {
       const done = (): void => {
         settings.set("photocraft.prefs", "");
         try { localStorage.removeItem(PHOTOCRAFT_PREFS); } catch { /* (no storage: nothing kept) */ }
@@ -1025,7 +1032,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
         const b = root.querySelector<HTMLButtonElement>("[data-photocraft-reset]");
         if (b) b.textContent = "Reset: they are the defaults from its next start";
       });
-    }),
+    })]),
   ]);
   const askNote = (text: string, yes: string): void => {
     note = { row: note.row, html: `<span>${esc(text)}</span> <button type="button" class="set-reset" data-key-yes>${esc(yes)}</button> <button type="button" class="set-reset" data-key-no>Cancel</button>` };

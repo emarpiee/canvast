@@ -2,6 +2,9 @@ import type { Page } from "@playwright/test";
 import { expect, test, command } from "./harness";
 import type { App } from "./harness";
 import { makePng, makePsd } from "./png";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { buildDir } from "./build-dir";
 
 /**
  * PhotoCraft (src/artcraft/photocraft/): its released web build runs in a frame of its own; canvast stands in for its file picker (the
@@ -333,4 +336,23 @@ test.describe("on a screen scaled to 200%", () => {
     expect(Math.abs(x1 - to), "ends under it").toBeLessThan(20);
     expect(Math.abs((y0 + y1) / 2 - y), "at its height").toBeLessThan(8);
   });
+});
+
+test("the lite edition carries no integration: no PhotoCraft view, button, command or Settings tab, and the rest of the app works", async ({ app }) => {
+  const p = app.page;
+  // (the full edition offers it: the same checks, which then find it)
+  expect((await p.evaluate(() => window.__canvastDebug.commandList())).some((c) => c.id.includes("photocraft"))).toBe(true);
+  await p.goto(pathToFileURL(resolve(buildDir(), "canvast-lite.html")).href + "#debug");
+  await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  expect((await p.evaluate(() => window.__canvastDebug.commandList())).map((c) => c.id).filter((id) => /photocraft|artcraft/i.test(id))).toEqual([]);
+  await expect(p.getByTestId("view-photocraft")).toHaveCount(0);
+  const pic = await place(app, "lite.png");
+  await p.evaluate((id) => window.__canvastDebug.select([id]), pic.id);
+  await app.frame();
+  await expect(p.locator('[data-ctx="photocraft"]')).toBeHidden();
+  await p.getByTestId("view-settings").click();
+  await expect(p.locator('#settings-view [role="tab"][data-tab="about"]')).toBeVisible();
+  await expect(p.locator('#settings-view [data-tab="photocraft"]')).toHaveCount(0);
+  await expect(p.locator("#settings-view .set-tabs-h", { hasText: "ArtCraft" })).toHaveCount(0);
+  expect(app.consoleErrors).toEqual([]);
 });

@@ -20,6 +20,9 @@ const built = spawnSync("node", ["scripts/build.mjs", "--out", dir, ...(process.
 if (built.status !== 0) process.exit(built.status ?? 1);
 // the colour picker's own demo page is part of what the tests open: a copy built from the same source goes in the snapshot (never a stale dist-picker/)
 const pickerDir = resolve(dir, "picker");
+// The lite edition beside it (scripts/lib/editions.mjs): photocraft.spec opens it to see that no integration is left in it.
+const builtLite = spawnSync("node", ["scripts/build.mjs", "--edition", "lite", "--out", dir], { cwd: root, stdio: "inherit" });
+if (builtLite.status !== 0) process.exit(builtLite.status ?? 1);
 const builtPicker = spawnSync("node", ["scripts/build-picker.mjs", "--out", pickerDir], { cwd: root, stdio: "inherit" });
 if (builtPicker.status !== 0) process.exit(builtPicker.status ?? 1);
 // the same for the pattern generators' demo page

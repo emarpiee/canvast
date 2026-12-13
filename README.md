@@ -87,7 +87,7 @@ Collect drawings by different masters on one board to compare how each handles t
 | [**The Library**](#the-library) | Every file once, in folders and tags, with a search that knows sizes, ratios, colours and dates, a viewer, previews of art files, PDFs, 3D models (lit, or drawn as line art), ZIPs and comic books, similar images and safe deletion |
 | [**Notes**](#notes) | Markdown and text notes in canvast's own editor (Live, Source and Preview), with `[[links]]`, backlinks, properties, callouts, task states, code, math and diagrams, templates, and cards on a canvas |
 | [**Exporting and sharing**](#exporting-and-sharing) | PNG, WebP, JPEG, SVG and PDF at any size; copy to other apps; share the workspace on your local network |
-| [**Integration**](#integration) | PhotoCraft, the open-source photo editor of ArtCraft, inside the app: open pictures, art files and sheets in it, and Save puts the edit back into the file |
+| [**Integration**](#integration) | PhotoCraft, the open-source photo editor of ArtCraft, inside the app: open pictures, art files and sheets in it, and Save puts the edit back into the file. In the full edition and the desktop app; [canvast Lite](#canvast-lite-the-lightest) leaves it out |
 | [**The endless canvas**](#the-endless-canvas) | No edge and no zoom limit; bookmarks, tours and camera travel between far places; exact positions at any depth |
 | [**Your workspace and data**](#your-workspace-and-data) | Saved as you work and verified; backups of everything; in the desktop app a plain folder any sync tool can carry |
 | [**Privacy and hidden items**](#privacy-and-hidden-items) | Hidden items and passwords; in the desktop app hidden files are encrypted, and can be decrypted outside the app |
@@ -96,7 +96,7 @@ Collect drawings by different masters on one board to compare how each handles t
 
 ## Installation
 
-canvast comes in two forms. Both are the same app; they differ in where your work is kept.
+canvast comes in two forms. Both are the same app; they differ in where your work is kept. In the browser, pick **[canvast Lite](#canvast-lite-the-lightest)**, the lightest: everything but the built-in apps of other projects, in a file a third of the size.
 
 | | Browser version | Desktop app (Linux) |
 | --- | --- | --- |
@@ -109,9 +109,29 @@ canvast comes in two forms. Both are the same app; they differ in where your wor
 
 To look around first, [try it in your browser](https://emarpiee.github.io/canvast/) (see [Trying it online](#trying-it-online)). Everything to download is on the [latest release](https://github.com/emarpiee/canvast/releases/latest). Each release's notes list its **Features** and its **Fixes** separately, and every file has its SHA-256 beside it.
 
+### canvast Lite: the lightest
+
+> **Start with [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html).** It is the whole of canvast in one small file, without the apps of other projects built into the full edition. It is about a third of the size, opens faster, and is the one to choose unless you want PhotoCraft inside canvast.
+
+| | **canvast Lite** (`canvast-lite.html`) | Full edition (`canvast.html`) |
+| --- | --- | --- |
+| Size | **About 9 MB** | About 30 MB |
+| Boards, drawing, comics, the Library, notes, exporting, sharing, the endless canvas, backups, hidden items | **All of it** | All of it |
+| [Integration](#integration) (PhotoCraft, the photo editor) | Not in it | In it |
+| Your work | **The same workspace and backups**: open one in the other | The same |
+| The desktop app | | The desktop packages are built from the full edition |
+
+In the lite edition nothing of an integration is left behind:
+
+| Integration | What is not there |
+| --- | --- |
+| PhotoCraft | Its tab beside Library; *Edit in PhotoCraft* on the Actions bar, in the Library's details and in its right-click menu; *Open PhotoCraft* and *Close PhotoCraft* in the command list; the ArtCraft group and its PhotoCraft tab in Settings (with *Reset PhotoCraft's preferences*) |
+
+PhotoCraft's own settings stay in your workspace when you use the lite edition, so they are there again when you open it in the full one.
+
 ### The browser version
 
-Download [`canvast.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast.html) and open it in a modern browser: double-click it, or use *File → Open*. No installation and no web server are needed, and it works with no network connection. Keep the file wherever you like; moving it to another folder keeps your data (see [Where the data lives](#where-the-data-lives)).
+Download [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html) (or the full [`canvast.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast.html)) and open it in a modern browser: double-click it, or use *File → Open*. No installation and no web server are needed, and it works with no network connection. Keep the file wherever you like; moving it to another folder keeps your data (see [Where the data lives](#where-the-data-lives)).
 
 ### Trying it online
 
@@ -1782,7 +1802,7 @@ Show a project on a tablet on the same network, read-only, without copying it th
 
 ## Integration
 
-Tools of other open-source projects inside canvast, working on its library and its canvases.
+Tools of other open-source projects inside canvast, working on its library and its canvases. They are in the full edition (`canvast.html`) and the desktop app; [canvast Lite](#canvast-lite-the-lightest) leaves every one out.
 
 | Section | What is in it |
 | --- | --- |
@@ -2943,6 +2963,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | ⚠️ Library folder | Files removed there show as missing, outside the browser's protection |
 | ⚠️ Origin | Data belongs to the browser profile: another browser, profile or private window starts empty |
 | Browsers | Tested in Chromium and Firefox on Linux; Safari is untested; touch by emulation |
+| canvast Lite | Carries no [integration](#integration): for PhotoCraft, use the full `canvast.html` or the desktop app |
 | Eyedropper | Picks only from what is drawn (the canvas, pictures, videos): not the bars, panels or text; pictures fitted inside their box are read stretched |
 | ⚠️ Passwords | Gates, not encryption: they do not stop someone with access to the storage or an export, and cannot be recovered |
 
@@ -3083,12 +3104,15 @@ src/
   commands/      command registry, palette providers, macros
   gen/           the pattern generators, a standalone module that imports nothing from the app: seeded random, geometry helpers, one pure function per pattern, an SVG writer
   colour-picker/ the colour picker, a standalone module that imports nothing from the app
+  integrations/  which integrations this build carries (integrated(id)); artcraft/ holds PhotoCraft's own code
   ui/            toolbars, panels, library, settings view, menus, player
   app/           bootstrap, editor state, actions, debug hook
 scripts/         single-file build, offline check, naming and token checks
 tests/           unit (Vitest) and end-to-end (Playwright)
 docs/            reference notes, test logs, status
 ```
+
+**Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (the full edition every one, Lite none); the build writes that list into the app, and leaves out what an integration brings (PhotoCraft's 21 MB build). Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
 
 The colour picker can be built alone with `npm run build:picker`, and the pattern generators with `npm run build:patterns` (a script with the global `CanvastPatterns`, an ES module, TypeScript declarations and a demo page in `dist-patterns/`; see [src/gen/README.md](src/gen/README.md) for the API). Both are made to be published as packages of their own.
 
@@ -3184,7 +3208,8 @@ Opening the app with `#debug` at the end of its address (or turning on Settings 
 git clone https://github.com/emarpiee/canvast.git
 cd canvast
 npm ci               # Node.js 26.4 (see .nvmrc) and npm
-npm run build        # → dist/canvast.html
+npm run build        # → dist/canvast.html (the full edition)
+npm run build:lite   # → dist/canvast-lite.html (no integration)
 npm run build:all    # also the desktop packages in dist-package/ (needs zsyncmake and rpmbuild)
 npm run build:appimage   # or only the AppImage (needs zsyncmake)
 ```
@@ -3195,7 +3220,8 @@ Open `dist/canvast.html` directly. Developer tools (a floating panel with the ca
 
 | Command | Purpose |
 | --- | --- |
-| `npm run build` | The single file, `dist/canvast.html` |
+| `npm run build` | The single file, `dist/canvast.html` (the full edition) |
+| `npm run build:lite` | canvast Lite, `dist/canvast-lite.html`: the same app without any integration |
 | `npm run desktop` | Build the app and run it in the desktop shell (Electron) on a workspace folder: `--workspace=<path>` after `electron dist-desktop`, else the last one opened, else a folder dialog |
 | `npm run package:desktop` | Package the desktop app for this machine's architecture into `dist-package/` (emptied first): `canvast-X.Y.Z-<arch>.AppImage`, `.deb`, `.rpm` and `.tar.gz`, each with its SHA-256; the AppImage with its update address written in and its `.zsync` beside it. The AppImage and the tarball are started on a fresh workspace folder and must write it; the `.deb` and `.rpm` must hold the app and its menu entry; a package that fails is deleted. Name formats to make only those: `node scripts/package-desktop.mjs appimage deb` |
 | `npm run package:appimage`, `package:deb`, `package:rpm`, `package:tar` | One format only, checked the same way (the AppImage needs `zsyncmake`, the `.rpm` needs `rpmbuild`) |
@@ -3290,8 +3316,8 @@ The budget is never loosened to let a change pass. A time over it once is run ag
 
 `npm run release` publishes a version. Run it after the version is bumped, `CHANGELOG.md` has its `## X.Y.Z — Title (date)` section, and everything is pushed.
 
-1. It builds and checks `dist/canvast.html`, and stops unless every check on GitHub passed on the commit: `CI` (typecheck, unit tests, every `check:*`), `Tests` (the whole end-to-end suite) and the [pan and zoom standard](#the-pan-and-zoom-standard). A run still going, failed or cancelled stops it.
-2. It creates (or updates) the GitHub release `vX.Y.Z` with the file and its SHA-256, and the [canvast tools](#canvast-tools-without-the-app) built from the same commit (`canvast-tools.mjs`), and marks it **Latest**.
+1. It builds and checks `dist/canvast.html` and `dist/canvast-lite.html`, and stops unless every check on GitHub passed on the commit: `CI` (typecheck, unit tests, every `check:*`), `Tests` (the whole end-to-end suite) and the [pan and zoom standard](#the-pan-and-zoom-standard). A run still going, failed or cancelled stops it.
+2. It creates (or updates) the GitHub release `vX.Y.Z` with both files and their SHA-256 (the notes offer the lite one first), and the [canvast tools](#canvast-tools-without-the-app) built from the same commit (`canvast-tools.mjs`), and marks it **Latest**.
 3. It reads the release back to confirm it is the latest and serves the same file, then closes the GitHub issues the release fixes (see below).
 4. Publishing starts the `Release packages` workflow (`.github/workflows/release-packages.yml`). On an x86_64 and an ARM machine it builds the app from the tag, checks that its single file is the one released (the build is reproducible), makes the packages with `npm run package:desktop` (which checks each), and adds them with their SHA-256 and the AppImage's `.zsync`. No package is uploaded from the developer's machine; the workflow can also be run by hand for a tag.
 5. When `Release packages` ends, the `Try it online` workflow (`.github/workflows/pages.yml`) checks the released `canvast.html` against its SHA-256 and puts it on GitHub Pages as the [online copy](#trying-it-online). It can be run by hand to publish the latest release again.

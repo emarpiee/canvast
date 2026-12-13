@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.52 — canvast Lite (2026-12-14)
+
+- **Added:** **canvast Lite** (`canvast-lite.html`), the lightest canvast: the whole app in one file of about 9 MB (the full one is about 30 MB), without the apps of other projects built into the full edition. Nothing of PhotoCraft is left in it: no tab, no *Edit in PhotoCraft*, no commands, no Settings tab. Your workspace and backups open in either ([canvast Lite](README.md#canvast-lite-the-lightest))
+
+### For developers
+
+- Editions (`scripts/lib/editions.mjs`: full, lite) say which integrations each carries; `node scripts/build.mjs --edition lite` (`npm run build:lite`). The build writes the list into the app (`__CANVAST_INTEGRATIONS__`) and leaves out PhotoCraft's build; every part an integration adds asks `integrated(id)` (`src/integrations/`): the view tab, the Actions bar and Library buttons and menu rows, `artcraft.photocraft.open`/`close`, `picture.photocraft`, `library.photocraft`, `photocraft.resetPrefs`, the ArtCraft Settings tab. `npm run release` builds, checks and uploads `canvast-lite.html` with its SHA-256, offered first in the notes. `test:snap` builds the lite edition beside the full one; test: `photocraft.spec` (lite). Change map: `src/integrations/` and the editions run the artcraft group
+
 ## 1.4.51 — Double-click resets a value everywhere (2026-12-14)
 
 - **Added:** a double-click on a value's name puts it back to its usual value everywhere, as in Adjust and Patterns: the shape chips (radius, smoothing, sides, points, star ratio, scale), text (outline, line height, letter spacing), auto layout (gaps, padding, columns, spans), comic pages (gutter, margin) and every row of Outline options; the name's tooltip says so ([The interface](README.md#the-interface))

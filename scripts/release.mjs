@@ -46,6 +46,13 @@ const sum = sha256(file);
 if (built.version !== version || built.dirty || !head.startsWith(built.gitHead) || built.htmlSha256 !== sum) stop(`dist/ was not made from this commit and version (build.json: ${built.version} ${built.gitHead}${built.dirty ? " dirty" : ""}).`);
 writeFileSync(join(root, "dist/canvast.html.sha256"), `${sum}  canvast.html\n`);
 say(`dist/canvast.html  ${(statSync(file).size / 1048576).toFixed(2)} MB  sha256 ${sum}`);
+// The lite edition (scripts/lib/editions.mjs: no integration), from the same commit, checked as the full one is.
+run("npm", ["run", "build:lite", "--silent"], { stdio: ["ignore", "ignore", "inherit"] });
+const lite = join(root, "dist/canvast-lite.html");
+for (const check of ["scripts/check-offline.mjs", "scripts/check-names.mjs"]) run("node", [check, lite], { stdio: ["ignore", "ignore", "inherit"] });
+const liteSum = sha256(lite);
+writeFileSync(join(root, "dist/canvast-lite.html.sha256"), `${liteSum}  canvast-lite.html\n`);
+say(`dist/canvast-lite.html  ${(statSync(lite).size / 1048576).toFixed(2)} MB  sha256 ${liteSum}`);
 
 // 3. The latest release now, and the one before this tag (for the changelog link)
 // (a withdrawn release, turned back into a draft, is not one: the notes start from the last release people could download)
@@ -60,7 +67,7 @@ const section = changelogSince(readFileSync(join(root, "CHANGELOG.md"), "utf8"),
 const problems = notesProblems(section, version);
 for (const w of problems.warn) say(`note: ${w}`);
 if (problems.stop.length) stop(`${tag}: ${problems.stop.join("; ")}.`);
-const notes = releaseNotes({ version, section, sha256: sum, size: statSync(file).size, previousTag: previous, repo, desktop: true });
+const notes = releaseNotes({ version, section, sha256: sum, size: statSync(file).size, previousTag: previous, repo, desktop: true, lite: { sha256: liteSum, size: statSync(lite).size } });
 const dir = mkdtempSync(join(tmpdir(), "canvast-release-"));
 const notesFile = join(dir, "notes.md");
 writeFileSync(notesFile, notes);
@@ -72,7 +79,7 @@ if (dry) { say(`\n--dry-run: would publish ${tag} “${title}” as the latest r
 // 4. Create it (or, if the tag already has a release, replace its file and notes), always as the latest
 // The standalone tools (one file for Node.js, built from this commit): beside the app, for anyone without it.
 run("npm", ["run", "build:tools", "--silent"], { stdio: ["ignore", "ignore", "inherit"] });
-const assets = [file, join(root, "dist/canvast.html.sha256"), join(root, "dist-tools/canvast-tools.mjs")];
+const assets = [file, join(root, "dist/canvast.html.sha256"), lite, join(root, "dist/canvast-lite.html.sha256"), join(root, "dist-tools/canvast-tools.mjs")];
 const exists = releases.some((r) => r.tagName === tag);
 if (exists) {
   const at = run("git", ["rev-list", "-n", "1", tag]);
