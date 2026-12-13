@@ -2888,6 +2888,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Camera precision | After zooming out more than 4,096 levels beyond the deepest point and back in, the view returns to within 2^-96 px of the file rather than exactly |
 | Very deep views | Magnification has no limit, but each level of depth enlarges the numbers involved, so extreme depths cost more CPU per frame |
 | Dense scenes | With hundreds to thousands of objects in view, a zoom shows a soft picture while it moves and the sharp one a fraction of a second after it stops. A long fast zoom out started before the view has rested shows a very soft picture at first |
+| Small text far out | Text too small to read is drawn as a grey line per line of words, while zooming too; a zoom out over text near that size can look a little softer while it moves |
 | Dragging thousands | From 500 things selected (a setting), a drag shows one grey rectangle instead of them; grabbing tens of thousands still pauses for about a third of a second |
 | Far zoom-out | Content too small to draw is shown as a soft mark in its own colour (pictures as grey). Marks cannot be selected; zoom in to edit |
 | Very large documents | A board of one million objects needs about 940 MB of memory and about 6 s to build its index on load |

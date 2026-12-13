@@ -52,6 +52,10 @@ export const GREEK_PX = 4;
 /** How much of a line glyph ink covers (FigCraft's TEXT_INK), and the bar's height as a share of the letters' size (BAR_HEIGHT). */
 const TEXT_INK = 0.25, BAR_HEIGHT = 0.55;
 
+/** The smallest text drawn in letters (not bars) since it was last reset: its biggest letters in CSS px of the picture (device px / dpr). A
+ * picture that holds one, shrunk by a zoom out, shows letters where the view would show bars (render/retained.ts lays it last). */
+export const lettersDrawn = { min: Infinity };
+
 /** `area`: the only part of the view that shows. `lod`: the canvas view (never an export): letters too small to read are drawn as one bar per line, as FigCraft greeks them. */
 export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport, dpr: number, lod = false, area?: { minX: number; minY: number; maxX: number; maxY: number }): void {
   const o = po.obj as TextObject;
@@ -94,7 +98,9 @@ export function drawText(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
       ctx.fill();
     }
     // Too small to read (the view's own picture only): one bar per line, across its letters, at about their ink.
-    if (lod && !o.onPath && !po.exact && lay.lines.every((line) => emPx * dpr * line.scale * lineBig(line) < GREEK_PX)) {
+    const big = lod && !o.onPath && !po.exact ? Math.max(...lay.lines.map((line) => emPx * dpr * line.scale * lineBig(line))) : Infinity;
+    if (big >= GREEK_PX && big < Infinity) lettersDrawn.min = Math.min(lettersDrawn.min, big / dpr);
+    if (big < GREEK_PX) {
       ctx.globalAlpha *= TEXT_INK;
       ctx.fillStyle = o.color;
       for (const line of lay.lines) {

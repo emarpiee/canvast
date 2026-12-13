@@ -14,6 +14,7 @@ import { EditorState, selectionKey } from "../app/editor-state";
 import { renderFrame } from "../render/canvas2d-renderer";
 import type { Theme } from "../render/canvas2d-renderer";
 import { batchRuns, drawObjects, drawOverlays, drawCropGhost } from "../render/scene-renderer";
+import { lettersDrawn } from "../render/draw-text";
 import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
 import { coverObject, projectObject, projectedAs } from "../render/projection";
@@ -370,6 +371,13 @@ export function createCanvasView(d: CanvasViewDeps) {
       }
       /** What reaches `area` of a picture (and what lies within an effect's reach of it), projected into the picture's own viewport: a
        * preview's is wider than the view, at a quarter of its pixels. Each thing's place is noted for an edit's areas. */
+      /** Draws, telling the picture the smallest text it drew in letters (a shrunk picture with letters where the view has bars is laid last). */
+      const lettered = (draw: () => boolean): boolean => {
+        lettersDrawn.min = Infinity;
+        const pending = draw();
+        if (lettersDrawn.min < Infinity) retained.letters(lettersDrawn.min);
+        return pending;
+      };
       const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
         const seen = visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true);
@@ -381,7 +389,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         }
         return list;
       };
-      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at, drawn) => drawObjects(c, listArea(area, at, drawn), assets, drawn.vp, drawn.px, theme, undefined, lod, area), (area, at, drawn) => {
+      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at, drawn) => lettered(() => drawObjects(c, listArea(area, at, drawn), assets, drawn.vp, drawn.px, theme, undefined, lod, area)), (area, at, drawn) => {
         let n = 0;
         for (const { cam: vc, index: ix } of index.views(at)) n += ix.query(vc, drawn.vp, 8, area).candidates;
         return n;
@@ -400,7 +408,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         size: (l) => (l as { objs: ProjectedObject[] }).objs.length,
         draw: (c, l, from, to, drawn) => {
           const { objs, runs, area } = l as { objs: ProjectedObject[]; runs: ReturnType<typeof batchRuns>; area: { minX: number; minY: number; maxX: number; maxY: number } };
-          return drawObjects(c, objs.slice(from, to), assets, drawn.vp, drawn.px, theme, runs, lod, area);
+          return lettered(() => drawObjects(c, objs.slice(from, to), assets, drawn.vp, drawn.px, theme, runs, lod, area));
         },
         end: (l, at) => {
           const { onAdjusted } = l as { onAdjusted: boolean[] };
