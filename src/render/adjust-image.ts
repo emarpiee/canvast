@@ -56,18 +56,19 @@ function boxBlur(d: Uint8ClampedArray, w: number, h: number, r: number): Float32
 
 /** Draw into `c` what `draw` paints, adjusted: blur while drawing, then the colour of every pixel, sharpening and grain. */
 /** `ref`: the size (px) a blur of 100 % is 2 % of; default the longer side of `c` (a shape passes its own, so blur does not depend on what part of it is drawn). */
-export function adjustInto(c: HTMLCanvasElement, draw: (g: CanvasRenderingContext2D) => void, a: Adjust, ref?: number): boolean {
+/** `at`: where `c`'s first pixel is from where grain and pixel cells start (see `pixelateInto`); none: from `c`'s corner. */
+export function adjustInto(c: HTMLCanvasElement, draw: (g: CanvasRenderingContext2D) => void, a: Adjust, ref?: number, at?: { x: number; y: number }): boolean {
   // a stack: the first layer is made from the picture, each next one from the result before it
   const layers = layersOf(a);
   if (layers.length > 1) {
-    if (!adjustInto(c, draw, single(layers[0]!), ref)) return false;
+    if (!adjustInto(c, draw, single(layers[0]!), ref, at)) return false;
     for (const l of layers.slice(1)) {
       const prev = document.createElement("canvas");
       prev.width = c.width;
       prev.height = c.height;
       prev.getContext("2d")!.drawImage(c, 0, 0);
       c.getContext("2d")!.clearRect(0, 0, c.width, c.height);
-      if (!adjustInto(c, (g) => g.drawImage(prev, 0, 0), single(l), ref)) return false;
+      if (!adjustInto(c, (g) => g.drawImage(prev, 0, 0), single(l), ref, at)) return false;
     }
     return true;
   }
@@ -118,7 +119,7 @@ export function adjustInto(c: HTMLCanvasElement, draw: (g: CanvasRenderingContex
         const i = (y * w + x) * 4;
         if (d[i + 3] === 0) continue;
         // (a grain as coarse as its size; with colour, each channel partly its own noise)
-        const gx = Math.floor(x / size), gy = Math.floor(y / size);
+        const gx = Math.floor((x + (at?.x ?? 0)) / size), gy = Math.floor((y + (at?.y ?? 0)) / size);
         const n = hash(gx, gy) * amount;
         d[i] = d[i]! + n;
         d[i + 1] = d[i + 1]! + (k ? (1 - k) * n + k * hash(gx + 7919, gy) * amount : n);
@@ -127,7 +128,7 @@ export function adjustInto(c: HTMLCanvasElement, draw: (g: CanvasRenderingContex
     }
   }
   g.putImageData(img, 0, 0);
-  if (a.pixelate) pixelateInto(c, pixelCell(a.pixelate, ref ?? Math.max(w, h)), a.pixelShape === "dots");
+  if (a.pixelate) pixelateInto(c, pixelCell(a.pixelate, ref ?? Math.max(w, h)), a.pixelShape === "dots", at);
   return true;
 }
 

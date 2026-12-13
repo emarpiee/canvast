@@ -57,21 +57,27 @@ export function typedBlur(src: HTMLCanvasElement, type: BlurType, sigma: number,
   return out.canvas;
 }
 
-/** `c` made of square cells `cell` px wide (each one colour): drawn small with no smoothing, then large again; `dots`: each cell a round dot. */
-export function pixelateInto(c: HTMLCanvasElement, cell: number, dots = false): void {
+/**
+ * `c` made of square cells `cell` px wide (each one colour): drawn small with no smoothing, then large again; `dots`: each cell a round dot.
+ * `at`: where `c`'s first pixel is from where the cells start (px of `c`), so that any part of a larger picture made apart (a strip of it
+ * uncovered by a pan, B30) has its cells where the whole one has them; without it the cells are stretched to fill `c` exactly.
+ */
+export function pixelateInto(c: HTMLCanvasElement, cell: number, dots = false, at?: { x: number; y: number }): void {
   if (!(cell >= 2)) return;
   const w = c.width, h = c.height;
-  const sw = Math.max(1, Math.round(w / cell)), sh = Math.max(1, Math.round(h / cell));
+  const fx = at ? Math.floor(at.x / cell) * cell - at.x : 0, fy = at ? Math.floor(at.y / cell) * cell - at.y : 0; // (where the first cell starts in `c`)
+  const sw = Math.max(1, at ? Math.ceil((w - fx) / cell) : Math.round(w / cell)), sh = Math.max(1, at ? Math.ceil((h - fy) / cell) : Math.round(h / cell));
+  const cw = at ? cell : w / sw, ch = at ? cell : h / sh; // (a cell's size in `c`)
   const small = layer(2, sw, sh);
   small.imageSmoothingEnabled = true;
   small.imageSmoothingQuality = "high";
-  small.drawImage(c, 0, 0, sw, sh);
+  small.drawImage(c, fx, fy, sw * cw, sh * ch, 0, 0, sw, sh);
   const g = c.getContext("2d")!;
   g.save();
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, w, h);
   g.imageSmoothingEnabled = false;
-  g.drawImage(small.canvas, 0, 0, sw, sh, 0, 0, w, h);
+  g.drawImage(small.canvas, 0, 0, sw, sh, fx, fy, sw * cw, sh * ch);
   if (dots) {
     // (round cells: a dot in each, the rest cleared; one pattern stretched to the cells, so it is one draw however many there are)
     const DOT = 64;
@@ -81,7 +87,7 @@ export function pixelateInto(c: HTMLCanvasElement, cell: number, dots = false): 
     d.fill();
     const pat = g.createPattern(d.canvas, "repeat");
     if (pat) {
-      pat.setTransform(new DOMMatrix().scale(w / sw / DOT, h / sh / DOT));
+      pat.setTransform(new DOMMatrix().translate(fx, fy).scale(cw / DOT, ch / DOT));
       g.globalCompositeOperation = "destination-in";
       g.fillStyle = pat;
       g.fillRect(0, 0, w, h);
