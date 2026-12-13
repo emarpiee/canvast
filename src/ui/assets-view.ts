@@ -349,7 +349,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     <div class="assets-place-zone drop-zone" data-testid="assets-place-zone" hidden>${ICONS.mapPin}<span></span></div>
     <div class="assets-bar" role="toolbar" aria-label="Library">
       <div class="assets-searchbox">
-              <input type="search" class="assets-search" data-testid="assets-search" placeholder="Search" title="Search by name, type or tag; #tag is a tag, .png a file type; width>1000, ratio:16x9, orientation:portrait, colour:red filter by what the picture is" aria-label="Search the library">
+              <input type="search" class="assets-search" data-testid="assets-search" placeholder="Search" title="Search: name, #tag, .png, width>1000…" aria-label="Search the library">
         <button type="button" class="cs-clear" aria-label="Clear the search" title="Clear the search" hidden>${ICONS.x}</button>
         ${saveToggleHtml()}
         ${searchHelpButton()}
@@ -370,7 +370,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         <option value="pixels">Most pixels</option><option value="type">Type A–Z</option><option value="tags">Tags A–Z</option><option value="folder">Folder A–Z</option><option value="favourite">Favourites</option><option value="width">Widest</option><option value="height">Tallest</option><option value="canvases">Most canvases</option>
       </select>
       <button type="button" class="assets-btn is-icon" data-action="sort-dir" data-testid="assets-sort-dir" aria-pressed="false">${ICONS.arrowUpDown}</button>
-      <button type="button" class="assets-btn is-icon is-primary" data-action="reset-filters" data-testid="assets-reset-filters" aria-label="Reset all filters" title="Reset all filters: the search, All, Newest, the whole library" hidden>${ICONS.funnelX}</button>
+      <button type="button" class="assets-btn is-icon is-primary" data-action="reset-filters" data-testid="assets-reset-filters" aria-label="Reset all filters" title="Reset all filters" hidden>${ICONS.funnelX}</button>
       <span class="assets-sep" role="separator"></span>
       <span class="split assets-import"><button type="button" class="assets-btn" data-action="import" data-testid="assets-import">${ICONS.arrowDownToLine}<span>Import</span></button><button type="button" class="assets-btn is-icon" data-action="import-menu" data-testid="assets-import-menu" data-arrow-only aria-haspopup="menu" aria-label="Files or a folder" title="Bring in files, or a folder">${ICONS.chevronDown}</button></span>
       <span class="assets-sep" role="separator"></span>
@@ -388,7 +388,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       <div class="assets-main">
         <div class="assets-scroll"><div class="assets-list-head"><span></span>${COLUMNS.map(headCell).join("")}</div><div class="assets-grid" role="list" data-testid="assets-grid"></div></div><div class="assets-trash" data-testid="assets-trash" hidden></div>
         <div class="assets-floats">
-        <div class="assets-filtered" data-testid="assets-filtered" role="status" hidden>${ICONS.funnelX}<span class="assets-filtered-text"></span><button type="button" data-action="show-all" data-testid="assets-show-all">Show all items</button><button type="button" data-testid="assets-remove-missing" data-command="library.removeMissing" title="Items whose file is gone leave the library; those a canvas uses stay" hidden>Remove missing items</button></div>
+        <div class="assets-filtered" data-testid="assets-filtered" role="status" hidden>${ICONS.funnelX}<span class="assets-filtered-text"></span><button type="button" data-action="show-all" data-testid="assets-show-all">Show all items</button><button type="button" data-testid="assets-remove-missing" data-command="library.removeMissing" title="Remove items whose file is gone" hidden>Remove missing items</button></div>
         <button type="button" class="assets-to-top" data-action="to-top" data-testid="assets-to-top" title="Back to top (Home)" hidden>${ICONS.arrowUpToLine}Back to top</button>
         </div>
         <div class="viewer" data-testid="slide-view" role="region" aria-label="Viewer" tabindex="-1" hidden>
@@ -408,7 +408,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
             <div class="viewer-tools">
             <div class="viewer-zoom" role="group" aria-label="Zoom">
               <button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (-)">${ICONS.minus}</button>
-              <button type="button" data-zoom="reset" class="viewer-zoom-pct" aria-label="Zoom level" title="Fit the picture, or show it at 100% (double-click the picture too)">Fit</button>
+              <button type="button" data-zoom="reset" class="viewer-zoom-pct" aria-label="Zoom level" title="Fit or 100% (double-click)">Fit</button>
               <button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">${ICONS.plus}</button>
             </div>
               <button type="button" class="vbtn" data-act="fullscreen" aria-label="Full screen" title="Full screen">${ICONS.maximize}</button>
@@ -428,7 +428,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     </div>
     <footer class="hud-bottom assets-statusbar" data-testid="assets-statusbar">
       <div class="hud-readout assets-readout" aria-live="off">
-        <span class="assets-hidden-bar" data-testid="hidden-mode-bar" role="status" title="Hidden mode: only hidden items are listed, and what you do here is done to them" hidden>${ICONS.eyeClosed}<span class="assets-hidden-label">Hidden mode</span><button type="button" data-action="hidden-stay" data-testid="hidden-mode-stay" aria-pressed="false" aria-label="Stay hidden outside" title="Pin hidden mode: stay in it when leaving the library (also in Settings > Privacy)">${ICONS.pin}</button><button type="button" data-action="exit-hidden" data-testid="hidden-mode-exit" aria-label="Exit hidden mode" title="Exit hidden mode: the hidden items leave this screen, still unlocked (devices they are shared with can open them)">${ICONS.logOut}Exit</button><button type="button" data-action="lock-hidden" data-testid="hidden-mode-lock" aria-label="Lock the hidden items" title="Lock: nothing opens the hidden items, here or on a shared device, until the password is typed again" hidden>${ICONS.lockKeyhole}Lock</button></span>
+        <span class="assets-hidden-bar" data-testid="hidden-mode-bar" role="status" title="Hidden mode" hidden>${ICONS.eyeClosed}<span class="assets-hidden-label">Hidden mode</span><button type="button" data-action="hidden-stay" data-testid="hidden-mode-stay" aria-pressed="false" aria-label="Stay hidden outside" title="Stay in hidden mode">${ICONS.pin}</button><button type="button" data-action="exit-hidden" data-testid="hidden-mode-exit" aria-label="Exit hidden mode" title="Exit hidden mode (stays unlocked)">${ICONS.logOut}Exit</button><button type="button" data-action="lock-hidden" data-testid="hidden-mode-lock" aria-label="Lock the hidden items" title="Lock hidden items" hidden>${ICONS.lockKeyhole}Lock</button></span>
         <span class="assets-count" data-testid="assets-count"></span>
         <span class="assets-picked" data-testid="assets-picked" hidden></span>
         <span class="assets-total" data-testid="assets-total"></span>
@@ -440,7 +440,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         <span class="hud-sep assets-size-sep" role="separator"></span>
         <label class="assets-size" title="Thumbnail size">${ICONS.moveDiagonal}<input type="range" min="96" max="240" step="24" value="144" aria-label="Thumbnail size"></label>
         <span class="hud-sep" role="separator"></span>
-        <button type="button" data-action="reload-library" data-testid="assets-reload" aria-label="Reload the library" title="Reload the library: read it again and draw every card anew (when something looks out of date)">${ICONS.reloadLibrary}</button>
+        <button type="button" data-action="reload-library" data-testid="assets-reload" aria-label="Reload the library" title="Reload the library">${ICONS.reloadLibrary}</button>
       </div>
     </footer>
     <div class="place-menu" role="menu" aria-label="Place on" data-testid="place-menu" hidden></div>`;
@@ -2178,7 +2178,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const section = (id: string, title: string, add: string, body: string): string => {
       const closed = ui.closed.includes(id);
       return `<section class="side-sec${closed ? " is-closed" : ""}" data-sec="${id}">
-        <div class="side-head" draggable="true" title="Drag to move this section (or Alt+Up and Alt+Down on its name)"><button type="button" class="side-sec-toggle" data-sec-toggle="${id}" aria-expanded="${!closed}" aria-label="${title}">${closed ? ICONS.chevronRight : ICONS.chevronDown}<h2>${title}</h2></button>${add}</div>
+        <div class="side-head" draggable="true" title="Drag to move (Alt+Up/Down)"><button type="button" class="side-sec-toggle" data-sec-toggle="${id}" aria-expanded="${!closed}" aria-label="${title}">${closed ? ICONS.chevronRight : ICONS.chevronDown}<h2>${title}</h2></button>${add}</div>
         ${closed ? "" : body}</section>`;
     };
     /** A long list shows its first rows and a full-width button for the rest (remembered on this device); the row in use always shows. */
@@ -2391,12 +2391,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       <div class="asset-facts"><span>${fmtBytes(bytes)} in all</span><span>${unused} of ${n} not used on any canvas</span></div>
       ${tagsAndFolderHtml(ents, true)}
       <div class="asset-actions">
-        <button type="button" class="assets-btn" data-action="rename-all" data-testid="bulk-rename" title="Rename them together: enumerate, replace text, add text, change the extension (F2)"${dis}>${ICONS.textCursorInput}<span>Rename ${n}…</span></button>
-        ${session.readOnly ? "" : `<button type="button" class="assets-btn" data-action="thumb-all" data-testid="bulk-thumb" aria-haspopup="dialog" title="Give the selected items one custom thumbnail, or their own pictures again">${ICONS.fileImage}<span>Thumbnail…</span></button>`}
+        <button type="button" class="assets-btn" data-action="rename-all" data-testid="bulk-rename" title="Rename together (F2)"${dis}>${ICONS.textCursorInput}<span>Rename ${n}…</span></button>
+        ${session.readOnly ? "" : `<button type="button" class="assets-btn" data-action="thumb-all" data-testid="bulk-thumb" aria-haspopup="dialog" title="Custom thumbnail">${ICONS.fileImage}<span>Thumbnail…</span></button>`}
         <button type="button" class="assets-btn" data-action="slideshow-all" data-testid="bulk-slideshow" title="Play the selected items as a slideshow">${ICONS.presentation}<span>Slideshow of these</span></button>
         <button type="button" class="assets-btn" data-action="export-files-all" data-testid="bulk-export-files" title="${EXPORT_WORDS.zip("items").hint}: a plain ZIP that any tool opens"${placeable ? "" : " disabled"}>${ICONS.fileArchive}<span>${EXPORT_WORDS.zip("items").label}</span></button>
         <button type="button" class="assets-btn" data-action="export-all" data-testid="bulk-export" title="The selected items with their tags, notes and folders: ${EXPORT_WORDS.canvast("items").hint}"${placeable ? "" : " disabled"}>${ICONS.fileOutput}<span>${EXPORT_WORDS.canvast("items").label}</span></button>
-        <button type="button" class="assets-btn is-danger" data-action="delete-all" data-testid="bulk-delete" title="Delete the selected items that are on no canvas from the library"${unused ? "" : " disabled"}${dis}>${ICONS.trash2}<span>Delete ${unused} unused</span></button>
+        <button type="button" class="assets-btn is-danger" data-action="delete-all" data-testid="bulk-delete" title="Delete those on no canvas"${unused ? "" : " disabled"}${dis}>${ICONS.trash2}<span>Delete ${unused} unused</span></button>
         ${unused < n ? `<p class="asset-note">${n - unused} in use ${n - unused === 1 ? "is" : "are"} kept: remove their instances from the canvases first, or delete them everywhere.</p>
           <button type="button" class="assets-btn is-danger" data-action="delete-everywhere" data-testid="bulk-delete-everywhere"${dis}>${ICONS.trash2}<span>Delete ${n} everywhere…</span></button>` : ""}
       </div>`;
@@ -2475,7 +2475,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           ? `<div class="asset-quick">
                <button type="button" class="assets-btn is-icon" data-action="favorite" data-testid="asset-favorite" aria-pressed="${fav}" aria-label="${fav ? "Remove from favourites" : "Add to favourites"}" title="${fav ? "Remove from favourites" : "Add to favourites"}"${session.readOnly ? " disabled" : ""}>${ICONS.star}</button>
                <button type="button" class="assets-btn is-icon" data-action="hide" data-testid="asset-hide" aria-pressed="${hid}" aria-label="${hid ? "Show it again in the library" : "Hide it from the library"}" title="${hid ? "Show it again in the library" : "Hide it from the library (it stays in the Hidden list)"}"${session.readOnly ? " disabled" : ""}>${ICONS.eyeClosed}</button>
-               ${session.readOnly ? "" : `<button type="button" class="assets-btn is-icon" data-action="thumb" data-testid="asset-thumb" aria-haspopup="dialog" aria-label="Custom thumbnail" title="Custom thumbnail: one you uploaded before, a picture of the library, a new one, or its own again">${ICONS.fileImage}</button>`}
+               ${session.readOnly ? "" : `<button type="button" class="assets-btn is-icon" data-action="thumb" data-testid="asset-thumb" aria-haspopup="dialog" aria-label="Custom thumbnail" title="Custom thumbnail">${ICONS.fileImage}</button>`}
                ${e.present ? `<span class="split"><button type="button" class="assets-btn is-primary" data-action="place" data-testid="asset-place"${ro} title="Place on ${esc(where)}" aria-label="Place on canvas">${ICONS.mapPin}<span>Place</span></button><button type="button" class="assets-btn is-primary is-icon" data-action="place-menu" data-testid="asset-place-menu" data-arrow-only${ro} aria-haspopup="menu" aria-label="Place on another canvas or a new one" title="Place on another canvas or a new one">${ICONS.chevronDown}</button></span>` : ""}
              </div>`
           : ""
@@ -2500,11 +2500,11 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         ${e?.present ? `<button type="button" class="assets-btn" data-action="download" data-testid="asset-download" title="Save a copy of the file">${ICONS.download}<span>Download</span></button>` : ""}
         ${
           !e?.present ? ""
-          : desktopBridge() ? (meta(e).hidden ? (session.storage?.hidden?.isOpen() ? `<button type="button" class="assets-btn" data-action="open-app" data-testid="asset-open-app" title="Open a readable copy in the app your system uses for this kind of file (deleted when the hidden items are locked or the app closes)">${ICONS.externalLink}<span>Open in default app</span></button>` : "") : `<button type="button" class="assets-btn" data-action="open-app" data-testid="asset-open-app" title="Open it in the app your system uses for this kind of file">${ICONS.externalLink}<span>Open in default app</span></button><button type="button" class="assets-btn" data-action="show-file" data-testid="asset-show-file" title="Show its file in your system's file manager, selected in its folder">${ICONS.folderSearch}<span>Show in file manager</span></button>`)
+          : desktopBridge() ? (meta(e).hidden ? (session.storage?.hidden?.isOpen() ? `<button type="button" class="assets-btn" data-action="open-app" data-testid="asset-open-app" title="Open in the system's app">${ICONS.externalLink}<span>Open in default app</span></button>` : "") : `<button type="button" class="assets-btn" data-action="open-app" data-testid="asset-open-app" title="Open it in the app your system uses for this kind of file">${ICONS.externalLink}<span>Open in default app</span></button><button type="button" class="assets-btn" data-action="show-file" data-testid="asset-show-file" title="Show in the file manager">${ICONS.folderSearch}<span>Show in file manager</span></button>`)
           : fileActionsOf(e.name, e.type).canOpen ? `<button type="button" class="assets-btn" data-action="open-tab" data-testid="asset-open-tab" title="Show it in a new browser tab">${ICONS.externalLink}<span>Open in tab</span></button>`
           : ""
         }
-        ${e?.present && editInPhotoCraft && !meta(e).hidden && editableInPhotoCraft(e.name, e.type) ? `<button type="button" class="assets-btn" data-action="photocraft" data-testid="asset-photocraft" title="Open it in PhotoCraft, the photo editor; what it saves becomes a new library item (this file is not written over)">${ICONS.photoCraft}<span>Edit in PhotoCraft</span></button>` : ""}
+        ${e?.present && editInPhotoCraft && !meta(e).hidden && editableInPhotoCraft(e.name, e.type) ? `<button type="button" class="assets-btn" data-action="photocraft" data-testid="asset-photocraft" title="Edit in PhotoCraft (saves a copy)">${ICONS.photoCraft}<span>Edit in PhotoCraft</span></button>` : ""}
         ${e?.present ? `<button type="button" class="assets-btn" data-action="export" data-testid="asset-export" title="With its tags, notes and folder: ${EXPORT_WORDS.canvast("item").hint}">${ICONS.fileOutput}<span>${EXPORT_WORDS.canvast("item").label}</span></button>` : ""}
         ${e ? `<button type="button" class="assets-btn is-danger" data-action="${instances > 0 ? "delete-everywhere" : "delete"}" data-testid="asset-delete" title="${instances > 0 ? "Delete it from the library and from every canvas it is on" : "Delete it from the library"}"${ro}>${ICONS.trash2}<span>Delete…</span></button>` : ""}
       </div>`;
@@ -2802,7 +2802,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const picker = bad ? null : type === "checkbox" ? "checkbox" : type === "date" ? "date" : type === "datetime" && (!f.value || pickerShows(f.value)) ? "datetime-local" : null;
     if (type === "list") {
       const items = f.items ?? (f.value ? f.value.split(/,\s*/).filter(Boolean) : []);
-      return `<div class="field-value field-list tag-chips" role="group" aria-label="Value of ${esc(f.key || `property ${i + 1}`)}" data-prop="value-${i}" data-raw="${esc(f.value)}" data-was="${esc(JSON.stringify(items))}"${f.items ? " data-whole" : ""}>${items.map(itemHtml).join("")}<input class="field-item-input" list="field-value-suggest" placeholder="Add an item" aria-label="Add an item to ${esc(f.key || `property ${i + 1}`)}" title="Enter adds it; Backspace in the empty box removes the last one" maxlength="${MAX_FIELD_VALUE}"${dis}></div>`;
+      return `<div class="field-value field-list tag-chips" role="group" aria-label="Value of ${esc(f.key || `property ${i + 1}`)}" data-prop="value-${i}" data-raw="${esc(f.value)}" data-was="${esc(JSON.stringify(items))}"${f.items ? " data-whole" : ""}>${items.map(itemHtml).join("")}<input class="field-item-input" list="field-value-suggest" placeholder="Add an item" aria-label="Add an item to ${esc(f.key || `property ${i + 1}`)}" title="Enter adds; Backspace removes" maxlength="${MAX_FIELD_VALUE}"${dis}></div>`;
     }
     if (picker === "checkbox") return `<input type="checkbox" class="field-value" data-written="${esc(f.value)}" ${named}${/^true$/i.test(f.value.trim()) ? " checked" : ""}>`;
     if (picker) return `<input type="${picker}"${picker === "datetime-local" && f.value.length > 16 ? ' step="1"' : ""} class="field-value" data-written="${esc(f.value)}" value="${esc(f.value)}" ${named}>`;
@@ -2884,14 +2884,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     ];
     return `
       <section class="asset-sec asset-notes" data-testid="asset-notes">
-        <h3>Properties${kind === "md" ? `<button type="button" class="layer-btn" data-action="props-in-note" data-testid="asset-props-in-note" aria-pressed="${settings.get("notes.propertiesInNote")}" aria-label="Show the properties in the note" title="Show them at the top of the note when it is open (as notes apps do), or here">${ICONS.panelTop}</button>` : ""}</h3>
+        <h3>Properties${kind === "md" ? `<button type="button" class="layer-btn" data-action="props-in-note" data-testid="asset-props-in-note" aria-pressed="${settings.get("notes.propertiesInNote")}" aria-label="Show the properties in the note" title="Show at the top of the note">${ICONS.panelTop}</button>` : ""}</h3>
         <label class="asset-note-label" for="asset-note-box">Description</label>
         <textarea id="asset-note-box" class="asset-note-box" data-prop="note" data-testid="asset-note" rows="4" maxlength="${MAX_NOTE}" placeholder="Anything about it, in plain text"${dis}>${esc(m.note)}</textarea>
         ${autoMissing.length ? `<ul class="asset-fields" data-testid="asset-auto-fields">${autoMissing.map((f, i) => fieldRowHtml(e, f, i, dis, true)).join("")}</ul>` : ""}
         ${rows.length ? `<ul class="asset-fields" data-testid="asset-fields">${fieldsCap.shown.map((f, i) => fieldRowHtml(e, f, i, dis)).join("")}</ul>` : ""}
         ${fieldsCap.long ? showMoreButton({ open: fieldsOpen, hidden: fieldsCap.hidden, attrs: `data-action="show-more" data-list="fields" data-testid="asset-fields-more"` }) : ""}
         <datalist id="field-key-suggest">${keys.map((k) => `<option value="${esc(k)}"></option>`).join("")}</datalist>
-        <button type="button" class="assets-btn" data-action="field-add" data-testid="asset-field-add" title="Add a property with a name you choose (a link, a source, an author...)"${dis}>${ICONS.fieldAdd}<span>Add a property</span></button>
+        <button type="button" class="assets-btn" data-action="field-add" data-testid="asset-field-add" title="Add a property"${dis}>${ICONS.fieldAdd}<span>Add a property</span></button>
       </section>`;
   };
 

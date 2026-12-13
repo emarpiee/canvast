@@ -190,7 +190,7 @@ test("New note makes a markdown note in the open folder and opens it to write in
   }), name.source);
   await expect.poll(() => folderOf(/^Note /)).toBe("Notes");
   await p.getByTestId("slide-view").locator('[data-act="close"]').click();
-  await expect(p.getByTestId("slide-view")).toBeHidden();
+  await expect(p.getByTestId("slide-view"), `closed: ${JSON.stringify(await p.evaluate(() => ({ moving: window.__canvastDebug.viewMoving(), tool: window.__canvastDebug.tool(), focus: document.activeElement?.outerHTML.slice(0, 140), list: !!document.querySelector(".combo-pop"), dialog: document.querySelector("dialog[open]")?.textContent?.slice(0, 120) ?? null })))}`).toBeHidden();
   await p.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f-comics", "Comics"));
   await p.getByTestId("assets-side").getByRole("button", { name: /^Comics/ }).click({ position: { x: 24, y: 8 } });
   await p.getByTestId("new-note").click();
@@ -308,7 +308,7 @@ test("a note's properties (YAML, as notes apps write them) are its item's tags, 
   const p = app.page;
   // (written into the file when asked for: Settings > Notes; off by default)
   await p.getByTestId("view-settings").click();
-  await p.getByRole("tab", { name: "Notes", exact: true }).click();
+  await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-set="notes.writeProps"]').click({ force: true });
   // (on before the note is read: a tag later written into its file depends on it; failed twice in Firefox at that write)
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.getSetting("notes.writeProps"))).toBe(true);
@@ -450,7 +450,7 @@ test("a note's preview shows the pictures it links to (and an ![[embed]]), on th
   await expect.poll(() => read(hashOf(NOTE), "reds"), { timeout: 10_000 }).toBeGreaterThan(500);
   // Settings > Notes, Preview look: Dark draws its preview on dark paper at once (Auto, the default, follows the app's theme).
   await p.getByTestId("view-settings").click();
-  await p.getByRole("tab", { name: "Notes", exact: true }).click();
+  await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.look"] select').selectOption("dark");
   await command(p, "go.library");
   await expect.poll(() => read(hashOf(NOTE), "corner"), { timeout: 10_000 }).toBeLessThan(80);
@@ -642,7 +642,7 @@ test("a note's card lays its page out at its own size: a side handle flows the w
   expect((await cardNow()).pixelW).toBe(c1.pixelW);
   // Part: the bottom handle sets the height, and it stays.
   await p.getByTestId("view-settings").click();
-  await p.getByRole("tab", { name: "Notes", exact: true }).click();
+  await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.cardShows"] select').selectOption("part");
   await command(p, "go.canvas");
   c = await frame();
@@ -655,7 +655,7 @@ test("a note's card lays its page out at its own size: a side handle flows the w
   expect((await cardNow()).pixelH, "not fitted again").toBe(cut.pixelH);
   // Back to Whole note: the existing card is the whole note again at once.
   await p.getByTestId("view-settings").click();
-  await p.getByRole("tab", { name: "Notes", exact: true }).click();
+  await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.cardShows"] select').selectOption("whole");
   await command(p, "go.canvas");
   await expect.poll(async () => (await cardNow()).pixelH).toBe(before.pixelH);
@@ -1004,7 +1004,7 @@ test("Cards show properties: a card shows the note's chosen properties, at once"
 test("Settings > Notes: Save on close saves without asking; Notes open in sets the mode; the / menu offers blocks at a line's start, never inside a word", async ({ app }) => {
   const p = app.page;
   await p.getByTestId("view-settings").click();
-  await p.getByRole("tab", { name: "Notes", exact: true }).click();
+  await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-set="notes.saveOnClose"]').click({ force: true });
   await p.locator('[data-row="notes.editorMode"] select').selectOption("source");
   await command(p, "go.library");
@@ -1038,7 +1038,7 @@ test("the Note tool (M) makes a note file in the Notes folder, places its card a
   const objs = () => p.evaluate(() => window.__canvastDebug.objects() as unknown as Array<{ id: string; kind: string; assetId?: string; z: number }>);
   // Its name is the pattern of Settings > Notes > New note name.
   await p.getByTestId("view-settings").click();
-  await p.getByRole("tab", { name: "Notes", exact: true }).click();
+  await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.name"] input').fill("Idea {yyyy}");
   await p.locator('[data-row="notes.name"] input').press("Tab");
   await command(p, "go.canvas");
@@ -1074,7 +1074,7 @@ test("the Note tool (M) makes a note file in the Notes folder, places its card a
   await expect(card(p, made.assetId!)).toContainText("Buy paper");
   // Settings > Notes > Canvas files: Window opens it centred over the canvas; a press beside it closes it.
   await p.getByTestId("view-settings").click();
-  await p.getByRole("tab", { name: "Notes", exact: true }).click();
+  await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-row="notes.panelMode"] select').selectOption("window");
   await command(p, "go.canvas");
   const mb = (await p.evaluate((i) => window.__canvastDebug.objectScreen(i), made.id))!.box;

@@ -198,7 +198,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       },
     },
     {
-      id: "planner.removeTask", group: "Tasks", title: "Delete task", icon: ICONS.trash2, hint: "Take the task's line out of its note", risk: "edit", why: writable,
+      id: "planner.removeTask", group: "Tasks", title: "Delete task", icon: ICONS.trash2, hint: "Take the task's line out of its note", risk: "confirm", why: writable,
       options: [...taskAt],
       exec: (o) => rewrite(str(o, "note"), (text) => removeTask(text, { line: num(o, "line"), raw: str(o, "raw") })),
     },
@@ -229,7 +229,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       }),
     },
     {
-      id: "planner.removeCard", group: "Boards", title: "Delete card", icon: ICONS.trash2, hint: "Take a card off the board", risk: "edit", why: writable,
+      id: "planner.removeCard", group: "Boards", title: "Delete card", icon: ICONS.trash2, hint: "Take a card off the board", risk: "confirm", why: writable,
       options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => {
         const c = b.columns[num(o, "col")];
@@ -279,7 +279,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       }),
     },
     {
-      id: "planner.removeColumn", group: "Boards", title: "Delete column", icon: ICONS.trash2, hint: "The column and its cards", risk: "edit", why: writable,
+      id: "planner.removeColumn", group: "Boards", title: "Delete column", icon: ICONS.trash2, hint: "The column and its cards", risk: "confirm", why: writable,
       options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => (b.columns[num(o, "col")] ? (b.columns.splice(num(o, "col"), 1), b) : null)),
     },
@@ -320,7 +320,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       },
     },
     {
-      id: "planner.removeEvent", group: "Calendar", title: "Delete event", icon: ICONS.trash2, hint: "Take the event out of its calendar", risk: "confirm", asks: true, why: writable,
+      id: "planner.removeEvent", group: "Calendar", title: "Delete event", icon: ICONS.trash2, hint: "Take the event out of its calendar", risk: "confirm", why: writable,
       options: [calOpt, { name: "uid", type: "text", doc: "The event", required: true }, { name: "day", type: "text", doc: "Only this day of a repeating event" }],
       exec: (o) => calendarEdit(str(o, "calendar"), (events) => {
         const e = events.find((x) => x.uid === str(o, "uid"));

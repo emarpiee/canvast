@@ -148,7 +148,7 @@ export function createPhotoCraft(deps: PhotoCraftDeps): PhotoCraftApp {
   // the one before it, which is gone by then: "not in the library", and two of the file)
   let saving: Promise<void> = Promise.resolve();
   // (a save in PhotoCraft, kept in canvast: a command, as every change is (ADR 0205); PhotoCraft's own, so the person's alone and not recorded)
-  commands.setProvider("photocraft-save", () => [
+  commands.setProvider("photocraft-save", () => !integrated("photocraft") ? [] : [ // (the lite edition carries no integration: no command of it either)
     { id: "photocraft.saved", group: "PhotoCraft", kind: "photocraft", title: "Keep PhotoCraft saves", hint: "A new version, or a new item", risk: "refused", record: false, why: () => null,
       options: [{ name: "name", type: "text", doc: "the file's name", required: true }, { name: "blob", type: "json", doc: "what it saved (in the page)", required: true }],
       exec: (o) => (o["blob"] instanceof Blob ? saved(String(o["name"]), o["blob"]) : { ok: false, error: '"blob" is the file (in the page).' }) },

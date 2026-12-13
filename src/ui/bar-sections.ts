@@ -21,7 +21,6 @@ export const SECTIONS: readonly Section[] = [
   { id: "mask", label: "Mask", icon: ICONS.maskMenu },
   { id: "look", label: "Appearance", icon: ICONS.paintBucket },
   { id: "text", label: "Text", icon: ICONS.type },
-  { id: "textoutline", label: "Text outline", icon: ICONS.outlineOptions },
   { id: "paragraph", label: "Paragraph", icon: ICONS.textBox },
   { id: "shape", label: "Shape", icon: ICONS.shapeTool },
   // (a speech balloon, a text in a shape, a connector: what was the Speech balloon panel)

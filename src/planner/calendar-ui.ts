@@ -131,7 +131,7 @@ export async function eventDialog(store: PlannerStore, o: { day: Day; event?: Ca
       ${fieldHtml("Calendar", `<select class="prompt-input" name="calendar">${cals.map((c) => `<option value="${esc(c.row.hash)}"${c.row.hash === calNow ? " selected" : ""}>${esc(c.calendar.name)}</option>`).join("")}</select>`)}
       ${fieldHtml("Place", `<input type="text" class="prompt-input" name="location" value="${esc(e?.location ?? "")}" autocomplete="off">`)}
       ${fieldHtml("Notes", `<textarea class="prompt-input" name="notes" rows="3">${esc(e?.notes ?? "")}</textarea>`)}
-      <div class="confirm-actions"><button type="button" value="cancel">Cancel</button><button type="button" class="is-primary" value="ok" data-command="planner.saveEvent">Save</button></div>`,
+      <div class="confirm-actions"><button type="button" value="cancel">Cancel</button><button type="button" class="is-primary" value="ok" data-command="planner.saveEvent">${ICONS.save}Save</button></div>`,
   });
   const f = (n: string): HTMLInputElement => dlg.querySelector<HTMLInputElement>(`[name="${n}"]`)!;
   const syncAllDay = (): void => {

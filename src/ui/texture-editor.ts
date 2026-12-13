@@ -130,7 +130,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
       <p class="op-note" data-tex-note role="status"></p>
     </div>
     <div class="tex-fields">
-      <div class="tex-random"><button type="button" class="colour-save" data-tex-random title="Randomize the options: scale, turn, place, space, grid and how each copy varies">${ICONS.dice5}<span>Randomize</span></button><button type="button" class="colour-save" data-tex-reset data-testid="tex-reset" title="Reset the options; or double-click one's name for that one">${ICONS.listRestart}<span>Reset</span></button></div>
+      <div class="tex-random"><button type="button" class="colour-save" data-tex-random title="Randomize">${ICONS.dice5}<span>Randomize</span></button><button type="button" class="colour-save" data-tex-reset data-testid="tex-reset" title="Reset the options; or double-click one's name for that one">${ICONS.listRestart}<span>Reset</span></button></div>
       ${select(CHOICES[0]!)}
       ${FIELDS.map((f) => number(f)).join("")}
       ${select(CHOICES[1]!)}

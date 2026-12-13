@@ -32,7 +32,7 @@ export function mountAdjustPanel(host: HTMLElement, editor: EditorState, actions
   panel.innerHTML = panelHtml({
     title: "Adjust",
     tools: `<button type="button" class="layer-btn" data-reset aria-label="Reset the adjustments" title="Reset the adjustments of the selected pictures">${ICONS.listRestart}</button>`,
-    sub: `<label class="adj-backdrop" data-adj-backdrop hidden title="The adjustments are made on what is under the shape, inside its outline, not on the shape itself"><input type="checkbox" data-testid="adjust-backdrop">${ICONS.adjustShape}<span>Adjust what is under it</span></label><div data-adj-sub></div>`,
+    sub: `<label class="adj-backdrop" data-adj-backdrop hidden title="Adjusts what is under the shape"><input type="checkbox" data-testid="adjust-backdrop">${ICONS.adjustShape}<span>Adjust what is under it</span></label><div data-adj-sub></div>`,
     body: `<div class="adjust-body"></div>`,
     foot: `<div data-adj-foot></div>`,
   });

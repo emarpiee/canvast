@@ -75,6 +75,9 @@ test("colour picker package: six layouts (the triangle and the circle too), plan
   await page.mouse.click(w.x + w.width / 2 - r * 0.866 + 1, w.y + w.height / 2 + r / 2 - 1);
   expect(Math.max(...(await rgbOf())), "the black corner").toBeLessThan(16);
   await cp.locator("[data-view-select]").selectOption("circle");
+  // (the disc is hue and saturation; its brightness is the slider under it, still black from the triangle's corner: full first)
+  await cp.getByRole("spinbutton", { name: "Value" }).fill("100");
+  await cp.getByRole("spinbutton", { name: "Value" }).press("Enter");
   const c = (await cp.locator(".cp-disc").boundingBox())!;
   await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
   const [r0, g0, b0] = await rgbOf();

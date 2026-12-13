@@ -1053,7 +1053,7 @@ test("viewer: opens from a card, steps through the library with a filmstrip, and
   const before = await p.getByTestId("asset-card").nth(0).getAttribute("data-hash");
   if (await p.getByTestId("asset-inspector").isHidden()) await p.keyboard.press("i");
   await p.getByTestId("asset-delete").click();
-  await expect(p.getByTestId("asset-card")).toHaveCount(2);
+  await expect(p.getByTestId("asset-card"), `deleted: ${JSON.stringify(await p.evaluate(() => ({ moving: window.__canvastDebug.viewMoving(), tool: window.__canvastDebug.tool(), focus: document.activeElement?.outerHTML.slice(0, 140), list: !!document.querySelector(".combo-pop"), dialog: document.querySelector("dialog[open]")?.textContent?.slice(0, 120) ?? null })))}`).toHaveCount(2);
   await expect(viewer).toBeVisible();
   await expect(viewer.locator(".viewer-pos")).toHaveText("1 of 2");
   await expect(viewer.locator(".film-item.is-current")).toHaveAttribute("data-hash", before!);

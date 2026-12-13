@@ -43,7 +43,7 @@ export function openLibraryPicker(anchor: HTMLElement | null, items: readonly Li
     pop.className = anchor ? "lib-pick" : "lib-pick is-centred";
     pop.setAttribute("role", "dialog");
     pop.setAttribute("aria-label", `Choose a ${one} from the library`);
-    pop.innerHTML = `<div class="lib-head"><input type="search" data-lib-search placeholder="${items.length ? `Search ${items.length === 1 ? `the ${one}` : `the ${plural(items.length, one, many)}`}` : `No ${many} in the library`}" aria-label="Search the ${many} of the library by name" autocomplete="off">${opts.importFiles ? `<button type="button" class="assets-btn" data-lib-import title="Choose files on this device: they are put in the library and the first one is used">${ICONS.arrowDownToLine}<span>Import…</span></button>` : ""}</div><div class="lib-grid" data-lib-grid></div><p class="op-note" data-lib-empty hidden></p>`;
+    pop.innerHTML = `<div class="lib-head"><input type="search" data-lib-search placeholder="${items.length ? `Search ${items.length === 1 ? `the ${one}` : `the ${plural(items.length, one, many)}`}` : `No ${many} in the library`}" aria-label="Search the ${many} of the library by name" autocomplete="off">${opts.importFiles ? `<button type="button" class="assets-btn" data-lib-import title="Choose files on this device">${ICONS.arrowDownToLine}<span>Import…</span></button>` : ""}</div><div class="lib-grid" data-lib-grid></div><p class="op-note" data-lib-empty hidden></p>`;
     const grid = pop.querySelector<HTMLElement>("[data-lib-grid]")!;
     const empty = pop.querySelector<HTMLElement>("[data-lib-empty]")!;
     const urls: string[] = [];

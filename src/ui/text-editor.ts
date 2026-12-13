@@ -130,6 +130,8 @@ export function mountTextEditor(
   bar.setAttribute("aria-label", "Text format");
   bar.hidden = true;
   const button = (f: { cmd?: string; menu?: string; icon: string; label: string }): string =>
+    // (the colour is a fill dot, as every colour of the bars: the colour of the words where the selection starts)
+    f.cmd === "colour" ? `<button type="button" class="swatch swatch-paint" data-cmd="colour" aria-haspopup="dialog" aria-expanded="false" aria-label="${f.label}" title="${f.label}"><span data-paint-chip></span></button>` :
     `<button type="button" ${f.menu ? `data-format-menu="${f.menu}" aria-haspopup="menu" aria-expanded="false"` : `data-cmd="${f.cmd}"`} aria-label="${f.label}" title="${f.label}">${f.icon}</button>`;
   // (groups with a line between them, as every bar's, but no names: the owner's choice for this bar, whose tools say what they do)
   bar.innerHTML = FORMAT_GROUPS.map((g) => `<div class="tb-group" role="group" aria-label="${g.name}">${[...g.buttons.map(button), ...g.menus.map((m) => button({ menu: m.id, icon: m.icon, label: m.label }))].join("")}</div>`).join("");
@@ -146,6 +148,7 @@ export function mountTextEditor(
   sizeLabel.title = "Size of the selected text, in px at this zoom. Drag the field to change it.";
   sizeLabel.innerHTML = `<input type="number" data-words-size min="1" max="4000" step="any" inputmode="decimal" aria-label="Size of the selected text (px at this zoom)">`;
   const sizeField = sizeLabel.querySelector<HTMLInputElement>("input")!;
+  const colourChip = bar.querySelector<HTMLElement>('[data-cmd="colour"] [data-paint-chip]')!;
   bar.querySelector('[aria-label="Text"] [data-format-menu="size"]')!.after(sizeLabel);
   scrubNumbers(bar, sizeLabel.title); // (dragged as every number is: shown on the words at once, set as one change on release)
   host.append(box, bar);
@@ -511,6 +514,9 @@ export function mountTextEditor(
     // (the words can be 10% to 1000% of the text's own size: the field stops where they do, never saying a size they cannot have)
     if (own) { sizeField.min = String(Math.round(own * SCALE_RANGE[0] * 100) / 100); sizeField.max = String(Math.round(own * SCALE_RANGE[1] * 100) / 100); }
     sizeField.value = own ? String(Math.round(own * (a && box.contains(a) ? scaleOf(a) : 1) * 100) / 100) : "";
+    const at = a instanceof HTMLElement ? a : (a?.parentElement ?? null);
+    const c = at && box.contains(at) ? getComputedStyle(at).color : getComputedStyle(box).color;
+    colourChip.style.setProperty("--paint", `linear-gradient(${c}, ${c})`);
   };
   liveNumber(sizeField, (v, final) => {
     if (!(v > 0)) return;

@@ -57,6 +57,9 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
 .cp[data-view="circle"] .cp-disc { display: block; }
 .cp-disc-box { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
 .cp-ring { position: absolute; inset: 0; border-radius: 50%; -webkit-mask: radial-gradient(circle farthest-side, transparent 79%, #000 80%); mask: radial-gradient(circle farthest-side, transparent 79%, #000 80%); }
+/* Where the shape turns: a quiet circle just inside the ring (the band between it and the shape); its short tip shows there only. */
+.cp-turn-zone { position: absolute; inset: 11%; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--cp-border); }
+.cp-turn-zone:hover { box-shadow: inset 0 0 0 1px var(--cp-muted); }
 .cp-box { position: absolute; border-radius: var(--cp-radius-sm); box-shadow: 0 0 0 1px var(--cp-border); }
 .cp-area { position: absolute; border-radius: var(--cp-radius-sm); pointer-events: none; }
 .cp-hue { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }

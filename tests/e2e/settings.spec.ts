@@ -8,13 +8,13 @@ test("every setting says what it is on one short line, the rest under its More; 
   const long = await p.locator(".set-row .set-help").evaluateAll((l) => l.map((h) => h.textContent ?? "").filter((t) => t.length > 130));
   expect(long).toEqual([]);
   // Nothing of a row is cut or runs into the next one.
-  await p.getByRole("tab", { name: "Notes", exact: true }).click();
+  await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   const cut = await p.locator('[data-panel="notes"] .set-row').evaluateAll((rows) => rows.filter((r) => {
     const words = r.querySelector(".set-words")!;
     return words.scrollHeight > words.clientHeight + 1 || words.getBoundingClientRect().bottom > r.getBoundingClientRect().bottom + 1;
   }).map((r) => (r as HTMLElement).dataset["row"]));
   expect(cut).toEqual([]);
-  await p.getByRole("tab", { name: "Notes", exact: true }).click();
+  await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   const titles = await p.locator('[data-panel="notes"] :is(.set-card > h3, .set-card > .set-card-head > h3)').allTextContents();
   expect(titles).toEqual(["Editor", "New notes", "Cards and previews", "Properties", "File names", "Links in notes", "Note styles"]);
   // Note styles' Reset all: a style changed goes back with every other, after asking.

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.59 — Crop and Flip work from the chips; shorter tooltips (2026-12-14)
+
+- **Fixed:** Crop, Flip and the other buttons shown straight on a chip bar (a section of a few buttons) did nothing when pressed ([The Properties bar](README.md#the-interface-settings-and-keys))
+- **Changed:** the text format bar's colour is a fill dot showing the selected words' colour, as every colour of the bars ([Text](README.md#text))
+- **Changed:** a text's chips are as a shape's: Appearance shows its colour and outline at once; the outline's width is in the Text chip with the font and size ([The interface](README.md#the-interface-settings-and-keys))
+- **Changed:** the colour picker shows a quiet circle round the square or triangle where a drag turns it, with a short tip there only; the long tip over the wheel is gone ([The colour picker](README.md#the-colour-picker))
+- **Changed:** every tooltip is a few words: what it is, and its key ([The interface](README.md#the-interface-settings-and-keys))
+- **Fixed:** the board switcher is held down while its list is open, as every chooser ([The interface](README.md#the-interface-settings-and-keys))
+- **Fixed:** the Lite edition offered a PhotoCraft command ([The interface](README.md#the-interface-settings-and-keys))
+- **Fixed before release:** in the Notes view, a card or task dragged while notes were still being read could be dropped; deleting a task, card or column asks an AI agent's caller first; the Library and Notes tabs have room between them
+
+### For developers
+
+- `check:titles` also fails on a tooltip (`title="…"` in the markup) over 60 characters. Tests fixed that could never pass (a locator scoped twice, a menu measured while it rises in, the disc read at the triangle's black)
+
 ## 1.4.58 — The Notes view: notes, tasks, boards and a calendar (2026-12-14)
 
 - **Added:** the Notes view, a tab beside Library: every note of the workspace by folder, tag or property, searched, and open in the notes editor beside the list ([The Notes view](README.md#the-notes-view))

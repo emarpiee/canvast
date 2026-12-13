@@ -34,7 +34,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     </div>
     <div class="readonly-banner" role="alert" data-testid="readonly-banner" hidden>
       <span>${esc(readOnlyLine())}</span>
-      ${isGuestPage() ? `<button type="button" data-testid="follow-host" aria-pressed="false" title="Go where the host is, on its canvas, as it moves; moving the view yourself stops it">Follow the host</button>` : `<button type="button" data-action="take-over">Take over</button>`}
+      ${isGuestPage() ? `<button type="button" data-testid="follow-host" aria-pressed="false" title="Follow the host">Follow the host</button>` : `<button type="button" data-action="take-over">Take over</button>`}
     </div>`;
   const crumb = root.querySelector<HTMLButtonElement>(".nav-crumb")!;
   const crumbText = root.querySelector<HTMLElement>(".nav-crumb-text")!;

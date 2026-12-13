@@ -393,6 +393,7 @@ test("Actions bar at the bottom (the default): when a low video brings its playe
   await p.mouse.click(Math.round((b.minX + b.maxX) / 2), Math.round((b.minY + b.maxY) / 2));
   await slow(p.getByTestId("media-bar")).toBeVisible();
   const player = (await p.getByTestId("media-bar").boundingBox())!;
+  await expect(p.getByTestId("context-bar"), `the Actions bar shows: ${JSON.stringify(await p.evaluate(() => ({ moving: window.__canvastDebug.viewMoving(), tool: window.__canvastDebug.tool(), focus: document.activeElement?.outerHTML.slice(0, 140), list: !!document.querySelector(".combo-pop"), dialog: document.querySelector("dialog[open]")?.textContent?.slice(0, 120) ?? null })))}`).toBeVisible();
   const actions = (await p.getByTestId("context-bar").boundingBox())!;
   expect(player.y - (await bottom()), "the player is under the video").toBeLessThan(40);
   expect(actions.y + actions.height <= player.y || actions.y >= player.y + player.height, "the two bars do not overlap").toBe(true);

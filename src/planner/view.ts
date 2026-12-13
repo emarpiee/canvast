@@ -372,8 +372,11 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     search.placeholder = tab === "notes" ? "Search notes" : tab === "tasks" ? "Search tasks" : tab === "boards" ? "Search boards" : "Search";
     search.hidden = tab === "calendar" || tab === "boards";
   };
+  /** A task or an event being dragged: nothing is drawn again under it (the browser would drop the drag), but once it ends. */
+  let dragging = false, stale = false;
   const render = (): void => {
     if (!shown) return;
+    if (dragging) return void (stale = true);
     for (const b of root.querySelectorAll<HTMLElement>("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset["tab"] === tab));
     for (const p of root.querySelectorAll<HTMLElement>("[data-page]")) p.hidden = p.dataset["page"] !== tab;
     if (!store.ready) return void ($(`[data-page="${tab}"]`).dataset["loading"] = "");
@@ -602,6 +605,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     else if (ev) e.dataTransfer.setData(EVENT_TYPE, JSON.stringify({ calendar: ev.dataset["cal"], uid: ev.dataset["event"], from: ev.dataset["day"] }));
     else return;
     e.dataTransfer.effectAllowed = "move";
+    dragging = true;
+  });
+  // view-state: (the drag ended: what changed meanwhile is drawn)
+  root.addEventListener("dragend", () => {
+    dragging = false;
+    if (stale) (stale = false), render();
   });
   // view-state: (where a dragged task or event would go)
   root.addEventListener("dragover", (e) => {
@@ -617,6 +626,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     for (const d of root.querySelectorAll(".pl-day.is-drop")) d.classList.remove("is-drop");
     if (!day || !e.dataTransfer) return;
     const task = e.dataTransfer.getData(TASK_TYPE), ev = e.dataTransfer.getData(EVENT_TYPE);
+    dragging = false;
     const to = day.dataset["day"]!;
     if (task) {
       e.preventDefault();

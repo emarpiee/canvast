@@ -7,7 +7,7 @@ import type { App } from "./harness";
  * every kind is checked against the rules of floating bars (`floatingProblems`). (The app's own place since 0.58.27; every other spec uses the bar at the top: harness.ts.)
  */
 const set = (app: App, key: string, value: unknown) => app.page.evaluate(([k, v]) => window.__canvastDebug.setSetting(k, v), [key, value] as const);
-const objects = (app: App) => app.page.evaluate(() => window.__canvastDebug.objects() as Array<{ id: string; container?: unknown; fill?: unknown; kind: string }>);
+const objects = (app: App) => app.page.evaluate(() => window.__canvastDebug.objects() as Array<{ id: string; container?: unknown; fill?: unknown; kind: string; flipX?: true }>);
 const select = (app: App, ids: string[]) => app.page.evaluate((x) => window.__canvastDebug.select(x), ids);
 /** Open every chip in turn (the ones near the selection, or at the top) and gather the rules each breaks. */
 async function auditChips(app: App, where: string): Promise<string[]> {
@@ -46,7 +46,7 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   await radius.press("Enter");
   await expect(chip, "the chip reads it, its popover still open").toContainText("20 px");
   // a double-click on a value's name puts it back to its usual value, as in Adjust and Patterns (every value of the app that has one)
-  await p.locator(".vchip-pop label", { has: radius }).dblclick({ position: { x: 4, y: 6 } });
+  await p.locator(".vchip-pop label:has([data-sel-radius])").dblclick({ position: { x: 4, y: 6 } });
   await expect(chip, "the radius back to 0").toContainText("0 px");
   await p.keyboard.press("Escape");
   // While the view moves (a wheel zoom), nothing of the selection's floats over the canvas: its chips, a popover open from one (closed),
@@ -79,6 +79,11 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   // an icon alone on the top bar wears the corner mark, as on the Actions bar; a chip with its value has none (held down while open)
   expect(await near.locator('[data-vchip="look"][aria-label="Fill"]').evaluate((e) => getComputedStyle(e, "::after").content), "Fill's mark").not.toBe("none");
   expect(await near.locator('[data-vchip="shape"]').evaluate((e) => getComputedStyle(e, "::after").content), "no mark on a worded chip").toBe("none");
+  // a section's button shown at once runs as the bar's own does: Flip mirrors the shape (its own listener, not only the bar's shared one)
+  await near.locator('[data-vchip="flip"][aria-label="Flip horizontally"]').click();
+  await expect.poll(async () => (await objects(app))[0]!.flipX, "Flip from the chips").toBe(true);
+  await near.locator('[data-vchip="flip"][aria-label="Flip horizontally"]').click();
+  await expect.poll(async () => (await objects(app))[0]!.flipX, "flipped back").toBeUndefined();
   await near.locator('[data-vchip="look"][aria-label="Fill"]').click();
   await expect(p.locator(".vchip-pop"), "no popover first").toBeHidden();
   // a colour tried by dragging in the picker is no drag on the canvas: the chips stay the selection's (not the tool's own, Brush and Options)
@@ -206,7 +211,7 @@ test("with nothing selected a tool's chips are at the top; the palette opens a c
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("a text's chips are Text, Text outline and Paragraph, every field named in full with its value whole; its colour picker stays off it", async ({ app }) => {
+test("a text's chips are Appearance (its colour and outline at once), Text and Paragraph, every field named in full with its value whole; its colour picker stays off it", async ({ app }) => {
   const p = app.page;
   await set(app, "ui.properties", "near");
   await p.keyboard.press("t");
@@ -219,13 +224,13 @@ test("a text's chips are Text, Text outline and Paragraph, every field named in 
   await p.keyboard.press("v");
   await select(app, [(await objects(app)).at(-1)!.id]);
   const near = p.locator(".props-near");
-  await expect(near.locator(".tb-cap")).toHaveText(["Text", "Text outline", "Paragraph"]);
+  await expect(near.locator(".tb-cap")).toHaveText(["Appearance", "Text", "Paragraph"]);
+  expect(await near.locator('[data-vchip="look"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).toEqual(["Text colour", "Text outline"]);
   expect(await auditChips(app, ".props-near")).toEqual([]);
   await near.locator('[data-vchip="paragraph"]').click();
   await expect(p.locator(".vchip-pop").getByText("Line height", { exact: true }), "the full name, not the bar's \"Line\"").toBeVisible();
   await p.keyboard.press("Escape");
-  await near.locator('[data-vchip="text"]').click();
-  await p.locator(".vchip-pop [data-text-colour]").click();
+  await near.locator('[data-vchip="look"][aria-label="Text colour"]').click();
   await expect(p.locator(".colour-pop")).toBeVisible();
   expect(await floatingProblems(p)).toEqual([]);
   expect(app.consoleErrors).toEqual([]);

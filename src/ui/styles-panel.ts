@@ -213,7 +213,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     panel.innerHTML = panelHtml({
       title: "Styles",
       count: total,
-      tools: `<button type="button" class="layer-btn" data-import aria-label="Import styles" title="Import GIMP gradients (.ggr), GIMP palettes (.gpl) and Adobe swatches (.ase, .aco)">${ICONS.arrowDownToLine}</button>`,
+      tools: `<button type="button" class="layer-btn" data-import aria-label="Import styles" title="Import .ggr .gpl .ase .aco">${ICONS.arrowDownToLine}</button>`,
       sub: `<div class="styles-kinds">${kindButton}</div><div class="layers-filter"><input type="search" data-styles-filter placeholder="Search ${esc(k.plural.toLowerCase())}" aria-label="Search the ${esc(k.plural.toLowerCase())} by name" autocomplete="off" value="${esc(filter)}"></div>`,
       body: `<div class="styles-body" role="tabpanel" aria-label="${esc(k.plural)}">
         <div class="styles-tab-head"><h3>${esc(k.plural)}</h3>${k.id === "gradient" || k.id === "palette" ? moreButton(`More actions for ${k.plural}`, `data-kind-more="${k.id}"`) : ""}</div>

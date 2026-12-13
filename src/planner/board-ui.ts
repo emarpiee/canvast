@@ -23,6 +23,9 @@ export class BoardView {
   private stop: () => void;
   private busy = false;
   private editing: { col: number; card: number } | null = null;
+  /** A card being dragged: the board is not drawn again under it (the browser would drop the drag), but once it ends. */
+  private dragging = false;
+  private stale = false;
 
   constructor(private readonly el: HTMLElement, private readonly store: PlannerStore, hash: string) {
     this.name = store.row(hash)?.name ?? "";
@@ -42,6 +45,7 @@ export class BoardView {
 
   private async render(): Promise<void> {
     if (this.editing) return; // (a card being written in stays as it is)
+    if (this.dragging) return void (this.stale = true);
     const hash = this.hash;
     const text = hash ? await this.store.readText(hash) : null;
     if (text === null) {
@@ -139,9 +143,14 @@ export class BoardView {
       e.dataTransfer.setData("text/plain", (e.target as HTMLElement).textContent ?? "");
       e.dataTransfer.effectAllowed = "move";
       (e.target as HTMLElement).classList.add("is-dragging");
+      this.dragging = true;
     });
-    // view-state: (only the look of the card being dragged)
-    el.addEventListener("dragend", (e) => (e.target as HTMLElement).classList?.remove("is-dragging"));
+    // view-state: (only the look of the card being dragged; the board is drawn again if it changed meanwhile)
+    el.addEventListener("dragend", (e) => {
+      (e.target as HTMLElement).classList?.remove("is-dragging");
+      this.dragging = false;
+      if (this.stale) (this.stale = false), void this.render();
+    });
     const placeOf = (e: DragEvent): { col: number; card: number } | null => {
       const list = (e.target as HTMLElement).closest<HTMLElement>("[data-col]")?.querySelector<HTMLElement>("[data-cards]");
       if (!list) return null;
@@ -174,6 +183,7 @@ export class BoardView {
       mark(null);
       if (!raw || !to) return;
       e.preventDefault();
+      this.dragging = false; // (dropped: the move's own drawing comes next)
       const from = JSON.parse(raw) as { col: number; card: number };
       if (from.col === to.col && (to.card === from.card || to.card === from.card + 1)) return;
       void this.run("planner.moveCard", { fromCol: from.col, fromCard: from.card, toCol: to.col, toCard: to.card });

@@ -7,6 +7,15 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 export const MAX_WORDS = 3;
+/** A tooltip (a `title="…"` written in the markup) is short: what it is, and its key; the README says the rest. */
+export const MAX_TIP = 60;
+
+/** Tooltips written whole in the markup (`title="…"` with no `${…}` in it) longer than MAX_TIP characters. */
+export function longTips(src) {
+  const found = [];
+  for (const m of src.matchAll(/title="([^"$]*)"/g)) if ([...m[1]].length > MAX_TIP) found.push({ at: m.index, tip: m[1] });
+  return found;
+}
 
 /** The words of a name: brackets and a trailing ellipsis left out, a token counted when it has a letter or a digit. */
 export function wordsOf(name) {
@@ -154,13 +163,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   };
   for (const d of ["src", "desktop"]) walk(join(root, d));
   const bad = [];
+  const tips = [];
   for (const f of files) {
     const src = readFileSync(f, "utf8");
     for (const t of longTitles(src, f)) bad.push(`${relative(root, f)}:${src.slice(0, t.at).split("\n").length}  ${t.key} "${t.name}" (${t.words} words)`);
+    if (/^src\/(ui|app|planner|colour-picker)\//.test(relative(root, f))) for (const t of longTips(src)) tips.push(`${relative(root, f)}:${src.slice(0, t.at).split("\n").length}  "${t.tip}"`);
+  }
+  if (tips.length) {
+    console.error(`check:titles: ${tips.length} tooltip${tips.length === 1 ? "" : "s"} longer than ${MAX_TIP} characters (a tooltip says what it is, and its key):\n  ${tips.join("\n  ")}`);
+    process.exit(1);
   }
   if (bad.length) {
     console.error(`check:titles: ${bad.length} name${bad.length === 1 ? "" : "s"} longer than ${MAX_WORDS} words (the description beside it says the rest):\n  ${bad.join("\n  ")}`);
     process.exit(1);
   }
-  console.log(`check:titles: every name with a description is ${MAX_WORDS} words or fewer.`);
+  console.log(`check:titles: every name with a description is ${MAX_WORDS} words or fewer; every tooltip ${MAX_TIP} characters or fewer.`);
 }

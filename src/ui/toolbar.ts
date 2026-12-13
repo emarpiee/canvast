@@ -300,7 +300,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       <!-- What a tool with kinds offers while it is the tool: beside its button, not in the Properties bar -->
       <div class="rail-fly" data-fly="shape" hidden role="radiogroup" aria-label="Shape or path">
         ${SHAPE_MENU.map((k) => `<button type="button" role="radio" class="shape-kind" data-shape-kind="${k.id}" aria-label="${k.label}" title="${k.title}">${k.icon}</button>`).join("")}
-        <button type="button" role="radio" class="shape-kind" data-tool="path" aria-label="Path (curves)" title="Path (curves): click corners, drag for a curve, click the first node to close (B)">${ICONS.pathTool}</button>
+        <button type="button" role="radio" class="shape-kind" data-tool="path" aria-label="Path (curves)" title="Path: click corners, drag curves (B)">${ICONS.pathTool}</button>
       </div>
       <div class="rail-fly" data-fly="pen" hidden role="radiogroup" aria-label="Pen">
         ${PEN_MENU.map((k) => `<button type="button" role="radio" class="pen-kind" data-pen-kind="${k.id}" aria-label="${k.label}" title="${k.title}">${k.icon}</button>`).join("")}
@@ -313,23 +313,23 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       <div class="rail-tools" role="radiogroup" aria-label="Tool" aria-orientation="vertical">
       ${TOOLS.map(
         // (Import sits with the tools that put something on the canvas: after the Note tool)
-        (t) => `<button type="button" role="radio" data-tool="${t.tool}"${t.tool === "shape" || t.tool === "pen" ? ' aria-haspopup="true" aria-expanded="false"' : ""} aria-label="${t.label}" title="${t.label} (${t.key})">${t.icon}</button>${t.tool === "select" ? `<button type="button" role="radio" data-scale-tool aria-label="Scale" title="Scale (K): resizing scales everything in the selection together, what is on a sheet too">${ICONS.scaleTool}</button>` : t.tool === "note" ? `<button type="button" data-action="import" aria-label="Import files" title="Import files: pictures, video, audio, or any other file (kept as a card you can download)">${ICONS.arrowDownToLine}</button>` : ""}`,
+        (t) => `<button type="button" role="radio" data-tool="${t.tool}"${t.tool === "shape" || t.tool === "pen" ? ' aria-haspopup="true" aria-expanded="false"' : ""} aria-label="${t.label}" title="${t.label} (${t.key})">${t.icon}</button>${t.tool === "select" ? `<button type="button" role="radio" data-scale-tool aria-label="Scale" title="Scale everything together (K)">${ICONS.scaleTool}</button>` : t.tool === "note" ? `<button type="button" data-action="import" aria-label="Import files" title="Import files">${ICONS.arrowDownToLine}</button>` : ""}`,
       ).join("")}
       </div>
       <span class="rail-sep" role="separator"></span>
       <div class="rail-tools" role="group" aria-label="Screenshot and search">
-        <button type="button" data-action="screenshot" aria-label="Screenshot" title="Screenshot: save the selection to the library, or the whole view when nothing is selected (format, folder and tags in Settings > Screenshot)">${ICONS.camera}</button>
+        <button type="button" data-action="screenshot" aria-label="Screenshot" title="Screenshot to the library">${ICONS.camera}</button>
         <button type="button" data-action="search" aria-label="Search the canvas" title="Search the canvas (Ctrl+F; # tag, @ bookmark)">${ICONS.search}</button>
       </div>
       <input type="file" multiple hidden data-testid="import-input">
     </div>
     <div class="dock" data-cmd-group="Dock" role="toolbar" aria-label="Panels">
       <div class="tb-group">
-        <button type="button" class="layers-toggle" data-adjust-panel aria-pressed="false" aria-label="Adjust panel" title="Adjust: show or hide the panel for the exposure, contrast, colour and more of the selected pictures">${ICONS.slidersVertical}</button>
+        <button type="button" class="layers-toggle" data-adjust-panel aria-pressed="false" aria-label="Adjust panel" title="Adjust: light and colour">${ICONS.slidersVertical}</button>
         <button type="button" class="layers-toggle" data-layers aria-pressed="false" aria-label="Layers panel" title="Layers: show or hide the floating Layers panel">${ICONS.layers}</button>
         <button type="button" class="layers-toggle" data-tags aria-pressed="false" aria-label="Tags panel" title="Tags: tag objects on this canvas, and rename or delete a tag">${ICONS.tag}</button>
-        <button type="button" class="layers-toggle" data-styles aria-pressed="false" aria-label="Styles panel" title="Styles: saved adjustments (and more soon) to apply to the selected objects">${ICONS.swatchBook}</button>
-        <button type="button" class="layers-toggle" data-pattern-panel aria-pressed="false" aria-label="Pattern panel" title="Pattern: make waves, blobs, tiles and other patterns on a sheet or shape, with settings and a random button">${ICONS.mountainSnow}</button>
+        <button type="button" class="layers-toggle" data-styles aria-pressed="false" aria-label="Styles panel" title="Styles: saved looks">${ICONS.swatchBook}</button>
+        <button type="button" class="layers-toggle" data-pattern-panel aria-pressed="false" aria-label="Pattern panel" title="Pattern: waves, tiles, blobs…">${ICONS.mountainSnow}</button>
         <button type="button" class="layers-toggle" data-bookmarks aria-pressed="false" aria-label="Bookmarks panel" title="Bookmarks: saved places and zooms on this canvas">${ICONS.bookmark}</button>
       </div>
     </div>
@@ -342,76 +342,76 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         <button type="button" data-mask-ink="done" aria-label="Finish mask" title="Finish mask">${ICONS.check}</button>
       </div>
       <div class="tb-group tb-options" data-for="pen" role="group" aria-label="Colour">
-        <button type="button" class="swatch swatch-current" data-colour-open aria-haspopup="dialog" aria-expanded="false" aria-label="Pen colour" title="Pen colour: open the colour picker (new text takes it too, until its own colour is set)"><span data-colour-chip></span></button>
+        <button type="button" class="swatch swatch-current" data-colour-open aria-haspopup="dialog" aria-expanded="false" aria-label="Pen colour" title="Pen colour"><span data-colour-chip></span></button>
       </div>
       <div class="tb-group tb-options" data-for="panel" data-comic role="group" aria-label="Comic page">
         <label class="tb-count">Layout <select data-comic-opt="layout" data-name="Layout" aria-label="Layout"></select></label>
-        <label class="tb-count" title="Between panels, in per cent of the page's shorter side: the gutter chosen (a click on its middle handle), else every gutter of the page">Gutter <input type="number" data-comic-opt="gutter" data-default="1.4" data-name="Gutter" min="0" max="20" step="0.1" inputmode="decimal" aria-label="Gutter (per cent of the page's shorter side)"></label>
+        <label class="tb-count" title="Gutter between panels (%)">Gutter <input type="number" data-comic-opt="gutter" data-default="1.4" data-name="Gutter" min="0" max="20" step="0.1" inputmode="decimal" aria-label="Gutter (per cent of the page's shorter side)"></label>
         <label class="tb-count" title="Round the panels, in per cent of the page's shorter side">Margin <input type="number" data-comic-opt="margin" data-default="4" data-name="Margin" min="0" max="30" step="0.1" inputmode="decimal" aria-label="Margin (per cent of the page's shorter side)"></label>
-        <button type="button" data-comic-save aria-label="Save the page as a style" title="Save the selected page as a style: its shape, panels, gutter and border, in the Styles panel and the Layout list">${ICONS.save}</button>
+        <button type="button" data-comic-save aria-label="Save the page as a style" title="Save the page as a style">${ICONS.save}</button>
       </div>
       <div class="tb-group tb-options" data-for="shape">
         <label class="tb-count" data-sides-wrap hidden>Sides <input type="number" data-sides data-default="6" min="3" max="24" step="1" inputmode="numeric" aria-label="Polygon sides"></label>
         <label class="tb-count" data-tips-wrap hidden>Points <input type="number" data-tips data-default="5" min="3" max="24" step="1" inputmode="numeric" aria-label="Star points"></label>
       </div>
       <div class="tb-group tb-options" data-for="select node" data-shape-props>
-        <label class="tb-count" data-kind="shape picture sheet all" data-scrub="radius" data-sel-radius-wrap hidden title="Drag the field left or right to change it">Radius <input type="text" data-sel-radius data-default="0" size="8" inputmode="decimal" aria-label="Corner radius (px)" title="Corner radius, in px at this zoom. Several values (one for every corner) set them each; double-click the dot on the shape to open its corners out."></label>
-        <label class="tb-count" data-kind="shape" data-scrub="smooth" data-sel-smooth-wrap hidden title="Drag the field left or right to change it">Smooth <input type="number" data-sel-smooth data-default="0" min="0" max="100" step="5" inputmode="numeric" aria-label="Corner smoothing (%)" title="Corner smoothing: the rounded corners start farther out and blend into the line"></label>
+        <label class="tb-count" data-kind="shape picture sheet all" data-scrub="radius" data-sel-radius-wrap hidden title="Drag the field left or right to change it">Radius <input type="text" data-sel-radius data-default="0" size="8" inputmode="decimal" aria-label="Corner radius (px)" title="Corner radius (px; one per corner)"></label>
+        <label class="tb-count" data-kind="shape" data-scrub="smooth" data-sel-smooth-wrap hidden title="Drag the field left or right to change it">Smooth <input type="number" data-sel-smooth data-default="0" min="0" max="100" step="5" inputmode="numeric" aria-label="Corner smoothing (%)" title="Corner smoothing"></label>
         <label class="tb-count" data-kind="shape" data-scrub="sides" data-sel-sides-wrap hidden title="Drag the field left or right to change it">Sides <input type="number" data-sel-sides data-default="6" min="3" max="24" step="1" inputmode="numeric" aria-label="Polygon sides"></label>
         <label class="tb-count" data-kind="shape" data-scrub="tips" data-sel-tips-wrap hidden title="Drag the field left or right to change it">Points <input type="number" data-sel-tips data-default="5" min="3" max="24" step="1" inputmode="numeric" aria-label="Star points"></label>
         <label class="tb-count" data-kind="any" data-pin-wrap hidden title="How it follows its sheet when the sheet is resized">Pin
           <select data-pin-h aria-label="Pin horizontally: how it follows the sheet's width"><option value="left">Left</option><option value="right">Right</option><option value="both">Left and right</option><option value="center">Centre</option><option value="scale">Scale</option></select>
           <select data-pin-v aria-label="Pin vertically: how it follows the sheet's height"><option value="top">Top</option><option value="bottom">Bottom</option><option value="both">Top and bottom</option><option value="center">Middle</option><option value="scale">Scale</option></select></label>
-        <button type="button" data-kind="picture" data-crop hidden aria-pressed="false" aria-label="Crop the picture" title="Crop: drag a side or a corner of the picture; drag outward to bring back what was cut. Enter or Escape finishes.">${ICONS.crop}</button>
+        <button type="button" data-kind="picture" data-crop hidden aria-pressed="false" aria-label="Crop the picture" title="Crop (Enter to finish)">${ICONS.crop}</button>
         <button type="button" data-kind="picture" data-uncrop hidden aria-label="Show the whole picture" title="Show the whole picture again (the crop is removed)">${ICONS.fullscreen}</button>
-        <button type="button" data-kind="picture shape" data-flip="x" hidden aria-pressed="false" aria-label="Flip horizontally" title="Flip horizontally: mirror the selection left to right (Shift+H)">${ICONS.flipHorizontal}</button>
-        <button type="button" data-kind="picture shape" data-flip="y" hidden aria-pressed="false" aria-label="Flip vertically" title="Flip vertically: mirror the selection top to bottom (Shift+V)">${ICONS.flipVertical}</button>
+        <button type="button" data-kind="picture shape" data-flip="x" hidden aria-pressed="false" aria-label="Flip horizontally" title="Flip horizontally (Shift+H)">${ICONS.flipHorizontal}</button>
+        <button type="button" data-kind="picture shape" data-flip="y" hidden aria-pressed="false" aria-label="Flip vertically" title="Flip vertically (Shift+V)">${ICONS.flipVertical}</button>
         <button type="button" data-kind="picture" data-unflip hidden aria-label="Reset flip" title="Reset flip: show the picture the right way round again">${ICONS.resetFlip}</button>
-        <span class="tb-count" data-kind="any" data-scale-wrap hidden><label>Scale <input type="number" data-scale-by data-default="100" data-name="Scale, %" min="1" max="10000" step="any" value="100" inputmode="decimal" aria-label="Scale the selection (per cent)" title="Scale the selection and everything in it: 200 is twice as big"></label></span>
-        <span class="tb-count" data-kind="any" data-on-sheet hidden title="Where it is on its sheet, in per cent of the sheet: X and Y from its top-left corner, W and H of its width and height">On sheet
+        <span class="tb-count" data-kind="any" data-scale-wrap hidden><label>Scale <input type="number" data-scale-by data-default="100" data-name="Scale, %" min="1" max="10000" step="any" value="100" inputmode="decimal" aria-label="Scale the selection (per cent)" title="Scale (%): 200 is twice as big"></label></span>
+        <span class="tb-count" data-kind="any" data-on-sheet hidden title="Place on its sheet (%)">On sheet
           <label>X <input type="number" data-on-x data-name="Left, % of the sheet" step="any" inputmode="decimal" aria-label="Position from the left of the sheet (per cent of its width)"></label> <label>Y <input type="number" data-on-y data-name="Top, % of the sheet" step="any" inputmode="decimal" aria-label="Position from the top of the sheet (per cent of its height)"></label>
           <span data-on-size><label>W <input type="number" data-on-w data-name="Width, % of the sheet" min="0" step="any" inputmode="decimal" aria-label="Width (per cent of the sheet's width)"></label> <label>H <input type="number" data-on-h data-name="Height, % of the sheet" min="0" step="any" inputmode="decimal" aria-label="Height (per cent of the sheet's height)"></label></span> %</span>
-        <span class="tb-count" data-kind="sheet shape" data-sheet-size hidden title="The shape of its box: width ÷ height. A sheet has a shape, not a size; the size is chosen when it is exported (Export in the Actions bar)">
-          <label>Ratio <input type="text" data-sheet-ratio data-name="Ratio" size="11" spellcheck="false" autocomplete="off" inputmode="text" aria-label="Shape: width to height, like 16:9, 1.5 or A4" title="Type a ratio (16:9, 3/2, 1.5, A4, letter, square) or a size in px (2000 x 1920, or 2000x1920px, becomes 25 : 24), then Enter. Add portrait or landscape to turn it."></label>
-          <select data-sheet-preset data-name="Common ratios" aria-label="Shape preset" title="A common shape: the sheet or shape takes it, keeping its area and its top-left corner"><option value="">Shapes…</option><optgroup label="Custom" data-custom-ratios></optgroup>${["Basic", "Screen", "Paper", "Social"].map((g) => `<optgroup label="${g}">${RATIO_PRESETS.filter((r) => r.group === g).map((r) => `<option value="${r.ratio}">${r.label}</option>`).join("")}</optgroup>`).join("")}</select>
+        <span class="tb-count" data-kind="sheet shape" data-sheet-size hidden title="Ratio: width ÷ height">
+          <label>Ratio <input type="text" data-sheet-ratio data-name="Ratio" size="11" spellcheck="false" autocomplete="off" inputmode="text" aria-label="Shape: width to height, like 16:9, 1.5 or A4" title="A ratio: 16:9, A4, 2000x1920…"></label>
+          <select data-sheet-preset data-name="Common ratios" aria-label="Shape preset" title="Common ratios"><option value="">Shapes…</option><optgroup label="Custom" data-custom-ratios></optgroup>${["Basic", "Screen", "Paper", "Social"].map((g) => `<optgroup label="${g}">${RATIO_PRESETS.filter((r) => r.group === g).map((r) => `<option value="${r.ratio}">${r.label}</option>`).join("")}</optgroup>`).join("")}</select>
           <button type="button" data-sheet-turn aria-label="Turn it on its side: swap its width and height" title="Turn it on its side: portrait ⇄ landscape (the same area)">${ICONS.arrowRightLeft}</button>
-          <button type="button" data-sheet-scale aria-pressed="false" aria-label="Scale contents with the sheet" title="Scale contents (kept with this sheet): when the sheet is resized, everything on it grows with it, whatever its pins say">${ICONS.sheetScale}</button></span>
-        <span class="tb-count" data-kind="sheet" data-auto-layout hidden title="Auto layout: how what is on the sheet is placed. Lengths in px as seen now">
+          <button type="button" data-sheet-scale aria-pressed="false" aria-label="Scale contents with the sheet" title="Scale contents with the sheet">${ICONS.sheetScale}</button></span>
+        <span class="tb-count" data-kind="sheet" data-auto-layout hidden title="Auto layout (px at this zoom)">
           <span class="seg" role="radiogroup" aria-label="Flow">${[["row", "Row: objects left to right", ICONS.flowRow], ["column", "Column: objects top to bottom", ICONS.flowColumn], ["wrap", "Wrap: rows that break at the sheet's width", ICONS.flowWrap], ["grid", "Grid: columns and rows", ICONS.flowGrid], ["masonry", "Masonry: columns of one width, each object in the shortest", ICONS.flowMasonry], ["justified", "Justified rows: each row one height, as wide as the sheet", ICONS.flowJustified]].map(([v, t, i]) => `<button type="button" role="radio" data-layout-flow="${v}" aria-checked="false" aria-label="${t}" title="${t}">${i}</button>`).join("")}</span>
           <label>Gap <input type="number" data-layout-gap="0" data-default="0" data-name="Gap between objects" step="any" inputmode="decimal" aria-label="Gap between objects along the flow (px)" title="Gap between objects along the flow"></label><label><input type="number" data-layout-gap="1" data-default="0" step="any" inputmode="decimal" aria-label="Gap between lines (px)" title="Gap between lines (a wrap or a grid)"></label>
           <label>Pad <input type="number" data-layout-pad="h" data-default="0" data-name="Padding at the sides" min="0" step="any" inputmode="decimal" aria-label="Padding left and right (px)" title="Padding left and right"></label><label><input type="number" data-layout-pad="v" data-default="0" min="0" step="any" inputmode="decimal" aria-label="Padding top and bottom (px)" title="Padding top and bottom"></label>
           <span data-layout-pad-sides hidden>${[["t", "top"], ["r", "right"], ["b", "bottom"], ["l", "left"]].map(([k, n]) => `<label>${n!.charAt(0).toUpperCase()} <input type="number" data-layout-pad="${k}" data-default="0" min="0" step="any" inputmode="decimal" aria-label="Padding ${n} (px)" title="Padding ${n}"></label>`).join("")}</span>
           <button type="button" data-layout-pad-each aria-pressed="false" aria-label="Padding of each side" title="Padding of each side: top, right, bottom, left">${ICONS.maximize}</button>
-          <button type="button" data-layout-link="gap" aria-pressed="false" aria-label="Same gaps" title="Same gaps: the gap between lines is the gap between objects, and changing one changes both">${ICONS.lock}</button>
-          <button type="button" data-layout-link="pad" aria-pressed="false" aria-label="Same padding" title="Same padding: every side has the same padding, and changing one changes them all">${ICONS.lock}</button>
-          <select data-layout-align data-name="Align objects" aria-label="Items across the flow" title="Items across the flow: at the start, the centre or the end of their line (and the block of lines in a sheet with room for them)"><option value="start">Start</option><option value="centre">Centre</option><option value="end">End</option></select>
-          <select data-layout-justify data-name="Pack objects" aria-label="Items along the flow" title="Items along the flow, in a sheet with room for them: packed at the start, the centre or the end, or spread between"><option value="start">Pack start</option><option value="centre">Pack centre</option><option value="end">Pack end</option><option value="between">Spread</option></select>
-          <label title="The sheet's size: it fits what is on it, or you set its width (or height) and the other side fits, or you set both (what does not fit is cut off at its edge)">Size <select data-layout-size aria-label="Sheet size"><option value="fit">Fits contents</option><option value="w">Set width</option><option value="h">Set height</option><option value="fixed">Set size</option></select></label>
-          <button type="button" data-layout-overflow hidden data-name="Fit the sheet to what is on it" aria-label="Some of what is on the sheet is cut off at its edge: fit the sheet to it" title="Some of what is on the sheet runs past its edge and is cut off: click to make the sheet fit it">${ICONS.shrink}</button>
-          <label data-layout-columns-wrap hidden>Columns <input type="number" data-layout-columns data-default="" min="1" max="1024" step="1" inputmode="numeric" placeholder="auto" aria-label="Columns" title="Columns of the grid or masonry (empty: chosen as the list beside it says)"></label>
-          <select data-layout-colsby data-name="Automatic columns" hidden aria-label="Columns when none are set" title="Columns when none are set: by the number of objects (about as many as rows), or by their shapes (a board about as wide as tall, or one that fills a sheet whose size is set)"><option value="count">Auto: by count</option><option value="shape">Auto: by shape</option></select>
-          <button type="button" data-layout-tracks hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Columns and rows" title="Columns and rows: each as large as what is in it, a set size, or a share of the room">${ICONS.layoutTracks}</button>
-          <label data-layout-rowh-wrap hidden>Row <input type="number" data-layout-rowh data-name="Row height" min="1" step="any" inputmode="decimal" aria-label="Row height aimed at (px)" title="The height a row aims at before it is made as wide as the sheet"></label>
-          <select data-layout-sort data-name="Order" aria-label="Order of the objects" title="Order of the objects: the stacking order (as Layers lists it), or kept by a rule as objects are added"><option value="">Stacking order</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="date">Newest first</option><option value="size">Largest first</option><option value="type">By kind</option></select>
+          <button type="button" data-layout-link="gap" aria-pressed="false" aria-label="Same gaps" title="Same gaps">${ICONS.lock}</button>
+          <button type="button" data-layout-link="pad" aria-pressed="false" aria-label="Same padding" title="Same padding">${ICONS.lock}</button>
+          <select data-layout-align data-name="Align objects" aria-label="Items across the flow" title="Align across the flow"><option value="start">Start</option><option value="centre">Centre</option><option value="end">End</option></select>
+          <select data-layout-justify data-name="Pack objects" aria-label="Items along the flow" title="Align along the flow"><option value="start">Pack start</option><option value="centre">Pack centre</option><option value="end">Pack end</option><option value="between">Spread</option></select>
+          <label title="Sheet size: fit or set">Size <select data-layout-size aria-label="Sheet size"><option value="fit">Fits contents</option><option value="w">Set width</option><option value="h">Set height</option><option value="fixed">Set size</option></select></label>
+          <button type="button" data-layout-overflow hidden data-name="Fit the sheet to what is on it" aria-label="Some of what is on the sheet is cut off at its edge: fit the sheet to it" title="Cut off: click to fit">${ICONS.shrink}</button>
+          <label data-layout-columns-wrap hidden>Columns <input type="number" data-layout-columns data-default="" min="1" max="1024" step="1" inputmode="numeric" placeholder="auto" aria-label="Columns" title="Columns (empty: automatic)"></label>
+          <select data-layout-colsby data-name="Automatic columns" hidden aria-label="Columns when none are set" title="Automatic columns by"><option value="count">Auto: by count</option><option value="shape">Auto: by shape</option></select>
+          <button type="button" data-layout-tracks hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Columns and rows" title="Column and row sizes">${ICONS.layoutTracks}</button>
+          <label data-layout-rowh-wrap hidden>Row <input type="number" data-layout-rowh data-name="Row height" min="1" step="any" inputmode="decimal" aria-label="Row height aimed at (px)" title="Row height it aims at"></label>
+          <select data-layout-sort data-name="Order" aria-label="Order of the objects" title="Order of the objects"><option value="">Stacking order</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="date">Newest first</option><option value="size">Largest first</option><option value="type">By kind</option></select>
           <button type="button" data-layout-styles aria-haspopup="menu" aria-label="Layout styles" title="Layout styles: your saved layouts, and save this one">${ICONS.layoutStyles}</button></span>
         <span class="tb-count" data-kind="any" data-in-layout hidden title="How it takes part in its sheet's auto layout">In layout
-          <select data-in-fill aria-label="Size in the layout: its own, or stretched to the room" title="Its size in the layout: its own, or stretched to the room along an axis"><option value="none">Own size</option><option value="x">Fill width</option><option value="y">Fill height</option><option value="both">Fill both</option></select>
-          <button type="button" data-in-free aria-pressed="false" aria-label="Keep out of the layout" title="Keep out of the layout: it stays where it is put, the others flow round it">${ICONS.layoutFree}</button>
+          <select data-in-fill aria-label="Size in the layout: its own, or stretched to the room" title="Its size in the layout"><option value="none">Own size</option><option value="x">Fill width</option><option value="y">Fill height</option><option value="both">Fill both</option></select>
+          <button type="button" data-in-free aria-pressed="false" aria-label="Keep out of the layout" title="Keep out of the layout">${ICONS.layoutFree}</button>
           <span data-in-span-wrap hidden>Span <input type="number" data-in-span="0" data-default="1" min="1" max="1024" step="1" inputmode="numeric" aria-label="Columns it spans" title="Columns it spans"><input type="number" data-in-span="1" data-default="1" min="1" max="1024" step="1" inputmode="numeric" aria-label="Rows it spans" title="Rows it spans"></span>
           <span data-in-limits hidden>${[["0", "W"], ["1", "H"]].map(([i, a]) => `<span data-in-limit-axis="${i}"><label>Min ${a} <input type="number" data-in-min="${i}" min="0" max="100" step="1" inputmode="numeric" aria-label="Least ${a === "W" ? "width" : "height"}, % of the room" title="Its least ${a === "W" ? "width" : "height"} as it fills, in % of the room inside the sheet (0: none)"></label><label>Max ${a} <input type="number" data-in-max="${i}" min="0" max="100" step="1" inputmode="numeric" aria-label="Most ${a === "W" ? "width" : "height"}, % of the room" title="Its most ${a === "W" ? "width" : "height"} as it fills, in % of the room inside the sheet (0: none)"></label></span>`).join("")}</span></span>
         <label class="tb-count" data-kind="shape" data-scrub="inner" data-sel-inner-wrap hidden title="Drag the field left or right to change it">Ratio <input type="number" data-sel-inner data-default="45" min="5" max="95" step="1" inputmode="numeric" aria-label="Star ratio (percent)" title="Inner radius as a percent of the outer one"></label>
       </div>
       <div class="tb-group tb-options" data-for="text note select node" data-kind="text">
-        <button type="button" data-text-box data-text-wrap hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Paragraph and box options" title="Paragraph and box: space between paragraphs, first line, case, most lines, set height">${ICONS.textBox}</button>
+        <button type="button" data-text-box data-text-wrap hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Paragraph and box options" title="Paragraph and box">${ICONS.textBox}</button>
         <button type="button" class="swatch swatch-paint" data-text-colour data-text-wrap hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Text colour" title="Text colour: open the colour picker (with transparency)"><span data-paint-chip></span></button>
-        <label class="tb-count" data-text-wrap hidden title="Font: the bundled one, or a font file from the library (import one here)"><select data-text-font data-search="${FONT_LIST.search}" data-keep-open aria-label="Font"></select></label>
-        <button type="button" data-text-font-options data-text-wrap hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Font options" title="Font options: kerning, the features of the font (ligatures, small capitals, numerals...) and the axes of a variable font">${ICONS.fontOptions}</button>
+        <label class="tb-count" data-text-wrap hidden title="Font"><select data-text-font data-search="${FONT_LIST.search}" data-keep-open aria-label="Font"></select></label>
+        <button type="button" data-text-font-options data-text-wrap hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Font options" title="Font options">${ICONS.fontOptions}</button>
         <input type="file" hidden accept=".ttf,.otf,.woff,.woff2" data-testid="font-input">
         <label class="tb-count" data-text-wrap hidden title="Text size, in px at this zoom. Drag the field to change it.">Size <input type="number" data-text-size min="1" max="2000" step="any" inputmode="decimal" aria-label="Text size (px at this zoom)"></label>
-        <button type="button" class="swatch swatch-paint" data-text-outline data-text-wrap hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Text outline" title="Text outline: the colour of the line round the letters (none to take it away)"><span data-paint-chip></span></button>
+        <button type="button" class="swatch swatch-paint" data-text-outline data-text-wrap hidden aria-haspopup="dialog" aria-expanded="false" aria-label="Text outline" title="Text outline"><span data-paint-chip></span></button>
         <label class="tb-count" data-text-wrap hidden title="Outline width, in px at this zoom (0: none)">Outline <input type="number" data-text-outline-w data-default="0" min="0" max="2000" step="any" inputmode="decimal" aria-label="Text outline width (px at this zoom)"></label>
-        <label class="tb-count" data-text-wrap hidden title="Line height: a multiple of the text size. Drag the field to change it.">Line <input type="number" data-text-line data-default="1.3" min="0.5" max="5" step="0.05" aria-label="Line height"></label>
-        <label class="tb-count" data-text-wrap hidden title="Letter spacing: a share of the text size. Drag the field to change it.">Letters <input type="number" data-text-track data-default="0" min="-50" max="200" step="1" aria-label="Letter spacing (percent of the text size)"></label>
+        <label class="tb-count" data-text-wrap hidden title="Line height (× size)">Line <input type="number" data-text-line data-default="1.3" min="0.5" max="5" step="0.05" aria-label="Line height"></label>
+        <label class="tb-count" data-text-wrap hidden title="Letter spacing (× size)">Letters <input type="number" data-text-track data-default="0" min="-50" max="200" step="1" aria-label="Letter spacing (percent of the text size)"></label>
       </div>
       <div class="tb-group tb-options" data-for="text note select node" data-kind="text" role="radiogroup" aria-label="Text alignment">
         ${TEXT_ALIGNS.map((a) => `<button type="button" role="radio" class="shape-kind" data-text-wrap hidden data-text-align="${a.id}" aria-label="${a.label}" title="${a.label}">${a.icon}</button>`).join("")}
@@ -423,40 +423,40 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       <div class="tb-group tb-options" data-for="shape balloon panel path select node" data-kind="shape sheet picture">
         <button type="button" class="swatch swatch-paint" data-kind="shape sheet" data-paint="fill" aria-haspopup="dialog" aria-expanded="false" aria-label="Fill" title="Fill colour: open the colour picker"><span data-paint-chip></span><b class="swatch-name">Fill</b></button>
         <button type="button" class="swatch swatch-paint" data-paint="stroke" aria-haspopup="dialog" aria-expanded="false" aria-label="Outline" title="Outline colour: open the colour picker"><span data-paint-chip></span><b class="swatch-name">Outline</b></button>
-      <button type="button" class="swatch swatch-outline" data-outline-options aria-haspopup="dialog" aria-expanded="false" aria-label="Outline options" title="Outline options: width, position (inside, centre, outside), corners and ends">${ICONS.outlineOptions}</button>
+      <button type="button" class="swatch swatch-outline" data-outline-options aria-haspopup="dialog" aria-expanded="false" aria-label="Outline options" title="Outline options">${ICONS.outlineOptions}</button>
       </div>
       <div class="tb-group tb-options" data-for="shape balloon panel path">
-        <input type="range" class="size" data-shape-width min="0" max="100" step="1" aria-label="Outline width" title="Outline width (screen px at this zoom); all the way left: no outline">
+        <input type="range" class="size" data-shape-width min="0" max="100" step="1" aria-label="Outline width" title="Outline width (px; left: none)">
         <span class="size-out" data-shape-out></span>
       </div>
       <div class="tb-group tb-options" data-for="pen select" data-kind="stroke tool" role="group" aria-label="Size">
         ${PEN_WIDTHS.map(
           (w) => `<button type="button" class="width" data-pen-only data-width="${w}" aria-label="Pen size ${w} px" title="Pen size ${w} px"><span style="height:${Math.max(2, w)}px"></span></button>`,
         ).join("")}
-        <input type="range" class="size" data-size min="0" max="100" step="1" aria-label="Pen size" title="Pen size (screen px at this zoom); on Select it sets the width of the selected strokes">
+        <input type="range" class="size" data-size min="0" max="100" step="1" aria-label="Pen size" title="Pen size (px)">
         <span class="size-out" data-size-out></span>
       </div>
       <div class="tb-group tb-options" data-for="pen" role="group" aria-label="Smooth">
-        <button type="button" class="stab" data-stab aria-pressed="false" aria-label="Stabilizer" title="Stabilizer: smooths hand wobble; the pen follows the pointer on a rope">${ICONS.waves}</button>
+        <button type="button" class="stab" data-stab aria-pressed="false" aria-label="Stabilizer" title="Stabilizer: smooths wobble">${ICONS.waves}</button>
         <input type="range" class="size" data-strength min="1" max="100" step="1" aria-label="Stabilizer strength" title="Stabilizer strength (rope length)" hidden>
       </div>
       <div class="tb-group tb-options" data-for="pen select" data-kind="stroke shape tool" role="group" aria-label="Keep size">
-        <button type="button" class="follow" data-kind="stroke tool" data-pen-only data-follow aria-pressed="false" aria-label="Pen follows zoom" title="Pen follows zoom: while drawing, the pen keeps its size on screen when you zoom (the line gets thinner or thicker along its length)">${ICONS.scaling}</button>
-        <button type="button" class="lock" data-kind="shape" data-lock-radius aria-pressed="false" hidden aria-label="Lock corner radius" title="Lock corner radius: resizing a shape keeps its corner radius (off: the radius scales with the shape, so it keeps its look)">${ICONS.squareRoundCorner}</button>
-        <button type="button" class="lock" data-kind="stroke tool" data-lock aria-pressed="false" aria-label="Lock pen size" title="Lock pen size: new strokes keep this size on the canvas at any zoom; resizing a stroke keeps its line width">${ICONS.lock}</button>
+        <button type="button" class="follow" data-kind="stroke tool" data-pen-only data-follow aria-pressed="false" aria-label="Pen follows zoom" title="Pen follows zoom">${ICONS.scaling}</button>
+        <button type="button" class="lock" data-kind="shape" data-lock-radius aria-pressed="false" hidden aria-label="Lock corner radius" title="Lock corner radius">${ICONS.squareRoundCorner}</button>
+        <button type="button" class="lock" data-kind="stroke tool" data-lock aria-pressed="false" aria-label="Lock pen size" title="Lock pen size">${ICONS.lock}</button>
       </div>
       <div class="tb-group tb-options" data-for="select node" role="group" aria-label="Selection options">
-        <button type="button" class="snap" data-kind="any" data-snap aria-pressed="true" aria-label="Snap to other objects" title="Snap to other objects: while moving, edges and centres line up with other objects (exactly, at any zoom), with a guide line">${ICONS.magnet}</button>
-        <button type="button" class="snap" data-kind="any" data-box-axis aria-pressed="false" aria-label="Axis-aligned selection box" title="Axis-aligned selection box: by default the box turns with the selected objects when they share a rotation">${ICONS.boxSelect}</button>
+        <button type="button" class="snap" data-kind="any" data-snap aria-pressed="true" aria-label="Snap to other objects" title="Snap to objects">${ICONS.magnet}</button>
+        <button type="button" class="snap" data-kind="any" data-box-axis aria-pressed="false" aria-label="Axis-aligned selection box" title="Upright selection box">${ICONS.boxSelect}</button>
       </div>
       <div class="tb-group tb-options" data-for="select node" role="group" aria-label="Select options">
-        <button type="button" class="snap" data-kind="tool" data-ignore-fill aria-pressed="false" aria-label="Ignore the object that fills the view" title="Ignore the object that fills the view: zoomed far into an object it cannot be selected or deleted by accident">${ICONS.pointerBan}</button>
+        <button type="button" class="snap" data-kind="tool" data-ignore-fill aria-pressed="false" aria-label="Ignore the object that fills the view" title="Ignore what fills the view">${ICONS.pointerBan}</button>
       </div>
       <div class="tb-group tb-options" data-for="eraser" role="group" aria-label="Size">
         <input type="range" class="size" data-eraser-size min="4" max="128" step="1" aria-label="Eraser size" title="Eraser diameter (screen px)">
         <span class="size-out" data-eraser-out></span>
-        <button type="button" class="snap" data-erase-parts aria-pressed="false" aria-label="Erase parts of strokes" title="On: the eraser cuts out only what it sweeps over of a freehand stroke. Off: it takes whole objects.">${ICONS.scissors}</button>
-        <button type="button" class="snap" data-erase-groups aria-pressed="true" aria-label="Erase whole groups" title="On: a swipe takes a group as one object. Off: it takes only the members it touches.">${ICONS.shapes}</button>
+        <button type="button" class="snap" data-erase-parts aria-pressed="false" aria-label="Erase parts of strokes" title="Erase parts of strokes">${ICONS.scissors}</button>
+        <button type="button" class="snap" data-erase-groups aria-pressed="true" aria-label="Erase whole groups" title="Erase whole groups">${ICONS.shapes}</button>
       </div>
       <div class="tb-group tb-options" data-for="lasso" role="radiogroup" aria-label="Lasso selects">
         <button type="button" role="radio" data-filter="strokes" title="Lasso selects strokes only">Strokes</button>
@@ -507,8 +507,9 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     ['.tb-group[data-for="pen"][aria-label="Colour"]', "look"],
     ['.tb-group[data-for="shape"]', "shape"],
     ["[data-comic]", "comic"],
-    // (Text is three chips: the font, the outline round the letters, the paragraph)
-    ["[data-text-outline], label:has([data-text-outline-w])", "textoutline"],
+    // (Text is as a shape is: Appearance, its colour and outline at once; Text, the font, its size and the outline's width; the paragraph)
+    ["[data-text-colour], [data-text-outline]", "look"],
+    ["label:has([data-text-outline-w])", "text"],
     ['label:has([data-text-line]), label:has([data-text-track]), [data-text-box], .tb-group[data-kind="text"][role="radiogroup"]', "paragraph"],
     ['.tb-group[data-kind="text"]', "text"],
     ['.tb-group[data-for="shape balloon panel path select node"]', "look"],
@@ -1355,6 +1356,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       for (const b of qa<HTMLElement>("[data-text-fit]")) b.setAttribute("aria-checked", String((b.dataset["textFit"] === "width") === txt.autoWidth));
       q<HTMLElement>("[data-text-colour] [data-paint-chip]")!.style.background = txt.gradient ? paintCss(txt.gradient) : swatchBackground(txt.color);
       q<HTMLElement>("[data-text-outline] [data-paint-chip]")!.style.background = txt.outline ? swatchBackground(txt.outline.c) : "transparent";
+      q<HTMLElement>("[data-text-outline]")!.classList.toggle("is-none", !txt.outline);
       const ow = q<HTMLInputElement>("[data-text-outline-w]")!;
       if (free(ow)) ow.value = txt.outline && txt.sizePx !== null ? String(Math.round(txt.outline.w * txt.sizePx * 100) / 100) : "0";
       const line = q<HTMLInputElement>("[data-text-line]")!, track = q<HTMLInputElement>("[data-text-track]")!;
@@ -1615,7 +1617,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   const press = (control: HTMLElement, anchor: HTMLElement): void => {
     pressAnchor = anchor;
     try {
-      onClick({ target: control } as unknown as Event);
+      control.click(); // (a real click: the button's own listener runs, Crop and Flip too, not only the bar's shared one)
     } finally {
       pressAnchor = null;
     }

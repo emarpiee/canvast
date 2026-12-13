@@ -65,8 +65,10 @@ export interface Labels {
   sliders: string;
   /** The button that sets the shape and the hues back to upright. */
   turnReset: string;
-  /** What the wheel says when the pointer rests on it: how to turn it. */
+  /** What the circle round the shape says when the pointer rests on it (short): how to turn it. */
   turnHint: string;
+  /** What the disc says when the pointer rests on it (short): how to turn its hues. */
+  spinHint: string;
   before: string;
   after: string;
   /** The grade of a contrast ratio below every WCAG level. */
@@ -159,7 +161,8 @@ const DEFAULT_LABELS: Labels = {
   eyedropper: "Pick a colour from the window (hold Ctrl to magnify)",
   sliders: "Show the sliders",
   turnReset: "Set the shape and the hues upright",
-  turnHint: "Drag inside the ring, round the shape, to turn the shape; Ctrl-drag the ring to turn the hues; Shift turns in steps of 15°; double-click sets them back",
+  turnHint: "Drag to turn (Ctrl: hues)",
+  spinHint: "Ctrl-drag to turn hues",
   before: "Before: click to go back to it",
   after: "Now",
   fail: "Fail",
@@ -240,9 +243,10 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
         ${eye ? `<button type="button" class="cp-tool" data-eye title="${esc(L.eyedropper)}" aria-label="${esc(L.eyedropper)}">${EYE}</button>` : ""}
       </div>
     </div>
-    <div class="cp-wheel" data-wheel title="${esc(L.turnHint)}">
+    <div class="cp-wheel" data-wheel>
       <button type="button" class="cp-turn-reset" data-turn-reset hidden title="${esc(L.turnReset)}" aria-label="${esc(L.turnReset)}">${UNDO_TURN}</button>
       <div class="cp-ring" data-ring></div>
+      <div class="cp-turn-zone" data-turn-zone title="${esc(L.turnHint)}"></div>
       <canvas class="cp-box" data-box width="${BOX_PX}" height="${BOX_PX}"></canvas>
       <div class="cp-area" data-area tabindex="0" role="application" aria-roledescription="${esc(L.box)}" aria-label="${esc(L.box)}"></div>
       <div class="cp-hue" data-hue tabindex="0" role="slider" aria-label="${esc(L.hue)}" aria-valuemin="0" aria-valuemax="360"></div>
@@ -251,7 +255,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       <canvas class="cp-tri" data-tri width="${SHAPE_MAX}" height="${SHAPE_MAX}"></canvas>
       <span class="cp-thumb" data-tri-thumb></span>
     </div>
-    <div class="cp-disc" data-disc title="${esc(L.turnHint)}">
+    <div class="cp-disc" data-disc title="${esc(L.spinHint)}">
       <button type="button" class="cp-turn-reset" data-turn-reset hidden title="${esc(L.turnReset)}" aria-label="${esc(L.turnReset)}">${UNDO_TURN}</button>
       <canvas class="cp-disc-box" data-disc-box width="${SHAPE_MAX}" height="${SHAPE_MAX}"></canvas>
       <span class="cp-thumb" data-disc-thumb></span>
