@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.17 — Steadier tests (2026-12-13)
+
+### For developers
+
+- Flaky end-to-end tests (B8): the deep zoom check (`vectors.spec.ts`) and the Layers hover check (`frames.spec.ts`) poll the view at rest instead of reading the next frame, which Firefox could draw soft or before the pointer's leave; the others listed passed the last 25 runs
+
 ## 1.4.16 — The agent that asks, named (2026-12-13)
 
 - **Changed:** an AI agent's request to do something risky names the agent that asks (**Claude Code wants to…**), as the request for your files does (B65) ([AI agents](README.md#ai-agents))

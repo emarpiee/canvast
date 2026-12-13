@@ -333,8 +333,8 @@ test("zooming into a shape keeps it: its inside stays its colour at depth, and a
   expect(bg).not.toEqual(fill);
   for (const levels of [10, 14, 8]) {
     await p.evaluate((l) => window.__canvastDebug.jump(l), levels);
-    await app.frame();
-    expect(await centre(), `after zooming in ${levels} more levels`).toEqual(fill);
+    // (a jump may show a soft picture for a frame or two before the sharp one: the view at rest is what is checked, B8)
+    await expect.poll(centre, { message: `after zooming in ${levels} more levels` }).toEqual(fill);
   }
   // 32 levels in, the shape is 2^32 times its size: still drawn, not dropped or smeared to the background
   expect(await centre()).not.toEqual(bg);

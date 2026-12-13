@@ -2477,11 +2477,10 @@ test("Ctrl+Shift+click adds the very thing under the pointer to what is picked (
   const before = await edge();
   const rows = p.locator(".layers-panel li.layer");
   await rows.last().hover(); // (the first layer drawn: the big ellipse)
-  await app.frame();
-  expect(await edge(), "its outline is drawn while the row is pointed at").not.toEqual(before);
+  // (read when drawn: Firefox can take more than one frame to tell the panel the pointer came or went, B8)
+  await expect.poll(edge, { message: "its outline is drawn while the row is pointed at" }).not.toEqual(before);
   await p.mouse.move(120, 650);
-  await app.frame();
-  expect(await edge(), "and gone when the pointer leaves").toEqual(before);
+  await expect.poll(edge, { message: "and gone when the pointer leaves" }).toEqual(before);
   expect(app.consoleErrors).toEqual([]);
 });
 
