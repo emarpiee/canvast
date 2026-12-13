@@ -89,7 +89,7 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   await near.locator('[data-vchip="flip"][aria-label="Flip horizontally"]').click({ timeout: 5000 }); // (the chips stay by the selection after a flip)
   await expect.poll(shapeNow, "flipped back").toBe(unflipped);
   expect(await floatingProblems(p), "after Flip").toEqual([]);
-  const covered = await near.locator('[data-vchip="look"][aria-label="Fill"]').evaluate((b) => {
+  const fillCover = await near.locator('[data-vchip="look"][aria-label="Fill"]'.evaluate((b) => {
     const r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     if (!hit || b.contains(hit)) return null;
     const box = (e: Element) => { const q = e.getBoundingClientRect(); return `${e.tagName.toLowerCase()}.${[...e.classList].join(".")}#${e.id} ${Math.round(q.x)},${Math.round(q.y)} ${Math.round(q.width)}x${Math.round(q.height)} z=${getComputedStyle(e).zIndex}`; };
@@ -97,7 +97,7 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
     for (let e: Element | null = hit; e && e !== document.body; e = e.parentElement) chain.push(box(e));
     return { fill: box(b), near: box(b.closest(".props-near")!), hit: chain };
   });
-  expect(covered, "nothing over the Fill chip").toBeNull();
+  expect(fillCover, "nothing over the Fill chip").toBeNull();
   await near.locator('[data-vchip="look"][aria-label="Fill"]').click({ timeout: 5000 });
   await expect(p.locator(".vchip-pop"), "no popover first").toBeHidden();
   // a colour tried by dragging in the picker is no drag on the canvas: the chips stay the selection's (not the tool's own, Brush and Options)
