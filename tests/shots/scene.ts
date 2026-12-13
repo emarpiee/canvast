@@ -218,7 +218,7 @@ export class Scene {
   /** A command of the palette, by its name. */
   async command(name: string): Promise<void> {
     await this.blur();
-    await this.p.keyboard.press("Control+k");
+    await this.p.keyboard.press("/");
     await this.p.keyboard.type(name);
     await this.p.waitForTimeout(150);
     await this.p.keyboard.press("Enter");

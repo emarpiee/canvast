@@ -236,7 +236,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
       btn("attach", ICONS.link, "Attach the selected objects to another object: they follow the object you click next when it moves", 'aria-pressed="false"'),
       btn("detach", ICONS.unlink, "Detach the selected objects: they stop following another object")) +
     group("Selection", btn("lock", ICONS.lockKeyhole, "Lock selection"), btn("hide", ICONS.eyeOff, "Hide selection"), btn("delete", ICONS.trash, "Delete selection")) +
-    group("Find", btn("find", ICONS.findCommand, "Find an option or action by its name (Ctrl+K)"));
+    group("Find", btn("find", ICONS.findCommand, "Find an option or action by its name (/)"));
   // The bar is placed inside a wrapper, which the selection options bar (ui/toolbar.ts) joins: one parent for both, so they line up.
   const wrap = document.createElement("div");
   wrap.className = "ctx-wrap";

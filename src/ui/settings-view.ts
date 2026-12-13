@@ -48,7 +48,7 @@ type Control =
   | { kind: "range"; min: number; max: number; step: number; unit?: string; /** A hue slider (rainbow track) with named presets, applied while dragging. */ hue?: ReadonlyArray<[name: string, degrees: number]>; /** A setting that makes the hue follow the canvas background instead (one more chip after the presets). */ adaptive?: SettingKey; /** Applied while dragging, not on release. */ live?: boolean }
   | { kind: "select"; options: ReadonlyArray<[value: string, label: string]> }
   | { kind: "colour" }
-  | { kind: "text"; max: number; placeholder?: string };
+  | { kind: "text"; max: number; placeholder?: string; /** Suggests the library's folders as it is typed (a folder files into by name). */ folders?: true };
 
 interface Row {
   readonly key: SettingKey;
@@ -227,7 +227,7 @@ export const SETTINGS_TABS: readonly Tab[] = [
       { key: "notes.wrapSelection", label: "Auto-surround selected text", help: "On: a sign typed over selected text goes round it. Off: it replaces it.", more: "The signs are \" ' ( [ { < * _ ~ ` = and curly quotes: Markdown's marks go round the words as they do in the file (* twice: bold). Applies to the next note opened.", control: { kind: "toggle" } },
       { key: "notes.saveOnClose", label: "Save on close", help: "On: leaving a note with changes saves them without asking. Off (the default): it asks.", control: { kind: "toggle" } },
       { key: "notes.name", label: "New note name", help: "Words in braces are replaced. It is also the note's title.", more: "Words in braces are replaced: {board} {canvas} {workspace} {yyyy} {mm} {dd} {ddmmyyyy} {yyyymmdd} {hhmmss} {hhmm}. It is also the note's title; the extension is added.", control: { kind: "text", max: 120, placeholder: "Note {yyyy}-{mm}-{dd} {hhmmss}" } },
-      { key: "notes.folder", label: "Notes folder", help: "Where new notes are filed. Empty: in no folder.", more: "New notes (the Note tool on a canvas, and New note in the library when no folder is open) are filed in this folder of the library (made the first time). Leave it empty to file them in no folder.", control: { kind: "text", max: 60, placeholder: "Notes" } },
+      { key: "notes.folder", label: "Notes folder", help: "Where new notes are filed. Empty: in no folder.", more: "New notes (the Note tool on a canvas, and New note in the library when no folder is open) are filed in this folder of the library (made the first time). Leave it empty to file them in no folder.", control: { kind: "text", max: 60, placeholder: "Notes" , folders: true } },
       { key: "notes.cardWidth", label: "Note card size", help: "How wide the Note tool makes a new note's card on the screen with a click (a box dragged sets its own).", control: { kind: "range", min: 120, max: 1200, step: 10, unit: "px" } },
       { key: "notes.cardShows", label: "Note cards show", help: "On a canvas: a card as tall as its note, or a height you set.", more: "On a canvas. Whole note: a card's height follows its note. Part: you set the height with its handles, and what does not fit fades out. Either way a side handle lays the page out at the new width, and dragging a corner evenly zooms the card.", control: { kind: "select", options: [["whole", "Whole note"], ["part", "Part"]] } },
       { key: "notes.cardProps", label: "Cards show properties", help: "Names separated by commas (status, type, tags), shown as labels on cards.", more: "Names, separated by commas (status, type, tags): their values show as small labels at the top of each note's card and library picture, as the details panel has them.", control: { kind: "text", max: 200 } },
@@ -303,7 +303,7 @@ export const SETTINGS_TABS: readonly Tab[] = [
       { key: "frame.pageDpi", label: "PDF page resolution", help: "Dots an inch a PDF's page is drawn at.", more: "Dots an inch a PDF's page is drawn at by Extract this page: 300 is print quality, 150 is smaller, 600 is for fine line work (the longer side stays at most 10 000 pixels).", control: { kind: "select", options: [["150", "150 dpi"], ["300", "300 dpi"], ["600", "600 dpi"]] } },
       { key: "frame.place", label: "Place extracted frames", help: "Also put a frame or page extracted in the library viewer on the open canvas.", more: "When a frame or a PDF's page is extracted in the library viewer: also put it on the open canvas (off by default). (From a player or a PDF's card on the canvas it is always placed beside it.)", control: { kind: "toggle" } },
       { key: "frame.pageTo", label: "Extracted pages folder", help: "Pages taken out of a PDF or a comic (a ZIP): its folder, or the extracted frames' folder.", more: "Extract this page (a PDF) and Import from a ZIP or comic book: The original's folder (the default) files them in the folder the PDF or ZIP is in, or in no folder when it is in none; Extracted frames folder files them in the folder below.", control: { kind: "select", options: [["source", "The original's folder"], ["frames", "Extracted frames folder"]] } },
-      { key: "frame.folder", label: "Frames folder", help: "Frames are filed in this folder of the library (made the first time). Leave it empty to file them in no folder.", control: { kind: "text", max: 60, placeholder: "Extracted frames" } },
+      { key: "frame.folder", label: "Frames folder", help: "Frames are filed in this folder of the library (made the first time). Leave it empty to file them in no folder.", control: { kind: "text", max: 60, placeholder: "Extracted frames" , folders: true } },
       { key: "frame.name", label: "Frames file name", help: "Words in braces are replaced. The extension is added.", more: "Words in braces are replaced: {name} the video's or PDF's name, {position} where in it (0m03s, frame12 for a GIF, p03 for a PDF's page), {board} {canvas} {workspace} {ddmmyyyy} {yyyymmdd} {hhmmss} {hhmm}. The extension is added.", control: { kind: "text", max: 120, placeholder: "{name}-{position}" } },
       { key: "frame.nameStyle", label: "Frames name words", help: "How the video's name and the board and canvas names are written in the file name.", control: { kind: "select", options: NAME_STYLES.map(([v, l]) => [v, l] as [string, string]) } },
       { key: "frame.tagFrame", label: "Extracted frames: tag “extracted-frame”", control: { kind: "toggle" } },
@@ -312,20 +312,20 @@ export const SETTINGS_TABS: readonly Tab[] = [
       { key: "frame.tagsCustom", label: "Frames: own tags", help: "Tags you choose, put on every extracted frame. Separate them with commas.", control: { kind: "text", max: 200, placeholder: "reference, still" } },
       { key: "edit.format", label: "Edited picture format", help: "The file made by Make a new picture. PNG is lossless; WebP and JPEG are smaller.", more: "The picture file made by Make a new picture (a picture with its crop and adjustments baked in). PNG is lossless; WebP and JPEG are smaller (JPEG has no transparency).", control: { kind: "select", options: [["png", "PNG"], ["webp", "WebP"], ["jpeg", "JPEG"]] } },
       { key: "edit.quality", label: "Edited picture quality", help: "For WebP and JPEG.", control: { kind: "range", min: 10, max: 100, step: 1, unit: "%" } },
-      { key: "edit.folder", label: "Edited pictures folder", help: "Edited pictures are filed in this folder of the library (made the first time). Leave it empty to file them in no folder.", control: { kind: "text", max: 60, placeholder: "Edited pictures" } },
+      { key: "edit.folder", label: "Edited pictures folder", help: "Edited pictures are filed in this folder of the library (made the first time). Leave it empty to file them in no folder.", control: { kind: "text", max: 60, placeholder: "Edited pictures" , folders: true } },
       { key: "edit.name", label: "Edited file name", help: "Words in braces are replaced. The extension is added.", more: "Words in braces are replaced: {name} the file's name, {board} {canvas} {workspace} {ddmmyyyy} {yyyymmdd} {hhmmss} {hhmm}. The extension is added.", control: { kind: "text", max: 120, placeholder: "{name}-edited" } },
       { key: "edit.nameStyle", label: "Edited name words", help: "How the file's name and the board and canvas names are written in the file name.", control: { kind: "select", options: NAME_STYLES.map(([v, l]) => [v, l] as [string, string]) } },
       { key: "edit.tagEdited", label: "Edited pictures: tag “edited-picture”", control: { kind: "toggle" } },
       { key: "edit.tagSource", label: "Edited pictures: tag with the file's name", control: { kind: "toggle" } },
       { key: "edit.tagInherit", label: "Edited: file tags", help: "Copy the library tags of the file onto the new picture.", control: { kind: "toggle" } },
       { key: "edit.tagsCustom", label: "Edited: own tags", help: "Tags you choose, put on every edited picture. Separate them with commas.", control: { kind: "text", max: 200, placeholder: "edited, final" } },
-      { key: "export.folder", label: "Exports: library folder", help: "Where a picture saved from Export… is filed. Empty: in no folder.", more: "A picture saved to the library from Export… is filed in this folder (made the first time). Leave it empty to file it in no folder.", control: { kind: "text", max: 60, placeholder: "Exports" } },
+      { key: "export.folder", label: "Exports: library folder", help: "Where a picture saved from Export… is filed. Empty: in no folder.", more: "A picture saved to the library from Export… is filed in this folder (made the first time). Leave it empty to file it in no folder.", control: { kind: "text", max: 60, placeholder: "Exports" , folders: true } },
       { key: "export.tags", label: "Exports: tags", help: "Tags put on every picture saved to the library from Export…. Separate them with commas; leave it empty for none.", control: { kind: "text", max: 200, placeholder: "export" } },
       { key: "export.namePattern", label: "Exports: file names", help: "How Export… names files at first: words and tokens, {name} {n} {w} {h} {canvas} {date} {format}.", more: "{name} is the object's name, {n} its number (01, 02 …), {w} and {h} its size in pixels, {canvas} the canvas, {date} today and {format} png, pdf …. The Export dialog starts with this; a format chosen there, or a name typed there, is used for those things next time. Name formats saved in the dialog are styles: they travel with the workspace's backups.", control: { kind: "text", max: 120, placeholder: "{name}" } },
       { key: "export.sizeRule", label: "Export size basis", help: "How each of several objects is sized at first in Export….", control: { kind: "select", options: [["width", "Same width"], ["height", "Same height"], ["long", "Longest side"], ["scale", "Scale of their size on the canvas"]] } },
-      { key: "pattern.folder", label: "Patterns: library folder", help: "Where a saved pattern is filed. Empty: in no folder.", more: "A pattern made by the Pattern panel (a sheet or selection that holds one) saved to the library, from Export… or as SVG, is filed in this folder instead of the one for exports. Leave it empty to file it in no folder.", control: { kind: "text", max: 60, placeholder: "Patterns" } },
+      { key: "pattern.folder", label: "Patterns: library folder", help: "Where a saved pattern is filed. Empty: in no folder.", more: "A pattern made by the Pattern panel (a sheet or selection that holds one) saved to the library, from Export… or as SVG, is filed in this folder instead of the one for exports. Leave it empty to file it in no folder.", control: { kind: "text", max: 60, placeholder: "Patterns" , folders: true } },
       { key: "pattern.tags", label: "Patterns: tags", help: "Tags put on every saved pattern. Separate them with commas; leave it empty for none.", control: { kind: "text", max: 200, placeholder: "pattern" } },
-      { key: "svg.folder", label: "Shapes: library folder", help: "Where shapes saved as SVG are filed. Empty: in no folder.", more: "Selected shapes saved to the library as an SVG are filed in this folder (made the first time). Leave it empty to file them in no folder.", control: { kind: "text", max: 60, placeholder: "Shapes" } },
+      { key: "svg.folder", label: "Shapes: library folder", help: "Where shapes saved as SVG are filed. Empty: in no folder.", more: "Selected shapes saved to the library as an SVG are filed in this folder (made the first time). Leave it empty to file them in no folder.", control: { kind: "text", max: 60, placeholder: "Shapes" , folders: true } },
       { key: "svg.tags", label: "Shapes: tags", help: "Tags put on every SVG saved from selected shapes. Separate them with commas; leave it empty for none.", control: { kind: "text", max: 200, placeholder: "shape" } },
     ],
   },
@@ -359,7 +359,7 @@ export const SETTINGS_TABS: readonly Tab[] = [
       { key: "shot.transparent", label: "Transparent background", help: "No background colour behind the content (WebP and PNG; JPEG is filled white). Turn the pattern off too for a clean cut-out.", control: { kind: "toggle" } },
       { key: "shot.interface", label: "Include the interface", help: "The floating bars and panels over the canvas (the toolbar, panels, info bar). Off by default: a clean picture of the canvas.", control: { kind: "toggle" } },
       { key: "shot.copy", label: "Also copy", help: "As a PNG, ready to paste into another app.", control: { kind: "toggle" } },
-      { key: "shot.folder", label: "Library folder", help: "Screenshots are filed in this folder of the library (made the first time). Leave it empty to file them in no folder.", control: { kind: "text", max: 60, placeholder: "Screenshots" } },
+      { key: "shot.folder", label: "Library folder", help: "Screenshots are filed in this folder of the library (made the first time). Leave it empty to file them in no folder.", control: { kind: "text", max: 60, placeholder: "Screenshots" , folders: true } },
       { key: "shot.name", label: "File name", help: "Words in braces are replaced. The extension is added.", more: "Words in braces are replaced: {board} {canvas} {workspace} {ddmmyyyy} {yyyymmdd} {hhmmss} {hhmm} {yyyy} {mm} {dd} {hh} {min} {ss}. The extension is added.", control: { kind: "text", max: 120, placeholder: "{board}-{canvas}-{ddmmyyyy}-{hhmmss}" } },
       { key: "shot.nameStyle", label: "Name words", help: "How the board and canvas names are written in the file name.", control: { kind: "select", options: NAME_STYLES.map(([v, l]) => [v, l] as [string, string]) } },
       { key: "shot.tagShot", label: "Tag: screenshot", help: "Put the tag “screenshot” on every screenshot, to find them all.", control: { kind: "toggle" } },
@@ -472,7 +472,7 @@ function controlHtml(row: Row, id: string): string {
   const a = `aria-labelledby="${id}-l"${row.help ? ` aria-describedby="${id}-h"` : ""}`;
   if (c.kind === "toggle") return `<input type="checkbox" id="${id}" data-set="${row.key}" ${a}>`;
   if (c.kind === "colour") return `<button type="button" class="set-colour" id="${id}" data-set="${row.key}" data-colour="${row.key}" aria-haspopup="dialog" ${a}><span class="set-colour-dot"></span><span class="set-colour-hex"></span></button>`;
-  if (c.kind === "text") return `<input type="text" class="set-text" id="${id}" data-set="${row.key}" maxlength="${c.max}" placeholder="${esc(c.placeholder ?? "")}" autocomplete="off" spellcheck="false" ${a}>`;
+  if (c.kind === "text") return `<input type="text" class="set-text" id="${id}" data-set="${row.key}" maxlength="${c.max}" placeholder="${esc(c.placeholder ?? "")}" autocomplete="off" spellcheck="false"${c.folders ? ' data-suggest="set-folders"' : ""} ${a}>`;
   if (c.kind === "select") return `<select id="${id}" data-set="${row.key}" ${a}>${c.options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</select>`;
   const presets = c.hue ? `<span class="set-presets" role="group" aria-label="Theme colour presets">${c.hue.map(([n, d]) => `<button type="button" class="set-preset" data-preset="${row.key}" data-value="${d}" style="--p:${d}" aria-label="${esc(n)}" title="${esc(n)}"></button>`).join("")}${c.adaptive ? `<button type="button" class="set-preset set-adaptive" data-adaptive="${c.adaptive}" aria-pressed="false" aria-label="Adaptive" title="Adaptive: the theme colour takes the hue of the canvas background colour (it stays as set above while the background is the app's own or grey)">${ICONS.wandSparkles}</button>` : ""}</span>` : "";
   return `<input type="range" id="${id}" data-set="${row.key}" min="${c.min}" max="${c.max}" step="${c.step}" ${c.hue ? 'class="set-hue"' : ""} ${a}><output for="${id}"></output>${presets}`;
@@ -485,6 +485,8 @@ export interface BackupHooks {
   exportFull(): Promise<void>;
   exportChanges(): Promise<void>;
   exportAdvanced(): Promise<void>;
+  /** The library's folder names a folder setting can file into (ui/combobox.ts suggests them). */
+  folders(): Promise<string[]>;
   exportFiles(): Promise<void>;
   importFiles(files: File[]): Promise<void>;
   readOnly(): boolean;
@@ -1033,6 +1035,14 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
   /** Show the stored values in the controls (never while one is being typed into: only called on a change). */
   /** Each control of Settings and the command it runs (ADR 0205). */
   const SETTINGS_CONTROLS: ReadonlyArray<readonly [string, string]> = [["[data-set]", "settings.set"], ["[data-colour]", "settings.set"], ["[data-adaptive]", "settings.set"], ["[data-preset]", "settings.set"], ["[data-reset]", "settings.reset"], ["[data-change-key]", "keys.set"], ["[data-key-remove]", "keys.set"], ["[data-key-yes]", "keys.set"], ["[data-key-reset]", "keys.reset"], ["[data-keys-reset-all]", "keys.resetAll"], ["[data-reset-styles]", "notes.resetStyles"], ["[data-pw]", "password.set"], ["[data-library-split]", "settings.librarySplit"], ["[data-photocraft-reset]", "photocraft.resetPrefs"], ["[data-repair-links]", "notes.repairLinks"], ["[data-switch-workspace]", "workspace.switch"]];
+  // The folder names a folder setting suggests (one list for all of them), read again each time Settings opens.
+  const folderList = document.createElement("datalist");
+  folderList.id = "set-folders";
+  root.append(folderList);
+  const fillFolders = async (): Promise<void> => {
+    const names = (await backup?.folders().catch(() => [])) ?? [];
+    folderList.replaceChildren(...names.map((n) => Object.assign(document.createElement("option"), { value: n, textContent: n })));
+  };
   const refresh = (): void => {
     markCommands(root, SETTINGS_CONTROLS);
     for (const b of root.querySelectorAll<HTMLElement>("[data-key-no], [data-concealed-show], [data-about], [data-reload]")) b.dataset["viewState"] = "";
@@ -1243,6 +1253,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
   return {
     show(tab?: string) {
       root.hidden = false;
+      void fillFolders();
       refresh();
       select(tab && tabs.some((t) => t.dataset["tab"] === tab) ? tab : current);
       root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();

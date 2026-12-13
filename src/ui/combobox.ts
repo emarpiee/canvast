@@ -186,6 +186,7 @@ let installed = false;
 export function installCombobox(): void {
   if (installed) return;
   installed = true;
+  installSuggest(); // (text fields' suggestions, in the same list)
   // A press in the list is the list's alone, before anything else hears it: it lies outside the popover, menu or picker its field is in,
   // whose "a press outside closes me" would close it (choosing the colour picker's kind closed the picker).
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "touchstart", "touchend"]) {
@@ -263,4 +264,98 @@ export function installCombobox(): void {
   document.addEventListener("scroll", (e) => {
     if (open && !open.pop.contains(e.target as Node)) closeCombobox();
   }, true);
+}
+
+/**
+ * A text field with `data-suggest="<id of a datalist>"` (a folder setting: the library's folders) shows that list's values that have what is
+ * typed, in the same list as every dropdown, under it while it is typed in: the arrows move through them, Enter or a click puts one in the
+ * field (with its input and change events) and closes the list, Escape closes it, and anything else typed stays the field's own words. It is
+ * not the browser's own list: a field with `list` would show that one too.
+ */
+let sug: { input: HTMLInputElement; pop: HTMLElement; items: HTMLElement[]; at: number } | null = null;
+
+const suggesting = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && !!t.dataset["suggest"] && !t.disabled && !t.readOnly;
+
+function closeSuggest(): void {
+  sug?.pop.remove();
+  sug?.input.setAttribute("aria-expanded", "false");
+  sug = null;
+}
+
+function markSuggest(i: number): void {
+  if (!sug) return;
+  sug.at = Math.max(-1, Math.min(sug.items.length - 1, i));
+  sug.items.forEach((it, k) => it.classList.toggle("is-active", k === sug!.at));
+  sug.items[sug.at]?.scrollIntoView({ block: "nearest" });
+}
+
+function takeSuggest(i: number): void {
+  const it = sug?.items[i];
+  if (!sug || !it) return;
+  const input = sug.input;
+  closeSuggest();
+  input.value = it.dataset["value"] ?? "";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+function openSuggest(input: HTMLInputElement): void {
+  const list = document.getElementById(input.dataset["suggest"]!);
+  const typed = input.value.trim().toLowerCase();
+  const values = list instanceof HTMLDataListElement ? [...list.options].map((o) => o.value).filter((v) => v.toLowerCase().includes(typed) && v.toLowerCase() !== typed) : [];
+  if (!values.length) return closeSuggest();
+  const pop = sug?.input === input ? sug.pop : document.createElement("div");
+  pop.className = "pop-menu combo-pop";
+  pop.setAttribute("role", "listbox");
+  pop.setAttribute("aria-label", "Suggestions");
+  const items = values.map((v) => {
+    const it = document.createElement("div");
+    it.setAttribute("role", "option");
+    it.className = "combo-item";
+    it.dataset["value"] = v;
+    it.textContent = v;
+    return it;
+  });
+  pop.replaceChildren(...items);
+  pop.style.minWidth = `${input.getBoundingClientRect().width}px`;
+  if (!pop.isConnected) (input.closest("dialog") ?? document.body).append(pop);
+  sug = { input, pop, items, at: -1 };
+  input.setAttribute("aria-expanded", "true");
+  placeMenu(pop, input);
+}
+
+let suggestInstalled = false;
+/** Text fields with `data-suggest` show their suggestions (once, by `installCombobox`: it works by events). */
+function installSuggest(): void {
+  if (suggestInstalled) return;
+  suggestInstalled = true;
+  // view-state: (what the list shows: a choice goes to the field, whose own change saves it)
+  document.addEventListener("focusin", (e) => void (suggesting(e.target) && openSuggest(e.target)));
+  // view-state: (the list follows the words typed; they are the field's own)
+  document.addEventListener("input", (e) => void (suggesting(e.target) && openSuggest(e.target)));
+  // view-state: (the list goes when the field is left)
+  document.addEventListener("focusout", (e) => void (sug && e.target === sug.input && closeSuggest()));
+  // view-state: (a press in the list keeps the focus in the field; the click chooses)
+  window.addEventListener("pointerdown", (e) => {
+    if (sug?.pop.contains(e.target as Node)) e.preventDefault(), e.stopPropagation();
+  }, true);
+  // view-state: (a chooser's own control: what it picks goes to the field, whose change saves it)
+  window.addEventListener("click", (e) => {
+    if (!sug?.pop.contains(e.target as Node)) return;
+    e.stopPropagation();
+    const it = (e.target as HTMLElement).closest<HTMLElement>(".combo-item");
+    if (it) takeSuggest(sug.items.indexOf(it));
+  }, true);
+  // view-state: (the arrows, Enter and Escape are the list's while it is open; other keys type in the field)
+  window.addEventListener("keydown", (e) => {
+    if (!sug || e.target !== sug.input) return;
+    if (e.key === "ArrowDown") markSuggest(sug.at + 1);
+    else if (e.key === "ArrowUp") markSuggest(sug.at - 1);
+    else if (e.key === "Enter" && sug.at >= 0) takeSuggest(sug.at);
+    else if (e.key === "Escape") closeSuggest();
+    else return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  window.addEventListener("resize", () => closeSuggest());
 }

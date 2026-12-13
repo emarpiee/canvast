@@ -579,13 +579,13 @@ test("a big library (past the size library.json is kept for) writes only what ch
     // Check library files (command palette): every file read and compared with its item; one damaged, one gone, both named.
     writeFileSync(join(ws, "library/images/pic_0.png"), Buffer.from("not the picture any more"));
     rmSync(join(ws, "library/images/pic_1.png"));
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("/");
     await page.locator(".palette-input").fill("check library files");
     await expect(page.locator(".palette-title").first()).toHaveText("Check library files");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("toast")).toContainText("Checked 6 library files: 1 changed or damaged (“pic_0.png”); 1 missing (“pic_1.png”)", { timeout: 15_000 });
     // The quick check looks at sizes only: the same two are found without reading anything.
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("/");
     await page.locator(".palette-input").fill("check library files quick");
     await expect(page.locator(".palette-title").first()).toHaveText("Check library files (quick)");
     await page.keyboard.press("Enter");
@@ -1149,7 +1149,7 @@ test("hidden items are encrypted: sealed into .hidden/ with nothing readable lef
     expect(await decryptHidden(old, `${old}-out`, "pw2"), "the old key file opens nothing now").toBe(0);
     await command(page, "go.canvas"); // (back to the canvas)
     // Locked (from the command palette): the picture on the canvas leaves memory and is drawn with a padlock; the password opens it again.
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("/");
     await page.locator(".palette-input").fill("lock hidden");
     await expect(page.locator(".palette-title").first()).toHaveText("Lock hidden items");
     await page.keyboard.press("Enter");

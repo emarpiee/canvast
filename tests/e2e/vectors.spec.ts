@@ -2652,7 +2652,7 @@ test("Painted mask: started from the palette over a picked shape, the Pen paints
   await key(app, "v");
   await click(app, 450, 350);
   const blue = await px(430, 330);
-  await p.keyboard.press("Control+k");
+  await p.keyboard.press("/");
   await p.keyboard.type("Painted mask: show everything");
   await p.keyboard.press("Enter");
   expect(await tool(app)).toBe("pen");
@@ -3076,7 +3076,7 @@ test("WYSIWYG colours: a new shape's default outline is a real colour chosen for
   await p.emulateMedia({ colorScheme: "dark" });
   await app.frame();
   await key(app, "Escape");
-  await key(app, "Control+k");
+  await key(app, "/");
   await p.locator(".palette-input").fill("update old ink");
   await key(app, "Enter");
   await expect.poll(async () => (await last(app)).stroke).toBe(dark);
@@ -3130,7 +3130,7 @@ test("a vector network with an angular fill is written as a picture too (its reg
   await drag(app, [650, 350], [900, 560]);
   await key(app, "v");
   await key(app, "Control+a");
-  await key(app, "Control+k");
+  await key(app, "/");
   await p.locator(".palette-input").fill("vector network");
   await key(app, "Enter");
   expect((await last(app) as Obj & { net?: boolean }).net).toBe(true);

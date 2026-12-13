@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.25 — Folder suggestions, and / for commands (2026-12-13)
+
+- **Added:** every setting that names a library folder suggests the library's folders as you type, in the app's own list ([Settings](README.md#the-interface-settings-and-keys))
+- **Changed:** `/` is the one key of the command palette, anywhere in the app but while typing in a field; `Ctrl+K` and `Ctrl+Shift+P` no longer open it (`Ctrl+K` stays a link in notes) ([Command palette](README.md#the-interface-settings-and-keys))
+
+### Before you update
+
+- The command palette opens with `/` only. A key you gave it in Settings > Shortcuts is kept
+
+### For developers
+
+- A text field with `data-suggest="<datalist id>"` shows that list's values in the shared dropdown (`ui/combobox.ts`); a settings text row takes `folders: true`. `find.slash` is gone: `find.palette`'s key is `/`
+
 ## 1.4.24 — Small text stays lines while zooming (2026-12-13)
 
 - **Fixed:** zooming in from far out no longer shows small text as letters for a moment before it turns back into grey lines: a picture taken closer in is not laid over the view where its text would be lines now ([Limitations](README.md#limitations))

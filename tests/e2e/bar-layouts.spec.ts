@@ -159,7 +159,7 @@ test("with nothing selected a tool's chips are at the top; the palette opens a c
   const top = p.locator(".props-chips");
   await expect(top.locator(".tb-cap")).toHaveText(["Appearance", "Pen"]);
   expect(await auditChips(app, ".props-chips")).toEqual([]);
-  await p.keyboard.press("Control+k");
+  await p.keyboard.press("/");
   await p.keyboard.type("Stabilizer");
   await p.getByRole("option").filter({ hasText: "Properties" }).first().click();
   await expect(top.locator('[data-vchip="brush"]')).toHaveAttribute("aria-expanded", "true");

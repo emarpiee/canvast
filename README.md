@@ -231,7 +231,7 @@ See [Building from source](#building-from-source), in the developers' part.
 | Write a note | Press `M` and click |
 | Move around | Drag with the middle button, hold `Space` and drag (a `Space` let go in another window is let go here too, once it stops repeating), or use two fingers; scroll the wheel to zoom |
 | Go back to the start | Press `0` or `Home` |
-| Find any command | Press `Ctrl/⌘+K` |
+| Find any command | Press `/` |
 | Undo | `Ctrl/⌘+Z` (undoing a delete brings the objects back selected) |
 
 The info bar at the bottom left shows the zoom level, the save state and how many objects are selected out of all on the canvas (`3/120`). Click the zoom, type a level (`3000`, `2^-500`, `10^900`) and press Enter to jump there.
@@ -2572,7 +2572,7 @@ Open the panels from the right edge: they dock beside the column of their button
 
 ### The command palette
 
-`Ctrl/⌘+K` runs any command by name, takes a value where one is needed (`@kind` narrows the list), and runs [macros](#macros). `/` on the canvas opens it too.
+`/` runs any command by name, anywhere in the app but while typing in a field, takes a value where one is needed (`@kind` narrows the list), and runs [macros](#macros).
 
 Run any command by name: typing flip finds the flip commands for the selected print.
 
@@ -2659,6 +2659,7 @@ Make the app yours: theme, theme colour, density and the canvas.
 | Notes | On a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Keys in notes (Normal, Vim or Helix), Auto-surround selected text, Copy with properties; Save on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Cards show properties); light or dark previews (Preview look); Write note properties, automatic dates, titles and renames on save; Repair note links; Note styles (headings, words, lists, tasks, tables) |
 | Media and playback | Players: starting volume and step sizes. The library viewer: its edges (a click on the left or right goes to the previous or next item), how long the player stays while a video plays, slideshow time |
 | Saving to the library | Extracted frames and PDF pages (format, quality, a page's resolution, folder, name, tags) and edited pictures (format, quality, folder, name, tags), and the folder and tags of what is saved to the library from the canvas, one pair for each kind: pictures from Export… (*Exports*, `export`), patterns (*Patterns*, `pattern`) and shapes saved as SVG (*Shapes*, `shape`); screenshots have theirs in the Screenshot group. **Pasted picture name**: a picture pasted from another app has no name of its own (browsers call it `image.png`), so it is named by this pattern, `pasted-{yyyy}-{mm}-{dd}-{hhmmss}` by default, with the words of a screenshot's name; a file copied in a file manager keeps its own. In the desktop app, Keep file names and Sort by kind |
+| Folder settings | Every setting that names a library folder (notes, frames, pages, edited pictures, exports, patterns, shapes, screenshots) suggests the library's folders as you type; the arrows and `Enter`, or a click, take one |
 | Screenshot | Format, quality, pattern, transparency, interface, clipboard, folder, name and tags |
 | Appearance | Theme (system, light, dark), theme colour (or adaptive, from the canvas background), colourfulness, information shown, hints and tooltips, canvas pattern, object names, density (comfortable, compact, dense), round or sharp corners, Zen mode; panels: minimize inactive ones, how many stay open |
 | Performance | Adaptive quality, fixed quality level, art file pictures on the canvas (quick or full size), memory for pictures, animation and its speed |
@@ -2763,9 +2764,9 @@ Change any shortcut, with a warning when two clash.
 | Bring to front · send to back | `Ctrl/⌘+]` · `Ctrl/⌘+[` |
 | Bookmarks | `[` previous · `]` next · `Alt+1` … `Alt+9` go to bookmark 1 to 9 |
 | Previous view · next view | `Alt+Shift+←` · `Alt+Shift+→` |
-| Command palette | `Ctrl/⌘+K`, or **Find** at the end of the Actions bar (`@kind` narrows it; commands can take a value; macros record and replay) |
+| Command palette | `/` (anywhere but in a field), or **Find** at the end of the Actions bar (`@kind` narrows it; commands can take a value; macros record and replay) |
 | Context menu | Right-click the canvas |
-| Search | `Ctrl+F` (library: `Ctrl+Shift+F`); on the canvas `#` searches tags, `@` bookmarks, `/` is the command palette and `?` the shortcut list |
+| Search | `Ctrl+F` (library: `Ctrl+Shift+F`); on the canvas `#` searches tags and `@` bookmarks; `/` is the command palette and `?` the shortcut list |
 | Focus on selection · fit everything | `F` · `F` again |
 | Step to next object | `W` `A` `S` `D` |
 | Zen mode | `Z` (bars fade out until the pointer is over them) |

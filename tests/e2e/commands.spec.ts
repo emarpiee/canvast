@@ -18,7 +18,7 @@ import { KEY_COMMANDS } from "../../src/settings/keymap";
 /** No allowance: every command follows the rule and every control runs one (the list of what was left emptied in 0.60.15). */
 const live: { rule?: number; keys?: number; screens?: Record<string, number> } = {};
 /** Gestures held down, not actions (a key that is pressed and held while dragging). */
-const GESTURES = new Set(["view.panHold", /* (a second key for the palette, find.palette) */ "find.slash"]);
+const GESTURES = new Set(["view.panHold"]);
 
 const ruleProblems = (app: App) => app.page.evaluate(() => window.__canvastDebug.commandRuleProblems());
 const ids = (app: App) => app.page.evaluate(() => window.__canvastDebug.commandList().map((c) => c.id));

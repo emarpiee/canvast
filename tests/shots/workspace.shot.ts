@@ -125,7 +125,7 @@ test("command-palette", async ({ scene: s }) => {
   const [id] = await s.place(art);
   await s.fit([id!], 0.6);
   await s.select([id!]);
-  await s.p.keyboard.press("Control+k");
+  await s.p.keyboard.press("/");
   await s.p.keyboard.type("flip");
   await s.settle();
   await s.shot("command-palette");

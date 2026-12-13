@@ -15,7 +15,7 @@ export const PHOTOCRAFT_FEATURES = {
     canvasPictures: true,
     /** Edit in PhotoCraft on a library item (its details panel and its menu). */
     libraryItems: true,
-    /** A blank PhotoCraft from the command list (Ctrl+K). */
+    /** A blank PhotoCraft from the command list (/). */
     newDocument: true,
     /** Its tab beside Library: PhotoCraft as a view of its own, running while you are in another. */
     view: true,

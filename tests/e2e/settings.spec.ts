@@ -94,6 +94,19 @@ test("settings view: tabs, a row reaches the tools, reset, theme and reload (ADR
   await p.getByTestId("view-settings").click();
   await p.locator("#settings-view").getByRole("tab", { name: "Storage" }).click();
   await expect(p.locator("#settings-view [data-used]")).toHaveText(/MB|GB|unknown/);
+  // A folder setting suggests the library's folders as it is typed (every folder setting, one list): the arrows and Enter take one.
+  await p.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "fz", "Zettels"));
+  await p.getByTestId("view-canvas").click();
+  await p.getByTestId("view-settings").click();
+  await p.locator("#settings-view").getByRole("tab", { name: "Notes" }).click();
+  const folder = p.locator("#set-notes-folder");
+  await folder.fill("zet");
+  await expect(p.locator(".combo-pop .combo-item")).toHaveText(["Zettels"]);
+  await p.keyboard.press("ArrowDown");
+  await p.keyboard.press("Enter");
+  await expect(folder).toHaveValue("Zettels");
+  await expect(p.locator(".combo-pop")).toHaveCount(0);
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.getSetting("notes.folder"))).toBe("Zettels");
   expect(app.consoleErrors).toEqual([]);
 });
 

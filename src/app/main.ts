@@ -99,7 +99,7 @@ import { openBrowserStorage } from "../storage/idb-storage";
 import { startLocalCopy } from "../settings/local-copy";
 import { openDesktopStorage } from "../storage/desktop-storage";
 import { desktopBridge } from "../storage/desktop-bridge";
-import { folderPath, meta } from "../assets/asset-catalog";
+import { folderPath, meta, visibleFolders } from "../assets/asset-catalog";
 import type { OpenHooks, Storage } from "../storage/store";
 import type { SaveState } from "../storage/canvas-persistence";
 import { Session } from "./session";
@@ -2674,6 +2674,11 @@ async function start(): Promise<void> {
     exportFull: async () => void (await runExport(session, { kind: "workspace" })),
     exportChanges: () => runExportChanges(session),
     exportAdvanced: async () => void (await runAdvancedExport(session)),
+    // (the library's folders at the top, none hidden: what a folder setting files into, by name)
+    folders: async () => {
+      const l = await session.catalog?.list().catch(() => null);
+      return l ? visibleFolders(l.folders).filter((f) => f.parentId === null).map((f) => f.name).sort((a, b) => a.localeCompare(b)) : [];
+    },
     exportFiles: async () => void (await runExportFiles(session, { kind: "workspace" })),
     importFiles: (files) => runImport(session, files),
     readOnly: () => session.readOnly,
@@ -2915,7 +2920,7 @@ async function start(): Promise<void> {
   // The save indicator opens Settings > Storage, the one place for space, the library folder, saving and backups.
   document.querySelector<HTMLElement>('[data-testid="save-status"]')!.addEventListener("click", () => void pressCommand("settings.tab:storage"));
 
-  // The command palette (ADR 0117, 0129): Ctrl+K or Ctrl+Shift+P finds any command by words, and `@kind` narrows it to a kind. The commands come
+  // The command palette (ADR 0117, 0129): / finds any command by words, and `@kind` narrows it to a kind. The commands come
   // from the registry (src/commands): each part of the app adds its own, so a new feature or a macro has one place to put them.
   const registry = commands;
   /** Settings of the two checks of the library's files (desktop): the full one reads every file, the quick one looks at sizes. */
@@ -3198,16 +3203,9 @@ async function start(): Promise<void> {
   settings.subscribe((key) => void (key === "macros.list" && macros.reload()));
   mountMacroPanel(macros);
   const palette = mountCommandPalette(registry);
+  // "/" opens the command palette, its one key, anywhere in the app (not while typing, nor in a dialog).
   window.addEventListener("keydown", (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.key.toLowerCase() !== "k" && !(e.shiftKey && e.key.toLowerCase() === "p"))) return;
-    if ((e.target as HTMLElement | null)?.closest?.("dialog")) return;
-    e.preventDefault();
-    pressCommand("find.palette", {}, "key");
-  }, true);
-
-  // "/" opens the command palette (not while typing).
-  window.addEventListener("keydown", (e) => {
-    if (e.key !== "/" || appView !== "canvas" || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || (e.target as HTMLElement | null)?.closest?.("dialog")) return;
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || (e.target as HTMLElement | null)?.closest?.("dialog")) return;
     e.preventDefault();
     pressCommand("find.palette", {}, "key");
   });

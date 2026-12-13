@@ -1,5 +1,5 @@
 /**
- * The command palette (ADR 0117): Ctrl+K (or Ctrl+Shift+P) opens a box that finds any command by words, shows its key, and runs it. The
+ * The command palette (ADR 0117): / opens a box that finds any command by words, shows its key, and runs it. The
  * list of commands comes from the app (what is possible now: `enabled`), so the palette has no list of its own to keep up to date.
  */
 import { esc } from "./format";
