@@ -284,3 +284,49 @@ test("a Pins window over PhotoCraft: a press in it takes the keys back from Phot
   // (the pixel read is what a failure shows)
   await expect.poll(async () => { const [r0, g, b] = await middle(); return Math.abs(r0! - 90) < 30 && Math.abs(g! - 120) < 30 && Math.abs(b! - 120) < 30 ? "the picture" : `rgb ${r0} ${g} ${b}`; }, { message: "the picture drawn in Pins", timeout: 15_000 }).toBe("the picture");
 });
+
+test("a brush stroke in PhotoCraft lands under the pointer, on a screen scaled up too (B7)", async ({ app }) => {
+  const p = app.page;
+  await p.getByTestId("import-input").setInputFiles({ name: "white.png", mimeType: "image/png", buffer: makePng(600, 400, () => [255, 255, 255, 255]) });
+  await expect.poll(async () => (await objs(app)).length).toBe(1);
+  await editInPhotoCraft(app, (await objs(app))[0]!);
+  const fb = (await p.locator(".photocraft-frame").boundingBox())!;
+  const cx = fb.x + fb.width / 2, cy = fb.y + fb.height / 2;
+  await p.mouse.click(cx, cy + 200); // (its frame takes the keys)
+  await p.keyboard.press("b");
+  const shot = async (): Promise<string> => (await p.screenshot({ clip: fb })).toString("base64");
+  const before = await shot();
+  const y = cy - 40, from = cx - 120, to = cx + 120;
+  await p.mouse.move(from, y);
+  await p.mouse.down();
+  for (let i = 1; i <= 24; i++) await p.mouse.move(from + ((to - from) * i) / 24, y);
+  await p.mouse.up();
+  // the pixels that turned dark, in CSS px of the page
+  // (only near the stroke's row: the tab's title and the layer's thumbnail change too)
+  const paint = async () => p.evaluate(async ([a, b, box, row]) => {
+    const read = async (b64: string): Promise<ImageData> => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
+      c.drawImage(img, 0, 0);
+      return c.getImageData(0, 0, img.width, img.height);
+    };
+    const A = await read(a as string), B = await read(b as string), k = B.width / (box as DOMRect).width;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let j = 0; j < B.height; j++) for (let i = 0; i < B.width; i++) {
+      if (Math.abs(j / k + (box as DOMRect).y - (row as number)) > 40 || i / k < (box as DOMRect).width * 0.1 || i / k > (box as DOMRect).width * 0.7) continue; // (and not its tool bars)
+      const n = (j * B.width + i) * 4, dark = (D: ImageData): boolean => D.data[n]! + D.data[n + 1]! + D.data[n + 2]! < 200;
+      if (dark(B) && !dark(A)) (x0 = Math.min(x0, i), x1 = Math.max(x1, i), y0 = Math.min(y0, j), y1 = Math.max(y1, j));
+    }
+    const at = (v: number, o: number): number => Math.round(v / k + o);
+    return x0 === Infinity ? null : { x: [at(x0, (box as DOMRect).x), at(x1, (box as DOMRect).x)], y: [at(y0, (box as DOMRect).y), at(y1, (box as DOMRect).y)] };
+  }, [before, await shot(), fb, y] as const);
+  const got = await paint();
+  if (!got) throw new Error("nothing painted");
+  const [x0, x1] = got.x as [number, number], [y0, y1] = got.y as [number, number];
+  // (a round brush 20 px wide: its ends reach past the pointer's by its radius)
+  expect(Math.abs(x0 - from), `starts under the pointer: ${JSON.stringify(got)}`).toBeLessThan(20);
+  expect(Math.abs(x1 - to), "ends under it").toBeLessThan(20);
+  expect(Math.abs((y0 + y1) / 2 - y), "at its height").toBeLessThan(8);
+});

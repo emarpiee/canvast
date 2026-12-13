@@ -14,6 +14,7 @@ import { PREFS_KEY, preparePrefs, themeIs, themeKeys, themeWanted } from "./pref
  * | `fonts/manifest.txt` and the fonts it lists | serves the library's fonts |
  * | links, the window's own "Reload" | none (there is no network); Reload starts it again |
  * | a dropped file opens | `open(files)` drops them on it |
+ * | the screen's scale (`devicePixelRatio`) | 1 (B7: above 1, its web build drew its interface that much too large and put a brush stroke that much off the pointer) |
  *
  * Nothing of PhotoCraft's code is changed: what it runs, and the order it runs in, are the release's.
  */
@@ -78,6 +79,8 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   iframe.setAttribute("allow", "fullscreen"); // (same origin: the clipboard is the page's)
   container.append(iframe);
   const win = iframe.contentWindow as FrameWindow;
+  // (it is told the screen is at 100%: on a screen scaled up it is drawn at 100% and scaled with the page, a little soft, its strokes under the pointer)
+  Object.defineProperty(win, "devicePixelRatio", { get: () => 1, configurable: true });
   const doc = iframe.contentDocument!;
   doc.open();
   doc.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PhotoCraft</title><style>${payload.style}${features.bridge.openFromLibrary ? BRIDGE_STYLE : ""}</style></head><body>${payload.body}</body></html>`);

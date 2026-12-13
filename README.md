@@ -2911,6 +2911,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | ⚠️ What is not kept | Its open documents and undo history end when it closes (its web build has no autosave): save first. Its panel layout is kept only with its *Remember Workspace Changes* on. Presets changed less than a minute before the app is closed abruptly may be lost |
 | Hidden features | Folders, batch, plug-ins, printing, links and updates are hidden. A few items it never lets be hidden stay: Save, Save As, Exit, Edit › Menus, Keyboard Shortcuts and its Preferences pages |
 | Hidden items | Hidden items do not open in it (its own storage would keep their names) |
+| Screens scaled up | On a screen scaled above 100% it is drawn at 100% and scaled up with the page, so it looks a little soft (its web build drew its interface too large there and put brush strokes off the pointer) |
 | Needs | WebGPU or WebGL2: a browser without either cannot start it |
 | Browsers | Tested in Chromium only: the test machines' Firefox has neither WebGPU nor WebGL2, so its tests are skipped there |
 | Memory | It keeps running in other views, its open documents in memory and on the graphics card: close it with **×** to free them |

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.18 — PhotoCraft on scaled screens (2026-12-13)
+
+- **Fixed:** on a screen scaled above 100%, a brush stroke in PhotoCraft lands under the pointer and its interface is its usual size; it looks a little soft there (B7) ([PhotoCraft limitations](README.md#photocraft-1))
+
+### For developers
+
+- PhotoCraft's frame is told `devicePixelRatio` 1 (`src/artcraft/photocraft/frame.ts`); `photocraft.spec.ts` paints a stroke and finds it under the pointer, in every Chromium project (`chromium-dpr2` at 200%)
+
 ## 1.4.17 — Steadier tests (2026-12-13)
 
 ### For developers
