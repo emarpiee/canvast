@@ -447,16 +447,19 @@ test("a lost original is shown as missing and is restored everywhere by importin
   // The instance keeps its place and id (drawn as a placeholder), nothing is silently dropped.
   expect((await objects(p)).map((o) => o.id)).toEqual([id]);
   await toAssets(p);
+  // Missing items are listed under Missing only (with where they were), and by a search for them: not in All items or a folder.
+  await expect(card(p, HASH)).toHaveCount(0);
+  await p.getByTestId("assets-search").fill("is:missing");
+  await expect(card(p, HASH)).toHaveClass(/is-missing/);
+  await p.getByTestId("assets-search").fill("");
+  await expect(card(p, HASH)).toHaveCount(0);
+  const missingRow = p.locator('[data-scope="missing"]');
+  await expect(missingRow.locator(".side-n")).toHaveText("1");
+  await missingRow.click();
   await expect(card(p, HASH)).toHaveClass(/is-missing/);
   // The card still shows what the asset looked like, marked as missing.
   await expect.poll(() => card(p, HASH).locator("img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
   await expect(card(p, HASH)).toContainText("File missing");
-  // The sidebar's Missing row lists it, with its count (as is:missing).
-  const missingRow = p.locator('[data-scope="missing"]');
-  await expect(missingRow.locator(".side-n")).toHaveText("1");
-  await missingRow.click();
-  await expect(card(p, HASH)).toBeVisible();
-  await p.locator('[data-scope="all"]').click();
   // Its slide view shows the thumbnail and says why.
   await card(p, HASH).dblclick();
   await expect(p.getByTestId("slide-view").locator("figcaption")).toContainText("The file is missing or damaged");
@@ -467,6 +470,7 @@ test("a lost original is shown as missing and is restored everywhere by importin
   await expect(p.getByTestId("asset-place")).toHaveCount(0);
   // Re-import the same bytes: the original is back, for every instance.
   await p.getByTestId("assets-import-input").setInputFiles({ name: "blocks.png", mimeType: "image/png", buffer: BLOCKS });
+  await p.locator('[data-scope="all"]').click();
   await expect(card(p, HASH)).not.toHaveClass(/is-missing/);
   expect(await stored(p)).toEqual([HASH]);
   await toCanvas(p);

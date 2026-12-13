@@ -36,7 +36,7 @@ import type { SearchWay } from "../search/history";
 import { forget as forgetSaved, moved, parseSaved, renamed, sameSearch, withLook, type SavedLook, type SavedSearch } from "../search/saved";
 import { paintRecent, paintSaveToggle, saveToggleHtml, wireRecent, wireSaveToggle, type SavedStore } from "./search-recent";
 import { parseQuery, type Query } from "../search/query";
-import { concealedUnder, contentOf, countSide as countSideOf, folderScope, inScope as inScopeOf, libraryPaging, matcher, pickedKeys, propValue, propValues, scopeFolders, sortListed, toggleFolder, togglePicked, type LibraryQuery, type SideCounts, type SortKey, type UsageFilter } from "../assets/library-match";
+import { asksMissing, concealedUnder, contentOf, countSide as countSideOf, folderScope, inScope as inScopeOf, libraryPaging, matcher, pickedKeys, propValue, propValues, scopeFolders, sortListed, toggleFolder, togglePicked, type LibraryQuery, type SideCounts, type SortKey, type UsageFilter } from "../assets/library-match";
 import { LOOK_SIZE, lookOf, similarGroups, type Look } from "../assets/look";
 import type { AssetLibrary } from "../assets/asset-library";
 import { duplicateNotice } from "../assets/asset-library";
@@ -1633,7 +1633,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const group = new Map<string, number>();
     if (scope === "similar") similar().forEach((g, i) => g.forEach((h) => group.set(h, i)));
     const inFolders = scope.startsWith("folder:") ? scopeSubtree(listing.folders) : null;
-    const sets = { inFolders, canvasTagged: scope.startsWith("ctag:") ? canvasTagAssets(scope.slice(5)) : null, similar: group, concealed: concealedNow() };
+    const sets = { inFolders, canvasTagged: scope.startsWith("ctag:") ? canvasTagAssets(scope.slice(5)) : null, similar: group, concealed: concealedNow(), missing: asksMissing({ scope, text: search.value }) };
     const inScope = (e: CatalogListing["entries"][number]): boolean => inScopeOf(e, scope, sets, hiddenMode);
     // The library sorted once for this sort (kept until the library or the sort changes); a search or a filter only keeps rows of it, in
     // that order: sorting again on every keystroke cost most of the time with tens of thousands of items.

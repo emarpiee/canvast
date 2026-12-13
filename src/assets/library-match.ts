@@ -197,9 +197,11 @@ export function concealedUnder(folders: readonly AssetFolder[], ids: readonly st
 /** Whether an item lies in a concealed folder: then it is listed only when a concealed folder is the one opened. */
 const isConcealed = (folderIds: readonly string[], concealed: Has | null | undefined): boolean => !!concealed && folderIds.some((id) => concealed.has(id));
 
-export function inScope(e: ListedEntry, scope: string, sets: { inFolders?: Has | null; canvasTagged?: Has | null; similar?: Has | null; concealed?: Has | null } = {}, hiddenMode = false): boolean {
+export function inScope(e: ListedEntry, scope: string, sets: { inFolders?: Has | null; canvasTagged?: Has | null; similar?: Has | null; concealed?: Has | null; /** The search asks for missing items (`is:missing`). */ missing?: boolean } = {}, hiddenMode = false): boolean {
   const m = meta(e);
   if (m.hidden !== hiddenMode) return false;
+  // (an item whose file is gone is listed under Missing, with where it was, and by a search for it: never in its folder, a tag or All items)
+  if (e.present === false && scope !== "missing" && !sets.missing) return false;
   // (in a concealed folder: nowhere but that folder, or a folder of it, opened; not All items, a search, a type, a tag or a parent folder)
   if (isConcealed(m.folderIds, sets.concealed) && !scopeFolders(scope).some((id) => sets.concealed!.has(id))) return false;
   if (scope === "similar") return !!sets.similar?.has(e.hash);
@@ -319,9 +321,13 @@ export function countSide(entries: Iterable<CatalogEntry>, folders: readonly Ass
       }
       continue;
     }
+    // (a missing item is counted under Missing only: it is listed nowhere else)
+    if ((e as { present?: boolean }).present === false) {
+      c.missing++;
+      continue;
+    }
     if (m.favorite) c.favourites++;
     if (!m.folderIds.length) c.unfiled++;
-    if ((e as { present?: boolean }).present === false) c.missing++;
     for (const t of m.tags) {
       const k = t.toLowerCase();
       const tc = c.tags.get(k);

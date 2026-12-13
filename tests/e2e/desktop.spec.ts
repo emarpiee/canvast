@@ -590,6 +590,17 @@ test("a big library (past the size library.json is kept for) writes only what ch
     await expect(page.locator(".palette-title").first()).toHaveText("Check library files (quick)");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("toast")).toContainText("Quick check of 6 library files: 1 changed or damaged (“pic_0.png”); 1 missing (“pic_1.png”)", { timeout: 15_000 });
+    // The file removed while the app runs: under Missing (its count too) and found by is:missing, never in All items any more.
+    await command(page, "go.library");
+    const shown = () => page.locator('[data-testid="asset-card"] .asset-name').allTextContents().then((n) => n.sort());
+    await expect.poll(shown).not.toContain("pic_1.png");
+    await expect(page.locator('[data-scope="missing"] .side-n')).toHaveText("1");
+    await page.getByTestId("assets-search").fill("is:missing");
+    await expect.poll(shown).toEqual(["pic_1.png"]);
+    await page.getByTestId("assets-search").fill("");
+    await page.locator('[data-scope="missing"]').click();
+    await expect.poll(shown).toEqual(["pic_1.png"]);
+    await page.locator('[data-scope="all"]').click();
   } finally {
     await app.close();
   }
@@ -602,17 +613,20 @@ test("a big library (past the size library.json is kept for) writes only what ch
     // the same search, and an item picked shows its details; a rename shows on its card.
     await page.evaluate(() => window.__canvastDebug.libraryPaging(1));
     await command(page, "go.library");
-    await expect(page.getByTestId("assets-count")).toHaveText("6 items");
+    await expect(page.getByTestId("assets-count")).toHaveText("5 of 6 items");
     const names = () => page.locator('[data-testid="asset-card"] .asset-name').allTextContents().then((n) => n.sort());
-    await expect.poll(names).toEqual(["pic_0.png", "pic_1.png", "pic_3.png", "pic_4.png", "pic_5.png", "renamed_one.png"]);
+    await expect.poll(names).toEqual(["pic_0.png", "pic_3.png", "pic_4.png", "pic_5.png", "renamed_one.png"]); // (the missing one: under Missing)
+    await page.locator('[data-scope="missing"]').click();
+    await expect.poll(names).toEqual(["pic_1.png"]);
     await expect(page.locator('[data-testid="asset-card"].is-missing')).toHaveCount(1);
+    await page.locator('[data-scope="all"]').click();
     await page.getByTestId("assets-search").fill("renamed");
     await expect(page.getByTestId("assets-count")).toHaveText("1 of 6 items");
     await page.getByTestId("asset-card").first().click();
     await expect(page.getByTestId("asset-inspector")).toContainText("renamed_one.png");
     await page.evaluate((h) => window.__canvastDebug.libraryOp("rename", h, "again.png"), createHash("sha256").update(pics[2]!).digest("hex"));
     await page.getByTestId("assets-search").fill("");
-    await expect.poll(names).toEqual(["again.png", "pic_0.png", "pic_1.png", "pic_3.png", "pic_4.png", "pic_5.png"]);
+    await expect.poll(names).toEqual(["again.png", "pic_0.png", "pic_3.png", "pic_4.png", "pic_5.png"]);
     // A property: suggested and sorted by where the library is, too.
     const setProp = async (name: string, key: string, value: string): Promise<void> => {
       await page.locator(`[data-testid="asset-card"][data-name="${name}"]`).click();

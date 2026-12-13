@@ -27,7 +27,6 @@ import { LibraryIndex } from "./library-index";
 // crash dialog (Electron logs a refused request too). A lost log line is harmless.
 for (const out of [process.stdout, process.stderr]) out.on("error", () => undefined);
 import type { LibraryQuery } from "./library-index";
-import { asksMissing } from "../src/assets/library-match";
 import type { LibraryOp } from "../src/storage/desktop-bridge";
 import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
@@ -1200,13 +1199,14 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
         // Which active items' files are not there (or, but for `gone`, not of their size), looked at here: the sizes of the start-up walk, else each file.
         return [...(await absentNow(l))[args[0] === true ? "gone" : "absent"]];
       case "query": {
-        // (which files are missing is looked at over the whole library only for a search that asks for them)
+        // (which files are missing is known for every list: a missing item is listed under Missing only. After the first look, only what
+        // changed is looked at again)
         const q = args[0] as LibraryQuery;
-        return index!.query(q, asksMissing(q) ? (await absentNow(l)).gone : null);
+        return index!.query(q, (await absentNow(l)).gone);
       }
       case "counts":
-        // (how many are missing is looked at again after each change; in a very large library, only when its missing items are listed)
-        if (index!.size <= 100_000) index!.setAbsent((await absentNow(l)).gone);
+        // (how many are missing is looked at again after each change, in a library of any size: the Missing row shows them)
+        index!.setAbsent((await absentNow(l)).gone);
         return index!.counts(args[0] === true, Array.isArray(args[1]) ? args[1].filter((x): x is string => typeof x === "string").slice(0, 5000) : []);
       case "fieldKeys":
         return index!.fieldKeys(args[0] === true);

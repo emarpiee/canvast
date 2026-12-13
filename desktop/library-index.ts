@@ -6,7 +6,7 @@
  */
 import type { AssetFolder, CatalogEntry } from "../src/assets/asset-catalog";
 import { FOLDERS_KEY } from "../src/assets/asset-catalog";
-import { concealedUnder, countSide, inScope, matcher, propValues, sortListed } from "../src/assets/library-match";
+import { concealedUnder, countSide, inScope, matcher, propValues, sortListed, asksMissing } from "../src/assets/library-match";
 import type { ListedEntry, SortKey, UsageFilter, Way } from "../src/assets/library-match";
 import { parseQuery } from "../src/search/query";
 import { cardRatio } from "../src/assets/file-kind";
@@ -133,7 +133,7 @@ export class LibraryIndex {
     }
     const words = q.text.trim() ? parseQuery(q.text).query : null;
     const match = matcher({ folders, canvasNames: (ids) => ids.flatMap((id) => q.canvasNames[id] ?? []), all: () => items.values() });
-    const sets = { inFolders: q.inFolders ? new Set(q.inFolders) : null, canvasTagged: q.canvasTagged ? new Set(q.canvasTagged) : null, concealed: concealedUnder(folders, q.concealed ?? []) };
+    const sets = { inFolders: q.inFolders ? new Set(q.inFolders) : null, canvasTagged: q.canvasTagged ? new Set(q.canvasTagged) : null, concealed: concealedUnder(folders, q.concealed ?? []), missing: asksMissing(q) };
     const rows = this.sorted.rows.filter((e) => inScope(e, q.scope, sets, q.hidden === true) && (!words && q.usage === "all" ? true : match(e, words, q.usage, q.way)));
     const ratios = new Float32Array(rows.length);
     rows.forEach((e, i) => (ratios[i] = cardRatio(e)));

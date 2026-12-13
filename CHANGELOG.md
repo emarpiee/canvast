@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.27 — Missing items in one place (2026-12-13)
+
+- **Changed:** an item whose file is gone is listed only under **Missing** (with where it was) and by an `is:missing` search, no longer in its folder, a tag or All items ([The Library](README.md#the-library))
+- **Fixed:** in the desktop app, items whose file was deleted were sometimes not under Missing, not counted there, or not found by `is:missing` (in a large library the count was never looked at again): which files are gone is now known for every list ([The Library](README.md#the-library))
+- **Changed:** the setting *Remove missing items* is now **Forget deleted files**, said in plain words ([The Library](README.md#the-library))
+
+### For developers
+
+- `inScope` leaves out an item with `present === false` unless the scope is `missing` or the search asks for it (`sets.missing`); `countSide` counts it under Missing only. The desktop `query` and `counts` always get the missing files (`absentNow`, cached; only what changed is looked at again)
+
 ## 1.4.26 — A shorter command palette (2026-12-13)
 
 - **Changed:** the command palette lists each action once (a bar's button is the command it runs, found by either name) and leaves out what is only for AI agents, macros and tests (listing items or canvases, a paste with a value, clearing the canvas) and a text field's own Copy, Cut, Paste, Undo and Select all ([Command palette](README.md#the-interface-settings-and-keys))
