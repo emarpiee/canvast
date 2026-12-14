@@ -1735,17 +1735,17 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | Do this | What you get |
 | --- | --- |
 | **New kanban** | A kanban with To do, Doing and Done |
-| Drag a card | Moves it, within a column or to another; into a column marked done it is ticked. While dragging, **Drop here to delete** shows under the columns |
-| Click a card | Opens it: its title, its content (Markdown, drawn on the card), its tags as chips, day, reminder, priority, state and repeat. What you change is saved as you change it; **Close** or Escape ends it; **Delete** |
-| Type in a column's box, Enter | A new card at its end (a day, a time or `!high` in it are read as in the Tasks box) |
+| Drag a card | Moves it, within a column or to another. While dragging, **Drop here to delete** shows under the columns |
+| Click a card | Opens it: its **Title**, its **Content** (written in the notes editor, with its toolbar; drawn on the card), its **Tags** and its **Colour**. What you change is saved as you change it; **Close** or Escape ends it; **Delete** |
+| Type in a column's box, Enter | A new card at its end (`#tags` in it are its tags) |
 | Click a column's name | Rename it in place (Enter keeps it, Escape leaves it) |
 | Drag a column's head | Moves the column |
-| A column's **⋯** | Rename, mark it as the done column, move it left or right, delete it |
+| A column's **⋯** | Rename, **Edit** (its title and colour), move it left or right, delete it |
 | A tag above the columns | Shows only the cards with that `#tag` (several: every one); a card added then gets them too |
-| **Titles only** | Each card's words alone, without its chips and notes |
+| **Titles only** | Each card's title alone, without its content and tags |
 | **Text** | The kanban's Markdown, in the notes editor |
 
-A card is a task: its day, reminder and priority show on it, on the Tasks page and on the calendar. A kanban opens as a kanban in the library's viewer and beside a canvas too.
+A card is a card, not a task: it is not listed on the Tasks page nor shown on the calendar (a task belongs in a note). Every change shows at once and is saved behind it. A colour is kept in the file as a comment no Markdown app shows. A kanban opens as a kanban in the library's viewer and beside a canvas too.
 
 ### Calendar
 

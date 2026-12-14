@@ -22,15 +22,19 @@
  */
 
 export interface Card {
-  /** Its first line's words (after the checkbox). */
+  /** Its first line's words (after the checkbox), its colour's mark taken out. */
   text: string;
   checked: boolean;
+  /** Its colour (`#rrggbb`), kept at the end of its line as a comment Markdown does not show. */
+  colour?: string;
   /** The lines under it, as written. */
   more: string[];
 }
 
 export interface Column {
   title: string;
+  /** Its colour, kept as a card's is. */
+  colour?: string;
   /** Cards moved here are done. */
   complete: boolean;
   cards: Card[];
@@ -47,6 +51,15 @@ export interface Board {
 }
 
 const KANBAN_KEY = /^kanban-plugin\s*:\s*\S+/m;
+/** A colour kept on a card's line or a column's heading: a comment, so the note and other kanban apps show nothing of it. */
+const COLOUR = /\s*<!--\s*colour:\s*(#[0-9a-fA-F]{6})\s*-->\s*$/;
+const takeColour = (s: string): { text: string; colour?: string } => {
+  const m = COLOUR.exec(s);
+  return m ? { text: s.slice(0, m.index).trimEnd(), colour: m[1]!.toLowerCase() } : { text: s };
+};
+const putColour = (s: string, colour?: string): string => (colour ? `${s} <!--colour:${colour}-->` : s);
+/** The 8 colours a card or a column can have (the calendars' own). */
+export { CALENDAR_COLOURS as CARD_COLOURS } from "./ics";
 const CARD = /^[-*+]\s+\[(.)\]\s?(.*)$/;
 
 /** Whether a note's text is a board. */
@@ -77,7 +90,8 @@ export function readBoard(text: string): Board {
     }
     const h = /^##\s+(.*?)\s*$/.exec(l);
     if (h) {
-      col = { title: h[1]!, complete: false, cards: [] };
+      const { text: title, colour } = takeColour(h[1]!);
+      col = { title, complete: false, cards: [], ...(colour ? { colour } : {}) };
       board.columns.push(col);
       card = null;
       continue;
@@ -92,11 +106,13 @@ export function readBoard(text: string): Board {
     }
     const c = CARD.exec(l);
     if (c) {
-      card = { text: c[2]!, checked: c[1] === "x" || c[1] === "X", more: [] };
+      const { text, colour } = takeColour(c[2]!);
+      card = { text, checked: c[1] === "x" || c[1] === "X", more: [], ...(colour ? { colour } : {}) };
       col.cards.push(card);
       continue;
     }
     if (card && /^\s+\S/.test(l)) card.more.push(l);
+    else if (card && /^[ \t]+$/.test(l)) card.more.push(""); // (an empty line of its content, written indented)
     else if (l.trim()) card = null; // (a line that is not a card's: left out of the board, as the plugin does)
   }
   while (board.lead.length && board.lead[board.lead.length - 1] === "") board.lead.pop();
@@ -107,9 +123,9 @@ export function writeBoard(b: Board): string {
   const out: string[] = [...(b.head.length ? b.head : ["---", "", "kanban-plugin: board", "", "---"]), ""];
   if (b.lead.some((l) => l.trim())) out.push(...b.lead, "");
   for (const c of b.columns) {
-    out.push(`## ${c.title}`, "");
+    out.push(`## ${putColour(c.title, c.colour)}`, "");
     if (c.complete) out.push("**Complete**");
-    for (const card of c.cards) out.push(`- [${card.checked ? "x" : " "}] ${card.text}`, ...card.more);
+    for (const card of c.cards) out.push(`- [${card.checked ? "x" : " "}] ${putColour(card.text, card.colour)}`, ...card.more.map((l) => (l.trim() ? l : "    ")));
     out.push("", "");
   }
   if (b.tail.length) out.push(...b.tail);

@@ -118,16 +118,24 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator('[data-add-card="0"]').fill("Ink cover");
   await view(p).locator('[data-add-card="0"]').press("Enter");
   await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/- \[ \] Pick a palette\n- \[ \] Ink cover/);
-  // A card opened by a click: its notes written under it.
+  // A card opened by a click (a card, not a task): its content written in the notes editor (two paragraphs), a tag and a colour.
   await view(p).locator(".pl-card").filter({ hasText: "Ink cover" }).locator(".pl-card-text").click();
-  await p.getByTestId("task-dialog").locator('[name="body"]').fill("Blue and **gold**");
-  await p.getByTestId("task-dialog").locator('[name="tag"]').fill("cover");
-  await p.getByTestId("task-dialog").locator('[name="tag"]').press("Enter");
-  await p.getByTestId("task-dialog").locator('button[value="close"]').click();
-  await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/- \[ \] Ink cover #cover\n\s+Blue and \*\*gold\*\*/);
-  // Its content drawn on the card, its tag a chip.
-  await expect(view(p).locator(".pl-card").filter({ hasText: "Ink cover" }).locator(".pl-card-more strong")).toHaveText("gold");
-  await expect(view(p).locator(".pl-card").filter({ hasText: "Ink cover" }).locator(".pl-card-tags .tag-chip")).toHaveText("#cover");
+  const cardDlg = p.getByTestId("card-dialog");
+  await cardDlg.locator(".cm-content").click();
+  await p.keyboard.type("Blue and **gold**");
+  await p.keyboard.press("Enter");
+  await p.keyboard.press("Enter");
+  await p.keyboard.type("Second");
+  await cardDlg.locator('[name="tag"]').fill("cover");
+  await cardDlg.locator('[name="tag"]').press("Enter");
+  await cardDlg.locator('[data-colour="#e5484d"]').click();
+  await cardDlg.locator('button[value="close"]').click();
+  await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/- \[ \] Ink cover #cover <!--colour:#e5484d-->\n {4}Blue and \*\*gold\*\*\n {4}\n {4}Second/);
+  // Its content drawn on the card, its tag a chip, its colour on it.
+  const inked = view(p).locator(".pl-card").filter({ hasText: "Ink cover" });
+  await expect(inked.locator(".pl-card-more strong")).toHaveText("gold");
+  await expect(inked.locator(".pl-card-tags .tag-chip")).toHaveText("#cover");
+  await expect(inked).toHaveClass(/has-colour/);
   // A column renamed in place.
   await view(p).locator('[data-col="0"] [data-col-rename]').click();
   await view(p).locator(".pl-col-name").fill("Ideas");

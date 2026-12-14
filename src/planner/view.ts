@@ -488,7 +488,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const tr = t.closest<HTMLElement>("[data-task-note]");
     if (tr && !t.closest("a, button, input")) {
       const at = taskOf(tr)!;
-      return void taskDialog(store, at, undefined, { openNote: () => void pressCommand("go.notes", { tab: "notes", open: at.note }) });
+      return void taskDialog(store, at, { openNote: () => void pressCommand("go.notes", { tab: "notes", open: at.note }) });
     }
     // boards
     const bp = t.closest<HTMLElement>("[data-board-pick]");

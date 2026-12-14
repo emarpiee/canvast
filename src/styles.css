@@ -3916,6 +3916,15 @@ button.pl-chip:hover { background: var(--hud-hover); }
 .pl-cards { list-style: none; margin: 0; padding: 0; min-height: var(--s-10); overflow: auto; display: flex; flex-direction: column; gap: var(--s-4); }
 .pl-card { display: flex; align-items: flex-start; gap: var(--s-4); padding: var(--s-4) var(--s-6); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); box-shadow: var(--hud-lift); cursor: grab; }
 .pl-card:hover { border-color: var(--hud-accent); }
+/* A card's and a column's colour (as CryptPad's kanban): a tint of it, the words in the theme's colour. */
+.pl-card.has-colour { background: color-mix(in oklch, var(--card) 22%, var(--hud-bg)); border-color: color-mix(in oklch, var(--card) 60%, var(--hud-border)); }
+.pl-col.has-colour { background: color-mix(in oklch, var(--col) 16%, var(--hud-edge-soft)); }
+.pl-col.has-colour > .pl-col-head { box-shadow: inset 0 calc(-1 * var(--state-w)) 0 var(--col); padding-bottom: var(--s-2); }
+.pl-swatches { display: flex; flex-wrap: wrap; gap: var(--s-4); }
+.pl-swatch { width: var(--chip-btn); height: var(--chip-btn); padding: 0; display: inline-grid; place-items: center; border-radius: var(--r-dot); border: var(--line-w) solid var(--hud-border); background: var(--sw, transparent); color: var(--hud-muted); cursor: pointer; }
+.pl-swatch[aria-checked="true"] { box-shadow: 0 0 0 var(--ring-w) var(--hud-bg), 0 0 0 var(--ring-w-strong) var(--hud-fg); }
+.pl-card-dlg { width: min(640px, calc(100vw - 2 * var(--s-6))); }
+.pl-card-editor { min-height: calc(var(--list-h) * 6); max-height: 50vh; display: flex; flex-direction: column; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); overflow: auto; }
 .pl-card.is-dragging { opacity: 0.4; }
 .pl-card.is-drop-before { box-shadow: 0 calc(-1 * var(--s-2)) 0 var(--hud-accent); }
 .pl-cards.is-drop-end { box-shadow: inset 0 calc(-1 * var(--s-2)) 0 var(--hud-accent); }

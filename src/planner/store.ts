@@ -72,7 +72,9 @@ function factsOf(row: Pick<Row, "name" | "title">, text: string): Facts {
   const day = md ? dayOfNote(row.title, body) : undefined;
   const heading = md ? firstHeading(text) : "";
   const words = body.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0;
-  return { tasks: md ? readTasks(text) : [], board: md && isBoard(text), snippet, words, ...(day ? { day } : {}), ...(heading ? { heading } : {}) };
+  // (a kanban's cards are cards, not tasks: they are not listed with the tasks nor shown on the calendar)
+  const board = md && isBoard(text);
+  return { tasks: md && !board ? readTasks(text) : [], board, snippet, words, ...(day ? { day } : {}), ...(heading ? { heading } : {}) };
 }
 
 export class PlannerStore {

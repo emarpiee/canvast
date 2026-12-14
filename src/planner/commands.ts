@@ -209,28 +209,32 @@ export function plannerCommands(h: PlannerHost): Command[] {
     },
     {
       id: "planner.addCard", group: "Kanban", title: "Add card", icon: ICONS.squarePlus, hint: "A card at the end of a column", risk: "edit", why: writable,
-      options: [boardOpt, { name: "col", type: "number", doc: "The column, from 0", required: true }, { name: "text", type: "text", doc: "Its words (a day, a time, !high are read)", required: true }],
+      options: [boardOpt, { name: "col", type: "number", doc: "The column, from 0", required: true }, { name: "text", type: "text", doc: "Its title (#tags in it are its tags)", required: true }],
       exec: (o) => {
-        const q = parseQuick(str(o, "text"));
-        if (!q.text) return Promise.resolve(fail("Say what the card is."));
-        const line = newTaskLine({ text: q.text, priority: q.priority, ...(q.due ? { due: q.due } : {}), ...(q.repeat ? { repeat: q.repeat } : {}), ...(q.time && q.due ? { remind: { day: q.due, time: q.time } } : {}) });
+        const text = str(o, "text").replace(/\s+/g, " ").trim();
+        if (!text) return Promise.resolve(fail("Say what the card is."));
         return boardEdit(str(o, "board"), (b) => {
           const c = b.columns[num(o, "col")];
           if (!c) return null;
-          c.cards.push({ text: line.replace(/^- \[ \] /, ""), checked: c.complete, more: [] });
+          c.cards.push({ text, checked: c.complete, more: [] });
           return b;
         });
       },
     },
     {
       id: "planner.editCard", group: "Kanban", title: "Edit card", icon: ICONS.textCursorInput, hint: "Change a card's words", risk: "edit", why: writable,
-      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }, { name: "text", type: "text", doc: "Its words" }, { name: "checked", type: "boolean", doc: "Ticked" }, { name: "body", type: "text", doc: "The lines under its words (its notes)" }],
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }, { name: "text", type: "text", doc: "Its words" }, { name: "checked", type: "boolean", doc: "Ticked" }, { name: "body", type: "text", doc: "Its content (Markdown)" }, { name: "colour", type: "text", doc: "Its colour (#rrggbb), or none" }],
       exec: (o) => boardEdit(str(o, "board"), (b) => {
         const c = b.columns[num(o, "col")]?.cards[num(o, "card")];
         if (!c) return null;
         if (str(o, "text").trim()) c.text = str(o, "text").trim().replace(/\s*\n\s*/g, " ");
-        // (its notes: the lines indented under it, as the plugin writes a card's other lines; a blank line would end the card)
-        if (typeof o["body"] === "string") c.more = o["body"].split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim()).map((l) => `    ${l}`);
+        // (its content: the lines indented under it, as the plugin writes a card's other lines; an empty one indented too, so it stays the card's)
+        if (typeof o["body"] === "string") c.more = o["body"].replace(/\s+$/, "").split(/\r?\n/).filter((l, i, all) => all.length > 1 || l.trim()).map((l) => `    ${l.trimEnd()}`);
+        if (typeof o["colour"] === "string") {
+          if (o["colour"] === "none") delete c.colour;
+          else if (/^#[0-9a-f]{6}$/i.test(o["colour"])) c.colour = o["colour"].toLowerCase();
+          else return null;
+        }
         if (typeof o["checked"] === "boolean") c.checked = o["checked"];
         return b;
       }),
@@ -272,6 +276,18 @@ export function plannerCommands(h: PlannerHost): Command[] {
         const c = b.columns[num(o, "col")];
         if (!c) return null;
         c.complete = o["on"] === true;
+        return b;
+      }),
+    },
+    {
+      id: "planner.columnColour", group: "Kanban", title: "Column colour", icon: ICONS.palette, hint: "Give a column a colour", risk: "edit", why: writable,
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "colour", type: "text", doc: "Its colour (#rrggbb), or none", required: true }],
+      exec: (o) => boardEdit(str(o, "board"), (b) => {
+        const c = b.columns[num(o, "col")];
+        const v = str(o, "colour");
+        if (!c || (v !== "none" && !/^#[0-9a-f]{6}$/i.test(v))) return null;
+        if (v === "none") delete c.colour;
+        else c.colour = v.toLowerCase();
         return b;
       }),
     },

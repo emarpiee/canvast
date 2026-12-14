@@ -5,19 +5,17 @@ import { ICONS } from "../ui/icons";
 import { openMoreMenu } from "../ui/more-menu";
 import { plural } from "../doc/plural";
 import { readBoard } from "./kanban";
-import { readTasks } from "./tasks";
-import { taskChips, taskWords } from "./parts";
-import { cardContent, taskDialog } from "./task-dialog";
+import { taskWords } from "./parts";
+import { cardContent, cardDialog, cardParts, columnDialog } from "./card-dialog";
 import { cleanHtml, renderMarkdown } from "../markdown-editor";
 import type { PlannerStore } from "./store";
 
 /**
- * A kanban on show: its columns side by side, its cards in them. A card is dragged to another place or column (into a column that marks
- * done, it is ticked) or onto Delete, ticked, opened (a click) to edit its words, notes, day, reminder, priority and repeat, or added
- * at the end of a column (a day, a time or !high typed in its words are read, as in the quick add; the tags filtered by go with it). A
- * column is renamed by a click on its name, dragged by its head, or marked as done or deleted from its ⋯. The tags of the cards
- * filter them; the cards show whole or as titles only. Every change is a command, saved into the file at once. The same kanban shows
- * in the Notes view, the library's viewer and beside a canvas.
+ * A kanban on show, as CryptPad's: its columns side by side, its cards in them. A card (a title, Markdown content, tags, a colour: not a
+ * task) is dragged to another place or column or onto Delete, opened (a click) to edit, or added at the end of a column (the tags filtered
+ * by go with it). A column is renamed by a click on its name, dragged by its head, or opened, coloured or deleted from its ⋯. The tags of
+ * the cards filter them; the cards show whole or as titles only. Every change is a command, shown at once and saved behind it. The same
+ * kanban shows in the Notes view, the library's viewer and beside a canvas.
  */
 
 const CARD_TYPE = "application/x-canvast-card";
@@ -64,33 +62,26 @@ export class BoardView {
       return;
     }
     const b = readBoard(text);
-    // (each card is a checklist line of the file: its line and words, for the editor)
-    const lines = readTasks(text).filter((t) => t.depth === 0);
-    let k = 0;
     const all = new Set<string>();
     const cols = b.columns.map((c) => c.cards.map((card) => {
-      const t = readTasks(`- [${card.checked ? "x" : " "}] ${card.text}`)[0];
-      for (const tag of t?.tags ?? []) all.add(tag);
-      return { card, t, at: lines[k++] };
+      const p = cardParts(card.text);
+      for (const tag of p.tags) all.add(tag.toLowerCase());
+      return { card, p: { title: p.title, tags: p.tags.map((x) => x.toLowerCase()) } };
     }));
     for (const tag of [...this.tags]) if (!all.has(tag)) this.tags.delete(tag);
-    const shows = (t: (typeof cols)[number][number]["t"]): boolean => [...this.tags].every((x) => t?.tags.includes(x));
+    const shows = (p: { tags: string[] }): boolean => [...this.tags].every((x) => p.tags.includes(x));
     const flat = cols.flat();
-    this.onState?.({ cards: flat.length, done: flat.filter((x) => x.card.checked).length, shown: flat.filter((x) => shows(x.t)).length });
+    this.onState?.({ cards: flat.length, done: 0, shown: flat.filter((x) => shows(x.p)).length });
     const scroll = this.el.querySelector(".pl-board")?.scrollLeft ?? 0;
     const bar = `<div class="pl-board-bar">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}<label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
     this.el.innerHTML = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
       .map((c, ci) => {
-        const open = c.cards.filter((x) => !x.checked).length;
-        return `<section class="pl-col${c.complete ? " is-done" : ""}" data-col="${ci}" aria-label="${esc(c.title)}">
-          <header class="pl-col-head" draggable="true" title="Drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Rename: ${esc(c.title)}">${esc(c.title)}</button><span class="pl-count" title="${esc(c.complete ? plural(c.cards.length, "card") : `${open} open of ${c.cards.length}`)}">${c.cards.length}</span>${c.complete ? `<span class="pl-col-mark" title="Cards moved here are ticked">${ICONS.check}</span>` : ""}<button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.renameColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
+        return `<section class="pl-col${c.colour ? " has-colour" : ""}" data-col="${ci}" aria-label="${esc(c.title)}"${c.colour ? ` style="--col:${esc(c.colour)}"` : ""}>
+          <header class="pl-col-head" draggable="true" title="Drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Rename: ${esc(c.title)}">${esc(c.title)}</button><span class="pl-count" title="${esc(plural(c.cards.length, "card"))}">${c.cards.length}</span><button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.renameColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
           <ol class="pl-cards" data-cards="${ci}">${cols[ci]!
-            .map(({ card, t, at }, ki) => {
-              const words = (t?.text ?? card.text).replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, "").trim();
-              return `<li class="pl-card${card.checked ? " is-checked" : ""}" draggable="true" data-card="${ki}" ${at ? `data-line="${at.line}" data-raw="${esc(at.raw)}"` : ""} ${shows(t) ? "" : "hidden"} tabindex="0" title="Click to open it; drag to move it">${`<input type="checkbox" class="pl-check" data-command="planner.editCard" ${card.checked ? "checked" : ""} aria-label="${esc(card.checked ? `Not done: ${words}` : `Done: ${words}`)}">`}<span class="pl-card-body"><span class="pl-card-text">${taskWords(words)}</span>${t?.tags.length ? `<span class="pl-card-tags">${t.tags.map((x) => `<span class="tag-chip">#${esc(x)}</span>`).join("")}</span>` : ""}${t ? `<span class="pl-chips">${taskChips(t)}</span>` : ""}${card.more.length ? `<div class="pl-card-more">${cleanHtml(renderMarkdown(cardContent(card.more)))}</div>` : ""}</span></li>`;
-            })
+            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}" draggable="true" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)}"` : ""} title="Click to open it; drag to move it"><span class="pl-card-body"><span class="pl-card-text">${taskWords(p.title)}</span>${card.more.length ? `<div class="pl-card-more">${cleanHtml(renderMarkdown(cardContent(card.more)))}</div>` : ""}${p.tags.length ? `<span class="pl-card-tags">${p.tags.map((x) => `<span class="tag-chip">#${esc(x)}</span>`).join("")}</span>` : ""}</span></li>`)
             .join("")}</ol>
-          <input type="text" class="pl-add" data-add-card="${ci}" data-command="planner.addCard" placeholder="Add a card" aria-label="Add a card to ${esc(c.title)}" title="Enter adds it; a day, a time or !high in it is read">
+          <input type="text" class="pl-add" data-add-card="${ci}" data-command="planner.addCard" placeholder="+ Add a card" aria-label="Add a card to ${esc(c.title)}" title="Enter adds it; #tags in it are its tags">
         </section>`;
       })
       .join("")}<section class="pl-col is-new"><input type="text" class="pl-add" data-add-col data-command="planner.addColumn" placeholder="+ Add a column" aria-label="Add a column"></section></div><div class="pl-board-trash" data-card-trash hidden>${ICONS.trash2}Drop here to delete</div>`;
@@ -119,11 +110,6 @@ export class BoardView {
     // view-state: (each control runs its command: planner.editCard, planner.renameColumn and the others of a column's menu)
     el.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
-      if (t.matches(".pl-check")) {
-        const at = spot(t);
-        if (at) void this.run("planner.editCard", { col: at.col, card: at.card, text: "", checked: (t as HTMLInputElement).checked });
-        return;
-      }
       const more = t.closest<HTMLElement>("[data-col-more]");
       if (more) return this.columnMenu(more, Number(more.closest<HTMLElement>("[data-col]")!.dataset["col"]));
       const ren = t.closest<HTMLElement>("[data-col-rename]");
@@ -251,15 +237,9 @@ export class BoardView {
     });
   }
 
-  /** The card in the editor (the same as a task's): its words, notes, day, reminder, priority, repeat; Delete. */
+  /** The card opened: its title, content, tags and colour; Delete. */
   private open(li: HTMLElement): void {
-    const col = Number(li.closest<HTMLElement>("[data-col]")?.dataset["col"]), card = Number(li.dataset["card"]);
-    const line = Number(li.dataset["line"]), raw = li.dataset["raw"];
-    if (raw === undefined) return;
-    void this.store.readText(this.hash).then((text) => {
-      const c = text ? readBoard(text).columns[col]?.cards[card] : undefined;
-      if (c) void taskDialog(this.store, { note: this.hash, line, raw }, { board: this.hash, col, card, body: c.more });
-    });
+    void cardDialog(this.store, this.hash, Number(li.closest<HTMLElement>("[data-col]")?.dataset["col"]), Number(li.dataset["card"]));
   }
 
   /** A column's name written in place: Enter keeps it, Esc leaves it. */
@@ -298,7 +278,7 @@ export class BoardView {
       if (!b || !c) return;
       openMoreMenu(anchor, [
         { label: "Rename", icon: ICONS.textCursorInput, hint: "Give the column another name", command: "planner.renameColumn", run: () => { const btn = this.el.querySelector<HTMLElement>(`[data-col="${col}"] [data-col-rename]`); if (btn) this.rename(btn, col); } },
-        { label: c.complete ? "Stop marking done" : "Marks cards done", icon: ICONS.check, hint: c.complete ? "Cards moved here stay as they are" : "Cards moved here are ticked", command: "planner.columnDone", run: () => void this.run("planner.columnDone", { col, on: !c.complete }) },
+        { label: "Edit", icon: ICONS.palette, hint: "Its title and colour", command: "planner.columnColour", run: () => void columnDialog(this.store, this.hash, col) },
         { label: "Move left", icon: ICONS.arrowLeft, hint: "One place to the left", disabled: col === 0, command: "planner.moveColumn", run: () => void this.run("planner.moveColumn", { col, to: col - 1 }) },
         { label: "Move right", icon: ICONS.arrowRight, hint: "One place to the right", disabled: col === b.columns.length - 1, command: "planner.moveColumn", run: () => void this.run("planner.moveColumn", { col, to: col + 1 }) },
         { label: "Delete", icon: ICONS.trash2, hint: c.cards.length ? `With its ${plural(c.cards.length, "card")}` : "The empty column", danger: true, sep: true, command: "planner.removeColumn", run: () => void (async () => { if (c.cards.length && !(await confirmDialog({ title: `Delete “${c.title}”?`, lines: [`Its ${plural(c.cards.length, "card")} go with it.`], confirmLabel: "Delete", danger: true }))) return; void this.run("planner.removeColumn", { col }); })() },

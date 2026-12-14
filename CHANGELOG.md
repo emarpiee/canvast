@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.76 — Kanban cards as CryptPad's (2026-12-14)
+
+- **Changed:** a kanban's card is a card, as on CryptPad's kanban, not a task: opened, it has a **Title**, its **Content** written in the notes editor with its toolbar (paragraphs kept), its **Tags** and a **Colour**; no tick box, day or priority, and cards are no longer listed on the Tasks page or the calendar ([Kanban](README.md#kanban))
+- **Added:** a column's colour, from its **⋯ > Edit** (its title and colour) ([Kanban](README.md#kanban))
+
+### For developers
+
+- `planner.editCard` takes `colour`; new command `planner.columnColour`; `planner.addCard` no longer reads dates. A colour is kept on the card's line or the column's heading as `<!--colour:#rrggbb-->`; a card's empty content line is written indented.
+
 ## 1.4.75 — Instant kanban moves (2026-12-14)
 
 - **Fixed:** moving a card or a column of a kanban, ticking a task or changing a card, an event or a task took one to three seconds to show, as each change waited for the file to be saved and read again; a change now shows at once and is saved behind it, in order, the changes made meanwhile saved together ([Kanban](README.md#kanban))
