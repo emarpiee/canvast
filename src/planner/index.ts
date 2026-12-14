@@ -44,7 +44,16 @@ export function installPlanner(o: InstallOptions): Planner {
   const getView = (): Promise<PlannerView> =>
     view
       ? Promise.resolve(view)
-      : (making ??= import("./view").then(({ mountPlannerView }) => (view = mountPlannerView(o.root, { store, clock: () => clock, importFiles: o.importFiles, fileNote: o.fileNote, showInLibrary: o.showInLibrary, showCanvas: o.showCanvas, library: o.library }))));
+      : (making ??= import("./view")
+          .then(({ mountPlannerView }) => (view = mountPlannerView(o.root, { store, clock: () => clock, importFiles: o.importFiles, fileNote: o.fileNote, showInLibrary: o.showInLibrary, showCanvas: o.showCanvas, library: o.library })))
+          // (a view that could not be made is said, and made again the next time: never an empty page kept for good)
+          .catch((e: unknown) => {
+            making = null;
+            o.root.replaceChildren();
+            console.error("The Notes view could not open:", e);
+            o.notices.push({ kind: "error", text: `The Notes view could not open: ${e instanceof Error ? e.message : String(e)}` });
+            throw e;
+          }));
   const show = async (tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere }): Promise<void> => {
     o.enter();
     const v = await getView();

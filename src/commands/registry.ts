@@ -239,7 +239,7 @@ export class CommandRegistry {
   }
 
   private perform(c: ResolvedCommand, options: Options, ctx: RunContext): Result | Promise<Result> {
-    const fail = (e: unknown): Result => ({ ok: false, error: `"${c.title}" failed: ${(e as Error)?.message ?? String(e)}` });
+    const fail = (e: unknown): Result => ({ ok: false, error: `"${c.title}" failed: ${(e as Error)?.message ?? String(e)}${(e as Error)?.stack ? ` (${(e as Error).stack!.split("\n").slice(1, 4).map((l) => l.trim()).join(" < ")})` : ""}` });
     const done = (r: Result | void): Result => {
       const result = r ?? { ok: true };
       if (result.ok) this.listeners.forEach((fn) => fn(c, options, ctx));

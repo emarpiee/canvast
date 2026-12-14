@@ -2377,7 +2377,7 @@ async function start(): Promise<void> {
     else if (v === "photocraft") viewBeforePhotoCraft = was;
     if (v === "assets") assetsView.show();
     else if (v === "settings") settingsView.show();
-    else if (v === "notes") void planner()?.view().then((p) => (appView === "notes" ? p.show() : undefined)); // (made after a switch away: not shown over that view)
+    else if (v === "notes") void planner()?.view().then((p) => (appView === "notes" ? p.show() : undefined), () => undefined); // (a failure is said by the planner) // (made after a switch away: not shown over that view)
     else if (v === "photocraft") photoCraft.show();
     else {
       invalidate();
