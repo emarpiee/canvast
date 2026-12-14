@@ -1749,13 +1749,13 @@ Tasks are written as the Obsidian Tasks plugin writes them (`📅` due, `⏳` sc
 
 ### Kanban
 
-Track a project's pages from sketch to ink: a kanban is a note of columns and cards, in the Obsidian Kanban format, laid out as CryptPad's kanban (each column a panel with its cards inside it and two add buttons under it).
+Track a project's pages from sketch to ink: a kanban is a note of columns and cards, in the Obsidian Kanban format: each column a panel with its cards inside it and two add buttons under it.
 
 | Do this | What you get |
 | --- | --- |
 | **New kanban** | A kanban with To do, Doing and Done |
 | Hold and drag a card | A tilted copy follows the pointer and a faded one shows where it will land, the others making room; let go to move it there (Escape puts it back). While dragging, **Drop here to delete** shows under the columns; near an edge the board scrolls |
-| Click a card's title | Rename it in place (Enter or Escape keeps it, as in CryptPad; on the last card of a column, Enter starts a new card under it) |
+| Click a card's title | Rename it in place (Enter or Escape keeps it; on the last card of a column, Enter starts a new card under it) |
 | A card's ✎ | Opens it: its **Title**, its **Content** (written in the notes editor, with its toolbar; drawn on the card as a note draws it), its **Tags** and its **Colour** (**None** or one of eight). What you change is saved as you change it; **Close** or Escape ends it; **Delete** |
 | The two buttons under a column | Add a card at its top or at its end, written in place: Enter adds it and starts the next, Escape stops (`#tags` in it are its tags) |
 | Click a column's name | Rename it in place (Enter or Escape keeps it) |
@@ -1769,7 +1769,7 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | **Titles only** | Each card's title alone, without its content and tags |
 | **Text** | The kanban's Markdown, in the notes editor |
 | **Import** (beside **+ Kanban**) | A kanban from CryptPad (its exported `.json`), from Trello (its `.json`), or a kanban note (`.md`), made a kanban note: columns, cards, their content, tags and colours |
-| **Export** (beside **Import**) | The kanban shown, as CryptPad's `.json` (to import in CryptPad's kanban) or as its note (`.md`) |
+| **Export** (beside **Import**) | The kanban shown, as **Kanban JSON** (`.json`, which CryptPad's kanban imports) or as its note (`.md`) |
 
 A card is a card, not a task: it is not listed on the Tasks page nor shown on the calendar (a task belongs in a note). Every change shows at once and is saved behind it. A colour is kept in the file as a comment no Markdown app shows. A kanban opens as a kanban in the library's viewer and beside a canvas too.
 

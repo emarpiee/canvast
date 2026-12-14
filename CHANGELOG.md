@@ -4,6 +4,11 @@
 
 - **Added:** undo and redo in the Notes view: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) take back and make again the changes to tasks, cards, columns and events ([The Notes view](README.md#the-notes-view))
 - **Changed:** a kanban's **Export** is beside **Import** at the top ([Kanban](README.md#kanban))
+- **Changed:** the app names no other kanban app: Import reads "a kanban .json or .md", Export offers **Kanban JSON** ([Kanban](README.md#kanban))
+
+### For developers
+
+- `check:names` also refuses the name of the kanban app whose JSON is imported and exported.
 
 ## 1.4.93 — Kanban tags filter, the Notes page's panels as before (2026-12-14)
 

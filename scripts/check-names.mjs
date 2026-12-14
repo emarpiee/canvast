@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const ENCODED = ["ZW5kbGVzcyBwYXBlcg==", "ZW5kbGVzc3BhcGVy", "ZnJhY3RpbGU=", "ZmlnbWE=", "cHVyZXJlZg==", "ZWFnbGU="];
+const ENCODED = ["ZW5kbGVzcyBwYXBlcg==", "ZW5kbGVzc3BhcGVy", "ZnJhY3RpbGU=", "ZmlnbWE=", "cHVyZXJlZg==", "ZWFnbGU=", "Y3J5cHRwYWQ="];
 const names = ENCODED.map((s) => Buffer.from(s, "base64").toString("utf8"));
 const pattern = new RegExp(`\\b(${names.map((n) => n.replace(/\s+/g, "[\\s_-]*")).join("|")})\\b`, "i");
 

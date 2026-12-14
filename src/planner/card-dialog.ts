@@ -9,7 +9,7 @@ import { CARD_COLOURS, cardContent, cardParts, readBoard } from "./kanban";
 import type { PlannerStore } from "./store";
 
 /**
- * A kanban card opened (as a card of CryptPad's kanban): its title, its content (Markdown, in the notes editor with its toolbar), its
+ * A kanban card opened: its title, its content (Markdown, in the notes editor with its toolbar), its
  * tags and its colour. What is changed is saved as it is changed (the words a moment after typing stops); Close or Escape ends it. A
  * column opens the same way, with its title and colour. Each change runs a command: planner.editCard, planner.removeCard,
  * planner.renameColumn, planner.columnColour.

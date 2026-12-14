@@ -180,7 +180,7 @@ export const cardParts = (text: string): { title: string; tags: string[] } => ({
   tags: [...text.matchAll(TAG)].map((m) => m[2]!),
 });
 
-/** A board as CryptPad's kanban exports it (`.json`), which CryptPad imports again: ids from 1, colours as hex without their #. */
+/** A board as a kanban `.json` (the common kanban JSON: `list`, `data`, `items`), which imports again: ids from 1, colours as hex without their #. */
 export function boardToJson(b: Board): { list: number[]; data: Record<number, unknown>; items: Record<number, unknown> } {
   const list: number[] = [], data: Record<number, unknown> = {}, items: Record<number, unknown> = {};
   let id = 1;
@@ -200,15 +200,15 @@ export function boardToJson(b: Board): { list: number[]; data: Record<number, un
   return { list, data, items };
 }
 
-/** CryptPad's palette (color1 to color9, as its Trello import names them) in this app's colours. */
-const CRYPTPAD_COLOURS: Readonly<Record<string, string>> = { color1: "#e5484d", color2: "#f76b15", color3: "#e2a336", color4: "#30a46c", color5: "#30a46c", color6: "#0d9488", color7: "#3e63dd", color8: "#8e4ec6", color9: "#d6409f" };
+/** The kanban JSON's palette (color1 to color9) in this app's colours. */
+const JSON_COLOURS: Readonly<Record<string, string>> = { color1: "#e5484d", color2: "#f76b15", color3: "#e2a336", color4: "#30a46c", color5: "#30a46c", color6: "#0d9488", color7: "#3e63dd", color8: "#8e4ec6", color9: "#d6409f" };
 const TRELLO_COLOURS: Readonly<Record<string, string>> = { red: "color1", orange: "color2", yellow: "color3", lime: "color4", green: "color5", sky: "color6", blue: "color7", purple: "color8", pink: "color9" };
-const colourOf = (c: unknown): string | undefined => (typeof c !== "string" ? undefined : CRYPTPAD_COLOURS[c] ?? (/^#?[0-9a-f]{6}$/i.test(c) ? `#${c.replace("#", "").toLowerCase()}` : undefined));
+const colourOf = (c: unknown): string | undefined => (typeof c !== "string" ? undefined : JSON_COLOURS[c] ?? (/^#?[0-9a-f]{6}$/i.test(c) ? `#${c.replace("#", "").toLowerCase()}` : undefined));
 const tagOf = (t: unknown): string => String(t).trim().toLowerCase().replace(/\s+/g, "-").replace(/[^\p{L}\p{N}_/-]/gu, "");
 
 /**
- * A kanban exported from CryptPad (its `.json`: `list` of column ids, `data` the columns with their `item` ids, `items` the cards with
- * `title`, `body` in Markdown, `tags` and `color`), or from Trello (`lists` and `cards`, as CryptPad imports it), as a board of this app.
+ * A kanban `.json` (the common kanban JSON: `list` of column ids, `data` the columns with their `item` ids, `items` the cards with
+ * `title`, `body` in Markdown, `tags` and `color`),  or a board export with `lists` and `cards`, as a board of this app.
  * Null when the file is neither.
  */
 export function boardFromJson(json: unknown): Board | null {

@@ -13,7 +13,7 @@ import { cardContent, cardDialog, cardParts, columnDialog } from "./card-dialog"
 import type { PlannerStore } from "./store";
 
 /**
- * A kanban on show, as CryptPad's: its columns side by side, its cards in them. A card (a title, Markdown content, tags, a colour: not a
+ * A kanban on show: its columns side by side, its cards in them. A card (a title, Markdown content, tags, a colour: not a
  * task) is dragged to another place or column or onto Delete, opened (a click) to edit, or added at the end of a column (the tags filtered
  * by go with it). A column is renamed by a click on its name, dragged by its head, or opened, coloured or deleted from its ⋯. The tags of
  * the cards filter them; the cards show whole or as titles only. Every change is a command, shown at once and saved behind it. The same
@@ -100,7 +100,7 @@ export class BoardView {
     const scroll = this.el.querySelector(".pl-board")?.scrollLeft ?? 0;
     const tagScroll = this.el.querySelector(".pl-board-tags")?.scrollLeft ?? 0;
     const bar = `<div class="pl-board-bar"><div class="pl-board-tags">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}</div><label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
-    // (as CryptPad's kanban: a column is a panel with its head, its cards inside it, and two buttons under it, add at the top and at
+    // (a column is a panel with its head, its cards inside it, and two buttons under it, add at the top and at
     // the end; a card is its title with its pencil, its content drawn as a note's, its tags; a + after the columns adds one)
     const html = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
       .map((c, ci) => {
@@ -184,7 +184,7 @@ export class BoardView {
       const ren = t.closest<HTMLElement>("[data-col-rename]");
       if (ren) return this.rename(ren, Number(ren.closest<HTMLElement>("[data-col]")!.dataset["col"]));
       if (t.closest("[data-add-col]")) {
-        // (as CryptPad's +: a column is added, its name written in place at once)
+        // (the +: a column is added, its name written in place at once)
         const next = this.nextDrawing();
         void this.run("planner.addColumn", { title: "New column" }).then((done) => void (done && next.then(() => {
           const cols = this.el.querySelectorAll<HTMLElement>("[data-col-rename]");
@@ -211,7 +211,7 @@ export class BoardView {
   }
 
   /**
-   * Cards and columns moved by holding and dragging, as CryptPad's kanban does: what is held follows the pointer, and the others make room
+   * Cards and columns moved by holding and dragging: what is held follows the pointer, and the others make room
    * where it would land (they slide aside), so what is seen is where it goes when it is let go. A card held over the bin under the kanban
    * is deleted (asked first); Escape puts it back. Near an edge the kanban, or a column's cards, scroll by themselves.
    */
@@ -403,8 +403,8 @@ export class BoardView {
   }
 
   /**
-   * Words written in place (as CryptPad's kanban does: a column's name, a card's title, a new card): `at` gives way to a box with
-   * `value`; Enter keeps what is written (`done(v, true)`), leaving the box or Escape keeps it too (`done(v, false)`), as CryptPad's
+   * Words written in place (a column's name, a card's title, a new card): `at` gives way to a box with
+   * `value`; Enter keeps what is written (`done(v, true)`), leaving the box or Escape keeps it too (`done(v, false)`),
    * kanban does, but for a new card (`cancel`), which Escape leaves (`done(null, false)`). Nothing is drawn again under it until done.
    */
   private writeIn(at: HTMLElement, value: string, label: string, command: string, done: (v: string | null, enter: boolean) => void, cancel = false): void {
@@ -425,7 +425,7 @@ export class BoardView {
       this.editing = false;
       done(v, enter);
     };
-    // commands: (Enter keeps the words, and so does Escape, as in CryptPad, but for a new card: the caller runs its command)
+    // commands: (Enter keeps the words, and so does Escape, but for a new card: the caller runs its command)
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") (e.preventDefault(), e.stopPropagation(), end(input.value.trim(), true));
       else if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), end(cancel ? null : input.value.trim(), false));
