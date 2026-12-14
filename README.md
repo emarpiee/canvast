@@ -1710,6 +1710,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 | Its own command | Each page (Go to Notes, Tasks, Kanban, Calendar) is a command: in the commands' list and Settings > Shortcuts |
 | A small screen | One pane at a time: the sidebar opens over the page from the button at its top left, a note opens over the list (✕ goes back), the day's list sits under the month, a kanban shows a column at a time |
 | Search | Finds notes by their title, file name, first words or tags, and tasks by their words or their note's name |
+| Undo and redo | **Ctrl+Z** takes back the last change to a task, a card, a column or an event made in the view (up to 100), **Ctrl+Shift+Z** or **Ctrl+Y** makes it again; while nothing is typed (a note's editor keeps its own). A file changed since (in its editor, on another device) is left as it is, and that is said |
 | **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |
 
 #### Tabs and splits
@@ -1768,7 +1769,7 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | **Titles only** | Each card's title alone, without its content and tags |
 | **Text** | The kanban's Markdown, in the notes editor |
 | **Import** (beside **+ Kanban**) | A kanban from CryptPad (its exported `.json`), from Trello (its `.json`), or a kanban note (`.md`), made a kanban note: columns, cards, their content, tags and colours |
-| **Export** | The kanban as CryptPad's `.json` (to import in CryptPad's kanban) or as its note (`.md`) |
+| **Export** (beside **Import**) | The kanban shown, as CryptPad's `.json` (to import in CryptPad's kanban) or as its note (`.md`) |
 
 A card is a card, not a task: it is not listed on the Tasks page nor shown on the calendar (a task belongs in a note). Every change shows at once and is saved behind it. A colour is kept in the file as a comment no Markdown app shows. A kanban opens as a kanban in the library's viewer and beside a canvas too.
 

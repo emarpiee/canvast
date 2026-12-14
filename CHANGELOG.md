@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.94 — Undo in the Notes view (2026-12-15)
+
+- **Added:** undo and redo in the Notes view: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) take back and make again the changes to tasks, cards, columns and events ([The Notes view](README.md#the-notes-view))
+- **Changed:** a kanban's **Export** is beside **Import** at the top ([Kanban](README.md#kanban))
+
 ## 1.4.93 — Kanban tags filter, the Notes page's panels as before (2026-12-14)
 
 - **Added:** a card or a column moved to another kanban: dragged onto it in the sidebar, or **Move to** in a card's window and a column's menu ([Kanban](README.md#kanban))

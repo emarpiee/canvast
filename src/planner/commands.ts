@@ -56,8 +56,8 @@ export function plannerCommands(h: PlannerHost): Command[] {
   const writable = (): string | null => (!s.catalog ? REASON.noWorkspace : s.readOnly ? REASON.readOnly : null);
   /** A file's text changed by `fn` and saved as its new version. */
   // (shown at once, saved after: store.edit; the command ends when it is saved)
-  const rewrite = async (asked: string, fn: (text: string) => string | null, gone = "It changed meanwhile: try again."): Promise<Result> => {
-    const r = await store.edit(asked, fn);
+  const rewrite = async (asked: string, fn: (text: string) => string | null, gone = "It changed meanwhile: try again.", group?: string): Promise<Result> => {
+    const r = await store.edit(asked, fn, group ?? true);
     if (!r.ok) return fail(r.why === "gone" ? "That file is not in the library any more." : r.why === "refused" ? gone : "It could not be saved.");
     return r.same ? ({ ok: true, unchanged: true } as Result) : ok(r.hash);
   };
@@ -67,11 +67,11 @@ export function plannerCommands(h: PlannerHost): Command[] {
       const events = fn(cal.events);
       return events ? writeCalendar({ ...cal, events }) : null;
     }, "That event is not in the calendar any more.");
-  const boardEdit = (hash: string, fn: (b: ReturnType<typeof readBoard>) => ReturnType<typeof readBoard> | null): Promise<Result> =>
+  const boardEdit = (hash: string, fn: (b: ReturnType<typeof readBoard>) => ReturnType<typeof readBoard> | null, group?: string): Promise<Result> =>
     rewrite(hash, (text) => {
       const b = fn(readBoard(text));
       return b ? writeBoard(b) : null;
-    }, "That card is not on the kanban any more.");
+    }, "That card is not on the kanban any more.", group);
   const taskAt = [
     { name: "note", type: "id", doc: "The note's hash", required: true },
     { name: "line", type: "number", doc: "The task's line", required: true },
@@ -101,6 +101,15 @@ export function plannerCommands(h: PlannerHost): Command[] {
     ...PLANNER_TABS.map((t): Command => ({
       id: t.command, group: "Go to", title: t.label, kind: "go", icon: t.icon, hint: t.hint, risk: "edit", record: false,
       exec: async () => (await h.show(t.id), ok()),
+    })),
+    ...([false, true] as const).map((redo): Command => ({
+      id: redo ? "planner.redo" : "planner.undo", group: "Notes", title: redo ? "Redo change" : "Undo change", icon: redo ? ICONS.redo : ICONS.undo,
+      hint: redo ? "Make again what was undone" : "Take back the last change to a task, card or event", risk: "edit", record: false,
+      why: () => (redo ? (store.canRedo ? null : "Nothing to redo.") : store.canUndo ? null : "Nothing to undo: changes made in the Notes view are kept from when the app opens."),
+      exec: async () => {
+        const r = await store.undo(redo);
+        return r.ok ? ok() : fail(r.why);
+      },
     })),
     {
       id: "planner.pinTab", group: "Notes", title: "Pin tab", icon: ICONS.pin, hint: "A note's tab keeps its note, or not", risk: "read", record: false,
@@ -313,6 +322,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
         for (const t of list) (byNote.get(t["note"] as string) ?? byNote.set(t["note"] as string, []).get(t["note"] as string)!).push({ line: t["line"] as number, raw: t["raw"] as string });
         let changed = 0;
         const failed: string[] = [];
+        const group = `tasks:${Date.now()}:${Math.random()}`; // (one step for undo, whatever notes it changed)
         for (const [note, at] of byNote) {
           const r = await rewrite(note, (text) => {
             let out = text;
@@ -321,7 +331,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
               if (next !== null) (out = next), changed++;
             }
             return out;
-          });
+          }, undefined, group);
           if (!r.ok) failed.push(store.row(note)?.title ?? note);
         }
         if (failed.length) return fail(`Not changed in ${failed.join(", ")}: they changed meanwhile.`);
@@ -398,7 +408,8 @@ export function plannerCommands(h: PlannerHost): Command[] {
         const whole = typeof o["card"] !== "number";
         const card = whole ? null : cardAt(src, num(o, "col"), num(o, "card"), o["was"]);
         if (!whole && !card) return fail("That card is not on the kanban any more.");
-        // (the other kanban first, then this one: a failure on the way leaves a copy, never nothing)
+        // (the other kanban first, then this one: a failure on the way leaves a copy, never nothing; one step for undo)
+        const group = `move:${Date.now()}:${Math.random()}`;
         const put = await boardEdit(to, (b) => {
           const same = b.columns.find((c) => c.title.toLowerCase() === col.title.toLowerCase());
           if (whole) {
@@ -408,7 +419,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
           else if (b.columns[0]) b.columns[0].cards.push({ ...card!, checked: b.columns[0].complete });
           else b.columns.push({ title: col.title, complete: false, cards: [{ ...card!, checked: false }] });
           return b;
-        });
+        }, group);
         if (!put.ok) return put;
         return boardEdit(from, (b) => {
           if (whole) {
@@ -419,7 +430,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
           if (!c) return null;
           for (const x of b.columns) if (x.cards.includes(c)) x.cards.splice(x.cards.indexOf(c), 1);
           return b;
-        });
+        }, group);
       },
     },
     {

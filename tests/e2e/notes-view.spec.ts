@@ -145,6 +145,12 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator('[data-list-pick="today"]').click();
   await view(p).locator(".pl-task").filter({ hasText: "Ink page 4" }).locator(".pl-check").click();
   await expect.poll(() => fileText(p, "comic plan.md")).toContain(`- [x] Ink page 4 📅 ${day} ✅ ${day}`);
+  // Undone and redone with the keys (nothing being typed): the note's words go back, then again.
+  await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await p.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => fileText(p, "comic plan.md")).toContain(`- [ ] Ink page 4 📅 ${day}`);
+  await p.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(() => fileText(p, "comic plan.md")).toContain(`- [x] Ink page 4 📅 ${day} ✅ ${day}`);
   // Tasks selected (Ctrl+click) and changed together from the bar: a priority for all of them; Escape lets them go.
   await view(p).locator('[data-list-pick="upcoming"]').click();
   await view(p).locator(".pl-task").filter({ hasText: "Buy ink" }).locator(".pl-task-text").click({ modifiers: ["ControlOrMeta"] });
@@ -251,6 +257,13 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await command(p, "planner.moveToBoard", { board: fromHash, to: (await studioRow.getAttribute("data-board-pick"))!, col: 0 });
   await expect.poll(() => fileText(p, "Studio board.md")).toContain("## Pages");
   await expect.poll(() => fileText(p, "From CryptPad.md")).not.toContain("## Pages");
+  // (one undo takes back both kanbans' change; redo makes it again)
+  await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await p.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => fileText(p, "From CryptPad.md")).toContain("## Pages");
+  await expect.poll(() => fileText(p, "Studio board.md")).not.toContain("## Pages");
+  await p.keyboard.press("ControlOrMeta+y");
+  await expect.poll(() => fileText(p, "Studio board.md")).toContain("## Pages");
 
   // Calendar: today holds the event and the dated task; an event made by a double-click on a day is saved into the calendar file.
   await tab(p, "calendar").click();

@@ -403,7 +403,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
     if (pageBoard?.hash !== row.hash || !page.contains(page.querySelector(".pl-board-title"))) {
       pageBoard?.destroy();
-      page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title">${esc(row.title)}</h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button><button type="button" class="assets-btn" data-export-board aria-haspopup="menu" data-command="planner.exportBoard" title="As CryptPad's .json, or its note (.md)">${ICONS.download}Export</button></div><div class="pl-board-wrap"></div>`;
+      page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title">${esc(row.title)}</h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button></div><div class="pl-board-wrap"></div>`;
       pageBoard = new BoardView(page.querySelector(".pl-board-wrap")!, store, row.hash);
       pageBoard.onState = (st) => void (tab === "boards" && boardStatus(st));
     }
@@ -444,7 +444,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const b = (attrs: string, icon: string, label: string, title: string): string => `<button type="button" class="assets-btn" ${attrs} title="${esc(title)}">${icon}${esc(label)}</button>`;
     a.innerHTML = tab === "notes" ? b('data-new-note="" data-command="planner.newNote"', ICONS.plus, "Note", "A new note") + b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note: a journal, its tasks")
       : tab === "tasks" ? b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note")
-      : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Kanban", "A new kanban") + b('data-import-board data-command="planner.importBoard"', ICONS.arrowDownToLine, "Import", "A kanban from CryptPad or Trello (.json), or a .md")
+      : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Kanban", "A new kanban") + b('data-import-board data-command="planner.importBoard"', ICONS.arrowDownToLine, "Import", "A kanban from CryptPad or Trello (.json), or a .md") + (store.rows.some((r) => r.kind === "board") ? b('data-export-board aria-haspopup="menu" data-command="planner.exportBoard"', ICONS.download, "Export", "The kanban shown, as CryptPad's .json or a .md") : "")
       : b('data-new-event data-command="planner.saveEvent"', ICONS.plus, "Event", "A new event") + b('data-new-cal data-command="planner.newCalendar"', ICONS.calendarDays, "Calendar", "A new calendar file");
     search.placeholder = tab === "notes" ? "Search notes" : tab === "tasks" ? "Search tasks" : tab === "boards" ? "Search kanban" : "Search";
     search.hidden = tab === "calendar" || tab === "boards";
@@ -691,6 +691,17 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     else picked.add(k);
     pickAnchor = k;
     renderTasks();
+  });
+  // commands: planner.undo, planner.redo (Ctrl+Z, and Ctrl+Shift+Z or Ctrl+Y, while the Notes view shows and nothing is being typed:
+  // a field, a note's editor and a dialog keep their own)
+  document.addEventListener("keydown", (e) => {
+    if (!shown || !(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector("dialog[open]")) return;
+    const k = e.key.toLowerCase();
+    if (k !== "z" && k !== "y") return;
+    const t = e.target as HTMLElement;
+    if (t.closest?.("input, textarea, select, [contenteditable='true'], .cm-editor")) return;
+    e.preventDefault();
+    void pressCommand(k === "y" || e.shiftKey ? "planner.redo" : "planner.undo", {}, "key");
   });
   // commands: planner.changeTasks (Delete on the selected tasks); Ctrl+A selects every task listed, Escape lets them go
   root.addEventListener("keydown", (e) => {

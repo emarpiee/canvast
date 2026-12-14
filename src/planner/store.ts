@@ -46,6 +46,8 @@ const READ_MAX = 2 * 1024 * 1024;
 const READ_AT_ONCE = 8;
 /** How long a file saved here is shown as saved while the library does not list it yet. */
 const WRITTEN_KEEP_MS = 30_000;
+/** How many changes undo can take back. */
+const UNDO_MAX = 100;
 /** A calendar file: `.ics`, or a calendar a workspace folder once saved as `….ics.calendar` (its type made up its ending). */
 export const isCalendarName = (name: string): boolean => /\.ics(\.calendar)?$/i.test(name);
 const titleOf = (name: string): string => name.replace(/\.(md|markdown|txt|ics(\.calendar)?)$/i, "");
@@ -289,7 +291,45 @@ export class PlannerStore {
    * cannot be done, `same`: nothing to do). Everything showing it is drawn again at once from the new text; the file is saved after,
    * in order, the changes made meanwhile saved together. Resolves once it is saved: the new hash, or "gone", "same", "failed".
    */
-  edit(asked: string, fn: (text: string) => string | null): Promise<{ ok: true; hash: string; same?: boolean } | { ok: false; why: "gone" | "refused" | "failed" }> {
+  /** The changes made here, to take back (undo) and to make again (redo): a file's words before and after each. */
+  private readonly undos: Array<{ name: string; before: string; after: string; group?: string }> = [];
+  private readonly redos: Array<{ name: string; before: string; after: string; group?: string }> = [];
+  get canUndo(): boolean {
+    return this.undos.length > 0;
+  }
+  get canRedo(): boolean {
+    return this.redos.length > 0;
+  }
+  /**
+   * The last change taken back (`redo`: the last one taken back made again): its file gets its words from before, if it still has the
+   * words the change gave it. Changed since (in the notes editor, on another device): nothing is done and that is said.
+   */
+  async undo(redo = false): Promise<{ ok: true; name: string } | { ok: false; why: string }> {
+    const from = redo ? this.redos : this.undos;
+    const last = from.at(-1);
+    if (!last) return { ok: false, why: redo ? "Nothing to redo." : "Nothing to undo." };
+    // (one action's changes together: a card moved to another kanban is two files, a few tasks changed at once their notes)
+    const steps: typeof from = [];
+    while (from.length && (steps.length === 0 || (last.group !== undefined && from.at(-1)!.group === last.group))) steps.push(from.pop()!);
+    const done: typeof from = [];
+    for (const step of steps) {
+      const row = this.named(step.name);
+      const [now, then] = redo ? [step.before, step.after] : [step.after, step.before];
+      const r = row ? await this.edit(row.hash, (text) => (text === now ? then : null), false) : null;
+      if (!r?.ok) {
+        // (what could not be taken back stays where it was; what was, is kept to be made again)
+        from.push(...steps.slice(steps.indexOf(step)).reverse());
+        (redo ? this.undos : this.redos).push(...done.reverse());
+        return { ok: false, why: !row ? `“${step.name}” is not in the library any more.` : r && r.why === "refused" ? `“${titleOf(step.name)}” changed since: not ${redo ? "redone" : "undone"}.` : "It could not be saved." };
+      }
+      done.push(step);
+    }
+    (redo ? this.undos : this.redos).push(...done.reverse());
+    return { ok: true, name: last.name };
+  }
+
+  /** `record`: kept for undo (a text: kept with the other changes of the same action, taken back together); false: an undo's own. */
+  edit(asked: string, fn: (text: string) => string | null, record: boolean | string = true): Promise<{ ok: true; hash: string; same?: boolean } | { ok: false; why: "gone" | "refused" | "failed" }> {
     const applied = this.applying.then(async () => {
       const name = this.row(asked)?.name ?? this.gone.get(asked) ?? this.row((await this.current(asked)) ?? "")?.name;
       if (!name) return { ok: false as const, why: "gone" as const };
@@ -300,6 +340,12 @@ export class PlannerStore {
       const next = fn(text);
       if (next === null) return { ok: false as const, why: "refused" as const };
       if (next === text) return { ok: true as const, hash: row.hash, same: true };
+      // (each change kept for undo: its file's words before and after; a new change ends what could be redone)
+      if (record) {
+        this.undos.push({ name, before: text, after: next, ...(typeof record === "string" ? { group: record } : {}) });
+        if (this.undos.length > UNDO_MAX) this.undos.shift();
+        this.redos.length = 0;
+      }
       this.pending.set(key, next);
       this.read.set(row.hash, factsOf(row, next));
       for (const f of [...this.listeners]) f();
