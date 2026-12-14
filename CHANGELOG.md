@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.81 — Tags of a note in the list in one row (2026-12-14)
+
+- **Changed:** a note's tags in the Notes view's list sit in one row under its first words, before its date (more scroll sideways, with no scrollbar); every tag is there, not only the first six ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a note's tags were hard to read on the selected note in the list ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.80 — Notes in tabs and splits (2026-12-14)
 
 - **Added:** notes open in tabs and splits in the Notes view: Ctrl+click opens a note in a new tab, Ctrl+Alt+click split to the right; a tab dragged onto another group's tabs moves there, onto a note's edge splits there (a note dragged from the list too); a tab's menu splits it right or down; the edges between splits are dragged to size them; the layout is kept ([Tabs and splits](README.md#tabs-and-splits))

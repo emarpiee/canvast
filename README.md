@@ -1704,7 +1704,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 
 | | |
 | --- | --- |
-| A note in the list | Its title (its title property, else its first heading, else its file name), its file name, its tags as chips (a click shows the notes with that tag), its first words, its date and how many of its tasks are done |
+| A note in the list | Its title (its title property, else its first heading, else its file name), its file name, its first words, its tags as chips in one row (more scroll sideways; a click shows the notes with that tag), its date and how many of its tasks are done |
 | The open note | In the notes editor beside the list, in a tab (see [Tabs and splits](#tabs-and-splits)); **Properties** on a tab bar shows the focused note's properties and details beside the notes (and hides them); **⋯** there splits it, places it on the canvas or shows it in the Library |
 | Panel edges | Drag the edge between two panels to size them (kept for next time); a double-click gives a panel back its width |
 | A small screen | One pane at a time: the sidebar opens over the page from the button at its top left, a note opens over the list (✕ goes back), the day's list sits under the month, a kanban shows a column at a time |
