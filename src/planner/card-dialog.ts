@@ -4,7 +4,7 @@ import { ICONS } from "../ui/icons";
 import { fieldHtml } from "../ui/confirm";
 import { makeModal, showModal } from "../ui/modal";
 import { createMarkdownEditor, type MarkdownEditor } from "../markdown-editor";
-import { CARD_COLOURS, readBoard } from "./kanban";
+import { CARD_COLOURS, cardContent, cardParts, readBoard } from "./kanban";
 import type { PlannerStore } from "./store";
 
 /**
@@ -14,15 +14,8 @@ import type { PlannerStore } from "./store";
  * planner.renameColumn, planner.columnColour.
  */
 
-const TAG = /(^|\s)#([\p{L}\p{N}_/-]+)/gu;
 const TYPED_SAVE_MS = 400;
-/** A card's content lines without the indent that puts them under it. */
-export const cardContent = (body: readonly string[]): string => body.map((l) => l.replace(/^(?: {1,4}|\t)/, "").trimEnd()).join("\n");
-/** A card's words: its title (tags taken out) and its tags. */
-export const cardParts = (text: string): { title: string; tags: string[] } => ({
-  title: text.replace(TAG, " ").replace(/\s+/g, " ").trim(),
-  tags: [...text.matchAll(TAG)].map((m) => m[2]!),
-});
+export { cardContent, cardParts };
 
 const colourRow = (now: string | undefined, command: string): string =>
   fieldHtml("Colour", `<div class="pl-swatches" role="radiogroup" aria-label="Colour"><button type="button" class="tag-chip is-filter pl-swatch-none" role="radio" data-colour="" data-command="${command}" aria-checked="${!now}" aria-pressed="${!now}" title="No colour">None</button>${CARD_COLOURS.map((c) => `<button type="button" class="pl-swatch" role="radio" data-colour="${c}" data-command="${command}" aria-checked="${now === c}" style="--sw:${c}" aria-label="Colour ${c}" title="This colour"></button>`).join("")}</div>`);

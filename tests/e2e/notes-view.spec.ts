@@ -174,15 +174,12 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator(".pl-card.is-new input").fill("Warm up");
   await view(p).locator(".pl-card.is-new input").blur();
   await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/## To do\n\n- \[ \] Warm up\n/);
-  // A card's title renamed in place by a click on it.
+  // A card's title renamed in place by a click on it; Escape keeps the words, as in CryptPad (nothing is left half written).
   await view(p).locator(".pl-card-text", { hasText: "Warm up" }).click();
-  await view(p).locator(".pl-card .pl-col-name").fill("Warm-up sketches");
-  await view(p).locator(".pl-card .pl-col-name").press("Escape");
-  await expect(view(p).locator(".pl-card-text", { hasText: "Warm up" })).toHaveCount(1);
-  await view(p).locator(".pl-card-text", { hasText: "Warm up" }).click();
-  await view(p).locator(".pl-card .pl-col-name").fill("Warm-up sketches");
-  await view(p).locator(".pl-card .pl-col-name").press("Tab");
+  await view(p).locator(".pl-card .pl-edit-in").fill("Warm-up sketches");
+  await view(p).locator(".pl-card .pl-edit-in").press("Escape");
   await expect.poll(() => fileText(p, "Studio board.md")).toContain("- [ ] Warm-up sketches\n");
+  await expect(view(p).locator(".pl-card-text", { hasText: "Warm-up sketches" })).toHaveCount(1);
   // A card opened by a click (a card, not a task): its content written in the notes editor (two paragraphs), a tag and a colour.
   await view(p).locator(".pl-card").filter({ hasText: "Ink cover" }).locator("[data-card-edit]").click();
   const cardDlg = p.getByTestId("card-dialog");
@@ -199,12 +196,12 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   // Its content drawn on the card, its tag a chip, its colour on it.
   const inked = view(p).locator(".pl-card").filter({ hasText: "Ink cover" });
   await expect(inked.locator(".pl-card-more strong")).toHaveText("gold");
-  await expect(inked.locator(".pl-card-tags .tag-chip")).toHaveText("#cover");
+  await expect(inked.locator(".pl-card-tags .pl-card-tag")).toHaveText("cover");
   await expect(inked).toHaveClass(/has-colour/);
   // A column renamed in place.
   await view(p).locator('[data-col="0"] [data-col-rename]').click();
-  await view(p).locator(".pl-col-name").fill("Ideas");
-  await view(p).locator(".pl-col-name").press("Enter");
+  await view(p).locator(".pl-col .pl-edit-in").fill("Ideas");
+  await view(p).locator(".pl-col .pl-edit-in").press("Enter");
   await expect.poll(() => fileText(p, "Studio board.md")).toContain("## Ideas");
   // A column sized at its edge (the arrow keys move it as a drag), kept when the kanban is drawn again.
   const colW = () => view(p).locator('[data-col="0"]').evaluate((e) => e.getBoundingClientRect().width);
@@ -213,6 +210,10 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await p.keyboard.press("ArrowRight");
   await p.keyboard.press("ArrowRight");
   await expect.poll(colW).toBeGreaterThan(w0 + 20);
+  // A kanban from CryptPad (its .json) imported as a kanban note, and shown.
+  await command(p, "planner.importBoard", { name: "From CryptPad.json", text: JSON.stringify({ list: [1], data: { 1: { id: 1, title: "Pages", item: [2] } }, items: { 2: { id: 2, title: "Page 1", body: "Pencils **done**" } } }) });
+  await expect.poll(() => fileText(p, "From CryptPad.md")).toContain("## Pages\n\n- [ ] Page 1\n    Pencils **done**");
+  await expect(view(p).locator(".pl-card-more strong")).toHaveText("done");
 
   // Calendar: today holds the event and the dated task; an event made by a double-click on a day is saved into the calendar file.
   await tab(p, "calendar").click();

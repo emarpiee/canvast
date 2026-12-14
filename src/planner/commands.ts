@@ -5,7 +5,8 @@ import { ICONS } from "../ui/icons";
 import { type Day, dateOf, isDay, isTime, MONTHS, today, WEEKDAYS } from "./dates";
 import { parseQuick, parseRepeat } from "./dates";
 import { type Status, addTask, changeTask, newTaskLine, removeTask } from "./tasks";
-import { moveCard, newBoard, readBoard, writeBoard } from "./kanban";
+import { boardFromJson, boardToJson, isBoard, moveCard, newBoard, readBoard, writeBoard } from "./kanban";
+import { saveFile } from "../ui/file-actions";
 import { type CalEvent, CALENDAR_COLOURS, newCalendar, newUid, readCalendar, writeCalendar } from "./ics";
 import type { PlannerStore } from "./store";
 import type { AlarmClock } from "./alarms";
@@ -122,6 +123,42 @@ export function plannerCommands(h: PlannerHost): Command[] {
         if (!hash) return fail("The kanban could not be made.");
         await h.show("boards", { hash });
         return { ok: true, made: [hash] };
+      },
+    },
+    {
+      id: "planner.importBoard", group: "Notes", title: "Import kanban", icon: ICONS.arrowDownToLine, hint: "CryptPad or Trello .json, or a kanban .md", risk: "edit", why: writable,
+      options: [{ name: "text", type: "text", doc: "The file's text: CryptPad's or Trello's kanban JSON, or a kanban note's Markdown", required: true }, { name: "name", type: "text", doc: "Its name (default: Kanban)" }],
+      exec: async (o) => {
+        const text = str(o, "text");
+        let board: string | null = isBoard(text) ? text : null;
+        if (!board) {
+          let json: unknown = null;
+          try {
+            json = JSON.parse(text);
+          } catch { /* (not JSON: said below) */ }
+          // (CryptPad's file is its content, or the whole pad with the content under "content")
+          const b = boardFromJson(json) ?? boardFromJson((json as Record<string, unknown> | null)?.["content"]);
+          if (b) board = writeBoard(b);
+        }
+        if (!board) return fail("This file is not a kanban: CryptPad's or Trello's .json, or a kanban note (.md).");
+        const name = freeName(store, str(o, "name").replace(/\.(json|md)$/i, "").trim() || "Kanban", ".md");
+        const hash = await store.create(name, board);
+        if (!hash) return fail("The kanban could not be made.");
+        await h.show("boards", { hash });
+        return { ok: true, made: [hash] };
+      },
+    },
+    {
+      id: "planner.exportBoard", group: "Notes", title: "Export kanban", icon: ICONS.download, hint: "As CryptPad's .json, or its note (.md)", risk: "confirm",
+      options: [boardOpt, { name: "format", type: "choice", doc: "json: CryptPad's kanban file; md: the kanban note", choices: ["json", "md"], required: true }],
+      exec: async (o) => {
+        const row = store.row(str(o, "board"));
+        const text = row ? await store.readText(row.hash) : null;
+        if (!row || text === null) return fail("That kanban is not in the library.");
+        const base = row.name.replace(/\.md$/i, "");
+        const json = str(o, "format") === "json";
+        const done = await saveFile(json ? `${base}.json` : row.name, new Blob([json ? JSON.stringify(boardToJson(readBoard(text)), null, 2) : text], { type: json ? "application/json" : "text/markdown" }));
+        return done ? ok() : fail("Not saved.");
       },
     },
     {

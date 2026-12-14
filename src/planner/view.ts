@@ -354,7 +354,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
     if (pageBoard?.hash !== row.hash || !page.contains(page.querySelector(".pl-board-title"))) {
       pageBoard?.destroy();
-      page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title">${esc(row.title)}</h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button></div><div class="pl-board-wrap"></div>`;
+      page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title">${esc(row.title)}</h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button><button type="button" class="assets-btn" data-export-board aria-haspopup="menu" data-command="planner.exportBoard" title="As CryptPad's .json, or its note (.md)">${ICONS.download}Export</button></div><div class="pl-board-wrap"></div>`;
       pageBoard = new BoardView(page.querySelector(".pl-board-wrap")!, store, row.hash);
       pageBoard.onState = (st) => void (tab === "boards" && boardStatus(st));
     }
@@ -395,7 +395,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const b = (attrs: string, icon: string, label: string, title: string): string => `<button type="button" class="assets-btn" ${attrs} title="${esc(title)}">${icon}${esc(label)}</button>`;
     a.innerHTML = tab === "notes" ? b('data-new-note="" data-command="planner.newNote"', ICONS.plus, "Note", "A new note") + b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note: a journal, its tasks")
       : tab === "tasks" ? b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note")
-      : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Kanban", "A new kanban")
+      : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Kanban", "A new kanban") + b('data-import-board data-command="planner.importBoard"', ICONS.arrowDownToLine, "Import", "A kanban from CryptPad or Trello (.json), or a .md")
       : b('data-new-event data-command="planner.saveEvent"', ICONS.plus, "Event", "A new event") + b('data-new-cal data-command="planner.newCalendar"', ICONS.calendarDays, "Calendar", "A new calendar file");
     search.placeholder = tab === "notes" ? "Search notes" : tab === "tasks" ? "Search tasks" : tab === "boards" ? "Search kanban" : "Search";
     search.hidden = tab === "calendar" || tab === "boards";
@@ -480,6 +480,27 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (nn) return void pressCommand("planner.newNote", { folder: nn.dataset["newNote"] || folderNow() });
     if (t.closest("[data-today-note]")) return void pressCommand("planner.openDay", { day: today() });
     if (t.closest("[data-new-board]")) return void pressCommand("planner.newBoard", {});
+    if (t.closest("[data-import-board]")) {
+      // (the file is chosen, then read: its text goes to planner.importBoard)
+      const pick = document.createElement("input");
+      pick.type = "file";
+      pick.accept = ".json,.md,application/json,text/markdown";
+      // commands: planner.importBoard (the chosen file's text)
+      pick.addEventListener("change", () => {
+        const f = pick.files?.[0];
+        if (f) void f.text().then((text) => pressCommand("planner.importBoard", { text, name: f.name }));
+      });
+      return void pick.click();
+    }
+    const exp = t.closest<HTMLElement>("[data-export-board]");
+    if (exp) {
+      const r = store.named(boardName);
+      if (!r) return;
+      return void openMoreMenu(exp, [
+        { label: "CryptPad (.json)", icon: ICONS.download, hint: "Opens in CryptPad's kanban", command: "planner.exportBoard", run: () => pressCommand("planner.exportBoard", { board: r.hash, format: "json" }) },
+        { label: "Markdown (.md)", icon: ICONS.fileText, hint: "The kanban note itself", command: "planner.exportBoard", run: () => pressCommand("planner.exportBoard", { board: r.hash, format: "md" }) },
+      ], "Export");
+    }
     if (t.closest("[data-new-cal]")) return void pressCommand("planner.newCalendar", {});
     const opn = t.closest<HTMLElement>("[data-open-note]");
     if (opn) return void pressCommand("go.notes", { tab: "notes", open: opn.dataset["openNote"]! });

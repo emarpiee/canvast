@@ -362,3 +362,5 @@ One icon per function: two buttons that do different things never share an icon,
 | `file-music` | Sound in a note (Insert > Audio) |
 | `workflow` | A diagram in a note (Insert > Diagram, a Mermaid block) |
 | `refresh-cw` | Replace… a link's or an embed's file in a note (its tools, its right-click menu, the selection bar) |
+| `between-horizontal-start` | Add a card at the top of a kanban column (under the column) |
+| `between-horizontal-end` | Add a card at the end of a kanban column (under the column) |

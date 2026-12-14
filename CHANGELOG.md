@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.88 — Kanban rebuilt as CryptPad's, import and export (2026-12-14)
+
+- **Changed:** the kanban is rebuilt on CryptPad's design: each column is a panel with its head (name, ✎ and ⋯ always shown), its cards inside it as tiles, and two buttons under it to add a card at the top or the end; a + after the last column adds one; a held card tilts and a faded copy shows where it lands ([Kanban](README.md#kanban))
+- **Changed:** a card's content is drawn as a note's page, small; its title is its plain words; its tags are small labels under it ([Kanban](README.md#kanban))
+- **Changed:** Escape keeps a title or a column's name being written, as in CryptPad ([Kanban](README.md#kanban))
+- **Added:** **Import** a kanban from CryptPad or Trello (`.json`) or a kanban note (`.md`), and **Export** a kanban as CryptPad's `.json` or as its `.md` ([Kanban](README.md#kanban))
+- **Fixed:** renaming a card in place and leaving it could leave the box on the card ([Kanban](README.md#kanban))
+
+### For developers
+
+- `planner.importBoard` and `planner.exportBoard`; `boardFromJson` / `boardToJson` in `src/planner/kanban.ts` (CryptPad's `list`/`data`/`items` and Trello's `lists`/`cards`), with a unit test
+
 ## 1.4.87 — Double-click anywhere to write (2026-12-14)
 
 - **Fixed:** in Preview, a double-click on the note's empty room (under or beside its words) did nothing: anywhere in the note now opens it to write, at the nearest line or at the end ([Live, Source and Preview](README.md#live-source-and-preview))

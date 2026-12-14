@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addMonths, dayOfNote, monthGrid, momentOf, nextRepeat, parseQuick, parseRepeat } from "../../src/planner/dates";
 import { addTask, changeTask, readTasks, taskOrder, writeTask } from "../../src/planner/tasks";
-import { cardLines, isBoard, moveCard, newBoard, readBoard, writeBoard } from "../../src/planner/kanban";
+import { boardFromJson, boardToJson, cardLines, isBoard, moveCard, newBoard, readBoard, writeBoard } from "../../src/planner/kanban";
 import { newCalendar, occurrences, readCalendar, writeCalendar } from "../../src/planner/ics";
 import { alarmsBetween } from "../../src/planner/alarm-times";
 
@@ -108,6 +108,16 @@ describe("boards", () => {
     // within a column, down one
     b = moveCard(b, { col: 0, card: 0 }, { col: 0, card: 2 });
     expect(b.columns[0]!.cards.map((c) => c.text)).toEqual(["A", "B"]);
+  });
+  it("reads CryptPad's kanban JSON (and Trello's), and writes it back for CryptPad", () => {
+    const cp = { list: [1, 2], data: { 1: { id: 1, title: "To do", item: [11], color: "color1" }, 2: { id: 2, title: "Done", item: [] } }, items: { 11: { id: 11, title: "Ink cover", body: "Blue and **gold**\n\nSecond", tags: ["Big job"], color: "e5484d" } } };
+    const b = boardFromJson(cp)!;
+    expect(writeBoard(b)).toContain("## To do <!--colour:#e5484d-->\n\n- [ ] Ink cover #big-job <!--colour:#e5484d-->\n    Blue and **gold**\n    \n    Second");
+    expect(boardToJson(readBoard(writeBoard(b)))).toMatchObject({ list: [1, 2], data: { 1: { title: "To do", color: "e5484d" }, 2: { title: "Done", item: [] } } });
+    expect(Object.values(boardToJson(b).items)[0]).toMatchObject({ title: "Ink cover", body: "Blue and **gold**\n\nSecond", tags: ["big-job"], color: "e5484d" });
+    const trello = { lists: [{ id: "a", name: "Doing" }], cards: [{ name: "Sketch", desc: "", idList: "a", labels: [{ color: "green", name: "Art" }] }] };
+    expect(writeBoard(boardFromJson(trello)!)).toContain("## Doing\n\n- [ ] Sketch #art <!--colour:#30a46c-->");
+    expect(boardFromJson({ nothing: 1 })).toBeNull();
   });
 });
 

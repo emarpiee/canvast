@@ -202,6 +202,8 @@ import presentationIcon from "lucide-static/icons/presentation.svg";
 import clipboardCopyIcon from "lucide-static/icons/clipboard-copy.svg";
 import layoutListIcon from "lucide-static/icons/layout-list.svg";
 import listPlusIcon from "lucide-static/icons/list-plus.svg";
+import addTopIcon from "lucide-static/icons/between-horizontal-start.svg";
+import addEndIcon from "lucide-static/icons/between-horizontal-end.svg";
 import fieldAddIcon from "lucide-static/icons/between-horizontal-end.svg";
 import savedSearchIcon from "lucide-static/icons/search-check.svg";
 import filesIcon from "lucide-static/icons/files.svg";
@@ -527,6 +529,9 @@ export const ICONS = {
   clipboardCopy: clean(clipboardCopyIcon),
   layoutList: clean(layoutListIcon),
   listPlus: clean(listPlusIcon),
+  /** A card added at the top of a kanban column, and at its end (the pair under each column). */
+  addTop: clean(addTopIcon),
+  addEnd: clean(addEndIcon),
   fieldAdd: clean(fieldAddIcon),
   savedSearch: clean(savedSearchIcon),
   files: clean(filesIcon),

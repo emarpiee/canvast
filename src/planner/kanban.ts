@@ -170,3 +170,83 @@ export function cardLines(text: string): Array<{ col: number; card: number; line
   }
   return out;
 }
+
+const TAG = /(^|\s)#([\p{L}\p{N}_/-]+)/gu;
+/** A card's content lines without the indent that puts them under it. */
+export const cardContent = (body: readonly string[]): string => body.map((l) => l.replace(/^(?: {1,4}|\t)/, "").trimEnd()).join("\n");
+/** A card's words: its title (tags taken out) and its tags. */
+export const cardParts = (text: string): { title: string; tags: string[] } => ({
+  title: text.replace(TAG, " ").replace(/\s+/g, " ").trim(),
+  tags: [...text.matchAll(TAG)].map((m) => m[2]!),
+});
+
+/** A board as CryptPad's kanban exports it (`.json`), which CryptPad imports again: ids from 1, colours as hex without their #. */
+export function boardToJson(b: Board): { list: number[]; data: Record<number, unknown>; items: Record<number, unknown> } {
+  const list: number[] = [], data: Record<number, unknown> = {}, items: Record<number, unknown> = {};
+  let id = 1;
+  b.columns.forEach((c, ci) => {
+    const cid = ci + 1;
+    const item: number[] = [];
+    for (const card of c.cards) {
+      const n = 1000 + id++;
+      const { title, tags } = cardParts(card.text);
+      const body = cardContent(card.more).trim();
+      items[n] = { id: n, title, ...(body ? { body } : {}), ...(tags.length ? { tags: tags.map((t) => t.toLowerCase()) } : {}), ...(card.colour ? { color: card.colour.slice(1) } : {}) };
+      item.push(n);
+    }
+    data[cid] = { id: cid, title: c.title, item, ...(c.colour ? { color: c.colour.slice(1) } : {}) };
+    list.push(cid);
+  });
+  return { list, data, items };
+}
+
+/** CryptPad's palette (color1 to color9, as its Trello import names them) in this app's colours. */
+const CRYPTPAD_COLOURS: Readonly<Record<string, string>> = { color1: "#e5484d", color2: "#f76b15", color3: "#e2a336", color4: "#30a46c", color5: "#30a46c", color6: "#0d9488", color7: "#3e63dd", color8: "#8e4ec6", color9: "#d6409f" };
+const TRELLO_COLOURS: Readonly<Record<string, string>> = { red: "color1", orange: "color2", yellow: "color3", lime: "color4", green: "color5", sky: "color6", blue: "color7", purple: "color8", pink: "color9" };
+const colourOf = (c: unknown): string | undefined => (typeof c !== "string" ? undefined : CRYPTPAD_COLOURS[c] ?? (/^#?[0-9a-f]{6}$/i.test(c) ? `#${c.replace("#", "").toLowerCase()}` : undefined));
+const tagOf = (t: unknown): string => String(t).trim().toLowerCase().replace(/\s+/g, "-").replace(/[^\p{L}\p{N}_/-]/gu, "");
+
+/**
+ * A kanban exported from CryptPad (its `.json`: `list` of column ids, `data` the columns with their `item` ids, `items` the cards with
+ * `title`, `body` in Markdown, `tags` and `color`), or from Trello (`lists` and `cards`, as CryptPad imports it), as a board of this app.
+ * Null when the file is neither.
+ */
+export function boardFromJson(json: unknown): Board | null {
+  if (!json || typeof json !== "object") return null;
+  const o = json as Record<string, unknown>;
+  // (Trello: its lists in order, each with its cards; a label's colour is the card's, its names its tags)
+  if (Array.isArray(o["lists"]) && Array.isArray(o["cards"])) {
+    const cards = o["cards"] as Array<Record<string, unknown>>;
+    const items: Record<string, unknown> = {}, data: Record<string, unknown> = {}, list: string[] = [];
+    cards.forEach((c, i) => {
+      const labels = Array.isArray(c["labels"]) ? (c["labels"] as Array<Record<string, unknown>>) : [];
+      items[i] = { title: c["name"], body: c["desc"], color: labels.map((l) => TRELLO_COLOURS[String(l["color"])]).find(Boolean), tags: labels.map((l) => l["name"]).filter(Boolean) };
+    });
+    (o["lists"] as Array<Record<string, unknown>>).filter((l) => !l["closed"]).forEach((l, n) => {
+      list.push(String(n));
+      data[n] = { title: l["name"], item: cards.flatMap((c, i) => (c["idList"] === l["id"] && !c["closed"] ? [i] : [])) };
+    });
+    return boardFromJson({ list, data, items });
+  }
+  const data = o["data"], items = o["items"];
+  if (!Array.isArray(o["list"]) || !data || typeof data !== "object" || !items || typeof items !== "object") return null;
+  const cols = data as Record<string, Record<string, unknown> | undefined>, cards = items as Record<string, Record<string, unknown> | undefined>;
+  const columns: Column[] = (o["list"] as unknown[]).flatMap((id): Column[] => {
+    const c = cols[String(id)];
+    if (!c) return [];
+    const colour = colourOf(c["color"]);
+    return [{
+      title: String(c["title"] ?? "").trim() || "Column", complete: false, ...(colour ? { colour } : {}),
+      cards: (Array.isArray(c["item"]) ? c["item"] : []).flatMap((iid): Card[] => {
+        const it = cards[String(iid)];
+        if (!it) return [];
+        const tags = Array.isArray(it["tags"]) ? it["tags"].map(tagOf).filter(Boolean) : [];
+        const title = String(it["title"] ?? "").replace(/\s+/g, " ").trim();
+        const body = typeof it["body"] === "string" ? it["body"].replace(/\r\n?/g, "\n").trimEnd() : "";
+        const colour = colourOf(it["color"]);
+        return [{ text: [title || "Card", ...tags.map((t) => `#${t}`)].join(" "), checked: false, more: body ? body.split("\n").map((l) => (l ? `    ${l}` : "")) : [], ...(colour ? { colour } : {}) }];
+      }),
+    }];
+  });
+  return columns.length ? { head: [], lead: [], tail: [], columns } : null;
+}

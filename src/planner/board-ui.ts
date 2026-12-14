@@ -7,7 +7,7 @@ import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
 import { readBoard } from "./kanban";
-import { markdownHtml, taskWords } from "./parts";
+import { markdownHtml } from "./parts";
 import { cardContent, cardDialog, cardParts, columnDialog } from "./card-dialog";
 import type { PlannerStore } from "./store";
 
@@ -43,6 +43,7 @@ export class BoardView {
     this.name = store.row(hash)?.name ?? "";
     this.el.classList.add("pl-board-host");
     this.stop = store.subscribe(() => void this.render());
+    this.touched.observe(this.el, { childList: true, subtree: true, attributes: true, characterData: true });
     this.wire();
     void this.render();
   }
@@ -52,6 +53,7 @@ export class BoardView {
   }
   destroy(): void {
     this.stop();
+    this.touched.disconnect();
     this.el.replaceChildren();
   }
 
@@ -59,6 +61,8 @@ export class BoardView {
   private rendering: Promise<void> | null = null;
   private again = false;
   private drawnHtml = "";
+  /** What was changed on the board in place (a title written in, a card held): drawn again in full next time, never skipped as unchanged. */
+  private readonly touched = new MutationObserver(() => void (this.drawnHtml = ""));
   private render(): Promise<void> {
     if (this.rendering) return void (this.again = true), this.rendering;
     this.rendering = this.draw().finally(() => {
@@ -90,26 +94,32 @@ export class BoardView {
     this.onState?.(this.state);
     const scroll = this.el.querySelector(".pl-board")?.scrollLeft ?? 0;
     const bar = `<div class="pl-board-bar">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}<label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
+    // (as CryptPad's kanban: a column is a panel with its head, its cards inside it, and two buttons under it, add at the top and at
+    // the end; a card is its title with its pencil, its content drawn as a note's, its tags; a + after the columns adds one)
     const html = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
       .map((c, ci) => {
         const ink = c.colour ? ` style="--col:${esc(c.colour)};--col-ink:var(${inkOn(c.colour)})"` : "";
         return `<section class="pl-col${c.colour ? " has-colour" : ""}" data-col="${ci}" aria-label="${esc(c.title)}"${ink}>
-          <header class="pl-col-head" title="Hold and drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Rename: ${esc(c.title)}">${esc(c.title)}</button><span class="pl-count" title="${esc(plural(c.cards.length, "card"))}">${c.cards.length}</span><button type="button" class="layer-btn" data-add-card="${ci}" data-top data-command="planner.addCard" aria-label="Add a card at the top of ${esc(c.title)}" title="Add a card at the top">${ICONS.plus}</button><button type="button" class="layer-btn" data-col-edit data-command="planner.columnColour" aria-label="Edit the column ${esc(c.title)}" title="Its title and colour">${ICONS.pencil}</button><button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.moveColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
+          <header class="pl-col-head" title="Hold and drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Click to rename it">${esc(c.title)}</button><button type="button" class="layer-btn" data-col-edit data-command="planner.columnColour" aria-label="Edit the column ${esc(c.title)}" title="Its title and colour">${ICONS.pencil}</button><button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.moveColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
           <ol class="pl-cards" data-cards="${ci}">${cols[ci]!
-            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)};--card-ink:var(${inkOn(card.colour)})"` : ""} title="Hold and drag to move it"><div class="pl-card-head"><span class="pl-card-text" data-card-title data-command="planner.editCard" title="Click to rename it">${taskWords(p.title)}</span><button type="button" class="layer-btn pl-card-edit" data-card-edit data-command="planner.editCard" aria-label="Edit the card" title="Its title, content, tags and colour">${ICONS.pencil}</button></div>${card.more.length ? `<div class="pl-card-more me-doc">${markdownHtml(cardContent(card.more))}</div>` : ""}${p.tags.length ? `<span class="pl-card-tags">${p.tags.map((x) => `<span class="tag-chip">#${esc(x)}</span>`).join("")}</span>` : ""}</li>`)
+            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)};--card-ink:var(${inkOn(card.colour)})"` : ""} title="Hold and drag to move it"><div class="pl-card-head"><span class="pl-card-text" data-card-title data-command="planner.editCard" title="Click to rename it">${esc(p.title)}</span><button type="button" class="layer-btn pl-card-edit" data-card-edit data-command="planner.editCard" aria-label="Edit the card" title="Its title, content, tags and colour">${ICONS.pencil}</button></div>${card.more.length ? `<div class="pl-card-more me-doc">${markdownHtml(cardContent(card.more))}</div>` : ""}${p.tags.length ? `<div class="pl-card-tags">${p.tags.map((x) => `<span class="pl-card-tag">${esc(x)}</span>`).join("")}</div>` : ""}</li>`)
             .join("")}</ol>
-          <footer class="pl-col-foot"><button type="button" class="pl-add-card" data-add-card="${ci}" data-command="planner.addCard" aria-label="Add a card to ${esc(c.title)}" title="Add a card at the end">${ICONS.plus}<span>Add a card</span></button></footer>
+          <footer class="pl-col-foot"><button type="button" class="pl-add-btn" data-add-card="${ci}" data-top data-command="planner.addCard" aria-label="Add a card at the top of ${esc(c.title)}" title="Add a card at the top">${ICONS.addTop}</button><button type="button" class="pl-add-btn" data-add-card="${ci}" data-command="planner.addCard" aria-label="Add a card at the end of ${esc(c.title)}" title="Add a card at the end">${ICONS.addEnd}</button></footer>
         </section>${colGripHtml("Resize the column", `data-col-grip="${esc(c.title)}"`)}`;
       })
-      .join("")}<section class="pl-col is-new"><input type="text" class="pl-add" data-add-col data-command="planner.addColumn" placeholder="+ Add a column" aria-label="Add a column"></section></div><div class="pl-board-trash" data-card-trash hidden>${ICONS.trash2}Drop here to delete</div>`;
+      .join("")}<button type="button" class="pl-add-btn pl-add-col" data-add-col data-command="planner.addColumn" aria-label="Add a column" title="Add a column">${ICONS.plus}</button></div><div class="pl-board-trash" data-card-trash hidden>${ICONS.trash2}Drop here to delete</div>`;
     // (nothing changed since the last drawing: the store tells of every save and every reading of the library, and a kanban drawn
     // again each time lagged behind the hand)
-    if (html === this.drawnHtml && this.el.querySelector(".pl-board")) return void this.drawn.splice(0).forEach((fn) => fn());
+    if (html === this.drawnHtml && this.el.querySelector(".pl-board")) {
+      this.drawn.splice(0).forEach((fn) => fn());
+      return void this.touched.takeRecords();
+    }
     this.drawnHtml = html;
     this.el.innerHTML = html;
     const board = this.el.querySelector<HTMLElement>(".pl-board");
     if (board) board.scrollLeft = scroll;
     for (const fn of this.drawn.splice(0)) fn();
+    this.touched.takeRecords(); // (its own drawing is not a change in place)
     // (each column's width, dragged at its edge: kept on this device by the kanban's name and the column's)
     const settings = this.store.deps.settings;
     for (const g of this.el.querySelectorAll<HTMLElement>("[data-col-grip]")) {
@@ -160,6 +170,16 @@ export class BoardView {
       if (title && !t.closest(".pl-card-text a")) return this.renameCard(title);
       const ren = t.closest<HTMLElement>("[data-col-rename]");
       if (ren) return this.rename(ren, Number(ren.closest<HTMLElement>("[data-col]")!.dataset["col"]));
+      if (t.closest("[data-add-col]")) {
+        // (as CryptPad's +: a column is added, its name written in place at once)
+        const next = this.nextDrawing();
+        void this.run("planner.addColumn", { title: "New column" }).then((done) => void (done && next.then(() => {
+          const cols = this.el.querySelectorAll<HTMLElement>("[data-col-rename]");
+          const last = cols[cols.length - 1];
+          if (last) this.rename(last, cols.length - 1);
+        })));
+        return;
+      }
       const tag = t.closest<HTMLElement>("[data-board-tag]");
       if (tag) return void (this.tags.has(tag.dataset["boardTag"]!) ? this.tags.delete(tag.dataset["boardTag"]!) : this.tags.add(tag.dataset["boardTag"]!), this.render());
       // (a link in a card's content does not take the app away)
@@ -169,15 +189,10 @@ export class BoardView {
     el.addEventListener("change", (e) => {
       if ((e.target as HTMLElement).matches("[data-titles-only]")) (this.titlesOnly = (e.target as HTMLInputElement).checked), el.querySelector(".pl-board")?.classList.toggle("is-titles", this.titlesOnly);
     });
-    // commands: (Enter in a column's box runs planner.addCard; in the last box, planner.addColumn; in a card being edited, planner.editCard)
+    // commands: (Enter on a card opens it: planner.editCard)
     el.addEventListener("keydown", (e) => {
-      const t = e.target as HTMLInputElement;
-      if (t.matches("[data-add-col]") && e.key === "Enter" && t.value.trim()) {
-        e.preventDefault();
-        const v = t.value.trim();
-        t.value = "";
-        void this.run("planner.addColumn", { title: v });
-      } else if (e.key === "Enter" && t.matches(".pl-card")) this.open(t);
+      const t = e.target as HTMLElement;
+      if (e.key === "Enter" && t.matches(".pl-card")) this.open(t);
     });
     this.wireDrag();
   }
@@ -363,13 +378,13 @@ export class BoardView {
 
   /**
    * Words written in place (as CryptPad's kanban does: a column's name, a card's title, a new card): `at` gives way to a box with
-   * `value`; Enter keeps what is written (`done(v, true)`), leaving the box keeps it too (`done(v, false)`), Escape leaves it
-   * (`done(null, false)`). Nothing is drawn again under it until it is done.
+   * `value`; Enter keeps what is written (`done(v, true)`), leaving the box or Escape keeps it too (`done(v, false)`), as CryptPad's
+   * kanban does, but for a new card (`cancel`), which Escape leaves (`done(null, false)`). Nothing is drawn again under it until done.
    */
-  private writeIn(at: HTMLElement, value: string, label: string, command: string, done: (v: string | null, enter: boolean) => void): void {
+  private writeIn(at: HTMLElement, value: string, label: string, command: string, done: (v: string | null, enter: boolean) => void, cancel = false): void {
     const input = document.createElement("input");
     input.type = "text";
-    input.className = "pl-add pl-col-name";
+    input.className = "pl-edit-in";
     input.value = value;
     input.setAttribute("aria-label", label);
     input.dataset["command"] = command;
@@ -384,10 +399,10 @@ export class BoardView {
       this.editing = false;
       done(v, enter);
     };
-    // commands: (Enter keeps the words, Escape leaves them: the caller runs its command)
+    // commands: (Enter keeps the words, and so does Escape, as in CryptPad, but for a new card: the caller runs its command)
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") (e.preventDefault(), e.stopPropagation(), end(input.value.trim(), true));
-      else if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), end(null, false));
+      else if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), end(cancel ? null : input.value.trim(), false));
     });
     // commands: (leaving the box keeps the words, as Enter does)
     input.addEventListener("blur", () => end(input.value.trim(), false));
@@ -438,7 +453,7 @@ export class BoardView {
       const next = enter ? this.nextDrawing() : null;
       void this.run("planner.addCard", { col, text: v + tags, ...(top ? { top: true } : {}) });
       if (next) void next.then(() => this.addCard(col, top));
-    });
+    }, true);
     if (!top) li.scrollIntoView({ block: "nearest" });
   }
 
