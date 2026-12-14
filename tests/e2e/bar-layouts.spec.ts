@@ -101,8 +101,8 @@ test("a shape drawn with the Shape tool: its chips stand above it and edit it, t
   const hex = p.locator(".colour-pop [data-hex]");
   await hex.fill("ff8800");
   await hex.press("Enter");
-  await p.keyboard.press("Escape");
-  await p.keyboard.press("Escape");
+  await p.keyboard.press("Escape"); // (closes the picker, opened from the Fill chip itself: a second Escape would be back to Select)
+  await expect(p.locator(".colour-pop")).toBeHidden();
   const first = (await objects(app))[0]!;
   expect(JSON.stringify(first.fill)).toContain("ff8800");
   await expect(p.getByRole("radio", { name: "Shape and path" }), "still the Shape tool").toHaveAttribute("aria-checked", "true");
