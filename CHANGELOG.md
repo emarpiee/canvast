@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.91 — The Notes view opens again (2026-12-14)
+
+- **Fixed before release:** the Notes view stayed blank: its panels looked for the Properties panel while it was out of the page ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a Notes view that cannot open says why and is tried again the next time, never a blank page kept ([The Notes view](README.md#the-notes-view))
+
+### For developers
+
+- A failed command's error names where it failed (its first lines of stack).
+- `commands.spec.ts` checks that each Notes page's command succeeds and draws its page.
+
 ## 1.4.90 — Select tasks, movable panels, a command per page (2026-12-14)
 
 - **Added:** select several tasks (Ctrl+click, Shift+click, Ctrl+A) and tick, untick, date, rank or delete them together from a bar over the list ([Tasks](README.md#tasks))

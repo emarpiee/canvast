@@ -145,8 +145,9 @@ test("every control on the canvas, in the Library, in the Notes view's pages and
   await look("library");
   // (the Notes view: each page, by its own command, as its tab runs it)
   for (const [page, id] of [["notes", "go.notePage"], ["tasks", "go.tasks"], ["kanban", "go.kanban"], ["calendar", "go.calendar"]] as const) {
-    await p.evaluate((c) => window.__canvastDebug.runCommand(c), id);
+    expect(await p.evaluate((c) => window.__canvastDebug.runCommand(c), id), `${id} opens its page`).toMatchObject({ ok: true });
     await expect(p.locator("body")).toHaveAttribute("data-view", "notes");
+    await expect(p.locator(".pl-tabs [aria-selected=true]"), "its page is drawn").toHaveCount(1);
     await look(`notes ${page}`);
   }
   await p.getByTestId("view-settings").click();

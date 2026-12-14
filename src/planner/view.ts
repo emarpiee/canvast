@@ -113,7 +113,9 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const search = $<HTMLInputElement>(".pl-search");
   const bar = $(".pl-statusbar");
   // (the Notes page's panels, placed, hidden, moved and combined as the person likes: planner/panels.ts)
-  const panels = new NotesPanels($('[data-page="notes"]'), { side: $('[data-side="notes"]'), list: $('[data-list="notes"]'), props: $("[data-details]") }, settings, () => !$("[data-details]").hidden, (on) => toggleDetails(on));
+  // (held, not looked up: a panel is out of the page for a moment while the panels are placed)
+  const notesSide = $('[data-side="notes"]'), notesList = $('[data-list="notes"]'), details = $("[data-details]");
+  const panels = new NotesPanels($('[data-page="notes"]'), { side: notesSide, list: notesList, props: details }, settings, () => !details.hidden, (on) => toggleDetails(on));
 
   const say = (text: string): void => {
     store.deps.session.editor.message = text;
@@ -135,7 +137,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   };
   /** The Library's own sidebar, in this page while it shows. */
   const renderNotesSide = (): void => {
-    const host = $(`[data-side="notes"]`);
+    const host = notesSide;
     if (!host.querySelector(".assets-side")) h.library.lendSide(host);
     const got = h.library.scopeEntries();
     if (got && !inLib) inLib = new Set(got.map((e) => e.hash));
@@ -152,7 +154,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const rows = store.rows.filter((r) => inScope(r) && matches(r));
     if (sort === "name") rows.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
     const { shown: list, hidden, long } = capList(rows, LIST_CAP, listOpen);
-    const el = $(`[data-list="notes"]`);
+    const el = notesList;
     const folderId = folderNow();
     const kindBtn = (k: NoteKind, label: string, title: string): string => `<button type="button" class="tag-chip is-filter" data-note-kind="${k}" data-view-state aria-pressed="${noteKind === k}" title="${title}">${label}</button>`;
     el.innerHTML = `<div class="pl-list-head"><span class="pl-note-kinds">${kindBtn("all", "All", "Every note of the sidebar's choice")}${kindBtn("tasks", "Tasks", "The notes with tasks in them")}${kindBtn("boards", "Kanban", "The kanban notes")}${kindBtn("days", "Days", "The day notes")}</span>${`<button type="button" class="layer-btn" data-sort data-view-state aria-label="Sorted by ${sort === "modified" ? "last changed" : "name"}" title="Sorted by ${sort === "modified" ? "last changed" : "name"}: sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}</button>`}</div>
@@ -211,7 +213,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   };
   /** The open note's properties and details (the Library's), beside it while asked for. */
   const showDetails = async (hash: string | null): Promise<void> => {
-    const aside = $("[data-details]");
+    const aside = details;
     const on = detailsOn && !!hash;
     aside.hidden = !on;
     panels.arrange();
