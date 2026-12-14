@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.78 — Status bars, kanban widths (2026-12-14)
+
+- **Added:** the Notes view's pages have the Library's status bar: the notes listed, the open note's words and when it changed, and the list's order (Notes); open, today, late and done (Tasks); cards and how many the tags show (Kanban); the chosen day's events and tasks (Calendar) ([The Notes view](README.md#the-notes-view))
+- **Added:** a kanban's columns are sized by dragging their edge (a double-click gives a column its own width back), kept on this device ([Kanban](README.md#kanban))
+- **Fixed before release:** the Library's status bar floated over the Library's last row and its buttons (since 1.4.74) ([The Library](README.md#the-library))
+- **Fixed:** a note dragged onto a folder of the Notes view's sidebar was filed, but the sidebar did not show it until the Library was opened ([The Notes view](README.md#the-notes-view))
+
+### For developers
+
+- `CLAUDE.md`: the owner's task list is always shown as a table in progress replies.
+- `small-screen.spec.ts`: what a notice or the phone's open sidebar covers on purpose is not counted.
+
 ## 1.4.77 — Notes side by side (2026-12-14)
 
 - **Added:** in the Notes view, Ctrl+click a note in the list to open it beside the open one: up to four notes side by side, each edited and saved on its own; its × or another Ctrl+click closes it ([Notes view](README.md#the-notes-view))

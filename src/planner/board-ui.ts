@@ -3,6 +3,8 @@ import { confirmDialog } from "../ui/confirm";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
 import { openMoreMenu } from "../ui/more-menu";
+import { colGripHtml, wireColGrip } from "../ui/col-grip";
+import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
 import { readBoard } from "./kanban";
 import { taskWords } from "./parts";
@@ -35,6 +37,8 @@ export class BoardView {
   private stale = false;
   /** Told after each drawing: its cards, those done, and those the tag filter shows (the Notes view's status bar). */
   onState: ((s: { cards: number; done: number; shown: number }) => void) | null = null;
+  /** What it showed at its last drawing. */
+  state: { cards: number; done: number; shown: number } | null = null;
 
   constructor(private readonly el: HTMLElement, private readonly store: PlannerStore, hash: string) {
     this.name = store.row(hash)?.name ?? "";
@@ -71,7 +75,8 @@ export class BoardView {
     for (const tag of [...this.tags]) if (!all.has(tag)) this.tags.delete(tag);
     const shows = (p: { tags: string[] }): boolean => [...this.tags].every((x) => p.tags.includes(x));
     const flat = cols.flat();
-    this.onState?.({ cards: flat.length, done: 0, shown: flat.filter((x) => shows(x.p)).length });
+    this.state = { cards: flat.length, done: 0, shown: flat.filter((x) => shows(x.p)).length };
+    this.onState?.(this.state);
     const scroll = this.el.querySelector(".pl-board")?.scrollLeft ?? 0;
     const bar = `<div class="pl-board-bar">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}<label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
     this.el.innerHTML = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
@@ -82,11 +87,25 @@ export class BoardView {
             .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}" draggable="true" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)}"` : ""} title="Click to open it; drag to move it"><span class="pl-card-body"><span class="pl-card-text">${taskWords(p.title)}</span>${card.more.length ? `<div class="pl-card-more">${cleanHtml(renderMarkdown(cardContent(card.more)))}</div>` : ""}${p.tags.length ? `<span class="pl-card-tags">${p.tags.map((x) => `<span class="tag-chip">#${esc(x)}</span>`).join("")}</span>` : ""}</span></li>`)
             .join("")}</ol>
           <input type="text" class="pl-add" data-add-card="${ci}" data-command="planner.addCard" placeholder="+ Add a card" aria-label="Add a card to ${esc(c.title)}" title="Enter adds it; #tags in it are its tags">
-        </section>`;
+        </section>${colGripHtml("Resize the column", `data-col-grip="${esc(c.title)}"`)}`;
       })
       .join("")}<section class="pl-col is-new"><input type="text" class="pl-add" data-add-col data-command="planner.addColumn" placeholder="+ Add a column" aria-label="Add a column"></section></div><div class="pl-board-trash" data-card-trash hidden>${ICONS.trash2}Drop here to delete</div>`;
     const board = this.el.querySelector<HTMLElement>(".pl-board");
     if (board) board.scrollLeft = scroll;
+    // (each column's width, dragged at its edge: kept on this device by the kanban's name and the column's)
+    const settings = this.store.deps.settings;
+    for (const g of this.el.querySelectorAll<HTMLElement>("[data-col-grip]")) {
+      const id = `kanban:${this.name}:${g.dataset["colGrip"]}`;
+      wireColGrip(g, {
+        column: g.previousElementSibling as HTMLElement, side: "right", min: 180, max: 720, width: settings.get("planner.widths")[id] ?? null,
+        set: (w) => {
+          const all = { ...settings.get("planner.widths") };
+          if (w === null) delete all[id];
+          else all[id] = w;
+          setSetting("planner.widths", all);
+        },
+      });
+    }
   }
 
   /** A change: shown at once (the store draws it from its new text), saved behind it; the store keeps the changes in their order. */

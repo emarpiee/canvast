@@ -42,7 +42,9 @@ const problems = (p: Page, where: string): Promise<string[]> =>
       else if (cut) out.add(`${where}: “${name(e)}” is ${cut}`);
       else {
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        if (hit && hit !== e && !e.contains(hit) && !hit.contains(e) && !hit.closest("label")?.contains(e)) out.add(`${where}: “${name(e)}” is covered by ${hit.className.toString().split(" ")[0] || hit.tagName.toLowerCase()}`);
+        // (a notice goes by itself, and the sidebar opened over a page on a phone covers that page on purpose, until it is closed)
+        const over = hit?.closest("#notices, .pl-view.is-side-open .pl-side");
+        if (hit && hit !== e && !e.contains(hit) && !hit.contains(e) && !hit.closest("label")?.contains(e) && !(over && !over.contains(e))) out.add(`${where}: “${name(e)}” is covered by ${hit.className.toString().split(" ")[0] || hit.tagName.toLowerCase()}`);
       }
     }
     return [...out];
@@ -62,7 +64,7 @@ test("on a phone's screen every view is usable: nothing to press is cut off, cov
   await expect(p.locator('[data-testid="asset-card"][data-name="plan.md"]')).toHaveCount(1);
   await look("library");
   await p.locator('[data-testid="asset-card"][data-name="plan.md"]').dblclick();
-  await expect(p.getByTestId("note-editor")).toBeVisible();
+  await expect(p.locator('.me[data-testid="note-editor"]')).toBeVisible();
   await look("library viewer");
   await command(p, "go.notes", { tab: "notes" });
   await look("notes view: notes");

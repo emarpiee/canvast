@@ -7,13 +7,14 @@ import { confirmDialog } from "../ui/confirm";
 import { openMoreMenu } from "../ui/more-menu";
 import { capList, showMoreButton } from "../ui/show-more";
 import { viewKindOf, type OpenView, type ViewPlace } from "../ui/file-views";
+import { setStatus, viewStatusBarHtml } from "../ui/status-bar";
 import { LIBRARY_DRAG, type AssetsView } from "../ui/assets-view";
 import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { type Day, addDays, dayOf, dayWords, isDay, MONTHS, parseQuick, timeWords, today, dateOf } from "./dates";
 import { type Task, isDone, taskDay, taskOrder } from "./tasks";
 import { BoardView, elementOf } from "./board-ui";
 import { taskDialog } from "./task-dialog";
-import { EVENT_TYPE, TASK_TYPE, dayHtml, eventDialog, monthHtml, monthOf, monthStep } from "./calendar-ui";
+import { EVENT_TYPE, TASK_TYPE, dayHtml, daysItems, eventDialog, monthHtml, monthOf, monthStep } from "./calendar-ui";
 import { PLANNER_TABS, type PlannerTab } from "./commands";
 import { emptyHtml, taskBox, taskChips, taskWords } from "./parts";
 import type { PlannerStore, Row } from "./store";
@@ -93,7 +94,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     <div class="pl-page" data-page="notes" hidden><aside class="pl-side pl-lib-side" data-side="notes"></aside>${grip("notes-side")}<div class="pl-list" data-list="notes"></div>${grip("notes-list")}<section class="pl-editor" data-editor><div class="pl-editor-head" hidden></div><div class="pl-editor-body viewer-note"><div></div></div></section>${grip("notes-details", "left")}<aside class="pl-details" data-details hidden></aside></div>
     <div class="pl-page" data-page="tasks" hidden><aside class="pl-side" data-side="tasks"></aside>${grip("tasks-side")}<section class="pl-main"><div class="pl-quick"><input type="text" class="pl-add pl-quick-input" data-quick data-command="planner.addTask" placeholder="Add a task: “Ink page 4 fri 9am !high every week”" aria-label="Add a task"><div class="pl-quick-read" aria-live="polite"></div></div><div class="pl-tasks" data-tasks></div></section></div>
     <div class="pl-page" data-page="boards" hidden><aside class="pl-side" data-side="boards"></aside>${grip("boards-side")}<section class="pl-main pl-board-page" data-board-page></section></div>
-    <div class="pl-page" data-page="calendar" hidden><aside class="pl-side" data-side="calendar"></aside>${grip("cal-side")}<section class="pl-main pl-cal"><div class="pl-cal-head"></div><div class="pl-cal-month"></div></section>${grip("cal-day", "left")}<aside class="pl-dayside" data-dayside></aside></div>`;
+    <div class="pl-page" data-page="calendar" hidden><aside class="pl-side" data-side="calendar"></aside>${grip("cal-side")}<section class="pl-main pl-cal"><div class="pl-cal-head"></div><div class="pl-cal-month"></div></section>${grip("cal-day", "left")}<aside class="pl-dayside" data-dayside></aside></div>
+    ${viewStatusBarHtml({ label: "View of the notes", testid: "planner-statusbar", cls: "pl-statusbar" })}`;
   // Each panel's edge is dragged to size it (a double-click gives it back its own width).
   for (const g of root.querySelectorAll<HTMLElement>("[data-grip]")) {
     const left = g.dataset["gripSide"] === "left", id = g.dataset["grip"]!;
@@ -110,6 +112,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => root.querySelector<T>(sel)!;
   const search = $<HTMLInputElement>(".pl-search");
   const editorBody = $(".pl-editor-body > div");
+  const bar = $(".pl-statusbar");
   const editorHead = $(".pl-editor-head");
 
   const say = (text: string): void => {
@@ -158,8 +161,17 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         const open = tasks.filter((t) => !isDone(t)).length;
         const title = store.titleOf(r);
         return `<li role="option" class="pl-note${r.name === openName || beside.has(r.name) ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${r.name === openName || beside.has(r.name)}" tabindex="0" draggable="true" title="Open it; Ctrl+click: beside the open one"><span class="pl-note-title" title="${esc(title)}">${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.slice(0, 6).map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span><span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
-      }).join("")}</ul>${showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' })}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}
-      <div class="pl-list-foot"><span class="pl-muted">${esc(plural(rows.length, noteKind === "boards" ? "kanban" : "note"))}</span><button type="button" class="layer-btn" data-sort data-view-state aria-label="Sorted by ${sort === "modified" ? "last changed" : "name"}" title="Sorted by ${sort === "modified" ? "last changed" : "name"}: sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}</button></div>`;
+      }).join("")}</ul>${showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' })}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}`;
+    notesStatus(rows.length);
+  };
+  /** The status bar on the Notes page: the notes listed; the open note's words and when it changed; the list's order. */
+  const notesStatus = (n: number): void => {
+    const r = openName ? store.named(openName) : undefined;
+    setStatus(bar, [
+      esc(plural(n, noteKind === "boards" ? "kanban" : "note")),
+      r && r.kind !== "board" && esc(plural(store.words(r.hash), "word")),
+      r && esc(`Changed ${new Date(r.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`),
+    ], `<button type="button" class="layer-btn" data-sort data-view-state aria-label="Sorted by ${sort === "modified" ? "last changed" : "name"}" title="Sorted by ${sort === "modified" ? "last changed" : "name"}: sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}</button>`);
   };
   const closeEditor = async (): Promise<boolean> => {
     if (openView && !(await openView.leave())) return false;
@@ -305,6 +317,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const items = store.allTasks().filter((x) => listOf(x.task).includes(taskList) && (!taskTag || x.task.tags.includes(taskTag)) && (!q || x.task.text.toLowerCase().includes(q) || x.row.title.toLowerCase().includes(q)));
     items.sort((a, b) => (taskList === "done" ? (b.task.done ?? "").localeCompare(a.task.done ?? "") : taskOrder(a.task, b.task)) || a.row.title.localeCompare(b.row.title));
     const el = $("[data-tasks]");
+    {
+      const all = store.allTasks(), now = today();
+      const open = all.filter((x) => !isDone(x.task));
+      const late = open.filter((x) => (taskDay(x.task) ?? "9999") < now).length;
+      setStatus(bar, [esc(`${open.length} open`), esc(`${open.filter((x) => taskDay(x.task) === now).length} today`), late > 0 && esc(`${late} late`), esc(`${all.length - open.length} done`), items.length !== open.length && esc(`${plural(items.length, "task")} shown`)], "");
+    }
     if (!items.length) {
       el.innerHTML = emptyHtml(ICONS.squareCheckBig, taskList === "today" ? "Nothing for today" : "No tasks here", taskList === "today" ? ["Add one above, or write <code>- [ ] a task</code> in any note: it shows here."] : ["Tasks are the checklist lines of your notes and boards."]);
       return;
@@ -375,6 +393,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (!row || row.kind !== "board") {
       pageBoard?.destroy();
       pageBoard = null;
+      setStatus(bar, [esc(plural(0, "kanban"))], "");
       page.innerHTML = emptyHtml(ICONS.columns3, "No kanban yet", ["A kanban is a note of columns and cards: drag cards from one column to the next.", `<button type="button" class="assets-btn" data-new-board data-command="planner.newBoard">${ICONS.plus}New kanban</button>`]);
       return;
     }
@@ -382,8 +401,13 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       pageBoard?.destroy();
       page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title">${esc(row.title)}</h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button></div><div class="pl-board-wrap"></div>`;
       pageBoard = new BoardView(page.querySelector(".pl-board-wrap")!, store, row.hash);
+      pageBoard.onState = (st) => void (tab === "boards" && boardStatus(st));
     }
+    if (pageBoard.state) boardStatus(pageBoard.state);
   };
+
+  /** The status bar on the Kanban page: its cards, and how many the tags show. */
+  const boardStatus = (st: { cards: number; shown: number }): void => setStatus(bar, [esc(plural(st.cards, "card")), st.shown !== st.cards && esc(`${st.shown} shown`)], "");
 
   // ---- Calendar ---------------------------------------------------------------------------------------------------------------
   const calOptions = () => ({ hidden: hiddenCals, tasks: calTasks, weekStart: settings.get("planner.weekStart") === "sunday" ? 0 : 1 });
@@ -397,6 +421,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     $(".pl-cal-head").innerHTML = `<h2 class="pl-cal-title">${MONTHS[m.getMonth()]} <span class="pl-muted">${m.getFullYear()}</span></h2><div class="pl-cal-nav"><button type="button" class="layer-btn" data-month="-1" data-view-state aria-label="Month before" title="Month before (Page Up)">${ICONS.chevronLeft}</button><button type="button" class="assets-btn" data-month="0" data-view-state title="This month">Today</button><button type="button" class="layer-btn" data-month="1" data-view-state aria-label="Month after" title="Month after (Page Down)">${ICONS.chevronRight}</button></div><button type="button" class="assets-btn is-primary" data-new-event data-command="planner.saveEvent">${ICONS.plus}Event</button>`;
     $(".pl-cal-month").innerHTML = monthHtml(store, month, selected, calOptions());
     $("[data-dayside]").innerHTML = dayHtml(store, selected, calOptions());
+    calStatus();
+  };
+  /** The status bar on the Calendar page: the day chosen, its events and tasks. */
+  const calStatus = (): void => {
+    const d = daysItems(store, [selected], calOptions()).get(selected);
+    setStatus(bar, [esc(dayWords(selected)), esc(plural(d?.events.length ?? 0, "event")), esc(plural(d?.tasks.length ?? 0, "task"))], "");
   };
   /** Tasks with no day, to drag onto one. */
   const unscheduledHtml = (): string => {
@@ -584,6 +614,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         c.tabIndex = on ? 0 : -1;
       }
       $("[data-dayside]").innerHTML = dayHtml(store, selected, calOptions());
+      calStatus();
       return;
     }
   });

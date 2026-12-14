@@ -37,6 +37,9 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(p.locator("body")).toHaveAttribute("data-view", "notes");
   await tab(p, "notes").click();
   await expect(view(p).locator(".pl-note")).toHaveCount(3);
+  // The status bar (the Library's): the notes listed, and the list's order at its right.
+  await expect(p.getByTestId("planner-statusbar")).toContainText("3 notes");
+  await expect(p.getByTestId("planner-statusbar").locator("[data-sort]")).toBeVisible();
   // The Library's sidebar, of notes only: its count is of the notes, and what is only the Library's (file types, similar pictures) is not there.
   await expect(view(p).locator('.assets-side [data-scope="all"]')).toContainText("All notes");
   await expect(view(p).locator('.assets-side [data-scope="all"] .side-n')).toHaveText("3");
@@ -116,6 +119,7 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
 
   // Boards: a card dragged into the Done column is moved there in the file and ticked.
   await tab(p, "boards").click();
+  await expect(p.getByTestId("planner-statusbar")).toContainText("cards");
   const card = view(p).locator(".pl-card").filter({ hasText: "Sketch thumbnails" });
   // shortcut: Playwright's drag reaches the board's drag events in Chromium only; in Firefox the move is checked through its command (planner.moveCard). Upgrade when Playwright's Firefox drag does.
   if (test.info().project.name === "firefox") await command(p, "planner.moveCard", { board: await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === "Studio board.md")!.hash)), fromCol: 0, fromCard: 0, toCol: 1, toCard: 0 });
@@ -148,6 +152,13 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator(".pl-col-name").fill("Ideas");
   await view(p).locator(".pl-col-name").press("Enter");
   await expect.poll(() => fileText(p, "Studio board.md")).toContain("## Ideas");
+  // A column sized at its edge (the arrow keys move it as a drag), kept when the kanban is drawn again.
+  const colW = () => view(p).locator('[data-col="0"]').evaluate((e) => e.getBoundingClientRect().width);
+  const w0 = await colW();
+  await view(p).locator('[data-col-grip="Ideas"]').focus();
+  await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("ArrowRight");
+  await expect.poll(colW).toBeGreaterThan(w0 + 20);
 
   // Calendar: today holds the event and the dated task; an event made by a double-click on a day is saved into the calendar file.
   await tab(p, "calendar").click();

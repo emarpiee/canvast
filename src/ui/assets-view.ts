@@ -854,6 +854,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const mine = (): boolean => libraryInUse(root);
   applyUi();
   let listing: CatalogListing | null = null;
+  /** How many times the library was read (a light reading changes the listing in place: what is worked out from it is worked out again). */
+  let listingRead = 0;
   // ---- the desktop app lists a page at a time (`CatalogStore.pages`): the library is never in the page whole. `listing.entries` is
   // then empty; what is listed is the last query's order, and an item's details are fetched when it is drawn (or acted on).
   type Listed = CatalogListing["entries"][number];
@@ -1551,6 +1553,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     startStep("library listed");
     if (gen !== generation) return;
     listing = l;
+    listingRead++;
     dropStaleThumbs();
     if (scope.startsWith("folder:")) scope = folderScope(scopeFolders(scope).filter((id) => l.folders.some((f) => f.id === id)));
     if (pages && scope === "similar") scope = "all"; // (look-alikes are not grouped over a library listed a page at a time)
@@ -2140,9 +2143,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
    * The library as the Notes view's sidebar sees it: its notes, and the folders that hold one, with the folders above them; the
    * others apart (listed after a line). Read again for a new listing.
    */
-  let notesMemo: { of: CatalogListing; l: CatalogListing; counts: SideCounts; others: AssetFolder[] } | null = null;
+  let notesMemo: { of: CatalogListing; read: number; l: CatalogListing; counts: SideCounts; others: AssetFolder[] } | null = null;
   const notesListing = (l: CatalogListing): { l: CatalogListing; counts: SideCounts; others: AssetFolder[] } => {
-    if (notesMemo?.of === l) return notesMemo;
+    // (read again when the library was: a light reading changes the listing it had in place)
+    if (notesMemo?.of === l && notesMemo.read === listingRead) return notesMemo;
     const entries = l.entries.filter((e) => noteKindOf(e.name));
     // shortcut: a library listed a page at a time (20,000 items or more) is counted from the notes read so far; count them where the library is when it matters
     const counts = countSideOf(entries, allFolders, hiddenMode, concealedIds);
@@ -2154,7 +2158,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       if (!(notes.get(f.id) ?? 0)) continue;
       for (let x: AssetFolder | undefined = f; x && !keep.has(x.id); x = x.parentId ? byId.get(x.parentId) : undefined) keep.add(x.id);
     }
-    notesMemo = { of: l, l: { ...l, entries, folders: l.folders.filter((f) => keep.has(f.id)) }, counts, others: l.folders.filter((f) => !keep.has(f.id)) };
+    notesMemo = { of: l, read: listingRead, l: { ...l, entries, folders: l.folders.filter((f) => keep.has(f.id)) }, counts, others: l.folders.filter((f) => !keep.has(f.id)) };
     return notesMemo;
   };
   const listingNow = (): CatalogListing | null => listing;

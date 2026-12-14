@@ -1407,12 +1407,12 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 /* The library's status bar is the canvas's (.hud-bottom): the full-width strip at the bottom. Here it sits in the page's column, from edge
    to edge, and the view controls are inside the strip at its right (nothing floats over the grid). */
 /* A view's status bar (ui/status-bar.ts: the Library's, the Notes view's) */
-.view-statusbar { position: static; flex: none; flex-direction: row; align-items: center; margin: var(--near) calc(-1 * var(--edge)) 0; background: var(--hud-bg); border-top: var(--line-w) solid var(--hud-border); pointer-events: auto; }
-.view-statusbar > :is(.hud-readout, .hud-controls) { opacity: 1; }
-.view-statusbar > .hud-readout { order: 1; flex: 1; background: none; border: 0; backdrop-filter: none; }
-.view-statusbar > .hud-controls > [hidden] { display: none; }
-.view-statusbar > .hud-controls { order: 2; align-self: center; align-items: center; margin: 0 var(--edge) 0 0; padding: var(--status-pad) 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; }
-.view-statusbar > .hud-controls:empty { display: none; }
+.hud-bottom.view-statusbar { position: static; flex: none; flex-direction: row; align-items: center; margin: var(--near) calc(-1 * var(--edge)) 0; background: var(--hud-bg); border-top: var(--line-w) solid var(--hud-border); pointer-events: auto; }
+.hud-bottom.view-statusbar > :is(.hud-readout, .hud-controls) { opacity: 1; }
+.hud-bottom.view-statusbar > .hud-readout { order: 1; flex: 1; background: none; border: 0; backdrop-filter: none; }
+.hud-bottom.view-statusbar > .hud-controls > [hidden] { display: none; }
+.hud-bottom.view-statusbar > .hud-controls { order: 2; align-self: center; align-items: center; margin: 0 var(--edge) 0 0; padding: var(--status-pad) 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; }
+.hud-bottom.view-statusbar > .hud-controls:empty { display: none; }
 .assets-count, .status-main { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .assets-picked, .assets-total, .status-more { color: var(--hud-muted); }
 .library-view.is-viewing .assets-statusbar { display: none; }
@@ -3813,6 +3813,8 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 /* The Notes view (src/planner): notes, tasks, boards, calendars. The Library's surfaces, buttons (.assets-btn) and fold arrows (.tree-twist). */
 #notes-view { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: var(--near); padding: calc((var(--nav-bottom, var(--s-15)) + 2 * var(--near)) / var(--ui-scale, 1)) var(--edge) var(--edge); background: var(--theme-bg); color: var(--hud-fg); font: var(--text-md)/1.4 var(--font-ui); }
 #notes-view[hidden] { display: none; }
+#notes-view { padding-bottom: 0; }
+#notes-view > .view-statusbar { margin-top: 0; }
 .pl-head { display: flex; align-items: center; gap: var(--s-6); flex-wrap: wrap; }
 .pl-tabs { display: flex; gap: var(--s-1); padding: var(--s-1); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); }
 .pl-tabs button { display: inline-flex; align-items: center; gap: var(--s-4); min-height: var(--ctl); padding: 0 var(--s-8); border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; font: var(--font-control); cursor: pointer; }
@@ -3845,7 +3847,6 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 /* Notes: the list and the editor */
 .pl-list { flex: 0 0 320px; display: flex; flex-direction: column; }
 .pl-list-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: var(--s-4) var(--s-6); background: var(--hud-bg); border-bottom: var(--line-w) solid var(--hud-border); }
-.pl-list-foot { position: sticky; bottom: 0; z-index: 1; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: var(--s-1) var(--s-6); background: var(--hud-bg); border-top: var(--line-w) solid var(--hud-border); font: var(--font-meta); }
 .pl-notes { list-style: none; margin: 0; padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-1); }
 .pl-note { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4) var(--s-6); border-radius: var(--r-md); cursor: pointer; }
 .pl-note:hover { background: var(--hud-hover); }
