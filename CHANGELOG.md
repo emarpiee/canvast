@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.72 — Restoring a hidden file, and a steady sidebar (2026-12-14)
+
+- **Fixed:** after a hidden file was restored from the Trash (or deleted), the app could try to move that hidden file where it no longer was, and say "A change could not be written to the workspace folder: ENOENT … rename" at every change after it; only items in the library whose file is there are moved now ([Trash](README.md#the-library))
+- **Fixed before release:** switching between the Library and the Notes view showed the other view's sidebar for a moment; it is drawn as its view's own at once ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.71 — What a trashed copy is (2026-12-14)
 
 - **Fixed:** a recovered hidden file that holds words (a note, JSON, text) was named `.bin` and shown as an unknown file; it is named by its content now (`.md`, `.json`, `.txt`) and opens as a note ([Sync tools and the workspace folder](README.md#limitations))

@@ -1357,15 +1357,18 @@ export class LibraryMirror {
   }
   async placeHidden(hashes: readonly string[], shown = false): Promise<void> {
     if (!(await this.nameKeysNow()) || (await this.anyBlank()) || !hashes.length) return;
-    const recs = (await this.lib.rows([...hashes])).recs;
+    const { entries, recs } = await this.lib.rows([...hashes]);
     const moved = new Set<string>();
     let done = 0;
     for (const hash of hashes) {
       // (shown: the busy screen says how far it is, past a few files; see main)
       if (shown) this.onProgress?.(++done, hashes.length, "placing");
       const rec = recs.get(hash);
-      if (!rec?.ext || !isHiddenFile(rec.file)) continue;
+      // (only an item in the library, whose file is there: a deleted one's file is in the trash, or a file moved outside the app is
+      // found by the next look through the folder; moving what is not there failed every write after it)
+      if (!rec?.ext || !isHiddenFile(rec.file) || entries.get(hash)?.state !== "active") continue;
       const from = rec.file!;
+      if (!(await this.bridge.exists(from))) continue;
       const to = await this.hiddenPath(hash);
       if (to === from) continue;
       await this.setMeta(MOVING_KEY, { hash, from, to } satisfies Moving);

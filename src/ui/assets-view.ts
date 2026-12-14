@@ -5620,6 +5620,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         (notesScope = scope), (scope = libScope);
         side.classList.remove("is-lent");
         sideHome.parent.insertBefore(side, sideHome.next);
+        if (listing) renderSide(); // (drawn as the Library's at once: never the Notes view's list for a moment)
         return;
       }
       if (visible) return; // (the Library open has its own sidebar: never lent away from under it)
@@ -5627,7 +5628,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       sideLent = true;
       side.classList.add("is-lent");
       host.append(side);
-      void refresh();
+      if (listing) renderSide(); // (drawn as the Notes view's at once, from the listing it has)
+      else void refresh();
     },
     scopeEntries() {
       if (!listing) return null; // (not read yet)
