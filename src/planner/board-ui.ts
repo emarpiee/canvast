@@ -25,7 +25,8 @@ const COL_TYPE = "application/x-canvast-column";
 export class BoardView {
   private name: string;
   private stop: () => void;
-  private busy = false;
+  /** The changes asked for, one after the other (one asked while another saves waits for it, never dropped). */
+  private queue: Promise<unknown> = Promise.resolve();
   /** A column's name being written in: the kanban is not drawn again under it. */
   private editing = false;
   /** The tags the cards are filtered by (a card shows when it has every one), and titles only. */
@@ -93,18 +94,19 @@ export class BoardView {
     if (board) board.scrollLeft = scroll;
   }
 
-  private async run(id: string, options: Record<string, unknown>): Promise<boolean> {
-    if (this.busy) return false;
-    this.busy = true;
-    try {
-      const r = await runCommand(id, { board: this.hash, ...options });
-      if (!r.ok) this.store.deps.session.editor.message = r.error;
-      if (!r.ok) this.store.deps.session.editor.changed();
-      return r.ok;
-    } finally {
-      this.busy = false;
-      void this.render();
-    }
+  private run(id: string, options: Record<string, unknown>): Promise<boolean> {
+    const done = this.queue.then(async () => {
+      try {
+        // (the kanban's hash read when its turn comes: the change before it made a new one)
+        const r = await runCommand(id, { board: this.hash, ...options });
+        if (!r.ok) (this.store.deps.session.editor.message = r.error), this.store.deps.session.editor.changed();
+        return r.ok;
+      } finally {
+        void this.render();
+      }
+    });
+    this.queue = done.catch(() => undefined);
+    return done;
   }
 
   private wire(): void {

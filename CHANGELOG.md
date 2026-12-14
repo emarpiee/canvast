@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.64 — Every kanban change kept (2026-12-14)
+
+- **Fixed:** a card added or moved on a kanban while the change before it was still saving was lost; each now waits its turn ([Kanban](README.md#kanban))
+
 ## 1.4.63 — The Notes view stays light (2026-12-14)
 
 - **Changed:** the Notes view keeps its panels' widths between sessions ([The Notes view](README.md#the-notes-view))
