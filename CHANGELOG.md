@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.65 — Details that reach the open file (2026-12-14)
+
+- **Fixed:** in the Notes view and beside a canvas, **Show at the top of the note** in a note's Properties did nothing; it moves them to the top of the note open there, as in the Library ([The Notes view](README.md#the-notes-view))
+- **Fixed:** beside a canvas, a file's bookmarks in its details (go to one, add one, rename or delete one) went to the Library's viewer instead of the file open there ([Notes on a canvas](README.md#notes-on-a-canvas))
+
 ## 1.4.64 — Every kanban change kept (2026-12-14)
 
 - **Fixed:** a card added or moved on a kanban while the change before it was still saving was lost; each now waits its turn ([Kanban](README.md#kanban))

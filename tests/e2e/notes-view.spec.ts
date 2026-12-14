@@ -42,6 +42,11 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   // Its properties beside it, and hidden again.
   await view(p).locator("[data-details-toggle]").click();
   await expect(view(p).locator(".pl-details .asset-inspector")).toBeVisible();
+  // Its Properties moved to the top of the note there, and back (as in the Library's viewer).
+  await view(p).locator(".pl-details [data-testid='asset-props-in-note']").click();
+  await expect(view(p).locator(".pl-editor .note-props-slot [data-testid='asset-notes']")).toHaveCount(1);
+  await view(p).locator(".pl-editor .note-props-slot [data-testid='asset-props-in-note']").click();
+  await expect(view(p).locator(".pl-editor .note-props-slot [data-testid='asset-notes']")).toHaveCount(0);
   await view(p).locator("[data-details-toggle]").click();
   await expect(view(p).locator(".pl-details")).toBeHidden();
   await view(p).locator('.assets-side [data-scope="all"]').click();

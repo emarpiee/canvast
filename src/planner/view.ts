@@ -191,7 +191,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const on = detailsOn && !!hash;
     aside.hidden = !on;
     (aside.previousElementSibling as HTMLElement).hidden = !on;
-    await h.library.detailsIn(on ? aside : null, hash ?? undefined, on ? { hash: hash!, show: (x) => openNote(x) } : undefined);
+    await h.library.detailsIn(on ? aside : null, hash ?? undefined, on ? { hash: hash!, show: (x) => openNote(x), goToText: (t) => openView?.goToText?.(t) ?? false, propsSlot: openView?.propsSlot } : undefined);
   };
   const toggleDetails = (on: boolean): void => {
     detailsOn = on;
@@ -219,6 +219,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (!rec || !k || openName !== r.name) return;
     try {
       openView = await k.open(editorBody, { hash, name: r.name, blob: rec.blob }, store.deps, place);
+      if (detailsOn) void showDetails(hash); // (again, with the note's top for its Properties)
     } catch (err) {
       say(`This note could not be opened (“${r.name}”): ${(err as Error).message}.`);
     }

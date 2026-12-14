@@ -70,7 +70,7 @@ import { esc, fmtBytes } from "./format";
 import { confirmDialog } from "./confirm";
 import { runExport, runExportFiles, runExportFolder } from "./archive-ui";
 import { openLibraryPicker } from "./library-picker";
-import { viewKindNamed } from "./file-views";
+import { type OpenView, viewKindNamed } from "./file-views";
 import { FILE_CARD_H, FILE_CARD_W } from "../assets/card";
 import { PDF_CARD_EDGE, pageFit } from "../assets/pdf-engine";
 import { keepViewState, markActions, viewStateOf } from "./view-state";
@@ -111,6 +111,15 @@ import { classWhen } from "./class-when";
  * inspector edits an asset's favourite flag, tags and folders; an asset can
  * be in any number of folders without being copied.
  */
+/** A file open in a view of its own (the Notes view, a panel beside a canvas) whose details are shown beside it (detailsIn). */
+export interface ElsewhereView extends Partial<Pick<OpenView, "goTo" | "toggleMark" | "here" | "changeMarks" | "goToText">> {
+  readonly hash: string;
+  show?(hash: string): Promise<unknown>;
+  leave?(): Promise<boolean>;
+  /** The top of its note, where its Properties show when Settings say so (OpenView.propsSlot). */
+  readonly propsSlot?: HTMLElement | undefined;
+}
+
 export interface AssetsView {
   /** Thumbnails held for cards seen lately (Information shown: Technical). */
   thumbsHeld(): number;
@@ -143,7 +152,7 @@ export interface AssetsView {
   sideScope(): string;
   /** Called when the sidebar's choice or the library's items change: its unsubscribe. */
   onScope(fn: () => void): () => void;
-  detailsIn(host: HTMLElement | null, hash?: string, view?: { readonly hash: string; goToText?(text: string): boolean; show?(hash: string): Promise<unknown>; leave?(): Promise<boolean> }): Promise<void>;
+  detailsIn(host: HTMLElement | null, hash?: string, view?: ElsewhereView): Promise<void>;
   /** A Pins window's Library (embedded): the grid of the pictures of a folder ("folder:<id>") or of all ("all"); a card opens the viewer. */
   viewIn(scope: string): Promise<void>;
 }
@@ -516,7 +525,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     for (let i = 0; i < 20 && vw.versionOf.has(h); i++) h = vw.versionOf.get(h)!;
     return h;
   };
-  let elsewhere: { readonly hash: string; goToText?(text: string): boolean; show?(hash: string): Promise<unknown>; leave?(): Promise<boolean> } | null = null;
+  let elsewhere: ElsewhereView | null = null;
   // view-state: (the body says whether the details panel shows, `has-inspector`, for its rules: a class, kept with the panel's own
   // hidden attribute whatever shows or hides it, where a selector asking the body about the panel restyled the whole grid at each change)
   const markInspector = (): void => void body.classList.toggle("has-inspector", !inspector.hidden);
@@ -531,7 +540,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   // Read from the fold itself just before the panel is drawn again (its `toggle` event comes a task later, after a quick pick of another item has already replaced it).
   // The details panel, and its Properties when they are shown at the top of the open note (Settings: notes.propertiesInNote): the
   // section is the panel's own, moved there, so its listeners and look-ups reach it in both places (one form, not a copy).
-  const propsSlot = (): HTMLElement | null => (settings.get("notes.propertiesInNote") ? (vw.note?.propsSlot ?? null) : null);
+  // (the note the details are beside: one open in another view, else the library's viewer's)
+  /** The file open now with this hash, where the details' actions (bookmarks, footnotes) reach it: in another view, else the library's viewer. */
+  const openOf = (hash: string | undefined): ElsewhereView | null => (!hash ? null : elsewhere?.hash === hash ? elsewhere : vw.note?.hash === hash ? vw.note : null);
+  const noteTop = (): { hash: string; slot: HTMLElement } | null => {
+    const o = elsewhere ?? vw.note;
+    return o?.propsSlot ? { hash: o.hash, slot: o.propsSlot } : null;
+  };
+  const propsSlot = (): HTMLElement | null => (settings.get("notes.propertiesInNote") ? (noteTop()?.slot ?? null) : null);
   const panelRoots = (): HTMLElement[] => {
     const slot = propsSlot();
     return slot?.isConnected && slot.firstElementChild ? [inspector, slot] : [inspector];
@@ -554,9 +570,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   /** The Properties section into the open note's top, or back (an empty top), after each drawing of the details. */
   const placeProps = (hash: string | null): void => {
-    const slot = vw.note?.propsSlot;
-    if (!slot) return;
-    const sec = settings.get("notes.propertiesInNote") && hash && vw.note?.hash === hash ? inspector.querySelector<HTMLElement>('[data-dsec="notes"]') : null;
+    const top = noteTop();
+    if (!top) return;
+    const slot = top.slot;
+    const sec = settings.get("notes.propertiesInNote") && hash && top.hash === hash ? inspector.querySelector<HTMLElement>('[data-dsec="notes"]') : null;
     if (sec && !boundSlots.has(slot)) {
       boundSlots.add(slot);
       // commands: (the same listeners again, on the note's top: onPanel)
@@ -2880,7 +2897,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (!what) return "";
     const { marks } = viewStateOf(e);
     // (one label, not the page in view: the details are not drawn again for each page turned)
-    const here = vw.note?.hash === e.hash && vw.note.here?.();
+    const here = openOf(e.hash)?.here?.();
     const rows = marks.map((m) => `<li><button type="button" class="asset-link-row assets-link" data-action="go-mark" data-at="${esc(m.at)}" title="Go to ${esc(m.label)}">${ICONS.bookmark}<span class="asset-place-name">${esc(m.label)}</span></button>${moreButton(`More actions for bookmark ${m.label}`, `data-action="mark-more" data-at="${esc(m.at)}"`)}</li>`);
     const list = rows.length ? `<ul class="asset-places asset-marks">${rows.join("")}</ul>` : `<p class="asset-note">No bookmarks yet.</p>`;
     return `<section class="asset-sec" data-testid="asset-bookmarks"><h3>Bookmarks <span class="layer-count">${marks.length}</span></h3>${list}${here ? `<button type="button" class="assets-btn" data-action="add-mark" data-testid="asset-add-bookmark">${ICONS.bookmarkPlus}<span>Bookmark current ${what}</span></button>` : ""}</section>`;
@@ -3347,8 +3364,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         // (a footnote of the open note: its words, in the editor; a note not open opens first)
         const hash = inspector.dataset["hash"], label = c.data["fn"]!;
         if (!hash) break;
-        if (elsewhere?.hash === hash) elsewhere.goToText?.(`[^${label}]:`);
-        else if (vw.note?.hash === hash) vw.note.goToText?.(`[^${label}]:`);
+        const o = openOf(hash);
+        if (o) o.goToText?.(`[^${label}]:`);
         else void vw.showSlide(hash).then(() => window.setTimeout(() => vw.note?.goToText?.(`[^${label}]:`), 300));
         break;
       }
@@ -3356,7 +3373,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         // Opens at it, when it is not open.
         const hash = inspector.dataset["hash"], at = c.data["at"]!;
         if (!hash) break;
-        if (vw.note?.hash === hash) (vw.note.goTo?.(at), viewer.focus());
+        const o = openOf(hash);
+        if (o?.goTo) (o.goTo(at), o === vw.note && viewer.focus());
         else void keepViewState(session, hash, { ...viewStateOf(entryOf(hash)), at }).then(() => vw.showSlide(hash));
         break;
       }
@@ -3365,15 +3383,15 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         const mark = e && viewStateOf(e).marks.find((m) => m.at === at);
         if (!hash || !mark) break;
         // (an open view holds the list; else it is written here)
-        const change: MarksChange = vw.note?.hash === hash && vw.note.changeMarks ? vw.note.changeMarks : (f) => {
+        const change: MarksChange = openOf(hash)?.changeMarks ?? ((f) => {
           const s = viewStateOf(entryOf(hash));
           void keepViewState(session, hash, { ...s, marks: f(s.marks) }).then(() => refresh());
-        };
+        });
         openMoreMenu(b, markActions(mark, change), `What to do with ${mark.label}`);
         break;
       }
       case "add-mark":
-        return vw.note?.toggleMark?.();
+        return openOf(inspector.dataset["hash"])?.toggleMark?.();
         break;
       case "field-type": {
         const now = notesNow().fields[Number(c.data["index"])];
@@ -5578,6 +5596,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     async detailsIn(host, hash, view) {
       if (!host || !hash) {
         if (!elsewhere) return;
+        elsewhere.propsSlot?.replaceChildren(); // (its Properties at the top of that note go back with the details)
         elsewhere = null;
         inspector.classList.remove("is-elsewhere");
         inspectorHome.parent.insertBefore(inspector, inspectorHome.next);
@@ -5593,6 +5612,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       picked.add(hash);
       selected = anchor = hash;
       places = await session.assetPlaces(hash).catch(() => []);
+      if (elsewhere && elsewhere.propsSlot !== view?.propsSlot) elsewhere.propsSlot?.replaceChildren();
       elsewhere = view ?? null;
       inspector.classList.add("is-elsewhere");
       host.append(inspector);

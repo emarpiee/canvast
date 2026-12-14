@@ -7,6 +7,7 @@ import type { CardActions, FileViewKind, OpenView, ViewDeps, ViewPlace } from ".
 import { OpenNote } from "./note-session";
 import { panelHtml } from "./panel";
 import { wireColGrip } from "./col-grip";
+import type { ElsewhereView } from "./assets-view";
 import { commands, pressCommand } from "../commands/registry";
 import { REASON } from "../commands/types";
 
@@ -21,7 +22,7 @@ export interface FilePanelDeps extends ViewDeps {
   /** Hidden items are listed (hidden mode, kept on outside the library). */
   hidden(): boolean;
   /** The library's details panel of this file shown in `host` (null: back in the library): AssetsView.detailsIn. */
-  details?(host: HTMLElement | null, hash?: string, view?: { readonly hash: string; goToText?(text: string): boolean; show?(hash: string): Promise<unknown>; leave?(): Promise<boolean> }): Promise<void>;
+  details?(host: HTMLElement | null, hash?: string, view?: ElsewhereView): Promise<void>;
 }
 
 /**
@@ -61,7 +62,7 @@ export function mountFilePanel(
     if (side) side.hidden = !on;
     const n = note;
     // (what the details open, a linked item, opens here: in this panel or window, a step of its history)
-    void deps.details?.(on && side && n ? side : null, n?.hash, n ? { hash: n.hash, goToText: (t) => n.goToText?.(t) ?? false, show: (h) => place.show(h), leave: () => leave() } : undefined);
+    void deps.details?.(on && side && n ? side : null, n?.hash, n ? { hash: n.hash, goToText: (t) => n.goToText?.(t) ?? false, show: (h) => place.show(h), leave: () => leave(), propsSlot: n.propsSlot, ...(n.goTo ? { goTo: n.goTo.bind(n) } : {}), ...(n.toggleMark ? { toggleMark: n.toggleMark.bind(n) } : {}), ...(n.here ? { here: n.here.bind(n) } : {}), ...(n.changeMarks ? { changeMarks: n.changeMarks } : {}) } : undefined);
   };
   /** Close the file open (`end`: the panel or window is closed, its back and forward history with it; else another file takes its place). */
   const shut = (end = true): void => {
