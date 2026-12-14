@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.86 — The tab worked in, at a glance (2026-12-14)
+
+- **Fixed:** with notes split side by side, every group's shown tab looked alike: the tab worked in now has the accent, as its note in the list; another group's shown tab stays soft and the others muted ([Tabs and splits](README.md#tabs-and-splits))
+
 ## 1.4.85 — Kanban dragging, pinned tabs, notes drawn alike (2026-12-14)
 
 - **Added:** pinned tabs in the Notes view: a pinned tab keeps its note, a note opened from the list goes to a new tab, and it is not closed by a stray click or Ctrl+W ([Tabs and splits](README.md#tabs-and-splits))

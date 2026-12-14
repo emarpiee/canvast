@@ -3894,7 +3894,9 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .pl-ntab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-ntab:hover { background: var(--hud-edge-soft); color: var(--hud-text); }
 .pl-ntab.is-on { background: var(--hud-edge-soft); color: var(--hud-text); }
-.pl-group.is-active .pl-ntab.is-on { box-shadow: inset 0 calc(-1 * var(--state-w)) 0 var(--hud-accent); }
+/* (the tab worked in: the accent, as its note in the list; another group's shown tab: soft; the rest: muted words, nothing behind) */
+.pl-group.is-active .pl-ntab.is-on { background: var(--hud-accent); color: var(--hud-accent-fg); }
+.pl-group.is-active .pl-ntab.is-on .pl-ntab-close { color: inherit; }
 .pl-ntab-close { opacity: 0; }
 .pl-ntab:is(:hover, :focus-within, .is-on) .pl-ntab-close { opacity: 1; }
 .pl-ntab-close.is-pin { opacity: 1; color: var(--hud-accent-text); } /* (a pinned tab shows its pin: a click on it unpins) */

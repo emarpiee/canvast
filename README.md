@@ -1721,7 +1721,7 @@ Keep a script beside its thumbnails, or a reference list above a draft: notes op
 | Click a note in the list | Opens it in the focused tab, or goes to it when it is open already |
 | **Ctrl+click** (⌘ on a Mac) | Opens it in a new tab; **Ctrl+Alt+click** opens it split to the right |
 | A new note, a new kanban, Today's note | Each opens in a new tab: the notes open stay open |
-| A tab | A click shows it; its × or a middle click closes it (asking first about changes not saved); a right click or the bar's **⋯**: **Split right**, **Split down**, **Place on canvas**, **Show in Library** |
+| A tab | The one worked in has the accent colour (as its note in the list); each other group's shown tab is lightly filled. A click shows it; its × or a middle click closes it (asking first about changes not saved); a right click or the bar's **⋯**: **Split right**, **Split down**, **Place on canvas**, **Show in Library** |
 | **Pin tab** (a tab's right click or **⋯**) | The tab keeps its note: a note opened from the list or a link goes to a new tab, its × becomes a pin (a click unpins it), Ctrl+W and a middle click leave it, and it stands before the others |
 | Drag a tab | Onto another group's tabs or middle: moved there; onto the left, right, top or bottom of a note: split there. A note dragged from the list opens there the same way |
 | The edge between two splits | Drag it to size them (kept); a double-click gives them equal room |
