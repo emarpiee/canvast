@@ -115,11 +115,14 @@ export class BoardView {
       return void this.touched.takeRecords();
     }
     this.drawnHtml = html;
+    // (a column's edge focused, being sized with the arrow keys, keeps the focus when the kanban is drawn again)
+    const grip = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>("[data-col-grip]")?.dataset["colGrip"];
     this.el.innerHTML = html;
     const board = this.el.querySelector<HTMLElement>(".pl-board");
     if (board) board.scrollLeft = scroll;
     for (const fn of this.drawn.splice(0)) fn();
     this.touched.takeRecords(); // (its own drawing is not a change in place)
+    if (grip !== undefined) [...this.el.querySelectorAll<HTMLElement>("[data-col-grip]")].find((g) => g.dataset["colGrip"] === grip)?.focus();
     // (each column's width, dragged at its edge: kept on this device by the kanban's name and the column's)
     const settings = this.store.deps.settings;
     for (const g of this.el.querySelectorAll<HTMLElement>("[data-col-grip]")) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.92 — A column's edge keeps its focus (2026-12-14)
+
+- **Fixed:** a kanban column's edge sized with the arrow keys lost its focus when the kanban was drawn again (after a save), so the next keys did nothing ([Kanban](README.md#kanban))
+
 ## 1.4.91 — The Notes view opens again (2026-12-14)
 
 - **Fixed before release:** the Notes view stayed blank: its panels looked for the Properties panel while it was out of the page ([The Notes view](README.md#the-notes-view))
