@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.68 — The Notes view on a phone (2026-12-14)
+
+- **Changed:** on a small screen the Notes view shows one pane at a time: its sidebar opens over the page from the button at its top left (a choice closes it), a note opens over the list (its ✕ goes back), its details over the note, the day's list sits under the month and a kanban shows a column at a time ([The Notes view](README.md#the-notes-view))
+- **Fixed:** on a small screen the Notes view had no sidebar at all (no folders, tags, task lists, kanban or calendars) ([The Notes view](README.md#the-notes-view))
+
+### For developers
+
+- `tests/e2e/small-screen.spec.ts`: every view at a phone's size, nothing to press cut off, covered or off the side
+
 ## 1.4.67 — A roomier note list (2026-12-14)
 
 - **Changed:** the Notes view's list has a small footer with its count and its sort; its top keeps All, Days and Kanban, so a narrow list is not crowded ([The Notes view](README.md#the-notes-view))

@@ -82,7 +82,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   root.classList.add("pl-view");
   root.innerHTML = `
     <header class="pl-head">
-      <div class="pl-tabs" role="tablist" aria-label="Notes view">${PLANNER_TABS.map((t) => `<button type="button" role="tab" data-tab="${t.id}" data-command="go.notes" aria-selected="false" title="${esc(t.hint)}">${t.icon}<span>${esc(t.label)}</span></button>`).join("")}</div>
+      <button type="button" class="layer-btn pl-side-btn" data-side-open data-view-state aria-expanded="false" aria-label="Sidebar" title="Show the sidebar">${ICONS.panelLeft}</button>
+      <div class="pl-tabs" role="tablist" aria-label="Notes view">${PLANNER_TABS.map((t) => `<button type="button" role="tab" data-tab="${t.id}" data-command="go.notes" aria-selected="false" aria-label="${esc(t.label)}" title="${esc(t.hint)}">${t.icon}<span>${esc(t.label)}</span></button>`).join("")}</div>
       <input type="search" class="pl-search" data-view-state placeholder="Search" aria-label="Search">
       <div class="pl-head-actions"></div>
     </header>
@@ -164,6 +165,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     openBoard?.destroy();
     openBoard = null;
     openName = "";
+    root.classList.remove("has-note"); // (a small screen: the list again)
     void showDetails(null);
     editorBody.replaceChildren();
     editorHead.hidden = true;
@@ -186,6 +188,10 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   };
   const editorHeadHtml = (r: Row, asText: boolean): string =>
     `<h2 class="pl-editor-title" title="${esc(r.name)}">${esc(r.title)}</h2>${r.kind === "board" ? `<button type="button" class="assets-btn" data-as-text data-view-state aria-pressed="${asText}" title="${asText ? "Show it as a board" : "Edit its text"}">${asText ? ICONS.columns3 : ICONS.fileText}${asText ? "Board" : "Text"}</button>` : ""}<button type="button" class="layer-btn" data-details-toggle data-view-state aria-pressed="${detailsOn}" aria-label="Properties" title="${detailsOn ? "Hide" : "Show"} its properties and details">${ICONS.panelRight}</button><button type="button" class="layer-btn" data-place data-command="library.place" aria-label="Place on the canvas" title="Place on the canvas">${ICONS.imageDown}</button><button type="button" class="layer-btn" data-in-library data-command="go.library" aria-label="Show in the Library" title="Show in the Library">${ICONS.library}</button><button type="button" class="layer-btn" data-close-note data-view-state aria-label="Close" title="Close">${ICONS.x}</button>`;
+  const sideOpen = (on: boolean): void => {
+    root.classList.toggle("is-side-open", on);
+    $("[data-side-open]").setAttribute("aria-expanded", String(on));
+  };
   /** The open note's properties and details (the Library's), beside it while asked for. */
   const showDetails = async (hash: string | null): Promise<void> => {
     const aside = $("[data-details]");
@@ -207,6 +213,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (openName === r.name && (openView || openBoard) && !asText === !!openBoard) return;
     if (!(await closeEditor())) return;
     openName = r.name;
+    root.classList.add("has-note");
     editorHead.hidden = false;
     editorHead.innerHTML = editorHeadHtml(r, asText);
     renderNotesList();
@@ -427,6 +434,9 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   // view-state: (which page and what is shown; every button that changes a file runs its command)
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    // (a small screen: the sidebar over the page, opened by its button, closed by a choice in it or the button again)
+    if (t.closest("[data-side-open]")) return void sideOpen(!root.classList.contains("is-side-open"));
+    if (root.classList.contains("is-side-open") && t.closest(".pl-side :is([data-scope], [data-list-pick], [data-task-tag], [data-board-pick], [data-cal-show])") && !t.closest("[data-folder-action], .side-more, .side-pin")) sideOpen(false);
     const tabBtn = t.closest<HTMLElement>("[data-tab]");
     if (tabBtn) return void pressCommand("go.notes", { tab: tabBtn.dataset["tab"]! });
     const nk = t.closest<HTMLElement>("[data-note-kind]");

@@ -3977,6 +3977,36 @@ button.pl-col-title:hover { background: var(--hud-hover); }
 /* A calendar file by itself (the library's viewer, beside a canvas) */
 .pl-cal-file { display: flex; flex-direction: column; gap: var(--s-6); padding: var(--s-6); min-height: 0; flex: 1; }
 .pl-cal-file-body { flex: 1; min-height: 0; display: flex; gap: var(--s-6); }
-@media (max-width: 900px) { .pl-side, .pl-dayside { display: none; } .pl-list { flex-basis: 240px; } .pl-cal-file-body .pl-dayside { display: none; } }
+/* A small screen (a phone, a narrow window): one pane at a time. The sidebar opens over the page from its button; a note opens over
+   the list (its ✕ goes back), its details over the note; the day's list sits under the month; a kanban shows a column at a time. */
+.pl-side-btn { display: none; }
+@media (max-width: 900px) {
+  .pl-side-btn { display: inline-flex; }
+  .pl-head { gap: var(--s-4); }
+  .pl-search { flex: 1 1 140px; }
+  .pl-page { position: relative; }
+  .pl-page > .pl-side { display: none; }
+  .pl-view.is-side-open .pl-page > .pl-side { display: flex; position: absolute; inset: 0; z-index: var(--z-item-pop); width: auto; box-shadow: var(--hud-lift); }
+  .pl-list { flex: 1 1 auto; width: auto !important; }
+  .pl-page[data-page="notes"] > .pl-editor { display: none; }
+  .pl-view.has-note .pl-page[data-page="notes"] > .pl-list { display: none; }
+  .pl-view.has-note .pl-page[data-page="notes"] > .pl-editor { display: flex; }
+  .pl-details { position: absolute; inset: 0; z-index: var(--z-item-bar); width: auto !important; }
+  .pl-page[data-page="calendar"] { flex-direction: column; }
+  .pl-page[data-page="calendar"] > .pl-main { flex: 1 1 auto; min-height: 50%; }
+  .pl-page[data-page="calendar"] > .pl-dayside { flex: 0 1 auto; max-height: 45%; width: auto !important; }
+  .pl-days { grid-auto-rows: minmax(var(--list-h), 1fr); }
+  .pl-day .pl-ev { font-size: var(--text-xs); }
+  .pl-board { scroll-snap-type: x mandatory; }
+  .pl-col { flex-basis: min(272px, 85%); scroll-snap-align: start; }
+  .pl-cal-file-body { flex-direction: column; }
+  .pl-cal-file-body .pl-dayside { max-height: 45%; }
+}
+@media (max-width: 600px) {
+  .pl-tabs button > span { display: none; } /* (icons alone: each keeps its name for the screen reader and the tooltip) */
+  .pl-dlg-row { flex-direction: column; gap: 0; }
+}
+/* Touch: a row's ⋯ shows without hovering. */
+@media (hover: none) { .pl-task > .layer-btn { visibility: visible; } }
 .notice-detail { color: var(--hud-muted); font: var(--font-meta); }
 .notice-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
