@@ -2,6 +2,7 @@
 
 ## 1.4.93 — Kanban tags filter, the Notes page's panels as before (2026-12-14)
 
+- **Added:** a card or a column moved to another kanban: dragged onto it in the sidebar, or **Move to** in a card's window and a column's menu ([Kanban](README.md#kanban))
 - **Fixed:** a tag at the top of a kanban did nothing when clicked: the cards without it now hide ([Kanban](README.md#kanban))
 - **Changed:** a kanban's tags stay on one row, scrolled sideways (the wheel too), with the fade at an end that has more ([Kanban](README.md#kanban))
 - **Fixed:** a kanban column's or card's name being written could vanish when the kanban was drawn again after a save ([Kanban](README.md#kanban))

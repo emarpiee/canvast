@@ -378,6 +378,51 @@ export function plannerCommands(h: PlannerHost): Command[] {
       exec: (o) => boardEdit(str(o, "board"), (b) => (b.columns[num(o, "fromCol")]?.cards[num(o, "fromCard")] && b.columns[num(o, "toCol")] ? moveCard(b, { col: num(o, "fromCol"), card: num(o, "fromCard") }, { col: num(o, "toCol"), card: num(o, "toCard") }) : null)),
     },
     {
+      id: "planner.moveToBoard", group: "Kanban", title: "Move to kanban", icon: ICONS.columns3, hint: "A card or a column to another kanban", risk: "edit", why: writable,
+      options: [
+        boardOpt,
+        { name: "to", type: "id", doc: "The other kanban's hash", required: true },
+        { name: "col", type: "number", doc: "The column (alone: the whole column moves)", required: true },
+        { name: "card", type: "number", doc: "The card (else the whole column)" },
+        { name: "was", type: "text", doc: "The card's words as read: found by them if it moved meanwhile" },
+      ],
+      exec: async (o) => {
+        const from = str(o, "board"), to = str(o, "to");
+        if (from === to) return fail("That is the same kanban.");
+        if (store.row(to)?.kind !== "board") return fail("Say which kanban: that file is not one.");
+        const text = await store.readText(from);
+        if (!text) return fail("That kanban is not in the library any more.");
+        const src = readBoard(text);
+        const col = src.columns[num(o, "col")];
+        if (!col) return fail("That column is not on the kanban any more.");
+        const whole = typeof o["card"] !== "number";
+        const card = whole ? null : cardAt(src, num(o, "col"), num(o, "card"), o["was"]);
+        if (!whole && !card) return fail("That card is not on the kanban any more.");
+        // (the other kanban first, then this one: a failure on the way leaves a copy, never nothing)
+        const put = await boardEdit(to, (b) => {
+          const same = b.columns.find((c) => c.title.toLowerCase() === col.title.toLowerCase());
+          if (whole) {
+            if (same) same.cards.push(...col.cards);
+            else b.columns.push({ ...col, cards: [...col.cards] });
+          } else if (same) same.cards.push({ ...card!, checked: same.complete });
+          else if (b.columns[0]) b.columns[0].cards.push({ ...card!, checked: b.columns[0].complete });
+          else b.columns.push({ title: col.title, complete: false, cards: [{ ...card!, checked: false }] });
+          return b;
+        });
+        if (!put.ok) return put;
+        return boardEdit(from, (b) => {
+          if (whole) {
+            const i = b.columns.findIndex((c) => c.title === col.title);
+            return i >= 0 ? (b.columns.splice(i, 1), b) : null;
+          }
+          const c = cardAt(b, num(o, "col"), num(o, "card"), card!.text);
+          if (!c) return null;
+          for (const x of b.columns) if (x.cards.includes(c)) x.cards.splice(x.cards.indexOf(c), 1);
+          return b;
+        });
+      },
+    },
+    {
       id: "planner.addColumn", group: "Kanban", title: "Add column", icon: ICONS.squarePlus, hint: "A column at the end", risk: "edit", why: writable,
       options: [boardOpt, { name: "title", type: "text", doc: "Its name", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => (str(o, "title").trim() ? (b.columns.push({ title: str(o, "title").trim(), complete: false, cards: [] }), b) : null)),

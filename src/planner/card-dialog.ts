@@ -3,6 +3,7 @@ import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
 import { fieldHtml } from "../ui/confirm";
 import { makeModal, showModal } from "../ui/modal";
+import { openMoreMenu } from "../ui/more-menu";
 import { createMarkdownEditor, type MarkdownEditor } from "../markdown-editor";
 import { CARD_COLOURS, cardContent, cardParts, readBoard } from "./kanban";
 import type { PlannerStore } from "./store";
@@ -42,7 +43,7 @@ export async function cardDialog(store: PlannerStore, board: string, col: number
       ${fieldHtml("Content", `<div class="pl-card-editor" data-content></div>`)}
       ${fieldHtml("Tags", `<div class="tag-chips" data-tags></div><input type="text" class="prompt-input tag-input" name="tag" placeholder="Add a tag" autocomplete="off" title="Type a tag and press Enter">`)}
       ${colourRow(colour, "planner.editCard")}
-      <div class="confirm-actions"><button type="button" class="is-danger pl-dlg-delete" value="delete" data-command="planner.removeCard">${ICONS.trash2}Delete</button><button type="button" class="is-primary" value="close" data-view-state>Close</button></div>`,
+      <div class="confirm-actions"><button type="button" class="is-danger pl-dlg-delete" value="delete" data-command="planner.removeCard">${ICONS.trash2}Delete</button>${store.rows.some((r) => r.kind === "board" && r.hash !== board) ? `<button type="button" value="move" data-command="planner.moveToBoard" aria-haspopup="menu" title="To another kanban">${ICONS.columns3}Move to</button>` : ""}<button type="button" class="is-primary" value="close" data-view-state>Close</button></div>`,
   });
   const title = dlg.querySelector<HTMLInputElement>('[name="text"]')!;
   const drawTags = (): void => {
@@ -90,6 +91,14 @@ export async function cardDialog(store: PlannerStore, board: string, col: number
           const r = await runCommand("planner.removeCard", { board, col, card, was });
           if (r.ok) (gone = true), dlg.close();
         }));
+      else if (b.value === "move")
+        openMoreMenu(b, store.rows.filter((r) => r.kind === "board" && r.hash !== board).sort((x, y) => x.title.localeCompare(y.title)).map((r) => ({
+          label: r.title, icon: ICONS.columns3, hint: "Its column of that name, else its first", command: "planner.moveToBoard",
+          run: () => void (queue = queue.then(async () => {
+            const res = await runCommand("planner.moveToBoard", { board, to: r.hash, col, card, was });
+            if (res.ok) (gone = true), dlg.close();
+          })),
+        })), "Move to kanban");
       else if (b.value === "close") dlg.close();
     });
     // commands: (Enter in the tag box adds the tag: planner.editCard; Enter in the title saves it at once)

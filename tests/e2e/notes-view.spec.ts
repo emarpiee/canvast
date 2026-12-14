@@ -234,6 +234,23 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await command(p, "planner.importBoard", { name: "From CryptPad.json", text: JSON.stringify({ list: [1], data: { 1: { id: 1, title: "Pages", item: [2] } }, items: { 2: { id: 2, title: "Page 1", body: "Pencils **done**" } } }) });
   await expect.poll(() => fileText(p, "From CryptPad.md")).toContain("## Pages\n\n- [ ] Page 1\n    Pencils **done**");
   await expect(view(p).locator(".pl-card-more strong")).toHaveText("done");
+  // Moved to another kanban: a card dragged onto that kanban in the sidebar lands in its first column (it has no "Pages"); the column
+  // itself, moved by its command, goes after the other kanban's columns.
+  const studioRow = view(p).locator("[data-board-pick]").filter({ hasText: "Studio board" });
+  const page1 = (await view(p).locator(".pl-card").filter({ hasText: "Page 1" }).boundingBox())!;
+  const dropAt = (await studioRow.boundingBox())!;
+  await p.mouse.move(page1.x + 20, page1.y + 10);
+  await p.mouse.down();
+  await p.mouse.move(page1.x + 30, page1.y + 20, { steps: 3 });
+  await p.mouse.move(dropAt.x + dropAt.width / 2, dropAt.y + dropAt.height / 2, { steps: 8 });
+  await expect(studioRow).toHaveClass(/is-drop/);
+  await p.mouse.up();
+  await expect.poll(() => fileText(p, "Studio board.md")).toContain("- [ ] Page 1\n    Pencils **done**");
+  await expect.poll(() => fileText(p, "From CryptPad.md")).not.toContain("Page 1");
+  const fromHash = (await view(p).locator("[data-board-pick]").filter({ hasText: "From CryptPad" }).getAttribute("data-board-pick"))!;
+  await command(p, "planner.moveToBoard", { board: fromHash, to: (await studioRow.getAttribute("data-board-pick"))!, col: 0 });
+  await expect.poll(() => fileText(p, "Studio board.md")).toContain("## Pages");
+  await expect.poll(() => fileText(p, "From CryptPad.md")).not.toContain("## Pages");
 
   // Calendar: today holds the event and the dated task; an event made by a double-click on a day is saved into the calendar file.
   await tab(p, "calendar").click();

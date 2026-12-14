@@ -2,7 +2,7 @@ import { runCommand } from "../commands/registry";
 import { confirmDialog } from "../ui/confirm";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
-import { openMoreMenu } from "../ui/more-menu";
+import { type MenuItem, openMoreMenu } from "../ui/more-menu";
 import { syncScroll } from "../ui/bar";
 import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { setSetting } from "../commands/settings-commands";
@@ -217,7 +217,7 @@ export class BoardView {
    */
   private wireDrag(): void {
     const el = this.el;
-    type Held = { kind: "card" | "col"; item: HTMLElement; ghost: HTMLElement; dx: number; dy: number; col: number; card: number; x: number; y: number; bin: boolean; frame: number };
+    type Held = { kind: "card" | "col"; item: HTMLElement; ghost: HTMLElement; dx: number; dy: number; col: number; card: number; x: number; y: number; bin: boolean; frame: number; toBoard: HTMLElement | null };
     let press: { x: number; y: number; item: HTMLElement; kind: "card" | "col" } | null = null;
     let held: Held | null = null;
     let swallowClick = false;
@@ -294,7 +294,7 @@ export class BoardView {
       Object.assign(ghost.style, { left: "0px", top: "0px", width: `${r.width}px`, height: `${r.height}px` });
       document.body.append(ghost);
       const col = Number(p.item.closest<HTMLElement>("[data-col]")!.dataset["col"]);
-      held = { kind: p.kind, item: p.item, ghost, dx: p.x - r.left, dy: p.y - r.top, col, card: Number(p.item.dataset["card"] ?? -1), x: e.clientX, y: e.clientY, bin: false, frame: 0 };
+      held = { kind: p.kind, item: p.item, ghost, dx: p.x - r.left, dy: p.y - r.top, col, card: Number(p.item.dataset["card"] ?? -1), x: e.clientX, y: e.clientY, bin: false, frame: 0, toBoard: null };
       p.item.classList.add("is-placeholder");
       el.classList.add("is-holding");
       this.dragging = true;
@@ -320,7 +320,12 @@ export class BoardView {
       swallowClick = true;
       setTimeout(() => (swallowClick = false));
       const back = (): void => void this.render(); // (where the file has it)
+      h.toBoard?.classList.remove("is-drop");
       if (!keep) return back();
+      if (h.toBoard) {
+        back();
+        return void this.run("planner.moveToBoard", { to: h.toBoard.dataset["boardPick"], col: h.col, ...(h.kind === "card" ? { card: h.card } : {}) });
+      }
       if (h.kind === "col") {
         const to = columns().indexOf(h.item);
         return to === h.col || to < 0 ? undefined : void this.run("planner.moveColumn", { col: h.col, to });
@@ -348,6 +353,14 @@ export class BoardView {
       }
       held!.x = e.clientX;
       held!.y = e.clientY;
+      // (over another kanban in the sidebar: let go there, it moves to that kanban)
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-board-pick]") ?? null;
+      const toBoard = over && over.dataset["boardPick"] !== this.hash ? over : null;
+      if (toBoard !== held!.toBoard) {
+        held!.toBoard?.classList.remove("is-drop");
+        toBoard?.classList.add("is-drop");
+        held!.toBoard = toBoard;
+      }
       place();
     };
     const onKey = (e: KeyboardEvent): void => {
@@ -475,6 +488,12 @@ export class BoardView {
     return new Promise((done) => this.drawn.push(done));
   }
 
+  /** The other kanbans, as rows of a "Move to kanban" group: each runs planner.moveToBoard (a card's, or the whole column's). */
+  otherBoards(col: number, card?: { card: number; was: string }): MenuItem[] {
+    return this.store.rows.filter((r) => r.kind === "board" && r.hash !== this.hash).sort((a, b) => a.title.localeCompare(b.title))
+      .map((r) => ({ label: r.title, icon: ICONS.columns3, hint: "Its column of that name, else its first", command: "planner.moveToBoard", run: () => void this.run("planner.moveToBoard", { to: r.hash, col, ...(card ?? {}) }) }));
+  }
+
   private columnMenu(anchor: HTMLElement, col: number): void {
     void this.store.readText(this.hash).then((text) => {
       const b = text ? readBoard(text) : null;
@@ -484,6 +503,7 @@ export class BoardView {
         { label: "Rename", icon: ICONS.textCursorInput, hint: "Give the column another name", command: "planner.renameColumn", run: () => { const btn = this.el.querySelector<HTMLElement>(`[data-col="${col}"] [data-col-rename]`); if (btn) this.rename(btn, col); } },
         { label: "Move left", icon: ICONS.arrowLeft, hint: "One place to the left", disabled: col === 0, command: "planner.moveColumn", run: () => void this.run("planner.moveColumn", { col, to: col - 1 }) },
         { label: "Move right", icon: ICONS.arrowRight, hint: "One place to the right", disabled: col === b.columns.length - 1, command: "planner.moveColumn", run: () => void this.run("planner.moveColumn", { col, to: col + 1 }) },
+        ...(this.otherBoards(col).length ? [{ label: "Move to kanban", icon: ICONS.columns3, hint: "The column and its cards", command: "planner.moveToBoard", sub: this.otherBoards(col), run: () => undefined }] : []),
         { label: "Delete", icon: ICONS.trash2, hint: c.cards.length ? `With its ${plural(c.cards.length, "card")}` : "The empty column", danger: true, sep: true, command: "planner.removeColumn", run: () => void (async () => { if (c.cards.length && !(await confirmDialog({ title: `Delete “${c.title}”?`, lines: [`Its ${plural(c.cards.length, "card")} go with it.`], confirmLabel: "Delete", danger: true }))) return; void this.run("planner.removeColumn", { col }); })() },
       ], "Column");
     });

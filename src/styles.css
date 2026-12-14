@@ -4006,6 +4006,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pl-col-mark { color: var(--hud-success); display: inline-flex; }
 /* (held, as CryptPad's: a tilted copy follows the pointer; where it lands shows faded) */
 .pl-ghost { position: fixed; z-index: var(--z-pop); pointer-events: none; margin: 0; rotate: 3deg; opacity: 0.8; box-shadow: var(--hud-lift); cursor: grabbing; }
+/* (a kanban in the sidebar a card or a column is held over: let go, it moves there) */
+.pl-side-row.is-drop { color: var(--hud-accent-fg); background: var(--hud-accent); }
 .pl-board-host.is-holding, .pl-board-host.is-holding * { cursor: grabbing; user-select: none; }
 .pl-card.is-placeholder, .pl-col.is-placeholder { opacity: 0.2; }
 .pl-board-trash { display: flex; align-items: center; justify-content: center; gap: var(--s-4); padding: var(--s-6); border: var(--line-w) dashed var(--hud-danger); border-radius: var(--r-md); color: var(--hud-danger); }
