@@ -131,8 +131,9 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator('[data-list-pick="upcoming"]').click();
   const buy = view(p).locator(".pl-task").filter({ hasText: "Buy ink" });
   await expect(buy).toHaveCount(1);
-  await expect(buy.locator(".pl-chip.is-p3")).toHaveCount(1);
+  // (its file first: the list shows it once it is saved)
   await expect.poll(async () => (await fileText(p, "Inbox.md")) ?? "").toMatch(/- \[ \] Buy ink ⏫ 📅 \d{4}-\d\d-\d\d ⏰ \d{4}-\d\d-\d\d 09:00/);
+  await expect(buy.locator(".pl-chip.is-p3")).toHaveCount(1);
   // A click opens it to edit: its priority set to low.
   await buy.locator(".pl-task-text").click();
   const taskDlg = p.getByTestId("task-dialog");
@@ -239,9 +240,14 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   const cell = view(p).locator(`.pl-day[data-day="${day}"]`);
   await expect(cell.locator(".pl-ev").filter({ hasText: "Life drawing" })).toHaveCount(1);
   await expect(cell.locator(".pl-ev.is-task").filter({ hasText: "Ink page 4" })).toHaveCount(1);
-  // (on the day's empty room, at its bottom: its top holds its number and its note's mark, a button of its own)
-  const cellBox = (await cell.boundingBox())!;
-  await cell.dblclick({ position: { x: cellBox.width / 2, y: cellBox.height - 3 } });
+  // (on the day's empty room: a point of the day that nothing in it covers, its number, its note's mark and its events being their own)
+  const empty = await cell.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    for (let y = r.bottom - 2; y > r.top; y -= 4) for (let x = r.left + 2; x < r.right; x += 4) if (document.elementFromPoint(x, y) === el) return { x: x - r.left, y: y - r.top };
+    return null;
+  });
+  expect(empty, "the day has empty room to double-click").not.toBeNull();
+  await cell.dblclick({ position: empty! });
   const dlg = p.getByTestId("event-dialog");
   await dlg.locator('[name="title"]').fill("Figure class");
   await dlg.locator('[name="alarm"]').selectOption("15");
