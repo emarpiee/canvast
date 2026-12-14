@@ -4,6 +4,7 @@ import { plural } from "../doc/plural";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
 import { confirmDialog, promptDialog } from "../ui/confirm";
+import { redraw } from "../ui/redraw";
 import { CALENDAR_COLOURS } from "./ics";
 import { openMoreMenu } from "../ui/more-menu";
 import { capList, showMoreButton } from "../ui/show-more";
@@ -285,7 +286,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       setStatus(bar, [esc(`${open.length} open`), esc(`${open.filter((x) => taskDay(x.task) === now).length} today`), late > 0 && esc(`${late} late`), esc(`${all.length - open.length} done`), items.length !== open.length && esc(`${plural(items.length, "task")} shown`)], "");
     }
     if (!items.length) {
-      el.innerHTML = emptyHtml(ICONS.squareCheckBig, taskList === "today" ? "Nothing for today" : "No tasks here", taskList === "today" ? ["Add one above, or write <code>- [ ] a task</code> in any note: it shows here."] : ["Tasks are the checklist lines of your notes and boards."]);
+      redraw(el, emptyHtml(ICONS.squareCheckBig, taskList === "today" ? "Nothing for today" : "No tasks here", taskList === "today" ? ["Add one above, or write <code>- [ ] a task</code> in any note: it shows here."] : ["Tasks are the checklist lines of your notes and boards."]));
       return;
     }
     // grouped: Today (late first), Upcoming by day, the others by note
@@ -309,7 +310,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
           ["remove", ICONS.trash2, "Delete", "Take them out of their notes"],
         ].map(([a, icon, label, title]) => `<button type="button" class="assets-btn" data-batch="${a}" data-command="planner.changeTasks"${a === "due" || a === "priority" ? ' aria-haspopup="menu"' : ""} title="${title}">${icon}${label}</button>`).join("")}<span class="pl-batch-end"><button type="button" class="assets-btn" data-batch-all data-view-state title="Every task listed (Ctrl+A)">Select all</button><button type="button" class="layer-btn" data-batch-clear data-view-state aria-label="Clear the selection" title="Clear the selection (Esc)">${ICONS.x}</button></span></div>`
       : "";
-    el.innerHTML = batch + capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + (capped.long ? showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" }) : "");
+    // (the same markup leaves the list alone: a store's update never replaces the bar or a row being pressed)
+    redraw(el, batch + capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + (capped.long ? showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" }) : ""));
   };
   const quickRead = (): void => {
     const v = $<HTMLInputElement>("[data-quick]").value.trim();

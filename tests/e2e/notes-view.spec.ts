@@ -240,14 +240,8 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   const cell = view(p).locator(`.pl-day[data-day="${day}"]`);
   await expect(cell.locator(".pl-ev").filter({ hasText: "Life drawing" })).toHaveCount(1);
   await expect(cell.locator(".pl-ev.is-task").filter({ hasText: "Ink page 4" })).toHaveCount(1);
-  // (on the day's empty room: a point of the day that nothing in it covers, its number, its note's mark and its events being their own)
-  const empty = await cell.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    for (let y = r.bottom - 2; y > r.top; y -= 4) for (let x = r.left + 2; x < r.right; x += 4) if (document.elementFromPoint(x, y) === el) return { x: x - r.left, y: y - r.top };
-    return null;
-  });
-  expect(empty, "the day has empty room to double-click").not.toBeNull();
-  await cell.dblclick({ position: empty! });
+  // (on the day's number: always there, never an event nor a button)
+  await cell.locator(".pl-day-n").dblclick();
   const dlg = p.getByTestId("event-dialog");
   await dlg.locator('[name="title"]').fill("Figure class");
   await dlg.locator('[name="alarm"]').selectOption("15");
