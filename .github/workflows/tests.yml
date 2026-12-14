@@ -26,7 +26,7 @@ on:
       project:
         description: "With a spec: the browser set-up it runs in"
         type: choice
-        options: [chromium, chromium-cpu, chromium-dpr2, firefox]
+        options: [chromium, chromium-cpu, chromium-dpr2, firefox, desktop]
         default: chromium
       repeat:
         description: "With a spec: how many times it runs (a failure that comes now and then shows up)"
@@ -62,10 +62,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ inputs.project == 'firefox' && 'firefox' || 'chromium' }}
+      # (the desktop app: Electron under a virtual display, as the desktop job)
+      - if: ${{ inputs.project == 'desktop' }}
+        run: sudo apt-get update && sudo apt-get install -y xvfb
       - name: Run the test
         env:
           CANVAST_NO_MINIFY: ${{ inputs.readable && '1' || '' }}
-        run: npm run test:snap -- --project=${{ inputs.project }} --repeat-each=${{ inputs.repeat }} --trace=on --retries=0 ${{ inputs.spec }}
+          ELECTRON_DISABLE_SANDBOX: ${{ inputs.project == 'desktop' && '1' || '' }}
+        run: ${{ inputs.project == 'desktop' && 'xvfb-run -a ' || '' }}npm run test:snap -- --project=${{ inputs.project }} --repeat-each=${{ inputs.repeat }} --trace=on --retries=0 ${{ inputs.spec }}
       - name: Keep the results and traces
         if: always()
         uses: actions/upload-artifact@v4

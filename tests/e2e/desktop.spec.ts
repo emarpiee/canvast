@@ -3399,3 +3399,66 @@ test("deleted library items stay deleted after a restart: an unused one goes to 
     }
   }
 });
+
+test("the same words in a hidden note and a shown one: each stays where it is, the hidden one never shown, and deleting the shown one leaves the hidden one and its folder", async () => {
+  const ws = tempDir("canvast-ws-");
+  const words = Buffer.from("# Prompt\n\nA short prompt for a study.\n");
+  const hash = createHash("sha256").update(words).digest("hex");
+  const { app, page } = await launch(ws);
+  const lib = (...a: Parameters<typeof window.__canvastDebug.libraryOp>) => page.evaluate((a) => window.__canvastDebug.libraryOp(...a), a);
+  const flush = () => page.evaluate(() => window.__canvastDebug.flushStorage());
+  const state = (step: string) =>
+    page.evaluate(async (step) => {
+      const l = await window.__canvastDebug.assetListing();
+      return `${step}: ${JSON.stringify({ items: l.entries.map((e) => [e.name, e.hash.slice(0, 8), e.state, !!e.hidden, e.folderIds ?? []]), folders: l.folders.map((f) => [f.id, f.name, !!f.hidden]) })}`;
+    }, step);
+  const log: string[] = [];
+  try {
+    await page.getByTestId("import-input").setInputFiles({ name: "ai-prompt.md", mimeType: "text/markdown", buffer: words });
+    await expect.poll(() => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.length))).toBe(1);
+    expect((await page.evaluate(() => window.__canvastDebug.hiddenOp("set", "pw"))).ok).toBe(true);
+    await lib("createFolder", "fp", "Prompts");
+    await lib("file", hash, "fp");
+    await lib("hideFolder", "fp");
+    await flush();
+    log.push(await state("hidden"));
+    await page.evaluate(() => window.__canvastDebug.hiddenOp("lock"));
+    // The same words again, as a shown note (imported, and a copy put in the folder by hand).
+    await page.getByTestId("import-input").setInputFiles({ name: "ai-prompt.md", mimeType: "text/markdown", buffer: words });
+    await page.waitForTimeout(1500);
+    await flush();
+    log.push(await state("same words imported, locked"));
+    log.push(`files: ${files(ws).filter((f) => !f.startsWith(".canvast/")).join(", ")}`);
+  } finally {
+    await app.close();
+  }
+  mkdirSync(join(ws, "library", "Notes"), { recursive: true });
+  writeFileSync(join(ws, "library", "Notes", "ai-prompt.md"), words);
+  const again = await launch(ws);
+  try {
+    const p = again.page;
+    await p.waitForTimeout(4000);
+    const st = (step: string) => p.evaluate(async (step) => {
+      const l = await window.__canvastDebug.assetListing();
+      return `${step}: ${JSON.stringify({ items: l.entries.map((e) => [e.name, e.hash.slice(0, 8), e.state, !!e.hidden, e.folderIds ?? []]), folders: l.folders.map((f) => [f.id, f.name, !!f.hidden]) })}`;
+    }, step);
+    log.push(await st("copy by hand, restarted, locked"));
+    log.push(`files: ${files(ws).filter((f) => !f.startsWith(".canvast/")).join(", ")}`);
+    const shown = await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.filter((e) => !e.hidden && e.state === "active").map((e) => e.hash)));
+    if (shown.length) {
+      void p.evaluate((h) => window.__canvastDebug.runCommand("library.delete", { hash: h }, "test"), shown[0]!);
+      await p.getByTestId("confirm-ok").click();
+      await p.waitForTimeout(1500);
+      await p.evaluate(() => window.__canvastDebug.flushStorage());
+    }
+    log.push(await st("shown one deleted"));
+    expect((await p.evaluate(() => window.__canvastDebug.hiddenOp("check", "pw"))).ok).toBe(true);
+    await p.waitForTimeout(2000);
+    log.push(await st("unlocked"));
+    log.push(`files: ${files(ws).filter((f) => !f.startsWith(".canvast/")).join(", ")}`);
+  } finally {
+    await again.app.close();
+    console.log(`PROBE\n${log.join("\n")}`);
+  }
+  expect(log.join("\n"), "probe").toBe("(read the log)");
+});
