@@ -324,20 +324,21 @@ export class PlannerStore {
     // (one action's changes together: a card moved to another kanban is two files, a few tasks changed at once their notes)
     const steps: typeof from = [];
     while (from.length && (steps.length === 0 || (last.group !== undefined && from.at(-1)!.group === last.group))) steps.push(from.pop()!);
-    const done: typeof from = [];
+    // (on the other side at once, as it shows at once: a redo pressed right after an undo finds it, its save still on the way)
+    const to = redo ? this.undos : this.redos;
+    to.push(...[...steps].reverse());
     for (const step of steps) {
       const row = this.named(step.name);
       const [now, then] = redo ? [step.before, step.after] : [step.after, step.before];
       const r = row ? await this.edit(row.hash, (text) => (text === now ? then : null), false) : null;
       if (!r?.ok) {
         // (what could not be taken back stays where it was; what was, is kept to be made again)
-        from.push(...steps.slice(steps.indexOf(step)).reverse());
-        (redo ? this.undos : this.redos).push(...done.reverse());
+        const left = steps.slice(steps.indexOf(step));
+        for (const x of left) if (to.includes(x)) to.splice(to.indexOf(x), 1);
+        from.push(...left.reverse());
         return { ok: false, why: !row ? `“${step.name}” is not in the library any more.` : r && r.why === "refused" ? `“${titleOf(step.name)}” changed since: not ${redo ? "redone" : "undone"}.` : "It could not be saved." };
       }
-      done.push(step);
     }
-    (redo ? this.undos : this.redos).push(...done.reverse());
     return { ok: true, name: last.name };
   }
 
