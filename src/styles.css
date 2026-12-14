@@ -498,7 +498,7 @@ input[type="range"], .media-scrub, .tb-count[data-scrub] input, input[data-scrub
 }
 
 /* Tools and actions on the first row; the options of the current tool on a second row, so a long set of options never grows into the top-left controls. */
-.tb-options-row { flex: 1 1 100%; display: flex; flex-wrap: nowrap; justify-content: safe center; gap: var(--s-4); overflow-x: auto; scrollbar-width: none; }
+.tb-options-row { flex: 1 1 100%; display: flex; flex-wrap: nowrap; justify-content: safe center; gap: var(--s-4); overflow-x: auto; }
 .tb-options-row[hidden] { display: none; }
 .tb-options-row::-webkit-scrollbar { display: none; }
 .tb-options-row > .tb-group { flex: none; }
@@ -886,7 +886,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .text-editor b, .text-editor strong { font-weight: 700; }
 .text-editor a { color: inherit; text-decoration: underline; cursor: text; }
 /* The text format bar (ui/text-editor.ts) is a bar like the others (ADR 0128): a fixed place, top centre under the Properties bar, never attached to the text, scrolling sideways when it is wider than the room. */
-.text-format { position: absolute; z-index: var(--z-edge); left: 50%; top: calc(var(--bar-bottom, 56px) + var(--near)); transform: translateX(-50%); flex-wrap: nowrap; max-width: calc(100% - 2 * var(--edge)); overflow-x: auto; scrollbar-width: none; }
+.text-format { position: absolute; z-index: var(--z-edge); left: 50%; top: calc(var(--bar-bottom, 56px) + var(--near)); transform: translateX(-50%); flex-wrap: nowrap; max-width: calc(100% - 2 * var(--edge)); overflow-x: auto; }
 .text-format::-webkit-scrollbar { display: none; }
 .text-format.is-near { transform: none; z-index: var(--z-item-bar); } /* (placed just above the words being typed, as the Properties chips by the selection: placeAbove) */
 
@@ -2903,7 +2903,7 @@ button, select, input, textarea, summary, [role="tab"] { transition: background-
 .set-body.is-searching .set-tabs button[aria-selected="true"]:hover { background: var(--hud-hover); }
 .set-body.is-searching .set-tabs button[aria-selected="true"] .set-hits { color: var(--hud-accent-fg); background: var(--hud-accent); }
 /* Technical shows many segments: one row, each segment whole, that scrolls sideways (wheel or drag, no scrollbar) when it is longer than the bar; the shared fade at an end says there is more. */
-.hud-bottom > .hud-readout[data-mode="technical"] { flex-wrap: nowrap; justify-content: flex-start; column-gap: var(--s-10); overflow-x: auto; scrollbar-width: none; }
+.hud-bottom > .hud-readout[data-mode="technical"] { flex-wrap: nowrap; justify-content: flex-start; column-gap: var(--s-10); overflow-x: auto; }
 .hud-readout[data-mode="technical"] > *, .hud-readout[data-mode="technical"] .hud-diag > span { flex: none; }
 .hud-readout .hud-zoom { flex: none; }
 /* The pill shows the canvas's name only, with all its room; the board is in the tooltip and the menu (the text stays for assistive tools). */
@@ -2922,6 +2922,10 @@ button, select, input, textarea, summary, [role="tab"] { transition: background-
   .col-grip::after { content: ""; position: absolute; top: 50%; left: calc(-1 * var(--s-1)); width: var(--sp-2); height: var(--sp-10); transform: translateY(-50%); border-radius: var(--r-xs); background: var(--hud-muted); opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); pointer-events: none; }
   .col-grip:hover::after, .col-grip:focus-visible::after, .col-grip.is-dragging::after { opacity: 0.7; background: var(--hud-accent); }
   .col-grip:focus-visible { outline: none; }
+  /* (an edge under a part: notes split one above the other) */
+  .col-grip.is-row { width: auto; height: 0; margin-inline: 0; margin-block: calc(var(--s-8) / -2); }
+  .col-grip.is-row::before { inset: auto 0 auto 0; top: calc(var(--s-8) / -2); width: auto; height: calc(var(--s-8) / 2 + var(--sp-4)); cursor: row-resize; }
+  .col-grip.is-row::after { top: calc(-1 * var(--s-1)); left: 50%; width: var(--sp-10); height: var(--sp-2); transform: translateX(-50%); }
   .assets-body.is-viewing .col-grip[data-grip="side"], .assets-body.no-details .col-grip[data-grip="insp"], .assets-body:not(.has-inspector) .col-grip[data-grip="insp"] { display: none; }
   :root .assets-body.has-side-w > .assets-side { flex: 0 0 var(--side-w); }
   :root .assets-body.has-insp-w > .asset-inspector { flex: 0 0 var(--insp-w); }
@@ -3308,7 +3312,7 @@ dialog.export-dlg.is-multi[open] { display: flex; flex-direction: column; height
 
 /* Phones: the bottom bar keeps inside the screen (it scrolls sideways). */
 @media (max-width: 640px) {
-  .hud-controls { max-width: calc(100% - 2 * var(--edge)); overflow-x: auto; scrollbar-width: none; }
+  .hud-controls { max-width: calc(100% - 2 * var(--edge)); overflow-x: auto; }
   .hud-controls::-webkit-scrollbar { display: none; }
 }
 
@@ -3318,7 +3322,7 @@ dialog.export-dlg.is-multi[open] { display: flex; flex-direction: column; height
 }
 /* Small screens, Settings: the tabs are one row that scrolls sideways (the same cue as the bars); a group's title becomes a thin line between its tabs. */
 @media (max-width: 720px) {
-  .set-tabs { --cue-rest: var(--sp-6); padding-inline: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .set-tabs { --cue-rest: var(--sp-6); padding-inline: 0; flex-wrap: nowrap; overflow-x: auto; }
   .set-tabs::-webkit-scrollbar { display: none; }
   .set-tabs::before, .set-tabs::after { content: ""; flex: none; width: var(--cue-rest); }
   .set-tabs > button { flex: none; }
@@ -3679,7 +3683,7 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 /* (it follows what is selected on the canvas: the item-bar layer, under the edge bars and the panels, ADR 0096) */
 .props-near { position: absolute; z-index: var(--z-item-bar); display: flex; align-items: center; max-width: calc(100% - 2 * var(--edge)); }
 /* (on a small window the chips by the selection scroll sideways, with the cue at the end that has more, as the Actions bar does) */
-.props-near > .props-row { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.props-near > .props-row { min-width: 0; overflow-x: auto; }
 .props-lift { display: inline-grid; place-items: center; align-self: stretch; padding: 0 var(--s-2); color: var(--hud-muted); cursor: ns-resize; touch-action: none; opacity: 0.5; } /* (its grip: up or down only, the room between the chips and the selection) */
 .props-lift:hover { opacity: 1; color: var(--hud-fg); }
 .props-near > .props-row::-webkit-scrollbar { display: none; }
@@ -3850,14 +3854,15 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .pl-notes { list-style: none; margin: 0; padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-1); }
 .pl-note { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4) var(--s-6); border-radius: var(--r-md); cursor: pointer; }
 .pl-note:hover { background: var(--hud-hover); }
-.pl-note.is-open { background: var(--hud-accent); color: var(--hud-accent-fg); }
-.pl-note.is-open .pl-note-snippet, .pl-note.is-open .pl-note-meta, .pl-note.is-open .pl-tag, .pl-note.is-open .pl-chip { color: inherit; }
+.pl-note.is-focused { background: var(--hud-accent); color: var(--hud-accent-fg); }
+.pl-note.is-open:not(.is-focused) { box-shadow: inset var(--state-w) 0 0 var(--hud-accent); }
+.pl-note.is-focused :is(.pl-note-snippet, .pl-note-meta, .pl-tag, .pl-chip) { color: inherit; }
 .pl-note-title { display: flex; align-items: center; gap: var(--s-2); font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-note-snippet { color: var(--hud-muted); font-size: var(--text-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pl-note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); color: var(--hud-muted); font: var(--font-meta); }
 .pl-note-file { color: var(--hud-muted); font: var(--font-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-note-tags { display: flex; flex-wrap: wrap; gap: var(--s-1); }
-.pl-note.is-open :is(.pl-note-file, .tag-chip) { color: inherit; }
+.pl-note.is-focused :is(.pl-note-file, .tag-chip) { color: inherit; }
 .pl-note-kinds { display: flex; gap: var(--s-1); }
 .pl-lib-side { padding: 0; gap: 0; }
 .pl-lib-side > .assets-side { flex: 1 1 auto; min-height: 0; }
@@ -3870,6 +3875,33 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .pl-editor-title { flex: 1; min-width: 0; margin: 0; font: var(--weight-semibold) var(--text-lg) var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-editor-body { flex: 1; min-height: 0; display: flex; }
 .pl-editor-body > div { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.pl-editor-body > .pl-tab-page[hidden] { display: none; }
+/* The notes open (NoteTabs): groups of tabs, split side by side or one above the other; the focused group's bar is marked. */
+.pl-tabs-area { flex: 1; min-width: 0; min-height: 0; display: flex; }
+.pl-tabs-area.is-empty > .pl-group { background: transparent; border-style: dashed; }
+.pl-split { flex: 1; min-width: 0; min-height: 0; display: flex; gap: var(--near); }
+.pl-split[data-dir="column"] { flex-direction: column; }
+.pl-split > * { flex: 1 1 0; min-width: 0; min-height: 0; }
+.pl-split > .col-grip { flex: none; }
+.pl-split > .is-sized[style*="flex-basis"] { flex-grow: 0; flex-shrink: 0; }
+.pl-group { position: relative; }
+.pl-tabbar { gap: var(--s-2); padding-block: var(--s-2); }
+.pl-tablist { flex: 1; min-width: 0; display: flex; gap: var(--s-2); overflow-x: auto; }
+.pl-ntab { flex: 0 1 auto; min-width: var(--s-15); max-width: calc(var(--s-15) * 8); display: flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-2) var(--s-1) var(--s-4); border-radius: var(--r-sm); color: var(--hud-muted); cursor: pointer; }
+.pl-ntab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-ntab:hover { background: var(--hud-edge-soft); color: var(--hud-text); }
+.pl-ntab.is-on { background: var(--hud-edge-soft); color: var(--hud-text); }
+.pl-group.is-active .pl-ntab.is-on { box-shadow: inset 0 calc(-1 * var(--state-w)) 0 var(--hud-accent); }
+.pl-ntab-close { opacity: 0; }
+.pl-ntab:is(:hover, :focus-within, .is-on) .pl-ntab-close { opacity: 1; }
+.pl-tabbar-actions { flex: none; display: flex; align-items: center; gap: var(--s-1); }
+.pl-tab-gone { margin: auto; }
+/* (where a dragged tab or note goes: a group's tabs or middle, or one of its edges, split there) */
+.pl-group[data-drop]::after { content: ""; position: absolute; z-index: 3; pointer-events: none; inset: 0; background: color-mix(in oklch, var(--hud-accent) 18%, transparent); border: var(--state-w) solid var(--hud-accent); border-radius: var(--r-lg); }
+.pl-group[data-drop="left"]::after { right: 50%; }
+.pl-group[data-drop="right"]::after { left: 50%; }
+.pl-group[data-drop="top"]::after { bottom: 50%; }
+.pl-group[data-drop="bottom"]::after { top: 50%; }
 .pl-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-4); margin: auto; padding: var(--s-14) var(--s-8); text-align: center; color: var(--hud-muted); }
 .pl-empty > svg { width: var(--icon-xl); height: var(--icon-xl); }
 .pl-empty h3 { margin: 0; color: var(--hud-fg); font: var(--weight-semibold) var(--text-lg) var(--font-ui); }
@@ -4019,10 +4051,10 @@ button.pl-col-title:hover { background: var(--hud-hover); }
   .pl-page > .pl-side { display: none; }
   .pl-view.is-side-open .pl-page > .pl-side { display: flex; position: absolute; inset: 0; z-index: var(--z-item-pop); width: auto; box-shadow: var(--hud-lift); }
   .pl-list { flex: 1 1 auto; width: auto !important; }
-  .pl-page[data-page="notes"] > .pl-editor { display: none; }
-  .pl-page[data-page="notes"] > .pl-editor.is-beside { display: none !important; } /* (one note at a time on a small screen) */
+  .pl-page[data-page="notes"] > .pl-tabs-area { display: none; }
+  .pl-tabs-area .pl-group:not(.is-active) { display: none; } /* (one note at a time on a small screen: the focused tab's) */
   .pl-view.has-note .pl-page[data-page="notes"] > .pl-list { display: none; }
-  .pl-view.has-note .pl-page[data-page="notes"] > .pl-editor { display: flex; }
+  .pl-view.has-note .pl-page[data-page="notes"] > .pl-tabs-area { display: flex; }
   .pl-details { position: absolute; inset: 0; z-index: var(--z-item-bar); width: auto !important; }
   .pl-page[data-page="calendar"] { flex-direction: column; }
   .pl-page[data-page="calendar"] > .pl-main { flex: 1 1 auto; min-height: 50%; }

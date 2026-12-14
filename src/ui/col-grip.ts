@@ -8,6 +8,8 @@ export interface ColGrip {
   /** The column it sizes. */
   column: HTMLElement;
   side: "left" | "right";
+  /** "y": the edge is under the part (a split of notes one above the other): its height is sized, by the up and down arrows. Default "x". */
+  axis?: "x" | "y";
   min: number;
   /** At most this share of the column's parent (0..1), or these pixels. */
   max: number;
@@ -18,14 +20,17 @@ export interface ColGrip {
 }
 
 /** The grip's markup: a separator a person can drag or move with the arrow keys. */
-export const colGripHtml = (label: string, attrs = ""): string =>
-  `<div class="col-grip" role="separator" aria-orientation="vertical" aria-label="${label}" title="Drag to resize (double-click to reset)" tabindex="0" ${attrs}></div>`;
+export const colGripHtml = (label: string, attrs = "", axis: "x" | "y" = "x"): string =>
+  `<div class="col-grip${axis === "y" ? " is-row" : ""}" role="separator" aria-orientation="${axis === "y" ? "horizontal" : "vertical"}" aria-label="${label}" title="Drag to resize (double-click to reset)" tabindex="0" ${attrs}></div>`;
 
 export function wireColGrip(grip: HTMLElement, o: ColGrip): void {
-  const most = (): number => (o.max <= 1 ? (o.column.parentElement?.offsetWidth ?? 800) * o.max : o.max);
+  const y = o.axis === "y";
+  const dim = y ? "height" : "width";
+  const size = (): number => (y ? o.column.offsetHeight : o.column.offsetWidth);
+  const most = (): number => (o.max <= 1 ? ((y ? o.column.parentElement?.offsetHeight : o.column.parentElement?.offsetWidth) ?? 800) * o.max : o.max);
   const put = (w: number | null): void => {
-    if (w === null) o.column.style.removeProperty("flex-basis"), o.column.style.removeProperty("width");
-    else o.column.style.flexBasis = o.column.style.width = `${w}px`;
+    if (w === null) o.column.style.removeProperty("flex-basis"), o.column.style.removeProperty(dim);
+    else (o.column.style.flexBasis = `${w}px`), o.column.style.setProperty(dim, `${w}px`);
   };
   const fit = (w: number): number => Math.round(Math.max(o.min, Math.min(most(), w)));
   put(o.width);
@@ -36,9 +41,12 @@ export function wireColGrip(grip: HTMLElement, o: ColGrip): void {
     e.stopPropagation();
     grip.setPointerCapture(e.pointerId);
     grip.classList.add("is-dragging");
-    const x0 = e.clientX, w0 = o.column.offsetWidth;
+    const x0 = y ? e.clientY : e.clientX, w0 = size();
     let w = w0;
-    const move = (m: PointerEvent): void => put((w = fit(w0 + (o.side === "right" ? m.clientX - x0 : x0 - m.clientX))));
+    const move = (m: PointerEvent): void => {
+      const at = y ? m.clientY : m.clientX;
+      put((w = fit(w0 + (o.side === "right" ? at - x0 : x0 - at))));
+    };
     const up = (): void => {
       grip.removeEventListener("pointermove", move);
       grip.classList.remove("is-dragging");
@@ -55,10 +63,10 @@ export function wireColGrip(grip: HTMLElement, o: ColGrip): void {
   grip.addEventListener("dblclick", () => (put(null), o.set(null)));
   // view-state: (the arrow keys move the edge, as a drag)
   grip.addEventListener("keydown", (e) => {
-    const step = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
+    const step = e.key === (y ? "ArrowUp" : "ArrowLeft") ? -16 : e.key === (y ? "ArrowDown" : "ArrowRight") ? 16 : 0;
     if (!step) return;
     e.preventDefault();
-    const w = fit(o.column.offsetWidth + (o.side === "right" ? step : -step));
+    const w = fit(size() + (o.side === "right" ? step : -step));
     put(w);
     o.set(w);
   });

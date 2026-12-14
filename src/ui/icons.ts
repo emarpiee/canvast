@@ -367,6 +367,8 @@ import fileIcon from "lucide-static/icons/file.svg";
 import maximize from "lucide-static/icons/maximize.svg";
 import imageUpscale from "lucide-static/icons/image-upscale.svg";
 import panelRight from "lucide-static/icons/panel-right.svg";
+import columns2 from "lucide-static/icons/columns-2.svg";
+import rows2 from "lucide-static/icons/rows-2.svg";
 import starIcon from "lucide-static/icons/star.svg";
 import trash2 from "lucide-static/icons/trash-2.svg";
 import eraser from "lucide-static/icons/eraser.svg";
@@ -690,6 +692,8 @@ export const ICONS = {
   goToLink: clean(arrowUpRight),
   chevronUp: clean(chevronUp),
   panelRight: clean(panelRight),
+  columns2: clean(columns2),
+  rows2: clean(rows2),
   maximize: clean(maximize),
   imageUpscale: clean(imageUpscale),
   columns3: clean(columns3),

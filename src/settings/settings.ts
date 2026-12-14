@@ -230,6 +230,8 @@ export const SETTINGS = {
   /** The page of the Notes view open last (Notes, Tasks, Boards, Calendar). */
   // The Notes view's panels' widths, by panel (dragged by their edges).
   "planner.widths": { scope: "device", default: {}, validate: (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((n) => typeof n === "number" && n >= 0 && n <= 4000) ? (v as Record<string, number>) : undefined), effect: "immediate" } as Def<Record<string, number>>,
+  /** The notes open in the Notes view: its tabs and splits (NoteTabs). */
+  "planner.tabs": { scope: "device", default: "", validate: text(20000), effect: "immediate" } as Def<string>,
   "planner.tab": { scope: "device", default: "notes", validate: oneOf("notes", "tasks", "boards", "calendar"), effect: "immediate" } as Def<"notes" | "tasks" | "boards" | "calendar">,
   "notes.writeProps": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.codeColours": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,

@@ -1697,21 +1697,35 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 
 | Page | What it shows |
 | --- | --- |
-| **Notes** | The Library's own sidebar for notes (All notes, Favourites, Unfiled, the folders that hold notes and, under a line that folds, the other folders, each under its parents as in the Library, tags, with the same menus; a note dragged from the list onto a folder or a tag is filed or tagged there, and a new note goes in the folder chosen; its counts are of notes, and what is chosen, folded or opened there is its own, apart from the Library's), the notes of its choice, and the open note. Ctrl+click a note in the list to open it beside the open one (up to four side by side, each edited and saved on its own; Ctrl+click it again or its × closes it). All, Days and Kanban above the list narrow it to the day notes or the kanban. The status bar under the view says what is listed (the notes, the open note's words and when it changed, with the list's order at its right; on Tasks: open, today, late, done; on Kanban: its cards; on Calendar: the chosen day's events and tasks) |
+| **Notes** | The Library's own sidebar for notes (All notes, Favourites, Unfiled, the folders that hold notes and, under a line that folds, the other folders, each under its parents as in the Library, tags, with the same menus; a note dragged from the list onto a folder or a tag is filed or tagged there, and a new note goes in the folder chosen; its counts are of notes, and what is chosen, folded or opened there is its own, apart from the Library's), the notes of its choice, and the open note. Several notes open at once in tabs and splits (see [Tabs and splits](#tabs-and-splits)). All, Days and Kanban above the list narrow it to the day notes or the kanban. The status bar under the view says what is listed (the notes, the open note's words and when it changed, with the list's order at its right; on Tasks: open, today, late, done; on Kanban: its cards; on Calendar: the chosen day's events and tasks) |
 | **Tasks** | Every task of every note and kanban (see [Tasks](#tasks)) |
 | **Kanban** | One kanban at a time, its columns side by side (see [Kanban](#kanban)) |
 | **Calendar** | A month, with the chosen day's list beside it (see [Calendar](#calendar)) |
 
 | | |
 | --- | --- |
-| The list's footer | How many notes are listed, and the sort (last changed or name) |
 | A note in the list | Its title (its title property, else its first heading, else its file name), its file name, its tags as chips (a click shows the notes with that tag), its first words, its date and how many of its tasks are done |
-| The open note | In the notes editor beside the list; **Properties** shows its properties and details beside it (and hides them); **Place on the canvas** and **Show in the Library** are in its header too |
+| The open note | In the notes editor beside the list, in a tab (see [Tabs and splits](#tabs-and-splits)); **Properties** on a tab bar shows the focused note's properties and details beside the notes (and hides them); **⋯** there splits it, places it on the canvas or shows it in the Library |
 | Panel edges | Drag the edge between two panels to size them (kept for next time); a double-click gives a panel back its width |
 | A small screen | One pane at a time: the sidebar opens over the page from the button at its top left, a note opens over the list (✕ goes back), the day's list sits under the month, a kanban shows a column at a time |
 | Search | Finds notes by their title, file name, first words or tags, and tasks by their words or their note's name |
 | **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |
 | Turn it off | Settings > Notes > **Notes view**: the tab, its alarms and its commands go; every note, kanban and calendar stays a file of the library |
+
+#### Tabs and splits
+
+Keep a script beside its thumbnails, or a reference list above a draft: notes open in tabs, and groups of tabs sit side by side or one above the other, split again as far as wanted. One tab is the focused one (marked under its title): the properties, the list's highlight and the status bar follow it; the list marks the other notes open by a line at their left.
+
+| | |
+| --- | --- |
+| Click a note in the list | Opens it in the focused tab, or goes to it when it is open already |
+| **Ctrl+click** (⌘ on a Mac) | Opens it in a new tab; **Ctrl+Alt+click** opens it split to the right |
+| A new note, a new kanban, Today's note | Each opens in a new tab: the notes open stay open |
+| A tab | A click shows it; its × or a middle click closes it (asking first about changes not saved); a right click or the bar's **⋯**: **Split right**, **Split down**, **Place on canvas**, **Show in Library** |
+| Drag a tab | Onto another group's tabs or middle: moved there; onto the left, right, top or bottom of a note: split there. A note dragged from the list opens there the same way |
+| The edge between two splits | Drag it to size them (kept); a double-click gives them equal room |
+| Kept | The tabs and splits are kept on this device and open again with the view |
+| A small screen | Only the focused tab shows |
 
 ### Tasks
 
@@ -2949,7 +2963,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Speech balloons | Connectors join balloons in the same frame; two far apart in zoom may not connect |
 | ⚠️ Notes | No autosave and no version history: a saved note replaces the file |
 | Notes | Markdown holds no fonts, sizes or alignment: notes have none (inline HTML can colour words). Rich text notes of older versions (`.note.html`) open as pages of the library, not as notes. Embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A table's cells hold inline Markdown on one line. HTML other than the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) is drawn only in Preview, cleaned of scripts. No grammar or spelling check of the app's own. Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
-| Notes view | Alarms ring only while the app is open (one missed in the last day rings when it opens). An event's times are kept in the computer's own time: one made in another time zone shows at its local time. A calendar shows events that repeat by day, week, month or year; rarer rules (the last Friday of a month) show only their first time. Notes larger than 2 MB are listed but their tasks are not read. Its sidebar has no Properties list (a property is searched for in the Library); in a library of 20,000 items or more its counts are of the notes read so far. A kanban card has no colour of its own |
+| Notes view | Alarms ring only while the app is open (one missed in the last day rings when it opens). An event's times are kept in the computer's own time: one made in another time zone shows at its local time. A calendar shows events that repeat by day, week, month or year; rarer rules (the last Friday of a month) show only their first time. Notes larger than 2 MB are listed but their tasks are not read. Its sidebar has no Properties list (a property is searched for in the Library); in a library of 20,000 items or more its counts are of the notes read so far. A note is open in one tab at a time: opening it in another split moves it there. |
 | Angular gradient in SVG | Exported as a picture, not vectors, with a warning |
 | Varied fills | Repeat after 16 to 31 cells |
 | Pattern | No rotated sheets; at most 600 shapes |

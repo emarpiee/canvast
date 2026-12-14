@@ -85,13 +85,30 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(view(p).locator(".pl-note")).toHaveCount(1);
   await expect(view(p).locator(".pl-note-title")).toHaveText("Shopping");
   await view(p).locator(".pl-search").fill("");
-  // Ctrl+click: a second note opened beside the first, each its own editor; closed by its ×.
+  // Tabs and splits: Ctrl+click opens a note in a new tab (the first stays open); a new note opens in a tab of its own, never in place
+  // of the one open; the properties follow the focused tab; a tab dragged onto a note's right edge splits it there; its × closes it.
+  const tabsOf = view(p).locator(".pl-ntab");
+  const shown = view(p).locator(".pl-group.is-active .pl-tab-page:not([hidden]) .cm-content");
   await view(p).locator(".pl-note").filter({ hasText: "Shopping" }).click({ modifiers: ["ControlOrMeta"] });
-  await expect(view(p).locator(".pl-editor.is-beside .cm-content")).toContainText("paper");
-  await expect(view(p).locator(".pl-editor:not(.is-beside) .cm-content")).toContainText("Ink page 4");
+  await expect(tabsOf).toHaveCount(2);
+  await expect(shown).toContainText("paper");
   await expect(view(p).locator(".pl-note.is-open")).toHaveCount(2);
-  await view(p).locator(".pl-editor.is-beside [data-close-beside]").click();
-  await expect(view(p).locator(".pl-editor.is-beside")).toHaveCount(0);
+  await expect(view(p).locator(".pl-note.is-focused")).toContainText("Shopping");
+  await view(p).locator("[data-details-toggle]").first().click();
+  await expect(view(p).locator(".pl-details")).toContainText("Shopping");
+  await tabsOf.first().click();
+  await expect(shown).toContainText("Ink page 4");
+  await expect(view(p).locator(".pl-details")).not.toContainText("Shopping");
+  await view(p).locator("[data-details-toggle]").first().click();
+  await command(p, "planner.newNote", { name: "Thumbnails" });
+  await expect(tabsOf).toHaveCount(3);
+  await expect(tabsOf.filter({ hasText: "Ink" }), "the note open first is still open").toHaveCount(1);
+  await tabsOf.filter({ hasText: "Shopping" }).dragTo(view(p).locator(".pl-group").first(), { targetPosition: { x: 600, y: 300 } });
+  await expect(view(p).locator(".pl-split[data-dir='row'] > .pl-group")).toHaveCount(2);
+  await expect(view(p).locator(".pl-group.is-active .pl-ntab")).toHaveText(["Shopping"]);
+  await view(p).locator(".pl-group.is-active [data-tab-close]").click();
+  await expect(view(p).locator(".pl-group")).toHaveCount(1);
+  await expect(tabsOf).toHaveCount(2);
 
   // Tasks: Today holds the dated task; a task typed in plain words is read as it is typed and lands on its day with its alarm and priority.
   await tab(p, "tasks").click();

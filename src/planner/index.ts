@@ -1,3 +1,4 @@
+import type { OpenWhere } from "./note-tabs";
 import { commands } from "../commands/registry";
 import type { Day } from "./dates";
 import { AlarmClock, askNotifications } from "./alarms";
@@ -20,7 +21,7 @@ export interface Planner {
   view(): Promise<PlannerView>;
   /** The view if it is made already (so leaving it is at once, before the next view shows), else null. */
   made(): PlannerView | null;
-  show(tab?: PlannerTab, open?: { hash?: string; day?: Day }): Promise<void>;
+  show(tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere }): Promise<void>;
 }
 
 export interface InstallOptions extends PlannerDeps, Omit<ViewHostDeps, "store" | "clock"> {
@@ -44,7 +45,7 @@ export function installPlanner(o: InstallOptions): Planner {
     view
       ? Promise.resolve(view)
       : (making ??= import("./view").then(({ mountPlannerView }) => (view = mountPlannerView(o.root, { store, clock: () => clock, importFiles: o.importFiles, fileNote: o.fileNote, showInLibrary: o.showInLibrary, showCanvas: o.showCanvas, library: o.library }))));
-  const show = async (tab?: PlannerTab, open?: { hash?: string; day?: Day }): Promise<void> => {
+  const show = async (tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere }): Promise<void> => {
     o.enter();
     await (await getView()).show(tab, open);
   };

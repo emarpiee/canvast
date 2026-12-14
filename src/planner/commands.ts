@@ -1,3 +1,4 @@
+import type { OpenWhere } from "./note-tabs";
 import type { Command, Options, Result } from "../commands/types";
 import { REASON } from "../commands/types";
 import { ICONS } from "../ui/icons";
@@ -14,7 +15,7 @@ import { askNotifications } from "./alarms";
 export interface PlannerHost {
   store: PlannerStore;
   clock(): AlarmClock | null;
-  show(tab?: PlannerTab, open?: { hash?: string; day?: Day }): Promise<void>;
+  show(tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere }): Promise<void>;
 }
 
 export type PlannerTab = "notes" | "tasks" | "boards" | "calendar";
@@ -85,10 +86,11 @@ export function plannerCommands(h: PlannerHost): Command[] {
   return [
     {
       id: "go.notes", group: "Go to", title: "Notes view", kind: "go", icon: ICONS.notebookPen, hint: "Notes, tasks, kanban and calendars", risk: "edit", record: false, words: "planner tasks todo kanban board calendar agenda",
-      options: [{ name: "tab", type: "choice", doc: "The page to show", choices: PLANNER_TABS.map((t) => t.id) }, { name: "open", type: "id", doc: "A note, kanban or calendar to open" }, { name: "day", type: "text", doc: "A day to show (YYYY-MM-DD)" }],
+      options: [{ name: "tab", type: "choice", doc: "The page to show", choices: PLANNER_TABS.map((t) => t.id) }, { name: "open", type: "id", doc: "A note, kanban or calendar to open" }, { name: "day", type: "text", doc: "A day to show (YYYY-MM-DD)" }, { name: "where", type: "choice", doc: "Where a note opens: the focused tab, a new tab, split right or down", choices: ["here", "tab", "right", "down"] }],
       exec: async (o) => {
         const tab = str(o, "tab") as PlannerTab;
-        await h.show(tab || undefined, { ...(str(o, "open") ? { hash: str(o, "open") } : {}), ...(isDay(str(o, "day")) ? { day: str(o, "day") } : {}) });
+        const where = str(o, "where") as OpenWhere;
+        await h.show(tab || undefined, { ...(str(o, "open") ? { hash: str(o, "open") } : {}), ...(isDay(str(o, "day")) ? { day: str(o, "day") } : {}), ...(where ? { where } : {}) });
         return ok();
       },
     },
@@ -100,7 +102,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
         const name = freeName(store, base, ".md");
         const hash = await store.create(name, `# ${name.slice(0, -3)}\n\n`, str(o, "folder") || null);
         if (!hash) return fail("The note could not be made.");
-        await h.show("notes", { hash });
+        await h.show("notes", { hash, where: "tab" });
         return { ok: true, made: [hash] };
       },
     },
@@ -137,7 +139,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
         let hash = store.dayNote(day)?.hash;
         if (!hash) hash = (await store.create(dayNoteName(day), dayNoteText(day))) ?? undefined;
         if (!hash) return fail("The day's note could not be made.");
-        await h.show("notes", { hash });
+        await h.show("notes", { hash, where: "tab" });
         return ok(hash);
       },
     },

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.80 — Notes in tabs and splits (2026-12-14)
+
+- **Added:** notes open in tabs and splits in the Notes view: Ctrl+click opens a note in a new tab, Ctrl+Alt+click split to the right; a tab dragged onto another group's tabs moves there, onto a note's edge splits there (a note dragged from the list too); a tab's menu splits it right or down; the edges between splits are dragged to size them; the layout is kept ([Tabs and splits](README.md#tabs-and-splits))
+- **Fixed:** a new note (and a new kanban, Today's note) took the place of the note open; it opens in a new tab ([Tabs and splits](README.md#tabs-and-splits))
+- **Changed:** the properties beside the notes, the list's highlight and the status bar follow the focused tab; the other notes open are marked in the list ([The Notes view](README.md#the-notes-view))
+- **Fixed:** the Limitations said a kanban card has no colour of its own; it has, since 1.4.76 ([Limitations](README.md#limitations))
+
+### For developers
+
+- `go.notes` takes `where` (`here`, `tab`, `right`, `down`). New setting `planner.tabs` (this device). The shared column edge (`col-grip`) sizes heights too (`axis: "y"`).
+
 ## 1.4.79 — Kanban as CryptPad's, day notes keep their names (2026-12-14)
 
 - **Changed:** a kanban works as CryptPad's: a click on a card's title renames it in place (Enter on the last card starts a new one), its ✎ opens the card; each column has a ✎ (its title and colour) and, at its foot, a button that adds a card at its top and one that adds it at its end, written in place (Enter adds it and starts the next, Escape stops); columns are lanes as tall as the kanban; a card's or a column's colour fills it, its words dark or light to be read ([Kanban](README.md#kanban))

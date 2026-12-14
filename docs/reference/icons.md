@@ -186,6 +186,8 @@ One icon per function: two buttons that do different things never share an icon,
 | `maximize` | Full screen |
 | `merge` | Flatten a boolean group into one path (Actions bar) |
 | `split` | Release the shapes of a boolean group (Actions bar) |
+| `columns-2` | Split the notes open side by side (the Notes view's tabs) |
+| `rows-2` | Split the notes open one above the other (the Notes view's tabs) |
 | `minus` | Zoom out |
 | `mouse-pointer-2` | Select |
 | `mouse-pointer-ban` | Ignore the object that fills the view |
