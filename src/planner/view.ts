@@ -144,7 +144,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const renderNotesList = (): void => {
     const rows = store.rows.filter((r) => inScope(r) && matches(r));
     if (sort === "name") rows.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
-    const { shown: list, hidden } = capList(rows, LIST_CAP, listOpen);
+    const { shown: list, hidden, long } = capList(rows, LIST_CAP, listOpen);
     const el = $(`[data-list="notes"]`);
     const folderId = folderNow();
     const kindBtn = (k: NoteKind, label: string, title: string): string => `<button type="button" class="tag-chip is-filter" data-note-kind="${k}" data-view-state aria-pressed="${noteKind === k}" title="${title}">${label}</button>`;
@@ -155,7 +155,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         const title = store.titleOf(r);
         const on = r.name === focused()?.name;
         return `<li role="option" class="pl-note${on ? " is-focused" : ""}${openNames.has(r.name) ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${on}" tabindex="0" draggable="true" title="Open it; Ctrl+click: new tab; Ctrl+Alt: split right"><span class="pl-note-title" title="${esc(title)}">${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span><span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
-      }).join("")}</ul>${showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' })}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}`;
+      }).join("")}</ul>${long ? showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' }) : ""}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}`;
     notesStatus(rows.length);
   };
   /** The status bar on the Notes page: the notes listed; the open note's words and when it changed; the list's order. */
@@ -286,7 +286,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       (groups.get(key) ?? groups.set(key, []).get(key)!).push(x);
     }
     const capped = capList([...groups], 40, tasksOpen);
-    el.innerHTML = capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" });
+    el.innerHTML = capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + (capped.long ? showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" }) : "");
   };
   const quickRead = (): void => {
     const v = $<HTMLInputElement>("[data-quick]").value.trim();

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.82 — No "Show 0 more" under a short list (2026-12-14)
+
+- **Fixed:** the Notes view's list and Tasks showed a "Show 0 more" button under a short list ([The Notes view](README.md#the-notes-view))
+
+### For developers
+
+- The Notes view's test checks that a note dragged onto a folder is filed before it checks the sidebar, so a failure says which of the two broke.
+
 ## 1.4.81 — Tags of a note in the list in one row (2026-12-14)
 
 - **Changed:** a note's tags in the Notes view's list sit in one row under its first words, before its date (more scroll sideways, with no scrollbar); every tag is there, not only the first six ([The Notes view](README.md#the-notes-view))

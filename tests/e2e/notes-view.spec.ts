@@ -49,7 +49,10 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   const refs = view(p).locator('.assets-side .side-sep ~ li [data-scope^="folder:"]', { hasText: "References" });
   await expect(refs).toBeVisible();
   // A note dragged from the list onto it is filed there: the folder holds a note, so it is listed above the line.
+  const dragged = await view(p).locator(".pl-note").first().getAttribute("data-note");
   await view(p).locator(".pl-note").first().dragTo(refs);
+  await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.catalogEntries())).filter((e) => e.state === "active" && (e.folderIds ?? []).length).map((e) => e.name), "the dragged note is filed in the folder").toHaveLength(1);
+  expect(dragged).toBeTruthy();
   await expect(view(p).locator('.assets-side .side-sep ~ li [data-scope^="folder:"]', { hasText: "References" })).toHaveCount(0);
   await expect(view(p).locator('.assets-side [data-scope^="folder:"]', { hasText: "References" })).toContainText("1");
   // Back and forth between the views, with a change while the Library shows: the sidebar is always the view's own, never stuck lent.
