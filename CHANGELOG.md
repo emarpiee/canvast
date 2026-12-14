@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.87 — Double-click anywhere to write (2026-12-14)
+
+- **Fixed:** in Preview, a double-click on the note's empty room (under or beside its words) did nothing: anywhere in the note now opens it to write, at the nearest line or at the end ([Live, Source and Preview](README.md#live-source-and-preview))
+
 ## 1.4.86 — The tab worked in, at a glance (2026-12-14)
 
 - **Fixed:** with notes split side by side, every group's shown tab looked alike: the tab worked in now has the accent, as its note in the list; another group's shown tab stays soft and the others muted ([Tabs and splits](README.md#tabs-and-splits))

@@ -1497,7 +1497,7 @@ Switch a checklist between writing it and reading it: the mode list, each mode i
 | Moving between them | |
 | --- | --- |
 | Keys | `Ctrl+E` Preview and back, `Ctrl+Shift+E` Source and back; `Ctrl+4`, `Ctrl+5`, `Ctrl+6` Live, Source, Preview |
-| **Double-click in Preview** | Opens the words to write in: Live, the cursor where the double-click was, the block where it stood on screen. A double-click dragged over words selects them and stays in Preview; a link, a box, a picture or a diagram keeps its own press |
+| **Double-click in Preview** | Anywhere in the note, its empty room too, opens the words to write in: Live, the cursor where the double-click was (beside the words, the nearest line; under them, the end), the block where it stood on screen. A double-click dragged over words selects them and stays in Preview; a link, a box, a picture or a diagram keeps its own press |
 | Where it opens | Preview opens at the cursor's block, at the height the cursor had; back in Live or Source, the words open at the place being read |
 | Changes in Preview | A task ticked or its state changed in Preview is a step of the note's undo: `Ctrl+Z`, `Ctrl+Y` and the toolbar's Undo and Redo work there, and the page shows the text as it is |
 

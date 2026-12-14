@@ -902,11 +902,19 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   // view-state: (only the mode changes, as with the mode keys: the note's words are untouched)
   preview.addEventListener("dblclick", (e) => {
     const t = e.target as HTMLElement;
-    if (plain || !page.contains(t) || t.closest("a, button, input, img, video, audio, .task-state, .me-diagram, [data-wiki], [data-embed]")) return;
+    if (plain || t.closest("a, button, input, img, video, audio, .task-state, .me-diagram, [data-wiki], [data-embed]")) return;
     if (secondPress && Math.hypot(e.clientX - secondPress.x, e.clientY - secondPress.y) > 4) return;
     if (/\s/.test((getSelection()?.toString() ?? "").trim())) return; // (more than a word selected: a selection being made)
-    const block = t.closest<HTMLElement>("[data-from]");
-    const pos = Math.min((block ? sourceAt(block, e.clientX, e.clientY) : null) ?? Number(block?.dataset["from"] ?? view.state.selection.main.head), view.state.doc.length);
+    // (anywhere in the note, its empty room too: on its words, there; beside or between them, the nearest block's line; below them, its end)
+    const hit = t.closest<HTMLElement>("[data-from]");
+    const blocks = hit ? [] : [...page.querySelectorAll<HTMLElement>(":scope > [data-from]")];
+    const below = !hit && blocks.length > 0 && e.clientY > blocks[blocks.length - 1]!.getBoundingClientRect().bottom;
+    const away = (b: HTMLElement): number => {
+      const r = b.getBoundingClientRect();
+      return Math.max(r.top - e.clientY, e.clientY - r.bottom, 0);
+    };
+    const block = hit ?? (below ? null : blocks.reduce<HTMLElement | null>((best, b) => (!best || away(b) < away(best) ? b : best), null));
+    const pos = below ? view.state.doc.length : Math.min((block ? sourceAt(block, e.clientX, e.clientY) : null) ?? Number(block?.dataset["from"] ?? view.state.selection.main.head), view.state.doc.length);
     const y = block ? block.getBoundingClientRect().top - preview.getBoundingClientRect().top : 0;
     e.preventDefault();
     getSelection()?.removeAllRanges(); // (the word the double-click selected on the page)

@@ -1651,6 +1651,11 @@ test("the right-click menu highlights in colours; the link popover opens a linke
   await p.mouse.dblclick(w.x, w.y);
   await expect(note(p).locator(".me-preview")).toBeHidden();
   expect(await p.evaluate(() => { const s = getSelection()!; return (s.anchorNode?.textContent ?? "").slice(0, s.anchorOffset); })).toMatch(/ her?$/);
+  // Anywhere in the note, its empty room under the words too: there it writes at the end.
+  await command(p, "notes.liveOrPreview");
+  const room = (await note(p).locator(".me-preview").boundingBox())!;
+  await p.mouse.dblclick(room.x + room.width / 2, room.y + room.height - 12);
+  await expect(note(p).locator(".me-preview")).toBeHidden();
 });
 
 test("no menu, toolbar or popup runs out of the app's window: Turn into and the right-click menu at a note's last line, the canvas's menu at its corner", async ({ app }) => {
