@@ -1402,7 +1402,7 @@ Keep study notes on a reference: its facts as properties, the print embedded, a 
 | [Links and tags](#links-and-tags) | `[[links]]`, the link popover, backlinks, `#tags`, renames that follow |
 | [Properties](#properties-1) | YAML properties, types, automatic ones |
 | [Working with Obsidian](#working-with-obsidian) | Pasting from it and copying to it |
-| [The Notes view](#the-notes-view) | Every note by folder, tag or property, beside the editor |
+| [The Notes view](#the-notes-view) | Every note by folder or tag, beside the editor |
 | [Tasks](#tasks) | Every checklist line of every note, added in plain words, by day |
 | [Kanban](#kanban) | Columns of cards to drag, saved as notes |
 | [Calendar](#calendar) | A month of events, dated tasks and day notes |
@@ -1696,7 +1696,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 
 | Page | What it shows |
 | --- | --- |
-| **Notes** | The Library's own sidebar (folders, tags, properties, saved searches, with the same menus), the notes of its choice, and the open note. All, Days and Kanban above the list narrow it to the day notes or the kanban |
+| **Notes** | The Library's own sidebar for notes (All notes, Favourites, Unfiled, the folders that hold notes, tags, with the same menus; its counts are of notes, and what is chosen, folded or opened there is its own, apart from the Library's), the notes of its choice, and the open note. All, Days and Kanban above the list narrow it to the day notes or the kanban |
 | **Tasks** | Every task of every note and kanban (see [Tasks](#tasks)) |
 | **Kanban** | One kanban at a time, its columns side by side (see [Kanban](#kanban)) |
 | **Calendar** | A month, with the chosen day's list beside it (see [Calendar](#calendar)) |
@@ -1719,7 +1719,7 @@ Write `- [ ] Ink page 4` in any note and it is a task: the Tasks page gathers th
 | Type in the box at the top: `Ink page 4 fri 9am !high every week` | A task in the inbox note (Settings > Notes > **Inbox note**), on Friday, with an alarm at 9:00, high priority, repeating weekly. What it read shows under the box as you type |
 | Words it reads | A day (`today`, `tomorrow`, `fri`, `next week`, `in 3 days`, `dec 24`, `2026-12-24`), a time (`9am`, `14:30`, `at 5pm`), a priority (`!high`, `!med`, `!low`, `!!!`), a repeat (`every day`, `every 2 weeks`, `every weekday`) |
 | Today, Upcoming, Anytime, All, Done | What is due today and late, the next two weeks, the tasks with no day, all, and what was done (by the day it was ticked) |
-| Click a task | Opens it: its words, day, reminder, priority, state and repeat; **Open note**; **Delete** |
+| Click a task | Opens it: its title, tags, day, reminder, priority, state and repeat, saved as you change them; **Open note**; **Delete** |
 | Tick its box | Done, with today's date (`✅ 2026-12-14`) written in its note; a repeating task adds its next one above it |
 | Its **⋯** | Today, Tomorrow, Next week or No day; a reminder at a time; its priority; Doing; Open note; Delete |
 | A tag | Shows only the tasks with that `#tag` |
@@ -1734,7 +1734,7 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | --- | --- |
 | **New kanban** | A kanban with To do, Doing and Done |
 | Drag a card | Moves it, within a column or to another; into a column marked done it is ticked. While dragging, **Drop here to delete** shows under the columns |
-| Click a card | Opens it: its words, its notes (the lines under it), day, reminder, priority, state and repeat; **Delete** |
+| Click a card | Opens it: its title, its content (Markdown, drawn on the card), its tags as chips, day, reminder, priority, state and repeat. What you change is saved as you change it; **Close** or Escape ends it; **Delete** |
 | Type in a column's box, Enter | A new card at its end (a day, a time or `!high` in it are read as in the Tasks box) |
 | Click a column's name | Rename it in place (Enter keeps it, Escape leaves it) |
 | Drag a column's head | Moves the column |
@@ -2943,7 +2943,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Speech balloons | Connectors join balloons in the same frame; two far apart in zoom may not connect |
 | ⚠️ Notes | No autosave and no version history: a saved note replaces the file |
 | Notes | Markdown holds no fonts, sizes or alignment: notes have none (inline HTML can colour words). Rich text notes of older versions (`.note.html`) open as pages of the library, not as notes. Embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A table's cells hold inline Markdown on one line. HTML other than the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) is drawn only in Preview, cleaned of scripts. No grammar or spelling check of the app's own. Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
-| Notes view | Alarms ring only while the app is open (one missed in the last day rings when it opens). An event's times are kept in the computer's own time: one made in another time zone shows at its local time. A calendar shows events that repeat by day, week, month or year; rarer rules (the last Friday of a month) show only their first time. Notes larger than 2 MB are listed but their tasks are not read |
+| Notes view | Alarms ring only while the app is open (one missed in the last day rings when it opens). An event's times are kept in the computer's own time: one made in another time zone shows at its local time. A calendar shows events that repeat by day, week, month or year; rarer rules (the last Friday of a month) show only their first time. Notes larger than 2 MB are listed but their tasks are not read. Its sidebar has no Properties list (a property is searched for in the Library); in a library of 20,000 items or more its counts are of the notes read so far. A kanban card has no colour of its own |
 | Angular gradient in SVG | Exported as a picture, not vectors, with a warning |
 | Varied fills | Repeat after 16 to 31 cells |
 | Pattern | No rotated sheets; at most 600 shapes |

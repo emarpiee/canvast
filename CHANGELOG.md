@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.66 — Kanban cards as on a kanban board (2026-12-14)
+
+- **Changed:** a card or a task opened to edit saves what you change as you change it (no Save or Cancel), has a Title, its tags as chips to add and take off, and a card's content in Markdown, drawn on the card with its tags ([Kanban](README.md#kanban))
+- **Changed:** the Notes view's sidebar is for notes: it lists only the folders that hold notes (or nothing yet) and counts only notes; Similar pictures, Missing, Trash, File types, Canvas tags and saved searches are not shown; what is chosen, folded or opened there is its own, apart from the Library's, and kept for next time ([The Notes view](README.md#the-notes-view))
+- **Fixed:** the Notes view could list no notes when the Library was left on a choice holding none (a file type, a folder of pictures) ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.65 — Details that reach the open file (2026-12-14)
 
 - **Fixed:** in the Notes view and beside a canvas, **Show at the top of the note** in a note's Properties did nothing; it moves them to the top of the note open there, as in the Library ([The Notes view](README.md#the-notes-view))

@@ -235,7 +235,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
         if (!c) return null;
         if (str(o, "text").trim()) c.text = str(o, "text").trim().replace(/\s*\n\s*/g, " ");
         // (its notes: the lines indented under it, as the plugin writes a card's other lines; a blank line would end the card)
-        if (typeof o["body"] === "string") c.more = o["body"].split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim()).map((l) => `    ${l.trimStart()}`);
+        if (typeof o["body"] === "string") c.more = o["body"].split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim()).map((l) => `    ${l}`);
         if (typeof o["checked"] === "boolean") c.checked = o["checked"];
         return b;
       }),

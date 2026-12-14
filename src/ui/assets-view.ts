@@ -674,7 +674,27 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
 
   // What the user chose to hide (the details panel, the viewer's controls) is remembered on this device.
   const UI_KEY = "canvast.assets.ui";
-  const ui: { details: boolean; bar: boolean; layout: "grid" | "list"; order: ColumnId[]; hidden: ColumnId[]; closed: string[]; folded: string[]; opened: string[]; chooser: ChooserView; tagsInline: boolean; sideSort: Record<keyof typeof SIDE_SORTS, SideSort>; pinned: string[]; expanded: string[]; sections: string[]; detailSections: string[]; views: Record<string, SavedLook>; filters: { usage: string; sort: string; reversed: boolean; scope: string }; colW: Partial<Record<ColumnId, number>>; thumb: number | null; listThumb: number; fontSample: number; fontTry: string; sheetH: number | null; sideW: number | null; inspW: number | null } = { details: true, bar: true, layout: "grid", order: [...DEFAULT_COLUMN_ORDER], hidden: [...DEFAULT_HIDDEN], closed: [], folded: [], opened: [], chooser: "tree", tagsInline: false, sideSort: { folders: "az", tag: "az", ctag: "az", types: "many", saved: "own" }, pinned: [], expanded: [], sections: [...SIDE_SECTIONS], detailSections: [...DETAIL_SECTIONS], views: {}, filters: { ...NO_FILTERS }, colW: {}, thumb: null, listThumb: 96, fontSample: 0, fontTry: "", sheetH: null, sideW: null, inspW: null };
+  /** The sidebar lent to another view (lendSide): the Notes view's. */
+  let sideLent = false;
+  /** The sidebar's own look (its sections folded, folders and tags opened, sorts, lists shown whole, order): the library's, and a second one for the Notes view, apart. */
+  type SideUi = { closed: string[]; folded: string[]; opened: string[]; expanded: string[]; tagsInline: boolean; sideSort: Record<keyof typeof SIDE_SORTS, SideSort>; sections: string[] };
+  function freshSideUi(): SideUi {
+    return { closed: [], folded: [], opened: [], expanded: [], tagsInline: false, sideSort: { folders: "az", tag: "az", ctag: "az", types: "many", saved: "own" }, sections: [...SIDE_SECTIONS] };
+  }
+  /** What was stored of a sidebar's look, checked, onto it. */
+  const takeSideUi = (saved: Partial<SideUi>, into: SideUi): void => {
+    if (Array.isArray(saved.closed)) into.closed = saved.closed.filter((c) => typeof c === "string").slice(0, 8);
+    if (Array.isArray(saved.folded)) into.folded = saved.folded.filter((c) => typeof c === "string").slice(0, 20000);
+    if (Array.isArray(saved.opened)) into.opened = saved.opened.filter((c) => typeof c === "string").slice(0, 20000);
+    if (typeof saved.tagsInline === "boolean") into.tagsInline = saved.tagsInline;
+    for (const id of Object.keys(SIDE_SORTS) as Array<keyof typeof SIDE_SORTS>) {
+      const way = saved.sideSort?.[id];
+      if (way && (SIDE_SORTS[id] as readonly SideSort[]).includes(way)) into.sideSort[id] = way;
+    }
+    if (Array.isArray(saved.expanded)) into.expanded = saved.expanded.filter((c) => typeof c === "string").slice(0, 8);
+    if (Array.isArray(saved.sections)) into.sections = sectionOrder(saved.sections, SIDE_SECTIONS);
+  };
+  const ui: { details: boolean; bar: boolean; layout: "grid" | "list"; order: ColumnId[]; hidden: ColumnId[]; closed: string[]; folded: string[]; opened: string[]; chooser: ChooserView; tagsInline: boolean; sideSort: Record<keyof typeof SIDE_SORTS, SideSort>; pinned: string[]; expanded: string[]; sections: string[]; detailSections: string[]; views: Record<string, SavedLook>; filters: { usage: string; sort: string; reversed: boolean; scope: string }; colW: Partial<Record<ColumnId, number>>; thumb: number | null; listThumb: number; fontSample: number; fontTry: string; sheetH: number | null; sideW: number | null; inspW: number | null; notesSide: SideUi } = { details: true, bar: true, layout: "grid", order: [...DEFAULT_COLUMN_ORDER], hidden: [...DEFAULT_HIDDEN], closed: [], folded: [], opened: [], chooser: "tree", tagsInline: false, sideSort: { folders: "az", tag: "az", ctag: "az", types: "many", saved: "own" }, pinned: [], expanded: [], sections: [...SIDE_SECTIONS], detailSections: [...DETAIL_SECTIONS], views: {}, filters: { ...NO_FILTERS }, colW: {}, thumb: null, listThumb: 96, fontSample: 0, fontTry: "", sheetH: null, sideW: null, inspW: null, notesSide: freshSideUi() };
   /** What was stored, checked, onto `ui`: only the keys it has (at the start, all; later, what another page changed: see the storage listener). */
   const takeSaved = (saved: Partial<typeof ui>): void => {
     if (typeof saved.details === "boolean") ui.details = saved.details;
@@ -697,17 +717,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (typeof saved.sideW === "number" && saved.sideW >= SIDE_W.min && saved.sideW <= SIDE_W.max) ui.sideW = saved.sideW;
     if (typeof saved.inspW === "number" && saved.inspW >= INSP_W.min && saved.inspW <= INSP_W.max) ui.inspW = saved.inspW;
     if (typeof saved.sheetH === "number" && saved.sheetH >= 120 && saved.sheetH <= 2000) ui.sheetH = saved.sheetH;
-    if (Array.isArray(saved.closed)) ui.closed = saved.closed.filter((c) => typeof c === "string").slice(0, 8);
-    if (Array.isArray(saved.folded)) ui.folded = saved.folded.filter((c) => typeof c === "string").slice(0, 20000);
-    if (Array.isArray(saved.opened)) ui.opened = saved.opened.filter((c) => typeof c === "string").slice(0, 20000);
+    takeSideUi(saved, ui);
+    if (saved.notesSide && typeof saved.notesSide === "object") takeSideUi(saved.notesSide, ui.notesSide);
     if (saved.chooser === "inline" || saved.chooser === "tree") ui.chooser = saved.chooser;
-    if (typeof saved.tagsInline === "boolean") ui.tagsInline = saved.tagsInline;
     if (Array.isArray(saved.pinned)) ui.pinned = saved.pinned.filter((c) => typeof c === "string").slice(0, 2000); // (where pins were kept before 0.54.47: taken once, below)
-    for (const id of Object.keys(SIDE_SORTS) as Array<keyof typeof SIDE_SORTS>) {
-      const way = saved.sideSort?.[id];
-      if (way && (SIDE_SORTS[id] as readonly SideSort[]).includes(way)) ui.sideSort[id] = way;
-    }
-    if (Array.isArray(saved.expanded)) ui.expanded = saved.expanded.filter((c) => typeof c === "string").slice(0, 8);
     if (saved.colW && typeof saved.colW === "object") {
       for (const c of ui.order.map(colOf)) {
         const w = (saved.colW as Record<string, unknown>)[c.id];
@@ -722,7 +735,6 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       const f = saved.filters as Partial<typeof ui.filters>;
       ui.filters = { usage: typeof f.usage === "string" ? f.usage : "all", sort: typeof f.sort === "string" ? f.sort : "newest", reversed: f.reversed === true, scope: typeof f.scope === "string" ? f.scope : "all" };
     }
-    if (Array.isArray(saved.sections)) ui.sections = sectionOrder(saved.sections, SIDE_SECTIONS);
     if (saved.views && typeof saved.views === "object") ui.views = saved.views;
     if (Array.isArray(saved.detailSections)) ui.detailSections = sectionOrder(saved.detailSections, DETAIL_SECTIONS);
     if (Array.isArray(saved.hidden)) {
@@ -744,10 +756,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
    * subfolders opened slowly with all of them open); a tag tree's rows start open and fold as you fold them (`ui.folded`).
    */
   const isTagKey = (k: string): boolean => /^c?tag:/.test(k);
-  const isOpen = (k: string): boolean => (isTagKey(k) ? !ui.folded.includes(k) : ui.opened.includes(k));
+  /** The sidebar's look in use: the Notes view's own while it is lent there. */
+  const su = (): SideUi => (sideLent ? ui.notesSide : ui);
+  const isOpen = (k: string): boolean => (isTagKey(k) ? !su().folded.includes(k) : su().opened.includes(k));
   const setOpen = (k: string, open: boolean): void => {
-    if (isTagKey(k)) ui.folded = open ? ui.folded.filter((x) => x !== k) : [...ui.folded.filter((x) => x !== k), k];
-    else ui.opened = open ? [...ui.opened.filter((x) => x !== k), k] : ui.opened.filter((x) => x !== k);
+    if (isTagKey(k)) su().folded = open ? su().folded.filter((x) => x !== k) : [...su().folded.filter((x) => x !== k), k];
+    else su().opened = open ? [...su().opened.filter((x) => x !== k), k] : su().opened.filter((x) => x !== k);
   };
   // (the kept filters: an option the menus do not have any more is not taken)
   if ([...usageSel.options].some((o) => o.value === ui.filters.usage)) usageSel.value = ui.filters.usage;
@@ -1906,7 +1920,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   /** Keep the filters (not the search) with the layout, and show the reset button only when one is not its default, or a search narrows the list (it filters too). */
   const keepFilters = (): void => {
-    const f = { usage: usageSel.value, sort: sortSel.value, reversed, scope: beforeHidden?.scope ?? scope }; // (hidden mode's scope is not kept)
+    const f = { usage: usageSel.value, sort: sortSel.value, reversed, scope: sideLent ? libScope : (beforeHidden?.scope ?? scope) }; // (the Notes view's choice is not the library's) // (hidden mode's scope is not kept)
     // The button says what is on screen: in hidden mode its own scope, never the one kept for when it ends (that one, which the button cannot reset from here, left it shown and doing nothing).
     resetFiltersBtn.hidden = f.usage === NO_FILTERS.usage && f.sort === NO_FILTERS.sort && !f.reversed && scope === NO_FILTERS.scope && !search.value.trim();
     if (JSON.stringify(f) === JSON.stringify(ui.filters)) return;
@@ -2116,24 +2130,51 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   let lastSideHtml = "";
   /** The sidebar: its rows filter what is listed (view state); New folder is a command (ADR 0205). */
   /** The sidebar lent to another view (lendSide), and who follows its choice (onScope). */
-  let sideLent = false;
+  /** While lent, the sidebar has a choice of its own (notes only): the library's is kept for when it comes back. */
+  let libScope = "all", notesScope = "all";
   const sideHome = { parent: side.parentElement!, next: side.nextSibling };
   const scopeFns = new Set<() => void>();
   const markSide = (): void => {
     for (const el of side.querySelectorAll<HTMLElement>(".side-item, .side-sec-toggle, [data-side-sort]")) el.dataset["viewState"] = "";
     markCommands(side, [['[data-folder-action="new"]', "folder.new"], ["[data-folder-action=rename]", "folder.rename"], ["[data-folder-action=move]", "folder.move"]]);
   };
+  /**
+   * The library as the Notes view's sidebar sees it: its notes, and the folders that hold one (or hold nothing yet, as a folder just
+   * made), with the folders above them. Read again only for a new listing.
+   */
+  let notesMemo: { of: CatalogListing; l: CatalogListing; counts: SideCounts } | null = null;
+  const notesListing = (l: CatalogListing): { l: CatalogListing; counts: SideCounts } => {
+    if (notesMemo?.of === l) return notesMemo;
+    const entries = l.entries.filter((e) => noteKindOf(e.name));
+    // shortcut: a library listed a page at a time (20,000 items or more) is counted from the notes read so far; count them where the library is when it matters
+    const counts = countSideOf(entries, allFolders, hiddenMode, concealedIds);
+    const all = countSide(l).folders, notes = counts.folders;
+    const byId = new Map(l.folders.map((f) => [f.id, f]));
+    const keep = new Set<string>();
+    for (const f of l.folders) {
+      if (!(notes.get(f.id) ?? 0) && (all.get(f.id) ?? 0)) continue; // (only pictures or other files in it: not the Notes view's)
+      for (let x: AssetFolder | undefined = f; x && !keep.has(x.id); x = x.parentId ? byId.get(x.parentId) : undefined) keep.add(x.id);
+    }
+    notesMemo = { of: l, l: { ...l, entries, folders: l.folders.filter((f) => keep.has(f.id)) }, counts };
+    return notesMemo;
+  };
+  const listingNow = (): CatalogListing | null => listing;
   const renderSide = (): void => {
     requestAnimationFrame(markSide);
     if (scopeFns.size) queueMicrotask(() => { for (const fn of [...scopeFns]) fn(); });
-    if (!listing) return;
+    const whole = listingNow();
+    if (!whole) return;
+    const notesOnly = sideLent;
+    // (lent to the Notes view, the sidebar is of the notes: what it lists, counts and offers is read from the library's notes alone)
+    const notes = notesOnly ? notesListing(whole) : null;
+    const listing = notes?.l ?? whole;
     // (a hidden folder's name typed in the box does not outlast the Hidden items; a folder being named is not searched away)
     if (sideFindHidden !== hiddenMode) {
       sideFindHidden = hiddenMode;
       sideFind.folders = sideFind.tag = sideFind.ctag = "";
     }
     if (naming) sideFind.folders = "";
-    const counts = countSide(listing);
+    const counts = notes?.counts ?? countSide(listing);
     const tagCounts = counts.tags;
     const typeCounts = counts.types;
     const ro = session.readOnly;
@@ -2158,7 +2199,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const findBox = (id: SideFind, noun: string): string => `<input type="search" class="side-find" data-side-find="${id}" data-testid="side-find-${id}" value="${esc(sideFind[id])}" placeholder="Search ${noun}" aria-label="Search ${noun}" maxlength="120">`;
     const sortBtn = (id: keyof typeof SIDE_SORTS): string => {
       const ways: readonly SideSort[] = SIDE_SORTS[id];
-      const now = ui.sideSort[id];
+      const now = su().sideSort[id];
       const next = ways[(ways.indexOf(now) + 1) % ways.length]!;
       const word = `Sorted ${SIDE_SORT_LOOK[now].word}. Change to ${SIDE_SORT_LOOK[next].word}`;
       return `<button type="button" class="side-add" data-side-sort="${id}" data-testid="side-sort-${id}" aria-label="${word}" title="${word}">${SIDE_SORT_LOOK[now].icon}</button>`;
@@ -2167,7 +2208,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const folderAge = new Map((listing.folderOrder ?? []).map((id, i) => [id, i]));
     const ageOf = (f: AssetFolder): number => folderAge.get(f.id) ?? folderAge.size; // (not in the listing yet: just made)
     const folderSorted = (list: AssetFolder[]): AssetFolder[] => {
-      const way = ui.sideSort.folders;
+      const way = su().sideSort.folders;
       return way === "az" ? list : list.sort((a, b) => (way === "za" ? b.name.localeCompare(a.name) : way === "new" ? ageOf(b) - ageOf(a) : ageOf(a) - ageOf(b)) || a.name.localeCompare(b.name));
     };
     const findingFolders = sideFind.folders.trim() !== "";
@@ -2215,7 +2256,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       );
     /** A section with a header that folds it away (remembered on this device) and an optional add button. */
     const section = (id: string, title: string, add: string, body: string): string => {
-      const closed = ui.closed.includes(id);
+      const closed = su().closed.includes(id);
       return `<section class="side-sec${closed ? " is-closed" : ""}" data-sec="${id}">
         <div class="side-head" draggable="true" title="Drag to move (Alt+Up/Down)"><button type="button" class="side-sec-toggle" data-sec-toggle="${id}" aria-expanded="${!closed}" aria-label="${title}">${closed ? ICONS.chevronRight : ICONS.chevronDown}<h2>${title}</h2></button>${add}</div>
         ${closed ? "" : body}</section>`;
@@ -2224,7 +2265,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const capped = (id: keyof typeof SIDE_SHOWN, rows: Array<{ html: string; active: boolean }>, finding = false): string => {
       const limit = SIDE_SHOWN[id];
       if (finding || !capList(rows, limit, false).long) return rows.map((r) => r.html).join("");
-      const open = ui.expanded.includes(id);
+      const open = su().expanded.includes(id);
       const shown = open ? rows : rows.filter((r, i) => i < limit || r.active); // (the row in use always shows)
       return `${shown.map((r) => r.html).join("")}<li class="side-show-row">${showMoreButton({ open, hidden: rows.length - shown.length, attrs: `data-show-all="${id}" data-testid="side-show-all"` })}</li>`;
     };
@@ -2240,7 +2281,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     // The tags and the canvas tags: a tree on `/`, or all in a row with their whole names.
     sideTagLabels.clear();
     const tagList = (o: { scope: "tag" | "ctag"; labels: readonly string[]; shown: keyof typeof SIDE_SHOWN; word: string; cls: string; n: (id: string) => number; active: (id: string) => boolean; title?: (id: string) => string | undefined; menu: (id: string, own: boolean, nested: boolean, label: string) => string }): { rows: string; head: string; find: string; empty: string | null } => {
-      const nodes = pathNodes([...o.labels].sort((a, b) => (ui.sideSort[o.scope] === "za" ? b.localeCompare(a) : a.localeCompare(b))).map((l) => ({ id: l, name: l, value: l })));
+      const nodes = pathNodes([...o.labels].sort((a, b) => (su().sideSort[o.scope] === "za" ? b.localeCompare(a) : a.localeCompare(b))).map((l) => ({ id: l, name: l, value: l })));
       const kids = new Map<string | null, typeof nodes>();
       for (const t of nodes) kids.set(t.parent, [...(kids.get(t.parent) ?? []), t]);
       const full = (id: string): string => sideTagLabels.get(`${o.scope}:${id}`) ?? id;
@@ -2259,11 +2300,11 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         walkTree([root], (t) => (kids.get(t.id) ?? []).filter((k) => found.keep.has(k.id)), (t) => finding || isOpen(`${o.scope}:${t.id}`), (t, at) =>
           row(t, t.name, { depth: at.depth, cls: "tree-row", before: treeGuides(at.depth, at.last, at.conts) + treeSlot(at, `data-tag-twist="${o.scope}:${esc(t.id)}"`) }),
         );
-      const rows = ui.tagsInline
+      const rows = su().tagsInline
         ? capped(o.shown, nodes.filter((t) => t.value !== null && hit.has(t.id)).map((t) => ({ active: o.active(t.id), html: row(t, t.value!, { cls: o.cls }) })), finding)
         : capped(o.shown, (kids.get(null) ?? []).filter((t) => found.keep.has(t.id)).map((t) => ({ active: nodes.some((x) => (x.id === t.id || x.id.startsWith(`${t.id}/`)) && o.active(x.id)), html: tree(t) })), finding);
-      const view = ui.tagsInline ? "Show as a tree" : "Show in a row";
-      const head = (nodes.length ? `<button type="button" class="side-add" data-tags-view aria-label="${view}" title="${view}">${ui.tagsInline ? ICONS.listTree : ICONS.wrapText}</button>` : "") + (o.labels.length > 1 ? sortBtn(o.scope) : "") + (ui.tagsInline || finding ? "" : foldAllBtn(`data-tags-fold="${o.scope}"`, o.word, parents));
+      const view = su().tagsInline ? "Show as a tree" : "Show in a row";
+      const head = (nodes.length ? `<button type="button" class="side-add" data-tags-view aria-label="${view}" title="${view}">${su().tagsInline ? ICONS.listTree : ICONS.wrapText}</button>` : "") + (o.labels.length > 1 ? sortBtn(o.scope) : "") + (su().tagsInline || finding ? "" : foldAllBtn(`data-tags-fold="${o.scope}"`, o.word, parents));
       return { rows, head, find: nodes.length ? findBox(o.scope, o.word) : "", empty: finding ? `No ${o.word} match.` : null };
     };
     const tagSection = tagList({
@@ -2300,7 +2341,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     });
     // Saved searches, one click away, each with the look it was saved with: in the person's order, with a name of their own and how many each finds.
     const savedList = parseSaved(settings.get(savedKey())) ?? [];
-    const savedWay = ui.sideSort.saved;
+    const savedWay = su().sideSort.saved;
     const savedShown = savedWay === "own" ? savedList : [...savedList].sort((a, b) => savedWay === "many" ? (savedCount(b.q, b.m) ?? 0) - (savedCount(a.q, a.m) ?? 0) || (a.n || a.q).localeCompare(b.n || b.q) : savedWay === "za" ? (b.n || b.q).localeCompare(a.n || a.q) : (a.n || a.q).localeCompare(b.n || b.q));
     const savedRows = savedShown.map((s) => {
       const at = savedList.indexOf(s);
@@ -2324,15 +2365,15 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const scopeName = scopeNameOf(tagCounts);
     side.dataset["open"] = String(sideOpen);
     const html = `
-      <button type="button" class="side-collapse" data-side-toggle aria-expanded="${sideOpen}">${ICONS.panelLeft}<span class="side-label">Library: ${esc(scopeName)}</span>${sideOpen ? ICONS.chevronUp : ICONS.chevronDown}</button>
+      <button type="button" class="side-collapse" data-side-toggle aria-expanded="${sideOpen}">${ICONS.panelLeft}<span class="side-label">${notesOnly ? "Notes" : "Library"}: ${esc(scopeName)}</span>${sideOpen ? ICONS.chevronUp : ICONS.chevronDown}</button>
       <div class="side-body">
         <ul class="side-list side-views">
-          ${item("all", hiddenMode ? "All hidden items" : "All items", hiddenMode ? counts.hidden : counts.shown, { icon: ICONS.images })}
+          ${item("all", notesOnly ? "All notes" : hiddenMode ? "All hidden items" : "All items", hiddenMode ? counts.hidden : counts.shown, { icon: ICONS.images })}
           ${item("favorites", "Favourites", counts.favourites, { icon: ICONS.star })}
           ${item("unfiled", "Unfiled", counts.unfiled, { icon: ICONS.folderX })}
-          ${pagesNow() ? "" : item("similar", "Similar pictures", similar().reduce((n, g) => n + g.length, 0), { icon: ICONS.copyCheck })}
-          ${counts.missing || scope === "missing" ? item("missing", "Missing", counts.missing, { icon: ICONS.fileMissing }) : ""}
-          ${desktopBridge() ? item("trash", "Trash", trashCount, { icon: ICONS.trashBin }) : ""}
+          ${notesOnly || pagesNow() ? "" : item("similar", "Similar pictures", similar().reduce((n, g) => n + g.length, 0), { icon: ICONS.copyCheck })}
+          ${!notesOnly && (counts.missing || scope === "missing") ? item("missing", "Missing", counts.missing, { icon: ICONS.fileMissing }) : ""}
+          ${!notesOnly && desktopBridge() ? item("trash", "Trash", trashCount, { icon: ICONS.trashBin }) : ""}
         </ul>
         ${section(
           "folders",
@@ -2340,17 +2381,17 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           (listing.folders.length > 1 ? sortBtn("folders") : "") + foldAll + addBtn('data-folder-action="new" data-id="" data-testid="folder-new"', "New folder"),
           `${listing.folders.length ? findBox("folders", "folders") : ""}<ul class="side-list" data-testid="folder-tree">
             ${naming?.kind === "new" && naming.parent === null ? nameInput("", "Name of the new folder") : ""}
-            ${capped("folders", [...folderSorted(listing.folders.filter((f) => pinnedNow.has(f.id))), ...folderSorted(listing.folders.filter((f) => f.parentId === null && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))))].map((f) => ({ html: `<li class="folder-group${folderKids(f.id).length && (findingFolders || !ui.folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f)}</ul></li>`, active: pinnedNow.has(f.id) || [...scopeFolders(scope), naming?.kind === "rename" ? naming.id : "", naming?.kind === "new" ? (naming.parent ?? "") : ""].some((id) => id && folderSubtree(listing!.folders, f.id).has(id)) })), findingFolders) || (naming ? "" : `<li class="side-empty">${findingFolders ? "No folders match." : "No folders yet."}</li>`)}
+            ${capped("folders", [...folderSorted(listing.folders.filter((f) => pinnedNow.has(f.id))), ...folderSorted(listing.folders.filter((f) => f.parentId === null && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))))].map((f) => ({ html: `<li class="folder-group${folderKids(f.id).length && (findingFolders || !su().folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f)}</ul></li>`, active: pinnedNow.has(f.id) || [...scopeFolders(scope), naming?.kind === "rename" ? naming.id : "", naming?.kind === "new" ? (naming.parent ?? "") : ""].some((id) => id && folderSubtree(listing!.folders, f.id).has(id)) })), findingFolders) || (naming ? "" : `<li class="side-empty">${findingFolders ? "No folders match." : "No folders yet."}</li>`)}
           </ul>`,
         )}
-        ${section(
+        ${notesOnly ? "" : section(
           "types",
           "File types",
           typeCounts.size > 1 ? sortBtn("types") : "",
           `<ul class="tag-cloud type-cloud" data-testid="type-list">
             ${
               capped("types", [...typeCounts]
-                .sort((a, b) => (ui.sideSort.types === "many" ? b[1] - a[1] : 0) || (ui.sideSort.types === "za" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0])))
+                .sort((a, b) => (su().sideSort.types === "many" ? b[1] - a[1] : 0) || (su().sideSort.types === "za" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0])))
                 .map(([k, n]) => ({ html: item(`ext:${k}`, `.${esc(k.toUpperCase())}`, n, { cls: "is-tag is-type" }).replace("<button ", `<button title="Files ending in .${esc(k)}. Search .${esc(k)} to find them (Ctrl+click: add to the filter)" `), active: picked.has(`ext:${k}`) }))) || `<li class="side-empty">No files yet.</li>`
             }
           </ul>`,
@@ -2359,23 +2400,23 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           "tags",
           "Tags",
           tagSection.head,
-          `${tagSection.find}<ul class="${ui.tagsInline ? "tag-cloud" : "side-list"}" data-testid="tag-list">
+          `${tagSection.find}<ul class="${su().tagsInline ? "tag-cloud" : "side-list"}" data-testid="tag-list">
             ${tagSection.rows || `<li class="side-empty">${tagSection.empty ?? "No tags yet. Add them in the details."}</li>`}
           </ul>`,
         )}
-        ${section(
+        ${notesOnly ? "" : section(
           "ctags",
           "Canvas tags",
           canvasTagSection.head,
-          `${canvasTagSection.find}<ul class="${ui.tagsInline ? "tag-cloud" : "side-list"}" data-testid="canvas-tag-list">
+          `${canvasTagSection.find}<ul class="${su().tagsInline ? "tag-cloud" : "side-list"}" data-testid="canvas-tag-list">
             ${canvasTagSection.rows || `<li class="side-empty">${canvasTagSection.empty ?? "No tags on canvases yet. Tag items on a canvas (Layers panel)."}</li>`}
           </ul>`,
         )}
-        ${savedRows.length ? section("saved", "Saved searches", savedRows.length > 1 ? sortBtn("saved") : "", `<ul class="side-list" data-testid="side-saved">${capped("saved", savedRows)}</ul>`) : ""}
+        ${!notesOnly && savedRows.length ? section("saved", "Saved searches", savedRows.length > 1 ? sortBtn("saved") : "", `<ul class="side-list" data-testid="side-saved">${capped("saved", savedRows)}</ul>`) : ""}
       </div>`;
     // Drawn again only when something in it changed (a redraw for a pick or a look read leaves it, its scroll and its input alone).
-    if (html + ui.sections.join() === lastSideHtml && side.firstElementChild) return;
-    lastSideHtml = html + ui.sections.join();
+    if (html + su().sections.join() === lastSideHtml && side.firstElementChild) return;
+    lastSideHtml = html + su().sections.join();
     // (the box being typed in is drawn again: the keyboard stays in it, at the same place)
     const typing = document.activeElement instanceof HTMLInputElement && side.contains(document.activeElement) && document.activeElement.dataset["sideFind"] ? { id: document.activeElement.dataset["sideFind"], at: document.activeElement.selectionStart } : null;
     side.innerHTML = html;
@@ -2383,7 +2424,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const secs = new Map([...side.querySelectorAll<HTMLElement>("[data-sec]")].map((s) => [s.dataset["sec"]!, s]));
     const last = [...secs.values()].at(-1);
     const after = last?.nextSibling ?? null;
-    for (const id of ui.sections) {
+    for (const id of su().sections) {
       const s = secs.get(id);
       if (s && last?.parentNode) last.parentNode.insertBefore(s, after);
     }
@@ -4057,9 +4098,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     key: "sec",
     head: ".side-head",
     keyHead: "[data-sec-toggle]",
-    order: () => ui.sections,
+    order: () => su().sections,
     set: (order) => {
-      ui.sections = order;
+      su().sections = order;
       saveUi();
       renderSide();
     },
@@ -4222,14 +4263,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     }
     if (b.dataset["showAll"]) {
       const id = b.dataset["showAll"];
-      ui.expanded = ui.expanded.includes(id) ? ui.expanded.filter((x) => x !== id) : [...ui.expanded, id];
+      su().expanded = su().expanded.includes(id) ? su().expanded.filter((x) => x !== id) : [...su().expanded, id];
       saveUi();
       renderSide();
       return;
     }
     if (b.dataset["secToggle"]) {
       const id = b.dataset["secToggle"];
-      ui.closed = ui.closed.includes(id) ? ui.closed.filter((x) => x !== id) : [...ui.closed, id];
+      su().closed = su().closed.includes(id) ? su().closed.filter((x) => x !== id) : [...su().closed, id];
       saveUi();
       renderSide();
       return;
@@ -4254,13 +4295,13 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (b.dataset["sideSort"]) {
       const id = b.dataset["sideSort"] as keyof typeof SIDE_SORTS;
       const ways: readonly SideSort[] = SIDE_SORTS[id];
-      ui.sideSort[id] = ways[(ways.indexOf(ui.sideSort[id]) + 1) % ways.length]!;
+      su().sideSort[id] = ways[(ways.indexOf(su().sideSort[id]) + 1) % ways.length]!;
       saveUi();
       renderSide();
       return;
     }
     if (b.hasAttribute("data-tags-view")) {
-      ui.tagsInline = !ui.tagsInline;
+      su().tagsInline = !su().tagsInline;
       saveUi();
       renderSide();
       return;
@@ -5574,10 +5615,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       if (!host) {
         if (!sideLent) return;
         sideLent = false;
+        (notesScope = scope), (scope = libScope);
         side.classList.remove("is-lent");
         sideHome.parent.insertBefore(side, sideHome.next);
         return;
       }
+      if (!sideLent) (libScope = scope), (scope = notesScope);
       sideLent = true;
       side.classList.add("is-lent");
       host.append(side);

@@ -7,7 +7,8 @@ import { plural } from "../doc/plural";
 import { readBoard } from "./kanban";
 import { readTasks } from "./tasks";
 import { taskChips, taskWords } from "./parts";
-import { taskDialog } from "./task-dialog";
+import { cardContent, taskDialog } from "./task-dialog";
+import { cleanHtml, renderMarkdown } from "../markdown-editor";
 import type { PlannerStore } from "./store";
 
 /**
@@ -82,8 +83,8 @@ export class BoardView {
           <header class="pl-col-head" draggable="true" title="Drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Rename: ${esc(c.title)}">${esc(c.title)}</button><span class="pl-count" title="${esc(c.complete ? plural(c.cards.length, "card") : `${open} open of ${c.cards.length}`)}">${c.cards.length}</span>${c.complete ? `<span class="pl-col-mark" title="Cards moved here are ticked">${ICONS.check}</span>` : ""}<button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.renameColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
           <ol class="pl-cards" data-cards="${ci}">${cols[ci]!
             .map(({ card, t, at }, ki) => {
-              const words = t?.text ?? card.text;
-              return `<li class="pl-card${card.checked ? " is-checked" : ""}" draggable="true" data-card="${ki}" ${at ? `data-line="${at.line}" data-raw="${esc(at.raw)}"` : ""} ${shows(t) ? "" : "hidden"} tabindex="0" title="Click to open it; drag to move it">${`<input type="checkbox" class="pl-check" data-command="planner.editCard" ${card.checked ? "checked" : ""} aria-label="${esc(card.checked ? `Not done: ${words}` : `Done: ${words}`)}">`}<span class="pl-card-body"><span class="pl-card-text">${taskWords(words)}</span>${t ? `<span class="pl-chips">${taskChips(t)}</span>` : ""}${card.more.length ? `<span class="pl-card-more">${esc(card.more.map((l) => l.trim()).join(" ").slice(0, 160))}</span>` : ""}</span></li>`;
+              const words = (t?.text ?? card.text).replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, "").trim();
+              return `<li class="pl-card${card.checked ? " is-checked" : ""}" draggable="true" data-card="${ki}" ${at ? `data-line="${at.line}" data-raw="${esc(at.raw)}"` : ""} ${shows(t) ? "" : "hidden"} tabindex="0" title="Click to open it; drag to move it">${`<input type="checkbox" class="pl-check" data-command="planner.editCard" ${card.checked ? "checked" : ""} aria-label="${esc(card.checked ? `Not done: ${words}` : `Done: ${words}`)}">`}<span class="pl-card-body"><span class="pl-card-text">${taskWords(words)}</span>${t?.tags.length ? `<span class="pl-card-tags">${t.tags.map((x) => `<span class="tag-chip">#${esc(x)}</span>`).join("")}</span>` : ""}${t ? `<span class="pl-chips">${taskChips(t)}</span>` : ""}${card.more.length ? `<div class="pl-card-more">${cleanHtml(renderMarkdown(cardContent(card.more)))}</div>` : ""}</span></li>`;
             })
             .join("")}</ol>
           <input type="text" class="pl-add" data-add-card="${ci}" data-command="planner.addCard" placeholder="Add a card" aria-label="Add a card to ${esc(c.title)}" title="Enter adds it; a day, a time or !high in it is read">
@@ -130,8 +131,10 @@ export class BoardView {
       if (ren) return this.rename(ren, Number(ren.closest<HTMLElement>("[data-col]")!.dataset["col"]));
       const tag = t.closest<HTMLElement>("[data-board-tag]");
       if (tag) return void (this.tags.has(tag.dataset["boardTag"]!) ? this.tags.delete(tag.dataset["boardTag"]!) : this.tags.add(tag.dataset["boardTag"]!), this.render());
+      // (a link in a card's content does not take the app away: the card opens, where it can be followed from its note)
+      if (t.closest(".pl-card-more a")) e.preventDefault();
       const card = t.closest<HTMLElement>("[data-card]");
-      if (card && !t.closest("a, button, input")) this.open(card);
+      if (card && !t.closest("button, input")) this.open(card);
     });
     // view-state: (titles only: how the cards show)
     el.addEventListener("change", (e) => {
