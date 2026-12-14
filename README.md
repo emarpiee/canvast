@@ -1696,7 +1696,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 
 | Page | What it shows |
 | --- | --- |
-| **Notes** | The Library's own sidebar for notes (All notes, Favourites, Unfiled, the folders that hold notes and, under a line that folds, the other folders, tags, with the same menus; a note dragged from the list onto a folder or a tag is filed or tagged there, and a new note goes in the folder chosen; its counts are of notes, and what is chosen, folded or opened there is its own, apart from the Library's), the notes of its choice, and the open note. All, Days and Kanban above the list narrow it to the day notes or the kanban |
+| **Notes** | The Library's own sidebar for notes (All notes, Favourites, Unfiled, the folders that hold notes and, under a line that folds, the other folders, each under its parents as in the Library, tags, with the same menus; a note dragged from the list onto a folder or a tag is filed or tagged there, and a new note goes in the folder chosen; its counts are of notes, and what is chosen, folded or opened there is its own, apart from the Library's), the notes of its choice, and the open note. Ctrl+click a note in the list to open it beside the open one (up to four side by side, each edited and saved on its own; Ctrl+click it again or its × closes it). All, Days and Kanban above the list narrow it to the day notes or the kanban |
 | **Tasks** | Every task of every note and kanban (see [Tasks](#tasks)) |
 | **Kanban** | One kanban at a time, its columns side by side (see [Kanban](#kanban)) |
 | **Calendar** | A month, with the chosen day's list beside it (see [Calendar](#calendar)) |

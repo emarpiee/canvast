@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.77 — Notes side by side (2026-12-14)
+
+- **Added:** in the Notes view, Ctrl+click a note in the list to open it beside the open one: up to four notes side by side, each edited and saved on its own; its × or another Ctrl+click closes it ([Notes view](README.md#the-notes-view))
+- **Fixed:** in the Notes view's sidebar, a folder with no note whose parent has notes was listed under the line as if it were a top folder; the folders there now show under their parents, as in the Library ([Notes view](README.md#the-notes-view))
+
 ## 1.4.76 — Kanban cards as CryptPad's (2026-12-14)
 
 - **Changed:** a kanban's card is a card, as on CryptPad's kanban, not a task: opened, it has a **Title**, its **Content** written in the notes editor with its toolbar (paragraphs kept), its **Tags** and a **Colour**; no tick box, day or priority, and cards are no longer listed on the Tasks page or the calendar ([Kanban](README.md#kanban))

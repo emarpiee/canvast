@@ -4007,6 +4007,7 @@ button.pl-col-title:hover { background: var(--hud-hover); }
   .pl-view.is-side-open .pl-page > .pl-side { display: flex; position: absolute; inset: 0; z-index: var(--z-item-pop); width: auto; box-shadow: var(--hud-lift); }
   .pl-list { flex: 1 1 auto; width: auto !important; }
   .pl-page[data-page="notes"] > .pl-editor { display: none; }
+  .pl-page[data-page="notes"] > .pl-editor.is-beside { display: none !important; } /* (one note at a time on a small screen) */
   .pl-view.has-note .pl-page[data-page="notes"] > .pl-list { display: none; }
   .pl-view.has-note .pl-page[data-page="notes"] > .pl-editor { display: flex; }
   .pl-details { position: absolute; inset: 0; z-index: var(--z-item-bar); width: auto !important; }

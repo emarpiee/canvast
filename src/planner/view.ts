@@ -64,6 +64,9 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   let openName = "";
   let openView: OpenView | null = null;
   let openBoard: BoardView | null = null;
+  /** Notes open beside the first (Ctrl+click in the list), by name: each its own editor, saved as the first is. */
+  const beside = new Map<string, { el: HTMLElement; view: OpenView | null; board: BoardView | null }>();
+  const BESIDE_MAX = 3;
   let listOpen = false;
   // Tasks page
   let taskList: TaskList = "today";
@@ -154,7 +157,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         const tasks = store.tasksOf(r.hash);
         const open = tasks.filter((t) => !isDone(t)).length;
         const title = store.titleOf(r);
-        return `<li role="option" class="pl-note${r.name === openName ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${r.name === openName}" tabindex="0" draggable="true" title="Open it; drag it onto a folder or tag"><span class="pl-note-title" title="${esc(title)}">${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.slice(0, 6).map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span><span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
+        return `<li role="option" class="pl-note${r.name === openName || beside.has(r.name) ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${r.name === openName || beside.has(r.name)}" tabindex="0" draggable="true" title="Open it; Ctrl+click: beside the open one"><span class="pl-note-title" title="${esc(title)}">${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.slice(0, 6).map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span><span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
       }).join("")}</ul>${showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' })}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}
       <div class="pl-list-foot"><span class="pl-muted">${esc(plural(rows.length, noteKind === "boards" ? "kanban" : "note"))}</span><button type="button" class="layer-btn" data-sort data-view-state aria-label="Sorted by ${sort === "modified" ? "last changed" : "name"}" title="Sorted by ${sort === "modified" ? "last changed" : "name"}: sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}</button></div>`;
   };
@@ -206,10 +209,49 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (b) b.setAttribute("aria-pressed", String(on)), (b.title = `${on ? "Hide" : "Show"} its properties and details`);
     void showDetails(on ? (store.named(openName)?.hash ?? null) : null);
   };
+  /** A note opened beside the ones open (up to four side by side), its own editor; a second Ctrl+click on it closes it. */
+  async function openBeside(hash: string): Promise<void> {
+    const r = store.row(hash);
+    if (!r || r.kind === "calendar") return;
+    if (beside.has(r.name)) return closeBeside(r.name);
+    if (!openName) return openNote(hash);
+    if (r.name === openName) return;
+    if (beside.size >= BESIDE_MAX) return say(`Four notes at most side by side: close one first.`);
+    const el = document.createElement("section");
+    el.className = "pl-editor is-beside";
+    el.dataset["beside"] = r.name;
+    el.innerHTML = `<div class="pl-editor-head"><h2 class="pl-editor-title" title="${esc(r.name)}">${esc(r.title)}</h2><button type="button" class="layer-btn" data-close-beside data-view-state aria-label="Close" title="Close">${ICONS.x}</button></div><div class="pl-editor-body viewer-note"><div></div></div>`;
+    const after = [...root.querySelectorAll<HTMLElement>('[data-page="notes"] > .pl-editor')].pop()!;
+    after.after(el);
+    const pane: { el: HTMLElement; view: OpenView | null; board: BoardView | null } = { el, view: null, board: null };
+    beside.set(r.name, pane);
+    renderNotesList();
+    const body = el.querySelector<HTMLElement>(".pl-editor-body > div")!;
+    if (r.kind === "board") return void (pane.board = new BoardView(body, store, hash));
+    const rec = await store.deps.assets.record(hash).catch(() => undefined);
+    const k = rec ? await viewKindOf({ hash, name: r.name, blob: rec.blob }) : null;
+    if (!rec || !k || beside.get(r.name) !== pane) return;
+    try {
+      pane.view = await k.open(body, { hash, name: r.name, blob: rec.blob }, store.deps, { ...place, root: () => el, close: () => void closeBeside(r.name) });
+    } catch (err) {
+      say(`This note could not be opened (“${r.name}”): ${(err as Error).message}.`);
+    }
+  }
+  async function closeBeside(name: string): Promise<void> {
+    const pane = beside.get(name);
+    if (!pane || (pane.view && !(await pane.view.leave()))) return;
+    pane.view?.close(true);
+    pane.board?.destroy();
+    pane.el.remove();
+    beside.delete(name);
+    renderNotesList();
+  }
+
   async function openNote(hash: string, asText = false): Promise<void> {
     const r = store.row(hash);
     if (!r) return;
     if (r.kind === "calendar") return show("calendar", { hash });
+    if (beside.has(r.name)) return; // (open beside already: it stays where it is)
     if (openName === r.name && (openView || openBoard) && !asText === !!openBoard) return;
     if (!(await closeEditor())) return;
     openName = r.name;
@@ -448,7 +490,9 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (t.closest("[data-more-notes]")) return void ((listOpen = !listOpen), renderNotesList());
     if (t.closest("[data-more-tasks]")) return void ((tasksOpen = !tasksOpen), renderTasks());
     const note = t.closest<HTMLElement>("[data-note]");
-    if (note) return void openNote(note.dataset["note"]!);
+    if (note) return void (e.ctrlKey || e.metaKey ? openBeside(note.dataset["note"]!) : openNote(note.dataset["note"]!));
+    const shut = t.closest<HTMLElement>("[data-close-beside]");
+    if (shut) return void closeBeside(shut.closest<HTMLElement>("[data-beside]")!.dataset["beside"]!);
     const nn = t.closest<HTMLElement>("[data-new-note]");
     if (nn) return void pressCommand("planner.newNote", { folder: nn.dataset["newNote"] || folderNow() });
     if (t.closest("[data-today-note]")) return void pressCommand("planner.openDay", { day: today() });

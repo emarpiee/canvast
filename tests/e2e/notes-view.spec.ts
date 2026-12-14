@@ -82,6 +82,13 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(view(p).locator(".pl-note")).toHaveCount(1);
   await expect(view(p).locator(".pl-note-title")).toHaveText("Shopping");
   await view(p).locator(".pl-search").fill("");
+  // Ctrl+click: a second note opened beside the first, each its own editor; closed by its ×.
+  await view(p).locator(".pl-note").filter({ hasText: "Shopping" }).click({ modifiers: ["ControlOrMeta"] });
+  await expect(view(p).locator(".pl-editor.is-beside .cm-content")).toContainText("paper");
+  await expect(view(p).locator(".pl-editor:not(.is-beside) .cm-content")).toContainText("Ink page 4");
+  await expect(view(p).locator(".pl-note.is-open")).toHaveCount(2);
+  await view(p).locator(".pl-editor.is-beside [data-close-beside]").click();
+  await expect(view(p).locator(".pl-editor.is-beside")).toHaveCount(0);
 
   // Tasks: Today holds the dated task; a task typed in plain words is read as it is typed and lands on its day with its alarm and priority.
   await tab(p, "tasks").click();

@@ -2227,7 +2227,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const ownIds = new Set(others.map((f) => f.id));
     // (folded at first; open while one of them is the folder in use, as a folded folder opens to it)
     const othersOpen = findingFolders || su().expanded.includes("other-folders") || scopeFolders(scope).some((id) => ownIds.has(id));
-    const otherFolders = folderSorted(others.filter((f) => !(f.parentId && ownIds.has(f.parentId)) && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))));
+    // (shown as the library shows them, from the roots down: a folder with no note under a parent with notes keeps that parent above it)
+    const byId = new Map(allListed.map((f) => [f.id, f]));
+    const belowIds = new Set<string>();
+    for (const f of others) for (let at: AssetFolder | undefined = f; at && !belowIds.has(at.id); at = at.parentId ? byId.get(at.parentId) : undefined) belowIds.add(at.id);
+    const below = allListed.filter((f) => belowIds.has(f.id));
+    const otherFolders = folderSorted(below.filter((f) => !(f.parentId && belowIds.has(f.parentId)) && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))));
     /** A folder's row, then its subfolders' rows (of `pool`: the listed folders, or the Notes view's folders with no note), in the app's one tree. */
     const treeOf = (root: AssetFolder, pool: readonly AssetFolder[] = listing!.folders): string =>
       walkTree([root], (f) => kidsIn(pool, f.id), (f) => findingFolders || isOpen(f.id), (f, at) =>
@@ -2389,7 +2394,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           `${listing.folders.length ? findBox("folders", "folders") : ""}<ul class="side-list" data-testid="folder-tree">
             ${naming?.kind === "new" && naming.parent === null ? nameInput("", "Name of the new folder") : ""}
             ${capped("folders", [...folderSorted(listing.folders.filter((f) => pinnedNow.has(f.id))), ...folderSorted(listing.folders.filter((f) => f.parentId === null && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))))].map((f) => ({ html: `<li class="folder-group${folderKids(f.id).length && (findingFolders || !su().folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f)}</ul></li>`, active: pinnedNow.has(f.id) || [...scopeFolders(scope), naming?.kind === "rename" ? naming.id : "", naming?.kind === "new" ? (naming.parent ?? "") : ""].some((id) => id && folderSubtree(listing!.folders, f.id).has(id)) })), findingFolders) || (naming || otherFolders.length ? "" : `<li class="side-empty">${findingFolders ? "No folders match." : "No folders yet."}</li>`)}
-            ${otherFolders.length ? `<li class="side-sep"><button type="button" class="side-sep-btn" data-show-all="other-folders" data-view-state data-testid="other-folders" aria-expanded="${othersOpen}" aria-label="Other folders" title="${othersOpen ? "Fold" : "Show"} the folders with no note">${othersOpen ? ICONS.chevronDown : ICONS.chevronRight}<span class="side-n">${others.length}</span></button></li>${othersOpen ? otherFolders.map((f) => `<li class="folder-group${kidsIn(others, f.id).length && (findingFolders || !su().folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f, others)}</ul></li>`).join("") : ""}` : ""}
+            ${otherFolders.length ? `<li class="side-sep"><button type="button" class="side-sep-btn" data-show-all="other-folders" data-view-state data-testid="other-folders" aria-expanded="${othersOpen}" aria-label="Other folders" title="${othersOpen ? "Fold" : "Show"} the folders with no note">${othersOpen ? ICONS.chevronDown : ICONS.chevronRight}<span class="side-n">${others.length}</span></button></li>${othersOpen ? otherFolders.map((f) => `<li class="folder-group${kidsIn(below, f.id).length && (findingFolders || !su().folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f, below)}</ul></li>`).join("") : ""}` : ""}
           </ul>`,
         )}
         ${notesOnly ? "" : section(
