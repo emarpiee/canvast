@@ -2139,23 +2139,25 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     markCommands(side, [['[data-folder-action="new"]', "folder.new"], ["[data-folder-action=rename]", "folder.rename"], ["[data-folder-action=move]", "folder.move"]]);
   };
   /**
-   * The library as the Notes view's sidebar sees it: its notes, and the folders that hold one (or hold nothing yet, as a folder just
-   * made), with the folders above them. Read again only for a new listing.
+   * The library as the Notes view's sidebar sees it: its notes, and the folders that hold one, with the folders above them, and the
+   * folder chosen (one just made). Read again for a new listing or another choice.
    */
-  let notesMemo: { of: CatalogListing; l: CatalogListing; counts: SideCounts } | null = null;
+  let notesMemo: { of: CatalogListing; scope: string; l: CatalogListing; counts: SideCounts } | null = null;
   const notesListing = (l: CatalogListing): { l: CatalogListing; counts: SideCounts } => {
-    if (notesMemo?.of === l) return notesMemo;
+    if (notesMemo?.of === l && notesMemo.scope === scope) return notesMemo;
     const entries = l.entries.filter((e) => noteKindOf(e.name));
     // shortcut: a library listed a page at a time (20,000 items or more) is counted from the notes read so far; count them where the library is when it matters
     const counts = countSideOf(entries, allFolders, hiddenMode, concealedIds);
-    const all = countSide(l).folders, notes = counts.folders;
+    const notes = counts.folders;
+    const chosen = new Set(scopeFolders(scope));
     const byId = new Map(l.folders.map((f) => [f.id, f]));
     const keep = new Set<string>();
     for (const f of l.folders) {
-      if (!(notes.get(f.id) ?? 0) && (all.get(f.id) ?? 0)) continue; // (only pictures or other files in it: not the Notes view's)
+      // (no note in it: not the Notes view's, whatever else it holds or does not; but the one chosen, a folder just made, stays)
+      if (!(notes.get(f.id) ?? 0) && !chosen.has(f.id)) continue;
       for (let x: AssetFolder | undefined = f; x && !keep.has(x.id); x = x.parentId ? byId.get(x.parentId) : undefined) keep.add(x.id);
     }
-    notesMemo = { of: l, l: { ...l, entries, folders: l.folders.filter((f) => keep.has(f.id)) }, counts };
+    notesMemo = { of: l, scope, l: { ...l, entries, folders: l.folders.filter((f) => keep.has(f.id)) }, counts };
     return notesMemo;
   };
   const listingNow = (): CatalogListing | null => listing;

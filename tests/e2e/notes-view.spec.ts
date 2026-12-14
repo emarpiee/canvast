@@ -25,6 +25,11 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
     { name: "Studio.ics", mimeType: "text/calendar", buffer: Buffer.from(ics(day)) },
   ]);
   await expect.poll(() => fileText(p, "Studio.ics")).toContain("Life drawing");
+  // A folder with no note in it (here, nothing at all), made in the Library.
+  await p.getByTestId("folder-new").click();
+  await p.getByTestId("folder-name-input").fill("References");
+  await p.getByTestId("folder-name-input").press("Enter");
+  await expect(p.getByTestId("folder-tree").getByText("References")).toBeVisible();
 
   // Notes: all of them (the calendar is not a note), then by the tag; one opens in the notes editor beside the list.
   await p.getByTestId("view-notes").click();
@@ -35,6 +40,7 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(view(p).locator('.assets-side [data-scope="all"]')).toContainText("All notes");
   await expect(view(p).locator('.assets-side [data-scope="all"] .side-n')).toHaveText("3");
   await expect(view(p).locator('.assets-side :is([data-sec="types"], [data-sec="ctags"], [data-scope="similar"])')).toHaveCount(0);
+  await expect(view(p).locator(".assets-side").getByText("References"), "a folder with no note is not the Notes view's").toHaveCount(0);
   // A note is listed by its heading (no title property), its file under it, its tags as chips: one filters the list, as the Library's sidebar does.
   const comic = view(p).locator(".pl-note").filter({ hasText: "comic plan.md" });
   await expect(comic.locator(".pl-note-title")).toHaveText("Comic plan");
