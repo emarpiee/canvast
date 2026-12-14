@@ -125,7 +125,7 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(view(p).locator('.pl-dock[data-dock="right"] [data-panel="list"]')).toHaveCount(1);
   await view(p).locator("[data-details-toggle]").first().click();
   await view(p).locator("[data-panels-menu]").click();
-  await p.getByRole("menuitem", { name: /^Right as tabs/ }).click();
+  await p.getByRole("menuitemradio", { name: /^Right as tabs/ }).click();
   await expect(view(p).locator('.pl-dock[data-dock="right"] .pl-panel-tab')).toHaveCount(2);
   await view(p).locator('.pl-dock[data-dock="right"] [data-panel-tab="list"]').click();
   await expect(view(p).locator('[data-panel="list"]')).toBeVisible();
