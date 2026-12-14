@@ -23,6 +23,8 @@ interface Tab {
   name: string;
   /** A kanban shown as its text. */
   asText: boolean;
+  /** Pinned: it keeps its note (a note opened from the list or a link goes to a new tab), it is not closed by accident, it stands first. */
+  pinned: boolean;
   el: HTMLElement;
   view: OpenView | null;
   board: BoardView | null;
@@ -43,7 +45,7 @@ interface Split {
   sizes: Array<number | null>;
 }
 type Pane = Group | Split;
-type Saved = { g: Array<{ n: string; t?: 1 }>; a: number } | { d: "row" | "column"; k: Saved[]; s: Array<number | null> };
+type Saved = { g: Array<{ n: string; t?: 1; p?: 1 }>; a: number } | { d: "row" | "column"; k: Saved[]; s: Array<number | null> };
 
 export interface TabsHost {
   store: PlannerStore;
@@ -101,6 +103,7 @@ export class NoteTabs {
       if (!this.groups().includes(into)) into = this.focus; // (its group held only it, and is gone)
     }
     const tab = this.tab(r.name, asText);
+    if (where === "here" && into.tabs[into.active]?.pinned) where = "tab"; // (a pinned tab keeps its note)
     if (where === "here" && into.tabs[into.active]) {
       const was = into.tabs[into.active]!;
       if (!(await this.shut(was))) return;
@@ -119,10 +122,26 @@ export class NoteTabs {
     this.draw();
     this.saveNow();
   }
-  /** The focused tab closed (what is not saved is asked about first). */
+  /** The focused tab closed (what is not saved is asked about first); a pinned one stays, and says so. */
   closeActive(): Promise<void> {
     const t = this.focus.tabs[this.focus.active];
+    if (t?.pinned) return Promise.resolve(this.host.say("This tab is pinned: unpin it to close it."));
     return t ? this.close(t) : Promise.resolve();
+  }
+  /** A note's tab pinned or unpinned (the focused group's, else the first that holds it); a pinned tab goes before the others. Whether one was found. */
+  pin(name: string, on: boolean): boolean {
+    const at = this.focus.tabs.find((t) => t.name === name) ? { g: this.focus, t: this.focus.tabs.find((t) => t.name === name)! } : this.find((t) => t.name === name);
+    if (!at) return false;
+    const { g, t } = at;
+    t.pinned = on;
+    const active = g.tabs[g.active];
+    g.tabs.splice(g.tabs.indexOf(t), 1);
+    const last = g.tabs.filter((x) => x.pinned).length;
+    g.tabs.splice(last, 0, t); // (pinned: after the pinned ones; unpinned: first of the others)
+    g.active = g.tabs.indexOf(active!);
+    this.draw();
+    this.saveNow();
+    return true;
   }
   /** Every tab of this note closed (it is gone from the library). */
   async closeNamed(name: string): Promise<void> {
@@ -155,7 +174,7 @@ export class NoteTabs {
   private tab(name: string, asText = false): Tab {
     const el = document.createElement("div");
     el.className = "pl-tab-page";
-    return { id: this.next++, name, asText, el, view: null, board: null, opened: false };
+    return { id: this.next++, name, asText, pinned: false, el, view: null, board: null, opened: false };
   }
   private groups(n: Pane = this.root): Group[] {
     return n.kind === "group" ? [n] : n.kids.flatMap((k) => this.groups(k));
@@ -251,7 +270,9 @@ export class NoteTabs {
     try {
       t.view = await k.open(t.el, { hash: r.hash, name: r.name, blob: rec.blob }, store.deps, {
         ...this.host.place,
-        root: () => t.el.closest<HTMLElement>(".pl-group") ?? this.el,
+        // (its own page, never its group: a group is made again at each change of the layout, and a note keeps the place it was given
+        // for its keys, Save, Undo, Find, and its own tools; hidden while another tab shows, so its keys rest then)
+        root: () => t.el,
         show: (hash) => this.host.place.show(hash),
         close: () => void this.close(t),
         // (a new version, or a new name: a rename on save, say; the tab follows its note by its name)
@@ -317,7 +338,10 @@ export class NoteTabs {
     el.innerHTML = `<div class="pl-editor-head pl-tabbar"${g.tabs.length ? "" : " hidden"}><div class="pl-tablist" role="tablist" aria-label="Notes open">${g.tabs
       .map((x, i) => {
         const title = store.named(x.name)?.title ?? x.name;
-        return `<div class="pl-ntab${i === g.active ? " is-on" : ""}" role="tab" tabindex="0" draggable="true" data-note-tab="${x.id}" data-view-state aria-selected="${i === g.active}" title="${esc(x.name)}"><span class="pl-ntab-title">${esc(title)}</span><button type="button" class="layer-btn pl-ntab-close" data-tab-close data-view-state aria-label="Close ${esc(title)}" title="Close">${ICONS.x}</button></div>`;
+        const end = x.pinned
+          ? `<button type="button" class="layer-btn pl-ntab-close is-pin" data-tab-pin data-command="planner.pinTab" aria-label="Unpin ${esc(title)}" title="Pinned: unpin">${ICONS.pin}</button>`
+          : `<button type="button" class="layer-btn pl-ntab-close" data-tab-close data-view-state aria-label="Close ${esc(title)}" title="Close">${ICONS.x}</button>`;
+        return `<div class="pl-ntab${i === g.active ? " is-on" : ""}${x.pinned ? " is-pinned" : ""}" role="tab" tabindex="0" draggable="true" data-note-tab="${x.id}" data-view-state aria-selected="${i === g.active}" title="${esc(x.name)}${x.pinned ? " (pinned)" : ""}"><span class="pl-ntab-title">${esc(title)}</span>${end}</div>`;
       })
       .join("")}</div><div class="pl-tabbar-actions">${r?.kind === "board" ? `<button type="button" class="layer-btn" data-as-text data-view-state aria-pressed="${!!t?.asText}" aria-label="${t?.asText ? "Show it as a kanban" : "Edit its text"}" title="${t?.asText ? "Show it as a kanban" : "Edit its text"}">${t?.asText ? ICONS.columns3 : ICONS.fileText}</button>` : ""}<button type="button" class="layer-btn" data-details-toggle data-view-state aria-pressed="${on}" aria-label="Properties" title="${on ? "Hide" : "Show"} the focused note's properties">${ICONS.panelRight}</button><button type="button" class="layer-btn" data-tabs-more aria-haspopup="menu" data-command="library.place" aria-label="More" title="Split, place on the canvas, show in the Library">${ICONS.ellipsis}</button><button type="button" class="layer-btn" data-close-note data-view-state aria-label="Close" title="Close the tab">${ICONS.x}</button></div></div><div class="pl-editor-body viewer-note"></div>`;
     this.groupEls.set(g.id, el);
@@ -330,12 +354,12 @@ export class NoteTabs {
 
   // ---- keeping it --------------------------------------------------------------------------------------------------------------
   private saveNow(): void {
-    const out = (n: Pane): Saved => (n.kind === "group" ? { g: n.tabs.map((t) => ({ n: t.name, ...(t.asText ? { t: 1 as const } : {}) })), a: n.active } : { d: n.dir, k: n.kids.map(out), s: n.sizes });
+    const out = (n: Pane): Saved => (n.kind === "group" ? { g: n.tabs.map((t) => ({ n: t.name, ...(t.asText ? { t: 1 as const } : {}), ...(t.pinned ? { p: 1 as const } : {}) })), a: n.active } : { d: n.dir, k: n.kids.map(out), s: n.sizes });
     this.host.save(JSON.stringify(out(this.root)));
   }
   private load(s: Saved): Pane {
     if ("g" in s) {
-      const g = this.group(s.g.filter((t) => typeof t.n === "string").map((t) => this.tab(t.n, t.t === 1)));
+      const g = this.group(s.g.filter((t) => typeof t.n === "string").map((t) => Object.assign(this.tab(t.n, t.t === 1), { pinned: t.p === 1 })));
       g.active = Math.max(0, Math.min(Number(s.a) || 0, g.tabs.length - 1));
       return g;
     }
@@ -364,6 +388,7 @@ export class NoteTabs {
       const tabEl = t.closest<HTMLElement>("[data-note-tab]");
       const tab = tabEl ? g.tabs.find((x) => x.id === Number(tabEl.dataset["noteTab"])) : undefined;
       if (tab && t.closest("[data-tab-close]")) return void this.close(tab);
+      if (tab && t.closest("[data-tab-pin]")) return void pressCommand("planner.pinTab", { name: tab.name, on: false });
       if (tab) return this.show(g, g.tabs.indexOf(tab));
       if (t.closest("[data-close-note]")) return void this.closeActive();
       if (t.closest("[data-as-text]")) return void this.toggleText();
@@ -375,7 +400,7 @@ export class NoteTabs {
       const tabEl = (e.target as HTMLElement).closest<HTMLElement>("[data-note-tab]");
       const g = this.groupOf(tabEl);
       const tab = g?.tabs.find((x) => x.id === Number(tabEl?.dataset["noteTab"]));
-      if (e.button === 1 && tab) (e.preventDefault(), void this.close(tab));
+      if (e.button === 1 && tab && !tab.pinned) (e.preventDefault(), void this.close(tab)); // (a pinned tab is not closed by a stray click)
     });
     // view-state: (a tab's menu: split it, close the others)
     el.addEventListener("contextmenu", (e) => {
@@ -491,6 +516,7 @@ export class NoteTabs {
     openMoreMenu(anchor, [
       { label: "Split right", icon: ICONS.columns2, hint: alone || "This tab beside the others", disabled: !r || !!alone, command: "go.notes", run: () => split("right") },
       { label: "Split down", icon: ICONS.rows2, hint: alone || "This tab under the others", disabled: !r || !!alone, command: "go.notes", run: () => split("down") },
+      { label: t?.pinned ? "Unpin tab" : "Pin tab", icon: t?.pinned ? ICONS.pinOff : ICONS.pin, hint: t?.pinned ? "It can be closed and replaced again" : "It keeps its note; new notes open beside", disabled: !t, sep: true, command: "planner.pinTab", run: () => t && pressCommand("planner.pinTab", { name: t.name, on: !t.pinned }) },
       { label: "Place on canvas", icon: ICONS.imageDown, hint: "The note, on the open canvas", disabled: !r, sep: true, command: "library.place", run: () => r && pressCommand("library.place", { hash: r.hash }) },
       { label: "Show in Library", icon: ICONS.library, hint: "Its card, in the Library", disabled: !r, command: "go.library", run: () => r && this.host.inLibrary(r.hash) },
     ], "Tab");

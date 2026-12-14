@@ -7,9 +7,8 @@ import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
 import { readBoard } from "./kanban";
-import { taskWords } from "./parts";
+import { markdownHtml, taskWords } from "./parts";
 import { cardContent, cardDialog, cardParts, columnDialog } from "./card-dialog";
-import { cleanHtml, renderMarkdown } from "../markdown-editor";
 import type { PlannerStore } from "./store";
 
 /**
@@ -20,8 +19,6 @@ import type { PlannerStore } from "./store";
  * kanban shows in the Notes view, the library's viewer and beside a canvas.
  */
 
-const CARD_TYPE = "application/x-canvast-card";
-const COL_TYPE = "application/x-canvast-column";
 
 export class BoardView {
   private name: string;
@@ -58,7 +55,19 @@ export class BoardView {
     this.el.replaceChildren();
   }
 
-  private async render(): Promise<void> {
+  /** One drawing at a time: asked again while one reads, it is drawn once more after (never a pile of drawings behind each other). */
+  private rendering: Promise<void> | null = null;
+  private again = false;
+  private drawnHtml = "";
+  private render(): Promise<void> {
+    if (this.rendering) return void (this.again = true), this.rendering;
+    this.rendering = this.draw().finally(() => {
+      this.rendering = null;
+      if (this.again) (this.again = false), void this.render();
+    });
+    return this.rendering;
+  }
+  private async draw(): Promise<void> {
     if (this.editing) return; // (a card being written in stays as it is)
     if (this.dragging) return void (this.stale = true);
     const hash = this.hash;
@@ -81,18 +90,23 @@ export class BoardView {
     this.onState?.(this.state);
     const scroll = this.el.querySelector(".pl-board")?.scrollLeft ?? 0;
     const bar = `<div class="pl-board-bar">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}<label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
-    this.el.innerHTML = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
+    const html = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
       .map((c, ci) => {
         const ink = c.colour ? ` style="--col:${esc(c.colour)};--col-ink:var(${inkOn(c.colour)})"` : "";
         return `<section class="pl-col${c.colour ? " has-colour" : ""}" data-col="${ci}" aria-label="${esc(c.title)}"${ink}>
-          <header class="pl-col-head" draggable="true" title="Drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Rename: ${esc(c.title)}">${esc(c.title)}</button><span class="pl-count" title="${esc(plural(c.cards.length, "card"))}">${c.cards.length}</span><button type="button" class="layer-btn" data-col-edit data-command="planner.columnColour" aria-label="Edit the column ${esc(c.title)}" title="Its title and colour">${ICONS.pencil}</button><button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.moveColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
+          <header class="pl-col-head" title="Hold and drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Rename: ${esc(c.title)}">${esc(c.title)}</button><span class="pl-count" title="${esc(plural(c.cards.length, "card"))}">${c.cards.length}</span><button type="button" class="layer-btn" data-add-card="${ci}" data-top data-command="planner.addCard" aria-label="Add a card at the top of ${esc(c.title)}" title="Add a card at the top">${ICONS.plus}</button><button type="button" class="layer-btn" data-col-edit data-command="planner.columnColour" aria-label="Edit the column ${esc(c.title)}" title="Its title and colour">${ICONS.pencil}</button><button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.moveColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
           <ol class="pl-cards" data-cards="${ci}">${cols[ci]!
-            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}" draggable="true" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)};--card-ink:var(${inkOn(card.colour)})"` : ""} title="Drag to move it"><div class="pl-card-head"><span class="pl-card-text" data-card-title data-command="planner.editCard" title="Click to rename it">${taskWords(p.title)}</span><button type="button" class="layer-btn pl-card-edit" data-card-edit data-command="planner.editCard" aria-label="Edit the card" title="Its title, content, tags and colour">${ICONS.pencil}</button></div>${card.more.length ? `<div class="pl-card-more">${cleanHtml(renderMarkdown(cardContent(card.more)))}</div>` : ""}${p.tags.length ? `<span class="pl-card-tags">${p.tags.map((x) => `<span class="tag-chip">#${esc(x)}</span>`).join("")}</span>` : ""}</li>`)
+            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)};--card-ink:var(${inkOn(card.colour)})"` : ""} title="Hold and drag to move it"><div class="pl-card-head"><span class="pl-card-text" data-card-title data-command="planner.editCard" title="Click to rename it">${taskWords(p.title)}</span><button type="button" class="layer-btn pl-card-edit" data-card-edit data-command="planner.editCard" aria-label="Edit the card" title="Its title, content, tags and colour">${ICONS.pencil}</button></div>${card.more.length ? `<div class="pl-card-more me-doc">${markdownHtml(cardContent(card.more))}</div>` : ""}${p.tags.length ? `<span class="pl-card-tags">${p.tags.map((x) => `<span class="tag-chip">#${esc(x)}</span>`).join("")}</span>` : ""}</li>`)
             .join("")}</ol>
-          <footer class="pl-col-foot"><button type="button" class="layer-btn" data-add-card="${ci}" data-top data-command="planner.addCard" aria-label="Add a card at the top of ${esc(c.title)}" title="Add a card at the top">${ICONS.arrowUpToLine}</button><button type="button" class="layer-btn" data-add-card="${ci}" data-command="planner.addCard" aria-label="Add a card to ${esc(c.title)}" title="Add a card at the end">${ICONS.plus}</button></footer>
+          <footer class="pl-col-foot"><button type="button" class="pl-add-card" data-add-card="${ci}" data-command="planner.addCard" aria-label="Add a card to ${esc(c.title)}" title="Add a card at the end">${ICONS.plus}<span>Add a card</span></button></footer>
         </section>${colGripHtml("Resize the column", `data-col-grip="${esc(c.title)}"`)}`;
       })
       .join("")}<section class="pl-col is-new"><input type="text" class="pl-add" data-add-col data-command="planner.addColumn" placeholder="+ Add a column" aria-label="Add a column"></section></div><div class="pl-board-trash" data-card-trash hidden>${ICONS.trash2}Drop here to delete</div>`;
+    // (nothing changed since the last drawing: the store tells of every save and every reading of the library, and a kanban drawn
+    // again each time lagged behind the hand)
+    if (html === this.drawnHtml && this.el.querySelector(".pl-board")) return void this.drawn.splice(0).forEach((fn) => fn());
+    this.drawnHtml = html;
+    this.el.innerHTML = html;
     const board = this.el.querySelector<HTMLElement>(".pl-board");
     if (board) board.scrollLeft = scroll;
     for (const fn of this.drawn.splice(0)) fn();
@@ -165,100 +179,180 @@ export class BoardView {
         void this.run("planner.addColumn", { title: v });
       } else if (e.key === "Enter" && t.matches(".pl-card")) this.open(t);
     });
-    // Drag a card: the place it would go shows as a line between cards.
-    // view-state: (what is dragged; the drop runs planner.moveCard)
-    el.addEventListener("dragstart", (e) => {
-      const head = elementOf(e.target)?.closest<HTMLElement>(".pl-col-head");
-      if (head && e.dataTransfer) {
-        e.dataTransfer.setData(COL_TYPE, head.closest<HTMLElement>("[data-col]")!.dataset["col"]!);
-        e.dataTransfer.effectAllowed = "move";
-        head.closest("[data-col]")!.classList.add("is-dragging");
-        this.dragging = true;
+    this.wireDrag();
+  }
+
+  /**
+   * Cards and columns moved by holding and dragging, as CryptPad's kanban does: what is held follows the pointer, and the others make room
+   * where it would land (they slide aside), so what is seen is where it goes when it is let go. A card held over the bin under the kanban
+   * is deleted (asked first); Escape puts it back. Near an edge the kanban, or a column's cards, scroll by themselves.
+   */
+  private wireDrag(): void {
+    const el = this.el;
+    type Held = { kind: "card" | "col"; item: HTMLElement; ghost: HTMLElement; dx: number; dy: number; col: number; card: number; x: number; y: number; bin: boolean; frame: number };
+    let press: { x: number; y: number; item: HTMLElement; kind: "card" | "col" } | null = null;
+    let held: Held | null = null;
+    let swallowClick = false;
+    // (the others slide to their new places: each is drawn where it was, then let go to where it is now)
+    const slide = (parent: Element, move: () => void): void => {
+      const kids = [...parent.children] as HTMLElement[];
+      const was = new Map(kids.map((k) => [k, k.getBoundingClientRect()]));
+      move();
+      for (const k of kids) {
+        const a = was.get(k)!, b = k.getBoundingClientRect();
+        if (k.classList.contains("is-placeholder") || (a.left === b.left && a.top === b.top)) continue;
+        k.style.transition = "none";
+        k.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px)`;
+        requestAnimationFrame(() => ((k.style.transition = ""), (k.style.transform = "")));
+      }
+    };
+    const columns = (): HTMLElement[] => [...el.querySelectorAll<HTMLElement>(".pl-col[data-col]:not(.is-new)")];
+    const place = (): void => {
+      if (!held) return;
+      const { item, x, y } = held;
+      held.ghost.style.translate = `${x - held.dx}px ${y - held.dy}px`;
+      const bin = el.querySelector<HTMLElement>("[data-card-trash]");
+      const r = bin && !bin.hidden ? bin.getBoundingClientRect() : null;
+      held.bin = !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      bin?.classList.toggle("is-drop", held.bin);
+      if (held.bin) return;
+      if (held.kind === "col") {
+        const others = columns().filter((c) => c !== item);
+        const before = others.find((c) => x < c.getBoundingClientRect().left + c.offsetWidth / 2) ?? el.querySelector<HTMLElement>(".pl-col.is-new");
+        const grip = item.nextElementSibling?.classList.contains("col-grip") ? item.nextElementSibling : null;
+        if (before && before !== item.nextElementSibling && before !== grip?.nextElementSibling) slide(item.parentElement!, () => (before.before(item), grip && item.after(grip)));
         return;
       }
-      const at = spot(e.target);
-      if (!at || !e.dataTransfer) return;
-      e.dataTransfer.setData(CARD_TYPE, JSON.stringify(at));
-      const card = elementOf(e.target)?.closest<HTMLElement>("[data-card]");
-      e.dataTransfer.setData("text/plain", card?.textContent ?? "");
-      e.dataTransfer.effectAllowed = "move";
-      card?.classList.add("is-dragging");
+      // (the column under the pointer, or the nearest one: between two columns a card still goes somewhere)
+      const cols = columns();
+      const col = cols.reduce<{ c: HTMLElement | null; d: number }>((best, c) => {
+        const b = c.getBoundingClientRect();
+        const d = x < b.left ? b.left - x : x > b.right ? x - b.right : 0;
+        return d < best.d ? { c, d } : best;
+      }, { c: null, d: Infinity }).c;
+      const list = col?.querySelector<HTMLElement>("[data-cards]");
+      if (!list) return;
+      const cards = [...list.querySelectorAll<HTMLElement>(".pl-card[data-card]:not([hidden])")].filter((c) => c !== item);
+      const before = cards.find((c) => y < c.getBoundingClientRect().top + c.offsetHeight / 2) ?? null;
+      if (before ? item.nextElementSibling !== before || item.parentElement !== list : item.parentElement !== list || list.lastElementChild !== item)
+        slide(list, () => (item.parentElement !== list && slide(item.parentElement!, () => list.append(item)), before ? before.before(item) : list.append(item)));
+    };
+    // (near an edge the kanban scrolls sideways, and the column's cards up and down, while something is held there)
+    const scroll = (): void => {
+      if (!held) return;
+      const board = el.querySelector<HTMLElement>(".pl-board");
+      const edge = 48, speed = 14;
+      const by = (at: number, lo: number, hi: number): number => (at < lo + edge ? -speed * (1 - (at - lo) / edge) : at > hi - edge ? speed * (1 - (hi - at) / edge) : 0);
+      if (board) {
+        const b = board.getBoundingClientRect();
+        const dx = by(held.x, b.left, b.right);
+        if (dx) (board.scrollLeft += dx), place();
+      }
+      const list = held.kind === "card" ? (held.item.parentElement as HTMLElement | null) : null;
+      if (list) {
+        const b = list.getBoundingClientRect();
+        const dy = held.x >= b.left && held.x <= b.right ? by(held.y, b.top, b.bottom) : 0;
+        if (dy) (list.scrollTop += dy), place();
+      }
+      held.frame = requestAnimationFrame(scroll);
+    };
+    const start = (e: PointerEvent): void => {
+      const p = press!;
+      const r = p.item.getBoundingClientRect();
+      const ghost = p.item.cloneNode(true) as HTMLElement;
+      ghost.classList.add("pl-ghost");
+      ghost.removeAttribute("data-card");
+      ghost.removeAttribute("data-col");
+      Object.assign(ghost.style, { left: "0px", top: "0px", width: `${r.width}px`, height: `${r.height}px` });
+      document.body.append(ghost);
+      const col = Number(p.item.closest<HTMLElement>("[data-col]")!.dataset["col"]);
+      held = { kind: p.kind, item: p.item, ghost, dx: p.x - r.left, dy: p.y - r.top, col, card: Number(p.item.dataset["card"] ?? -1), x: e.clientX, y: e.clientY, bin: false, frame: 0 };
+      p.item.classList.add("is-placeholder");
+      el.classList.add("is-holding");
       this.dragging = true;
-      const trash = el.querySelector<HTMLElement>("[data-card-trash]");
-      if (trash) trash.hidden = false;
-    });
-    // view-state: (only the look of the card being dragged; the board is drawn again if it changed meanwhile)
-    el.addEventListener("dragend", (e) => {
-      for (const x of el.querySelectorAll(".is-dragging")) x.classList.remove("is-dragging");
-      const trash = el.querySelector<HTMLElement>("[data-card-trash]");
-      if (trash) (trash.hidden = true), trash.classList.remove("is-drop");
+      const bin = el.querySelector<HTMLElement>("[data-card-trash]");
+      if (bin && p.kind === "card") bin.hidden = false;
+      place();
+      held.frame = requestAnimationFrame(scroll);
+    };
+    const finish = (keep: boolean): void => {
+      const h = held;
+      held = press = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("keydown", onKey, true);
+      if (!h) return;
+      cancelAnimationFrame(h.frame);
+      h.ghost.remove();
+      h.item.classList.remove("is-placeholder");
+      el.classList.remove("is-holding");
+      const bin = el.querySelector<HTMLElement>("[data-card-trash]");
+      if (bin) (bin.hidden = true), bin.classList.remove("is-drop");
       this.dragging = false;
-      if (this.stale) (this.stale = false), void this.render();
-    });
-    const placeOf = (e: DragEvent): { col: number; card: number } | null => {
-      const list = elementOf(e.target)?.closest<HTMLElement>("[data-col]")?.querySelector<HTMLElement>("[data-cards]");
-      if (!list) return null;
-      const cards = [...list.querySelectorAll<HTMLElement>("[data-card]")];
-      const i = cards.findIndex((c) => e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
-      return { col: Number(list.dataset["cards"]), card: i < 0 ? cards.length : i };
+      this.stale = false;
+      swallowClick = true;
+      setTimeout(() => (swallowClick = false));
+      const back = (): void => void this.render(); // (where the file has it)
+      if (!keep) return back();
+      if (h.kind === "col") {
+        const to = columns().indexOf(h.item);
+        return to === h.col || to < 0 ? undefined : void this.run("planner.moveColumn", { col: h.col, to });
+      }
+      if (h.bin) {
+        const was = h.item.querySelector(".pl-card-text")?.textContent ?? "";
+        back();
+        void confirmDialog({ title: "Delete this card?", lines: [was ? `“${was}” is taken off the kanban.` : "It is taken off the kanban."], confirmLabel: "Delete", danger: true }).then((yes) => yes && void this.run("planner.removeCard", { col: h.col, card: h.card }));
+        return;
+      }
+      const list = h.item.closest<HTMLElement>("[data-cards]");
+      if (!list) return back();
+      const toCol = Number(list.dataset["cards"]);
+      const k = [...list.querySelectorAll<HTMLElement>(".pl-card[data-card]")].indexOf(h.item);
+      // (the place in the column before the move, as planner.moveCard takes it: under its own place, one more)
+      const toCard = toCol === h.col && k >= h.card ? k + 1 : k;
+      if (toCol === h.col && (toCard === h.card || toCard === h.card + 1)) return;
+      void this.run("planner.moveCard", { fromCol: h.col, fromCard: h.card, toCol, toCard });
     };
-    const mark = (to: { col: number; card: number } | null): void => {
-      for (const x of el.querySelectorAll(".is-drop-before, .is-drop-end")) x.classList.remove("is-drop-before", "is-drop-end");
-      if (!to) return;
-      const list = el.querySelector<HTMLElement>(`[data-cards="${to.col}"]`);
-      const card = list?.querySelectorAll<HTMLElement>("[data-card]")[to.card];
-      (card ?? list)?.classList.add(card ? "is-drop-before" : "is-drop-end");
+    const onMove = (e: PointerEvent): void => {
+      if (!press) return;
+      if (!held) {
+        if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) return;
+        start(e);
+      }
+      held!.x = e.clientX;
+      held!.y = e.clientY;
+      place();
     };
-    // view-state: (where a dragged card would go)
-    el.addEventListener("dragover", (e) => {
-      const tgt = elementOf(e.target);
-      if (e.dataTransfer?.types.includes(COL_TYPE)) {
-        const col = tgt?.closest<HTMLElement>("[data-col]");
-        if (!col) return;
-        e.preventDefault();
-        for (const x of el.querySelectorAll(".is-col-drop")) if (x !== col) x.classList.remove("is-col-drop");
-        col.classList.add("is-col-drop");
-        return;
-      }
-      if (!e.dataTransfer?.types.includes(CARD_TYPE)) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape" || !held) return;
       e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      const trash = tgt?.closest<HTMLElement>("[data-card-trash]");
-      el.querySelector("[data-card-trash]")?.classList.toggle("is-drop", !!trash);
-      mark(trash ? null : placeOf(e));
+      e.stopPropagation();
+      finish(false);
+    };
+    // view-state: (a hold on a card or a column's head: a drag starts once the pointer moves; buttons, fields and links keep their own presses)
+    el.addEventListener("pointerdown", (e) => {
+      const t = elementOf(e.target);
+      if (e.button !== 0 || this.editing || !t || t.closest("input, textarea, a, .col-grip, .layer-btn, .pl-add-card, .is-new")) return;
+      const card = t.closest<HTMLElement>(".pl-card[data-card]");
+      const col = card ? null : t.closest(".pl-col-head")?.closest<HTMLElement>(".pl-col[data-col]");
+      const item = card ?? col;
+      if (!item) return;
+      press = { x: e.clientX, y: e.clientY, item, kind: card ? "card" : "col" };
+      // view-state: (the held card or column follows the pointer)
+      window.addEventListener("pointermove", onMove);
+      // view-state: (Escape puts what is held back)
+      window.addEventListener("keydown", onKey, true);
+      // commands: (planner.moveCard, planner.moveColumn, planner.removeCard: what was held, let go where it shows)
+      window.addEventListener("pointerup", () => finish(true), { once: true });
+      // view-state: (the drag stopped by the system: what was held goes back)
+      window.addEventListener("pointercancel", () => finish(false), { once: true });
     });
-    // view-state: (where a dragged card would go)
-    el.addEventListener("dragleave", (e) => {
-      if (!el.contains(e.relatedTarget as Node | null)) mark(null);
-    });
-    // commands: (planner.moveCard)
-    el.addEventListener("drop", (e) => {
-      for (const x of el.querySelectorAll(".is-col-drop")) x.classList.remove("is-col-drop");
-      const colRaw = e.dataTransfer?.getData(COL_TYPE);
-      if (colRaw) {
-        const to = elementOf(e.target)?.closest<HTMLElement>("[data-col]:not(.is-new)");
-        e.preventDefault();
-        this.dragging = false;
-        if (to && to.dataset["col"] !== colRaw) void this.run("planner.moveColumn", { col: Number(colRaw), to: Number(to.dataset["col"]) });
-        else void this.render();
-        return;
-      }
-      const raw = e.dataTransfer?.getData(CARD_TYPE);
-      if (raw && elementOf(e.target)?.closest("[data-card-trash]")) {
-        e.preventDefault();
-        this.dragging = false;
-        const from = JSON.parse(raw) as { col: number; card: number };
-        void confirmDialog({ title: "Delete this card?", lines: ["It is taken off the kanban."], confirmLabel: "Delete", danger: true }).then((yes) => (yes ? void this.run("planner.removeCard", { col: from.col, card: from.card }) : void this.render()));
-        return;
-      }
-      const to = placeOf(e);
-      mark(null);
-      if (!raw || !to) return;
-      e.preventDefault();
-      this.dragging = false; // (dropped: the move's own drawing comes next)
-      const from = JSON.parse(raw) as { col: number; card: number };
-      if (from.col === to.col && (to.card === from.card || to.card === from.card + 1)) return;
-      void this.run("planner.moveCard", { fromCol: from.col, fromCard: from.card, toCol: to.col, toCard: to.card });
+    // view-state: (the click that ends a drag opens nothing)
+    el.addEventListener("click", (e) => {
+      if (swallowClick) (e.stopPropagation(), e.preventDefault(), (swallowClick = false));
+    }, true);
+    // view-state: (no text is selected and no picture dragged by the browser while a card is held)
+    el.addEventListener("dragstart", (e) => {
+      if (elementOf(e.target)?.closest(".pl-card, .pl-col-head")) e.preventDefault();
     });
   }
 

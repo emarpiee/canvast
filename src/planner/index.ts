@@ -49,7 +49,7 @@ export function installPlanner(o: InstallOptions): Planner {
     o.enter();
     await (await getView()).show(tab, open);
   };
-  const host: PlannerHost = { store, clock: () => clock, show };
+  const host: PlannerHost = { store, clock: () => clock, show, pin: async (name, on) => (await getView()).pin(name, on) };
   commands.setProvider("planner", () => (on() ? plannerCommands(host) : []));
   // The alarm clock: on while the view and its alarms are on.
   const followAlarms = (): void => {

@@ -1697,7 +1697,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 
 | Page | What it shows |
 | --- | --- |
-| **Notes** | The Library's own sidebar for notes (All notes, Favourites, Unfiled, the folders that hold notes and, under a line that folds, the other folders, each under its parents as in the Library, tags, with the same menus; a note dragged from the list onto a folder or a tag is filed or tagged there, and a new note goes in the folder chosen; its counts are of notes, and what is chosen, folded or opened there is its own, apart from the Library's), the notes of its choice, and the open note. Several notes open at once in tabs and splits (see [Tabs and splits](#tabs-and-splits)). All, Days and Kanban above the list narrow it to the day notes or the kanban. The status bar under the view says what is listed (the notes, the open note's words and when it changed, with the list's order at its right; on Tasks: open, today, late, done; on Kanban: its cards; on Calendar: the chosen day's events and tasks) |
+| **Notes** | The Library's own sidebar for notes (All notes, Favourites, Unfiled, the folders that hold notes and, under a line that folds, the other folders, each under its parents as in the Library, tags, with the same menus; a note dragged from the list onto a folder or a tag is filed or tagged there, and a new note goes in the folder chosen; its counts are of notes, and what is chosen, folded or opened there is its own, apart from the Library's), the notes of its choice, and the open note. Several notes open at once in tabs and splits (see [Tabs and splits](#tabs-and-splits)). All, Tasks, Kanban and Days above the list narrow it to the notes with tasks, the kanban or the day notes; the button at their right sorts the list by name or by last change. The status bar under the view says what is listed (the notes, the open note's words and when it changed; on Tasks: open, today, late, done; on Kanban: its cards; on Calendar: the chosen day's events and tasks) |
 | **Tasks** | Every task of every note and kanban (see [Tasks](#tasks)) |
 | **Kanban** | One kanban at a time, its columns side by side (see [Kanban](#kanban)) |
 | **Calendar** | A month, with the chosen day's list beside it (see [Calendar](#calendar)) |
@@ -1722,6 +1722,7 @@ Keep a script beside its thumbnails, or a reference list above a draft: notes op
 | **Ctrl+click** (⌘ on a Mac) | Opens it in a new tab; **Ctrl+Alt+click** opens it split to the right |
 | A new note, a new kanban, Today's note | Each opens in a new tab: the notes open stay open |
 | A tab | A click shows it; its × or a middle click closes it (asking first about changes not saved); a right click or the bar's **⋯**: **Split right**, **Split down**, **Place on canvas**, **Show in Library** |
+| **Pin tab** (a tab's right click or **⋯**) | The tab keeps its note: a note opened from the list or a link goes to a new tab, its × becomes a pin (a click unpins it), Ctrl+W and a middle click leave it, and it stands before the others |
 | Drag a tab | Onto another group's tabs or middle: moved there; onto the left, right, top or bottom of a note: split there. A note dragged from the list opens there the same way |
 | The edge between two splits | Drag it to size them (kept); a double-click gives them equal room |
 | Kept | The tabs and splits are kept on this device and open again with the view |
@@ -1750,12 +1751,12 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | Do this | What you get |
 | --- | --- |
 | **New kanban** | A kanban with To do, Doing and Done |
-| Drag a card | Moves it, within a column or to another. While dragging, **Drop here to delete** shows under the columns |
+| Hold and drag a card | It follows the pointer and the others make room where it will land; let go to move it there (Escape puts it back). While dragging, **Drop here to delete** shows under the columns; near an edge the board scrolls |
 | Click a card's title | Rename it in place (Enter keeps it; on the last card of a column, Enter starts a new card under it; Escape leaves it) |
-| A card's ✎ | Opens it: its **Title**, its **Content** (written in the notes editor, with its toolbar; drawn on the card), its **Tags** and its **Colour** (**None** or one of eight). What you change is saved as you change it; **Close** or Escape ends it; **Delete** |
-| The buttons at a column's foot | Add a card at its top or at its end, written in place: Enter adds it and starts the next, Escape stops (`#tags` in it are its tags) |
+| A card's ✎ | Opens it: its **Title**, its **Content** (written in the notes editor, with its toolbar; drawn on the card as a note draws it), its **Tags** and its **Colour** (**None** or one of eight). What you change is saved as you change it; **Close** or Escape ends it; **Delete** |
+| **+** on a column's head, **Add a card** at its foot | Add a card at its top or at its end, written in place: Enter adds it and starts the next, Escape stops (`#tags` in it are its tags) |
 | Click a column's name | Rename it in place (Enter keeps it, Escape leaves it) |
-| Drag a column's head | Moves the column |
+| Hold and drag a column's head | Moves the column; the others make room where it will land |
 | Drag a column's edge | Sizes it (a double-click gives it its own width back); kept on this device |
 | A column's ✎ | Its title and colour (a colour fills its head; a card's fills the card, its words dark or light to be read) |
 | A column's **⋯** | Rename, move it left or right, delete it |
@@ -1772,7 +1773,7 @@ See the month's classes, deadlines and journal days together: events come from c
 | Do this | What you get |
 | --- | --- |
 | Click a day | Its list beside the month: events, tasks, its day note, a box to add a task to that day |
-| Double-click a day, or **Event** | A new event: title, start and end, all day or times, repeat, reminder, calendar, place, notes |
+| Double-click a day, or **Event** | A new event: title, start and end, all day or times, repeat, reminder, calendar, place, notes. With no calendar yet, saving makes one with the event in it |
 | Drag an event or a task to another day | It moves there (a repeating event moves every time it happens) |
 | Drag a task from **No day yet** onto a day | It is due that day |
 | A calendar's box | Shows or hides its events |

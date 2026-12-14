@@ -1,4 +1,5 @@
 import { esc } from "../ui/format";
+import { cleanHtml, injectStyles, renderMarkdown } from "../markdown-editor";
 import { ICONS } from "../ui/icons";
 import { type Day, dayWords, daysBetween, repeatWords, timeWords, today } from "./dates";
 import { type Task, isDone } from "./tasks";
@@ -7,9 +8,29 @@ import { type Task, isDone } from "./tasks";
 
 const PRIORITY_WORDS = ["", "Low", "Medium", "High"] as const;
 
-/** Its words, with each #tag as a chip. */
+/**
+ * A note's Markdown drawn as the notes draw it: one renderer and one look (`.me-doc`, the notes editor's page) for every part of the
+ * Notes view, a kanban card's content, a task's words, a card's title. Each drawn once for the same words (a view is drawn again often).
+ */
+const drawnMd = new Map<string, string>();
+const remember = (key: string, make: () => string): string => {
+  let html = drawnMd.get(key);
+  if (html === undefined) {
+    if (!drawnMd.size) injectStyles(); // (the look of a note's page, before any note was opened)
+    html = make();
+    if (drawnMd.size > 4000) drawnMd.delete(drawnMd.keys().next().value!);
+    drawnMd.set(key, html);
+  }
+  return html;
+};
+export const markdownHtml = (md: string): string => remember(`b${md}`, () => cleanHtml(renderMarkdown(md, { html: true })));
+/** One line of it, as a note shows it inside a line: its bold, links, code and #tags, never a heading or a list made of its first sign. */
+export const inlineMarkdown = (md: string): string =>
+  remember(`i${md}`, () => cleanHtml(renderMarkdown(md.replace(/^(\s*)([-*+>#=]|\d+[.)])/, "$1\\$2"), { html: true })).replace(/^\s*<p>([\s\S]*?)<\/p>\s*$/, "$1"));
+
+/** Its words, as the notes draw them (its #tags among them). */
 export function taskWords(text: string): string {
-  return esc(text).replace(/(^|\s)#([\p{L}\p{N}_/-]+)/gu, (_m, sp: string, tag: string) => `${sp}<span class="pl-tag">#${tag}</span>`);
+  return `<span class="me-doc me-inline">${inlineMarkdown(text)}</span>`;
 }
 
 /** How near a day is: past (overdue), today, soon (this week), later. */

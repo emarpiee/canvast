@@ -106,15 +106,10 @@ const REPEATS: ReadonlyArray<[string, string]> = [["", "Never"], ["DAILY", "Ever
  * when there is none). Resolves when it closes.
  */
 export async function eventDialog(store: PlannerStore, o: { day: Day; event?: CalEvent; calendar?: string }): Promise<void> {
-  let cals = store.calendars();
-  if (!cals.length) {
-    const r = await runCommand("planner.newCalendar", { name: "Calendar" });
-    cals = store.calendars();
-    // (never nothing at all: what kept the calendar from being made, or read back, is said)
-    if (!cals.length) return void ((store.deps.session.editor.message = r.ok ? "The new calendar could not be read back: try again in a moment." : `No calendar to put the event in: ${r.error}`), store.deps.session.editor.changed());
-  }
+  // (no calendar yet: the window opens all the same, and its Save makes the calendar with the event in it)
+  const cals = store.calendars();
   const e = o.event;
-  const calNow = o.calendar && cals.some((c) => c.row.hash === o.calendar) ? o.calendar : cals[0]!.row.hash;
+  const calNow = o.calendar && cals.some((c) => c.row.hash === o.calendar) ? o.calendar : (cals[0]?.row.hash ?? "");
   const rep = e?.rule ? (e.rule.freq === "WEEKLY" && e.rule.byDay?.join() === "1,2,3,4,5" ? "WEEKDAYS" : e.rule.freq) : "";
   const timed = e ? !!e.startTime : false;
   const opt = (list: ReadonlyArray<[string, string]>, v: string): string => list.map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("");
@@ -128,7 +123,7 @@ export async function eventDialog(store: PlannerStore, o: { day: Day; event?: Ca
       <div class="pl-dlg-row">${fieldHtml("Ends", `<input type="date" class="prompt-input" name="end" value="${e?.end ?? o.day}">`)}${fieldHtml("Time", `<input type="time" class="prompt-input" name="endTime" value="${e?.endTime && e.endTime !== "24:00" ? e.endTime : "10:00"}">`)}</div>
       <label class="pl-dlg-check"><input type="checkbox" name="allDay"${timed ? "" : " checked"}> All day</label>
       <div class="pl-dlg-row">${fieldHtml("Repeat", `<select class="prompt-input" name="repeat">${opt(REPEATS, rep)}</select>`)}${fieldHtml("Reminder", `<select class="prompt-input" name="alarm">${opt(REMINDERS, e?.alarms[0] !== undefined ? String(e.alarms[0]) : e ? "" : "")}</select>`)}</div>
-      ${fieldHtml("Calendar", `<select class="prompt-input" name="calendar">${cals.map((c) => `<option value="${esc(c.row.hash)}"${c.row.hash === calNow ? " selected" : ""}>${esc(c.calendar.name)}</option>`).join("")}</select>`)}
+      ${fieldHtml("Calendar", `<select class="prompt-input" name="calendar">${cals.length ? cals.map((c) => `<option value="${esc(c.row.hash)}"${c.row.hash === calNow ? " selected" : ""}>${esc(c.calendar.name)}</option>`).join("") : `<option value="" selected>Calendar (new)</option>`}</select>`)}
       ${fieldHtml("Place", `<input type="text" class="prompt-input" name="location" value="${esc(e?.location ?? "")}" autocomplete="off">`)}
       ${fieldHtml("Notes", `<textarea class="prompt-input" name="notes" rows="3">${esc(e?.notes ?? "")}</textarea>`)}
       <div class="confirm-actions"><button type="button" value="cancel">Cancel</button><button type="button" class="is-primary" value="ok" data-command="planner.saveEvent">${ICONS.save}Save</button></div>`,

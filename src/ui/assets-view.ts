@@ -3067,7 +3067,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   provideLibraryCommands(root, "library-properties", () => [{
     id: "library.moveProperty", group: "Library", kind: "library", title: "Move a property", hint: "Up or down in a file's properties", risk: "edit",
     options: [{ name: "hash", type: "id", doc: "the file (default: the one in the details)" }, { name: "from", type: "number", doc: "its place now, from 0", required: true, min: 0 }, { name: "to", type: "number", doc: "its new place", required: true, min: 0 }],
-    why: () => (!visible ? "This works in the Library." : session.readOnly ? REASON.readOnly : inspector.dataset["hash"] ? null : REASON.noSelection),
+    why: () => (!visible && !elsewhere ? "This works in the Library." : session.readOnly ? REASON.readOnly : inspector.dataset["hash"] ? null : REASON.noSelection),
     exec: (o) => {
       const hash = (o["hash"] as string | undefined) ?? inspector.dataset["hash"]!;
       const ul = pq<HTMLElement>('[data-testid="asset-fields"]');
@@ -3618,7 +3618,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   provideLibraryCommands(root, "library-panel", () => Object.entries(PANEL_COMMANDS).filter(([action]) => action !== "photocraft" || !!editInPhotoCraft).map(([action, [id, title, hint, risk]]): Command => ({
     id, group: "Library", kind: "library", title, hint, risk, ...(ASKS.has(action) ? { asks: true } : {}),
     options: [{ name: "hash", type: "id", doc: "the item (default: the one shown in the details)" }, { name: "hashes", type: "ids", doc: "the items (default: the selected)" }, panelData, { name: "on", type: "boolean", doc: "on or off (default: the other of what it is now)" }],
-    why: () => (!visible ? "This works in the Library." : session.readOnly && risk !== "read" && action !== "download" && action !== "show" ? REASON.readOnly : !selected ? REASON.noSelection : null),
+    // (the details lent to another view, the Notes view's beside its note: they work there as in the Library)
+    why: () => (!visible && !elsewhere ? "This works in the Library." : session.readOnly && risk !== "read" && action !== "download" && action !== "show" ? REASON.readOnly : !selected ? REASON.noSelection : null),
     exec: (o) => {
       const hash = (o["hash"] as string | undefined) ?? selected!;
       const anchor = pq<HTMLElement>(`[data-action="${action}"]`) ?? inspector;

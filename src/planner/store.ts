@@ -3,7 +3,7 @@ import type { AssetLibrary } from "../assets/asset-library";
 import { type AssetField, type AssetFolder, type CatalogEntry, meta } from "../assets/asset-catalog";
 import { fileInLibrary } from "../app/library-filing";
 import type { SettingsStore } from "../settings/settings";
-import { noteKindOf } from "../notes/note-file";
+import { noteKindOf, withoutComments } from "../notes/note-file";
 import { firstHeading, stampNote } from "../notes/note-dates";
 import { type Task, readTasks } from "./tasks";
 import { isBoard } from "./kanban";
@@ -68,7 +68,7 @@ function factsOf(row: Pick<Row, "name" | "title">, text: string): Facts {
   if (isCalendarName(row.name)) return { tasks: [], board: false, snippet: "", words: 0, calendar: readCalendar(text, row.title) };
   const md = noteKindOf(row.name) === "md";
   const body = md ? splitFrontmatter(text).body : text;
-  const snippet = body.slice(0, SNIPPET * 3).replace(/^#{1,6}\s+.*$/m, "").replace(/[#>*_`~[\]|-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, SNIPPET);
+  const snippet = withoutComments(body).slice(0, SNIPPET * 3).replace(/^#{1,6}\s+.*$/m, "").replace(/[#>*_`~[\]|-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, SNIPPET);
   const day = md ? dayOfNote(row.title, body) : undefined;
   const heading = md ? firstHeading(text) : "";
   const words = body.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0;
@@ -311,9 +311,16 @@ export class PlannerStore {
     if (noteKindOf(name)) await session.adoptNoteProps(record.hash);
     if (folderId) await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folderId] }), "File a note");
     else await fileInLibrary(session, record.hash, settings.get("notes.folder"), []);
-    this.read.set(record.hash, factsOf({ name, title: titleOf(name) }, out));
+    const facts = factsOf({ name, title: titleOf(name) }, out);
+    this.read.set(record.hash, facts);
     await this.refresh();
-    // (adopting its properties may have saved it again: the version now)
-    return this.row(record.hash) ? record.hash : (this.named(name)?.hash ?? record.hash);
+    // (adopting its properties may have saved it again, and the desktop's workspace folder lists it by the file it wrote: the version
+    // now, with what was read of it, so it is shown at once: a new calendar's events, a note's tasks)
+    const now = this.row(record.hash) ? record.hash : (this.named(name)?.hash ?? record.hash);
+    if (now !== record.hash && !this.read.has(now)) {
+      this.read.set(now, facts);
+      for (const fn of [...this.listeners]) fn();
+    }
+    return now;
   }
 }

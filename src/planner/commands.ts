@@ -16,6 +16,8 @@ export interface PlannerHost {
   store: PlannerStore;
   clock(): AlarmClock | null;
   show(tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere }): Promise<void>;
+  /** A note's tab in the Notes view pinned or unpinned: whether it is open there. */
+  pin(name: string, on: boolean): Promise<boolean>;
 }
 
 export type PlannerTab = "notes" | "tasks" | "boards" | "calendar";
@@ -93,6 +95,11 @@ export function plannerCommands(h: PlannerHost): Command[] {
         await h.show(tab || undefined, { ...(str(o, "open") ? { hash: str(o, "open") } : {}), ...(isDay(str(o, "day")) ? { day: str(o, "day") } : {}), ...(where ? { where } : {}) });
         return ok();
       },
+    },
+    {
+      id: "planner.pinTab", group: "Notes", title: "Pin tab", icon: ICONS.pin, hint: "A note's tab keeps its note, or not", risk: "read", record: false,
+      options: [{ name: "name", type: "text", doc: "The note's file name", required: true }, { name: "on", type: "boolean", doc: "Pinned (default) or not" }],
+      exec: async (o) => ((await h.pin(str(o, "name"), o["on"] !== false)) ? ok() : fail("That note is not open in a tab.")),
     },
     {
       id: "planner.newNote", group: "Notes", title: "New note", icon: ICONS.notebookPen, hint: "A note in the folder shown", risk: "edit", why: writable,
@@ -318,7 +325,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
     },
     {
       id: "planner.saveEvent", group: "Calendar", title: "Save event", icon: ICONS.calendarDays, hint: "A new event, or one changed", risk: "edit", why: writable,
-      options: [calOpt, { name: "event", type: "json", doc: "The event: uid (none: new), title, start, startTime, end, endTime, rule, alarms, location, notes", required: true }, { name: "from", type: "id", doc: "The calendar it was in, when it moves to another" }],
+      options: [{ ...calOpt, required: false, doc: "The calendar's hash (none: a new calendar is made with the event in it)" }, { name: "event", type: "json", doc: "The event: uid (none: new), title, start, startTime, end, endTime, rule, alarms, location, notes", required: true }, { name: "from", type: "id", doc: "The calendar it was in, when it moves to another" }],
       exec: async (o) => {
         const e = o["event"] as Partial<CalEvent> | undefined;
         if (!e || typeof e !== "object" || !isDay(e.start ?? "")) return fail("An event needs a start day (YYYY-MM-DD).");
@@ -327,6 +334,13 @@ export function plannerCommands(h: PlannerHost): Command[] {
           ev.startTime = e.startTime;
           ev.endTime = e.endTime && (isTime(e.endTime) || e.endTime === "24:00") ? e.endTime : e.startTime;
           if (ev.end === ev.start && ev.endTime < ev.startTime) ev.endTime = ev.startTime;
+        }
+        // (no calendar yet: one is made with the event in it, in one write, so nothing waits for the new file to be read)
+        if (!str(o, "calendar")) {
+          const name = freeName(store, "Calendar", ".ics");
+          const colour = CALENDAR_COLOURS[store.rows.filter((r) => r.kind === "calendar").length % CALENDAR_COLOURS.length]!;
+          const hash = await store.create(name, writeCalendar({ name: name.slice(0, -4), colour, events: [ev], extra: [] }));
+          return hash ? { ok: true, made: [hash] } : fail("The calendar could not be made.");
         }
         const from = str(o, "from");
         if (from && from !== str(o, "calendar")) {

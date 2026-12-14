@@ -45,7 +45,7 @@ export interface ViewHostDeps {
 }
 
 /** Which notes of the sidebar's choice are listed: all, the day notes or the kanban. */
-type NoteKind = "all" | "days" | "boards";
+type NoteKind = "all" | "days" | "boards" | "tasks";
 type TaskList = "today" | "upcoming" | "anytime" | "all" | "done";
 
 const LIST_CAP = 200;
@@ -120,7 +120,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
 
   // ---- Notes ----------------------------------------------------------------------------------------------------------------
   const inScope = (r: Row): boolean =>
-    r.kind !== "calendar" && (!inLib || inLib.has(r.hash) || h.library.sideScope() === "all") && (noteKind === "all" || (noteKind === "days" ? !!store.dayOf(r.hash) : r.kind === "board"));
+    r.kind !== "calendar" && (!inLib || inLib.has(r.hash) || h.library.sideScope() === "all") && (noteKind === "all" || (noteKind === "days" ? !!store.dayOf(r.hash) : noteKind === "tasks" ? store.tasksOf(r.hash).length > 0 : r.kind === "board"));
   const matches = (r: Row): boolean => {
     if (!query) return true;
     const q = query.toLowerCase();
@@ -148,7 +148,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const el = $(`[data-list="notes"]`);
     const folderId = folderNow();
     const kindBtn = (k: NoteKind, label: string, title: string): string => `<button type="button" class="tag-chip is-filter" data-note-kind="${k}" data-view-state aria-pressed="${noteKind === k}" title="${title}">${label}</button>`;
-    el.innerHTML = `<div class="pl-list-head"><span class="pl-note-kinds">${kindBtn("all", "All", "Every note of the sidebar's choice")}${kindBtn("days", "Days", "The day notes")}${kindBtn("boards", "Kanban", "The kanban notes")}</span></div>
+    el.innerHTML = `<div class="pl-list-head"><span class="pl-note-kinds">${kindBtn("all", "All", "Every note of the sidebar's choice")}${kindBtn("tasks", "Tasks", "The notes with tasks in them")}${kindBtn("boards", "Kanban", "The kanban notes")}${kindBtn("days", "Days", "The day notes")}</span>${`<button type="button" class="layer-btn" data-sort data-view-state aria-label="Sorted by ${sort === "modified" ? "last changed" : "name"}" title="Sorted by ${sort === "modified" ? "last changed" : "name"}: sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}</button>`}</div>
       ${rows.length ? `<ul class="pl-notes" role="listbox" aria-label="Notes">${list.map((r) => {
         const tasks = store.tasksOf(r.hash);
         const open = tasks.filter((t) => !isDone(t)).length;
@@ -166,7 +166,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       esc(plural(n, noteKind === "boards" ? "kanban" : "note")),
       r && r.kind !== "board" && esc(plural(store.words(r.hash), "word")),
       r && esc(`Changed ${new Date(r.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`),
-    ], `<button type="button" class="layer-btn" data-sort data-view-state aria-label="Sorted by ${sort === "modified" ? "last changed" : "name"}" title="Sorted by ${sort === "modified" ? "last changed" : "name"}: sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}</button>`);
+    ]);
   };
   const place: ViewPlace = {
     root: () => $("[data-editor]"),
@@ -686,6 +686,10 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     },
     get shown(): boolean {
       return shown;
+    },
+    /** A note's tab pinned or unpinned (planner.pinTab). */
+    pin(name: string, on: boolean): boolean {
+      return tabs!.pin(name, on);
     },
     /** The note open now (the debug hook and tests read it). */
     get openNote(): string {

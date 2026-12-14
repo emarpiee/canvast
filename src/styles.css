@@ -1700,7 +1700,7 @@ button.asset-preview { display: flex; align-items: center; justify-content: cent
 /* The slideshow: a thin bar runs across the top of the picture for the time each slide stays. */
 .viewer-stage { position: relative; }
 /* The notes editor (src/markdown-editor/) in the app's look: its `--me-*` tokens are the app's, so it is light or dark with the app and follows Density. */
-.me, .pop-menu { /* (the menus too: a callout type's icon in a menu takes its colour from here) */
+.me, .me-doc, .pop-menu { /* (the menus too: a callout type's icon in a menu takes its colour from here) */
   --me-line-w: var(--line-w); --me-ring-w: var(--ring-w); --me-pair-gap: var(--pair-gap);
   --me-bg: var(--paper); --me-fg: var(--hud-fg); --me-muted: var(--hud-muted); --me-faint: var(--hud-muted); --me-line: var(--hud-border); --me-accent: var(--hud-accent-text);
   --me-code-bg: var(--hud-hover); --me-mark-bg: var(--text-found); --me-mark-fg: inherit; --me-tag-bg: color-mix(in oklch, var(--hud-accent) 14%, transparent); --me-tag-fg: var(--hud-accent-text); --me-select: color-mix(in oklch, var(--hud-accent) 24%, transparent);
@@ -3856,7 +3856,7 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .pl-note:hover { background: var(--hud-hover); }
 .pl-note.is-focused { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pl-note.is-open:not(.is-focused) { box-shadow: inset var(--state-w) 0 0 var(--hud-accent); }
-.pl-note.is-focused :is(.pl-note-snippet, .pl-note-meta, .pl-tag, .pl-chip) { color: inherit; }
+.pl-note.is-focused :is(.pl-note-snippet, .pl-note-meta, .tag, .pl-chip) { color: inherit; }
 .pl-note-title { display: flex; align-items: center; gap: var(--s-2); font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-note-snippet { color: var(--hud-muted); font-size: var(--text-sm); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pl-note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); color: var(--hud-muted); font: var(--font-meta); }
@@ -3897,6 +3897,8 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .pl-group.is-active .pl-ntab.is-on { box-shadow: inset 0 calc(-1 * var(--state-w)) 0 var(--hud-accent); }
 .pl-ntab-close { opacity: 0; }
 .pl-ntab:is(:hover, :focus-within, .is-on) .pl-ntab-close { opacity: 1; }
+.pl-ntab-close.is-pin { opacity: 1; color: var(--hud-accent-text); } /* (a pinned tab shows its pin: a click on it unpins) */
+.pl-ntab.is-pinned { max-width: calc(var(--s-15) * 5); }
 .pl-tabbar-actions { flex: none; display: flex; align-items: center; gap: var(--s-1); }
 .pl-tab-gone { margin: auto; }
 /* (where a dragged tab or note goes: a group's tabs or middle, or one of its edges, split there) */
@@ -3910,7 +3912,9 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .pl-empty h3 { margin: 0; color: var(--hud-fg); font: var(--weight-semibold) var(--text-lg) var(--font-ui); }
 .pl-empty p { margin: 0; max-width: 46ch; }
 /* Tags, chips, tasks */
-.pl-tag { color: var(--hud-accent-text); font-size: var(--text-sm); }
+/* (a task's words as the notes draw them, inside its line: the notes' look, one line's size) */
+.me-doc.me-inline { display: inline; font-size: inherit; line-height: inherit; background: transparent; padding: 0; }
+.me-doc.me-inline :is(p, h1, h2, h3, h4, h5, h6) { display: inline; margin: 0; font-size: inherit; }
 .pl-chips { display: inline-flex; flex-wrap: wrap; gap: var(--s-2); }
 .pl-chip { display: inline-flex; align-items: center; gap: var(--s-1); padding: 0 var(--s-4); min-height: var(--chip-btn); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-pill); background: transparent; color: var(--hud-muted); font: var(--font-meta); white-space: nowrap; }
 button.pl-chip { cursor: pointer; }
@@ -3943,45 +3947,62 @@ button.pl-chip:hover { background: var(--hud-hover); }
 .pl-board-head { display: flex; align-items: center; gap: var(--s-6); }
 .pl-board-title { flex: 1; margin: 0; font: var(--weight-semibold) var(--text-xl) var(--font-ui); }
 .pl-board-wrap, .pl-board-host { flex: 1; min-height: 0; display: flex; }
-.pl-board { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: var(--s-6); overflow: auto; padding-bottom: var(--s-4); }
 /* A column as CryptPad's kanban draws one: a lane the board's height, its head, its cards (they scroll), its two add buttons at its foot. */
-.pl-col { flex: 0 0 272px; min-height: 0; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4); background: var(--hud-edge-soft); border-radius: var(--r-lg); }
-.pl-col.is-new { align-self: flex-start; }
-.pl-col-foot { display: flex; justify-content: center; gap: var(--s-4); }
-.pl-card-head { display: flex; align-items: flex-start; gap: var(--s-2); }
-.pl-card-head > .pl-card-text { flex: 1; min-width: 0; cursor: text; font-weight: var(--weight-semibold); }
-.pl-card-edit { opacity: 0; }
-.pl-card:is(:hover, :focus-within, :focus-visible) .pl-card-edit { opacity: 1; }
 @media (hover: none) { .pl-card-edit { opacity: 1; } }
 .pl-card.is-new { cursor: default; }
 .pl-card.is-new > .pl-add { flex: 1; }
-.pl-col.is-new { background: transparent; border: var(--line-w) dashed var(--hud-border); }
-.pl-col-head { display: flex; align-items: center; gap: var(--s-4); padding: 0 var(--s-2); }
-.pl-col-title { flex: 1; min-width: 0; font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pl-col-mark { color: var(--hud-success); display: inline-flex; }
-.pl-cards { flex: 1; list-style: none; margin: 0; padding: 0; min-height: var(--s-10); overflow: auto; display: flex; flex-direction: column; gap: var(--s-4); }
-.pl-card { flex: none; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4) var(--s-6); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); box-shadow: var(--hud-lift); cursor: grab; }
-.pl-card:hover { border-color: var(--hud-accent); }
 /* A card's and a column's colour (as CryptPad's kanban): a tint of it, the words in the theme's colour. */
-.pl-card.has-colour { background: var(--card); border-color: var(--card); color: var(--card-ink); }
-.pl-card.has-colour :is(.pl-card-more, .layer-btn) { color: inherit; }
-.pl-col.has-colour { background: color-mix(in oklch, var(--col) 18%, var(--hud-edge-soft)); }
-.pl-col.has-colour > .pl-col-head { margin: calc(-1 * var(--s-4)) calc(-1 * var(--s-4)) 0; padding: var(--s-4) var(--s-6); background: var(--col); color: var(--col-ink); border-radius: var(--r-lg) var(--r-lg) 0 0; }
-.pl-col.has-colour > .pl-col-head :is(.pl-col-title, .pl-count, .layer-btn) { color: inherit; }
 .pl-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
 .pl-swatch { width: var(--chip-btn); height: var(--chip-btn); padding: 0; display: inline-grid; place-items: center; border-radius: var(--r-dot); border: var(--line-w) solid var(--hud-border); background: var(--sw, transparent); color: var(--hud-muted); cursor: pointer; }
 .pl-swatch[aria-checked="true"] { box-shadow: 0 0 0 var(--ring-w) var(--hud-bg), 0 0 0 var(--ring-w-strong) var(--hud-fg); }
 .pl-card-dlg { width: min(640px, calc(100vw - 2 * var(--s-6))); }
 .pl-card-editor { min-height: calc(var(--list-h) * 6); max-height: 50vh; display: flex; flex-direction: column; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); overflow: auto; }
-.pl-card.is-dragging { opacity: 0.4; }
-.pl-card.is-drop-before { box-shadow: 0 calc(-1 * var(--s-2)) 0 var(--hud-accent); }
-.pl-cards.is-drop-end { box-shadow: inset 0 calc(-1 * var(--s-2)) 0 var(--hud-accent); }
 .pl-card { overflow-wrap: anywhere; }
-.pl-card-more { color: var(--hud-muted); font-size: var(--text-sm); max-height: calc(var(--list-h) * 6); overflow: hidden; }
+/* The kanban (as CryptPad's): lanes as tall as the kanban, raised cards, a held card or column following the pointer while the others
+   make room where it lands (`.is-placeholder`), slid to their places. */
+.pl-board { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: var(--s-8); overflow: auto; padding: var(--s-2) var(--s-2) var(--s-6); }
+.pl-col { flex: 0 0 288px; min-height: 0; display: flex; flex-direction: column; background: var(--hud-edge-soft); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); overflow: hidden; transition: transform var(--dur-base) var(--ease-out); }
+.pl-col.is-new { align-self: flex-start; padding: var(--s-4); background: transparent; border-style: dashed; }
+.pl-col-head { flex: none; display: flex; align-items: center; gap: var(--s-2); min-height: var(--bar-h); padding: var(--s-2) var(--s-4) var(--s-2) var(--s-8); cursor: grab; border-bottom: var(--line-w) solid var(--hud-border); }
+.pl-col-head .layer-btn { opacity: 0; transition: opacity var(--dur-fast); }
+.pl-col:is(:hover, :focus-within) .pl-col-head .layer-btn { opacity: 1; }
+@media (hover: none) { .pl-col-head .layer-btn { opacity: 1; } }
+.pl-col-title { flex: 1; min-width: 0; padding: 0; font: var(--weight-semibold) var(--text-md) var(--font-ui); color: var(--hud-fg); background: none; border: 0; text-align: left; cursor: grab; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-col-head > .pl-count { padding: 0 var(--s-4); border-radius: var(--r-pill); background: var(--hud-hover); }
+.pl-cards { flex: 1; min-height: var(--s-15); list-style: none; margin: 0; padding: var(--s-6); overflow: auto; display: flex; flex-direction: column; gap: var(--s-6); }
+.pl-col-foot { flex: none; padding: 0 var(--s-6) var(--s-6); }
+.pl-add-card { width: 100%; display: flex; align-items: center; gap: var(--s-2); min-height: var(--ctl); padding: 0 var(--s-6); font: var(--font-control); color: var(--hud-muted); background: transparent; border: 0; border-radius: var(--r-md); cursor: pointer; }
+.pl-add-card:hover { color: var(--hud-fg); background: var(--hud-hover); }
+.pl-card { flex: none; position: relative; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-6) var(--s-8); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); box-shadow: var(--hud-lift); cursor: grab; overflow-wrap: anywhere; transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.pl-card:hover { border-color: color-mix(in oklch, var(--hud-accent) 60%, var(--hud-border)); }
+.pl-card-head { display: flex; align-items: flex-start; gap: var(--s-2); }
+.pl-card-head > .pl-card-text { flex: 1; min-width: 0; font: var(--weight-semibold) var(--text-md)/1.35 var(--font-ui); cursor: text; }
+.pl-card-edit { position: absolute; top: var(--s-2); right: var(--s-2); opacity: 0; background: var(--hud-bg); }
+.pl-card:is(:hover, :focus-within, :focus-visible) .pl-card-edit { opacity: 1; }
+.pl-card-more { font-size: var(--text-sm); max-height: calc(var(--list-h) * 8); overflow: hidden; color: var(--hud-muted); }
+.pl-card-more.me-doc { background: transparent; padding: 0; }
 .pl-card-more > :first-child { margin-top: 0; }
 .pl-card-more > :last-child { margin-bottom: 0; }
-.pl-card-more :is(p, ul, ol, pre, blockquote, h1, h2, h3, h4) { margin: var(--s-2) 0; font-size: inherit; }
-.pl-card-more :is(ul, ol) { padding-left: var(--s-12); }
+/* (a colour fills the card, its words dark or light to be read; a column's colour fills its head and tints its lane) */
+.pl-card.has-colour { background: var(--card); border-color: var(--card); color: var(--card-ink); }
+.pl-card.has-colour :is(.pl-card-more, .layer-btn) { color: inherit; }
+.pl-card.has-colour .pl-card-edit { background: var(--card); }
+.pl-card.has-colour .pl-card-more.me-doc { --me-fg: currentColor; --me-muted: currentColor; --me-faint: currentColor; --me-accent: currentColor; }
+.pl-card.has-colour .pl-card-more.me-doc :is(h1, h2, h3, h4, h5, h6, a, strong, em, code) { color: inherit; }
+/* (a note's page, small: its headings no bigger than the card's title) */
+.pl-card-more.me-doc :is(h1, h2, h3, h4, h5, h6) { font-size: var(--text-md); margin: var(--s-4) 0 var(--s-2); }
+.pl-col.has-colour { background: color-mix(in oklch, var(--col) 14%, var(--hud-edge-soft)); border-color: color-mix(in oklch, var(--col) 45%, var(--hud-border)); }
+.pl-col.has-colour > .pl-col-head { background: var(--col); color: var(--col-ink); border-bottom-color: transparent; }
+.pl-col.has-colour > .pl-col-head :is(.pl-col-title, .pl-count, .layer-btn) { color: inherit; }
+.pl-col.has-colour > .pl-col-head > .pl-count { background: color-mix(in oklch, currentColor 18%, transparent); }
+/* (held: the card or column follows the pointer; where it would land shows as its outline) */
+.pl-ghost { position: fixed; z-index: var(--z-pop); pointer-events: none; margin: 0; rotate: 2deg; box-shadow: var(--hud-lift), var(--hud-lift); opacity: 0.96; cursor: grabbing; }
+.pl-board-host.is-holding, .pl-board-host.is-holding * { cursor: grabbing; user-select: none; }
+.pl-card.is-placeholder, .pl-col.is-placeholder { background: color-mix(in oklch, var(--hud-accent) 10%, transparent); border: var(--line-w) dashed var(--hud-accent); box-shadow: none; }
+.pl-card.is-placeholder > *, .pl-col.is-placeholder > * { visibility: hidden; }
+.pl-board-trash { display: flex; align-items: center; justify-content: center; gap: var(--s-4); padding: var(--s-6); border: var(--line-w) dashed var(--hud-danger); border-radius: var(--r-lg); color: var(--hud-danger); transition: background var(--dur-fast); }
+.pl-board-trash.is-drop { background: color-mix(in oklch, var(--hud-danger) 16%, transparent); }
 .pl-card-tags { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .pl-board.is-titles .pl-card-tags { display: none; }
 .pl-board-host { flex-direction: column; gap: var(--s-4); }
@@ -3990,16 +4011,10 @@ button.pl-chip:hover { background: var(--hud-hover); }
 .tag-chip.is-filter { padding: var(--s-1) var(--s-6); border: 0; color: var(--hud-fg); cursor: pointer; font: inherit; font-size: var(--text-sm); }
 .tag-chip.is-filter[aria-pressed="true"] { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pl-board.is-titles .pl-chips, .pl-board.is-titles .pl-card-more { display: none; }
-.pl-col-head { cursor: grab; }
 button.pl-col-title { text-align: start; background: transparent; border: 0; padding: 0; color: inherit; font: inherit; font-weight: var(--weight-semibold); cursor: text; border-radius: var(--r-sm); }
 button.pl-col-title:hover { background: var(--hud-hover); }
 .pl-col-name { flex: 1; min-width: 0; }
-.pl-col.is-dragging { opacity: 0.4; }
-.pl-col.is-col-drop { box-shadow: inset 0 0 0 var(--line-w) var(--hud-accent); }
-.pl-card { cursor: pointer; }
-.pl-board-trash { display: flex; align-items: center; justify-content: center; gap: var(--s-4); padding: var(--s-6); border: var(--line-w) dashed var(--hud-danger); border-radius: var(--r-lg); color: var(--hud-danger); }
 .pl-board-trash[hidden] { display: none; }
-.pl-board-trash.is-drop { background: var(--hud-hover); }
 /* Calendar */
 .pl-cal { padding: var(--s-6); gap: var(--s-6); }
 .pl-cal-head { display: flex; align-items: center; gap: var(--s-6); flex-wrap: wrap; }

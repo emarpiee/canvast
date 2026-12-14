@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.85 — Kanban dragging, pinned tabs, notes drawn alike (2026-12-14)
+
+- **Added:** pinned tabs in the Notes view: a pinned tab keeps its note, a note opened from the list goes to a new tab, and it is not closed by a stray click or Ctrl+W ([Tabs and splits](README.md#tabs-and-splits))
+- **Added:** a **Tasks** choice above the notes list, for the notes with tasks; the choices read All, Tasks, Kanban, Days, and the sort button sits beside them ([The Notes view](README.md#the-notes-view))
+- **Changed:** a kanban's cards and columns are held and dragged with the pointer: they follow it and the others make room where they will land; nothing is said while moving; a new look for the board (raised cards, a **+** on each column's head, **Add a card** at its foot) ([Kanban](README.md#kanban))
+- **Changed:** a kanban is drawn again only when it changed, one drawing at a time, so switching, dragging and editing keep up ([Kanban](README.md#kanban))
+- **Changed:** tasks, cards and calendar entries draw their Markdown (bold, links, code, tags) as the notes do, with the notes' look ([Tasks](README.md#tasks))
+- **Fixed:** **Event** and a double-click on a day said "The new calendar could not be read back" when there was no calendar yet: saving the event now makes the calendar with it in one step ([Calendar](README.md#calendar))
+- **Fixed:** with several notes open, Ctrl+S, Ctrl+Z, Ctrl+F and the mode keys could go to another note than the one being worked in ([Tabs and splits](README.md#tabs-and-splits))
+- **Fixed:** the buttons of the properties beside a note in the Notes view did nothing (**Show the properties in the note** among them) ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a kanban card's colour showed as a `#tag` and in the note's first words in the notes list ([Kanban](README.md#kanban))
+
 ## 1.4.84 — Properties at the top of a note in a tab (2026-12-14)
 
 - **Fixed:** in the Notes view, **Show the properties in the note** could leave them in the panel when it was opened while the note was still opening ([The Notes view](README.md#the-notes-view))

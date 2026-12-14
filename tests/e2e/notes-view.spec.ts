@@ -39,7 +39,7 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(view(p).locator(".pl-note")).toHaveCount(3);
   // The status bar (the Library's): the notes listed, and the list's order at its right.
   await expect(p.getByTestId("planner-statusbar")).toContainText("3 notes");
-  await expect(p.getByTestId("planner-statusbar").locator("[data-sort]")).toBeVisible();
+  await expect(view(p).locator(".pl-list-head [data-sort]")).toBeVisible();
   // The Library's sidebar, of notes only: its count is of the notes, and what is only the Library's (file types, similar pictures) is not there.
   await expect(view(p).locator('.assets-side [data-scope="all"]')).toContainText("All notes");
   await expect(view(p).locator('.assets-side [data-scope="all"] .side-n')).toHaveText("3");
@@ -77,11 +77,6 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(view(p).locator(".pl-details .asset-inspector")).toBeVisible();
   // Its Properties moved to the top of the note there, and back (as in the Library's viewer).
   await view(p).locator(".pl-details [data-testid='asset-props-in-note']").click();
-  // (what the page holds, for a failure to say where the properties went)
-  await expect.poll(() => p.evaluate(() => {
-    const slots = [...document.querySelectorAll(".note-props-slot")];
-    return `${slots.length} slots; ${slots.map((x) => `${x.isConnected}/${x.closest(".pl-editor") ? "in editor" : "elsewhere"}/${x.childElementCount} kids/${x.querySelector("[data-testid='asset-notes']") ? "has notes" : "no notes"}`).join(", ")}; details notes section: ${!!document.querySelector(".pl-details [data-dsec='notes']")}; pressed ${document.querySelector("[data-testid='asset-props-in-note']")?.getAttribute("aria-pressed")}`;
-  })).toMatch(/has notes/);
   await expect(view(p).locator(".pl-editor .note-props-slot [data-testid='asset-notes']")).toHaveCount(1);
   await view(p).locator(".pl-editor .note-props-slot [data-testid='asset-props-in-note']").click();
   await expect(view(p).locator(".pl-editor .note-props-slot [data-testid='asset-notes']")).toHaveCount(0);
@@ -116,6 +111,15 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator(".pl-group.is-active [data-tab-close]").click();
   await expect(view(p).locator(".pl-group")).toHaveCount(1);
   await expect(tabsOf).toHaveCount(2);
+  // A pinned tab keeps its note: a note opened from the list goes to a tab of its own, and Ctrl+W leaves it.
+  await command(p, "planner.pinTab", { name: "comic plan.md" });
+  await expect(tabsOf.first()).toHaveClass(/is-pinned/);
+  await tabsOf.first().click();
+  await view(p).locator(".pl-note", { hasText: "Shopping" }).click();
+  await expect(tabsOf.filter({ hasText: "Ink" }), "the pinned note stays open").toHaveCount(1);
+  await expect(tabsOf).toHaveCount(3);
+  await command(p, "planner.pinTab", { name: "comic plan.md", on: false });
+  await expect(tabsOf.first()).not.toHaveClass(/is-pinned/);
 
   // Tasks: Today holds the dated task; a task typed in plain words is read as it is typed and lands on its day with its alarm and priority.
   await tab(p, "tasks").click();
@@ -145,9 +149,14 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await tab(p, "boards").click();
   await expect(p.getByTestId("planner-statusbar")).toContainText("cards");
   const card = view(p).locator(".pl-card").filter({ hasText: "Sketch thumbnails" });
-  // shortcut: Playwright's drag reaches the board's drag events in Chromium only; in Firefox the move is checked through its command (planner.moveCard). Upgrade when Playwright's Firefox drag does.
-  if (test.info().project.name === "firefox") await command(p, "planner.moveCard", { board: await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === "Studio board.md")!.hash)), fromCol: 0, fromCard: 0, toCol: 1, toCard: 0 });
-  else await card.dragTo(view(p).locator('[data-cards="1"]'));
+  // Held and dragged with the pointer (both browsers): its place shows while it is held, the others make room.
+  const from = (await card.boundingBox())!, to = (await view(p).locator('[data-cards="1"]').boundingBox())!;
+  await p.mouse.move(from.x + 20, from.y + 10);
+  await p.mouse.down();
+  await p.mouse.move(from.x + 40, from.y + 30, { steps: 3 });
+  await p.mouse.move(to.x + to.width / 2, to.y + 10, { steps: 6 });
+  await expect(view(p).locator('[data-cards="1"] .pl-card.is-placeholder'), "where it lands, shown before it is let go").toHaveCount(1);
+  await p.mouse.up();
   await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/## Done\n\n\*\*Complete\*\*\n- \[x\] Sketch thumbnails/);
   // A card added at the end of a column, written in place (as CryptPad's kanban): Enter adds it and starts the next, Escape stops.
   await view(p).locator('[data-add-card="0"]:not([data-top])').click();

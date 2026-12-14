@@ -131,7 +131,8 @@ export function wikiTarget(target: string): { name: string; dirs: string[] } {
 }
 
 /** A note's words with its comments (`%%…%%`, as notes apps write them) blanked, each character a space (lines and places kept): links and tags in a comment count for nothing. */
-export const withoutComments = (md: string): string => md.replace(/%%[\s\S]*?%%/g, (m) => m.replace(/[^\n]/g, " "));
+// (and HTML comments, `<!-- -->`, which notes apps hide as well: a kanban card's colour is kept in one)
+export const withoutComments = (md: string): string => md.replace(/%%[\s\S]*?%%|<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, " "));
 
 /** The links a note's words hold: `[[targets]]` (embeds too) and paths or `canvast:` links as written (pictures, files, other notes). */
 export function noteLinks(kind: NoteKind, text: string): { wiki: string[]; paths: string[] } {
