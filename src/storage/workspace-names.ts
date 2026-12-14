@@ -79,6 +79,28 @@ export function extOfBytes(b: Uint8Array): string {
   if (at(0, 0, 1, 0, 0)) return "ttf";
   if (text(0, 4) === "PK\u0003\u0004") return "zip";
   if (/<svg[\s>]/.test(new TextDecoder().decode(b.subarray(0, 1024)))) return "svg";
+  // Words (a note, JSON, plain text): readable UTF-8 with no NUL in its start; named so it opens as text, never an unknown "bin".
+  const head = b.subarray(0, 4096);
+  if (head.length && !head.includes(0)) {
+    let words: string | null = null;
+    try {
+      words = new TextDecoder("utf-8", { fatal: true }).decode(b.length > head.length ? head.subarray(0, head.length - 4) : head); // (a cut character at the end is not an error)
+    } catch {
+      words = null;
+    }
+    if (words !== null) {
+      const t = words.trimStart();
+      if (/^[[{]/.test(t) && b.length === head.length) {
+        try {
+          JSON.parse(words);
+          return "json";
+        } catch {
+          // (not JSON: text)
+        }
+      }
+      return /^(---\r?\n|#{1,6} |\s*[-*] \[[ xX]\] )/.test(t) || /\n(#{1,6} |\s*[-*] \[[ xX]\] )|\[\[[^\]]+\]\]/.test(words) ? "md" : "txt";
+    }
+  }
   return "bin";
 }
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.71 — What a trashed copy is (2026-12-14)
+
+- **Fixed:** a recovered hidden file that holds words (a note, JSON, text) was named `.bin` and shown as an unknown file; it is named by its content now (`.md`, `.json`, `.txt`) and opens as a note ([Sync tools and the workspace folder](README.md#limitations))
+- **Changed:** Restore in the Trash of a file the library already has names the item it already is, instead of only saying how many were left ([Trash](README.md#the-library))
+
+### For developers
+
+- The one-test job of `Tests` runs the `desktop` project too (`-f project=desktop`), under a virtual display
+
 ## 1.4.70 — The sidebar stays with its view (2026-12-14)
 
 - **Fixed before release:** after the Notes view, the Library could show the Notes view's sidebar (All notes, no Trash) and the sidebar jumped between them at each change of view: the view left now closes before the next one opens, and the Library never lends its sidebar while it shows ([The Notes view](README.md#the-notes-view))

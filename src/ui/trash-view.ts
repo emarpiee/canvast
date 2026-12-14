@@ -20,7 +20,7 @@ export interface TrashDeps {
   details: HTMLElement;
   list(): Promise<TrashFile[]>;
   read(path: string): Promise<Blob | null>;
-  restore(path: string): Promise<"restored" | "already" | "shut">;
+  restore(path: string): Promise<"restored" | "shut" | { already: string }>;
   erase(path: string): Promise<void>;
   say(text: string): void;
   /** How many files the trash holds and their size: its count in the sidebar and the status bar. */
@@ -155,15 +155,16 @@ export function mountTrashView(deps: TrashDeps): TrashView {
     if (!box.hidden) drawDetails();
   };
   const restore = async (): Promise<void> => {
-    let back = 0, had = 0, shut = 0, failed = 0;
+    let back = 0, shut = 0, failed = 0;
+    const had: string[] = [];
     for (const path of [...picked]) {
       const r = await deps.restore(path).catch(() => null);
       if (r === "restored") back++;
-      else if (r === "already") had++;
+      else if (r && typeof r === "object") had.push(r.already);
       else if (r === "shut") shut++;
       else failed++;
     }
-    const said = [back ? `Restored ${plural(back, "file")}.` : "", had ? `The library already has ${plural(had, "file")}: left in the trash.` : "", shut ? `${plural(shut, "file")} did not open with this key: left in the trash.` : "", failed ? `${plural(failed, "file")} could not be restored.` : ""];
+    const said = [back ? `Restored ${plural(back, "file")}.` : "", had.length ? `${had.length === 1 ? "This file is" : `${plural(had.length, "file")} are`} already in the library (the same content), as ${had.slice(0, 3).map((n) => `“${n}”`).join(", ")}${had.length > 3 ? "…" : ""}: left in the trash, so nothing is lost.` : "", shut ? `${plural(shut, "file")} did not open with this key: left in the trash.` : "", failed ? `${plural(failed, "file")} could not be restored.` : ""];
     deps.say(said.filter(Boolean).join(" "));
     await refresh();
   };

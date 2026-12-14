@@ -664,8 +664,9 @@ export class WorkspaceMirror {
     this.running = done.then(() => undefined, () => undefined);
     return done;
   }
-  async trashRestore(path: string, onChange: () => void): Promise<"restored" | "already" | "shut"> {
-    const { result, file } = await this.queued(() => this.lib.trashRestore(path));
+  async trashRestore(path: string, onChange: () => void): Promise<"restored" | "shut" | { already: string }> {
+    const { result, file, name } = await this.queued(() => this.lib.trashRestore(path));
+    if (result === "already") return { already: name ?? "" };
     if (result === "restored" && file) {
       this.library();
       await this.rescan(onChange, file.startsWith(".hidden/"), [file]);

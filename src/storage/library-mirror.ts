@@ -1437,7 +1437,7 @@ export class LibraryMirror {
    * A trashed file back where it was: its item taken up again when the library still has it (deleted), or the file found by the next look otherwise. Checked first, moved
    * in one step, never over another file. How it went, and the file's new place.
    */
-  async trashRestore(path: string): Promise<{ result: "restored" | "already" | "shut"; file?: string }> {
+  async trashRestore(path: string): Promise<{ result: "restored" | "already" | "shut"; file?: string; name?: string }> {
     const big = await this.bigSize(path);
     const bytes = big ? null : await this.openTrashed(path);
     const hash = big ? await this.trashedBigHash(path, big) : bytes && (await sha256Hex(bytes.buffer));
@@ -1445,7 +1445,7 @@ export class LibraryMirror {
     const sealed = path.startsWith(`${TRASH_SEALED}/`);
     const entry = await this.lib.entry(hash);
     const rec = await this.lib.rec(hash);
-    if (entry?.state === "active" && rec?.file && (await this.bridge.exists(rec.file))) return { result: "already" };
+    if (entry?.state === "active" && rec?.file && (await this.bridge.exists(rec.file))) return { result: "already", name: entry.name };
     const place = path.slice(".trash/".length);
     const dir = parentOf(place);
     await this.bridge.makeFolder(dir);

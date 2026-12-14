@@ -4,7 +4,7 @@ import type { CatalogEntry } from "../../src/assets/asset-catalog";
 import { propValues } from "../../src/assets/library-match";
 import { dateWords } from "../../src/doc/date-words";
 import { encodeLinkPart, wikiKeyOf, wikiTarget } from "../../src/notes/note-file";
-import { fileExt, isFolderOf, keptFile, keptFits, tidyName } from "../../src/storage/workspace-names";
+import { extOfBytes, fileExt, isFolderOf, keptFile, keptFits, tidyName } from "../../src/storage/workspace-names";
 
 describe("the rules of file and folder names", () => {
   it("what a system refuses goes, in every style, on every system", () => {
@@ -138,5 +138,17 @@ describe("a tidy name keeps the file's own ending, never one made up", () => {
     expect(fileExt("README", octet)).toBe("");
     expect(tidyName("README", null, octet)).toEqual({ base: "readme", ext: "" });
     expect(fileExt("shot", "image/png")).toBe("png");
+  });
+});
+
+describe("a file's kind from its bytes (a recovered hidden file has no name)", () => {
+  const b = (s: string) => new TextEncoder().encode(s);
+  it("words are a note, JSON or text, never an unknown file; anything else unknown stays bin", () => {
+    expect(extOfBytes(b("---\ntags: [a]\n---\n# Plan\n"))).toBe("md");
+    expect(extOfBytes(b("Shopping\n\n- [ ] milk\n"))).toBe("md");
+    expect(extOfBytes(b('{"a": [1, 2]}'))).toBe("json");
+    expect(extOfBytes(b("Just some words, café."))).toBe("txt");
+    expect(extOfBytes(new Uint8Array([0x00, 0x01, 0xfe, 0x22]))).toBe("bin");
+    expect(extOfBytes(new Uint8Array([0xc3, 0x28, 0x41]))).toBe("bin"); // (not UTF-8)
   });
 });

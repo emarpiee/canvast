@@ -317,8 +317,8 @@ export interface FolderSync {
   trashList(hidden: boolean): Promise<TrashFile[]>;
   /** A trashed file's bytes (a sealed one opened, for hidden mode only); null when it does not open. */
   trashRead(path: string): Promise<Blob | null>;
-  /** Back to where it was, the library's item with it. */
-  trashRestore(path: string): Promise<"restored" | "already" | "shut">;
+  /** Back to where it was, the library's item with it; `already`: the library has that file, under this name (the copy stays in the trash). */
+  trashRestore(path: string): Promise<"restored" | "shut" | { already: string }>;
   /** Erased for good. */
   trashErase(path: string): Promise<void>;
   checkFiles(onStep: (done: number, total: number) => void, quick?: boolean): Promise<{ checked: number; missing: string[]; damaged: string[] }>;
