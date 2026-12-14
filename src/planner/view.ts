@@ -208,8 +208,13 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const on = detailsOn && !!hash;
     aside.hidden = !on;
     (aside.previousElementSibling as HTMLElement).hidden = !on;
-    const view = focused()?.view;
-    await h.library.detailsIn(on ? aside : null, hash ?? undefined, on ? { hash: hash!, show: (x) => openNote(x), goToText: (t) => view?.goToText?.(t) ?? false, propsSlot: view?.propsSlot } : undefined);
+    // (the note's view read when it is asked for, not now: it may still be opening, and a later call may end before this one)
+    const name = hash ? store.row(hash)?.name : undefined; // (by its name: a save gives the note a new version)
+    const viewOf = (): OpenView | null => {
+      const f = focused();
+      return f && f.name === name ? f.view : null;
+    };
+    await h.library.detailsIn(on ? aside : null, hash ?? undefined, on ? { hash: hash!, show: (x) => openNote(x), goToText: (t) => viewOf()?.goToText?.(t) ?? false, get propsSlot() { return viewOf()?.propsSlot; } } : undefined);
   };
   const toggleDetails = (on: boolean): void => {
     detailsOn = on;

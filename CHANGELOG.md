@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.84 — Properties at the top of a note in a tab (2026-12-14)
+
+- **Fixed:** in the Notes view, **Show the properties in the note** could leave them in the panel when it was opened while the note was still opening ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.83 — Dropping onto a folder anywhere on its row (2026-12-14)
 
 - **Fixed:** items or notes dropped on the right end of a folder's row in the sidebar (where its pin and ⋯ show while the pointer is on it) were not filed; a folder dropped there was not moved. The whole row takes the drop, in the Library and in the Notes view ([The Library](README.md#the-library))
