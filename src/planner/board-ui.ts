@@ -36,6 +36,8 @@ export class BoardView {
   /** A card being dragged: the board is not drawn again under it (the browser would drop the drag), but once it ends. */
   private dragging = false;
   private stale = false;
+  /** Told after each drawing: its cards, those done, and those the tag filter shows (the Notes view's status bar). */
+  onState: ((s: { cards: number; done: number; shown: number }) => void) | null = null;
 
   constructor(private readonly el: HTMLElement, private readonly store: PlannerStore, hash: string) {
     this.name = store.row(hash)?.name ?? "";
@@ -74,6 +76,8 @@ export class BoardView {
     }));
     for (const tag of [...this.tags]) if (!all.has(tag)) this.tags.delete(tag);
     const shows = (t: (typeof cols)[number][number]["t"]): boolean => [...this.tags].every((x) => t?.tags.includes(x));
+    const flat = cols.flat();
+    this.onState?.({ cards: flat.length, done: flat.filter((x) => x.card.checked).length, shown: flat.filter((x) => shows(x.t)).length });
     const scroll = this.el.querySelector(".pl-board")?.scrollLeft ?? 0;
     const bar = `<div class="pl-board-bar">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}<label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
     this.el.innerHTML = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns

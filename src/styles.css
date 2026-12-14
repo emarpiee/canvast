@@ -1406,13 +1406,15 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 /* The status bar: the canvas's own readout and controls (the same classes, so one look), in a row under the library instead of floating. */
 /* The library's status bar is the canvas's (.hud-bottom): the full-width strip at the bottom. Here it sits in the page's column, from edge
    to edge, and the view controls are inside the strip at its right (nothing floats over the grid). */
-.library-view .assets-statusbar { position: static; flex: none; flex-direction: row; align-items: center; margin: var(--near) calc(-1 * var(--edge)) 0; background: var(--hud-bg); border-top: var(--line-w) solid var(--hud-border); pointer-events: auto; }
-.library-view .assets-statusbar > :is(.hud-readout, .hud-controls) { opacity: 1; }
-.library-view .assets-statusbar > .hud-readout { order: 1; flex: 1; background: none; border: 0; backdrop-filter: none; }
-.library-view .assets-statusbar > .hud-controls > [hidden] { display: none; }
-.library-view .assets-statusbar > .hud-controls { order: 2; align-self: center; align-items: center; margin: 0 var(--edge) 0 0; padding: var(--status-pad) 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; }
-.assets-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.assets-picked, .assets-total { color: var(--hud-muted); }
+/* A view's status bar (ui/status-bar.ts: the Library's, the Notes view's) */
+.view-statusbar { position: static; flex: none; flex-direction: row; align-items: center; margin: var(--near) calc(-1 * var(--edge)) 0; background: var(--hud-bg); border-top: var(--line-w) solid var(--hud-border); pointer-events: auto; }
+.view-statusbar > :is(.hud-readout, .hud-controls) { opacity: 1; }
+.view-statusbar > .hud-readout { order: 1; flex: 1; background: none; border: 0; backdrop-filter: none; }
+.view-statusbar > .hud-controls > [hidden] { display: none; }
+.view-statusbar > .hud-controls { order: 2; align-self: center; align-items: center; margin: 0 var(--edge) 0 0; padding: var(--status-pad) 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; }
+.view-statusbar > .hud-controls:empty { display: none; }
+.assets-count, .status-main { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.assets-picked, .assets-total, .status-more { color: var(--hud-muted); }
 .library-view.is-viewing .assets-statusbar { display: none; }
 @media (max-width: 900px) { .assets-total { display: none; } }
 .assets-size { display: inline-flex; align-items: center; gap: var(--s-4); padding: 0 var(--s-4); color: var(--hud-muted); }

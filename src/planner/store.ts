@@ -54,6 +54,8 @@ interface Facts {
   board: boolean;
   /** Its first words (the list's second line), without its properties and marks. */
   snippet: string;
+  /** How many words it holds (its properties left out): the status bar's. */
+  words: number;
   calendar?: Calendar;
   /** The day it is the note of: its name (`2026-12-20.md`), or its first heading (a day's note renamed from it: "Sunday, 20 December 2026"). */
   day?: Day;
@@ -63,13 +65,14 @@ interface Facts {
 
 
 function factsOf(row: Pick<Row, "name" | "title">, text: string): Facts {
-  if (isCalendarName(row.name)) return { tasks: [], board: false, snippet: "", calendar: readCalendar(text, row.title) };
+  if (isCalendarName(row.name)) return { tasks: [], board: false, snippet: "", words: 0, calendar: readCalendar(text, row.title) };
   const md = noteKindOf(row.name) === "md";
   const body = md ? splitFrontmatter(text).body : text;
   const snippet = body.slice(0, SNIPPET * 3).replace(/^#{1,6}\s+.*$/m, "").replace(/[#>*_`~[\]|-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, SNIPPET);
   const day = md ? dayOfNote(row.title, body) : undefined;
   const heading = md ? firstHeading(text) : "";
-  return { tasks: md ? readTasks(text) : [], board: md && isBoard(text), snippet, ...(day ? { day } : {}), ...(heading ? { heading } : {}) };
+  const words = body.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)?.length ?? 0;
+  return { tasks: md ? readTasks(text) : [], board: md && isBoard(text), snippet, words, ...(day ? { day } : {}), ...(heading ? { heading } : {}) };
 }
 
 export class PlannerStore {
@@ -81,7 +84,6 @@ export class PlannerStore {
   private readonly read = new Map<string, Facts>();
   private readonly listeners = new Set<() => void>();
   private loading: Promise<void> | null = null;
-  private again = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopFollow: (() => void) | null = null;
 
@@ -109,21 +111,22 @@ export class PlannerStore {
     this.timer = setTimeout(() => void ((this.timer = null), this.refresh()), 250);
   }
 
-  /** Read the library again (and the new items in it); a call while one runs runs once more after it. */
+  /**
+   * Read the library again (and the new items in it). A call while one runs gets the read after it, which sees what changed since: a
+   * file just made is listed when the promise ends (the running read's end came before it, and a new calendar was not there yet).
+   */
   refresh(): Promise<void> {
     if (this.loading) {
-      this.again = true;
-      return this.loading;
+      const after = (): Promise<void> => {
+        this.next = null;
+        return this.refresh();
+      };
+      return (this.next ??= this.loading.then(after, after));
     }
-    this.loading = this.load().finally(() => {
-      this.loading = null;
-      if (this.again) {
-        this.again = false;
-        void this.refresh();
-      }
-    });
+    this.loading = this.load().finally(() => (this.loading = null));
     return this.loading;
   }
+  private next: Promise<void> | null = null;
 
   private async load(): Promise<void> {
     const catalog = this.deps.session.catalog;
@@ -178,6 +181,9 @@ export class PlannerStore {
     const key = this.deps.settings.get("notes.titleKey").trim().toLowerCase();
     const prop = key ? row.fields.find((f) => f.key.toLowerCase() === key) : undefined;
     return (prop?.items?.[0] ?? prop?.value ?? "").trim() || this.read.get(row.hash)?.heading || row.title;
+  }
+  words(hash: string): number {
+    return this.read.get(hash)?.words ?? 0;
   }
   snippet(hash: string): string {
     return this.read.get(hash)?.snippet ?? "";

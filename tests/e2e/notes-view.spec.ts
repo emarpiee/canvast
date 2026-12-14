@@ -163,3 +163,16 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await command(p, "go.library");
   await expect(p.locator('[data-testid="asset-card"]')).toHaveCount(6);
 });
+
+test("a calendar's first event, with no calendar yet: a double-click on a day makes the calendar and opens the event dialog", async ({ app }) => {
+  const p = app.page;
+  const day = await today(p);
+  await command(p, "go.notes", { tab: "calendar" });
+  const cell = view(p).locator(`.pl-day[data-day="${day}"]`);
+  await cell.dblclick({ position: { x: 4, y: 4 } });
+  const dlg = p.getByTestId("event-dialog");
+  await expect(dlg).toBeVisible();
+  await dlg.locator('[name="title"]').fill("Life drawing");
+  await dlg.locator("button[value=ok]").click();
+  await expect(cell.locator(".pl-ev").filter({ hasText: "Life drawing" })).toHaveCount(1);
+});

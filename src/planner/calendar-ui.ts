@@ -111,6 +111,7 @@ export async function eventDialog(store: PlannerStore, o: { day: Day; event?: Ca
     const r = await runCommand("planner.newCalendar", { name: "Calendar" });
     if (!r.ok) return;
     cals = store.calendars();
+    if (!cals.length) return; // (made, but not read back: the command said why)
   }
   const e = o.event;
   const calNow = o.calendar && cals.some((c) => c.row.hash === o.calendar) ? o.calendar : cals[0]!.row.hash;

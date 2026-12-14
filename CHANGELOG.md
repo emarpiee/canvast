@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.74 — The calendar's first event (2026-12-14)
+
+- **Fixed:** with no calendar yet, a double-click on a day or the Event button did nothing: the calendar was made, but read back too early, so the event dialog stopped; the Notes view now waits for a file it just made before using it (new notes and kanbans too) ([The Notes view](README.md#the-notes-view))
+- **Changed:** the sidebar's folder, tag and file-type rows show only their name as a tooltip (Ctrl+click and Shift+click still work as before) ([Several folders](README.md#the-library))
+
+### For developers
+
+- `ui/status-bar.ts`: a view's status bar (`viewStatusBarHtml`, `setStatus`), the Library's now; `.view-statusbar` holds its look
+
 ## 1.4.73 — Every folder in the Notes view (2026-12-14)
 
 - **Changed:** the Notes view's sidebar lists the folders with no note too, under a line that folds them (folded at first, open while one of them is chosen), so a folder just made is there to file or make notes in; a note dragged from the list onto a folder or a tag of the sidebar is filed or tagged there ([The Notes view](README.md#the-notes-view))

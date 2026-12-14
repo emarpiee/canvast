@@ -91,6 +91,7 @@ import { deleteEverywhere } from "./delete-everywhere";
 import { freeFolderName, mergeFolderInto } from "../app/folder-merge";
 import type { SettingsStore } from "../settings/settings";
 import { mountLibraryViewer } from "./library-viewer";
+import { viewStatusBarHtml } from "./status-bar";
 import { classWhen } from "./class-when";
 
 /**
@@ -446,14 +447,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       <aside class="asset-inspector" data-testid="asset-inspector" aria-label="Details" hidden></aside>
       <datalist id="field-value-suggest" data-testid="field-value-suggest"></datalist>
     </div>
-    <footer class="hud-bottom assets-statusbar" data-testid="assets-statusbar">
-      <div class="hud-readout assets-readout" aria-live="off">
+    ${viewStatusBarHtml({ label: "View of the library", testid: "assets-statusbar", cls: "assets-statusbar", readoutCls: "assets-readout", controlsCls: "assets-controls", readout: `
         <span class="assets-hidden-bar" data-testid="hidden-mode-bar" role="status" title="Hidden mode" hidden>${ICONS.eyeClosed}<span class="assets-hidden-label">Hidden mode</span><button type="button" data-action="hidden-stay" data-testid="hidden-mode-stay" aria-pressed="false" aria-label="Stay hidden outside" title="Stay in hidden mode">${ICONS.pin}</button><button type="button" data-action="exit-hidden" data-testid="hidden-mode-exit" aria-label="Exit hidden mode" title="Exit hidden mode (stays unlocked)">${ICONS.logOut}Exit</button><button type="button" data-action="lock-hidden" data-testid="hidden-mode-lock" aria-label="Lock the hidden items" title="Lock hidden items" hidden>${ICONS.lockKeyhole}Lock</button></span>
         <span class="assets-count" data-testid="assets-count"></span>
         <span class="assets-picked" data-testid="assets-picked" hidden></span>
         <span class="assets-total" data-testid="assets-total"></span>
-      </div>
-      <div class="hud-controls assets-controls" role="toolbar" aria-label="View of the library">
+`, controls: `
         <button type="button" data-action="columns" data-testid="assets-columns" aria-haspopup="dialog" aria-expanded="false" aria-label="List columns" title="Choose and arrange the columns of the list">${ICONS.columns3}</button>
         <button type="button" data-layout="grid" aria-pressed="true" aria-label="Thumbnails" title="Thumbnails">${ICONS.layoutGrid}</button>
         <button type="button" data-layout="list" aria-pressed="false" aria-label="List" title="List">${ICONS.layoutList}</button>
@@ -461,8 +460,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         <label class="assets-size" title="Thumbnail size">${ICONS.moveDiagonal}<input type="range" min="96" max="240" step="24" value="144" aria-label="Thumbnail size"></label>
         <span class="hud-sep" role="separator"></span>
         <button type="button" data-action="reload-library" data-testid="assets-reload" aria-label="Reload the library" title="Reload the library">${ICONS.reloadLibrary}</button>
-      </div>
-    </footer>
+` })}
     <div class="place-menu" role="menu" aria-label="Place on" data-testid="place-menu" hidden></div>`;
   const body = root.querySelector<HTMLElement>(".assets-body")!;
   const viewer = root.querySelector<HTMLElement>(".viewer")!;
@@ -2191,7 +2189,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       const current = TRASH_WORD.test(search.value) ? key === "trash" : scope === key || picked.has(key);
       // (what the row holds, for its look: a More button, a pin)
       const holds = `${opts.extra?.includes("side-more") ? " has-more" : ""}${opts.extra?.includes("side-pin") ? " has-pin" : ""}`;
-      return `<li class="side-row ${opts.cls ?? ""}${holds}${current ? " is-current" : ""}" style="--depth:${opts.depth ?? 0}">${opts.before ?? ""}<button type="button" class="side-item${current ? " is-active" : ""}" ${opts.attrs ?? `data-scope="${esc(key)}" aria-current="${scope === key || picked.has(key)}"`}${opts.drag ? ' draggable="true"' : ""}${opts.expanded === undefined ? "" : ` aria-expanded="${opts.expanded}"`} title="${opts.title ?? label.replace(/<[^>]*>/g, "")}${/^(ext|tag):/.test(key) ? " (Ctrl+click: add to the filter)" : key.startsWith("folder:") ? " (Ctrl+click: show it too; Shift+click: the folders between)" : ""}">
+      return `<li class="side-row ${opts.cls ?? ""}${holds}${current ? " is-current" : ""}" style="--depth:${opts.depth ?? 0}">${opts.before ?? ""}<button type="button" class="side-item${current ? " is-active" : ""}" ${opts.attrs ?? `data-scope="${esc(key)}" aria-current="${scope === key || picked.has(key)}"`}${opts.drag ? ' draggable="true"' : ""}${opts.expanded === undefined ? "" : ` aria-expanded="${opts.expanded}"`} title="${opts.title ?? label.replace(/<[^>]*>/g, "")}">
         ${opts.icon ?? ""}<span class="side-label">${label}</span>${opts.mark ?? ""}${opts.expanded === undefined ? "" : `<span class="side-kids" aria-hidden="true"></span>`}${n === null ? "" : `<span class="side-n${opts.before !== undefined ? " layer-count" : ""}">${n}</span>`}</button>${opts.extra ?? ""}</li>`;
     };
     const nameInput = (value: string, label: string): string =>
@@ -2402,7 +2400,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
             ${
               capped("types", [...typeCounts]
                 .sort((a, b) => (su().sideSort.types === "many" ? b[1] - a[1] : 0) || (su().sideSort.types === "za" ? b[0].localeCompare(a[0]) : a[0].localeCompare(b[0])))
-                .map(([k, n]) => ({ html: item(`ext:${k}`, `.${esc(k.toUpperCase())}`, n, { cls: "is-tag is-type" }).replace("<button ", `<button title="Files ending in .${esc(k)}. Search .${esc(k)} to find them (Ctrl+click: add to the filter)" `), active: picked.has(`ext:${k}`) }))) || `<li class="side-empty">No files yet.</li>`
+                .map(([k, n]) => ({ html: item(`ext:${k}`, `.${esc(k.toUpperCase())}`, n, { cls: "is-tag is-type" }).replace("<button ", `<button title="Files ending in .${esc(k)}" `), active: picked.has(`ext:${k}`) }))) || `<li class="side-empty">No files yet.</li>`
             }
           </ul>`,
         )}
