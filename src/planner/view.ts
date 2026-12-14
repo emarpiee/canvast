@@ -563,20 +563,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
     const tm = t.closest<HTMLElement>("[data-task-more]");
     if (tm) return taskMenu(tm, taskOf(tm)!);
-    // (selection on the Tasks page: Ctrl+click adds or takes away a task, Shift+click the tasks between; the bar acts on them all)
-    const pickRow = t.closest<HTMLElement>("[data-tasks] .pl-task[data-task-note]");
-    if (pickRow && (e.ctrlKey || e.metaKey || e.shiftKey) && !t.closest("a, button, input")) {
-      const k = pickKey(pickRow);
-      if (e.shiftKey && pickAnchor) {
-        const rows = [...root.querySelectorAll<HTMLElement>("[data-tasks] .pl-task[data-task-note]")].map(pickKey);
-        const [a, b] = [rows.indexOf(pickAnchor), rows.indexOf(k)].sort((x, y) => x - y);
-        if (a! >= 0) for (const x of rows.slice(a, b! + 1)) picked.add(x);
-        else picked.add(k);
-      } else if (picked.has(k)) picked.delete(k);
-      else picked.add(k);
-      pickAnchor = k;
-      return renderTasks();
-    }
+    // (a Ctrl or Shift click on a task selected it at its press: the click that follows does nothing more)
+    if (t.closest("[data-tasks] .pl-task[data-task-note]") && (e.ctrlKey || e.metaKey || e.shiftKey) && !t.closest("a, button, input")) return;
     if (t.closest("[data-batch-all]")) return selectAllTasks();
     if (t.closest("[data-batch-clear]")) return void (picked.clear(), renderTasks());
     const bb = t.closest<HTMLElement>("[data-batch]");
@@ -683,6 +671,24 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   // view-state: (the quick add box: what it reads of the words shows under it as they are typed; Enter adds it by planner.addTask)
   root.addEventListener("input", (e) => {
     if ((e.target as HTMLElement).matches("[data-quick]")) quickRead();
+  });
+  // (at the press, as a click with Ctrl on a row that can be dragged is not a click in every browser; the bar acts on them all)
+  // view-state: (selection on the Tasks page: Ctrl+click adds or takes away a task, Shift+click the tasks between)
+  root.addEventListener("pointerdown", (e) => {
+    const t = e.target as HTMLElement;
+    const pickRow = t.closest<HTMLElement>("[data-tasks] .pl-task[data-task-note]");
+    if (e.button !== 0 || !pickRow || !(e.ctrlKey || e.metaKey || e.shiftKey) || t.closest("a, button, input")) return;
+    e.preventDefault(); // (no text selected, no drag)
+    const k = pickKey(pickRow);
+    if (e.shiftKey && pickAnchor) {
+      const rows = [...root.querySelectorAll<HTMLElement>("[data-tasks] .pl-task[data-task-note]")].map(pickKey);
+      const [a, b] = [rows.indexOf(pickAnchor), rows.indexOf(k)].sort((x, y) => x - y);
+      if (a! >= 0) for (const x of rows.slice(a, b! + 1)) picked.add(x);
+      else picked.add(k);
+    } else if (picked.has(k)) picked.delete(k);
+    else picked.add(k);
+    pickAnchor = k;
+    renderTasks();
   });
   // commands: planner.changeTasks (Delete on the selected tasks); Ctrl+A selects every task listed, Escape lets them go
   root.addEventListener("keydown", (e) => {
