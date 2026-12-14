@@ -1705,7 +1705,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 | --- | --- |
 | A note in the list | Its title (its title property, else its first heading, else its file name), its file name, its tags as chips (a click shows the notes with that tag), its first words, its date and how many of its tasks are done |
 | The open note | In the notes editor beside the list; **Properties** shows its properties and details beside it (and hides them); **Place on the canvas** and **Show in the Library** are in its header too |
-| Panel edges | Drag the edge between two panels to size them; a double-click gives a panel back its width |
+| Panel edges | Drag the edge between two panels to size them (kept for next time); a double-click gives a panel back its width |
 | Search | Finds notes by their title, file name, first words or tags, and tasks by their words or their note's name |
 | **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |
 | Turn it off | Settings > Notes > **Notes view**: the tab, its alarms and its commands go; every note, kanban and calendar stays a file of the library |

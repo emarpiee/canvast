@@ -228,6 +228,8 @@ export const SETTINGS = {
   /** The alarms rung and snoozed, and when they were last looked for (JSON, written by the alarms themselves). */
   "planner.alarmState": { scope: "device", default: "", validate: text(200_000), effect: "immediate" } as Def<string>,
   /** The page of the Notes view open last (Notes, Tasks, Boards, Calendar). */
+  // The Notes view's panels' widths, by panel (dragged by their edges).
+  "planner.widths": { scope: "device", default: {}, validate: (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((n) => typeof n === "number" && n >= 0 && n <= 4000) ? (v as Record<string, number>) : undefined), effect: "immediate" } as Def<Record<string, number>>,
   "planner.tab": { scope: "device", default: "notes", validate: oneOf("notes", "tasks", "boards", "calendar"), effect: "immediate" } as Def<"notes" | "tasks" | "boards" | "calendar">,
   "notes.writeProps": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.codeColours": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,

@@ -1539,6 +1539,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (gen !== generation) return;
     if (scope.startsWith("ctag:") && ![...canvasTags.keys()].some((k) => tagIsOrUnder(k, scope.slice(5)))) scope = "all";
     filterMs = 0;
+    // (only its sidebar is on show, lent to another view: the grid and its thumbnails wait until the library is opened, which reads it again)
+    if (!visible) return void renderSide();
     render();
     lap("drawn");
     laps.push(["filtered", filterMs]);

@@ -91,11 +91,16 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     <div class="pl-page" data-page="boards" hidden><aside class="pl-side" data-side="boards"></aside>${grip("boards-side")}<section class="pl-main pl-board-page" data-board-page></section></div>
     <div class="pl-page" data-page="calendar" hidden><aside class="pl-side" data-side="calendar"></aside>${grip("cal-side")}<section class="pl-main pl-cal"><div class="pl-cal-head"></div><div class="pl-cal-month"></div></section>${grip("cal-day", "left")}<aside class="pl-dayside" data-dayside></aside></div>`;
   // Each panel's edge is dragged to size it (a double-click gives it back its own width).
-  // shortcut: the widths last while the app is open, not between sessions; keep them in settings when asked.
   for (const g of root.querySelectorAll<HTMLElement>("[data-grip]")) {
-    const left = g.dataset["gripSide"] === "left";
+    const left = g.dataset["gripSide"] === "left", id = g.dataset["grip"]!;
     const column = (left ? g.nextElementSibling : g.previousElementSibling) as HTMLElement;
-    wireColGrip(g, { column, side: left ? "left" : "right", min: 160, max: 0.5, width: null, set: () => undefined });
+    const set = (w: number | null): void => {
+      const all = { ...settings.get("planner.widths") };
+      if (w === null) delete all[id];
+      else all[id] = w;
+      void setSetting("planner.widths", all);
+    };
+    wireColGrip(g, { column, side: left ? "left" : "right", min: 160, max: 0.5, width: settings.get("planner.widths")[id] ?? null, set });
   }
   root.querySelector<HTMLElement>('[data-grip="notes-details"]')!.hidden = true;
   const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => root.querySelector<T>(sel)!;

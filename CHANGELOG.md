@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.63 — The Notes view stays light (2026-12-14)
+
+- **Changed:** the Notes view keeps its panels' widths between sessions ([The Notes view](README.md#the-notes-view))
+- **Fixed before release:** while the Notes view showed the Library's sidebar, the hidden Library still drew its grid and made thumbnails
+
+### For developers
+
+- The colour picker's plane check sets the hue slider's value (Firefox's native slider takes no Page Up)
+
 ## 1.4.62 — Notes view you can work in (2026-12-14)
 
 - **Changed:** the Notes page uses the Library's own sidebar: the same folders (no extra arrow), tags you can rename, properties, saved searches and menus; All, Days and Kanban above the list narrow it ([The Notes view](README.md#the-notes-view))
