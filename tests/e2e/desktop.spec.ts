@@ -2466,7 +2466,8 @@ test("the Trash is a state of the library: this workspace's .trash for the mode,
     // Deleted in the app and restored again: back where it was, and no write fails after it (its file was looked for where it no longer was).
     await page.evaluate((h) => window.__canvastDebug.deleteEverywhere(h), [secret]);
     await expect.poll(() => files(ws).filter((f) => f.startsWith(".trash/.hidden/")).length, { timeout: 15_000 }).toBe(1);
-    await page.locator('[data-scope="trash"]').click();
+    // (the Trash is still on show: a click on it again would leave it)
+    await expect(back).toHaveCount(1);
     await back.first().click();
     await page.getByTestId("trash-restore").click();
     await expect(back).toHaveCount(0);
