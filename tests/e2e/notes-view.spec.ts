@@ -104,7 +104,7 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator("[data-details-toggle]").first().click();
   await command(p, "planner.newNote", { name: "Thumbnails" });
   await expect(tabsOf).toHaveCount(3);
-  await expect(tabsOf.filter({ hasText: "Ink" }), "the note open first is still open").toHaveCount(1);
+  await expect(tabsOf.filter({ hasText: /comic plan/i }), "the note open first is still open").toHaveCount(1);
   await tabsOf.filter({ hasText: "Shopping" }).dragTo(view(p).locator(".pl-group").first(), { targetPosition: { x: 600, y: 300 } });
   await expect(view(p).locator(".pl-split[data-dir='row'] > .pl-group")).toHaveCount(2);
   await expect(view(p).locator(".pl-group.is-active .pl-ntab")).toHaveText(["Shopping"]);
@@ -116,7 +116,7 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(tabsOf.first()).toHaveClass(/is-pinned/);
   await tabsOf.first().click();
   await view(p).locator(".pl-note", { hasText: "Shopping" }).click();
-  await expect(tabsOf.filter({ hasText: "Ink" }), "the pinned note stays open").toHaveCount(1);
+  await expect(tabsOf.filter({ hasText: /comic plan/i }), "the pinned note stays open").toHaveCount(1);
   await expect(tabsOf).toHaveCount(3);
   await command(p, "planner.pinTab", { name: "comic plan.md", on: false });
   await expect(tabsOf.first()).not.toHaveClass(/is-pinned/);
