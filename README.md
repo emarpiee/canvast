@@ -1703,6 +1703,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 
 | | |
 | --- | --- |
+| The list's footer | How many notes are listed, and the sort (last changed or name) |
 | A note in the list | Its title (its title property, else its first heading, else its file name), its file name, its tags as chips (a click shows the notes with that tag), its first words, its date and how many of its tasks are done |
 | The open note | In the notes editor beside the list; **Properties** shows its properties and details beside it (and hides them); **Place on the canvas** and **Show in the Library** are in its header too |
 | Panel edges | Drag the edge between two panels to size them (kept for next time); a double-click gives a panel back its width |

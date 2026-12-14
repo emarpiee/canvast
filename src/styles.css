@@ -3836,6 +3836,7 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 /* Notes: the list and the editor */
 .pl-list { flex: 0 0 320px; display: flex; flex-direction: column; }
 .pl-list-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: var(--s-4) var(--s-6); background: var(--hud-bg); border-bottom: var(--line-w) solid var(--hud-border); }
+.pl-list-foot { position: sticky; bottom: 0; z-index: 1; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: var(--s-1) var(--s-6); background: var(--hud-bg); border-top: var(--line-w) solid var(--hud-border); font: var(--font-meta); }
 .pl-notes { list-style: none; margin: 0; padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-1); }
 .pl-note { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4) var(--s-6); border-radius: var(--r-md); cursor: pointer; }
 .pl-note:hover { background: var(--hud-hover); }

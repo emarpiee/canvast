@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.67 — A roomier note list (2026-12-14)
+
+- **Changed:** the Notes view's list has a small footer with its count and its sort; its top keeps All, Days and Kanban, so a narrow list is not crowded ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.66 — Kanban cards as on a kanban board (2026-12-14)
 
 - **Changed:** a card or a task opened to edit saves what you change as you change it (no Save or Cancel), has a Title, its tags as chips to add and take off, and a card's content in Markdown, drawn on the card with its tags ([Kanban](README.md#kanban))
