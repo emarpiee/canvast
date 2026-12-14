@@ -77,6 +77,11 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(view(p).locator(".pl-details .asset-inspector")).toBeVisible();
   // Its Properties moved to the top of the note there, and back (as in the Library's viewer).
   await view(p).locator(".pl-details [data-testid='asset-props-in-note']").click();
+  // (what the page holds, for a failure to say where the properties went)
+  await expect.poll(() => p.evaluate(() => {
+    const slots = [...document.querySelectorAll(".note-props-slot")];
+    return `${slots.length} slots; ${slots.map((x) => `${x.isConnected}/${x.closest(".pl-editor") ? "in editor" : "elsewhere"}/${x.childElementCount} kids/${x.querySelector("[data-testid='asset-notes']") ? "has notes" : "no notes"}`).join(", ")}; details notes section: ${!!document.querySelector(".pl-details [data-dsec='notes']")}; pressed ${document.querySelector("[data-testid='asset-props-in-note']")?.getAttribute("aria-pressed")}`;
+  })).toMatch(/has notes/);
   await expect(view(p).locator(".pl-editor .note-props-slot [data-testid='asset-notes']")).toHaveCount(1);
   await view(p).locator(".pl-editor .note-props-slot [data-testid='asset-props-in-note']").click();
   await expect(view(p).locator(".pl-editor .note-props-slot [data-testid='asset-notes']")).toHaveCount(0);
