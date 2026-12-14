@@ -207,6 +207,7 @@ describe("day notes", () => {
     expect(dayOfNote("2026-12-20", "")).toBe("2026-12-20");
     expect(dayOfNote("sunday-20-december-2026", "# Sunday, 20 December 2026\n\n## Tasks")).toBe("2026-12-20");
     expect(dayOfNote("20 december 2026", "# 20 December 2026")).toBe("2026-12-20");
+    expect(dayOfNote("inbox", "# Wednesday 21 October 2026")).toBe("2026-10-21");
     expect(dayOfNote("Ideas", "# Ideas\n\n2026-12-20")).toBeUndefined();
   });
 });

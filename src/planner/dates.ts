@@ -223,7 +223,7 @@ export function dayOfNote(title: string, body: string): Day | undefined {
   if (isDay(title)) return title;
   const h = /^#\s+(.+)$/m.exec(body)?.[1]?.trim() ?? "";
   if (isDay(h)) return h;
-  const m = /^(?:[A-Za-z]+,\s*)?(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/.exec(h);
+  const m = /^(?:[A-Za-z]+,?\s+)?(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/.exec(h);
   const month = m ? MONTHS.findIndex((x) => x.toLowerCase() === m[2]!.toLowerCase()) : -1;
   return m && month >= 0 ? dayOf(new Date(Number(m[3]), month, Number(m[1]))) : undefined;
 }

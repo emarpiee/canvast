@@ -219,7 +219,6 @@ export const SETTINGS = {
   "ui.corners": { scope: "device", default: "round", validate: oneOf("round", "sharp"), effect: "immediate" } as Def<"round" | "sharp">,
   "ui.density": { scope: "device", default: "compact", validate: oneOf("comfortable", "compact", "dense"), effect: "immediate" } as Def<"comfortable" | "compact" | "dense">,
   // The Notes view (notes, tasks, boards, calendars: src/planner): whether it is offered, and its alarms
-  "planner.on": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "planner.alarms": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "planner.sound": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "planner.systemAlarms": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
@@ -232,6 +231,7 @@ export const SETTINGS = {
   "planner.widths": { scope: "device", default: {}, validate: (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((n) => typeof n === "number" && n >= 0 && n <= 4000) ? (v as Record<string, number>) : undefined), effect: "immediate" } as Def<Record<string, number>>,
   /** The notes open in the Notes view: its tabs and splits (NoteTabs). */
   "planner.tabs": { scope: "device", default: "", validate: text(20000), effect: "immediate" } as Def<string>,
+  "planner.panels": { scope: "device", default: "", validate: text(2000), effect: "immediate" } as Def<string>,
   "planner.tab": { scope: "device", default: "notes", validate: oneOf("notes", "tasks", "boards", "calendar"), effect: "immediate" } as Def<"notes" | "tasks" | "boards" | "calendar">,
   "notes.writeProps": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.codeColours": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,

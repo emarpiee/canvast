@@ -5638,7 +5638,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         sideLent = false;
         (notesScope = scope), (scope = libScope);
         side.classList.remove("is-lent");
-        sideHome.parent.insertBefore(side, sideHome.next);
+        // (its place by the element after it, when that is still there: else at the end of its place, never an error that leaves it lent)
+        if (sideHome.next?.parentNode === sideHome.parent) sideHome.parent.insertBefore(side, sideHome.next);
+        else sideHome.parent.append(side);
         if (listing) renderSide(); // (drawn as the Library's at once: never the Notes view's list for a moment)
         return;
       }
@@ -5666,7 +5668,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         elsewhere.propsSlot?.replaceChildren(); // (its Properties at the top of that note go back with the details)
         elsewhere = null;
         inspector.classList.remove("is-elsewhere");
-        inspectorHome.parent.insertBefore(inspector, inspectorHome.next);
+        if (inspectorHome.next?.parentNode === inspectorHome.parent) inspectorHome.parent.insertBefore(inspector, inspectorHome.next);
+        else inspectorHome.parent.append(inspector);
         return renderInspector();
       }
       // (read now, the library closed or not: its listing may not hold the file yet, or an old name of it)

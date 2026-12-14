@@ -3852,6 +3852,26 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .pl-muted { color: var(--hud-muted); }
 /* Notes: the list and the editor */
 .pl-list { flex: 0 0 320px; display: flex; flex-direction: column; }
+/* The Notes page's panels (planner/panels.ts): a dock on each side of the notes, its panels side by side, each with its head (its name, ⇄, ×),
+   or as tabs, one shown; an empty dock shows as a place to drop while a panel is moved. */
+.pl-dock { flex: none; min-width: 0; min-height: 0; display: flex; }
+.pl-dock.is-empty { display: none; }
+.pl-page.is-moving-panel .pl-dock.is-empty { display: flex; width: calc(var(--ctl) * 3); border: var(--line-w) dashed var(--hud-accent); border-radius: var(--r-md); }
+.pl-panel { flex: 0 0 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pl-panel[hidden] { display: none; }
+.pl-panel[data-panel="side"] { flex-basis: 220px; width: 220px; }
+.pl-panel[data-panel="list"] { flex-basis: 320px; width: 320px; }
+.pl-panel[data-panel="props"] { flex-basis: 300px; width: 300px; }
+.pl-panel > :is(.pl-side, .pl-list, .pl-details) { flex: 1 1 auto; min-height: 0; width: auto; }
+.pl-dock-stack { flex: none; min-height: 0; display: flex; flex-direction: column; }
+.pl-dock-stack > .pl-panel { flex: 1 1 auto; }
+.pl-panel-head { flex: none; display: flex; align-items: center; gap: var(--s-1); min-height: var(--bar-h); padding: 0 var(--s-2); border-bottom: var(--line-w) solid var(--hud-border); }
+.pl-panel-tabs { flex: 1; min-width: 0; display: flex; gap: var(--s-1); overflow-x: auto; scrollbar-width: none; }
+.pl-panel-tab { flex: none; display: inline-flex; align-items: center; gap: var(--s-2); height: var(--ctl); padding: 0 var(--s-4); color: var(--hud-muted); background: transparent; border: 0; border-radius: var(--r-sm); font: var(--font-control); cursor: grab; }
+.pl-panel-tab:hover { color: var(--hud-fg); background: var(--hud-hover); }
+.pl-panel-tab[aria-selected="true"] { color: var(--hud-fg); }
+.pl-dock-stack .pl-panel-tab[aria-selected="true"] { background: var(--hud-hover); }
+.pl-panel-tab > svg { width: var(--icon-sm); height: var(--icon-sm); }
 .pl-list-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: var(--s-4) var(--s-6); background: var(--hud-bg); border-bottom: var(--line-w) solid var(--hud-border); }
 .pl-notes { list-style: none; margin: 0; padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-1); }
 .pl-note { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4) var(--s-6); border-radius: var(--r-md); cursor: pointer; }
@@ -3940,6 +3960,11 @@ button.pl-chip:hover { background: var(--hud-hover); }
 .pl-task-list, .pl-agenda, .pl-unscheduled, .pl-alarm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
 .pl-task { display: flex; align-items: flex-start; gap: var(--s-4); padding: var(--s-2) var(--s-4) var(--s-2) calc(var(--s-4) + var(--depth, 0) * var(--tree-indent)); border-radius: var(--r-sm); }
 .pl-task:hover { background: var(--hud-hover); }
+/* (selected tasks, and the bar that acts on them all, held at the top of the list) */
+.pl-task.is-picked { background: color-mix(in oklch, var(--hud-accent) 18%, transparent); box-shadow: inset var(--state-w) 0 0 var(--hud-accent); }
+.pl-batch { position: sticky; top: 0; z-index: var(--z-item); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-4); padding: var(--s-2) var(--s-4); background: var(--hud-bg); border: var(--line-w) solid var(--hud-accent); border-radius: var(--r-md); }
+.pl-batch-count { margin-right: var(--s-4); font: var(--font-control); font-weight: var(--weight-semibold); }
+.pl-batch-end { margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-2); }
 .pl-task > .layer-btn { visibility: hidden; }
 .pl-task:hover > .layer-btn, .pl-task:focus-within > .layer-btn { visibility: visible; }
 .pl-task-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
@@ -4063,13 +4088,16 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
   .pl-head { gap: var(--s-4); }
   .pl-search { flex: 1 1 140px; }
   .pl-page { position: relative; }
-  .pl-page > .pl-side { display: none; }
-  .pl-view.is-side-open .pl-page > .pl-side { display: flex; position: absolute; inset: 0; z-index: var(--z-item-pop); width: auto; box-shadow: var(--hud-lift); }
+  /* (one pane at a time: the panels are their content again, without their heads and edges) */
+  .pl-dock, .pl-panel, .pl-dock-stack { display: contents; }
+  .pl-panel-head, .pl-dock > .col-grip { display: none; }
+  .pl-page .pl-side { display: none; }
+  .pl-view.is-side-open .pl-page .pl-side { display: flex; position: absolute; inset: 0; z-index: var(--z-item-pop); width: auto; box-shadow: var(--hud-lift); }
   .pl-list { flex: 1 1 auto; width: auto !important; }
-  .pl-page[data-page="notes"] > .pl-tabs-area { display: none; }
+  .pl-page[data-page="notes"] .pl-tabs-area { display: none; }
   .pl-tabs-area .pl-group:not(.is-active) { display: none; } /* (one note at a time on a small screen: the focused tab's) */
-  .pl-view.has-note .pl-page[data-page="notes"] > .pl-list { display: none; }
-  .pl-view.has-note .pl-page[data-page="notes"] > .pl-tabs-area { display: flex; }
+  .pl-view.has-note .pl-page[data-page="notes"] .pl-list { display: none; }
+  .pl-view.has-note .pl-page[data-page="notes"] .pl-tabs-area { display: flex; }
   .pl-details { position: absolute; inset: 0; z-index: var(--z-item-bar); width: auto !important; }
   .pl-page[data-page="calendar"] { flex-direction: column; }
   .pl-page[data-page="calendar"] > .pl-main { flex: 1 1 auto; min-height: 50%; }

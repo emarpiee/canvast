@@ -23,10 +23,15 @@ const GESTURES = new Set(["view.panHold"]);
 const ruleProblems = (app: App) => app.page.evaluate(() => window.__canvastDebug.commandRuleProblems());
 const ids = (app: App) => app.page.evaluate(() => window.__canvastDebug.commandList().map((c) => c.id));
 
-/** The controls shown now that run no command: their names, for the report. */
+/** The controls shown now that run no command, or name one that is not there: their names, for the report. */
 async function bareControls(app: App): Promise<string[]> {
   return app.page.evaluate(() => {
     const out: string[] = [];
+    // (a control's command must be one the app has: a renamed or a mistyped id wires nothing and hides it from the list of commands)
+    for (const el of document.querySelectorAll<HTMLElement>("[data-command]")) {
+      if (!el.getClientRects().length || el.closest("[hidden], [inert], iframe")) continue;
+      for (const id of (el.dataset["command"] ?? "").split(/[\s,]+/).filter(Boolean)) if (!window.__canvastDebug.hasCommand(id)) out.push(`no command "${id}": ${(el.getAttribute("aria-label") ?? el.getAttribute("title") ?? el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60)}`);
+    }
     for (const el of document.querySelectorAll<HTMLElement>("button, [role=menuitem], [role=menuitemradio], [role=switch], input[type=checkbox]")) {
       if (!el.getClientRects().length || el.closest("[hidden], [inert], iframe")) continue;
       if (el.closest("[data-command], [data-view-state], [aria-haspopup]") || el.hasAttribute("aria-haspopup")) continue;
@@ -115,7 +120,7 @@ test("a command given wrong options says so and changes nothing; an outside call
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("every control on the canvas, in the Library and in Settings runs a command, but those made before the rule (fewer each time)", async ({ app }) => {
+test("every control on the canvas, in the Library, in the Notes view's pages and in Settings runs a command the app has, but those made before the rule (fewer each time)", async ({ app }) => {
   const p = app.page;
   const counts: Record<string, number> = {};
   const look = async (view: string): Promise<void> => {
@@ -138,6 +143,12 @@ test("every control on the canvas, in the Library and in Settings runs a command
   await p.getByTestId("view-assets").click();
   await expect(p.locator("body")).toHaveAttribute("data-view", "assets");
   await look("library");
+  // (the Notes view: each page, by its own command, as its tab runs it)
+  for (const [page, id] of [["notes", "go.notePage"], ["tasks", "go.tasks"], ["kanban", "go.kanban"], ["calendar", "go.calendar"]] as const) {
+    await p.evaluate((c) => window.__canvastDebug.runCommand(c), id);
+    await expect(p.locator("body")).toHaveAttribute("data-view", "notes");
+    await look(`notes ${page}`);
+  }
   await p.getByTestId("view-settings").click();
   await expect(p.locator("body")).toHaveAttribute("data-view", "settings");
   await look("settings");

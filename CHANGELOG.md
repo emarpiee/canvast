@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.90 — Select tasks, movable panels, a command per page (2026-12-14)
+
+- **Added:** select several tasks (Ctrl+click, Shift+click, Ctrl+A) and tick, untick, date, rank or delete them together from a bar over the list ([Tasks](README.md#tasks))
+- **Added:** the Notes page's sidebar, list and Properties are panels: moved to either side, hidden, shown as tabs beside each other, from their heads or the **Panels** menu ([The Notes view](README.md#the-notes-view))
+- **Added:** each page of the Notes view has its own command: Go to Notes, Tasks, Kanban, Calendar ([The Notes view](README.md#the-notes-view))
+- **Removed:** the switch that turned the Notes view off: Notes is a view of the app as the canvas and the Library are ([The Notes view](README.md#the-notes-view))
+- **Fixed:** the app could stay in the Notes view with Canvas, Library and the other views refusing to open: the Notes view, still opening when another view was chosen, showed over it ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a day note named by a heading such as "Wednesday 21 October 2026" (no comma) was renamed on save ([The Notes view](README.md#the-notes-view))
+
+### For developers
+
+- `planner.changeTasks` runs one action on a list of tasks; `go.notePage`, `go.tasks`, `go.kanban`, `go.calendar`; the debug hook's `hasCommand`.
+- `commands.spec.ts` opens the Notes view's four pages too and fails on a control whose `data-command` names a command the app does not have.
+
 ## 1.4.89 — Calendars that stay, a calendar's menu, centred list fields (2026-12-14)
 
 - **Fixed:** in the desktop app, a calendar made or saved in a workspace folder was named `….ics.calendar` and then left the Calendars list: `.ics` is a file ending the app knows, and calendars already named that way show again ([Calendar](README.md#calendar))

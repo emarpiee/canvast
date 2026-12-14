@@ -113,6 +113,8 @@ export interface DebugHook {
   commandList(filter?: string): CommandRow[];
   /** Run a command by id as this caller, with its result. */
   runCommand(id: string, options?: Options, caller?: Caller): Promise<Result>;
+  /** Whether the app has a command of this id (its palette-only ones too). */
+  hasCommand(id: string): boolean;
   /** The ids of the commands run last (at most 50, the latest last): what a key or a button really ran. */
   commandsRun(): string[];
   /** The changes of the person's data made while no command ran (commands/guard.ts): none, or a mistake. */
@@ -448,6 +450,7 @@ export function installDebugHook(
   const hook: DebugHook = {
     commandList: (filter) => commands.list(filter),
     runCommand: (id, options = {}, caller = "test") => commands.execute(id, options, { caller }),
+    hasCommand: (id) => !!commands.get(id),
     commandsRun: () => [...ran],
     editsOutsideCommands: () => commandGuard.outside(),
     agentRun: (id, options = {}) => deps.agentRun?.(id, options) ?? Promise.resolve(null),

@@ -1707,10 +1707,11 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 | A note in the list | Its title (its title property, else its first heading, else its file name), its file name, its first words, its tags as chips in one row (more scroll sideways; a click shows the notes with that tag), its date and how many of its tasks are done |
 | The open note | In the notes editor beside the list, in a tab (see [Tabs and splits](#tabs-and-splits)); **Properties** on a tab bar shows the focused note's properties and details beside the notes (and hides them); **⋯** there splits it, places it on the canvas or shows it in the Library |
 | Panel edges | Drag the edge between two panels to size them (kept for next time); a double-click gives a panel back its width |
+| Panels | The sidebar, the list and Properties are panels, as in Obsidian: each one's head has its name, **⇄** (to the other side) and **×** (hide it). Drag a panel's name onto the other side, or beside another panel (they then show as tabs, one at a time). **Panels** at the top of the list shows or hides each one, puts a side's panels as tabs, and resets them; kept on this device |
+| Its own command | Each page (Go to Notes, Tasks, Kanban, Calendar) is a command: in the commands' list and Settings > Shortcuts |
 | A small screen | One pane at a time: the sidebar opens over the page from the button at its top left, a note opens over the list (✕ goes back), the day's list sits under the month, a kanban shows a column at a time |
 | Search | Finds notes by their title, file name, first words or tags, and tasks by their words or their note's name |
 | **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |
-| Turn it off | Settings > Notes > **Notes view**: the tab, its alarms and its commands go; every note, kanban and calendar stays a file of the library |
 
 #### Tabs and splits
 
@@ -1741,6 +1742,8 @@ Write `- [ ] Ink page 4` in any note and it is a task: the Tasks page gathers th
 | Tick its box | Done, with today's date (`✅ 2026-12-14`) written in its note; a repeating task adds its next one above it |
 | Its **⋯** | Today, Tomorrow, Next week or No day; a reminder at a time; its priority; Doing; Open note; Delete |
 | A tag | Shows only the tasks with that `#tag` |
+| **Ctrl+click** (⌘ on a Mac) a task | Selects it (again: lets it go); **Shift+click** selects the tasks between; **Ctrl+A** every task listed; **Esc** lets them go |
+| The bar over selected tasks | **Done**, **To do**, **Day** (Today, Tomorrow, Next week, a day of your choice, No day), **Priority**, **Delete** (asks first; also the Delete key), for all of them at once, each note written once |
 
 Tasks are written as the Obsidian Tasks plugin writes them (`📅` due, `⏳` scheduled, `🛫` start, `✅` done, `🔁` repeat, `⏫ 🔼 🔽` priority), so the same notes work in both; a reminder is `⏰ 2026-12-14 09:00`.
 

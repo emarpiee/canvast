@@ -120,6 +120,22 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(tabsOf).toHaveCount(3);
   await command(p, "planner.pinTab", { name: "comic plan.md", on: false });
   await expect(tabsOf.first()).not.toHaveClass(/is-pinned/);
+  // The panels as Obsidian's: the list moved to the right, the right side as tabs, the list hidden and shown again from Panels.
+  await view(p).locator('[data-panel="list"] [data-panel-move="list"]').click();
+  await expect(view(p).locator('.pl-dock[data-dock="right"] [data-panel="list"]')).toHaveCount(1);
+  await view(p).locator("[data-details-toggle]").first().click();
+  await view(p).locator("[data-panels-menu]").click();
+  await p.getByRole("menuitem", { name: /^Right as tabs/ }).click();
+  await expect(view(p).locator('.pl-dock[data-dock="right"] .pl-panel-tab')).toHaveCount(2);
+  await view(p).locator('.pl-dock[data-dock="right"] [data-panel-tab="list"]').click();
+  await expect(view(p).locator('[data-panel="list"]')).toBeVisible();
+  await expect(view(p).locator('[data-panel="props"]')).toBeHidden();
+  await view(p).locator('[data-panel-hide="list"]').click();
+  await expect(view(p).locator('[data-panel="list"]')).toBeHidden();
+  await view(p).locator("[data-panels-menu]").click();
+  await p.getByRole("menuitem", { name: /^Reset panels/ }).click();
+  await expect(view(p).locator('.pl-dock[data-dock="left"] [data-panel="list"]')).toBeVisible();
+  await view(p).locator("[data-details-toggle]").first().click();
 
   // Tasks: Today holds the dated task; a task typed in plain words is read as it is typed and lands on its day with its alarm and priority.
   await tab(p, "tasks").click();
@@ -144,6 +160,19 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator('[data-list-pick="today"]').click();
   await view(p).locator(".pl-task").filter({ hasText: "Ink page 4" }).locator(".pl-check").click();
   await expect.poll(() => fileText(p, "comic plan.md")).toContain(`- [x] Ink page 4 📅 ${day} ✅ ${day}`);
+  // Tasks selected (Ctrl+click) and changed together from the bar: a priority for all of them; Escape lets them go.
+  await view(p).locator('[data-list-pick="upcoming"]').click();
+  await view(p).locator(".pl-task").filter({ hasText: "Buy ink" }).locator(".pl-task-text").click({ modifiers: ["ControlOrMeta"] });
+  await expect(view(p).locator(".pl-batch-count")).toHaveText("1 task selected");
+  await view(p).locator('[data-batch="priority"]').click();
+  await p.getByRole("menuitem", { name: /^High/ }).click();
+  await expect(view(p).locator(".pl-task").filter({ hasText: "Buy ink" }).locator(".pl-chip.is-p3")).toHaveCount(1);
+  await expect(view(p).locator(".pl-batch")).toHaveCount(0);
+  // (the Notes view is left and come back to from the Tasks page: never kept in it)
+  await command(p, "go.canvas");
+  await expect(p.locator("body")).toHaveAttribute("data-view", "canvas");
+  await command(p, "go.tasks");
+  await expect(p.locator("body")).toHaveAttribute("data-view", "notes");
 
   // Boards: a card dragged into the Done column is moved there in the file and ticked.
   await tab(p, "boards").click();
@@ -229,8 +258,8 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(cell.locator(".pl-ev").filter({ hasText: "Figure class" })).toHaveCount(1);
   await expect(dlg).toBeHidden();
   // A calendar renamed and coloured from its ⋯ (in its file); the day's note opened from its mark on the month.
-  const ics = await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === "Studio.ics")!.hash));
-  await command(p, "planner.renameCalendar", { calendar: ics, name: "Studio classes" });
+  const calHash = await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === "Studio.ics")!.hash));
+  await command(p, "planner.renameCalendar", { calendar: calHash, name: "Studio classes" });
   await command(p, "planner.calendarColour", { calendar: await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === "Studio.ics")!.hash)), colour: "#30a46c" });
   await expect.poll(() => fileText(p, "Studio.ics")).toMatch(/X-WR-CALNAME:Studio classes[\s\S]*X-CANVAST-COLOR:#30a46c/);
   await expect(view(p).locator(".pl-cal-row").filter({ hasText: "Studio classes" })).toHaveCount(1);
@@ -242,13 +271,9 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await alarm.locator(".notice-close").click();
   await expect(alarm).toHaveCount(0);
 
-  // Turned off: the tab goes, the app goes back to the canvas, the commands are not offered; the files stay.
-  await p.evaluate(() => window.__canvastDebug.setSetting("planner.on", false));
-  await expect(p.getByTestId("view-notes")).toBeHidden();
-  await expect(p.locator("body")).toHaveAttribute("data-view", "canvas");
-  expect(await p.evaluate(() => window.__canvastDebug.commandList("planner.").filter((c) => c.id.startsWith("planner.")).map((c) => c.id)), "the Notes view's own commands (its settings' stay)").toEqual([]);
+  // Every note, kanban and calendar is a file of the library.
   await command(p, "go.library");
-  await expect(p.locator('[data-testid="asset-card"]')).toHaveCount(6);
+  await expect(p.locator('[data-testid="asset-card"]')).toHaveCount(8); // (the four files, the picture, Thumbnails, and the kanban from CryptPad)
 });
 
 test("a calendar's first event, with no calendar yet: a double-click on a day makes the calendar and opens the event dialog", async ({ app }) => {

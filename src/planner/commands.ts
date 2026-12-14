@@ -22,11 +22,11 @@ export interface PlannerHost {
 }
 
 export type PlannerTab = "notes" | "tasks" | "boards" | "calendar";
-export const PLANNER_TABS: ReadonlyArray<{ id: PlannerTab; label: string; icon: string; hint: string }> = [
-  { id: "notes", label: "Notes", icon: ICONS.notebookPen, hint: "Every note, by folder, tag or property" },
-  { id: "tasks", label: "Tasks", icon: ICONS.squareCheckBig, hint: "Every task of every note" },
-  { id: "boards", label: "Kanban", icon: ICONS.columns3, hint: "Kanban boards of cards" },
-  { id: "calendar", label: "Calendar", icon: ICONS.calendarDays, hint: "Events, tasks and day notes" },
+export const PLANNER_TABS: ReadonlyArray<{ id: PlannerTab; label: string; icon: string; hint: string; command: string }> = [
+  { id: "notes", label: "Notes", icon: ICONS.notebookPen, hint: "Every note, by folder, tag or property", command: "go.notePage" },
+  { id: "tasks", label: "Tasks", icon: ICONS.squareCheckBig, hint: "Every task of every note", command: "go.tasks" },
+  { id: "boards", label: "Kanban", icon: ICONS.columns3, hint: "Kanban boards of cards", command: "go.kanban" },
+  { id: "calendar", label: "Calendar", icon: ICONS.calendarDays, hint: "Events, tasks and day notes", command: "go.calendar" },
 ];
 
 const ok = (changed?: string | null, value?: unknown): Result => ({ ok: true, ...(changed ? { changed: [changed] } : {}), ...(value !== undefined ? { value } : {}) });
@@ -97,6 +97,11 @@ export function plannerCommands(h: PlannerHost): Command[] {
         return ok();
       },
     },
+    // (each page of the Notes view has its own command: in the commands' list, on a key, for an outside caller)
+    ...PLANNER_TABS.map((t): Command => ({
+      id: t.command, group: "Go to", title: t.label, kind: "go", icon: t.icon, hint: t.hint, risk: "edit", record: false,
+      exec: async () => (await h.show(t.id), ok()),
+    })),
     {
       id: "planner.pinTab", group: "Notes", title: "Pin tab", icon: ICONS.pin, hint: "A note's tab keeps its note, or not", risk: "read", record: false,
       options: [{ name: "name", type: "text", doc: "The note's file name", required: true }, { name: "on", type: "boolean", doc: "Pinned (default) or not" }],
@@ -287,6 +292,41 @@ export function plannerCommands(h: PlannerHost): Command[] {
       id: "planner.removeTask", group: "Tasks", title: "Delete task", icon: ICONS.trash2, hint: "Take the task's line out of its note", risk: "confirm", why: writable,
       options: [...taskAt],
       exec: (o) => rewrite(str(o, "note"), (text) => removeTask(text, { line: num(o, "line"), raw: str(o, "raw") })),
+    },
+    {
+      id: "planner.changeTasks", group: "Tasks", title: "Change tasks", icon: ICONS.listChecks, hint: "Tick, date, rank or delete several", risk: "confirm", why: writable,
+      options: [
+        { name: "tasks", type: "json", doc: "The tasks: a list of { note, line, raw }", required: true },
+        { name: "action", type: "choice", doc: "What to do to each", choices: ["done", "todo", "due", "priority", "remove"], required: true },
+        { name: "due", type: "text", doc: "For due: the day (YYYY-MM-DD), or none" },
+        { name: "priority", type: "number", doc: "For priority: 0 none, 1 low, 2 medium, 3 high", min: 0, max: 3 },
+      ],
+      exec: async (o) => {
+        const list = Array.isArray(o["tasks"]) ? (o["tasks"] as Array<Record<string, unknown>>).filter((t) => typeof t["note"] === "string" && typeof t["raw"] === "string" && typeof t["line"] === "number") : [];
+        if (!list.length) return fail("Say which tasks: a list of { note, line, raw }.");
+        const action = str(o, "action");
+        const due = str(o, "due");
+        if (action === "due" && due !== "none" && due !== "" && !isDay(due)) return fail("A day is written YYYY-MM-DD.");
+        const change: Parameters<typeof changeTask>[2] = action === "done" ? { status: "x" } : action === "todo" ? { status: " " } : action === "due" ? { due: isDay(due) ? due : undefined } : action === "priority" ? { priority: Math.round(num(o, "priority")) as 0 | 1 | 2 | 3 } : {};
+        // (each note written once, with all its tasks changed: from the last line up, so a line taken out moves none of the others)
+        const byNote = new Map<string, Array<{ line: number; raw: string }>>();
+        for (const t of list) (byNote.get(t["note"] as string) ?? byNote.set(t["note"] as string, []).get(t["note"] as string)!).push({ line: t["line"] as number, raw: t["raw"] as string });
+        let changed = 0;
+        const failed: string[] = [];
+        for (const [note, at] of byNote) {
+          const r = await rewrite(note, (text) => {
+            let out = text;
+            for (const x of [...at].sort((a, b) => b.line - a.line)) {
+              const next = action === "remove" ? removeTask(out, x) : changeTask(out, x, change, today());
+              if (next !== null) (out = next), changed++;
+            }
+            return out;
+          });
+          if (!r.ok) failed.push(store.row(note)?.title ?? note);
+        }
+        if (failed.length) return fail(`Not changed in ${failed.join(", ")}: they changed meanwhile.`);
+        return { ok: true, value: changed };
+      },
     },
     {
       id: "planner.addCard", group: "Kanban", title: "Add card", icon: ICONS.squarePlus, hint: "A card at the top or end of a column", risk: "edit", why: writable,

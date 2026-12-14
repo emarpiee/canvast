@@ -15,6 +15,7 @@ import { type Day, addDays, dayOf, dayWords, isDay, MONTHS, parseQuick, timeWord
 import { type Task, isDone, taskDay, taskOrder } from "./tasks";
 import { BoardView, elementOf } from "./board-ui";
 import { NoteTabs, type OpenWhere } from "./note-tabs";
+import { NotesPanels } from "./panels";
 import { taskDialog } from "./task-dialog";
 import { EVENT_TYPE, TASK_TYPE, dayHtml, daysItems, eventDialog, monthHtml, monthOf, monthStep } from "./calendar-ui";
 import { PLANNER_TABS, type PlannerTab } from "./commands";
@@ -69,6 +70,10 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   let taskList: TaskList = "today";
   let taskTag = "";
   let tasksOpen = false;
+  /** The tasks selected on the Tasks page (by note name and line as written: a note's save gives it a new version), and the last one clicked. */
+  const picked = new Set<string>();
+  let pickAnchor = "";
+  const pickKey = (li: HTMLElement): string => `${store.row(li.dataset["taskNote"]!)?.name ?? ""}\n${li.dataset["raw"]}`;
   // Boards page
   let boardName = "";
   let pageBoard: BoardView | null = null;
@@ -83,11 +88,11 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   root.innerHTML = `
     <header class="pl-head">
       <button type="button" class="layer-btn pl-side-btn" data-side-open data-view-state aria-expanded="false" aria-label="Sidebar" title="Show the sidebar">${ICONS.panelLeft}</button>
-      <div class="pl-tabs" role="tablist" aria-label="Notes view">${PLANNER_TABS.map((t) => `<button type="button" role="tab" data-tab="${t.id}" data-command="go.notes" aria-selected="false" aria-label="${esc(t.label)}" title="${esc(t.hint)}">${t.icon}<span>${esc(t.label)}</span></button>`).join("")}</div>
+      <div class="pl-tabs" role="tablist" aria-label="Notes view">${PLANNER_TABS.map((t) => `<button type="button" role="tab" data-tab="${t.id}" data-command="${t.command}" aria-selected="false" aria-label="${esc(t.label)}" title="${esc(t.hint)}">${t.icon}<span>${esc(t.label)}</span></button>`).join("")}</div>
       <input type="search" class="pl-search" data-view-state placeholder="Search" aria-label="Search">
       <div class="pl-head-actions"></div>
     </header>
-    <div class="pl-page" data-page="notes" hidden><aside class="pl-side pl-lib-side" data-side="notes"></aside>${grip("notes-side")}<div class="pl-list" data-list="notes"></div>${grip("notes-list")}<div class="pl-tabs-area" data-editor></div>${grip("notes-details", "left")}<aside class="pl-details" data-details hidden></aside></div>
+    <div class="pl-page" data-page="notes" hidden><aside class="pl-side pl-lib-side" data-side="notes"></aside><div class="pl-list" data-list="notes"></div><div class="pl-tabs-area" data-editor></div><aside class="pl-details" data-details hidden></aside></div>
     <div class="pl-page" data-page="tasks" hidden><aside class="pl-side" data-side="tasks"></aside>${grip("tasks-side")}<section class="pl-main"><div class="pl-quick"><input type="text" class="pl-add pl-quick-input" data-quick data-command="planner.addTask" placeholder="Add a task: “Ink page 4 fri 9am !high every week”" aria-label="Add a task"><div class="pl-quick-read" aria-live="polite"></div></div><div class="pl-tasks" data-tasks></div></section></div>
     <div class="pl-page" data-page="boards" hidden><aside class="pl-side" data-side="boards"></aside>${grip("boards-side")}<section class="pl-main pl-board-page" data-board-page></section></div>
     <div class="pl-page" data-page="calendar" hidden><aside class="pl-side" data-side="calendar"></aside>${grip("cal-side")}<section class="pl-main pl-cal"><div class="pl-cal-head"></div><div class="pl-cal-month"></div></section>${grip("cal-day", "left")}<aside class="pl-dayside" data-dayside></aside></div>
@@ -104,10 +109,11 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     };
     wireColGrip(g, { column, side: left ? "left" : "right", min: 160, max: 0.5, width: settings.get("planner.widths")[id] ?? null, set });
   }
-  root.querySelector<HTMLElement>('[data-grip="notes-details"]')!.hidden = true;
   const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => root.querySelector<T>(sel)!;
   const search = $<HTMLInputElement>(".pl-search");
   const bar = $(".pl-statusbar");
+  // (the Notes page's panels, placed, hidden, moved and combined as the person likes: planner/panels.ts)
+  const panels = new NotesPanels($('[data-page="notes"]'), { side: $('[data-side="notes"]'), list: $('[data-list="notes"]'), props: $("[data-details]") }, settings, () => !$("[data-details]").hidden, (on) => toggleDetails(on));
 
   const say = (text: string): void => {
     store.deps.session.editor.message = text;
@@ -208,7 +214,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const aside = $("[data-details]");
     const on = detailsOn && !!hash;
     aside.hidden = !on;
-    (aside.previousElementSibling as HTMLElement).hidden = !on;
+    panels.arrange();
     // (the note's view read when it is asked for, not now: it may still be opening, and a later call may end before this one)
     const name = hash ? store.row(hash)?.name : undefined; // (by its name: a save gives the note a new version)
     const viewOf = (): OpenView | null => {
@@ -267,7 +273,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       ${upcoming.length ? `<h4 class="pl-side-title">Alarms</h4><ul class="pl-alarm-list">${upcoming.slice(0, 8).map((a) => `<li title="${esc(a.detail)}">${ICONS.bell}<span>${esc(`${dayWords(dayOf(new Date(a.at)))} ${timeWords(new Date(a.at).toTimeString().slice(0, 5))}`)}</span><span class="pl-side-name">${esc(a.title)}</span></li>`).join("")}</ul>` : ""}`;
   };
   const taskRow = (row: Row, t: Task): string =>
-    `<li class="pl-task${isDone(t) ? " is-checked" : ""}" draggable="true" data-task-note="${esc(row.hash)}" data-line="${t.line}" data-raw="${esc(t.raw)}" style="--depth:${Math.min(t.depth, 4)}">${taskBox(t, t.text)}<span class="pl-task-body"><span class="pl-task-text">${taskWords(t.text)}</span><span class="pl-chips">${taskChips(t, { title: row.title, hash: row.hash })}</span></span><button type="button" class="layer-btn" data-task-more aria-haspopup="menu" data-command="planner.setTask" aria-label="${esc(t.text)}: more" title="Day, reminder, priority">${ICONS.ellipsis}</button></li>`;
+    `<li class="pl-task${isDone(t) ? " is-checked" : ""}${picked.has(`${row.name}\n${t.raw}`) ? " is-picked" : ""}" draggable="true" data-task-note="${esc(row.hash)}" data-line="${t.line}" data-raw="${esc(t.raw)}" style="--depth:${Math.min(t.depth, 4)}">${taskBox(t, t.text)}<span class="pl-task-body"><span class="pl-task-text">${taskWords(t.text)}</span><span class="pl-chips">${taskChips(t, { title: row.title, hash: row.hash })}</span></span><button type="button" class="layer-btn" data-task-more aria-haspopup="menu" data-command="planner.setTask" aria-label="${esc(t.text)}: more" title="Day, reminder, priority">${ICONS.ellipsis}</button></li>`;
   const renderTasks = (): void => {
     const q = (taskList === "all" || query ? search.value.trim().toLowerCase() : query.toLowerCase());
     const items = store.allTasks().filter((x) => listOf(x.task).includes(taskList) && (!taskTag || x.task.tags.includes(taskTag)) && (!q || x.task.text.toLowerCase().includes(q) || x.row.title.toLowerCase().includes(q)));
@@ -292,7 +298,19 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       (groups.get(key) ?? groups.set(key, []).get(key)!).push(x);
     }
     const capped = capList([...groups], 40, tasksOpen);
-    el.innerHTML = capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + (capped.long ? showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" }) : "");
+    // (what is selected and no longer listed is let go: a task ticked out of Today, another list)
+    const listed = new Set(items.map((x) => `${x.row.name}\n${x.task.raw}`));
+    for (const k of [...picked]) if (!listed.has(k)) picked.delete(k);
+    const batch = picked.size
+      ? `<div class="pl-batch" role="toolbar" aria-label="Selected tasks"><span class="pl-batch-count">${esc(plural(picked.size, "task"))} selected</span>${[
+          ["done", ICONS.squareCheckBig, "Done", "Tick them"],
+          ["todo", ICONS.squareIcon, "To do", "Untick them"],
+          ["due", ICONS.calendarDays, "Day", "Give them a day"],
+          ["priority", ICONS.triangleAlert, "Priority", "Give them a priority"],
+          ["remove", ICONS.trash2, "Delete", "Take them out of their notes"],
+        ].map(([a, icon, label, title]) => `<button type="button" class="assets-btn" data-batch="${a}" data-command="planner.changeTasks"${a === "due" || a === "priority" ? ' aria-haspopup="menu"' : ""} title="${title}">${icon}${label}</button>`).join("")}<span class="pl-batch-end"><button type="button" class="assets-btn" data-batch-all data-view-state title="Every task listed (Ctrl+A)">Select all</button><button type="button" class="layer-btn" data-batch-clear data-view-state aria-label="Clear the selection" title="Clear the selection (Esc)">${ICONS.x}</button></span></div>`
+      : "";
+    el.innerHTML = batch + capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + (capped.long ? showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" }) : "");
   };
   const quickRead = (): void => {
     const v = $<HTMLInputElement>("[data-quick]").value.trim();
@@ -305,6 +323,35 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const taskOf = (el: HTMLElement): { note: string; line: number; raw: string } | null => {
     const li = el.closest<HTMLElement>("[data-task-note]");
     return li ? { note: li.dataset["taskNote"]!, line: Number(li.dataset["line"]), raw: li.dataset["raw"]! } : null;
+  };
+  const selectAllTasks = (): void => {
+    for (const li of root.querySelectorAll<HTMLElement>("[data-tasks] .pl-task[data-task-note]")) picked.add(pickKey(li));
+    renderTasks();
+  };
+  /** The selected tasks, as planner.changeTasks takes them. */
+  const pickedTasks = (): Array<{ note: string; line: number; raw: string }> =>
+    store.allTasks().filter((x) => picked.has(`${x.row.name}\n${x.task.raw}`)).map((x) => ({ note: x.row.hash, line: x.task.line, raw: x.task.raw }));
+  /** An action of the selection bar on every selected task (a day and a priority chosen first, a delete asked first). */
+  const batchTasks = (action: string, anchor: HTMLElement): void => {
+    const tasks = pickedTasks();
+    if (!tasks.length) return;
+    const go = (o: Record<string, unknown>): void => void run("planner.changeTasks", { tasks, action, ...o }).then(() => (picked.clear(), renderTasks()));
+    if (action === "due") {
+      const day = (n: number): string => addDays(today(), n);
+      return openMoreMenu(anchor, [
+        { label: "Today", icon: ICONS.calendarDays, hint: dayWords(today()), command: "planner.changeTasks", run: () => go({ due: today() }) },
+        { label: "Tomorrow", icon: ICONS.calendarDays, hint: dayWords(day(1)), command: "planner.changeTasks", run: () => go({ due: day(1) }) },
+        { label: "Next week", icon: ICONS.calendarDays, hint: dayWords(day(7)), command: "planner.changeTasks", run: () => go({ due: day(7) }) },
+        { label: "Pick a day", icon: ICONS.calendarDays, hint: "A day of your choice", command: "planner.changeTasks", run: () => void promptDialog({ title: "Their day", lines: ["Written YYYY-MM-DD, or in words: fri, next monday, 12 dec"], value: today(), confirmLabel: "Set" }).then((v) => {
+          const d = v ? (isDay(v.trim()) ? v.trim() : parseQuick(`x ${v}`).due) : undefined;
+          if (d) go({ due: d });
+        }) },
+        { label: "No day", icon: ICONS.x, hint: "Take their day away", sep: true, command: "planner.changeTasks", run: () => go({ due: "none" }) },
+      ], "Day");
+    }
+    if (action === "priority") return openMoreMenu(anchor, (["High", "Medium", "Low", "None"] as const).map((label, i) => ({ label, icon: ICONS.triangleAlert, hint: i === 3 ? "No priority" : `${label} priority`, command: "planner.changeTasks", run: () => go({ priority: 3 - i }) })), "Priority");
+    if (action === "remove") return void confirmDialog({ title: `Delete ${plural(tasks.length, "task")}?`, lines: ["Their lines are taken out of their notes."], confirmLabel: "Delete", danger: true }).then((yes) => yes && go({}));
+    go({});
   };
   const taskMenu = (anchor: HTMLElement, at: { note: string; line: number; raw: string }): void => {
     const t = store.tasksOf(at.note).find((x) => x.raw === at.raw);
@@ -394,7 +441,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const headActions = (): void => {
     const a = $(".pl-head-actions");
     const b = (attrs: string, icon: string, label: string, title: string): string => `<button type="button" class="assets-btn" ${attrs} title="${esc(title)}">${icon}${esc(label)}</button>`;
-    a.innerHTML = tab === "notes" ? b('data-new-note="" data-command="planner.newNote"', ICONS.plus, "Note", "A new note") + b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note: a journal, its tasks")
+    a.innerHTML = tab === "notes" ? `<button type="button" class="layer-btn" data-panels-menu data-view-state aria-haspopup="menu" aria-label="Panels" title="Panels: show, hide, side by side or as tabs">${ICONS.layoutStyles}</button>` + b('data-new-note="" data-command="planner.newNote"', ICONS.plus, "Note", "A new note") + b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note: a journal, its tasks")
       : tab === "tasks" ? b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note")
       : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Kanban", "A new kanban") + b('data-import-board data-command="planner.importBoard"', ICONS.arrowDownToLine, "Import", "A kanban from CryptPad or Trello (.json), or a .md")
       : b('data-new-event data-command="planner.saveEvent"', ICONS.plus, "Event", "A new event") + b('data-new-cal data-command="planner.newCalendar"', ICONS.calendarDays, "Calendar", "A new calendar file");
@@ -466,12 +513,14 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (t.closest("[data-side-open]")) return void sideOpen(!root.classList.contains("is-side-open"));
     if (root.classList.contains("is-side-open") && t.closest(".pl-side :is([data-scope], [data-list-pick], [data-task-tag], [data-board-pick], [data-cal-show])") && !t.closest("[data-folder-action], .side-more, .side-pin")) sideOpen(false);
     const tabBtn = t.closest<HTMLElement>("[data-tab]");
-    if (tabBtn) return void pressCommand("go.notes", { tab: tabBtn.dataset["tab"]! });
+    if (tabBtn) return void pressCommand(PLANNER_TABS.find((x) => x.id === tabBtn.dataset["tab"])?.command ?? "go.notes", {});
     const nk = t.closest<HTMLElement>("[data-note-kind]");
     if (nk) return void ((noteKind = nk.dataset["noteKind"] as NoteKind), (listOpen = false), renderNotesList());
     const ntag = t.closest<HTMLElement>("[data-note-tag]");
     if (ntag) return void h.library.viewIn(`tag:${ntag.dataset["noteTag"]!}`);
     if (t.closest("[data-details-toggle]")) return void toggleDetails(!detailsOn);
+    const pm = t.closest<HTMLElement>("[data-panels-menu]");
+    if (pm) return panels.menu(pm);
     if (t.closest("[data-sort]")) return void ((sort = sort === "modified" ? "name" : "modified"), renderNotesList());
     if (t.closest("[data-more-notes]")) return void ((listOpen = !listOpen), renderNotesList());
     if (t.closest("[data-more-tasks]")) return void ((tasksOpen = !tasksOpen), renderTasks());
@@ -517,6 +566,24 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
     const tm = t.closest<HTMLElement>("[data-task-more]");
     if (tm) return taskMenu(tm, taskOf(tm)!);
+    // (selection on the Tasks page: Ctrl+click adds or takes away a task, Shift+click the tasks between; the bar acts on them all)
+    const pickRow = t.closest<HTMLElement>("[data-tasks] .pl-task[data-task-note]");
+    if (pickRow && (e.ctrlKey || e.metaKey || e.shiftKey) && !t.closest("a, button, input")) {
+      const k = pickKey(pickRow);
+      if (e.shiftKey && pickAnchor) {
+        const rows = [...root.querySelectorAll<HTMLElement>("[data-tasks] .pl-task[data-task-note]")].map(pickKey);
+        const [a, b] = [rows.indexOf(pickAnchor), rows.indexOf(k)].sort((x, y) => x - y);
+        if (a! >= 0) for (const x of rows.slice(a, b! + 1)) picked.add(x);
+        else picked.add(k);
+      } else if (picked.has(k)) picked.delete(k);
+      else picked.add(k);
+      pickAnchor = k;
+      return renderTasks();
+    }
+    if (t.closest("[data-batch-all]")) return selectAllTasks();
+    if (t.closest("[data-batch-clear]")) return void (picked.clear(), renderTasks());
+    const bb = t.closest<HTMLElement>("[data-batch]");
+    if (bb) return batchTasks(bb.dataset["batch"]!, bb);
     const tr = t.closest<HTMLElement>("[data-task-note]");
     if (tr && !t.closest("a, button, input")) {
       const at = taskOf(tr)!;
@@ -619,6 +686,14 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   // view-state: (the quick add box: what it reads of the words shows under it as they are typed; Enter adds it by planner.addTask)
   root.addEventListener("input", (e) => {
     if ((e.target as HTMLElement).matches("[data-quick]")) quickRead();
+  });
+  // commands: planner.changeTasks (Delete on the selected tasks); Ctrl+A selects every task listed, Escape lets them go
+  root.addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if (tab !== "tasks" || t.matches("input, textarea, select, [contenteditable='true']") || document.querySelector("dialog[open]")) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") return void (e.preventDefault(), selectAllTasks());
+    if (e.key === "Escape" && picked.size) return void (e.preventDefault(), picked.clear(), renderTasks());
+    if ((e.key === "Delete" || e.key === "Backspace") && picked.size) return void (e.preventDefault(), batchTasks("remove", t));
   });
   // commands: (Enter in the quick add runs planner.addTask; in a day's box, planner.addTask for that day; on a note of the list, it opens)
   root.addEventListener("keydown", (e) => {

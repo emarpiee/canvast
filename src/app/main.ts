@@ -2356,14 +2356,23 @@ async function start(): Promise<void> {
     markNav(v);
     host.inert = v !== "canvas";
     closeMoreMenu(); // (a menu opened on the canvas, e.g. the long-press list, does not follow to another view)
-    if (was === "assets") assetsView.hide();
+    // (the view left is put away; one that fails to is reported, never a switch left half done: the next view always shows)
+    const away = (what: string, fn: () => unknown): void => {
+      try {
+        fn();
+      } catch (e) {
+        console.error(`Leaving ${what}:`, e);
+      }
+    };
+    if (was === "assets") away("the Library", () => assetsView.hide());
     // Leaving the canvas: its kept picture and the pictures it decoded are let go (made again when it is back), so the Library does not run on top of them.
     if (was === "canvas") {
       picture.clear();
       assets.releaseIdle();
     }
-    if (was === "settings") settingsView.hide();
-    if (was === "notes") planner()?.made()?.hide(); // (at once: the view left never draws, nor takes back the sidebar it lent, under the next one)
+    if (was === "settings") away("Settings", () => settingsView.hide());
+    // (at once: the view left never draws, nor takes back the sidebar it lent, under the next one; hidden whatever the view left, so it can never stay over another one)
+    if (v !== "notes") away("the Notes view", () => planner()?.made()?.hide());
     if (was === "photocraft") photoCraft.hide();
     else if (v === "photocraft") viewBeforePhotoCraft = was;
     if (v === "assets") assetsView.show();
@@ -2588,14 +2597,7 @@ async function start(): Promise<void> {
   installNoBrowserMenu(commands); // (no right click anywhere opens the browser's own menu: a view's, the text menu on a field, or none)
   notePanelReady({ session, assets, settings, importFiles: (files) => assetsView.importFiles(files), newNote: (file) => assetsView.fileNote(file, false), showInLibrary: (h) => (setView("assets"), void assetsView.reveal([h])), hidden: hiddenModeOn, details: (host, hash, v) => assetsView.detailsIn(host, hash, v) });
   // The Notes view (notes, tasks, boards, calendars, alarms): one part, turned off in one place (Settings > Notes > Notes view).
-  installPlanner({ session, assets, settings, notices, root: document.getElementById("notes-view")!, enter: () => setView("notes"), importFiles: (files) => assetsView.importFiles(files), fileNote: (file) => assetsView.fileNote(file, false), showInLibrary: (h) => (setView("assets"), void assetsView.reveal([h])), showCanvas: () => setView("canvas"), library: assetsView });
-  const notesTab = document.querySelector<HTMLElement>('[data-testid="view-notes"]');
-  const followPlannerOn = (): void => {
-    if (notesTab) notesTab.hidden = !settings.get("planner.on");
-    if (!settings.get("planner.on") && appView === "notes") setView("canvas");
-  };
-  followPlannerOn();
-  settings.subscribe((key) => key === "planner.on" && followPlannerOn());
+  installPlanner({ session, assets, settings, notices, root: document.getElementById("notes-view")!, enter: () => setView("notes"), inView: () => appView === "notes", importFiles: (files) => assetsView.importFiles(files), fileNote: (file) => assetsView.fileNote(file, false), showInLibrary: (h) => (setView("assets"), void assetsView.reveal([h])), showCanvas: () => setView("canvas"), library: assetsView });
   // Alt+Shift+Left and Alt+Shift+Right: previous and next view (ADR 0116), on the canvas. (Alt with an arrow alone pans, as ever.)
   window.addEventListener("keydown", (e) => {
     if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
