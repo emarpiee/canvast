@@ -4,6 +4,8 @@
 
 - **Fixed:** a tag at the top of a kanban did nothing when clicked: the cards without it now hide ([Kanban](README.md#kanban))
 - **Changed:** a kanban's tags stay on one row, scrolled sideways (the wheel too), with the fade at an end that has more ([Kanban](README.md#kanban))
+- **Fixed:** a kanban column's or card's name being written could vanish when the kanban was drawn again after a save ([Kanban](README.md#kanban))
+- **Fixed:** the menus of the selected tasks' bar could fail to open, the list being drawn again under the click ([Tasks](README.md#tasks))
 - **Fixed:** a note's tasks could show twice for a moment while it was saved ([Tasks](README.md#tasks))
 - **Changed:** the calendar's month has one **Event** button, at the top (the day's list keeps its own) ([Calendar](README.md#calendar))
 - **Removed:** the movable panels of the Notes page (1.4.90): the sidebar, list and Properties are back where they were, sized at their edges ([The Notes view](README.md#the-notes-view))

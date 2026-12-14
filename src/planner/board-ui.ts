@@ -116,6 +116,8 @@ export class BoardView {
       .join("")}<button type="button" class="pl-add-btn pl-add-col" data-add-col data-command="planner.addColumn" aria-label="Add a column" title="Add a column">${ICONS.plus}</button></div><div class="pl-board-trash" data-card-trash hidden>${ICONS.trash2}Drop here to delete</div>`;
     // (nothing changed since the last drawing: the store tells of every save and every reading of the library, and a kanban drawn
     // again each time lagged behind the hand)
+    // (a name started being written while this drawing was read: it is kept, and the kanban drawn when it is done)
+    if (this.editing) return;
     if (html === this.drawnHtml && this.el.querySelector(".pl-board")) {
       this.drawn.splice(0).forEach((fn) => fn());
       return void this.touched.takeRecords();
