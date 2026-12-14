@@ -77,6 +77,9 @@ describe("no file on a disk is renamed by a newer rule", () => {
     expect(keptFile("Scan v2.1", "png", "image/png")).toEqual({ base: "Scan v2.1", ext: "png" });
     expect(keptFile("draft.final", "png", "image/png")).toEqual({ base: "draft.final", ext: "png" });
     expect(keptFile("photo.jpg", "png", "image/png")).toEqual({ base: "photo", ext: "jpg" });
+    // (a calendar keeps its .ics: never "Calendar.ics.calendar", made up from its type)
+    expect(keptFile("Calendar.ics", "", "text/calendar")).toEqual({ base: "Calendar", ext: "ics" });
+    expect(fileExt("Calendar", "text/calendar")).toBe("ics");
     expect(keptFile("data.xyz", "xyz", "")).toEqual({ base: "data", ext: "xyz" });
     expect(keptFile("Scan v2.1", "1", "image/png")).toEqual({ base: "Scan v2.1", ext: "png" });
     expect(keptFile("plan.note.html", "html", "text/html")).toEqual({ base: "plan.note", ext: "html" });

@@ -1780,6 +1780,8 @@ See the month's classes, deadlines and journal days together: events come from c
 | Drag an event or a task to another day | It moves there (a repeating event moves every time it happens) |
 | Drag a task from **No day yet** onto a day | It is due that day |
 | A calendar's box | Shows or hides its events |
+| A calendar's **⋯** | **Rename** it, give its events another **Colour**, or **Delete** it (asked first) |
+| The note mark on a day | Opens that day's note |
 | **New calendar** | A `.ics` file in the library, in its own colour |
 
 A calendar is a standard `.ics` file: one exported from another calendar app opens here, and one made here opens in them. A `.ics` file opens as its month in the library's viewer and beside a canvas.

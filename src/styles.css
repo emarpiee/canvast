@@ -804,6 +804,8 @@ dialog.confirm .prompt-input.is-code { font-family: var(--font-mono); font-size:
 dialog.confirm [role="alert"]:not([hidden]) { margin: 0 0 var(--s-6); color: var(--hud-danger); font-size: var(--text-sm); }
 /* the field of a prompt (and of the lock screen): the same as a field in Settings */
 dialog.confirm .prompt-input { box-sizing: border-box; display: block; width: 100%; height: var(--ctl); color: inherit; }
+/* (a list field stays a row, its choice centred in its height: as a block, Chromium's drawn select put its words at the top) */
+dialog.confirm select.prompt-input { display: flex; }
 /* A password field: the eye button inside its right end shows what was typed. */
 .secret-field { position: relative; display: block; }
 dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) + var(--s-6)); }

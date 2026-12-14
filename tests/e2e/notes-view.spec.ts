@@ -228,6 +228,12 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect.poll(() => fileText(p, "Studio.ics")).toMatch(/SUMMARY:Figure class[\s\S]*TRIGGER:-PT15M/);
   await expect(cell.locator(".pl-ev").filter({ hasText: "Figure class" })).toHaveCount(1);
   await expect(dlg).toBeHidden();
+  // A calendar renamed and coloured from its ⋯ (in its file); the day's note opened from its mark on the month.
+  const ics = await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === "Studio.ics")!.hash));
+  await command(p, "planner.renameCalendar", { calendar: ics, name: "Studio classes" });
+  await command(p, "planner.calendarColour", { calendar: await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === "Studio.ics")!.hash)), colour: "#30a46c" });
+  await expect.poll(() => fileText(p, "Studio.ics")).toMatch(/X-WR-CALNAME:Studio classes[\s\S]*X-CANVAST-COLOR:#30a46c/);
+  await expect(view(p).locator(".pl-cal-row").filter({ hasText: "Studio classes" })).toHaveCount(1);
 
   // An alarm rings as a notice that stays until it is answered.
   await command(p, "planner.tryAlarm");

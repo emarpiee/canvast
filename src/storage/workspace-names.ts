@@ -46,14 +46,14 @@ const KIND_EXTS: Record<string, readonly string[]> = {
   archives: ["zip", "cbz", "cbr", "cb7", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst"],
   fonts: ["ttf", "otf", "woff", "woff2", "ttc"],
   notes: ["md", "markdown", "txt"],
-  documents: ["pdf", "doc", "docx", "odt", "rtf", "csv", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "epub", "html", "htm", "json"],
+  documents: ["pdf", "doc", "docx", "odt", "rtf", "csv", "ics", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "epub", "html", "htm", "json"],
 };
 const KIND_OF_EXT: Record<string, string> = Object.fromEntries(Object.entries(KIND_EXTS).flatMap(([k, exts]) => exts.map((e) => [e, k])));
 
 const TYPES: Record<string, string> = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", bmp: "image/bmp", svg: "image/svg+xml", ico: "image/vnd.microsoft.icon",
   mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/quicktime", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", flac: "audio/flac",
-  pdf: "application/pdf", txt: "text/plain", md: "text/markdown", csv: "text/csv", ttf: "font/ttf", otf: "font/otf", woff: "font/woff", woff2: "font/woff2",
+  pdf: "application/pdf", txt: "text/plain", md: "text/markdown", csv: "text/csv", ics: "text/calendar", ttf: "font/ttf", otf: "font/otf", woff: "font/woff", woff2: "font/woff2",
 };
 /** The type of a file by its extension (a file found in the workspace folder has no other), else "application/octet-stream". */
 export const typeOfName = (name: string): string => TYPES[extOf(name).toLowerCase()] ?? "application/octet-stream";
@@ -113,7 +113,7 @@ export function fileExt(name: string, type: string): string {
   if (own) return own;
   // (only a type that names its kind of file: "application/octet-stream" says nothing, and once made files "….octetstr")
   const sub = /^(?:image|video|audio|font|text)\/([a-z0-9.+-]+)$|^application\/(pdf)$/.exec(type);
-  const known: Record<string, string> = { jpeg: "jpg", "svg+xml": "svg", plain: "txt", quicktime: "mov", mpeg: "mp3", "x-wav": "wav" };
+  const known: Record<string, string> = { jpeg: "jpg", "svg+xml": "svg", plain: "txt", quicktime: "mov", mpeg: "mp3", "x-wav": "wav", calendar: "ics", markdown: "md" };
   const s = sub?.[1] ?? sub?.[2] ?? "";
   const ext = (known[s] ?? s).replace(/[^a-z0-9]/g, "").slice(0, 8);
   return ext;

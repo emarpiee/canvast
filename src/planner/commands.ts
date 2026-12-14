@@ -175,6 +175,35 @@ export function plannerCommands(h: PlannerHost): Command[] {
       },
     },
     {
+      id: "planner.renameCalendar", group: "Calendar", title: "Rename calendar", icon: ICONS.textCursorInput, hint: "The name its events show under", risk: "edit", why: writable,
+      options: [calOpt, { name: "name", type: "text", doc: "Its new name", required: true }],
+      exec: (o) => {
+        const name = str(o, "name").trim();
+        if (!name) return Promise.resolve(fail("A calendar needs a name."));
+        return rewrite(str(o, "calendar"), (text) => writeCalendar({ ...readCalendar(text, store.row(str(o, "calendar"))?.title), name }));
+      },
+    },
+    {
+      id: "planner.calendarColour", group: "Calendar", title: "Calendar colour", icon: ICONS.palette, hint: "The colour of its events", risk: "edit", why: writable,
+      options: [calOpt, { name: "colour", type: "text", doc: "Its colour (#rrggbb)", required: true }],
+      exec: (o) => {
+        const colour = str(o, "colour").toLowerCase();
+        if (!/^#[0-9a-f]{6}$/.test(colour)) return Promise.resolve(fail("A colour is written #rrggbb."));
+        return rewrite(str(o, "calendar"), (text) => writeCalendar({ ...readCalendar(text, store.row(str(o, "calendar"))?.title), colour }));
+      },
+    },
+    {
+      id: "planner.removeCalendar", group: "Calendar", title: "Delete calendar", icon: ICONS.trash2, hint: "The calendar file and its events", risk: "confirm", why: writable,
+      options: [calOpt],
+      exec: async (o) => {
+        const row = store.row(str(o, "calendar"));
+        if (!row || row.kind !== "calendar") return fail("That calendar is not in the library.");
+        const done = await store.deps.session.deleteAsset(row.hash);
+        await store.refresh();
+        return done ? ok() : fail("The calendar could not be deleted.");
+      },
+    },
+    {
       id: "planner.openDay", group: "Notes", title: "Day note", icon: ICONS.calendarDays, hint: "Open a day's note, made if needed", risk: "edit",
       options: [{ name: "day", type: "text", doc: "The day (YYYY-MM-DD), today when left out" }],
       why: writable,

@@ -44,8 +44,11 @@ export interface PlannerDeps {
 /** A note bigger than this is listed, never read for tasks (a log, a data file). */
 const READ_MAX = 2 * 1024 * 1024;
 const READ_AT_ONCE = 8;
-export const isCalendarName = (name: string): boolean => /\.ics$/i.test(name);
-const titleOf = (name: string): string => name.replace(/\.(md|markdown|txt|ics)$/i, "");
+/** How long a file saved here is shown as saved while the library does not list it yet. */
+const WRITTEN_KEEP_MS = 30_000;
+/** A calendar file: `.ics`, or a calendar a workspace folder once saved as `….ics.calendar` (its type made up its ending). */
+export const isCalendarName = (name: string): boolean => /\.ics(\.calendar)?$/i.test(name);
+const titleOf = (name: string): string => name.replace(/\.(md|markdown|txt|ics(\.calendar)?)$/i, "");
 const SNIPPET = 220;
 
 /** What is kept of a file's text. */
@@ -145,8 +148,22 @@ export class PlannerStore {
       if (!cal && !noteKindOf(e.name)) continue;
       rows.push({ hash: e.hash, name: e.name, title: titleOf(e.name), kind: cal ? "calendar" : "note", folderId: m.folderIds[0] ?? null, tags: m.tags, fields: m.fields, at: e.importedAt, size: e.size, favorite: m.favorite });
     }
-    // read what is new (a few at a time), let go of what is gone
-    const wanted = rows.filter((r) => r.size <= READ_MAX && !this.read.has(r.hash));
+    // (a file saved here and not listed yet, or listed by its version before the save, as a listing read while it was saved has it:
+    // it stays as saved, never gone from the lists for a moment; the library is read again until it lists it)
+    for (const [key, w] of [...this.written]) {
+      const at = rows.findIndex((r) => r.name.toLowerCase() === key);
+      const listed = at >= 0 ? rows[at]! : null;
+      if ((listed && listed.hash !== w.was) || Date.now() - w.when > WRITTEN_KEEP_MS) {
+        this.written.delete(key);
+        continue;
+      }
+      if (listed?.hash === w.row.hash) continue;
+      if (at >= 0) rows.splice(at, 1);
+      rows.push(w.row);
+      this.soon();
+    }
+    // read what is new (a few at a time), let go of what is gone; a calendar whatever its size (its events are the page)
+    const wanted = rows.filter((r) => (r.size <= READ_MAX || r.kind === "calendar") && !this.read.has(r.hash));
     for (let i = 0; i < wanted.length; i += READ_AT_ONCE)
       await Promise.all(wanted.slice(i, i + READ_AT_ONCE).map(async (r) => this.read.set(r.hash, factsOf(r, (await this.readSaved(r.hash)) ?? ""))));
     const live = new Set(rows.map((r) => r.hash));
@@ -161,6 +178,8 @@ export class PlannerStore {
     for (const fn of [...this.listeners]) fn();
   }
 
+  /** Files saved here, by name (lower case): the row saved and the version it replaced, until the library lists it. */
+  private readonly written = new Map<string, { row: Row; was: string; when: number }>();
   /** Names of versions replaced since (a note saved elsewhere, its properties adopted when made). */
   private readonly gone = new Map<string, string>();
   /** The version of this file now: `hash` itself, or the file of its name when it was saved again since (null: it is not in the library). */
@@ -246,6 +265,7 @@ export class PlannerStore {
       this.gone.set(hash, row.name);
       const r = { ...row, hash: to, at: Date.now(), size: out.length, kind: row.kind === "calendar" ? row.kind : facts.board ? "board" : "note" } satisfies Row;
       this.rows = [r, ...this.rows.filter((x) => x.hash !== hash)];
+      this.written.set(row.name.toLowerCase(), { row: r, was: hash, when: Date.now() });
     }
     for (const fn of [...this.listeners]) fn();
     this.soon();

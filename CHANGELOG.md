@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.89 — Calendars that stay, a calendar's menu, centred list fields (2026-12-14)
+
+- **Fixed:** in the desktop app, a calendar made or saved in a workspace folder was named `….ics.calendar` and then left the Calendars list: `.ics` is a file ending the app knows, and calendars already named that way show again ([Calendar](README.md#calendar))
+- **Fixed:** a file saved in the Notes view (a calendar, a kanban, a note) could vanish from its list for a moment while the library caught up ([Calendar](README.md#calendar))
+- **Fixed:** a calendar file over 2 MB was never read, so its events never showed ([Calendar](README.md#calendar))
+- **Fixed:** the note mark on a calendar day did nothing: it opens that day's note ([Calendar](README.md#calendar))
+- **Fixed:** a list field in a window (Repeat, Reminder, Calendar and every other dialog's) had its words at the top: they are centred ([The interface, settings and keys](README.md#the-interface-settings-and-keys))
+- **Added:** a calendar's **⋯** in the Calendars list: **Rename**, **Colour**, **Delete** ([Calendar](README.md#calendar))
+
 ## 1.4.88 — Kanban rebuilt as CryptPad's, import and export (2026-12-14)
 
 - **Changed:** the kanban is rebuilt on CryptPad's design: each column is a panel with its head (name, ✎ and ⋯ always shown), its cards inside it as tiles, and two buttons under it to add a card at the top or the end; a + after the last column adds one; a held card tilts and a faded copy shows where it lands ([Kanban](README.md#kanban))

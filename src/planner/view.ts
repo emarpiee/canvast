@@ -3,7 +3,8 @@ import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
-import { confirmDialog } from "../ui/confirm";
+import { confirmDialog, promptDialog } from "../ui/confirm";
+import { CALENDAR_COLOURS } from "./ics";
 import { openMoreMenu } from "../ui/more-menu";
 import { capList, showMoreButton } from "../ui/show-more";
 import type { OpenView, ViewPlace } from "../ui/file-views";
@@ -368,7 +369,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const calOptions = () => ({ hidden: hiddenCals, tasks: calTasks, weekStart: settings.get("planner.weekStart") === "sunday" ? 0 : 1 });
   const renderCalendar = (): void => {
     const cals = store.calendars();
-    $(`[data-side="calendar"]`).innerHTML = `<h4 class="pl-side-title">Calendars</h4><div class="pl-side-group">${cals.map((c) => `<label class="pl-side-row pl-cal-row" style="--ev:${esc(c.calendar.colour)}" title="${esc(c.row.name)}"><input type="checkbox" data-cal-show="${esc(c.row.name)}" data-view-state ${hiddenCals.has(c.row.name) ? "" : "checked"}><span class="pl-side-name">${esc(c.calendar.name)}</span><span class="pl-count">${c.calendar.events.length || ""}</span></label>`).join("") || `<p class="pl-muted">None yet: a calendar is a .ics file. Import one into the library, or make one.</p>`}</div>
+    $(`[data-side="calendar"]`).innerHTML = `<h4 class="pl-side-title">Calendars</h4><div class="pl-side-group">${cals.map((c) => `<label class="pl-side-row pl-cal-row" style="--ev:${esc(c.calendar.colour)}" title="${esc(c.row.name)}"><input type="checkbox" data-cal-show="${esc(c.row.name)}" data-view-state ${hiddenCals.has(c.row.name) ? "" : "checked"}><span class="pl-side-name">${esc(c.calendar.name)}</span><span class="pl-count">${c.calendar.events.length || ""}</span><button type="button" class="layer-btn" data-cal-more="${esc(c.row.hash)}" aria-haspopup="menu" data-command="planner.renameCalendar" aria-label="Calendar ${esc(c.calendar.name)}: more" title="More">${ICONS.ellipsis}</button></label>`).join("") || `<p class="pl-muted">None yet: a calendar is a .ics file. Import one into the library, or make one.</p>`}</div>
       <button type="button" class="assets-btn pl-side-new" data-command="planner.newCalendar" data-new-cal>${ICONS.plus}New calendar</button>
       <h4 class="pl-side-title">Show</h4><div class="pl-side-group"><label class="pl-side-row"><input type="checkbox" data-cal-tasks data-view-state ${calTasks ? "checked" : ""}><span class="pl-side-name">Tasks with a day</span></label></div>
       ${unscheduledHtml()}`;
@@ -539,6 +540,21 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
     if (t.closest("[data-new-event]")) return void eventDialog(store, { day: selected, ...(firstCal() ? { calendar: firstCal()! } : {}) });
     if (t.closest("[data-day-note]")) return void pressCommand("planner.openDay", { day: selected });
+    const cm = t.closest<HTMLElement>("[data-cal-more]");
+    if (cm) {
+      e.preventDefault(); // (inside the calendar's label: its box is not ticked by it)
+      const hash = cm.dataset["calMore"]!;
+      const c = store.calendarOf(hash);
+      if (!c) return;
+      const NAMES = ["Blue", "Red", "Green", "Orange", "Purple", "Yellow", "Teal", "Pink"];
+      return void openMoreMenu(cm, [
+        { label: "Rename", icon: ICONS.textCursorInput, hint: "The name its events show under", command: "planner.renameCalendar", run: () => void promptDialog({ title: "Rename the calendar", lines: [], value: c.name, confirmLabel: "Rename" }).then((name) => name?.trim() && pressCommand("planner.renameCalendar", { calendar: hash, name: name.trim() })) },
+        { label: "Colour", icon: ICONS.palette, hint: "The colour of its events", command: "planner.calendarColour", run: () => undefined, sub: CALENDAR_COLOURS.map((colour, i) => ({ label: NAMES[i] ?? colour, icon: ICONS.palette, hint: colour, checked: c.colour === colour, command: "planner.calendarColour", run: () => pressCommand("planner.calendarColour", { calendar: hash, colour }) })) },
+        { label: "Delete", icon: ICONS.trash2, hint: c.events.length ? `With its ${plural(c.events.length, "event")}` : "The empty calendar", danger: true, sep: true, command: "planner.removeCalendar", run: () => void confirmDialog({ title: `Delete “${c.name}”?`, lines: [c.events.length ? `Its ${plural(c.events.length, "event")} go with it.` : "It has no events."], confirmLabel: "Delete", danger: true }).then((yes) => yes && pressCommand("planner.removeCalendar", { calendar: hash })) },
+      ], "Calendar");
+    }
+    const od = t.closest<HTMLElement>("[data-open-day]");
+    if (od) return void pressCommand("planner.openDay", { day: od.dataset["openDay"]! });
     const ev = t.closest<HTMLElement>("[data-event]");
     if (ev && (t.closest("[data-edit-event]") || (!t.closest("[data-remove-event]") && ev.closest(".pl-month")))) {
       const e2 = store.calendarOf(ev.dataset["cal"]!)?.events.find((x) => x.uid === ev.dataset["event"]);
@@ -579,7 +595,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   // view-state: (a double-click on a day makes an event there by planner.saveEvent's dialog)
   root.addEventListener("dblclick", (e) => {
     const day = (e.target as HTMLElement).closest<HTMLElement>(".pl-day");
-    if (day && !(e.target as HTMLElement).closest("[data-event], [data-task-note]")) void eventDialog(store, { day: day.dataset["day"]!, ...(firstCal() ? { calendar: firstCal()! } : {}) });
+    if (day && !(e.target as HTMLElement).closest("[data-event], [data-task-note], button")) void eventDialog(store, { day: day.dataset["day"]!, ...(firstCal() ? { calendar: firstCal()! } : {}) });
   });
   // view-state: (the calendars shown, the tasks shown: only the view)
   root.addEventListener("change", (e) => {
