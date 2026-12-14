@@ -4099,8 +4099,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const k = t.dataset["scope"] ?? "";
     return !session.readOnly && (k.startsWith("folder:") || k.startsWith("tag:") || k === "unfiled" || k === "favorites");
   };
+  /** The sidebar row a drag is over: anywhere on it, its pin and its ⋯ too (shown over the row's right end while the pointer is on it). */
+  const sideRowAt = (el: HTMLElement): HTMLElement | null => el.closest<HTMLElement>("[data-scope]") ?? el.closest(".side-row")?.querySelector<HTMLElement>(":scope > [data-scope]") ?? null;
   const dropTarget = (e: DragEvent): HTMLElement | null => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>("[data-scope]");
+    const t = sideRowAt(e.target as HTMLElement);
     return t && e.dataTransfer?.types.includes(DRAG_TYPE) && takesDrop(t) ? t : null;
   };
   let over: HTMLElement | null = null;
@@ -4192,7 +4194,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   let draggedFolder: string | null = null;
   const folderDrop = (el: HTMLElement): { el: HTMLElement; to: string | null } | null => {
     if (!draggedFolder || !listing) return null;
-    const row = el.closest<HTMLElement>('[data-scope^="folder:"]');
+    const at = sideRowAt(el);
+    const row = at?.dataset["scope"]?.startsWith("folder:") ? at : null;
     if (row) {
       const to = row.dataset["scope"]!.slice(7);
       return folderSubtree(listing.folders, draggedFolder).has(to) ? null : { el: row, to };

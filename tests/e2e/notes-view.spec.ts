@@ -49,19 +49,9 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   const refs = view(p).locator('.assets-side .side-sep ~ li [data-scope^="folder:"]', { hasText: "References" });
   await expect(refs).toBeVisible();
   // A note dragged from the list onto it is filed there: the folder holds a note, so it is listed above the line.
-  const dragged = await view(p).locator(".pl-note").first().getAttribute("data-note");
-  // (what the drop met, for a failure to say: the drag's types and target, and whether the note dragged is in the library)
-  await p.evaluate(() => {
-    const w = window as unknown as { dropSeen: string[] };
-    w.dropSeen = [];
-    for (const k of ["dragstart", "dragover", "drop", "dragend"]) window.addEventListener(k, (e) => { const d = e as DragEvent; if (k !== "dragover" || w.dropSeen.at(-1)?.startsWith("dragover") !== true) w.dropSeen.push(`${k} ${(e.target as Element)?.closest?.("[data-scope], .pl-note")?.getAttribute("data-scope") ?? (e.target as Element)?.className} [${[...(d.dataTransfer?.types ?? [])].join(",")}] ${e.defaultPrevented}`); });
-  });
+  // (onto the row's middle, where its pin shows while the pointer is on it: the row takes it all the same)
   await view(p).locator(".pl-note").first().dragTo(refs);
-  const seen = await p.evaluate(() => (window as unknown as { dropSeen: string[] }).dropSeen);
-  const inLibrary = (await p.evaluate(() => window.__canvastDebug.catalogEntries())).some((e) => e.hash === dragged && e.state === "active");
-  console.log(`drop seen: ${JSON.stringify(seen)}; dragged ${dragged} in the library: ${inLibrary}`);
   await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.catalogEntries())).filter((e) => e.state === "active" && (e.folderIds ?? []).length).map((e) => e.name), "the dragged note is filed in the folder").toHaveLength(1);
-  expect(dragged).toBeTruthy();
   await expect(view(p).locator('.assets-side .side-sep ~ li [data-scope^="folder:"]', { hasText: "References" })).toHaveCount(0);
   await expect(view(p).locator('.assets-side [data-scope^="folder:"]', { hasText: "References" })).toContainText("1");
   // Back and forth between the views, with a change while the Library shows: the sidebar is always the view's own, never stuck lent.

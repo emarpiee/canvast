@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.83 — Dropping onto a folder anywhere on its row (2026-12-14)
+
+- **Fixed:** items or notes dropped on the right end of a folder's row in the sidebar (where its pin and ⋯ show while the pointer is on it) were not filed; a folder dropped there was not moved. The whole row takes the drop, in the Library and in the Notes view ([The Library](README.md#the-library))
+
 ## 1.4.82 — No "Show 0 more" under a short list (2026-12-14)
 
 - **Fixed:** the Notes view's list and Tasks showed a "Show 0 more" button under a short list ([The Notes view](README.md#the-notes-view))
