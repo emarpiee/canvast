@@ -63,7 +63,11 @@ export class BoardView {
   private again = false;
   private drawnHtml = "";
   /** What was changed on the board in place (a title written in, a card held): drawn again in full next time, never skipped as unchanged. */
-  private readonly touched = new MutationObserver(() => void (this.drawnHtml = ""));
+  // (a change made in place, as a title written there; never the marks of the tag row's scrolling cue, ui/bar.ts syncScroll, which come a
+  // frame after each drawing: taken as changes, they had the kanban drawn anew each time, a card being dragged dropped from under the hand)
+  private readonly touched = new MutationObserver((recs) => {
+    if (recs.some((r) => r.type !== "attributes" || !r.attributeName?.startsWith("data-scroll"))) this.drawnHtml = "";
+  });
   private render(): Promise<void> {
     if (this.rendering) return void (this.again = true), this.rendering;
     this.rendering = this.draw().finally(() => {
