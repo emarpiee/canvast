@@ -7,7 +7,7 @@ import { confirmDialog } from "../ui/confirm";
 import { openMoreMenu } from "../ui/more-menu";
 import { capList, showMoreButton } from "../ui/show-more";
 import { viewKindOf, type OpenView, type ViewPlace } from "../ui/file-views";
-import type { AssetsView } from "../ui/assets-view";
+import { LIBRARY_DRAG, type AssetsView } from "../ui/assets-view";
 import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { type Day, addDays, dayOf, dayWords, isDay, MONTHS, parseQuick, timeWords, today, dateOf } from "./dates";
 import { type Task, isDone, taskDay, taskOrder } from "./tasks";
@@ -154,7 +154,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         const tasks = store.tasksOf(r.hash);
         const open = tasks.filter((t) => !isDone(t)).length;
         const title = store.titleOf(r);
-        return `<li role="option" class="pl-note${r.name === openName ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${r.name === openName}" tabindex="0"><span class="pl-note-title" title="${esc(title)}">${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.slice(0, 6).map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span><span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
+        return `<li role="option" class="pl-note${r.name === openName ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${r.name === openName}" tabindex="0" draggable="true" title="Open it; drag it onto a folder or tag"><span class="pl-note-title" title="${esc(title)}">${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.slice(0, 6).map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span><span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
       }).join("")}</ul>${showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' })}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}
       <div class="pl-list-foot"><span class="pl-muted">${esc(plural(rows.length, noteKind === "boards" ? "kanban" : "note"))}</span><button type="button" class="layer-btn" data-sort data-view-state aria-label="Sorted by ${sort === "modified" ? "last changed" : "name"}" title="Sorted by ${sort === "modified" ? "last changed" : "name"}: sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}</button></div>`;
   };
@@ -606,14 +606,21 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       renderCalendar();
     }
   });
-  // Drag a task (from the list, the calendar or the tray) or an event onto a day of the calendar: it moves there.
-  // view-state: (what is dragged; the drop runs planner.setTask or planner.moveEvent)
+  // Drag a task (from the list, the calendar or the tray) or an event onto a day of the calendar: it moves there. A note of the list
+  // goes as the Library's items do, onto a folder or a tag of the sidebar (the Library's own drop: library.dropOn).
+  // view-state: (what is dragged; the drop runs planner.setTask, planner.moveEvent or library.dropOn)
   root.addEventListener("dragstart", (e) => {
     const t = elementOf(e.target);
     if (!t) return;
     if (!e.dataTransfer) return;
     const task = t.closest<HTMLElement>("[data-task-note]");
     const ev = t.closest<HTMLElement>("[data-event]");
+    const note = t.closest<HTMLElement>(".pl-note[data-note]");
+    if (note) {
+      e.dataTransfer.setData(LIBRARY_DRAG, JSON.stringify([note.dataset["note"]]));
+      e.dataTransfer.effectAllowed = "copyMove";
+      return; // (not this view's drag: nothing of it waits for its end)
+    }
     if (task) e.dataTransfer.setData(TASK_TYPE, JSON.stringify(taskOf(task)));
     else if (ev) e.dataTransfer.setData(EVENT_TYPE, JSON.stringify({ calendar: ev.dataset["cal"], uid: ev.dataset["event"], from: ev.dataset["day"] }));
     else return;

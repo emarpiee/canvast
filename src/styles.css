@@ -1494,6 +1494,13 @@ body.is-placing :is(#nav, .view-settings, .assets-bar) { visibility: hidden; }
 .side-name { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--hud-bg); border: var(--line-w) solid var(--hud-accent); border-radius: var(--r-sm); padding: var(--s-2) var(--s-4); }
 .side-empty { padding: var(--s-2) var(--s-6); color: var(--hud-muted); font-size: var(--text-sm); }
 /* a long list: its first rows, then one full-width button for the rest (and back) */
+/* The Notes view: folders with notes above the line, the others under it; the line folds them (its arrow and their count). */
+.side-sep { list-style: none; margin-block: var(--s-2); }
+.side-sep-btn { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--tree-row-h); padding: 0 var(--s-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--hud-muted); cursor: pointer; }
+.side-sep-btn::before { content: ""; order: 1; flex: 1; border-top: var(--line-w) solid var(--hud-border); }
+.side-sep-btn > .side-n { order: 2; }
+.side-sep-btn:hover { background: var(--hud-hover); }
+.side-sep-btn > svg { width: var(--icon-sm); height: var(--icon-sm); }
 .side-show-row, .tag-cloud .side-show-row { flex: 1 0 100%; list-style: none; } /* (the shared Show more button alone, not a row of the list: it looks as it does in every card) */
 /* The one Show more / Show fewer of a long list (src/ui/show-more.ts). */
 .show-more { display: block; width: 100%; margin-top: var(--s-2); padding: var(--s-2) var(--s-6); font: inherit; font-size: var(--text-sm); color: var(--hud-muted); text-align: center; background: transparent; border: var(--line-w) dashed var(--hud-border); border-radius: var(--r-sm); cursor: pointer; }

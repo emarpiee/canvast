@@ -41,7 +41,14 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(view(p).locator('.assets-side [data-scope="all"]')).toContainText("All notes");
   await expect(view(p).locator('.assets-side [data-scope="all"] .side-n')).toHaveText("3");
   await expect(view(p).locator('.assets-side :is([data-sec="types"], [data-sec="ctags"], [data-scope="similar"])')).toHaveCount(0);
-  await expect(view(p).locator(".assets-side").getByText("References"), "a folder with no note is not the Notes view's").toHaveCount(0);
+  await expect(view(p).locator(".assets-side").getByText("References"), "a folder with no note: under the line, folded at first").toHaveCount(0);
+  await view(p).getByTestId("other-folders").click();
+  const refs = view(p).locator('.assets-side .side-sep ~ li [data-scope^="folder:"]', { hasText: "References" });
+  await expect(refs).toBeVisible();
+  // A note dragged from the list onto it is filed there: the folder holds a note, so it is listed above the line.
+  await view(p).locator(".pl-note").first().dragTo(refs);
+  await expect(view(p).locator('.assets-side .side-sep ~ li [data-scope^="folder:"]', { hasText: "References" })).toHaveCount(0);
+  await expect(view(p).locator('.assets-side [data-scope^="folder:"]', { hasText: "References" })).toContainText("1");
   // Back and forth between the views, with a change while the Library shows: the sidebar is always the view's own, never stuck lent.
   const libSide = p.locator('.library-view .assets-side [data-scope="all"]');
   for (let i = 0; i < 3; i++) {

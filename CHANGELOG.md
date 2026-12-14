@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.73 — Every folder in the Notes view (2026-12-14)
+
+- **Changed:** the Notes view's sidebar lists the folders with no note too, under a line that folds them (folded at first, open while one of them is chosen), so a folder just made is there to file or make notes in; a note dragged from the list onto a folder or a tag of the sidebar is filed or tagged there ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.72 — Restoring a hidden file, and a steady sidebar (2026-12-14)
 
 - **Fixed:** after a hidden file was restored from the Trash (or deleted), the app could try to move that hidden file where it no longer was, and say "A change could not be written to the workspace folder: ENOENT … rename" at every change after it; only items in the library whose file is there are moved now ([Trash](README.md#the-library))

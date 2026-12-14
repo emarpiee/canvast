@@ -2139,25 +2139,24 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     markCommands(side, [['[data-folder-action="new"]', "folder.new"], ["[data-folder-action=rename]", "folder.rename"], ["[data-folder-action=move]", "folder.move"]]);
   };
   /**
-   * The library as the Notes view's sidebar sees it: its notes, and the folders that hold one, with the folders above them, and the
-   * folder chosen (one just made). Read again for a new listing or another choice.
+   * The library as the Notes view's sidebar sees it: its notes, and the folders that hold one, with the folders above them; the
+   * others apart (listed after a line). Read again for a new listing.
    */
-  let notesMemo: { of: CatalogListing; scope: string; l: CatalogListing; counts: SideCounts } | null = null;
-  const notesListing = (l: CatalogListing): { l: CatalogListing; counts: SideCounts } => {
-    if (notesMemo?.of === l && notesMemo.scope === scope) return notesMemo;
+  let notesMemo: { of: CatalogListing; l: CatalogListing; counts: SideCounts; others: AssetFolder[] } | null = null;
+  const notesListing = (l: CatalogListing): { l: CatalogListing; counts: SideCounts; others: AssetFolder[] } => {
+    if (notesMemo?.of === l) return notesMemo;
     const entries = l.entries.filter((e) => noteKindOf(e.name));
     // shortcut: a library listed a page at a time (20,000 items or more) is counted from the notes read so far; count them where the library is when it matters
     const counts = countSideOf(entries, allFolders, hiddenMode, concealedIds);
     const notes = counts.folders;
-    const chosen = new Set(scopeFolders(scope));
     const byId = new Map(l.folders.map((f) => [f.id, f]));
     const keep = new Set<string>();
     for (const f of l.folders) {
-      // (no note in it: not the Notes view's, whatever else it holds or does not; but the one chosen, a folder just made, stays)
-      if (!(notes.get(f.id) ?? 0) && !chosen.has(f.id)) continue;
+      // (no note in it: listed after the line, with the others)
+      if (!(notes.get(f.id) ?? 0)) continue;
       for (let x: AssetFolder | undefined = f; x && !keep.has(x.id); x = x.parentId ? byId.get(x.parentId) : undefined) keep.add(x.id);
     }
-    notesMemo = { of: l, scope, l: { ...l, entries, folders: l.folders.filter((f) => keep.has(f.id)) }, counts };
+    notesMemo = { of: l, l: { ...l, entries, folders: l.folders.filter((f) => keep.has(f.id)) }, counts, others: l.folders.filter((f) => !keep.has(f.id)) };
     return notesMemo;
   };
   const listingNow = (): CatalogListing | null => listing;
@@ -2221,11 +2220,19 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       let at = listing.folders.find((f) => f.id === scope.slice(7))?.parentId ?? null;
       for (let n = 0; at && n < 64; n++, at = listing.folders.find((f) => f.id === at)?.parentId ?? null) if (!isOpen(at)) setOpen(at, true);
     }
-    const foldersKept = findingFolders ? treeSearch(listing.folders, (f) => f.parentId, (f) => folderPath(listing!.folders, f.id).join("/"), sideFind.folders).keep : null;
-    const folderKids = (id: string): AssetFolder[] => folderSorted(listing!.folders.filter((f) => f.parentId === id && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))));
-    /** A folder's row, then its subfolders' rows, in the app's one tree. */
-    const treeOf = (root: AssetFolder): string =>
-      walkTree([root], (f) => folderKids(f.id), (f) => findingFolders || isOpen(f.id), (f, at) =>
+    const allListed = notes ? [...listing.folders, ...notes.others] : listing.folders;
+    const foldersKept = findingFolders ? treeSearch(allListed, (f) => f.parentId, (f) => folderPath(allListed, f.id).join("/"), sideFind.folders).keep : null;
+    const kidsIn = (pool: readonly AssetFolder[], id: string): AssetFolder[] => folderSorted(pool.filter((f) => f.parentId === id && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))));
+    const folderKids = (id: string): AssetFolder[] => kidsIn(listing!.folders, id);
+    // (the Notes view: the folders with no note, after a line, so a note can still be filed or made in one)
+    const others = notes?.others ?? [];
+    const ownIds = new Set(others.map((f) => f.id));
+    // (folded at first; open while one of them is the folder in use, as a folded folder opens to it)
+    const othersOpen = findingFolders || su().expanded.includes("other-folders") || scopeFolders(scope).some((id) => ownIds.has(id));
+    const otherFolders = folderSorted(others.filter((f) => !(f.parentId && ownIds.has(f.parentId)) && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))));
+    /** A folder's row, then its subfolders' rows (of `pool`: the listed folders, or the Notes view's folders with no note), in the app's one tree. */
+    const treeOf = (root: AssetFolder, pool: readonly AssetFolder[] = listing!.folders): string =>
+      walkTree([root], (f) => kidsIn(pool, f.id), (f) => findingFolders || isOpen(f.id), (f, at) =>
         (naming?.kind === "rename" && naming.id === f.id
           ? nameInput(f.name, `New name for folder ${f.name}`)
           : item(`folder:${f.id}`, esc(f.name), subtreeCount(f.id), {
@@ -2383,7 +2390,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           (listing.folders.length > 1 ? sortBtn("folders") : "") + foldAll + addBtn('data-folder-action="new" data-id="" data-testid="folder-new"', "New folder"),
           `${listing.folders.length ? findBox("folders", "folders") : ""}<ul class="side-list" data-testid="folder-tree">
             ${naming?.kind === "new" && naming.parent === null ? nameInput("", "Name of the new folder") : ""}
-            ${capped("folders", [...folderSorted(listing.folders.filter((f) => pinnedNow.has(f.id))), ...folderSorted(listing.folders.filter((f) => f.parentId === null && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))))].map((f) => ({ html: `<li class="folder-group${folderKids(f.id).length && (findingFolders || !su().folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f)}</ul></li>`, active: pinnedNow.has(f.id) || [...scopeFolders(scope), naming?.kind === "rename" ? naming.id : "", naming?.kind === "new" ? (naming.parent ?? "") : ""].some((id) => id && folderSubtree(listing!.folders, f.id).has(id)) })), findingFolders) || (naming ? "" : `<li class="side-empty">${findingFolders ? "No folders match." : "No folders yet."}</li>`)}
+            ${capped("folders", [...folderSorted(listing.folders.filter((f) => pinnedNow.has(f.id))), ...folderSorted(listing.folders.filter((f) => f.parentId === null && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))))].map((f) => ({ html: `<li class="folder-group${folderKids(f.id).length && (findingFolders || !su().folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f)}</ul></li>`, active: pinnedNow.has(f.id) || [...scopeFolders(scope), naming?.kind === "rename" ? naming.id : "", naming?.kind === "new" ? (naming.parent ?? "") : ""].some((id) => id && folderSubtree(listing!.folders, f.id).has(id)) })), findingFolders) || (naming || otherFolders.length ? "" : `<li class="side-empty">${findingFolders ? "No folders match." : "No folders yet."}</li>`)}
+            ${otherFolders.length ? `<li class="side-sep"><button type="button" class="side-sep-btn" data-show-all="other-folders" data-view-state data-testid="other-folders" aria-expanded="${othersOpen}" aria-label="Other folders" title="${othersOpen ? "Fold" : "Show"} the folders with no note">${othersOpen ? ICONS.chevronDown : ICONS.chevronRight}<span class="side-n">${others.length}</span></button></li>${othersOpen ? otherFolders.map((f) => `<li class="folder-group${kidsIn(others, f.id).length && (findingFolders || !su().folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f, others)}</ul></li>`).join("") : ""}` : ""}
           </ul>`,
         )}
         ${notesOnly ? "" : section(
