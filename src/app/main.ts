@@ -2363,12 +2363,12 @@ async function start(): Promise<void> {
       assets.releaseIdle();
     }
     if (was === "settings") settingsView.hide();
-    if (was === "notes") void planner()?.view().then((p) => p.hide());
+    if (was === "notes") planner()?.made()?.hide(); // (at once: the view left never draws, nor takes back the sidebar it lent, under the next one)
     if (was === "photocraft") photoCraft.hide();
     else if (v === "photocraft") viewBeforePhotoCraft = was;
     if (v === "assets") assetsView.show();
     else if (v === "settings") settingsView.show();
-    else if (v === "notes") void planner()?.view().then((p) => p.show());
+    else if (v === "notes") void planner()?.view().then((p) => (appView === "notes" ? p.show() : undefined)); // (made after a switch away: not shown over that view)
     else if (v === "photocraft") photoCraft.show();
     else {
       invalidate();

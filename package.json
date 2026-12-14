@@ -1,6 +1,6 @@
 {
   "name": "canvast",
-  "version": "1.4.69",
+  "version": "1.4.70",
   "private": true,
   "description": "canvast — an offline-first endless canvas that ships as a single HTML file",
   "type": "module",

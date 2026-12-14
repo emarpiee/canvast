@@ -5622,6 +5622,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         sideHome.parent.insertBefore(side, sideHome.next);
         return;
       }
+      if (visible) return; // (the Library open has its own sidebar: never lent away from under it)
       if (!sideLent) (libScope = scope), (scope = notesScope);
       sideLent = true;
       side.classList.add("is-lent");

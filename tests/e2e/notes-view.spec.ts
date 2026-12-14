@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { command, expect, test } from "./harness";
+import { makePng } from "./png";
 
 /**
  * The Notes view (src/planner): notes by folder, tag or property; every task of every note; boards whose cards are tasks; calendars
@@ -41,6 +42,16 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(view(p).locator('.assets-side [data-scope="all"] .side-n')).toHaveText("3");
   await expect(view(p).locator('.assets-side :is([data-sec="types"], [data-sec="ctags"], [data-scope="similar"])')).toHaveCount(0);
   await expect(view(p).locator(".assets-side").getByText("References"), "a folder with no note is not the Notes view's").toHaveCount(0);
+  // Back and forth between the views, with a change while the Library shows: the sidebar is always the view's own, never stuck lent.
+  const libSide = p.locator('.library-view .assets-side [data-scope="all"]');
+  for (let i = 0; i < 3; i++) {
+    await command(p, "go.library");
+    if (i === 1) await p.getByTestId("assets-import-input").setInputFiles({ name: "swatch.png", mimeType: "image/png", buffer: makePng(4, 4, () => [200, 80, 40, 255]) });
+    await expect(libSide, "the Library's own sidebar").toContainText("All items");
+    await expect(view(p).locator(".assets-side")).toHaveCount(0);
+    await command(p, "go.notes", { tab: "notes" });
+    await expect(view(p).locator('.assets-side [data-scope="all"]')).toContainText("All notes");
+  }
   // A note is listed by its heading (no title property), its file under it, its tags as chips: one filters the list, as the Library's sidebar does.
   const comic = view(p).locator(".pl-note").filter({ hasText: "comic plan.md" });
   await expect(comic.locator(".pl-note-title")).toHaveText("Comic plan");
@@ -143,5 +154,5 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(p.locator("body")).toHaveAttribute("data-view", "canvas");
   expect(await p.evaluate(() => window.__canvastDebug.commandList("planner.").filter((c) => c.id.startsWith("planner.")).map((c) => c.id)), "the Notes view's own commands (its settings' stay)").toEqual([]);
   await command(p, "go.library");
-  await expect(p.locator('[data-testid="asset-card"]')).toHaveCount(5);
+  await expect(p.locator('[data-testid="asset-card"]')).toHaveCount(6);
 });

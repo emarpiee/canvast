@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.70 — The sidebar stays with its view (2026-12-14)
+
+- **Fixed before release:** after the Notes view, the Library could show the Notes view's sidebar (All notes, no Trash) and the sidebar jumped between them at each change of view: the view left now closes before the next one opens, and the Library never lends its sidebar while it shows ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.69 — Only folders with notes (2026-12-14)
 
 - **Fixed before release:** the Notes view's sidebar listed folders with no note in them (empty ones, or ones holding only hidden or missing files), each with 0

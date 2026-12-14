@@ -18,6 +18,8 @@ export interface Planner {
   clock(): AlarmClock | null;
   /** The view, made the first time it is shown. */
   view(): Promise<PlannerView>;
+  /** The view if it is made already (so leaving it is at once, before the next view shows), else null. */
+  made(): PlannerView | null;
   show(tab?: PlannerTab, open?: { hash?: string; day?: Day }): Promise<void>;
 }
 
@@ -60,6 +62,6 @@ export function installPlanner(o: InstallOptions): Planner {
     // (the browser asks once whether it may show notifications, when they are turned on)
     if (key === "planner.systemAlarms" && o.settings.get("planner.systemAlarms")) void askNotifications();
   });
-  current = { store, clock: () => clock, view: getView, show };
+  current = { store, clock: () => clock, view: getView, made: () => view, show };
   return current;
 }
