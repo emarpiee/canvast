@@ -27,7 +27,6 @@ export class BoardView {
   private name: string;
   private stop: () => void;
   /** The changes asked for, one after the other (one asked while another saves waits for it, never dropped). */
-  private queue: Promise<unknown> = Promise.resolve();
   /** A column's name being written in: the kanban is not drawn again under it. */
   private editing = false;
   /** The tags the cards are filtered by (a card shows when it has every one), and titles only. */
@@ -99,19 +98,15 @@ export class BoardView {
     if (board) board.scrollLeft = scroll;
   }
 
-  private run(id: string, options: Record<string, unknown>): Promise<boolean> {
-    const done = this.queue.then(async () => {
-      try {
-        // (the kanban's hash read when its turn comes: the change before it made a new one)
-        const r = await runCommand(id, { board: this.hash, ...options });
-        if (!r.ok) (this.store.deps.session.editor.message = r.error), this.store.deps.session.editor.changed();
-        return r.ok;
-      } finally {
-        void this.render();
-      }
-    });
-    this.queue = done.catch(() => undefined);
-    return done;
+  /** A change: shown at once (the store draws it from its new text), saved behind it; the store keeps the changes in their order. */
+  private async run(id: string, options: Record<string, unknown>): Promise<boolean> {
+    const r = await runCommand(id, { board: this.hash, ...options });
+    if (!r.ok) {
+      this.store.deps.session.editor.message = r.error;
+      this.store.deps.session.editor.changed();
+      void this.render(); // (what was dragged goes back to where the file has it)
+    }
+    return r.ok;
   }
 
   private wire(): void {

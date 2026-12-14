@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.75 — Instant kanban moves (2026-12-14)
+
+- **Fixed:** moving a card or a column of a kanban, ticking a task or changing a card, an event or a task took one to three seconds to show, as each change waited for the file to be saved and read again; a change now shows at once and is saved behind it, in order, the changes made meanwhile saved together ([Kanban](README.md#kanban))
+
 ## 1.4.74 — The calendar's first event (2026-12-14)
 
 - **Fixed:** with no calendar yet, a double-click on a day or the Event button did nothing: the calendar was made, but read back too early, so the event dialog stopped; the Notes view now waits for a file it just made before using it (new notes and kanbans too) ([The Notes view](README.md#the-notes-view))

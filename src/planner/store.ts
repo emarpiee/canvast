@@ -146,7 +146,7 @@ export class PlannerStore {
     // read what is new (a few at a time), let go of what is gone
     const wanted = rows.filter((r) => r.size <= READ_MAX && !this.read.has(r.hash));
     for (let i = 0; i < wanted.length; i += READ_AT_ONCE)
-      await Promise.all(wanted.slice(i, i + READ_AT_ONCE).map(async (r) => this.read.set(r.hash, factsOf(r, (await this.readText(r.hash)) ?? ""))));
+      await Promise.all(wanted.slice(i, i + READ_AT_ONCE).map(async (r) => this.read.set(r.hash, factsOf(r, (await this.readSaved(r.hash)) ?? ""))));
     const live = new Set(rows.map((r) => r.hash));
     for (const k of [...this.read.keys()]) if (!live.has(k)) this.read.delete(k);
     // (a version gone is remembered by its name: a write asked for it goes to the file's version now, see current)
@@ -171,8 +171,14 @@ export class PlannerStore {
   row(hash: string): Row | undefined {
     return this.rows.find((r) => r.hash === hash);
   }
-  /** The file's text now, read from the library (null: it cannot be read). */
+  /** The file's text now: a change not saved yet (`edit`), else read from the library (null: it cannot be read). */
   async readText(hash: string): Promise<string | null> {
+    const name = this.row(hash)?.name ?? this.gone.get(hash);
+    const waiting = name ? this.pending.get(name.toLowerCase()) : undefined;
+    if (waiting !== undefined) return waiting;
+    return this.readSaved(hash);
+  }
+  private async readSaved(hash: string): Promise<string | null> {
     const rec = await this.deps.assets.record(hash).catch(() => undefined);
     return rec ? await rec.blob.text().catch(() => null) : null;
   }
@@ -222,7 +228,7 @@ export class PlannerStore {
    * The file's new text saved as its new version (a note's modified date stamped as a save in the editor does): its new hash, or null
    * when it could not be. What was read is known at once (no reading again).
    */
-  async write(hash: string, text: string): Promise<string | null> {
+  async write(hash: string, text: string, fromEdit = false): Promise<string | null> {
     const row = this.row(hash);
     if (!row) return null;
     const kind = noteKindOf(row.name);
@@ -231,7 +237,9 @@ export class PlannerStore {
     const to = await this.deps.session.saveVersion(hash, new File([out], row.name, { type }));
     if (!to) return null;
     const facts = factsOf(row, out);
-    this.read.set(to, facts);
+    // (a change made while this one was saved is what shows: its facts stay)
+    const waiting = fromEdit ? this.pending.get(row.name.toLowerCase()) : undefined;
+    this.read.set(to, waiting !== undefined && waiting !== text ? factsOf(row, waiting) : facts);
     if (to !== hash) {
       this.gone.set(hash, row.name);
       const r = { ...row, hash: to, at: Date.now(), size: out.length, kind: row.kind === "calendar" ? row.kind : facts.board ? "board" : "note" } satisfies Row;
@@ -240,6 +248,55 @@ export class PlannerStore {
     for (const fn of [...this.listeners]) fn();
     this.soon();
     return to;
+  }
+
+  /** Changes shown and not saved yet, by file name (lower case): the text each file is to have. */
+  private readonly pending = new Map<string, string>();
+  /** The edits of a file, one after the other (each sees the one before), and its saves, one after the other. */
+  private applying: Promise<unknown> = Promise.resolve();
+  private readonly saving = new Map<string, Promise<string | null>>();
+
+  /**
+   * Change a file's text at once: `fn` gets its text now (with the changes before it, saved or not) and gives the new text (null: it
+   * cannot be done, `same`: nothing to do). Everything showing it is drawn again at once from the new text; the file is saved after,
+   * in order, the changes made meanwhile saved together. Resolves once it is saved: the new hash, or "gone", "same", "failed".
+   */
+  edit(asked: string, fn: (text: string) => string | null): Promise<{ ok: true; hash: string; same?: boolean } | { ok: false; why: "gone" | "refused" | "failed" }> {
+    const applied = this.applying.then(async () => {
+      const name = this.row(asked)?.name ?? this.gone.get(asked) ?? this.row((await this.current(asked)) ?? "")?.name;
+      if (!name) return { ok: false as const, why: "gone" as const };
+      const key = name.toLowerCase();
+      const row = this.named(name)!;
+      const text = this.pending.get(key) ?? (await this.readSaved(row.hash));
+      if (text === null) return { ok: false as const, why: "gone" as const };
+      const next = fn(text);
+      if (next === null) return { ok: false as const, why: "refused" as const };
+      if (next === text) return { ok: true as const, hash: row.hash, same: true };
+      this.pending.set(key, next);
+      this.read.set(row.hash, factsOf(row, next));
+      for (const f of [...this.listeners]) f();
+      return { ok: true as const, key, name };
+    });
+    this.applying = applied.catch(() => undefined);
+    return applied.then(async (a) => {
+      if (!a.ok || !("key" in a)) return a;
+      const { key, name } = a as { key: string; name: string };
+      // (one save at a time for a file; a save started after others takes the text of all of them)
+      const before = this.saving.get(key) ?? Promise.resolve(null);
+      const saved = before.then(async () => {
+        const want = this.pending.get(key);
+        const row = this.named(name);
+        if (want === undefined) return row?.hash ?? null; // (saved already, with an earlier change's save)
+        if (!row) return null;
+        const to = await this.write(row.hash, want, true);
+        if (this.pending.get(key) === want) this.pending.delete(key);
+        return to;
+      });
+      this.saving.set(key, saved.catch(() => null));
+      const to = await saved;
+      if (this.pending.get(key) === undefined) this.saving.delete(key);
+      return to ? { ok: true as const, hash: to } : { ok: false as const, why: "failed" as const };
+    });
   }
 
   /** A new file in the library (a note into `folderId`, else where new notes go: Settings > Notes): its hash. */

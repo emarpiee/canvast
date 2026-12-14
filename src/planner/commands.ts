@@ -51,16 +51,11 @@ export function plannerCommands(h: PlannerHost): Command[] {
   const s = store.deps.session;
   const writable = (): string | null => (!s.catalog ? REASON.noWorkspace : s.readOnly ? REASON.readOnly : null);
   /** A file's text changed by `fn` and saved as its new version. */
+  // (shown at once, saved after: store.edit; the command ends when it is saved)
   const rewrite = async (asked: string, fn: (text: string) => string | null, gone = "It changed meanwhile: try again."): Promise<Result> => {
-    const hash = await store.current(asked); // (saved again since it was shown: its version now)
-    if (!hash) return fail("That file is not in the library any more.");
-    const text = await store.readText(hash);
-    if (text === null) return fail("That file is not in the library any more.");
-    const next = fn(text);
-    if (next === null) return fail(gone);
-    if (next === text) return { ok: true, unchanged: true } as Result;
-    const to = await store.write(hash, next);
-    return to ? ok(to) : fail("It could not be saved.");
+    const r = await store.edit(asked, fn);
+    if (!r.ok) return fail(r.why === "gone" ? "That file is not in the library any more." : r.why === "refused" ? gone : "It could not be saved.");
+    return r.same ? ({ ok: true, unchanged: true } as Result) : ok(r.hash);
   };
   const calendarEdit = (hash: string, fn: (events: CalEvent[]) => CalEvent[] | null): Promise<Result> =>
     rewrite(hash, (text) => {
