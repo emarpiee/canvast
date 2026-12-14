@@ -126,7 +126,7 @@ export class AlarmClock {
       actions: [
         { label: "Snooze", command: "planner.snooze", title: "Ring again later", menu: true, run: (b) => (openMoreMenu(b, SNOOZES.map(([min, label]) => ({ label, hint: min >= 1440 ? "Ring again in a day" : `Ring again in ${label}`, icon: ICONS.bell, command: "planner.snooze", run: () => void pressCommand("planner.snooze", { id: a.id, minutes: min }) })), "Snooze"), "keep") },
         ...(a.task ? [{ label: "Done", command: "planner.setTask", title: "Tick the task", run: () => (pressCommand("planner.setTask", { note: a.hash, line: a.task!.line, raw: a.task!.raw, status: "x" }), this.forget(a.id)) }] : []),
-        ...(a.hash ? [{ label: "Open", command: "go.notes", title: `Open its ${a.kind === "task" ? "note" : "calendar"}`, run: () => (pressCommand("go.notes", { open: a.hash }), this.forget(a.id)) }] : []),
+        ...(a.hash ? [{ label: "Open", command: "go.notes", title: a.kind === "task" ? "Open its note" : "Show its day in the calendar", run: () => (pressCommand("go.notes", { open: a.hash, ...(a.day ? { tab: "calendar", day: a.day } : {}) }), this.forget(a.id)) }] : []),
       ],
       dismiss: { command: "planner.dismiss", run: () => void pressCommand("planner.dismiss", { id: a.id }) },
     });

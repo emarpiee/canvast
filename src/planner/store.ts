@@ -48,6 +48,8 @@ const READ_AT_ONCE = 8;
 const WRITTEN_KEEP_MS = 30_000;
 /** How many changes undo can take back. */
 const UNDO_MAX = 100;
+/** How many versions' words are kept read. */
+const TEXTS_KEPT = 64;
 /** A calendar file: `.ics`, or a calendar a workspace folder once saved as `….ics.calendar` (its type made up its ending). */
 export const isCalendarName = (name: string): boolean => /\.ics(\.calendar)?$/i.test(name);
 const titleOf = (name: string): string => name.replace(/\.(md|markdown|txt|ics(\.calendar)?)$/i, "");
@@ -208,9 +210,19 @@ export class PlannerStore {
     return this.readSaved(hash);
   }
   private async readSaved(hash: string): Promise<string | null> {
+    // (a version never changes, its hash is its words: the kanban or a page drawn again on each change reads it once, not from the disk each time)
+    const kept = this.texts.get(hash);
+    if (kept !== undefined) return kept;
     const rec = await this.deps.assets.record(hash).catch(() => undefined);
-    return rec ? await rec.blob.text().catch(() => null) : null;
+    const text = rec ? await rec.blob.text().catch(() => null) : null;
+    if (text !== null && text.length <= READ_MAX) {
+      this.texts.set(hash, text);
+      if (this.texts.size > TEXTS_KEPT) this.texts.delete(this.texts.keys().next().value!);
+    }
+    return text;
   }
+  /** The words of the versions read last, by hash (at most TEXTS_KEPT). */
+  private readonly texts = new Map<string, string>();
   /** The name a note is listed by: its title property (Settings > Notes), else its first heading, else its file name. */
   titleOf(row: Row): string {
     const key = this.deps.settings.get("notes.titleKey").trim().toLowerCase();
@@ -265,6 +277,7 @@ export class PlannerStore {
     const type = row.kind === "calendar" ? "text/calendar" : "text/markdown";
     const to = await this.deps.session.saveVersion(hash, new File([out], row.name, { type }));
     if (!to) return null;
+    if (out.length <= READ_MAX) this.texts.set(to, out); // (its words known: never read back to be drawn)
     const facts = factsOf(row, out);
     // (a change made while this one was saved is what shows: its facts stay)
     const waiting = fromEdit ? this.pending.get(row.name.toLowerCase()) : undefined;

@@ -52,3 +52,36 @@ export function calmly(fn: () => void, many: () => boolean): () => void {
 }
 /** Past this many selected, a bar follows a change on the next frame. */
 export const MANY_SELECTED = 1000;
+
+/**
+ * Draw a part again by changing only what differs from its new markup, in place: what did not change is the same element after, so it
+ * keeps its scroll, its focus, its hover and what is bound to it, and nothing is laid out again but what changed (a kanban with one card
+ * moved changes two cards, never every column). Elements are matched by their place. The scroll cue's marks (`data-scroll*`, ui/bar.ts)
+ * are the cue's own and stay.
+ */
+export function morph(host: Element, html: string): void {
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  morphChildren(host, t.content);
+}
+function morphChildren(into: Node, from: Node): void {
+  const have = [...into.childNodes];
+  const want = [...from.childNodes];
+  want.forEach((y, i) => {
+    const x = have[i];
+    if (x) morphNode(x, y);
+    else into.appendChild(y);
+  });
+  for (const x of have.slice(want.length)) x.remove();
+}
+function morphNode(x: Node, y: Node): void {
+  if (x.isEqualNode(y)) return;
+  if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) return void (x as ChildNode).replaceWith(y);
+  if (!(x instanceof Element)) return void (x.nodeValue = y.nodeValue);
+  const e = y as Element;
+  for (const a of [...x.attributes]) if (!e.hasAttribute(a.name) && !a.name.startsWith("data-scroll")) x.removeAttribute(a.name);
+  for (const a of [...e.attributes]) if (x.getAttribute(a.name) !== a.value) x.setAttribute(a.name, a.value);
+  // (a box's ticked state is its own once clicked: the markup's is set on it)
+  if (x instanceof HTMLInputElement && x.checked !== (e as HTMLInputElement).checked) x.checked = (e as HTMLInputElement).checked;
+  morphChildren(x, y);
+}

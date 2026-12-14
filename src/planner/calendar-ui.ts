@@ -1,4 +1,5 @@
 import { runCommand } from "../commands/registry";
+import { askNotifications } from "./alarms";
 import { fieldHtml } from "../ui/confirm";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
@@ -122,7 +123,7 @@ export async function eventDialog(store: PlannerStore, o: { day: Day; event?: Ca
       <div class="pl-dlg-row">${fieldHtml("Starts", `<input type="date" class="prompt-input" name="start" value="${e?.start ?? o.day}">`)}${fieldHtml("Time", `<input type="time" class="prompt-input" name="startTime" value="${e?.startTime ?? "09:00"}">`)}</div>
       <div class="pl-dlg-row">${fieldHtml("Ends", `<input type="date" class="prompt-input" name="end" value="${e?.end ?? o.day}">`)}${fieldHtml("Time", `<input type="time" class="prompt-input" name="endTime" value="${e?.endTime && e.endTime !== "24:00" ? e.endTime : "10:00"}">`)}</div>
       <label class="pl-dlg-check"><input type="checkbox" name="allDay"${timed ? "" : " checked"}> All day</label>
-      <div class="pl-dlg-row">${fieldHtml("Repeat", `<select class="prompt-input" name="repeat">${opt(REPEATS, rep)}</select>`)}${fieldHtml("Reminder", `<select class="prompt-input" name="alarm">${opt(REMINDERS, e?.alarms[0] !== undefined ? String(e.alarms[0]) : e ? "" : "")}</select>`)}</div>
+      <div class="pl-dlg-row">${fieldHtml("Repeat", `<select class="prompt-input" name="repeat">${opt(REPEATS, rep)}</select>`)}${fieldHtml("Reminder", `<select class="prompt-input" name="alarm">${opt(REMINDERS, e?.alarms[0] !== undefined ? String(e.alarms[0]) : e ? "" : "0")}</select>`)}</div>
       ${fieldHtml("Calendar", `<select class="prompt-input" name="calendar">${cals.length ? cals.map((c) => `<option value="${esc(c.row.hash)}"${c.row.hash === calNow ? " selected" : ""}>${esc(c.calendar.name)}</option>`).join("") : `<option value="" selected>Calendar (new)</option>`}</select>`)}
       ${fieldHtml("Place", `<input type="text" class="prompt-input" name="location" value="${esc(e?.location ?? "")}" autocomplete="off">`)}
       ${fieldHtml("Notes", `<textarea class="prompt-input" name="notes" rows="3">${esc(e?.notes ?? "")}</textarea>`)}
@@ -162,6 +163,8 @@ export async function eventDialog(store: PlannerStore, o: { day: Day; event?: Ca
         delete event.startTime;
         delete event.endTime;
       }
+      // (a reminder set, and outside alarms on: the browser asks once, from this press, whether it may show them; the desktop app needs no leave)
+      if (event.alarms?.length && store.deps.settings.get("planner.systemAlarms")) void askNotifications();
       const res = await runCommand("planner.saveEvent", { calendar: f("calendar").value, event, ...(e && o.calendar && o.calendar !== f("calendar").value ? { from: o.calendar } : {}) });
       if (!res.ok) {
         store.deps.session.editor.message = res.error;

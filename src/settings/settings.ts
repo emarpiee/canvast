@@ -221,7 +221,7 @@ export const SETTINGS = {
   // The Notes view (notes, tasks, boards, calendars: src/planner): whether it is offered, and its alarms
   "planner.alarms": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "planner.sound": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
-  "planner.systemAlarms": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "planner.systemAlarms": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "planner.weekStart": { scope: "device", default: "monday", validate: oneOf("monday", "sunday"), effect: "immediate" } as Def<"monday" | "sunday">,
   "planner.inbox": { scope: "workspace", default: "Inbox", validate: text(120), effect: "immediate" } as Def<string>,
   /** The alarms rung and snoozed, and when they were last looked for (JSON, written by the alarms themselves). */

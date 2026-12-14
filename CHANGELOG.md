@@ -4,10 +4,14 @@
 
 - **Added:** undo and redo in the Notes view: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) take back and make again the changes to tasks, cards, columns and events ([The Notes view](README.md#the-notes-view))
 - **Changed:** a kanban's **Export** is beside **Import** at the top ([Kanban](README.md#kanban))
+- **Fixed:** a kanban felt slow and jumpy: a change redrew every card and sent each column back to its top; now only what changed is redrawn, a held card follows the pointer once a frame, and a kanban's words are read once, not on every change ([Kanban](README.md#kanban))
+- **Fixed:** **Open** on an event's alarm showed its calendar at the day already shown: it now shows the event's day ([Alarms](README.md#alarms))
+- **Changed:** a new event rings at its start (its **Reminder**, *None* to have none), and the system's notifications are on at first ([Alarms](README.md#alarms))
 - **Changed:** the app names no other kanban app: Import reads "a kanban .json or .md", Export offers **Kanban JSON** ([Kanban](README.md#kanban))
 
 ### For developers
 
+- `morph` (`src/ui/redraw.ts`) changes a part in place from its new markup; the kanban is drawn with it.
 - `check:names` also refuses the name of the kanban app whose JSON is imported and exported.
 
 ## 1.4.93 — Kanban tags filter, the Notes page's panels as before (2026-12-14)

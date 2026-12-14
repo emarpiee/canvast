@@ -1792,13 +1792,13 @@ A calendar is a standard `.ics` file: one exported from another calendar app ope
 
 ### Alarms
 
-A task's reminder (`⏰`) and an event's reminder ring while the app is open.
+A task's reminder (`⏰`) and an event's reminder ring while the app is open. A new event rings at its start unless its **Reminder** is set to *None*.
 
 | | |
 | --- | --- |
-| The alarm | A notice that stays until answered: **Snooze** (5 minutes to tomorrow), **Done** (ticks the task), **Open**, or dismiss. A short chime plays (**Alarm sound**) |
+| The alarm | A notice that stays until answered: **Snooze** (5 minutes to tomorrow), **Done** (ticks the task), **Open** (a task's note, or an event's day in the calendar), or dismiss. A short chime plays (**Alarm sound**) |
 | Missed | Alarms of the last day that rang while the app was closed ring when it opens, marked *Missed* |
-| Outside the window | **Desktop alarms** (Settings > Notes): the system's notification in the desktop app; the browser's notification in the browser (it asks once) |
+| Outside the window | **Desktop alarms** (Settings > Notes, on at first): the system's notification in the desktop app; the browser's notification in the browser (it asks once, when an event with a reminder is saved) |
 
 ---
 

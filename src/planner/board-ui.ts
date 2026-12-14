@@ -4,6 +4,7 @@ import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
 import { type MenuItem, openMoreMenu } from "../ui/more-menu";
 import { syncScroll } from "../ui/bar";
+import { morph } from "../ui/redraw";
 import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
@@ -44,7 +45,6 @@ export class BoardView {
     this.name = store.row(hash)?.name ?? "";
     this.el.classList.add("pl-board-host");
     this.stop = store.subscribe(() => void this.render());
-    this.touched.observe(this.el, { childList: true, subtree: true, attributes: true, characterData: true });
     this.wire();
     void this.render();
   }
@@ -54,20 +54,14 @@ export class BoardView {
   }
   destroy(): void {
     this.stop();
-    this.touched.disconnect();
     this.el.replaceChildren();
   }
 
   /** One drawing at a time: asked again while one reads, it is drawn once more after (never a pile of drawings behind each other). */
   private rendering: Promise<void> | null = null;
   private again = false;
-  private drawnHtml = "";
-  /** What was changed on the board in place (a title written in, a card held): drawn again in full next time, never skipped as unchanged. */
-  // (a change made in place, as a title written there; never the marks of the tag row's scrolling cue, ui/bar.ts syncScroll, which come a
-  // frame after each drawing: taken as changes, they had the kanban drawn anew each time, a card being dragged dropped from under the hand)
-  private readonly touched = new MutationObserver((recs) => {
-    if (recs.some((r) => r.type !== "attributes" || !r.attributeName?.startsWith("data-scroll"))) this.drawnHtml = "";
-  });
+  /** The column edges already bound (the kanban is changed in place: an edge kept is bound once). */
+  private readonly wired = new WeakSet<HTMLElement>();
   private render(): Promise<void> {
     if (this.rendering) return void (this.again = true), this.rendering;
     this.rendering = this.draw().finally(() => {
@@ -97,14 +91,16 @@ export class BoardView {
     const flat = cols.flat();
     this.state = { cards: flat.length, done: 0, shown: flat.filter((x) => shows(x.p)).length };
     this.onState?.(this.state);
-    const scroll = this.el.querySelector(".pl-board")?.scrollLeft ?? 0;
-    const tagScroll = this.el.querySelector(".pl-board-tags")?.scrollLeft ?? 0;
+    const widths = this.store.deps.settings.get("planner.widths");
     const bar = `<div class="pl-board-bar"><div class="pl-board-tags">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}</div><label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
     // (a column is a panel with its head, its cards inside it, and two buttons under it, add at the top and at
     // the end; a card is its title with its pencil, its content drawn as a note's, its tags; a + after the columns adds one)
     const html = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
       .map((c, ci) => {
-        const ink = c.colour ? ` style="--col:${esc(c.colour)};--col-ink:var(${inkOn(c.colour)})"` : "";
+        // (its colour, and its width when its edge was dragged: in its markup, so a drawing keeps it)
+        const w = widths[`kanban:${this.name}:${c.title}`];
+        const look = [c.colour ? `--col:${esc(c.colour)};--col-ink:var(${inkOn(c.colour)})` : "", w ? `flex-basis:${w}px;width:${w}px` : ""].filter(Boolean).join(";");
+        const ink = look ? ` style="${look}"` : "";
         return `<section class="pl-col${c.colour ? " has-colour" : ""}" data-col="${ci}" aria-label="${esc(c.title)}"${ink}>
           <header class="pl-col-head" title="Hold and drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Click to rename it">${esc(c.title)}</button><button type="button" class="layer-btn" data-col-edit data-command="planner.columnColour" aria-label="Edit the column ${esc(c.title)}" title="Its title and colour">${ICONS.pencil}</button><button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.moveColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
           <ol class="pl-cards" data-cards="${ci}">${cols[ci]!
@@ -114,32 +110,23 @@ export class BoardView {
         </section>${colGripHtml("Resize the column", `data-col-grip="${esc(c.title)}"`)}`;
       })
       .join("")}<button type="button" class="pl-add-btn pl-add-col" data-add-col data-command="planner.addColumn" aria-label="Add a column" title="Add a column">${ICONS.plus}</button></div><div class="pl-board-trash" data-card-trash hidden>${ICONS.trash2}Drop here to delete</div>`;
-    // (nothing changed since the last drawing: the store tells of every save and every reading of the library, and a kanban drawn
-    // again each time lagged behind the hand)
     // (a name started being written while this drawing was read: it is kept, and the kanban drawn when it is done)
     if (this.editing) return;
-    if (html === this.drawnHtml && this.el.querySelector(".pl-board")) {
-      this.drawn.splice(0).forEach((fn) => fn());
-      return void this.touched.takeRecords();
-    }
-    this.drawnHtml = html;
-    // (a column's edge focused, being sized with the arrow keys, keeps the focus when the kanban is drawn again)
-    const grip = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>("[data-col-grip]")?.dataset["colGrip"];
-    this.el.innerHTML = html;
-    const board = this.el.querySelector<HTMLElement>(".pl-board");
-    if (board) board.scrollLeft = scroll;
+    // (only what changed is changed: the columns keep their scroll, the focus and the hover stay, and a move lays out two cards, not all)
+    morph(this.el, html);
     for (const fn of this.drawn.splice(0)) fn();
-    this.touched.takeRecords(); // (its own drawing is not a change in place)
     const tagRow = this.el.querySelector<HTMLElement>(".pl-board-tags");
-    if (tagRow) (tagRow.scrollLeft = tagScroll), syncScroll(tagRow);
-    if (grip !== undefined) [...this.el.querySelectorAll<HTMLElement>("[data-col-grip]")].find((g) => g.dataset["colGrip"] === grip)?.focus();
-    // (each column's width, dragged at its edge: kept on this device by the kanban's name and the column's)
+    if (tagRow) syncScroll(tagRow);
+    // (each column's width, dragged at its edge: kept on this device by the kanban's name and the column's, as named when it is let go)
     const settings = this.store.deps.settings;
     for (const g of this.el.querySelectorAll<HTMLElement>("[data-col-grip]")) {
-      const id = `kanban:${this.name}:${g.dataset["colGrip"]}`;
+      if (this.wired.has(g)) continue;
+      this.wired.add(g);
+      const col = g.previousElementSibling as HTMLElement;
       wireColGrip(g, {
-        column: g.previousElementSibling as HTMLElement, side: "right", min: 180, max: 720, width: settings.get("planner.widths")[id] ?? null,
+        column: col, side: "right", min: 180, max: 720, width: widths[`kanban:${this.name}:${g.dataset["colGrip"]}`] ?? null,
         set: (w) => {
+          const id = `kanban:${this.name}:${g.dataset["colGrip"]}`;
           const all = { ...settings.get("planner.widths") };
           if (w === null) delete all[id];
           else all[id] = w;
@@ -217,7 +204,7 @@ export class BoardView {
    */
   private wireDrag(): void {
     const el = this.el;
-    type Held = { kind: "card" | "col"; item: HTMLElement; ghost: HTMLElement; dx: number; dy: number; col: number; card: number; x: number; y: number; bin: boolean; frame: number; toBoard: HTMLElement | null };
+    type Held = { kind: "card" | "col"; item: HTMLElement; ghost: HTMLElement; dx: number; dy: number; col: number; card: number; x: number; y: number; bin: boolean; frame: number; toBoard: HTMLElement | null; moved: boolean };
     let press: { x: number; y: number; item: HTMLElement; kind: "card" | "col" } | null = null;
     let held: Held | null = null;
     let swallowClick = false;
@@ -266,8 +253,24 @@ export class BoardView {
         slide(list, () => (item.parentElement !== list && slide(item.parentElement!, () => list.append(item)), before ? before.before(item) : list.append(item)));
     };
     // (near an edge the kanban scrolls sideways, and the column's cards up and down, while something is held there)
+    // (once a frame, whatever the mouse's rate: where the pointer is now is looked at, then the edges scroll)
+    const follow = (): void => {
+      if (held?.moved) {
+        held.moved = false;
+        // (over another kanban in the sidebar: let go there, it moves to that kanban)
+        const over = document.elementFromPoint(held.x, held.y)?.closest<HTMLElement>("[data-board-pick]") ?? null;
+        const toBoard = over && over.dataset["boardPick"] !== this.hash ? over : null;
+        if (toBoard !== held.toBoard) {
+          held.toBoard?.classList.remove("is-drop");
+          toBoard?.classList.add("is-drop");
+          held.toBoard = toBoard;
+        }
+        place();
+      }
+    };
     const scroll = (): void => {
       if (!held) return;
+      follow();
       const board = el.querySelector<HTMLElement>(".pl-board");
       const edge = 48, speed = 14;
       const by = (at: number, lo: number, hi: number): number => (at < lo + edge ? -speed * (1 - (at - lo) / edge) : at > hi - edge ? speed * (1 - (hi - at) / edge) : 0);
@@ -294,7 +297,7 @@ export class BoardView {
       Object.assign(ghost.style, { left: "0px", top: "0px", width: `${r.width}px`, height: `${r.height}px` });
       document.body.append(ghost);
       const col = Number(p.item.closest<HTMLElement>("[data-col]")!.dataset["col"]);
-      held = { kind: p.kind, item: p.item, ghost, dx: p.x - r.left, dy: p.y - r.top, col, card: Number(p.item.dataset["card"] ?? -1), x: e.clientX, y: e.clientY, bin: false, frame: 0, toBoard: null };
+      held = { kind: p.kind, item: p.item, ghost, dx: p.x - r.left, dy: p.y - r.top, col, card: Number(p.item.dataset["card"] ?? -1), x: e.clientX, y: e.clientY, bin: false, frame: 0, toBoard: null, moved: false };
       p.item.classList.add("is-placeholder");
       el.classList.add("is-holding");
       this.dragging = true;
@@ -304,6 +307,7 @@ export class BoardView {
       held.frame = requestAnimationFrame(scroll);
     };
     const finish = (keep: boolean): void => {
+      if (keep) follow(); // (the last move, if its frame has not come yet)
       const h = held;
       held = press = null;
       window.removeEventListener("pointermove", onMove);
@@ -353,15 +357,7 @@ export class BoardView {
       }
       held!.x = e.clientX;
       held!.y = e.clientY;
-      // (over another kanban in the sidebar: let go there, it moves to that kanban)
-      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-board-pick]") ?? null;
-      const toBoard = over && over.dataset["boardPick"] !== this.hash ? over : null;
-      if (toBoard !== held!.toBoard) {
-        held!.toBoard?.classList.remove("is-drop");
-        toBoard?.classList.add("is-drop");
-        held!.toBoard = toBoard;
-      }
-      place();
+      held!.moved = true; // (placed on the next frame)
     };
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== "Escape" || !held) return;

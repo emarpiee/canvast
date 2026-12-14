@@ -15,6 +15,8 @@ export interface Alarm {
   /** Its note or calendar (by hash), and for a task its line, to open it or tick it from the alarm. */
   hash: string;
   task?: { line: number; raw: string };
+  /** An event's day (its time that rings): Open shows that day in the calendar. */
+  day?: Day;
 }
 
 export interface AlarmSource {
@@ -46,7 +48,7 @@ export function alarmsBetween(src: AlarmSource, from: number, to: number): Alarm
           const at = start - m * 60_000;
           if (at < from || at > to) continue;
           const when = e.startTime ? `${o.start} ${hhmm(start)}` : o.start;
-          out.push({ id: `event|${e.uid}|${o.start}|${m}`, at, title: e.title || "Event", detail: [when, e.location].filter(Boolean).join(" · "), kind: "event", hash: c.hash });
+          out.push({ id: `event|${e.uid}|${o.start}|${m}`, at, title: e.title || "Event", detail: [when, e.location].filter(Boolean).join(" · "), kind: "event", hash: c.hash, day: o.start });
         }
       }
     }
