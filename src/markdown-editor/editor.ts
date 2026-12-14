@@ -317,7 +317,8 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   if (opts.codeNumbers !== undefined) setCodeNumbers(opts.codeNumbers);
   /** Whether a behaviour is on (all are, unless the options turn one off; Auto-surround also follows `wrapSelection`). */
   const on = (id: BehaviorId): boolean => opts.behaviors?.[id] !== false && (id !== "wrap-selection" || opts.wrapSelection !== false);
-  let mode: EditorMode = plain ? "source" : (opts.mode ?? "live");
+  // (a plain text file has two modes: Preview, which it opens in, and Source; Live is Markdown's)
+  let mode: EditorMode = plain ? (opts.mode === "source" ? "source" : "preview") : (opts.mode ?? "live");
   let silent = false;
 
   const el = document.createElement("div");
@@ -509,15 +510,15 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     { key: "Mod-s", preventDefault: true, run: (v: EditorView) => runCommand("save", undefined, v) },
     // (live editing and preview, one then the other; the source, or back to live: as notes apps switch them; a host may rebind them)
     // view-state: (the mode: how the note is shown)
-    { key: opts.modeKeys?.liveOrPreview ?? "Mod-e", preventDefault: true, run: () => (plain ? false : (setModeBy(mode === "preview" ? "live" : "preview"), true)) },
+    { key: opts.modeKeys?.liveOrPreview ?? "Mod-e", preventDefault: true, run: () => (setModeBy(mode === "preview" ? (plain ? "source" : "live") : "preview"), true) },
     // view-state: (the mode: how the note is shown)
     { key: opts.modeKeys?.source ?? "Mod-Shift-e", preventDefault: true, run: () => (plain ? false : (setModeBy(mode === "source" ? "live" : "source"), true)) },
     // view-state: (the mode: how the note is shown)
     { key: "Mod-4", preventDefault: true, run: () => (plain ? false : (setModeBy("live"), true)) },
     // view-state: (the mode: how the note is shown)
-    { key: "Mod-5", preventDefault: true, run: () => (plain ? false : (setModeBy("source"), true)) },
+    { key: "Mod-5", preventDefault: true, run: () => (setModeBy("source"), true) },
     // view-state: (the mode: how the note is shown)
-    { key: "Mod-6", preventDefault: true, run: () => (plain ? false : (setModeBy("preview"), true)) },
+    { key: "Mod-6", preventDefault: true, run: () => (setModeBy("preview"), true) },
   ]);
 
   /**
@@ -776,8 +777,20 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       if (mode === "preview") drawPreview();
     });
   }
+  /** A plain text file's page: JSON laid out and coloured as code, any other text as written, its lines wrapped. */
+  const plainPage = (text: string): string => {
+    const t = text.trim();
+    if (/^[[{]/.test(t)) {
+      try {
+        return renderMarkdown("```json\n" + JSON.stringify(JSON.parse(t), null, 2) + "\n```");
+      } catch {
+        /* (not JSON: shown as text) */
+      }
+    }
+    return `<div class="me-plain-page">${esc(text)}</div>`;
+  };
   const drawPreview = (): void => {
-    page.innerHTML = cleanHtml(renderMarkdown(view.state.sliceDoc(), { html: true, taskOffsets: true, blockOffsets: true, taskLabel: labels.task, wikiHref: () => "#" }));
+    page.innerHTML = cleanHtml(plain ? plainPage(view.state.sliceDoc()) : renderMarkdown(view.state.sliceDoc(), { html: true, taskOffsets: true, blockOffsets: true, taskLabel: labels.task, wikiHref: () => "#" }));
     if (opts.top) page.prepend(opts.top);
     queueMicrotask(() => pageFind.redo());
     for (const img of page.querySelectorAll<HTMLImageElement>("img")) {
@@ -950,10 +963,12 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   const KEYS: Partial<Record<string, string>> = { bold: `${mod}B`, italic: `${mod}I`, strike: `${mod}Shift+S`, highlight: `${mod}Shift+H`, link: `${mod}K`, taskList: `${mod}L`, find: `${mod}F`, save: `${mod}S`, live: opts.keyNames?.liveOrPreview ?? `${mod}E`, source: opts.keyNames?.source ?? `${mod}Shift+E`, preview: opts.keyNames?.liveOrPreview ?? `${mod}E` };
   const drawBar = (): void => {
     const groups: string[] = [];
+    const modes = `<div class="me-group" role="group" aria-label="${esc(labels.modes)}"><button type="button" class="me-btn me-drop" data-me="modes" aria-haspopup="menu" aria-label="${esc(labels.mode)}: ${esc(labels[mode])}" title="${esc(labels.mode)}">${icons[mode]}<span>${esc(labels[mode])}</span></button></div>`;
+    if (plain) groups.push(modes);
     if (!plain) {
       groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.history)}">${btn("undo", icons.undo, labels.undo, `${mod}Z`)}${btn("redo", icons.redo, labels.redo, isMac ? "⇧⌘Z" : "Ctrl+Y")}</div>`);
       // (the mode: one list showing the current one; the formats used most on the bar, the others and the blocks in two lists)
-      groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.modes)}"><button type="button" class="me-btn me-drop" data-me="modes" aria-haspopup="menu" aria-label="${esc(labels.mode)}: ${esc(labels[mode])}" title="${esc(labels.mode)}">${icons[mode]}<span>${esc(labels[mode])}</span></button></div>`);
+      groups.push(modes);
       groups.push(`<div class="me-group" role="group" aria-label="${esc(labels.format)}">${BAR_FORMATS.map((n) => btn(n, icons[n], labels[n], KEYS[n])).join("")}${drop("formats", icons.format, labels.format)}${drop("blocks", icons.insert, labels.insert)}</div>`);
     }
     groups.push(`<div class="me-group">${plain ? "" : btn("outline", icons.outline, labels.outline)}${btn("find", icons.find, labels.find, KEYS["find"])}${host.save ? btn("save", icons.save, labels.save, KEYS["save"]) : ""}</div>`);
@@ -1049,7 +1064,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     const target = activeCell ?? view;
     const items: PopItem[] =
       name === "modes"
-        ? (["live", "source", "preview"] as const).map((m) => ({ id: `tool.${m}`, label: labels[m], on: m === mode, ...(KEYS[m] ? { detail: KEYS[m] } : {}), pick: () => setModeBy(m) }))
+        ? (plain ? (["preview", "source"] as const) : (["live", "source", "preview"] as const)).map((m) => ({ id: `tool.${m}`, label: labels[m], on: m === mode, ...(KEYS[m] ? { detail: KEYS[m] } : {}), pick: () => setModeBy(m) }))
         : name === "formats"
           ? [
               ...MORE_FORMATS.map((n): PopItem => (n === "highlight" ? { ...toolItem(n), sub: highlightItems(target, menuWords).map((it) => ({ ...it, pick: () => (it.pick(), target.focus()) })) } : toolItem(n))),
@@ -1154,7 +1169,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
     unhold = stop;
   };
   const setModeBy = (m: EditorMode): void => {
-    if (m === mode || plain) return;
+    if (m === mode || (plain && m === "live")) return;
     mode = m;
     applyMode();
     opts.onMode?.(m);
@@ -1166,7 +1181,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
   // Ctrl+4 and Ctrl+5 from preview mode, where the text (and its keys) are hidden.
   // view-state: (switches how the note is shown)
   el.addEventListener("keydown", (e) => {
-    if (mode !== "preview" || plain || e.altKey || e.shiftKey || !(isMac ? e.metaKey : e.ctrlKey) || (e.key !== "4" && e.key !== "5")) return;
+    if (mode !== "preview" || e.altKey || e.shiftKey || !(isMac ? e.metaKey : e.ctrlKey) || (e.key !== "4" && e.key !== "5") || (plain && e.key === "4")) return;
     e.preventDefault();
     e.stopPropagation();
     setModeBy(e.key === "4" ? "live" : "source");
@@ -1198,7 +1213,7 @@ export function createMarkdownEditor(opts: EditorOptions): MarkdownEditor {
       return mode;
     },
     setMode(m) {
-      if (m === mode || plain) return;
+      if (m === mode || (plain && m === "live")) return;
       // (the focus in the note, as after a mode key sent as a command: it stays there, on what is shown now, never on the hidden page)
       if (el.contains(document.activeElement)) return setModeBy(m);
       mode = m;

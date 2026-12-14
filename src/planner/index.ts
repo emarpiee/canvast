@@ -41,7 +41,7 @@ export function installPlanner(o: InstallOptions): Planner {
   const getView = (): Promise<PlannerView> =>
     view
       ? Promise.resolve(view)
-      : (making ??= import("./view").then(({ mountPlannerView }) => (view = mountPlannerView(o.root, { store, clock: () => clock, importFiles: o.importFiles, fileNote: o.fileNote, showInLibrary: o.showInLibrary, showCanvas: o.showCanvas }))));
+      : (making ??= import("./view").then(({ mountPlannerView }) => (view = mountPlannerView(o.root, { store, clock: () => clock, importFiles: o.importFiles, fileNote: o.fileNote, showInLibrary: o.showInLibrary, showCanvas: o.showCanvas, library: o.library }))));
   const show = async (tab?: PlannerTab, open?: { hash?: string; day?: Day }): Promise<void> => {
     o.enter();
     await (await getView()).show(tab, open);

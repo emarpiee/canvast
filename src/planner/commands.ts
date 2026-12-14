@@ -2,7 +2,7 @@ import type { Command, Options, Result } from "../commands/types";
 import { REASON } from "../commands/types";
 import { ICONS } from "../ui/icons";
 import { type Day, dateOf, isDay, isTime, MONTHS, today, WEEKDAYS } from "./dates";
-import { parseQuick } from "./dates";
+import { parseQuick, parseRepeat } from "./dates";
 import { type Status, addTask, changeTask, newTaskLine, removeTask } from "./tasks";
 import { moveCard, newBoard, readBoard, writeBoard } from "./kanban";
 import { type CalEvent, CALENDAR_COLOURS, newCalendar, newUid, readCalendar, writeCalendar } from "./ics";
@@ -21,7 +21,7 @@ export type PlannerTab = "notes" | "tasks" | "boards" | "calendar";
 export const PLANNER_TABS: ReadonlyArray<{ id: PlannerTab; label: string; icon: string; hint: string }> = [
   { id: "notes", label: "Notes", icon: ICONS.notebookPen, hint: "Every note, by folder, tag or property" },
   { id: "tasks", label: "Tasks", icon: ICONS.squareCheckBig, hint: "Every task of every note" },
-  { id: "boards", label: "Boards", icon: ICONS.columns3, hint: "Boards of cards" },
+  { id: "boards", label: "Kanban", icon: ICONS.columns3, hint: "Kanban boards of cards" },
   { id: "calendar", label: "Calendar", icon: ICONS.calendarDays, hint: "Events, tasks and day notes" },
 ];
 
@@ -34,7 +34,8 @@ const num = (o: Options, k: string): number => (typeof o[k] === "number" ? (o[k]
 export const dayNoteName = (day: Day): string => `${day}.md`;
 export function dayNoteText(day: Day): string {
   const d = dateOf(day);
-  return `# ${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}\n\n## Tasks\n\n## Notes\n\n`;
+  // (headed with the day itself: a note renamed from its heading keeps the day's name)
+  return `# ${day}\n\n${WEEKDAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}\n\n## Tasks\n\n## Notes\n\n`;
 }
 
 /** A name not used yet by a file of the library: `Board.md`, `Board 2.md`… */
@@ -50,7 +51,9 @@ export function plannerCommands(h: PlannerHost): Command[] {
   const s = store.deps.session;
   const writable = (): string | null => (!s.catalog ? REASON.noWorkspace : s.readOnly ? REASON.readOnly : null);
   /** A file's text changed by `fn` and saved as its new version. */
-  const rewrite = async (hash: string, fn: (text: string) => string | null, gone = "It changed meanwhile: try again."): Promise<Result> => {
+  const rewrite = async (asked: string, fn: (text: string) => string | null, gone = "It changed meanwhile: try again."): Promise<Result> => {
+    const hash = await store.current(asked); // (saved again since it was shown: its version now)
+    if (!hash) return fail("That file is not in the library any more.");
     const text = await store.readText(hash);
     if (text === null) return fail("That file is not in the library any more.");
     const next = fn(text);
@@ -69,7 +72,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
     rewrite(hash, (text) => {
       const b = fn(readBoard(text));
       return b ? writeBoard(b) : null;
-    }, "That card is not on the board any more.");
+    }, "That card is not on the kanban any more.");
   const taskAt = [
     { name: "note", type: "id", doc: "The note's hash", required: true },
     { name: "line", type: "number", doc: "The task's line", required: true },
@@ -80,8 +83,8 @@ export function plannerCommands(h: PlannerHost): Command[] {
 
   return [
     {
-      id: "go.notes", group: "Go to", title: "Notes view", kind: "go", icon: ICONS.notebookPen, hint: "Notes, tasks, boards and calendars", risk: "edit", record: false, words: "planner tasks todo kanban board calendar agenda",
-      options: [{ name: "tab", type: "choice", doc: "The page to show", choices: PLANNER_TABS.map((t) => t.id) }, { name: "open", type: "id", doc: "A note, board or calendar to open" }, { name: "day", type: "text", doc: "A day to show (YYYY-MM-DD)" }],
+      id: "go.notes", group: "Go to", title: "Notes view", kind: "go", icon: ICONS.notebookPen, hint: "Notes, tasks, kanban and calendars", risk: "edit", record: false, words: "planner tasks todo kanban board calendar agenda",
+      options: [{ name: "tab", type: "choice", doc: "The page to show", choices: PLANNER_TABS.map((t) => t.id) }, { name: "open", type: "id", doc: "A note, kanban or calendar to open" }, { name: "day", type: "text", doc: "A day to show (YYYY-MM-DD)" }],
       exec: async (o) => {
         const tab = str(o, "tab") as PlannerTab;
         await h.show(tab || undefined, { ...(str(o, "open") ? { hash: str(o, "open") } : {}), ...(isDay(str(o, "day")) ? { day: str(o, "day") } : {}) });
@@ -101,12 +104,12 @@ export function plannerCommands(h: PlannerHost): Command[] {
       },
     },
     {
-      id: "planner.newBoard", group: "Notes", title: "New board", icon: ICONS.columns3, hint: "A board of cards (a note)", risk: "edit", why: writable,
+      id: "planner.newBoard", group: "Notes", title: "New kanban", icon: ICONS.columns3, hint: "Columns of cards (a note)", risk: "edit", why: writable,
       options: [{ name: "name", type: "text", doc: "Its name" }],
       exec: async (o) => {
-        const name = freeName(store, str(o, "name").trim() || "Board", ".md");
+        const name = freeName(store, str(o, "name").trim() || "Kanban", ".md");
         const hash = await store.create(name, newBoard());
-        if (!hash) return fail("The board could not be made.");
+        if (!hash) return fail("The kanban could not be made.");
         await h.show("boards", { hash });
         return { ok: true, made: [hash] };
       },
@@ -130,7 +133,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       why: writable,
       exec: async (o) => {
         const day = isDay(str(o, "day")) ? str(o, "day") : today();
-        let hash = store.named(dayNoteName(day))?.hash;
+        let hash = store.dayNote(day)?.hash;
         if (!hash) hash = (await store.create(dayNoteName(day), dayNoteText(day))) ?? undefined;
         if (!hash) return fail("The day's note could not be made.");
         await h.show("notes", { hash });
@@ -168,9 +171,16 @@ export function plannerCommands(h: PlannerHost): Command[] {
         { name: "remind", type: "text", doc: "A reminder: YYYY-MM-DD HH:mm, HH:mm (on its day), or none" },
         { name: "priority", type: "number", doc: "0 none, 1 low, 2 medium, 3 high", min: 0, max: 3 },
         { name: "text", type: "text", doc: "Its words" },
+        { name: "repeat", type: "text", doc: "How it repeats: every day, every weekday, every 2 weeks… or none" },
       ],
       exec: (o) => {
         const change: Parameters<typeof changeTask>[2] = {};
+        const rep = str(o, "repeat").trim();
+        if (rep) {
+          const r = rep === "none" ? undefined : (parseRepeat(rep) ?? null);
+          if (r === null) return Promise.resolve(fail("Say how it repeats: every day, every week, every month…"));
+          change.repeat = r;
+        }
         const st = str(o, "status");
         if (st) change.status = ({ todo: " ", doing: "/", dropped: "-" } as Record<string, Status>)[st] ?? (st as Status);
         if (typeof o["due"] === "string") {
@@ -203,7 +213,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       exec: (o) => rewrite(str(o, "note"), (text) => removeTask(text, { line: num(o, "line"), raw: str(o, "raw") })),
     },
     {
-      id: "planner.addCard", group: "Boards", title: "Add card", icon: ICONS.squarePlus, hint: "A card at the end of a column", risk: "edit", why: writable,
+      id: "planner.addCard", group: "Kanban", title: "Add card", icon: ICONS.squarePlus, hint: "A card at the end of a column", risk: "edit", why: writable,
       options: [boardOpt, { name: "col", type: "number", doc: "The column, from 0", required: true }, { name: "text", type: "text", doc: "Its words (a day, a time, !high are read)", required: true }],
       exec: (o) => {
         const q = parseQuick(str(o, "text"));
@@ -218,18 +228,20 @@ export function plannerCommands(h: PlannerHost): Command[] {
       },
     },
     {
-      id: "planner.editCard", group: "Boards", title: "Edit card", icon: ICONS.textCursorInput, hint: "Change a card's words", risk: "edit", why: writable,
-      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }, { name: "text", type: "text", doc: "Its words", required: true }, { name: "checked", type: "boolean", doc: "Ticked" }],
+      id: "planner.editCard", group: "Kanban", title: "Edit card", icon: ICONS.textCursorInput, hint: "Change a card's words", risk: "edit", why: writable,
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }, { name: "text", type: "text", doc: "Its words" }, { name: "checked", type: "boolean", doc: "Ticked" }, { name: "body", type: "text", doc: "The lines under its words (its notes)" }],
       exec: (o) => boardEdit(str(o, "board"), (b) => {
         const c = b.columns[num(o, "col")]?.cards[num(o, "card")];
         if (!c) return null;
-        if (str(o, "text").trim()) c.text = str(o, "text").trim();
+        if (str(o, "text").trim()) c.text = str(o, "text").trim().replace(/\s*\n\s*/g, " ");
+        // (its notes: the lines indented under it, as the plugin writes a card's other lines; a blank line would end the card)
+        if (typeof o["body"] === "string") c.more = o["body"].split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim()).map((l) => `    ${l.trimStart()}`);
         if (typeof o["checked"] === "boolean") c.checked = o["checked"];
         return b;
       }),
     },
     {
-      id: "planner.removeCard", group: "Boards", title: "Delete card", icon: ICONS.trash2, hint: "Take a card off the board", risk: "confirm", why: writable,
+      id: "planner.removeCard", group: "Kanban", title: "Delete card", icon: ICONS.trash2, hint: "Take a card off the kanban", risk: "confirm", why: writable,
       options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => {
         const c = b.columns[num(o, "col")];
@@ -239,17 +251,17 @@ export function plannerCommands(h: PlannerHost): Command[] {
       }),
     },
     {
-      id: "planner.moveCard", group: "Boards", title: "Move card", icon: ICONS.columns3, hint: "To another place or column", risk: "edit", why: writable,
+      id: "planner.moveCard", group: "Kanban", title: "Move card", icon: ICONS.columns3, hint: "To another place or column", risk: "edit", why: writable,
       options: [boardOpt, { name: "fromCol", type: "number", doc: "Its column", required: true }, { name: "fromCard", type: "number", doc: "Its place", required: true }, { name: "toCol", type: "number", doc: "The column it goes to", required: true }, { name: "toCard", type: "number", doc: "The place it goes to", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => (b.columns[num(o, "fromCol")]?.cards[num(o, "fromCard")] && b.columns[num(o, "toCol")] ? moveCard(b, { col: num(o, "fromCol"), card: num(o, "fromCard") }, { col: num(o, "toCol"), card: num(o, "toCard") }) : null)),
     },
     {
-      id: "planner.addColumn", group: "Boards", title: "Add column", icon: ICONS.squarePlus, hint: "A column at the end of the board", risk: "edit", why: writable,
+      id: "planner.addColumn", group: "Kanban", title: "Add column", icon: ICONS.squarePlus, hint: "A column at the end", risk: "edit", why: writable,
       options: [boardOpt, { name: "title", type: "text", doc: "Its name", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => (str(o, "title").trim() ? (b.columns.push({ title: str(o, "title").trim(), complete: false, cards: [] }), b) : null)),
     },
     {
-      id: "planner.renameColumn", group: "Boards", title: "Rename column", icon: ICONS.textCursorInput, hint: "Give a column another name", risk: "edit", why: writable,
+      id: "planner.renameColumn", group: "Kanban", title: "Rename column", icon: ICONS.textCursorInput, hint: "Give a column another name", risk: "edit", why: writable,
       options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "title", type: "text", doc: "Its name", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => {
         const c = b.columns[num(o, "col")];
@@ -259,7 +271,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       }),
     },
     {
-      id: "planner.columnDone", group: "Boards", title: "Column marks done", icon: ICONS.squareCheckBig, hint: "Cards moved into it are ticked", risk: "edit", why: writable,
+      id: "planner.columnDone", group: "Kanban", title: "Column marks done", icon: ICONS.squareCheckBig, hint: "Cards moved into it are ticked", risk: "edit", why: writable,
       options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "on", type: "boolean", doc: "On or off", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => {
         const c = b.columns[num(o, "col")];
@@ -269,7 +281,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       }),
     },
     {
-      id: "planner.moveColumn", group: "Boards", title: "Move column", icon: ICONS.arrowLeftRight, hint: "Another place on the board", risk: "edit", why: writable,
+      id: "planner.moveColumn", group: "Kanban", title: "Move column", icon: ICONS.arrowLeftRight, hint: "Another place among the columns", risk: "edit", why: writable,
       options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "to", type: "number", doc: "Its new place", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => {
         const [c] = b.columns.splice(num(o, "col"), 1);
@@ -279,7 +291,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       }),
     },
     {
-      id: "planner.removeColumn", group: "Boards", title: "Delete column", icon: ICONS.trash2, hint: "The column and its cards", risk: "confirm", why: writable,
+      id: "planner.removeColumn", group: "Kanban", title: "Delete column", icon: ICONS.trash2, hint: "The column and its cards", risk: "confirm", why: writable,
       options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => (b.columns[num(o, "col")] ? (b.columns.splice(num(o, "col"), 1), b) : null)),
     },

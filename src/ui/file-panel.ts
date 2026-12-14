@@ -6,6 +6,7 @@ import { FileHistory, navButtonsHtml, wireNav } from "./file-history";
 import type { CardActions, FileViewKind, OpenView, ViewDeps, ViewPlace } from "./file-views";
 import { OpenNote } from "./note-session";
 import { panelHtml } from "./panel";
+import { wireColGrip } from "./col-grip";
 import { commands, pressCommand } from "../commands/registry";
 import { REASON } from "../commands/types";
 
@@ -49,26 +50,8 @@ export function mountFilePanel(
   const label = (k: FileViewKind): string => k.noun[0]!.toUpperCase() + k.noun.slice(1);
   /** The properties' width, dragged by their edge as the library's details are (null: their own share); kept from file to file. */
   let detailsW: number | null = null;
-  const sizeDetails = (side: HTMLElement): void => {
-    const grip = side.querySelector<HTMLElement>(".col-grip")!;
-    if (detailsW !== null) side.style.width = `${detailsW}px`;
-    // view-state: (the width of the properties beside the file)
-    grip.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      grip.setPointerCapture(e.pointerId);
-      grip.classList.add("is-dragging");
-      const x0 = e.clientX, w0 = side.offsetWidth, most = (side.parentElement?.offsetWidth ?? 800) * 0.7;
-      const move = (m: PointerEvent): void => {
-        detailsW = Math.round(Math.max(220, Math.min(most, w0 + x0 - m.clientX)));
-        side.style.width = `${detailsW}px`;
-      };
-      grip.addEventListener("pointermove", move);
-      // view-state: (the details' width)
-      grip.addEventListener("pointerup", () => (grip.removeEventListener("pointermove", move), grip.classList.remove("is-dragging")), { once: true });
-    });
-    grip.addEventListener("dblclick", () => void ((detailsW = null), side.style.removeProperty("width"))); // view-state: (back to its own share)
-  };
+  const sizeDetails = (side: HTMLElement): void =>
+    wireColGrip(side.querySelector<HTMLElement>(".col-grip")!, { column: side, side: "left", min: 220, max: 0.7, width: detailsW, set: (w) => void (detailsW = w) });
   /** The details of the file open, at the right of its view (its header's Properties button). */
   let detailsShown = false;
   const showDetails = (on: boolean): void => {

@@ -208,7 +208,7 @@ test("an AI agent's pointer goes to the control of the command it runs: the tool
 
 test("each button at the top right runs its own command when pressed (a data-command alone wires nothing)", async ({ app }) => {
   const p = app.page;
-  for (const id of ["activity-open", "reference-open", "new-note"]) {
+  for (const id of ["activity-open", "reference-open"]) {
     const want = await p.getByTestId(id).getAttribute("data-command");
     await p.getByTestId(id).click();
     await expect.poll(() => p.evaluate(() => window.__canvastDebug.commandsRun()), `${id} runs ${want}`).toContain(want);

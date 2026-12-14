@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.4.62 — Notes view you can work in (2026-12-14)
+
+- **Changed:** the Notes page uses the Library's own sidebar: the same folders (no extra arrow), tags you can rename, properties, saved searches and menus; All, Days and Kanban above the list narrow it ([The Notes view](README.md#the-notes-view))
+- **Changed:** a note in the list shows its title property, else its first heading, else its file name; its file name under it; its tags as chips that filter the list ([The Notes view](README.md#the-notes-view))
+- **Added:** **Properties** beside an open note in the Notes view shows its properties and details, and hides them ([The Notes view](README.md#the-notes-view))
+- **Added:** the panels of the Notes view are sized by dragging their edges; a double-click gives one back its width ([The Notes view](README.md#the-notes-view))
+- **Added:** a click on a task opens it to edit: its words, day, reminder, priority, state and repeat; Delete ([Tasks](README.md#tasks))
+- **Added:** the kanban works like a board of cards: a click opens a card (its notes too), a column's name is renamed in place, a column is dragged by its head, a card dragged onto Delete goes, the tags above filter the cards, Titles only ([Kanban](README.md#kanban))
+- **Changed:** boards of cards are called kanban, so they are not mixed up with the workspace's boards ([Kanban](README.md#kanban))
+- **Changed:** text and JSON files open in Preview (JSON laid out and coloured), with Source to edit them ([Live, Source and Preview](README.md#live-source-and-preview))
+- **Removed:** the New note button at the top right: the Notes view's **+ Note** (or *New note* in the command palette) makes one ([Notes](README.md#notes))
+- **Fixed:** day notes were no longer found once the note was renamed from its heading ("Monday, 14 December 2026"): a note is a day's by its name or its first heading ([Calendar](README.md#calendar))
+- **Fixed:** the first task added in the Tasks box could fail with "Not saved: item … is not in the library" ([Tasks](README.md#tasks))
+
+### For developers
+
+- `src/ui/col-grip.ts`: one grip for a panel's edge (the canvas file panel's own copy folded into it); `src/planner/task-dialog.ts`: one editor for a task and a card
+- `AssetsView.lendSide`, `scopeEntries`, `sideScope`, `onScope`: the Library's sidebar shown in another view
+- `planner.setTask` takes `repeat`; `planner.editCard` takes `body` (a card's notes)
+
 ## 1.4.61 — Two new notes are two notes (2026-12-14)
 
 - **Fixed:** a new note made in the same second as another (or with a New note name without the time) only opened the first one; it gets the next free name ([Notes](README.md#notes))

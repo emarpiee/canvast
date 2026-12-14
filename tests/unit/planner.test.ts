@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, monthGrid, momentOf, nextRepeat, parseQuick, parseRepeat } from "../../src/planner/dates";
+import { addMonths, dayOfNote, monthGrid, momentOf, nextRepeat, parseQuick, parseRepeat } from "../../src/planner/dates";
 import { addTask, changeTask, readTasks, taskOrder, writeTask } from "../../src/planner/tasks";
 import { cardLines, isBoard, moveCard, newBoard, readBoard, writeBoard } from "../../src/planner/kanban";
 import { newCalendar, occurrences, readCalendar, writeCalendar } from "../../src/planner/ics";
@@ -189,5 +189,14 @@ describe("alarms", () => {
     expect(a[1]!.detail).toBe("Page 4");
     const ticked = readTasks(changeTask(NOTE, tasks[2]!, { status: "x" }, "2026-12-16")!);
     expect(alarmsBetween({ tasks: [{ hash: "n1", name: "Page 4.md", tasks: ticked }], calendars: [] }, from, to).map((x) => x.title)).toEqual(["Colours"]);
+  });
+});
+
+describe("day notes", () => {
+  it("are known by their name, or by their first heading once renamed from it", () => {
+    expect(dayOfNote("2026-12-20", "")).toBe("2026-12-20");
+    expect(dayOfNote("sunday-20-december-2026", "# Sunday, 20 December 2026\n\n## Tasks")).toBe("2026-12-20");
+    expect(dayOfNote("20 december 2026", "# 20 December 2026")).toBe("2026-12-20");
+    expect(dayOfNote("Ideas", "# Ideas\n\n2026-12-20")).toBeUndefined();
   });
 });

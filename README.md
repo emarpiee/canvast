@@ -1404,18 +1404,18 @@ Keep study notes on a reference: its facts as properties, the print embedded, a 
 | [Working with Obsidian](#working-with-obsidian) | Pasting from it and copying to it |
 | [The Notes view](#the-notes-view) | Every note by folder, tag or property, beside the editor |
 | [Tasks](#tasks) | Every checklist line of every note, added in plain words, by day |
-| [Boards](#boards) | Columns of cards to drag, saved as notes |
+| [Kanban](#kanban) | Columns of cards to drag, saved as notes |
 | [Calendar](#calendar) | A month of events, dated tasks and day notes |
 | [Alarms](#alarms) | Reminders that ring in the app, and outside it |
 
 ### Writing
 
-**New note** (the button beside Pins, at the top right, in every view) makes a markdown note in the open folder (else in the **Notes** folder, whose name is set in Settings > Notes) and opens it; from a canvas it opens the Library on the new note. On a canvas the **Note tool** (`M`) does the same where you click: drag a box to set the card's width; a click makes it as wide as *Note card size*.
+**+ Note** in the [Notes view](#the-notes-view) (or *New note* in the command palette) makes a markdown note in the open folder (else in the **Notes** folder, whose name is set in Settings > Notes) and opens it. On a canvas the **Note tool** (`M`) does the same where you click: drag a box to set the card's width; a click makes it as wide as *Note card size*.
 
 | Kind of note | Files |
 | --- | --- |
 | Markdown | `.md`, `.markdown`: the three modes, formats, links and properties |
-| Plain text | `.txt`, and as plain text the likes of `.json`, `.csv`, `.yaml`, `.xml`, `.log` and code files, up to 5 MiB and in UTF-8: the whole width, its lines numbered, no formats |
+| Plain text | `.txt`, and as plain text the likes of `.json`, `.csv`, `.yaml`, `.xml`, `.log` and code files, up to 5 MiB and in UTF-8: two modes, **Preview** (JSON laid out and coloured, other text as written) and **Source** (to edit it: the whole width, its lines numbered, no formats) |
 
 Format selected words, or turn their block into a list or a heading, from the bar over them.
 
@@ -1492,6 +1492,7 @@ Switch a checklist between writing it and reading it: the mode list, each mode i
 | **Live** (green) | The note as it reads while you write: the lines being written show their marks (links, wiki links and highlights only under the cursor); elsewhere pictures, task boxes, tables, callouts, code cards, math and diagrams are drawn |
 | **Source** (amber) | The Markdown as written, styled as it reads (heading sizes, emphasis, code in the code font), with line numbers |
 | **Preview** (blue) | The page drawn, to read: a click on a link follows it, a task's box ticks, a task state's icon lists the states, a picture or diagram opens full size |
+| A text file | Two modes: **Preview**, where it opens (unless *Notes open in* is Source), and **Source** to edit it. No Live |
 
 | Moving between them | |
 | --- | --- |
@@ -1691,50 +1692,58 @@ See and edit a study's facts at the top of the note while you write.
 
 ### The Notes view
 
-Plan a comic, keep a study journal and track commissions in one place: the **Notes** tab beside Library shows every note of the workspace with its tasks, boards and calendars, all made of ordinary files in the library.
+Plan a comic, keep a study journal and track commissions in one place: the **Notes** tab beside Library shows every note of the workspace with its tasks, kanban and calendars, all made of ordinary files in the library.
 
 | Page | What it shows |
 | --- | --- |
-| **Notes** | Every note, by folder, tag or property (or All, Day notes, Boards, Favourites), with its first words, its date, its tags and how many of its tasks are done. A click opens it in the notes editor beside the list; **Place on the canvas** and **Show in the Library** are in its header |
-| **Tasks** | Every task of every note and board (see [Tasks](#tasks)) |
-| **Boards** | One board at a time, its columns side by side (see [Boards](#boards)) |
+| **Notes** | The Library's own sidebar (folders, tags, properties, saved searches, with the same menus), the notes of its choice, and the open note. All, Days and Kanban above the list narrow it to the day notes or the kanban |
+| **Tasks** | Every task of every note and kanban (see [Tasks](#tasks)) |
+| **Kanban** | One kanban at a time, its columns side by side (see [Kanban](#kanban)) |
 | **Calendar** | A month, with the chosen day's list beside it (see [Calendar](#calendar)) |
 
 | | |
 | --- | --- |
-| Search | Finds notes by their name, first words or tags, and tasks by their words or their note's name |
+| A note in the list | Its title (its title property, else its first heading, else its file name), its file name, its tags as chips (a click shows the notes with that tag), its first words, its date and how many of its tasks are done |
+| The open note | In the notes editor beside the list; **Properties** shows its properties and details beside it (and hides them); **Place on the canvas** and **Show in the Library** are in its header too |
+| Panel edges | Drag the edge between two panels to size them; a double-click gives a panel back its width |
+| Search | Finds notes by their title, file name, first words or tags, and tasks by their words or their note's name |
 | **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |
-| Turn it off | Settings > Notes > **Notes view**: the tab, its alarms and its commands go; every note, board and calendar stays a file of the library |
+| Turn it off | Settings > Notes > **Notes view**: the tab, its alarms and its commands go; every note, kanban and calendar stays a file of the library |
 
 ### Tasks
 
-Write `- [ ] Ink page 4` in any note and it is a task: the Tasks page gathers them from every note and board, by when they are due.
+Write `- [ ] Ink page 4` in any note and it is a task: the Tasks page gathers them from every note and kanban, by when they are due.
 
 | Do this | What you get |
 | --- | --- |
 | Type in the box at the top: `Ink page 4 fri 9am !high every week` | A task in the inbox note (Settings > Notes > **Inbox note**), on Friday, with an alarm at 9:00, high priority, repeating weekly. What it read shows under the box as you type |
 | Words it reads | A day (`today`, `tomorrow`, `fri`, `next week`, `in 3 days`, `dec 24`, `2026-12-24`), a time (`9am`, `14:30`, `at 5pm`), a priority (`!high`, `!med`, `!low`, `!!!`), a repeat (`every day`, `every 2 weeks`, `every weekday`) |
 | Today, Upcoming, Anytime, All, Done | What is due today and late, the next two weeks, the tasks with no day, all, and what was done (by the day it was ticked) |
+| Click a task | Opens it: its words, day, reminder, priority, state and repeat; **Open note**; **Delete** |
 | Tick its box | Done, with today's date (`✅ 2026-12-14`) written in its note; a repeating task adds its next one above it |
 | Its **⋯** | Today, Tomorrow, Next week or No day; a reminder at a time; its priority; Doing; Open note; Delete |
 | A tag | Shows only the tasks with that `#tag` |
 
 Tasks are written as the Obsidian Tasks plugin writes them (`📅` due, `⏳` scheduled, `🛫` start, `✅` done, `🔁` repeat, `⏫ 🔼 🔽` priority), so the same notes work in both; a reminder is `⏰ 2026-12-14 09:00`.
 
-### Boards
+### Kanban
 
-Track a project's pages from sketch to ink: a board is a note of columns and cards, in the Obsidian Kanban format.
+Track a project's pages from sketch to ink: a kanban is a note of columns and cards, in the Obsidian Kanban format.
 
 | Do this | What you get |
 | --- | --- |
-| **New board** | A board with To do, Doing and Done |
-| Drag a card | Moves it, within a column or to another; into a column marked done it is ticked |
+| **New kanban** | A kanban with To do, Doing and Done |
+| Drag a card | Moves it, within a column or to another; into a column marked done it is ticked. While dragging, **Drop here to delete** shows under the columns |
+| Click a card | Opens it: its words, its notes (the lines under it), day, reminder, priority, state and repeat; **Delete** |
 | Type in a column's box, Enter | A new card at its end (a day, a time or `!high` in it are read as in the Tasks box) |
-| Double-click a card | Edit its words (Enter saves, Escape leaves it as it was) |
+| Click a column's name | Rename it in place (Enter keeps it, Escape leaves it) |
+| Drag a column's head | Moves the column |
 | A column's **⋯** | Rename, mark it as the done column, move it left or right, delete it |
-| **Text** | The board's Markdown, in the notes editor |
+| A tag above the columns | Shows only the cards with that `#tag` (several: every one); a card added then gets them too |
+| **Titles only** | Each card's words alone, without its chips and notes |
+| **Text** | The kanban's Markdown, in the notes editor |
 
-A card is a task: its day, reminder and priority show on it, on the Tasks page and on the calendar. A board opens as a board in the library's viewer and beside a canvas too.
+A card is a task: its day, reminder and priority show on it, on the Tasks page and on the calendar. A kanban opens as a kanban in the library's viewer and beside a canvas too.
 
 ### Calendar
 

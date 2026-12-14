@@ -4,11 +4,12 @@ import { type AssetField, type AssetFolder, type CatalogEntry, meta } from "../a
 import { fileInLibrary } from "../app/library-filing";
 import type { SettingsStore } from "../settings/settings";
 import { noteKindOf } from "../notes/note-file";
-import { stampNote } from "../notes/note-dates";
+import { firstHeading, stampNote } from "../notes/note-dates";
 import { type Task, readTasks } from "./tasks";
 import { isBoard } from "./kanban";
 import { type Calendar, readCalendar } from "./ics";
 import { splitFrontmatter } from "../notes/frontmatter";
+import { type Day, dayOfNote } from "./dates";
 
 /**
  * What the planner knows of the workspace: every note (its folder, tags and properties, from the library, which reads nothing), and
@@ -54,14 +55,21 @@ interface Facts {
   /** Its first words (the list's second line), without its properties and marks. */
   snippet: string;
   calendar?: Calendar;
+  /** The day it is the note of: its name (`2026-12-20.md`), or its first heading (a day's note renamed from it: "Sunday, 20 December 2026"). */
+  day?: Day;
+  /** Its first heading ("" when none). */
+  heading?: string;
 }
+
 
 function factsOf(row: Pick<Row, "name" | "title">, text: string): Facts {
   if (isCalendarName(row.name)) return { tasks: [], board: false, snippet: "", calendar: readCalendar(text, row.title) };
   const md = noteKindOf(row.name) === "md";
   const body = md ? splitFrontmatter(text).body : text;
   const snippet = body.slice(0, SNIPPET * 3).replace(/^#{1,6}\s+.*$/m, "").replace(/[#>*_`~[\]|-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, SNIPPET);
-  return { tasks: md ? readTasks(text) : [], board: md && isBoard(text), snippet };
+  const day = md ? dayOfNote(row.title, body) : undefined;
+  const heading = md ? firstHeading(text) : "";
+  return { tasks: md ? readTasks(text) : [], board: md && isBoard(text), snippet, ...(day ? { day } : {}), ...(heading ? { heading } : {}) };
 }
 
 export class PlannerStore {
@@ -138,6 +146,8 @@ export class PlannerStore {
       await Promise.all(wanted.slice(i, i + READ_AT_ONCE).map(async (r) => this.read.set(r.hash, factsOf(r, (await this.readText(r.hash)) ?? ""))));
     const live = new Set(rows.map((r) => r.hash));
     for (const k of [...this.read.keys()]) if (!live.has(k)) this.read.delete(k);
+    // (a version gone is remembered by its name: a write asked for it goes to the file's version now, see current)
+    for (const r of this.rows) if (!live.has(r.hash)) this.gone.set(r.hash, r.name);
     for (const r of rows) if (r.kind === "note" && this.read.get(r.hash)?.board) r.kind = "board";
     rows.sort((a, b) => b.at - a.at);
     this.rows = rows;
@@ -146,6 +156,15 @@ export class PlannerStore {
     for (const fn of [...this.listeners]) fn();
   }
 
+  /** Names of versions replaced since (a note saved elsewhere, its properties adopted when made). */
+  private readonly gone = new Map<string, string>();
+  /** The version of this file now: `hash` itself, or the file of its name when it was saved again since (null: it is not in the library). */
+  async current(hash: string): Promise<string | null> {
+    if (!this.row(hash)) await this.refresh();
+    if (this.row(hash)) return hash;
+    const name = this.gone.get(hash);
+    return (name && this.named(name)?.hash) || null;
+  }
   row(hash: string): Row | undefined {
     return this.rows.find((r) => r.hash === hash);
   }
@@ -153,6 +172,12 @@ export class PlannerStore {
   async readText(hash: string): Promise<string | null> {
     const rec = await this.deps.assets.record(hash).catch(() => undefined);
     return rec ? await rec.blob.text().catch(() => null) : null;
+  }
+  /** The name a note is listed by: its title property (Settings > Notes), else its first heading, else its file name. */
+  titleOf(row: Row): string {
+    const key = this.deps.settings.get("notes.titleKey").trim().toLowerCase();
+    const prop = key ? row.fields.find((f) => f.key.toLowerCase() === key) : undefined;
+    return (prop?.items?.[0] ?? prop?.value ?? "").trim() || this.read.get(row.hash)?.heading || row.title;
   }
   snippet(hash: string): string {
     return this.read.get(hash)?.snippet ?? "";
@@ -173,7 +198,15 @@ export class PlannerStore {
       return calendar ? [{ row, calendar }] : [];
     });
   }
-  /** The note named `name` (a day's note: `2026-12-20.md`), the newest when there are more. */
+  /** The day's note: named for the day, or headed with it (renamed from its heading), the newest when there are more. */
+  dayNote(day: Day): Row | undefined {
+    return this.rows.find((r) => r.kind === "note" && this.read.get(r.hash)?.day === day);
+  }
+  /** The day a note is the note of, if it is one. */
+  dayOf(hash: string): Day | undefined {
+    return this.read.get(hash)?.day;
+  }
+  /** The note named `name`, the newest when there are more. */
   named(name: string): Row | undefined {
     const n = name.toLowerCase();
     return this.rows.find((r) => r.name.toLowerCase() === n);
@@ -194,6 +227,7 @@ export class PlannerStore {
     const facts = factsOf(row, out);
     this.read.set(to, facts);
     if (to !== hash) {
+      this.gone.set(hash, row.name);
       const r = { ...row, hash: to, at: Date.now(), size: out.length, kind: row.kind === "calendar" ? row.kind : facts.board ? "board" : "note" } satisfies Row;
       this.rows = [r, ...this.rows.filter((x) => x.hash !== hash)];
     }
@@ -214,6 +248,7 @@ export class PlannerStore {
     else await fileInLibrary(session, record.hash, settings.get("notes.folder"), []);
     this.read.set(record.hash, factsOf({ name, title: titleOf(name) }, out));
     await this.refresh();
-    return record.hash;
+    // (adopting its properties may have saved it again: the version now)
+    return this.row(record.hash) ? record.hash : (this.named(name)?.hash ?? record.hash);
   }
 }

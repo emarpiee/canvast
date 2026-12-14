@@ -2580,7 +2580,6 @@ async function start(): Promise<void> {
   // (from any view: the Library, where the new note opens to write in)
   // (the button by Settings: what you and AI agents did)
   document.querySelector('[data-testid="activity-open"]')?.addEventListener("click", () => void pressCommand("activity.show"));
-  document.querySelector('[data-testid="new-note"]')?.addEventListener("click", () => (setView("assets"), void pressCommand("library.newNote")));
   window.addEventListener("keydown", (e) => {
     if (e.repeat || typing(e.target) || (e.target as HTMLElement | null)?.closest?.("dialog") || comboOfEvent(e) !== "Shift+R") return;
     e.preventDefault();
@@ -2589,7 +2588,7 @@ async function start(): Promise<void> {
   installNoBrowserMenu(commands); // (no right click anywhere opens the browser's own menu: a view's, the text menu on a field, or none)
   notePanelReady({ session, assets, settings, importFiles: (files) => assetsView.importFiles(files), newNote: (file) => assetsView.fileNote(file, false), showInLibrary: (h) => (setView("assets"), void assetsView.reveal([h])), hidden: hiddenModeOn, details: (host, hash, v) => assetsView.detailsIn(host, hash, v) });
   // The Notes view (notes, tasks, boards, calendars, alarms): one part, turned off in one place (Settings > Notes > Notes view).
-  installPlanner({ session, assets, settings, notices, root: document.getElementById("notes-view")!, enter: () => setView("notes"), importFiles: (files) => assetsView.importFiles(files), fileNote: (file) => assetsView.fileNote(file, false), showInLibrary: (h) => (setView("assets"), void assetsView.reveal([h])), showCanvas: () => setView("canvas") });
+  installPlanner({ session, assets, settings, notices, root: document.getElementById("notes-view")!, enter: () => setView("notes"), importFiles: (files) => assetsView.importFiles(files), fileNote: (file) => assetsView.fileNote(file, false), showInLibrary: (h) => (setView("assets"), void assetsView.reveal([h])), showCanvas: () => setView("canvas"), library: assetsView });
   const notesTab = document.querySelector<HTMLElement>('[data-testid="view-notes"]');
   const followPlannerOn = (): void => {
     if (notesTab) notesTab.hidden = !settings.get("planner.on");

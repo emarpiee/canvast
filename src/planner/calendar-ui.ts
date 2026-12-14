@@ -8,7 +8,6 @@ import { type CalEvent, type Rule, occurrences } from "./ics";
 import { type Task, isDone, taskDay } from "./tasks";
 import { taskBox, taskWords } from "./parts";
 import type { PlannerStore, Row } from "./store";
-import { dayNoteName } from "./commands";
 
 /**
  * The calendar's month page: six weeks, each day with its events (every calendar shown, in its colour), the tasks of that day (from every
@@ -37,7 +36,7 @@ export interface MonthOptions {
 
 /** What each day of these days holds. */
 export function daysItems(store: PlannerStore, days: readonly Day[], o: MonthOptions): Map<Day, DayItems> {
-  const map = new Map<Day, DayItems>(days.map((d) => [d, { events: [], tasks: [], note: store.named(dayNoteName(d)) }]));
+  const map = new Map<Day, DayItems>(days.map((d) => [d, { events: [], tasks: [], note: store.dayNote(d) }]));
   const first = days[0]!, last = days[days.length - 1]!;
   for (const { row, calendar } of store.calendars()) {
     if (o.only ? row.hash !== o.only : o.hidden.has(row.name)) continue;

@@ -132,6 +132,17 @@ export interface AssetsView {
    * The details panel of one item shown in `host` (a file open on a canvas: its panel's Properties), the panel itself moved there, not a
    * copy; `view` is that open file, for what the details go to in it (a footnote). `null`: the panel goes back to the library.
    */
+  /**
+   * The sidebar shown in `host` (the Notes view: its notes by the same folders, tags, properties and saved searches, with the same menus);
+   * null: back in the library. While lent the library follows its changes as when it is shown.
+   */
+  lendSide(host: HTMLElement | null): void;
+  /** The items of the sidebar's choice (a folder, a tag, a property, favourites…), in the library's order, without its search words; null before the library is read. */
+  scopeEntries(): CatalogListing["entries"] | null;
+  /** The sidebar's choice now ("all", "folder:<id>", "tag:<name>"…). */
+  sideScope(): string;
+  /** Called when the sidebar's choice or the library's items change: its unsubscribe. */
+  onScope(fn: () => void): () => void;
   detailsIn(host: HTMLElement | null, hash?: string, view?: { readonly hash: string; goToText?(text: string): boolean; show?(hash: string): Promise<unknown>; leave?(): Promise<boolean> }): Promise<void>;
   /** A Pins window's Library (embedded): the grid of the pictures of a folder ("folder:<id>") or of all ("all"); a card opens the viewer. */
   viewIn(scope: string): Promise<void>;
@@ -1472,7 +1483,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   const refresh = async (metaOnly = false): Promise<void> => {
     if (desktopBridge()) void trashView.refresh();
-    if (!visible) return;
+    if (!visible && !sideLent) return;
     const gen = ++generation;
     laps.length = 0;
     lapAt = lapStart = performance.now();
@@ -1625,6 +1636,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     sortMemo = { of: listing!, key, reversed, rows: sorted };
     return sorted;
   };
+  /** Whether an item is in the sidebar's choice (`similar`: the look-alike groups; `text`: the search, which may ask for missing items). */
+  const scopeTest = (similar: Map<string, number>, text: string): ((e: CatalogListing["entries"][number]) => boolean) => {
+    const inFolders = scope.startsWith("folder:") ? scopeSubtree(listing!.folders) : null;
+    const sets = { inFolders, canvasTagged: scope.startsWith("ctag:") ? canvasTagAssets(scope.slice(5)) : null, similar, concealed: concealedNow(), missing: asksMissing({ scope, text }) };
+    return (e) => inScopeOf(e, scope, sets, hiddenMode);
+  };
   const filterNow = (): CatalogListing["entries"] => {
     if (!listing) return [];
     // shortcut: a linear filter over the in-memory listing; add a tag/name index if libraries reach tens of thousands.
@@ -1634,9 +1651,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const usage = usageSel.value as UsageFilter;
     const group = new Map<string, number>();
     if (scope === "similar") similar().forEach((g, i) => g.forEach((h) => group.set(h, i)));
-    const inFolders = scope.startsWith("folder:") ? scopeSubtree(listing.folders) : null;
-    const sets = { inFolders, canvasTagged: scope.startsWith("ctag:") ? canvasTagAssets(scope.slice(5)) : null, similar: group, concealed: concealedNow(), missing: asksMissing({ scope, text: search.value }) };
-    const inScope = (e: CatalogListing["entries"][number]): boolean => inScopeOf(e, scope, sets, hiddenMode);
+    const inScope = scopeTest(group, search.value);
     // The library sorted once for this sort (kept until the library or the sort changes); a search or a filter only keeps rows of it, in
     // that order: sorting again on every keystroke cost most of the time with tens of thousands of items.
     const base = scope === "similar" ? listing.entries : sortedAll();
@@ -2081,12 +2096,17 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   let lastSideHtml = "";
   /** The sidebar: its rows filter what is listed (view state); New folder is a command (ADR 0205). */
+  /** The sidebar lent to another view (lendSide), and who follows its choice (onScope). */
+  let sideLent = false;
+  const sideHome = { parent: side.parentElement!, next: side.nextSibling };
+  const scopeFns = new Set<() => void>();
   const markSide = (): void => {
     for (const el of side.querySelectorAll<HTMLElement>(".side-item, .side-sec-toggle, [data-side-sort]")) el.dataset["viewState"] = "";
     markCommands(side, [['[data-folder-action="new"]', "folder.new"], ["[data-folder-action=rename]", "folder.rename"], ["[data-folder-action=move]", "folder.move"]]);
   };
   const renderSide = (): void => {
     requestAnimationFrame(markSide);
+    if (scopeFns.size) queueMicrotask(() => { for (const fn of [...scopeFns]) fn(); });
     if (!listing) return;
     // (a hidden folder's name typed in the box does not outlast the Hidden items; a folder being named is not searched away)
     if (sideFindHidden !== hiddenMode) {
@@ -5530,6 +5550,29 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     thumbsHeld: () => thumbUrls.size,
     // ("drawn" holds the filtering too: it is said apart)
     lastOpen: () => (laps.length ? `library read and drawn in ${Math.round(lapTotal)} ms: ${[...laps].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, ms]) => `${n} ${Math.round(ms)}`).join(" · ")}` : ""),
+    lendSide(host) {
+      if (!host) {
+        if (!sideLent) return;
+        sideLent = false;
+        side.classList.remove("is-lent");
+        sideHome.parent.insertBefore(side, sideHome.next);
+        return;
+      }
+      sideLent = true;
+      side.classList.add("is-lent");
+      host.append(side);
+      void refresh();
+    },
+    scopeEntries() {
+      if (!listing) return null; // (not read yet)
+      const inScope = scopeTest(new Map(), "");
+      return sortedAll().filter(inScope);
+    },
+    sideScope: () => scope,
+    onScope(fn) {
+      scopeFns.add(fn);
+      return () => void scopeFns.delete(fn);
+    },
     async detailsIn(host, hash, view) {
       if (!host || !hash) {
         if (!elsewhere) return;
@@ -5556,6 +5599,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     },
     show() {
       if (elsewhere) void this.detailsIn(null); // (the details back in the library, where it is opened)
+      this.lendSide(null);
       visible = true;
       pump();
       vw.labelGround();

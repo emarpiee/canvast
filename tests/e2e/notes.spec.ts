@@ -166,7 +166,7 @@ test("a markdown note opens in live mode with its library links, saves exactly w
 test("New note makes a markdown note in the open folder and opens it to write in; the toolbar's Table puts a table in, whose cells are edited in place", async ({ app }) => {
   const p = app.page;
   await command(p, "go.library");
-  await p.getByTestId("new-note").click(); // (the Library's button beside Pins)
+  await command(p, "library.newNote"); // (the Library's New note: the palette, or the Notes view's own)
   await expect(heading(p)).toHaveText(/^Note \d{4}-\d\d-\d\d \d{6}$/);
   await expect(p.getByTestId("asset-card")).toHaveCount(1);
   await expect(p.getByTestId("asset-backlinks")).toContainText("No notes link here."); // (a note always has the card)
@@ -195,7 +195,7 @@ test("New note makes a markdown note in the open folder and opens it to write in
   await expect(p.getByTestId("slide-view")).toBeHidden();
   await p.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f-comics", "Comics"));
   await p.getByTestId("assets-side").getByRole("button", { name: /^Comics/ }).click({ position: { x: 24, y: 8 } });
-  await p.getByTestId("new-note").click();
+  await command(p, "library.newNote");
   const inComics = () => p.evaluate(() => window.__canvastDebug.assetListing().then((l) => {
     const id = l.folders.find((f) => f.name === "Comics")?.id;
     return l.entries.filter((e) => e.name.endsWith(".md") && e.folderIds?.[0] === id).length;
@@ -1160,8 +1160,12 @@ test("a data file opens as plain text: its spaces, tabs and line ends come back 
   ]);
   const back = () => p.locator(".viewer-back").click();
   await card(p, hashOf(JSON_TEXT)).dblclick();
+  // A text file opens in Preview (JSON laid out), with Source to edit it: two modes, no Live.
+  await expect(note(p).locator(".me-preview pre"), "its JSON laid out").toContainText('"c": "<&>"');
+  await expect(note(p).locator('[data-me="modes"]')).toContainText("Preview");
+  await command(p, "notes.source");
+  await expect(note(p).locator('[data-me="modes"]')).toContainText("Source");
   await expect(page(p)).toContainText('"b"');
-  await expect(note(p).locator('[data-me="modes"]'), "plain text has no modes").toHaveCount(0);
   await expect.poll(() => text(p)).toBe(JSON_TEXT);
   await page(p).click();
   await p.keyboard.press("Control+End");
@@ -1184,6 +1188,7 @@ test("a data file opens as plain text: its spaces, tabs and line ends come back 
   await expect.poll(() => text(p)).toBe(JSON_TEXT);
   await back();
   await card(p, hashOf(YAML_TEXT)).dblclick();
+  await expect(note(p).locator(".me-plain-page"), "other text as written").toContainText("b: 1");
   await expect.poll(() => text(p)).toBe(YAML_TEXT);
   await back();
   await card(p, hashOf(LATIN)).dblclick();

@@ -193,7 +193,9 @@ export const setNoteKeyNames = (fn: typeof keyNames): void => void (keyNames = f
 const switchMode = (to: "liveOrPreview" | "source"): void => {
   const ed = activeEditor;
   if (!ed) return;
-  ed.setMode(to === "source" ? (ed.mode === "source" ? "live" : "source") : ed.mode === "preview" ? "live" : "preview");
+  // (a text file has no live mode: its two, Preview and Source, one then the other)
+  const back = ed.el.classList.contains("me-plain") ? (ed.mode === "source" ? "preview" : "source") : "live";
+  ed.setMode(to === "source" ? (ed.mode === "source" ? back : "source") : ed.mode === "preview" ? back : "preview");
 };
 const noNote = (): string | null => (activeEditor?.el.isConnected ? null : "Open a note first.");
 commands.setProvider("note-editor", () => [

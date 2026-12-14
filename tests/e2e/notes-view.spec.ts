@@ -31,11 +31,20 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(p.locator("body")).toHaveAttribute("data-view", "notes");
   await tab(p, "notes").click();
   await expect(view(p).locator(".pl-note")).toHaveCount(3);
-  await view(p).locator('[data-scope="tag:comic"]').click();
+  // A note is listed by its heading (no title property), its file under it, its tags as chips: one filters the list, as the Library's sidebar does.
+  const comic = view(p).locator(".pl-note").filter({ hasText: "comic plan.md" });
+  await expect(comic.locator(".pl-note-title")).toHaveText("Comic plan");
+  await comic.locator('[data-note-tag="comic"]').click();
   await expect(view(p).locator(".pl-note")).toHaveCount(1);
+  await expect(view(p).locator('.assets-side [data-scope="tag:comic"]'), "the Library's own sidebar, its tag chosen").toHaveAttribute("aria-current", "true");
   await view(p).locator(".pl-note").click();
   await expect(view(p).locator(".pl-editor .cm-content")).toContainText("Ink page 4");
-  await view(p).locator('[data-scope="all"]').click();
+  // Its properties beside it, and hidden again.
+  await view(p).locator("[data-details-toggle]").click();
+  await expect(view(p).locator(".pl-details .asset-inspector")).toBeVisible();
+  await view(p).locator("[data-details-toggle]").click();
+  await expect(view(p).locator(".pl-details")).toBeHidden();
+  await view(p).locator('.assets-side [data-scope="all"]').click();
   await view(p).locator(".pl-search").fill("paper");
   await expect(view(p).locator(".pl-note")).toHaveCount(1);
   await expect(view(p).locator(".pl-note-title")).toHaveText("Shopping");
@@ -53,6 +62,12 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(buy).toHaveCount(1);
   await expect(buy.locator(".pl-chip.is-p3")).toHaveCount(1);
   await expect.poll(async () => (await fileText(p, "Inbox.md")) ?? "").toMatch(/- \[ \] Buy ink ⏫ 📅 \d{4}-\d\d-\d\d ⏰ \d{4}-\d\d-\d\d 09:00/);
+  // A click opens it to edit: its priority set to low.
+  await buy.locator(".pl-task-text").click();
+  const taskDlg = p.getByTestId("task-dialog");
+  await taskDlg.locator('[name="priority"]').selectOption("1");
+  await taskDlg.locator('button[value="ok"]').click();
+  await expect.poll(async () => (await fileText(p, "Inbox.md")) ?? "").toMatch(/- \[ \] Buy ink 🔽/);
   // Ticked in the list: its note says done, with today's date.
   await view(p).locator('[data-list-pick="today"]').click();
   await view(p).locator(".pl-task").filter({ hasText: "Ink page 4" }).locator(".pl-check").click();
@@ -69,6 +84,16 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator('[data-add-card="0"]').fill("Ink cover");
   await view(p).locator('[data-add-card="0"]').press("Enter");
   await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/- \[ \] Pick a palette\n- \[ \] Ink cover/);
+  // A card opened by a click: its notes written under it.
+  await view(p).locator(".pl-card").filter({ hasText: "Ink cover" }).locator(".pl-card-text").click();
+  await p.getByTestId("task-dialog").locator('[name="body"]').fill("Blue and gold");
+  await p.getByTestId("task-dialog").locator('button[value="ok"]').click();
+  await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/- \[ \] Ink cover\n\s+Blue and gold/);
+  // A column renamed in place.
+  await view(p).locator('[data-col="0"] [data-col-rename]').click();
+  await view(p).locator(".pl-col-name").fill("Ideas");
+  await view(p).locator(".pl-col-name").press("Enter");
+  await expect.poll(() => fileText(p, "Studio board.md")).toContain("## Ideas");
 
   // Calendar: today holds the event and the dated task; an event made by a double-click on a day is saved into the calendar file.
   await tab(p, "calendar").click();

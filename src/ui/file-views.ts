@@ -93,7 +93,7 @@ const KINDS: readonly FileViewKind[] = [
   {
     // A board (a note in Obsidian's Kanban format), while the Notes view is on: its columns and cards (else it opens as the note it is).
     id: "board",
-    noun: "board",
+    noun: "kanban",
     marks: false,
     named: () => false,
     claims: async (f) => !!noteKindOf(f.name) && !!(await import("../planner")).planner() && f.blob.size < 2 ** 21 && (await import("../planner/kanban")).isBoard(await f.blob.text()),

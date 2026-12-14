@@ -127,6 +127,7 @@ export const EDITOR_CSS = `
 :root.me-code-numbers .me-code-numbers-btn { color: var(--me-fg); }
 /* The same numbers in preview mode, on its code blocks' lines (the preview puts each line in a .me-code-line). */
 :root.me-code-numbers .me-preview pre > code { counter-reset: me-code; }
+:where(.me) .me-plain-page { white-space: pre-wrap; overflow-wrap: anywhere; }
 :root.me-code-numbers .me-preview .me-code-line { position: relative; padding-left: 3.2em; }
 :root.me-code-numbers .me-preview .me-code-line::before { counter-increment: me-code; content: counter(me-code); position: absolute; left: 0; width: 2.4em; text-align: right; color: var(--me-faint); font-family: var(--me-mono); font-size: 0.85em; user-select: none; }
 /* In preview: the block is the corner's place; its Copy button always shows (a phone has no pointer to rest on it). */

@@ -7,10 +7,12 @@ import { confirmDialog } from "../ui/confirm";
 import { openMoreMenu } from "../ui/more-menu";
 import { capList, showMoreButton } from "../ui/show-more";
 import { viewKindOf, type OpenView, type ViewPlace } from "../ui/file-views";
-import { treeSlot, treeTwist, walkTree } from "../ui/tree";
+import type { AssetsView } from "../ui/assets-view";
+import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { type Day, addDays, dayOf, dayWords, isDay, MONTHS, parseQuick, timeWords, today, dateOf } from "./dates";
 import { type Task, isDone, taskDay, taskOrder } from "./tasks";
 import { BoardView, elementOf } from "./board-ui";
+import { taskDialog } from "./task-dialog";
 import { EVENT_TYPE, TASK_TYPE, dayHtml, eventDialog, monthHtml, monthOf, monthStep } from "./calendar-ui";
 import { PLANNER_TABS, type PlannerTab } from "./commands";
 import { emptyHtml, taskBox, taskChips, taskWords } from "./parts";
@@ -24,7 +26,7 @@ import type { AlarmClock } from "./alarms";
  *   in the notes editor beside the list (the same editor as the library's and the canvas's).
  * - **Tasks**: every checklist line of every note and board, by when (Today with what is late, Upcoming, Anytime, Done) and by tag;
  *   one line adds a task in plain words ("Ink page 4 fri 9am !high"), ticked or rescheduled where it is listed.
- * - **Boards**: boards of cards (notes in Obsidian's Kanban format): their cards are tasks, with the same dates and reminders.
+ * - **Kanban**: boards of cards (notes in Obsidian's Kanban format): their cards are tasks, with the same dates and reminders.
  * - **Calendar**: a month of events (calendar files, `.ics`), dated tasks and day notes; a day's list beside it; drag to move.
  */
 
@@ -36,13 +38,15 @@ export interface ViewHostDeps {
   fileNote(file: File): Promise<string | undefined>;
   showInLibrary(hash: string): void;
   showCanvas(): void;
+  /** The Library's sidebar and details, lent to the Notes page: the same folders, tags, properties and menus as in the Library. */
+  library: Pick<AssetsView, "lendSide" | "scopeEntries" | "sideScope" | "onScope" | "viewIn" | "detailsIn">;
 }
 
-type NoteScope = { kind: "all" | "boards" | "calendars" | "days" | "favorites" } | { kind: "folder"; id: string } | { kind: "tag"; tag: string } | { kind: "prop"; key: string; value: string };
+/** Which notes of the sidebar's choice are listed: all, the day notes or the kanban. */
+type NoteKind = "all" | "days" | "boards";
 type TaskList = "today" | "upcoming" | "anytime" | "all" | "done";
 
 const LIST_CAP = 200;
-const scopeKey = (s: NoteScope): string => (s.kind === "folder" ? `folder:${s.id}` : s.kind === "tag" ? `tag:${s.tag}` : s.kind === "prop" ? `prop:${s.key}=${s.value}` : s.kind);
 
 export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const store = h.store;
@@ -50,15 +54,17 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   let tab: PlannerTab = settings.get("planner.tab");
   let shown = false;
   // Notes page
-  let scope: NoteScope = { kind: "all" };
+  let noteKind: NoteKind = "all";
+  /** The items of the Library sidebar's choice (null: not read yet, all). */
+  let inLib: Set<string> | null = null;
+  /** The open note's properties (the Library's details) shown beside it. */
+  let detailsOn = false;
   let query = "";
   let sort: "modified" | "name" = "modified";
   let openName = "";
   let openView: OpenView | null = null;
   let openBoard: BoardView | null = null;
   let listOpen = false;
-  const openKeys = new Set<string>();
-  const openFolders = new Set<string>();
   // Tasks page
   let taskList: TaskList = "today";
   let taskTag = "";
@@ -72,6 +78,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const hiddenCals = new Set<string>();
   let calTasks = true;
 
+  const grip = (id: string, side: "left" | "right" = "right"): string => colGripHtml("Resize the panel", `data-grip="${id}" data-grip-side="${side}"`);
   root.classList.add("pl-view");
   root.innerHTML = `
     <header class="pl-head">
@@ -79,10 +86,18 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       <input type="search" class="pl-search" data-view-state placeholder="Search" aria-label="Search">
       <div class="pl-head-actions"></div>
     </header>
-    <div class="pl-page" data-page="notes" hidden><aside class="pl-side" data-side="notes"></aside><div class="pl-list" data-list="notes"></div><section class="pl-editor" data-editor><div class="pl-editor-head" hidden></div><div class="pl-editor-body viewer-note"><div></div></div></section></div>
-    <div class="pl-page" data-page="tasks" hidden><aside class="pl-side" data-side="tasks"></aside><section class="pl-main"><div class="pl-quick"><input type="text" class="pl-add pl-quick-input" data-quick data-command="planner.addTask" placeholder="Add a task: “Ink page 4 fri 9am !high every week”" aria-label="Add a task"><div class="pl-quick-read" aria-live="polite"></div></div><div class="pl-tasks" data-tasks></div></section></div>
-    <div class="pl-page" data-page="boards" hidden><aside class="pl-side" data-side="boards"></aside><section class="pl-main pl-board-page" data-board-page></section></div>
-    <div class="pl-page" data-page="calendar" hidden><aside class="pl-side" data-side="calendar"></aside><section class="pl-main pl-cal"><div class="pl-cal-head"></div><div class="pl-cal-month"></div></section><aside class="pl-dayside" data-dayside></aside></div>`;
+    <div class="pl-page" data-page="notes" hidden><aside class="pl-side pl-lib-side" data-side="notes"></aside>${grip("notes-side")}<div class="pl-list" data-list="notes"></div>${grip("notes-list")}<section class="pl-editor" data-editor><div class="pl-editor-head" hidden></div><div class="pl-editor-body viewer-note"><div></div></div></section>${grip("notes-details", "left")}<aside class="pl-details" data-details hidden></aside></div>
+    <div class="pl-page" data-page="tasks" hidden><aside class="pl-side" data-side="tasks"></aside>${grip("tasks-side")}<section class="pl-main"><div class="pl-quick"><input type="text" class="pl-add pl-quick-input" data-quick data-command="planner.addTask" placeholder="Add a task: “Ink page 4 fri 9am !high every week”" aria-label="Add a task"><div class="pl-quick-read" aria-live="polite"></div></div><div class="pl-tasks" data-tasks></div></section></div>
+    <div class="pl-page" data-page="boards" hidden><aside class="pl-side" data-side="boards"></aside>${grip("boards-side")}<section class="pl-main pl-board-page" data-board-page></section></div>
+    <div class="pl-page" data-page="calendar" hidden><aside class="pl-side" data-side="calendar"></aside>${grip("cal-side")}<section class="pl-main pl-cal"><div class="pl-cal-head"></div><div class="pl-cal-month"></div></section>${grip("cal-day", "left")}<aside class="pl-dayside" data-dayside></aside></div>`;
+  // Each panel's edge is dragged to size it (a double-click gives it back its own width).
+  // shortcut: the widths last while the app is open, not between sessions; keep them in settings when asked.
+  for (const g of root.querySelectorAll<HTMLElement>("[data-grip]")) {
+    const left = g.dataset["gripSide"] === "left";
+    const column = (left ? g.nextElementSibling : g.previousElementSibling) as HTMLElement;
+    wireColGrip(g, { column, side: left ? "left" : "right", min: 160, max: 0.5, width: null, set: () => undefined });
+  }
+  root.querySelector<HTMLElement>('[data-grip="notes-details"]')!.hidden = true;
   const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => root.querySelector<T>(sel)!;
   const search = $<HTMLInputElement>(".pl-search");
   const editorBody = $(".pl-editor-body > div");
@@ -99,85 +114,41 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   };
 
   // ---- Notes ----------------------------------------------------------------------------------------------------------------
-  const inScope = (r: Row): boolean => {
-    const scope0 = scope;
-    switch (scope0.kind) {
-      case "all":
-        return r.kind !== "calendar";
-      case "boards":
-        return r.kind === "board";
-      case "calendars":
-        return r.kind === "calendar";
-      case "days":
-        return isDay(r.title);
-      case "favorites":
-        return r.favorite;
-      case "folder": {
-        // (a folder holds what is in its subfolders too)
-        for (let f: string | null = r.folderId; f; f = store.folders.find((x) => x.id === f)?.parentId ?? null) if (f === scope0.id) return true;
-        return false;
-      }
-      case "tag":
-        return r.tags.includes(scope0.tag) || store.tasksOf(r.hash).some((t) => t.tags.includes(scope0.tag));
-      case "prop":
-        return r.fields.some((f) => f.key === scope0.key && (f.items ?? [f.value]).includes(scope0.value));
-    }
-  };
+  const inScope = (r: Row): boolean =>
+    r.kind !== "calendar" && (!inLib || inLib.has(r.hash) || h.library.sideScope() === "all") && (noteKind === "all" || (noteKind === "days" ? !!store.dayOf(r.hash) : r.kind === "board"));
   const matches = (r: Row): boolean => {
     if (!query) return true;
     const q = query.toLowerCase();
-    return r.title.toLowerCase().includes(q) || store.snippet(r.hash).toLowerCase().includes(q) || r.tags.some((t) => t.includes(q));
+    return store.titleOf(r).toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || store.snippet(r.hash).toLowerCase().includes(q) || r.tags.some((t) => t.includes(q));
   };
-  const sideRow = (key: string, icon: string, label: string, count: number, depth = 0, extra = ""): string =>
-    `<button type="button" class="pl-side-row${scopeKey(scope) === key ? " is-on" : ""}" data-scope="${esc(key)}" data-view-state style="--depth:${depth}" aria-pressed="${scopeKey(scope) === key}" ${extra}>${icon}<span class="pl-side-name">${esc(label)}</span>${count ? `<span class="pl-count">${count}</span>` : ""}</button>`;
+  /** The Library's own sidebar, in this page while it shows. */
   const renderNotesSide = (): void => {
-    const notes = store.rows.filter((r) => r.kind !== "calendar");
-    const counts = new Map<string, number>();
-    for (const r of notes) for (let f: string | null = r.folderId; f; f = store.folders.find((x) => x.id === f)?.parentId ?? null) counts.set(f, (counts.get(f) ?? 0) + 1);
-    const shownFolders = store.folders.filter((f) => counts.has(f.id)).sort((a, b) => a.name.localeCompare(b.name));
-    const folderRows = (): string =>
-      walkTree(
-        shownFolders.filter((f) => !f.parentId || !counts.has(f.parentId)),
-        (f) => shownFolders.filter((x) => x.parentId === f.id),
-        (f) => openFolders.has(f.id),
-        (f, at) => `<div class="pl-side-line" style="--depth:${at.depth}">${treeSlot(at, `data-fold="${esc(f.id)}" data-view-state`)}${sideRow(`folder:${f.id}`, ICONS.folder, f.name, counts.get(f.id) ?? 0)}</div>`,
-      );
-    const tags = new Map<string, number>();
-    for (const r of notes) for (const t of new Set([...r.tags, ...store.tasksOf(r.hash).flatMap((x) => x.tags)])) tags.set(t, (tags.get(t) ?? 0) + 1);
-    const props = new Map<string, Map<string, number>>();
-    for (const r of notes)
-      for (const f of r.fields) {
-        const m = props.get(f.key) ?? new Map<string, number>();
-        for (const v of f.items ?? [f.value]) if (v) m.set(v, (m.get(v) ?? 0) + 1);
-        props.set(f.key, m);
-      }
-    const side = $(`[data-side="notes"]`);
-    side.innerHTML = `
-      <div class="pl-side-group">${sideRow("all", ICONS.files, "All notes", notes.length)}${sideRow("days", ICONS.calendarDays, "Day notes", notes.filter((r) => isDay(r.title)).length)}${sideRow("boards", ICONS.columns3, "Boards", notes.filter((r) => r.kind === "board").length)}${sideRow("favorites", ICONS.star, "Favourites", notes.filter((r) => r.favorite).length)}</div>
-      ${counts.size ? `<h4 class="pl-side-title">Folders</h4><div class="pl-side-group">${folderRows()}</div>` : ""}
-      ${tags.size ? `<h4 class="pl-side-title">Tags</h4><div class="pl-side-group">${[...tags].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 60).map(([t, n]) => sideRow(`tag:${t}`, ICONS.tag, `#${t}`, n)).join("")}</div>` : ""}
-      ${props.size ? `<h4 class="pl-side-title">Properties</h4><div class="pl-side-group">${[...props].sort((a, b) => a[0].localeCompare(b[0])).map(([k, vals]) => `<div class="pl-side-line">${treeTwist(openKeys.has(k), `data-prop-key="${esc(k)}" data-view-state`)}<span class="pl-side-key">${esc(k)}</span><span class="pl-count">${vals.size}</span></div>${openKeys.has(k) ? [...vals].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([v, n]) => sideRow(`prop:${k}=${v}`, ICONS.propText, v, n, 1)).join("") : ""}`).join("")}</div>` : ""}`;
+    const host = $(`[data-side="notes"]`);
+    if (!host.querySelector(".assets-side")) h.library.lendSide(host);
+    const got = h.library.scopeEntries();
+    if (got && !inLib) inLib = new Set(got.map((e) => e.hash));
   };
-  const scopeFrom = (key: string): NoteScope => {
-    if (key.startsWith("folder:")) return { kind: "folder", id: key.slice(7) };
-    if (key.startsWith("tag:")) return { kind: "tag", tag: key.slice(4) };
-    if (key.startsWith("prop:")) {
-      const eq = key.indexOf("=");
-      return { kind: "prop", key: key.slice(5, eq), value: key.slice(eq + 1) };
-    }
-    return { kind: key as "all" };
-  };
+  // view-state: (the sidebar's choice changed: the list follows it)
+  h.library.onScope(() => {
+    const got = h.library.scopeEntries();
+    inLib = got ? new Set(got.map((e) => e.hash)) : null;
+    listOpen = false;
+    if (shown && tab === "notes") renderNotesList();
+  });
+  const folderNow = (): string => (h.library.sideScope().startsWith("folder:") ? h.library.sideScope().slice(7) : "");
   const renderNotesList = (): void => {
     const rows = store.rows.filter((r) => inScope(r) && matches(r));
     if (sort === "name") rows.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
     const { shown: list, hidden } = capList(rows, LIST_CAP, listOpen);
     const el = $(`[data-list="notes"]`);
-    const folderId = scope.kind === "folder" ? scope.id : "";
-    el.innerHTML = `<div class="pl-list-head"><span class="pl-muted">${esc(plural(rows.length, scope.kind === "boards" ? "board" : "note"))}</span><button type="button" class="assets-btn" data-sort data-view-state title="Sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}${sort === "modified" ? "Last changed" : "Name"}</button></div>
+    const folderId = folderNow();
+    const kindBtn = (k: NoteKind, label: string, title: string): string => `<button type="button" class="tag-chip is-filter" data-note-kind="${k}" data-view-state aria-pressed="${noteKind === k}" title="${title}">${label}</button>`;
+    el.innerHTML = `<div class="pl-list-head"><span class="pl-note-kinds">${kindBtn("all", "All", "Every note of the sidebar's choice")}${kindBtn("days", "Days", "The day notes")}${kindBtn("boards", "Kanban", "The kanban notes")}</span><span class="pl-muted">${esc(plural(rows.length, noteKind === "boards" ? "kanban" : "note"))}</span><button type="button" class="assets-btn" data-sort data-view-state title="Sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}${sort === "modified" ? "Last changed" : "Name"}</button></div>
       ${rows.length ? `<ul class="pl-notes" role="listbox" aria-label="Notes">${list.map((r) => {
         const tasks = store.tasksOf(r.hash);
         const open = tasks.filter((t) => !isDone(t)).length;
-        return `<li role="option" class="pl-note${r.name === openName ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${r.name === openName}" tabindex="0"><span class="pl-note-title">${r.kind === "board" ? ICONS.columns3 : ""}${esc(r.title)}</span><span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span><span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}${r.tags.slice(0, 3).map((t) => `<span class="pl-tag">#${esc(t)}</span>`).join("")}</span></li>`;
+        const title = store.titleOf(r);
+        return `<li role="option" class="pl-note${r.name === openName ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${r.name === openName}" tabindex="0"><span class="pl-note-title" title="${esc(title)}">${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.slice(0, 6).map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span><span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
       }).join("")}</ul>${showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' })}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}`;
   };
   const closeEditor = async (): Promise<boolean> => {
@@ -187,6 +158,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     openBoard?.destroy();
     openBoard = null;
     openName = "";
+    void showDetails(null);
     editorBody.replaceChildren();
     editorHead.hidden = true;
     return true;
@@ -207,7 +179,21 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     hidden: () => store.deps.assets.revealing,
   };
   const editorHeadHtml = (r: Row, asText: boolean): string =>
-    `<h2 class="pl-editor-title" title="${esc(r.name)}">${esc(r.title)}</h2>${r.kind === "board" ? `<button type="button" class="assets-btn" data-as-text data-view-state aria-pressed="${asText}" title="${asText ? "Show it as a board" : "Edit its text"}">${asText ? ICONS.columns3 : ICONS.fileText}${asText ? "Board" : "Text"}</button>` : ""}<button type="button" class="layer-btn" data-place data-command="library.place" aria-label="Place on the canvas" title="Place on the canvas">${ICONS.imageDown}</button><button type="button" class="layer-btn" data-in-library data-command="go.library" aria-label="Show in the Library" title="Show in the Library">${ICONS.library}</button><button type="button" class="layer-btn" data-close-note data-view-state aria-label="Close" title="Close">${ICONS.x}</button>`;
+    `<h2 class="pl-editor-title" title="${esc(r.name)}">${esc(r.title)}</h2>${r.kind === "board" ? `<button type="button" class="assets-btn" data-as-text data-view-state aria-pressed="${asText}" title="${asText ? "Show it as a board" : "Edit its text"}">${asText ? ICONS.columns3 : ICONS.fileText}${asText ? "Board" : "Text"}</button>` : ""}<button type="button" class="layer-btn" data-details-toggle data-view-state aria-pressed="${detailsOn}" aria-label="Properties" title="${detailsOn ? "Hide" : "Show"} its properties and details">${ICONS.panelRight}</button><button type="button" class="layer-btn" data-place data-command="library.place" aria-label="Place on the canvas" title="Place on the canvas">${ICONS.imageDown}</button><button type="button" class="layer-btn" data-in-library data-command="go.library" aria-label="Show in the Library" title="Show in the Library">${ICONS.library}</button><button type="button" class="layer-btn" data-close-note data-view-state aria-label="Close" title="Close">${ICONS.x}</button>`;
+  /** The open note's properties and details (the Library's), beside it while asked for. */
+  const showDetails = async (hash: string | null): Promise<void> => {
+    const aside = $("[data-details]");
+    const on = detailsOn && !!hash;
+    aside.hidden = !on;
+    (aside.previousElementSibling as HTMLElement).hidden = !on;
+    await h.library.detailsIn(on ? aside : null, hash ?? undefined, on ? { hash: hash!, show: (x) => openNote(x) } : undefined);
+  };
+  const toggleDetails = (on: boolean): void => {
+    detailsOn = on;
+    const b = root.querySelector<HTMLElement>("[data-details-toggle]");
+    if (b) b.setAttribute("aria-pressed", String(on)), (b.title = `${on ? "Hide" : "Show"} its properties and details`);
+    void showDetails(on ? (store.named(openName)?.hash ?? null) : null);
+  };
   async function openNote(hash: string, asText = false): Promise<void> {
     const r = store.row(hash);
     if (!r) return;
@@ -218,6 +204,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     editorHead.hidden = false;
     editorHead.innerHTML = editorHeadHtml(r, asText);
     renderNotesList();
+    void showDetails(hash);
     if (r.kind === "board" && !asText) {
       openBoard = new BoardView(editorBody, store, hash);
       return;
@@ -326,13 +313,13 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     $(`[data-side="boards"]`).innerHTML = `<div class="pl-side-group">${boards.map((r) => {
       const open = store.tasksOf(r.hash).filter((t) => !isDone(t)).length;
       return `<button type="button" class="pl-side-row${r.name === boardName ? " is-on" : ""}" data-board-pick="${esc(r.hash)}" data-view-state aria-pressed="${r.name === boardName}">${ICONS.columns3}<span class="pl-side-name">${esc(r.title)}</span><span class="pl-count">${open || ""}</span></button>`;
-    }).join("")}</div><button type="button" class="assets-btn pl-side-new" data-command="planner.newBoard" data-new-board>${ICONS.plus}New board</button>`;
+    }).join("")}</div><button type="button" class="assets-btn pl-side-new" data-command="planner.newBoard" data-new-board>${ICONS.plus}New kanban</button>`;
     const page = $("[data-board-page]");
     const row = store.named(boardName);
     if (!row || row.kind !== "board") {
       pageBoard?.destroy();
       pageBoard = null;
-      page.innerHTML = emptyHtml(ICONS.columns3, "No boards yet", ["A board is a note of columns and cards: drag cards from one column to the next.", `<button type="button" class="assets-btn" data-new-board data-command="planner.newBoard">${ICONS.plus}New board</button>`]);
+      page.innerHTML = emptyHtml(ICONS.columns3, "No kanban yet", ["A kanban is a note of columns and cards: drag cards from one column to the next.", `<button type="button" class="assets-btn" data-new-board data-command="planner.newBoard">${ICONS.plus}New kanban</button>`]);
       return;
     }
     if (pageBoard?.hash !== row.hash || !page.contains(page.querySelector(".pl-board-title"))) {
@@ -367,9 +354,9 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const b = (attrs: string, icon: string, label: string, title: string): string => `<button type="button" class="assets-btn" ${attrs} title="${esc(title)}">${icon}${esc(label)}</button>`;
     a.innerHTML = tab === "notes" ? b('data-new-note="" data-command="planner.newNote"', ICONS.plus, "Note", "A new note") + b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note: a journal, its tasks")
       : tab === "tasks" ? b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note")
-      : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Board", "A new board")
+      : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Kanban", "A new kanban")
       : b('data-new-event data-command="planner.saveEvent"', ICONS.plus, "Event", "A new event") + b('data-new-cal data-command="planner.newCalendar"', ICONS.calendarDays, "Calendar", "A new calendar file");
-    search.placeholder = tab === "notes" ? "Search notes" : tab === "tasks" ? "Search tasks" : tab === "boards" ? "Search boards" : "Search";
+    search.placeholder = tab === "notes" ? "Search notes" : tab === "tasks" ? "Search tasks" : tab === "boards" ? "Search kanban" : "Search";
     search.hidden = tab === "calendar" || tab === "boards";
   };
   /** A task or an event being dragged: nothing is drawn again under it (the browser would drop the drag), but once it ends. */
@@ -435,23 +422,18 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const t = e.target as HTMLElement;
     const tabBtn = t.closest<HTMLElement>("[data-tab]");
     if (tabBtn) return void pressCommand("go.notes", { tab: tabBtn.dataset["tab"]! });
-    const sc = t.closest<HTMLElement>("[data-scope]");
-    if (sc) {
-      scope = scopeFrom(sc.dataset["scope"]!);
-      listOpen = false;
-      return void (renderNotesSide(), renderNotesList());
-    }
-    const fold = t.closest<HTMLElement>("[data-fold]");
-    if (fold) return void (openFolders.has(fold.dataset["fold"]!) ? openFolders.delete(fold.dataset["fold"]!) : openFolders.add(fold.dataset["fold"]!), renderNotesSide());
-    const pk = t.closest<HTMLElement>("[data-prop-key]");
-    if (pk) return void (openKeys.has(pk.dataset["propKey"]!) ? openKeys.delete(pk.dataset["propKey"]!) : openKeys.add(pk.dataset["propKey"]!), renderNotesSide());
+    const nk = t.closest<HTMLElement>("[data-note-kind]");
+    if (nk) return void ((noteKind = nk.dataset["noteKind"] as NoteKind), (listOpen = false), renderNotesList());
+    const ntag = t.closest<HTMLElement>("[data-note-tag]");
+    if (ntag) return void h.library.viewIn(`tag:${ntag.dataset["noteTag"]!}`);
+    if (t.closest("[data-details-toggle]")) return void toggleDetails(!detailsOn);
     if (t.closest("[data-sort]")) return void ((sort = sort === "modified" ? "name" : "modified"), renderNotesList());
     if (t.closest("[data-more-notes]")) return void ((listOpen = !listOpen), renderNotesList());
     if (t.closest("[data-more-tasks]")) return void ((tasksOpen = !tasksOpen), renderTasks());
     const note = t.closest<HTMLElement>("[data-note]");
     if (note) return void openNote(note.dataset["note"]!);
     const nn = t.closest<HTMLElement>("[data-new-note]");
-    if (nn) return void pressCommand("planner.newNote", { folder: nn.dataset["newNote"] || (scope.kind === "folder" ? scope.id : "") });
+    if (nn) return void pressCommand("planner.newNote", { folder: nn.dataset["newNote"] || folderNow() });
     if (t.closest("[data-today-note]")) return void pressCommand("planner.openDay", { day: today() });
     if (t.closest("[data-new-board]")) return void pressCommand("planner.newBoard", {});
     if (t.closest("[data-new-cal]")) return void pressCommand("planner.newCalendar", {});
@@ -486,6 +468,11 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
     const tm = t.closest<HTMLElement>("[data-task-more]");
     if (tm) return taskMenu(tm, taskOf(tm)!);
+    const tr = t.closest<HTMLElement>("[data-task-note]");
+    if (tr && !t.closest("a, button, input")) {
+      const at = taskOf(tr)!;
+      return void taskDialog(store, at, undefined, { openNote: () => void pressCommand("go.notes", { tab: "notes", open: at.note }) });
+    }
     // boards
     const bp = t.closest<HTMLElement>("[data-board-pick]");
     if (bp) return void ((boardName = store.row(bp.dataset["boardPick"]!)?.name ?? ""), renderBoardsSide());
@@ -657,6 +644,9 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     hide(): boolean {
       shown = false;
       root.hidden = true;
+      // (the Library's sidebar and details go back to it)
+      h.library.lendSide(null);
+      void h.library.detailsIn(null);
       return true;
     },
     get shown(): boolean {
