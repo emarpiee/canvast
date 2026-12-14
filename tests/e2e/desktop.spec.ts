@@ -3425,7 +3425,7 @@ test("the Notes view's calendar on the desktop: with no calendar yet, a double-c
   await dlg.locator("button[value=ok]").click();
   await expect(cell.locator(".pl-ev").filter({ hasText: "Life drawing" })).toHaveCount(1);
   // The Event button, now that a calendar is there.
-  await page.locator('#notes-view [data-new-event]').click();
+  await page.locator('#notes-view .pl-head-actions [data-new-event]').click();
   await expect(dlg).toBeVisible();
   await dlg.locator('[name="title"]').fill("Ink day");
   await dlg.locator("button[value=ok]").click();

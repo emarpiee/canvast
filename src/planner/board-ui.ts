@@ -3,6 +3,7 @@ import { confirmDialog } from "../ui/confirm";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
 import { openMoreMenu } from "../ui/more-menu";
+import { syncScroll } from "../ui/bar";
 import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
@@ -93,7 +94,8 @@ export class BoardView {
     this.state = { cards: flat.length, done: 0, shown: flat.filter((x) => shows(x.p)).length };
     this.onState?.(this.state);
     const scroll = this.el.querySelector(".pl-board")?.scrollLeft ?? 0;
-    const bar = `<div class="pl-board-bar">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}<label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
+    const tagScroll = this.el.querySelector(".pl-board-tags")?.scrollLeft ?? 0;
+    const bar = `<div class="pl-board-bar"><div class="pl-board-tags">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}</div><label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
     // (as CryptPad's kanban: a column is a panel with its head, its cards inside it, and two buttons under it, add at the top and at
     // the end; a card is its title with its pencil, its content drawn as a note's, its tags; a + after the columns adds one)
     const html = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
@@ -122,6 +124,8 @@ export class BoardView {
     if (board) board.scrollLeft = scroll;
     for (const fn of this.drawn.splice(0)) fn();
     this.touched.takeRecords(); // (its own drawing is not a change in place)
+    const tagRow = this.el.querySelector<HTMLElement>(".pl-board-tags");
+    if (tagRow) (tagRow.scrollLeft = tagScroll), syncScroll(tagRow);
     if (grip !== undefined) [...this.el.querySelectorAll<HTMLElement>("[data-col-grip]")].find((g) => g.dataset["colGrip"] === grip)?.focus();
     // (each column's width, dragged at its edge: kept on this device by the kanban's name and the column's)
     const settings = this.store.deps.settings;

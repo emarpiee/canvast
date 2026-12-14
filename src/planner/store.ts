@@ -150,15 +150,21 @@ export class PlannerStore {
     }
     // (a file saved here and not listed yet, or listed by its version before the save, as a listing read while it was saved has it:
     // it stays as saved, never gone from the lists for a moment; the library is read again until it lists it)
+    // (every row listed by that name is looked at: a listing read during the save can have its old version and its new one both)
     for (const [key, w] of [...this.written]) {
-      const at = rows.findIndex((r) => r.name.toLowerCase() === key);
-      const listed = at >= 0 ? rows[at]! : null;
-      if ((listed && listed.hash !== w.was) || Date.now() - w.when > WRITTEN_KEEP_MS) {
+      const same = rows.filter((r) => r.name.toLowerCase() === key);
+      const saved = same.find((r) => r.hash === w.row.hash);
+      const newer = same.some((r) => r.hash !== w.was && r.hash !== w.row.hash);
+      if (newer || Date.now() - w.when > WRITTEN_KEEP_MS) {
         this.written.delete(key);
         continue;
       }
-      if (listed?.hash === w.row.hash) continue;
-      if (at >= 0) rows.splice(at, 1);
+      // (the version saved stands for them all: the old one is dropped, the saved one listed once)
+      for (const r of same) if (r !== saved) rows.splice(rows.indexOf(r), 1);
+      if (saved) {
+        this.written.delete(key);
+        continue;
+      }
       rows.push(w.row);
       this.soon();
     }

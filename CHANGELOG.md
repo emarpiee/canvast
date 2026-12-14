@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.93 — Kanban tags filter, the Notes page's panels as before (2026-12-14)
+
+- **Fixed:** a tag at the top of a kanban did nothing when clicked: the cards without it now hide ([Kanban](README.md#kanban))
+- **Changed:** a kanban's tags stay on one row, scrolled sideways (the wheel too), with the fade at an end that has more ([Kanban](README.md#kanban))
+- **Fixed:** a note's tasks could show twice for a moment while it was saved ([Tasks](README.md#tasks))
+- **Changed:** the calendar's month has one **Event** button, at the top (the day's list keeps its own) ([Calendar](README.md#calendar))
+- **Removed:** the movable panels of the Notes page (1.4.90): the sidebar, list and Properties are back where they were, sized at their edges ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.92 — A column's edge keeps its focus (2026-12-14)
 
 - **Fixed:** a kanban column's edge sized with the arrow keys lost its focus when the kanban was drawn again (after a save), so the next keys did nothing ([Kanban](README.md#kanban))
@@ -17,7 +25,6 @@
 ## 1.4.90 — Select tasks, movable panels, a command per page (2026-12-14)
 
 - **Added:** select several tasks (Ctrl+click, Shift+click, Ctrl+A) and tick, untick, date, rank or delete them together from a bar over the list ([Tasks](README.md#tasks))
-- **Added:** the Notes page's sidebar, list and Properties are panels: moved to either side, hidden, shown as tabs beside each other, from their heads or the **Panels** menu ([The Notes view](README.md#the-notes-view))
 - **Added:** each page of the Notes view has its own command: Go to Notes, Tasks, Kanban, Calendar ([The Notes view](README.md#the-notes-view))
 - **Removed:** the switch that turned the Notes view off: Notes is a view of the app as the canvas and the Library are ([The Notes view](README.md#the-notes-view))
 - **Fixed:** the app could stay in the Notes view with Canvas, Library and the other views refusing to open: the Notes view, still opening when another view was chosen, showed over it ([The Notes view](README.md#the-notes-view))

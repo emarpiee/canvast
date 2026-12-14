@@ -15,7 +15,6 @@ import { type Day, addDays, dayOf, dayWords, isDay, MONTHS, parseQuick, timeWord
 import { type Task, isDone, taskDay, taskOrder } from "./tasks";
 import { BoardView, elementOf } from "./board-ui";
 import { NoteTabs, type OpenWhere } from "./note-tabs";
-import { NotesPanels } from "./panels";
 import { taskDialog } from "./task-dialog";
 import { EVENT_TYPE, TASK_TYPE, dayHtml, daysItems, eventDialog, monthHtml, monthOf, monthStep } from "./calendar-ui";
 import { PLANNER_TABS, type PlannerTab } from "./commands";
@@ -92,7 +91,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       <input type="search" class="pl-search" data-view-state placeholder="Search" aria-label="Search">
       <div class="pl-head-actions"></div>
     </header>
-    <div class="pl-page" data-page="notes" hidden><aside class="pl-side pl-lib-side" data-side="notes"></aside><div class="pl-list" data-list="notes"></div><div class="pl-tabs-area" data-editor></div><aside class="pl-details" data-details hidden></aside></div>
+    <div class="pl-page" data-page="notes" hidden><aside class="pl-side pl-lib-side" data-side="notes"></aside>${grip("notes-side")}<div class="pl-list" data-list="notes"></div>${grip("notes-list")}<div class="pl-tabs-area" data-editor></div>${grip("notes-details", "left")}<aside class="pl-details" data-details hidden></aside></div>
     <div class="pl-page" data-page="tasks" hidden><aside class="pl-side" data-side="tasks"></aside>${grip("tasks-side")}<section class="pl-main"><div class="pl-quick"><input type="text" class="pl-add pl-quick-input" data-quick data-command="planner.addTask" placeholder="Add a task: “Ink page 4 fri 9am !high every week”" aria-label="Add a task"><div class="pl-quick-read" aria-live="polite"></div></div><div class="pl-tasks" data-tasks></div></section></div>
     <div class="pl-page" data-page="boards" hidden><aside class="pl-side" data-side="boards"></aside>${grip("boards-side")}<section class="pl-main pl-board-page" data-board-page></section></div>
     <div class="pl-page" data-page="calendar" hidden><aside class="pl-side" data-side="calendar"></aside>${grip("cal-side")}<section class="pl-main pl-cal"><div class="pl-cal-head"></div><div class="pl-cal-month"></div></section>${grip("cal-day", "left")}<aside class="pl-dayside" data-dayside></aside></div>
@@ -112,10 +111,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => root.querySelector<T>(sel)!;
   const search = $<HTMLInputElement>(".pl-search");
   const bar = $(".pl-statusbar");
-  // (the Notes page's panels, placed, hidden, moved and combined as the person likes: planner/panels.ts)
-  // (held, not looked up: a panel is out of the page for a moment while the panels are placed)
   const notesSide = $('[data-side="notes"]'), notesList = $('[data-list="notes"]'), details = $("[data-details]");
-  const panels = new NotesPanels($('[data-page="notes"]'), { side: notesSide, list: notesList, props: details }, settings, () => !details.hidden, (on) => toggleDetails(on));
+  root.querySelector<HTMLElement>('[data-grip="notes-details"]')!.hidden = true;
 
   const say = (text: string): void => {
     store.deps.session.editor.message = text;
@@ -216,7 +213,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const aside = details;
     const on = detailsOn && !!hash;
     aside.hidden = !on;
-    panels.arrange();
+    (aside.previousElementSibling as HTMLElement).hidden = !on;
     // (the note's view read when it is asked for, not now: it may still be opening, and a later call may end before this one)
     const name = hash ? store.row(hash)?.name : undefined; // (by its name: a save gives the note a new version)
     const viewOf = (): OpenView | null => {
@@ -423,7 +420,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       <h4 class="pl-side-title">Show</h4><div class="pl-side-group"><label class="pl-side-row"><input type="checkbox" data-cal-tasks data-view-state ${calTasks ? "checked" : ""}><span class="pl-side-name">Tasks with a day</span></label></div>
       ${unscheduledHtml()}`;
     const m = dateOf(month);
-    $(".pl-cal-head").innerHTML = `<h2 class="pl-cal-title">${MONTHS[m.getMonth()]} <span class="pl-muted">${m.getFullYear()}</span></h2><div class="pl-cal-nav"><button type="button" class="layer-btn" data-month="-1" data-view-state aria-label="Month before" title="Month before (Page Up)">${ICONS.chevronLeft}</button><button type="button" class="assets-btn" data-month="0" data-view-state title="This month">Today</button><button type="button" class="layer-btn" data-month="1" data-view-state aria-label="Month after" title="Month after (Page Down)">${ICONS.chevronRight}</button></div><button type="button" class="assets-btn is-primary" data-new-event data-command="planner.saveEvent">${ICONS.plus}Event</button>`;
+    $(".pl-cal-head").innerHTML = `<h2 class="pl-cal-title">${MONTHS[m.getMonth()]} <span class="pl-muted">${m.getFullYear()}</span></h2><div class="pl-cal-nav"><button type="button" class="layer-btn" data-month="-1" data-view-state aria-label="Month before" title="Month before (Page Up)">${ICONS.chevronLeft}</button><button type="button" class="assets-btn" data-month="0" data-view-state title="This month">Today</button><button type="button" class="layer-btn" data-month="1" data-view-state aria-label="Month after" title="Month after (Page Down)">${ICONS.chevronRight}</button></div>`;
     $(".pl-cal-month").innerHTML = monthHtml(store, month, selected, calOptions());
     $("[data-dayside]").innerHTML = dayHtml(store, selected, calOptions());
     calStatus();
@@ -443,7 +440,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const headActions = (): void => {
     const a = $(".pl-head-actions");
     const b = (attrs: string, icon: string, label: string, title: string): string => `<button type="button" class="assets-btn" ${attrs} title="${esc(title)}">${icon}${esc(label)}</button>`;
-    a.innerHTML = tab === "notes" ? `<button type="button" class="layer-btn" data-panels-menu data-view-state aria-haspopup="menu" aria-label="Panels" title="Panels: show, hide, side by side or as tabs">${ICONS.layoutStyles}</button>` + b('data-new-note="" data-command="planner.newNote"', ICONS.plus, "Note", "A new note") + b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note: a journal, its tasks")
+    a.innerHTML = tab === "notes" ? b('data-new-note="" data-command="planner.newNote"', ICONS.plus, "Note", "A new note") + b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note: a journal, its tasks")
       : tab === "tasks" ? b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note")
       : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Kanban", "A new kanban") + b('data-import-board data-command="planner.importBoard"', ICONS.arrowDownToLine, "Import", "A kanban from CryptPad or Trello (.json), or a .md")
       : b('data-new-event data-command="planner.saveEvent"', ICONS.plus, "Event", "A new event") + b('data-new-cal data-command="planner.newCalendar"', ICONS.calendarDays, "Calendar", "A new calendar file");
@@ -521,8 +518,6 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const ntag = t.closest<HTMLElement>("[data-note-tag]");
     if (ntag) return void h.library.viewIn(`tag:${ntag.dataset["noteTag"]!}`);
     if (t.closest("[data-details-toggle]")) return void toggleDetails(!detailsOn);
-    const pm = t.closest<HTMLElement>("[data-panels-menu]");
-    if (pm) return panels.menu(pm);
     if (t.closest("[data-sort]")) return void ((sort = sort === "modified" ? "name" : "modified"), renderNotesList());
     if (t.closest("[data-more-notes]")) return void ((listOpen = !listOpen), renderNotesList());
     if (t.closest("[data-more-tasks]")) return void ((tasksOpen = !tasksOpen), renderTasks());

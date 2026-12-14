@@ -120,22 +120,6 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(tabsOf).toHaveCount(3);
   await command(p, "planner.pinTab", { name: "comic plan.md", on: false });
   await expect(tabsOf.first()).not.toHaveClass(/is-pinned/);
-  // The panels as Obsidian's: the list moved to the right, the right side as tabs, the list hidden and shown again from Panels.
-  await view(p).locator('[data-panel="list"] [data-panel-move="list"]').click();
-  await expect(view(p).locator('.pl-dock[data-dock="right"] [data-panel="list"]')).toHaveCount(1);
-  await view(p).locator("[data-details-toggle]").first().click();
-  await view(p).locator("[data-panels-menu]").click();
-  await p.getByRole("menuitemradio", { name: /^Right as tabs/ }).click();
-  await expect(view(p).locator('.pl-dock[data-dock="right"] .pl-panel-tab')).toHaveCount(2);
-  await view(p).locator('.pl-dock[data-dock="right"] [data-panel-tab="list"]').click();
-  await expect(view(p).locator('[data-panel="list"]')).toBeVisible();
-  await expect(view(p).locator('[data-panel="props"]')).toBeHidden();
-  await view(p).locator('[data-panel-hide="list"]').click();
-  await expect(view(p).locator('[data-panel="list"]')).toBeHidden();
-  await view(p).locator("[data-panels-menu]").click();
-  await p.getByRole("menuitem", { name: /^Reset panels/ }).click();
-  await expect(view(p).locator('.pl-dock[data-dock="left"] [data-panel="list"]')).toBeVisible();
-  await view(p).locator("[data-details-toggle]").first().click();
 
   // Tasks: Today holds the dated task; a task typed in plain words is read as it is typed and lands on its day with its alarm and priority.
   await tab(p, "tasks").click();
@@ -227,6 +211,12 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(inked.locator(".pl-card-more strong")).toHaveText("gold");
   await expect(inked.locator(".pl-card-tags .pl-card-tag")).toHaveText("cover");
   await expect(inked).toHaveClass(/has-colour/);
+  // Its tag at the top shows only the cards with it (the others hidden), and all again when clicked again.
+  const allCards = await view(p).locator(".pl-card:visible").count();
+  await view(p).locator('[data-board-tag="cover"]').click();
+  await expect(view(p).locator(".pl-card:visible")).toHaveCount(1);
+  await view(p).locator('[data-board-tag="cover"]').click();
+  await expect(view(p).locator(".pl-card:visible")).toHaveCount(allCards);
   // A column renamed in place.
   await view(p).locator('[data-col="0"] [data-col-rename]').click();
   await view(p).locator(".pl-col .pl-edit-in").fill("Ideas");
@@ -249,7 +239,9 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   const cell = view(p).locator(`.pl-day[data-day="${day}"]`);
   await expect(cell.locator(".pl-ev").filter({ hasText: "Life drawing" })).toHaveCount(1);
   await expect(cell.locator(".pl-ev.is-task").filter({ hasText: "Ink page 4" })).toHaveCount(1);
-  await cell.dblclick({ position: { x: 4, y: 4 } });
+  // (on the day's empty room, at its bottom: its top holds its number and its note's mark, a button of its own)
+  const cellBox = (await cell.boundingBox())!;
+  await cell.dblclick({ position: { x: cellBox.width / 2, y: cellBox.height - 3 } });
   const dlg = p.getByTestId("event-dialog");
   await dlg.locator('[name="title"]').fill("Figure class");
   await dlg.locator('[name="alarm"]').selectOption("15");

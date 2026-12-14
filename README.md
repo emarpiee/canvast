@@ -1707,7 +1707,6 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 | A note in the list | Its title (its title property, else its first heading, else its file name), its file name, its first words, its tags as chips in one row (more scroll sideways; a click shows the notes with that tag), its date and how many of its tasks are done |
 | The open note | In the notes editor beside the list, in a tab (see [Tabs and splits](#tabs-and-splits)); **Properties** on a tab bar shows the focused note's properties and details beside the notes (and hides them); **⋯** there splits it, places it on the canvas or shows it in the Library |
 | Panel edges | Drag the edge between two panels to size them (kept for next time); a double-click gives a panel back its width |
-| Panels | The sidebar, the list and Properties are panels, as in Obsidian: each one's head has its name, **⇄** (to the other side) and **×** (hide it). Drag a panel's name onto the other side, or beside another panel (they then show as tabs, one at a time). **Panels** at the top of the list shows or hides each one, puts a side's panels as tabs, and resets them; kept on this device |
 | Its own command | Each page (Go to Notes, Tasks, Kanban, Calendar) is a command: in the commands' list and Settings > Shortcuts |
 | A small screen | One pane at a time: the sidebar opens over the page from the button at its top left, a note opens over the list (✕ goes back), the day's list sits under the month, a kanban shows a column at a time |
 | Search | Finds notes by their title, file name, first words or tags, and tasks by their words or their note's name |
@@ -1764,7 +1763,7 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | Drag a column's edge | Sizes it (a double-click gives it its own width back); kept on this device |
 | A column's ✎ | Its title and colour (a colour fills its head; a card's fills the card, its words dark or light to be read) |
 | A column's **⋯** | Rename, move it left or right, delete it |
-| A tag above the columns | Shows only the cards with that `#tag` (several: every one); a card added then gets them too |
+| A tag above the columns | Shows only the cards with that `#tag` (several: every one; again: all); a card added then gets them too. The tags stay on one row, scrolled sideways with the wheel |
 | **Titles only** | Each card's title alone, without its content and tags |
 | **Text** | The kanban's Markdown, in the notes editor |
 | **Import** (beside **+ Kanban**) | A kanban from CryptPad (its exported `.json`), from Trello (its `.json`), or a kanban note (`.md`), made a kanban note: columns, cards, their content, tags and colours |
