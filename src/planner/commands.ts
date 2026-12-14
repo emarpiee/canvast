@@ -74,6 +74,12 @@ export function plannerCommands(h: PlannerHost): Command[] {
     { name: "raw", type: "text", doc: "The task's line as written", required: true },
   ] as const;
   const boardOpt = { name: "board", type: "id", doc: "The board's hash", required: true } as const;
+  /** The card at its place; when `was` (its words as read) is given and the card there has other words (the kanban changed meanwhile), the card with those words. */
+  const cardAt = (b: ReturnType<typeof readBoard>, col: number, card: number, was: unknown): ReturnType<typeof readBoard>["columns"][number]["cards"][number] | null => {
+    const here = b.columns[col]?.cards[card];
+    if (typeof was !== "string" || here?.text === was) return here ?? null;
+    return b.columns.flatMap((c) => c.cards).find((c) => c.text === was) ?? null;
+  };
   const calOpt = { name: "calendar", type: "id", doc: "The calendar's hash", required: true } as const;
 
   return [
@@ -208,24 +214,26 @@ export function plannerCommands(h: PlannerHost): Command[] {
       exec: (o) => rewrite(str(o, "note"), (text) => removeTask(text, { line: num(o, "line"), raw: str(o, "raw") })),
     },
     {
-      id: "planner.addCard", group: "Kanban", title: "Add card", icon: ICONS.squarePlus, hint: "A card at the end of a column", risk: "edit", why: writable,
-      options: [boardOpt, { name: "col", type: "number", doc: "The column, from 0", required: true }, { name: "text", type: "text", doc: "Its title (#tags in it are its tags)", required: true }],
+      id: "planner.addCard", group: "Kanban", title: "Add card", icon: ICONS.squarePlus, hint: "A card at the top or end of a column", risk: "edit", why: writable,
+      options: [boardOpt, { name: "col", type: "number", doc: "The column, from 0", required: true }, { name: "text", type: "text", doc: "Its title (#tags in it are its tags)", required: true }, { name: "top", type: "boolean", doc: "At the top of the column (else at its end)" }],
       exec: (o) => {
         const text = str(o, "text").replace(/\s+/g, " ").trim();
         if (!text) return Promise.resolve(fail("Say what the card is."));
         return boardEdit(str(o, "board"), (b) => {
           const c = b.columns[num(o, "col")];
           if (!c) return null;
-          c.cards.push({ text, checked: c.complete, more: [] });
+          const made = { text, checked: c.complete, more: [] };
+          if (o["top"] === true) c.cards.unshift(made);
+          else c.cards.push(made);
           return b;
         });
       },
     },
     {
       id: "planner.editCard", group: "Kanban", title: "Edit card", icon: ICONS.textCursorInput, hint: "Change a card's words", risk: "edit", why: writable,
-      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }, { name: "text", type: "text", doc: "Its words" }, { name: "checked", type: "boolean", doc: "Ticked" }, { name: "body", type: "text", doc: "Its content (Markdown)" }, { name: "colour", type: "text", doc: "Its colour (#rrggbb), or none" }],
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }, { name: "text", type: "text", doc: "Its words" }, { name: "checked", type: "boolean", doc: "Ticked" }, { name: "body", type: "text", doc: "Its content (Markdown)" }, { name: "colour", type: "text", doc: "Its colour (#rrggbb), or none" }, { name: "was", type: "text", doc: "Its words as written when it was read: the card is found by them if it moved meanwhile" }],
       exec: (o) => boardEdit(str(o, "board"), (b) => {
-        const c = b.columns[num(o, "col")]?.cards[num(o, "card")];
+        const c = cardAt(b, num(o, "col"), num(o, "card"), o["was"]);
         if (!c) return null;
         if (str(o, "text").trim()) c.text = str(o, "text").trim().replace(/\s*\n\s*/g, " ");
         // (its content: the lines indented under it, as the plugin writes a card's other lines; an empty one indented too, so it stays the card's)
@@ -241,11 +249,11 @@ export function plannerCommands(h: PlannerHost): Command[] {
     },
     {
       id: "planner.removeCard", group: "Kanban", title: "Delete card", icon: ICONS.trash2, hint: "Take a card off the kanban", risk: "confirm", why: writable,
-      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }],
+      options: [boardOpt, { name: "col", type: "number", doc: "The column", required: true }, { name: "card", type: "number", doc: "The card", required: true }, { name: "was", type: "text", doc: "Its words as written when it was read: the card is found by them if it moved meanwhile" }],
       exec: (o) => boardEdit(str(o, "board"), (b) => {
-        const c = b.columns[num(o, "col")];
-        if (!c?.cards[num(o, "card")]) return null;
-        c.cards.splice(num(o, "card"), 1);
+        const c = cardAt(b, num(o, "col"), num(o, "card"), o["was"]);
+        if (!c) return null;
+        for (const col of b.columns) if (col.cards.includes(c)) col.cards.splice(col.cards.indexOf(c), 1);
         return b;
       }),
     },

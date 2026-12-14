@@ -3411,3 +3411,24 @@ test("deleted library items stay deleted after a restart: an unused one goes to 
     }
   }
 });
+
+test("the Notes view's calendar on the desktop: with no calendar yet, a double-click on a day and the Event button open the event dialog, and the event is saved into a .ics file", async () => {
+  const ws = tempDir("canvast-calendar-");
+  const { app, page } = await launch(ws);
+  await command(page, "go.notes", { tab: "calendar" });
+  const day = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
+  const cell = page.locator(`#notes-view .pl-day[data-day="${day}"]`);
+  await cell.dblclick({ position: { x: 4, y: 4 } });
+  const dlg = page.getByTestId("event-dialog");
+  await expect(dlg, `the event dialog (notices: ${await page.locator("#notices").textContent()})`).toBeVisible({ timeout: 15_000 });
+  await dlg.locator('[name="title"]').fill("Life drawing");
+  await dlg.locator("button[value=ok]").click();
+  await expect(cell.locator(".pl-ev").filter({ hasText: "Life drawing" })).toHaveCount(1);
+  // The Event button, now that a calendar is there.
+  await page.locator('#notes-view [data-new-event]').click();
+  await expect(dlg).toBeVisible();
+  await dlg.locator('[name="title"]').fill("Ink day");
+  await dlg.locator("button[value=ok]").click();
+  await expect.poll(() => files(ws).filter((f) => f.endsWith(".ics")).map((f) => readFileSync(join(ws, f), "utf8")).join(""), { timeout: 15_000 }).toContain("SUMMARY:Ink day");
+  await app.close();
+});

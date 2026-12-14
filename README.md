@@ -1610,6 +1610,7 @@ Keep the notes beside the picture they are about, and edit them there.
 | **Automatic dates** | Both properties are always there, not editable or removable in the details panel (also before the first save). A save writes the time into modified, and into created when the note has none (from when it came into the library). Their names (`created-on`, say) and the **Date format** (`YYYY-MM-DDTHH:mm`) are settings; sorting and date searches need the numbers in that order |
 | **Title** | *First heading*: a save writes the first H1 into the title property, which is then not editable or removable there. With no H1 the title stays. The title shown for a note is the file's name (as in Obsidian); a `title:` property is one of its properties |
 | **Rename on save** | A save names the file from **File name source** (*First heading* or *Title property*), in **File name style**: *Keep as written* (only what a file cannot hold changes: `My Note: Part 1` → `My Note- Part 1.md`) or *Clean* (`my_note-part_1.md`), the two rules of Keep file names. The links to it in other notes follow, and it is a step of the library's undo (the next save renames it again). Turning it on renames nothing until a note is saved. With nothing to name it by (no heading or title, or only marks such as `# ???`) the name stays; when another note has the name first, the file and the item end in `-2`, and stay so until the name wanted changes. In the desktop app with Keep file names off, a note named as written gets a tidy file, and its item that name |
+| **Rename day notes** | Off: with Rename on save, a day note (named by its day, such as `2026-12-14`, or with its day as its heading) keeps its name, so the Notes view finds it by it. On: it is renamed as the other notes are |
 | **Pasted notes** | A title or created pasted with a note is kept over what the note had for that save; modified becomes the time of the save. Links rewritten after a rename do not count as a save |
 
 Plain text notes are left alone by all of these.
@@ -1736,12 +1737,14 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | --- | --- |
 | **New kanban** | A kanban with To do, Doing and Done |
 | Drag a card | Moves it, within a column or to another. While dragging, **Drop here to delete** shows under the columns |
-| Click a card | Opens it: its **Title**, its **Content** (written in the notes editor, with its toolbar; drawn on the card), its **Tags** and its **Colour**. What you change is saved as you change it; **Close** or Escape ends it; **Delete** |
-| Type in a column's box, Enter | A new card at its end (`#tags` in it are its tags) |
+| Click a card's title | Rename it in place (Enter keeps it; on the last card of a column, Enter starts a new card under it; Escape leaves it) |
+| A card's ✎ | Opens it: its **Title**, its **Content** (written in the notes editor, with its toolbar; drawn on the card), its **Tags** and its **Colour** (**None** or one of eight). What you change is saved as you change it; **Close** or Escape ends it; **Delete** |
+| The buttons at a column's foot | Add a card at its top or at its end, written in place: Enter adds it and starts the next, Escape stops (`#tags` in it are its tags) |
 | Click a column's name | Rename it in place (Enter keeps it, Escape leaves it) |
 | Drag a column's head | Moves the column |
 | Drag a column's edge | Sizes it (a double-click gives it its own width back); kept on this device |
-| A column's **⋯** | Rename, **Edit** (its title and colour), move it left or right, delete it |
+| A column's ✎ | Its title and colour (a colour fills its head; a card's fills the card, its words dark or light to be read) |
+| A column's **⋯** | Rename, move it left or right, delete it |
 | A tag above the columns | Shows only the cards with that `#tag` (several: every one); a card added then gets them too |
 | **Titles only** | Each card's title alone, without its content and tags |
 | **Text** | The kanban's Markdown, in the notes editor |

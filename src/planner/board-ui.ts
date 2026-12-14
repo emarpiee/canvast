@@ -37,6 +37,8 @@ export class BoardView {
   private stale = false;
   /** Told after each drawing: its cards, those done, and those the tag filter shows (the Notes view's status bar). */
   onState: ((s: { cards: number; done: number; shown: number }) => void) | null = null;
+  /** Waiting for the next drawing (a card added: the next one is written in after it). */
+  private readonly drawn: Array<() => void> = [];
   /** What it showed at its last drawing. */
   state: { cards: number; done: number; shown: number } | null = null;
 
@@ -81,17 +83,19 @@ export class BoardView {
     const bar = `<div class="pl-board-bar">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}<label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
     this.el.innerHTML = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
       .map((c, ci) => {
-        return `<section class="pl-col${c.colour ? " has-colour" : ""}" data-col="${ci}" aria-label="${esc(c.title)}"${c.colour ? ` style="--col:${esc(c.colour)}"` : ""}>
-          <header class="pl-col-head" draggable="true" title="Drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Rename: ${esc(c.title)}">${esc(c.title)}</button><span class="pl-count" title="${esc(plural(c.cards.length, "card"))}">${c.cards.length}</span><button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.renameColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
+        const ink = c.colour ? ` style="--col:${esc(c.colour)};--col-ink:var(${inkOn(c.colour)})"` : "";
+        return `<section class="pl-col${c.colour ? " has-colour" : ""}" data-col="${ci}" aria-label="${esc(c.title)}"${ink}>
+          <header class="pl-col-head" draggable="true" title="Drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Rename: ${esc(c.title)}">${esc(c.title)}</button><span class="pl-count" title="${esc(plural(c.cards.length, "card"))}">${c.cards.length}</span><button type="button" class="layer-btn" data-col-edit data-command="planner.columnColour" aria-label="Edit the column ${esc(c.title)}" title="Its title and colour">${ICONS.pencil}</button><button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.moveColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
           <ol class="pl-cards" data-cards="${ci}">${cols[ci]!
-            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}" draggable="true" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)}"` : ""} title="Click to open it; drag to move it"><span class="pl-card-body"><span class="pl-card-text">${taskWords(p.title)}</span>${card.more.length ? `<div class="pl-card-more">${cleanHtml(renderMarkdown(cardContent(card.more)))}</div>` : ""}${p.tags.length ? `<span class="pl-card-tags">${p.tags.map((x) => `<span class="tag-chip">#${esc(x)}</span>`).join("")}</span>` : ""}</span></li>`)
+            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}" draggable="true" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)};--card-ink:var(${inkOn(card.colour)})"` : ""} title="Drag to move it"><div class="pl-card-head"><span class="pl-card-text" data-card-title data-command="planner.editCard" title="Click to rename it">${taskWords(p.title)}</span><button type="button" class="layer-btn pl-card-edit" data-card-edit data-command="planner.editCard" aria-label="Edit the card" title="Its title, content, tags and colour">${ICONS.pencil}</button></div>${card.more.length ? `<div class="pl-card-more">${cleanHtml(renderMarkdown(cardContent(card.more)))}</div>` : ""}${p.tags.length ? `<span class="pl-card-tags">${p.tags.map((x) => `<span class="tag-chip">#${esc(x)}</span>`).join("")}</span>` : ""}</li>`)
             .join("")}</ol>
-          <input type="text" class="pl-add" data-add-card="${ci}" data-command="planner.addCard" placeholder="+ Add a card" aria-label="Add a card to ${esc(c.title)}" title="Enter adds it; #tags in it are its tags">
+          <footer class="pl-col-foot"><button type="button" class="layer-btn" data-add-card="${ci}" data-top data-command="planner.addCard" aria-label="Add a card at the top of ${esc(c.title)}" title="Add a card at the top">${ICONS.arrowUpToLine}</button><button type="button" class="layer-btn" data-add-card="${ci}" data-command="planner.addCard" aria-label="Add a card to ${esc(c.title)}" title="Add a card at the end">${ICONS.plus}</button></footer>
         </section>${colGripHtml("Resize the column", `data-col-grip="${esc(c.title)}"`)}`;
       })
       .join("")}<section class="pl-col is-new"><input type="text" class="pl-add" data-add-col data-command="planner.addColumn" placeholder="+ Add a column" aria-label="Add a column"></section></div><div class="pl-board-trash" data-card-trash hidden>${ICONS.trash2}Drop here to delete</div>`;
     const board = this.el.querySelector<HTMLElement>(".pl-board");
     if (board) board.scrollLeft = scroll;
+    for (const fn of this.drawn.splice(0)) fn();
     // (each column's width, dragged at its edge: kept on this device by the kanban's name and the column's)
     const settings = this.store.deps.settings;
     for (const g of this.el.querySelectorAll<HTMLElement>("[data-col-grip]")) {
@@ -129,16 +133,23 @@ export class BoardView {
     // view-state: (each control runs its command: planner.editCard, planner.renameColumn and the others of a column's menu)
     el.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
+      const colOf = (x: HTMLElement): number => Number(x.closest<HTMLElement>("[data-col]")!.dataset["col"]);
       const more = t.closest<HTMLElement>("[data-col-more]");
-      if (more) return this.columnMenu(more, Number(more.closest<HTMLElement>("[data-col]")!.dataset["col"]));
+      if (more) return this.columnMenu(more, colOf(more));
+      const colEdit = t.closest<HTMLElement>("[data-col-edit]");
+      if (colEdit) return void columnDialog(this.store, this.hash, colOf(colEdit));
+      const add = t.closest<HTMLElement>("[data-add-card]");
+      if (add) return this.addCard(Number(add.dataset["addCard"]), add.hasAttribute("data-top"));
+      const cardEdit = t.closest<HTMLElement>("[data-card-edit]");
+      if (cardEdit) return this.open(cardEdit.closest<HTMLElement>("[data-card]")!);
+      const title = t.closest<HTMLElement>("[data-card-title]");
+      if (title && !t.closest(".pl-card-text a")) return this.renameCard(title);
       const ren = t.closest<HTMLElement>("[data-col-rename]");
       if (ren) return this.rename(ren, Number(ren.closest<HTMLElement>("[data-col]")!.dataset["col"]));
       const tag = t.closest<HTMLElement>("[data-board-tag]");
       if (tag) return void (this.tags.has(tag.dataset["boardTag"]!) ? this.tags.delete(tag.dataset["boardTag"]!) : this.tags.add(tag.dataset["boardTag"]!), this.render());
-      // (a link in a card's content does not take the app away: the card opens, where it can be followed from its note)
+      // (a link in a card's content does not take the app away)
       if (t.closest(".pl-card-more a")) e.preventDefault();
-      const card = t.closest<HTMLElement>("[data-card]");
-      if (card && !t.closest("button, input")) this.open(card);
     });
     // view-state: (titles only: how the cards show)
     el.addEventListener("change", (e) => {
@@ -147,16 +158,11 @@ export class BoardView {
     // commands: (Enter in a column's box runs planner.addCard; in the last box, planner.addColumn; in a card being edited, planner.editCard)
     el.addEventListener("keydown", (e) => {
       const t = e.target as HTMLInputElement;
-      if (t.matches("[data-add-card], [data-add-col]") && e.key === "Enter" && t.value.trim()) {
+      if (t.matches("[data-add-col]") && e.key === "Enter" && t.value.trim()) {
         e.preventDefault();
         const v = t.value.trim();
         t.value = "";
-        if (t.dataset["addCol"] !== undefined) void this.run("planner.addColumn", { title: v });
-        else {
-          // (a card added while tags filter the cards has them too, so it shows)
-          const tags = [...this.tags].filter((x) => !new RegExp(`(^|\\s)#${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(v)).map((x) => ` #${x}`).join("");
-          void this.run("planner.addCard", { col: Number(t.dataset["addCard"]), text: v + tags }).then(() => el.querySelector<HTMLInputElement>(`[data-add-card="${t.dataset["addCard"]}"]`)?.focus());
-        }
+        void this.run("planner.addColumn", { title: v });
       } else if (e.key === "Enter" && t.matches(".pl-card")) this.open(t);
     });
     // Drag a card: the place it would go shows as a line between cards.
@@ -261,33 +267,90 @@ export class BoardView {
     void cardDialog(this.store, this.hash, Number(li.closest<HTMLElement>("[data-col]")?.dataset["col"]), Number(li.dataset["card"]));
   }
 
-  /** A column's name written in place: Enter keeps it, Esc leaves it. */
-  private rename(btn: HTMLElement, col: number): void {
-    const was = btn.textContent ?? "";
+  /**
+   * Words written in place (as CryptPad's kanban does: a column's name, a card's title, a new card): `at` gives way to a box with
+   * `value`; Enter keeps what is written (`done(v, true)`), leaving the box keeps it too (`done(v, false)`), Escape leaves it
+   * (`done(null, false)`). Nothing is drawn again under it until it is done.
+   */
+  private writeIn(at: HTMLElement, value: string, label: string, command: string, done: (v: string | null, enter: boolean) => void): void {
     const input = document.createElement("input");
     input.type = "text";
     input.className = "pl-add pl-col-name";
-    input.value = was;
-    input.setAttribute("aria-label", "The column's name");
-    input.dataset["command"] = "planner.renameColumn";
-    btn.replaceWith(input);
+    input.value = value;
+    input.setAttribute("aria-label", label);
+    input.dataset["command"] = command;
+    at.replaceWith(input);
     this.editing = true;
     input.focus();
     input.select();
-    const done = (keep: boolean): void => {
-      if (!this.editing) return;
+    let over = false;
+    const end = (v: string | null, enter: boolean): void => {
+      if (over) return;
+      over = true;
       this.editing = false;
-      const v = input.value.trim();
-      if (keep && v && v !== was) void this.run("planner.renameColumn", { col, title: v });
-      else void this.render();
+      done(v, enter);
     };
-    // commands: (Enter runs planner.renameColumn; Esc leaves the name as it was)
+    // commands: (Enter keeps the words, Escape leaves them: the caller runs its command)
     input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") (e.preventDefault(), done(true));
-      else if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), done(false));
+      if (e.key === "Enter") (e.preventDefault(), e.stopPropagation(), end(input.value.trim(), true));
+      else if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), end(null, false));
     });
-    // commands: (leaving the box keeps the name, as Enter: planner.renameColumn)
-    input.addEventListener("blur", () => done(true));
+    // commands: (leaving the box keeps the words, as Enter does)
+    input.addEventListener("blur", () => end(input.value.trim(), false));
+  }
+
+  /** A column's name written in place. */
+  private rename(btn: HTMLElement, col: number): void {
+    const was = btn.textContent ?? "";
+    this.writeIn(btn, was, "The column's name", "planner.renameColumn", (v) => {
+      if (v && v !== was) void this.run("planner.renameColumn", { col, title: v });
+      else void this.render();
+    });
+  }
+
+  /** A card's title written in place (its tags kept); Enter on the last card of its column starts a new one under it. */
+  private renameCard(title: HTMLElement): void {
+    const li = title.closest<HTMLElement>("[data-card]")!;
+    const col = Number(li.closest<HTMLElement>("[data-col]")!.dataset["col"]), card = Number(li.dataset["card"]);
+    void this.store.readText(this.hash).then((text) => {
+      const c = text ? readBoard(text).columns[col]?.cards[card] : undefined;
+      if (!c || !title.isConnected) return;
+      const { title: now, tags } = cardParts(c.text);
+      const last = !li.nextElementSibling;
+      this.writeIn(title, now, "The card's title", "planner.editCard", (v, enter) => {
+        const next = enter && last ? this.nextDrawing() : null;
+        if (v && v !== now) void this.run("planner.editCard", { col, card, was: c.text, text: [v, ...tags.map((x) => `#${x}`)].join(" ") });
+        else void this.render();
+        if (next) void next.then(() => this.addCard(col, false));
+      });
+    });
+  }
+
+  /** A new card written in place at the top or the end of a column (the tags filtered by go with it); Enter adds it and starts the next. */
+  private addCard(col: number, top: boolean): void {
+    const list = this.el.querySelector<HTMLElement>(`[data-cards="${col}"]`);
+    if (!list) return;
+    const li = document.createElement("li");
+    li.className = "pl-card is-new";
+    const slot = document.createElement("span");
+    li.append(slot);
+    if (top) list.prepend(li);
+    else list.append(li);
+    this.writeIn(slot, "", "A new card's title", "planner.addCard", (v, enter) => {
+      li.remove();
+      if (!v) return void this.render();
+      // (a card added while tags filter the cards has them too, so it shows)
+      const tags = [...this.tags].filter((x) => !new RegExp(`(^|\\s)#${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(v)).map((x) => ` #${x}`).join("");
+      const next = enter ? this.nextDrawing() : null;
+      void this.run("planner.addCard", { col, text: v + tags, ...(top ? { top: true } : {}) });
+      if (next) void next.then(() => this.addCard(col, top));
+    });
+    if (!top) li.scrollIntoView({ block: "nearest" });
+  }
+
+  /** The next drawing of the kanban (after a change shown). */
+  private nextDrawing(): Promise<void> {
+    return new Promise((done) => this.drawn.push(done));
   }
 
   private columnMenu(anchor: HTMLElement, col: number): void {
@@ -297,7 +360,6 @@ export class BoardView {
       if (!b || !c) return;
       openMoreMenu(anchor, [
         { label: "Rename", icon: ICONS.textCursorInput, hint: "Give the column another name", command: "planner.renameColumn", run: () => { const btn = this.el.querySelector<HTMLElement>(`[data-col="${col}"] [data-col-rename]`); if (btn) this.rename(btn, col); } },
-        { label: "Edit", icon: ICONS.palette, hint: "Its title and colour", command: "planner.columnColour", run: () => void columnDialog(this.store, this.hash, col) },
         { label: "Move left", icon: ICONS.arrowLeft, hint: "One place to the left", disabled: col === 0, command: "planner.moveColumn", run: () => void this.run("planner.moveColumn", { col, to: col - 1 }) },
         { label: "Move right", icon: ICONS.arrowRight, hint: "One place to the right", disabled: col === b.columns.length - 1, command: "planner.moveColumn", run: () => void this.run("planner.moveColumn", { col, to: col + 1 }) },
         { label: "Delete", icon: ICONS.trash2, hint: c.cards.length ? `With its ${plural(c.cards.length, "card")}` : "The empty column", danger: true, sep: true, command: "planner.removeColumn", run: () => void (async () => { if (c.cards.length && !(await confirmDialog({ title: `Delete “${c.title}”?`, lines: [`Its ${plural(c.cards.length, "card")} go with it.`], confirmLabel: "Delete", danger: true }))) return; void this.run("planner.removeColumn", { col }); })() },
@@ -305,6 +367,15 @@ export class BoardView {
     });
   }
 }
+
+/** The words' colour on a colour (dark on a light one, light on a dark one), as a token's name. */
+const inkOn = (hex: string): string => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "--ink-on-light" : "--ink-on-dark";
+};
 
 /** The element an event is on: in Firefox a drag's target can be the words' text node inside it. */
 export const elementOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? (t as HTMLElement) : t instanceof Node ? t.parentElement : null);

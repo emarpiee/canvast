@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.79 — Kanban as CryptPad's, day notes keep their names (2026-12-14)
+
+- **Changed:** a kanban works as CryptPad's: a click on a card's title renames it in place (Enter on the last card starts a new one), its ✎ opens the card; each column has a ✎ (its title and colour) and, at its foot, a button that adds a card at its top and one that adds it at its end, written in place (Enter adds it and starts the next, Escape stops); columns are lanes as tall as the kanban; a card's or a column's colour fills it, its words dark or light to be read ([Kanban](README.md#kanban))
+- **Fixed:** a card's window wrote what was typed into another card when the kanban changed while it was open (a card added or moved): a change finds its card by its words ([Kanban](README.md#kanban))
+- **Changed:** a card's colours begin with **None** (it was a ✕) ([Kanban](README.md#kanban))
+- **Added:** **Rename day notes** in Settings > Notes, off: with Rename on save, a day note (named by its day, or with its day as its heading) keeps its name ([Saving notes](README.md#saving-notes))
+- **Fixed:** the calendar's Event button or a double-click that could not make the first calendar did nothing at all; it now says why ([Calendar](README.md#calendar))
+
+### For developers
+
+- `planner.addCard` takes `top`; `planner.editCard` and `planner.removeCard` take `was` (the card's words as read). A desktop test opens the first event of a new workspace's calendar.
+
 ## 1.4.78 — Status bars, kanban widths (2026-12-14)
 
 - **Added:** the Notes view's pages have the Library's status bar: the notes listed, the open note's words and when it changed, and the list's order (Notes); open, today, late and done (Tasks); cards and how many the tags show (Kanban); the chosen day's events and tasks (Calendar) ([The Notes view](README.md#the-notes-view))

@@ -125,12 +125,33 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   if (test.info().project.name === "firefox") await command(p, "planner.moveCard", { board: await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === "Studio board.md")!.hash)), fromCol: 0, fromCard: 0, toCol: 1, toCard: 0 });
   else await card.dragTo(view(p).locator('[data-cards="1"]'));
   await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/## Done\n\n\*\*Complete\*\*\n- \[x\] Sketch thumbnails/);
-  // A card added at the end of a column.
-  await view(p).locator('[data-add-card="0"]').fill("Ink cover");
-  await view(p).locator('[data-add-card="0"]').press("Enter");
+  // A card added at the end of a column, written in place (as CryptPad's kanban): Enter adds it and starts the next, Escape stops.
+  await view(p).locator('[data-add-card="0"]:not([data-top])').click();
+  await view(p).locator(".pl-card.is-new input").fill("Ink cover");
+  await view(p).locator(".pl-card.is-new input").press("Enter");
   await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/- \[ \] Pick a palette\n- \[ \] Ink cover/);
+  await expect(view(p).locator(".pl-card.is-new input")).toBeFocused();
+  await view(p).locator(".pl-card.is-new input").press("Escape");
+  await expect(view(p).locator(".pl-card.is-new")).toHaveCount(0);
+  // One at the top.
+  await view(p).locator('[data-add-card="0"][data-top]').click();
+  await view(p).locator(".pl-card.is-new input").fill("Warm up");
+  await view(p).locator(".pl-card.is-new input").press("Escape");
+  await view(p).locator('[data-add-card="0"][data-top]').click();
+  await view(p).locator(".pl-card.is-new input").fill("Warm up");
+  await view(p).locator(".pl-card.is-new input").blur();
+  await expect.poll(() => fileText(p, "Studio board.md")).toMatch(/## To do\n\n- \[ \] Warm up\n/);
+  // A card's title renamed in place by a click on it.
+  await view(p).locator(".pl-card-text", { hasText: "Warm up" }).click();
+  await view(p).locator(".pl-card .pl-col-name").fill("Warm-up sketches");
+  await view(p).locator(".pl-card .pl-col-name").press("Escape");
+  await expect(view(p).locator(".pl-card-text", { hasText: "Warm up" })).toHaveCount(1);
+  await view(p).locator(".pl-card-text", { hasText: "Warm up" }).click();
+  await view(p).locator(".pl-card .pl-col-name").fill("Warm-up sketches");
+  await view(p).locator(".pl-card .pl-col-name").press("Tab");
+  await expect.poll(() => fileText(p, "Studio board.md")).toContain("- [ ] Warm-up sketches\n");
   // A card opened by a click (a card, not a task): its content written in the notes editor (two paragraphs), a tag and a colour.
-  await view(p).locator(".pl-card").filter({ hasText: "Ink cover" }).locator(".pl-card-text").click();
+  await view(p).locator(".pl-card").filter({ hasText: "Ink cover" }).locator("[data-card-edit]").click();
   const cardDlg = p.getByTestId("card-dialog");
   await cardDlg.locator(".cm-content").click();
   await p.keyboard.type("Blue and **gold**");

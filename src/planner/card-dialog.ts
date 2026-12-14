@@ -25,9 +25,12 @@ export const cardParts = (text: string): { title: string; tags: string[] } => ({
 });
 
 const colourRow = (now: string | undefined, command: string): string =>
-  fieldHtml("Colour", `<div class="pl-swatches" role="radiogroup" aria-label="Colour">${["", ...CARD_COLOURS].map((c) => `<button type="button" class="pl-swatch${c ? "" : " is-none"}" role="radio" data-colour="${c}" data-command="${command}" aria-checked="${(now ?? "") === c}" ${c ? `style="--sw:${c}"` : ""} aria-label="${c ? `Colour ${c}` : "No colour"}" title="${c ? "This colour" : "No colour"}">${c ? "" : ICONS.x}</button>`).join("")}</div>`);
+  fieldHtml("Colour", `<div class="pl-swatches" role="radiogroup" aria-label="Colour"><button type="button" class="tag-chip is-filter pl-swatch-none" role="radio" data-colour="" data-command="${command}" aria-checked="${!now}" aria-pressed="${!now}" title="No colour">None</button>${CARD_COLOURS.map((c) => `<button type="button" class="pl-swatch" role="radio" data-colour="${c}" data-command="${command}" aria-checked="${now === c}" style="--sw:${c}" aria-label="Colour ${c}" title="This colour"></button>`).join("")}</div>`);
 const markColour = (dlg: HTMLElement, c: string): void => {
-  for (const b of dlg.querySelectorAll<HTMLElement>("[data-colour]")) b.setAttribute("aria-checked", String(b.dataset["colour"] === c));
+  for (const b of dlg.querySelectorAll<HTMLElement>("[data-colour]")) {
+    b.setAttribute("aria-checked", String(b.dataset["colour"] === c));
+    if (b.hasAttribute("aria-pressed")) b.setAttribute("aria-pressed", String(b.dataset["colour"] === c));
+  }
 };
 
 export async function cardDialog(store: PlannerStore, board: string, col: number, card: number): Promise<void> {
@@ -54,12 +57,15 @@ export async function cardDialog(store: PlannerStore, board: string, col: number
   };
   drawTags();
   let gone = false;
+  // (the card is found by its words as last written, not only by its place: the kanban may change while it is open)
+  let was = c.text;
   // (each change waits for the one before it: the store shows it at once, so this only keeps their order)
   let queue: Promise<unknown> = Promise.resolve();
   const edit = (o: Record<string, unknown>): Promise<unknown> =>
     (queue = queue.then(async () => {
       if (gone) return;
-      const r = await runCommand("planner.editCard", { board, col, card, ...o });
+      const r = await runCommand("planner.editCard", { board, col, card, was, ...o });
+      if (r.ok && typeof o["text"] === "string") was = o["text"].trim().replace(/\s*\n\s*/g, " ");
       if (!r.ok) (store.deps.session.editor.message = r.error), store.deps.session.editor.changed();
     }));
   const words = (): string => [title.value.trim() || parts.title || c.text, ...tags.map((x) => `#${x}`)].join(" ");
@@ -88,7 +94,7 @@ export async function cardDialog(store: PlannerStore, board: string, col: number
       else if (b.dataset["colour"] !== undefined) (colour = b.dataset["colour"]), markColour(dlg, colour), void edit({ colour: colour || "none" });
       else if (b.value === "delete")
         void (queue = queue.then(async () => {
-          const r = await runCommand("planner.removeCard", { board, col, card });
+          const r = await runCommand("planner.removeCard", { board, col, card, was });
           if (r.ok) (gone = true), dlg.close();
         }));
       else if (b.value === "close") dlg.close();

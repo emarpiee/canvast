@@ -1,6 +1,7 @@
 // What a save may change by itself, all of it off until asked for: a note's title, when it was created, when it was last saved, and its file's name. Pure, but for the settings.
 import { dateWords } from "../doc/date-words";
 import { cleanNoteName, isClashOf } from "../doc/file-names";
+import { dayOfNote } from "../planner/dates";
 import { fileMeta, withFrontmatter, splitFrontmatter, type Prop } from "./frontmatter";
 
 /** A moment in a format's words, as Obsidian's date formats write them: `YYYY-MM-DDTHH:mm`. What is in `[brackets]`, and any other letter, stays as it is. */
@@ -22,11 +23,13 @@ export interface AutoDates {
   rename: boolean;
   nameFrom: "h1" | "title";
   nameStyle: "kept" | "clean";
+  /** Day notes are renamed too (else a day note keeps its name). */
+  renameDays: boolean;
 }
 export const DATE_FORMAT = "YYYY-MM-DDTHH:mm";
 /** The settings these come from. */
-export const AUTO_NOTE_SETTINGS: readonly string[] = ["notes.autoDates", "notes.titleKey", "notes.titleFrom", "notes.createdKey", "notes.modifiedKey", "notes.dateFormat", "notes.renameOnSave", "notes.nameFrom", "notes.nameStyle"];
-let auto: AutoDates = { on: false, created: "created", modified: "modified", format: DATE_FORMAT, title: "title", titleFrom: "off", rename: false, nameFrom: "h1", nameStyle: "kept" };
+export const AUTO_NOTE_SETTINGS: readonly string[] = ["notes.autoDates", "notes.titleKey", "notes.titleFrom", "notes.createdKey", "notes.modifiedKey", "notes.dateFormat", "notes.renameOnSave", "notes.nameFrom", "notes.nameStyle", "notes.renameDays"];
+let auto: AutoDates = { on: false, created: "created", modified: "modified", format: DATE_FORMAT, title: "title", titleFrom: "off", rename: false, nameFrom: "h1", nameStyle: "kept", renameDays: false };
 /** Set by the app from the settings (an empty name or format: the usual one). */
 export const setAutoDates = (a: AutoDates): void => void (auto = { ...a, created: a.created.trim() || "created", modified: a.modified.trim() || "modified", format: a.format.trim() || DATE_FORMAT, title: a.title.trim() || "title" });
 export const autoDates = (): Readonly<AutoDates> => auto;
@@ -96,6 +99,8 @@ export function noteFileName(kind: "md" | "txt", file: string, current: string, 
   if (base === "file" && words.toLowerCase() !== "file") return null; // (all of it was cleaned away)
   const ext = /\.[A-Za-z0-9]{1,8}$/.exec(current)?.[0] ?? ".md";
   const stem = current.toLowerCase().endsWith(ext.toLowerCase()) ? current.slice(0, -ext.length) : current;
+  // (a day note, by its name or its heading, keeps its name: the Notes view finds it by it; unless Rename day notes is on)
+  if (!auto.renameDays && dayOfNote(stem, file)) return null;
   if (stem === base || isClashOf(stem, base, 999)) return null;
   return `${base}${ext}`;
 }

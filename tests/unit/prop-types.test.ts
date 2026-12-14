@@ -61,7 +61,7 @@ describe("property types", () => {
 describe("what a save changes by itself", () => {
   const AT = new Date(2026, 10, 4, 15, 7, 9);
   const now = AT.getTime();
-  const off = { on: false, created: "created", modified: "modified", format: "YYYY-MM-DDTHH:mm", title: "title", titleFrom: "off" as const, rename: false, nameFrom: "h1" as const, nameStyle: "kept" as const };
+  const off = { on: false, created: "created", modified: "modified", format: "YYYY-MM-DDTHH:mm", title: "title", titleFrom: "off" as const, rename: false, nameFrom: "h1" as const, nameStyle: "kept" as const, renameDays: false };
   it("formats a moment; brackets and other letters stay", () => {
     expect(formatNoteDate(AT, "YYYY-MM-DDTHH:mm:ss")).toBe("2026-11-04T15:07:09");
     expect(formatNoteDate(AT, "ddd D MMM YY, h:mm A [at] [home]")).toBe("Wed 4 Nov 26, 3:07 PM at home");
@@ -110,6 +110,10 @@ describe("what a save changes by itself", () => {
     expect(name("---\ntitle: From Title\n---\n# Head\n", "old.md", { nameFrom: "title" })).toBe("From Title.md");
     expect(name("# Head\n", "old.md", { nameFrom: "title" }, "In the library")).toBe("In the library.md");
     expect(name("# Report v1.2\n"), "a dot is no extension").toBe("Report v1.2.md");
+    // A day note keeps its name (by its name or its heading), unless Rename day notes is on.
+    expect(name("# Wednesday 21 October 2026\n", "2026-10-21.md"), "a day note").toBeNull();
+    expect(name("# Wednesday 21 October 2026\n", "inbox.md"), "a day note by its heading").toBeNull();
+    expect(name("# Wednesday 21 October 2026\n", "2026-10-21.md", { renameDays: true })).toBe("Wednesday 21 October 2026.md");
     expect(name("# ???\n"), "nothing usable").toBeNull();
     expect(name("# ???\n", "old.md", { nameStyle: "clean" })).toBeNull();
     expect(name("No heading\n")).toBeNull();

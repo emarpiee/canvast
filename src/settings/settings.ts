@@ -247,6 +247,7 @@ export const SETTINGS = {
   "notes.titleKey": { scope: "workspace", default: "title", validate: text(64), effect: "immediate" } as Def<string>,
   "notes.titleFrom": { scope: "workspace", default: "off", validate: oneOf("off", "h1"), effect: "immediate" } as Def<"off" | "h1">,
   "notes.renameOnSave": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "notes.renameDays": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.nameFrom": { scope: "workspace", default: "h1", validate: oneOf("h1", "title"), effect: "immediate" } as Def<"h1" | "title">,
   "notes.nameStyle": { scope: "workspace", default: "kept", validate: oneOf("kept", "clean"), effect: "immediate" } as Def<"kept" | "clean">,
   "notes.cardProps": { scope: "workspace", default: "", validate: text(200), effect: "immediate" } as Def<string>,

@@ -109,9 +109,9 @@ export async function eventDialog(store: PlannerStore, o: { day: Day; event?: Ca
   let cals = store.calendars();
   if (!cals.length) {
     const r = await runCommand("planner.newCalendar", { name: "Calendar" });
-    if (!r.ok) return;
     cals = store.calendars();
-    if (!cals.length) return; // (made, but not read back: the command said why)
+    // (never nothing at all: what kept the calendar from being made, or read back, is said)
+    if (!cals.length) return void ((store.deps.session.editor.message = r.ok ? "The new calendar could not be read back: try again in a moment." : `No calendar to put the event in: ${r.error}`), store.deps.session.editor.changed());
   }
   const e = o.event;
   const calNow = o.calendar && cals.some((c) => c.row.hash === o.calendar) ? o.calendar : cals[0]!.row.hash;
