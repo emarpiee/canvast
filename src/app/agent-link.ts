@@ -25,6 +25,8 @@ export interface AgentLinkDeps {
   changed?(connected: boolean): void;
   /** Start noting what the canvas's items do; the function returned stops and tells (what a run made, changed or removed). */
   watch?: Watch;
+  /** The groups these items are in (the outermost of each), and those in none. */
+  groupsOf?(ids: readonly string[]): { groups: Array<{ id: string; name: string; items: number }>; loose: string[] };
   /** A call was answered: what it asked and what came of it (what shows the person where the agent works). */
   ran?(method: string, params: unknown, result: unknown): void;
 }
@@ -39,6 +41,29 @@ export interface AgentLink {
   readonly connected: boolean;
   /** Read the settings again: connect, or close. */
   sync(): void;
+}
+
+/**
+ * An answer as it is sent: past FEW_IDS items, those in groups are told as their groups (id, name, how many), which every command takes in
+ * place of their ids. A batch told step by step does not list everything once more for the whole.
+ */
+export function short(result: unknown, groupsOf: AgentLinkDeps["groupsOf"]): unknown {
+  if (!result || typeof result !== "object") return result;
+  const out = { ...(result as Record<string, unknown>) };
+  const steps = Array.isArray(out["results"]) ? (out["results"] as unknown[]) : null;
+  for (const k of ["made", "changed"] as const) {
+    const ids = out[k];
+    if (!Array.isArray(ids)) continue;
+    if (steps?.some((s) => Array.isArray((s as Record<string, unknown> | null)?.[k]))) {
+      out[`${k}Count`] = ids.length;
+      delete out[k];
+    } else if (ids.length > FEW_IDS && groupsOf) {
+      const { groups, loose } = groupsOf(ids as string[]);
+      if (groups.length) Object.assign(out, { [k]: loose, [`${k}Count`]: ids.length, [`${k}Groups`]: groups });
+    }
+  }
+  if (steps) out["results"] = steps.map((s) => short(s, groupsOf));
+  return out;
 }
 
 /** A picture in an answer to tools that cannot hand it on as one (started before they could): what to do, not 100,000 characters of it. */
@@ -141,7 +166,7 @@ export function mountAgentLink(deps: AgentLinkDeps): AgentLink {
       void answer(deps.registry, String(req.method), req.params, deps.readOnly(), deps.watch).then(
         (result) => {
           deps.ran?.(String(req.method), req.params, result);
-          if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ id, result }));
+          if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ id, result: short(result, deps.groupsOf) }));
         },
         (err: unknown) => {
           const error = (err as Error)?.message ?? String(err);

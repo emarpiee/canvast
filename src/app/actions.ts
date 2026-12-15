@@ -2290,7 +2290,7 @@ export function vectorisePictures(doc: DocumentStore, editor: EditorState, view:
 }
 
 /** The shapes of SVG text, placed (see `importSvg`), not in the document yet; null when it is not a drawing the app can read. */
-export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject, /** Its top left corner in px of the view, and the box it is fitted in (default: its own size). */ place?: { x: number; y: number; w?: number; h?: number }): CanvasObject[] | null {
+export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject, /** Its top left corner in px of the view, and the box it is fitted in (default: its own size). */ place?: { x: number; y: number; w?: number; h?: number; /** Fit what is drawn, not its page. */ content?: boolean }): CanvasObject[] | null {
   const svg = parseSvg(text);
   if (!svg) return null;
   const cam = view.camera;
@@ -2300,6 +2300,10 @@ export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewSta
   // An SVG point → local units about the anchor: (v − c) · k.
   let cx = svg.box.x + svg.box.w / 2, cy = svg.box.y + svg.box.h / 2;
   if (place) {
+    if (place.content) {
+      const b = geometryBounds(svg.shapes.flatMap((s) => s.sub));
+      svg.box = { x: b.minX, y: b.minY, w: Math.max(b.maxX - b.minX, 1e-9), h: Math.max(b.maxY - b.minY, 1e-9) };
+    }
     const fit = Math.min(place.w !== undefined ? place.w / svg.box.w : Infinity, place.h !== undefined ? place.h / svg.box.h : Infinity);
     k = (Number.isFinite(fit) ? fit : 1) / 2 ** cam.zf;
     cx = svg.box.x;

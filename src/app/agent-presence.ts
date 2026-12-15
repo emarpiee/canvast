@@ -72,7 +72,7 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
     return () => {
       off();
       const t = [...touched];
-      return { made: t.filter((id) => !was.has(id) && doc.get(id)), changed: t.filter((id) => was.has(id) && doc.get(id)), removed: t.filter((id) => was.has(id) && !doc.get(id)) };
+      return { made: [...doc.all()].filter((o) => !was.has(o.id)).map((o) => o.id), changed: t.filter((id) => was.has(id) && doc.get(id)), removed: t.filter((id) => was.has(id) && !doc.get(id)) };
     };
   };
   /** What agents did, newest last (Settings never grows with it: the AI agent button opens it in a list). */
@@ -142,6 +142,15 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
       showAgentChip(on);
     },
     watch: watchItems,
+    groupsOf: (ids) => {
+      const groups = new Map<string, { id: string; name: string; items: number }>(), loose: string[] = [];
+      for (const id of ids) {
+        const o = doc.get(id), g = o?.groups?.[0];
+        if (!g) loose.push(id);
+        else groups.set(g, { id: g, name: o.groupNames?.[g] ?? "Group", items: (groups.get(g)?.items ?? 0) + 1 });
+      }
+      return { groups: [...groups.values()], loose };
+    },
     ran: agentRan,
   });
   showAgentChip(false);

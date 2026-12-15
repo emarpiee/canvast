@@ -39,6 +39,11 @@ export class CommandRegistry {
   /** Asks the person whether an outside caller may reach their files (the app sets it, and keeps the answer; without one the run is refused). */
   private fileAsker: ((c: ResolvedCommand, agent: string) => Promise<boolean>) | null = null;
   private targeter: Targeter | null = null;
+  /** The items a list of ids means: a group's id stands for all that is in it (the app's). */
+  private expander: ((ids: readonly string[]) => readonly string[]) | null = null;
+  setExpander(fn: (ids: readonly string[]) => readonly string[]): void {
+    this.expander = fn;
+  }
   /** How a command of the selection runs on the items its `ids` name instead, the selection left as it was (B28): the app's. */
   setTargeter(fn: Targeter): void {
     this.targeter = fn;
@@ -212,6 +217,7 @@ export class CommandRegistry {
     }
     const bad = checkOptions(optionsOf(c), options, c);
     if (bad) return { ok: false, error: bad };
+    if (this.expander && Array.isArray(options["ids"])) options = { ...options, ids: this.expander(options["ids"] as string[]) };
     // (a command of the selection given ids: run on those items, as if they were selected, and the selection is put back)
     if (targets(c) && options["ids"] !== undefined) {
       if (!this.targeter) return { ok: false, error: `"${c.title}" works on the selection here: leave out ids.` };
@@ -388,7 +394,7 @@ const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").
 /** The options of a command: its own, or the one value a `takes` command asks for. */
 /** A command of the selection that does not name its items itself: it takes `ids` all the same (B28). */
 const targets = (c: Command): boolean => c.kind === "selection" && !(c.options ?? []).some((o) => o.name === "ids");
-const IDS_OPTION: OptionSpec = { name: "ids", type: "ids", doc: "the items to act on (default: the selection); the selection stays as it is" };
+const IDS_OPTION: OptionSpec = { name: "ids", type: "ids", doc: "the items to act on, or groups by their ids (default: the selection); the selection stays as it is" };
 /** Runs `run` with `ids` as the selection, then puts the selection back. */
 export type Targeter = (ids: readonly string[], run: () => Result | Promise<Result>) => Result | Promise<Result>;
 

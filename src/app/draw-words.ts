@@ -19,5 +19,5 @@ export const fontRows = (list: readonly FontChoice[], namesOf: (hash: string) =>
   }),
 ];
 
-export const GRADIENT_DOC = 'a gradient: {"type":"linear","x0":0,"y0":0,"x1":1,"y1":1,"stops":[{"o":0,"c":"#ff8800"},{"o":1,"c":"#3e63dd"}]} (0 to 1 over its box; or "radial" with cx, cy, r; "angular" with cx, cy, angle)';
+export const GRADIENT_DOC = 'a gradient: {"type":"linear","x0":0,"y0":0,"x1":1,"y1":1,"stops":[{"o":0,"c":"#ff8800"},{"o":1,"c":"#3e63dd"}]} (0 to 1 over its box; or "radial" with cx, cy, r; "angular" with cx, cy, angle); a stop can be see-through (#rrggbbaa)';
 export const SHEET: OptionSpec = { name: "sheet", type: "id", doc: "a sheet to put it on: numbers are then px from that sheet's corner at 100%, whatever the view shows (read.item gives its size)" };

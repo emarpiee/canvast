@@ -49,9 +49,9 @@ export function mountAdjustPanel(host: HTMLElement, editor: EditorState, actions
   commands.setProvider("adjust-panel", () => [
     { id: "adjust.setBackdrop", group: "Adjust", kind: "adjust", title: "Adjust behind", hint: "The shape adjusts what is under it, or not", risk: "edit", why: () => null, options: [{ name: "on", type: "boolean", doc: "on or off", required: true }], exec: (o) => actions.setBackdrop(o["on"] === true) },
     // (the sliders' numbers, for an outside caller: what the popover sets, without it)
-    { id: "picture.setAdjust", group: "Adjust", kind: "adjust", title: "Set adjustments", hint: "Exposure, blur and more, by number", risk: "edit",
+    { id: "picture.setAdjust", group: "Adjust", kind: "adjust", title: "Set adjustments", hint: "Exposure, blur and more, by number", risk: "edit", words: "effects blur shadow grain sharpen colour levels",
       why: () => (actions.selectedAdjust() ? null : "Select a picture or a shape to adjust."),
-      options: [{ name: "values", type: "json", doc: "the numbers to set, as the Adjust panel names them (exposure, contrast, saturation, blur…); the others stay", required: true }],
+      options: [{ name: "values", type: "json", doc: "the numbers to set, as the Adjust panel names them (exposure, contrast, saturation, blur, dropOpacity…); the others stay; on what is selected (item.setEffects: blur and shadows by ids)", required: true }],
       exec: (o) => {
         const v = o["values"];
         if (!v || typeof v !== "object" || Array.isArray(v) || !validAdjust(v)) return { ok: false, error: "values is an object of adjustments in range, such as {\"saturation\": -100}." };

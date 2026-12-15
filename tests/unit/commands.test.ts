@@ -4,7 +4,7 @@ import { keysIn, shortTitle } from "../../src/commands/from-bars";
 import { settingCommands } from "../../src/commands/settings-commands";
 import type { Command } from "../../src/commands/types";
 import { Macros } from "../../src/commands/macros";
-import { answer } from "../../src/app/agent-link";
+import { answer, short } from "../../src/app/agent-link";
 
 const c = (group: string, title: string, extra: Partial<Command> = {}): Command => ({ group, title, run: () => undefined, ...extra });
 
@@ -245,6 +245,12 @@ describe("the link to AI agents, the app's side (ADR 0205)", () => {
     expect(((await answer(r, "run", { id: "a.pass" }, false)) as { ok: boolean }).ok).toBe(false);
     expect(((await answer(r, "run", { id: "a.edit" }, true)) as { ok: boolean }).ok).toBe(false);
     expect(await answer(r, "run", { id: "a.read" }, true)).toEqual({ ok: true, value: 1 });
+    // Past a few items, an answer tells those in groups by their groups; a batch's steps tell theirs, the whole only how many.
+    const many = Array.from({ length: 30 }, (_, i) => `i${i}`);
+    const groupsOf = (ids: readonly string[]) => ({ groups: [{ id: "g", name: "Word", items: ids.length - 1 }], loose: [ids[0]!] });
+    expect(short({ ok: true, made: many }, groupsOf)).toEqual({ ok: true, made: ["i0"], madeCount: 30, madeGroups: [{ id: "g", name: "Word", items: 29 }] });
+    expect(short({ ok: true, made: many, results: [{ ok: true, made: ["i0"] }] }, groupsOf)).toEqual({ ok: true, madeCount: 30, results: [{ ok: true, made: ["i0"] }] });
+    expect(short({ ok: true, made: ["a"] }, groupsOf)).toEqual({ ok: true, made: ["a"] });
     // A picture goes only to tools that can hand it on as one; others are told to start again.
     r.setProvider("shot", () => [{ id: "a.shot", title: "Shot", group: "A", hint: "", risk: "read", exec: () => ({ ok: true, value: { image: { data: "QUJD", mimeType: "image/png" } } }) }]);
     expect(await answer(r, "run", { id: "a.shot", options: {}, pictures: true }, false)).toMatchObject({ ok: true, value: { image: { data: "QUJD" } } });

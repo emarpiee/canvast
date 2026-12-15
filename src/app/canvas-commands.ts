@@ -173,7 +173,7 @@ export interface CanvasActions {
   hidden: { isOpen(): boolean; lock(): Promise<void> } | null;
 }
 
-const IDS: OptionSpec = { name: "ids", type: "ids", doc: "the items to act on (default: the selection)" };
+const IDS: OptionSpec = { name: "ids", type: "ids", doc: "the items to act on, or groups by their ids (default: the selection)" };
 const LEVELS: OptionSpec = { name: "levels", type: "number", doc: "how far: one level is twice as close (default 1)", min: 0.01, max: 60 };
 
 export function canvasCommands(a: CanvasActions): Command[] {
@@ -264,8 +264,8 @@ export function canvasCommands(a: CanvasActions): Command[] {
       if (gone.length) return { ok: false, error: `No item ${gone.slice(0, 3).map((g) => `"${g}"`).join(", ")} on this canvas.` };
       a.selectItems(ids, o["add"] === true);
       return { ok: true };
-    }, { options: [{ name: "ids", type: "ids", doc: "the items", required: true }, { name: "add", type: "boolean", doc: "add them to what is selected" }] }),
-    ...(["hidden", "locked"] as const).map((flag) => cmd(flag === "hidden" ? "item.unhide" : "item.unlock", "Edit", flag === "hidden" ? "Show items" : "Unlock items", flag === "hidden" ? "Hidden items on this canvas, shown again" : "So they can be moved", "edit", canvas, (o) => a.clearFlagOn(o["ids"] as string[], flag), { options: [{ name: "ids", type: "ids", doc: "the items", required: true }] })),
+    }, { options: [{ name: "ids", type: "ids", doc: "the items, or groups by their ids", required: true }, { name: "add", type: "boolean", doc: "add them to what is selected" }] }),
+    ...(["hidden", "locked"] as const).map((flag) => cmd(flag === "hidden" ? "item.unhide" : "item.unlock", "Edit", flag === "hidden" ? "Show items" : "Unlock items", flag === "hidden" ? "Hidden items on this canvas, shown again" : "So they can be moved", "edit", canvas, (o) => a.clearFlagOn(o["ids"] as string[], flag), { options: [{ name: "ids", type: "ids", doc: "the items, or groups by their ids", required: true }] })),
     cmd("library.reveal", "Go to", "Show in Library", "These files, in the Library", "edit", () => null, (o) => a.revealInLibrary(o["hashes"] as string[]), { options: [{ name: "hashes", type: "ids", doc: "the library files", required: true }] }),
     cmd("edit.selectAll", "Edit", "Select everything", "All on this canvas", "edit", canvas, () => a.selectAll(), { words: "all"}),
     cmd("select.copies", "Edit", "Select hidden copies", "Things lying exactly on an identical one", "edit", canvas, () => a.selectCopies(), { words: "duplicates doubles stacked same place twins find" }),
@@ -309,7 +309,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
       const error = onSheetOf(o, () => a.moveItems(o["ids"] as string[], to));
       return error ? { ok: false, error } : { ok: true };
     }, { options: [
-      { name: "ids", type: "ids", doc: "the items", required: true },
+      { name: "ids", type: "ids", doc: "the items, or groups by their ids", required: true },
       { name: "x", type: "number", doc: "their box's left, in px of the view", min: -100000, max: 100000 },
       { name: "y", type: "number", doc: "their box's top, in px of the view", min: -100000, max: 100000 },
       { name: "dx", type: "number", doc: "or how far right, in px", min: -100000, max: 100000 },
@@ -323,7 +323,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
       const error = onSheetOf(o, () => a.sizeItems(o["ids"] as string[], w, h));
       return error ? { ok: false, error } : { ok: true };
     }, { options: [
-      { name: "ids", type: "ids", doc: "the items", required: true },
+      { name: "ids", type: "ids", doc: "the items, or groups by their ids", required: true },
       { name: "w", type: "number", doc: "their box's width in px (alone: the height follows)", min: 1, max: 100000 },
       { name: "h", type: "number", doc: "their box's height in px (alone: the width follows)", min: 1, max: 100000 },
       FROM_SHEET,

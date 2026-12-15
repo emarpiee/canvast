@@ -3317,10 +3317,13 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | Command | What it does |
 | --- | --- |
 | `item.create` | A shape, a sheet or a text at a place and size, with its fill, outline colour, outline `width` and `dash` (solid, dashed, dotted), `name`, `opacity`, and a text's `font` (by name) and `size` |
-| `stroke.create`, `strokes.create` | A line drawn with a pen (`fine`, `pencil`, `ink`, `marker`) through points, each with its pressure if wanted; `smooth` curves it through them. Several lines are one undo step |
+| `stroke.create`, `strokes.create` | A line drawn with a pen (`fine`, `pencil`, `ink`, `marker`) through points, each with its pressure if wanted; `smooth` curves it through them. Several lines are one undo step and one named group |
 | `path.create` | A path from SVG path data (`d`), curves too |
-| `svg.insert` | SVG text as shapes to edit, or as one picture. What would run or reach outside it (scripts, links) is taken out |
+| `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn. Gradients, opacity and clip paths are kept; what would run or reach outside it (scripts, links) is taken out |
 | `path.getNodes`, `path.setNodes` | A path's points and curve handles, read and set |
+| `picture.insert` | A picture from its data (PNG, JPEG, WebP, GIF), `locked` and see-through if wanted, to draw over. Its file goes into the library, so canvast asks you first |
+| `picture.trace` | A picture as flat colour shapes over it: 2 to 32 colours, three levels of detail |
+| `item.setEffects` | Blur, a drop shadow and an inner shadow, for soft shading |
 | `item.rotate` | Items turned `by` an angle, or each set `to` one |
 | `item.move` | Items (`ids`) to a place on the view (`x`, `y`) or by an amount (`dx`, `dy`), one undo step |
 | `item.size` | Items to a width and height; one of the two alone keeps the proportions |
@@ -3332,8 +3335,11 @@ What is on the canvas is read without changing anything:
 | --- | --- |
 | `read.image` | A picture of the view, of a `sheet` or of some items, as an MCP image. It is saved nowhere; hidden items are left out |
 | `read.item` | Items in full: their place (on their sheet too), order, rotation, opacity, look, a text's words, style and where its letters are. Sizes are the px of the sheet it is on, or of the view |
+| `read.groups` | The groups: name, how many items, sheet and place |
 | `read.fonts` | The fonts a text can be set in, with their kind (handwriting, serif…) when the font says; `filter` keeps those with some words |
 | `read.patterns` | The pattern generators, and one's settings; `filter` too |
+
+A group's id stands for all its items wherever a command takes `ids`, and an answer about more than 20 items names their groups instead of each one.
 
 Numbers are px of the view. With `sheet`, they are px from that sheet's corner at 100%, so they mean the same wherever the view is and however far it is zoomed. The first time an agent reads or sees your library files (a picture on the canvas, the fonts' names), canvast asks you.
 

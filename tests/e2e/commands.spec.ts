@@ -265,8 +265,17 @@ test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on 
   const pencil = await run("stroke.create", { points: [[10, 10], [60, 60]], pen: "pencil", sheet: on });
   expect(pencil.made!.length).toBeGreaterThan(1);
   expect(new Set(await Promise.all(pencil.made!.map(async (id) => (await object(id)).groups[0]))).size).toBe(1);
-  const many = await run("strokes.create", { strokes: [{ points: [[0, 350], [100, 350]] }, { points: [[0, 370], [100, 370]], color: "#30a46c" }], width: 6, sheet: on });
+  const many = await run("strokes.create", { strokes: [{ points: [[0, 350], [100, 350]] }, { points: [[0, 370], [100, 370]], color: "#30a46c" }], width: 6, sheet: on, name: "Word" });
   expect(many.value.strokes).toBe(2);
+  // (one group, whose id stands for both in any command)
+  expect((await run("read.groups", { filter: "word" })).value).toMatchObject([{ id: many.value.group, name: "Word", items: 2, sheet: on }]);
+  expect((await run("item.setEffects", { ids: [many.value.group], blur: 50, shadow: { y: 60, opacity: 50 } })).ok).toBe(true);
+  for (const m of many.made!) expect(await object(m)).toMatchObject({ adjust: { blur: 50, dropY: 60, dropOpacity: 50 } });
+  expect(await run("item.setEffects", { ids: many.made, blur: 9000 })).toMatchObject({ ok: false });
+  await run("item.setEffects", { ids: many.made, blur: 0, shadow: null });
+  expect((await object(many.made![0]!)).adjust?.blur).toBeUndefined();
+  await run("edit.undo");
+  await run("edit.undo");
   await run("edit.undo");
   expect(await Promise.all(many.made!.map(object))).toEqual([undefined, undefined]);
   expect(await run("stroke.create", { points: [[0, 0]] })).toMatchObject({ ok: false });
@@ -303,6 +312,15 @@ test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on 
   const whole = (await p.evaluate(() => window.__canvastDebug.objects().find((o) => (o as { result?: string }).result)!.id)) as string;
   expect(union.ok).toBe(true);
   expect(await details(whole)).toMatchObject({ sheet: on, clippedBy: [on], boxOnSheet: { x: 420, y: 180, w: 90, h: 60 } });
+  // An SVG's page is what is fitted, named by its width and height too: what is drawn in it keeps its place; its shapes are one named group.
+  const page = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><circle cx="25" cy="25" r="20" fill="#123456"/><rect x="60" y="10" width="20" height="20" fill="#654321"/></svg>';
+  const art = await run("svg.insert", { svg: page, x: 100, y: 250, w: 200, h: 100, sheet: on, name: "Page" });
+  expect((await details(art.made![0]!)).boxOnSheet).toMatchObject({ x: 110, y: 260, w: 80, h: 80 });
+  expect((await run("read.groups", { filter: "page" })).value).toMatchObject([{ id: art.value.group, items: 2 }]);
+  const tight = await run("svg.insert", { svg: page, x: 100, y: 250, w: 150, sheet: on, fit: "content" });
+  expect((await details(tight.made![0]!)).boxOnSheet).toMatchObject({ x: 100, w: 80 });
+  await run("edit.delete", { ids: [tight.value.group] });
+  expect(await object(tight.made![0]!)).toBeUndefined();
   // A text with its font, size and colour in one step; a font that is not there is said.
   const text = await run("item.create", { kind: "text", text: "Hello", x: 60, y: 200, size: 40, font: "inter", fill: "#ffffff", sheet: on });
   const t = await details(text.made![0]!);
@@ -330,7 +348,15 @@ test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on 
   const red = await at(240, 60);
   expect(Math.abs(red[0]! - 133)).toBeLessThan(3);
   expect((await at(525, 325)).slice(0, 3)).toEqual([0, 255, 0]);
+  // That picture put in as a locked reference, and traced: its colours as shapes over it.
+  const ref = await run("picture.insert", { data: shot.value.image.data, x: 0, y: 0, w: 300, sheet: on, opacity: 0.5, locked: true, name: "Reference" });
+  expect(await object(ref.made![0]!)).toMatchObject({ kind: "image", locked: true, opacity: 0.5, name: "Reference", parent: on });
+  expect((await details(ref.made![0]!)).boxOnSheet).toMatchObject({ x: 0, y: 0, w: 300, h: 200 });
+  const traced = await run("picture.trace", { id: ref.made![0], colours: 4, name: "Traced" });
+  expect(traced.value.colours.length).toBeGreaterThan(1);
+  expect((await run("read.groups", { filter: "traced" })).value[0].boxOnSheet).toMatchObject({ x: 0, y: 0, w: 300, h: 200 });
+  expect(await run("picture.insert", { data: "aGVsbG8=" })).toMatchObject({ ok: false });
   expect((await run("read.image")).value.image.data.length).toBeGreaterThan(100);
-  expect(await p.evaluate(() => window.__canvastDebug.catalogEntries().then((e) => e.length))).toBe(before);
+  expect(await p.evaluate(() => window.__canvastDebug.catalogEntries().then((e) => e.length)), "the reference's file alone").toBe(before + 1);
   expect(app.consoleErrors).toEqual([]);
 });

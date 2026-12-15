@@ -481,6 +481,9 @@ export function parseSvg(text: string): SvgImport | null {
   walk(docEl, BASE_STYLE, IDENTITY, 1, vw, vh);
   if (!shapes.length) return null;
   let box = vbOk ? { x: vb[0]!, y: vb[1]!, w: vb[2]!, h: vb[3]! } : null;
+  // (no viewBox: its width and height are its page, as a browser shows it; with none of them, the shapes' own box)
+  const page = ["width", "height"].map((k) => (/^\s*[\d.]+(px)?\s*$/.test(docEl.getAttribute(k) ?? "") ? parseFloat(docEl.getAttribute(k)!) : 0));
+  if (!box && page[0]! > 0 && page[1]! > 0) box = { x: 0, y: 0, w: page[0]!, h: page[1]! };
   if (!box) {
     const b = geometryBounds(shapes.flatMap((s) => s.sub));
     box = { x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY };

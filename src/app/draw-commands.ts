@@ -7,7 +7,10 @@ import type { DashChoice } from "../doc/stroke-look";
 import { GENERATORS, generatorById } from "../gen";
 import { type FontRow, GRADIENT_DOC, SHEET } from "./draw-words";
 import { plural } from "../doc/plural";
-import { type Drawing, type PathLook, type PenLine, detailsOf, drawPath, drawStrokes, drawSvg, nodesOf, pictureTarget, sheetView, subsFrom } from "./draw-items";
+import { cleanAdjust, validAdjust } from "../doc/adjust";
+import { cleanName } from "../doc/file-names";
+import { traceColours } from "../assets/trace-colours";
+import { type Drawing, type PathLook, type PenLine, detailsOf, drawPath, drawStrokes, drawSvg, groupsOn, nodesOf, pictureTarget, placeTrace, sheetView, subsFrom } from "./draw-items";
 import type { ExportTarget } from "./export-render";
 
 /**
@@ -25,8 +28,8 @@ export interface DrawHost {
   fonts(): Promise<FontRow[]>;
   /** The picture of a part of the canvas, hidden items left out. */
   picture(t: ExportTarget, w: number, h: number, background: "canvas" | "white" | "transparent"): Promise<HTMLCanvasElement>;
-  /** SVG text kept in the library and placed as a picture: its item, or why not. */
-  placeSvg(text: string, at: { x: number; y: number; w?: number; h?: number }, sheet: ObjectId | undefined, name: string): Promise<{ id: ObjectId } | { error: string }>;
+  /** A picture's file kept in the library and placed: its item, or why not. */
+  placePicture(file: File, at: { x: number; y: number; w?: number; h?: number }, sheet: ObjectId | undefined, own: { name?: string; opacity?: number; locked?: true }): Promise<{ id: ObjectId } | { error: string }>;
 }
 const NAME: OptionSpec = { name: "name", type: "text", doc: "its layer name" };
 const OPACITY: OptionSpec = { name: "opacity", type: "number", doc: "0.01 to 1 (default 1)", min: 0.01, max: 1 };
@@ -64,6 +67,13 @@ function lineOf(o: Options, i = ""): PenLine | string {
   return { points: pts as number[][], pen: pen as PenKind, ...(color ? { color: (color as string).toLowerCase() } : {}), widthPx: width, smooth };
 }
 
+const fileName = (name: string, ext: string): string => `${cleanName(name, "kept", "picture")}.${ext}`;
+/** What kind of picture bytes are, by how they start; null for anything else. */
+const pictureType = (b: Uint8Array): "png" | "jpeg" | "webp" | "gif" | null => {
+  const s = String.fromCharCode(...b.slice(0, 12));
+  return s.startsWith("\x89PNG") ? "png" : s.startsWith("\xff\xd8\xff") ? "jpeg" : s.startsWith("GIF8") ? "gif" : s.startsWith("RIFF") && s.slice(8) === "WEBP" ? "webp" : null;
+};
+
 /** SVG text with nothing that runs or reaches out of it; null when it is not SVG. */
 export function cleanSvg(text: string): string | null {
   const dom = new DOMParser().parseFromString(text, "image/svg+xml");
@@ -92,7 +102,7 @@ export function drawCommands(h: DrawHost): Command[] {
   };
   const item = (c: Drawing, id: unknown): CanvasObject | undefined => (typeof id === "string" ? c.doc.get(id) : undefined);
   const cmd = (id: string, group: string, title: string, hint: string, options: OptionSpec[], exec: NonNullable<Command["exec"]>, extra: Partial<Command> = {}): Command => ({ id, group, title, hint, options, exec, risk: "edit", why: writable, unlisted: true, ...extra });
-  const ids: OptionSpec = { name: "ids", type: "ids", doc: "the items", required: true };
+  const ids: OptionSpec = { name: "ids", type: "ids", doc: "the items, or groups by their ids", required: true };
   const targetOf = (o: Options): ExportTarget | null => {
     const c = h.canvas();
     const of = str(o, "sheet") ? [str(o, "sheet")!] : Array.isArray(o["ids"]) ? (o["ids"] as string[]) : null;
@@ -110,10 +120,10 @@ export function drawCommands(h: DrawHost): Command[] {
       if (typeof l === "string") return fail(l);
       return placed(o, (c, sheet) => {
         const r = drawStrokes(c, [l], sheet, own(o));
-        return typeof r === "string" ? fail(r) : { ok: true, made: r.flat(), ...(r[0]!.length > 1 ? { note: "One line, grouped: the pen draws it in several passes." } : {}) };
+        return typeof r === "string" ? fail(r) : { ok: true, made: r.ids, ...(r.group ? { value: { group: r.group }, note: "One line, grouped: the pen draws it in several passes. Every command takes the group's id in ids." } : {}) };
       });
     }, { words: "pen pencil ink marker hand freehand sketch handwriting line draw paint" }),
-    cmd("strokes.create", "Draw", "Draw several strokes", "Many lines, one undo step", [{ name: "strokes", type: "json", doc: 'a list of lines: [{ "points": [[x, y], …], "pen", "color", "width", "smooth" }, …]; what a line leaves out is taken from the options below', required: true }, ...PEN, SHEET, NAME, OPACITY], (o) => {
+    cmd("strokes.create", "Draw", "Draw several strokes", "Many lines, one undo step", [{ name: "strokes", type: "json", doc: 'a list of lines: [{ "points": [[x, y], …], "pen", "color", "width", "smooth" }, …]; what a line leaves out is taken from the options below', required: true }, ...PEN, SHEET, { ...NAME, doc: "the group's layer name" }, OPACITY, { name: "group", type: "boolean", doc: "all in one group (default true); its id is in the answer, and stands for them in any ids" }], (o) => {
       const list = o["strokes"];
       if (!Array.isArray(list) || !list.length || list.length > 2000) return fail("strokes is a list of 1 to 2,000 lines.");
       const lines: PenLine[] = [];
@@ -123,8 +133,8 @@ export function drawCommands(h: DrawHost): Command[] {
         lines.push(l);
       }
       return placed(o, (c, sheet) => {
-        const r = drawStrokes(c, lines, sheet, own(o));
-        return typeof r === "string" ? fail(r) : { ok: true, made: r.flat(), value: { strokes: r.length }, ...(r.some((l) => l.length > 1) ? { note: "Pencil and ink draw a line in several pieces, grouped as one." } : {}) };
+        const r = drawStrokes(c, lines, sheet, own(o), o["group"] !== false);
+        return typeof r === "string" ? fail(r) : { ok: true, made: r.ids, value: { strokes: lines.length, ...(r.group ? { group: r.group } : {}) } };
       });
     }, { words: "pen pencil ink marker hand freehand sketch handwriting lines draw" }),
     cmd("path.create", "Draw", "Draw a path", "From SVG path data, curves too", [
@@ -157,21 +167,23 @@ export function drawCommands(h: DrawHost): Command[] {
       { name: "svg", type: "text", doc: "the SVG's text (at most 100,000 characters)", required: true }, X, Y,
       { name: "w", type: "number", doc: "the width it is fitted in, in px (default: its own size)", min: 1, max: 1e6 },
       { name: "h", type: "number", doc: "the height it is fitted in", min: 1, max: 1e6 },
-      { name: "as", type: "choice", doc: "shapes (default: each can be edited; its texts and pictures are left out) or picture (one item, its file in the library)", choices: ["shapes", "picture"] },
+      { name: "as", type: "choice", doc: "shapes (default: each can be edited, in one group; gradients, opacity and clip paths are kept, its texts and pictures left out) or picture (one item, its file in the library)", choices: ["shapes", "picture"] },
+      { name: "fit", type: "choice", doc: "what x, y, w and h place: page (default: the SVG's viewBox, or its width and height, so several line up) or content (the box of what is drawn)", choices: ["page", "content"] },
       SHEET, NAME,
     ], async (o) => {
       const svg = cleanSvg(String(o["svg"]));
       if (!svg) return fail("That is not SVG text this app can read.");
-      const at = { x: num(o, "x") ?? 0, y: num(o, "y") ?? 0, ...(num(o, "w") !== undefined ? { w: num(o, "w")! } : {}), ...(num(o, "h") !== undefined ? { h: num(o, "h")! } : {}) };
+      const at = { x: num(o, "x") ?? 0, y: num(o, "y") ?? 0, ...(num(o, "w") !== undefined ? { w: num(o, "w")! } : {}), ...(num(o, "h") !== undefined ? { h: num(o, "h")! } : {}), ...(o["fit"] === "content" ? { content: true } : {}) };
       if (o["as"] === "picture") {
         if (str(o, "sheet") && !sheetView(h.canvas(), str(o, "sheet")!)) return fail(`"${str(o, "sheet")}" is not a sheet on this canvas.`);
-        const r = await h.placeSvg(svg, at, str(o, "sheet"), str(o, "name") ?? "Drawing");
+        const name = str(o, "name") ?? "Drawing";
+        const r = await h.placePicture(new File([svg], fileName(name, "svg"), { type: "image/svg+xml" }), at, str(o, "sheet"), { name });
         return "id" in r ? { ok: true, made: [r.id] } : fail(r.error);
       }
       const left = [/<(\w+:)?text[\s>]/i.test(svg) ? "its texts" : "", /<(\w+:)?image[\s>]/i.test(svg) ? "its pictures" : ""].filter(Boolean).join(" and ");
       return placed(o, (c, sheet) => {
-        const r = drawSvg(c, svg, at, sheet);
-        return Array.isArray(r) ? { ok: true, made: r, ...(left ? { note: `Left out: ${left}. Make them with item.create, or insert it as a picture.` } : {}) } : fail(r.error);
+        const r = drawSvg(c, svg, at, sheet, str(o, "name"));
+        return !("error" in r) ? { ok: true, made: r.ids, ...(r.group ? { value: { group: r.group } } : {}), ...(left ? { note: `Left out: ${left}. Make them with item.create, or insert it as a picture.` } : {}) } : fail(r.error);
       });
     }, { words: "vector import paste markup drawing", files: (o) => o["as"] === "picture" }),
     cmd("path.getNodes", "Draw", "Read path nodes", "Its points and curve handles", [{ name: "id", type: "id", doc: "the path", required: true }, SHEET], (o) => placed(o, (c) => {
@@ -193,13 +205,87 @@ export function drawCommands(h: DrawHost): Command[] {
       if (!list.length || gone.length) return fail(gone.length ? `No item ${gone.slice(0, 3).map((g) => `"${g}"`).join(", ")} on this canvas.` : "ids is empty: name at least one item.");
       return h.rotate(list, num(o, "degrees")!, o["mode"] === "to") ? { ok: true, changed: list } : fail("They could not be turned now (locked, a tool is in use, or the canvas cannot be changed).");
     }, { words: "turn angle tilt degrees spin" }),
-    cmd("read.item", "Read", "Read an item", "All of it: place, sheet, look, words", [{ ...ids, doc: "the items: box is in px of the view; boxOnSheet, letters, lineWidth and size in px of the sheet it is on (none: of the view)" }], (o) => {
+    cmd("read.item", "Read", "Read an item", "All of it: place, sheet, look, words", [{ name: "items", type: "boolean", doc: "a sheet's items by id even when they are over 20 (else only how many)" }, { ...ids, doc: "the items: box is in px of the view; boxOnSheet, letters, lineWidth and size in px of the sheet it is on (none: of the view)" }], (o) => {
       const c = h.canvas(), list = o["ids"] as string[];
       if (!list.length || list.length > 200) return fail("ids names 1 to 200 items.");
       const gone = list.filter((id) => !c.doc.get(id));
       if (gone.length) return fail(`No item ${gone.slice(0, 3).map((g) => `"${g}"`).join(", ")} on this canvas.`);
-      return { ok: true, value: list.map((id) => { const x = c.doc.get(id)!; return { id, kind: x.kind === "path" && x.container ? "sheet" : x.kind === "path" && x.shape ? x.shape : x.kind, ...(x.name ? { name: x.name } : {}), ...(x.hidden ? { hidden: true } : {}), ...(x.locked ? { locked: true } : {}), ...detailsOf(c, x) }; }) };
+      return { ok: true, value: list.map((id) => { const x = c.doc.get(id)!; return { id, kind: x.kind === "path" && x.container ? "sheet" : x.kind === "path" && x.shape ? x.shape : x.kind, ...(x.name ? { name: x.name } : {}), ...(x.hidden ? { hidden: true } : {}), ...(x.locked ? { locked: true } : {}), ...detailsOf(c, x, o["items"] === true) }; }) };
     }, { risk: "read", why: canvas, files: (o) => (Array.isArray(o["ids"]) ? (o["ids"] as string[]) : []).some((id) => h.canvas().doc.get(id)?.kind === "image"), words: "details info inspect sheet parent rotation text style" }),
+    cmd("read.groups", "Read", "List groups", "Their ids, names, sheets and boxes", [FILTER], (o) => ({ ok: true, value: groupsOn(h.canvas()).filter((g) => matches(o, String(g["name"]))), note: "A group's id stands for all its items in any command's ids." }), { risk: "read", why: canvas, words: "group named strokes" }),
+    cmd("item.setEffects", "Edit", "Set effects", "Blur, drop shadow, inner shadow", [ids,
+      { name: "blur", type: "number", doc: "0 (none) to 400: how soft its edges and all of it are, a share of its size (100 is a fiftieth)", min: 0, max: 400 },
+      { name: "shadow", type: "json", doc: 'a drop shadow: {"x": 0, "y": 30, "blur": 30, "spread": 0, "opacity": 40, "color": "#000000"}, or null for none; x and y -300 to 300 (100 is a tenth of its size), blur 0 to 400, spread -400 to 400, opacity 0 to 100' },
+      { name: "innerShadow", type: "json", doc: "the same, inside its edge, or null" },
+    ], (o) => {
+      const { doc, editor } = h.canvas();
+      const patch: Record<string, number | string> = {};
+      if (num(o, "blur") !== undefined) patch["blur"] = num(o, "blur")!;
+      for (const [k, at] of [["shadow", "drop"], ["innerShadow", "inner"]] as const) {
+        const v = o[k];
+        if (v === undefined) continue;
+        if (v === null) { patch[`${at}Opacity`] = 0; continue; }
+        if (typeof v !== "object" || Array.isArray(v)) return fail(`${k} is { x, y, blur, spread, opacity, color } or null.`);
+        const s = { y: 30, blur: 30, opacity: 40, ...(v as Record<string, number | string>) };
+        for (const [name, n] of Object.entries(s)) {
+          const key = ({ x: "X", y: "Y", blur: "Blur", spread: "Spread", opacity: "Opacity", color: "Color" } as Record<string, string>)[name];
+          if (!key) return fail(`${k} has no "${name}": x, y, blur, spread, opacity, color.`);
+          patch[at + key] = n;
+        }
+      }
+      if (!Object.keys(patch).length) return fail("Say what to set: blur, shadow or innerShadow.");
+      if (!validAdjust(patch)) return fail("One of those numbers is out of its range, or a colour is not #rrggbb.");
+      if (editor.blockEdit()) return fail("The canvas cannot be changed now.");
+      const list = o["ids"] as string[], objs = list.map((id) => doc.get(id)).filter((x): x is CanvasObject => !!x && !x.locked);
+      if (!objs.length || objs.length < list.length) return fail("One of those items is not on this canvas, or is locked.");
+      const put = objs.map((x): CanvasObject => {
+        const { adjust, ...rest } = x;
+        const next = cleanAdjust({ ...adjust, ...patch });
+        return (next ? { ...rest, adjust: next } : rest) as CanvasObject;
+      });
+      doc.commit(doc.transaction("Set effects", put));
+      editor.changed();
+      return { ok: true, changed: put.map((x) => x.id) };
+    }, { words: "blur shadow drop inner glow soft shading airbrush feather effect" }),
+    cmd("picture.insert", "Draw", "Insert a picture", "From its data, to draw over or use", [
+      { name: "data", type: "json", doc: "the file's bytes in base64 (a data: URL too): PNG, JPEG, WebP or GIF, at most 20 MB", required: true }, X, Y,
+      { name: "w", type: "number", doc: "the width it is fitted in, in px (default: its own size)", min: 1, max: 1e6 }, { name: "h", type: "number", doc: "the height it is fitted in", min: 1, max: 1e6 },
+      { name: "locked", type: "boolean", doc: "cannot be moved or drawn into by mistake: for a reference" }, SHEET, NAME, OPACITY,
+    ], async (o) => {
+      const text = typeof o["data"] === "string" ? o["data"].replace(/^data:[^,]*,/, "").replace(/\s+/g, "") : "";
+      if (!text || text.length > 28_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(text)) return fail("data is a picture's bytes in base64, at most 20 MB.");
+      let bytes: Uint8Array<ArrayBuffer>;
+      try {
+        bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+      } catch {
+        return fail("data is not base64.");
+      }
+      const type = pictureType(bytes);
+      if (!type) return fail("Those bytes are not a PNG, JPEG, WebP or GIF (an SVG: svg.insert).");
+      if (str(o, "sheet") && !sheetView(h.canvas(), str(o, "sheet")!)) return fail(`"${str(o, "sheet")}" is not a sheet on this canvas.`);
+      const name = str(o, "name") ?? "Reference";
+      const r = await h.placePicture(new File([bytes], fileName(name, type), { type: `image/${type}` }), { x: num(o, "x") ?? 0, y: num(o, "y") ?? 0, ...(num(o, "w") !== undefined ? { w: num(o, "w")! } : {}), ...(num(o, "h") !== undefined ? { h: num(o, "h")! } : {}) }, str(o, "sheet"), { ...own(o), name, ...(o["locked"] === true ? { locked: true as const } : {}) });
+      return "id" in r ? { ok: true, made: [r.id], note: "Its file is in the library." } : fail(r.error);
+    }, { words: "image photo reference base64 import place", files: () => true }),
+    cmd("picture.trace", "Draw", "Trace a picture", "Flat colour shapes from it", [
+      { name: "id", type: "id", doc: "the picture", required: true }, { name: "colours", type: "number", doc: "how many (default 8)", min: 2, max: 32 },
+      { name: "detail", type: "choice", doc: "how fine: low, medium (default) or high (many more nodes)", choices: ["low", "medium", "high"] }, NAME,
+    ], async (o) => {
+      const c = h.canvas(), x = item(c, o["id"]);
+      if (x?.kind !== "image") return fail(x ? "That item is not a picture." : `No item "${String(o["id"])}" on this canvas.`);
+      if (c.editor.blockEdit()) return fail("The canvas cannot be changed now.");
+      const t = pictureTarget(c, [x.id]);
+      if (!t) return fail("It is hidden.");
+      const long = { low: 240, medium: 480, high: 900 }[(o["detail"] as "medium") ?? "medium"];
+      const w = Math.max(8, Math.round(long * Math.min(1, t.ratio))), height = Math.max(8, Math.round(long * Math.min(1, 1 / t.ratio)));
+      const ctx = (await h.picture(t, w, height, "transparent")).getContext("2d");
+      if (!ctx) return fail("The picture could not be read.");
+      const traced = traceColours(ctx.getImageData(0, 0, w, height).data, w, height, Math.round(num(o, "colours") ?? 8), long / 40);
+      if (!traced.length) return fail("There is nothing in that picture to trace.");
+      if (c.doc.get(x.id) !== x) return fail("The picture changed meanwhile: try again.");
+      const r = placeTrace(c, x, traced, w, height, str(o, "name") ?? "Trace");
+      return { ok: true, made: r.ids, value: { group: r.group, colours: traced.map((k) => k.colour) }, note: "One shape for each colour, the largest at the back, over the picture, which stays." };
+    }, { words: "vectorise vectorize image to shapes posterise outline", files: () => true }),
     cmd("read.image", "Read", "See the canvas", "A picture of the view, a sheet or items", [
       { name: "ids", type: "ids", doc: "only these items (default: the view)" }, { name: "sheet", type: "id", doc: "or a sheet, with what is on it" },
       { name: "maxWidth", type: "number", doc: "px (default 1000)", min: 16, max: PICTURE_MAX }, { name: "background", type: "choice", doc: "canvas (default), white or transparent", choices: ["canvas", "white", "transparent"] },

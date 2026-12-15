@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.111 — AI agents: groups, soft shading, references and tracing (2026-12-15)
+
+- **Added:** an agent sets blur, a drop shadow and an inner shadow on items, puts in a picture to draw over, and traces a picture into flat colour shapes ([Commands](README.md#commands))
+- **Added:** several strokes drawn at once are one named group, groups can be listed, and a group's id stands for its items in every command ([Commands](README.md#commands))
+- **Fixed:** an SVG with a width and a height but no viewBox was placed by the box of its shapes, so its margins were lost and several did not line up; its page is used now, in every SVG made into shapes ([Commands](README.md#commands))
+- **Fixed:** the name given to an inserted SVG was not used for its group ([Commands](README.md#commands))
+- **Changed:** an agent's answers are shorter: past 20 items they name the groups, a batch does not list everything twice, and how many it made is counted on the canvas ([Commands](README.md#commands))
+
 ## 1.4.110 — Union stays on its sheet; agents' commands act on the ids given (2026-12-15)
 
 - **Fixed:** shapes on a sheet combined (union, subtract, intersect, exclude) left the result off the sheet: it was not cut by it, moved with it or exported with it ([Commands](README.md#commands))

@@ -2428,6 +2428,12 @@ async function start(): Promise<void> {
   };
   // The Note tool's click or box (ADR 0205: a command, which waits for the note's file).
   // A command of the selection given ids works on those items, and the selection is put back after (B28: an agent changes any item by its id).
+  commands.setExpander((ids) => {
+    if (ids.every((id) => doc.get(id))) return ids;
+    const inGroup = new Map<string, string[]>();
+    for (const o of doc.all()) for (const g of o.groups ?? []) (inGroup.get(g) ?? inGroup.set(g, []).get(g)!).push(o.id);
+    return [...new Set(ids.flatMap((id) => (doc.get(id) ? [id] : (inGroup.get(id) ?? [id]))))];
+  });
   commands.setTargeter((ids, run) => {
     const missing = ids.filter((id) => !doc.get(id));
     if (missing.length) return { ok: false, error: `No item has the id ${missing.slice(0, 3).map((id) => `"${id}"`).join(", ")}${missing.length > 3 ? ` (and ${plural(missing.length - 3, "more")})` : ""}.` };
@@ -3206,15 +3212,15 @@ async function start(): Promise<void> {
     setNodes: (id, sub) => mover?.nodes(id, sub) ?? false,
     fonts: drawFonts,
     picture: (t, w, h, bg) => renderExport({ doc, index, assets: filesAssets, theme }, t, w, h, bg === "canvas" ? (theme.background as Background) : bg),
-    placeSvg: async (text, at, sheet, name) => {
+    placePicture: async (file, at, sheet, own) => {
       if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
-      const { record } = await assets.importFileDetailed(new File([text], `${cleanFileName(name) || "drawing"}.svg`, { type: "image/svg+xml" }));
+      const { record } = await assets.importFileDetailed(file);
       const k = Math.min(at.w !== undefined ? at.w / record.pixelW : Infinity, at.h !== undefined ? at.h / record.pixelH : Infinity);
       const s = Number.isFinite(k) ? k : 1;
       const c = { doc, editor, view, index }, inside = sheet !== undefined ? sheetView(c, sheet) : null;
       const place = (): ImageObject => imageAt(record, doc, view, at.x, at.y, record.pixelW * s, record.pixelH * s, doc.topZ() + 1);
-      const o: ImageObject = { ...(inside ? view.through(inside.camera, place) : place()), ...(sheet !== undefined ? { parent: sheet } : {}), name };
-      doc.commit(doc.transaction("Insert SVG", [o]));
+      const o: ImageObject = { ...(inside ? view.through(inside.camera, place) : place()), ...(sheet !== undefined ? { parent: sheet } : {}), ...own };
+      doc.commit(doc.transaction("Insert a picture", [o]));
       editor.selectMade([o.id]);
       return { id: o.id };
     },

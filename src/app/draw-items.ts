@@ -11,6 +11,8 @@ import type { DocumentStore } from "../doc/document-store";
 import { ancestorsOf, isContainer } from "../doc/containers";
 import { localToWorld, normalizeUnit, worldBounds } from "../doc/edit-ops";
 import type { CanvasObject, ObjectId, PathObject, TextObject } from "../doc/model";
+import type { TracedColour } from "../assets/trace-colours";
+import { groupObjects } from "../doc/groups";
 import { editSubs, homeObject, newObjectId, pathSubs } from "../doc/model";
 import type { Paint } from "../doc/paint";
 import { type Cap, type Join, NODE, type SubPath, geometryBounds, mapSubs } from "../doc/path";
@@ -107,8 +109,11 @@ export function sheetView(c: Drawing, id: ObjectId): { camera: FrameCamera; widt
 
 const named = <T extends CanvasObject>(o: T, own: { name?: string; opacity?: number }): T => ({ ...o, ...(own.name ? { name: own.name } : {}), ...(own.opacity !== undefined ? { opacity: o.opacity * own.opacity } : {}) });
 
-/** Lines drawn with a pen, as strokes drawn by hand are: the ids of each line's strokes, all one undo step; or why not. */
-export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: ObjectId | undefined, own: { name?: string; opacity?: number }): string[][] | string {
+/** `objs` in one new group of this name, around the groups they have. */
+const inGroup = (objs: readonly CanvasObject[], id: string, name: string | undefined): CanvasObject[] => groupObjects(objs, 0, id).map((o) => (name ? ({ ...o, groupNames: { ...o.groupNames, [id]: name } } as CanvasObject) : o));
+
+/** Lines drawn with a pen, as strokes drawn by hand are, several in one group (`together`), all one undo step: what was made, or why not. */
+export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: ObjectId | undefined, own: { name?: string; opacity?: number }, together = true): { ids: string[]; group?: string } | string {
   const { doc, editor, view } = c, cam = view.camera, f = 2 ** cam.zf;
   if (editor.blockEdit()) return "The canvas cannot be changed now.";
   let z = doc.topZ(), points = 0;
@@ -125,14 +130,18 @@ export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: Object
     z += made.length;
     all.push(made.map((o) => {
       const gid = o.groups?.[0];
-      const { name, ...rest } = own;
+      const { name, ...rest } = lines.length > 1 && together ? { ...own, name: undefined } : own; // (the name is the whole group's)
+      if (lines.length > 1 && together) return named(o, rest);
       // (a pencil's passes are one thing: its name is their group's)
       return gid && name ? ({ ...named(o, rest), groupNames: { ...o.groupNames, [gid]: name } } as CanvasObject) : named(o, own);
     }));
   }
-  doc.commit(doc.transaction(lines.length === 1 ? "Draw stroke" : `Draw ${lines.length} strokes`, all.flat()));
+  const gid = lines.length > 1 && together ? newObjectId() : undefined;
+  const made = gid ? inGroup(all.flat(), gid, own.name) : all.flat();
+  doc.commit(doc.transaction(lines.length === 1 ? "Draw stroke" : `Draw ${lines.length} strokes`, made));
   editor.changed();
-  return all.map((m) => m.map((o) => o.id));
+  const group = gid ?? (lines.length === 1 ? made[0]?.groups?.[0] : undefined);
+  return { ids: made.map((o) => o.id), ...(group ? { group } : {}) };
 }
 
 export interface PathLook { fill?: Paint | null; stroke?: Paint | null; widthPx?: number; cap?: Cap | "round"; join?: Join | "round"; dash?: DashChoice; name?: string; opacity?: number }
@@ -162,17 +171,18 @@ export function drawPath(c: Drawing, d: string, x: number, y: number, look: Path
 }
 
 /** The shapes of SVG text with its corner at (x, y), fitted in `w` × `h` when given: their ids, or why not. */
-export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number }, sheet: ObjectId | undefined): string[] | { error: string } {
+export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean }, sheet: ObjectId | undefined, name?: string): { ids: string[]; group?: string } | { error: string } {
   const { doc, editor, view } = c;
   if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
   const objs = svgShapes(doc, editor, view, text, undefined, at);
   if (!objs?.length) return { error: "That is not an SVG drawing with shapes in it." };
   const parent = sheet ?? sheetUnder(c, at.x, at.y);
-  const put = parent === undefined ? objs : objs.map((o) => (o.parent === undefined ? ({ ...o, parent } as CanvasObject) : o));
+  const gid = objs[0]!.groups?.[0];
+  const put = objs.map((o) => ({ ...o, ...(parent !== undefined && o.parent === undefined ? { parent } : {}), ...(name ? (gid ? { groupNames: { ...o.groupNames, [gid]: name } } : { name }) : {}) }) as CanvasObject);
   doc.commit(doc.transaction("Insert SVG", put));
   editor.selectMade(put.map((o) => o.id));
   editor.changed();
-  return put.map((o) => o.id);
+  return { ids: put.map((o) => o.id), ...(gid ? { group: gid } : {}) };
 }
 
 const projectionIn = (c: Drawing, o: CanvasObject) => {
@@ -225,13 +235,14 @@ const round = (v: number): number => Math.round(v * 10) / 10;
 export const boxRow = (b: ScreenBox | null): { x: number; y: number; w: number; h: number } | null => b && { x: round(b.minX), y: round(b.minY), w: round(b.maxX - b.minX), h: round(b.maxY - b.minY) };
 
 /** What an item is and how it looks, in full (`read.item`): its sizes in the px of the sheet it is on, as its box there, else of the view. */
-export function detailsOf(c: Drawing, o: CanvasObject): Record<string, unknown> {
+export function detailsOf(c: Drawing, o: CanvasObject, items = false): Record<string, unknown> {
   const parent = o.parent !== undefined ? c.doc.get(o.parent) : undefined;
   const inside = isContainer(parent) ? sheetView(c, parent.id) : null;
   const box = boxRow(boxIn(c, o));
-  return inside ? { box, sheet: parent!.id, ...c.view.through(inside.camera, () => ({ boxOnSheet: boxRow(boxIn(c, o)), ...looksOf(c, o) })) } : { box, ...looksOf(c, o) };
+  return inside ? { box, sheet: parent!.id, ...c.view.through(inside.camera, () => ({ boxOnSheet: boxRow(boxIn(c, o)), ...looksOf(c, o, items) })) } : { box, ...looksOf(c, o, items) };
 }
-function looksOf(c: Drawing, o: CanvasObject): Record<string, unknown> {
+function looksOf(c: Drawing, o: CanvasObject, items: boolean): Record<string, unknown> {
+  const on = isContainer(o) ? c.doc.ordered().filter((x) => x.parent === o.id) : [];
   const { doc } = c;
   const cam = cameraIn(c.view.frameCamera, o.frame ?? doc.space.world);
   const px = cam ? 2 ** (o.unit + cam.zi + cam.zf) : null;
@@ -242,11 +253,11 @@ function looksOf(c: Drawing, o: CanvasObject): Record<string, unknown> {
   };
   const own = isContainer(o) ? sheetView(c, o.id) : null;
   return {
-    ...(own ? { size: { w: round(own.width), h: round(own.height) }, clip: (o as PathObject).container!.clip, items: doc.ordered().filter((x) => x.parent === o.id).map((x) => x.id) } : {}),
+    ...(own ? { size: { w: round(own.width), h: round(own.height) }, clip: (o as PathObject).container!.clip, itemCount: on.length, ...(items || on.length <= 20 ? { items: on.map((x) => x.id) } : {}) } : {}),
     ...(o.groups?.length ? { groups: o.groups.map((g) => ({ id: g, name: o.groupNames?.[g] ?? "Group" })) } : {}),
     order: beside.findIndex((x) => x.id === o.id), of: beside.length,
     rotation: round((radiansFromAngle(o.rot ?? 0) * 180) / Math.PI), opacity: o.opacity,
-    ...(o.blend ? { blend: o.blend } : {}),
+    ...(o.blend ? { blend: o.blend } : {}), ...(o.adjust ? { adjust: o.adjust } : {}),
     clippedBy: ancestorsOf((id) => doc.get(id), o).filter((a) => a.container.clip).map((a) => a.id),
     ...(o.kind === "path" ? { fill: o.fill, stroke: o.stroke, lineWidth: o.stroke === null || px === null ? null : round(o.width * px), cap: o.cap ?? "round", join: o.join ?? "round", closed: o.sub.every((s) => s.closed), nodes: o.sub.reduce((n, s) => n + s.n.length / NODE, 0) } : {}),
     ...(o.kind === "stroke" ? { stroke: o.color, lineWidth: px === null ? null : round(o.width * px), points: o.points.length / 2 } : {}),
@@ -267,4 +278,39 @@ export function pictureTarget(c: Drawing, ids: readonly ObjectId[] | null): Expo
     kind: "selection", name: "View", frame: view.frame, min: screenToWorld(view.camera, view.viewport, { x: 0, y: 0 }), max: screenToWorld(view.camera, view.viewport, { x: width, y: height }),
     ids: new Set(visibleObjects(doc, c.index, c.editor, view.frameCamera, view.viewport).map((po) => po.obj.id)), ratio: width / height, vectors: null, original: null,
   };
+}
+
+/** Every group on the canvas, outermost first: its id, name, how many items, the sheet it is on, the group it is in, and its box. */
+export function groupsOn(c: Drawing): Array<Record<string, unknown>> {
+  const all = new Map<string, { name: string; inside?: string; items: CanvasObject[] }>();
+  for (const o of c.doc.ordered()) (o.groups ?? []).forEach((g, i) => {
+    const had = all.get(g) ?? { name: o.groupNames?.[g] ?? "Group", ...(i ? { inside: o.groups![i - 1]! } : {}), items: [] };
+    had.items.push(o);
+    all.set(g, had);
+  });
+  return [...all].map(([id, g]) => {
+    const sheets = new Set(g.items.map((o) => o.parent)), sheet = sheets.size === 1 ? c.doc.get([...sheets][0] ?? "") : undefined;
+    const box = (): { x: number; y: number; w: number; h: number } | null => {
+      const bs = g.items.map((o) => boxIn(c, o)).filter((b): b is ScreenBox => !!b);
+      return bs.length ? boxRow({ minX: Math.min(...bs.map((b) => b.minX)), minY: Math.min(...bs.map((b) => b.minY)), maxX: Math.max(...bs.map((b) => b.maxX)), maxY: Math.max(...bs.map((b) => b.maxY)) }) : null;
+    };
+    const inside = isContainer(sheet) ? sheetView(c, sheet.id) : null;
+    return { id, name: g.name, items: g.items.length, ...(g.inside ? { inside: g.inside } : {}), ...(inside ? { sheet: sheet!.id, boxOnSheet: c.view.through(inside.camera, box) } : {}), box: box() };
+  });
+}
+
+/** A picture's traced colours as shapes over it, `w` × `h` px of the trace on its box, in one group: the group and its shapes. */
+export function placeTrace(c: Drawing, o: CanvasObject, colours: readonly TracedColour[], w: number, h: number, name: string): { ids: string[]; group: string } {
+  const { doc, editor } = c, b = worldBounds(o), gid = newObjectId();
+  const size = (a: D.Dyadic, z: D.Dyadic): number => D.toNumber(D.shift(D.sub(z, a), -o.unit));
+  const kx = size(b.min.x, b.max.x) / w, ky = size(b.min.y, b.max.y) / h;
+  const above = doc.ordered().find((x) => x.z > o.z)?.z ?? o.z + 1;
+  const made = inGroup(colours.map((t, i): CanvasObject => homeObject(normalizeUnit({
+    id: newObjectId(), kind: "path", ...(o.frame ? { frame: o.frame } : {}), anchor: b.min, unit: o.unit, z: o.z + ((above - o.z) * (i + 1)) / (colours.length + 1), opacity: 1, attachmentTargetId: null,
+    sub: mapSubs(t.sub, (x, y) => [x * kx, y * ky]), fill: t.colour, stroke: null, width: Math.max(kx, Number.MIN_VALUE), ...(o.parent !== undefined ? { parent: o.parent } : {}),
+  } as PathObject), doc.space)), gid, name);
+  doc.commit(doc.transaction("Trace a picture", made));
+  editor.selectMade(made.map((x) => x.id));
+  editor.changed();
+  return { ids: made.map((x) => x.id), group: gid };
 }
