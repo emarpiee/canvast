@@ -1,0 +1,269 @@
+/**
+ * Drawing by numbers (ADR 0205): what a command makes or reads on a canvas without a pointer: pen strokes, paths, SVG, a path's nodes, an
+ * item's place, the picture of a part of the canvas. Numbers are px of the view the functions are given; measured from a sheet's corner
+ * they are the same functions run through that sheet's own view (`sheetView`, `ViewState.through`).
+ */
+import * as D from "../core/dyadic";
+import { radiansFromAngle } from "../core/angle";
+import { screenToWorld } from "../core/camera";
+import type { FrameCamera } from "../core/frames";
+import type { DocumentStore } from "../doc/document-store";
+import { ancestorsOf, isContainer } from "../doc/containers";
+import { localToWorld, normalizeUnit, worldBounds } from "../doc/edit-ops";
+import type { CanvasObject, ObjectId, PathObject, TextObject } from "../doc/model";
+import { editSubs, homeObject, newObjectId, pathSubs } from "../doc/model";
+import type { Paint } from "../doc/paint";
+import { type Cap, type Join, NODE, type SubPath, geometryBounds, mapSubs } from "../doc/path";
+import { type DashChoice, lookFromChoices } from "../doc/stroke-look";
+import { parsePathData } from "../doc/svg-path";
+import { penObjects } from "../interaction/pen-strokes";
+import type { PenKind } from "../interaction/pens";
+import { insideBody } from "../render/hit-test";
+import { newInk } from "../render/ink";
+import { type ScreenBox, exactX, exactY, fromPx, projectionFor } from "../render/projection";
+import { visibleObjects } from "../render/scene-view";
+import { type FrameIndex, cameraIn } from "../scene/frame-index";
+import { textOutline } from "../text/outline";
+import { buildTarget, svgShapes } from "./actions";
+import type { EditorState } from "./editor-state";
+import type { ExportTarget } from "./export-render";
+import type { ViewState } from "./view-state";
+
+export interface Drawing {
+  readonly doc: DocumentStore;
+  readonly editor: EditorState;
+  readonly view: ViewState;
+  readonly index: FrameIndex;
+}
+
+/** A line as a command gives it: its points ([x, y] or [x, y, pressure 0 to 1]) in px. */
+export interface PenLine {
+  readonly points: ReadonlyArray<readonly number[]>;
+  readonly pen: PenKind;
+  readonly color?: string;
+  readonly widthPx: number;
+  /** 0: straight from point to point; 100: a curve through them. */
+  readonly smooth: number;
+}
+/** The most points all the lines of one call are drawn with. */
+const MAX_DRAWN_POINTS = 200_000;
+const STEP_PX = 3;
+
+/**
+ * A line through `points` as a hand would draw it: a point every few px along curves that pass through every one given (`smooth` 1), or
+ * straight between them (0). The curve leaves and reaches each point along the line between its neighbours, no farther than a third of the
+ * way, so uneven points never make it loop.
+ */
+export function penLine(points: ReadonlyArray<readonly number[]>, smooth: number): { xy: number[]; pressure: number[] | null } {
+  const xy = [points[0]![0]!, points[0]![1]!];
+  const pressed = points.some((p) => p[2] !== undefined);
+  const of = (i: number): number => points[i]![2] ?? 0.5;
+  const pressure = [of(0)];
+  const way = (i: number): [number, number] => {
+    const a = points[Math.max(0, i - 1)]!, b = points[Math.min(points.length - 1, i + 1)]!;
+    const x = b[0]! - a[0]!, y = b[1]! - a[1]!, l = Math.hypot(x, y) || 1;
+    return [x / l, y / l];
+  };
+  for (let i = 1; i < points.length; i++) {
+    const [ax, ay] = points[i - 1]! as [number, number], [bx, by] = points[i]! as [number, number];
+    const len = Math.hypot(bx - ax, by - ay);
+    if (!(len > 0)) continue;
+    const [tx, ty] = way(i - 1), [ux, uy] = way(i), r = len / 3;
+    // (handles between the straight line's thirds and the curve's, by `smooth`)
+    const sx = (bx - ax) / len, sy = (by - ay) / len;
+    const c1x = ax + r * (sx + (tx - sx) * smooth), c1y = ay + r * (sy + (ty - sy) * smooth);
+    const c2x = bx - r * (sx + (ux - sx) * smooth), c2y = by - r * (sy + (uy - sy) * smooth);
+    const n = Math.min(400, Math.max(1, Math.ceil(len / STEP_PX)));
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, m = 1 - t, a = m * m * m, b = 3 * m * m * t, c = 3 * m * t * t, d = t * t * t;
+      xy.push(a * ax + b * c1x + c * c2x + d * bx, a * ay + b * c1y + c * c2y + d * by);
+      pressure.push(of(i - 1) * m + of(i) * t);
+    }
+  }
+  return { xy, pressure: pressed ? pressure : null };
+}
+
+/** The sheet under a point of the view (what is drawn there goes on it, as by hand). */
+export function sheetUnder(c: Drawing, x: number, y: number): ObjectId | undefined {
+  const list = visibleObjects(c.doc, c.index, c.editor, c.view.frameCamera, c.view.viewport);
+  for (let i = list.length - 1; i >= 0; i--) {
+    const po = list[i]!, o = po.obj;
+    if (isContainer(o) && !o.hidden && !o.locked && (!po.clip || po.clip.every((k) => insideBody(k, x, y))) && insideBody(po, x, y)) return o.id;
+  }
+  return undefined;
+}
+
+/** The view a sheet's own numbers are read in: its corner at (0, 0), one px for each unit of its canvas (its px at 100%), and its size. */
+export function sheetView(c: Drawing, id: ObjectId): { camera: FrameCamera; width: number; height: number } | null {
+  const o = c.doc.get(id);
+  if (!isContainer(o)) return null;
+  const b = geometryBounds(pathSubs(o)), at = localToWorld(o, b.minX, b.minY);
+  const { width, height } = c.view.viewport;
+  return {
+    camera: { f: o.frame ?? c.doc.space.world, x: D.add(at.x, D.fromNumber(width / 2)), y: D.add(at.y, D.fromNumber(height / 2)), z: 0, pz: 0 },
+    width: (b.maxX - b.minX) * 2 ** o.unit, height: (b.maxY - b.minY) * 2 ** o.unit,
+  };
+}
+
+const named = <T extends CanvasObject>(o: T, own: { name?: string; opacity?: number }): T => ({ ...o, ...(own.name ? { name: own.name } : {}), ...(own.opacity !== undefined ? { opacity: o.opacity * own.opacity } : {}) });
+
+/** Lines drawn with a pen, as strokes drawn by hand are: the ids of each line's strokes, all one undo step; or why not. */
+export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: ObjectId | undefined, own: { name?: string; opacity?: number }): string[][] | string {
+  const { doc, editor, view } = c, cam = view.camera, f = 2 ** cam.zf;
+  if (editor.blockEdit()) return "The canvas cannot be changed now.";
+  let z = doc.topZ(), points = 0;
+  const all: CanvasObject[][] = [];
+  for (const l of lines) {
+    const { xy, pressure } = penLine(l.points, l.smooth / 100);
+    if ((points += xy.length / 2) > MAX_DRAWN_POINTS) return "Too long to draw in one call: give fewer or shorter lines.";
+    const [x0, y0] = [xy[0]!, xy[1]!];
+    const made = penObjects(doc, [{
+      frame: view.frame, anchor: screenToWorld(cam, view.viewport, { x: x0, y: y0 }), unit: -cam.zi,
+      points: xy.map((v, i) => (v - (i % 2 ? y0 : x0)) / f), width: l.widthPx / f, color: l.color ?? newInk(editor.penColor), kind: l.pen,
+      ...(pressure ? { pressure } : {}),
+    }], z, sheet ?? sheetUnder(c, x0, y0));
+    z += made.length;
+    all.push(made.map((o) => {
+      const gid = o.groups?.[0];
+      const { name, ...rest } = own;
+      // (a pencil's passes are one thing: its name is their group's)
+      return gid && name ? ({ ...named(o, rest), groupNames: { ...o.groupNames, [gid]: name } } as CanvasObject) : named(o, own);
+    }));
+  }
+  doc.commit(doc.transaction(lines.length === 1 ? "Draw stroke" : `Draw ${lines.length} strokes`, all.flat()));
+  editor.changed();
+  return all.map((m) => m.map((o) => o.id));
+}
+
+export interface PathLook { fill?: Paint | null; stroke?: Paint | null; widthPx?: number; cap?: Cap | "round"; join?: Join | "round"; dash?: DashChoice; name?: string; opacity?: number }
+
+/** A path of SVG path data, its (0, 0) at (x, y): its id, or why not. */
+export function drawPath(c: Drawing, d: string, x: number, y: number, look: PathLook, sheet: ObjectId | undefined): string | { error: string } {
+  const { doc, editor, view } = c, cam = view.camera, f = 2 ** cam.zf;
+  if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
+  const subs = parsePathData(d).filter((s) => s.n.length >= 2 * NODE);
+  if (!subs.length) return { error: 'd has no line in it: give SVG path data, such as "M0 0 C10 20 30 20 40 0 Z".' };
+  const b = geometryBounds(subs), at = { x: x + b.minX, y: y + b.minY };
+  const fill = look.fill ?? null;
+  const stroke = look.stroke === undefined ? (fill === null ? newInk("#1f2329") : null) : look.stroke;
+  if (fill === null && stroke === null) return { error: "Give it a fill or a stroke: with neither, it could not be seen." };
+  const parent = sheet ?? sheetUnder(c, at.x, at.y);
+  const obj: PathObject = {
+    id: newObjectId(), kind: "path", ...(view.frame === doc.space.world ? {} : { frame: view.frame }), anchor: screenToWorld(cam, view.viewport, at), unit: -cam.zi,
+    z: doc.topZ() + 1, opacity: look.opacity ?? 1, attachmentTargetId: null, sub: mapSubs(subs, (px, py) => [(px - b.minX) / f, (py - b.minY) / f]), fill, stroke, width: (look.widthPx ?? 2) / f,
+    ...lookFromChoices(look.join ?? "round", look.cap ?? "round", null, undefined, look.dash),
+    ...(look.name ? { name: look.name } : {}), ...(parent !== undefined ? { parent } : {}),
+  };
+  const made = homeObject(normalizeUnit(obj), doc.space);
+  doc.commit(doc.transaction("Draw path", [made]));
+  editor.selectMade([made.id]);
+  editor.changed();
+  return made.id;
+}
+
+/** The shapes of SVG text with its corner at (x, y), fitted in `w` × `h` when given: their ids, or why not. */
+export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number }, sheet: ObjectId | undefined): string[] | { error: string } {
+  const { doc, editor, view } = c;
+  if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
+  const objs = svgShapes(doc, editor, view, text, undefined, at);
+  if (!objs?.length) return { error: "That is not an SVG drawing with shapes in it." };
+  const parent = sheet ?? sheetUnder(c, at.x, at.y);
+  const put = parent === undefined ? objs : objs.map((o) => (o.parent === undefined ? ({ ...o, parent } as CanvasObject) : o));
+  doc.commit(doc.transaction("Insert SVG", put));
+  editor.selectMade(put.map((o) => o.id));
+  editor.changed();
+  return put.map((o) => o.id);
+}
+
+const projectionIn = (c: Drawing, o: CanvasObject) => {
+  const cam = cameraIn(c.view.frameCamera, o.frame ?? c.doc.space.world);
+  return cam && projectionFor(cam, c.view.viewport, o.anchor, o.unit);
+};
+
+/** Where an item is, in px of the view, on the screen or not (null: so deep or so far that px cannot say it). */
+export function boxIn(c: Drawing, o: CanvasObject, b: { minX: number; minY: number; maxX: number; maxY: number } | null = null): ScreenBox | null {
+  const cam = cameraIn(c.view.frameCamera, o.frame ?? c.doc.space.world);
+  if (!cam) return null;
+  const w = b ? { min: localToWorld(o, b.minX, b.minY), max: localToWorld(o, b.maxX, b.maxY) } : worldBounds(o);
+  const p = projectionFor(cam, c.view.viewport, w.min, 0);
+  const minX = exactX(p, 0), minY = exactY(p, 0);
+  const out = { minX, minY, maxX: exactX(p, D.sub(w.max.x, w.min.x)), maxY: exactY(p, D.sub(w.max.y, w.min.y)) };
+  return Object.values(out).every((v) => Number.isFinite(v) && Math.abs(v) < 1e12) ? out : null;
+}
+
+/** A path's nodes in px of the view: for each of its parts, whether it is closed and its nodes (x, y, the handle in, the handle out). */
+export function nodesOf(c: Drawing, o: PathObject): Array<{ closed: boolean; nodes: number[][] }> | null {
+  const p = projectionIn(c, o);
+  if (!p) return null;
+  const r = (v: number): number => Math.round(v * 100) / 100;
+  return editSubs(o).map((s) => ({
+    closed: s.closed,
+    nodes: Array.from({ length: s.n.length / NODE }, (_, i) => Array.from(s.n.slice(i * NODE, (i + 1) * NODE), (v, j) => r(j % 2 ? exactY(p, v) : exactX(p, v)))),
+  }));
+}
+/** Nodes in px of the view as the path's own parts, or why not. A node of two numbers is a corner. */
+export function subsFrom(c: Drawing, o: PathObject, parts: unknown): SubPath[] | string {
+  const p = projectionIn(c, o);
+  if (!p) return "It is too far from the view to set by px.";
+  if (!Array.isArray(parts) || !parts.length) return 'nodes is a list of parts: [{ "closed": true, "nodes": [[x, y], …] }].';
+  const out: SubPath[] = [];
+  for (const part of parts as Array<{ closed?: unknown; nodes?: unknown } | null>) {
+    const nodes = part?.nodes;
+    if (!Array.isArray(nodes) || nodes.length < 2 || nodes.length > 20_000) return "Each part needs two nodes or more.";
+    const n: number[] = [];
+    for (const k of nodes as unknown[]) {
+      if (!Array.isArray(k) || (k.length !== 2 && k.length !== NODE) || !k.every((v) => typeof v === "number" && Number.isFinite(v))) return "A node is [x, y], or [x, y, inX, inY, outX, outY].";
+      const six = (k.length === 2 ? [...k, ...k, ...k] : k) as number[];
+      n.push(...six.map((v, j) => D.toNumber(D.add(j % 2 ? p.ly : p.lx, fromPx(p, v - (j % 2 ? p.cy : p.cx))))));
+    }
+    out.push({ n, closed: part!.closed === true });
+  }
+  return out;
+}
+
+const round = (v: number): number => Math.round(v * 10) / 10;
+export const boxRow = (b: ScreenBox | null): { x: number; y: number; w: number; h: number } | null => b && { x: round(b.minX), y: round(b.minY), w: round(b.maxX - b.minX), h: round(b.maxY - b.minY) };
+
+/** What an item is and how it looks, in full (`read.item`). */
+export function detailsOf(c: Drawing, o: CanvasObject): Record<string, unknown> {
+  const { doc } = c;
+  const parent = o.parent !== undefined ? doc.get(o.parent) : undefined;
+  const sheet = isContainer(parent) ? parent : undefined;
+  const cam = cameraIn(c.view.frameCamera, o.frame ?? doc.space.world);
+  const px = cam ? 2 ** (o.unit + cam.zi + cam.zf) : null;
+  const beside = doc.ordered().filter((x) => x.parent === o.parent);
+  const ink = (): ScreenBox | null => {
+    const { sub } = textOutline(o as TextObject);
+    return sub.length ? boxIn(c, o, geometryBounds(sub)) : null;
+  };
+  const own = isContainer(o) ? sheetView(c, o.id) : null;
+  const inside = sheet ? sheetView(c, sheet.id) : null;
+  return {
+    box: boxRow(boxIn(c, o)),
+    ...(sheet ? { sheet: sheet.id, boxOnSheet: inside ? c.view.through(inside.camera, () => boxRow(boxIn(c, o))) : null } : {}),
+    ...(own ? { size: { w: round(own.width), h: round(own.height) }, clip: (o as PathObject).container!.clip, items: doc.ordered().filter((x) => x.parent === o.id).map((x) => x.id) } : {}),
+    ...(o.groups?.length ? { groups: o.groups.map((g) => ({ id: g, name: o.groupNames?.[g] ?? "Group" })) } : {}),
+    order: beside.findIndex((x) => x.id === o.id), of: beside.length,
+    rotation: round((radiansFromAngle(o.rot ?? 0) * 180) / Math.PI), opacity: o.opacity,
+    ...(o.blend ? { blend: o.blend } : {}),
+    clippedBy: ancestorsOf((id) => doc.get(id), o).filter((a) => a.container.clip).map((a) => a.id),
+    ...(o.kind === "path" ? { fill: o.fill, stroke: o.stroke, lineWidth: o.stroke === null || px === null ? null : round(o.width * px), cap: o.cap ?? "round", join: o.join ?? "round", closed: o.sub.every((s) => s.closed), nodes: o.sub.reduce((n, s) => n + s.n.length / NODE, 0) } : {}),
+    ...(o.kind === "stroke" ? { stroke: o.color, lineWidth: px === null ? null : round(o.width * px), points: o.points.length / 2 } : {}),
+    ...(o.kind === "text" ? { text: o.md, letters: boxRow(ink()), size: px === null ? null : round(o.size * px), color: o.gradient ?? o.color, font: o.assetId ?? null, align: o.align ?? "left", lineHeight: o.lineHeight ?? 1.3, tracking: o.tracking ?? 0, autoWidth: !!o.autoWidth } : {}),
+  };
+}
+
+/** The part of the canvas a picture is taken of: these items (one sheet: its own box), or the view; null when there is nothing. */
+export function pictureTarget(c: Drawing, ids: readonly ObjectId[] | null): ExportTarget | null {
+  const { doc, view } = c;
+  if (ids) {
+    const objs = ids.map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o && !o.hidden);
+    const sheet = objs.length === 1 && isContainer(objs[0]) && !objs[0].rot ? objs[0] : null;
+    return objs.length ? buildTarget(doc, objs, sheet) : null;
+  }
+  const { width, height } = view.viewport;
+  return {
+    kind: "selection", name: "View", frame: view.frame, min: screenToWorld(view.camera, view.viewport, { x: 0, y: 0 }), max: screenToWorld(view.camera, view.viewport, { x: width, y: height }),
+    ids: new Set(visibleObjects(doc, c.index, c.editor, view.frameCamera, view.viewport).map((po) => po.obj.id)), ratio: width / height, vectors: null, original: null,
+  };
+}

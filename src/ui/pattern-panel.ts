@@ -261,7 +261,7 @@ export function mountPatternPanel(host: HTMLElement, editor: EditorState, action
   };
   const pc = (id: string, title: string, hint: string, exec: NonNullable<Command["exec"]>, options: readonly OptionSpec[] = []): Command => ({ id, group: "Pattern", kind: "pattern", title, hint, risk: "edit", options, why: () => null, exec });
   commands.setProvider("pattern-panel", () => [
-    pc("pattern.choose", "Choose a pattern generator", "Waves, blobs, tiles, guides and more", (o) => { if (!generatorById(String(o["generator"]))) return { ok: false, error: `No generator "${String(o["generator"])}".` }; choose(String(o["generator"])); return { ok: true }; }, [{ name: "generator", type: "text", doc: "the generator's id", required: true }]),
+    pc("pattern.choose", "Choose a pattern generator", "Waves, blobs, tiles, guides and more", (o) => { if (!generatorById(String(o["generator"]))) return { ok: false, error: `No generator "${String(o["generator"])}".` }; choose(String(o["generator"])); return { ok: true }; }, [{ name: "generator", type: "text", doc: "the generator's id (read.patterns lists them, with their settings' keys)", required: true }]),
     pc("pattern.make", "Make the pattern", "On the canvas, at the view", (o) => {
       run();
       return o["live"] === true ? { ok: true, unseen: true } : { ok: true };

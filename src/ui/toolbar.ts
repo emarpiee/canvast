@@ -6,6 +6,7 @@ import { finishScrub, scrubNumbers, stepper } from "../colour-picker/scrub";
 import { RATIO_PRESETS, formatRatio, parseRatio } from "../app/export-size";
 import { esc } from "./format";
 import { FONT_LIST, fontOption, fontSample, type FontChoice } from "./font-choice";
+import { type FontRow, GRADIENT_DOC, fontNamed, noFont } from "../app/draw-words";
 import { refreshCombobox } from "./combobox";
 import { openMoreMenu } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
@@ -79,6 +80,8 @@ export interface ToolbarActions {
   setTextStyle(look: TextLook, final?: boolean): void;
   /** The fonts in the library a text can be set in (ADR 0127), and importing a font file into it (null: it was refused, and the person was told why). */
   fonts(): Promise<FontChoice[]>;
+  /** The same, with each one's family, for a font asked for by name. */
+  fontNames(): Promise<FontRow[]>;
   importFont(file: File): Promise<string | null>;
   setPin(patch: { h?: string; v?: string }): void;
   /** The shape (width ÷ height) of the one picked sheet, and giving it another, keeping its area (ADR 0147). */
@@ -562,6 +565,12 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     return { ok: true };
   };
   const TEXT_KEYS = ["decoration", "emphasis", "list", "trim", "assetId", "sizePx", "align", "autoWidth", "color", "gradient", "outline", "lineHeight", "tracking", "kerning", "features", "axes", "paraGap", "indent", "caps", "maxLines", "heightPx", "valign", "card", "pathOpts", "shapeOpts"] as const;
+  const TEXT_STYLE_DOC = [
+    'what to change, such as {"font": "Caveat", "sizePx": 48, "align": "center"}. font: a family or name (read.fonts; or assetId: its id, null for Inter)', "sizePx: px as seen now", "color: #rrggbb", `gradient: null, or ${GRADIENT_DOC}`,
+    'outline: null or {"c": "#rrggbb", "w": em}', "align: left, center, right or justify", "valign: top, middle or bottom (with heightPx)", "lineHeight: times the size, 0.5 to 5 (1.3)", "tracking: em between letters, -0.5 to 2 (0)",
+    "paraGap: em between paragraphs, 0 to 5 (0.6)", "indent: em, -20 to 20", "caps: upper, lower, title, small or null", 'emphasis: {"k": "bold", "italic" or "underline", "on": true}', "autoWidth: true for one line as wide as its words", "heightPx: px or null",
+    "maxLines: a number or null", "trim, kerning: true or false", 'features: ["liga"]', 'axes: {"wght": 600}', 'card: null or {"fill": "#rrggbb", "pad": em, "radius": em}', "list, decoration, pathOpts, shapeOpts: as the text bar sets them",
+  ].join("; ");
   const LAYOUT_KEYS = ["flow", "gap", "pad", "align", "justify", "hug", "columns", "cols", "rows", "columnsBy", "rowHeight", "sort"] as const;
   const TOOL_OPTIONS = ["penWidth", "shapeWidth", "sides", "tips", "eraser", "stabilizer"] as const;
   const TOGGLES = ["stabilizer", "eraseParts", "eraseGroups", "alignBox", "ignoreFill", "snap", "followZoom", "lockRadius", "lockWidth"] as const;
@@ -586,6 +595,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   };
   // (what the bar changes is the selection's, or the tool's for what it makes next: the bar's own code knows which, so no reason by default)
   const prop = (id: string, title: string, hint: string, options: readonly OptionSpec[], exec: NonNullable<Command["exec"]>, why: () => string | null = () => null): Command => ({ id, group: "Properties", kind: "selection", title, hint, risk: "edit", options, why, exec });
+  const setStyle = withPatch("style", TEXT_KEYS, (p, o) => actions.setTextStyle(p as TextLook, kept(o)));
   commands.setProvider("properties", () => [
     prop("tools.set", "Set tool option", "A pen width, a shape's sides or points, the eraser", [{ name: "name", type: "choice", doc: "which option", required: true, choices: TOOL_OPTIONS }, num("value", "its value (px for widths)", 0, 100000), LIVE], (o) => setToolOption(o["name"] as (typeof TOOL_OPTIONS)[number], Number(o["value"]), kept(o)), () => null),
     prop("tools.toggle", "Toggle tool option", "The stabilizer, snapping, erasing parts, a locked width and more", [{ name: "name", type: "choice", doc: "which option", required: true, choices: TOGGLES }], (o) => {
@@ -621,7 +631,18 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       editor.changed();
       return { ok: true };
     }, () => null),
-    prop("text.setStyle", "Set text style", "The font, size, colour, alignment and more of the selected text", [{ name: "style", type: "json", doc: `what to change: ${TEXT_KEYS.join(", ")}`, required: true }, LIVE], withPatch("style", TEXT_KEYS, (p, o) => actions.setTextStyle(p as TextLook, kept(o)))),
+    prop("text.setStyle", "Set text style", "The font, size, colour, alignment and more of the selected text", [{ name: "style", type: "json", doc: TEXT_STYLE_DOC, required: true }, LIVE], (o) => {
+      const named = (o["style"] as { font?: unknown } | null)?.font;
+      if (named === undefined) return setStyle(o);
+      // (a font by its name: an AI agent's way; the bar gives its id)
+      if (typeof named !== "string") return { ok: false, error: '"font" is a font\'s family or name (read.fonts).' };
+      return actions.fontNames().then((fonts): Result => {
+        const f = fontNamed(fonts, named);
+        if (!f) return { ok: false, error: noFont(named, fonts) };
+        const { font: _font, ...style } = o["style"] as Record<string, unknown>;
+        return setStyle({ ...o, style: { ...style, assetId: f.id } });
+      });
+    }),
     ...(["bold", "italic", "underline"] as const).map((k) => prop(`text.${k}`, k[0]!.toUpperCase() + k.slice(1), `Every word of the selected texts, on or off (Ctrl+${k[0]!.toUpperCase()})`, [], () => void textStyle({ emphasis: { k } }), () => sel() ?? (actions.selectedTextStyle() ? null : "Select a text."))),
     prop("item.setPin", "Pin to sheet", "Where it stays when its sheet is resized", [{ name: "h", type: "text", doc: "left, right, both, centre or scale" }, { name: "v", type: "text", doc: "top, bottom, both, centre or scale" }], (o) => actions.setPin({ ...(typeof o["h"] === "string" ? { h: o["h"] } : {}), ...(typeof o["v"] === "string" ? { v: o["v"] } : {}) })),
     prop("item.moveOnSheet", "Place on sheet", "Its place from the sheet's corner, in px as seen now", [num("x", "from the left"), num("y", "from the top"), LIVE], (o) => actions.moveOnSheet(Number(o["x"]), Number(o["y"]), kept(o))),
@@ -651,7 +672,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     prop("shape.set", "Set shape numbers", "A polygon's sides, a star's points and depth, a corner radius", [{ name: "shape", type: "json", doc: "what to change: sides, tips, inner, radiusPx", required: true }, LIVE], withPatch("shape", ["sides", "tips", "inner", "radiusPx"], (p, o) => actions.shapeSelected(p, kept(o)))),
     prop("path.setSmoothing", "Set the smoothing", "How smooth the selected paths' corners are", [num("value", "percent", 0, 100), LIVE], (o) => actions.setSmoothing(Number(o["value"]), kept(o))),
     prop("item.setStrokeWidth", "Set line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o))),
-    prop("paint.set", "Set fill/outline", "The colour, gradient or pattern of the selection, or of the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: "a colour (#rrggbb), a gradient, or null for none" }, LIVE], (o) => (editsSelection() && !editor.selection.size ? { ok: false, error: `${REASON.noSelection} With the Select tool the paint goes on what is selected; a new shape takes its own (item.create's fill and stroke).` } : setPaint(o["which"] as "fill" | "stroke", (o["paint"] ?? null) as Paint | null, kept(o))), () => null),
+    prop("paint.set", "Set fill/outline", "The colour, gradient or pattern of the selection, or of the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, or ${GRADIENT_DOC}` }, LIVE], (o) => (editsSelection() && !editor.selection.size ? { ok: false, error: `${REASON.noSelection} With the Select tool the paint goes on what is selected; a new shape takes its own (item.create's fill and stroke).` } : setPaint(o["which"] as "fill" | "stroke", (o["paint"] ?? null) as Paint | null, kept(o))), () => null),
     prop("paint.replace", "Replace selection colour", "Every use of one colour in the selected becomes another", [{ name: "from", type: "json", doc: "the colour (#rrggbb) or paint to replace, as the selection uses it", required: true }, { name: "paint", type: "json", doc: "what it becomes; null for none" }, LIVE], (o) => {
       const from = o["from"] as Paint;
       if (!actions.selectionPaints().items.some((it) => JSON.stringify(it.paint) === JSON.stringify(from))) return { ok: false, error: "The selection does not use that colour." };

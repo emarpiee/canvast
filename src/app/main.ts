@@ -70,7 +70,7 @@ import { applyBalloonStyle, balloonStyle, balloonsToPaths, canConnectBalloons, c
 import { copiedPictureHashes, backdropState, setBackdrop, canSplitPaths, splitPaths, placeCardViews, placeLinesBeside, imageAt, pasteCssPaint, copiedText, setCopiedText, renderedStill, isPlaceholderText, markCopiedPicture, isCopiedPicture, forgetCopiedPicture, applyRotation, showReplaced, arrangeSelection, copySelection, cutSelection, duplicateSelection, pasteObjects, layoutSelection, clearFlag, deleteSelection, groupSelection, importImages, moveAbove, moveLayers, setStackOrder, tagObjects, resetRotation, resetProportions, resettable, resetSize, sizeResets, recolourOldInk, svgWarningOfTargets, svgWarningOfSelection, extractFrame, placePictureBeside, applyLayoutStyle, canTakeLayoutStyle, laidOutSheetOfSelection, arrangeAsLayout, pruneSelection, redo, setFlag, setMedia, setFlagOn, setOpacityOn, setBlendOn, renameLayer, ungroupSelection, undo, selectedPaint, sheetWithContents, previewPaint, commitPaint, combineSelection, canCombine, selectedOutline, commitOutline, selectedDashNumbers, commitDashNumbers, selectedArrows, commitArrows, selectedMiterAngle, commitMiterAngle, selectedShape, commitShape, selectedCorners, commitCorners, selectedSmoothing, commitSmoothing, selectionPaints, recolour, initialShapeState, setInitialShape, resetToInitialShape, groupJoinMode, addToBooleanGroup, takeOutOfBooleanGroup, convertTextToPath, simplifySelection, canSimplify, outlineStroke, setWidthProfile, canOutlineStroke, makeMask, makeClippingMask, canMakeMask, changeMask, selectTheMask, canReleaseMask, selectedMask, startBrushMask, paintMask, divide, startShapeBuilder, finishShapeBuilder, canDivide, canFillGaps, fillAllGaps, startGapFill, finishGapFill, makeNetwork, releaseNetwork, canMakeNetwork, canReleaseNetwork, strokeToPath, canStrokeToPath, setTextOnPath, canSetOnPath, canSetInShape, setTextInShape, takeTextOffPath, canTakeOffPath, canOutline, booleanSelection, releaseBoolean, flattenBoolean, canExportSvg, exportTarget, buildTarget, exportTargets, exportEachTargets, canSheetEach, sheetEach, svgOfTarget, pdfVectorOfTarget, svgOfSelection, importSvg, vectorisePictures, setSheetClip, sheetSelection, releaseSheets, selectedPin, setPin, canFitSheet, fitSheet, autoLayoutOf, autoLayoutState, setAutoLayout, autoLayoutShortcut, patchAutoLayout, setSheetLayout, selectedInLayout, setInLayout, sheetRatio, ratioOfSheet, setSheetRatio, sheetScalesContents, setSheetScale, boxOnSheet, moveOnSheet, resizeOnSheet, fitOnSheet, canFitOnSheet, canDetach, detachSelection, selectedTextStyle, setTextStyle, croppablePicture, isCropped, uncropPicture, selectedFlip, flipSelection, unflipPictures, selectedAdjust, pictureCount, applyGradientMap, paintTargetCount, selectionColours, previewAdjust, commitAdjust, copyAdjustments, pasteAdjustments, canPasteAdjustments, copyRenderedPicture, bakePicture, sizeResetBlock, matchSize, sizable } from "./actions";
 import { attachNavigation } from "../interaction/navigation";
 import { attachTools, selectCopies, selectEverything } from "../interaction/tools";
-import type { ToolHooks } from "../interaction/tools";
+import type { MakeShape, ToolHooks } from "../interaction/tools";
 import type { ItemLabel } from "../render/item-label";
 import { createFocusCycle, focusObjects, stepToNeighbour } from "../interaction/item-navigation";
 import { gridStep, setGridLook } from "../render/canvas2d-renderer";
@@ -167,7 +167,10 @@ import { FIXED_SHORTCUTS, TOOL_COMMAND, TOOL_NAME, TOOL_ORDER, navForKey, toolFo
 import { KEY_COMMANDS, Keymap, comboOfEvent, displayCombo, installKeymap } from "../settings/keymap";
 import { randomEmptyView, viewIsEmpty } from "../interaction/random-view";
 import { renderExport } from "./export-render";
-import type { ExportTarget } from "./export-render";
+import type { Background, ExportTarget } from "./export-render";
+import { drawCommands } from "./draw-commands";
+import { type FontRow, fontNamed, fontRows, noFont } from "./draw-words";
+import { type Drawing, boxIn, sheetView } from "./draw-items";
 import * as D from "../core/dyadic";
 import { translate } from "../doc/edit-ops";
 import { openExportDialog, exportAgain, setExportChoices, exportedBefore, exportPresetSummary, type ExportPreset } from "../ui/export-dialog";
@@ -215,7 +218,7 @@ import type { Command } from "../ui/command-palette";
 import { AssetNames } from "./asset-names";
 import { PRIVACY_KEYS, SETTINGS, SettingsStore, refusedToAgents } from "../settings/settings";
 import { DEFAULT_INK, newInk, setCanvasInk } from "../render/ink";
-import { paintFromText, paintToText } from "../doc/paint";
+import { isGradient, paintFromText, paintToText } from "../doc/paint";
 
 
 declare const __CANVAST_VERSION__: string;
@@ -738,8 +741,8 @@ async function start(): Promise<void> {
   setInterval(() => assets.evict(), 2000);
 
   /** The tools' way to make a shape or a sheet without a drag (`item.create`). */
-  let makeShape: ((tool: "shape" | "sheet", kind: Exclude<ShapeKind, "balloon">, a: ScreenPoint, b: ScreenPoint) => boolean) | null = null;
-  let mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean; scaleAll(ids: readonly ObjectId[], fixed: ScreenPoint, k: number): boolean } | null = null;
+  let makeShape: MakeShape | null = null;
+  let mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean; scaleAll(ids: readonly ObjectId[], fixed: ScreenPoint, k: number): boolean; rotate(ids: readonly ObjectId[], degrees: number, to: boolean): boolean; nodes(id: ObjectId, sub: PathObject["sub"]): boolean } | null = null;
 
   let appView: AppView = "canvas";
   let contextUpdate: (full?: boolean) => void = () => undefined;
@@ -953,6 +956,8 @@ async function start(): Promise<void> {
       return { hash: e.hash, name, file, unusable: failed ? fontLoader.reason(e.hash) : "" };
     }).sort((a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file));
   };
+  /** The fonts a text can be set in, as a command names them. */
+  const drawFonts = async (): Promise<FontRow[]> => fontRows(await libraryFonts(), (h) => fontFor(h).names);
   // PhotoCraft (src/artcraft/photocraft/): ArtCraft's photo editor, its released build, a view of its own; closing it goes back where it came from.
   let viewBeforePhotoCraft: AppView = "canvas";
   const photoCraft = createPhotoCraft({
@@ -1628,6 +1633,7 @@ async function start(): Promise<void> {
     balloon: balloonActions,
     selectedPin: () => selectedPin(doc, editor),
     fonts: libraryFonts,
+    fontNames: () => drawFonts(),
     importFont: async (file) => {
       const why = await whyNotFont(new Uint8Array(await file.arrayBuffer()));
       if (why) {
@@ -2956,13 +2962,16 @@ async function start(): Promise<void> {
   const keysOf = (id: string): string => keymap.bindings(id).map(displayCombo).join(", ");
   setHintKeys(keysOf);
   // The canvas's actions for a view of a canvas (its document, editor, camera and focus key): the main view's, and a pinned one's (Pins)
+  /** An item's box in px of the view, off the screen too; a text's by its lines, without the room its ink may take past them. */
+  const itemBox = (c: Drawing, o: CanvasObject, seen: ReadonlyMap<ObjectId, ScreenBox>): ScreenBox | null => (o.kind === "text" ? null : seen.get(o.id)) ?? boxIn(c, o) ?? seen.get(o.id) ?? null;
   /** The box on the view of these items together (`item.move`, `item.size`), or why there is none. */
   const boxOnViewOf = (doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, ids: readonly string[]): ScreenBox | string => {
     const gone = ids.filter((id) => !doc.get(id));
     if (gone.length) return `No item ${gone.slice(0, 3).map((g) => `"${g}"`).join(", ")} on this canvas.`;
-    const boxes = new Map(visibleObjects(doc, index, editor, view.frameCamera, view.viewport).map((po) => [po.obj.id, po.box]));
-    const off = ids.filter((id) => !boxes.has(id));
-    if (off.length) return `Not on the view: ${off.slice(0, 3).map((g) => `"${g}"`).join(", ")}. Move the view to them first.`;
+    const seen = new Map(visibleObjects(doc, index, editor, view.frameCamera, view.viewport).map((po) => [po.obj.id, po.box]));
+    const boxes = new Map(ids.map((id) => [id, itemBox({ doc, editor, view, index }, doc.get(id)!, seen)]));
+    const off = ids.filter((id) => !boxes.get(id));
+    if (off.length) return `Too far from the view to place by px: ${off.slice(0, 3).map((g) => `"${g}"`).join(", ")}. Move the view to them first.`;
     const bs = ids.map((id) => boxes.get(id)!);
     return { minX: Math.min(...bs.map((b) => b.minX)), minY: Math.min(...bs.map((b) => b.minY)), maxX: Math.max(...bs.map((b) => b.maxX)), maxY: Math.max(...bs.map((b) => b.maxY)) };
   };
@@ -2981,12 +2990,12 @@ async function start(): Promise<void> {
       const src = which === "view" ? vis.map((po) => po.obj) : which === "selection" ? [...editor.selection].map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o) : doc.ordered();
       const r = (n: number): number => Math.round(n * 10) / 10;
       const rows = src.slice(0, ITEMS_MAX).map((o): ItemRow => {
-        const b = boxes.get(o.id);
+        const b = itemBox({ doc, editor, view, index }, o, boxes);
         const path = o.kind === "path" ? (o as PathObject) : null;
         return {
           id: o.id, kind: path?.container ? "sheet" : path?.shape ? path.shape : o.kind, name: labelOf(o, assetNames.map).text,
           box: b ? { x: r(b.minX), y: r(b.minY), w: r(b.maxX - b.minX), h: r(b.maxY - b.minY) } : null, selected: editor.selection.has(o.id),
-          ...(o.hidden ? { hidden: true } : {}), ...(o.locked ? { locked: true } : {}),
+          ...(o.hidden ? { hidden: true } : {}), ...(o.locked ? { locked: true } : {}), ...(isContainer(o.parent !== undefined ? doc.get(o.parent) : undefined) ? { sheet: o.parent! } : {}),
           ...(path ? { fill: path.fill, stroke: path.stroke } : {}),
           // (one unit of a pattern's settings on the view: its unit level against the camera's)
           ...(o.gen ? { pattern: { generator: o.gen.id, settings: o.gen.v, unitPx: r(2 ** (view.camera.zi + o.unit + view.camera.zf)) } } : {}),
@@ -3017,8 +3026,32 @@ async function start(): Promise<void> {
       if (typeof box === "string") return box;
       return mover?.scaleAll(ids, { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, k) ? null : "They could not be scaled now (a tool is in use, or the canvas cannot be changed).";
     },
-    make: (kind, b, text, paint, outline) => {
-      if (kind === "text") return textEditor.add(text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)) });
+    onSheet: (id, fn) => {
+      const v = sheetView({ doc, editor, view, index }, id);
+      return v ? view.through(v.camera, () => fn({ width: v.width, height: v.height })) : null;
+    },
+    sheetSize: (id) => {
+      const v = sheetView({ doc, editor, view, index }, id);
+      return v && { w: Math.round(v.width * 100) / 100, h: Math.round(v.height * 100) / 100 };
+    },
+    fontId: async (name) => {
+      const fonts = await drawFonts();
+      const f = fontNamed(fonts, name);
+      return f ? { id: f.id } : { error: noFont(name, fonts) };
+    },
+    make: (kind, b, text, paint, outline, own = {}) => {
+      const mine = { ...(own.name ? { name: own.name } : {}), ...(own.opacity !== undefined ? { opacity: own.opacity } : {}) };
+      if (kind === "text") {
+        // (its colour, font and size are the Text tool's for this one only)
+        const was = editor.textLook;
+        const { card: _card, heightPx: _h, ...plain } = was;
+        editor.textLook = { ...plain, ...(typeof paint.fill === "string" ? { color: paint.fill, gradient: null } : isGradient(paint.fill) ? { gradient: paint.fill } : {}), ...(own.assetId !== undefined ? { assetId: own.assetId } : {}), ...(own.sizePx !== undefined ? { sizePx: own.sizePx } : {}) };
+        try {
+          return textEditor.add(text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)), own: { ...mine, ...(own.sheet !== undefined ? { parent: own.sheet } : {}) } });
+        } finally {
+          editor.textLook = was;
+        }
+      }
       // (the paint asked for is the tool's for this one shape only: the person's own choice comes back after)
       const was = { fill: editor.shapeFill, stroke: editor.shapeStroke, widthPx: editor.shapeWidthPx, dash: editor.shapeDash };
       if (paint.fill !== undefined) editor.shapeFill = paint.fill;
@@ -3026,7 +3059,7 @@ async function start(): Promise<void> {
       if (outline?.widthPx !== undefined) editor.shapeWidthPx = outline.widthPx;
       if (outline?.dash !== undefined) editor.shapeDash = outline.dash;
       try {
-        return makeShape?.(kind === "sheet" ? "sheet" : "shape", kind === "sheet" ? "rect" : kind, { x: b.x, y: b.y }, { x: b.x + b.w, y: b.y + b.h }) ?? false;
+        return makeShape?.(kind === "sheet" ? "sheet" : "shape", kind === "sheet" ? "rect" : kind, { x: b.x, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { ...(own.sheet !== undefined ? { sheet: own.sheet } : {}), look: { ...mine, ...(kind === "sheet" && paint.fill !== undefined ? { fill: paint.fill } : {}), ...(kind === "sheet" && paint.stroke !== undefined ? { stroke: paint.stroke } : {}) } }) ?? false;
       } finally {
         editor.shapeFill = was.fill;
         editor.shapeStroke = was.stroke;
@@ -3163,6 +3196,28 @@ async function start(): Promise<void> {
   });
   setViewActions("main", canvasActionsFor(doc, editor, view, index, focusCycle));
   registry.setProvider("app", () => canvasCommands(routedActions()));
+  // Drawing by numbers (strokes, paths, SVG, nodes, pictures of the canvas): what an AI agent or a macro draws with (src/app/draw-commands.ts)
+  registry.setProvider("draw", () => drawCommands({
+    onCanvas: () => appView === "canvas",
+    readOnly: () => session.readOnly,
+    canvas: () => ({ doc, editor, view, index }),
+    rotate: (ids, degrees, to) => mover?.rotate(ids, degrees, to) ?? false,
+    setNodes: (id, sub) => mover?.nodes(id, sub) ?? false,
+    fonts: drawFonts,
+    picture: (t, w, h, bg) => renderExport({ doc, index, assets: filesAssets, theme }, t, w, h, bg === "canvas" ? (theme.background as Background) : bg),
+    placeSvg: async (text, at, sheet, name) => {
+      if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
+      const { record } = await assets.importFileDetailed(new File([text], `${cleanFileName(name) || "drawing"}.svg`, { type: "image/svg+xml" }));
+      const k = Math.min(at.w !== undefined ? at.w / record.pixelW : Infinity, at.h !== undefined ? at.h / record.pixelH : Infinity);
+      const s = Number.isFinite(k) ? k : 1;
+      const c = { doc, editor, view, index }, inside = sheet !== undefined ? sheetView(c, sheet) : null;
+      const place = (): ImageObject => imageAt(record, doc, view, at.x, at.y, record.pixelW * s, record.pixelH * s, doc.topZ() + 1);
+      const o: ImageObject = { ...(inside ? view.through(inside.camera, place) : place()), ...(sheet !== undefined ? { parent: sheet } : {}), name };
+      doc.commit(doc.transaction("Insert SVG", [o]));
+      editor.selectMade([o.id]);
+      return { id: o.id };
+    },
+  }));
   for (const [old, now] of Object.entries(OLD_CANVAS_IDS)) registry.alias(old, now);
   registry.onFail((_c, error) => { editor.message = error; editor.changed(); });
   // The link to AI agents as the person sees it (src/app/agent-presence.ts)

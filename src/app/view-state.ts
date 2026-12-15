@@ -285,6 +285,22 @@ export class ViewState {
     this.emit();
   }
 
+  /**
+   * Run `fn` as if the view were at `fc`, then be where it was: nothing is told and nothing on the screen moves. For work measured from
+   * somewhere else than the view (a command's numbers from a sheet's corner); `fn` must do all it does at once (nothing awaited).
+   */
+  through<T>(fc: FrameCamera, fn: () => T): T {
+    const was = { fc: this.frameCamera, local: this.local };
+    this.fc = fc;
+    this.local = localCamera(fc);
+    try {
+      return fn();
+    } finally {
+      this.fc = was.fc;
+      this.local = was.local;
+    }
+  }
+
   /** Zoom by `dz` levels about a screen point; giant changes (beyond one frame step) about the centre. */
   zoomBy(dz: number, at: ScreenPoint = { x: this.vp.width / 2, y: this.vp.height / 2 }): void {
     if (Math.abs(dz) <= K) this.setCamera(zoomAt(this.camera, this.vp, at, dz));

@@ -2982,6 +2982,8 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Comic pages | Panels are convex: an L-shaped panel is two panels |
 | AI agents | In alpha: command options and answers may change between versions; many commands work only on what is selected |
 | AI agents | With no window only through the desktop app and the canvast tools; in a browser, canvast must be open |
+| AI agents | `svg.insert` as shapes leaves out the SVG's texts and pictures (as a picture it keeps them, in the library); its text, and a path's, is 100,000 characters at most |
+| AI agents | `read.image` is 2,000 px on its longest side at most; a big one with photos comes as JPEG |
 | AI agents | The canvast tools need Node.js 20 or later; a command that waits for you times out for the agent after two minutes |
 | AI agents | canvast with no window needs the desktop app and a workspace not open in another canvast; `export` exports the canvas the workspace opens on, all of it |
 | AI agents | Off the view, the pointer finds only items in the canvas's own space, not items deep inside a nested frame (the info bar and the list still say what it did) |
@@ -3314,10 +3316,26 @@ Canvas items can be placed and set by their numbers too, without a drag:
 
 | Command | What it does |
 | --- | --- |
-| `item.create` | A shape at a place and size, with its fill, outline colour, outline `width` and `dash` (solid, dashed, dotted) |
+| `item.create` | A shape, a sheet or a text at a place and size, with its fill, outline colour, outline `width` and `dash` (solid, dashed, dotted), `name`, `opacity`, and a text's `font` (by name) and `size` |
+| `stroke.create`, `strokes.create` | A line drawn with a pen (`fine`, `pencil`, `ink`, `marker`) through points, each with its pressure if wanted; `smooth` curves it through them. Several lines are one undo step |
+| `path.create` | A path from SVG path data (`d`), curves too |
+| `svg.insert` | SVG text as shapes to edit, or as one picture. What would run or reach outside it (scripts, links) is taken out |
+| `path.getNodes`, `path.setNodes` | A path's points and curve handles, read and set |
+| `item.rotate` | Items turned `by` an angle, or each set `to` one |
 | `item.move` | Items (`ids`) to a place on the view (`x`, `y`) or by an amount (`dx`, `dy`), one undo step |
 | `item.size` | Items to a width and height; one of the two alone keeps the proportions |
 | `picture.setAdjust` | The selected pictures' or shapes' adjustments by number (`{"saturation": -100}`); the others stay |
+
+What is on the canvas is read without changing anything:
+
+| Command | What it gives |
+| --- | --- |
+| `read.image` | A picture of the view, of a `sheet` or of some items, as an MCP image. It is saved nowhere; hidden items are left out |
+| `read.item` | Items in full: their place (on their sheet too), order, rotation, opacity, look, a text's words, style and where its letters are |
+| `read.fonts` | The fonts a text can be set in |
+| `read.patterns` | The pattern generators, and one's settings |
+
+Numbers are px of the view. With `sheet`, they are px from that sheet's corner at 100%, so they mean the same wherever the view is and however far it is zoomed. The first time an agent reads or sees your library files (a picture on the canvas, the fonts' names), canvast asks you.
 
 **From this repository**, an agent needs no setup of its own. Each of these clients reads a file of the repository that starts `node scripts/mcp.mjs`, which builds the canvast tools when they are missing or older than their source and runs `canvast-tools mcp`:
 

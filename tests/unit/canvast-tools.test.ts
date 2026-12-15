@@ -8,7 +8,7 @@ import { makePng } from "../e2e/png";
 // @ts-expect-error (plain JavaScript, no types)
 import { cleanPath, cleanPaths, shareFolder } from "../../scripts/tools/tools-source.mjs";
 // @ts-expect-error (a build script, plain JavaScript)
-import { decodeFrames, encodeFrame, handleMcp, newCode, pageOrigin, startBridge } from "../../scripts/tools/agent-bridge.mjs";
+import { decodeFrames, encodeFrame, handleMcp, newCode, picturesOf, pageOrigin, startBridge } from "../../scripts/tools/agent-bridge.mjs";
 import { PassThrough } from "node:stream";
 import { connect as netConnect, type Socket } from "node:net";
 // @ts-expect-error (plain JavaScript, no types)
@@ -143,6 +143,12 @@ describe("canvast tools: the link to AI agents (mcp, ADR 0205)", () => {
     expect((await handleMcp({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "command_run", arguments: { id: "a", evil: 1 } } }, app))?.error.code).toBe(-32602);
     expect((await handleMcp({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "nope" } }, app))?.error.code).toBe(-32602);
     expect((await handleMcp({ jsonrpc: "2.0", id: 9, method: "nope" }, app))?.error.code).toBe(-32601);
+    // A picture (read.image) is image content, not words; in a batch too
+    const shot = { ok: true, value: { image: { data: "QUJD", mimeType: "image/png" }, width: 10 } };
+    const seen = await handleMcp({ jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "command_run", arguments: { id: "read.image" } } }, async () => shot);
+    expect(seen?.result.content[1]).toEqual({ type: "image", data: "QUJD", mimeType: "image/png" });
+    expect(seen?.result.content[0].text).not.toContain("QUJD");
+    expect(picturesOf({ ok: true, results: [{ step: 0, ok: true }, { step: 1, ...shot }] }).images).toHaveLength(1);
     // While canvast is connected: a tool per group of commands, marked from their risks; a refused command is left out
     const rows = [{ id: "library.search", group: "Library", title: "Search", risk: "read" }, { id: "library.delete", group: "Library", title: "Delete", risk: "confirm" }, { id: "view.home", group: "View", title: "Home", risk: "read" }, { id: "x.secret", group: "View", title: "No", risk: "refused" }];
     const live = { connected: () => true };

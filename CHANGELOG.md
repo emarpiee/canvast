@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.108 — AI agents can draw, and see what they drew (2026-12-15)
+
+- **Added:** an AI agent can draw: pen strokes through points (fine, pencil, ink, marker), many at once, paths with curves, and SVG text as shapes or a picture ([Commands](README.md#commands))
+- **Added:** an AI agent can see the canvas, a sheet or some items as a picture, with nothing saved, and read an item in full, the fonts and the pattern generators ([Commands](README.md#commands))
+- **Added:** items turned by an angle, a path's points read and set, and things made, moved and sized by a sheet's own px, whatever the view shows ([Commands](README.md#commands))
+- **Changed:** `item.create` takes a name, an opacity, and a text's font (by its name) and size; `text.setStyle` takes a font by its name, and its style, gradients and patterns are described; items off the view have their box too ([Commands](README.md#commands))
+- **Fixed:** `item.create` ignored the fill and the outline asked for a sheet ([Commands](README.md#commands))
+
+### For developers
+
+- `src/app/draw-items.ts` draws by numbers and `src/app/draw-commands.ts` has its commands; a pen's strokes are made in one place (`src/interaction/pen-strokes.ts`), by hand or by a command. The MCP tools send a picture as image content: an agent's tools are started again to have it.
+
 ## 1.4.107 — Undo right after deleting several (2026-12-15)
 
 - **Fixed before release:** an undo pressed while several kanbans were still being deleted brought back only some of them: it waits for all of them now

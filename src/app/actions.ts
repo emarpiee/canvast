@@ -2290,15 +2290,21 @@ export function vectorisePictures(doc: DocumentStore, editor: EditorState, view:
 }
 
 /** The shapes of SVG text, placed (see `importSvg`), not in the document yet; null when it is not a drawing the app can read. */
-function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject): CanvasObject[] | null {
+export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject, /** Its top left corner in px of the view, and the box it is fitted in (default: its own size). */ place?: { x: number; y: number; w?: number; h?: number }): CanvasObject[] | null {
   const svg = parseSvg(text);
   if (!svg) return null;
   const cam = view.camera;
   const vp = view.viewport;
-  const at = screenToWorld(cam, vp, editor.pointerAt ?? { x: vp.width / 2, y: vp.height / 2 }); // (under the pointer, else the middle)
+  const at = screenToWorld(cam, vp, place ?? editor.pointerAt ?? { x: vp.width / 2, y: vp.height / 2 }); // (under the pointer, else the middle)
   let k = (0.5 * Math.min(vp.width, vp.height)) / 2 ** cam.zf / Math.max(svg.box.w, svg.box.h);
   // An SVG point → local units about the anchor: (v − c) · k.
   let cx = svg.box.x + svg.box.w / 2, cy = svg.box.y + svg.box.h / 2;
+  if (place) {
+    const fit = Math.min(place.w !== undefined ? place.w / svg.box.w : Infinity, place.h !== undefined ? place.h / svg.box.h : Infinity);
+    k = (Number.isFinite(fit) ? fit : 1) / 2 ** cam.zf;
+    cx = svg.box.x;
+    cy = svg.box.y;
+  }
   let z0 = doc.topZ();
   let step = 1;
   let base: Pick<PathObject, "frame" | "anchor" | "unit" | "attachmentTargetId" | "parent" | "groups" | "groupNames"> = { ...(view.frame === doc.space.world ? {} : { frame: view.frame }), anchor: at, unit: -cam.zi, attachmentTargetId: null };
@@ -2319,16 +2325,16 @@ function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewState, tex
   const toLocal = (sub: readonly SubPath[]): SubPath[] => sub.map((p) => ({ n: p.n.map((v, j) => (v - (j % 2 === 0 ? cx : cy)) * k), closed: p.closed }));
   // A turned picture turns its shapes about its own centre.
   const centre = over && { x: D.add(over.anchor.x, D.shift(D.fromNumber(over.w / 2), over.unit)), y: D.add(over.anchor.y, D.shift(D.fromNumber(over.h / 2), over.unit)) };
-  const place = (o: PathObject): PathObject => homeObject(normalizeUnit(over?.rot && centre ? rotateAbout(o, centre, over.rot) : o), doc.space) as PathObject;
+  const placed = (o: PathObject): PathObject => homeObject(normalizeUnit(over?.rot && centre ? rotateAbout(o, centre, over.rot) : o), doc.space) as PathObject;
   // a clip-path of the drawing is a clipping mask (a sheet of the clip's shape, ADR 0108, 0144) that holds what it cuts, behind it
   const masks = svg.clips.map((c, ci) => {
     const first = svg.shapes.findIndex((s) => s.clip === ci);
-    return first < 0 ? null : place({
+    return first < 0 ? null : placed({
       ...base, id: newObjectId(), kind: "path", z: z0 + (first + 0.5) * step, opacity: 1, sub: toLocal(c.sub), fill: null, stroke: null, width: 1e-9,
       container: { clip: true, mask: true, was: { fill: null, stroke: null } }, name: `Clip ${ci + 1}`,
     } as PathObject);
   });
-  let objs: CanvasObject[] = svg.shapes.map((s, i): PathObject => place({
+  let objs: CanvasObject[] = svg.shapes.map((s, i): PathObject => placed({
     ...base,
     id: newObjectId(),
     kind: "path",

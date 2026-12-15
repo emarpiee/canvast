@@ -1,9 +1,9 @@
-import { commands } from "../commands/registry";
 import type { Command, Options, OptionSpec, Result, Risk } from "../commands/types";
 import { REASON } from "../commands/types";
 import { EXPORT_WORDS } from "../ui/export-words";
 import { isPaint, type Paint } from "../doc/paint";
 import type { DashChoice } from "../doc/stroke-look";
+import { GRADIENT_DOC, SHEET } from "./draw-words";
 
 /**
  * The commands of the canvas (ADR 0205): tools, edit, arrange, shape, mask, path, export, view, panels, go to and workspace. Each has a
@@ -23,6 +23,9 @@ export interface ItemRow {
 export const ITEMS_MAX = 1000;
 export const MAKE_KINDS = ["rect", "ellipse", "line", "polygon", "star", "sheet", "text"] as const;
 export type MakeKind = (typeof MAKE_KINDS)[number];
+
+/** What a made item has beside its shape and paint: the sheet it goes on, its layer name, and a text's font and size. */
+export interface MakeOwn { sheet?: string; name?: string; opacity?: number; assetId?: string | null; sizePx?: number }
 
 export interface CanvasActions {
   onCanvas(): boolean;
@@ -44,7 +47,13 @@ export interface CanvasActions {
   /** The view's size in px (where `item.create` places things). */
   viewSize(): { width: number; height: number };
   /** Make a shape, a sheet or a text in the box `b` (px of the view), as its tool makes it, selected. Whether it could. */
-  make(kind: MakeKind, b: { x: number; y: number; w: number; h: number }, text: string, paint: { fill?: Paint | null; stroke?: Paint | null }, outline?: { widthPx?: number; dash?: DashChoice }): boolean;
+  make(kind: MakeKind, b: { x: number; y: number; w: number; h: number }, text: string, paint: { fill?: Paint | null; stroke?: Paint | null }, outline?: { widthPx?: number; dash?: DashChoice }, own?: MakeOwn): boolean;
+  /** `fn` with px measured from this sheet's corner at 100% (and its size), instead of the view's: what it gives, or null when it is no sheet. */
+  onSheet<T>(id: string, fn: (size: { width: number; height: number }) => T): T | null;
+  /** The font a text is set in by a name: its id (null: the one built in), or what is wrong. */
+  fontId(name: string): Promise<{ id: string | null } | { error: string }>;
+  /** The size of a sheet at 100%. */
+  sheetSize(id: string): { w: number; h: number } | null;
   /** Move items (their box together) to a place of the view or by px: an error, or null when done. */
   moveItems(ids: readonly string[], to: { x?: number; y?: number; dx?: number; dy?: number }): string | null;
   /** Give items (their box together, from its top left) a width and a height in px of the view; one alone keeps the proportions. An error, or null. */
@@ -197,6 +206,41 @@ export function canvasCommands(a: CanvasActions): Command[] {
   const item = (id: string, group: string, title: string, hint: string, fn: () => void | Promise<void>, why: () => string | null = picked, extra: Partial<Command> = {}): Command =>
     cmd(id, group, title, hint, "edit", why, onItems(fn), { options: [IDS], ...extra });
 
+  const FROM_SHEET: OptionSpec = { name: "sheet", type: "id", doc: "measure from this sheet's corner, in its px at 100%, instead of the view" };
+  const onSheetOf = (o: Options, fn: () => string | null): string | null => {
+    if (typeof o["sheet"] !== "string") return fn();
+    const r = a.onSheet(o["sheet"], () => ({ error: fn() }));
+    return r ? r.error : `"${o["sheet"]}" is not a sheet on this canvas.`;
+  };
+  /** What `item.create` makes, in a space of `v` px (the view's, or a sheet's). */
+  const makeItem = (o: Options, v: { width: number; height: number }, own: MakeOwn): Result => {
+    const kind = o["kind"] as MakeKind;
+    const w = typeof o["w"] === "number" ? o["w"] : kind === "text" ? 320 : 240;
+    const h = typeof o["h"] === "number" ? o["h"] : kind === "line" ? 0 : 160;
+    const x = typeof o["x"] === "number" ? o["x"] : (v.width - w) / 2;
+    const y = typeof o["y"] === "number" ? o["y"] : (v.height - h) / 2;
+    const text = typeof o["text"] === "string" ? o["text"].trim() : "";
+    if (kind === "text" && !text) return { ok: false, error: "A text needs its words (text)." };
+    if (kind !== "text" && Math.hypot(w, h) < 4) return { ok: false, error: "Too small to make: give w and h of a few px at least." };
+    const paint: { fill?: Paint | null; stroke?: Paint | null } = {};
+    for (const k of ["fill", "stroke"] as const) {
+      const v = o[k];
+      if (v === undefined) continue;
+      if (v !== null && !isPaint(v)) return { ok: false, error: `${k} is a colour (#rrggbb), a gradient or null for none.` };
+      paint[k] = v as Paint | null;
+    }
+    const outline: { widthPx?: number; dash?: DashChoice } = {};
+    if (typeof o["width"] === "number") outline.widthPx = o["width"];
+    if (typeof o["dash"] === "string") outline.dash = o["dash"] as DashChoice;
+    const before = a.itemIds();
+    if (!a.make(kind, { x, y, w, h }, text, paint, outline, own)) return { ok: false, error: "Nothing could be made now (a tool is in use, or the canvas cannot be changed)." };
+    const made = [...a.itemIds()].filter((id) => !before.has(id));
+    if (!made.length) return { ok: false, error: "Nothing was made." };
+    // (a sheet's size at 100%: what its own px are, for what is put on it next)
+    const size = kind === "sheet" ? a.sheetSize(made[0]!) : null;
+    return { ok: true, made, ...(size ? { value: { size } } : {}) };
+  };
+
   const list: Command[] = [
     ...a.tools.map((t) => cmd(t.id, "Tool", t.title, `Use the ${t.title.replace(/ \(.*\)$/, "").toLowerCase()} tool`, "edit", canvas, () => t.use())),
     cmd("edit.undo", "Edit", "Undo", "Take back the last change", "edit", when(canvas, a.canUndo, "Nothing to undo: the history starts when the app is opened."), () => a.undo(), { keys: a.keys("edit.undo") || "Ctrl+Z", words: "back revert" }),
@@ -226,52 +270,42 @@ export function canvasCommands(a: CanvasActions): Command[] {
     cmd("select.copies", "Edit", "Select hidden copies", "Things lying exactly on an identical one", "edit", canvas, () => a.selectCopies(), { words: "duplicates doubles stacked same place twins find" }),
     cmd("select.none", "Edit", "Select nothing", "Nothing stays selected", "edit", canvas, () => a.select([]), { words: "deselect clear none" }),
     cmd("item.create", "Edit", "Make an item", "A shape, a sheet or a text, at a place on the view", "edit", writable(canvas), async (o) => {
-      const v = a.viewSize();
-      const kind = o["kind"] as MakeKind;
-      const w = typeof o["w"] === "number" ? o["w"] : kind === "text" ? 320 : 240;
-      const h = typeof o["h"] === "number" ? o["h"] : kind === "line" ? 0 : 160;
-      const x = typeof o["x"] === "number" ? o["x"] : (v.width - w) / 2;
-      const y = typeof o["y"] === "number" ? o["y"] : (v.height - h) / 2;
-      const text = typeof o["text"] === "string" ? o["text"].trim() : "";
-      if (kind === "text" && !text) return { ok: false, error: "A text needs its words (text)." };
-      if (kind !== "text" && Math.hypot(w, h) < 4) return { ok: false, error: "Too small to make: give w and h of a few px at least." };
-      const paint: { fill?: Paint | null; stroke?: Paint | null } = {};
-      for (const k of ["fill", "stroke"] as const) {
-        const v = o[k];
-        if (v === undefined) continue;
-        if (v !== null && !isPaint(v)) return { ok: false, error: `${k} is a colour (#rrggbb), a gradient or null for none.` };
-        paint[k] = v as Paint | null;
-      }
-      const outline: { widthPx?: number; dash?: DashChoice } = {};
-      if (typeof o["width"] === "number") outline.widthPx = o["width"];
-      if (typeof o["dash"] === "string") outline.dash = o["dash"] as DashChoice;
-      const before = a.itemIds();
-      if (!a.make(kind, { x, y, w, h }, text, paint, outline)) return { ok: false, error: "Nothing could be made now (a tool is in use, or the canvas cannot be changed)." };
-      const made = [...a.itemIds()].filter((id) => !before.has(id));
-      if (!made.length) return { ok: false, error: "Nothing was made." };
-      // (a text's fill is the colour of its words: set as the text bar sets it, on the text just made)
-      if (kind === "text" && typeof paint.fill === "string") {
-        const r = await commands.execute("text.setStyle", { style: { color: paint.fill }, ids: made }, { caller: "macro" });
-        if (!r.ok) return { ok: true, made, note: `Made, but its colour could not be set: ${r.error}` };
-      }
-      return { ok: true, made };
+      const own: MakeOwn = {};
+      if (typeof o["name"] === "string" && o["name"].trim()) own.name = o["name"].trim().slice(0, 200);
+      if (typeof o["opacity"] === "number") own.opacity = o["opacity"];
+      if (o["kind"] === "text") {
+        if (typeof o["size"] === "number") own.sizePx = o["size"];
+        if (typeof o["font"] === "string") {
+          const f = await a.fontId(o["font"]);
+          if ("error" in f) return { ok: false, error: f.error };
+          own.assetId = f.id;
+        }
+      } else if (o["font"] !== undefined || o["size"] !== undefined) return { ok: false, error: "font and size are a text's." };
+      const sheet = typeof o["sheet"] === "string" ? o["sheet"] : undefined;
+      if (sheet === undefined) return makeItem(o, a.viewSize(), own);
+      return a.onSheet(sheet, (size) => makeItem(o, size, { ...own, sheet })) ?? { ok: false, error: `"${sheet}" is not a sheet on this canvas.` };
     }, { options: [
       { name: "kind", type: "choice", doc: "what to make", choices: MAKE_KINDS, required: true },
-      { name: "x", type: "number", doc: "its left, in px of the view (default: centred)", min: -100000, max: 100000 },
-      { name: "y", type: "number", doc: "its top, in px of the view (default: centred)", min: -100000, max: 100000 },
+      { name: "x", type: "number", doc: "its left, in px of the view, or of the sheet (default: centred)", min: -100000, max: 100000 },
+      { name: "y", type: "number", doc: "its top, in px of the view, or of the sheet (default: centred)", min: -100000, max: 100000 },
       { name: "w", type: "number", doc: "its width in px (default 240; a line goes from x, y to x + w, y + h)", min: -100000, max: 100000 },
       { name: "h", type: "number", doc: "its height in px (default 160)", min: -100000, max: 100000 },
       { name: "text", type: "text", doc: "a text's words (Markdown)" },
-      { name: "fill", type: "json", doc: "its fill: a colour (#rrggbb), a gradient, or null for none (default: the shape tool's); a text's: the colour of its words" },
-      { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, or null for none (default: the shape tool's)" },
+      { name: "fill", type: "json", doc: `its fill: a colour (#rrggbb), null for none, or ${GRADIENT_DOC} (default: the shape tool's, a sheet's white); a text's: the colour of its words` },
+      { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, or null for none (default: the shape tool's; a sheet's none)" },
       { name: "width", type: "number", doc: "its outline's width in px (default: the shape tool's)", min: 0.5, max: 128 },
       { name: "dash", type: "choice", doc: "its outline solid, dashed or dotted (default: the shape tool's)", choices: ["solid", "dashed", "dotted"] },
+      { name: "font", type: "text", doc: "a text's font by its family or name (read.fonts)" },
+      { name: "size", type: "number", doc: "a text's letter size in px (default: the Text tool's)", min: 1, max: 2000 },
+      SHEET,
+      { name: "name", type: "text", doc: "its layer name" },
+      { name: "opacity", type: "number", doc: "0.01 to 1 (default 1)", min: 0.01, max: 1 },
     ], words: "add new draw create shape rectangle ellipse line star sheet frame text" }),
     cmd("item.move", "Edit", "Move items", "To a place on the view, or by a distance", "edit", writable(canvas), (o) => {
       const to: { x?: number; y?: number; dx?: number; dy?: number } = {};
       for (const k of ["x", "y", "dx", "dy"] as const) if (typeof o[k] === "number") to[k] = o[k];
       if (!Object.keys(to).length) return { ok: false, error: "Give where (x, y) or how far (dx, dy)." };
-      const error = a.moveItems(o["ids"] as string[], to);
+      const error = onSheetOf(o, () => a.moveItems(o["ids"] as string[], to));
       return error ? { ok: false, error } : { ok: true };
     }, { options: [
       { name: "ids", type: "ids", doc: "the items", required: true },
@@ -279,17 +313,19 @@ export function canvasCommands(a: CanvasActions): Command[] {
       { name: "y", type: "number", doc: "their box's top, in px of the view", min: -100000, max: 100000 },
       { name: "dx", type: "number", doc: "or how far right, in px", min: -100000, max: 100000 },
       { name: "dy", type: "number", doc: "or how far down, in px", min: -100000, max: 100000 },
+      FROM_SHEET,
     ], words: "move place position put drag left top" }),
     cmd("item.size", "Edit", "Size items", "A width and a height on the view", "edit", writable(canvas), (o) => {
       const w = typeof o["w"] === "number" ? o["w"] : undefined;
       const h = typeof o["h"] === "number" ? o["h"] : undefined;
       if (w === undefined && h === undefined) return { ok: false, error: "Give a width (w), a height (h) or both." };
-      const error = a.sizeItems(o["ids"] as string[], w, h);
+      const error = onSheetOf(o, () => a.sizeItems(o["ids"] as string[], w, h));
       return error ? { ok: false, error } : { ok: true };
     }, { options: [
       { name: "ids", type: "ids", doc: "the items", required: true },
       { name: "w", type: "number", doc: "their box's width in px (alone: the height follows)", min: 1, max: 100000 },
       { name: "h", type: "number", doc: "their box's height in px (alone: the width follows)", min: 1, max: 100000 },
+      FROM_SHEET,
     ], words: "resize scale size width height bigger smaller" }),
     cmd("item.scale", "Edit", "Scale items", "Everything in them too, by a percentage", "edit", writable(picked), async (o) => {
       let error: string | null = null;

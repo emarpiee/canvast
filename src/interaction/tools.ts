@@ -14,7 +14,7 @@ import type { ViewState } from "../app/view-state";
 import type { EditorState, Tool } from "../app/editor-state";
 import type { DocumentStore } from "../doc/document-store";
 import type { CanvasObject, ImageObject, ObjectId, PathObject, SheetLayout, StrokeObject, TextObject } from "../doc/model";
-import { editSubs, homeObject, newObjectId, serializeObject, strokePoints, stretchable } from "../doc/model";
+import { editSubs, homeObject, newObjectId, pivotOf, serializeObject, strokePoints, stretchable } from "../doc/model";
 import type { Paint } from "../doc/paint";
 import type { ShapeKind, SubPath } from "../doc/path";
 import { holesOf } from "../doc/path-pieces";
@@ -37,8 +37,9 @@ import { EdgePan } from "./edge-pan";
 import type { EdgeBox } from "./edge-pan";
 import { penWidthNow } from "./pen-width";
 import { ropeFor, ropeStep } from "./stabilizer";
-import { TILT_FULL_DEG, expandStroke } from "./pens";
-import { normalizeUnit, restack, scaleAbout, unionBounds } from "../doc/edit-ops";
+import { TILT_FULL_DEG } from "./pens";
+import { penObjects } from "./pen-strokes";
+import { localToWorld, normalizeUnit, restack, rotateAbout, scaleAbout, unionBounds } from "../doc/edit-ops";
 import { MAX_SNAP_TARGETS, SNAP_PX, bestSnap } from "./snap";
 import { frameBox } from "../render/selection-frame";
 import { visibleObjects } from "../render/scene-view";
@@ -169,6 +170,8 @@ type Gesture =
 /** Narrowest box that counts as a drawn text box (screen px); a narrower drag is a click. */
 const MIN_TEXT_BOX_PX = 24;
 
+/** The way to make a shape or a sheet from corner `a` to corner `b` without a drag; `own`: the sheet it goes on, and what it has of its own. */
+export type MakeShape = (tool: "shape" | "sheet", kind: Exclude<ShapeKind, "balloon">, a: ScreenPoint, b: ScreenPoint, own?: { sheet?: ObjectId; look?: Partial<PathObject> }) => boolean;
 export interface ToolHooks {
   /** A view that only arranges (a pinned canvas): a double-click there does nothing, whatever is under it (editing is the main canvas's). */
   noDoubleClick?: boolean;
@@ -203,9 +206,9 @@ export interface ToolHooks {
    */
   revealList(at: ScreenPoint, pick: (ids: readonly ObjectId[], enter: readonly string[], additive: boolean) => void, opts: { onlyIfChoice: boolean; onOpen(): void; add?: boolean; touch?: boolean }): boolean;
   /** Takes the way to make a shape or a sheet from corner `a` to corner `b` without a drag (a command's: `item.create`), drawn as the tool draws it. */
-  setMaker?(make: (tool: "shape" | "sheet", kind: Exclude<ShapeKind, "balloon">, a: ScreenPoint, b: ScreenPoint) => boolean): void;
+  setMaker?(make: MakeShape): void;
   /** Takes the way to move items by px of the view, or scale them about a point of it, without a drag (`item.move`, `item.size`): as a drag of the Select tool does, one undo step. */
-  setMover?(mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean; scaleAll(ids: readonly ObjectId[], fixed: ScreenPoint, k: number): boolean }): void;
+  setMover?(mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean; scaleAll(ids: readonly ObjectId[], fixed: ScreenPoint, k: number): boolean; rotate(ids: readonly ObjectId[], degrees: number, to: boolean): boolean; nodes(id: ObjectId, sub: readonly SubPath[]): boolean }): void;
   /** Objects dragged off the canvas and let go over something that takes them (a reference window's board, ADR 0207): whether it took them (then they do not move). */
   droppedOff?(ids: readonly ObjectId[], clientX: number, clientY: number): boolean;
   /** This view is the one in use (several views of canvases: the main one, a pinned one): the keys are its own only then. Default: always. */
@@ -800,29 +803,8 @@ export function attachTools(
     const last = pieces[pieces.length - 1]!, n = last.points.length;
     penEnd = { frame: last.frame, at: { x: D.add(last.anchor.x, D.shift(D.fromNumber(last.points[n - 2]!), last.unit)), y: D.add(last.anchor.y, D.shift(D.fromNumber(last.points[n - 1]!), last.unit)) } };
     const z = doc.topZ();
-    let at = 0;
-    // A pen can make several strokes from one gesture (pencil passes, ink pieces); they are grouped to act as one.
-    const strokes = pieces.flatMap((d) =>
-      expandStroke(d.kind, { points: d.points, width: d.width, ...(d.pressure ? { pressure: d.pressure } : {}), ...(d.speed ? { speed: d.speed } : {}), ...(d.tilt ? { tilt: d.tilt, tiltAz: d.tiltAz! } : {}) }).map((piece): CanvasObject => {
-        const stroke: StrokeObject = {
-          id: newObjectId(),
-          kind: "stroke",
-          ...(d.frame === doc.space.world ? {} : { frame: d.frame }),
-          anchor: d.anchor,
-          unit: d.unit,
-          z: z + 1 + at++,
-          opacity: piece.opacity,
-          attachmentTargetId: null,
-          points: piece.points,
-          width: piece.width,
-          color: d.color,
-          ...(sheetStart && doc.get(sheetStart) ? { parent: sheetStart } : {}),
-        };
-        return homeObject(normalizeUnit(stroke), doc.space);
-      }),
-    );
-    if (!strokes.length) return;
-    const grouped = strokes.length > 1 && pieces.some((d) => d.kind !== "fine") ? groupObjects(strokes, 0) : strokes;
+    const grouped = penObjects(doc, pieces, z, sheetStart);
+    if (!grouped.length) return;
     // Painting a brush mask: the strokes are part of the mask, in its ink, and cut nothing on their own.
     const m = editor.maskEdit;
     const made = m ? grouped.map((o) => ({ ...o, ...(o.kind === "stroke" ? { color: m.ink } : {}), isMask: true as const, groups: [...m.groups, ...(o.groups ?? [])] }) as CanvasObject) : grouped;
@@ -934,6 +916,8 @@ export function attachTools(
     shape: d.kind,
   });
 
+  /** What the shape being made by a command has of its own (its name, its opacity, a sheet's paint). */
+  let ownLook: Partial<PathObject> = {};
   const commitShape = (s: ScreenPoint, cancelled: boolean, e: PointerEvent, start: ScreenPoint): void => {
     updateShape(s, e);
     editor.guides = null;
@@ -954,7 +938,7 @@ export function attachTools(
       editor.selectMade([made[0]!.id]);
       return;
     }
-    const made: PathObject = editor.tool === "sheet" ? { ...drawn, stroke: null, container: { clip: true }, name: nextSheetName() } : drawn;
+    const made: PathObject = { ...(editor.tool === "sheet" ? { ...drawn, stroke: null, container: { clip: true }, name: nextSheetName() } : drawn), ...ownLook };
     const obj = homeObject(normalizeUnit(sheetStart && doc.get(sheetStart) ? { ...made, parent: sheetStart } : made), doc.space);
     // A sheet drawn over objects takes the ones wholly inside it that are at its level (not on another sheet, unless the sheet is drawn on that one).
     if (editor.tool === "sheet") {
@@ -1018,9 +1002,44 @@ export function attachTools(
         const all = wholeOf(ids);
         return apply("Scale", { kind: "scale", ids: all, frame: view.frame, fixed: worldIn(fixed, view.frame), kx: k, ky: k }, all);
       },
+      // (`to`: each to that angle about its own middle; else all of them by it, about their middle together; what is on a sheet turns with it)
+      rotate: (ids, degrees, to) => {
+        if (g.kind !== "none" || editor.blockEdit()) return false;
+        const turn = angleFromRadians((degrees * Math.PI) / 180);
+        const roots = rootsOf(ids.map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o && !o.locked));
+        if (!roots.length) return false;
+        const put: CanvasObject[] = [];
+        const turned = (set: readonly ObjectId[], frame: Frame, about: WorldPoint, delta: number): void => {
+          for (const id of set) {
+            const o = doc.get(id);
+            if (!o) continue;
+            const f = o.frame ?? doc.space.world;
+            put.push(homeObject(rotateAbout(o, f === frame ? about : expressExactIn(f.space, frame, about, f), delta), doc.space));
+          }
+        };
+        if (to) for (const o of roots) {
+          const pv = pivotOf(o);
+          turned(wholeOf([o.id]), o.frame ?? doc.space.world, localToWorld(o, pv.x, pv.y), normAngle(turn - (o.rot ?? 0)));
+        }
+        else {
+          const frame = roots[0]!.frame ?? doc.space.world;
+          const b = unionBounds(roots.map((o) => ((o.frame ?? doc.space.world) === frame ? o : ({ ...o, frame, anchor: expressExactIn(frame.space, o.frame ?? doc.space.world, o.anchor, frame) } as CanvasObject))))!;
+          const one = roots.length === 1 ? pivotOf(roots[0]!) : null; // (one turns about its own middle, as its handle turns it)
+          turned(wholeOf(roots.map((o) => o.id)), frame, one ? localToWorld(roots[0]!, one.x, one.y) : { x: D.shift(D.add(b.min.x, b.max.x), -1), y: D.shift(D.add(b.min.y, b.max.y), -1) }, turn);
+        }
+        commit(roots.length === 1 ? "Rotate" : `Rotate ${roots.length} objects`, put);
+        return true;
+      },
+      nodes: (id, sub) => {
+        const o = doc.get(id);
+        if (g.kind !== "none" || editor.blockEdit() || o?.kind !== "path" || o.locked) return false;
+        const { shape: _s, initial: _i, ...path } = o;
+        commitSub(o.container ? o : path, sub, "Edit nodes");
+        return true;
+      },
     };
   })());
-  hooks.setMaker?.((tool, kind, a, b) => {
+  hooks.setMaker?.((tool, kind, a, b, own = {}) => {
     if (g.kind !== "none" || editor.blockEdit()) return false;
     const was = { tool: editor.tool, kind: editor.shapeKind };
     editor.tool = tool;
@@ -1029,8 +1048,11 @@ export function attachTools(
     const ev = { ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, pointerId: -1 } as PointerEvent;
     try {
       startShape(a, ev);
+      if (own.sheet !== undefined) sheetStart = own.sheet;
+      ownLook = own.look ?? {};
       commitShape(b, false, ev, a);
     } finally {
+      ownLook = {};
       g = { kind: "none" };
       editor.tool = was.tool;
       editor.shapeKind = was.kind;

@@ -96,7 +96,7 @@ export interface TextEditor {
   open(target: TextObject | null, at: WorldPoint, box?: { widthPx: number }): void;
   commit(): void;
   /** A new text of these words (pasted from another program) at `at`, in the look of a new text; it is selected. Whether it was made. */
-  add(md: string, at: WorldPoint, box?: { widthPx: number }): boolean;
+  add(md: string, at: WorldPoint, box?: { widthPx: number; /** What it has of its own (its sheet, name, opacity). */ own?: Partial<TextObject> }): boolean;
   readonly isOpen: boolean;
   /** The look of the text being edited at the zoom now (null: none is open). */
   look(): ReturnType<typeof lookOf> | null;
@@ -310,7 +310,7 @@ export function mountTextEditor(
     }
   };
 
-  const open = (t: TextObject | null, at: WorldPoint, drawn?: { widthPx: number }): void => {
+  const open = (t: TextObject | null, at: WorldPoint, drawn?: { widthPx: number; own?: Partial<TextObject> }): void => {
     fillFonts();
     commit();
     if (editor.blockEdit()) return;
@@ -332,7 +332,7 @@ export function mountTextEditor(
       // `at` is in the camera frame's coordinates: the new text starts there.
       const frame = view.frame === doc.space.world ? {} : { frame: view.frame };
       const base: TextObject = { id: newObjectId(), kind: "text", ...frame, anchor, unit, z: 0, opacity: 1, attachmentTargetId: null, md: "", w: drawn ? drawn.widthPx / f : size, size, color: look.color ?? newInk(editor.penColor) };
-      target = withLook(base, { ...look, autoWidth: !drawn });
+      target = { ...withLook(base, { ...look, autoWidth: !drawn }), ...drawn?.own };
       isNew = true;
     }
     box.innerHTML = blocksToHtml(parse(target.md));
@@ -724,7 +724,7 @@ export function mountTextEditor(
     host.querySelector<HTMLElement>("canvas")?.focus({ preventScroll: true });
   });
 
-  const add = (md: string, at: WorldPoint, drawn?: { widthPx: number }): boolean => {
+  const add = (md: string, at: WorldPoint, drawn?: { widthPx: number; own?: Partial<TextObject> }): boolean => {
     open(null, at, drawn);
     const made = target;
     if (!made || !isNew) return false;

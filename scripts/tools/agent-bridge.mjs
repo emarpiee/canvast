@@ -108,6 +108,19 @@ export function groupTools(rows) {
   }));
 }
 
+/** An answer's pictures (read.image's, a batch's too) as MCP image content, and the answer without them. */
+export function picturesOf(value) {
+  const images = [];
+  const take = (r) => {
+    const p = r?.value?.image;
+    if (typeof p?.data !== "string" || typeof p.mimeType !== "string") return r;
+    images.push({ type: "image", data: p.data, mimeType: p.mimeType });
+    return { ...r, value: { ...r.value, image: `picture ${images.length} of this answer` } };
+  };
+  const rest = take(value);
+  return { rest: Array.isArray(rest?.results) ? { ...rest, results: rest.results.map(take) } : rest, images };
+}
+
 /** The answer to one MCP request (null for a notification). `app(method, params)` asks canvast. `session` keeps what the agent said of
  *  itself at `initialize` (its name, as its program gives it): canvast shows it beside each action it does. */
 export async function handleMcp(msg, app, version = "0", session = {}) {
@@ -137,7 +150,10 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
   const known = Object.keys(tool.inputSchema.properties);
   const extra = Object.keys(args).filter((k) => !known.includes(k));
   if (extra.length) return fail(-32602, `${name} takes no ${extra.join(", ")}.`);
-  const text = (value, isError = false) => reply({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 1) }], isError });
+  const text = (value, isError = false) => {
+    const { rest, images } = picturesOf(value);
+    return reply({ content: [{ type: "text", text: typeof rest === "string" ? rest : JSON.stringify(rest, null, 1) }, ...images], isError });
+  };
   try {
     if (!TOOLS.includes(tool)) {
       const ids = tool.inputSchema.properties.command.enum;

@@ -239,3 +239,82 @@ test("each button at the top right runs its own command when pressed (a data-com
   await command(p, "activity.show");
   await expect.poll(async () => { const b = (await win.boundingBox())!; return [Math.round(b.x - moved.x), Math.round(b.y - moved.y)]; }).toEqual([0, 0]);
 });
+
+test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on a sheet from its corner, nodes, a turn, what was made read back, and a picture of it", async ({ app }) => {
+  const p = app.page;
+  type R = { ok: boolean; made?: string[]; value?: any; error?: string };
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<R>;
+  const object = (id: string) => p.evaluate((i) => window.__canvastDebug.objects().find((o) => o.id === i), id) as Promise<any>;
+  // A sheet keeps the fill it is asked for, and says its own size.
+  const sheet = await run("item.create", { kind: "sheet", x: 400, y: 100, w: 600, h: 400, fill: "#0a0a0a", name: "Poster" });
+  expect(await object(sheet.made![0]!)).toMatchObject({ fill: "#0a0a0a", name: "Poster" });
+  expect(sheet.value.size).toEqual({ w: 600, h: 400 });
+  const on = sheet.made![0]!;
+  // Seen from far: everything below is still placed by the sheet's own px.
+  await run("view.zoomOut");
+  await run("view.zoomOut");
+  const details = async (id: string) => (await run("read.item", { ids: [id] })).value[0];
+  const box = await run("item.create", { kind: "rect", sheet: on, x: 50, y: 40, w: 200, h: 100, fill: "#ff0000", stroke: null, opacity: 0.5, name: "Red" });
+  expect(await details(box.made![0]!)).toMatchObject({ sheet: on, boxOnSheet: { x: 50, y: 40, w: 200, h: 100 }, opacity: 0.5, name: "Red", clippedBy: [on] });
+  // A line of the fine pen passes through every point given, on a curve; a pencil's passes are one group; several lines are one undo step.
+  const line = await run("stroke.create", { points: [[300, 300], [350, 250], [400, 300]], width: 4, color: "#3e63dd", sheet: on });
+  expect(line.made).toHaveLength(1);
+  const drawn = await object(line.made![0]!);
+  expect(drawn).toMatchObject({ kind: "stroke", color: "#3e63dd", parent: on });
+  expect(drawn.points.length / 2).toBeGreaterThan(20);
+  const pencil = await run("stroke.create", { points: [[10, 10], [60, 60]], pen: "pencil", sheet: on });
+  expect(pencil.made!.length).toBeGreaterThan(1);
+  expect(new Set(await Promise.all(pencil.made!.map(async (id) => (await object(id)).groups[0]))).size).toBe(1);
+  const many = await run("strokes.create", { strokes: [{ points: [[0, 350], [100, 350]] }, { points: [[0, 370], [100, 370]], color: "#30a46c" }], width: 6, sheet: on });
+  expect(many.value.strokes).toBe(2);
+  await run("edit.undo");
+  expect(await Promise.all(many.made!.map(object))).toEqual([undefined, undefined]);
+  expect(await run("stroke.create", { points: [[0, 0]] })).toMatchObject({ ok: false });
+  // A path with a curve, its nodes read, one moved and set again.
+  const path = await run("path.create", { d: "M0 0 C0 50 100 50 100 0 Z", x: 300, y: 50, fill: "#ffcc00", sheet: on });
+  const id = path.made![0]!;
+  expect(await object(id)).toMatchObject({ kind: "path", fill: "#ffcc00", stroke: null, parent: on });
+  const nodes = (await run("path.getNodes", { id, sheet: on })).value.nodes;
+  expect(nodes).toEqual([{ closed: true, nodes: [[300, 50, 300, 50, 300, 100], [400, 50, 400, 100, 400, 50]] }]);
+  nodes[0].nodes[1][0] = 450;
+  expect(await run("path.setNodes", { id, nodes, sheet: on })).toMatchObject({ ok: true });
+  expect((await run("path.getNodes", { id, sheet: on })).value.nodes[0].nodes[1][0]).toBe(450);
+  expect(await run("path.create", { d: "hello" })).toMatchObject({ ok: false });
+  // Turned by an angle, then to one.
+  await run("item.rotate", { ids: box.made, degrees: 30 });
+  await run("item.rotate", { ids: box.made, degrees: 15 });
+  expect((await details(box.made![0]!)).rotation).toBe(45);
+  await run("item.rotate", { ids: box.made, degrees: 0, mode: "to" });
+  expect(await details(box.made![0]!)).toMatchObject({ rotation: 0, boxOnSheet: { x: 50, y: 40, w: 200, h: 100 } });
+  // SVG text as shapes, fitted; a script in it is left out and never run.
+  const svg = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>window.__ran = 1</script><rect width="10" height="10" fill="#00ff00" onload="window.__ran = 1"/></svg>', x: 500, y: 300, w: 50, sheet: on });
+  expect(await details(svg.made![0]!)).toMatchObject({ fill: "#00ff00", boxOnSheet: { x: 500, y: 300, w: 50, h: 50 } });
+  expect(await p.evaluate(() => (window as { __ran?: number }).__ran)).toBeUndefined();
+  // A text with its font, size and colour in one step; a font that is not there is said.
+  const text = await run("item.create", { kind: "text", text: "Hello", x: 60, y: 200, size: 40, font: "inter", fill: "#ffffff", sheet: on });
+  const t = await details(text.made![0]!);
+  expect(t).toMatchObject({ text: "Hello", size: 40, color: "#ffffff", font: null, sheet: on });
+  expect(t.letters.h).toBeLessThan(40);
+  expect((await run("text.setStyle", { ids: text.made, style: { font: "No such font" } })).error).toContain("No font");
+  expect((await run("read.fonts")).value[0]).toMatchObject({ family: "Inter" });
+  expect((await run("read.patterns")).value.length).toBeGreaterThan(50);
+  // The picture: the sheet alone, its own shape, the red box's half red where it is; nothing was saved.
+  const before = await p.evaluate(() => window.__canvastDebug.catalogEntries().then((e) => e.length));
+  const shot = await run("read.image", { sheet: on, maxWidth: 600 });
+  expect(shot.value).toMatchObject({ width: 600, height: 400, image: { mimeType: "image/png" } });
+  const at = (x: number, y: number) => p.evaluate(async ([data, x, y]) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const g = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    return [...g.getImageData(x as number, y as number, 1, 1).data];
+  }, [shot.value.image.data, x, y] as const);
+  expect(await at(580, 20)).toEqual([10, 10, 10, 255]);
+  const red = await at(240, 60);
+  expect(Math.abs(red[0]! - 133)).toBeLessThan(3);
+  expect((await at(525, 325)).slice(0, 3)).toEqual([0, 255, 0]);
+  expect((await run("read.image")).value.image.data.length).toBeGreaterThan(100);
+  expect(await p.evaluate(() => window.__canvastDebug.catalogEntries().then((e) => e.length))).toBe(before);
+  expect(app.consoleErrors).toEqual([]);
+});
