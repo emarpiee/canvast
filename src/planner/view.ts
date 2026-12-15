@@ -730,7 +730,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       if (!r) return false;
       openMoreMenu(note, [
         { label: "Open", icon: ICONS.notebookPen, hint: "In the tab shown", command: "go.notes", run: () => void openNote(r.hash) },
-        { label: "Open in new tab", icon: ICONS.plus, hint: "Beside the tabs open", command: "go.notes", run: () => void openNote(r.hash, "tab") },
+        { label: "Open in tab", icon: ICONS.plus, hint: "A new tab beside the others", command: "go.notes", run: () => void openNote(r.hash, "tab") },
         { label: "Open beside", icon: ICONS.panelLeft, hint: "Side by side with the note shown", command: "go.notes", run: () => void openNote(r.hash, "right") },
         { label: "Show in Library", icon: ICONS.images, hint: "Its file among the others", command: "go.library", run: () => h.showInLibrary(r.hash) },
         { label: "Delete", icon: ICONS.trash2, hint: "Its file, to the trash", danger: true, sep: true, command: "planner.removeNote", run: () => void confirmDialog({ title: `Delete “${store.titleOf(r)}”?`, lines: ["Its file goes to the Library's trash. Undo brings it back."], confirmLabel: "Delete", danger: true }).then((yes) => yes && void run("planner.removeNote", { note: r.hash })) },
