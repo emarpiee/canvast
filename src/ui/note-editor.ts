@@ -90,6 +90,8 @@ export interface NoteEditor {
   current(): string;
   /** The note was saved (`as` this content, else as it is now): what was typed since stays a change. */
   saved(as?: string): void;
+  /** Its file changed elsewhere while nothing was typed here (a task ticked in the Notes view, another app): shown as it is now. */
+  reload(file: string): void;
   /** Show the pictures that could not be found when the note opened, if they have arrived. Changes nothing in the note. */
   retryPictures(): Promise<void>;
   destroy(): void;
@@ -579,6 +581,14 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
       const typed = as !== undefined && edits !== editsAtCurrent && as !== now;
       savedText = typed ? as : now;
       dirty = typed;
+    },
+    reload(file) {
+      const words = md ? splitFrontmatter(file).body : file;
+      if (words === editor.value) return;
+      editor.setValue(words);
+      savedText = editor.value;
+      dirty = false;
+      pasted.length = 0;
     },
     async retryPictures() {
       await host.reread();

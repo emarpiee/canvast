@@ -17,6 +17,8 @@ export interface Rule {
   until?: Day;
   /** For WEEKLY: the weekdays, 0 Sunday … 6 Saturday. */
   byDay?: number[];
+  /** For MONTHLY: the nth weekday of the month (n 1 to 4, or -1 the last; day 0 Sunday … 6 Saturday), "every 2nd Tuesday". */
+  nth?: { n: number; day: number };
 }
 
 export interface CalEvent {
@@ -37,6 +39,11 @@ export interface CalEvent {
   alarms: number[];
   /** Its lines this file does not use, kept. */
   extra: string[];
+  /** One time of a repeating event changed in another app (its RECURRENCE-ID kept in `extra`): the repeating event's UID, and the day it stands for. */
+  series?: string | undefined;
+  instead?: Day | undefined;
+  /** A repeating event's days that such a changed time stands for (not shown twice). */
+  replaced?: Day[] | undefined;
 }
 
 export interface Calendar {
@@ -92,8 +99,28 @@ function whenOf(p: Prop): { day: Day; time?: string } | null {
     const at = new Date(Date.UTC(+t[1]!, +t[2]! - 1, +t[3]!, +t[4]!, +t[5]!, +t[6]!));
     return { day: dayOf(at), time: timeOf(at) };
   }
+  // (a time in a named zone, as calendars from other apps write them: turned into this computer's)
+  const tz = p.params["TZID"]?.replace(/^"|"$/g, "").replace(/^\//, "");
+  const zoned = tz ? fromZone(+t[1]!, +t[2]!, +t[3]!, +t[4]!, +t[5]!, +t[6]!, tz) : null;
+  if (zoned) return { day: dayOf(zoned), time: timeOf(zoned) };
   const day = `${t[1]}-${t[2]}-${t[3]}`, time = `${t[4]}:${t[5]}`;
   return isDay(day) && isTime(time) ? { day, time } : null;
+}
+/** The moment a wall-clock time in the zone `tz` is (null: a zone this system does not know, such as a Windows zone name: read as written). */
+function fromZone(y: number, mo: number, d: number, h: number, mi: number, sec: number, tz: string): Date | null {
+  try {
+    const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const want = Date.UTC(y, mo - 1, d, h, mi, sec);
+    let at = want;
+    // (twice: the zone's offset found at a guess, then at the moment it gives, which is right across a change of the clocks)
+    for (let i = 0; i < 2; i++) {
+      const q = Object.fromEntries(f.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+      at += want - Date.UTC(+q["year"]!, +q["month"]! - 1, +q["day"]!, +q["hour"]!, +q["minute"]!, +q["second"]!);
+    }
+    return new Date(at);
+  } catch {
+    return null;
+  }
 }
 const icsDay = (day: Day): string => day.replace(/-/g, "");
 const icsWhen = (day: Day, time?: string): string => (time ? `${icsDay(day)}T${time.replace(":", "")}00` : icsDay(day));
@@ -121,6 +148,8 @@ function ruleOf(v: string): Rule | undefined {
     const w = whenOf({ name: "UNTIL", params: {}, value: parts["UNTIL"], raw: "" });
     if (w) r.until = w.day;
   }
+  const nth = freq === "MONTHLY" ? /^([+-]?[1-5])(SU|MO|TU|WE|TH|FR|SA)$/i.exec(parts["BYDAY"] ?? "") : null;
+  if (nth) r.nth = { n: Math.max(-1, Math.min(5, Number(nth[1]))), day: DAYS.indexOf(nth[2]!.toUpperCase()) };
   if (freq === "WEEKLY" && parts["BYDAY"]) {
     const days = parts["BYDAY"].split(",").map((d) => DAYS.indexOf(d.slice(-2).toUpperCase())).filter((d) => d >= 0);
     if (days.length) r.byDay = [...new Set(days)].sort();
@@ -128,7 +157,18 @@ function ruleOf(v: string): Rule | undefined {
   return r;
 }
 const ruleText = (r: Rule): string =>
-  [`FREQ=${r.freq}`, r.interval > 1 ? `INTERVAL=${r.interval}` : "", r.count ? `COUNT=${r.count}` : "", r.until ? `UNTIL=${icsDay(r.until)}` : "", r.byDay?.length ? `BYDAY=${r.byDay.map((d) => DAYS[d]).join(",")}` : ""].filter(Boolean).join(";");
+  [`FREQ=${r.freq}`, r.interval > 1 ? `INTERVAL=${r.interval}` : "", r.count ? `COUNT=${r.count}` : "", r.until ? `UNTIL=${icsDay(r.until)}` : "", r.byDay?.length ? `BYDAY=${r.byDay.map((d) => DAYS[d]).join(",")}` : "", r.nth ? `BYDAY=${r.nth.n}${DAYS[r.nth.day]}` : ""].filter(Boolean).join(";");
+/** The nth weekday of the month of `month` (its first day), or the last (n −1); null when the month has no such day (a 5th). */
+export function nthWeekday(month: Day, nth: { n: number; day: number }): Day | null {
+  const first = dateOf(month);
+  const y = first.getFullYear(), m = first.getMonth();
+  if (nth.n > 0) {
+    const d = 1 + ((nth.day - new Date(y, m, 1).getDay() + 7) % 7) + 7 * (nth.n - 1);
+    return d <= new Date(y, m + 1, 0).getDate() ? dayOf(new Date(y, m, d)) : null;
+  }
+  const last = new Date(y, m + 1, 0);
+  return dayOf(new Date(y, m, last.getDate() - ((last.getDay() - nth.day + 7) % 7)));
+}
 
 let uidSeq = 0;
 export const newUid = (): string => `${Date.now().toString(36)}-${(uidSeq++).toString(36)}-${Math.random().toString(36).slice(2, 10)}@canvast`;
@@ -233,6 +273,17 @@ export function readCalendar(text: string, fallbackName = "Calendar"): Calendar 
       else if (!["VERSION", "PRODID", "CALSCALE"].includes(p.name)) cal.extra.push(line);
     }
   }
+  // (one time of a repeating event changed in another app: its own event, standing for that day of the series, never shown twice)
+  for (const ev of cal.events) {
+    const line = ev.extra.find((l) => /^RECURRENCE-ID[:;]/i.test(l));
+    const w = line ? whenOf(propOf(line)!) : null;
+    if (!w) continue;
+    const master = cal.events.find((x) => x !== ev && x.uid === ev.uid && !x.series);
+    ev.series = ev.uid;
+    ev.instead = w.day;
+    ev.uid = `${ev.uid}/${w.day}`;
+    if (master) (master.replaced ??= []).push(w.day);
+  }
   if (!cal.name) cal.name = fallbackName;
   if (!/^#[0-9a-f]{6}$/i.test(cal.colour)) cal.colour = CALENDAR_COLOURS[0];
   return cal;
@@ -250,7 +301,7 @@ export function writeCalendar(cal: Calendar): string {
   const out = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//canvast//Calendar//EN", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${escape(cal.name)}`, `X-CANVAST-COLOR:${cal.colour}`, ...cal.extra];
   const stamp = `${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "")}`;
   for (const e of cal.events) {
-    out.push("BEGIN:VEVENT", `UID:${e.uid}`);
+    out.push("BEGIN:VEVENT", `UID:${e.series ?? e.uid}`);
     if (!e.extra.some((l) => /^DTSTAMP[:;]/i.test(l))) out.push(`DTSTAMP:${stamp}`);
     if (e.startTime) {
       out.push(`DTSTART:${icsWhen(e.start, e.startTime)}`);
@@ -289,7 +340,7 @@ export function occurrences(e: CalEvent, from: Day, to: Day): Occurrence[] {
   const span = Math.max(0, daysBetween(e.start, e.end));
   const out: Occurrence[] = [];
   const add = (day: Day): void => {
-    if (e.except.includes(day)) return;
+    if (e.except.includes(day) || e.replaced?.includes(day)) return;
     const end = addDays(day, span);
     if (end >= from && day <= to) out.push({ event: e, start: day, end });
   };
@@ -313,6 +364,18 @@ export function occurrences(e: CalEvent, from: Day, to: Day): Occurrence[] {
       }
       // (far before `from`: jump close to it)
       if (w === 0 && daysBetween(e.start, from) > 7 * r.interval * 4 && r.count === undefined) w += Math.floor(daysBetween(e.start, from) / 7 / r.interval - 2) * r.interval;
+    }
+    return out;
+  }
+  if (r.freq === "MONTHLY" && r.nth) {
+    // month by month from the month of its start: that month's nth weekday (none before its start)
+    const first = `${e.start.slice(0, 7)}-01`;
+    for (let k = 0, steps = 0; steps < MAX_STEPS; k += r.interval, steps++) {
+      const day = nthWeekday(addMonths(first, k), r.nth);
+      if (!day || day < e.start) continue;
+      if (done(day)) return out;
+      n++;
+      add(day);
     }
     return out;
   }

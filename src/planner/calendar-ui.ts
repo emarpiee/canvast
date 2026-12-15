@@ -100,7 +100,17 @@ export function dayHtml(store: PlannerStore, day: Day, o: MonthOptions): string 
 }
 
 const REMINDERS: ReadonlyArray<[string, string]> = [["", "None"], ["0", "At its start"], ["5", "5 minutes before"], ["10", "10 minutes before"], ["15", "15 minutes before"], ["30", "30 minutes before"], ["60", "1 hour before"], ["120", "2 hours before"], ["1440", "1 day before"], ["10080", "1 week before"]];
-const REPEATS: ReadonlyArray<[string, string]> = [["", "Never"], ["DAILY", "Every day"], ["WEEKDAYS", "Every weekday"], ["WEEKLY", "Every week"], ["MONTHLY", "Every month"], ["YEARLY", "Every year"]];
+const REPEATS: ReadonlyArray<[string, string]> = [["", "Never"], ["DAILY", "Every day"], ["WEEKDAYS", "Every weekday"], ["WEEKLY", "Every week"], ["MONTHLY", "Every month"], ["MONTHLY_NTH", ""], ["YEARLY", "Every year"]];
+/** A day's place among its month's weekdays: its nth (1 to 4), or the last (−1) when it is in the month's last seven days. */
+const nthOf = (day: Day): { n: number; day: number } => {
+  const d = dateOf(day), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  return { n: d.getDate() > last - 7 && d.getDate() > 28 ? -1 : Math.ceil(d.getDate() / 7), day: d.getDay() };
+};
+/** "Every 2nd Tuesday", "Every last Friday": the repeat a day gives by its place in its month. */
+const nthWords = (day: Day): string => {
+  const { n, day: w } = nthOf(day);
+  return `Every ${n === -1 ? "last" : ["", "1st", "2nd", "3rd", "4th", "5th"][n]} ${WEEKDAYS[w]}`;
+};
 
 /**
  * The event dialog: a new event on `day`, or `event` changed. Saved by planner.saveEvent into the calendar chosen (a calendar is made
@@ -111,7 +121,7 @@ export async function eventDialog(store: PlannerStore, o: { day: Day; event?: Ca
   const cals = store.calendars();
   const e = o.event;
   const calNow = o.calendar && cals.some((c) => c.row.hash === o.calendar) ? o.calendar : (cals[0]?.row.hash ?? "");
-  const rep = e?.rule ? (e.rule.freq === "WEEKLY" && e.rule.byDay?.join() === "1,2,3,4,5" ? "WEEKDAYS" : e.rule.freq) : "";
+  const rep = e?.rule ? (e.rule.freq === "WEEKLY" && e.rule.byDay?.join() === "1,2,3,4,5" ? "WEEKDAYS" : e.rule.freq === "MONTHLY" && e.rule.nth ? "MONTHLY_NTH" : e.rule.freq) : "";
   const timed = e ? !!e.startTime : false;
   const opt = (list: ReadonlyArray<[string, string]>, v: string): string => list.map(([k, l]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("");
   const dlg = makeModal({
@@ -123,7 +133,7 @@ export async function eventDialog(store: PlannerStore, o: { day: Day; event?: Ca
       <div class="pl-dlg-row">${fieldHtml("Starts", `<input type="date" class="prompt-input" name="start" value="${e?.start ?? o.day}">`)}${fieldHtml("Time", `<input type="time" class="prompt-input" name="startTime" value="${e?.startTime ?? "09:00"}">`)}</div>
       <div class="pl-dlg-row">${fieldHtml("Ends", `<input type="date" class="prompt-input" name="end" value="${e?.end ?? o.day}">`)}${fieldHtml("Time", `<input type="time" class="prompt-input" name="endTime" value="${e?.endTime && e.endTime !== "24:00" ? e.endTime : "10:00"}">`)}</div>
       <label class="pl-dlg-check"><input type="checkbox" name="allDay"${timed ? "" : " checked"}> All day</label>
-      <div class="pl-dlg-row">${fieldHtml("Repeat", `<select class="prompt-input" name="repeat">${opt(REPEATS, rep)}</select>`)}${fieldHtml("Reminder", `<select class="prompt-input" name="alarm">${opt(REMINDERS, e?.alarms[0] !== undefined ? String(e.alarms[0]) : e ? "" : "0")}</select>`)}</div>
+      <div class="pl-dlg-row">${fieldHtml("Repeat", `<select class="prompt-input" name="repeat">${opt(REPEATS.map(([k, l]) => [k, k === "MONTHLY_NTH" ? nthWords(e?.start ?? o.day) : l]), rep)}</select>`)}${fieldHtml("Reminder", `<select class="prompt-input" name="alarm">${opt(REMINDERS, e?.alarms[0] !== undefined ? String(e.alarms[0]) : e ? "" : "0")}</select>`)}</div>
       ${fieldHtml("Calendar", `<select class="prompt-input" name="calendar">${cals.length ? cals.map((c) => `<option value="${esc(c.row.hash)}"${c.row.hash === calNow ? " selected" : ""}>${esc(c.calendar.name)}</option>`).join("") : `<option value="" selected>Calendar (new)</option>`}</select>`)}
       ${fieldHtml("Place", `<input type="text" class="prompt-input" name="location" value="${esc(e?.location ?? "")}" autocomplete="off">`)}
       ${fieldHtml("Notes", `<textarea class="prompt-input" name="notes" rows="3">${esc(e?.notes ?? "")}</textarea>`)}
@@ -137,14 +147,19 @@ export async function eventDialog(store: PlannerStore, o: { day: Day; event?: Ca
   // view-state: (the form's own switch: what it gives goes to planner.saveEvent)
   f("allDay").addEventListener("change", syncAllDay);
   // view-state: (the end follows the start moved past it)
-  f("start").addEventListener("change", () => void (f("end").value < f("start").value && (f("end").value = f("start").value)));
+  f("start").addEventListener("change", () => {
+    if (f("end").value < f("start").value) f("end").value = f("start").value;
+    // (the "every 2nd Tuesday" choice follows the day it starts on)
+    const nth = dlg.querySelector<HTMLOptionElement>('[name="repeat"] option[value="MONTHLY_NTH"]');
+    if (nth && isDay(f("start").value)) nth.textContent = nthWords(f("start").value);
+  });
   return new Promise((resolve) => {
     const save = async (): Promise<boolean> => {
       const start = f("start").value, end = f("end").value || start;
       if (!isDay(start)) return false;
       const allDay = f("allDay").checked;
       const r = f("repeat").value;
-      const rule: Rule | undefined = !r ? undefined : r === "WEEKDAYS" ? { freq: "WEEKLY", interval: 1, byDay: [1, 2, 3, 4, 5] } : r === "WEEKLY" ? { freq: "WEEKLY", interval: e?.rule?.freq === "WEEKLY" ? e.rule.interval : 1, byDay: [dateOf(start).getDay()] } : { freq: r as Rule["freq"], interval: e?.rule?.freq === r ? e.rule.interval : 1 };
+      const rule: Rule | undefined = !r ? undefined : r === "WEEKDAYS" ? { freq: "WEEKLY", interval: 1, byDay: [1, 2, 3, 4, 5] } : r === "WEEKLY" ? { freq: "WEEKLY", interval: e?.rule?.freq === "WEEKLY" ? e.rule.interval : 1, byDay: [dateOf(start).getDay()] } : r === "MONTHLY_NTH" ? { freq: "MONTHLY", interval: e?.rule?.freq === "MONTHLY" ? e.rule.interval : 1, nth: nthOf(start) } : { freq: r as Rule["freq"], interval: e?.rule?.freq === r ? e.rule.interval : 1 };
       const alarm = f("alarm").value;
       const event: Partial<CalEvent> = {
         ...(e ?? {}),

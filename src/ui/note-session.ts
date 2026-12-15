@@ -100,8 +100,13 @@ export class OpenNote {
           if (n.hash === from && n.deps.session === deps.session) {
             n.hash = to;
             n.place.moved(from, to);
-            // (the app wrote it, following a moved file: no one's other work to warn about at the next save)
-            if (own) void deps.assets.record(to).then((r) => r?.blob.text()).then((text) => void (text !== undefined && (n.base = wordsOf(n.kind, text))));
+            // (the app wrote it, following a moved file: no one's other work to warn about at the next save. Written elsewhere, a task ticked
+            // in the Notes view or another app, while nothing is typed here: the note shows it at once, and its next save builds on it)
+            void deps.assets.record(to).then((r) => r?.blob.text()).then((text) => {
+              if (text === undefined || n.hash !== to) return;
+              if (!own && n.editor && !n.editor.dirty) n.editor.reload(text);
+              if (own || !n.editor?.dirty) n.base = wordsOf(n.kind, text);
+            });
           }
       });
       // A picture a note links to may arrive after the note (a sync tool writes them one by one).
@@ -343,7 +348,7 @@ export class OpenNote {
   /** Its words were changed elsewhere since it was opened (in another app): whether replacing them is fine (asked). `now`: the file as it is now. */
   private keepsOther(now: string): Promise<boolean> | boolean {
     if (!now || wordsOf(this.kind, now) === this.base) return true;
-    return confirmDialog({ title: "Changed in another app", lines: [`“${this.name}” was changed outside canvast since you opened it here.`, "Saving puts your version in its place, and the other changes are lost. Cancel, then close the note without saving and open it again to see the other version."], confirmLabel: "Save mine" });
+    return confirmDialog({ title: "Changed elsewhere", lines: [`“${this.name}” was changed since you started typing here (in another app, or a task of it changed in the Notes view).`, "Saving puts your version in its place, and the other changes are lost. Cancel, then close the note without saving and open it again to see the other version."], confirmLabel: "Save mine" });
   }
 
   /** Write the note's file as a new version (its properties back in, asked first when its words were changed elsewhere). `as`: the editor's content that `text` was made from. */
