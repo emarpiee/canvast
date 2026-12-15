@@ -159,7 +159,7 @@ describe("canvast tools: the link to AI agents (mcp, ADR 0205)", () => {
     expect(tools[4].annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     expect(tools[4].inputSchema.properties.command.enum).toEqual(["view.home"]);
     expect((await handleMcp({ jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: "canvast_view", arguments: { command: "view.home" } } }, app2, "0", live))?.result.isError).toBe(false);
-    expect(calls.at(-1)).toEqual(["run", { id: "view.home", options: {} }]);
+    expect(calls.at(-1)).toEqual(["run", { id: "view.home", options: {}, pictures: true }]);
     expect((await handleMcp({ jsonrpc: "2.0", id: 22, method: "tools/call", params: { name: "canvast_view", arguments: { command: "library.delete" } } }, app2, "0", live))?.result.isError).toBe(true);
     // (the agent's name, from its initialize, goes with each of its calls: canvast shows who did what)
     const session = {};
