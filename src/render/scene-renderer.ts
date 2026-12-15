@@ -21,7 +21,7 @@ import { takeTexturePending } from "./texture";
 import { isBackdrop, rasterKey } from "../doc/model";
 import { drawText } from "./draw-text";
 import type { Pt, SelectionFrame } from "./selection-frame";
-import { expandStroke } from "../interaction/pens";
+import { drawnBy, tapered } from "../interaction/pen-strokes";
 import { LABEL_FONT } from "./item-label";
 import type { ItemLabel } from "./item-label";
 import { cropOf, hasShadow, isNeutral } from "../doc/adjust";
@@ -417,26 +417,14 @@ export function drawOverlays(
     ctx.restore();
   }
   // In-progress stroke, drawn through the same projection as committed ones (with the camera in its frame).
-  for (const d of [...editor.draftDone, ...(editor.draft ? [editor.draft] : [])]) {
+  const pieces = [...editor.draftDone, ...(editor.draft ? [editor.draft] : [])];
+  for (const [i, d] of pieces.entries()) {
     const cam = cameraIn(fc, d.frame);
     if (!cam || d.points.length < 2) continue;
-    // The pen's own strokes, so what is drawn while drawing is what is committed.
-    for (const piece of expandStroke(d.kind, { points: d.points, width: d.width, ...(d.pressure ? { pressure: d.pressure } : {}), ...(d.speed ? { speed: d.speed } : {}) })) {
-      const draft: StrokeObject = {
-        id: DRAFT_ID,
-        kind: "stroke",
-        anchor: d.anchor,
-        unit: d.unit,
-        z: Infinity,
-        opacity: piece.opacity,
-        attachmentTargetId: null,
-        points: piece.points,
-        width: piece.width,
-        color: d.color,
-      };
-      const po = projectObject(draft, cam, vp, { keepTiny: true });
-      if (po) drawStroke(ctx, po, vp);
-    }
+    // The pen's own stroke, so what is drawn while drawing is what is committed.
+    const made = drawnBy(tapered(d, i, pieces.length));
+    const po = made && projectObject({ id: DRAFT_ID, kind: "stroke", anchor: d.anchor, unit: d.unit, z: Infinity, attachmentTargetId: null, color: d.color, ...made }, cam, vp, { keepTiny: true });
+    if (po) (po.obj.kind === "path" ? drawPath : drawStroke)(ctx, po, vp);
   }
 
   // The shape being dragged out and the path being drawn, through the same projection as committed paths.

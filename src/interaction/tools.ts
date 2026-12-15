@@ -37,7 +37,7 @@ import { EdgePan } from "./edge-pan";
 import type { EdgeBox } from "./edge-pan";
 import { penWidthNow } from "./pen-width";
 import { ropeFor, ropeStep } from "./stabilizer";
-import { TILT_FULL_DEG } from "./pens";
+import { FEELS, HAND_WIDTH, TILT_FULL_DEG } from "./pens";
 import { penObjects } from "./pen-strokes";
 import { localToWorld, normalizeUnit, restack, rotateAbout, scaleAbout, unionBounds } from "../doc/edit-ops";
 import { MAX_SNAP_TARGETS, SNAP_PX, bestSnap } from "./snap";
@@ -50,7 +50,7 @@ import { cameraIn } from "../scene/frame-index";
 import { boxSelect, edgeDistancePx, hitsObject, insideBody, lassoSelect, pickAll, sweepHits } from "../render/hit-test";
 import { EDGE_PICK_PX, createReveal, deepPick, isDeepPress, revealHits, revealRowAt } from "./reveal";
 import { ancestorsOf, descendantsOf, isContainer, isMaskSheet, rootsOf } from "../doc/containers";
-import { cutStroke } from "../doc/stroke-cut";
+import { erased } from "../doc/pen-edit";
 import { planSheetScale } from "../doc/constraints";
 import { belongingTo } from "../doc/belongs";
 import { cropEdges } from "../doc/crop";
@@ -692,7 +692,7 @@ export function attachTools(
     let added = false;
     if (gs.trail.length < 20_000) gs.trail.push(to);
     for (const po of items) {
-      if (editor.eraseParts && po.obj.kind !== "stroke") continue; // (parts of a stroke only: everything else is left alone)
+      if (editor.eraseParts && doc.get(po.obj.id)?.kind !== "stroke") continue; // (parts of a stroke only: everything else is left alone)
       if (!gs.picked.has(po.obj.id) && sweepHits(po, gs.last.x, gs.last.y, to.x, to.y, r)) {
         gs.picked.add(po.obj.id);
         added = true;
@@ -713,14 +713,13 @@ export function attachTools(
     const items = new Map(visible().map((po) => [po.obj.id, po]));
     for (const id of gs.picked) {
       const po = items.get(id);
-      const o = po?.obj;
+      const o = po && doc.get(po.obj.id); // (itself: what is drawn of it may be the shape its pen makes)
       if (!po || !o || o.kind !== "stroke" || o.locked || po.cover || !(po.proj.ppu > 0) || !Number.isFinite(po.proj.ppu)) continue;
-      const reach = (editor.eraserPx / 2 + po.radius) / po.proj.ppu;
-      const runs = cutStroke(strokePoints(o), reach, gs.trail.map((p) => localOf(po, p.x, p.y)));
-      if (!runs) continue;
+      const reach = editor.eraserPx / 2 / po.proj.ppu;
+      const left = erased(o, reach, gs.trail.map((p) => localOf(po, p.x, p.y)));
+      if (!left) continue;
       removes.push(o.id);
-      const { rot: _turned, ...flat } = o;
-      for (const run of runs) puts.push(normalizeUnit({ ...flat, id: newObjectId(), points: run } as CanvasObject));
+      puts.push(...left.map((s) => normalizeUnit(s)));
     }
     if (!removes.length) return;
     commit("Erase part of a stroke", puts, removes);
@@ -783,9 +782,11 @@ export function attachTools(
       anchor: view.frame === d.frame ? at : expressExactIn(d.frame.space, d.frame, at, view.frame),
       unit: -cam.zi,
       points: [0, 0],
-      width: px / 2 ** cam.zf,
+      width: (px / 2 ** cam.zf) * HAND_WIDTH[d.kind],
+      px: 1 / 2 ** cam.zf,
       color: d.color,
       kind: d.kind,
+      ...(d.taper ? { taper: d.taper } : {}), ...(d.wobble ? { wobble: d.wobble } : {}),
       ...(d.pressure ? { pressure: [0], speed: [0] } : {}),
       ...(d.tilt ? { tilt: [0], tiltAz: [0] } : {}),
     };
@@ -2472,7 +2473,7 @@ export function attachTools(
         const depth = depthOf(view.frameCamera);
         const px = penWidthNow(editor.penWidthPx, editor.lock, depth);
         sheetStart = sheetAt(s.x, s.y)?.id;
-        editor.draft = { frame: view.frame, anchor: world(s), unit: -cam.zi, points: [], width: px / f, color: newInk(editor.penColor), kind: editor.penKind, ...(editor.penKind === "ink" ? { pressure: [], speed: [] } : {}), ...(editor.penKind === "ink" || editor.penKind === "pencil" ? { tilt: [], tiltAz: [] } : {}) };
+        editor.draft = { frame: view.frame, anchor: world(s), unit: -cam.zi, points: [], width: (px / f) * HAND_WIDTH[editor.penKind], px: 1 / f, color: newInk(editor.penColor), kind: editor.penKind, ...(editor.penTaper ? { taper: editor.penTaper } : {}), ...(editor.penWobble ? { wobble: editor.penWobble } : {}), ...(FEELS.has(editor.penKind) ? { pressure: [], speed: [], tilt: [], tiltAz: [] } : {}) };
         editor.draftDone = [];
         // Shift: a straight line on from where the last stroke ended (in this view's frame), then the stroke goes on as drawn
         if (keys(e).shift && penEnd && penEnd.frame === view.frame) {

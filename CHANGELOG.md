@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.130 — New pens, one clean stroke each (2026-12-16)
+
+- **Added:** five pens: **Brush**, **Highlighter**, **Crayon**, **Watercolour** and **Dashed** ([Pen](README.md#pen))
+- **Added:** **Taper** (thin ends) and **Hand-drawn** (a line that shakes), with any pen ([Pen](README.md#pen))
+- **Added:** saved pens in Styles, which the strokes given one follow ([Styles](README.md#styles))
+- **Changed:** a stroke of the pencil or the ink pen is one item, not many: ink has smooth edges and no dots where it is see-through, and pencil has the grain of paper ([Pen](README.md#pen))
+- **Changed:** a marker darkens what is under it on a light canvas ([Pen](README.md#pen))
+
+### For developers
+
+- AI agents: `stroke.setPen` and `stroke.erase`; `stroke.create` and `strokes.create` take `taper`, `wobble`, `seed` and `tip`, `stroke.create` takes `objects`; `width` is the line's own with every pen (a marker was 3.2 times as wide); `opacity` is the stroke's own; `fine` follows pressure
+- `StrokeObject.pen` keeps what a stroke was drawn with; `src/doc/pen-line.ts` makes its shape, `src/render/grain.ts` its grain. Strokes of older versions stay as they were
+
 ## 1.4.129 — Shapes with a fill on a canvas not open (2026-12-16)
 
 - **Fixed before release:** an AI agent's shape with an objects fill failed on a canvas that is not the one open ([AI agents](README.md#ai-agents))

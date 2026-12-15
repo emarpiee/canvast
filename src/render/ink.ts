@@ -32,6 +32,9 @@ export function setCanvasInk(color: string | null): void {
   ink = hex && hex !== DEFAULT_INK ? hex : null;
 }
 
+/** Whether the canvas is dark: what a marker lays there cannot darken it. */
+export const canvasIsDark = (): boolean => ink !== null;
+
 /** The colour a NEW object gets for a tool colour: the default ink becomes the canvas's readable ink; any other colour is kept. */
 export function newInk(chosen: string): string {
   return ink !== null && chosen.toLowerCase() === DEFAULT_INK ? ink : chosen;

@@ -1,3 +1,4 @@
+import { scaledPen } from "./pen-line";
 import * as D from "../core/dyadic";
 import type { WorldPoint } from "../core/camera";
 import { cosSin, normAngle } from "../core/angle";
@@ -137,7 +138,7 @@ export function scaleAbout(o: CanvasObject, fixed: WorldPoint, kx: number, ky: n
   };
   if (o.kind === "stroke") {
     if (kx !== ky) throw new RangeError("strokes scale uniformly");
-    return normalizeUnit({ ...o, anchor, points: o.points.map((v) => v * kx), width: keepWidth ? o.width : o.width * kx });
+    return normalizeUnit({ ...o, anchor, points: o.points.map((v) => v * kx), width: keepWidth ? o.width : o.width * kx, ...scaledPen(o.pen, kx) });
   }
   if (o.kind === "text") {
     if (kx !== ky) {
@@ -275,7 +276,7 @@ export function normalizeUnit(o: CanvasObject): CanvasObject {
   const n = Math.round(e) - TARGET_EXTENT_LOG2;
   const s = 2 ** -n;
   const unit = o.unit + n;
-  if (o.kind === "stroke") return { ...o, unit, points: o.points.map((v) => v * s), width: o.width * s };
+  if (o.kind === "stroke") return { ...o, unit, points: o.points.map((v) => v * s), width: o.width * s, ...scaledPen(o.pen, s) };
   if (o.kind === "text") return { ...o, unit, w: o.w * s, size: o.size * s, ...(o.h !== undefined ? { h: o.h * s } : {}), ...(o.inShape ? { inShape: { ...o.inShape, n: o.inShape.n.map((v) => v * s) } } : {}), ...(o.onPath ? { onPath: { ...o.onPath, n: o.onPath.n.map((v) => v * s) } } : {}) };
   if (o.kind === "path") return { ...o, unit, ...renamed(o, s), width: o.width * s };
   return { ...o, unit, w: o.w * s, h: o.h * s, ...(o.kind === "image" && o.radius !== undefined ? { radius: scaleRadius(o.radius, s) } : {}), ...(o.kind === "image" && o.width !== undefined ? { width: o.width * s } : {}) };

@@ -164,7 +164,14 @@ One icon per function: two buttons that do different things never share an icon,
 | `hand` | Hand (pan) |
 | `hard-drive-download` | Export a backup (.canvast) |
 | `hexagon` | Polygon shape |
-| `highlighter` | Marker |
+| `highlighter` | Highlighter |
+| `penMarker` | Marker |
+| `penBrush` | Brush |
+| `penCrayon` | Crayon |
+| `penWatercolour` | Watercolour |
+| `penDashed` | Dashed pen |
+| `penTaper` | Saved pens |
+| `penWobble` | Hand-drawn |
 | `house` | Return to origin |
 | `image-down` | Extract frame (media player); Extract this page (PDF view) |
 | `image-plus` | Fill in the missing bookmark pictures; New palette from the picked picture |

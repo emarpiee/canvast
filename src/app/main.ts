@@ -1,3 +1,9 @@
+import type { StrokeObject } from "../doc/model";
+import { HAND_WIDTH } from "../interaction/pens";
+import { penChanged, withPen } from "../doc/pen-edit";
+import { withStyleLinks } from "../doc/style-links";
+import type { PenStyle } from "../assets/styles";
+import type { Taper } from "../doc/pen-line";
 import { installDoubleReset } from "../ui/double-reset";
 import { typingIn } from "../ui/typing";
 import { calmly } from "../ui/redraw";
@@ -355,6 +361,8 @@ async function start(): Promise<void> {
   editor.penColor = settings.get("pen.color");
   editor.penWidthPx = settings.get("pen.widthPx");
   editor.penKind = settings.get("pen.kind");
+  editor.penTaper = settings.get("pen.taper") === "none" ? null : (settings.get("pen.taper") as Taper);
+  editor.penWobble = settings.get("pen.wobble");
   editor.shapeKind = settings.get("shape.kind");
   editor.shapeFill = paintFromText(settings.get("shape.fill")) ?? null;
   editor.otherPaint = { fill: paintFromText(settings.get("balloon.fill")) ?? null, stroke: paintFromText(settings.get("balloon.stroke")) ?? null }; // (the app starts with Select: the Balloon's colours wait here)
@@ -394,6 +402,8 @@ async function start(): Promise<void> {
     settings.set("pen.color", editor.penColor);
     settings.set("pen.widthPx", editor.penWidthPx);
     settings.set("pen.kind", editor.penKind);
+    settings.set("pen.taper", editor.penTaper ?? "none");
+    settings.set("pen.wobble", editor.penWobble);
     settings.set("shape.kind", editor.shapeKind);
     // (the Shape tool's fill and the Balloon's colours, whichever is swapped in now: EditorState.otherPaint)
     const balloon = editor.tool === "balloon" ? { fill: editor.shapeFill, stroke: editor.shapeStroke } : editor.otherPaint;
@@ -1432,6 +1442,27 @@ async function start(): Promise<void> {
           asChange("Apply a style", () => commitPaint(doc, editor, where === "both" ? { fill: paint, stroke: paint } : where === "stroke" ? { stroke: paint } : { fill: paint }, link));
         })(),
     },
+    pen: {
+      can: () => { const { doc, editor } = partsInUse(); return editor.tool === "pen" || [...editor.selection].some((id) => doc.get(id)?.kind === "stroke"); },
+      current: () => {
+        const { doc, editor } = partsInUse();
+        if (editor.tool === "pen") return { kind: editor.penKind, widthPx: Math.round(editor.penWidthPx * HAND_WIDTH[editor.penKind] * 100) / 100, color: editor.penColor, ...(editor.penTaper ? { taper: editor.penTaper } : {}), ...(editor.penWobble ? { wobble: editor.penWobble } : {}) };
+        const o = [...editor.selection].map((id) => doc.get(id)).find((x): x is StrokeObject => x?.kind === "stroke"), px = o && (o.pen?.px ?? pxOf(o));
+        return o && px ? { kind: o.pen?.kind ?? "fine", widthPx: Math.round((o.width / px) * 100) / 100, color: o.color, ...(o.pen?.taper ? { taper: o.pen.taper } : {}), ...(o.pen?.wobble ? { wobble: o.pen.wobble } : {}), ...(o.pen?.flat ? { flat: true as const } : {}) } : null;
+      },
+      apply: (item) => {
+        const { doc, editor } = partsInUse(), s = item.data as PenStyle;
+        if (editor.tool === "pen") {
+          (editor.penKind = s.kind), (editor.penTaper = s.taper ?? null), (editor.penWobble = s.wobble ?? 0), (editor.penWidthPx = Math.min(128, Math.max(0.5, s.widthPx / HAND_WIDTH[s.kind])));
+          if (s.color) editor.penColor = s.color;
+          return editor.changed();
+        }
+        const strokes = [...editor.selection].map((id) => doc.get(id)).filter((x): x is StrokeObject => x?.kind === "stroke" && !x.locked);
+        if (!strokes.length || editor.blockEdit()) return;
+        asChange("Apply a pen", () => doc.commit(doc.transaction("Apply a pen", strokes.map((o) => withStyleLinks(withPen(penChanged(o, {}, pxOf(o)), s), { pen: item.id })))));
+        editor.changed();
+      },
+    },
     map: { count: () => pictureCount(doc, editor), apply: (stops, label) => applyGradientMap(doc, editor, stops, `Gradient map “${label}”`) },
     selectionColours: () => selectionColours(doc, editor),
     picturePalette: async () => {
@@ -1465,6 +1496,8 @@ async function start(): Promise<void> {
         confirmLabel: "Delete tag",
       }).then(async (ok) => void (ok && (await session.changeCanvasTag(tag, null)))),
   });
+  /** One px of the view in use, in an object's own units. */
+  const pxOf = (o: { unit: number }): number => { const { camera } = (staged()?.view ?? view); return 2 ** -(camera.zi + o.unit + camera.zf); };
   /** The AI agent that saved each style since the app started: it may change its own as it likes, and asks before it changes another's that is used. */
   const styleMaker = new Map<string, string>();
   commands.setProvider("style-items", () => styleCommands({ styles: session.styles, uses: () => session.styleUses(), parts: partsInUse, onCanvas: () => appView === "canvas" || !!staged(), readOnly: () => session.readOnly }));
@@ -1640,16 +1673,17 @@ async function start(): Promise<void> {
     setSelectedWidth: (px, final = true) => {
       // Width in the stroke's own units: screen px / (screen px per local unit). Strokes and paths out of double range are skipped.
       const next = visibleObjects(doc, index, null, view.frameCamera, view.viewport).flatMap((po): CanvasObject[] => {
-        const ppu = po.cover ? 0 : po.proj.ppu;
-        if (!((po.obj.kind === "stroke" || po.obj.kind === "path" || po.obj.kind === "image") && editor.selection.has(po.obj.id) && !po.obj.locked && ppu > 0 && ppu < Infinity)) return [];
+        const ppu = po.cover ? 0 : po.proj.ppu, pen = doc.get(po.obj.id);
+        // (a pen's line by itself: what is drawn of it may be the shape the pen makes)
+        if (pen?.kind === "stroke") return editor.selection.has(pen.id) && !pen.locked && ppu > 0 && ppu < Infinity && px > 0 ? [{ ...pen, width: px / ppu }] : [];
+        if (!((po.obj.kind === "path" || po.obj.kind === "image") && editor.selection.has(po.obj.id) && !po.obj.locked && ppu > 0 && ppu < Infinity)) return [];
         // A picture's outline works as a shape's: 0 takes it away (the width is kept), a width turns one on (white, as a first outline).
         if (po.obj.kind === "image") {
           const { stroke: _s, ...bare } = po.obj;
           return px > 0 ? [{ ...bare, stroke: po.obj.stroke ?? "#ffffff", width: px / ppu }] : po.obj.stroke === undefined ? [] : [bare];
         }
         // A shape's outline of 0 is no outline (its width is kept for when it is turned on again); a width on one without an outline turns one on.
-        if (po.obj.kind === "path") return px > 0 ? [{ ...po.obj, width: px / ppu, ...(po.obj.stroke === null ? { stroke: newInk("#1f2329") } : {}) }] : po.obj.stroke === null ? [] : [{ ...po.obj, stroke: null }];
-        return px > 0 ? [{ ...po.obj, width: px / ppu }] : [];
+        return px > 0 ? [{ ...po.obj, width: px / ppu, ...(po.obj.stroke === null ? { stroke: newInk("#1f2329") } : {}) }] : po.obj.stroke === null ? [] : [{ ...po.obj, stroke: null }];
       });
       if (!final) return showReplaced(editor, next);
       editor.preview = { kind: "none" };
@@ -2916,6 +2950,8 @@ async function start(): Promise<void> {
         placeProps();
         break;
       case "pen.kind": editor.penKind = settings.get(key); break;
+      case "pen.taper": editor.penTaper = settings.get(key) === "none" ? null : (settings.get(key) as Taper); break;
+      case "pen.wobble": editor.penWobble = settings.get(key); break;
       case "pen.stabilizer.on":
       case "pen.stabilizer.strength": editor.stabilizer = { on: settings.get("pen.stabilizer.on"), strength: settings.get("pen.stabilizer.strength") }; break;
       case "pen.followZoom": editor.followZoom = settings.get(key); break;

@@ -4,8 +4,9 @@ import { cleanAdjust } from "../doc/adjust";
 import type { Adjust } from "../doc/adjust";
 import type { Paint } from "../doc/paint";
 import { linkTo, withStyleLinks } from "../doc/style-links";
-import type { PaletteData, StyleItem } from "../assets/styles";
+import type { PaletteData, PenStyle, StyleItem } from "../assets/styles";
 import { paintedWithRaw } from "./actions";
+import { withPen } from "../doc/pen-edit";
 
 type Painted = Extract<CanvasObject, { kind: "path" | "text" | "stroke" | "image" }>;
 
@@ -24,7 +25,7 @@ export function nameOfLink(link: string, style: (id: string) => StyleItem | unde
 }
 
 /** What a paint edit can change on an object, as text (the position holds exact numbers that JSON cannot write). */
-const looks = (o: Painted): string => JSON.stringify([o.adjust, o.styles, "fill" in o ? o.fill : 0, "stroke" in o ? o.stroke : 0, "color" in o ? o.color : 0, "gradient" in o ? o.gradient : 0, "outline" in o ? o.outline : 0]);
+const looks = (o: Painted): string => JSON.stringify([o.adjust, o.styles, "fill" in o ? o.fill : 0, "stroke" in o ? o.stroke : 0, "color" in o ? o.color : 0, "gradient" in o ? o.gradient : 0, "outline" in o ? o.outline : 0, "pen" in o ? o.pen : 0, o.kind === "stroke" ? o.width : 0]);
 
 /**
  * The objects whose paint no longer matches the saved style they follow (ADR 0157), with the paint of the style put on them. A style that
@@ -52,6 +53,10 @@ export function linkedUpdates(doc: Pick<DocumentStore, "all">, styles: readonly 
       const paint = paintOfLink(id, (x) => byId.get(x));
       if (paint === undefined) n = withStyleLinks(n, { [part]: null });
       else n = paintedWithRaw(n, { [part]: paint }) as Painted;
+    }
+    if (o.styles["pen"] !== undefined && n.kind === "stroke") {
+      const s = byId.get(o.styles["pen"]);
+      n = s?.kind === "pen" ? withPen(n, s.data as PenStyle) : withStyleLinks(n, { pen: null });
     }
     if (looks(n) !== looks(o)) out.push(n);
   }

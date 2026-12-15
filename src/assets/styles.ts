@@ -4,6 +4,7 @@
  * To add a kind (a colour palette, a stroke, a text style...) add one object there and offer a way to save and apply it; the storage, the
  * sidebar card of the Assets view (rows, rename, delete) and the unknown-kind safety need nothing more.
  */
+import { PEN_KINDS, type PenKind, TAPERS, type Taper } from "../doc/pen-line";
 import { BODIES, validLook, type BalloonLook } from "../doc/balloon-geometry";
 import { validComicStyle, type ComicStyle } from "../doc/comic";
 import { plural } from "../doc/plural";
@@ -203,6 +204,25 @@ export const RATIO_KIND: StyleKind = {
   summary: (d) => formatRatio(d as number),
 };
 
+/** A pen: its kind, size in px, colour, taper and how hand-drawn it is; the strokes drawn or changed with it follow it. */
+export interface PenStyle { readonly kind: PenKind; readonly widthPx: number; readonly color?: string; readonly taper?: Taper; readonly wobble?: number; readonly flat?: true }
+export const PEN_STYLE_KIND: StyleKind = {
+  id: "pen",
+  label: "Pen",
+  plural: "Pens",
+  empty: "None yet. Save one while the Pen is the tool.",
+  howTo: "Take the Pen, or select strokes, then click one.",
+  validate: (d) => {
+    const p = d as Record<string, unknown> | null;
+    if (!p || !PEN_KINDS.includes(p["kind"] as PenKind) || typeof p["widthPx"] !== "number" || !(p["widthPx"] > 0 && p["widthPx"] <= 1000)) return null;
+    if (p["color"] !== undefined && !isColour(p["color"])) return null;
+    const wobble = typeof p["wobble"] === "number" ? Math.round(Math.min(100, Math.max(0, p["wobble"]))) : 0;
+    return { kind: p["kind"] as PenKind, widthPx: Math.round(p["widthPx"] * 100) / 100, ...(p["color"] !== undefined ? { color: (p["color"] as string).toLowerCase() } : {}), ...(TAPERS.includes(p["taper"] as Taper) ? { taper: p["taper"] as Taper } : {}), ...(wobble ? { wobble } : {}), ...(p["flat"] === true ? { flat: true as const } : {}) } satisfies PenStyle;
+  },
+  summary: (d) => { const p = d as PenStyle; return [p.kind, `${p.widthPx} px`, p.taper ? "tapered" : "", p.wobble ? "hand-drawn" : ""].filter(Boolean).join(" · "); },
+  look: (d) => ({ swatches: (d as PenStyle).color ? [(d as PenStyle).color!] : [] }),
+};
+
 /** An export preset: the format, quality, background, unit, resolution, padding and size of the Export dialog, to choose there again. */
 export const EXPORT_KIND: StyleKind = {
   id: "export",
@@ -264,7 +284,7 @@ export const COMIC_KIND: StyleKind = {
   summary: (d) => `${plural((d as ComicStyle).panels.length, "panel")} · ${formatRatio((d as ComicStyle).ratio)}`,
 };
 
-export const STYLE_KINDS: readonly StyleKind[] = [ADJUSTMENT_KIND, GRADIENT_KIND, COLOUR_KIND, PALETTE_KIND, TEXT_KIND, PATTERN_KIND, BALLOON_KIND, COMIC_KIND, LINE_STYLE_KIND, LAYOUT_STYLE_KIND, RATIO_KIND, EXPORT_KIND, EXPORT_NAME_KIND];
+export const STYLE_KINDS: readonly StyleKind[] = [ADJUSTMENT_KIND, GRADIENT_KIND, COLOUR_KIND, PALETTE_KIND, TEXT_KIND, PATTERN_KIND, BALLOON_KIND, COMIC_KIND, LINE_STYLE_KIND, PEN_STYLE_KIND, LAYOUT_STYLE_KIND, RATIO_KIND, EXPORT_KIND, EXPORT_NAME_KIND];
 
 export const kindById = (id: string): StyleKind | undefined => STYLE_KINDS.find((k) => k.id === id);
 

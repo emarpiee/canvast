@@ -231,6 +231,13 @@ import penTool from "lucide-static/icons/pen-tool.svg";
 import pencilLine from "lucide-static/icons/pencil-line.svg";
 import penLine from "lucide-static/icons/pen-line.svg";
 import highlighter from "lucide-static/icons/highlighter.svg";
+import paintbrushVertical from "lucide-static/icons/paintbrush-vertical.svg";
+import pencilSparkles from "lucide-static/icons/pencil-sparkles.svg";
+import lineSquiggle from "lucide-static/icons/line-squiggle.svg";
+import lineStyle from "lucide-static/icons/line-style.svg";
+import signatureSvg from "lucide-static/icons/signature.svg";
+import markerPen from "lucide-static/icons/pen.svg";
+import paintbrush2 from "lucide-static/icons/paintbrush-2.svg";
 import bold from "lucide-static/icons/bold.svg";
 import expandSvg from "lucide-static/icons/expand.svg";
 import scaleTool from "lucide-static/icons/square-arrow-out-up-right.svg";
@@ -575,6 +582,13 @@ export const ICONS = {
   pencilLine: clean(pencilLine),
   penLine: clean(penLine),
   highlighter: clean(highlighter),
+  penMarker: clean(markerPen),
+  penBrush: clean(paintbrushVertical),
+  penCrayon: clean(pencilSparkles),
+  penDashed: clean(lineStyle),
+  penWatercolour: clean(paintbrush2),
+  penTaper: clean(signatureSvg),
+  penWobble: clean(lineSquiggle),
   bold: clean(bold),
   textBox: clean(rows3Svg),
   textLink: clean(link2Svg),

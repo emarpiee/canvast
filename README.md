@@ -621,11 +621,26 @@ Draw a long, calm contour: the stabilizer smooths the wobble of the hand.
 
 | Setting | What it does |
 | --- | --- |
-| **Pen** | Four pens: fine, pencil, ink, marker |
+| **Pen** | Nine pens, below. A stroke is one item whatever its pen, and is never darker where it crosses itself |
+| **Taper** | Thin where a stroke starts, where it ends, or at both ends, with any pen |
+| **Hand-drawn** | The line shakes a little, or a lot, as an unsteady hand's: for sketches and childlike letters |
 | **Pen size** | 0.5 to 128 px |
 | **Lock pen size** | New strokes keep this size on the canvas at any zoom |
 | **Colour** | From the colour picker; a selected stroke's colours show as chips in the Properties bar |
 | **Stabilizer** | Smooths the line as you draw (Settings > Drawing) |
+
+| Pen | What its line is |
+| --- | --- |
+| **Fine** | Clean, of one width |
+| **Pencil** | Grainy as on paper, with a rough edge; darker where you press, broader and fainter when the pen leans |
+| **Ink** | A nib: thick across it, thin along it, thicker with pressure or a slow hand |
+| **Brush** | Thin to thick by pressure or speed, its ends tapered |
+| **Marker**, **Highlighter** | Broad; they darken what is under them on a light canvas (on a dark one they are see-through). The highlighter's tip is flat |
+| **Crayon** | Coarse grain and rough edges |
+| **Watercolour** | See-through, a little darker at its edges |
+| **Dashed** | A line of dashes |
+
+Keep a pen you like with **Save this pen** in [Styles](#styles): click it there to draw with it again, or with strokes selected to give it to them.
 
 ### Shapes
 
@@ -823,6 +838,7 @@ Take the colours of a reference as a palette to paint with.
 | Colours, gradients | Linked: objects painted with one follow when it changes; a change by hand, or **Detach** beside its name at the top of the fill or outline picker, unlinks it |
 | Palettes | Each colour is linked as a saved colour is, wherever it stands in the palette. *Palette from colour* builds harmonies; a palette can be taken from a picture. Imported and exported as `.gpl`, `.ase`, `.aco` and `.ggr` files |
 | Text styles | Size, alignment, spacing, colour |
+| Pens | A pen with its size, colour, taper and shake. Linked: the strokes given one follow it when it changes |
 | Adjustments | A whole Adjust stack |
 | Patterns | A generator with its settings and seed: clicking its card puts it back in the Pattern panel and makes it on what is selected (on each of several selected shapes) |
 | Speech balloons | Size, tails, paint and the look of the text; goes on the selected balloons when you click its card. Not linked: changing the style later does not change them |
@@ -3357,7 +3373,8 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | Command | What it does |
 | --- | --- |
 | `item.create` | A shape, a sheet or a text at a place and size, with its fill, outline colour, outline `width` and `dash` (solid, dashed, dotted), `name`, `opacity`, and a text's `font` (by name) and `size` |
-| `stroke.create`, `strokes.create` | A line drawn with a pen (`fine`, `pencil`, `ink`, `marker`) through points, each with its pressure if wanted; `smooth` curves it through them. Several lines are one undo step and one named group |
+| `stroke.create`, `strokes.create` | A line drawn with any pen through points, as wide as `width` says, each point with its pressure if wanted; `smooth` curves it through them, `taper` thins its ends, `wobble` shakes it. `objects` lays your own items along it instead. Several lines are one undo step and one named group |
+| `stroke.setPen`, `stroke.erase` | Another pen, width, taper or shake for strokes already drawn, or their lines smoothed; a part of strokes erased along a line |
 | `paint.set` | The fill or outline: a colour, a gradient, or an **objects fill** of the canvas's own items, live: each item, group or sheet is one motif. An outline takes one too, and a text's letters |
 | `edit.linkedCopy`, `fill.makeTile` | A copy that follows its original; one seamless tile of a shape's objects fill, in free room or at `x`, `y` (on a `sheet`), repeating after as many motifs as `cells` says |
 | `bool.union` and the other three | The group they make (its id) and the shape in it |

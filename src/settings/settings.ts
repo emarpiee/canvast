@@ -14,6 +14,7 @@
  * Instance-specific state (a video's pause position, an image's adjustments)
  * is not a setting: it lives in the object itself.
  */
+import { PEN_KINDS, type PenKind, TAPERS, type Taper } from "../doc/pen-line";
 import { edited, internal } from "../commands/guard";
 import { localWrote } from "./local-copy";
 import { DOCK_PANEL_IDS } from "./panels";
@@ -160,7 +161,9 @@ export const SETTINGS = {
   "key.sheet": { scope: "device", default: "c", validate: letter, effect: "immediate" } as Def<string>,
   "key.path": { scope: "device", default: "b", validate: letter, effect: "immediate" } as Def<string>,
   "key.node": { scope: "device", default: "n", validate: letter, effect: "immediate" } as Def<string>,
-  "pen.kind": { scope: "device", default: "fine", validate: oneOf("fine", "pencil", "ink", "marker"), effect: "immediate" } as Def<"fine" | "pencil" | "ink" | "marker">,
+  "pen.kind": { scope: "device", default: "fine", validate: oneOf(...PEN_KINDS), effect: "immediate" } as Def<PenKind>,
+  "pen.taper": { scope: "device", default: "none", validate: oneOf("none", ...TAPERS), effect: "immediate" } as Def<Taper | "none">,
+  "pen.wobble": { scope: "device", default: 0, validate: range(0, 100), effect: "immediate" } as Def<number>,
   "pen.widthPx": { scope: "device", default: 3, validate: range(0.5, 128), effect: "immediate" } as Def<number>,
   "pen.stabilizer.on": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "pen.stabilizer.strength": { scope: "device", default: 50, validate: range(0, 100), effect: "immediate" } as Def<number>,

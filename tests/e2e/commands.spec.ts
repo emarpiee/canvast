@@ -256,15 +256,14 @@ test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on 
   const details = async (id: string) => (await run("read.item", { ids: [id] })).value[0];
   const box = await run("item.create", { kind: "rect", sheet: on, x: 50, y: 40, w: 200, h: 100, fill: "#ff0000", stroke: null, opacity: 0.5, name: "Red" });
   expect(await details(box.made![0]!)).toMatchObject({ sheet: on, boxOnSheet: { x: 50, y: 40, w: 200, h: 100 }, opacity: 0.5, name: "Red", clippedBy: [on] });
-  // A line of the fine pen passes through every point given, on a curve; a pencil's passes are one group; several lines are one undo step.
+  // A line of the fine pen passes through every point given, on a curve; a pencil's line is one item; several lines are one undo step.
   const line = await run("stroke.create", { points: [[300, 300], [350, 250], [400, 300]], width: 4, color: "#3e63dd", sheet: on });
   expect(line.made).toHaveLength(1);
   const drawn = await object(line.made![0]!);
   expect(drawn).toMatchObject({ kind: "stroke", color: "#3e63dd", parent: on });
   expect(drawn.points.length / 2).toBeGreaterThan(20);
   const pencil = await run("stroke.create", { points: [[10, 10], [60, 60]], pen: "pencil", sheet: on });
-  expect(pencil.made!.length).toBeGreaterThan(1);
-  expect(new Set(await Promise.all(pencil.made!.map(async (id) => (await object(id)).groups[0]))).size).toBe(1);
+  expect(pencil.made).toHaveLength(1);
   const many = await run("strokes.create", { strokes: [{ points: [[0, 350], [100, 350]] }, { points: [[0, 370], [100, 370]], color: "#30a46c" }], width: 6, sheet: on, name: "Word" });
   expect(many.value.strokes).toBe(2);
   // (one group, whose id stands for both in any command)
@@ -500,6 +499,56 @@ test("an objects fill on an outline, on letters and beside another alike, and wh
   expect(outline.sub.reduce((n: number, s: { n: number[] }) => n + s.n.length / 6, 0)).toBeLessThan(60);
   expect((await run("item.resizeOnSheet", { ids: [one, two], w: 50, h: 50 })).error).toContain("item.size");
   expect((await run("item.setEffects", { ids: [two], blur: 1600 })).ok).toBe(true);
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("pens by command: as wide as asked, one item each, no dots when see-through, changed and erased after, your own items as a pen, and a saved pen that is followed", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; removed?: string[]; value?: any; error?: string }>;
+  const object = (id: string) => p.evaluate((i) => window.__canvastDebug.objects().find((o) => o.id === i), id) as Promise<any>;
+  /** How many shades of dark an item's picture has, and how high its ink is in the middle. */
+  const seen = async (id: string) => {
+    const box = (await run("read.item", { ids: [id] })).value[0].box, shot = await run("read.image", { ids: [id], maxWidth: 600, background: "white" });
+    return p.evaluate(async ([data, w]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const g = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, img.width, img.height).data, n = new Map<number, number>(), x = img.width >> 1;
+      for (let i = 0; i < d.length; i += 4) n.set(d[i]! >> 4, (n.get(d[i]! >> 4) ?? 0) + 1);
+      let high = 0;
+      for (let y = 0; y < img.height; y++) high += Number(d[(y * img.width + x) * 4]! < 200);
+      return { high: (high * (w as number)) / img.width, shades: [...n].filter(([v, k]) => v < 15 && k > d.length / 4 / 100).length, darkest: Math.min(...[...n].filter(([, k]) => k > 20).map(([v]) => v)) };
+    }, [shot.value.image.data, box.w] as const);
+  };
+  const wave = (y: number) => Array.from({ length: 30 }, (_, i) => [400 + i * 12, y]);
+  const made: Record<string, string> = {};
+  const [kinds, y0] = [["fine", "ink", "marker", "pencil", "crayon", "brush", "watercolour", "highlighter", "dashed"], 80];
+  const all = await run("strokes.create", { strokes: kinds.map((pen, i) => ({ pen, points: wave(y0 + i * 45), width: 16, color: "#101010" })), group: false });
+  expect(all.made, "one item for each stroke").toHaveLength(kinds.length);
+  kinds.forEach((k, i) => (made[k] = all.made![i]!));
+  for (const k of ["fine", "marker", "highlighter"]) expect((await run("read.item", { ids: [made[k]!] })).value[0], k).toMatchObject({ lineWidth: 16, pen: { kind: k } });
+  expect(Math.abs((await seen(made["marker"]!)).high - 16), "16 px is 16 px").toBeLessThan(2.5);
+  expect((await seen(made["pencil"]!)).shades, "grain").toBeGreaterThan((await seen(made["fine"]!)).shades + 3);
+  // See-through ink that turns sharply: one tone, no darker dots where it meets itself.
+  const zig = (await run("stroke.create", { pen: "ink", width: 16, color: "#000000", opacity: 0.5, smooth: 0, points: [[400, 560], [470, 620], [540, 560], [610, 620]] })).made![0]!;
+  expect((await seen(zig)).darkest).toBeGreaterThanOrEqual(7);
+  // Changed after it was drawn, cut in two, and drawn with items of the canvas.
+  expect(await run("stroke.setPen", { ids: [made["fine"]!], pen: "brush", width: 24, taper: "both", wobble: 20 })).toMatchObject({ ok: true });
+  expect((await run("read.item", { ids: [made["fine"]!] })).value[0]).toMatchObject({ lineWidth: 24, pen: { kind: "brush", taper: "both", wobble: 20 } });
+  const cut = await run("stroke.erase", { ids: [made["ink"]!], points: [[570, 90], [570, 160]], size: 12 });
+  expect(cut.made).toHaveLength(2);
+  expect(await object(made["ink"]!)).toBeUndefined();
+  const leaf = (await run("item.create", { kind: "ellipse", x: 900, y: 80, w: 40, h: 20, fill: "#ff0000", stroke: null })).made![0]!;
+  const trail = await run("stroke.create", { points: wave(640), width: 20, objects: { ids: [leaf], spacing: 0.3 } });
+  expect(await object(trail.made![0]!)).toMatchObject({ fill: null, stroke: { type: "texture", tile: "edge", src: { ids: [leaf] } } });
+  // A saved pen: the stroke given it follows it.
+  const pen = (await run("style.save", { kind: "pen", name: "Sketch", value: { kind: "pencil", widthPx: 6, color: "#3355aa", wobble: 10 } })).value.id as string;
+  expect(await run("style.apply", { ids: [made["dashed"]!], style: pen })).toMatchObject({ ok: true });
+  expect(await object(made["dashed"]!)).toMatchObject({ color: "#3355aa", pen: { kind: "pencil", wobble: 10 } });
+  await run("style.set", { style: pen, value: { kind: "ink", widthPx: 12, color: "#aa3355" } });
+  await expect.poll(async () => (await run("read.item", { ids: [made["dashed"]!] })).value[0]).toMatchObject({ lineWidth: 12, stroke: "#aa3355", pen: { kind: "ink", wobble: 0 } });
   expect(app.consoleErrors).toEqual([]);
 });
 

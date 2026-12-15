@@ -52,7 +52,7 @@ export async function stylePaint(v: unknown, styles: StyleLibrary): Promise<{ pa
 }
 
 /** The kinds whose value is short enough to read in a list. */
-const READ_WHOLE = new Set(["colour", "gradient", "palette", "ratio", "text"]);
+const READ_WHOLE = new Set(["colour", "gradient", "palette", "ratio", "text", "pen"]);
 
 export function styleCommands(h: StyleHost): Command[] {
   const fail = (error: string): Result => ({ ok: false, error });
@@ -67,7 +67,7 @@ export function styleCommands(h: StyleHost): Command[] {
         const uses = await h.uses(), q = String(o["filter"] ?? "").trim().toLowerCase();
         const list = h.styles.items.filter((s) => (!o["kind"] || s.kind === o["kind"]) && (!q || s.name.toLowerCase().includes(q)));
         return { ok: true, value: { styles: list.map((s) => ({ id: s.id, kind: s.kind, name: s.name, ...(READ_WHOLE.has(s.kind) ? { value: s.data } : { summary: kindById(s.kind)?.summary(s.data) }), items: uses.get(s.id)?.items ?? 0, canvases: uses.get(s.id)?.canvases ?? 0 })), total: list.length },
-          note: "Styles belong to the whole workspace, not to one canvas: changing one changes every item that follows it, on every canvas. Colours, gradients, palette colours and adjustments are followed; the other kinds give their look once." };
+          note: "Styles belong to the whole workspace, not to one canvas: changing one changes every item that follows it, on every canvas. Colours, gradients, palette colours, adjustments and pens are followed; the other kinds give their look once." };
       } },
     { id: "style.select", group: "Styles", kind: "styles", title: "Select its items", hint: "All on this canvas that follow the style", risk: "edit", why: canvas, options: [STYLE],
       exec: (o) => {
@@ -79,11 +79,11 @@ export function styleCommands(h: StyleHost): Command[] {
         return { ok: true, value: { ids } };
       } },
     { id: "style.detach", group: "Styles", kind: "selection", title: "Detach from style", hint: "The look stays, and follows it no more", risk: "edit", why: canvas,
-      options: [{ name: "part", type: "choice", doc: "fill, stroke (the outline) or adjust; every one by default", choices: ["fill", "stroke", "adjust"] }],
+      options: [{ name: "part", type: "choice", doc: "fill, stroke (the outline), adjust or pen; every one by default", choices: ["fill", "stroke", "adjust", "pen"] }],
       exec: (o) => {
         const { doc, editor } = h.parts();
         if (editor.blockEdit()) return fail("The canvas cannot be changed now.");
-        const parts = (o["part"] ? [o["part"]] : ["fill", "stroke", "adjust"]) as StylePart[];
+        const parts = (o["part"] ? [o["part"]] : ["fill", "stroke", "adjust", "pen"]) as StylePart[];
         const next = [...editor.selection].map((id) => doc.get(id)).filter((x): x is CanvasObject => !!x?.styles && !x.locked && parts.some((p) => x.styles![p])).map((x) => withStyleLinks(x, Object.fromEntries(parts.map((p) => [p, null]))));
         if (!next.length) return fail(editor.selection.size ? "None of them follows a saved style." : REASON.noSelection);
         doc.commit(doc.transaction("Detach from style", next));

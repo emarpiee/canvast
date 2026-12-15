@@ -1,9 +1,25 @@
 /**
  * Erasing part of a freehand stroke (ADR 0111): the pieces of its line that the brush did not touch. Pure; local units throughout.
  */
+import type { PenLook } from "./pen-line";
+
 export interface Pt {
   x: number;
   y: number;
+}
+
+/** The pen of one of the pieces (`run`, the `i`th of `of`) a stroke of `points` was cut into: its pressure where the piece lies, and a taper only at an end the stroke had. */
+export function cutPen(pen: PenLook, points: readonly number[], run: readonly number[], i: number, of: number): PenLook {
+  const { p, taper, ...rest } = pen, start = i === 0 && (taper === "start" || taper === "both"), end = i === of - 1 && (taper === "end" || taper === "both");
+  let from = 0;
+  const own = p && Array.from({ length: run.length / 2 }, (_, k) => {
+    // (the pieces go along the stroke: the nearest of its points is never behind the one before)
+    const d = (j: number): number => Math.hypot(points[2 * j]! - run[2 * k]!, points[2 * j + 1]! - run[2 * k + 1]!);
+    let best = from;
+    for (let j = from; j < p.length; j++) if (d(j) < d(best)) best = j;
+    return p[(from = best)]!;
+  });
+  return { ...rest, ...(own ? { p: own } : {}), ...(start || end ? { taper: start && end ? "both" : start ? "start" : "end" } : {}) };
 }
 
 const MAX_POINTS = 200_000;

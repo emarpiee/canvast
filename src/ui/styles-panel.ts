@@ -6,9 +6,9 @@ import type { Adjust } from "../doc/adjust";
 import type { SheetLayout } from "../doc/model";
 import { plural } from "../doc/plural";
 import type { EditorState } from "../app/editor-state";
-import type { StyleItem, StyleLibrary, PaletteData, PatternData } from "../assets/styles";
+import type { StyleItem, StyleLibrary, PaletteData, PatternData, PenStyle } from "../assets/styles";
 import { styleThumbSvg } from "./pattern-thumb";
-import { STYLE_KINDS, gradientCss } from "../assets/styles";
+import { PEN_STYLE_KIND, STYLE_KINDS, gradientCss } from "../assets/styles";
 import { type StyleUse, followersOf, useSaid } from "../app/style-commands";
 import type { TextLook } from "../text/text-style";
 import { parseGgr, serializeGgr } from "../assets/ggr";
@@ -57,6 +57,8 @@ export interface StylesDeps {
   text: { count(): number; current(): TextLook | null; apply(look: TextLook, label: string): void };
   /** Pattern styles: putting one into the Pattern panel (and making it on what is picked). */
   balloon: { can(): boolean; apply(look: BalloonLook): void };
+  /** Saved pens: given to the selected strokes, which follow it, or to the Pen tool; `current`: the tool's, or the first selected stroke's. */
+  pen: { can(): boolean; current(): PenStyle | null; apply(item: StyleItem): void };
   /** Comic page styles (ADR 0206): a comic page selected to lay out. */
   comic: { can(): boolean; apply(style: ComicStyle): void };
   /** Layout styles: given to the one picked sheet. */
@@ -111,7 +113,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
   fileInput.dataset["testid"] = "styles-import";
   panel.appendChild(fileInput);
 
-  const canApply = (kind: string): boolean => (kind === "export" ? true : kind === "ratio" ? deps.ratio.current() !== null : kind === "pattern" ? true : kind === "balloon" ? deps.balloon.can() : kind === "comic" ? deps.comic.can() : kind === "lines3d" ? deps.lines3d.can() : kind === "layout" ? deps.layout.can() : kind === "adjustment" ? deps.adjustment.can() : kind === "text" ? deps.text.count() > 0 : deps.paint.count() > 0 || (kind === "gradient" && deps.map.count() > 0));
+  const canApply = (kind: string): boolean => (kind === "export" ? true : kind === "ratio" ? deps.ratio.current() !== null : kind === "pattern" ? true : kind === "pen" ? deps.pen.can() : kind === "balloon" ? deps.balloon.can() : kind === "comic" ? deps.comic.can() : kind === "lines3d" ? deps.lines3d.can() : kind === "layout" ? deps.layout.can() : kind === "adjustment" ? deps.adjustment.can() : kind === "text" ? deps.text.count() > 0 : deps.paint.count() > 0 || (kind === "gradient" && deps.map.count() > 0));
   const kindsShown = STYLE_KINDS;
 
   /** The small pictures of pattern styles, made once for each (the data of a style does not change; an update gets a new key). */
@@ -128,7 +130,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
   };
 
   /** The kinds whose items follow them when they change. */
-  const LINKED = new Set(["colour", "gradient", "palette", "adjustment"]);
+  const LINKED = new Set(["colour", "gradient", "palette", "adjustment", "pen"]);
   /** How many items follow each, as last counted (the canvases not open are read for it, so not at every frame). */
   let used: ReadonlyMap<string, StyleUse> = new Map();
   let counting: ReturnType<typeof setTimeout> | null = null;
@@ -175,14 +177,15 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       .map((c, i) => `<div class="pal-row"><button type="button" class="pal-swatch" data-edit-colour="${i}" style="background:${esc(c.c)}" title="Change this colour" aria-label="Change the colour ${esc(c.name || c.c.toUpperCase())}"></button><input class="pal-name" data-colour-name="${i}" value="${esc(c.name ?? "")}" placeholder="${esc(c.c.toUpperCase())}" maxlength="${MAX_NAME}" aria-label="Name of colour ${i + 1}"><button type="button" class="layer-btn" data-remove-colour="${i}" aria-label="Remove ${esc(c.name || c.c.toUpperCase())}" title="Remove"${pal.colours.length < 2 ? " disabled" : ""}>${ICONS.x}</button></div>`)
       .join("")}<div class="pal-actions"><button type="button" class="pal-add" data-add-colour="${esc(item.id)}"${pal.colours.length >= MAX_PALETTE ? " disabled" : ""}>Add colour</button><button type="button" class="pal-done" data-done>Done</button></div></div>`;
 
-  const TAB_ICON: Record<string, string> = { adjustment: ICONS.slidersHorizontal, gradient: ICONS.blend, colour: ICONS.droplet, palette: ICONS.palette, text: ICONS.textStyle, pattern: ICONS.mountainSnow, balloon: ICONS.speechBalloon, comic: ICONS.comicPanel, lines3d: ICONS.draftingCompass, layout: ICONS.layoutStyles, ratio: ICONS.proportions, export: ICONS.fileCog, exportname: ICONS.fileSignature };
+  const TAB_ICON: Record<string, string> = { adjustment: ICONS.slidersHorizontal, gradient: ICONS.blend, colour: ICONS.droplet, palette: ICONS.palette, text: ICONS.textStyle, pen: ICONS.penTaper, pattern: ICONS.mountainSnow, balloon: ICONS.speechBalloon, comic: ICONS.comicPanel, lines3d: ICONS.draftingCompass, layout: ICONS.layoutStyles, ratio: ICONS.proportions, export: ICONS.fileCog, exportname: ICONS.fileSignature };
   /** The short line under each kind in the list of kinds. */
-  const KIND_HINT: Record<string, string> = { adjustment: "From the Adjust panel", gradient: "Blends of colours", colour: "Single colours", palette: "Sets of colours", text: "Size, spacing, colour", pattern: "A generator and its seed", balloon: "Speech balloon looks", comic: "Pages of comic panels", lines3d: "Line art of 3D views", layout: "Auto layouts of sheets", ratio: "Shapes of sheets and shapes", export: "Choices of Export…", exportname: "File names for Export…" };
+  const KIND_HINT: Record<string, string> = { adjustment: "From the Adjust panel", gradient: "Blends of colours", colour: "Single colours", palette: "Sets of colours", text: "Size, spacing, colour", pen: "A pen, its size and look", pattern: "A generator and its seed", balloon: "Speech balloon looks", comic: "Pages of comic panels", lines3d: "Line art of 3D views", layout: "Auto layouts of sheets", ratio: "Shapes of sheets and shapes", export: "Choices of Export…", exportname: "File names for Export…" };
   const GUIDE: Record<string, string> = {
     adjustment: "Save an adjustment from the Adjust panel of a picture, then click it here to give other pictures the same look.",
     gradient: "A gradient is a blend of colours. Save one from the fill or outline picker, make a new one here, or import a GIMP .ggr file.",
     colour: "Keep the colours you use. Add one here, or save one from any colour picker.",
     palette: "A palette is a set of colours you reuse together, like a brand's.",
+    pen: "A pen style is a pen with its size, colour, taper and hand-drawn shake. Take the Pen and set it as you like, save it here, then click it to draw with it again, or to give it to the selected strokes: they follow it when it changes.",
     pattern: "A pattern style is a generator with its settings and seed. Save one from the Pattern panel, then click it to make the same pattern on the selected sheet or shape.",
     export: "An export preset keeps the Export dialog's choices: format, quality, background, padding, resolution and size. Choose one in the dialog's Preset list.",
     exportname: "A name format names exported files: words and tokens such as {name}, {n} for the number, {w} and {h} for the size. Save one from the Export dialog; it is offered there next time, and goes with the workspace's backups.",
@@ -235,6 +238,8 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
           ? `<button type="button" class="styles-make" data-add-style-colour>${ICONS.droplet}<span>Add a colour</span></button>`
           : k.id === "gradient"
             ? `<button type="button" class="styles-make" data-new-gradient>${ICONS.blend}<span>New gradient</span></button><button type="button" class="styles-make" data-import>${ICONS.arrowDownToLine}<span>Import .ggr</span></button>`
+            : k.id === "pen"
+              ? `<button type="button" class="styles-make" data-save-pen${deps.pen.current() ? "" : " disabled"}>${ICONS.save}<span>Save this pen</span></button>`
             : k.id === "pattern"
               ? `<button type="button" class="styles-make" data-open-pattern>${ICONS.mountainSnow}<span>Open Pattern panel</span></button>`
               : k.id === "text"
@@ -378,6 +383,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     if (!canApply(item.kind)) return { ok: false, error: "Select what it applies to first." };
     if (to && (item.kind === "colour" || item.kind === "gradient")) return void deps.paint.apply(item.data as Paint, item.name, to, false, item.id);
     if (item.kind === "adjustment") deps.adjustment.apply(item);
+    else if (item.kind === "pen") deps.pen.apply(item);
     else if (item.kind === "text") deps.text.apply(item.data as TextLook, item.name);
     else if (item.kind === "pattern") deps.pattern.apply(item.data as PatternData, item.name);
     else if (item.kind === "balloon") deps.balloon.apply(item.data as BalloonLook);
@@ -403,6 +409,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     item.kind === "colour" ? typeof v === "string" && /^#[0-9a-f]{3,8}$/i.test(v)
       : item.kind === "ratio" ? typeof v === "number" && v > 0 && v < 1000
         : item.kind === "palette" ? !!v && Array.isArray((v as PaletteData).colours) && (v as PaletteData).colours.length <= MAX_PALETTE && (v as PaletteData).colours.every((c) => typeof c?.c === "string" && /^#[0-9a-f]{3,8}$/i.test(c.c))
+          : item.kind === "pen" ? PEN_STYLE_KIND.validate(v) !== null
           : item.kind === "gradient" ? !!v && Array.isArray((v as Gradient).stops) && (v as Gradient).stops.length >= 2
             : false;
   commands.setProvider("styles", () => [
@@ -446,7 +453,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       const f = o["format"] as "gpl" | "ase" | "aco" | "ggr" | undefined;
       return exportItems(item.kind, [item], f === "ase" || f === "aco" ? f : "gpl");
     }),
-    { ...styleCmd("style.set", "Change a style", "What follows it changes, on every canvas", "edit", [{ name: "value", type: "json", doc: "a colour (#rrggbb), a ratio, { colours: [{ c, name? }] } or a gradient", required: true }], async (item, o, ctx) => {
+    { ...styleCmd("style.set", "Change a style", "What follows it changes, on every canvas", "edit", [{ name: "value", type: "json", doc: "a colour (#rrggbb), a ratio, { colours: [{ c, name? }] }, a gradient or a pen", required: true }], async (item, o, ctx) => {
       if (!fits(item, o["value"])) return { ok: false, error: `That is not a value for a ${item.kind} style.` };
       if (ctx.caller === "ui" && !(await reaches(item))) return;
       await styles.update(item.id, o["value"] as never);
@@ -467,8 +474,8 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       if (item.kind !== "palette" || !fromSel.length) return { ok: false, error: "Select shapes with colours, and a palette." };
       return setPalette(item, [...cols, ...fromSel.filter((c) => !cols.some((x) => x.c === c)).map((c) => ({ c }))].slice(0, MAX_PALETTE)).then(() => undefined);
     }),
-    { id: "styles.new", group: "Styles", kind: "styles", title: "New style", hint: "A colour, gradient, palette or text style", risk: "edit", why: () => null,
-      options: [{ name: "kind", type: "choice", doc: "what to make", required: true, choices: ["colour", "gradient", "palette", "text"] }, { name: "from", type: "choice", doc: "a palette: empty, the selection's colours or the selected picture's", choices: ["empty", "selection", "picture"] }, { name: "value", type: "colour", doc: "a colour's value" }],
+    { id: "styles.new", group: "Styles", kind: "styles", title: "New style", hint: "A colour, gradient, palette, text or pen", risk: "edit", why: () => null,
+      options: [{ name: "kind", type: "choice", doc: "what to make", required: true, choices: ["colour", "gradient", "palette", "text", "pen"] }, { name: "from", type: "choice", doc: "a palette: empty, the selection's colours or the selected picture's", choices: ["empty", "selection", "picture"] }, { name: "value", type: "colour", doc: "a colour's value" }],
       exec: async (o) => {
         const kind = o["kind"];
         if (kind === "colour") {
@@ -477,6 +484,10 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
           return { ok: true, note: `Saved ${hex.toUpperCase()}.` };
         }
         if (kind === "gradient") return void (await styles.add("gradient", "", { type: "linear", x0: 0, y0: 0.5, x1: 1, y1: 0.5, stops: [{ o: 0, c: "#2563eb" }, { o: 1, c: "#f59e0b" }] }));
+        if (kind === "pen") {
+          const pen = deps.pen.current();
+          return pen ? void (await styles.add("pen", "", pen)) : { ok: false, error: "Take the Pen, or select a stroke, first." };
+        }
         if (kind === "text") {
           const look = deps.text.current();
           if (!look) return { ok: false, error: "Select a text first." };
@@ -679,6 +690,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       });
     }
     if (t.closest("[data-open-pattern]")) return void press("panel.pattern");
+    if (t.closest("[data-save-pen]")) return void press("styles.new", { kind: "pen" });
     if (t.closest("[data-save-text]")) return void press("styles.new", { kind: "text" });
     const newGradient = t.closest<HTMLElement>("[data-new-gradient]");
     if (newGradient) {

@@ -13,13 +13,14 @@ import { localToWorld, normalizeUnit, placeNextTo, worldBounds } from "../doc/ed
 import type { CanvasObject, ObjectId, PathObject, TextObject } from "../doc/model";
 import type { TracedColour } from "../assets/trace-colours";
 import { groupObjects } from "../doc/groups";
+import { fitPolyline } from "../doc/fit-curve";
 import { editSubs, homeObject, newObjectId, pathSubs } from "../doc/model";
 import type { Paint } from "../doc/paint";
 import { type Cap, type Join, NODE, type SubPath, geometryBounds, mapSubs } from "../doc/path";
 import { type DashChoice, lookFromChoices } from "../doc/stroke-look";
 import { parsePathData } from "../doc/svg-path";
 import { penObjects } from "../interaction/pen-strokes";
-import type { PenKind } from "../interaction/pens";
+import type { PenKind, Taper } from "../interaction/pens";
 import { insideBody } from "../render/hit-test";
 import { newInk } from "../render/ink";
 import { type ScreenBox, exactX, exactY, fromPx, projectionFor } from "../render/projection";
@@ -48,6 +49,10 @@ export interface PenLine {
   readonly widthPx: number;
   /** 0: straight from point to point; 100: a curve through them. */
   readonly smooth: number;
+  readonly taper?: Taper;
+  readonly wobble?: number;
+  readonly seed?: number;
+  readonly flat?: true;
 }
 /** The most points all the lines of one call are drawn with. */
 const MAX_DRAWN_POINTS = 200_000;
@@ -87,6 +92,20 @@ export function penLine(points: ReadonlyArray<readonly number[]>, smooth: number
   return { xy, pressure: pressed ? pressure : null };
 }
 
+/** A line as SVG path data, as few curves as keep it, its numbers px of the view. */
+export function lineData(l: PenLine): string {
+  const { n } = fitPolyline(penLine(l.points, l.smooth / 100).xy, 0.4), r = (v: number): number => Math.round(v * 100) / 100;
+  let d = `M${r(n[0]!)} ${r(n[1]!)}`;
+  for (let i = NODE; i < n.length; i += NODE) d += `C${[n[i - 2]!, n[i - 1]!, n[i + 2]!, n[i + 3]!, n[i]!, n[i + 1]!].map(r).join(" ")}`;
+  return d;
+}
+
+/** Px of the view as a stroke's own numbers: how long one is, and where a point is; null: too deep or far to say so. */
+export function inStroke(c: Drawing, o: CanvasObject): { px: number; at(x: number, y: number): { x: number; y: number } } | null {
+  const p = projectionIn(c, o);
+  return p && p.ppu > 0 && Number.isFinite(p.ppu) ? { px: 1 / p.ppu, at: (x, y) => ({ x: D.toNumber(D.add(p.lx, fromPx(p, x - p.cx))), y: D.toNumber(D.add(p.ly, fromPx(p, y - p.cy))) }) } : null;
+}
+
 /** The sheet under a point of the view (what is drawn there goes on it, as by hand). */
 export function sheetUnder(c: Drawing, x: number, y: number): ObjectId | undefined {
   const list = visibleObjects(c.doc, c.index, c.editor, c.view.frameCamera, c.view.viewport);
@@ -109,7 +128,7 @@ export function sheetView(c: Drawing, id: ObjectId): { camera: FrameCamera; widt
   };
 }
 
-const named = <T extends CanvasObject>(o: T, own: { name?: string; opacity?: number }): T => ({ ...o, ...(own.name ? { name: own.name } : {}), ...(own.opacity !== undefined ? { opacity: o.opacity * own.opacity } : {}) });
+const named = <T extends CanvasObject>(o: T, own: { name?: string; opacity?: number }): T => ({ ...o, ...(own.name ? { name: own.name } : {}), ...(own.opacity !== undefined ? { opacity: own.opacity } : {}) });
 
 /** `objs` in one new group of this name, around the groups they have. */
 const inGroup = (objs: readonly CanvasObject[], id: string, name: string | undefined): CanvasObject[] => groupObjects(objs, 0, id).map((o) => (name ? ({ ...o, groupNames: { ...o.groupNames, [id]: name } } as CanvasObject) : o));
@@ -126,8 +145,8 @@ export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: Object
     const [x0, y0] = [xy[0]!, xy[1]!];
     const made = penObjects(doc, [{
       frame: view.frame, anchor: screenToWorld(cam, view.viewport, { x: x0, y: y0 }), unit: -cam.zi,
-      points: xy.map((v, i) => (v - (i % 2 ? y0 : x0)) / f), width: l.widthPx / f, color: l.color ?? newInk(editor.penColor), kind: l.pen,
-      ...(pressure ? { pressure } : {}),
+      points: xy.map((v, i) => (v - (i % 2 ? y0 : x0)) / f), width: l.widthPx / f, color: l.color ?? newInk(editor.penColor), kind: l.pen, px: 1 / f,
+      ...(pressure ? { pressure } : {}), ...(l.taper ? { taper: l.taper } : {}), ...(l.wobble ? { wobble: l.wobble } : {}), ...(l.seed !== undefined ? { seed: l.seed } : {}), ...(l.flat ? { flat: true as const } : {}),
     }], z, sheet ?? sheetUnder(c, x0, y0));
     z += made.length;
     all.push(made.map((o) => {
@@ -274,7 +293,7 @@ function looksOf(c: Drawing, o: CanvasObject, items: boolean): Record<string, un
     ...(o.blend ? { blend: o.blend } : {}), ...(o.adjust ? { adjust: o.adjust } : {}),
     clippedBy: ancestorsOf((id) => doc.get(id), o).filter((a) => a.container.clip).map((a) => a.id),
     ...(o.kind === "path" ? { fill: fillTold(doc, o.fill), stroke: fillTold(doc, o.stroke), lineWidth: o.stroke === null || px === null ? null : round(o.width * px), cap: o.cap ?? "round", join: o.join ?? "round", closed: o.sub.every((s) => s.closed), nodes: o.sub.reduce((n, s) => n + s.n.length / NODE, 0) } : {}),
-    ...(o.kind === "stroke" ? { stroke: o.color, lineWidth: px === null ? null : round(o.width * px), points: o.points.length / 2 } : {}),
+    ...(o.kind === "stroke" ? { pen: { kind: o.pen?.kind ?? "fine", pressure: !!o.pen?.p, taper: o.pen?.taper ?? "none", wobble: o.pen?.wobble ?? 0, ...(o.pen?.seed !== undefined ? { seed: o.pen.seed } : {}) }, stroke: o.color, lineWidth: px === null ? null : round(o.width * px), points: o.points.length / 2 } : {}),
     ...(o.kind === "text" ? { text: o.md, letters: boxRow(ink()), size: px === null ? null : round(o.size * px), color: fillTold(doc, o.gradient ?? null) ?? o.color, font: o.assetId ?? null, align: o.align ?? "left", lineHeight: o.lineHeight ?? 1.3, tracking: o.tracking ?? 0, autoWidth: !!o.autoWidth } : {}),
   };
 }

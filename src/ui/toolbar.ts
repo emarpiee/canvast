@@ -1,3 +1,4 @@
+import { TAPER_NAMES } from "./pen-names";
 import { keepStage } from "../canvas/focus";
 import { MANY_SELECTED, calmly } from "./redraw";
 import { PAGE_LAYOUTS } from "../app/comic";
@@ -194,9 +195,14 @@ const TOOLS: Array<{ tool: Tool; icon: string; label: string; key: string }> = [
 
 const PEN_MENU: Array<{ id: PenKind; label: string; title: string; icon: string }> = [
   { id: "fine", label: "Fine pen", title: "Fine pen: a clean line of one width", icon: ICONS.penTool },
-  { id: "pencil", label: "Pencil", title: "Pencil: graphite made of three thin, soft passes that wander a little", icon: ICONS.pencilLine },
-  { id: "ink", label: "Ink pen", title: "Ink pen: a broad nib, thick across it and thin along it; pressure or speed thins and thickens the line", icon: ICONS.penLine },
-  { id: "marker", label: "Marker", title: "Marker: a wide, translucent line", icon: ICONS.highlighter },
+  { id: "pencil", label: "Pencil", title: "Pencil: grainy, darker where pressed", icon: ICONS.pencilLine },
+  { id: "ink", label: "Ink pen", title: "Ink pen: thick across its nib, thin along it", icon: ICONS.penLine },
+  { id: "brush", label: "Brush", title: "Brush: thin to thick by pressure, tapered ends", icon: ICONS.penBrush },
+  { id: "marker", label: "Marker", title: "Marker: broad, darkens what is under it", icon: ICONS.penMarker },
+  { id: "highlighter", label: "Highlighter", title: "Highlighter: a flat tip that keeps words readable", icon: ICONS.highlighter },
+  { id: "crayon", label: "Crayon", title: "Crayon: coarse grain, rough edges", icon: ICONS.penCrayon },
+  { id: "watercolour", label: "Watercolour", title: "Watercolour: see-through, darker at its edges", icon: ICONS.penWatercolour },
+  { id: "dashed", label: "Dashed pen", title: "Dashed pen: a line of dashes", icon: ICONS.penDashed },
 ];
 
 const SHAPE_MENU: Array<{ id: ShapeKind; label: string; title: string; icon: string }> = [
@@ -291,7 +297,7 @@ const BAR_COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ["[data-scale-tool]", "tool.scale"], ["[data-scale-by]", "item.scale"],
   ["[data-bookmarks]", "panel.bookmarks"], ["[data-styles]", "panel.styles"], ["[data-tags]", "panel.tags"], ["[data-layers]", "panel.layers"], ["[data-pattern-panel]", "panel.pattern"], ["[data-adjust-panel]", "panel.adjust"],
   ["[data-size]", "tools.set"], ["[data-shape-width]", "tools.set"], ["[data-sides]", "tools.set"], ["[data-comic-opt]", "comic.setOption"], ["[data-comic-save]", "comic.saveStyle"], ["[data-tips]", "tools.set"], ["[data-width]", "tools.set"], ["[data-eraser-size]", "tools.set"], ["[data-strength]", "tools.set"],
-  ["[data-stab]", "tools.toggle"], ["[data-erase-parts]", "tools.toggle"], ["[data-erase-groups]", "tools.toggle"], ["[data-box-axis]", "tools.toggle"], ["[data-ignore-fill]", "tools.toggle"], ["[data-snap]", "tools.toggle"], ["[data-follow]", "tools.toggle"], ["[data-lock-radius]", "tools.toggle"], ["[data-lock]", "tools.toggle"],
+  ["[data-stab]", "tools.toggle"], ["[data-pen-taper]", "tools.choose"], ["[data-pen-wobble-on]", "tools.set"], ["[data-pen-wobble]", "tools.set"], ["[data-erase-parts]", "tools.toggle"], ["[data-erase-groups]", "tools.toggle"], ["[data-box-axis]", "tools.toggle"], ["[data-ignore-fill]", "tools.toggle"], ["[data-snap]", "tools.toggle"], ["[data-follow]", "tools.toggle"], ["[data-lock-radius]", "tools.toggle"], ["[data-lock]", "tools.toggle"],
   ["[data-pen-kind]", "tools.choose"], ["[data-shape-kind]", "tools.choose"], ["[data-color]", "tools.choose"], ["[data-colour-open]", "tools.choose"], ["[data-filter]", "tools.choose"],
   ["[data-mask-ink=show]", "mask.paintWhite"], ["[data-mask-ink=hide]", "mask.paintBlack"], ["[data-mask-ink=done]", "mask.paintDone"],
   ["[data-text-font]", "text.setStyle"], ["[data-text-size]", "text.setStyle"], ["[data-text-align]", "text.setStyle"], ["[data-text-fit]", "text.setStyle"], ["[data-text-colour]", "text.setStyle"], ["[data-text-outline]", "text.setStyle"], ["[data-text-outline-w]", "text.setStyle"], ["[data-text-font-options]", "text.setStyle"], ["[data-text-box]", "text.setStyle"], ["[data-text-line]", "text.setStyle"], ["[data-text-track]", "text.setStyle"],
@@ -447,6 +453,11 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         <input type="range" class="size" data-size min="0" max="100" step="1" aria-label="Pen size" title="Pen size (px)">
         <span class="size-out" data-size-out></span>
       </div>
+      <div class="tb-group tb-options" data-for="pen" role="group" aria-label="Line">
+        <select data-pen-taper aria-label="Taper" title="Thin ends">${TAPER_NAMES.map(([v, l]) => `<option value="${v}">${v === "none" ? "No taper" : l}</option>`).join("")}</select>
+        <button type="button" class="stab" data-pen-wobble-on aria-pressed="false" aria-label="Hand-drawn" title="Hand-drawn: the line shakes a little">${ICONS.penWobble}</button>
+        <input type="range" class="size" data-pen-wobble min="1" max="100" step="1" aria-label="Hand-drawn strength" title="How much it shakes" hidden>
+      </div>
       <div class="tb-group tb-options" data-for="pen" role="group" aria-label="Smooth">
         <button type="button" class="stab" data-stab aria-pressed="false" aria-label="Stabilizer" title="Stabilizer: smooths wobble">${ICONS.waves}</button>
         <input type="range" class="size" data-strength min="1" max="100" step="1" aria-label="Stabilizer strength" title="Stabilizer strength (rope length)" hidden>
@@ -580,14 +591,15 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     "maxLines: a number or null", "trim, kerning: true or false", 'features: ["liga"]', 'axes: {"wght": 600}', 'card: null or {"fill": "#rrggbb", "pad": em, "radius": em}', "list, decoration, pathOpts, shapeOpts: as the text bar sets them",
   ].join("; ");
   const LAYOUT_KEYS = ["flow", "gap", "pad", "align", "justify", "hug", "columns", "cols", "rows", "columnsBy", "rowHeight", "sort"] as const;
-  const TOOL_OPTIONS = ["penWidth", "shapeWidth", "sides", "tips", "eraser", "stabilizer"] as const;
+  const TOOL_OPTIONS = ["penWidth", "penWobble", "shapeWidth", "sides", "tips", "eraser", "stabilizer"] as const;
   const TOGGLES = ["stabilizer", "eraseParts", "eraseGroups", "alignBox", "ignoreFill", "snap", "followZoom", "lockRadius", "lockWidth"] as const;
   const setToolOption = (name: (typeof TOOL_OPTIONS)[number], v: number, keep: boolean): void => {
     if (name === "penWidth") {
       editor.penWidthPx = v;
       if (editor.lock) editor.lock = { ...actions.depth(), px: editor.penWidthPx };
       if (editor.tool === "select") actions.setSelectedWidth(editor.penWidthPx, keep); // (the selected strokes follow it)
-    } else if (name === "shapeWidth") {
+    } else if (name === "penWobble") editor.penWobble = Math.min(100, Math.round(v));
+    else if (name === "shapeWidth") {
       if (v === 0) editor.shapeStroke = null;
       else {
         editor.shapeWidthPx = v;
@@ -632,9 +644,15 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       const value = name === "gutter" || name === "margin" ? Number(raw) : String(raw);
       return actions.comic.setOption(name, value) ? { ok: true } : { ok: false, error: `That is not a value for "${name}".` };
     }, () => null),
-    prop("tools.choose", "Choose tool kind", "The pen's kind or colour, the shape's kind, what the lasso takes", [{ name: "name", type: "choice", doc: "which choice", required: true, choices: ["penKind", "penColour", "shapeKind", "lassoFilter"] }, { name: "value", type: "text", doc: "a pen kind, a colour (#rrggbb), a shape kind, or strokes or all", required: true }], (o) => {
+    prop("tools.choose", "Choose tool kind", "The pen's kind or colour, the shape's kind, what the lasso takes", [{ name: "name", type: "choice", doc: "which choice", required: true, choices: ["penKind", "penTaper", "penColour", "shapeKind", "lassoFilter"] }, { name: "value", type: "text", doc: "a pen kind, a colour (#rrggbb), a shape kind, or strokes or all", required: true }], (o) => {
       const v = String(o["value"]);
-      if (o["name"] === "penKind") editor.penKind = v as PenKind;
+      if (o["name"] === "penKind") {
+        if (!PEN_MENU.some((k) => k.id === v)) return { ok: false, error: `"value" is one of ${PEN_MENU.map((k) => k.id).join(", ")}.` };
+        editor.penKind = v as PenKind;
+      } else if (o["name"] === "penTaper") {
+        if (!TAPER_NAMES.some(([k]) => k === v)) return { ok: false, error: `"value" is one of ${TAPER_NAMES.map(([k]) => k).join(", ")}.` };
+        editor.penTaper = v === "none" ? null : (v as typeof editor.penTaper);
+      }
       else if (o["name"] === "penColour") {
         if (!/^#[0-9a-f]{3,8}$/i.test(v)) return { ok: false, error: '"value" is a colour (#rrggbb).' };
         editor.penColor = v;
@@ -1265,6 +1283,9 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   };
 
   q<HTMLInputElement>("[data-eraser-size]")!.addEventListener("input", (e) => void pressCommand("tools.set", { name: "eraser", value: Number((e.target as HTMLInputElement).value) }));
+  q<HTMLSelectElement>("[data-pen-taper]")!.addEventListener("change", (e) => void pressCommand("tools.choose", { name: "penTaper", value: (e.target as HTMLSelectElement).value }));
+  q<HTMLElement>("[data-pen-wobble-on]")!.addEventListener("click", () => void pressCommand("tools.set", { name: "penWobble", value: editor.penWobble ? 0 : 30 }));
+  q<HTMLInputElement>("[data-pen-wobble]")!.addEventListener("input", (e) => void pressCommand("tools.set", { name: "penWobble", value: Number((e.target as HTMLInputElement).value) }));
   q<HTMLInputElement>("[data-strength]")!.addEventListener("input", (e) => void pressCommand("tools.set", { name: "stabilizer", value: Number((e.target as HTMLInputElement).value) }));
 
   /** Where what a control opens stands, when the control is pressed from elsewhere (its section's buttons shown by the selection): `press`. */
@@ -1590,6 +1611,11 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const size = q<HTMLInputElement>("[data-size]")!;
     if (free(size)) size.value = String(sliderFromPen(editor.penWidthPx));
     q<HTMLElement>("[data-size-out]")!.textContent = `${editor.penWidthPx} px`;
+    q<HTMLSelectElement>("[data-pen-taper]")!.value = editor.penTaper ?? "none";
+    q<HTMLElement>("[data-pen-wobble-on]")!.setAttribute("aria-pressed", String(editor.penWobble > 0));
+    const wobble = q<HTMLInputElement>("[data-pen-wobble]")!;
+    wobble.hidden = !editor.penWobble;
+    if (editor.penWobble && document.activeElement !== wobble) wobble.value = String(editor.penWobble);
     q<HTMLElement>("[data-stab]")!.setAttribute("aria-pressed", String(editor.stabilizer.on));
     const strength = q<HTMLInputElement>("[data-strength]")!;
     strength.hidden = !editor.stabilizer.on;

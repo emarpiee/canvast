@@ -1,7 +1,7 @@
 import type { CanvasObject } from "./model";
 
-/** Which part of an object a saved style is on: its fill (a text's letters, a pen stroke's colour), its outline, or the adjustments of a picture. */
-export type StylePart = "fill" | "stroke" | "adjust";
+/** Which part of an object a saved style is on: its fill (a text's letters, a pen stroke's colour), its outline, the adjustments of a picture, or the pen of a stroke. */
+export type StylePart = "fill" | "stroke" | "adjust" | "pen";
 
 /** The saved style a link names, and, for a colour of a palette, which one (`palette id:colour id`). */
 export const linkTo = (link: string): { style: string; colour?: string } => {
@@ -15,7 +15,7 @@ export const linkTo = (link: string): { style: string; colour?: string } => {
  */
 export function withStyleLinks<T extends CanvasObject>(o: T, parts: Partial<Record<StylePart, string | null>>): T {
   const next: Record<string, string> = { ...(o.styles ?? {}) };
-  for (const part of ["fill", "stroke", "adjust"] as const) {
+  for (const part of ["fill", "stroke", "adjust", "pen"] as const) {
     const v = parts[part];
     if (v === undefined) continue;
     if (v === null) delete next[part];

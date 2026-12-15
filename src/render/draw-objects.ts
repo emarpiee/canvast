@@ -9,6 +9,7 @@ import { clipPolygon, clipSegment } from "./geometry2d";
 import { ARROW_LEN, miterLimitOf } from "../doc/path";
 import type { Arrow, FlatPath } from "../doc/path";
 import { canvasPaint, pictureBox } from "./gradient";
+import { drawGrainCore, grainPaint } from "./grain";
 import { exactStrokeCoverage } from "./stroke-coverage";
 import { adjustHex, adjustPixel, cropOf, isNeutral } from "../doc/adjust";
 import { playingFilter } from "./adjust-filter";
@@ -420,7 +421,7 @@ function stepShape(flats: readonly FlatPath[]): Path2D {
 
 /** A path at a steady zoom step with plain colours: drawn from the step's shape under its scale, no point moved (B55). */
 function stepDrawable(po: ProjectedObject, o: PathObject): boolean {
-  return !!po.step && !po.regionFills && !po.strokePolys && (o.fill === null || typeof o.fill === "string") && (o.stroke === null || (typeof o.stroke === "string" && !o.dash && !o.arrowStart && !o.arrowEnd && !alignOf(o)));
+  return !!po.step && !o.grain && !po.regionFills && !po.strokePolys && (o.fill === null || typeof o.fill === "string") && (o.stroke === null || (typeof o.stroke === "string" && !o.dash && !o.arrowStart && !o.arrowEnd && !alignOf(o)));
 }
 
 export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport): void {
@@ -448,12 +449,13 @@ export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
     }
     const rf = po.regionFills;
     if (o.fill !== null) {
-      c.fillStyle = canvasPaint(c, o, o.fill, po.proj, vp);
+      c.fillStyle = o.grain ? grainPaint(c, o, po.proj) : canvasPaint(c, o, o.fill, po.proj, vp);
       if (rf?.base) {
         c.beginPath();
         addFillPath(c, po, vp, rf.base);
         c.fill(o.evenodd ? "evenodd" : "nonzero");
       } else c.fill(pathFor(c, po, vp, "fill"), o.evenodd ? "evenodd" : "nonzero");
+      if (o.grain) drawGrainCore(c, o, po.proj);
     }
     for (const r of rf?.own ?? []) {
       c.fillStyle = canvasPaint(c, o, r.paint, po.proj, vp);

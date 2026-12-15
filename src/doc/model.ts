@@ -31,6 +31,7 @@ import type { Adjust, Crop } from "./adjust";
 import type { Gradient, Paint } from "./paint";
 import type { BoolOp } from "./boolean";
 import { inkOfPaint, isPaint } from "./paint";
+import { type PenLook, penShape, penValid } from "./pen-line";
 import { NODE, SHAPE_KINDS, paintBounds, rotateSubs } from "./path";
 
 /**
@@ -220,6 +221,8 @@ export interface StrokeObject extends ObjectBase {
   /** Stroke diameter in local units. */
   readonly width: number;
   readonly color: string;
+  /** The pen it is drawn with (doc/pen-line.ts); absent: an even line with round ends. */
+  readonly pen?: PenLook;
 }
 
 /** Per-instance state of a video, GIF or audio placed from the library (ADR 0041). Absent on plain images. */
@@ -410,6 +413,8 @@ export interface PathObject extends ObjectBase {
   readonly initial?: InitialShape;
   /** What the shape is made from (box, sides, points, ratio, corner radius), present while its nodes are still the shape's own (ADR 0105). */
   readonly params?: ShapeParams;
+  /** Never stored: the paper's grain of a pen's line as it is drawn (doc/pen-line.ts): how big in local units, and the darker line in its middle. */
+  readonly grain?: { readonly size: number; readonly seed: number; readonly core: readonly SubPath[]; readonly coarse: boolean };
   /** The result of the boolean group with this id (ADR 0103): derived from the group's members, recomputed with every change to them. */
   readonly result?: string;
 }
@@ -638,6 +643,8 @@ export function localBounds(o: CanvasObject): LocalBounds {
     return b;
   }
   if (o.kind !== "stroke") return turnedBox(o, unrotatedBounds(o));
+  const shape = o.pen && penShape(o);
+  if (shape) return localBounds(shape);
   const p = strokePoints(o);
   let minX = Infinity;
   let minY = Infinity;
@@ -724,6 +731,7 @@ export function validateObject(o: CanvasObject): CanvasObject {
     o.points.forEach((v, i) => finite(v, `point[${i}]`));
     positive(o.width, "width");
     if (!COLOR_RE.test(o.color)) throw new InvalidObjectError(`bad color ${o.color}`);
+    if (o.pen !== undefined && !penValid(o.pen, o.points.length / 2)) throw new InvalidObjectError("bad pen");
   } else if (o.kind === "image") {
     if (!HASH_RE.test(o.assetId)) throw new InvalidObjectError(`bad asset id ${o.assetId}`);
     positive(o.w, "w");
@@ -870,7 +878,7 @@ export function serializeWorld(o: CanvasObject): SerializedObject {
 
 /** `space` resolves `frame` ids; without it only world-frame (absolute) records are accepted. */
 /** The links to saved styles read back: only text ids under the known parts; none left: absent. */
-const cleanStyleLinks = (raw: Record<string, unknown>): Record<string, string> => Object.fromEntries(["fill", "stroke", "adjust"].filter((k) => typeof raw[k] === "string" && (raw[k] as string).length > 0 && (raw[k] as string).length < 200).map((k) => [k, raw[k] as string]));
+const cleanStyleLinks = (raw: Record<string, unknown>): Record<string, string> => Object.fromEntries(["fill", "stroke", "adjust", "pen"].filter((k) => typeof raw[k] === "string" && (raw[k] as string).length > 0 && (raw[k] as string).length < 200).map((k) => [k, raw[k] as string]));
 
 export function deserializeObject(s: SerializedObject, space?: FrameSpace): CanvasObject {
   let frame: Frame | undefined;
@@ -910,7 +918,7 @@ export function deserializeObject(s: SerializedObject, space?: FrameSpace): Canv
   let o: CanvasObject;
   if (s.kind === "stroke") {
     if (!Array.isArray(s["points"])) throw new InvalidObjectError("points missing");
-    o = { ...base, kind: "stroke", points: s["points"] as number[], width: s["width"] as number, color: String(s["color"]) };
+    o = { ...base, kind: "stroke", points: s["points"] as number[], width: s["width"] as number, color: String(s["color"]), ...(s["pen"] !== undefined ? { pen: s["pen"] as PenLook } : {}) };
   } else if (s.kind === "image") {
     o = {
       ...base,

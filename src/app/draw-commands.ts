@@ -1,7 +1,7 @@
-import { PEN_KINDS, type PenKind } from "../interaction/pens";
+import { PEN_KINDS, type PenKind, TAPERS, type Taper } from "../interaction/pens";
 import type { Command, Options, OptionSpec, Result } from "../commands/types";
 import { REASON } from "../commands/types";
-import type { CanvasObject, ObjectId, PathObject } from "../doc/model";
+import type { CanvasObject, ObjectId, PathObject, StrokeObject } from "../doc/model";
 import { isPaint, type Paint } from "../doc/paint";
 import type { DashChoice } from "../doc/stroke-look";
 import { GENERATORS, generatorById } from "../gen";
@@ -11,9 +11,12 @@ import { cleanAdjust, validAdjust } from "../doc/adjust";
 import { cleanName } from "../doc/file-names";
 import { traceColours } from "../assets/trace-colours";
 import { sourceIds, texturesOf } from "../doc/texture";
-import { type Drawing, type PathLook, type PenLine, detailsOf, drawPath, drawStrokes, drawSvg, groupsOn, nodesOf, pictureTarget, placeTrace, sheetView, subsFrom } from "./draw-items";
+import { type Drawing, type PathLook, type PenLine, detailsOf, drawPath, drawStrokes, drawSvg, groupsOn, inStroke, lineData, nodesOf, pictureTarget, placeTrace, sheetView, subsFrom } from "./draw-items";
 import type { ExportTarget } from "./export-render";
 import { keepStage } from "../canvas/focus";
+import { erased, penChanged } from "../doc/pen-edit";
+import { withStyleLinks } from "../doc/style-links";
+import { normalizeUnit } from "../doc/edit-ops";
 
 /**
  * Drawing and design without a pointer (ADR 0205), for AI agents, macros and tools: pen strokes and paths by their points, SVG text, a
@@ -42,9 +45,13 @@ const OPACITY: OptionSpec = { name: "opacity", type: "number", doc: "0.01 to 1 (
 const X: OptionSpec = { name: "x", type: "number", doc: "left, in px of the view, or of the sheet (default 0)", min: -1e6, max: 1e6 };
 const Y: OptionSpec = { name: "y", type: "number", doc: "top, in px of the view, or of the sheet (default 0)", min: -1e6, max: 1e6 };
 const PEN: OptionSpec[] = [
-  { name: "pen", type: "choice", doc: "fine (default), pencil, ink (its width follows the direction and the pressure) or marker", choices: PEN_KINDS },
+  { name: "pen", type: "choice", doc: "fine (default; pressure makes it thinner and thicker), pencil (grainy, darker where pressed), ink (a nib: thick across it, thin along it), brush (thin to thick by pressure, tapered), marker and highlighter (darken what is under them), crayon, watercolour or dashed", choices: PEN_KINDS },
   { name: "color", type: "colour", doc: "#rrggbb (default: the pen's)" },
-  { name: "width", type: "number", doc: "px (default 3)", min: 0.1, max: 1000 },
+  { name: "width", type: "number", doc: "px, with any pen (default 3)", min: 0.1, max: 1000 },
+  { name: "taper", type: "choice", doc: "thin where it starts, where it ends, or both (default none; a brush: both)", choices: ["none", ...TAPERS] },
+  { name: "wobble", type: "number", doc: "0 to 100: drawn by an unsteady hand, for sketches and childlike letters (default 0)", min: 0, max: 100 },
+  { name: "seed", type: "number", doc: "which wobble and grain: the same number gives the same line", min: 0, max: 1e9 },
+  { name: "tip", type: "choice", doc: "a marker's: round (default) or flat", choices: ["round", "flat"] },
   { name: "smooth", type: "number", doc: "0 straight from point to point, 100 (default) a curve through them", min: 0, max: 100 },
 ];
 const FILTER: OptionSpec = { name: "filter", type: "text", doc: "only those with all these words in their name or kind (handwriting, serif, waves, tiles…)" };
@@ -70,7 +77,11 @@ function lineOf(o: Options, i = ""): PenLine | string {
   if (color !== undefined && !(typeof color === "string" && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(color))) return `color${i} is #rrggbb.`;
   if (typeof width !== "number" || !(width > 0 && width <= 1000)) return `width${i} is px over 0.`;
   if (typeof smooth !== "number" || !(smooth >= 0 && smooth <= 100)) return `smooth${i} is 0 to 100.`;
-  return { points: pts as number[][], pen: pen as PenKind, ...(color ? { color: (color as string).toLowerCase() } : {}), widthPx: width, smooth };
+  const { taper, wobble, seed, tip } = o;
+  if (taper !== undefined && taper !== "none" && !TAPERS.includes(taper as Taper)) return `taper${i} is none, ${TAPERS.join(", ")}.`;
+  if (wobble !== undefined && !(typeof wobble === "number" && wobble >= 0 && wobble <= 100)) return `wobble${i} is 0 to 100.`;
+  if (seed !== undefined && !(typeof seed === "number" && seed >= 0 && seed <= 1e9)) return `seed${i} is a number from 0.`;
+  return { points: pts as number[][], pen: pen as PenKind, ...(taper && taper !== "none" ? { taper: taper as Taper } : {}), ...(wobble ? { wobble: wobble as number } : {}), ...(seed !== undefined ? { seed: Math.round(seed as number) } : {}), ...(tip === "flat" ? { flat: true as const } : {}), ...(color ? { color: (color as string).toLowerCase() } : {}), widthPx: width, smooth };
 }
 
 const fileName = (name: string, ext: string): string => `${cleanName(name, "kept", "picture")}.${ext}`;
@@ -150,9 +161,13 @@ export function drawCommands(h: DrawHost): Command[] {
   };
 
   return [
-    cmd("stroke.create", "Draw", "Draw a stroke", "With a pen, through points", [{ name: "points", type: "json", doc: "[[x, y], …] or [[x, y, pressure 0 to 1], …] in px, at least 2", required: true }, ...PEN, SHEET, NAME, OPACITY], (o) => {
+    cmd("stroke.create", "Draw", "Draw a stroke", "With a pen, through points", [{ name: "points", type: "json", doc: "[[x, y], …] or [[x, y, pressure 0 to 1], …] in px, at least 2", required: true }, ...PEN, { name: "objects", type: "json", doc: 'your own items laid along the line instead of ink, live, each turned with it: {"ids": [items, sheets or groups], "spacing" 0 (touching) to 20, "size" 1 (as high as width) , "rotation" degrees, "order", "flip"} (what paint.set\'s objects fill takes in "vary" is taken too)' }, SHEET, NAME, OPACITY], (o) => {
       const l = lineOf(o);
       if (typeof l === "string") return fail(l);
+      if (o["objects"] !== undefined) {
+        const { ids: of, spacing = 0.2, size = 1, rotation = 0, ...vary } = (o["objects"] ?? {}) as Record<string, unknown>;
+        return drawn({ ...o, d: lineData(l), x: 0, y: 0, cap: "butt", fill: null, stroke: { type: "texture", src: { kind: "objects", ids: of }, tile: "edge", scale: size, spacing: [spacing, 0], rotation, vary: { each: true, ...vary } } }, undefined);
+      }
       return placed(o, (c, sheet) => {
         const r = drawStrokes(c, [l], sheet, own(o));
         return typeof r === "string" ? fail(r) : { ok: true, made: r.ids, ...(r.group ? { value: { group: r.group }, note: "One line, grouped: the pen draws it in several passes. Every command takes the group's id in ids." } : {}) };
@@ -163,7 +178,7 @@ export function drawCommands(h: DrawHost): Command[] {
       if (!Array.isArray(list) || !list.length || list.length > 2000) return fail("strokes is a list of 1 to 2,000 lines.");
       const lines: PenLine[] = [];
       for (const [i, s] of list.entries()) {
-        const l = s && typeof s === "object" ? lineOf({ pen: o["pen"], color: o["color"], width: o["width"], smooth: o["smooth"], ...(s as Options) }, ` of line ${i}`) : `Line ${i} is not { points }.`;
+        const l = s && typeof s === "object" ? lineOf({ pen: o["pen"], color: o["color"], width: o["width"], smooth: o["smooth"], taper: o["taper"], wobble: o["wobble"], seed: o["seed"], tip: o["tip"], ...(s as Options) }, ` of line ${i}`) : `Line ${i} is not { points }.`;
         if (typeof l === "string") return fail(l);
         lines.push(l);
       }
@@ -172,6 +187,40 @@ export function drawCommands(h: DrawHost): Command[] {
         return typeof r === "string" ? fail(r) : { ok: true, made: r.ids, value: { strokes: lines.length, ...(r.group ? { group: r.group } : {}) } };
       });
     }, { words: "pen pencil ink marker hand freehand sketch handwriting lines draw" }),
+    cmd("stroke.setPen", "Draw", "Change the pen", "Of strokes already drawn", [ids, ...PEN.filter((x) => x.name !== "smooth").map((x) => ({ ...x, doc: `${x.doc.replace(/ \(default[^)]*\)/, "")}; left out: as it is` })), { name: "smooth", type: "number", doc: "0 to 100: the line drawn again smoother, with fewer points (default 0: as it is)", min: 0, max: 100 }], (o) => {
+      const { doc, editor } = h.canvas(), c = h.canvas();
+      if (editor.blockEdit()) return fail("The canvas cannot be changed now.");
+      const list = o["ids"] as string[], strokes = list.map((id) => doc.get(id)).filter((x): x is StrokeObject => x?.kind === "stroke" && !x.locked);
+      if (!strokes.length) return fail("None of those is a pen stroke (path.create and the shapes make paths).");
+      if (["pen", "color", "width", "taper", "wobble", "seed", "tip", "smooth"].every((k) => o[k] === undefined)) return fail("Say what to change: pen, color, width, taper, wobble, seed, tip or smooth.");
+      const put = strokes.map((s) => {
+        const own = inStroke(c, s)?.px;
+        return withStyleLinks(penChanged(s, {
+          ...(o["pen"] ? { kind: o["pen"] as PenKind } : {}), ...(o["taper"] ? { taper: o["taper"] === "none" ? null : (o["taper"] as Taper) } : {}), ...(num(o, "wobble") !== undefined ? { wobble: num(o, "wobble")! } : {}), ...(num(o, "seed") !== undefined ? { seed: Math.round(num(o, "seed")!) } : {}),
+          ...(o["tip"] ? { flat: o["tip"] === "flat" } : {}), ...(str(o, "color") ? { color: str(o, "color")!.toLowerCase() } : {}), ...(num(o, "width") !== undefined && own ? { width: num(o, "width")! * own } : {}), ...(num(o, "smooth") ? { smooth: num(o, "smooth")! } : {}),
+        }, own), { pen: null, ...(o["color"] ? { fill: null } : {}) });
+      });
+      doc.commit(doc.transaction(put.length === 1 ? "Change the pen" : `Change the pen of ${put.length} strokes`, put));
+      editor.changed();
+      return { ok: true, changed: put.map((x) => x.id), ...(put.length < list.length ? { note: `${list.length - put.length} of them are not strokes, or are locked: left as they are.` } : {}) };
+    }, { words: "pen brush pencil ink marker taper wobble smooth simplify redraw" }),
+    cmd("stroke.erase", "Draw", "Erase part", "Of strokes, along a line", [{ ...ids, required: false, doc: "only these strokes, or groups by their ids (default: every stroke it passes over)" }, { name: "points", type: "json", doc: "where the eraser goes: [[x, y], …] in px, one or more", required: true }, { name: "size", type: "number", doc: "the eraser's width in px (default 10)", min: 0.5, max: 2000 }, SHEET], (o) => placed(o, (c) => {
+      const pts = o["points"], size = num(o, "size") ?? 10, { doc, editor } = c;
+      if (!Array.isArray(pts) || !pts.length || pts.length > 20_000 || !pts.every((p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]))) return fail("points is a list of [x, y].");
+      if (editor.blockEdit()) return fail("The canvas cannot be changed now.");
+      const of = Array.isArray(o["ids"]) ? (o["ids"] as string[]).map((id) => doc.get(id)) : [...doc.all()].filter((x) => !x.hidden), sheet = str(o, "sheet");
+      const puts: CanvasObject[] = [], gone: string[] = [];
+      for (const s of of) {
+        if (s?.kind !== "stroke" || s.locked || (sheet && s.parent !== sheet)) continue;
+        const local = inStroke(c, s), left = local && erased(s, (size / 2) * local.px, (pts as number[][]).map(([x, y]) => local.at(x!, y!)));
+        if (left) gone.push(s.id), puts.push(...left.map(normalizeUnit));
+      }
+      if (!gone.length) return fail("The eraser passed over no stroke.");
+      doc.commit(doc.transaction("Erase part of a stroke", puts, gone));
+      for (const id of gone) editor.selection.delete(id);
+      editor.changed();
+      return { ok: true, made: puts.map((x) => x.id), removed: gone };
+    }), { words: "eraser cut split rub out" }),
     cmd("path.create", "Draw", "Draw a path", "From SVG path data, curves too", [
       { name: "d", type: "text", doc: 'SVG path data, such as "M0 0 C10 20 30 20 40 0 Z"', required: true }, X, Y,
       { name: "fill", type: "json", doc: `a colour (#rrggbb), a saved style ({"style": id}), or ${GRADIENT_DOC}, or an objects fill as paint.set takes it; none by default` },

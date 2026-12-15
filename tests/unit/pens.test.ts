@@ -1,88 +1,116 @@
 import { describe, expect, it } from "vitest";
-import { expandStroke } from "../../src/interaction/pens";
-import type { RawStroke } from "../../src/interaction/pens";
+import * as D from "../../src/core/dyadic";
+import { penChanged, withPen } from "../../src/doc/pen-edit";
+import { erased } from "../../src/doc/pen-edit";
+import { scaleAbout } from "../../src/doc/edit-ops";
+import { deserializeObject, localBounds, newObjectId, serializeObject, type StrokeObject } from "../../src/doc/model";
+import { geometryBounds } from "../../src/doc/path";
+import { PEN_KINDS, penShape } from "../../src/doc/pen-line";
+import { type PenKind, type RawStroke, strokeOf } from "../../src/interaction/pens";
 
-/** A wavy line of n points, 40 local units wide, width 4. */
-const wave = (n = 60): RawStroke => ({ points: Array.from({ length: n }, (_, i) => [i * 2, 20 * Math.sin(i / 6)]).flat(), width: 4 });
+const line = (n: number, at: (i: number) => [number, number]): number[] => Array.from({ length: n }, (_, i) => at(i)).flat();
+const wave = (n = 60): RawStroke => ({ points: line(n, (i) => [i * 4, 20 * Math.sin(i / 6)]), width: 10 });
+const stroke = (kind: PenKind, s: RawStroke): StrokeObject => ({ id: newObjectId(), kind: "stroke", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: 1, attachmentTargetId: null, color: "#112233", ...strokeOf(kind, s)! });
+/** How high the shape is at `x` (its nodes near there). */
+const high = (o: StrokeObject, x: number, near = 4): number => {
+  const ys = penShape(o)!.sub.flatMap((s) => s.n.flatMap((v, i) => (i % 6 === 0 && Math.abs(v - x) <= near ? [s.n[i + 1]!] : [])));
+  return Math.max(...ys) - Math.min(...ys);
+};
+const flat = (n = 60): RawStroke => ({ points: line(n, (i) => [i * 4, 0]), width: 10 });
 
-describe("pens (ADR 0037)", () => {
-  it("the fine pen is the plain stroke", () => {
+describe("pens (ADR 0037): one stroke is one item, whatever the pen", () => {
+  it("the fine pen is the plain line, as it always was; every other pen keeps what it is", () => {
     const s = wave();
-    expect(expandStroke("fine", s)).toEqual([{ points: [...s.points], width: 4, opacity: 1 }]);
-    expect(expandStroke("fine", { points: [], width: 4 })).toEqual([]);
+    expect(strokeOf("fine", s)).toEqual({ points: s.points, width: 10, opacity: 1 });
+    expect(strokeOf("fine", { points: [], width: 4 })).toBeNull();
+    for (const k of PEN_KINDS) if (k !== "fine") expect(strokeOf(k, s)!.pen).toMatchObject({ kind: k });
+    expect(penShape(stroke("fine", s))).toBeNull();
+    expect(penShape(stroke("marker", s)), "an even line needs no shape").toBeNull();
   });
 
-  it("the marker is one wide translucent stroke", () => {
-    const [p, ...rest] = expandStroke("marker", wave());
-    expect(rest).toEqual([]);
-    expect(p!.width).toBeGreaterThan(8);
-    expect(p!.opacity).toBeLessThan(0.5);
-  });
-
-  it("the pencil makes three thin translucent passes that wander a little and are the same every time", () => {
-    const s = wave();
-    const passes = expandStroke("pencil", s);
-    expect(passes).toHaveLength(3);
-    expect(expandStroke("pencil", s)).toEqual(passes);
-    for (const p of passes) {
-      expect(p.width).toBeLessThan(4);
-      expect(p.opacity).toBeLessThan(1);
-      expect(p.points).toHaveLength(s.points.length);
-      // Each point stays within the wander amplitude of the original.
-      for (let i = 0; i < s.points.length; i += 2) expect(Math.hypot(p.points[i]! - s.points[i]!, p.points[i + 1]! - s.points[i + 1]!)).toBeLessThanOrEqual(0.5 * 4 + 1e-9);
+  it("a stroke is as wide as asked: no pen goes past it by more than a rough edge", () => {
+    for (const k of PEN_KINDS) {
+      const b = localBounds(stroke(k, flat()));
+      expect(b.maxY - b.minY, k).toBeLessThanOrEqual(10 * (k === "crayon" ? 1.45 : 1.3));
+      expect(b.maxY - b.minY, k).toBeGreaterThan(10 * 0.6);
     }
-    expect(passes[0]!.points).not.toEqual(passes[1]!.points);
   });
 
-  it("the ink pen is thick across its nib and thin along it, and pressure thickens it", () => {
-    const along = Array.from({ length: 30 }, (_, i) => [i * 3, i * 3]).flat(); // 45 degrees: along the nib
-    const across = Array.from({ length: 30 }, (_, i) => [i * 3, -i * 3]).flat(); // -45 degrees: across it
-    const widest = (pts: number[], pressure?: number[]) => Math.max(...expandStroke("ink", { points: pts, width: 4, ...(pressure ? { pressure } : {}) }).map((p) => p.width));
-    expect(widest(across)).toBeGreaterThan(2 * widest(along));
-    const hard = Array.from({ length: 30 }, () => 1);
-    const soft = Array.from({ length: 30 }, () => 0.1);
-    expect(widest(across, hard)).toBeGreaterThan(1.5 * widest(across, soft));
-    // Without pressure a quick stroke is thinner than a slow one.
-    const speed = (v: number) => Math.max(...expandStroke("ink", { points: across, width: 4, speed: Array.from({ length: 30 }, () => v) }).map((p) => p.width));
-    expect(speed(0.1)).toBeGreaterThan(speed(3));
+  it("ink is one smooth outline: thick across its nib, thin along it, the width never jumping, past a corner either", () => {
+    const along = stroke("ink", { points: line(40, (i) => [i * 4, i * 4]), width: 10 }), across = stroke("ink", { points: line(40, (i) => [i * 4, -i * 4]), width: 10 });
+    const span = (o: StrokeObject, sign: number) => { const t = penShape(o)!.sub[0]!.n.flatMap((v, i, n) => (i % 6 === 0 && v > 60 && v < 90 ? [(v + sign * n[i + 1]!) / Math.SQRT2] : [])); return Math.max(...t) - Math.min(...t); };
+    expect(penShape(along)!.sub).toHaveLength(1);
+    expect(span(across, 1)).toBeGreaterThan(2 * span(along, -1));
+    const corner = stroke("ink", { points: [...line(30, (i) => [i * 4, i * 4]), ...line(30, (i) => [116 + i * 4, 116 - i * 4])], width: 10 });
+    expect(penShape(corner)!.sub, "laid in two, meeting at the corner").toHaveLength(2);
+    expect(penShape(corner)!.fill).toBe("#112233");
   });
 
-  it("ink pieces join end to start, cover every point, and are far fewer than the segments", () => {
-    const s = wave(200);
-    const pieces = expandStroke("ink", s);
-    expect(pieces.length).toBeGreaterThan(1);
-    expect(pieces.length).toBeLessThan(60);
-    for (let i = 1; i < pieces.length; i++) expect(pieces[i]!.points.slice(0, 2)).toEqual(pieces[i - 1]!.points.slice(-2));
-    expect(pieces[0]!.points.slice(0, 2)).toEqual(s.points.slice(0, 2));
-    expect(pieces[pieces.length - 1]!.points.slice(-2)).toEqual(s.points.slice(-2));
-    expect(new Set(pieces.map((p) => Math.round(p.width * 100))).size).toBeGreaterThan(2);
+  it("pressure: thinner and thicker with fine, ink and brush; nothing without it", () => {
+    const pressure = Array.from({ length: 60 }, (_, i) => i / 59);
+    for (const k of ["fine", "ink", "brush"] as PenKind[]) { const o = stroke(k, { ...flat(), pressure }); expect(high(o, 170), k).toBeGreaterThan(1.5 * high(o, 60)); }
+    expect(strokeOf("marker", { ...flat(), pressure: pressure.map(() => 0.5) })!.pen).not.toHaveProperty("p");
   });
 
-  it("the four pens give four different results for the same input", () => {
-    const s = wave();
-    const sig = (k: "fine" | "pencil" | "ink" | "marker") => JSON.stringify(expandStroke(k, s).map((p) => [p.points.length, Math.round(p.width * 10), p.opacity]));
-    expect(new Set([sig("fine"), sig("pencil"), sig("ink"), sig("marker")]).size).toBe(4);
+  it("a quick stroke of a pen with no pressure is thinner than a slow one; a leaning pencil is broader and fainter; a leaning ink pen turns its nib", () => {
+    const at = (v: number) => high(stroke("ink", { ...flat(), speed: Array.from({ length: 60 }, () => v) }), 120);
+    expect(at(0.05)).toBeGreaterThan(at(3));
+    const lean = { tilt: Array(60).fill(1) as number[], tiltAz: Array(60).fill(0) as number[] }, up = strokeOf("pencil", flat())!, low = strokeOf("pencil", { ...flat(), ...lean })!;
+    expect(low.width).toBeGreaterThan(1.5 * up.width);
+    expect(low.opacity).toBeLessThan(up.opacity);
+    const nib = (az: number) => high(stroke("ink", { ...flat(), tilt: Array(60).fill(0.5), tiltAz: Array(60).fill(az) }), 120);
+    expect(nib(Math.PI / 2)).toBeGreaterThan(1.8 * nib(0));
+  });
+
+  it("tapered at the ends asked for; shaken by its seed, the same each time", () => {
+    const o = (taper?: "start" | "end" | "both") => stroke("ink", { ...flat(), ...(taper ? { taper } : {}) });
+    expect(high(o("start"), 4)).toBeLessThan(0.4 * high(o("start"), 220));
+    expect(high(o("end"), 232)).toBeLessThan(0.4 * high(o("end"), 20));
+    expect(high(o("both"), 120)).toBeGreaterThan(2 * Math.max(high(o("both"), 4), high(o("both"), 232)));
+    const shaken = (seed: number) => penShape(stroke("fine", { ...flat(), wobble: 60, seed }))!.sub;
+    expect(shaken(4)).toEqual(shaken(4));
+    expect(shaken(4)).not.toEqual(shaken(5));
+    const b = geometryBounds(shaken(4));
+    expect(b.maxY - b.minY).toBeGreaterThan(11);
+  });
+
+  it("stored, scaled and turned with its pen; a marker darkens on a light canvas only", () => {
+    const o = stroke("pencil", { ...wave(), px: 0.5, pressure: Array(60).fill(0.8) });
+    expect(deserializeObject(serializeObject(o), undefined as never)).toMatchObject({ pen: o.pen! });
+    const big = scaleAbout(o, { x: D.ZERO, y: D.ZERO }, 2, 2) as StrokeObject, k = 2 ** -big.unit;
+    expect(big.pen!.px! / k).toBeCloseTo(1, 9);
+    const turned = penShape({ ...stroke("ink", flat()), rot: 2 ** 30 })!, b = geometryBounds(turned.sub);
+    expect(b.maxY - b.minY, "a quarter turn: up and down").toBeGreaterThan(200);
+    expect(strokeOf("marker", flat())).toMatchObject({ blend: "multiply" });
+    expect(strokeOf("marker", flat(), true)).not.toHaveProperty("blend");
   });
 });
 
-describe("pen tilt (ADR 0113)", () => {
-  const n = 30;
-  const horizontal: RawStroke = { points: Array.from({ length: n }, (_, i) => [i * 3, 0]).flat(), width: 4 };
-  const lean = (mag: number, az: number): RawStroke => ({ ...horizontal, tilt: Array(n).fill(mag), tiltAz: Array(n).fill(az) });
-  const inkWidth = (s: RawStroke): number => Math.max(...expandStroke("ink", s).map((p) => p.width));
+describe("a stroke changed after it was drawn", () => {
+  it("another pen: its line, colour and what is not named stay", () => {
+    const o = penChanged(stroke("fine", flat()), { kind: "marker", taper: "end" }, 1);
+    expect(o).toMatchObject({ color: "#112233", width: 10, opacity: 0.8, blend: "multiply", pen: { kind: "marker", taper: "end", px: 1 } });
+    const back = penChanged(o, { kind: "ink", taper: null });
+    expect(back).toMatchObject({ opacity: 1, pen: { kind: "ink" } });
+    expect(back).not.toHaveProperty("blend");
+    expect(back.pen).not.toHaveProperty("taper");
+    expect(withPen(o, { kind: "brush", widthPx: 24, color: "#ff0000" })).toMatchObject({ width: 24, color: "#ff0000", pen: { kind: "brush" } });
+  });
 
-  it("a leaning pencil lays a broader, fainter line than an upright one", () => {
-    const upright = expandStroke("pencil", horizontal);
-    const leaning = expandStroke("pencil", lean(1, 0));
-    expect(leaning[0]!.width).toBeGreaterThan(upright[0]!.width * 1.5);
-    expect(leaning[0]!.opacity).toBeLessThan(upright[0]!.opacity);
+  it("smoothed: fewer points, its ends where they were, its pressure along it", () => {
+    const rough = stroke("ink", { points: line(200, (i) => [i, (i % 2) * 1.5]), width: 10, pressure: Array.from({ length: 200 }, (_, i) => i / 199) }), o = penChanged(rough, { smooth: 50 });
+    expect(o.points.length).toBeLessThan(rough.points.length / 2);
+    expect(o.points.slice(0, 2)).toEqual([0, 0]);
+    expect(o.pen!.p).toHaveLength(o.points.length / 2);
+    expect(o.pen!.p!.at(-1)!).toBeGreaterThan(0.9);
   });
-  it("a leaning pen sets the ink nib: across the line it is broad, along it thin, whichever way it is leant", () => {
-    const along = inkWidth(lean(0.5, 0)); // leant the way the line runs: the nib edge is along it
-    const across = inkWidth(lean(0.5, Math.PI / 2)); // leant across the line
-    expect(across).toBeGreaterThan(along * 1.8);
-  });
-  it("an upright pen keeps the fixed nib, and a stroke with no tilt is as before", () => {
-    expect(inkWidth(lean(0, 1.2))).toBeCloseTo(inkWidth(horizontal), 6);
+
+  it("cut in two by the eraser: each piece keeps its pressure, and a taper only at the end the stroke had", () => {
+    const o = stroke("ink", { ...flat(), taper: "both", pressure: Array.from({ length: 60 }, (_, i) => 0.2 + (i / 59) * 0.8) });
+    const left = erased(o, 5, [{ x: 120, y: -20 }, { x: 120, y: 20 }])!;
+    expect(left.map((s) => s.pen!.taper)).toEqual(["start", "end"]);
+    expect(left[0]!.pen!.p!.at(-1)!).toBeLessThan(left[1]!.pen!.p![0]!);
+    for (const s of left) expect(s.pen!.p).toHaveLength(s.points.length / 2);
+    expect(erased(o, 5, [{ x: 120, y: 400 }])).toBeNull();
   });
 });

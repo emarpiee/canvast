@@ -1,3 +1,4 @@
+import { PEN_NAMES, TAPER_NAMES } from "./pen-names";
 import { mountSharing } from "./share-panel";
 import { VIEWS, VIEW_LABELS } from "../colour-picker";
 import { integrated, type IntegrationId } from "../integrations";
@@ -123,6 +124,8 @@ const LAST_CARDS = new Set(["Note styles"]);
 /** Where a card of rows begins: a row named here starts a new card, titled so, and the rows after it stay in that card. A tab with none is one card. */
 const CARD_STARTS: Partial<Record<SettingKey, string>> = {
   "pen.kind": "Drawing",
+  "pen.taper": "Drawing",
+  "pen.wobble": "Drawing",
   "lasso.filter": "Selecting and arranging",
   "shape.initialPaint": "Shapes",
   "eraser.diameterPx": "Eraser",
@@ -194,7 +197,9 @@ const ALL_TABS: readonly Tab[] = [
     id: "drawing",
     label: "Drawing and selection",
     rows: [
-      { key: "pen.kind", label: "Pen", help: "The pen new strokes are drawn with.", control: { kind: "select", options: [["fine", "Fine"], ["pencil", "Pencil"], ["ink", "Ink"], ["marker", "Marker"]] } },
+      { key: "pen.kind", label: "Pen", help: "The pen new strokes are drawn with.", control: { kind: "select", options: PEN_NAMES } },
+      { key: "pen.taper", label: "Pen taper", help: "Thin where a stroke starts, where it ends, or both.", control: { kind: "select", options: TAPER_NAMES } },
+      { key: "pen.wobble", label: "Hand-drawn", help: "How much the line shakes, as drawn by an unsteady hand.", control: { kind: "range", min: 0, max: 100, step: 1, unit: "%" } },
       { key: "pen.color", label: "Pen colour", help: "Opens the colour picker. The colours you used lately are under the picker.", control: { kind: "colour" } },
       { key: "pen.widthPx", label: "Pen size", help: "On screen, in pixels, when you draw.", control: { kind: "range", min: 0.5, max: 128, step: 0.5, unit: "px" } },
       { key: "pen.followZoom", label: "Pen follows zoom", help: "Keep the pen's size on the canvas when you zoom, instead of on the screen.", control: { kind: "toggle" } },

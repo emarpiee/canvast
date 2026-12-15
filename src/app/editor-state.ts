@@ -105,10 +105,14 @@ export interface DraftStroke {
   tilt?: number[];
   tiltAz?: number[];
   speed?: number[];
+  /** One px of the screen, in its units; and what the pen's options ask of it. */
+  px?: number;
+  taper?: Taper;
+  wobble?: number;
 }
 
 import type { PenLock } from "../interaction/pen-width";
-import type { PenKind } from "../interaction/pens";
+import type { PenKind, Taper } from "../interaction/pens";
 import type { SelectionFrame } from "../render/selection-frame";
 import type { TextLook } from "../text/text-style";
 
@@ -121,7 +125,7 @@ export const PEN_WIDTHS = [1.5, 3, 8] as const;
  * its handles, a draft): a pinned view (Pins) takes the main view's, so the toolbar and the Properties bar set the tools of every view.
  */
 export const TOOL_OPTIONS = [
-  "tool", "scaling", "lassoFilter", "penColor", "textLook", "penWidthPx", "penKind", "lock", "eraserPx", "eraseWholeGroups", "eraseParts", "snap", "gridStep",
+  "tool", "scaling", "lassoFilter", "penColor", "textLook", "penWidthPx", "penKind", "penTaper", "penWobble", "lock", "eraserPx", "eraseWholeGroups", "eraseParts", "snap", "gridStep",
   "shapeKind", "shapeFill", "shapeStroke", "otherPaint", "shapeWidthPx", "lockRadius", "shapeJoin", "shapeCap", "shapeAlign", "shapeDash", "shapeSides", "comic", "comicStyle", "shapeTips", "attachMode",
 ] as const;
 
@@ -150,6 +154,9 @@ export class EditorState {
   penWidthPx: number = PEN_WIDTHS[1];
   /** Which pen draws (interaction/pens.ts). */
   penKind: PenKind = "fine";
+  /** Thin ends, and a hand that shakes (0: steady), with any pen. */
+  penTaper: Taper | null = null;
+  penWobble = 0;
   /** Thickness lock (interaction/pen-width.ts): new strokes keep the same width on the canvas, not on screen. */
   lock: PenLock | null = null;
   /** The floating Layers panel is open (ui/layers-panel.ts). */

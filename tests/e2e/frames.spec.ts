@@ -1663,7 +1663,7 @@ test("selection boxes follow the rotation, rotation works from outside a corner,
   expect((await rots())[0]!, "turned from outside the corner").not.toBe(before);
 });
 
-test("a marquee takes a group whole only when all of it is inside, else what it touches; a pencil mark is never split; nothing too small to see is taken", async ({ app }) => {
+test("a marquee takes a group whole only when all of it is inside, else what it touches; a pencil line is one thing; nothing too small to see is taken", async ({ app }) => {
   const p = app.page;
   const sel = () => p.evaluate(() => window.__canvastDebug.selection().slice().sort());
   const all = () => p.evaluate(() => window.__canvastDebug.objects() as Array<{ id: string; kind: string; groups?: string[] }>);
@@ -1699,7 +1699,7 @@ test("a marquee takes a group whole only when all of it is inside, else what it 
   expect(await sel(), "all of the group inside: the group").toEqual([a, b].sort());
   await p.mouse.click(440, 330); // (a click: the whole group, as always)
   expect(await sel()).toEqual([a, b].sort());
-  // a pencil line is a group of strokes: a marquee over part of it takes all of it
+  // a pencil line is one stroke: a marquee over part of it takes all of it
   await p.keyboard.press("p");
   await p.getByRole("radio", { name: "Pencil" }).click();
   await p.mouse.move(420, 500);
@@ -1707,7 +1707,7 @@ test("a marquee takes a group whole only when all of it is inside, else what it 
   for (let i = 1; i <= 30; i++) await p.mouse.move(420 + i * 10, 500 + 20 * Math.sin(i / 4));
   await p.mouse.up();
   const line = (await all()).filter((o) => o.kind === "stroke").map((o) => o.id).sort();
-  expect(line.length, "a pencil line is several strokes").toBeGreaterThan(1);
+  expect(line, "one item").toHaveLength(1);
   await p.keyboard.press("v");
   await p.keyboard.press("Escape");
   await app.drag({ x: 400, y: 470 }, { x: 480, y: 540 }, 6);
@@ -1912,7 +1912,7 @@ test("Align and Arrange treat a group, and a boolean group, as one thing: its me
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("the pens differ: fine is one stroke, marker one translucent wide one, pencil and ink make grouped strokes, and the choice is remembered (ADR 0037)", async ({ app }) => {
+test("the pens: each stroke is one item, as it was drawn; see-through ink has no dots, pencil has grain, the options are the next stroke's, and the choice is remembered (ADR 0037)", async ({ app }) => {
   const p = app.page;
   const strokes = async () => (await p.evaluate(() => window.__canvastDebug.objects())) as unknown as Array<Record<string, unknown> & { id: string; opacity: number; width: number; groups?: string[] }>;
   const draw = async (name: string, y: number): Promise<Awaited<ReturnType<typeof strokes>>> => {
@@ -1931,20 +1931,22 @@ test("the pens differ: fine is one stroke, marker one translucent wide one, penc
   expect(fine[0]!.groups).toBeUndefined();
   const marker = await draw("Marker", 280);
   expect(marker).toHaveLength(1);
-  expect(marker[0]!.opacity).toBeLessThan(0.5);
+  expect(marker[0]!).toMatchObject({ pen: { kind: "marker" } });
   expect(marker[0]!.width).toBeGreaterThan(fine[0]!.width * 2);
   const pencil = await draw("Pencil", 360);
-  expect(pencil).toHaveLength(3);
-  expect(new Set(pencil.map((o) => o.groups?.[0])).size).toBe(1);
-  expect(pencil.every((o) => o.opacity < 1 && o.width < fine[0]!.width)).toBe(true);
+  expect(pencil).toHaveLength(1);
+  expect(pencil[0]!).toMatchObject({ pen: { kind: "pencil" } });
+  // Thin ends and an unsteady hand, from the bar: the next stroke has them.
+  await command(p, "tools.choose", { name: "penTaper", value: "both" });
+  await command(p, "tools.set", { name: "penWobble", value: 40 });
   const ink = await draw("Ink pen", 440);
-  expect(ink.length).toBeGreaterThan(1);
-  expect(new Set(ink.map((o) => o.groups?.[0])).size).toBe(1);
-  expect(new Set(ink.map((o) => Math.round(o.width * 1000))).size, "the width varies along the line").toBeGreaterThan(1);
+  expect(ink).toHaveLength(1);
+  expect(ink[0]!).toMatchObject({ pen: { kind: "ink", taper: "both", wobble: 40 } });
+  expect(await p.locator("[data-pen-taper]").inputValue()).toBe("both");
   // Esc leaves the pen for the Select tool.
   await p.keyboard.press("Escape");
   await expect(p.getByRole("radio", { name: "Select" })).toHaveAttribute("aria-checked", "true");
-  // One undo takes a whole pencil or ink stroke away.
+  // One undo takes a stroke away.
   const count = (await strokes()).length;
   await p.keyboard.press("Control+z");
   expect((await strokes()).length).toBe(count - ink.length);

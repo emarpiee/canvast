@@ -1,3 +1,4 @@
+import { penShape } from "../doc/pen-line";
 import * as D from "../core/dyadic";
 import type { Camera, Viewport } from "../core/camera";
 import type { CanvasObject, LocalBounds } from "../doc/model";
@@ -321,6 +322,7 @@ function projectRotated(o: CanvasObject, cam: Camera, vp: Viewport, p: Projectio
 }
 
 export function projectObject(o: CanvasObject, cam: Camera, vp: Viewport, opts: { keepTiny?: boolean } = {}): ProjectedObject | null {
+  if (o.kind === "stroke" && o.pen) o = penShape(o) ?? o; // (drawn, picked and covered as the shape its pen makes)
   const p = projectionFor(cam, vp, o.anchor, o.unit);
   const b: LocalBounds = localBounds(o);
   // The bounding box is always computed exactly: it drives culling.
@@ -622,7 +624,7 @@ const FAST_MAX_PX_PER_CELL = 2 ** 30;
 export interface ScreenRect { minX: number; minY: number; maxX: number; maxY: number }
 
 export function projectEntry(e: IndexEntry, cf: CellFrame, cam: Camera, vp: Viewport, within?: ScreenRect): ProjectedObject | null {
-  const o = e.obj;
+  const own = e.obj, o = own.kind === "stroke" && own.pen ? (penShape(own) ?? own) : own;
   if (cf.pxPerCell > FAST_MAX_PX_PER_CELL || (o.kind !== "stroke" && o.kind !== "path" && o.rot)) return projectObject(o, cam, vp);
   const s = e.scale * cf.pxPerCell; // px per local unit
   const ox = cf.x + e.ax * cf.pxPerCell;

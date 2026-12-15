@@ -41,6 +41,7 @@ import { renderedPicture, setAdjustPreviewing } from "../render/adjust-image";
 import { DEFAULT_INK, newInk } from "../render/ink";
 import { MITER_LIMIT, NODE, type Arrow, drawnParams, drawnSubs, geometryBounds, type SubPath } from "../doc/path";
 import { fitPolyline, simplifySub } from "../doc/fit-curve";
+import { penShape } from "../doc/pen-line";
 import { alignedOutlineOf, joinedOutline, outlineOf } from "../doc/outline-stroke";
 import { divideShapes, pathLookOf } from "../doc/divide";
 import { remadePatterns } from "./pattern";
@@ -1949,7 +1950,7 @@ export function convertTextToPath(doc: DocumentStore, editor: EditorState): void
 
 /** A pen stroke as an open path of the same colour and width, with round ends (curve fitting within a quarter of the width). */
 function lineOfStroke(o: StrokeObject, doc: DocumentStore): PathObject {
-  const { kind: _k, points: _pts, color, rot: _r, ...base } = o;
+  const { kind: _k, points: _pts, color, rot: _r, pen: _pen, ...base } = o;
   return homeObject(normalizeUnit({ ...base, kind: "path", sub: [fitPolyline(strokePoints(o), Math.max(o.width / 4, Number.MIN_VALUE))], fill: null, stroke: color, width: o.width } as PathObject), doc.space) as PathObject;
 }
 /** The selected lines whose outline can be made a shape or given a width profile: paths, and pen strokes as paths. */
@@ -1969,6 +1970,14 @@ export function outlineStroke(doc: DocumentStore, editor: EditorState, given?: W
   const all = doc.ordered();
   let profile = given;
   for (const o of paths) {
+    // (a pen's line whose width changes is a shape already: that one, as few nodes as keep it)
+    const pen = doc.get(o.id), laid = !given && pen?.kind === "stroke" ? penShape(pen) : null;
+    if (laid?.fill) {
+      const { grain: _g, stroke: _st, ...shape } = laid;
+      changed.push(homeObject(normalizeUnit({ ...shape, stroke: null, sub: joinedOutline(laid.sub, pen!.kind === "stroke" ? pen!.width : 1) }), doc.space));
+      picked.push(o.id);
+      continue;
+    }
     profile = given ?? o.profile; // (a live width profile goes into the shape)
     const { rot: _r0, base: _b0, ...flat } = o;
     const turned: PathObject = o.rot ? { ...flat, sub: pathSubs(o) } : o;
