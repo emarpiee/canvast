@@ -139,8 +139,8 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     + number(VARY_FIELDS.at(-1)!, `<button type="button" class="tex-newseed" data-tex-newseed aria-label="New seed" title="New seed: the same settings, other copies">${ICONS.shuffle}</button>`);
   el.innerHTML = `
     <div class="tex-source">
-      ${o.kind === "image" ? `<button type="button" class="colour-save is-first" data-tex-lib>Choose from the library…</button>` : ""}
-      <button type="button" class="colour-save" data-tex-pick>${o.kind === "image" ? "Select a picture on the canvas" : "Select the objects on the canvas"}</button>
+      ${o.kind === "image" ? `<button type="button" class="colour-save is-first" data-tex-lib>Choose from library…</button>` : ""}
+      <button type="button" class="colour-save" data-tex-pick title="On the canvas or in the Layers">${o.kind === "image" ? "Select picture" : "Select objects"}</button>
       ${o.kind === "image" ? `<button type="button" class="colour-save" data-tex-file>Choose a file…</button><input type="file" accept="image/*" hidden data-tex-input>` : ""}
       <p class="op-note" data-tex-note role="status"></p>
     </div>
@@ -160,7 +160,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
       <div class="adj-row" data-tex-row="background" data-tiled><label class="adj-label" title="Double-click for none" for="tex-background">Background</label><button type="button" class="set-colour" id="tex-background" data-tex-background aria-haspopup="dialog" aria-expanded="false" aria-label="Background colour" title="The colour under the tiles"><span class="set-colour-dot"></span><span class="set-colour-hex"></span></button></div>
       <p class="tex-vary-title" data-tiled>Vary each copy</p>
       ${vary}
-      <button type="button" class="colour-save" data-tex-tile data-tiled data-command="fill.makeTile" title="One repeat of the pattern, beside the shape, to export">Make a seamless tile</button>
+      <button type="button" class="colour-save" data-tex-tile data-tiled data-command="fill.makeTile" title="One repeat of the pattern, beside the shape, to export">Make seamless tile</button>
     </div>`;
   const q = <T extends HTMLElement>(s: string): T => el.querySelector<T>(s)!;
   scrubNumbers(el); // (drag a name to change its number, as everywhere)

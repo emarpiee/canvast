@@ -1117,6 +1117,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .ctx-wrap.is-empty { display: none; }
 /* (a button of the bar with its words: what ends a choice) */
 .ctx-bar .ctx-words { display: inline-flex; align-items: center; gap: var(--s-4); width: auto; padding-inline: var(--s-6); font: var(--font-value); white-space: nowrap; }
+.ctx-bar .ctx-say { padding-inline: var(--s-4); color: var(--hud-fg); font: var(--font-value); white-space: nowrap; }
 /* (the objects of a fill are being chosen on the canvas: the chooser and the shape's own options wait out of the way) */
 .is-choosing-source :is(.colour-pop, .vchip-pop, .props-near, .toolbar) { visibility: hidden; }
 .is-choosing-source .ctx-wrap > .toolbar { display: none; }

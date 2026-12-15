@@ -995,7 +995,7 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   await app.drag({ x: 880, y: 300 }, { x: 920, y: 340 }, 6);
   const [a, b] = (await objs(app)).slice(-2) as unknown as [Pic, Pic];
   const rect = await pickedRect(app, [400, 450], [700, 600]);
-  const pop = p.locator(".colour-pop"), use = p.locator('[data-ctx="sourceuse"]');
+  const pop = p.locator(".colour-pop"), use = p.locator('[data-ctx="sourceuse"]'), say = p.locator("[data-ctx-say]");
   const selected = () => p.evaluate(() => window.__canvastDebug.selection());
   await p.click('[data-paint="fill"]');
   await pop.locator('[data-mode="objects"]').click();
@@ -1010,11 +1010,11 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   await p.mouse.move(900, 640, { steps: 4 });
   await p.mouse.up({ button: "middle" });
   await app.drag({ x: 780, y: 320 }, { x: 940, y: 400 }, 6);
-  await expect(use).toHaveText("Use 2: Ellipse ×2");
+  await expect(say).toHaveText("2 objects: Ellipse ×2");
   // A drag from a selected one draws another box: nothing is moved.
   const was = await boxOf(app, a.id);
   await app.drag({ x: 820, y: 360 }, { x: 860, y: 385 }, 6);
-  await expect(use).toHaveText("Use Ellipse");
+  await expect(say).toHaveText("Ellipse");
   expect(await boxOf(app, a.id)).toEqual(was);
   await p.keyboard.press("Delete");
   expect((await objs(app)).some((o) => o.id === a.id), "nor deleted").toBe(true);
@@ -1022,10 +1022,10 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   await p.keyboard.down("Shift");
   await p.mouse.click(900, 360);
   await p.keyboard.up("Shift");
-  await expect(use).toHaveText("Use 2: Ellipse ×2");
+  await expect(say).toHaveText("2 objects: Ellipse ×2");
   await p.evaluate(() => window.__canvastDebug.runCommand("panel.layers", {}, "test"));
   await p.locator(`li.layer[data-key="${b.id}"] .layer-name`).click();
-  await expect(use).toHaveText("Use Ellipse");
+  await expect(say).toHaveText("Ellipse");
   expect(await selected()).toEqual([b.id]);
   await use.click();
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { src?: { ids: string[] } } | undefined)?.src?.ids).toEqual([b.id]);
@@ -1033,7 +1033,7 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   expect(await selected()).toEqual([rect.id]);
   // Asked for again, what it has is selected to start with; Escape leaves all as it was.
   await pop.locator("[data-tex-pick]").click();
-  await expect(use).toHaveText("Use Ellipse");
+  await expect(say).toHaveText("Ellipse");
   await p.keyboard.press("Escape");
   await expect(pop).toBeVisible();
   expect(((await fillOf(app, rect.id)).fill as { src: { ids: string[] } }).src.ids).toEqual([b.id]);
@@ -1043,7 +1043,7 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   if (!(await pop.isVisible())) await p.click('[data-paint="fill"]');
   await pop.locator("[data-tex-pick]").click();
   await p.mouse.click(820, 360);
-  await expect(use).toHaveText("Use Group as one");
+  await expect(say).toHaveText("Group, 2 shapes");
   await p.locator('[data-ctx="sourceapart"]').click();
   await expect.poll(async () => (await fillOf(app, rect.id)).fill).toMatchObject({ src: { ids: [a.id, b.id], parts: true }, vary: { each: true } });
   await expect(pop.locator("[data-tex-note]")).toHaveText("2 objects: Ellipse ×2");
@@ -1057,12 +1057,12 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   await p.click('[data-paint="fill"]');
   await pop.locator('[data-mode="image"]').click();
   await pop.locator("[data-tex-pick]").click();
-  await expect(use).toHaveText("Select a picture");
+  await expect(say).toHaveText("Select a picture");
   await p.evaluate((ids) => window.__canvastDebug.select(ids), [one.id, other.id]);
-  await expect(use).toHaveText("Select one of these 2 pictures");
+  await expect(say).toHaveText("2 pictures: select one");
   await expect(use).toBeDisabled();
   await p.locator(`li.layer[data-key="${other.id}"] .layer-name`).click();
-  await expect(use).toHaveText("Use other.png");
+  await expect(say).toHaveText("other.png");
   await p.keyboard.press("Enter");
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { src?: { hash?: string } } | undefined)?.src?.hash).toBe((other as unknown as { assetId: string }).assetId);
 });

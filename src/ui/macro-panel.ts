@@ -142,7 +142,7 @@ export function mountMacroPanel(macros: Macros): void {
       title: "Macros",
       testid: "macro-list-dialog",
       lines: ["Lists of commands this workspace keeps: run one again, or give it to an AI agent (it reads them with macro.list and macro.get)."],
-      body: () => `<div class="confirm-actions"><button type="button" class="set-done" data-macro-act="new" data-command="macro.edit">New macro…</button><button type="button" class="set-done" data-macro-act="recent" data-command="macro.set">Save actions done lately…</button></div><ul class="confirm-list agent-log">${macros.macros.map(row).join("") || "<li>None yet.</li>"}</ul>`,
+      body: () => `<div class="confirm-actions"><button type="button" class="set-done" data-macro-act="new" data-command="macro.edit">New macro…</button><button type="button" class="set-done" data-macro-act="recent" data-command="macro.set" title="A macro of what was done lately">Save recent actions…</button></div><ul class="confirm-list agent-log">${macros.macros.map(row).join("") || "<li>None yet.</li>"}</ul>`,
       onClick: (t, refresh) => {
         const b = t.closest<HTMLElement>("[data-macro-act]");
         if (!b) return;

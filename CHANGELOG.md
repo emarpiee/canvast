@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.124 — Buttons of three words at most (2026-12-15)
+
+- **Changed:** every button says what it does in three words or fewer, and its tooltip says the rest: **Select objects**, **Save recent actions…**, **Import palette file** and 14 more ([The interface](README.md#the-interface-settings-and-keys))
+- **Changed:** while a fill is chosen, what is selected is named beside the buttons, which are **Use** (a group or a sheet: **Use whole**, **Use separately**) and **Cancel** ([Fill and outline](README.md#fill-and-outline))
+
+### For developers
+
+- `check:titles` reads the words of every button too (the markup, each case of it, dialogs and notices) and stops the build, CI and a release on a longer one
+
 ## 1.4.123 — The fill options keep their width (2026-12-15)
 
 - **Fixed before release:** the names of a fill's objects made its options wider; they are on lines of their own under the button now ([Fill and outline](README.md#fill-and-outline))

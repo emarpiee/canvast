@@ -207,7 +207,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     const empty =
       all.length === 0
         ? k.id === "palette"
-          ? `<div class="styles-empty" data-testid="palette-empty"><p>${esc(GUIDE["palette"]!)}</p><div class="styles-empty-actions"><button type="button" data-new-from="selection">From the selected shapes' colours</button><button type="button" data-new-from="picture">From a selected picture</button><button type="button" data-new-from="colour">From one colour you like</button><button type="button" data-new-from="empty">Start empty</button><button type="button" data-import>Import a palette file (.gpl, .ase, .aco)</button></div></div>`
+          ? `<div class="styles-empty" data-testid="palette-empty"><p>${esc(GUIDE["palette"]!)}</p><div class="styles-empty-actions"><button type="button" data-new-from="selection" title="Of the colours of the selected shapes">From selected shapes</button><button type="button" data-new-from="picture">From selected picture</button><button type="button" data-new-from="colour" title="Colours that go with one you choose">From one colour</button><button type="button" data-new-from="empty">Start empty</button><button type="button" data-import title=".gpl, .ase or .aco">Import palette file</button></div></div>`
           : `<p class="styles-guide">${esc(GUIDE[k.id] ?? k.empty)}</p>`
         : "";
     panel.innerHTML = panelHtml({

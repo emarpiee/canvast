@@ -280,8 +280,8 @@ export class EditorState {
   /** A texture fill is waiting for its source (ADR 0154): the next press on the canvas gives what is under it to `take` instead of picking it. */
   /** What is selected now is what the fill takes (its own shape is put back after): selected in any way, the Layers too; nothing is moved or changed meanwhile. */
   sourcePick: {
-    /** What its bar says: what would be used, by name, and whether it can be; `apart`: its shapes, each on its own (null: there is no such choice). */
-    bar(): { use: string; ready: boolean; apart: string | null };
+    /** What its bar says: what is selected, by name, and whether it can be used; `whole`: it has a group or a sheet, to use whole or each shape on its own. */
+    bar(): { say: string; ready: boolean; whole: boolean };
     use(apart?: boolean): void;
     cancel(): void;
     /** What to select, for the hint line. */

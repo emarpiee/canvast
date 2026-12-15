@@ -263,7 +263,7 @@ test("rename assets: one (a new name, even a new extension) and many (enumerate,
   await expect(dialog).toBeHidden();
   await expect.poll(names).toEqual(["notes.txt", "robot2.glb", "scene.xyz"]); // the extension is kept
   await p.getByTestId("asset-rename").click();
-  await p.getByRole("button", { name: "Change the extension too" }).click();
+  await p.getByRole("button", { name: "Change extension" }).click();
   await p.getByLabel("New name", { exact: true }).fill("droid.obj");
   await p.getByTestId("rename-ok").click();
   await expect(dialog).toBeHidden();

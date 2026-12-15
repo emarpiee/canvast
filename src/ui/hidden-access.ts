@@ -102,7 +102,7 @@ export async function readyForHidden(session: Session, hiding: boolean): Promise
     secret: true,
   });
   if (!first) return false;
-  const again = await promptDialog({ title: "Password for the Hidden items", lines: ["Type it again."], value: "", confirmLabel: "Set the password and hide", secret: true });
+  const again = await promptDialog({ title: "Password for the Hidden items", lines: ["Type it again."], value: "", confirmLabel: "Set and hide", secret: true });
   if (again !== first) {
     session.tell("The two did not match, so nothing was hidden.");
     return false;

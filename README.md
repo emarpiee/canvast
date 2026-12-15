@@ -706,7 +706,7 @@ Paint a sky as a gradient from dusk to dawn colours.
 | Picture | A picture of the library |
 | **Objects** | Other objects of the canvas repeated over the shape, following those objects live as you change them. A group, or a sheet with what is on it, is one motif, repeated whole. **Background** is a colour under them; **At the edges: Whole tiles** widens the gaps a little so none is cut at the sides of an upright box |
 
-**Select the objects on the canvas** (or a fill's *Fillers*) leaves the canvas free: select as you always do, by a click, Shift, a box, the lasso, `Ctrl`+click or the Layers, and pan and zoom meanwhile; nothing is moved or changed. **Use …** on the Actions bar (or `Enter`) names what is selected and fills the shape with it; a group or a sheet is one thing, and **Use its … shapes separately** repeats each shape in it on its own. **Cancel** (or `Esc`) leaves the fill as it was. A picture is chosen the same way, one for a fill.
+**Select objects** (or a fill's *Fillers*) leaves the canvas free: select as you always do, by a click, Shift, a box, the lasso, `Ctrl`+click or the Layers, and pan and zoom meanwhile; nothing is moved or changed. The Actions bar names what is selected: **Use** (or `Enter`) fills the shape with it. A group or a sheet is one thing, **Use whole**, or each shape in it on its own, **Use separately**. **Cancel** (or `Esc`) leaves the fill as it was. A picture is chosen the same way, one for a fill.
 
 A repeated fill can **vary each copy**:
 
@@ -729,7 +729,7 @@ A fill of objects also has:
 | Grid | In rows, as bricks (rows or columns), **Scattered** (even, with no grid to be seen), **Mirrored** (edges meet), **Pinwheel** (a quarter turn each), or round the middle: **Rings** and **Kaleidoscope** |
 | Fillers | Small objects in the gaps between the others, under them: in the widest gaps, or between neighbours |
 | On resize | The pattern grows with the shape, or keeps its size |
-| Make a seamless tile | One repeat of it as a rectangle beside the shape: export that, and it repeats edge to edge |
+| Make seamless tile | One repeat of it as a rectangle beside the shape: export that, and it repeats edge to edge |
 
 Deleting all the objects a fill is made of hides them instead, so the pattern stays; delete them from **Layers** to remove it too.
 
@@ -2036,7 +2036,7 @@ Choose how big the layered document is, as Export chooses a picture's size.
 
 | | |
 | --- | --- |
-| Settings › ArtCraft › PhotoCraft | Save as type; its version and licence; *Reset PhotoCraft's own preferences* |
+| Settings › ArtCraft › PhotoCraft | Save as type; its version and licence; *Reset preferences* (its own) |
 | Its own preferences | Its Edit › Preferences, keyboard shortcuts, menus, toolbar and panel layout are kept with the workspace: in its folder, its backups and on your other devices |
 | Its presets | Brushes, gradients, patterns and swatches you add to it are kept as one file in the Library's *PhotoCraft* folder (concealed: listed only when the folder is opened) |
 | Its theme | The theme you choose in it comes back at each start |
@@ -2785,7 +2785,7 @@ Keep a series of actions as a named list, to do it again in one step or to give 
 | | |
 | --- | --- |
 | Record | **Record a macro** (the palette), do it with the buttons, menus, keys or the palette, then **Save the macro**. A slider's steps are left out, the value it ends on is kept |
-| From what was done | **Macros > Save actions done lately…** (every recent action listed, oldest first, all ticked; **The last** ticks only the newest ones, and any can be ticked or not), or rows chosen in [Activity](#activity) |
+| From what was done | **Macros > Save recent actions…** (every recent action listed, oldest first, all ticked; **The last** ticks only the newest ones, and any can be ticked or not), or rows chosen in [Activity](#activity) |
 | Edit | **Macros > Edit**: its name, what it does, and its steps, one a line: a command's name, then its options as written (`library.tag {"tag":"study"}`). A step that is no command is refused, with its line |
 | Run | **Run** in **Macros**, or **Run** and its name in the palette. Each step runs as its own command: one an agent runs still asks you where its command asks |
 | Rename, delete | In **Macros** |

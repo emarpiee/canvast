@@ -139,7 +139,7 @@ export function dayHtml(store: PlannerStore, day: Day, o: MonthOptions): string 
   const it = daysItems(store, [day], o).get(day)!;
   const rows = agendaItems(it, day);
   return `<div class="pl-dayview"><h3>${esc(dayWords(day))}<span class="pl-muted"> ${esc(day)}</span></h3>
-    <div class="pl-day-actions"><button type="button" class="assets-btn" data-new-event data-command="planner.saveEvent" title="An event on this day">${ICONS.plus}Event</button><button type="button" class="assets-btn" data-day-note data-command="planner.openDay" title="${it.note ? "Open this day's note" : "A note for this day: a journal, its tasks"}">${ICONS.fileText}${it.note ? "Day note" : "Write a day note"}</button></div>
+    <div class="pl-day-actions"><button type="button" class="assets-btn" data-new-event data-command="planner.saveEvent" title="An event on this day">${ICONS.plus}Event</button><button type="button" class="assets-btn" data-day-note data-command="planner.openDay" title="${it.note ? "Open this day's note" : "A note for this day: a journal, its tasks"}">${ICONS.fileText}${it.note ? "Day note" : "Write day note"}</button></div>
     <input type="text" class="pl-add" data-add-day-task data-command="planner.addTask" placeholder="Add a task for this day" aria-label="Add a task for this day" title="Enter adds it to the day's note">
     ${rows ? `<ul class="pl-agenda">${rows}</ul>` : `<p class="pl-muted">Nothing on this day yet.</p>`}</div>`;
 }

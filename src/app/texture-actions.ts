@@ -113,15 +113,10 @@ export function createTextureHooks(deps: {
             const ids = chosen().map((o) => o.id);
             if (kind === "image") {
               const list = pictures(), n = list.length;
-              return { ready: n === 1, apart: null, use: n === 1 ? `Use ${namesOf([[list[0]!.id]])}` : n ? `Select one of these ${n} pictures` : ids.length ? "That is no still picture" : "Select a picture" };
+              return { ready: n === 1, whole: false, say: n === 1 ? namesOf([[list[0]!.id]]) : n ? `${plural(n, "picture")}: select one` : ids.length ? "No still picture" : "Select a picture" };
             }
             const units = textureUnits(ids), n = units.length, shapes = shapesOf(deps.doc, ids).length;
-            return {
-              ready: n > 0,
-              use: !n ? "Select objects" : n > 1 ? `Use ${n}: ${namesOf(units)}` : `Use ${namesOf(units)}${shapes > 1 ? " as one" : ""}`,
-              // (a group or a sheet is repeated whole, or each shape of it on its own)
-              apart: shapes > n ? `Use ${n > 1 ? "their" : "its"} ${shapes} shapes separately` : null,
-            };
+            return { ready: n > 0, whole: shapes > n, say: !n ? "Select objects" : n > 1 ? `${plural(n, "object")}: ${namesOf(units)}` : `${namesOf(units)}${shapes > 1 ? `, ${plural(shapes, "shape")}` : ""}` };
           },
           use: (apart = false) => {
             const src = take(apart);

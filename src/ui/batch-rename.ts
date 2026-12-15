@@ -41,7 +41,7 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
   const ext = opts.extensions !== false;
   const one = items.length === 1;
   const noun = opts.noun ?? "items";
-    // One name: only the part before the extension is edited (the extension stays, so it cannot be changed by accident); "Change the extension too" opens the whole name.
+    // One name: only the part before the extension is edited (the extension stays, so it cannot be changed by accident); "Change extension" opens the whole name.
   const one0 = one ? splitName(items[0]!.name) : { stem: "", ext: "" };
   const oneExt = one && ext && one0.ext !== "";
   let whole = !oneExt;
@@ -55,7 +55,7 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
     ${
       one
         ? `<label class="rn-field"><span>New name</span><span class="rn-name"><input type="text" class="rn-input" data-rn="one" value="${esc(oneExt ? one0.stem : items[0]!.name)}" aria-label="New name" maxlength="${MAX_NAME}" autocomplete="off" spellcheck="false">${oneExt ? `<span class="rn-ext" data-rn="ext-fixed">${esc(one0.ext)}</span>` : ""}</span></label>
-           ${oneExt ? `<button type="button" class="rn-link" data-rn="full">Change the extension too</button>` : ""}`
+           ${oneExt ? `<button type="button" class="rn-link" data-rn="full" title="The extension can be edited too">Change extension</button>` : ""}`
         : `<div class="rn-row"><label for="rn-mode">How to rename:</label>
              <select id="rn-mode" data-rn="mode">${modes.map(([m, l]) => `<option value="${m}">${esc(l)}</option>`).join("")}</select></div>
            <div class="rn-fields" data-for="enumerate">

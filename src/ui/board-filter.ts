@@ -100,7 +100,7 @@ export function canvasPickHtml(tree: WorkspaceTree, current: string | null, o: {
             ${o.newRows ? `<button type="button" role="menuitem" class="nav-add" data-${a}="new-canvas" data-id="${board.id}" aria-label="New canvas in ${esc(board.name)}">+ New canvas</button>` : ""}
           </section>`,
       )
-      .join("") + (o.newRows ? `<button type="button" role="menuitem" class="nav-add nav-add-board" data-${a}="new-board">+ New board with a canvas</button>` : "")
+      .join("") + (o.newRows ? `<button type="button" role="menuitem" class="nav-add nav-add-board" data-${a}="new-board" title="A new board, with a canvas on it">+ New board</button>` : "")
   );
 }
 

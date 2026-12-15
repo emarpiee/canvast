@@ -1714,7 +1714,7 @@ test("Place on…: the open canvas, another existing canvas, a new canvas in a b
   await toAssets(p);
   await card(p, GREEN_HASH).click();
   await p.getByTestId("asset-place-menu").click();
-  await p.getByRole("menuitem", { name: /New board with a canvas/ }).click();
+  await p.getByRole("menuitem", { name: /New board/ }).click();
   await expect(crumb).toHaveText("Board 2 › Canvas 1");
   await expect.poll(count).toBe(1);
   // Escape closes the menu without placing.

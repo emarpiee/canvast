@@ -2798,7 +2798,7 @@ async function start(): Promise<void> {
           danger: false,
         });
         if (!go) return "Not changed.";
-        const password = await promptDialog({ title: "New key: your Hidden password", lines: ["The new key is locked with it."], value: "", confirmLabel: "Make a new key", secret: true });
+        const password = await promptDialog({ title: "New key: your Hidden password", lines: ["The new key is locked with it."], value: "", confirmLabel: "Make new key", secret: true });
         if (!password) return "Not changed.";
         const p = beginProgress(editor, "newkey", "Encrypting the hidden items with the new key");
         hidden.onSealAgain = (done, all) => {
