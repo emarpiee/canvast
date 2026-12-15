@@ -13,6 +13,7 @@ import { traceColours } from "../assets/trace-colours";
 import { sourceIds, texturesOf } from "../doc/texture";
 import { type Drawing, type PathLook, type PenLine, detailsOf, drawPath, drawStrokes, drawSvg, groupsOn, nodesOf, pictureTarget, placeTrace, sheetView, subsFrom } from "./draw-items";
 import type { ExportTarget } from "./export-render";
+import { keepStage } from "../canvas/focus";
 
 /**
  * Drawing and design without a pointer (ADR 0205), for AI agents, macros and tools: pen strokes and paths by their points, SVG text, a
@@ -124,6 +125,30 @@ export function drawCommands(h: DrawHost): Command[] {
     return !!t && [...t.ids].some((id) => file(id));
   };
 
+  const drawn = (o: Options, links: Record<string, string> | undefined): Result | Promise<Result> => {
+    const look: PathLook = { ...own(o), ...(links ? { styles: links } : {}) };
+    for (const k of ["fill", "stroke"] as const) {
+      const v = o[k];
+      if (v === undefined) continue;
+      if (typeof v === "object" && (v as { type?: unknown } | null)?.type === "texture") {
+        const p = h.pattern(v as Record<string, unknown>);
+        if (typeof p === "object" && "error" in p) return fail(p.error);
+        look[k] = p;
+        continue;
+      }
+      if (v !== null && !isPaint(v)) return fail(`${k} is a colour (#rrggbb), a gradient, an objects fill (see paint.set) or null for none.`);
+      look[k] = v as Paint | null;
+    }
+    if (num(o, "width") !== undefined) look.widthPx = num(o, "width")!;
+    if (o["cap"]) look.cap = o["cap"] as NonNullable<PathLook["cap"]>;
+    if (o["join"]) look.join = o["join"] as NonNullable<PathLook["join"]>;
+    if (o["dash"]) look.dash = o["dash"] as DashChoice;
+    return placed(o, (c, sheet) => {
+      const r = drawPath(c, String(o["d"]), num(o, "x") ?? 0, num(o, "y") ?? 0, look, sheet);
+      return typeof r === "string" ? { ok: true, made: [r] } : fail(r.error);
+    });
+  };
+
   return [
     cmd("stroke.create", "Draw", "Draw a stroke", "With a pen, through points", [{ name: "points", type: "json", doc: "[[x, y], …] or [[x, y, pressure 0 to 1], …] in px, at least 2", required: true }, ...PEN, SHEET, NAME, OPACITY], (o) => {
       const l = lineOf(o);
@@ -157,30 +182,10 @@ export function drawCommands(h: DrawHost): Command[] {
       { name: "dash", type: "choice", doc: "default solid", choices: ["solid", "dashed", "dotted"] },
       SHEET, NAME, OPACITY,
     ], async (o) => {
-      const styled = await h.styledPaints(o);
+      const here = keepStage(), styled = await h.styledPaints(o); // (the styles are read first: then on the same canvas)
       if (typeof styled === "string") return fail(styled);
-      o = styled.options;
-      const look: PathLook = { ...own(o), ...(styled.links ? { styles: styled.links } : {}) };
-      for (const k of ["fill", "stroke"] as const) {
-        const v = o[k];
-        if (v === undefined) continue;
-        if (typeof v === "object" && (v as { type?: unknown } | null)?.type === "texture") {
-          const p = h.pattern(v as Record<string, unknown>);
-          if (typeof p === "object" && "error" in p) return fail(p.error);
-          look[k] = p;
-          continue;
-        }
-        if (v !== null && !isPaint(v)) return fail(`${k} is a colour (#rrggbb), a gradient, an objects fill (see paint.set) or null for none.`);
-        look[k] = v as Paint | null;
-      }
-      if (num(o, "width") !== undefined) look.widthPx = num(o, "width")!;
-      if (o["cap"]) look.cap = o["cap"] as NonNullable<PathLook["cap"]>;
-      if (o["join"]) look.join = o["join"] as NonNullable<PathLook["join"]>;
-      if (o["dash"]) look.dash = o["dash"] as DashChoice;
-      return placed(o, (c, sheet) => {
-        const r = drawPath(c, String(o["d"]), num(o, "x") ?? 0, num(o, "y") ?? 0, look, sheet);
-        return typeof r === "string" ? { ok: true, made: [r] } : fail(r.error);
-      });
+      const { options, links } = styled;
+      return here((): Result | Promise<Result> => drawn(options, links));
     }, { words: "curve bezier vector shape svg draw custom" }),
     cmd("svg.insert", "Draw", "Insert SVG", "SVG text as shapes, or as a picture", [
       { name: "svg", type: "text", doc: "the SVG's text (at most 100,000 characters)", required: true }, X, Y,

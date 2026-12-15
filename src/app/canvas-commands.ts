@@ -4,6 +4,7 @@ import { EXPORT_WORDS } from "../ui/export-words";
 import { isPaint, type Paint } from "../doc/paint";
 import type { DashChoice } from "../doc/stroke-look";
 import { GRADIENT_DOC, PATTERN_DOC, SHEET } from "./draw-words";
+import { keepStage } from "../canvas/focus";
 
 /**
  * The commands of the canvas (ADR 0205): tools, edit, arrange, shape, mask, path, export, view, panels, go to and workspace. Each has a
@@ -306,7 +307,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
     cmd("select.copies", "Edit", "Select hidden copies", "Things lying exactly on an identical one", "edit", canvas, () => a.selectCopies(), { words: "duplicates doubles stacked same place twins find" }),
     cmd("select.none", "Edit", "Select nothing", "Nothing stays selected", "edit", canvas, () => a.select([]), { words: "deselect clear none" }),
     cmd("item.create", "Edit", "Make an item", "A shape, a sheet or a text, at a place on the view", "edit", writable(canvas), async (o) => {
-      const own: MakeOwn = {};
+      const own: MakeOwn = {}, here = keepStage(); // (styles and fonts are read first: then on the same canvas)
       const styled = await a.styledPaints(o);
       if (typeof styled === "string") return { ok: false, error: styled };
       o = styled.options;
@@ -322,8 +323,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
         }
       } else if (o["font"] !== undefined || o["size"] !== undefined) return { ok: false, error: "font and size are a text's." };
       const sheet = typeof o["sheet"] === "string" ? o["sheet"] : undefined;
-      if (sheet === undefined) return makeItem(o, a.viewSize(), own);
-      return a.onSheet(sheet, (size) => makeItem(o, size, { ...own, sheet })) ?? { ok: false, error: `"${sheet}" is not a sheet on this canvas.` };
+      return here((): Result => (sheet === undefined ? makeItem(o, a.viewSize(), own) : a.onSheet(sheet, (size) => makeItem(o, size, { ...own, sheet })) ?? { ok: false, error: `"${sheet}" is not a sheet on this canvas.` }));
     }, { options: [
       { name: "kind", type: "choice", doc: "what to make", choices: MAKE_KINDS, required: true },
       { name: "x", type: "number", doc: "its left, in px of the view, or of the sheet (default: centred)", min: -100000, max: 100000 },

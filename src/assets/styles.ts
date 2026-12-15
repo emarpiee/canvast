@@ -374,7 +374,7 @@ export class StyleLibrary {
   async colourOf(id: string, index: number): Promise<{ c: string; name?: string; link: string } | null> {
     const item = this.list.find((s) => s.id === id), colours = item?.kind === "palette" ? (item.data as PaletteData).colours : [], c = colours[index];
     if (!c) return null;
-    const own = c.id ?? this.newId().slice(0, 10);
+    const own = c.id ?? this.newId().slice(-10);
     if (!c.id && !(await this.set(this.list.map((s) => (s.id === id ? { ...s, data: { colours: colours.map((x, i) => (i === index ? { ...x, id: own } : x)) } } : s))))) return null;
     return { c: c.c, ...(c.name ? { name: c.name } : {}), link: `${id}:${own}` };
   }

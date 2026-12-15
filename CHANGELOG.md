@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.129 — Shapes with a fill on a canvas not open (2026-12-16)
+
+- **Fixed before release:** an AI agent's shape with an objects fill failed on a canvas that is not the one open ([AI agents](README.md#ai-agents))
+
 ## 1.4.128 — Styles that say where they are used (2026-12-16)
 
 - **Added:** the fill and outline pickers name the saved style they follow, with **Detach** ([Styles](README.md#styles))
