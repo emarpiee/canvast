@@ -5,9 +5,9 @@ import { ICONS } from "../ui/icons";
 import { type Day, dateOf, isDay, isTime, MONTHS, today, WEEKDAYS } from "./dates";
 import { parseQuick, parseRepeat } from "./dates";
 import { type Status, addTask, changeTask, newTaskLine, removeTask } from "./tasks";
-import { boardFromJson, boardToJson, isBoard, moveCard, newBoard, readBoard, writeBoard } from "./kanban";
+import { boardFromJson, boardTitle, boardToJson, isBoard, moveCard, newBoard, readBoard, withBoardTitle, writeBoard } from "./kanban";
 import { saveFile } from "../ui/file-actions";
-import { cleanName } from "../doc/file-names";
+import { cleanName, numberedName } from "../doc/file-names";
 import { type CalEvent, CALENDAR_COLOURS, newCalendar, newUid, readCalendar, writeCalendar } from "./ics";
 import type { PlannerStore } from "./store";
 import type { AlarmClock } from "./alarms";
@@ -47,6 +47,26 @@ export function dayNoteText(day: Day): string {
 export function freeName(store: PlannerStore, base: string, ext: string): string {
   for (let i = 1; ; i++) {
     const name = `${base}${i > 1 ? ` ${i}` : ""}${ext}`;
+    if (!store.like(name)) return name;
+  }
+}
+/** A kanban title no other kanban has: `Kanban`, `Kanban 2`… */
+function freeTitle(store: PlannerStore, base: string): string {
+  const taken = new Set(store.rows.filter((r) => r.kind === "board").map((r) => store.titleOf(r).toLowerCase()));
+  for (let i = 1; ; i++) {
+    const title = i > 1 ? `${base} ${i}` : base;
+    if (!taken.has(title.toLowerCase())) return title;
+  }
+}
+/**
+ * A new kanban's file name: when it was made (`kanban-20261215-150102.md`), never its title. It is the same under every file name rule,
+ * so nothing renames it, and a kanban renamed keeps its file.
+ */
+function boardFileName(store: PlannerStore): string {
+  const d = new Date(), two = (n: number): string => String(n).padStart(2, "0");
+  const stem = `kanban-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+  for (let i = 1; ; i++) {
+    const name = numberedName(stem, i, ".md");
     if (!store.named(name)) return name;
   }
 }
@@ -61,6 +81,13 @@ export function plannerCommands(h: PlannerHost): Command[] {
     const r = await store.edit(asked, fn, group ?? true);
     if (!r.ok) return fail(r.why === "gone" ? "That file is not in the library any more." : r.why === "refused" ? gone : "It could not be saved.");
     return r.same ? ({ ok: true, unchanged: true } as Result) : ok(r.hash);
+  };
+  /** A kanban made with this title and shown at once; the command ends when the library has it. */
+  const makeBoard = async (title: string, text: string, failed: string): Promise<Result> => {
+    let shown: Promise<void> | undefined;
+    const hash = await store.create(boardFileName(store), withBoardTitle(text, freeTitle(store, title)), null, true, false, (at) => (shown = h.show("boards", { hash: at })));
+    await shown;
+    return hash ? { ok: true, made: [hash] } : fail(failed);
   };
   const calendarEdit = (hash: string, fn: (events: CalEvent[]) => CalEvent[] | null): Promise<Result> =>
     rewrite(hash, (text) => {
@@ -141,28 +168,18 @@ export function plannerCommands(h: PlannerHost): Command[] {
     {
       id: "planner.newBoard", group: "Notes", title: "New kanban", icon: ICONS.columns3, hint: "Columns of cards (a note)", risk: "edit", why: writable,
       options: [{ name: "name", type: "text", doc: "Its name" }],
-      exec: async (o) => {
-        const name = freeName(store, str(o, "name").trim() || "Kanban", ".md");
-        const hash = await store.create(name, newBoard());
-        if (!hash) return fail("The kanban could not be made.");
-        await h.show("boards", { hash });
-        return { ok: true, made: [hash] };
-      },
+      exec: (o) => makeBoard(str(o, "name").trim() || "Kanban", newBoard(), "The kanban could not be made."),
     },
     // (a kanban is a note: renamed, copied and deleted as its file is in the Library)
     {
-      id: "planner.renameBoard", group: "Notes", title: "Rename kanban", icon: ICONS.textCursorInput, hint: "Its name, and its file's", risk: "edit", why: writable,
+      id: "planner.renameBoard", group: "Notes", title: "Rename kanban", icon: ICONS.textCursorInput, hint: "Its title; its file keeps its name", risk: "edit", why: writable,
       options: [boardOpt, { name: "name", type: "text", doc: "Its new name", required: true }],
       exec: async (o) => {
         const row = store.row(str(o, "board"));
         if (!row || row.kind !== "board") return fail("That kanban is not in the library.");
-        const base = cleanName(str(o, "name").trim(), "kept", "");
-        if (!base) return fail("A kanban needs a name.");
-        if (`${base}.md`.toLowerCase() === row.name.toLowerCase()) return ok();
-        // (kept for undo: Undo gives it its name back)
-        const now = await store.rename(row.hash, freeName(store, base, ".md"));
-        if (!now) return fail("The kanban could not be renamed.");
-        return ok(store.named(now)?.hash ?? null, now);
+        const title = str(o, "name").replace(/\s+/g, " ").trim();
+        if (!title) return fail("A kanban needs a name.");
+        return rewrite(row.hash, (text) => withBoardTitle(text, title));
       },
     },
     {
@@ -172,10 +189,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
         const row = store.row(str(o, "board"));
         const text = row ? await store.readText(row.hash) : null;
         if (!row || text === null) return fail("That kanban is not in the library.");
-        const hash = await store.create(freeName(store, `${row.title} copy`, ".md"), text);
-        if (!hash) return fail("The copy could not be made.");
-        await h.show("boards", { hash });
-        return { ok: true, made: [hash] };
+        return makeBoard(`${store.titleOf(row)} copy`, text, "The copy could not be made.");
       },
     },
     {
@@ -204,11 +218,8 @@ export function plannerCommands(h: PlannerHost): Command[] {
           if (b) board = writeBoard(b);
         }
         if (!board) return fail("This file is not a kanban: a kanban .json, or a kanban note (.md).");
-        const name = freeName(store, str(o, "name").replace(/\.(json|md)$/i, "").trim() || "Kanban", ".md");
-        const hash = await store.create(name, board);
-        if (!hash) return fail("The kanban could not be made.");
-        await h.show("boards", { hash });
-        return { ok: true, made: [hash] };
+        // (a kanban note has its title in it; a kanban JSON has none: the file's name is its title)
+        return makeBoard(boardTitle(board) || str(o, "name").replace(/\.(json|md)$/i, "").trim() || "Kanban", board, "The kanban could not be made.");
       },
     },
     {
@@ -218,9 +229,9 @@ export function plannerCommands(h: PlannerHost): Command[] {
         const row = store.row(str(o, "board"));
         const text = row ? await store.readText(row.hash) : null;
         if (!row || text === null) return fail("That kanban is not in the library.");
-        const base = row.name.replace(/\.md$/i, "");
+        const base = cleanName(store.titleOf(row), "kept", "Kanban"); // (its title: the JSON has no place for one, so an import reads it from the name)
         const json = str(o, "format") === "json";
-        const done = await saveFile(json ? `${base}.json` : row.name, new Blob([json ? JSON.stringify(boardToJson(readBoard(text)), null, 2) : text], { type: json ? "application/json" : "text/markdown" }));
+        const done = await saveFile(`${base}.${json ? "json" : "md"}`, new Blob([json ? JSON.stringify(boardToJson(readBoard(text)), null, 2) : text], { type: json ? "application/json" : "text/markdown" }));
         return done ? ok() : fail("Not saved.");
       },
     },
@@ -231,9 +242,10 @@ export function plannerCommands(h: PlannerHost): Command[] {
         const base = str(o, "name").trim() || "Calendar";
         const name = freeName(store, base, ".ics");
         const colour = CALENDAR_COLOURS[store.rows.filter((r) => r.kind === "calendar").length % CALENDAR_COLOURS.length]!;
-        const hash = await store.create(name, newCalendar(name.slice(0, -4), colour));
+        let shown: Promise<void> | undefined;
+        const hash = await store.create(name, newCalendar(name.slice(0, -4), colour), null, true, false, (at) => (shown = h.show("calendar", { hash: at })));
+        await shown;
         if (!hash) return fail("The calendar could not be made.");
-        await h.show("calendar", { hash });
         return { ok: true, made: [hash] };
       },
     },

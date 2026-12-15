@@ -1,4 +1,6 @@
 import { type Task, readTasks, writeTask } from "./tasks";
+import { splitFrontmatter, withFrontmatter } from "../notes/frontmatter";
+import { autoDates } from "../notes/note-dates";
 
 /**
  * A board is an ordinary Markdown note, written as Obsidian's Kanban plugin writes one, so the same file is a board in both:
@@ -63,6 +65,20 @@ const putColour = (s: string, colour?: string): string => (colour ? `${s} <!--co
 /** The 8 colours a card or a column can have (the calendars' own). */
 export { CALENDAR_COLOURS as CARD_COLOURS } from "./ics";
 const CARD = /^[-*+]\s+\[(.)\]\s?(.*)$/;
+
+/** A kanban's title: its title property (Settings > Notes names the key), "" when it has none (its file's name stands for it then). */
+export function boardTitle(text: string): string {
+  const key = autoDates().title.toLowerCase();
+  const p = splitFrontmatter(text).props?.find((x) => x.key?.toLowerCase() === key);
+  return (Array.isArray(p?.value) ? p.value.join(", ") : (p?.value ?? "")).trim();
+}
+/** The kanban's text with this title: its name, kept apart from its file's name (a rename never renames the file). */
+export function withBoardTitle(text: string, title: string): string {
+  const key = autoDates().title;
+  const { props, body } = splitFrontmatter(text);
+  const others = (props ?? []).filter((x) => x.key?.toLowerCase() !== key.toLowerCase());
+  return withFrontmatter(body, [{ key, value: title }, ...others]);
+}
 
 /** Whether a note's text is a board. */
 export function isBoard(text: string): boolean {

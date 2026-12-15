@@ -1710,7 +1710,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 | Its own command | Each page (Go to Notes, Tasks, Kanban, Calendar) is a command: in the commands' list and Settings > Shortcuts |
 | A small screen | One pane at a time: the sidebar opens over the page from the button at its top left, a note opens over the list (**←** at the top goes back to the list, the note staying open), the day's list sits under the month, a kanban shows a column at a time |
 | Search | On Notes: by title, file name, tags or any word in them. On Tasks: their words or their note's name. On Kanban: the cards' titles and tags. On Calendar: the events' titles, places and notes, and the tasks |
-| Undo and redo | **Undo** and **Redo** at the top, or **Ctrl+Z** and **Ctrl+Shift+Z** (**Ctrl+Y**): the last change to a task, a card, a column or an event (up to 100), a kanban renamed, and a note, kanban or calendar made or deleted in the view; a file renamed elsewhere is followed. While nothing is typed (a note's editor and a card's words keep their own). The modified date a save stamps in is not a change; a file whose words changed since (in its editor, on another device) is left as it is, and that is said |
+| Undo and redo | **Undo** and **Redo** at the top, or **Ctrl+Z** and **Ctrl+Shift+Z** (**Ctrl+Y**): the last change to a task, a card, a column or an event (up to 100), a kanban's title, and a note, kanban or calendar made or deleted in the view; a file renamed elsewhere is followed. While nothing is typed (a note's editor and a card's words keep their own). The modified date a save stamps in is not a change; a file whose words changed since (in its editor, on another device) is left as it is, and that is said |
 | Right click | A note of the list: **Open**, **Open in tab**, **Open beside**, **Show in Library**, **Delete** (Undo brings it back). An event: **Edit**, **Delete**. A day: **New event**, **Day note**. A task: its **⋯** menu |
 | A note open while it changes elsewhere | A task ticked on Tasks, Kanban or Calendar, or the file changed in another app: the open note shows it at once while nothing is typed in it; with words typed, saving asks first |
 | The first time | The view reads every note once, in quiet moments, saying how many are read |
@@ -1767,7 +1767,7 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | A card's day | Shows on the card, with its reminder, as the Tasks page shows a task's; a card ticked counts as done |
 | A long card | Cut with a fade, and **Show all** under it (**Show less** folds it again) |
 | **Alt+arrows** on a card | Up and down in its column, left and right to the next column; Enter opens it |
-| A kanban's **⋯** in the sidebar (or a right click) | **Rename**, **Duplicate**, **Export**, **Import kanban**, **Open as text**, **Show in Library**, **Delete** (asked first) |
+| A kanban's **⋯** in the sidebar (or a right click) | **Rename**, **Duplicate**, **Export**, **Import kanban**, **Open as text**, **Show in Library**, **Delete** (asked first). A kanban's name is its title, written in its note; **Rename** changes that, never its file's name (`kanban-<date>-<time>.md`) |
 | The two buttons under a column | Add a card at its top or at its end, written in place: Enter adds it and starts the next, Escape stops (`#tags` in it are its tags) |
 | Click a column's name | Rename it in place (Enter or Escape keeps it) |
 | **+** after the last column | Adds a column, its name written in place |
@@ -1779,8 +1779,8 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | A tag above the columns | Shows only the cards with that `#tag` (several: every one; again: all); a card added then gets them too. The tags stay on one row, scrolled sideways with the wheel |
 | **Titles only** | Each card's title alone, without its content and tags |
 | **Text** | The kanban's Markdown, in the notes editor |
-| **Import kanban** (a kanban's **⋯**, or the page with no kanban yet) | A kanban from CryptPad (its exported `.json`), from Trello (its `.json`), or a kanban note (`.md`), made a kanban note: columns, cards, their content, tags and colours |
-| **Export** (a kanban's **⋯**) | That kanban, as **Kanban JSON** (`.json`, which CryptPad's kanban imports) or as its note (`.md`) |
+| **Import kanban** (a kanban's **⋯**, or the page with no kanban yet) | A kanban from CryptPad (its exported `.json`), from Trello (its `.json`), or a kanban note (`.md`), made a kanban note: columns, cards, their content, tags and colours. A `.json` holds no title, so its file's name is the kanban's; a kanban note keeps its own |
+| **Export** (a kanban's **⋯**) | That kanban, as **Kanban JSON** (`.json`, which CryptPad's kanban imports) or as its note (`.md`), the file named by the kanban's title |
 
 A card is a card, not a task: it is not listed on the Tasks page nor shown on the calendar (a task belongs in a note). A card's day written by Obsidian's Kanban (`@{2026-12-20}`, `@@{09:30}`) is read and written back the same way. Every change shows at once and is saved behind it. A colour is kept in the file as a comment no Markdown app shows. A kanban opens as a kanban in the library's viewer and beside a canvas too.
 

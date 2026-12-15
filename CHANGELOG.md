@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.104 — A new kanban at once, with a name of its own (2026-12-15)
+
+- **Fixed:** one kanban or note was listed twice for a while (Kanban 2 and kanban_2), then one of the two went away: the workspace folder writes a new file under its tidy name a moment later, and the Notes view took the two names for two files. It knows a file by its versions now, whatever it is called, and its unsaved changes and undo steps follow the new name ([The Notes view](README.md#the-notes-view))
+- **Changed:** New kanban, Duplicate, Import and New calendar show the new one in the list at once and it can be edited at once; its file is written meanwhile. One deleted leaves the list at once too ([The Notes view](README.md#the-notes-view))
+- **Changed:** a kanban's name is its title, written in its note, apart from its file's name: Rename changes the title only (undo takes it back). An exported file is named by the title, and an imported `.json` takes its title from its file's name; the `.json` itself is unchanged ([The Notes view](README.md#the-notes-view))
+- **Fixed:** an inbox note with a space in its name was not found under its tidy file name, and another was made ([The Notes view](README.md#the-notes-view))
+
+### For developers
+
+- A desktop test clicks New kanban four times at once and watches the list while the files are written and renamed.
+
 ## 1.4.103 — New kanbans made quickly stay apart (2026-12-15)
 
 - **Fixed:** kanbans (and notes, calendars) made quickly one after the other were given one name and the same words, so the library took them for one file: the list showed copies (Kanban 3, kanban-2…) that came and went. New files are made one at a time now, each with a free name and as a file of its own ([The Notes view](README.md#the-notes-view))

@@ -165,7 +165,7 @@ export class NoteTabs {
   refresh(): void {
     for (const g of this.groups())
       g.tabs.forEach((t, i) => {
-        const title = this.host.store.named(t.name)?.title ?? t.name;
+        const at = this.host.store.named(t.name), title = at ? this.host.store.label(at) : t.name;
         const el = this.el.querySelector(`[data-note-tab="${t.id}"] .pl-ntab-title`);
         if (el && el.textContent !== title) el.textContent = title;
         if (i === g.active && !t.opened) void this.mount(t);
@@ -342,7 +342,7 @@ export class NoteTabs {
     const on = this.host.detailsOn();
     el.innerHTML = `<div class="pl-editor-head pl-tabbar"${g.tabs.length ? "" : " hidden"}><div class="pl-tablist" role="tablist" aria-label="Notes open">${g.tabs
       .map((x, i) => {
-        const title = store.named(x.name)?.title ?? x.name;
+        const at = store.named(x.name), title = at ? store.label(at) : x.name;
         const end = x.pinned
           ? `<button type="button" class="layer-btn pl-ntab-close is-pin" data-tab-pin data-command="planner.pinTab" aria-label="Unpin ${esc(title)}" title="Pinned: unpin">${ICONS.pin}</button>`
           : `<button type="button" class="layer-btn pl-ntab-close" data-tab-close data-view-state aria-label="Close ${esc(title)}" title="Close">${ICONS.x}</button>`;

@@ -546,8 +546,8 @@ export class BoardView {
 
   /** The other kanbans, as rows of a "Move to kanban" group: each runs planner.moveToBoard (a card's, or the whole column's). */
   otherBoards(col: number, card?: { card: number; was: string }): MenuItem[] {
-    return this.store.rows.filter((r) => r.kind === "board" && r.hash !== this.hash).sort((a, b) => a.title.localeCompare(b.title))
-      .map((r) => ({ label: r.title, icon: ICONS.columns3, hint: "Its column of that name, else its first", command: "planner.moveToBoard", run: () => void this.run("planner.moveToBoard", { to: r.hash, col, ...(card ?? {}) }) }));
+    return this.store.rows.filter((r) => r.kind === "board" && r.hash !== this.hash).sort((a, b) => this.store.titleOf(a).localeCompare(this.store.titleOf(b)))
+      .map((r) => ({ label: this.store.titleOf(r), icon: ICONS.columns3, hint: "Its column of that name, else its first", command: "planner.moveToBoard", run: () => void this.run("planner.moveToBoard", { to: r.hash, col, ...(card ?? {}) }) }));
   }
 
   private columnMenu(anchor: HTMLElement, col: number, pt?: MouseEvent): void {

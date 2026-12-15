@@ -221,8 +221,8 @@ export interface DebugHook {
   notesAsText(): Array<{ name: string; text: string }>;
   /** The text of the Notes view's note, board or calendar of this name, as its file holds it now (null: none). */
   plannerText(name: string): Promise<string | null>;
-  /** The Notes view's files: each one's name and whether it is hidden. */
-  plannerRows(): Array<{ name: string; hidden: boolean }>;
+  /** The Notes view's files: each one's name, what the view calls it (a kanban's title), and whether it is hidden. */
+  plannerRows(): Array<{ name: string; label: string; hidden: boolean }>;
   /** Whether a desktop backup's key file opens with a password here (the browser's scrypt): true, false, or the error it threw. */
   backupKeyOpens(keyText: string, password: string): Promise<boolean | string>;
   /** The desktop library mirror's kept state (its folders, the folders seen on disk), for a failing test to say. */
@@ -618,12 +618,12 @@ export function installDebugHook(
       else await session.moveCanvas(a, b, c);
     },
     notesAsText: () => openNotesAsText(),
-    plannerRows: () => planner()?.store.rows.map((r) => ({ name: r.name, hidden: !!r.hidden })) ?? [],
+    plannerRows: () => planner()?.store.rows.map((r) => ({ name: r.name, label: planner()!.store.label(r), hidden: !!r.hidden })) ?? [],
     plannerText: async (name) => {
       const p = planner();
       if (!p) return null;
       await p.store.refresh();
-      const r = p.store.named(name);
+      const r = p.store.named(name) ?? p.store.rows.find((x) => p.store.label(x) === name);
       return r ? p.store.readText(r.hash) : null;
     },
     libraryOp: async (op, a = "", b = "", c = "") => {

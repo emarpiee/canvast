@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addMonths, dayOfNote, monthGrid, momentOf, nextRepeat, parseQuick, parseRepeat } from "../../src/planner/dates";
 import { addTask, changeTask, readTasks, taskOrder, writeTask } from "../../src/planner/tasks";
-import { boardFromJson, boardToJson, cardLines, cardParts, cardText, isBoard, moveCard, newBoard, readBoard, writeBoard } from "../../src/planner/kanban";
+import { boardFromJson, boardToJson, cardLines, cardParts, cardText, boardTitle, isBoard, moveCard, newBoard, readBoard, withBoardTitle, writeBoard } from "../../src/planner/kanban";
 import { newCalendar, nthWeekday, occurrences, readCalendar, writeCalendar } from "../../src/planner/ics";
 import { alarmsBetween } from "../../src/planner/alarm-times";
 
@@ -111,6 +111,18 @@ describe("boards", () => {
     // within a column, down one
     b = moveCard(b, { col: 0, card: 0 }, { col: 0, card: 2 });
     expect(b.columns[0]!.cards.map((c) => c.text)).toEqual(["A", "B"]);
+  });
+  it("keeps a kanban's title in its file, whatever the title, its columns and other properties untouched", () => {
+    const plain = newBoard(["To do", "Done"]);
+    expect(boardTitle(plain)).toBe("");
+    for (const title of ["Kanban 2", "Chapter 1: \"ink\" #3", "2026"]) {
+      const once = withBoardTitle(withBoardTitle(plain, "Old"), title);
+      expect(boardTitle(once)).toBe(title);
+      expect(once).not.toContain("Old");
+      expect(isBoard(once)).toBe(true);
+      expect(readBoard(once).columns).toEqual(readBoard(plain).columns);
+      expect(boardTitle(writeBoard(readBoard(once)))).toBe(title); // (an edit of the kanban keeps it)
+    }
   });
   it("reads CryptPad's kanban JSON (and Trello's), and writes it back for CryptPad", () => {
     const cp = { list: [1, 2], data: { 1: { id: 1, title: "To do", item: [11], color: "color1" }, 2: { id: 2, title: "Done", item: [] } }, items: { 11: { id: 11, title: "Ink cover", body: "Blue and **gold**\n\nSecond", tags: ["Big job"], color: "e5484d" } } };

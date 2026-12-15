@@ -121,8 +121,8 @@ export async function cardDialog(store: PlannerStore, board: string, col: number
           if (r.ok) (gone = true), dlg.close();
         }));
       else if (b.value === "move")
-        openMoreMenu(b, store.rows.filter((r) => r.kind === "board" && r.hash !== board).sort((x, y) => x.title.localeCompare(y.title)).map((r) => ({
-          label: r.title, icon: ICONS.columns3, hint: "Its column of that name, else its first", command: "planner.moveToBoard",
+        openMoreMenu(b, store.rows.filter((r) => r.kind === "board" && r.hash !== board).sort((x, y) => store.titleOf(x).localeCompare(store.titleOf(y))).map((r) => ({
+          label: store.titleOf(r), icon: ICONS.columns3, hint: "Its column of that name, else its first", command: "planner.moveToBoard",
           run: () => void (queue = queue.then(async () => {
             const res = await runCommand("planner.moveToBoard", { board, to: r.hash, col, card, was });
             if (res.ok) (gone = true), dlg.close();

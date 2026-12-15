@@ -3433,3 +3433,49 @@ test("the Notes view's calendar on the desktop: with no calendar yet, a double-c
   await expect.poll(() => files(ws).filter((f) => f.endsWith(".ics")).map((f) => readFileSync(join(ws, f), "utf8")).join(""), { timeout: 15_000 }).toContain("SUMMARY:Ink day");
   await app.close();
 });
+
+test("New kanban clicked four times fast: four at once in the list, never more or fewer while their files are written, each file kept under its name; two notes the folder names its own way stay two", async () => {
+  const ws = tempDir("canvast-kanbans-");
+  const { app, page } = await launch(ws);
+  await command(page, "go.kanban");
+  await expect(page.locator("#notes-view .pl-side-new").first()).toBeVisible();
+  // What the list shows, looked at every 20 ms from the first click on.
+  const took = await page.evaluate(async () => {
+    const w = window as { seen?: string[] };
+    const list = () => [...document.querySelectorAll('#notes-view [data-side="boards"] .pl-side-name')].map((e) => e.textContent).join(", ");
+    w.seen = [];
+    const from = performance.now();
+    for (let i = 0; i < 4; i++) document.querySelector<HTMLElement>('#notes-view [data-side="boards"] .pl-side-new')!.click();
+    setInterval(() => w.seen!.at(-1) !== list() && w.seen!.push(list()), 20);
+    while (document.querySelectorAll("#notes-view [data-board-pick]").length < 4 && performance.now() - from < 5000) await new Promise((r) => setTimeout(r, 5));
+    return performance.now() - from;
+  });
+  expect(took, "shown at once").toBeLessThan(500);
+  // A card written into the one shown before its file is there.
+  const board = (await page.locator('#notes-view [data-board-pick][aria-pressed="true"]').getAttribute("data-board-pick"))!;
+  await command(page, "planner.addCard", { board, col: 0, text: "Ink cover" });
+  const inFolder = (re: RegExp) => files(ws).filter((f) => f.startsWith("library/") && re.test(basename(f)));
+  await expect.poll(() => inFolder(/^kanban/i).length, { timeout: 20_000 }).toBe(4);
+  await page.evaluate(() => window.__canvastDebug.flushStorage());
+  await page.waitForTimeout(1500);
+  // (one picture from the fourth click to the end: the four, nothing come or gone)
+  const four = "Kanban, Kanban 2, Kanban 3, Kanban 4";
+  const seen = await page.evaluate(() => (window as { seen?: string[] }).seen!);
+  expect(seen, seen.join(" | ")).toContain(four);
+  expect(seen.slice(seen.indexOf(four)), seen.join(" | ")).toEqual([four]);
+  expect(inFolder(/^kanban/i).every((f) => /^kanban-\d{8}-\d{6}(-\d)?\.md$/.test(basename(f))), inFolder(/^kanban/i).join(", ")).toBe(true);
+  expect(inFolder(/^kanban/i).filter((f) => readFileSync(join(ws, f), "utf8").includes("- [ ] Ink cover"))).toHaveLength(1);
+  // Two notes at once: the folder writes "Untitled 2.md" as untitled_2.md, and each stays one note.
+  await page.evaluate(() => Promise.all([1, 2].map(() => window.__canvastDebug.runCommand("planner.newNote", {}, "test"))));
+  const most = await page.evaluate(async () => {
+    let n = 0;
+    for (let i = 0; i < 150; i++) {
+      n = Math.max(n, window.__canvastDebug.plannerRows().filter((r) => /^untitled/i.test(r.name)).length);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return n;
+  });
+  await expect.poll(() => inFolder(/^untitled_2\.md$/).length, { timeout: 20_000 }).toBe(1);
+  expect(most, "never listed twice").toBe(2);
+  await app.close();
+});

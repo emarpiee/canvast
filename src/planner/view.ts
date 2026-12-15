@@ -415,17 +415,17 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
 
   // ---- Boards -----------------------------------------------------------------------------------------------------------------
   const renderBoardsSide = (): void => {
-    const boards = store.rows.filter((r) => r.kind === "board").sort((a, b) => a.title.localeCompare(b.title));
-    // (the kanban shown gone, deleted or renamed elsewhere: the first one shows, never an empty page beside a list of kanbans)
-    // (renamed, here or by an undo: it is the same file, so it stays shown under its new name)
-    if (!boards.some((r) => r.name === boardName)) boardName = (boards.find((r) => r.hash === pageBoard?.hash) ?? boards[0])?.name ?? "";
+    const boards = store.rows.filter((r) => r.kind === "board").sort((a, b) => store.titleOf(a).localeCompare(store.titleOf(b), undefined, { numeric: true }));
+    // (the kanban shown, under its file's name now; gone: the first one shows, never an empty page beside a list of kanbans)
+    const on = store.named(boardName);
+    boardName = (on?.kind === "board" ? on : boards[0])?.name ?? "";
     const boardRows = sideCap("boards", boards, 40);
     // (the kanban shown is listed even when it is past the cut)
     const listed = boardRows.shown.some((r) => r.name === boardName) ? boardRows.shown : [...boardRows.shown, ...boards.filter((r) => r.name === boardName)];
     morph($(`[data-side="boards"]`), `<div class="pl-side-group">${listed.map((r) => {
       const open = store.tasksOf(r.hash).filter((t) => !isDone(t)).length;
       // (its name whole on hover; its ⋯, or a right click, for what is done to the kanban itself)
-      return `<div class="pl-side-line"><button type="button" class="pl-side-row${r.name === boardName ? " is-on" : ""}" data-board-pick="${esc(r.hash)}" data-view-state aria-pressed="${r.name === boardName}" title="${esc(r.title)}">${ICONS.columns3}<span class="pl-side-name">${esc(r.title)}</span><span class="pl-count">${open || ""}</span></button><button type="button" class="side-more" data-board-more="${esc(r.hash)}" data-command="planner.renameBoard" aria-haspopup="menu" aria-label="${esc(r.title)}: more" title="Rename, duplicate, export, delete">${ICONS.ellipsis}</button></div>`;
+      return `<div class="pl-side-line"><button type="button" class="pl-side-row${r.name === boardName ? " is-on" : ""}" data-board-pick="${esc(r.hash)}" data-view-state aria-pressed="${r.name === boardName}" title="${esc(store.titleOf(r))}">${ICONS.columns3}<span class="pl-side-name">${esc(store.titleOf(r))}</span><span class="pl-count">${open || ""}</span></button><button type="button" class="side-more" data-board-more="${esc(r.hash)}" data-command="planner.renameBoard" aria-haspopup="menu" aria-label="${esc(store.titleOf(r))}: more" title="Rename, duplicate, export, delete">${ICONS.ellipsis}</button></div>`;
     }).join("")}</div>${boardRows.more}<button type="button" class="assets-btn pl-side-new" data-command="planner.newBoard" data-new-board>${ICONS.plus}New kanban</button>`);
     const page = $("[data-board-page]");
     const row = store.named(boardName);
@@ -438,11 +438,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
     if (pageBoard?.hash !== row.hash || !page.contains(page.querySelector(".pl-board-title"))) {
       pageBoard?.destroy();
-      page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title">${esc(row.title)}</h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button></div><div class="pl-board-wrap"></div>`;
+      page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title"></h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button></div><div class="pl-board-wrap"></div>`;
       pageBoard = new BoardView(page.querySelector(".pl-board-wrap")!, store, row.hash);
       if (query) pageBoard.search(query.toLowerCase());
       pageBoard.onState = (st) => void (tab === "boards" && boardStatus(st));
     }
+    page.querySelector(".pl-board-title")!.textContent = store.titleOf(row);
     if (pageBoard.state) boardStatus(pageBoard.state);
   };
 
@@ -463,12 +464,10 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const r = store.row(hash);
     if (!r) return;
     menuAt(anchor, pt, [
-      { label: "Rename", icon: ICONS.textCursorInput, hint: "Its name, and its file's", command: "planner.renameBoard", run: () => void promptDialog({ title: "Rename the kanban", lines: [], value: r.title, confirmLabel: "Rename" }).then(async (v) => {
+      { label: "Rename", icon: ICONS.textCursorInput, hint: "Its title; its file keeps its name", command: "planner.renameBoard", run: () => void promptDialog({ title: "Rename the kanban", lines: [], value: store.titleOf(r), confirmLabel: "Rename" }).then(async (v) => {
         if (!v?.trim()) return;
         const res = await runCommand("planner.renameBoard", { board: r.hash, name: v.trim() });
-        if (!res.ok) return say(res.error);
-        if (boardName === r.name && typeof res.value === "string") boardName = res.value;
-        render();
+        if (!res.ok) say(res.error);
       }) },
       { label: "Duplicate", icon: ICONS.copy, hint: "A copy with its columns and cards", command: "planner.duplicateBoard", run: () => void pressCommand("planner.duplicateBoard", { board: r.hash }) },
       { label: "Export", icon: ICONS.download, hint: "As a .json or its note (.md)", command: "planner.exportBoard", run: () => undefined, sub: [
@@ -478,7 +477,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       { label: "Import kanban", icon: ICONS.arrowDownToLine, hint: "Another, from a .json or .md file", command: "planner.importBoard", run: importBoard },
       { label: "Open as text", icon: ICONS.fileText, hint: "Its note, in the notes editor", command: "go.notes", run: () => void show("notes", {}).then(() => openNote(r.hash, "tab", true)) },
       { label: "Show in Library", icon: ICONS.images, hint: "Its file among the others", command: "go.library", run: () => h.showInLibrary(r.hash) },
-      { label: "Delete", icon: ICONS.trash2, hint: "Its note, with its cards", danger: true, sep: true, command: "planner.removeBoard", run: () => void confirmDialog({ title: `Delete “${r.title}”?`, lines: [`Its ${plural(store.tasksOf(r.hash).length, "card")} go with it.`], confirmLabel: "Delete", danger: true }).then((yes) => {
+      { label: "Delete", icon: ICONS.trash2, hint: "Its note, with its cards", danger: true, sep: true, command: "planner.removeBoard", run: () => void confirmDialog({ title: `Delete “${store.titleOf(r)}”?`, lines: [`Its ${plural(store.tasksOf(r.hash).length, "card")} go with it.`], confirmLabel: "Delete", danger: true }).then((yes) => {
         if (!yes) return;
         if (boardName === r.name) boardName = "";
         void run("planner.removeBoard", { board: r.hash });

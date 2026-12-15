@@ -190,12 +190,16 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   // Boards: a card dragged into the Done column is moved there in the file and ticked.
   await tab(p, "boards").click();
   await expect(p.getByTestId("planner-statusbar")).toContainText("cards");
-  // Three kanbans made at once (quick clicks): three files of their own, named one after the other, and still three a moment later.
-  const kanbans = () => p.evaluate(() => window.__canvastDebug.plannerRows().filter((r) => /^kanban/i.test(r.name)).map((r) => r.name).sort());
-  await Promise.all([1, 2, 3].map(() => p.evaluate(() => window.__canvastDebug.runCommand("planner.newBoard", {}, "test"))));
-  await expect.poll(kanbans).toEqual(["Kanban 2.md", "Kanban 3.md", "Kanban.md"]);
-  await p.waitForTimeout(1500);
-  expect(await kanbans()).toEqual(["Kanban 2.md", "Kanban 3.md", "Kanban.md"]);
+  // Three kanbans made at once, each with its own title and file (that the list never shows more or fewer: desktop.spec.ts). One renamed:
+  // its title changes, its file does not; undo gives the title back.
+  const kanbans = () => p.evaluate(() => window.__canvastDebug.plannerRows().filter((r) => /^kanban-/.test(r.name)).map((r) => r.label).sort());
+  await p.evaluate(() => Promise.all([1, 2, 3].map(() => window.__canvastDebug.runCommand("planner.newBoard", {}, "test"))));
+  expect(await kanbans()).toEqual(["Kanban", "Kanban 2", "Kanban 3"]);
+  const second = (await view(p).locator("[data-board-pick]").filter({ hasText: "Kanban 2" }).getAttribute("data-board-pick"))!;
+  await command(p, "planner.renameBoard", { board: second, name: "Chapter 1: ink" });
+  expect(await kanbans()).toEqual(["Chapter 1: ink", "Kanban", "Kanban 3"]);
+  await command(p, "planner.undo");
+  await expect.poll(kanbans).toEqual(["Kanban", "Kanban 2", "Kanban 3"]);
   await view(p).locator("[data-board-pick]").filter({ hasText: "Studio board" }).click();
   const card = view(p).locator(".pl-card").filter({ hasText: "Sketch thumbnails" });
   // Held and dragged with the pointer (both browsers): its place shows while it is held, the others make room.
@@ -272,7 +276,7 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect.poll(colW).toBeGreaterThan(w0 + 20);
   // A kanban from CryptPad (its .json) imported as a kanban note, and shown.
   await command(p, "planner.importBoard", { name: "From CryptPad.json", text: JSON.stringify({ list: [1], data: { 1: { id: 1, title: "Pages", item: [2] } }, items: { 2: { id: 2, title: "Page 1", body: "Pencils **done**" } } }) });
-  await expect.poll(() => fileText(p, "From CryptPad.md")).toContain("## Pages\n\n- [ ] Page 1\n    Pencils **done**");
+  await expect.poll(() => fileText(p, "From CryptPad")).toContain("## Pages\n\n- [ ] Page 1\n    Pencils **done**");
   await expect(view(p).locator(".pl-card-more strong")).toHaveText("done");
   // Moved to another kanban: a card dragged onto that kanban in the sidebar lands in its first column (it has no "Pages"); the column
   // itself, moved by its command, goes after the other kanban's columns.
@@ -286,15 +290,15 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(studioRow).toHaveClass(/is-drop/);
   await p.mouse.up();
   await expect.poll(() => fileText(p, "Studio board.md")).toContain("- [ ] Page 1\n    Pencils **done**");
-  await expect.poll(() => fileText(p, "From CryptPad.md")).not.toContain("Page 1");
+  await expect.poll(() => fileText(p, "From CryptPad")).not.toContain("Page 1");
   const fromHash = (await view(p).locator("[data-board-pick]").filter({ hasText: "From CryptPad" }).getAttribute("data-board-pick"))!;
   await command(p, "planner.moveToBoard", { board: fromHash, to: (await studioRow.getAttribute("data-board-pick"))!, col: 0 });
   await expect.poll(() => fileText(p, "Studio board.md")).toContain("## Pages");
-  await expect.poll(() => fileText(p, "From CryptPad.md")).not.toContain("## Pages");
+  await expect.poll(() => fileText(p, "From CryptPad")).not.toContain("## Pages");
   // (one undo takes back both kanbans' change; redo makes it again)
   await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await p.keyboard.press("ControlOrMeta+z");
-  await expect.poll(() => fileText(p, "From CryptPad.md")).toContain("## Pages");
+  await expect.poll(() => fileText(p, "From CryptPad")).toContain("## Pages");
   await expect.poll(() => fileText(p, "Studio board.md")).not.toContain("## Pages");
   await p.keyboard.press("ControlOrMeta+y");
   await expect.poll(() => fileText(p, "Studio board.md")).toContain("## Pages");
