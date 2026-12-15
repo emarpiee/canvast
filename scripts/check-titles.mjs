@@ -143,6 +143,8 @@ export function longTitles(src, file = "") {
       if (typeof name === "string" && c.args[h.hint] !== undefined && wordsOf(name).length > MAX_WORDS) found.push({ at: c.at, key: h.fn, name, words: wordsOf(name).length });
     }
   }
+  // (a table of commands: ["library.rename", "Rename the item", "Give it a new name", …])
+  for (const m of src.matchAll(/\["[a-z]+\.[A-Za-z.]+", "([^"]*)", "[^"]*"/g)) if (wordsOf(m[1]).length > MAX_WORDS) found.push({ at: m.index, key: "name", name: m[1], words: wordsOf(m[1]).length });
   for (const o of objectsOf(src)) {
     if (!o.keys.has("hint") && !o.keys.has("help")) continue;
     for (const k of ["label", "title"]) {
@@ -203,8 +205,8 @@ export function wordsIn(html) {
   for (let i = 0; i < html.length; i++) {
     if (html[i] === "$" && html[i + 1] === "{") {
       const end = exprEnd(html, i + 2), expr = html.slice(i + 2, end);
-      const said = /\bICONS\b|[iI]con\b|[sS]vg/.test(expr.replace(/"[^"]*"|'[^']*'/g, "")) && !/\?/.test(expr) ? [""] : saidBy(expr);
-      ways.push(said.length ? said.slice(0, 12).map((w) => (/<\w/.test(w) ? ` ${wordsIn(w)[0]?.[0] ?? ""} ` : w)) : ["\u0001"]);
+      const said = saidBy(expr);
+      ways.push(!said.some((w) => w.trim()) && /\bICONS\b|[iI]con\b|[sS]vg/.test(expr) ? [""] : said.length ? said.slice(0, 12).map((w) => (/<\w/.test(w) ? ` ${wordsIn(w)[0]?.[0] ?? ""} ` : w)) : ["\u0001"]);
       text += `\u0002${ways.length - 1}\u0003`;
       i = end;
     } else text += html[i];
@@ -213,11 +215,12 @@ export function wordsIn(html) {
     let all = [t];
     for (const m of t.matchAll(/\u0002(\d+)\u0003/g)) all = all.slice(0, 64).flatMap((x) => ways[m[1]].map((w) => x.replace(m[0], () => w)));
     return all.map((x) => x.replace(/\$\{[^}]*\}/g, "x").replace(/\u0001/g, "x").replace(/&[a-z]+;/g, " ").replace(/\s+/g, " ").trim());
-  });
+  }).filter((says) => says.some(Boolean)); // (an icon says nothing: the words after it are the button's)
 }
 /** Buttons whose words are more than MAX_WORDS: in the markup, set on one made by `createElement`, or named in an options object. What follows the first words in an element of its own (a description, a value) is not its name. */
 export function longButtons(src) {
   const found = [];
+  const all = (text) => wordsIn(`\${${text}}`)[0];
   const add = (at, names) => { const worst = names.filter((n) => wordsOf(n).length > MAX_WORDS)[0]; if (worst) found.push({ at, key: "button", name: worst, words: wordsOf(worst).length }); };
   for (const m of src.matchAll(/<button\b/g)) {
     // (the end of its opening tag, the values in it skipped)
@@ -237,6 +240,11 @@ export function longButtons(src) {
     let i = m.index + m[0].length, depth = 0; const a = i;
     for (; i < src.length; i++) { const c = src[i]; if (c === '"' || c === "'") { for (i++; i < src.length && src[i] !== c; i++) if (src[i] === "\\") i++; } else if (c === "`") i = templateEnd(src, i + 1); else if ("([{".includes(c)) depth++; else if (")]}".includes(c) && depth-- === 0) break; else if ((c === "," || c === ";") && depth === 0) break; }
     const first = wordsIn(`\${${src.slice(a, i)}}`)[0]; if (first) add(m.index, first);
+  }
+  // (a file's own maker of buttons, `const btn = (attrs, label) => `<button …>${label}</button>``: the words of each call)
+  for (const m of src.matchAll(/const (\w+) = \(([^()]*)\)(?:: \w+)? => (?:\{[\s\S]{0,600}?return )?[^;]{0,200}?<button\b[^;]*?>(?:\$\{ICONS[^}]*\})?(?:<span>)?\$\{(?:esc\()?(\w+)\)?\}/g)) {
+    const at = m[2].split(",").findIndex((p) => p.trim().split(/[:=\s?]/)[0] === m[3]);
+    if (at >= 0) for (const c of callsOf(src, m[1])) { const first = c.args[at] && all(c.args[at]); if (first) add(c.at, first); }
   }
   // (a notice's or a bar's action: a label and what it runs, with no description)
   for (const o of objectsOf(src)) if (!o.keys.has("hint") && !o.keys.has("help") && ["run", "onClick", "press"].some((k) => o.keys.has(k)) && typeof o.keys.get("label") === "string") add(o.start, [o.keys.get("label")]);

@@ -510,7 +510,7 @@ test("library folders are real folders: filing or renaming an item moves its fil
       ["hand_study.png", "library/anatomy/sub/hand_study.png", "f2"],
       ["pose.png", "library/images/pose.png", null],
     ]);
-    // Show in file manager (the details, and the item's right-click menu): the system is asked to show that very file in its folder.
+    // Show in folder (the details, and the item's right-click menu): the system is asked to show that very file in its folder.
     await app.evaluate(({ shell }) => {
       const g = globalThis as unknown as { shown: string[] };
       g.shown = [];
@@ -522,7 +522,7 @@ test("library folders are real folders: filing or renaming an item moves its fil
     await page.getByTestId("asset-show-file").click();
     await expect.poll(shown).toEqual([join(ws, "library/anatomy/sub/hand_study.png")]);
     await page.locator('[data-testid="asset-card"][aria-label^="pose.png"]').click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Show in file manager" }).click();
+    await page.getByRole("menuitem", { name: "Show in folder" }).click();
     await expect.poll(shown).toEqual([join(ws, "library/anatomy/sub/hand_study.png"), join(ws, "library/images/pose.png")]);
   } finally {
     await app.close();
@@ -1632,7 +1632,7 @@ test("a hidden item's picture is not read while locked, so after a restart its c
     await page.getByTestId("choose-ok").click(); // (the first way: a folder, keeping its folders)
     await expect.poll(() => existsSync(join(`${ws}-exports`, "Private", "p1.png"))).toBe(true);
     expect(readFileSync(join(`${ws}-exports`, "Private", "p1.png")).equals(pic(1))).toBe(true);
-    // Open in default app, for a hidden item: after asking (once), a readable copy in the app's own temporary folder; locked, it is gone.
+    // Open externally, for a hidden item: after asking (once), a readable copy in the app's own temporary folder; locked, it is gone.
     const tmp = await app.evaluate(({ app }) => app.getPath("temp"));
     const copies = () => readdirSync(tmp).filter((d) => d.startsWith("canvast-opened-")).flatMap((d) => readdirSync(join(tmp, d)).flatMap((x) => readdirSync(join(tmp, d, x)).map((f) => join(tmp, d, x, f))));
     await page.locator(`[data-testid="asset-card"][data-hash="${hash}"]`).click();

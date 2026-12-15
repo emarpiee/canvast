@@ -39,7 +39,7 @@ test("any file imports: a 3D model becomes a card on the canvas and in the libra
   await p.locator("#canvas").focus();
   await p.keyboard.press("Control+a");
   await expect(p.locator('[data-ctx="exportmenu"]')).toBeVisible();
-  await expect(p.getByRole("button", { name: "Open in a new tab" })).toBeHidden();
+  await expect(p.getByRole("button", { name: "Open in tab" })).toBeHidden();
   const dl = p.waitForEvent("download");
   await exportWith(p, "download");
   const download = await dl;
@@ -50,7 +50,7 @@ test("any file imports: a 3D model becomes a card on the canvas and in the libra
   await expect.poll(async () => (await objects(p)).length).toBe(2);
   await p.locator("#canvas").focus();
   await p.keyboard.press("Control+a");
-  await expect(p.getByRole("button", { name: "Open in a new tab" })).toBeHidden(); // two selected: opening is for one
+  await expect(p.getByRole("button", { name: "Open in tab" })).toBeHidden(); // two selected: opening is for one
   // two selected: Download brings both originals in one ZIP
   const zipDl = p.waitForEvent("download");
   await exportWith(p, "download");

@@ -200,9 +200,9 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
           : k.id === "gradient"
             ? `<button type="button" class="styles-make" data-new-gradient>${ICONS.blend}<span>New gradient</span></button><button type="button" class="styles-make" data-import>${ICONS.arrowDownToLine}<span>Import .ggr</span></button>`
             : k.id === "pattern"
-              ? `<button type="button" class="styles-make" data-open-pattern>${ICONS.mountainSnow}<span>Open the Pattern panel</span></button>`
+              ? `<button type="button" class="styles-make" data-open-pattern>${ICONS.mountainSnow}<span>Open Pattern panel</span></button>`
               : k.id === "text"
-              ? `<button type="button" class="styles-make" data-save-text${deps.text.current() ? "" : " disabled"}>${ICONS.save}<span>Save from the text</span></button>`
+              ? `<button type="button" class="styles-make" data-save-text${deps.text.current() ? "" : " disabled"}>${ICONS.save}<span>Save from text</span></button>`
               : "";
     const empty =
       all.length === 0

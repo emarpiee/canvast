@@ -218,7 +218,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
       btn("editnote", ICONS.filePenLine, "Edit note (or double-click it)"),
       btn("viewfile", ICONS.bookOpen, "Open it here (or double-click it)"),
       btn("makenote", ICONS.fileInput, "Make note files: the texts on a card become notes in the library, edited in the note panel"),
-      btn("open", ICONS.externalLink, desktopBridge() ? "Open in default app" : "Open in a new tab"),
+      btn("open", ICONS.externalLink, desktopBridge() ? "Open externally" : "Open in tab"),
       btn("copypng", ICONS.clipboardPlain, "Copy the picture to the clipboard as it looks now (crop and adjustments included)"),
       btn("bake", ICONS.copyPlus, "Make a new picture of it as it looks now, beside it"),
       btn("photocraft", ICONS.photoCraft, "Edit in PhotoCraft: the selected pictures (each in its own document, or as layers of one) or sheet (each object a layer); what it saves comes back to the library and the canvas"),

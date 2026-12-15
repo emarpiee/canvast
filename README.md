@@ -216,7 +216,7 @@ Outside your workspace folders, in the app's data folder (above):
 | Leave *Lock hidden names* on | While the hidden items are locked, the working copy keeps no hidden item's name |
 | Leave *Remember the Hidden password* off | The password is asked each time |
 | Lock the hidden items before leaving the computer | Closing the app locks them too |
-| Avoid *Open in default app* for hidden items | The other app may keep its own copy or recent-files entry |
+| Avoid *Open externally* for hidden items | The other app may keep its own copy or recent-files entry |
 | Use your system's disk encryption | It covers what the app does not |
 | Remember what each export keeps | A backup keeps hidden items encrypted; a ZIP of files or an exported folder does not |
 
@@ -1356,8 +1356,8 @@ Take a reference out of the app: download it or export it.
 | Paste in an image app or a note | **Copy**, or `Ctrl+C` | A picture as a PNG; a note as its words |
 | Paste in a file manager | **Copy file** (desktop app) | The real files, of any kind |
 | Drop in another program | Drag the card (desktop app); hold `Alt` if it is refused | The real files |
-| Open it elsewhere | **Open in default app** (desktop app) | Your system's app for that file |
-| Find it on disk | **Show in file manager** (desktop app) | Its folder, with the file selected |
+| Open it elsewhere | **Open externally** (desktop app) | Your system's app for that file |
+| Find it on disk | **Show in folder** (desktop app) | Its folder, with the file selected |
 | A `.canvast` archive, or download files | **Export** | |
 | All files as a plain ZIP | **Export**: sorted by file type or by folder | |
 | One folder and its subfolders | **Export the files…** (its ⋯ menu): a ZIP, or a folder in the desktop app | |
@@ -1368,10 +1368,10 @@ Take a reference out of the app: download it or export it.
 | *Copy file name*, *Paste* | The name as text; *Paste* brings a picture from the clipboard in, named by the text beside it when there is one and it is a file name, else by **Pasted picture name** (Settings > Saving to the library) |
 | **Copy file** | Desktop app; the same menu and a right click on a canvas: puts the real files on the clipboard, of any kind, to paste in a file manager |
 | **Dragging out** | Desktop app: drag a card onto a file manager or another program, as a copy; several selected go together, up to 1,000. If a program refuses it, hold `Alt` as you start the drag for a real file drag, which nothing inside the app receives. Hidden items stay in: use **Copy file** |
-| **Open in default app** | Desktop app; in the details, the right-click menu, and a file card's Actions bar on a canvas: opens an item's file in your system's app for that kind of file, for a file canvast cannot show, or to edit a picture elsewhere |
-| **Show in file manager** | Desktop app; in the details of one item, and its right-click menu: opens the item's folder with its file selected |
+| **Open externally** | Desktop app; in the details, the right-click menu, and a file card's Actions bar on a canvas: opens an item's file in your system's app for that kind of file, for a file canvast cannot show, or to edit a picture elsewhere |
+| **Show in folder** | Desktop app; in the details of one item, and its right-click menu: opens the item's folder with its file selected |
 | **Export the files…** | Writes the folder's files and those of its subfolders, under their names in the library: as a ZIP, or in the desktop app as a folder where you choose (outside the workspace), either keeping its folders (from the folder itself down) or with all the files together (two of the same name are numbered). Each file written to a folder is read back and checked against its SHA-256. In hidden mode it exports the hidden items in it, written readable after you confirm; outside hidden mode, only the shown ones |
-| **Hidden items** | No *Show in file manager*; *Open in default app* (in hidden mode, after asking once per session) opens a readable copy written to the app's own temporary folder, deleted when the hidden items are locked or canvast closes. Copying one to the system's clipboard, or **Copy file**, asks first, once a session: other programs can see and keep what is there. They cannot be dragged out. Outside hidden mode, hidden items' property names and values are never offered as suggestions, columns or sorts |
+| **Hidden items** | No *Show in folder*; *Open externally* (in hidden mode, after asking once per session) opens a readable copy written to the app's own temporary folder, deleted when the hidden items are locked or canvast closes. Copying one to the system's clipboard, or **Copy file**, asks first, once a session: other programs can see and keep what is there. They cannot be dragged out. Outside hidden mode, hidden items' property names and values are never offered as suggestions, columns or sorts |
 
 A picture pasted with no file name of its own (copied in a browser or another app) takes **Pasted picture name** (Settings > Saving to the library), with the same words in braces as a screenshot's name.
 
@@ -1955,7 +1955,7 @@ Show a project on a tablet on the same network, read-only, without copying it th
 | **The code and the folder's password** | Stay the same across starts, until you click **New code**, **New password** or **Set a password…** (at least 8 characters). Devices already allowed stay allowed. Five wrong codes in a row pause pairing for a minute |
 | **The desktop app as a guest** | Checks the fingerprint the first time (compare it with the sharing computer's *Settings > Sharing*) and then accepts only that certificate |
 | **Share on start** | Off by default. The hidden items are never shared at a start: you turn that on yourself each time |
-| **Activity** | *Settings > Sharing* lists what happened (devices allowed or refused, wrong codes, connected and left, the folder's sign-ins and files opened, with time and address) and the apps using the folder; **Open the log file** shows all of it (a file in the app's own settings folder, the latest megabyte and one older file). **Keep log** says how long: until canvast closes (at first), or 1, 7 or 30 days; what is older is deleted by itself. **Off** writes nothing down and deletes what was kept. A hidden item's name is never in it |
+| **Activity** | *Settings > Sharing* lists what happened (devices allowed or refused, wrong codes, connected and left, the folder's sign-ins and files opened, with time and address) and the apps using the folder; **Open log file** shows all of it (a file in the app's own settings folder, the latest megabyte and one older file). **Keep log** says how long: until canvast closes (at first), or 1, 7 or 30 days; what is older is deleted by itself. **Off** writes nothing down and deletes what was kept. A hidden item's name is never in it |
 
 | A folder for file managers | |
 | --- | --- |
@@ -2880,7 +2880,7 @@ See what was done, by you and by AI agents, and do it again or keep it: the **Ac
 | Two tabs | It opens on **You**: your actions (and your macros' steps). **AI agents**, there while **Settings > AI agents** is on: theirs, each row naming the agent that did it (as its program calls itself: Claude Code, Codex…) |
 | A row | Newest first, under when it was done (Just now, minutes ago, the hour): its command's icon in the colour of its kind of action as in the menus (Add, Delete, Move…), what was done, who did it when it was not plainly you (a key, the palette, a macro, an agent) and why it failed under it, and its state at the right: **DONE**, **FAILED**, **REFUSED** (not allowed, or yours only), **UNKNOWN** (no such command). The same action done again and again in a row (Move path, on whatever path) is one row with how many times; choosing it chooses every one. Hold the pointer on it for all of it |
 | On a row | Its buttons show under the pointer: the target shows what it made or changed on the canvas; the circling arrows do it again |
-| Choose rows | A row's box takes its icon's place under the pointer: tick them, or the box at the top for all: **Run again** does them in order, **Save as a macro…** keeps them as a [macro](#macros). A step that cannot be done again (a stroke, a drop) has no box |
+| Choose rows | A row's box takes its icon's place under the pointer: tick them, or the box at the top for all: **Run again** does them in order, **Save as macro…** keeps them as a [macro](#macros). A step that cannot be done again (a stroke, a drop) has no box |
 | Macros, Clear | At the top right: the play button opens the [macros](#macros); the bin clears all of this tab, the last hour, or what is older than an hour. Only the list is cleared: what was done stays done |
 | How long | Until canvast closes, or **Settings > AI agents > Activity keeps** an hour, a day or a week (older actions go by themselves). The last 500 at most |
 
@@ -3070,7 +3070,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Saturation in SVG and video | A filter cannot measure OKLab lightness: an exported SVG and a playing video or GIF take saturation away (and place colours on a gradient map) by luminance in linear light, the closest a filter comes. A strong colour's grey can then differ a little from the one on the canvas, which keeps its OKLab lightness |
 | Blur types, pixelate | SVG has only a soft blur: a motion, zoom or spin blur is written as a soft one of the same width, and pixelate is left out (the exported picture formats draw both). A playing video or GIF is adjusted by the browser's own filter, which has a soft blur only and no pixelate; its paused frame shows them |
 | Clipboard | Ctrl+C keeps the real objects for pasting back only while nothing else was copied: a picture copied for other apps pastes back as the objects only if the window kept the focus and the app copied nothing else in between (otherwise it comes back as a new picture, and shapes as an SVG import or a picture). A copy of a single picture, GIF or video is one PNG (a GIF or video is its current frame); files such as audio and PDF cannot be put on the system clipboard by a web page; Cut puts text only |
-| Video | Only what the built-in browser engine plays: HEVC (H.265) video, the format of many phones, does not play in the desktop app or in most browsers (the viewer says so; *Open in default app* plays it in the system's player), and shows as a card on Firefox for Android (it still plays from the player) |
+| Video | Only what the built-in browser engine plays: HEVC (H.265) video, the format of many phones, does not play in the desktop app or in most browsers (the viewer says so; *Open externally* plays it in the system's player), and shows as a card on Firefox for Android (it still plays from the player) |
 
 #### Scale and precision
 

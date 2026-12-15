@@ -861,7 +861,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
           unloadMedia();
           slideImg.hidden = false;
           // (the file is there, read whole: its format is one this app cannot play, as HEVC (H.265) video in most builds)
-          void thumbnail(`This ${isVideo ? "video" : "sound"}'s format cannot be played in this app (HEVC / H.265 video, for one). ${desktopBridge() ? "Open in default app (in its details) plays it in your system's app" : "Download it to play it in another app"}`);
+          void thumbnail(`This ${isVideo ? "video" : "sound"}'s format cannot be played in this app (HEVC / H.265 video, for one). ${desktopBridge() ? "Open externally (in its details) plays it in your system's app" : "Download it to play it in another app"}`);
           return;
         }
         if (token !== slideToken) return;

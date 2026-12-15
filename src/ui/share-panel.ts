@@ -147,7 +147,7 @@ export function mountSharing(host: HTMLElement, share: ShareCalls, row: SettingR
         testid: "share-activity-dialog",
         body: () =>
           (cur?.log.map((e) => row({ label: esc(e.what), help: `${esc(new Date(e.at).toLocaleString())}${e.who ? ` · ${esc(e.who)}` : ""}${e.address ? ` · ${esc(e.address)}` : ""}`, control: "" })).join("") || `<p class="set-help">Nothing yet.</p>`) +
-          (cur?.logDays === -1 ? "" : row({ label: "The whole log", help: `In a file in the app's settings folder (the latest megabyte, and one older file), deleted ${cur?.logDays ? `after ${plural(cur.logDays, "day")}` : "when canvast closes"}.`, control: btn("data-share-open-log", "Open the log file") })),
+          (cur?.logDays === -1 ? "" : row({ label: "The whole log", help: `In a file in the app's settings folder (the latest megabyte, and one older file), deleted ${cur?.logDays ? `after ${plural(cur.logDays, "day")}` : "when canvast closes"}.`, control: btn("data-share-open-log", "Open log file") })),
         onClick: (t) => void (t.closest("[data-share-open-log]") && share.call("openLog")),
       }),
     );
@@ -179,7 +179,7 @@ export function mountSharing(host: HTMLElement, share: ShareCalls, row: SettingR
             ? row({
                 label: "Address",
                 help: `${code(st.dav.url)} on this computer${st.dav.others.length ? `; ${st.dav.others.map(code).join(" ")} from other devices (Linux file managers write davs:// for https://)` : ""}. On this computer, while the Hidden items are open, it has them too, each decrypted only as it is read; a file manager may keep thumbnails of what it shows.`,
-                control: btn('data-share-open-dav data-testid="share-open-dav"', "Open in the file manager"),
+                control: btn('data-share-open-dav data-testid="share-open-dav"', "Open in folder"),
               })
             : "") +
           row({

@@ -248,7 +248,7 @@ test("Styles: a text style is saved from a picked text and put on another one (s
   await p.getByRole("spinbutton", { name: "Text size (px at this zoom)" }).press("Enter");
   await command(p, "panel.styles");
   await styleKind(p, "text");
-  await p.getByRole("button", { name: "Save from the text" }).click();
+  await p.getByRole("button", { name: "Save from text" }).click();
   await expect(p.getByTestId("styles-panel").locator(".style-card")).toHaveCount(1);
   await expect(p.getByTestId("styles-panel").locator(".style-card")).toContainText("30 px");
   // Another text takes it, and keeps being as wide as its words.

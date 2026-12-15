@@ -136,7 +136,7 @@ test("shortcuts: every key can be changed, to a key or a chord, with warnings; t
   await change("Lasso").click();
   await p.keyboard.press("Alt+q");
   await expect(note).toContainText("can open a menu");
-  await note.getByRole("button", { name: /Use Alt\+Q anyway/ }).click();
+  await note.getByRole("button", { name: /Use it anyway/ }).click();
   await expect(panel.locator('[data-key-row="tool.lasso"] .set-chip .set-key')).toHaveText("Alt+Q");
   // A chord with Ctrl and Shift: no warning. A second key is added beside the first, and a key can be taken away.
   await change("Undo").click();
@@ -145,7 +145,7 @@ test("shortcuts: every key can be changed, to a key or a chord, with warnings; t
   await panel.getByRole("button", { name: "Add a key for Undo" }).click();
   await p.keyboard.press("F7");
   await expect(note).toContainText("caret browsing"); // (a key the browser may take is asked about)
-  await note.getByRole("button", { name: /Use F7 anyway/ }).click();
+  await note.getByRole("button", { name: /Use it anyway/ }).click();
   await expect(panel.locator('[data-key-row="edit.undo"] .set-chip .set-key')).toHaveText(["Ctrl+Shift+U", "F7"]);
   await panel.getByRole("button", { name: "Take F7 away from Undo" }).click();
   await expect(panel.locator('[data-key-row="edit.undo"] .set-chip .set-key')).toHaveText(["Ctrl+Shift+U"]);

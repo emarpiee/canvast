@@ -2628,7 +2628,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         ${e?.present ? `<button type="button" class="assets-btn" data-action="download" data-testid="asset-download" title="Save a copy of the file">${ICONS.download}<span>Download</span></button>` : ""}
         ${
           !e?.present ? ""
-          : desktopBridge() ? (meta(e).hidden ? (session.storage?.hidden?.isOpen() ? `<button type="button" class="assets-btn" data-action="open-app" data-testid="asset-open-app" title="Open in the system's app">${ICONS.externalLink}<span>Open in default app</span></button>` : "") : `<button type="button" class="assets-btn" data-action="open-app" data-testid="asset-open-app" title="Open it in the app your system uses for this kind of file">${ICONS.externalLink}<span>Open in default app</span></button><button type="button" class="assets-btn" data-action="show-file" data-testid="asset-show-file" title="Show in the file manager">${ICONS.folderSearch}<span>Show in file manager</span></button>`)
+          : desktopBridge() ? (meta(e).hidden ? (session.storage?.hidden?.isOpen() ? `<button type="button" class="assets-btn" data-action="open-app" data-testid="asset-open-app" title="Open in the system's app">${ICONS.externalLink}<span>Open externally</span></button>` : "") : `<button type="button" class="assets-btn" data-action="open-app" data-testid="asset-open-app" title="Open it in the app your system uses for this kind of file">${ICONS.externalLink}<span>Open externally</span></button><button type="button" class="assets-btn" data-action="show-file" data-testid="asset-show-file" title="Show in the file manager">${ICONS.folderSearch}<span>Show in folder</span></button>`)
           : fileActionsOf(e.name, e.type).canOpen ? `<button type="button" class="assets-btn" data-action="open-tab" data-testid="asset-open-tab" title="Show it in a new browser tab">${ICONS.externalLink}<span>Open in tab</span></button>`
           : ""
         }
@@ -3612,8 +3612,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   /** The details panel's buttons that are commands (the others only show something, or edit the form in place). */
   const PANEL_COMMANDS: Readonly<Record<string, readonly [id: string, title: string, hint: string, risk: Risk]>> = {
-    "place": ["library.place", "Place on the canvas", "The item, on the open canvas", "edit"],
-    "place-all": ["library.placeAll", "Place them on the canvas", "The selected items, in a grid", "edit"],
+    "place": ["library.place", "Place on canvas", "The item, on the open canvas", "edit"],
+    "place-all": ["library.placeAll", "Place selected items", "The selected items, in a grid", "edit"],
     "favorite": ["library.favorite", "Favourite", "Add it to the favourites, or take it out", "edit"],
     "favorite-all": ["library.favoriteAll", "Favourites", "Add them to the favourites, or take them out", "edit"],
     "hide": ["library.hide", "Hide", "Into the hidden items, or back out", "confirm"],
@@ -3625,8 +3625,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     "delete-all": ["library.deleteUnused", "Delete the unused", "The selected that no canvas uses", "confirm"],
     "delete-everywhere": ["library.deleteEverywhere", "Delete everywhere", "The items and every use of them", "confirm"],
     "delete": ["library.delete", "Delete the item", "From the library, when nothing uses it", "confirm"],
-    "show": ["library.showOnCanvas", "Show where it is used", "The canvas with it, at it", "edit"],
-    "adopt-tag": ["library.adoptTag", "Add the suggested tag", "A tag it has on a canvas, on the item", "edit"],
+    "show": ["library.showOnCanvas", "Show on canvas", "The canvas with it, at it", "edit"],
+    "adopt-tag": ["library.adoptTag", "Add suggested tag", "A tag it has on a canvas, on the item", "edit"],
     "tag-all": ["library.tag", "Tag them", "One tag on every selected item", "edit"],
     "untag": ["library.untag", "Remove the tag", "From every selected item", "edit"],
     "field-remove": ["library.removeProperty", "Remove the property", "One property of its note", "edit"],
@@ -3634,14 +3634,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     "download": ["library.download", "Download the file", "Its file, to this device", "confirm"],
     "rename": ["library.rename", "Rename the item", "Give it a new name", "edit"],
     "rename-all": ["library.renameAll", "Rename them", "Enumerate, replace or add text", "edit"],
-    "open-tab": ["library.openTab", "Open in a new tab", "The file, as the browser shows it", "edit"],
+    "open-tab": ["library.openTab", "Open in tab", "The file, as the browser shows it", "edit"],
     "photocraft": ["library.photocraft", "Edit in PhotoCraft", "The picture in the photo editor", "edit"],
     "thumb": ["library.thumbnail", "Choose a thumbnail", "A picture of your own for its card", "edit"],
-    "thumb-all": ["library.thumbnailAll", "Choose a thumbnail for them", "One picture for every selected card", "edit"],
-    "open-app": ["library.openApp", "Open in its app", "The file, in this computer's app for it", "confirm"],
+    "thumb-all": ["library.thumbnailAll", "Choose thumbnails", "One picture for every selected card", "edit"],
+    "open-app": ["library.openApp", "Open externally", "The file, in this computer's app for it", "confirm"],
     "show-file": ["library.showFile", "Show the file", "In this computer's file manager", "edit"],
-    "add-mark": ["library.addBookmark", "Bookmark this page or view", "In the file's view", "edit"],
-    "props-in-note": ["library.propertiesInNote", "Properties in the note", "A note's properties at the top of the note, or in the details", "edit"],
+    "add-mark": ["library.addBookmark", "Bookmark this view", "In the file's view", "edit"],
+    "props-in-note": ["library.propertiesInNote", "Properties in note", "A note's properties at the top of the note, or in the details", "edit"],
   };
   /** The details' commands that show the person their own dialog first (ADR 0205: an agent's run is asked there, once). */
   const ASKS = new Set(["delete", "delete-all", "delete-everywhere"]);

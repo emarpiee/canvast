@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.125 — The last long buttons (2026-12-15)
+
+- **Changed:** **Open externally**, **Show in folder**, **Open in tab**, **Import to library**, **Save as macro…** and more say in three words or fewer what they said in four to seven, in the menus too ([Taking files out](README.md#taking-files-out))
+
+### For developers
+
+- `check:titles` reads the words after a button's icon, those given to a file's own button maker, and the tables of commands
+
 ## 1.4.124 — Buttons of three words at most (2026-12-15)
 
 - **Changed:** every button says what it does in three words or fewer, and its tooltip says the rest: **Select objects**, **Save recent actions…**, **Import palette file** and 14 more ([The interface](README.md#the-interface-settings-and-keys))

@@ -532,7 +532,7 @@ const DEVICE_DATA_CARD = `<div class="set-info set-card" data-device-data><h3>Wh
              <li><strong>The list of recent workspaces</strong> (workspaces.json, partitions.json): their folders' paths.</li>
              <li><strong>Hidden items opened in another app</strong>: readable copies in the system's temporary folder (canvast-opened-…), deleted when the hidden items are locked, when the app closes, and at the next start.</li></ul>
              <p class="set-help">Working copies of workspaces this computer no longer opens are removed after a month. For full privacy:</p>
-             <ul class="set-list"><li>Leave <em>Lock hidden names</em> on (above).</li><li>Leave <em>Remember the Hidden password</em> off.</li><li>Lock the hidden items (Lock now, below) before you leave the computer: leaving hidden mode does not lock them; closing the app does.</li><li>Avoid <em>Open in default app</em> for hidden items: the other app may keep its own copy, thumbnail or recent-files entry.</li><li>Use your system's disk encryption: the working copy and the temporary folder are on this disk.</li><li>A backup keeps hidden items encrypted; a ZIP of files or an exported folder does not.</li></ul></div>`;
+             <ul class="set-list"><li>Leave <em>Lock hidden names</em> on (above).</li><li>Leave <em>Remember the Hidden password</em> off.</li><li>Lock the hidden items (Lock now, below) before you leave the computer: leaving hidden mode does not lock them; closing the app does.</li><li>Avoid <em>Open externally</em> for hidden items: the other app may keep its own copy, thumbnail or recent-files entry.</li><li>Use your system's disk encryption: the working copy and the temporary folder are on this disk.</li><li>A backup keeps hidden items encrypted; a ZIP of files or an exported folder does not.</li></ul></div>`;
 
 const NEW_KEY_TIP = "A new key for the hidden items, every file encrypted again with it: old copies of hidden.json and the old password then open nothing.";
 const LOCK_TIP = "Lock the hidden items: nothing opens them, here or on a shared device, until the password is typed again.";
@@ -1211,7 +1211,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
         keyNote("");
         const why = [v.level === "warn" ? v.why : "", owners.length ? `${shown} is already the key for ${owners.map((o) => o.name).join(" and ")}.` : ""].filter(Boolean).join(" ");
         pending = { id, mode, ...(from ? { from } : {}), combo, owners, why };
-        askNote(why, owners.length ? `Use ${shown} for ${nameOf(id)}, not for ${owners.map((o) => o.name).join(" and ")}` : `Use ${shown} anyway`);
+        askNote(why, owners.length ? "Use it here" : "Use it anyway");
       } else {
         bind(id, mode, combo, [], from);
         keyNote(`${nameOf(id)}: ${shown}.${v.level === "note" ? " " + v.why : ""}`);
