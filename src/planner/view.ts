@@ -783,6 +783,18 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (at) return taskMenu(task, at), true;
     return false;
   };
+  // (a middle click on a note of the list opens it in a new tab, as a browser's link; its press does not start the browser's scrolling)
+  // view-state: (which tab shows a note)
+  root.addEventListener("mousedown", (e) => {
+    if (e.button === 1 && (e.target as HTMLElement).closest(".pl-note[data-note]")) e.preventDefault();
+  });
+  // view-state: (which tab shows a note)
+  root.addEventListener("auxclick", (e) => {
+    const note = e.button === 1 ? (e.target as HTMLElement).closest<HTMLElement>(".pl-note[data-note]") : null;
+    if (!note) return;
+    e.preventDefault();
+    void openNote(note.dataset["note"]!, "tab");
+  });
   // (a right click opens the menu of what is under it: a kanban of the sidebar, as its ⋯; a note; an event; a day; a task)
   // commands: planner.renameBoard, planner.removeNote, planner.saveEvent, planner.removeEvent, planner.openDay, planner.setTask
   root.addEventListener("contextmenu", (e) => {

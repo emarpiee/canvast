@@ -87,11 +87,11 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(view(p).locator(".pl-note")).toHaveCount(1);
   await expect(view(p).locator(".pl-note-title")).toHaveText("Shopping");
   await view(p).locator(".pl-search").fill("");
-  // Tabs and splits: Ctrl+click opens a note in a new tab (the first stays open); a new note opens in a tab of its own, never in place
+  // Tabs and splits: a middle click (as Ctrl+click) opens a note in a new tab (the first stays open); a new note opens in a tab of its own, never in place
   // of the one open; the properties follow the focused tab; a tab dragged onto a note's right edge splits it there; its × closes it.
   const tabsOf = view(p).locator(".pl-ntab");
   const shown = view(p).locator(".pl-group.is-active .pl-tab-page:not([hidden]) .cm-content");
-  await view(p).locator(".pl-note").filter({ hasText: "Shopping" }).click({ modifiers: ["ControlOrMeta"] });
+  await view(p).locator(".pl-note").filter({ hasText: "Shopping" }).click({ button: "middle" });
   await expect(tabsOf).toHaveCount(2);
   await expect(shown).toContainText("paper");
   await expect(view(p).locator(".pl-note.is-open")).toHaveCount(2);

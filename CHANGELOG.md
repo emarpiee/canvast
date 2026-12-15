@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.98 — Middle click opens a note in a tab (2026-12-15)
+
+- **Added:** a middle click on a note in the Notes view's list opens it in a new tab, as Ctrl+click does ([Tabs and splits](README.md#tabs-and-splits))
+
 ## 1.4.97 — Hidden and other notes together (2026-12-15)
 
 - **Added:** the Notes view shows hidden notes beside the others while the hidden items are open: a **Hidden** part of the sidebar (in hidden mode, **Not hidden**) with their folders and tags, a closed eye on a hidden note; no need to leave or enter hidden mode to write either ([The Notes view](README.md#the-notes-view))
