@@ -8,7 +8,8 @@ import { morph } from "../ui/redraw";
 import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
-import { readBoard } from "./kanban";
+import { cardText, readBoard } from "./kanban";
+import { taskChips } from "./parts";
 import { markdownHtml } from "./parts";
 import { cardContent, cardDialog, cardParts, columnDialog } from "./card-dialog";
 import type { PlannerStore } from "./store";
@@ -21,6 +22,10 @@ import type { PlannerStore } from "./store";
  * kanban shows in the Notes view, the library's viewer and beside a canvas.
  */
 
+
+/** A card's content longer than this is cut on the kanban (a fade, and Show all). */
+const LONG_CARD_LINES = 10;
+const LONG_CARD_CHARS = 600;
 
 export class BoardView {
   private name: string;
@@ -60,6 +65,22 @@ export class BoardView {
   /** One drawing at a time: asked again while one reads, it is drawn once more after (never a pile of drawings behind each other). */
   private rendering: Promise<void> | null = null;
   private again = false;
+  /** The words of the card `el` is in (as its file writes them). */
+  private cardAt(el: HTMLElement): string | null {
+    const li = el.closest<HTMLElement>("[data-card]"), col = li?.closest<HTMLElement>("[data-col]");
+    return li && col ? (this.cards[Number(col.dataset["col"])]?.[Number(li.dataset["card"])] ?? null) : null;
+  }
+  /** The cards' words at the last drawing, by column and place. */
+  private cards: string[][] = [];
+  /** The long cards shown whole (by their words), and the markup of a card's content: past LONG_CARD it is cut with a fade and Show all. */
+  private readonly whole = new Set<string>();
+  private moreHtml(card: { text: string; more: string[] }): string {
+    if (!card.more.length) return "";
+    const body = cardContent(card.more);
+    const long = card.more.length > LONG_CARD_LINES || body.length > LONG_CARD_CHARS || /!\[/.test(body); // (a picture: its height is not known)
+    const open = long && this.whole.has(card.text);
+    return `<div class="pl-card-more me-doc${long ? " is-long" : ""}${open ? " is-whole" : ""}">${markdownHtml(body)}</div>${long ? `<button type="button" class="pl-more pl-card-all" data-card-all data-view-state aria-expanded="${open}">${open ? "Show less" : "Show all"}</button>` : ""}`;
+  }
   /** The column edges already bound (the kanban is changed in place: an edge kept is bound once). */
   private readonly wired = new WeakSet<HTMLElement>();
   private render(): Promise<void> {
@@ -84,12 +105,13 @@ export class BoardView {
     const cols = b.columns.map((c) => c.cards.map((card) => {
       const p = cardParts(card.text);
       for (const tag of p.tags) all.add(tag.toLowerCase());
-      return { card, p: { title: p.title, tags: p.tags.map((x) => x.toLowerCase()) } };
+      return { card, p: { title: p.title, tags: p.tags.map((x) => x.toLowerCase()), task: p.task } };
     }));
     for (const tag of [...this.tags]) if (!all.has(tag)) this.tags.delete(tag);
     const shows = (p: { tags: string[] }): boolean => [...this.tags].every((x) => p.tags.includes(x));
+    this.cards = b.columns.map((c) => c.cards.map((card) => card.text));
     const flat = cols.flat();
-    this.state = { cards: flat.length, done: 0, shown: flat.filter((x) => shows(x.p)).length };
+    this.state = { cards: flat.length, done: flat.filter((x) => x.card.checked).length, shown: flat.filter((x) => shows(x.p)).length };
     this.onState?.(this.state);
     const widths = this.store.deps.settings.get("planner.widths");
     const bar = `<div class="pl-board-bar"><div class="pl-board-tags">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}</div><label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
@@ -104,7 +126,7 @@ export class BoardView {
         return `<section class="pl-col${c.colour ? " has-colour" : ""}" data-col="${ci}" aria-label="${esc(c.title)}"${ink}>
           <header class="pl-col-head" title="Hold and drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Click to rename it">${esc(c.title)}</button><button type="button" class="layer-btn" data-col-edit data-command="planner.columnColour" aria-label="Edit the column ${esc(c.title)}" title="Its title and colour">${ICONS.pencil}</button><button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.moveColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
           <ol class="pl-cards" data-cards="${ci}">${cols[ci]!
-            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)};--card-ink:var(${inkOn(card.colour)})"` : ""} title="Hold and drag to move it"><div class="pl-card-head"><span class="pl-card-text" data-card-title data-command="planner.editCard" title="Click to rename it">${esc(p.title)}</span><button type="button" class="layer-btn pl-card-edit" data-card-edit data-command="planner.editCard" aria-label="Edit the card" title="Its title, content, tags and colour">${ICONS.pencil}</button></div>${card.more.length ? `<div class="pl-card-more me-doc">${markdownHtml(cardContent(card.more))}</div>` : ""}${p.tags.length ? `<div class="pl-card-tags">${p.tags.map((x) => `<span class="pl-card-tag">${esc(x)}</span>`).join("")}</div>` : ""}</li>`)
+            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}${card.checked ? " is-checked" : ""}" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)};--card-ink:var(${inkOn(card.colour)})"` : ""} title="Hold and drag to move it"><div class="pl-card-head"><span class="pl-card-text" data-card-title data-command="planner.editCard" title="Click to rename it">${esc(p.title)}</span><button type="button" class="layer-btn pl-card-edit" data-card-edit data-command="planner.editCard" aria-label="Edit the card" title="Its title, content, tags and colour">${ICONS.pencil}</button></div>${this.moreHtml(card)}${((chips) => (chips ? `<div class="pl-chips pl-card-chips">${chips}</div>` : ""))(taskChips(card.checked ? { ...p.task, status: "x" } : p.task))}${p.tags.length ? `<div class="pl-card-tags">${p.tags.map((x) => `<span class="pl-card-tag">${esc(x)}</span>`).join("")}</div>` : ""}</li>`)
             .join("")}</ol>
           <footer class="pl-col-foot"><button type="button" class="pl-add-btn" data-add-card="${ci}" data-top data-command="planner.addCard" aria-label="Add a card at the top of ${esc(c.title)}" title="Add a card at the top">${ICONS.addTop}</button><button type="button" class="pl-add-btn" data-add-card="${ci}" data-command="planner.addCard" aria-label="Add a card at the end of ${esc(c.title)}" title="Add a card at the end">${ICONS.addEnd}</button></footer>
         </section>${colGripHtml("Resize the column", `data-col-grip="${esc(c.title)}"`)}`;
@@ -158,6 +180,13 @@ export class BoardView {
     el.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       const colOf = (x: HTMLElement): number => Number(x.closest<HTMLElement>("[data-col]")!.dataset["col"]);
+      // (a long card shown whole on the kanban, or cut again: only the view)
+      const all = t.closest<HTMLElement>("[data-card-all]");
+      if (all) {
+        const k = this.cardAt(all);
+        if (k) (this.whole.has(k) ? this.whole.delete(k) : this.whole.add(k)), void this.render();
+        return;
+      }
       const more = t.closest<HTMLElement>("[data-col-more]");
       if (more) return this.columnMenu(more, colOf(more));
       const colEdit = t.closest<HTMLElement>("[data-col-edit]");
@@ -189,10 +218,25 @@ export class BoardView {
     el.addEventListener("change", (e) => {
       if ((e.target as HTMLElement).matches("[data-titles-only]")) (this.titlesOnly = (e.target as HTMLInputElement).checked), el.querySelector(".pl-board")?.classList.toggle("is-titles", this.titlesOnly);
     });
-    // commands: (Enter on a card opens it: planner.editCard)
+    // (Alt with an arrow moves a card up and down in its column, left and right to the next one; the focus goes with it)
+    // commands: planner.editCard (Enter opens a card), planner.moveCard (Alt with an arrow)
     el.addEventListener("keydown", (e) => {
       const t = e.target as HTMLElement;
-      if (e.key === "Enter" && t.matches(".pl-card")) this.open(t);
+      if (e.key === "Enter" && t.matches(".pl-card")) return this.open(t);
+      const step = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+      if (!e.altKey || !step || !t.matches(".pl-card[data-card]")) return;
+      e.preventDefault();
+      const col = Number(t.closest<HTMLElement>("[data-col]")!.dataset["col"]), card = Number(t.dataset["card"]);
+      const cols = this.el.querySelectorAll("[data-cards]").length;
+      const toCol = col + step[0]!;
+      if (toCol < 0 || toCol >= cols) return;
+      const size = this.el.querySelectorAll(`[data-cards="${toCol}"] > .pl-card[data-card]`).length;
+      // (the place before the move, as planner.moveCard takes it: one down is two places on, under its own)
+      const toCard = step[1] === 1 ? card + 2 : step[1] === -1 ? card - 1 : Math.min(card, size);
+      if (toCard < 0 || (step[1] === 1 && card + 1 >= size)) return;
+      const at = step[1] ? (step[1] === 1 ? card + 1 : card - 1) : Math.min(card, size);
+      void this.nextDrawing().then(() => this.el.querySelector<HTMLElement>(`[data-cards="${toCol}"] > [data-card="${at}"]`)?.focus());
+      void this.run("planner.moveCard", { fromCol: col, fromCard: card, toCol, toCard });
     });
     this.wireDrag();
   }
@@ -446,11 +490,11 @@ export class BoardView {
     void this.store.readText(this.hash).then((text) => {
       const c = text ? readBoard(text).columns[col]?.cards[card] : undefined;
       if (!c || !title.isConnected) return;
-      const { title: now, tags } = cardParts(c.text);
+      const { title: now, tags, task } = cardParts(c.text);
       const last = !li.nextElementSibling;
       this.writeIn(title, now, "The card's title", "planner.editCard", (v, enter) => {
         const next = enter && last ? this.nextDrawing() : null;
-        if (v && v !== now) void this.run("planner.editCard", { col, card, was: c.text, text: [v, ...tags.map((x) => `#${x}`)].join(" ") });
+        if (v && v !== now) void this.run("planner.editCard", { col, card, was: c.text, text: cardText(task, v, tags) });
         else void this.render();
         if (next) void next.then(() => this.addCard(col, false));
       });

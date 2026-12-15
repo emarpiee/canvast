@@ -1,3 +1,5 @@
+import { type Task, readTasks, writeTask } from "./tasks";
+
 /**
  * A board is an ordinary Markdown note, written as Obsidian's Kanban plugin writes one, so the same file is a board in both:
  *
@@ -174,11 +176,14 @@ export function cardLines(text: string): Array<{ col: number; card: number; line
 const TAG = /(^|\s)#([\p{L}\p{N}_/-]+)/gu;
 /** A card's content lines without the indent that puts them under it. */
 export const cardContent = (body: readonly string[]): string => body.map((l) => l.replace(/^(?: {1,4}|\t)/, "").trimEnd()).join("\n");
-/** A card's words: its title (tags taken out) and its tags. */
-export const cardParts = (text: string): { title: string; tags: string[] } => ({
-  title: text.replace(TAG, " ").replace(/\s+/g, " ").trim(),
-  tags: [...text.matchAll(TAG)].map((m) => m[2]!),
-});
+/** A card's words: its title (tags and marks taken out), its tags, and the task it is (its day, reminder, repeat, priority: tasks.ts). */
+export function cardParts(text: string): { title: string; tags: string[]; task: Task } {
+  const task = readTasks(`- [ ] ${text}`)[0] ?? ({ line: 0, raw: "- [ ] ", status: " ", text, tags: [], priority: 0, heading: "", depth: 0 } satisfies Task);
+  return { title: task.text.replace(TAG, " ").replace(/\s+/g, " ").trim(), tags: [...task.text.matchAll(TAG)].map((m) => m[2]!), task };
+}
+/** A card's line from its title and tags, its marks kept from `task` (a change of its day or reminder given in `change`). */
+export const cardText = (task: Task, title: string, tags: readonly string[], change: Partial<Pick<Task, "due" | "remind">> = {}): string =>
+  writeTask({ ...task, ...change, raw: "- [ ] ", status: " ", text: [title, ...tags.map((x) => `#${x}`)].join(" ") }).replace(/^- \[ \] /, "");
 
 /** A board as a kanban `.json` (the common kanban JSON: `list`, `data`, `items`), which imports again: ids from 1, colours as hex without their #. */
 export function boardToJson(b: Board): { list: number[]; data: Record<number, unknown>; items: Record<number, unknown> } {

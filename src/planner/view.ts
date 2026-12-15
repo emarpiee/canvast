@@ -392,7 +392,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (!boardName && boards[0]) boardName = boards[0].name;
     $(`[data-side="boards"]`).innerHTML = `<div class="pl-side-group">${boards.map((r) => {
       const open = store.tasksOf(r.hash).filter((t) => !isDone(t)).length;
-      return `<button type="button" class="pl-side-row${r.name === boardName ? " is-on" : ""}" data-board-pick="${esc(r.hash)}" data-view-state aria-pressed="${r.name === boardName}">${ICONS.columns3}<span class="pl-side-name">${esc(r.title)}</span><span class="pl-count">${open || ""}</span></button>`;
+      // (its name whole on hover; its ⋯, or a right click, for what is done to the kanban itself)
+      return `<div class="pl-side-line"><button type="button" class="pl-side-row${r.name === boardName ? " is-on" : ""}" data-board-pick="${esc(r.hash)}" data-view-state aria-pressed="${r.name === boardName}" title="${esc(r.title)}">${ICONS.columns3}<span class="pl-side-name">${esc(r.title)}</span><span class="pl-count">${open || ""}</span></button><button type="button" class="side-more" data-board-more="${esc(r.hash)}" data-command="planner.renameBoard" aria-haspopup="menu" aria-label="${esc(r.title)}: more" title="Rename, duplicate, export, delete">${ICONS.ellipsis}</button></div>`;
     }).join("")}</div><button type="button" class="assets-btn pl-side-new" data-command="planner.newBoard" data-new-board>${ICONS.plus}New kanban</button>`;
     const page = $("[data-board-page]");
     const row = store.named(boardName);
@@ -412,6 +413,32 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (pageBoard.state) boardStatus(pageBoard.state);
   };
 
+  /** A kanban's own menu (its ⋯ in the sidebar, a right click on it): rename, duplicate, export, its text, the Library, delete. */
+  const boardMenu = (anchor: HTMLElement, hash: string): void => {
+    const r = store.row(hash);
+    if (!r) return;
+    openMoreMenu(anchor, [
+      { label: "Rename", icon: ICONS.textCursorInput, hint: "Its name, and its file's", command: "planner.renameBoard", run: () => void promptDialog({ title: "Rename the kanban", lines: [], value: r.title, confirmLabel: "Rename" }).then(async (v) => {
+        if (!v?.trim()) return;
+        const res = await runCommand("planner.renameBoard", { board: r.hash, name: v.trim() });
+        if (!res.ok) return say(res.error);
+        if (boardName === r.name && typeof res.value === "string") boardName = res.value;
+        render();
+      }) },
+      { label: "Duplicate", icon: ICONS.copy, hint: "A copy with its columns and cards", command: "planner.duplicateBoard", run: () => void pressCommand("planner.duplicateBoard", { board: r.hash }) },
+      { label: "Export", icon: ICONS.download, hint: "As a .json or its note (.md)", command: "planner.exportBoard", run: () => undefined, sub: [
+        { label: "Kanban JSON (.json)", icon: ICONS.download, hint: "Opens in other kanban apps", command: "planner.exportBoard", run: () => void pressCommand("planner.exportBoard", { board: r.hash, format: "json" }) },
+        { label: "Markdown (.md)", icon: ICONS.fileText, hint: "The kanban note itself", command: "planner.exportBoard", run: () => void pressCommand("planner.exportBoard", { board: r.hash, format: "md" }) },
+      ] },
+      { label: "Open as text", icon: ICONS.fileText, hint: "Its note, in the notes editor", command: "go.notes", run: () => void show("notes", {}).then(() => openNote(r.hash, "tab", true)) },
+      { label: "Show in Library", icon: ICONS.images, hint: "Its file among the others", command: "go.library", run: () => h.showInLibrary(r.hash) },
+      { label: "Delete", icon: ICONS.trash2, hint: "Its note, with its cards", danger: true, sep: true, command: "planner.removeBoard", run: () => void confirmDialog({ title: `Delete “${r.title}”?`, lines: [`Its ${plural(store.tasksOf(r.hash).length, "card")} go with it.`], confirmLabel: "Delete", danger: true }).then((yes) => {
+        if (!yes) return;
+        if (boardName === r.name) boardName = "";
+        void run("planner.removeBoard", { board: r.hash });
+      }) },
+    ], "Kanban");
+  };
   /** The status bar on the Kanban page: its cards, and how many the tags show. */
   const boardStatus = (st: { cards: number; shown: number }): void => setStatus(bar, [esc(plural(st.cards, "card")), st.shown !== st.cards && esc(`${st.shown} shown`)], "");
 
@@ -582,6 +609,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       return void taskDialog(store, at, { openNote: () => void pressCommand("go.notes", { tab: "notes", open: at.note }) });
     }
     // boards
+    const bm = t.closest<HTMLElement>("[data-board-more]");
+    if (bm) return boardMenu(bm, bm.dataset["boardMore"]!);
     const bp = t.closest<HTMLElement>("[data-board-pick]");
     if (bp) return void ((boardName = store.row(bp.dataset["boardPick"]!)?.name ?? ""), renderBoardsSide());
     if (t.closest("[data-board-text]")) {
@@ -651,6 +680,13 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
   });
   const firstCal = (): string | null => store.calendars().find((c) => !hiddenCals.has(c.row.name))?.row.hash ?? null;
+  // commands: (a right click on a kanban of the sidebar opens its menu: planner.renameBoard and the others, as its ⋯)
+  root.addEventListener("contextmenu", (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-board-pick]");
+    if (!row) return;
+    e.preventDefault();
+    boardMenu(row, row.dataset["boardPick"]!);
+  });
   // view-state: (a double-click on a day makes an event there by planner.saveEvent's dialog)
   root.addEventListener("dblclick", (e) => {
     const day = (e.target as HTMLElement).closest<HTMLElement>(".pl-day");

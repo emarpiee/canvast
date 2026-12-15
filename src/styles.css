@@ -3840,6 +3840,10 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .pl-side-line { display: flex; align-items: center; gap: var(--s-1); min-height: var(--tree-row-h); }
 .pl-side-line > .tree-twist { margin-left: calc(var(--depth, 0) * var(--tree-indent)); }
 .pl-side-line > .pl-side-row { flex: 1; min-width: 0; }
+/* (a row's ⋯ shows on hover and focus; on a touch screen always) */
+.pl-side-line > .side-more { visibility: hidden; }
+.pl-side-line:is(:hover, :focus-within) > .side-more { visibility: visible; }
+@media (hover: none) { .pl-side-line > .side-more { visibility: visible; } }
 .pl-side-key { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hud-muted); }
 .pl-side-row { display: flex; align-items: center; gap: var(--s-4); min-height: var(--tree-row-h); padding: 0 var(--s-4) 0 calc(var(--s-4) + var(--depth, 0) * var(--tree-indent)); border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; font: var(--font-control); text-align: left; cursor: pointer; }
 .pl-side-row:hover { background: var(--hud-hover); }
@@ -3960,8 +3964,10 @@ button.pl-chip:hover { background: var(--hud-hover); }
 .pl-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
 .pl-swatch { width: var(--chip-btn); height: var(--chip-btn); padding: 0; display: inline-grid; place-items: center; border-radius: var(--r-dot); border: var(--line-w) solid var(--hud-border); background: var(--sw, transparent); color: var(--hud-muted); cursor: pointer; }
 .pl-swatch[aria-checked="true"] { box-shadow: 0 0 0 var(--ring-w) var(--hud-bg), 0 0 0 var(--ring-w-strong) var(--hud-fg); }
-.pl-card-dlg { width: min(640px, calc(100vw - 2 * var(--s-6))); }
-.pl-card-editor { min-height: calc(var(--list-h) * 6); max-height: 50vh; display: flex; flex-direction: column; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); overflow: auto; }
+.pl-card-dlg { width: min(900px, calc(100vw - 2 * var(--s-6))); }
+/* (the card's window and its content are sized by their corner: the window both ways, the content's box taller or shorter) */
+dialog.pl-card-dlg[data-testid="card-dialog"] { resize: both; overflow: auto; min-width: min(420px, 100vw); min-height: calc(var(--list-h) * 12); max-width: calc(100vw - 2 * var(--s-6)); max-height: calc(100vh - 2 * var(--s-6)); }
+.pl-card-editor { height: min(45vh, calc(var(--list-h) * 16)); min-height: calc(var(--list-h) * 4); resize: vertical; display: flex; flex-direction: column; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); overflow: auto; }
 /* The kanban: columns are panels (a head in a stronger tone, the cards inside, two add buttons under them, a + after the
    last), cards sit in them as tiles (title and pencil, content drawn as a note's page, small tags). A held card or column tilts and
    follows the pointer; where it lands shows faded. */
@@ -3982,7 +3988,13 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pl-card-head { display: flex; align-items: flex-start; gap: var(--s-2); }
 .pl-card-head > .pl-card-text { flex: 1; min-width: 0; font: var(--text-md)/1.35 var(--font-ui); cursor: text; }
 .pl-card-edit { flex: none; margin: calc(-1 * var(--s-1)) calc(-1 * var(--s-2)) 0 0; }
-.pl-card-more { font-size: var(--text-sm); max-height: calc(var(--list-h) * 10); overflow: hidden; }
+.pl-card-more { font-size: var(--text-sm); }
+/* (a long card's content cut, fading out, with Show all under it; shown whole once asked) */
+.pl-card-more.is-long:not(.is-whole) { max-height: calc(var(--list-h) * 8); overflow: hidden; mask-image: linear-gradient(to bottom, black 65%, transparent); }
+.pl-card-all { margin-top: calc(-1 * var(--s-2)); }
+.pl-card.has-colour .pl-card-all { color: inherit; text-decoration: underline; }
+.pl-card-chips .pl-chip { min-height: 0; font-size: var(--text-xs); }
+.pl-card.has-colour .pl-card-chips .pl-chip { color: inherit; border-color: currentColor; }
 .pl-card-more.me-doc { background: transparent; padding: 0; }
 .pl-card-more > :first-child { margin-top: 0; }
 .pl-card-more > :last-child { margin-bottom: 0; }

@@ -10,7 +10,8 @@ import { type Day, type Priority, type Repeat, addDays, daysBetween, isDay, isTi
  * Reading never changes a note; each change rewrites the one line (and, for a repeat done, adds the next one above it).
  */
 
-export type Status = " " | "/" | "x" | "-";
+/** `[ ]` to do, `[/]` doing, `[x]` done, `[-]` dropped; any other mark (`[>]`, `[!]`, …) is kept as written and counts as to do. */
+export type Status = string;
 
 export interface Task {
   /** Its line in the file, from 0. */
@@ -33,21 +34,43 @@ export interface Task {
   heading: string;
   /** How deep in a list (0 at the left). */
   depth: number;
+  /** The priority mark as written (🔺 highest and ⏬ lowest are kept when the priority is not changed). */
+  mark?: string | undefined;
+  /** Other apps' marks kept as written (➕ created, ❌ cancelled, 🆔 its id, ⛔ waits for, 🏁 on completion): not in its words. */
+  extra?: string[] | undefined;
+  /** Its day and time written as Obsidian's Kanban writes a card's (`@{2026-12-20}`, `@@{09:30}`): written back the same way. */
+  atStyle?: boolean | undefined;
 }
 
-const LINE = /^(\s*)([-*+]|\d+[.)])\s+\[(.)\]\s?(.*)$/;
+// (in a quote or a callout too: "> - [ ] …")
+const LINE = /^((?:\s*>)*\s*)([-*+]|\d+[.)])\s+\[(.)\]\s?(.*)$/;
 const MARK: Record<string, "due" | "scheduled" | "start" | "done"> = { "📅": "due", "⏳": "scheduled", "🛫": "start", "✅": "done" };
-const PRIORITY: Record<string, Priority> = { "⏫": 3, "🔼": 2, "🔽": 1, "🔺": 3 };
+const PRIORITY: Record<string, Priority> = { "⏫": 3, "🔼": 2, "🔽": 1, "🔺": 3, "⏬": 1 };
 const PRIORITY_MARK: Record<Priority, string> = { 0: "", 1: "🔽", 2: "🔼", 3: "⏫" };
 const TAG = /(?:^|\s)#([\p{L}\p{N}_/-]+)/gu;
 
-const statusOf = (c: string): Status => (c === "x" || c === "X" ? "x" : c === "/" ? "/" : c === "-" ? "-" : " ");
-export const isDone = (t: Pick<Task, "status">): boolean => t.status === "x" || t.status === "-";
+const statusOf = (c: string): Status => c;
+export const isDone = (t: Pick<Task, "status">): boolean => t.status === "x" || t.status === "X" || t.status === "-";
 
 /** The marks of a task's words, and its words without them. */
 function readMarks(body: string): Omit<Task, "line" | "raw" | "status" | "heading" | "depth"> {
   const out: Omit<Task, "line" | "raw" | "status" | "heading" | "depth"> = { text: "", tags: [], priority: 0 };
   let s = body;
+  s = s.replace(/(?:➕|❌)️?\s*\d{4}-\d{2}-\d{2}|🆔️?\s*[\w-]+|⛔️?\s*[\w-]+(?:\s*,\s*[\w-]+)*|🏁️?\s*\w+/gu, (m) => ((out.extra ??= []).push(m.replace(/\s+/g, " ")), " "));
+  // a kanban card's day and time as Obsidian's Kanban writes them: @{day} and @@{time} (a reminder on that day)
+  s = s.replace(/@@\{(\d{1,2}:\d{2})\}/u, (m, t: string) => {
+    const time = t.padStart(5, "0");
+    if (!isTime(time)) return m;
+    out.remind = { day: "", time };
+    out.atStyle = true;
+    return " ";
+  });
+  s = s.replace(/(?<!@)@\{(\d{4}-\d{2}-\d{2})\}/u, (m, d: string) => {
+    if (!isDay(d)) return m;
+    out.due = d;
+    out.atStyle = true;
+    return " ";
+  });
   // ⏰ day time (or ⏰ time: on its due day, filled in below)
   s = s.replace(/⏰️?\s*(?:(\d{4}-\d{2}-\d{2})\s+)?(\d{1,2}:\d{2})/u, (_m, d: string | undefined, t: string) => {
     const time = t.padStart(5, "0");
@@ -58,13 +81,17 @@ function readMarks(body: string): Omit<Task, "line" | "raw" | "status" | "headin
     if (isDay(d)) out[MARK[e]!] = d;
     return " ";
   });
-  s = s.replace(/🔁️?\s*((?:every\s+[^📅⏳🛫✅⏰⏫🔼🔽🔺#]+?)|daily|weekly|monthly|yearly)(?=\s*(?:$|[📅⏳🛫✅⏰⏫🔼🔽🔺#]))/u, (m, r: string) => {
-    const rep = parseRepeat(r.replace(/\s+when done$/i, ""));
+  s = s.replace(/🔁️?\s*((?:every\s+[^📅⏳🛫✅⏰⏫🔼🔽🔺⏬#]+?)|daily|weekly|monthly|yearly)(?=\s*(?:$|[📅⏳🛫✅⏰⏫🔼🔽🔺⏬#]))/u, (m, r: string) => {
+    const rep = parseRepeat(r);
     if (!rep) return m;
     out.repeat = rep;
     return " ";
   });
-  s = s.replace(/[⏫🔼🔽🔺]️?/gu, (e) => ((out.priority = Math.max(out.priority, PRIORITY[e.replace("️", "")] ?? 0) as Priority), " "));
+  s = s.replace(/[⏫🔼🔽🔺⏬]️?/gu, (e) => {
+    const k = e.replace("️", ""), p = PRIORITY[k] ?? 0;
+    if (p >= out.priority) (out.priority = p), (out.mark = k);
+    return " ";
+  });
   if (out.remind && !out.remind.day) {
     const d = out.due ?? out.scheduled;
     if (d) out.remind.day = d;
@@ -102,23 +129,31 @@ export function readTasks(text: string): Task[] {
     }
     const m = LINE.exec(l);
     if (!m) continue;
-    out.push({ line: i, raw: l, status: statusOf(m[3]!), heading, depth: Math.floor(m[1]!.replace(/\t/g, "  ").length / 2), ...readMarks(m[4]!) });
+    out.push({ line: i, raw: l, status: statusOf(m[3]!), heading, depth: Math.floor(m[1]!.replace(/>/g, "").replace(/\t/g, "  ").length / 2), ...readMarks(m[4]!) });
   }
   return out;
 }
 
 /** A task's line written from its parts (its list sign and indent kept from `raw`). */
-export function writeTask(t: Pick<Task, "raw" | "status" | "text" | "due" | "scheduled" | "start" | "done" | "remind" | "repeat" | "priority">): string {
+export function writeTask(t: Pick<Task, "raw" | "status" | "text" | "due" | "scheduled" | "start" | "done" | "remind" | "repeat" | "priority"> & Pick<Partial<Task>, "mark" | "extra" | "atStyle">): string {
   const m = LINE.exec(t.raw);
   const lead = m ? `${m[1]}${m[2]} ` : "- ";
   const parts = [t.text];
-  if (t.priority) parts.push(PRIORITY_MARK[t.priority]);
+  // (its own mark while its priority is the one it says: 🔺 stays 🔺, ⏬ stays ⏬)
+  if (t.priority) parts.push(t.mark && PRIORITY[t.mark] === t.priority ? t.mark : PRIORITY_MARK[t.priority]);
   if (t.repeat) parts.push(`🔁 ${repeatWords(t.repeat)}`);
   if (t.start) parts.push(`🛫 ${t.start}`);
   if (t.scheduled) parts.push(`⏳ ${t.scheduled}`);
-  if (t.due) parts.push(`📅 ${t.due}`);
-  if (t.remind) parts.push(`⏰ ${t.remind.day} ${t.remind.time}`);
+  if (t.atStyle && t.due) {
+    // (as it was written: Obsidian's Kanban's own marks; a reminder on another day than its own is written as a task's)
+    parts.push(`@{${t.due}}`);
+    if (t.remind) parts.push(t.remind.day === t.due ? `@@{${t.remind.time}}` : `⏰ ${t.remind.day} ${t.remind.time}`);
+  } else {
+    if (t.due) parts.push(`📅 ${t.due}`);
+    if (t.remind) parts.push(`⏰ ${t.remind.day} ${t.remind.time}`);
+  }
   if (t.done) parts.push(`✅ ${t.done}`);
+  if (t.extra) parts.push(...t.extra);
   return `${lead}[${t.status}] ${parts.filter(Boolean).join(" ")}`;
 }
 
@@ -165,11 +200,12 @@ export function changeTask(text: string, at: { line: number; raw: string }, chan
     else delete next.done;
   }
   const above: string[] = [];
-  if (change.status === "x" && t.status !== "x" && t.repeat) {
+  if (change.status === "x" && !isDone(t) && t.repeat) {
     const from = t.due ?? t.scheduled ?? t.start ?? day;
-    const to = nextRepeat(from, t.repeat), shift = daysBetween(from, to);
+    // ("when done": the next one counted from the day it was done)
+    const to = nextRepeat(t.repeat.whenDone ? day : from, t.repeat), shift = daysBetween(from, to);
     const moved = (d?: Day): Day | undefined => (d ? addDays(d, shift) : undefined);
-    const fresh = { ...t, status: " " as Status, due: moved(t.due), scheduled: moved(t.scheduled), start: moved(t.start), done: undefined, remind: t.remind ? { day: addDays(t.remind.day, shift), time: t.remind.time } : undefined };
+    const fresh = { ...t, status: " " as Status, due: moved(t.due), scheduled: moved(t.scheduled), start: moved(t.start), done: undefined, remind: t.remind ? { day: addDays(t.remind.day, shift), time: t.remind.time } : undefined, extra: t.extra?.filter((x) => !/^(?:🆔|❌)/u.test(x)) };
     if (!fresh.due && !fresh.scheduled && !fresh.start) fresh.due = to;
     above.push(writeTask(fresh));
   }

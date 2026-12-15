@@ -392,6 +392,8 @@ export const CM_THEME: Record<string, Record<string, string>> = {
   ".cm-scroller": { fontFamily: "var(--me-font)", lineHeight: "var(--me-line-height)", padding: "var(--me-pad) 0" },
   ".cm-content": { maxWidth: "var(--me-width)", margin: "0 auto", padding: "0 var(--me-pad)", caretColor: "var(--me-fg)", width: "100%", boxSizing: "border-box" },
   ".cm-line": { padding: "0" },
+  // (the text cursor over all of the page where words go: its empty room under the last line, and the "Write, or press /" hint)
+  ".cm-scroller, .cm-content, .cm-placeholder": { cursor: "text" },
   // (the line the cursor is in, tinted only while the note has the focus)
   ".cm-activeLine": { backgroundColor: "transparent" },
   "&.cm-focused .cm-activeLine": { backgroundColor: "color-mix(in oklch, var(--me-accent) 6%, transparent)", borderRadius: "4px" },

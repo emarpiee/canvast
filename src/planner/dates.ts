@@ -81,14 +81,21 @@ export type RepeatUnit = "day" | "week" | "month" | "year";
 export interface Repeat {
   every: number;
   unit: RepeatUnit | "weekday";
+  /** Counted from the day it is done, not from its own day (Obsidian's "when done"). */
+  whenDone?: boolean;
 }
 
 export const repeatWords = (r: Repeat): string =>
-  r.unit === "weekday" ? "every weekday" : r.every === 1 ? `every ${r.unit}` : `every ${r.every} ${r.unit}s`;
+  (r.unit === "weekday" ? "every weekday" : r.every === 1 ? `every ${r.unit}` : `every ${r.every} ${r.unit}s`) + (r.whenDone ? " when done" : "");
 
 /** Reads "every day", "every 2 weeks", "every weekday", "daily", "weekly", "monthly", "yearly". */
 export function parseRepeat(s: string): Repeat | null {
-  const t = s.trim().toLowerCase();
+  const all = s.trim().toLowerCase();
+  const t = all.replace(/\s+when done$/, "");
+  const r = readRepeat(t);
+  return r && t !== all ? { ...r, whenDone: true } : r;
+}
+function readRepeat(t: string): Repeat | null {
   const one: Record<string, RepeatUnit> = { daily: "day", weekly: "week", monthly: "month", yearly: "year", annually: "year" };
   if (one[t]) return { every: 1, unit: one[t]! };
   if (/^every week ?days?$/.test(t)) return { every: 1, unit: "weekday" };
@@ -120,6 +127,7 @@ export interface QuickTask {
   repeat?: Repeat;
 }
 
+const AMBIGUOUS_DAYS = new Set(["sun", "sat", "wed", "mon"]);
 const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const MONTH_NAMES = MONTHS.map((m) => m.toLowerCase());
 const monthIndex = (w: string): number => MONTH_NAMES.findIndex((m) => w.length >= 3 && m.startsWith(w));
@@ -184,9 +192,12 @@ export function parseQuick(input: string, now = Date.now()): QuickTask {
       return true;
     });
   if (!out.due)
-    take(/\s(next\s+|on\s+)?([a-z]{3,9})(?=\s)/i, (m) => {
-      const i = dayIndex(m[2]!.toLowerCase());
-      if (i < 0 || !DAY_NAMES[i]!.startsWith(m[2]!.toLowerCase())) return false;
+    take(/\s(next\s+|on\s+|this\s+)?([a-z]{3,9})(?=\s)/i, (m) => {
+      const w = m[2]!.toLowerCase();
+      const i = dayIndex(w);
+      if (i < 0 || !DAY_NAMES[i]!.startsWith(w)) return false;
+      // ("the sun", "I sat", "wed", "mon": words of their own; a day only with "on", "next" or "this", or written whole)
+      if (!m[1] && AMBIGUOUS_DAYS.has(w)) return false;
       let n = (i - weekdayOf(t) + 7) % 7 || 7;
       if (m[1]?.trim().toLowerCase() === "next" && n < 7) n += 7;
       out.due = addDays(t, n);

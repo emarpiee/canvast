@@ -75,7 +75,8 @@ export function taskDialog(store: PlannerStore, at0: TaskAt, more?: { openNote?(
       due: due || "none",
       remind: time && isTime(time) ? `${due || t.due || t.scheduled || ""} ${time}`.trim() : "none",
       priority: Number(f<HTMLSelectElement>("priority").value),
-      status: f<HTMLSelectElement>("status").value,
+      // (its state only when it was changed here: a mark of another app's, "[>]" or "[!]", is kept as written)
+      ...(f<HTMLSelectElement>("status").value !== stateOf(t) ? { status: f<HTMLSelectElement>("status").value } : {}),
       repeat: f<HTMLSelectElement>("repeat").value,
     });
     if (say(r)) await follow();

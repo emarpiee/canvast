@@ -5,7 +5,9 @@ import { fieldHtml } from "../ui/confirm";
 import { makeModal, showModal } from "../ui/modal";
 import { openMoreMenu } from "../ui/more-menu";
 import { createMarkdownEditor, type MarkdownEditor } from "../markdown-editor";
-import { CARD_COLOURS, cardContent, cardParts, readBoard } from "./kanban";
+import { CARD_COLOURS, cardContent, cardParts, cardText, readBoard } from "./kanban";
+import { isDay, isTime } from "./dates";
+import { setSetting } from "../commands/settings-commands";
 import type { PlannerStore } from "./store";
 
 /**
@@ -42,6 +44,7 @@ export async function cardDialog(store: PlannerStore, board: string, col: number
       ${fieldHtml("Title", `<input type="text" class="prompt-input" name="text" value="${esc(parts.title)}" placeholder="The card's title" autocomplete="off">`)}
       ${fieldHtml("Content", `<div class="pl-card-editor" data-content></div>`)}
       ${fieldHtml("Tags", `<div class="tag-chips" data-tags></div><input type="text" class="prompt-input tag-input" name="tag" placeholder="Add a tag" autocomplete="off" title="Type a tag and press Enter">`)}
+      <div class="pl-dlg-row">${fieldHtml("Day", `<input type="date" class="prompt-input" name="due" value="${parts.task.due ?? ""}">`)}${fieldHtml("Reminder", `<input type="time" class="prompt-input" name="time" value="${parts.task.remind?.time ?? ""}">`)}</div>
       ${colourRow(colour, "planner.editCard")}
       <div class="confirm-actions"><button type="button" class="is-danger pl-dlg-delete" value="delete" data-command="planner.removeCard">${ICONS.trash2}Delete</button>${store.rows.some((r) => r.kind === "board" && r.hash !== board) ? `<button type="button" value="move" data-command="planner.moveToBoard" aria-haspopup="menu" title="To another kanban">${ICONS.columns3}Move to</button>` : ""}<button type="button" class="is-primary" value="close" data-view-state>Close</button></div>`,
   });
@@ -62,7 +65,13 @@ export async function cardDialog(store: PlannerStore, board: string, col: number
       if (r.ok && typeof o["text"] === "string") was = o["text"].trim().replace(/\s*\n\s*/g, " ");
       if (!r.ok) (store.deps.session.editor.message = r.error), store.deps.session.editor.changed();
     }));
-  const words = (): string => [title.value.trim() || parts.title || c.text, ...tags.map((x) => `#${x}`)].join(" ");
+  // (its line: the title and tags as written here, its day and reminder from their fields, its other marks as they were)
+  const words = (): string => {
+    const due = dlg.querySelector<HTMLInputElement>('[name="due"]')!.value, time = dlg.querySelector<HTMLInputElement>('[name="time"]')!.value;
+    const day = isDay(due) ? due : undefined;
+    const remind = isTime(time) && (day ?? parts.task.scheduled) ? { day: (day ?? parts.task.scheduled)!, time } : undefined;
+    return cardText(parts.task, title.value.trim() || parts.title || c.text, tags, { due: day, remind });
+  };
   let editor: MarkdownEditor | null = null;
   let bodyNow = cardContent(c.more);
   let typed = 0;
@@ -79,6 +88,26 @@ export async function cardDialog(store: PlannerStore, board: string, col: number
   dlg.addEventListener("input", (e) => {
     if ((e.target as HTMLInputElement).name === "text") saveSoon(saveWords);
   });
+  // view-state: (a form's own fields: a day or a reminder is saved as it is changed, by planner.editCard)
+  dlg.addEventListener("change", (e) => {
+    const n = (e.target as HTMLInputElement).name;
+    if (n === "due" || n === "time") saveWords();
+  });
+  // (its size as it was left, both the window's and its content's: dragged at their corners)
+  const sizes = store.deps.settings.get("planner.widths");
+  const box = dlg.querySelector<HTMLElement>("[data-content]")!;
+  if (sizes["card-window-w"]) dlg.style.width = `${sizes["card-window-w"]}px`;
+  if (sizes["card-window-h"]) dlg.style.height = `${sizes["card-window-h"]}px`;
+  if (sizes["card-content-h"]) box.style.height = `${sizes["card-content-h"]}px`;
+  const keepSizes = (): void => {
+    // (read from what the corner set: the window is closed by now and measures nothing)
+    const px = (v: string): number => Math.round(parseFloat(v) || 0);
+    const now = { "card-window-w": px(dlg.style.width), "card-window-h": px(dlg.style.height), "card-content-h": px(box.style.height) };
+    const all = { ...store.deps.settings.get("planner.widths") };
+    let changed = false;
+    for (const [k, v] of Object.entries(now)) if (v && all[k] !== v) (all[k] = v), (changed = true);
+    if (changed) void setSetting("planner.widths", all);
+  };
   return new Promise((resolve) => {
     // view-state: (a dialog's own controls: a tag taken off and a colour run planner.editCard; Delete runs planner.removeCard)
     dlg.addEventListener("click", (ev) => {
@@ -115,6 +144,7 @@ export async function cardDialog(store: PlannerStore, board: string, col: number
     showModal(dlg, () => {
       // (closed: what was typed and not saved yet is saved now)
       clearTimeout(typed);
+      keepSizes();
       if (!gone) (saveWords(), saveBody());
       editor?.destroy();
       void queue.then(() => resolve());

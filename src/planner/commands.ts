@@ -7,6 +7,7 @@ import { parseQuick, parseRepeat } from "./dates";
 import { type Status, addTask, changeTask, newTaskLine, removeTask } from "./tasks";
 import { boardFromJson, boardToJson, isBoard, moveCard, newBoard, readBoard, writeBoard } from "./kanban";
 import { saveFile } from "../ui/file-actions";
+import { cleanName } from "../doc/file-names";
 import { type CalEvent, CALENDAR_COLOURS, newCalendar, newUid, readCalendar, writeCalendar } from "./ics";
 import type { PlannerStore } from "./store";
 import type { AlarmClock } from "./alarms";
@@ -137,6 +138,47 @@ export function plannerCommands(h: PlannerHost): Command[] {
         if (!hash) return fail("The kanban could not be made.");
         await h.show("boards", { hash });
         return { ok: true, made: [hash] };
+      },
+    },
+    // (a kanban is a note: renamed, copied and deleted as its file is in the Library)
+    {
+      id: "planner.renameBoard", group: "Notes", title: "Rename kanban", icon: ICONS.textCursorInput, hint: "Its name, and its file's", risk: "edit", why: writable,
+      options: [boardOpt, { name: "name", type: "text", doc: "Its new name", required: true }],
+      exec: async (o) => {
+        const row = store.row(str(o, "board"));
+        if (!row || row.kind !== "board") return fail("That kanban is not in the library.");
+        const base = cleanName(str(o, "name").trim(), "kept", "");
+        if (!base) return fail("A kanban needs a name.");
+        if (`${base}.md`.toLowerCase() === row.name.toLowerCase()) return ok();
+        const name = freeName(store, base, ".md");
+        const n = await store.deps.session.renameAssets([{ hash: row.hash, name }]);
+        if (!n) return fail("The kanban could not be renamed.");
+        await store.refresh();
+        return ok(store.named(name)?.hash ?? null, name);
+      },
+    },
+    {
+      id: "planner.duplicateBoard", group: "Notes", title: "Duplicate kanban", icon: ICONS.copy, hint: "A copy with its columns and cards", risk: "edit", why: writable,
+      options: [boardOpt],
+      exec: async (o) => {
+        const row = store.row(str(o, "board"));
+        const text = row ? await store.readText(row.hash) : null;
+        if (!row || text === null) return fail("That kanban is not in the library.");
+        const hash = await store.create(freeName(store, `${row.title} copy`, ".md"), text);
+        if (!hash) return fail("The copy could not be made.");
+        await h.show("boards", { hash });
+        return { ok: true, made: [hash] };
+      },
+    },
+    {
+      id: "planner.removeBoard", group: "Notes", title: "Delete kanban", icon: ICONS.trash2, hint: "Its note, with its cards", risk: "confirm", why: writable,
+      options: [boardOpt],
+      exec: async (o) => {
+        const row = store.row(str(o, "board"));
+        if (!row || row.kind !== "board") return fail("That kanban is not in the library.");
+        const done = await store.deps.session.deleteAsset(row.hash);
+        await store.refresh();
+        return done ? ok() : fail("The kanban could not be deleted.");
       },
     },
     {
