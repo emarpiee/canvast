@@ -28,6 +28,9 @@ export interface DrawHost {
   setNodes(id: ObjectId, sub: PathObject["sub"]): boolean;
   fonts(): Promise<FontRow[]>;
   pattern(v: Readonly<Record<string, unknown>>): Paint | { error: string };
+  styledPaints(o: Options): Promise<{ options: Options; links?: Record<string, string> } | string>;
+  /** The saved styles an item follows, by part. */
+  stylesOf(o: CanvasObject): { styles?: Record<string, unknown> };
   /** The picture of a part of the canvas, hidden items left out. */
   picture(t: ExportTarget, w: number, h: number, background: "canvas" | "white" | "transparent"): Promise<HTMLCanvasElement>;
   /** A picture's file kept in the library and placed: its item, or why not. */
@@ -146,15 +149,18 @@ export function drawCommands(h: DrawHost): Command[] {
     }, { words: "pen pencil ink marker hand freehand sketch handwriting lines draw" }),
     cmd("path.create", "Draw", "Draw a path", "From SVG path data, curves too", [
       { name: "d", type: "text", doc: 'SVG path data, such as "M0 0 C10 20 30 20 40 0 Z"', required: true }, X, Y,
-      { name: "fill", type: "json", doc: `a colour (#rrggbb), or ${GRADIENT_DOC}, or an objects fill as paint.set takes it; none by default` },
+      { name: "fill", type: "json", doc: `a colour (#rrggbb), a saved style ({"style": id}), or ${GRADIENT_DOC}, or an objects fill as paint.set takes it; none by default` },
       { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, an objects fill (its motifs along the line with \"tile\": \"edge\"), or null for none (default: the canvas's ink when there is no fill)" },
       { name: "width", type: "number", doc: "its outline's width in px (default 2)", min: 0.05, max: 10000 },
       { name: "cap", type: "choice", doc: "its ends (default round)", choices: ["round", "butt", "square"] },
       { name: "join", type: "choice", doc: "its corners (default round)", choices: ["round", "miter", "bevel"] },
       { name: "dash", type: "choice", doc: "default solid", choices: ["solid", "dashed", "dotted"] },
       SHEET, NAME, OPACITY,
-    ], (o) => {
-      const look: PathLook = { ...own(o) };
+    ], async (o) => {
+      const styled = await h.styledPaints(o);
+      if (typeof styled === "string") return fail(styled);
+      o = styled.options;
+      const look: PathLook = { ...own(o), ...(styled.links ? { styles: styled.links } : {}) };
       for (const k of ["fill", "stroke"] as const) {
         const v = o[k];
         if (v === undefined) continue;
@@ -183,6 +189,7 @@ export function drawCommands(h: DrawHost): Command[] {
       { name: "as", type: "choice", doc: "shapes (default: each can be edited, in one group, each <use> and each named <g> a group in it; gradients, opacity, clip paths and <use> are kept, its texts and pictures left out) or picture (one item, its file in the library)", choices: ["shapes", "picture"] },
       { name: "fit", type: "choice", doc: "what x, y, w and h place: page (default: the SVG's viewBox, or its width and height, so several line up) or content (the box of what is drawn)", choices: ["page", "content"] },
       SHEET, NAME,
+      { name: "above", type: "id", doc: "put it just over this item or group, on its sheet (default: on top of everything)" }, { name: "below", type: "id", doc: "put it just under this one" },
     ], async (o) => {
       const svg = cleanSvg(String(o["svg"]));
       if (!svg) return fail("That is not SVG text this app can read.");
@@ -195,7 +202,7 @@ export function drawCommands(h: DrawHost): Command[] {
       }
       const left = [/<(\w+:)?text[\s>]/i.test(svg) ? "its texts" : "", /<(\w+:)?image[\s>]/i.test(svg) ? "its pictures" : "", /<(\w+:)?pattern[\s>]/i.test(svg) ? "its <pattern> fills" : ""].filter(Boolean).join(" and ");
       return placed(o, (c, sheet) => {
-        const r = drawSvg(c, svg, at, sheet, str(o, "name"));
+        const r = drawSvg(c, svg, at, sheet, str(o, "name"), str(o, "above") ? { id: str(o, "above")!, over: true } : str(o, "below") ? { id: str(o, "below")!, over: false } : undefined);
         if ("error" in r && /<(\w+:)?pattern[\s>]/i.test(svg)) return fail("This app does not read SVG <pattern> fills, and nothing else is drawn in it. Insert the pattern's shapes, then paint with them: an objects fill (paint.set).");
         return !("error" in r) ? { ok: true, made: r.ids, value: { ...(r.group ? { group: r.group } : {}), ...(r.parts.length ? { parts: r.parts } : {}) }, ...(left ? { note: `Left out: ${left}. Make them with item.create, or insert it as a picture.` } : {}) } : fail(r.error);
       });
@@ -224,7 +231,7 @@ export function drawCommands(h: DrawHost): Command[] {
       if (!list.length || list.length > 200) return fail("ids names 1 to 200 items.");
       const gone = list.filter((id) => !c.doc.get(id));
       if (gone.length) return fail(`No item ${gone.slice(0, 3).map((g) => `"${g}"`).join(", ")} on this canvas.`);
-      return { ok: true, value: list.map((id) => { const x = c.doc.get(id)!; return { id, kind: x.kind === "path" && x.container ? "sheet" : x.kind === "path" && x.shape ? x.shape : x.kind, ...(x.name ? { name: x.name } : {}), ...(x.hidden ? { hidden: true } : {}), ...(x.locked ? { locked: true } : {}), ...detailsOf(c, x, o["items"] === true) }; }) };
+      return { ok: true, value: list.map((id) => { const x = c.doc.get(id)!; return { id, kind: x.kind === "path" && x.container ? "sheet" : x.kind === "path" && x.shape ? x.shape : x.kind, ...(x.name ? { name: x.name } : {}), ...(x.hidden ? { hidden: true } : {}), ...(x.locked ? { locked: true } : {}), ...detailsOf(c, x, o["items"] === true), ...h.stylesOf(x) }; }) };
     }, { risk: "read", why: canvas, files: (o) => (Array.isArray(o["ids"]) ? (o["ids"] as string[]) : []).some((id) => h.canvas().doc.get(id)?.kind === "image"), words: "details info inspect sheet parent rotation text style" }),
     cmd("read.groups", "Read", "List groups", "Their ids, names, sheets and boxes", [FILTER], (o) => ({ ok: true, value: groupsOn(h.canvas()).filter((g) => matches(o, String(g["name"]))), note: "A group's id stands for all its items in any command's ids." }), { risk: "read", why: canvas, words: "group named strokes" }),
     cmd("item.setEffects", "Edit", "Set effects", "Blur, drop shadow, inner shadow", [ids,

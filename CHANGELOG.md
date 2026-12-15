@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.128 — Styles that say where they are used (2026-12-16)
+
+- **Added:** the fill and outline pickers name the saved style they follow, with **Detach** ([Styles](README.md#styles))
+- **Added:** the colours of a palette are linked as saved colours are: change one, and what it was put on follows, after a sort too ([Styles](README.md#styles))
+- **Added:** each style's card says how many items follow it and on how many canvases; **Select its items** selects them, and a change that reaches other canvases asks first ([Styles](README.md#styles))
+- **Added:** folders of styles, by a / in their names ([Styles](README.md#styles))
+- **Added:** oval radial gradients, read from and written to SVG ([More vector tools](README.md#more-vector-tools))
+- **Changed:** a style saved with a name another of its kind has is numbered ([Styles](README.md#styles))
+- **Fixed:** an SVG's radial gradient on a shape that is not square kept a hard edge on its long sides ([More vector tools](README.md#more-vector-tools))
+- **Fixed:** a sheet copied or duplicated by itself came without what is on it ([Sheets](README.md#sheets))
+
+### For developers
+
+- AI agents: `read.styles`, `style.select`, `style.detach` and `style.merge`; `style.apply` and `style.applyColour` take `ids` and work on any canvas; `{"style": id}` as a fill or outline; `read.item` and `read.selection` name the styles an item follows; an agent asks before it changes a used style it did not save
+- `item.moveOnSheet` and `item.resizeOnSheet` are in px of the sheet (`unit: "percent"` for percent); `svg.insert` takes `above` and `below`, and names clips by their own ids; a sheet's `itemCount` counts everything on it
+
 ## 1.4.127 — An often-used object better spread (2026-12-16)
 
 - **Fixed before release:** an object that comes more often than the others in a fill is less often beside itself ([Fill and outline](README.md#fill-and-outline))

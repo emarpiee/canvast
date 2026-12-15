@@ -5,6 +5,8 @@
 export interface PaletteColour {
   readonly c: string;
   readonly name?: string | undefined;
+  /** What items that follow this colour know it by, wherever it stands in the palette; given when one first does. */
+  readonly id?: string | undefined;
 }
 
 export const MAX_PALETTE = 256;

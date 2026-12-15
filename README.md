@@ -820,8 +820,8 @@ Take the colours of a reference as a palette to paint with.
 
 | Kind | What it keeps |
 | --- | --- |
-| Colours, gradients | Linked: objects painted with one follow when it changes; a change by hand, or *Detach*, unlinks it |
-| Palettes | *Palette from colour* builds harmonies; a palette can be taken from a picture. Imported and exported as `.gpl`, `.ase`, `.aco` and `.ggr` files |
+| Colours, gradients | Linked: objects painted with one follow when it changes; a change by hand, or **Detach** beside its name at the top of the fill or outline picker, unlinks it |
+| Palettes | Each colour is linked as a saved colour is, wherever it stands in the palette. *Palette from colour* builds harmonies; a palette can be taken from a picture. Imported and exported as `.gpl`, `.ase`, `.aco` and `.ggr` files |
 | Text styles | Size, alignment, spacing, colour |
 | Adjustments | A whole Adjust stack |
 | Patterns | A generator with its settings and seed: clicking its card puts it back in the Pattern panel and makes it on what is selected (on each of several selected shapes) |
@@ -834,7 +834,9 @@ Take the colours of a reference as a palette to paint with.
 | Using the panel | |
 | --- | --- |
 | Kinds | The button at its top lists the kinds, each with how many there are; one kind shows at a time |
-| Keeping | In the workspace, as many as you like; they go with a backup |
+| Keeping | In the workspace, for all its canvases, as many as you like; they go with a backup. A name another style of the kind has is numbered |
+| Folders | A name such as *Night/Sky* puts *Sky* in a folder, *Night*, which folds |
+| Where it is used | Each card says how many items follow it, and on how many canvases; **Select its items** in its More menu selects those of this canvas. Changing one that other canvases use asks first |
 | Copy | A colour, gradient or palette card with a long press or right click (a palette as CSS variables; a colour inside an opened palette as hex), or *Copy hex* / *Copy as CSS* in its More menu. A long press copies without applying |
 | Paste | CSS (a colour in any notation, or a gradient) with the pointer over the panel or nothing selected: saved as a new style |
 | Gradients | *Randomize*, and a **gradient map** for pictures |
@@ -3360,7 +3362,8 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `edit.linkedCopy`, `fill.makeTile` | A copy that follows its original; one seamless tile of a shape's objects fill, in free room or at `x`, `y` (on a `sheet`), repeating after as many motifs as `cells` says |
 | `bool.union` and the other three | The group they make (its id) and the shape in it |
 | `path.create` | A path from SVG path data (`d`), curves too |
-| `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn. The answer lists its named parts with their ids. Gradients, opacity and clip paths are kept; what would run or reach outside it (scripts, links) is taken out |
+| `read.styles`, `style.select`, `style.detach`, `style.merge` | The saved styles with their values and how many items follow each; the items that follow one; items taken off theirs; two made one. `style.apply` and `style.applyColour` take `ids`, and a paint can be a style: `{"style": id}` |
+| `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn; `above` and `below` put it beside an item in the layers. The answer lists its named parts with their ids. Gradients, opacity and clip paths are kept; what would run or reach outside it (scripts, links) is taken out |
 | `path.getNodes`, `path.setNodes` | A path's points and curve handles, read and set |
 | `picture.insert` | A picture from its data (PNG, JPEG, WebP, GIF), `locked` and see-through if wanted, to draw over. Its file goes into the library, so canvast asks you first |
 | `picture.trace` | A picture as flat colour shapes over it: 2 to 32 colours, three levels of detail |

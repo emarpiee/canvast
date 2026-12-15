@@ -6,7 +6,8 @@ import { DocumentStore } from "../../src/doc/document-store";
 import { deserializeObject, newObjectId, serializeObject } from "../../src/doc/model";
 import type { ImageObject, PathObject } from "../../src/doc/model";
 import { rectSubs } from "../../src/doc/path";
-import type { StyleItem } from "../../src/assets/styles";
+import { StyleLibrary, type StyleItem } from "../../src/assets/styles";
+import { followMerged } from "../../src/app/style-commands";
 
 const path = (extra: Partial<PathObject> = {}): PathObject => ({ id: newObjectId(), kind: "path", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: 1, opacity: 1, attachmentTargetId: null, sub: rectSubs(0, 0, 10, 10), fill: "#112233", stroke: null, width: 2, ...extra });
 const colour = (id: string, c: string): StyleItem => ({ id, kind: "colour", name: "wow", at: 0, data: c });
@@ -32,6 +33,25 @@ describe("objects that follow a saved colour (ADR 0157)", () => {
     const next = linkedUpdates(doc, [colour("s1", "#0000ff")]) as PathObject[];
     expect(next.map((o) => [o.id, o.fill])).toEqual([[a.id, "#0000ff"]]);
     expect(next[0]!.styles).toEqual({ fill: "s1" });
+  });
+  it("a colour of a palette is followed by its id, wherever it stands in it", () => {
+    const doc = new DocumentStore(), a = paintedWith(path(), { fill: "#ff0000" }, { fill: "p:one" }) as PathObject;
+    doc.load([a]);
+    const palette = (colours: unknown[]): StyleItem => ({ id: "p", kind: "palette", name: "P", at: 0, data: { colours } });
+    expect((linkedUpdates(doc, [palette([{ c: "#00ff00" }, { c: "#0000ff", id: "one" }])]) as PathObject[])[0]!.fill).toBe("#0000ff");
+    expect((linkedUpdates(doc, [palette([{ c: "#00ff00" }])]) as PathObject[])[0]!.styles, "the colour is gone from it").toBeUndefined();
+  });
+  it("two styles made one: what followed the one that went follows the other, on a canvas opened later too", async () => {
+    let n = 0;
+    const l = new StyleLibrary(async () => undefined, () => (++n).toString(16).padStart(32, "0"));
+    const from = (await l.add("colour", "A", "#ff0000"))!, to = (await l.add("colour", "B", "#0000ff"))!;
+    const doc = new DocumentStore();
+    doc.load([paintedWith(path(), { fill: "#ff0000" }, { fill: from.id }) as PathObject]);
+    expect(await l.merge(from.id, to.id)).toBe(true);
+    const next = followMerged(doc, l) as PathObject[];
+    expect(next.map((o) => [o.fill, o.styles])).toEqual([["#0000ff", { fill: to.id }]]);
+    doc.load(next);
+    expect(followMerged(doc, l)).toEqual([]);
   });
   it("a style that is gone unlinks the object and keeps its paint", () => {
     const doc = new DocumentStore();

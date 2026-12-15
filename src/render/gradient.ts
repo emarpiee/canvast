@@ -23,7 +23,7 @@ import type { Projection } from "./projection";
  */
 export type LocalGradient =
   | { readonly type: "linear"; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
-  | { readonly type: "radial"; readonly cx: number; readonly cy: number; readonly R: number }
+  | { readonly type: "radial"; readonly cx: number; readonly cy: number; readonly R: number; /** An oval: its other radius, and the way `R` points (radians clockwise from pointing right), turned with the path. */ readonly oval?: { readonly R2: number; readonly a: number } }
   /** `a0`: where the first stop is, in radians clockwise from pointing right, turned with the path. */
   | { readonly type: "angular"; readonly cx: number; readonly cy: number; readonly a0: number };
 
@@ -73,13 +73,26 @@ export function localGradient(o: PathObject, g: Gradient): LocalGradient {
   }
   const b = geometryBounds(o.base ?? o.sub);
   const [cx, cy] = boxToLocal(o, g.cx, g.cy);
-  return { type: "radial", cx, cy, R: g.r * Math.max(b.maxX - b.minX, b.maxY - b.minY) };
+  const side = Math.max(b.maxX - b.minX, b.maxY - b.minY);
+  return { type: "radial", cx, cy, R: g.r * side, ...(g.ry !== undefined && g.ry !== g.r ? { oval: { R2: g.ry * side, a: ((g.turn ?? 0) * Math.PI) / 180 + (o.rot ? radiansFromAngle(o.rot) : 0) } } : {}) };
 }
+
+/** A point in an oval gradient's own terms: in radii from its centre, along each of its two. */
+const inOval = (l: { cx: number; cy: number; R: number }, o: { R2: number; a: number }, x: number, y: number): [number, number] => {
+  const c = Math.cos(o.a), s = Math.sin(o.a), dx = x - l.cx, dy = y - l.cy;
+  return [(c * dx + s * dy) / l.R, (-s * dx + c * dy) / o.R2];
+};
+/** The last view of an oval gradient: a canvas gradient has round rings only, so an oval one is drawn over the view and filled with as that picture. Each tile of a frame asks again. */
+let ovalLast: { key: string; canvas: HTMLCanvasElement } | null = null;
 
 /** The offset along the gradient of a local point. */
 export function offsetAt(l: LocalGradient, x: number, y: number): number {
   if (l.type === "angular") return ((((Math.atan2(y - l.cy, x - l.cx) - l.a0) / (2 * Math.PI)) % 1) + 1) % 1;
-  if (l.type === "radial") return l.R > 0 ? Math.hypot(x - l.cx, y - l.cy) / l.R : 0;
+  if (l.type === "radial") {
+    if (!l.oval) return l.R > 0 ? Math.hypot(x - l.cx, y - l.cy) / l.R : 0;
+    const [u, v] = inOval(l, l.oval, x, y);
+    return Math.hypot(u, v);
+  }
   const ax = l.x1 - l.x0;
   const ay = l.y1 - l.y0;
   const len2 = ax * ax + ay * ay;
@@ -127,6 +140,34 @@ export function canvasPaint(ctx: CanvasRenderingContext2D, o: PathObject, paint:
     const ux = d > 0 ? (cx - l.cx) / d : 1;
     const uy = d > 0 ? (cy - l.cy) / d : 0;
     return along(-uy, ux, offsetAt(l, cx, cy), d > 0 ? hv / (2 * Math.PI * d) : 0);
+  }
+  if (l.oval) {
+    const { R2, a } = l.oval, c = Math.cos(a), s = Math.sin(a), [u, v] = inOval(l, l.oval, cx, cy), t = Math.hypot(u, v);
+    if (Number.isFinite(ppu) && d <= 20 * hv) {
+      const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1, gx = sx + (l.cx - cx) * ppu, gy = sy + (l.cy - cy) * ppu;
+      const key = `${JSON.stringify(paint)}|${gx}|${gy}|${l.R * ppu}|${R2 * ppu}|${a}|${vp.width}x${vp.height}|${dpr}`;
+      if (ovalLast?.key !== key) {
+        const canvas = document.createElement("canvas"), w = Math.ceil(vp.width * dpr), h = Math.ceil(vp.height * dpr);
+        (canvas.width = Math.max(1, w)), (canvas.height = Math.max(1, h));
+        const g = canvas.getContext("2d");
+        if (!g) return hexOf(stopsAt(paint.stops, t));
+        // (a circle of one radius through the oval's own map: the farthest the view goes, in radii, so its numbers stay small)
+        const far = t + hv / Math.min(l.R, R2), unit = Math.max(l.R, R2) * ppu;
+        g.setTransform(dpr * c * (l.R / Math.max(l.R, R2)), dpr * s * (l.R / Math.max(l.R, R2)), -dpr * s * (R2 / Math.max(l.R, R2)), dpr * c * (R2 / Math.max(l.R, R2)), dpr * gx, dpr * gy);
+        g.fillStyle = make(g.createRadialGradient(0, 0, 0, 0, 0, far * unit), sliceStops(paint.stops, 0, far));
+        const inv = g.getTransform().inverse(), q = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => inv.transformPoint(new DOMPoint(x, y)));
+        const x0 = Math.min(...q.map((p) => p.x)), y0 = Math.min(...q.map((p) => p.y));
+        g.fillRect(x0, y0, Math.max(...q.map((p) => p.x)) - x0, Math.max(...q.map((p) => p.y)) - y0);
+        ovalLast = { key, canvas };
+      }
+      const pat = ctx.createPattern(ovalLast.canvas, "no-repeat");
+      if (!pat) return hexOf(stopsAt(paint.stops, t));
+      pat.setTransform(new DOMMatrix().scaleSelf(1 / dpr));
+      return pat;
+    }
+    // Far from the view: straight rings, across the way the offset grows fastest there.
+    const gu = t > 0 ? u / t / l.R : 0, gv = t > 0 ? v / t / R2 : 0, nx = c * gu - s * gv, ny = s * gu + c * gv, n = Math.hypot(nx, ny);
+    return n > 0 ? along(nx / n, ny / n, t, hv * n) : hexOf(stopsAt(paint.stops, t));
   }
   if (Number.isFinite(ppu) && d <= 20 * hv) {
     // The centre is near the view: true rings, their radii in px of the distance (bounded by the view, whatever the gradient's size).

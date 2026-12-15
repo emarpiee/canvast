@@ -55,6 +55,32 @@ describe("styles (ADR 0120)", () => {
     expect(l.nextName("adjustment")).toBe("Adjustment 2");
   });
 
+  it("a name is one style's: saved, renamed or copied with one another has, it is numbered; the same value saved twice is found", async () => {
+    const { l } = lib();
+    const a = (await l.add("colour", "Twin", "#3366cc"))!, b = (await l.add("colour", "twin", "#3366cc"))!;
+    expect([a.name, b.name]).toEqual(["Twin", "twin 2"]);
+    expect((await l.add("gradient", "Twin", { type: "linear", x0: 0, y0: 0, x1: 1, y1: 0, stops: [{ o: 0, c: "#000000" }, { o: 1, c: "#ffffff" }] }))!.name, "another kind may").toBe("Twin");
+    expect(await l.rename(b.id, "Twin")).toBe("Twin 2");
+    expect(await l.rename(a.id, "TWIN"), "its own").toBe("TWIN");
+    expect(l.sameAs("colour", "#3366CC")?.id).toBe(a.id);
+    expect(l.sameAs("colour", "#3366cd")).toBeUndefined();
+  });
+
+  it("a palette's colours are known by an id, kept when they are sorted, changed or given again without it", async () => {
+    const { l } = lib(), p = (await l.add("palette", "Autumn", { colours: [{ c: "#aa0000" }, { c: "#00aa00" }, { c: "#0000aa" }] }))!;
+    const cols = () => (l.items[0]!.data as { colours: Array<{ c: string; id?: string }> }).colours;
+    const red = (await l.colourOf(p.id, 0))!, blue = (await l.colourOf(p.id, 2))!;
+    expect((await l.colourOf(p.id, 0))!.link, "the same each time").toBe(red.link);
+    const idOf = (link: string) => link.split(":")[1];
+    await l.update(p.id, { colours: [...cols()].reverse() });
+    expect(cols().map((c) => c.id)).toEqual([idOf(blue.link), undefined, idOf(red.link)]);
+    // (as an agent gives them, with no ids: the same colour keeps its own, a changed one the id of its place)
+    await l.update(p.id, { colours: [{ c: "#0000aa" }, { c: "#00aa00" }, { c: "#ff8800" }] });
+    expect(cols()[0]!.id).toBe(idOf(blue.link));
+    expect(cols()[2]).toEqual({ c: "#ff8800", id: idOf(red.link) });
+    expect(await l.colourOf(p.id, 9)).toBeNull();
+  });
+
   it("a write that fails is not kept on screen either", async () => {
     const l = new StyleLibrary(async () => { throw new Error("read-only"); }, () => id(1));
     await l.add("colour", "a", "#112233");

@@ -46,6 +46,7 @@ import type { BoardRecord, CanvasRecord, CurrentMeta, ViewGround, WorkspaceRecor
 import { HierarchyError, RevisionConflictError } from "../storage/workspace-repo";
 import type { BackupRecord, BackupStore, CatalogStore, Storage, TagUse, WorkspaceStore } from "../storage/store";
 import type { StartupOutcome } from "../storage/migrate-v1";
+import { linkTo } from "../doc/style-links";
 import { WriterLease } from "../storage/writer-lease";
 
 /** Messages between tabs of the same profile (BroadcastChannel "canvast-commits"). */
@@ -290,9 +291,24 @@ export class Session {
     const rec = this.tree?.boards.flatMap((b) => b.canvases).find((c) => c.id === canvasId);
     if (rec && count !== undefined) Object.assign(rec, { revision, objectCount: count });
     this.post({ kind: "commit", canvasId, revision });
+    this.usesRead = null;
     this.emitAssets(false, true); // usage counts changed
     // An undo may have re-created an instance of an asset deleted from the library.
     if (this.gcPending) void this.collectGarbage();
+  }
+
+  private usesRead: Promise<Map<string, Map<string, number>>> | null = null;
+  /** How many items follow each saved style, and on how many canvases: the one open as it is now, the others as they are stored. */
+  async styleUses(): Promise<Map<string, { items: number; canvases: number }>> {
+    const open = this.current?.canvasId ?? null, there = new Set(this.tree?.boards.flatMap((b) => b.canvases.map((c) => c.id)) ?? []);
+    const stored = await (this.usesRead ??= this.repo?.styleUses(null).catch(() => ((this.usesRead = null), new Map<string, Map<string, number>>())) ?? Promise.resolve(new Map<string, Map<string, number>>()));
+    const out = new Map<string, { items: number; canvases: number }>();
+    const add = (id: string, n: number): void => { const u = out.get(id) ?? { items: 0, canvases: 0 }; out.set(id, { items: u.items + n, canvases: u.canvases + 1 }); };
+    for (const [id, on] of stored) for (const [canvas, n] of on) if (canvas !== open && there.has(canvas)) add(id, n);
+    const here = new Map<string, number>();
+    for (const o of this.doc.all()) if (o.styles) for (const id of new Set(Object.values(o.styles).map((l) => linkTo(l).style))) here.set(id, (here.get(id) ?? 0) + 1);
+    for (const [id, n] of here) add(id, n);
+    return out;
   }
 
   /** Run before the main view reads a canvas: who else works on it ends first (canvas/other-canvases.ts). */

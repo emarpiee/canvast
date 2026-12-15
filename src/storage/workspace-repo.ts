@@ -1,5 +1,6 @@
 import type { SerializedCamera } from "../core/camera";
 import { formatTags, renamedTag, tagIsOrUnder } from "../doc/tags";
+import { linkTo } from "../doc/style-links";
 import type { FrameRecord, StoredFrameView } from "../core/frames";
 import type { Bookmark } from "./bookmarks";
 import { readBookmarks } from "./bookmarks";
@@ -612,6 +613,25 @@ export class WorkspaceRepo implements WorkspaceStore {
   }
 
   /** Every in-canvas tag of the workspace (ADR 0062), read from the objects' "tags" index. */
+  async styleUses(skip: string | null): Promise<Map<string, Map<string, number>>> {
+    const out = new Map<string, Map<string, number>>();
+    await new Promise<void>((resolve, reject) => {
+      const cur = this.db.transaction("objects", "readonly").objectStore("objects").openCursor();
+      cur.onerror = () => reject(cur.error);
+      cur.onsuccess = () => {
+        const c = cur.result;
+        if (!c) return resolve();
+        const { canvasId, data } = c.value as { canvasId: string; data: { styles?: Record<string, string> } };
+        if (data.styles && canvasId !== skip) for (const id of new Set(Object.values(data.styles).map((l) => linkTo(l).style))) {
+          const on = out.get(id) ?? out.set(id, new Map()).get(id)!;
+          on.set(canvasId, (on.get(canvasId) ?? 0) + 1);
+        }
+        c.continue();
+      };
+    });
+    return out;
+  }
+
   async tagIndex(): Promise<Map<string, TagUse>> {
     const out = new Map<string, TagUse>();
     const tx = this.db.transaction("objects", "readonly");

@@ -3,6 +3,12 @@ import type { CanvasObject } from "./model";
 /** Which part of an object a saved style is on: its fill (a text's letters, a pen stroke's colour), its outline, or the adjustments of a picture. */
 export type StylePart = "fill" | "stroke" | "adjust";
 
+/** The saved style a link names, and, for a colour of a palette, which one (`palette id:colour id`). */
+export const linkTo = (link: string): { style: string; colour?: string } => {
+  const [style, colour] = link.split(":");
+  return { style: style!, ...(colour ? { colour } : {}) };
+};
+
 /**
  * `o` with the links to saved styles of some parts set (a style id) or taken away (null); the others are kept. No link left: no field.
  * A link says "this part follows that style": the paint itself is stored on the object as ever, so a canvas without the style still draws.

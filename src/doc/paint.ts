@@ -28,6 +28,9 @@ export interface RadialGradient {
   readonly cx: number;
   readonly cy: number;
   readonly r: number;
+  /** An oval: its other radius, at right angles to `r`, in the same units (absent: a circle), and how far `r` is turned from pointing right, in degrees clockwise. */
+  readonly ry?: number;
+  readonly turn?: number;
   readonly stops: readonly GradientStop[];
 }
 
@@ -69,7 +72,7 @@ export function isPaint(v: unknown, texture: boolean | "objects" = false): v is 
     last = s["o"] as number;
   }
   if (g["type"] === "linear") return num(g["x0"]) && num(g["y0"]) && num(g["x1"]) && num(g["y1"]) && (g["x0"] !== g["x1"] || g["y0"] !== g["y1"]);
-  if (g["type"] === "radial") return num(g["cx"]) && num(g["cy"]) && num(g["r"]) && (g["r"] as number) > 0;
+  if (g["type"] === "radial") return num(g["cx"]) && num(g["cy"]) && num(g["r"]) && (g["r"] as number) > 0 && (g["ry"] === undefined || (num(g["ry"]) && (g["ry"] as number) > 0)) && (g["turn"] === undefined || num(g["turn"]));
   if (g["type"] === "angular") return num(g["cx"]) && num(g["cy"]) && num(g["angle"]) && (g["angle"] as number) >= 0 && (g["angle"] as number) < 360;
   return false;
 }
@@ -168,7 +171,7 @@ export function mirroredPaint(p: Paint, axis: "x" | "y"): Paint {
   if (!isGradient(p)) return p;
   const fx = (v: number): number => (axis === "x" ? 1 - v : v), fy = (v: number): number => (axis === "y" ? 1 - v : v);
   if (p.type === "linear") return { ...p, x0: fx(p.x0), y0: fy(p.y0), x1: fx(p.x1), y1: fy(p.y1) };
-  if (p.type === "radial") return { ...p, cx: fx(p.cx), cy: fy(p.cy) };
+  if (p.type === "radial") return { ...p, cx: fx(p.cx), cy: fy(p.cy), ...(p.turn ? { turn: -p.turn } : {}) };
   // (colours going round turn the other way: the stops are read backwards, from the mirrored start)
   const angle = (((axis === "x" ? 180 - p.angle : -p.angle) % 360) + 360) % 360;
   return { ...p, cx: fx(p.cx), cy: fy(p.cy), angle, stops: [...p.stops].reverse().map((s) => ({ ...s, o: 1 - s.o })) };

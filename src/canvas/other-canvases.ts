@@ -23,7 +23,7 @@ export interface OtherCanvases {
  * elsewhere. One document a canvas, whoever shows it. Before the main view opens one of them its changes are written and its document is
  * written no more: the main view's is the only one from then on.
  */
-export function createOtherCanvases(session: Session, mainDoc: DocumentStore): OtherCanvases {
+export function createOtherCanvases(session: Session, mainDoc: DocumentStore, /** A document was read, or the saved styles changed: what follows one is brought in step. */ inStep: (doc: DocumentStore) => void = () => undefined): OtherCanvases {
   interface Own { doc: DocumentStore; persistence: CanvasPersistence; users: number; placed: boolean }
   const own = new Map<string, Promise<Own | null>>();
   const read = async (canvasId: string, view: ViewState, use: (doc: DocumentStore) => void): Promise<Own | null> => {
@@ -32,6 +32,7 @@ export function createOtherCanvases(session: Session, mainDoc: DocumentStore): O
     if (!repo || !loaded) return null;
     const doc = new DocumentStore();
     doc.load(loaded.objects, loaded.space);
+    inStep(doc);
     use(doc); // (the view's frames are this document's before its camera is placed in them)
     const persistence = new CanvasPersistence(repo, doc, view);
     persistence.setWritable(!session.readOnly);
@@ -50,6 +51,7 @@ export function createOtherCanvases(session: Session, mainDoc: DocumentStore): O
     }
     return { doc, persistence, users: 0, placed };
   };
+  session.styles.subscribe(() => { for (const reading of own.values()) void reading.then((it) => it && inStep(it.doc)); });
   session.beforeLoad.push(async (canvasId) => {
     const it = await own.get(canvasId);
     own.delete(canvasId);

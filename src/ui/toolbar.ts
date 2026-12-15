@@ -64,7 +64,12 @@ export interface ToolbarActions {
   sheetWithContents(): boolean;
   selectedPaint(): { fill: Paint | null; stroke: Paint | null } | null;
   /** Show (final false: while the picker is dragged) or store (final true) a new fill or outline on the selected paths. */
-  paintSelected(patch: PaintPatch, final: boolean): void;
+  /** `link`: the saved style the paint comes from, which it follows. */
+  paintSelected(patch: PaintPatch, final: boolean, link?: string): void;
+  /** A saved style's name by a link to it; null: it is gone. */
+  styleName(link: string): string | null;
+  /** A paint given as a saved style, with the link to it; a sentence when it is none; null when it was not given so. */
+  stylePaint(v: unknown): Promise<{ paint: Paint; link: string } | string | null>;
   /** The corners, ends and place of the first selected path's outline and its width in px at this zoom; null when no path is selected. */
   selectedOutline(): { join: JoinChoice; cap: CapChoice; align: AlignChoice; dash: DashChoice; closed: boolean; widthPx: number | null } | null;
   /** The paints the picked shapes use (each once, gradients included) and how many shapes are picked. */
@@ -100,7 +105,7 @@ export interface ToolbarActions {
   manageRatios(): void;
   setSheetRatio(ratio: number, final?: boolean): void;
   /** Where the one picked object on a sheet is and how big, in per cent of the sheet (null: none is), and moving or resizing it. */
-  boxOnSheet(): { x: number; y: number; w: number; h: number; resizable: boolean } | null;
+  boxOnSheet(): { x: number; y: number; w: number; h: number; resizable: boolean; /** The sheet, in px at 100%. */ sheet: { w: number; h: number } } | null;
   moveOnSheet(x: number, y: number, final?: boolean): void;
   /** Whether the picked sheet scales what is on it when it is resized, and the switch for it (a property of the sheet). */
   sheetScale(): boolean;
@@ -599,6 +604,12 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   // (what the bar changes is the selection's, or the tool's for what it makes next: the bar's own code knows which, so no reason by default)
   const prop = (id: string, title: string, hint: string, options: readonly OptionSpec[], exec: NonNullable<Command["exec"]>, why: () => string | null = () => null): Command => ({ id, group: "Properties", kind: "selection", title, hint, risk: "edit", options, why, exec });
   const setStyle = withPatch("style", TEXT_KEYS, (p, o) => actions.setTextStyle(p as TextLook, kept(o)));
+  const UNIT: OptionSpec = { name: "unit", type: "choice", doc: "px of its sheet at 100% (default), or percent of the sheet's width and height", choices: ["px", "percent"] };
+  /** Two lengths on the sheet, across and down, in percent of it. */
+  const inPercent = (o: Options, across: string, down: string): [number, number] => {
+    const b = actions.boxOnSheet(), x = Number(o[across]), y = Number(o[down]);
+    return o["unit"] === "percent" || !b ? [x, y] : [(x / b.sheet.w) * 100, (y / b.sheet.h) * 100];
+  };
   /** Why what is selected has no place (or size: `sized`) of its own on a sheet, as an answer; null when it has. */
   const oneOnSheet = (sized = false): Result | null => {
     const b = actions.boxOnSheet();
@@ -654,8 +665,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     }),
     ...(["bold", "italic", "underline"] as const).map((k) => prop(`text.${k}`, k[0]!.toUpperCase() + k.slice(1), `Every word of the selected texts, on or off (Ctrl+${k[0]!.toUpperCase()})`, [], () => void textStyle({ emphasis: { k } }), () => sel() ?? (actions.selectedTextStyle() ? null : "Select a text."))),
     prop("item.setPin", "Pin to sheet", "Where it stays when its sheet is resized", [{ name: "h", type: "text", doc: "left, right, both, centre or scale" }, { name: "v", type: "text", doc: "top, bottom, both, centre or scale" }], (o) => actions.setPin({ ...(typeof o["h"] === "string" ? { h: o["h"] } : {}), ...(typeof o["v"] === "string" ? { v: o["v"] } : {}) })),
-    prop("item.moveOnSheet", "Place on sheet", "From its sheet's corner, in percent of the sheet", [num("x", "from the left, percent of the sheet's width (item.move, with sheet: in px)"), num("y", "from the top, percent of its height"), LIVE], (o) => oneOnSheet() ?? actions.moveOnSheet(Number(o["x"]), Number(o["y"]), kept(o))),
-    prop("item.resizeOnSheet", "Size on sheet", "In percent of its sheet", [num("w", "width, percent of the sheet's (item.size, with sheet: in px)", 0), num("h", "height, percent of the sheet's", 0), LIVE], (o) => oneOnSheet(true) ?? actions.resizeOnSheet(Number(o["w"]), Number(o["h"]), kept(o))),
+    prop("item.moveOnSheet", "Place on sheet", "From its sheet's corner, in px or percent", [num("x", "from the left"), num("y", "from the top"), UNIT, LIVE], (o) => oneOnSheet() ?? actions.moveOnSheet(...inPercent(o, "x", "y"), kept(o))),
+    prop("item.resizeOnSheet", "Size on sheet", "Its width and height, in px or percent", [num("w", "width", 0), num("h", "height", 0), UNIT, LIVE], (o) => oneOnSheet(true) ?? actions.resizeOnSheet(...inPercent(o, "w", "h"), kept(o))),
     prop("sheet.setRatio", "Set sheet shape", "Its width over its height (16:9 is 1.778)", [num("ratio", "width over height", 0.01, 100)], (o) => actions.setSheetRatio(Number(o["ratio"]), true), () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),
     prop("sheet.turn", "Turn sheet", "Portrait to landscape, or back", [], () => { const now = actions.sheetRatio(); if (now !== null) actions.setSheetRatio(1 / now, true); }, () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),
     prop("sheet.toggleScale", "Scale sheet contents", "What is on it grows and shrinks with it, or stays", [], () => actions.setSheetScale(!actions.sheetScale())),
@@ -681,8 +692,20 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     prop("shape.set", "Set shape numbers", "A polygon's sides, a star's points and depth, a corner radius", [{ name: "shape", type: "json", doc: "what to change: sides, tips, inner, radiusPx", required: true }, LIVE], withPatch("shape", ["sides", "tips", "inner", "radiusPx"], (p, o) => actions.shapeSelected(p, kept(o)))),
     prop("path.setSmoothing", "Set the smoothing", "How smooth the selected paths' corners are", [num("value", "percent", 0, 100), LIVE], (o) => actions.setSmoothing(Number(o["value"]), kept(o))),
     prop("item.setStrokeWidth", "Set line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o))),
-    prop("paint.set", "Set fill/outline", "A colour, a gradient or an objects fill, on the selection or the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, or ${GRADIENT_DOC}, or ${PATTERN_DOC}` }, LIVE], (o) => {
+    prop("paint.set", "Set fill/outline", "A colour, a gradient or an objects fill, on the selection or the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, a saved style it then follows ({"style": id}, of a palette {"style": id, "index": which colour from 0}), or ${GRADIENT_DOC}, or ${PATTERN_DOC}` }, LIVE], (o) => {
       let p = o["paint"] ?? null;
+      if (typeof p === "object" && p !== null && "style" in p) {
+        const here = keepStage(), ids = [...editor.selection], which = o["which"] as "fill" | "stroke";
+        if (!ids.length) return { ok: false, error: REASON.noSelection };
+        return actions.stylePaint(p).then((got) => here((): Result => {
+          if (!got || typeof got === "string") return { ok: false, error: got ?? "That is no saved style." };
+          const was = [...editor.selection];
+          editor.select(ids);
+          actions.paintSelected({ [which]: got.paint }, true, got.link);
+          if (was.join() !== ids.join()) editor.select(was);
+          return { ok: true };
+        }));
+      }
       if (typeof p === "object" && p !== null && (p as { type?: unknown }).type === "texture") {
         const whole = actions.pattern(p as Record<string, unknown>);
         if (typeof whole === "object" && "error" in whole) return { ok: false, error: whole.error };
@@ -761,12 +784,18 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       editor.changed();
     }
   };
+  /** The saved style the first selected item's fill or outline follows, with how to take the selection off it. */
+  const styleOn = (which: "fill" | "stroke"): { name: string; detach(): void } | null => {
+    const link = [...editor.selection].map((id) => doc.get(id)?.styles?.[which]).find((l) => l !== undefined), name = link && actions.styleName(link);
+    return name ? { name, detach: () => void pressCommand("style.detach", { part: which }) } : null;
+  };
   const openPaint = (anchor: HTMLElement, which: "fill" | "stroke"): void => {
     editor.gradientFocus = which; // the handles on the canvas are this paint's
     editor.changed(); // (the hint line says whose gradient they are)
     openPaintPopover(anchor, {
       name: which === "fill" ? "Fill" : "Outline",
       paint: paintNow(which),
+      style: editsSelection() ? styleOn(which) : null,
       noneLabel: which === "fill" ? "No fill" : "No outline",
       // a picture or objects fill the picked shapes, objects their outline too (ADR 0154)
       ...(editsSelection() ? { modes: ["none", "solid", "linear", "radial", "angular", ...(which === "fill" ? (["image"] as const) : []), "objects"] as const } : {}),
@@ -925,8 +954,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   });
   const sheetField = (sel: string): HTMLInputElement => q<HTMLInputElement>(sel)!;
   const onSheet = (sel: string): HTMLInputElement => q<HTMLInputElement>(sel)!;
-  for (const f of ["[data-on-x]", "[data-on-y]"]) liveNumber(onSheet(f), (_v, final) => pressCommand("item.moveOnSheet", { x: Number(onSheet("[data-on-x]").value), y: Number(onSheet("[data-on-y]").value), live: !final }));
-  for (const f of ["[data-on-w]", "[data-on-h]"]) liveNumber(onSheet(f), (_v, final) => pressCommand("item.resizeOnSheet", { w: Number(onSheet("[data-on-w]").value), h: Number(onSheet("[data-on-h]").value), live: !final }));
+  for (const f of ["[data-on-x]", "[data-on-y]"]) liveNumber(onSheet(f), (_v, final) => pressCommand("item.moveOnSheet", { x: Number(onSheet("[data-on-x]").value), y: Number(onSheet("[data-on-y]").value), unit: "percent", live: !final }));
+  for (const f of ["[data-on-w]", "[data-on-h]"]) liveNumber(onSheet(f), (_v, final) => pressCommand("item.resizeOnSheet", { w: Number(onSheet("[data-on-w]").value), h: Number(onSheet("[data-on-h]").value), unit: "percent", live: !final }));
   // The shape of a sheet: typed (16:9, A4 portrait …), picked from the shapes, or turned on its side. Anything else keeps what it was.
   const ratioField = sheetField("[data-sheet-ratio]");
   const showRatio = (): void => {

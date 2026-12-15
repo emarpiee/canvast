@@ -167,7 +167,7 @@ export interface GradientHandles {
   /** The handles on screen: a linear gradient's two ends; a radial one's centre and its radius handle. */
   readonly pts: ReadonlyArray<{ id: GradHandle; x: number; y: number }>;
   /** A radial gradient's outer ring, in px. */
-  readonly ring?: { x: number; y: number; r: number };
+  readonly ring?: { x: number; y: number; r: number; /** An oval: its other radius as a share of `r`, and the way `r` points. */ k?: number; a?: number };
   /** An angular gradient's first edge: the ray from its centre along which the first stop sits (the handle is at its end). */
   readonly ray?: boolean;
   /** The stops along a linear gradient's axis (for drawing). */
@@ -204,8 +204,8 @@ export function gradientHandles(po: ProjectedObject, focus: "fill" | "stroke" | 
     out = { which, g, pts: [{ id: "c", x: cx, y: cy }, { id: "r", x: hx, y: hy }], ray: true, stops: [] };
   } else {
     const [cx, cy] = at(l.cx, l.cy);
-    const [rx, ry] = at(l.cx + l.R, l.cy);
-    out = { which, g, pts: [{ id: "c", x: cx, y: cy }, { id: "r", x: rx, y: ry }], ring: { x: cx, y: cy, r: Math.hypot(rx - cx, ry - cy) }, stops: [] };
+    const a = l.oval?.a ?? 0, [rx, ry] = at(l.cx + l.R * Math.cos(a), l.cy + l.R * Math.sin(a));
+    out = { which, g, pts: [{ id: "c", x: cx, y: cy }, { id: "r", x: rx, y: ry }], ring: { x: cx, y: cy, r: Math.hypot(rx - cx, ry - cy), ...(l.oval ? { k: l.oval.R2 / l.R, a: Math.atan2(ry - cy, rx - cx) } : {}) }, stops: [] };
   }
   return out.pts.every((q) => Math.abs(q.x) < FAR && Math.abs(q.y) < FAR) ? out : null;
 }
@@ -260,7 +260,9 @@ export function moveGradientHandle(o: PathObject, g: Gradient, handle: GradHandl
   // the radius handle: the distance from the centre, in units of the box's longer side
   const l = localGradient(o, g);
   const side = g.type === "radial" && l.type === "radial" && g.r > 0 ? l.R / g.r : 1;
-  return { ...g, r: Math.max(0.005, Math.hypot(x - (l.type === "radial" ? l.cx : 0), y - (l.type === "radial" ? l.cy : 0)) / side) } as Gradient;
+  const dx = x - (l.type === "radial" ? l.cx : 0), dy = y - (l.type === "radial" ? l.cy : 0), r = Math.max(0.005, Math.hypot(dx, dy) / side);
+  // (an oval turns with its handle, and keeps its proportions)
+  return { ...g, r, ...(g.type === "radial" && g.ry !== undefined ? { ry: (g.ry * r) / g.r, turn: ((Math.atan2(dy, dx) - (o.rot ? radiansFromAngle(o.rot) : 0)) * 180) / Math.PI } : {}) } as Gradient;
 }
 
 

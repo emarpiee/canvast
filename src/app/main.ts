@@ -153,7 +153,8 @@ import { mountStylesPanel } from "../ui/styles-panel";
 import { modelViewInFront } from "../ui/model-front";
 import { columnsOf, layoutNow, layoutOverflow } from "../doc/auto-layout";
 import type { ModelLook } from "../assets/model-look";
-import { linkedUpdates } from "./style-sync";
+import { nameOfLink } from "./style-sync";
+import { followMerged, styleCommands, stylePaint, stylesTold } from "./style-commands";
 import { PanelDock } from "../ui/panel-dock";
 import { mountAdjustPanel } from "../ui/adjust-panel";
 import { mountPatternPanel } from "../ui/pattern-panel";
@@ -210,6 +211,7 @@ import { commands, pressCommand } from "../commands/registry";
 import { commandGuard, internal } from "../commands/guard";
 import { guardStorage } from "../storage/guarded";
 import { REASON } from "../commands/types";
+import type { Options } from "../commands/types";
 import { canvasCommands, ITEMS_MAX, OLD_CANVAS_IDS, type CanvasActions, type ItemRow } from "./canvas-commands";
 import type { ShapeKind } from "../doc/path";
 import { answer } from "./agent-link";
@@ -788,7 +790,7 @@ async function start(): Promise<void> {
   // Objects that follow a saved colour or gradient (ADR 0157) are brought in step when the style changes and when a canvas is opened: one undo
   // step while there is history; right after opening there is none, so the change is quiet.
   const followStyles = (): void => {
-    const next = linkedUpdates(doc, session.styles.items);
+    const next = followMerged(doc, session.styles);
     if (!next.length || editor.blockEdit()) return;
     if (doc.canUndo || doc.canRedo) doc.commit(doc.transaction("Update from the saved style", next));
     else doc.refit(next);
@@ -973,6 +975,16 @@ async function start(): Promise<void> {
       return gone.length ? `No item, sheet or group ${gone.slice(0, 3).map((x) => `"${x.id}"`).join(", ")} on this canvas.` : withDescendants(doc.all(), objs.map((x) => x.id));
     }, (src) => textureHooks()?.avg(src) ?? "#808080", (src) => textureHooks()?.mains(src) ?? []);
     return typeof t === "string" ? { error: t } : t;
+  };
+  /** A fill and a stroke given as saved styles, as their paints with the links to those. */
+  const styledPaints = async (o: Options): Promise<{ options: Options; links?: Record<string, string> } | string> => {
+    const options: Record<string, unknown> = { ...o }, links: Record<string, string> = {};
+    for (const k of ["fill", "stroke"]) {
+      const got = await stylePaint(o[k], session.styles);
+      if (typeof got === "string") return got;
+      if (got) (options[k] = got.paint), (links[k] = got.link);
+    }
+    return { options, ...(Object.keys(links).length ? { links } : {}) };
   };
   /** The fonts a text can be set in, as a command names them. */
   const drawFonts = async (): Promise<FontRow[]> => fontRows(await libraryFonts(), (h) => fontFor(h).names);
@@ -1390,14 +1402,15 @@ async function start(): Promise<void> {
       },
     },
     adjustment: {
-      can: () => !!selectedAdjust(doc, editor),
-      apply: (s) => asChange(`Apply the adjustment “${s.name}”`, () => commitAdjust(doc, editor, s.data as Adjust, `Apply the adjustment “${s.name}”`, s.id)),
+      can: () => { const { doc, editor } = partsInUse(); return !!selectedAdjust(doc, editor); },
+      apply: (s) => { const { doc, editor } = partsInUse(); asChange(`Apply the adjustment “${s.name}”`, () => commitAdjust(doc, editor, s.data as Adjust, `Apply the adjustment “${s.name}”`, s.id)); },
       current: () => selectedAdjust(doc, editor)?.adjust ?? null,
     },
     paint: {
-      count: () => paintTargetCount(doc, editor),
+      count: () => { const { doc, editor } = partsInUse(); return paintTargetCount(doc, editor); },
       apply: (paint, label, target, ask, styleId) =>
         void (async () => {
+          const { doc, editor } = partsInUse();
           let where: "fill" | "stroke" | "both" = target;
           const n = paintTargetCount(doc, editor);
           if (ask && n > 1) {
@@ -1434,6 +1447,9 @@ async function start(): Promise<void> {
       x.drawImage(src.source, 0, 0, c.width, c.height);
       return extractPalette(x.getImageData(0, 0, c.width, c.height).data, 6);
     },
+    uses: () => session.styleUses(),
+    /** Of a style's change: asked first when it would reach items the one who asks did not mean (another's, for an agent). */
+    agentAsks: async (style, agent) => styleMaker.get(style) !== agent && ((await session.styleUses()).get(style)?.items ?? 0) > 0,
     notify: (text) => {
       editor.message = text;
       editor.changed();
@@ -1449,13 +1465,18 @@ async function start(): Promise<void> {
         confirmLabel: "Delete tag",
       }).then(async (ok) => void (ok && (await session.changeCanvasTag(tag, null)))),
   });
+  /** The AI agent that saved each style since the app started: it may change its own as it likes, and asks before it changes another's that is used. */
+  const styleMaker = new Map<string, string>();
+  commands.setProvider("style-items", () => styleCommands({ styles: session.styles, uses: () => session.styleUses(), parts: partsInUse, onCanvas: () => appView === "canvas" || !!staged(), readOnly: () => session.readOnly }));
   // Saving a style is a command (ADR 0205), from whichever panel or dialog it is saved: what it made comes back as its value.
   commands.setProvider("style-save", () => [
-    { id: "style.save", group: "Styles", kind: "styles", title: "Save a style", hint: "A colour, gradient, adjustment or any kind", risk: "edit", why: () => (session.readOnly ? readOnlyLine() : null),
+    { id: "style.save", group: "Styles", kind: "styles", title: "Save a style", hint: "For every canvas; a / in its name: a folder", risk: "edit", why: () => (session.readOnly ? readOnlyLine() : null),
       options: [{ name: "kind", type: "text", doc: "its kind (colour, gradient, palette, adjustment, ratio, pattern, balloon, comic…)", required: true }, { name: "name", type: "text", doc: "its name (none: the next free one)" }, { name: "value", type: "json", doc: "what it keeps, as that kind keeps it", required: true }],
-      exec: async (o) => {
+      exec: async (o, ctx) => {
+        const twin = session.styles.sameAs(String(o["kind"]), o["value"]);
         const made = await session.styles.add(String(o["kind"]), String(o["name"] ?? ""), o["value"]);
-        return made ? { ok: true, value: made, note: `Saved “${made.name}” in Styles.` } : { ok: false, error: "It could not be saved as that kind of style." };
+        if (made && ctx.agent) styleMaker.set(made.id, ctx.agent);
+        return made ? { ok: true, value: made, note: `Saved “${made.name}” in Styles.${twin ? ` “${twin.name}” keeps the same already${ctx.caller === "agent" ? ` (${twin.id})` : ""}.` : ""}` } : { ok: false, error: "It could not be saved as that kind of style." };
       } },
   ]);
   const saveStyle = (kind: string, name: string, value: unknown): Promise<StyleItem | null> => commands.execute("style.save", { kind, name, value }).then((r) => (r.ok ? (r.value as StyleItem) : null));
@@ -1754,7 +1775,9 @@ async function start(): Promise<void> {
         return po && !po.cover ? po.proj.ppu : 0;
       }, final), final);
     },
-    paintSelected: (patch, final) => (final ? asChange("Fill and outline", () => commitPaint(doc, editor, patch, undefined, true)) : previewPaint(doc, editor, patch, true)),
+    styleName: (link) => nameOfLink(link, (id) => session.styles.items.find((s) => s.id === id))?.name ?? null,
+    stylePaint: (v) => stylePaint(v, session.styles),
+    paintSelected: (patch, final, link) => (final ? asChange("Fill and outline", () => commitPaint(doc, editor, patch, link === undefined ? undefined : patch.fill !== undefined ? { fill: link } : { stroke: link }, true)) : previewPaint(doc, editor, patch, true)),
   })));
   // How the Properties bar shows (ADR 0198): the bar at the top, or value chips just above the selection.
   const PROPS_WHERE = { bar: "under Appearance in the bar above", near: "under Appearance, just above the selection" } as const;
@@ -3039,7 +3062,7 @@ async function start(): Promise<void> {
           id: o.id, kind: path?.container ? "sheet" : path?.shape ? path.shape : o.kind, name: labelOf(o, assetNames.map).text,
           box: b ? { x: r(b.minX), y: r(b.minY), w: r(b.maxX - b.minX), h: r(b.maxY - b.minY) } : null, selected: editor.selection.has(o.id),
           ...(o.hidden ? { hidden: true } : {}), ...(o.locked ? { locked: true } : {}), ...(isContainer(o.parent !== undefined ? doc.get(o.parent) : undefined) ? { sheet: o.parent! } : {}),
-          ...(path ? { fill: fillTold(doc, path.fill), stroke: path.stroke } : {}),
+          ...(path ? { fill: fillTold(doc, path.fill), stroke: fillTold(doc, path.stroke) } : {}), ...stylesTold(o, session.styles),
           // (one unit of a pattern's settings on the view: its unit level against the camera's)
           ...(o.gen ? { pattern: { generator: o.gen.id, settings: o.gen.v, unitPx: r(2 ** (view.camera.zi + o.unit + view.camera.zf)) } } : {}),
         };
@@ -3070,6 +3093,7 @@ async function start(): Promise<void> {
       return toolsOf(editor).mover?.scaleAll(ids, { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, k) ? null : "They could not be scaled now (a tool is in use, or the canvas cannot be changed).";
     },
     pattern: (v) => patternFrom(v, doc),
+    styledPaints,
     scale: () => 2 ** (view.camera.zi + view.camera.zf),
     onSheet: (id, fn) => {
       const v = sheetView({ doc, editor, view, index }, id);
@@ -3085,12 +3109,12 @@ async function start(): Promise<void> {
       return f ? { id: f.id } : { error: noFont(name, fonts) };
     },
     make: (kind, b, text, paint, outline, own = {}) => {
-      const mine = { ...(own.name ? { name: own.name } : {}), ...(own.opacity !== undefined ? { opacity: own.opacity } : {}) };
+      const mine = { ...(own.styles ? { styles: own.styles } : {}), ...(own.name ? { name: own.name } : {}), ...(own.opacity !== undefined ? { opacity: own.opacity } : {}) };
       if (kind === "text") {
         // (its colour, font and size are the Text tool's for this one only)
         const was = editor.textLook;
         const { card: _card, heightPx: _h, ...plain } = was;
-        editor.textLook = { ...plain, ...(typeof paint.fill === "string" ? { color: paint.fill, gradient: null } : isGradient(paint.fill) ? { gradient: paint.fill } : {}), ...(own.assetId !== undefined ? { assetId: own.assetId } : {}), ...(own.sizePx !== undefined ? { sizePx: own.sizePx } : {}) };
+        editor.textLook = { ...plain, ...(typeof paint.fill === "string" ? { color: paint.fill, gradient: null } : paint.fill ? { gradient: paint.fill } : {}), ...(own.assetId !== undefined ? { assetId: own.assetId } : {}), ...(own.sizePx !== undefined ? { sizePx: own.sizePx } : {}) };
         try {
           return addText({ doc, editor, view }, text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)), own: { ...mine, ...(own.sheet !== undefined ? { parent: own.sheet } : {}) } });
         } finally {
@@ -3242,7 +3266,10 @@ async function start(): Promise<void> {
     hidden: storage?.hidden ? { isOpen: () => !!storage.hidden?.isOpen(), lock: () => lockHidden(session).then(() => { editor.message = HIDDEN_LOCKED; editor.changed(); }) } : null,
   });
   setViewActions("main", canvasActionsFor(doc, editor, view, index, focusCycle));
-  const otherCanvases = createOtherCanvases(session, doc);
+  const otherCanvases = createOtherCanvases(session, doc, (d) => {
+    const next = followMerged(d, session.styles);
+    if (next.length && !session.readOnly) internal("items follow their saved style", () => (d.canUndo || d.canRedo ? d.commit(d.transaction("Update from the saved style", next)) : d.refit(next)));
+  });
   registry.setProvider("app", () => canvasCommands(staged()?.actions ?? routedActions()));
   // Drawing by numbers (strokes, paths, SVG, nodes, pictures of the canvas): what an AI agent or a macro draws with (src/app/draw-commands.ts)
   const drawHostFor = (doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, within?: <T>(fn: () => T) => T): DrawHost => ({
@@ -3253,6 +3280,8 @@ async function start(): Promise<void> {
     setNodes: (id, sub) => toolsOf(editor).mover?.nodes(id, sub) ?? false,
     fonts: drawFonts,
     pattern: (v) => patternFrom(v, doc),
+    styledPaints,
+    stylesOf: (o) => stylesTold(o, session.styles),
     picture: (t, w, h, bg) => renderExport({ doc, index, assets: filesAssets, theme, ...(within ? { within } : {}) }, t, w, h, bg === "canvas" ? (theme.background as Background) : bg),
     placePicture: async (file, at, sheet, own) => {
       if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };

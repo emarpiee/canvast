@@ -358,7 +358,8 @@ export function gradientFromValue(prev: Gradient, v: GradientValue): Gradient {
     return kept ? { ...kept, stops } : { type: "angular", cx: v.cx, cy: v.cy, angle: v.angle % 360, stops };
   }
   const kept = prev.type === "radial" && Math.abs(prev.cx - v.cx) < 0.005 && Math.abs(prev.cy - v.cy) < 0.005 && Math.abs(prev.r - v.r) < 0.005 ? prev : null;
-  return kept ? { ...kept, stops } : { type: "radial", cx: v.cx, cy: v.cy, r: v.r, stops };
+  // (an oval stays one, as much wider than high as it was)
+  return kept ? { ...kept, stops } : { type: "radial", cx: v.cx, cy: v.cy, r: v.r, ...(prev.type === "radial" && prev.ry !== undefined ? { ry: (prev.ry * v.r) / prev.r, ...(prev.turn ? { turn: prev.turn } : {}) } : {}), stops };
 }
 
 /**
@@ -534,6 +535,8 @@ export interface PaintPopoverOptions {
   /** Once, when a gesture ends or the kind changes. */
   onChange(paint: Paint | null): void;
   onClose?(): void;
+  /** The saved style it follows now: named at the top, with a button that takes it off. */
+  style?: { name: string; detach(): void } | null;
   /** The kinds of paint offered (default: all four). A text's fill has no None; a text's outline has only None and Colour. */
   modes?: ReadonlyArray<Mode>;
 }
@@ -550,6 +553,7 @@ export function openPaintPopover(anchor: HTMLElement, o: PaintPopoverOptions): v
   let committed = JSON.stringify(paint);
   const settle = (p: Paint | null): void => {
     committed = JSON.stringify(p);
+    pop.querySelector("[data-paint-style]")?.remove();
     o.onChange(p);
   };
   let solid = paint === null ? "#2563eb" : solidOf(paint);
@@ -574,6 +578,16 @@ export function openPaintPopover(anchor: HTMLElement, o: PaintPopoverOptions): v
   modes.innerHTML = offered.map((m) => `<button type="button" role="radio" data-mode="${m}"${m === "none" ? ' class="colour-none"' : ""} aria-label="${esc(NAME[m])}" title="${esc(NAME[m])}">${ICON[m]}</button>`).join("");
   const body = document.createElement("div");
   body.className = "paint-body";
+  if (o.style) {
+    // (a change of the paint takes it off its style too: the row goes then)
+    const row = document.createElement("div");
+    row.className = "paint-style";
+    row.dataset["paintStyle"] = "";
+    row.innerHTML = `<span class="pg-name" title="${esc(o.style.name)}">${esc(o.style.name)}</span><button type="button" class="colour-save" data-detach-style data-command="style.detach" title="Keep the look, follow the style no more">Detach</button>`;
+    // commands: style.detach (by the one who opened it)
+    row.querySelector("button")!.addEventListener("click", () => (o.style!.detach(), row.remove(), place(pop, anchor)));
+    pop.append(row);
+  }
   if (offered.length === 1) pop.append(body);
   else pop.append(modes, body);
 

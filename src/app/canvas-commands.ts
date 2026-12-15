@@ -25,7 +25,7 @@ export const MAKE_KINDS = ["rect", "ellipse", "line", "polygon", "star", "sheet"
 export type MakeKind = (typeof MAKE_KINDS)[number];
 
 /** What a made item has beside its shape and paint: the sheet it goes on, its layer name, and a text's font and size. */
-export interface MakeOwn { sheet?: string; name?: string; opacity?: number; assetId?: string | null; sizePx?: number }
+export interface MakeOwn { sheet?: string; name?: string; opacity?: number; assetId?: string | null; sizePx?: number; /** The saved styles its fill and outline follow. */ styles?: Record<string, string> }
 
 export interface CanvasActions {
   onCanvas(): boolean;
@@ -53,6 +53,8 @@ export interface CanvasActions {
   onSheet<T>(id: string, fn: (size: { width: number; height: number }) => T): T | null;
   /** The font a text is set in by a name: its id (null: the one built in), or what is wrong. */
   fontId(name: string): Promise<{ id: string | null } | { error: string }>;
+  /** The options with a fill and a stroke given as saved styles ({ style }) as their paints, and the links to those; a sentence when one is no style. */
+  styledPaints(o: Options): Promise<{ options: Options; links?: Record<string, string> } | string>;
   /** A fill asked for as a pattern, whole and checked (see doc/texture.ts), or what is wrong with it. */
   pattern(v: Readonly<Record<string, unknown>>): Paint | { error: string };
   /** Px of the view for one of the canvas at 100%. */
@@ -237,10 +239,10 @@ export function canvasCommands(a: CanvasActions): Command[] {
     for (const k of ["fill", "stroke"] as const) {
       const v = o[k];
       if (v === undefined) continue;
-      if (k === "fill" && kind !== "text" && typeof v === "object" && (v as { type?: unknown } | null)?.type === "texture") {
+      if (typeof v === "object" && (v as { type?: unknown } | null)?.type === "texture") {
         const p = a.pattern(v as Record<string, unknown>);
         if (typeof p === "object" && "error" in p) return { ok: false, error: p.error };
-        paint.fill = p;
+        paint[k] = p;
         continue;
       }
       if (v !== null && !isPaint(v)) return { ok: false, error: `${k} is a colour (#rrggbb), a gradient, an objects fill (see paint.set) or null for none.` };
@@ -305,6 +307,10 @@ export function canvasCommands(a: CanvasActions): Command[] {
     cmd("select.none", "Edit", "Select nothing", "Nothing stays selected", "edit", canvas, () => a.select([]), { words: "deselect clear none" }),
     cmd("item.create", "Edit", "Make an item", "A shape, a sheet or a text, at a place on the view", "edit", writable(canvas), async (o) => {
       const own: MakeOwn = {};
+      const styled = await a.styledPaints(o);
+      if (typeof styled === "string") return { ok: false, error: styled };
+      o = styled.options;
+      if (styled.links) own.styles = styled.links;
       if (typeof o["name"] === "string" && o["name"].trim()) own.name = o["name"].trim().slice(0, 200);
       if (typeof o["opacity"] === "number") own.opacity = o["opacity"];
       if (o["kind"] === "text") {
@@ -326,7 +332,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
       { name: "h", type: "number", doc: "its height in px (default 160)", min: -100000, max: 100000 },
       { name: "units", type: "choice", doc: "what w and h are: view (default: px as the view is zoomed now) or full (px at 100%, whatever the zoom)", choices: ["view", "full"] },
       { name: "text", type: "text", doc: "a text's words (Markdown)" },
-      { name: "fill", type: "json", doc: `its fill: a colour (#rrggbb), null for none, or ${GRADIENT_DOC}, or ${PATTERN_DOC} (default: the shape tool's, a sheet's white); a text's: the colour of its words` },
+      { name: "fill", type: "json", doc: `its fill: a colour (#rrggbb), null for none, a saved style it then follows ({"style": id}), or ${GRADIENT_DOC}, or ${PATTERN_DOC} (default: the shape tool's, a sheet's white); a text's: the colour of its words` },
       { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, or null for none (default: the shape tool's; a sheet's none)" },
       { name: "width", type: "number", doc: "its outline's width in px (default: the shape tool's)", min: 0.5, max: 128 },
       { name: "dash", type: "choice", doc: "its outline solid, dashed or dotted (default: the shape tool's)", choices: ["solid", "dashed", "dotted"] },

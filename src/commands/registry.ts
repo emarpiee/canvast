@@ -246,8 +246,8 @@ export class CommandRegistry {
       if (risk === "refused") return { ok: false, error: `"${c.title}" can only be done by the person, in the app.` };
       if (this.readOnlyCallers && risk !== "read") return { ok: false, error: "Outside callers may only read now (Settings: the connection is read-only)." };
       const files = reachesFiles(c, options), asks = risk === "confirm" && !c.asks;
-      if (files || asks) return (async (): Promise<Result> => {
-        for (const ask of [files && this.askFiles, asks && this.askRisky]) {
+      if (files || asks || c.asksFor) return (async (): Promise<Result> => {
+        for (const ask of [files && this.askFiles, (asks || (await c.asksFor?.(options, ctx))) && this.askRisky]) {
           const said = ask && (await ask(c, options, ctx));
           if (said && said !== true) return { ok: false, error: said };
         }
@@ -415,7 +415,7 @@ const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").
 
 /** The options of a command: its own, or the one value a `takes` command asks for. */
 /** A command of the selection that does not name its items itself: it takes `ids` all the same (B28). */
-const targets = (c: Command): boolean => c.kind === "selection" && !(c.options ?? []).some((o) => o.name === "ids");
+const targets = (c: Command): boolean => (c.kind === "selection" || !!c.onItems) && !(c.options ?? []).some((o) => o.name === "ids");
 const IDS_OPTION: OptionSpec = { name: "ids", type: "ids", doc: "the items to act on, or groups by their ids (default: the selection); the selection stays as it is" };
 /** Runs `run` with `ids` as the selection, then puts the selection back. */
 export type Targeter = (ids: readonly string[], run: () => Result | Promise<Result>) => Result | Promise<Result>;

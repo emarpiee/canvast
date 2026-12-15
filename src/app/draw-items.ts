@@ -8,8 +8,8 @@ import { radiansFromAngle } from "../core/angle";
 import { screenToWorld } from "../core/camera";
 import type { FrameCamera } from "../core/frames";
 import type { DocumentStore } from "../doc/document-store";
-import { ancestorsOf, isContainer } from "../doc/containers";
-import { localToWorld, normalizeUnit, worldBounds } from "../doc/edit-ops";
+import { ancestorsOf, isContainer, withDescendants } from "../doc/containers";
+import { localToWorld, normalizeUnit, placeNextTo, worldBounds } from "../doc/edit-ops";
 import type { CanvasObject, ObjectId, PathObject, TextObject } from "../doc/model";
 import type { TracedColour } from "../assets/trace-colours";
 import { groupObjects } from "../doc/groups";
@@ -146,7 +146,7 @@ export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: Object
   return { ids: made.map((o) => o.id), ...(group ? { group } : {}) };
 }
 
-export interface PathLook { fill?: Paint | null; stroke?: Paint | null; widthPx?: number; cap?: Cap | "round"; join?: Join | "round"; dash?: DashChoice; name?: string; opacity?: number }
+export interface PathLook { fill?: Paint | null; stroke?: Paint | null; widthPx?: number; cap?: Cap | "round"; join?: Join | "round"; dash?: DashChoice; name?: string; opacity?: number; /** The saved styles its fill and outline follow. */ styles?: Record<string, string> }
 
 /** A path of SVG path data, its (0, 0) at (x, y): its id, or why not. */
 export function drawPath(c: Drawing, d: string, x: number, y: number, look: PathLook, sheet: ObjectId | undefined): string | { error: string } {
@@ -163,7 +163,7 @@ export function drawPath(c: Drawing, d: string, x: number, y: number, look: Path
     id: newObjectId(), kind: "path", ...(view.frame === doc.space.world ? {} : { frame: view.frame }), anchor: screenToWorld(cam, view.viewport, at), unit: -cam.zi,
     z: doc.topZ() + 1, opacity: look.opacity ?? 1, attachmentTargetId: null, sub: mapSubs(subs, (px, py) => [(px - b.minX) / f, (py - b.minY) / f]), fill, stroke, width: (look.widthPx ?? 2) / f,
     ...lookFromChoices(look.join ?? "round", look.cap ?? "round", null, undefined, look.dash),
-    ...(look.name ? { name: look.name } : {}), ...(parent !== undefined ? { parent } : {}),
+    ...(look.name ? { name: look.name } : {}), ...(look.styles ? { styles: look.styles } : {}), ...(parent !== undefined ? { parent } : {}),
   };
   const made = homeObject(normalizeUnit(obj), doc.space);
   doc.commit(doc.transaction("Draw path", [made]));
@@ -173,18 +173,20 @@ export function drawPath(c: Drawing, d: string, x: number, y: number, look: Path
 }
 
 /** The shapes of SVG text with its corner at (x, y), fitted in `w` × `h` when given: their ids, or why not. */
-export interface SvgPart { name: string; id: string; items: number }
+export interface SvgPart { name: string; id: string; items: number; /** It cuts what is on it, and is not seen itself. */ clip?: true }
 /** The most named parts of an SVG its answer lists. */
 const PARTS_TOLD = 60;
-export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean }, sheet: ObjectId | undefined, name?: string): { ids: string[]; group?: string; parts: SvgPart[] } | { error: string } {
+export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean }, sheet: ObjectId | undefined, name?: string, /** Just over, or just under, this item or group. */ near?: { id: string; over: boolean }): { ids: string[]; group?: string; parts: SvgPart[] } | { error: string } {
   const { doc, editor, view } = c;
   if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
   const objs = svgShapes(doc, editor, view, text, undefined, at);
   if (!objs?.length) return { error: "That is not an SVG drawing with shapes in it." };
-  const parent = sheet ?? sheetUnder(c, at.x, at.y);
+  const all = doc.ordered(), next = near && all.filter((o) => o.id === near.id || o.groups?.includes(near.id)), by = next && (near.over ? next.at(-1) : next[0]);
+  if (near && !by) return { error: `No item or group "${near.id}" on this canvas to put it ${near.over ? "above" : "below"}.` };
+  const parent = sheet ?? (by ? by.parent : sheetUnder(c, at.x, at.y));
   const gid = objs[0]!.groups?.[0];
   const put = objs.map((o) => ({ ...o, ...(parent !== undefined && o.parent === undefined ? { parent } : {}), ...(name ? (gid ? { groupNames: { ...o.groupNames, [gid]: name } } : { name }) : {}) }) as CanvasObject);
-  doc.commit(doc.transaction("Insert SVG", put));
+  doc.commit(doc.transaction("Insert SVG", by ? placeNextTo(all, put, by, near.over) : put));
   editor.selectMade(put.map((o) => o.id));
   editor.changed();
   // (its named parts: a named group of shapes by the group's id, one shape alone by its own)
@@ -192,7 +194,7 @@ export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?
   for (const o of put) {
     const inner = (o.groups ?? []).filter((g) => g !== gid && o.groupNames?.[g]);
     for (const g of inner) (parts.get(g) ?? parts.set(g, { name: o.groupNames![g]!, id: g, items: 0 }).get(g)!).items++;
-    if (!inner.length && gid && o.name) parts.set(o.id, { name: o.name, id: o.id, items: 1 });
+    if (!inner.length && gid && o.name) parts.set(o.id, { name: o.name, id: o.id, items: 1, ...(isContainer(o) ? { clip: true } : {}) });
   }
   return { ids: put.map((o) => o.id), ...(gid ? { group: gid } : {}), parts: [...parts.values()].slice(0, PARTS_TOLD) };
 }
@@ -254,7 +256,7 @@ export function detailsOf(c: Drawing, o: CanvasObject, items = false): Record<st
   return inside ? { box, sheet: parent!.id, ...c.view.through(inside.camera, () => ({ boxOnSheet: boxRow(boxIn(c, o)), ...looksOf(c, o, items) })) } : { box, ...looksOf(c, o, items) };
 }
 function looksOf(c: Drawing, o: CanvasObject, items: boolean): Record<string, unknown> {
-  const on = isContainer(o) ? c.doc.ordered().filter((x) => x.parent === o.id) : [];
+  const on = isContainer(o) ? c.doc.ordered().filter((x) => x.parent === o.id) : [], within = on.length ? withDescendants(c.doc.all(), [o.id]).length - 1 : 0;
   const { doc } = c;
   const cam = cameraIn(c.view.frameCamera, o.frame ?? doc.space.world);
   const px = cam ? 2 ** (o.unit + cam.zi + cam.zf) : null;
@@ -265,7 +267,7 @@ function looksOf(c: Drawing, o: CanvasObject, items: boolean): Record<string, un
   };
   const own = isContainer(o) ? sheetView(c, o.id) : null;
   return {
-    ...(own ? { size: { w: round(own.width), h: round(own.height) }, clip: (o as PathObject).container!.clip, itemCount: on.length, ...(items || on.length <= 20 ? { items: on.map((x) => x.id) } : {}) } : {}),
+    ...(own ? { size: { w: round(own.width), h: round(own.height) }, clip: (o as PathObject).container!.clip, itemCount: within, ...(within > on.length ? { directly: on.length } : {}), ...(items || on.length <= 20 ? { items: on.map((x) => x.id) } : {}) } : {}),
     ...(o.groups?.length ? { groups: o.groups.map((g) => ({ id: g, name: o.groupNames?.[g] ?? "Group" })) } : {}),
     order: beside.findIndex((x) => x.id === o.id), of: beside.length,
     rotation: round((radiansFromAngle(o.rot ?? 0) * 180) / Math.PI), opacity: o.opacity,

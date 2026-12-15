@@ -9,6 +9,7 @@ import type { EditorState } from "../app/editor-state";
 import type { StyleItem, StyleLibrary, PaletteData, PatternData } from "../assets/styles";
 import { styleThumbSvg } from "./pattern-thumb";
 import { STYLE_KINDS, gradientCss } from "../assets/styles";
+import { type StyleUse, followersOf, useSaid } from "../app/style-commands";
 import type { TextLook } from "../text/text-style";
 import { parseGgr, serializeGgr } from "../assets/ggr";
 import { MAX_PALETTE, parseGpl, serializeGpl } from "../assets/gpl";
@@ -28,6 +29,7 @@ import { ICONS } from "./icons";
 import { panelHtml } from "./panel";
 import { moreButton, openMoreMenu } from "./more-menu";
 import type { MenuItem } from "./more-menu";
+import { keepStage, partsInUse } from "../canvas/focus";
 import { commands, pressCommand, runCommand } from "../commands/registry";
 import type { Command, Options, OptionSpec, Result, Risk, RunContext } from "../commands/types";
 
@@ -68,6 +70,10 @@ export interface StylesDeps {
   selectionColours(): string[];
   picturePalette(): Promise<string[] | null>;
   notify(text: string): void;
+  /** How many items follow each style, and on how many canvases. */
+  uses(): Promise<ReadonlyMap<string, StyleUse>>;
+  /** Whether an agent's change of this style is asked about first. */
+  agentAsks(style: string, agent: string): Promise<boolean>;
 }
 
 const MAX_NAME = 40;
@@ -121,20 +127,36 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     return t;
   };
 
+  /** The kinds whose items follow them when they change. */
+  const LINKED = new Set(["colour", "gradient", "palette", "adjustment"]);
+  /** How many items follow each, as last counted (the canvases not open are read for it, so not at every frame). */
+  let used: ReadonlyMap<string, StyleUse> = new Map();
+  let counting: ReturnType<typeof setTimeout> | null = null;
+  const count = (): void => {
+    counting ??= setTimeout(() => void deps.uses().then((u) => {
+      counting = null;
+      const told = (m: ReadonlyMap<string, StyleUse>): string => JSON.stringify([...m]);
+      if (told(u) !== told(used)) (used = u), schedule();
+    }), 400);
+  };
+  /** The name in its folder ("Night/Sky" is Sky in Night). */
+  const ownName = (item: StyleItem): string => item.name.slice(item.name.lastIndexOf("/") + 1).trim() || item.name;
+  const folderOf = (item: StyleItem): string => item.name.slice(0, Math.max(0, item.name.lastIndexOf("/"))).trim();
   const card = (item: StyleItem, can: boolean): string => {
-    const k = kindsShown.find((x) => x.id === item.kind)!;
+    const kd = kindsShown.find((x) => x.id === item.kind)!, u = used.get(item.id);
+    const k = { ...kd, summary: (d: unknown) => `${kd.summary(d)}${u?.items ? ` · ${useSaid(u)}` : ""}` };
     const look = k.look?.(item.data);
     const title = can ? `Apply ${item.name} to the selection` : "Select objects it applies to first";
     const body =
       item.kind === "gradient"
-        ? `<span class="style-card-name">${esc(item.name)}</span><span class="style-bar" style="background-image:${esc(look?.bar ?? "")}"></span><span class="style-card-sum">${esc(k.summary(item.data))}</span>`
+        ? `<span class="style-card-name" title="${esc(item.name)}">${esc(ownName(item))}</span><span class="style-bar" style="background-image:${esc(look?.bar ?? "")}"></span><span class="style-card-sum">${esc(k.summary(item.data))}</span>`
         : item.kind === "colour"
-          ? `<span class="style-card-line"><span class="style-swatch" style="background:${esc(String(item.data))}"></span><span class="style-card-name">${esc(item.name)}</span></span><span class="style-card-sum">${esc(k.summary(item.data))}</span>`
+          ? `<span class="style-card-line"><span class="style-swatch" style="background:${esc(String(item.data))}"></span><span class="style-card-name" title="${esc(item.name)}">${esc(ownName(item))}</span></span><span class="style-card-sum">${esc(k.summary(item.data))}</span>`
           : item.kind === "palette"
-            ? `<span class="style-card-name">${esc(item.name)}</span><span class="style-strip">${(look?.swatches ?? []).slice(0, 24).map((c) => `<span style="background:${esc(c)}"></span>`).join("")}</span><span class="style-card-sum">${esc(k.summary(item.data))}</span>`
+            ? `<span class="style-card-name" title="${esc(item.name)}">${esc(ownName(item))}</span><span class="style-strip">${(look?.swatches ?? []).slice(0, 24).map((c) => `<span style="background:${esc(c)}"></span>`).join("")}</span><span class="style-card-sum">${esc(k.summary(item.data))}</span>`
             : item.kind === "pattern"
-              ? `<span class="style-card-name">${esc(item.name)}</span><span class="style-pattern" aria-hidden="true">${patternThumb(item)}</span><span class="style-card-sum">${esc(k.summary(item.data))}</span>`
-              : `<span class="style-card-name">${esc(item.name)}</span><span class="style-card-sum">${esc(k.summary(item.data))}</span>`;
+              ? `<span class="style-card-name" title="${esc(item.name)}">${esc(ownName(item))}</span><span class="style-pattern" aria-hidden="true">${patternThumb(item)}</span><span class="style-card-sum">${esc(k.summary(item.data))}</span>`
+              : `<span class="style-card-name" title="${esc(item.name)}">${esc(ownName(item))}</span><span class="style-card-sum">${esc(k.summary(item.data))}</span>`;
     if (renaming === item.id) return `<li><input class="style-rename" data-rename="${esc(item.id)}" value="${esc(item.name)}" maxlength="60" aria-label="New name for ${esc(item.name)}"></li>`;
     const more = moreButton(`More actions for style ${item.name}`, `data-more="${esc(item.id)}"`);
     if (item.kind === "palette") {
@@ -170,10 +192,24 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     text: "A text style is a size, spacing, alignment and colour. Select a text, save its style here, then click it to give other texts the same look.",
   };
 
+  /** The cards, those in a folder under its name, which folds. */
+  const listed = (items: readonly StyleItem[], can: boolean, plural_: string): string => {
+    const folders = new Map<string, StyleItem[]>();
+    for (const s of items) (folders.get(folderOf(s)) ?? folders.set(folderOf(s), []).get(folderOf(s))!).push(s);
+    const ul = (list: readonly StyleItem[], name: string): string => `<ul class="styles-list" aria-label="${esc(name)}">${list.map((st) => card(st, can)).join("")}</ul>`;
+    if (!items.length) return `<ul class="styles-list" aria-label="${esc(plural_)}"><li class="layers-empty">No ${esc(plural_.toLowerCase())} match.</li></ul>`;
+    const loose = folders.get("") ?? [];
+    return (loose.length || folders.size === 0 ? ul(loose, plural_) : "") + [...folders].filter(([f]) => f).sort((a, b) => a[0].localeCompare(b[0])).map(([f, list]) => {
+      const open = !folded.has(`folder:${f}`);
+      return `<button type="button" class="styles-folder" data-fold="folder:${esc(f)}" aria-expanded="${open}">${ICONS.chevronDown}<span class="pg-name">${esc(f)}</span><span class="menu-count">${list.length}</span></button>${open ? ul(list, f) : ""}`;
+    }).join("");
+  };
+
   const render = (): void => {
     scheduled = false;
     panel.hidden = !editor.stylesOpen;
     if (!editor.stylesOpen) return;
+    count();
     if (editor.stylesTab) {
       tab = editor.stylesTab;
       editor.stylesTab = null;
@@ -221,7 +257,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
         ${!can ? `<p class="styles-hint">${ICONS.pointer}<span>${esc(k.howTo)}</span></p>` : ""}
         ${actions ? `<div class="styles-actions">${actions}</div>` : ""}
         ${empty}
-        ${all.length ? `<ul class="styles-list" aria-label="${esc(k.plural)}">${items.map((st) => card(st, can)).join("") || `<li class="layers-empty">No ${esc(k.plural.toLowerCase())} match.</li>`}</ul>` : ""}
+        ${all.length ? `${listed(items, can, k.plural)}` : ""}
       </div>`,
     });
     panel.appendChild(fileInput);
@@ -352,6 +388,16 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     else if (item.kind === "export") deps.ratio.say(`Choose “${item.name}” in the Preset list of Export….`);
     else applyPaint(item);
   };
+  /** Styles whose reach was agreed to: asked once each, not at each colour of an edit. */
+  const agreed = new Set<string>();
+  /** Whether a change of it goes on: asked when it would change items on canvases not in view. */
+  const reaches = async (item: StyleItem): Promise<boolean> => {
+    const u = (await deps.uses()).get(item.id);
+    if (!u || u.canvases < 2 || agreed.has(item.id)) return true;
+    const ok = await confirmDialog({ title: `Change “${item.name}” everywhere?`, lines: [`${useSaid(u)} follow it, and all of them change.`], confirmLabel: "Change all" });
+    if (ok) agreed.add(item.id);
+    return ok;
+  };
   /** What a style's value may be set to: a colour (#rrggbb), a ratio, a palette's colours, a gradient's stops. */
   const fits = (item: StyleItem, v: unknown): boolean =>
     item.kind === "colour" ? typeof v === "string" && /^#[0-9a-f]{3,8}$/i.test(v)
@@ -369,15 +415,30 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
         const made = await styles.add(kind, "", p);
         if (made) deps.notify(`Saved ${kind === "colour" ? (p as string).toUpperCase() : `the gradient “${made.name}”`}.`);
       } },
-    styleCmd("style.apply", "Apply a style", "On what is selected", "edit", [TO], (item, o) => applyItem(item, o["to"] as "fill" | "stroke" | undefined)),
-    styleCmd("style.applyColour", "Apply a palette's colour", "One colour of a palette, on what is selected", "edit", [{ name: "index", type: "number", doc: "which colour, from 0", required: true, min: 0, max: MAX_PALETTE }, TO], (item, o) => {
+    { ...styleCmd("style.apply", "Apply a style", "On what is selected", "edit", [TO], (item, o, ctx) => applyItem(item, (o["to"] as "fill" | "stroke" | undefined) ?? (ctx.caller === "agent" && target !== "both" ? target : undefined))), onItems: true },
+    { ...styleCmd("style.applyColour", "Apply a palette's colour", "What takes it follows that colour", "edit", [{ name: "index", type: "number", doc: "which colour, from 0", required: true, min: 0, max: MAX_PALETTE }, TO], (item, o, ctx) => {
       const c = item.kind === "palette" ? paletteOf(item)[Number(o["index"])] : undefined;
       if (!c) return { ok: false, error: "No such colour in that palette." };
       if (!deps.paint.count()) return { ok: false, error: "Select what it applies to first." };
-      deps.paint.apply(c.c, c.name || c.c.toUpperCase(), (o["to"] as "fill" | "stroke" | undefined) ?? target, true);
-    }),
+      const put = (link: string): void => deps.paint.apply(c.c, c.name || c.c.toUpperCase(), (o["to"] as "fill" | "stroke" | undefined) ?? target, o["to"] === undefined && ctx.caller !== "agent", link);
+      // (a colour no one follows yet is given its id first: then on the same canvas, and the same items)
+      if (c.id) return put(`${item.id}:${c.id}`);
+      const here = keepStage(), { editor: on } = partsInUse(), ids = [...on.selection];
+      return styles.colourOf(item.id, Number(o["index"])).then((got) => here((): Result => {
+        if (!got) return { ok: false, error: "The palette could not be saved." };
+        const was = [...on.selection];
+        on.select(ids);
+        put(got.link);
+        if (was.join() !== ids.join()) on.select(was);
+        return { ok: true };
+      }));
+    }), onItems: true },
     styleCmd("style.copy", "Copy a style", "As CSS or a colour code", "edit", [], (item) => (copyItem(item) ? { ok: true } : { ok: false, error: "This kind of style has no text to copy." })),
-    styleCmd("style.rename", "Rename a style", "Give it a new name", "edit", [{ name: "name", type: "text", doc: "the new name", required: true }], async (item, o) => void (await styles.rename(item.id, String(o["name"])), render())),
+    styleCmd("style.rename", "Rename a style", "Give it a new name", "edit", [{ name: "name", type: "text", doc: "the new name", required: true }], async (item, o) => {
+      const name = await styles.rename(item.id, String(o["name"]));
+      render();
+      return name ? { ok: true, value: { name }, ...(name === String(o["name"]).trim() ? {} : { note: `Named “${name}”: another style has that name.` }) } : { ok: false, error: "It could not be renamed." };
+    }),
     styleCmd("style.duplicate", "Duplicate a style", "Make a copy", "edit", [], (item) => styles.duplicate(item.id).then(() => undefined)),
     styleCmd("style.delete", "Delete a style", "What used it keeps its look", "confirm", [], (item, _o, ctx) => (ctx.caller === "agent" ? styles.remove(item.id) : remove(item))),
     styleCmd("style.export", "Export a style", "As a GIMP or Adobe file", "confirm", [{ name: "format", type: "choice", doc: "ggr for a gradient; gpl, ase or aco for a palette", choices: ["ggr", "gpl", "ase", "aco"] }], (item, o) => {
@@ -385,10 +446,11 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       const f = o["format"] as "gpl" | "ase" | "aco" | "ggr" | undefined;
       return exportItems(item.kind, [item], f === "ase" || f === "aco" ? f : "gpl");
     }),
-    styleCmd("style.set", "Change a style", "Its colour, ratio, palette colours or gradient", "edit", [{ name: "value", type: "json", doc: "a colour (#rrggbb), a ratio, { colours: [{ c, name? }] } or a gradient", required: true }], async (item, o) => {
+    { ...styleCmd("style.set", "Change a style", "What follows it changes, on every canvas", "edit", [{ name: "value", type: "json", doc: "a colour (#rrggbb), a ratio, { colours: [{ c, name? }] } or a gradient", required: true }], async (item, o, ctx) => {
       if (!fits(item, o["value"])) return { ok: false, error: `That is not a value for a ${item.kind} style.` };
+      if (ctx.caller === "ui" && !(await reaches(item))) return;
       await styles.update(item.id, o["value"] as never);
-    }),
+    }), asksFor: (o, ctx) => deps.agentAsks(String(o["style"]), ctx.agent ?? "") },
     styleCmd("style.updateFrom", "Update a style from the selection", "Its adjustments, ratio or the Pattern panel", "edit", [], async (item) => {
       const v = item.kind === "adjustment" ? deps.adjustment.current() : item.kind === "ratio" ? deps.ratio.current() : item.kind === "pattern" ? deps.pattern.current() : null;
       if (v === null || v === undefined) return { ok: false, error: "Nothing selected to take it from." };
@@ -453,6 +515,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
   ]);
   const press = (id: string, o: Options = {}): boolean => pressCommand(id, o);
   const common = (item: StyleItem): MenuItem[] => [
+    ...(LINKED.has(item.kind) ? [{ label: "Select its items", hint: useSaid(used.get(item.id)), icon: ICONS.pointer, disabled: !followersOf(partsInUse().doc, item.id).length, aria: `Select the items that follow ${item.name}`, command: "style.select", run: () => void pressCommand("style.select", { style: item.id }) } satisfies MenuItem] : []),
     { label: "Rename", hint: "Give it a new name", icon: ICONS.textCursorInput, aria: `Rename style ${item.name}`, command: "style.rename", run: () => { renaming = item.id; render(); panel.querySelector<HTMLInputElement>("[data-rename]")?.select(); } },
     { label: "Duplicate", hint: "Make a copy", icon: ICONS.copy, aria: `Duplicate style ${item.name}`, command: "style.duplicate", run: () => void press("style.duplicate", { style: item.id }) },
   ];
@@ -742,7 +805,8 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     const list = paletteOf(owner);
     const i = Number(t.dataset["colourName"]);
     const name = t.value.trim().slice(0, MAX_NAME);
-    list[i] = { c: list[i]!.c, ...(name ? { name } : {}) };
+    const { name: _was, ...kept } = list[i]!;
+    list[i] = { ...kept, ...(name ? { name } : {}) };
     pressCommand("style.set", { style: owner.id, value: { colours: list } });
   });
   panel.addEventListener("keydown", (e) => {

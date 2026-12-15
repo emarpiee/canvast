@@ -112,6 +112,10 @@ export interface Command {
   paletteShows?: boolean;
   /** A `confirm` command that shows the person its own dialog first (Delete the item?): an outside caller's run is asked there, not twice. */
   asks?: boolean;
+  /** Of an outside caller's run with these options: it asks the person first, as a risky one does. */
+  asksFor?: (options: Options, ctx: RunContext) => boolean | Promise<boolean>;
+  /** Works on the items `ids` names, or the selection, though it is not one of the selection's commands. */
+  onItems?: true;
   /** A `confirm` command Undo takes back whole: an agent's run of it does not ask while canvast is open before the person (with no window it still needs leave). */
   undoable?: boolean;
   /** Whether this run tells or uses the person's files (their names too): an agent needs their leave (commands/files.ts). */

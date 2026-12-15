@@ -31,6 +31,8 @@ export interface StyleItem {
   readonly name: string;
   /** When it was saved (ms). */
   readonly at: number;
+  /** Styles merged into this one: what still follows one of them, on a canvas not opened since, follows this. */
+  readonly was?: readonly string[];
   /** The kind's own data; `StyleKind.validate` says what it must be. */
   readonly data: unknown;
 }
@@ -119,7 +121,8 @@ export const PALETTE_KIND: StyleKind = {
     for (const c of list as Array<Record<string, unknown>>) {
       if (!c || !isColour(c["c"])) return null;
       const name = typeof c["name"] === "string" ? c["name"].trim().slice(0, 40) : "";
-      colours.push({ c: (c["c"] as string).toLowerCase(), ...(name ? { name } : {}) });
+      const id = typeof c["id"] === "string" && /^[0-9a-z]{1,12}$/.test(c["id"]) && !colours.some((x) => x.id === c["id"]) ? c["id"] : "";
+      colours.push({ c: (c["c"] as string).toLowerCase(), ...(name ? { name } : {}), ...(id ? { id } : {}) });
     }
     return { colours } satisfies PaletteData;
   },
@@ -129,6 +132,15 @@ export const PALETTE_KIND: StyleKind = {
   },
   look: (d) => ({ swatches: (d as PaletteData).colours.map((c) => c.c) }),
 };
+
+/** A palette's new colours with the ids its colours had, so what follows one still does: those given with none take the id of the same colour, else of the one in their place. */
+export function keptColourIds(was: PaletteData, now: PaletteData): PaletteData {
+  const left = was.colours.filter((c) => c.id && !now.colours.some((x) => x.id === c.id));
+  if (!left.length) return now;
+  const take = (fit: (c: PaletteColour) => boolean): string | undefined => { const i = left.findIndex(fit); return i < 0 ? undefined : left.splice(i, 1)[0]!.id; };
+  const same = now.colours.map((c) => c.id ?? take((x) => x.c === c.c));
+  return { colours: now.colours.map((c, i) => { const id = same[i] ?? (now.colours.length === was.colours.length ? take((x) => x === was.colours[i]) : undefined); return id ? { ...c, id } : c; }) };
+}
 
 export const TEXT_KIND: StyleKind = {
   id: "text",
@@ -284,7 +296,7 @@ export function cleanStyles(raw: unknown): StyleItem[] {
     const data = kind ? kind.validate(r["data"]) : r["data"]; // (an unknown kind is kept untouched)
     if (data === null || data === undefined) continue;
     seen.add(r["id"]);
-    out.push({ id: r["id"], kind: r["kind"], name: r["name"].trim().slice(0, MAX_STYLE_NAME), at: typeof r["at"] === "number" && Number.isFinite(r["at"]) ? r["at"] : 0, data });
+    out.push({ id: r["id"], kind: r["kind"], name: r["name"].trim().slice(0, MAX_STYLE_NAME), at: typeof r["at"] === "number" && Number.isFinite(r["at"]) ? r["at"] : 0, data, ...(Array.isArray(r["was"]) && r["was"].every((x) => typeof x === "string" && ID_RE.test(x)) && r["was"].length ? { was: r["was"] as string[] } : {}) });
   }
   return out;
 }
@@ -343,12 +355,36 @@ export class StyleLibrary {
     for (let n = this.of(kind).length + 1; ; n++) if (!used.has(`${word} ${n}`.toLowerCase())) return `${word} ${n}`;
   }
 
+  /** A name of this kind no other style has: "Night", then "Night 2". */
+  private freeName(kind: string, name: string, but?: string): string {
+    const used = new Set(this.of(kind).filter((s) => s.id !== but).map((s) => s.name.toLowerCase()));
+    for (let n = 1; ; n++) {
+      const tail = n === 1 ? "" : ` ${n}`, one = name.slice(0, MAX_STYLE_NAME - tail.length) + tail;
+      if (!used.has(one.toLowerCase())) return one;
+    }
+  }
+
+  /** The style of this kind that keeps just this, if one does. */
+  sameAs(kind: string, data: unknown, but?: string): StyleItem | undefined {
+    const clean = JSON.stringify(kindById(kind)?.validate(data) ?? null);
+    return clean === "null" ? undefined : this.of(kind).find((s) => s.id !== but && JSON.stringify(s.data) === clean);
+  }
+
+  /** The colour of a palette by its place, with the id what follows it knows it by (given now, when it has none); null: no such colour. */
+  async colourOf(id: string, index: number): Promise<{ c: string; name?: string; link: string } | null> {
+    const item = this.list.find((s) => s.id === id), colours = item?.kind === "palette" ? (item.data as PaletteData).colours : [], c = colours[index];
+    if (!c) return null;
+    const own = c.id ?? this.newId().slice(0, 10);
+    if (!c.id && !(await this.set(this.list.map((s) => (s.id === id ? { ...s, data: { colours: colours.map((x, i) => (i === index ? { ...x, id: own } : x)) } } : s))))) return null;
+    return { c: c.c, ...(c.name ? { name: c.name } : {}), link: `${id}:${own}` };
+  }
+
   /** Save data as a new style. Null: it is not data of that kind, or the library is full. */
   async add(kind: string, name: string, data: unknown): Promise<StyleItem | null> {
     const k = kindById(kind);
     const clean = k?.validate(data);
     if (!k || clean === null || clean === undefined) return null;
-    const item: StyleItem = { id: this.newId(), kind, name: name.trim().slice(0, MAX_STYLE_NAME) || this.nextName(kind), at: Date.now(), data: clean };
+    const item: StyleItem = { id: this.newId(), kind, name: name.trim() ? this.freeName(kind, name.trim()) : this.nextName(kind), at: Date.now(), data: clean };
     return (await this.set([...this.list, item])) ? item : null; // (not stored: not "saved")
   }
 
@@ -357,7 +393,8 @@ export class StyleLibrary {
     const item = this.list.find((s) => s.id === id);
     const clean = item && kindById(item.kind)?.validate(data);
     if (!item || clean === null || clean === undefined) return false;
-    return this.set(this.list.map((s) => (s.id === id ? { ...s, data: clean } : s)));
+    const data_ = item.kind === "palette" ? keptColourIds(item.data as PaletteData, clean as PaletteData) : clean;
+    return this.set(this.list.map((s) => (s.id === id ? { ...s, data: data_ } : s)));
   }
 
   /** A copy of a style right after it, named "… copy". */
@@ -365,13 +402,27 @@ export class StyleLibrary {
     const i = this.list.findIndex((s) => s.id === id);
     if (i < 0) return null;
     const s = this.list[i]!;
-    const copy: StyleItem = { ...s, id: this.newId(), name: `${s.name} copy`.slice(0, MAX_STYLE_NAME), at: Date.now() };
+    const copy: StyleItem = { ...s, id: this.newId(), name: this.freeName(s.kind, `${s.name} copy`), at: Date.now() };
     return (await this.set([...this.list.slice(0, i + 1), copy, ...this.list.slice(i + 1)])) ? copy : null;
   }
 
-  async rename(id: string, name: string): Promise<void> {
-    const n = name.trim().slice(0, MAX_STYLE_NAME);
-    if (n) await this.set(this.list.map((s) => (s.id === id ? { ...s, name: n } : s)));
+  /** The name it has now: the one asked for, numbered when another style of its kind has it. */
+  async rename(id: string, name: string): Promise<string | null> {
+    const item = this.list.find((s) => s.id === id);
+    if (!item || !name.trim()) return null;
+    const n = this.freeName(item.kind, name.trim(), id);
+    return (await this.set(this.list.map((s) => (s.id === id ? { ...s, name: n } : s)))) ? n : null;
+  }
+
+  /** The style a link's own was merged into, as a link; null: it was not merged. */
+  mergedInto(link: string): string | null {
+    return this.list.find((s) => s.was?.includes(link))?.id ?? null;
+  }
+
+  /** One style in place of two: `from` goes, and what followed it follows `to`. */
+  async merge(from: string, to: string): Promise<boolean> {
+    const gone = this.list.find((s) => s.id === from);
+    return !!gone && this.set(this.list.filter((s) => s.id !== from).map((s) => (s.id === to ? { ...s, was: [...(s.was ?? []), from, ...(gone.was ?? [])] } : s)));
   }
 
   async remove(id: string): Promise<void> {

@@ -315,3 +315,74 @@ test("Styles: a gradient map on a picture maps its brightness onto a saved gradi
   await expect.poll(async () => (await objs(app))[0]!.adjust?.map?.stops.map((s) => s.c)).toEqual(["#1e1b4b", "#f59e0b"]);
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("saved styles as an AI agent and the panel use them: listed with their uses, a palette's colour followed after a sort, put on items by ids, in folders, named on the fill with Detach; a sheet duplicated whole", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; error?: string; note?: string }>;
+  const fill = async (id: string) => (await objs(app)).find((o) => o.id === id)!.fill;
+  const sheet = (await run("item.create", { kind: "sheet", x: 400, y: 100, w: 400, h: 200 })).made![0]!;
+  const rect = async (x: number, o: Record<string, unknown> = {}) => (await run("item.create", { kind: "rect", sheet, x, y: 20, w: 100, h: 100, ...o })).made![0]!;
+  const [a, b] = [await rect(20), await rect(140)];
+  const night = (await run("style.save", { kind: "colour", name: "Night/Sky", value: "#101840" })).value.id as string;
+  expect((await run("style.save", { kind: "colour", name: "Night/Sky", value: "#101840" })).value.name).toBe("Night/Sky 2");
+  const palette = (await run("style.save", { kind: "palette", name: "Autumn", value: { colours: [{ c: "#c04010" }, { c: "#205080" }] } })).value.id as string;
+  // By ids, with nothing selected and the selection left alone; a colour of the palette is followed, after it is sorted too.
+  await run("select.none");
+  expect(await run("style.apply", { ids: [a], style: night, to: "fill" })).toMatchObject({ ok: true });
+  expect(await run("style.applyColour", { ids: [b], style: palette, index: 1, to: "fill" })).toMatchObject({ ok: true });
+  expect(await p.evaluate(() => window.__canvastDebug.selection())).toEqual([]);
+  await expect.poll(() => fill(b)).toBe("#205080");
+  await run("palette.sort", { style: palette, by: "hue" });
+  const told = (await run("read.item", { ids: [b] })).value[0].styles.fill;
+  expect(told).toMatchObject({ kind: "palette", colour: "#205080" });
+  const cols = (await run("read.styles", { kind: "palette" })).value.styles[0].value.colours as Array<{ c: string }>;
+  await run("style.set", { style: palette, value: { colours: cols.map((c) => ({ c: c.c === "#205080" ? "#40a0ff" : c.c })) } });
+  await expect.poll(() => fill(b)).toBe("#40a0ff");
+  // A style given while a shape is made, and the list with where each is used.
+  const made = await rect(260, { fill: { style: night } });
+  await expect.poll(() => fill(made)).toBe("#101840");
+  const sky = (await run("read.styles", { filter: "night/" })).value.styles.find((s: { id: string }) => s.id === night);
+  expect(sky).toMatchObject({ name: "Night/Sky", value: "#101840", items: 2, canvases: 1 });
+  // The whole sheet is duplicated, by its id alone; sizes on it are px.
+  expect((await run("edit.duplicate", { ids: [sheet] })).made).toHaveLength(4);
+  await run("item.resizeOnSheet", { ids: [a], w: 60, h: 40 });
+  expect((await run("read.item", { ids: [a] })).value[0].boxOnSheet).toMatchObject({ w: 60, h: 40 });
+  // In the panel: in their folder, with where they are used; the fill says its style, and Detach takes it off.
+  await run("select.items", { ids: [a] });
+  await command(p, "panel.styles");
+  await styleKind(p, "colour");
+  const panel = p.getByTestId("styles-panel");
+  await expect(panel.locator(".styles-folder")).toContainText("Night");
+  await expect(panel.locator(".style-card", { hasText: "Sky" }).first()).toContainText("4 items");
+  await p.click('[data-paint="fill"]');
+  await expect(p.locator("[data-paint-style] .pg-name")).toHaveText("Night/Sky");
+  await p.locator("[data-detach-style]").click();
+  await expect(p.locator("[data-paint-style]")).toHaveCount(0);
+  await run("style.set", { style: night, value: "#ffffff" });
+  await expect.poll(() => fill(made)).toBe("#ffffff");
+  expect(await fill(a), "detached: it stays").toBe("#101840");
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("an SVG's radial gradient on an ellipse fades out oval, at every edge; its clips keep their names, and it goes under what it is told", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; error?: string }>;
+  const glow = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 180"><radialGradient id="g"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#ff0000" stop-opacity="0"/></radialGradient><ellipse cx="300" cy="90" rx="300" ry="90" fill="url(#g)"/></svg>', x: 380, y: 100 });
+  const shot = await run("read.image", { ids: glow.made, maxWidth: 600, background: "white" });
+  const green = await p.evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const g = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    return [[0.5, 0.5], [0.5, 0.03], [0.97, 0.5], [0.5, 0.25], [0.25, 0.5]].map(([x, y]) => g.getImageData(Math.round(x! * img.width), Math.round(y! * img.height), 1, 1).data[1]!);
+  }, shot.value.image.data);
+  expect(green[0]!, "red in the middle").toBeLessThan(20);
+  expect(Math.min(green[1]!, green[2]!), "gone at the long side and at the short one").toBeGreaterThan(230);
+  expect(Math.abs(green[3]! - green[4]!), "half way, the same both ways").toBeLessThan(20);
+  const cut = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="window"><circle cx="50" cy="50" r="40"/></clipPath><g clip-path="url(#window)"><rect width="100" height="100" fill="#00f"/><rect width="50" height="50" fill="#0f0"/></g></svg>', x: 400, y: 120, below: glow.made![0] });
+  expect(cut.value.parts).toContainEqual(expect.objectContaining({ name: "window", clip: true }));
+  const order = (await objs(app)).map((o) => o.id);
+  expect(Math.max(...cut.made!.map((id) => order.indexOf(id)))).toBeLessThan(order.indexOf(glow.made![0]!));
+  expect(app.consoleErrors).toEqual([]);
+});

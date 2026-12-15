@@ -123,9 +123,9 @@ export function pdfVectorOf(paths: readonly PathObject[], space: FrameSpace, wPt
         sh = shadingOf(fill, [x0, y0, x1, y1].map(num).join(" "), 2);
       } else if (lg.type === "radial") {
         const [cx, cy] = to(lg.cx, lg.cy);
-        sh = lg.R > 0 ? shadingOf(fill, [cx, cy, 0, cx, cy, lg.R * p.k * sc].map(num).join(" "), 3) : null;
+        sh = lg.R > 0 && !lg.oval ? shadingOf(fill, [cx, cy, 0, cx, cy, lg.R * p.k * sc].map(num).join(" "), 3) : null;
       }
-      if (!sh) return null; // (a sweep gradient, or transparent stops)
+      if (!sh) return null; // (a sweep gradient, an oval one, or transparent stops)
       const name = `/S${shadings.push(sh) - 1}`;
       // the fill is the gradient clipped to the shape; the outline, if any, is stroked over it
       ops.push("q", path, `W${eo} n`, `${name} sh`, "Q");

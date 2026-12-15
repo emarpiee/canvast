@@ -36,7 +36,7 @@ export interface SvgShape {
 export interface SvgImport {
   shapes: SvgShape[];
   /** The shapes of each `clip-path` used (in SVG units): one clipping mask for each. */
-  clips: Array<{ sub: SubPath[] }>;
+  clips: Array<{ sub: SubPath[]; /** Its id in the file. */ name: string }>;
   /** The drawing's own box (its viewBox, else the box of the shapes). */
   box: { x: number; y: number; w: number; h: number };
 }
@@ -270,7 +270,7 @@ export function parseSvg(text: string): SvgImport | null {
   const gradients = new Map<string, Element>();
   for (const g of docEl.querySelectorAll("linearGradient, radialGradient")) if (g.id) gradients.set(g.id, g);
   const shapes: SvgShape[] = [];
-  const clips: Array<{ sub: SubPath[] }> = [];
+  const clips: SvgImport["clips"] = [];
   const clipOf = new Map<string, number>(); // (a clip with its matrix: one mask for each place it is used)
   let activeClip: number | undefined;
   const stopsOf = (g: Element): Array<{ o: number; c: string }> => {
@@ -329,9 +329,15 @@ export function parseSvg(text: string): SvgImport | null {
         return { type: "linear", x0, y0, x1, y1, stops: st } as Gradient;
       }
       const [cx, cy] = at(attr("cx", 0.5), attr("cy", 0.5));
-      // (a gradient's own transform scales its radius: design tools write r="1" and size the gradient by gradientTransform; a stretched one counts by its mean scale)
-      const r = attr("r", 0.5) * Math.sqrt(Math.abs(gt[0] * gt[3] - gt[1] * gt[2])) * (user ? Math.hypot(m[0], m[1]) / Math.max(bw, bh) : 1);
-      return r > 0 ? ({ type: "radial", cx, cy, r, stops: st } as Gradient) : solid();
+      // Its circle as it lies in the shape, an oval when the gradient's own transform, the shape's, or a box that is not square stretches it
+      // (design tools write r="1" and size the gradient by gradientTransform): the two axes of that oval, from where the circle's go.
+      const R = attr("r", 0.5) / Math.max(bw, bh), [a, b1, c1, d1] = user
+        ? [gt[0] * m[0] + gt[1] * m[2], gt[0] * m[1] + gt[1] * m[3], gt[2] * m[0] + gt[3] * m[2], gt[2] * m[1] + gt[3] * m[3]]
+        : [gt[0] * bw, gt[1] * bh, gt[2] * bw, gt[3] * bh];
+      const p = (a! * a! + b1! * b1! + c1! * c1! + d1! * d1!) / 2, q = Math.hypot((a! * a! + c1! * c1! - b1! * b1! - d1! * d1!) / 2, a! * b1! + c1! * d1!);
+      const r = R * Math.sqrt(p + q), ry = R * Math.sqrt(Math.max(0, p - q)), turn = (Math.atan2(2 * (a! * b1! + c1! * d1!), a! * a! + c1! * c1! - b1! * b1! - d1! * d1!) * 90) / Math.PI;
+      if (!(r > 0 && ry > 0)) return solid();
+      return { type: "radial", cx, cy, r, ...(ry < r * 0.995 ? { ry, ...(Math.abs(turn) > 0.01 ? { turn } : {}) } : {}), stops: st } as Gradient;
     }
     const c = cssColour(v);
     return c ? fade(c, factor) : null;
@@ -447,7 +453,7 @@ export function parseSvg(text: string): SvgImport | null {
       }
       if (subs.length) {
         const key = `${clipRef![1]}/${m.join(",")}`;
-        if (!clipOf.has(key)) { clipOf.set(key, clips.length); clips.push({ sub: subs }); }
+        if (!clipOf.has(key)) { clipOf.set(key, clips.length); clips.push({ sub: subs, name: clipRef![1]!.slice(0, 80) }); }
         activeClip = clipOf.get(key);
         try { walk(el, parent, pm, alpha, vw, vh, true); } finally { activeClip = undefined; }
         return;

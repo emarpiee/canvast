@@ -70,6 +70,8 @@ export interface WorkspaceStore {
   saveBookmarks(canvasId: string, items: readonly Bookmark[], frames?: readonly FrameRecord[], dropFrames?: readonly string[]): Promise<void>;
   saveCamera(canvasId: string, camera: StoredView, frames?: readonly FrameRecord[], dropFrames?: readonly string[]): Promise<void>;
 
+  /** How many items of each canvas follow each saved style (by its id), on every canvas but `skip`. */
+  styleUses(skip: string | null): Promise<Map<string, Map<string, number>>>;
   /** Every in-canvas tag of the workspace, keyed by its lower-case form. */
   tagIndex(): Promise<Map<string, TagUse>>;
   /** The in-canvas tags of every instance of one library asset, with the canvas each is on. */

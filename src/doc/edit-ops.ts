@@ -226,6 +226,13 @@ export function restack(objects: readonly CanvasObject[], others: readonly Canva
   return own.map((o, i) => ({ ...o, z: bottom - own.length + i }));
 }
 
+/** `moving` put just over `by`, or just under it (`over` false), in the order they have. */
+export function placeNextTo(all: readonly CanvasObject[], moving: readonly CanvasObject[], by: CanvasObject, over: boolean): CanvasObject[] {
+  if (over) return placeAbove(all, moving, by);
+  const under = all.filter((o) => o.z < by.z).at(-1);
+  return under ? placeAbove(all, moving, under) : moving.map((o, i) => ({ ...o, z: by.z - (moving.length - i) }));
+}
+
 /**
  * Put `moving` (any order) just in front of the object `above` in the paint
  * order, keeping their order among themselves. `all` is the whole document in

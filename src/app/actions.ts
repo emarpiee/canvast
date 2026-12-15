@@ -286,7 +286,7 @@ const clipboardText = (objs: readonly CanvasObject[]): string => {
  * neck is always made again from its connector.
  */
 function copiedObjects(doc: DocumentStore, editor: EditorState): CanvasObject[] {
-  const ids = new Set(selected(doc, editor).filter((o) => !o.locked).map((o) => o.id));
+  const picked = selected(doc, editor).filter((o) => !o.locked).map((o) => o.id), ids = new Set(picked.some((id) => isContainer(doc.get(id))) ? withDescendants(doc.all(), picked) : picked); // (a sheet is copied with what is on it)
   if (!ids.size) return [];
   const linkOf = (o: CanvasObject) => (o.kind === "path" ? o.params?.link : undefined);
   for (const o of doc.all()) {
@@ -2415,7 +2415,7 @@ export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewSta
     const first = svg.shapes.findIndex((s) => s.clip === ci);
     return first < 0 ? null : placed({
       ...base, id: newObjectId(), kind: "path", z: z0 + (first + 0.5) * step, opacity: 1, sub: toLocal(c.sub), fill: null, stroke: null, width: 1e-9,
-      container: { clip: true, mask: true, was: { fill: null, stroke: null } }, name: `Clip ${ci + 1}`,
+      container: { clip: true, mask: true, was: { fill: null, stroke: null } }, name: place ? c.name : `Clip ${ci + 1}`,
     } as PathObject);
   });
   let objs: CanvasObject[] = svg.shapes.map((s, i): PathObject => placed({
@@ -3306,7 +3306,7 @@ export function fitOnSheet(doc: DocumentStore, editor: EditorState, mode: SheetF
  * its width and height; ADR 0147: a sheet has a shape, not a size); `resizable`: it may be given another width and height of its own
  * (strokes and text only scale as a whole).
  */
-export function boxOnSheet(doc: DocumentStore, editor: EditorState): { x: number; y: number; w: number; h: number; resizable: boolean } | null {
+export function boxOnSheet(doc: DocumentStore, editor: EditorState): { x: number; y: number; w: number; h: number; resizable: boolean; /** The sheet, in px at 100%. */ sheet: { w: number; h: number } } | null {
   const t = pickedOnSheet(doc, editor);
   const sz = t && sheetLocalSize(t.sheet);
   if (!t || !sz) return null;
@@ -3314,7 +3314,7 @@ export function boxOnSheet(doc: DocumentStore, editor: EditorState): { x: number
   const loc = (d: D.Dyadic): number => D.toNumber(D.shift(d, -t.sheet.unit));
   const x = (loc(D.sub(b.min.x, sb.min.x)) / sz.w) * 100, y = (loc(D.sub(b.min.y, sb.min.y)) / sz.h) * 100;
   const w = (loc(D.sub(b.max.x, b.min.x)) / sz.w) * 100, h = (loc(D.sub(b.max.y, b.min.y)) / sz.h) * 100;
-  return Number.isFinite(x + y + w + h) ? { x, y, w, h, resizable: !t.o.rot && (t.o.kind === "path" || t.o.kind === "image") } : null;
+  return Number.isFinite(x + y + w + h) ? { x, y, w, h, resizable: !t.o.rot && (t.o.kind === "path" || t.o.kind === "image"), sheet: { w: sz.w * 2 ** t.sheet.unit, h: sz.h * 2 ** t.sheet.unit } } : null;
 }
 
 /** Put the picked object on a sheet at (x, y) per cent of the sheet from its corner: one undo step (shown only while `final` is false). */

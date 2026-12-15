@@ -348,7 +348,8 @@ export function exportSvg(
       return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}">${stops}</linearGradient>`;
     }
     const [cx, cy] = to(lg.cx, lg.cy).split(" ");
-    return `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${num(lg.R * p.k * sc)}">${stops}</radialGradient>`;
+    const oval = lg.oval ? ` gradientTransform="translate(${cx} ${cy}) rotate(${num((lg.oval.a * 180) / Math.PI)}) scale(1 ${num(lg.oval.R2 / lg.R)}) translate(${-Number(cx)} ${-Number(cy)})"` : "";
+    return `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${cx}" cy="${cy}" r="${num(lg.R * p.k * sc)}"${oval}>${stops}</radialGradient>`;
   };
   /** The arrow heads of an open path as shapes of the outline's paint, turned along the line at its ends (ADR 0142). */
   const arrowsSvg = (p: Placed, subs: readonly SubPath[], width: number): string => {

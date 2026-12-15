@@ -855,7 +855,7 @@ function drawGradientHandles(ctx: CanvasRenderingContext2D, selected: readonly P
   if (h.ring) {
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    ctx.arc(h.ring.x, h.ring.y, Math.min(h.ring.r, 1e5), 0, Math.PI * 2);
+    ctx.ellipse(h.ring.x, h.ring.y, Math.min(h.ring.r, 1e5), Math.min(h.ring.r * (h.ring.k ?? 1), 1e5), h.ring.a ?? 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
   } else if (h.ray) {

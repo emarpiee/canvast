@@ -26,12 +26,14 @@ export interface AgentCanvases {
 }
 
 /** The parts of the app whose commands work on any canvas; every other one that is for a canvas works on the one on the screen. */
-const ANYWHERE = new Set(["app", "draw", "actions", "properties", "layers"]);
+const ANYWHERE = new Set(["app", "draw", "actions", "properties", "layers", "style-items"]);
+/** A saved style put on items: anywhere too, though the panel it is in is on the screen. */
+const ANYWHERE_BY_ID = /^style\.(apply|applyColour)$/;
 const ON_SCREEN = new Set(["panels", "bars", "bookmarks", "styles", "balloon-bar", "pattern-panel", "adjust-panel", "tags", "note-tool", "text-editor", "style-save", "pins", "export-dialog", "media", "artcraft", "canvas-drops", "canvas-gestures"]);
 /** Of those that work anywhere, what is only for the person's own screen, clipboard or files. */
 const NEEDS_SCREEN = /^(tools?\.|view\.(back|forward|random|tour|screenshot|zen|focus|isolate)|bookmark\.|find\.|go\.|export\.|hidden\.|workspace\.|library\.|canvas\.|comic\.|edit\.(copy|cut|paste|rename|deleteEverywhere|recolourOldInk)|item\.(editNote|open|makeNotes|tag|attach|showInLibrary)|picture\.(photocraft|vectorise|bake|copyRendered|adjust|copyAdjust|pasteAdjust|crop)|mask\.paint|shape\.builder|text\.(importFont|copyMarkdown)|layout\.(saveStyle|applyStyle)|sheet\.(manageRatios|saveRatio))/;
 /** Of the app itself, not of a canvas. */
-const OF_THE_APP = /^(go\.|workspace\.|library\.|hidden\.|find\.(library|help|palette))/;
+const OF_THE_APP = /^(go\.|workspace\.|library\.|hidden\.|find\.(library|help|palette)|style\.(save|set|rename|duplicate|delete|merge)|palette\.sort)/;
 /** The canvases off the screen kept ready (their undo steps with them), the last used ones. */
 const KEPT = 3;
 
@@ -87,7 +89,7 @@ export function createAgentCanvases(d: {
     listed: (fn) => onStage(d.main.view, fn),
     async place(c, agent, asked) {
       await session.settled();
-      const open = session.current?.canvasId ?? null, anywhere = !!c && ANYWHERE.has(c.source) && !NEEDS_SCREEN.test(c.id);
+      const open = session.current?.canvasId ?? null, anywhere = !!c && (ANYWHERE.has(c.source) || ANYWHERE_BY_ID.test(c.id)) && !NEEDS_SCREEN.test(c.id);
       const here = open ? named(open) : null;
       if (asked !== undefined && !named(asked)) return `No canvas has the id "${asked}": read.canvases lists them.`;
       const want = asked ?? last.get(agent) ?? open;
