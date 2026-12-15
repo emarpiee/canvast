@@ -540,10 +540,10 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     if (editor.sourcePick) {
       // (choosing for a fill: use what is selected, or cancel; nothing else is done to it)
       const n = editor.sourcePick.count(), use = q("sourceuse");
-      use.hidden = editor.sourcePick.kind !== "objects";
+      use.hidden = false;
       q("sourcecancel").hidden = false;
-      use.querySelector("span")!.textContent = n ? `Use ${plural(n, "object")}` : "Select objects";
-      use.disabled = !n;
+      use.querySelector("span")!.textContent = n && editor.sourcePick.kind === "objects" ? `Use ${plural(n, "object")}` : editor.sourcePick.kind === "image" ? "Select a picture" : "Select objects";
+      use.disabled = !n || editor.sourcePick.kind === "image"; // (a picture is taken as it is selected)
       bar.hidden = false;
       syncGroups(bar, (g) => g.getAttribute("aria-label") === "Fill with");
       return follow();

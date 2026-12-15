@@ -1118,7 +1118,8 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 /* (a button of the bar with its words: what ends a choice) */
 .ctx-bar .ctx-words { display: inline-flex; align-items: center; gap: var(--s-4); width: auto; padding-inline: var(--s-6); font: var(--font-value); white-space: nowrap; }
 /* (the objects of a fill are being chosen on the canvas: the chooser and the shape's own options wait out of the way) */
-.is-choosing-source :is(.colour-pop, .vchip-pop, .props-near, .props-chips, .tb-options-row) { visibility: hidden; }
+.is-choosing-source :is(.colour-pop, .vchip-pop, .props-near, .toolbar) { visibility: hidden; }
+.is-choosing-source .ctx-wrap > .toolbar { display: none; }
 .ctx-wrap.is-following { bottom: auto; transform: none; z-index: var(--z-item-bar); } /* (placed from the selection: it belongs to it, under the edge bars and the panels; at its own place on the bottom edge it is an edge bar) */
 /* (the Actions bar inside a Pins window, along its bottom, while its canvas is the view in use: its own bar only) */
 /* (it floats over the bottom of the canvas, as it does over the main one: the view under it never moves) */

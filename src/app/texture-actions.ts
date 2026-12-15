@@ -25,8 +25,6 @@ export function createTextureHooks(deps: {
   /** The pictures of the library (still pictures that can be shown), for the chooser. */
   libraryPictures(): Promise<LibraryPicture[]>;
   nameOf(hash: string): string | undefined;
-  /** A message for the person (empty: take the message away). */
-  say(text: string): void;
 }): TextureHooks {
   const { editor, host } = deps;
   let finish: ((src: TextureSource | null, back?: boolean) => void) | null = null;
@@ -65,7 +63,6 @@ export function createTextureHooks(deps: {
         const was = { ids: [...editor.selection], entered: [...editor.entered], tool: editor.tool, made: [...editor.made] };
         const own = new Set(was.ids);
         const chosen = (): CanvasObject[] => rootsOf(deps.doc.ordered().filter((o) => editor.selection.has(o.id) && !own.has(o.id))); // (a sheet is what is on it too)
-        const say = (): void => deps.say(kind === "image" ? "Select a picture, on the canvas or in the Layers (Esc cancels)." : "Select what to repeat, any way you like: Shift adds, a drag draws a box, the Layers too. Enter uses it, Esc cancels.");
         const off = editor.subscribe(() => {
           if (kind !== "image" || !editor.selection.size) return;
           const pic = chosen().find((o) => o.kind === "image" && !o.media);
@@ -83,7 +80,6 @@ export function createTextureHooks(deps: {
             editor.select(was.ids.filter((id) => deps.doc.get(id)));
             for (const id of was.made) editor.made.add(id);
           }
-          deps.say("");
           resolve(src);
         };
         holdColourPopover(true);
@@ -99,7 +95,6 @@ export function createTextureHooks(deps: {
         if (editor.tool !== "select") editor.setTool("select");
         editor.entered = [];
         editor.select(now.filter((id) => deps.doc.get(id)));
-        say();
       }),
     async chooseFromLibrary(anchor) {
       const hash = await openLibraryPicker(anchor, await deps.libraryPictures());

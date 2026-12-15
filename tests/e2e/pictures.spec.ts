@@ -999,6 +999,8 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   await pop.locator("[data-tex-pick]").click();
   await expect(pop, "out of the way").toBeHidden();
   await expect(use).toBeDisabled();
+  // Nothing else floats there: no bar of the shape beside it, whole or as an empty frame, and no message over it.
+  await expect(p.locator(".toolbar:visible, .notice:visible")).toHaveCount(0);
   // The view is panned, then a box is drawn round both.
   await p.mouse.move(900, 600);
   await p.mouse.down({ button: "middle" });

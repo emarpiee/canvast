@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.120 — Nothing over the bar while choosing (2026-12-15)
+
+- **Fixed before release:** while the objects of a fill are chosen, a message lay over the bar with **Use … objects**, and an empty box stood beside it ([Fill and outline](README.md#fill-and-outline))
+
 ## 1.4.119 — A sheet chosen for a fill by its inside (2026-12-15)
 
 - **Fixed before release:** while the objects of a fill are chosen, a click on an empty part of a sheet selects the sheet, as it did ([Fill and outline](README.md#fill-and-outline))

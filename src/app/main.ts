@@ -1874,7 +1874,6 @@ async function start(): Promise<void> {
         .sort((a, b) => b.importedAt - a.importedAt)
         .map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
     },
-    say: (text) => { editor.message = text; editor.changed(); },
     importPicture: async (file) => {
       try {
         const { record } = await assets.importFileDetailed(file, false);
