@@ -244,7 +244,7 @@ function weighed(of: Uint16Array, seed: number, turn: readonly number[], period:
       if (of[x] === of[k]) continue;
       const before = cost(k) + cost(x), was = of[k]!;
       (of[k] = of[x]!), (of[x] = was);
-      if (cost(k) + cost(x) < before) moved = true;
+      if (cost(k) + cost(x) <= before) moved = true; // (as good is taken too: it moves on from where no single trade helps)
       else (of[x] = of[k]!), (of[k] = was);
     }
   }

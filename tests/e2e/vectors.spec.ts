@@ -2340,7 +2340,7 @@ test("Outline stroke makes the line a shape of its own; a shape with a fill keep
   await pathWith(p, "outlinestroke");
   const o = (await last(app)) as unknown as Obj & { stroke: string | null; fill: string };
   expect(o).toMatchObject({ id: line.id, kind: "path", stroke: null, fill: line.stroke });
-  expect(o.sub.length, "the pieces of the stroke").toBeGreaterThan(1);
+  expect(o.sub, "one clean shape").toHaveLength(1);
   await key(app, "Control+z");
   expect(((await last(app)) as unknown as { stroke: string | null }).stroke).toBe(line.stroke);
   // Taper: full in the middle, thin at the end
@@ -2351,7 +2351,12 @@ test("Outline stroke makes the line a shape of its own; a shape with a fill keep
   await pathWith(p, "outlinestroke");
   const t = await last(app);
   expect(t, "Outline stroke bakes it").not.toHaveProperty("profile");
-  const ys = (x: number) => t.sub.flatMap((s) => s.n.filter((_, i) => i % 6 === 0).map((v, k) => [v, s.n[k * 6 + 1]!] as const)).filter(([vx]) => Math.abs(vx - x) < 3).map(([, y]) => Math.abs(y));
+  // (points all along its curves: it has few nodes)
+  const points = t.sub.flatMap((s) => Array.from({ length: s.n.length / 6 }, (_, k) => {
+    const a = k * 6, b = ((k + 1) % (s.n.length / 6)) * 6, c = [0, 1].map((d) => [s.n[a + d]!, s.n[a + 4 + d]!, s.n[b + 2 + d]!, s.n[b + d]!]);
+    return Array.from({ length: 101 }, (_, i) => c.map(([p0, p1, p2, p3]) => { const u = i / 100, w = 1 - u; return w * w * w * p0! + 3 * w * w * u * p1! + 3 * w * u * u * p2! + u * u * u * p3!; }));
+  }).flat());
+  const ys = (x: number) => points.filter(([px]) => Math.abs(px! - x) < 3).map(([, y]) => Math.abs(y!));
   expect(Math.max(...ys(150)), "wide in the middle").toBeGreaterThan(Math.max(...ys(5)) + 0.2);
   // a rectangle with a fill and an outline: the fill stays, the outline is a new shape above it
   await key(app, "u");

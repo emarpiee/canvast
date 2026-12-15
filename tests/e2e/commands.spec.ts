@@ -488,8 +488,8 @@ test("an objects fill on an outline, on letters and beside another alike, and wh
   // A tile lands in free room, and where it is told.
   const tile = (await run("fill.makeTile", { ids: [one] })).made![0]!, boxes = (await run("read.item", { ids: [tile, two] })).value as Array<{ box: { x: number; y: number; w: number; h: number } }>;
   expect(boxes[0]!.box.x, "past the shape beside it").toBeGreaterThan(boxes[1]!.box.x + boxes[1]!.box.w);
-  const placed = (await run("fill.makeTile", { ids: [one], x: 400, y: 500, cells: 2 })).made![0]!;
-  expect((await run("read.item", { ids: [placed] })).value[0].box).toMatchObject({ x: 400, y: 500, w: 60, h: 60 });
+  const placed = (await run("fill.makeTile", { ids: [one], x: 400, y: 500 })).made![0]!;
+  expect((await run("read.item", { ids: [placed] })).value[0].box).toMatchObject({ x: 400, y: 500, w: 30, h: 30 });
   // A union says which group it made; a pen stroke's outline is a clean shape.
   const union = await run("bool.union", { ids: [await rect(700, 80, 60, 60, { fill: "#00aa00" }), await rect(730, 100, 60, 60, { fill: "#00aa00" })] });
   expect((await object(union.value.shape)).groups).toContain(union.value.group);

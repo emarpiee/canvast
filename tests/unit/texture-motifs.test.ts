@@ -122,7 +122,7 @@ describe("patterns of whole motifs", () => {
     expect(n).toEqual([128, 64, 64, 0]);
     let beside = 0;
     for (const [k, s] of at) { const [x, y] = k.split(",").map(Number); beside += Number(at.get(`${x! + 1},${y}`) === s) + Number(at.get(`${x},${y! + 1}`) === s); }
-    expect(beside / 480, "at random, two in eight would be; half of them one motif, few are").toBeLessThan(0.1);
+    expect(beside / 480, "at random more than a third would be, half of them being one motif").toBeLessThan(0.1);
   });
 
   it("as drawn: the motifs keep how big they are beside each other", () => {

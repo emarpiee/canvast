@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.127 — An often-used object better spread (2026-12-16)
+
+- **Fixed before release:** an object that comes more often than the others in a fill is less often beside itself ([Fill and outline](README.md#fill-and-outline))
+
 ## 1.4.126 — Objects along edges, on outlines and in letters (2026-12-16)
 
 - **Added:** an outline, a picture's outline and the letters of a text can be filled with objects, as a shape can ([Fill and outline](README.md#fill-and-outline))
