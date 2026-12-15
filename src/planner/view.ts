@@ -87,6 +87,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   root.classList.add("pl-view");
   root.innerHTML = `
     <header class="pl-head">
+      <button type="button" class="layer-btn pl-list-btn" data-list-back data-view-state aria-label="Notes list" title="Back to the notes list (the note stays open)">${ICONS.arrowLeft}</button>
       <button type="button" class="layer-btn pl-side-btn" data-side-open data-view-state aria-expanded="false" aria-label="Sidebar" title="Show the sidebar">${ICONS.panelLeft}</button>
       <div class="pl-tabs" role="tablist" aria-label="Notes view">${PLANNER_TABS.map((t) => `<button type="button" role="tab" data-tab="${t.id}" data-command="${t.command}" aria-selected="false" aria-label="${esc(t.label)}" title="${esc(t.hint)}">${t.icon}<span>${esc(t.label)}</span></button>`).join("")}</div>
       <input type="search" class="pl-search" data-view-state placeholder="Search" aria-label="Search">
@@ -233,6 +234,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   async function openNote(hash: string, where: OpenWhere = "here", asText = false): Promise<void> {
     const r = store.row(hash);
     if (!r) return;
+    root.classList.remove("show-list");
     if (r.kind === "calendar") return show("calendar", { hash });
     await tabs!.open(hash, where, asText);
   }
@@ -456,6 +458,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (dragging) return void (stale = true);
     for (const b of root.querySelectorAll<HTMLElement>("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset["tab"] === tab));
     for (const p of root.querySelectorAll<HTMLElement>("[data-page]")) p.hidden = p.dataset["page"] !== tab;
+    root.classList.toggle("on-notes", tab === "notes");
     if (!store.ready) return void ($(`[data-page="${tab}"]`).dataset["loading"] = "");
     delete $(`[data-page="${tab}"]`).dataset["loading"];
     if (tab === "notes") {
@@ -512,7 +515,9 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const t = e.target as HTMLElement;
     // (a small screen: the sidebar over the page, opened by its button, closed by a choice in it or the button again)
     if (t.closest("[data-side-open]")) return void sideOpen(!root.classList.contains("is-side-open"));
-    if (root.classList.contains("is-side-open") && t.closest(".pl-side :is([data-scope], [data-list-pick], [data-task-tag], [data-board-pick], [data-cal-show])") && !t.closest("[data-folder-action], .side-more, .side-pin")) sideOpen(false);
+    // (a small screen shows one pane: the list, back from the open note, which stays open; a note picked shows it again)
+    if (t.closest("[data-list-back]")) return void root.classList.add("show-list");
+    if (root.classList.contains("is-side-open") && t.closest(".pl-side :is([data-scope], [data-list-pick], [data-task-tag], [data-board-pick], [data-cal-show])") && !t.closest("[data-folder-action], .side-more, .side-pin")) (sideOpen(false), tab === "notes" && root.classList.add("show-list"));
     const tabBtn = t.closest<HTMLElement>("[data-tab]");
     if (tabBtn) return void pressCommand(PLANNER_TABS.find((x) => x.id === tabBtn.dataset["tab"])?.command ?? "go.notes", {});
     const nk = t.closest<HTMLElement>("[data-note-kind]");

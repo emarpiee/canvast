@@ -4070,19 +4070,21 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pl-cal-file-body { flex: 1; min-height: 0; display: flex; gap: var(--s-6); }
 /* A small screen (a phone, a narrow window): one pane at a time. The sidebar opens over the page from its button; a note opens over
    the list (its ✕ goes back), its details over the note; the day's list sits under the month; a kanban shows a column at a time. */
-.pl-side-btn { display: none; }
+.pl-side-btn, .pl-list-btn { display: none; }
 @media (max-width: 900px) {
   .pl-side-btn { display: inline-flex; }
   .pl-head { gap: var(--s-4); }
   .pl-search { flex: 1 1 140px; }
   .pl-page { position: relative; }
   .pl-page > .pl-side { display: none; }
-  .pl-view.is-side-open .pl-page > .pl-side { display: flex; position: absolute; inset: 0; z-index: var(--z-item-pop); width: auto; box-shadow: var(--hud-lift); }
+  .pl-view.is-side-open .pl-page > .pl-side { display: flex; position: absolute; inset: 0; z-index: var(--z-item-pop); width: auto !important; background: var(--paper); box-shadow: var(--hud-lift); }
   .pl-list { flex: 1 1 auto; width: auto !important; }
   .pl-page[data-page="notes"] > .pl-tabs-area { display: none; }
   .pl-tabs-area .pl-group:not(.is-active) { display: none; } /* (one note at a time on a small screen: the focused tab's) */
-  .pl-view.has-note .pl-page[data-page="notes"] > .pl-list { display: none; }
-  .pl-view.has-note .pl-page[data-page="notes"] > .pl-tabs-area { display: flex; }
+  .pl-view.has-note:not(.show-list) .pl-page[data-page="notes"] > .pl-list { display: none; }
+  .pl-view.has-note:not(.show-list) .pl-page[data-page="notes"] > .pl-tabs-area { display: flex; }
+  /* (back to the list from an open note: shown on the Notes page while a note covers the list) */
+  .pl-view.on-notes.has-note:not(.show-list) .pl-list-btn { display: inline-flex; }
   .pl-details { position: absolute; inset: 0; z-index: var(--z-item-bar); width: auto !important; }
   .pl-page[data-page="calendar"] { flex-direction: column; }
   .pl-page[data-page="calendar"] > .pl-main { flex: 1 1 auto; min-height: 50%; }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.95 — The notes list on a small screen (2026-12-15)
+
+- **Fixed:** on a small screen (a phone, a narrow window) an open note hid the notes list with no way back: the ← at the top shows the list again, the note staying open; the sidebar opened over the page was see-through and narrow, it now covers the page ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.94 — Undo in the Notes view (2026-12-15)
 
 - **Added:** undo and redo in the Notes view: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y) take back and make again the changes to tasks, cards, columns and events ([The Notes view](README.md#the-notes-view))

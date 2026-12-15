@@ -1708,7 +1708,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 | The open note | In the notes editor beside the list, in a tab (see [Tabs and splits](#tabs-and-splits)); **Properties** on a tab bar shows the focused note's properties and details beside the notes (and hides them); **⋯** there splits it, places it on the canvas or shows it in the Library |
 | Panel edges | Drag the edge between two panels to size them (kept for next time); a double-click gives a panel back its width |
 | Its own command | Each page (Go to Notes, Tasks, Kanban, Calendar) is a command: in the commands' list and Settings > Shortcuts |
-| A small screen | One pane at a time: the sidebar opens over the page from the button at its top left, a note opens over the list (✕ goes back), the day's list sits under the month, a kanban shows a column at a time |
+| A small screen | One pane at a time: the sidebar opens over the page from the button at its top left, a note opens over the list (**←** at the top goes back to the list, the note staying open), the day's list sits under the month, a kanban shows a column at a time |
 | Search | Finds notes by their title, file name, first words or tags, and tasks by their words or their note's name |
 | Undo and redo | **Ctrl+Z** takes back the last change to a task, a card, a column or an event made in the view (up to 100), **Ctrl+Shift+Z** or **Ctrl+Y** makes it again; while nothing is typed (a note's editor keeps its own). A file changed since (in its editor, on another device) is left as it is, and that is said |
 | **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |

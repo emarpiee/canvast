@@ -73,6 +73,13 @@ test("on a phone's screen every view is usable: nothing to press is cut off, cov
   await p.locator(".pl-side-btn").click();
   await p.locator(".pl-note").first().click();
   await look("notes view: a note open");
+  // (the list is one press away from the open note, which stays open; a note picked there shows it again)
+  await p.locator(".pl-list-btn").click();
+  await expect(p.locator(".pl-note").first()).toBeVisible();
+  await look("notes view: back to the list");
+  await p.locator(".pl-note").first().click();
+  await expect(p.locator(".pl-list-btn")).toBeVisible();
+  await expect(p.locator(".pl-note").first()).toBeHidden();
   for (const tab of ["tasks", "boards", "calendar"]) {
     await command(p, "go.notes", { tab });
     await look(`notes view: ${tab}`);
