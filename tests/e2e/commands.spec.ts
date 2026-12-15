@@ -389,6 +389,48 @@ test("a pattern of the canvas's own items, as an AI agent makes it: a group is o
     }, shot.value.image.data);
   };
   await expect.poll(colours).toEqual(["001", "100", "010"]);
+  // In two colours: the red is one or the other, the blue eye stays.
+  const seen = async (ids: string[]) => {
+    const shot = await run("read.image", { ids, maxWidth: 400 });
+    return p.evaluate(async (data) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const g = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d", { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, img.width, img.height).data, n: Record<string, number> = {};
+      for (let i = 0; i < d.length; i += 4) { const k = [d[i]!, d[i + 1]!, d[i + 2]!].map((v) => Math.round(v / 85)).join(""); n[k] = (n[k] ?? 0) + 1; }
+      const side = (x: number) => Array.from({ length: img.height }, (_, y) => [d[(y * img.width + x) * 4]!, d[(y * img.width + x) * 4 + 1]!, d[(y * img.width + x) * 4 + 2]!]);
+      const [a, b] = [side(1), side(img.width - 2)];
+      return { n, size: [img.width, img.height], edge: a.filter((c, y) => c.every((v, i) => Math.abs(v - b[y]![i]!) < 60)).length / img.height };
+    }, shot.value.image.data);
+  };
+  expect((await run("paint.set", { ids: shape, which: "fill", paint: fill({ scale: 0.5, vary: { colours: ["#ffff00", "#ff00ff"] } }) })).ok).toBe(true);
+  await expect.poll(async () => { const { n } = await seen(shape); return [(n["330"] ?? 0) > 500, (n["303"] ?? 0) > 500, (n["003"] ?? 0) > 100, (n["300"] ?? 0) < 50]; }).toEqual([true, true, true, true]);
+  // Scattered, with the other motif small in the gaps; one repeat of it is a seamless tile: its sides meet.
+  const look = await run("paint.set", { ids: shape, which: "fill", paint: fill({ look: "scattered", spacing: undefined, vary: undefined, scale: 0.2, filler: { ids: [eyes[1]!.id], size: 0.3 } }) });
+  expect(look.error).toBeUndefined();
+  expect(await object(shape[0]!)).toMatchObject({ fill: { tile: "scatter", filler: { size: 0.3 }, vary: { order: "apart" } } });
+  const tile = await run("fill.makeTile", { ids: shape });
+  expect(tile.made).toHaveLength(1);
+  await expect.poll(async () => (await seen(tile.made!)).edge, "its left side meets its right").toBeGreaterThan(0.9);
+  expect(await run("paint.set", { ids: shape, which: "fill", paint: fill({ look: "kaleidoscope", spacing: undefined, vary: undefined }) })).toMatchObject({ ok: true });
+  await expect.poll(async () => ((await seen(shape)).n["300"] ?? 0) > 1000).toBe(true);
+  expect((await run("fill.makeTile", { ids: shape })).error).toContain("do not repeat");
+  await run("edit.delete", { ids: tile.made });
+  // A pattern that keeps its size: the shape twice as wide, its tiles as big as before.
+  await run("paint.set", { ids: shape, which: "fill", paint: fill({ fixed: true }) });
+  await run("item.size", { ids: shape, w: 800, h: 400 });
+  expect((await object(shape[0]!)).fill.scale).toBeCloseTo(0.5, 2);
+  await run("edit.undo");
+  // A linked copy shows the original as it is now.
+  const linked = await run("edit.linkedCopy", { ids: [eyes[0]!.id] });
+  expect(linked.made).toHaveLength(1);
+  await run("paint.set", { ids: [svg.made![1]!], which: "fill", paint: "#00ffff" });
+  await expect.poll(async () => ((await seen(linked.made!)).n["033"] ?? 0) > 1000, "the copy's middle, recoloured with the original's").toBe(true);
+  await run("edit.undo");
+  await run("edit.delete", { ids: linked.made });
+  await run("paint.set", { ids: shape, which: "fill", paint: fill({}) });
   // Its source deleted: hidden instead, said, and the pattern is still drawn; once hidden, deleting it is meant.
   const gone = await run("edit.delete", { ids: [eyes[0]!.id] });
   expect(gone.note).toContain("hidden, not deleted");

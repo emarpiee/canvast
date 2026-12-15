@@ -5,7 +5,7 @@ import { ICONS } from "./icons";
 
 /** What a right click on the canvas offers, by command title: on something picked, and on empty canvas. Each is a command of the registry, so it is the same action as everywhere else. */
 const ON_ITEMS: ReadonlyArray<readonly string[]> = [
-  ["Copy", "Copy file", "Cut", "Paste", "Duplicate", "Rename"],
+  ["Copy", "Copy file", "Cut", "Paste", "Duplicate", "Linked copy", "Rename"],
   ["Group", "Ungroup", "Put the selection on a sheet", "Detach from what it follows"],
   ["Bring to front", "Send to back"],
   ["Export… (choose a size)", "Copy the selection as SVG", "Save the selection to the library as SVG"],
@@ -19,6 +19,7 @@ export const ROWS: Readonly<Record<string, { icon: string; hint: string }>> = {
   Cut: { icon: ICONS.scissors, hint: "Copy, then remove" },
   Paste: { icon: ICONS.paste, hint: "From the clipboard" },
   Duplicate: { icon: ICONS.copy, hint: "A copy beside it" },
+  "Linked copy": { icon: ICONS.link, hint: "It follows the original" },
   Rename: { icon: ICONS.textCursorInput, hint: "Give it a new name" },
   Group: { icon: ICONS.group, hint: "Move them as one" },
   Ungroup: { icon: ICONS.ungroup, hint: "Separate them again" },

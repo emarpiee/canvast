@@ -13,7 +13,8 @@ import { adjustsContents } from "../doc/containers";
 import { alignOf, expressObjectIn, inkStyle, isBackdrop, pathSubs } from "../doc/model";
 import type { Gradient, Paint } from "../doc/paint";
 import { isGradient, solidOf } from "../doc/paint";
-import { copyAt, isTexture, isVaried, keptApart } from "../doc/texture";
+import { eachCopy, isRadial, isTexture, isVaried, varyOf } from "../doc/texture";
+import { recoloured } from "../doc/motif-colours";
 import { svgTexture, textureUnits } from "../render/texture";
 import { svgAdjustFilter, svgAdjustReach } from "../render/adjust-filter";
 import { isNeutral } from "../doc/adjust";
@@ -194,17 +195,19 @@ export function exportSvg(
       // an objects fill: the tile as a picture, put where the canvas puts it, one image for each tile in view, cut to the shape (a <pattern> is
       // left for very many tiles: viewers that read Qt's SVG or import into design tools leave a <pattern> empty); a picture is one image of it, the same way
       // the shapes of the source as vectors: all of them as one tile, or (varied, each object) one piece for each object
-      const vector = (ids: readonly string[]): { svg: string; w: number; h: number } | null => {
-        const src = sourceOf && depth < 2 ? sourceOf(ids) : null;
+      const vector = (ids: readonly string[], colour?: string): { svg: string; w: number; h: number } | null => {
+        const all = sourceOf && depth < 2 ? sourceOf(ids) : null, swap = all && colour ? recoloured(all, colour) : null;
+        const src = swap ? all!.map((o) => swap(o) as PathObject) : all;
         const svg = src?.length ? exportSvg(src, space, maskOf, undefined, sourceOf, true, depth + 1) : null;
         const vb = svg ? /viewBox="0 0 ([\d.e+-]+) ([\d.e+-]+)"/.exec(svg) : null;
         return svg && vb ? { svg, w: Number(vb[1]), h: Number(vb[2]) } : null;
       };
       /** The colour under the tiles, over this much. */
       const under = (w: number, h: number): string => (paint.background && paint.mode === "tile" ? `<rect width="${num(w)}" height="${num(h)}" fill="${paint.background}"/>` : "");
-      const varied = isVaried(paint) ? paint.vary! : null;
-      const pieces = paint.src.kind !== "objects" ? null : (varied?.each ? textureUnits(paint.src.ids) : [paint.src.ids]).map(vector);
-      const allVector = !!pieces?.length && pieces.every((x) => x !== null);
+      const varied = isVaried(paint) ? varyOf(paint) : null, colours = varied?.colours?.length ? varied.colours : [undefined];
+      const pieces = paint.src.kind !== "objects" ? null : (varied?.each ? textureUnits(paint.src.ids) : [paint.src.ids]).flatMap((ids) => colours.map((c) => vector(ids, c)));
+      const fillers = varied && paint.filler ? textureUnits(paint.filler.ids).map((ids) => vector(ids)) : [];
+      const allVector = !!pieces?.length && pieces.every((x) => x !== null) && fillers.every((x) => x !== null);
       const inner = !varied && allVector ? pieces![0]!.svg : null;
       const box = inner ? ([inner, String(pieces![0]!.w), String(pieces![0]!.h)] as const) : null;
       let tex = svgTexture(p.o, paint, (x, y) => { const [px, py] = p.at(x, y); return [(px - minX) * sc, (py - minY) * sc]; }, !inner && !(varied && allVector));
@@ -218,24 +221,22 @@ export function exportSvg(
           const vt = tex;
           const m = new DOMMatrix([...vt.matrix]).inverse();
           const cs = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => m.transformPoint(new DOMPoint(x, y)));
-          const [i0, i1] = [Math.floor(Math.min(...cs.map((c) => c.x)) / vt.cw) - 2, Math.ceil(Math.max(...cs.map((c) => c.x)) / vt.cw) + 2];
-          const [j0, j1] = [Math.floor(Math.min(...cs.map((c) => c.y)) / vt.ch) - 2, Math.ceil(Math.max(...cs.map((c) => c.y)) / vt.ch) + 2];
-          if ((i1 - i0 + 1) * (j1 - j0 + 1) * vt.tiles.length <= MAX_TILE_USES) {
-            pieces!.forEach((pc, k) => {
+          const l = vt.vary!.layout, M = paint.tile === "scatter" ? 3 : 2;
+          const [i0, i1] = [Math.floor(Math.min(...cs.map((c) => c.x)) / vt.cw) - M, Math.ceil(Math.max(...cs.map((c) => c.x)) / vt.cw) + M];
+          const [j0, j1] = [Math.floor(Math.min(...cs.map((c) => c.y)) / vt.ch) - M, Math.ceil(Math.max(...cs.map((c) => c.y)) / vt.ch) + M];
+          if (isRadial(paint.tile) || (i1 - i0 + 1) * (j1 - j0 + 1) * vt.tiles.length <= MAX_TILE_USES) {
+            const every = [...pieces!, ...fillers];
+            every.forEach((pc, k) => {
               const b = body(pc!.svg);
               const r = pre(`${id}p${k}_`);
               defs.push(r(b.defs), `<g id="${id}p${k}">${r(b.content)}</g>`);
             });
             const mat = `matrix(${vt.matrix.map(num).join(" ")})`;
             const uses: string[] = [];
-            for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) vt.tiles.forEach(([tx, ty], slot) => {
-              const c0 = copyAt(vt.vary!.v, vt.vary!.n, i, j, slot, paint.tile);
-              const pc = c0.src >= 0 ? pieces![c0.src] : null;
+            eachCopy(paint, l, vt.vary!.sizes, [i0, i1, j0, j1], (c) => {
+              const at = c.filler ? pieces!.length + c.src : c.src * colours.length + (colours.length > 1 ? c.colour : 0), pc = every[at];
               if (!pc) return;
-              const a = pc.w / pc.h;
-              const [fw, fh] = a >= vt.tw / vt.th ? [vt.tw, vt.tw / a] : [vt.th * a, vt.th];
-              const c = keptApart(c0, vt.vary!.v.gap, { ...vt, ox: 0, oy: 0 }, paint.tile, fw, fh);
-              uses.push(`<use xlink:href="#${id}p${c.src}" transform="${mat} translate(${num(i * vt.cw + tx + vt.tw / 2 + c.dx * vt.cw)} ${num(j * vt.ch + ty + vt.th / 2 + c.dy * vt.ch)}) rotate(${num(c.rot)}) scale(${num(c.k * (c.flip ? -1 : 1))} ${num(c.k)}) translate(${num(-fw / 2)} ${num(-fh / 2)}) scale(${num(fw / pc.w)} ${num(fh / pc.h)})"/>`);
+              uses.push(`<use xlink:href="#${id}p${at}" transform="${mat} translate(${num(c.x)} ${num(c.y)}) rotate(${num(c.rot)}) scale(${num(c.k * (c.flip ? -1 : 1) * (c.w / pc.w))} ${num(c.k * (c.h / pc.h))}) translate(${num(-pc.w / 2)} ${num(-pc.h / 2)})"/>`);
             });
             defs.push(`<clipPath id="${id}c"><path d="${d}"${p.o.evenodd ? ' clip-rule="evenodd"' : ""}/></clipPath>`);
             cover += `  <g clip-path="url(#${id}c)">${under(w, h)}${uses.join("")}</g>\n`;

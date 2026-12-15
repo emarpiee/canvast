@@ -24,7 +24,7 @@ import { adjustReach } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
 import type { SceneTheme } from "../render/scene-renderer";
 import { hiddenInView, previewChanges, visibleObjects } from "../render/scene-view";
-import { isTexture } from "../doc/texture";
+import { isTexture, sourceIds } from "../doc/texture";
 import { dimHits, revealHits, type RevealWhy } from "../interaction/reveal";
 import { LANDMARKS } from "../scene/landmarks";
 import { DocumentStore } from "../doc/document-store";
@@ -168,7 +168,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   });
   // Shapes filled with objects of the canvas (ADR 0154) look different when those objects change.
   const objectsUsers = new Map<string, readonly string[]>();
-  const sourcesOf = (o: CanvasObject | undefined): readonly string[] | null => (o?.kind === "path" && isTexture(o.fill) && o.fill.src.kind === "objects" ? o.fill.src.ids : null);
+  const sourcesOf = (o: CanvasObject | undefined): readonly string[] | null => (o?.kind === "path" && isTexture(o.fill) && (o.fill.src.kind === "objects" || o.fill.filler) ? sourceIds(o.fill) : null);
   doc.subscribe((_source, changed) => {
     if (!changed) {
       objectsUsers.clear();

@@ -3,9 +3,10 @@ import type { WorldPoint } from "../core/camera";
 import { cosSin, normAngle } from "../core/angle";
 import type { CanvasObject, ImageObject, PathObject, SheetLayout } from "./model";
 import { frameBounds, localBounds, pivotOf } from "./model";
-import { mirroredPaint } from "./paint";
+import { type Paint, mirroredPaint } from "./paint";
+import { MAX_SCALE, MIN_SCALE, isTexture } from "./texture";
 import { flipped } from "./crop";
-import { scaleParams, scaleRadius, scaleSubs } from "./path";
+import { geometryBounds, scaleParams, scaleRadius, scaleSubs } from "./path";
 import { roundCorners } from "./rounding";
 
 /**
@@ -31,10 +32,17 @@ function scaleCoord(a: D.Dyadic, f: D.Dyadic, k: D.Dyadic, unit: number): D.Dyad
  * A path stretched: its geometry and shape numbers scale, and so does its corner radius (by the mean of the two scales), so a shape keeps its
  * look; with the radius lock on (`keepRadius`) it stays the size it is. The rounding is made again.
  */
+/** A pattern fill that keeps its size while its shape is resized: its scale is a share of the shape's longer side, so it changes the other way. */
+function keptPattern(o: PathObject, kx: number, ky: number): { fill?: Paint } {
+  const t = o.fill;
+  if (!isTexture(t) || !t.fixed || t.mode !== "tile") return {};
+  const b = geometryBounds(o.base ?? o.sub), w = b.maxX - b.minX, h = b.maxY - b.minY, k = Math.max(w * kx, h * ky) / Math.max(w, h);
+  return k > 0 && Number.isFinite(k) ? { fill: { ...t, scale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, t.scale / k)) } } : {};
+}
 function stretched(o: PathObject, kx: number, ky: number, keepRadius: boolean): Partial<PathObject> {
   const params = o.params ? { params: scaleParams(o.params, kx, ky), ...layoutScaled(o, kx, ky) } : layoutScaled(o, kx, ky);
   const radius = o.radius === undefined ? undefined : keepRadius ? o.radius : scaleRadius(o.radius, Math.sqrt(kx * ky));
-  const own = radius === undefined ? {} : { radius };
+  const own = { ...(radius === undefined ? {} : { radius }), ...keptPattern(o, kx, ky) };
   if (o.base) {
     const base = scaleSubs(o.base, kx, ky);
     return { ...params, ...own, base, sub: roundCorners(base, radius!, o.smoothing) };

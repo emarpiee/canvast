@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.116 — Patterns that look designed (2026-12-15)
+
+- **Added:** for a fill of objects: small **Fillers** in the gaps, each copy in one of your **Colours** (its shades follow, outlines and eyes stay), and new grids: Scattered, Mirrored, Pinwheel, Rings and Kaleidoscope ([Fill and outline](README.md#fill-and-outline))
+- **Added:** ready-made **Looks** for it: Wallpaper, Scattered, Fabric, Gift wrap and more ([Fill and outline](README.md#fill-and-outline))
+- **Added:** **Make a seamless tile**: one repeat of a pattern as a shape, to export for print ([Fill and outline](README.md#fill-and-outline))
+- **Added:** a pattern can keep its size when its shape is resized ([Fill and outline](README.md#fill-and-outline))
+- **Added:** **Linked copy**: a copy of any objects that follows every change to the original ([Linked copies](README.md#linked-copies))
+- **Fixed before release:** with few objects, Never side by side could still leave two the same beside each other
+
 ## 1.4.115 — Patterns made of whole drawings (2026-12-15)
 
 - **Added:** in a fill of objects, a group, or a sheet with what is on it, is one motif: it is repeated whole, where its parts were scattered on their own ([Fill and outline](README.md#fill-and-outline))

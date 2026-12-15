@@ -601,6 +601,7 @@ Everything you draw is vector, so it stays sharp at every magnification.
 | [Combining shapes](#combining-shapes) | Boolean shapes, Divide, Shape builder, Fill gaps |
 | [Masks](#masks) | Clipping masks, masks by opacity or brightness, brush masks |
 | [Fill and outline](#fill-and-outline) | Gradients, pictures and repeated objects as fills; outlines |
+| [Linked copies](#linked-copies) | Copies that follow their original |
 | [Pattern and guides](#pattern-and-guides) | 38 pattern generators and 55 composition guides |
 | [The colour picker](#the-colour-picker) | One picker for every colour |
 | [Styles](#styles) | Saved colours, gradients, palettes and looks that objects stay linked to |
@@ -712,13 +713,34 @@ A repeated fill can **vary each copy**:
 | Turn | Up to ± an angle, or in whole steps |
 | Size, move in its cell | Each copy its own |
 | Mirror, leave out | Some copies mirrored, some cells left empty |
+| Colours | Each copy in one of up to 12 colours, in place of the object's main one; the shades of it change with it, outlines, eyes and other colours stay |
 | Order | Each object on its own (in turn, shuffled, or never side by side with itself, where there are enough of them) or the whole arrangement |
 | Overlap | **Never** keeps each copy in its own place, smaller if it must be |
 | Seed | The same copies every time; *New seed* gives others |
 
+A fill of objects also has:
+
+| Option | What it does |
+| --- | --- |
+| Look | A ready-made one to start from: Wallpaper, Scattered, Fabric, Gift wrap, Mirrored tiles, Pinwheel, Rings or Kaleidoscope |
+| Grid | In rows, as bricks (rows or columns), **Scattered** (even, with no grid to be seen), **Mirrored** (edges meet), **Pinwheel** (a quarter turn each), or round the middle: **Rings** and **Kaleidoscope** |
+| Fillers | Small objects in the gaps between the others, under them |
+| On resize | The pattern grows with the shape, or keeps its size |
+| Make a seamless tile | One repeat of it as a rectangle beside the shape: export that, and it repeats edge to edge |
+
 Deleting all the objects a fill is made of hides them instead, so the pattern stays; delete them from **Layers** to remove it too.
 
 **Outlines** have a width (the field beside **Outline** in the bar: type it or drag it; also in Outline options), a position (inside, centre, outside), corners, ends, dashes, arrow heads and a sharp-corner limit, and can be a gradient.
+
+### Linked copies
+
+Draw a character or a logo once and place it many times: **Linked copy** (right click, or the command palette) makes a copy that follows every change to the original.
+
+| | |
+| --- | --- |
+| What it is | A box filled with the original, live. Size it, turn it or put it on a sheet as any shape |
+| Changing it | Change the original: every copy shows it. A copy itself has no parts to edit |
+| Deleting the original | It is hidden instead while a copy needs it, so the copies stay |
 
 ### Pattern and guides
 
@@ -3322,6 +3344,7 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `item.create` | A shape, a sheet or a text at a place and size, with its fill, outline colour, outline `width` and `dash` (solid, dashed, dotted), `name`, `opacity`, and a text's `font` (by name) and `size` |
 | `stroke.create`, `strokes.create` | A line drawn with a pen (`fine`, `pencil`, `ink`, `marker`) through points, each with its pressure if wanted; `smooth` curves it through them. Several lines are one undo step and one named group |
 | `paint.set` | The fill or outline: a colour, a gradient, or (a fill) a pattern of the canvas's own items, live: each item, group or sheet is one motif |
+| `edit.linkedCopy`, `fill.makeTile` | A copy that follows its original; one seamless tile of a shape's pattern |
 | `path.create` | A path from SVG path data (`d`), curves too |
 | `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn. Gradients, opacity and clip paths are kept; what would run or reach outside it (scripts, links) is taken out |
 | `path.getNodes`, `path.setNodes` | A path's points and curve handles, read and set |

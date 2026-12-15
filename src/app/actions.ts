@@ -8,7 +8,7 @@ import { withStyleLinks } from "../doc/style-links";
 import { balloonLook, tailsOffBox, tailsOnBox, withBalloonLook, type BalloonLook, type BalloonSpec, type Box } from "../doc/balloon-geometry";
 import { newLinkObject, withBalloonLinks, type BalloonLink } from "../doc/balloon-link";
 import { hasCorners, paramsOf, withRadius, withShapeParams, type ShapePatch } from "../doc/shape-params";
-import { DEFAULT_INNER, type Radius } from "../doc/path";
+import { rectSubs, DEFAULT_INNER, type Radius } from "../doc/path";
 import { canRound, nodesIn, roundCorners } from "../doc/rounding";
 import type { AlignChoice, CapChoice, JoinChoice } from "../doc/stroke-look";
 import { alignChoice, capChoice, dashChoice, joinChoice, lookFromChoices } from "../doc/stroke-look";
@@ -29,8 +29,9 @@ import { allEmphasised, plainText } from "../text/markdown";
 import { kindName } from "../search/kind-name";
 import type { BoolOp } from "../doc/boolean";
 import { boolGroupsOf, isBoolMember, isResult, operandOf, resultOf } from "../doc/boolean-group";
-import { ancestorsOf, descendantsOf, isContainer, isMaskSheet, rootsOf } from "../doc/containers";
-import { isTexture } from "../doc/texture";
+import { ancestorsOf, descendantsOf, isContainer, isMaskSheet, rootsOf, withDescendants } from "../doc/containers";
+import { MAX_SCALE, MAX_SOURCE_OBJECTS, MIN_SCALE, isTexture, newTexture } from "../doc/texture";
+import { repeatOf } from "../render/texture";
 import { planLayerMove, type LayerPlace } from "../doc/layer-move";
 import { cleanAdjust, cropOf, isNeutral, reachFraction } from "../doc/adjust";
 import type { Adjust } from "../doc/adjust";
@@ -2135,6 +2136,48 @@ export function exportEachTargets(doc: DocumentStore, editor: EditorState): Expo
   const units = selectedUnits(doc, editor);
   if (units.length < 2) return [];
   return units.map((u) => buildTarget(doc, u, u.length === 1 && isContainer(u[0]!) && !u[0]!.rot ? u[0]! : null)).filter((t): t is ExportTarget => t !== null);
+}
+
+/**
+ * A linked copy of what is selected, beside it: a box of its size that shows it live (a fill of those objects, once), so a change to the
+ * original shows in every copy. Why not, when it cannot be made.
+ */
+export function linkedCopy(doc: DocumentStore, editor: EditorState, avg: (ids: readonly string[]) => string): string | null {
+  if (editor.blockEdit()) return "The canvas cannot be changed now.";
+  const roots = rootsOf(selected(doc, editor).filter((o) => !o.hidden && !isMaskObject(o)));
+  const t = roots.length ? buildTarget(doc, roots, null) : null;
+  if (!t) return "Nothing that can be seen is selected.";
+  const unit = roots[0]!.unit, long = (a: D.Dyadic, b: D.Dyadic): number => D.toNumber(D.shift(D.sub(b, a), -unit)), w = long(t.min.x, t.max.x), h = long(t.min.y, t.max.y);
+  if (!(w > 0 && h > 0)) return "What is selected has no size to copy.";
+  const ids = withDescendants(doc.all(), roots.map((o) => o.id)), parent = roots.every((o) => o.parent === roots[0]!.parent) ? roots[0]!.parent : undefined;
+  if (ids.length > MAX_SOURCE_OBJECTS) return `A linked copy is of at most ${MAX_SOURCE_OBJECTS.toLocaleString()} items.`;
+  const obj: PathObject = {
+    id: newObjectId(), kind: "path", ...(t.frame === doc.space.world ? {} : { frame: t.frame }), anchor: { x: D.add(t.max.x, D.shift(D.fromNumber(w * 0.1), unit)), y: t.min.y }, unit, z: doc.topZ() + 1, opacity: 1, attachmentTargetId: null,
+    sub: rectSubs(0, 0, w, h), fill: { ...newTexture({ kind: "objects", ids }, avg(ids)), mode: "fit" }, stroke: null, width: Math.max(w, h) / 200, shape: "rect", name: `Copy of ${t.name}`.slice(0, 200), ...(parent !== undefined ? { parent } : {}),
+  };
+  const made = homeObject(normalizeUnit(obj), doc.space);
+  doc.commit(doc.transaction("Linked copy", [made]));
+  editor.select([made.id]);
+  editor.changed();
+  return null;
+}
+
+/** The selected shape's pattern as one seamless tile, a rectangle beside it: exported, it repeats edge to edge. Why not, when it cannot be. */
+export function seamlessTile(doc: DocumentStore, editor: EditorState): string | null {
+  if (editor.blockEdit()) return "The canvas cannot be changed now.";
+  const o = selected(doc, editor).find((x): x is PathObject => x.kind === "path" && isTexture(x.fill) && x.fill.mode === "tile");
+  if (!o || !isTexture(o.fill)) return "Select a shape filled with a repeated pattern.";
+  const r = repeatOf(o, o.fill);
+  if (!r) return "Rings and kaleidoscopes do not repeat: choose another grid for a seamless tile.";
+  if (!(r.fill.scale >= MIN_SCALE && r.fill.scale <= MAX_SCALE)) return "Its tiles are too small or too large for that.";
+  const b = worldBounds(o), { rot: _r, groups: _g, groupNames: _n, parent: _p, shape: _s, params: _pa, radius: _ra, base: _b, initial: _i, backdrop: _bd, adjust: _a, boolOps: _bo, result: _re, gen: _ge, evenodd: _e, styles: _st, ...rest } = o;
+  const gap = D.shift(D.fromNumber(Math.max(r.w, r.h) * 0.05), o.unit);
+  const made = homeObject(normalizeUnit({ ...rest, id: newObjectId(), anchor: { x: D.add(b.max.x, gap), y: b.min.y }, z: doc.topZ() + 1, opacity: 1, sub: rectSubs(0, 0, r.w, r.h), shape: "rect", fill: r.fill, stroke: null, name: "Seamless tile" } as PathObject), doc.space);
+  doc.commit(doc.transaction("Make a seamless tile", [made]));
+  editor.select([made.id]);
+  editor.message = "A seamless tile, beside the shape: export it, and it repeats edge to edge.";
+  editor.changed();
+  return null;
 }
 
 /** The sheets that cut an object: those it is on that hide what lies outside them, innermost first (what the canvas does when it draws it). */

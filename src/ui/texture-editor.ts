@@ -7,7 +7,9 @@ import { esc } from "./format";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { ICONS } from "./icons";
 import type { TextureMode, TextureSource, TexturePaint, TextureVary, TileAlign, TileType, VaryOrder } from "../doc/texture";
-import { MAX_SCALE, MAX_SPACING, MIN_SPACING, MAX_VARY_JITTER, MAX_VARY_ROTATION, MAX_VARY_SIZE, MAX_VARY_SKIP, MIN_SCALE, TEXTURE_MODES, TILE_ALIGNS, TILE_TYPES, noVary , newTexture } from "../doc/texture";
+import { LOOKS, MAX_COLOURS, MIN_FILLER, isRadial, withLook, MAX_SCALE, MAX_SPACING, MIN_SPACING, MAX_VARY_JITTER, MAX_VARY_ROTATION, MAX_VARY_SIZE, MAX_VARY_SKIP, MIN_SCALE, TEXTURE_MODES, TILE_ALIGNS, TILE_TYPES, noVary , newTexture } from "../doc/texture";
+import { pressCommand } from "../commands/registry";
+import { morph } from "./redraw";
 
 /** What the app gives the editor: the person's choices on the canvas and in files, and words for a source. */
 export interface TextureHooks {
@@ -30,7 +32,7 @@ export const setTextureHooks = (h: TextureHooks | null): void => {
 export const textureHooks = (): TextureHooks | null => hooks;
 
 const LABEL: Record<TextureMode, string> = { fill: "Fill", fit: "Fit", crop: "Crop", tile: "Tile" };
-const TILE_LABEL: Record<TileType, string> = { rect: "Grid", "hex-h": "Brick rows", "hex-v": "Brick columns" };
+const TILE_LABEL: Record<TileType, string> = { rect: "Grid", "hex-h": "Brick rows", "hex-v": "Brick columns", mirror: "Mirrored", pinwheel: "Pinwheel", scatter: "Scattered", rings: "Rings", kaleidoscope: "Kaleidoscope" };
 const ALIGN_LABEL: Record<TileAlign, string> = { start: "Start", center: "Centre", end: "End" };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -49,8 +51,8 @@ interface Field {
 }
 
 /** Vary (ADR 0173): the values of the texture, or none varied yet. */
-const varyOf = (t: TexturePaint): TextureVary => t.vary ?? noVary();
-const withVary = (t: TexturePaint, patch: Partial<TextureVary>): TexturePaint => ({ ...t, vary: { ...varyOf(t), ...patch } });
+const varied = (t: TexturePaint): TextureVary => t.vary ?? noVary();
+const withVary = (t: TexturePaint, patch: Partial<TextureVary>): TexturePaint => ({ ...t, vary: { ...varied(t), ...patch } });
 const SEED_MAX = 2 ** 31 - 1;
 const newSeed = (): number => 1 + Math.floor(Math.random() * (SEED_MAX - 1));
 
@@ -65,14 +67,14 @@ const FIELDS: readonly Field[] = [
 ];
 /** Vary each copy (ADR 0173): shown under the grid, when the texture is repeated. */
 const VARY_FIELDS: readonly Field[] = [
-  { key: "vrot", label: "Rotation ± °", min: 0, max: MAX_VARY_ROTATION, step: 1, tiled: true, get: (t) => varyOf(t).rotation, set: (t, v) => withVary(t, { rotation: clamp(v, 0, MAX_VARY_ROTATION) }) },
-  { key: "vstep", label: "Rotation steps °", min: 0, max: 180, step: 1, tiled: true, get: (t) => varyOf(t).rotStep, set: (t, v) => withVary(t, { rotStep: clamp(v, 0, 180) }) },
-  { key: "vsize", label: "Size ± %", min: 0, max: MAX_VARY_SIZE * 100, step: 1, tiled: true, get: (t) => varyOf(t).size * 100, set: (t, v) => withVary(t, { size: clamp(v / 100, 0, MAX_VARY_SIZE) }) },
-  { key: "vjit", label: "Position ± %", min: 0, max: MAX_VARY_JITTER * 100, step: 1, tiled: true, get: (t) => varyOf(t).jitter * 100, set: (t, v) => withVary(t, { jitter: clamp(v / 100, 0, MAX_VARY_JITTER) }) },
-  { key: "vskip", label: "Leave out %", min: 0, max: MAX_VARY_SKIP * 100, step: 1, tiled: true, get: (t) => varyOf(t).skip * 100, set: (t, v) => withVary(t, { skip: clamp(v / 100, 0, MAX_VARY_SKIP) }) },
-  { key: "vseed", label: "Seed", min: 1, max: SEED_MAX, step: 1, tiled: true, get: (t) => varyOf(t).seed, set: (t, v) => withVary(t, { seed: clamp(Math.round(v), 1, SEED_MAX) }) },
+  { key: "vrot", label: "Rotation ± °", min: 0, max: MAX_VARY_ROTATION, step: 1, tiled: true, get: (t) => varied(t).rotation, set: (t, v) => withVary(t, { rotation: clamp(v, 0, MAX_VARY_ROTATION) }) },
+  { key: "vstep", label: "Rotation steps °", min: 0, max: 180, step: 1, tiled: true, get: (t) => varied(t).rotStep, set: (t, v) => withVary(t, { rotStep: clamp(v, 0, 180) }) },
+  { key: "vsize", label: "Size ± %", min: 0, max: MAX_VARY_SIZE * 100, step: 1, tiled: true, get: (t) => varied(t).size * 100, set: (t, v) => withVary(t, { size: clamp(v / 100, 0, MAX_VARY_SIZE) }) },
+  { key: "vjit", label: "Position ± %", min: 0, max: MAX_VARY_JITTER * 100, step: 1, tiled: true, get: (t) => varied(t).jitter * 100, set: (t, v) => withVary(t, { jitter: clamp(v / 100, 0, MAX_VARY_JITTER) }) },
+  { key: "vskip", label: "Leave out %", min: 0, max: MAX_VARY_SKIP * 100, step: 1, tiled: true, get: (t) => varied(t).skip * 100, set: (t, v) => withVary(t, { skip: clamp(v / 100, 0, MAX_VARY_SKIP) }) },
+  { key: "vseed", label: "Seed", min: 1, max: SEED_MAX, step: 1, tiled: true, get: (t) => varied(t).seed, set: (t, v) => withVary(t, { seed: clamp(Math.round(v), 1, SEED_MAX) }) },
 ];
-const NUMBERS = [...FIELDS, ...VARY_FIELDS];
+const NUMBERS: readonly Field[] = [...FIELDS, ...VARY_FIELDS];
 
 interface Choice {
   readonly key: string;
@@ -87,15 +89,18 @@ interface Choice {
 }
 const CHOICES: readonly Choice[] = [
   { key: "mode", label: "Mode", image: true, items: TEXTURE_MODES.map((m) => [m, LABEL[m]] as const), get: (t) => t.mode, set: (t, v) => ({ ...t, mode: v as TextureMode }) },
-  { key: "tile", label: "Grid", tiled: true, items: TILE_TYPES.map((m) => [m, TILE_LABEL[m]] as const), get: (t) => t.tile, set: (t, v) => ({ ...t, tile: v as TileType }) },
+  { key: "tile", label: "Grid", tiled: true, items: TILE_TYPES.map((m) => [m, TILE_LABEL[m]] as const), get: (t) => t.tile, set: (t, v) => ({ ...t, tile: v as TileType, ...(!t.vary && t.src.kind === "objects" && (v === "scatter" || v === "pinwheel" || isRadial(v as TileType)) ? { vary: noVary() } : {}) }) }, // (those are for separate motifs)
   { key: "align", label: "Align", tiled: true, items: TILE_ALIGNS.map((m) => [m, ALIGN_LABEL[m]] as const), get: (t) => t.align, set: (t, v) => ({ ...t, align: v as TileAlign }) },
   { key: "whole", label: "At the edges", tiled: true, items: [["cut", "Cut"], ["whole", "Whole tiles"]], get: (t) => (t.whole ? "whole" : "cut"), set: (t, v) => { const { whole: _w, ...rest } = t; return v === "whole" ? { ...rest, whole: true } : rest; } },
+  { key: "fixed", label: "On resize", tiled: true, items: [["with", "Grows with it"], ["fixed", "Keeps its size"]], get: (t) => (t.fixed ? "fixed" : "with"), set: (t, v) => { const { fixed: _f, ...rest } = t; return v === "fixed" ? { ...rest, fixed: true } : rest; } },
 ];
+/** The small motifs in the gaps. */
+const FILLER_SIZE: Field = { key: "fsize", label: "Filler size %", min: MIN_FILLER * 100, max: 100, step: 1, tiled: true, get: (t) => (t.filler?.size ?? 0.3) * 100, set: (t, v) => (t.filler ? { ...t, filler: { ...t.filler, size: clamp(v / 100, MIN_FILLER, 1) } } : t) };
 const VARY_CHOICES: readonly Choice[] = [
   { key: "veach", label: "Copies of", tiled: true, objects: true, items: [["each", "Each object"], ["all", "The arrangement"]], get: (t) => (t.vary && !t.vary.each ? "all" : "each"), set: (t, v) => withVary(t, { each: v === "each" }) },
-  { key: "vorder", label: "Order", tiled: true, objects: true, items: [["sequence", "In turn"], ["shuffle", "Shuffled"], ["apart", "Never side by side"]], get: (t) => varyOf(t).order, set: (t, v) => withVary(t, { order: v as VaryOrder }) },
-  { key: "vgap", label: "Overlap", tiled: true, items: [["may", "Allowed"], ["never", "Never"]], get: (t) => (varyOf(t).gap === undefined ? "may" : "never"), set: (t, v) => { const { gap, ...rest } = varyOf(t); return { ...t, vary: v === "never" ? { ...rest, gap: gap ?? 0.05 } : rest }; } },
-  { key: "vflip", label: "Random flip", tiled: true, items: [["no", "No"], ["yes", "Yes"]], get: (t) => (varyOf(t).flip ? "yes" : "no"), set: (t, v) => withVary(t, { flip: v === "yes" }) },
+  { key: "vorder", label: "Order", tiled: true, objects: true, items: [["sequence", "In turn"], ["shuffle", "Shuffled"], ["apart", "Never side by side"]], get: (t) => varied(t).order, set: (t, v) => withVary(t, { order: v as VaryOrder }) },
+  { key: "vgap", label: "Overlap", tiled: true, items: [["may", "Allowed"], ["never", "Never"]], get: (t) => (varied(t).gap === undefined ? "may" : "never"), set: (t, v) => { const { gap, ...rest } = varied(t); return { ...t, vary: v === "never" ? { ...rest, gap: gap ?? 0.05 } : rest }; } },
+  { key: "vflip", label: "Random flip", tiled: true, items: [["no", "No"], ["yes", "Yes"]], get: (t) => (varied(t).flip ? "yes" : "no"), set: (t, v) => withVary(t, { flip: v === "yes" }) },
 ];
 const SELECTS = [...CHOICES, ...VARY_CHOICES];
 
@@ -134,15 +139,21 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
       <p class="op-note" data-tex-note role="status"></p>
     </div>
     <div class="tex-fields">
+      ${o.kind === "objects" ? `<div class="adj-row has-select" data-tex-row="look"><label class="adj-label" for="tex-look">Look</label><select id="tex-look" data-tex-look title="A ready-made look: change anything after"><option value="">Choose a look</option>${LOOKS.map((l) => `<option value="${l.id}">${l.label}</option>`).join("")}</select></div>` : ""}
       <div class="tex-random"><button type="button" class="colour-save" data-tex-random title="Randomize">${ICONS.dice5}<span>Randomize</span></button><button type="button" class="colour-save" data-tex-reset data-testid="tex-reset" title="Reset the options; or double-click one's name for that one">${ICONS.listRestart}<span>Reset</span></button></div>
       ${select(CHOICES[0]!)}
       ${FIELDS.map((f) => number(f)).join("")}
       ${select(CHOICES[1]!)}
       ${select(CHOICES[2]!)}
       ${select(CHOICES[3]!)}
+      ${select(CHOICES[4]!)}
+      <div class="adj-row" data-tex-row="filler" data-tiled><span class="adj-label" title="Small objects in the gaps between the others">Fillers</span><span class="tex-parts"><button type="button" class="colour-save" data-tex-filler title="Select small objects to put in the gaps"></button><button type="button" class="colour-save" data-tex-filler-off aria-label="No fillers" title="No fillers">${ICONS.x}</button></span></div>
+      ${number(FILLER_SIZE)}
+      ${o.kind === "objects" ? `<div class="adj-row" data-tex-row="colours" data-tiled><span class="adj-label" title="Each copy in one of these, in place of its main colour">Colours</span><span class="tex-parts" data-tex-colours></span></div>` : ""}
       <div class="adj-row" data-tex-row="background" data-tiled><label class="adj-label" title="Double-click for none" for="tex-background">Background</label><button type="button" class="set-colour" id="tex-background" data-tex-background aria-haspopup="dialog" aria-expanded="false" aria-label="Background colour" title="The colour under the tiles"><span class="set-colour-dot"></span><span class="set-colour-hex"></span></button></div>
       <p class="tex-vary-title" data-tiled>Vary each copy</p>
       ${vary}
+      <button type="button" class="colour-save" data-tex-tile data-tiled data-command="fill.makeTile" title="One repeat of the pattern, beside the shape, to export">Make a seamless tile</button>
     </div>`;
   const q = <T extends HTMLElement>(s: string): T => el.querySelector<T>(s)!;
   scrubNumbers(el); // (drag a name to change its number, as everywhere)
@@ -161,6 +172,16 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
       const s = el.querySelector<HTMLSelectElement>(`[data-tex-sel="${c.key}"]`);
       if (s) s.value = c.get(t);
     }
+    const filler = q("[data-tex-filler]");
+    filler.textContent = t.filler ? hooks?.describe({ kind: "objects", ids: t.filler.ids }) ?? "" : "Select objects";
+    q("[data-tex-filler-off]").hidden = !t.filler;
+    q('[data-tex-row="fsize"]').hidden = !tiled || !t.filler;
+    const size = el.querySelector<HTMLInputElement>('[data-tex-num="fsize"]')!;
+    if (document.activeElement !== size) size.value = String(Math.round(FILLER_SIZE.get(t)));
+    const colours = el.querySelector<HTMLElement>("[data-tex-colours]"), list = t.vary?.colours ?? [];
+    if (colours)
+      morph(colours, list.map((c, i) => `<button type="button" class="pl-swatch" data-tex-colour="${i}" style="--sw:${c}" aria-label="Colour ${i + 1}: ${c}" title="Change it; a double-click takes it out"></button>`).join("") + (list.length < MAX_COLOURS ? `<button type="button" class="colour-save" data-tex-colour="${list.length}" aria-label="Add a colour" title="Add a colour">${ICONS.plus}</button>` : ""));
+    q("[data-tex-tile]").hidden = !tiled || isRadial(t.tile);
     const under = q("[data-tex-background]");
     under.querySelector<HTMLElement>(".set-colour-dot")!.style.background = t.background ?? "transparent";
     under.querySelector<HTMLElement>(".set-colour-hex")!.textContent = t.background ?? "None";
@@ -170,7 +191,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     edges.title = edges.disabled ? "Not while the pattern is turned" : "";
     // the order is a choice only between several objects copied one by one
     const order = el.querySelector<HTMLElement>('[data-tex-row="vorder"]');
-    if (order && tiled) order.hidden = !varyOf(t).each;
+    if (order && tiled) order.hidden = !varied(t).each;
     o.onResize?.();
   };
   const take = async (pick: Promise<TextureSource | null>): Promise<void> => {
@@ -224,14 +245,54 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
         scale: clamp(Math.round(between(tiled ? 0.2 : 1, tiled ? 2.5 : 2) * 100) / 100, MIN_SCALE, MAX_SCALE),
         rotation: Math.round(between(-180, 180)),
         offset: [Math.round(between(-0.5, 0.5) * 100) / 100, Math.round(between(-0.5, 0.5) * 100) / 100],
-        tile: tiled ? pickOf(TILE_TYPES) : t.tile,
+        tile: tiled ? pickOf(TILE_TYPES.filter((x) => !isRadial(x))) : t.tile,
         spacing: tiled ? [Math.round(between(0, 0.6) * 100) / 100, Math.round(between(0, 0.6) * 100) / 100] : t.spacing,
         align: tiled ? pickOf(TILE_ALIGNS) : t.align,
-        ...(tiled ? { vary: { ...varyOf(t), rotation: pickOf([0, 15, 45, 180]), size: pickOf([0, 0.2, 0.4]), jitter: pickOf([0, 0.1, 0.3]), skip: pickOf([0, 0, 0.2]), flip: Math.random() < 0.3, order: pickOf(["sequence", "shuffle"] as const), seed: newSeed() } } : {}),
+        ...(tiled ? { vary: { ...varied(t), rotation: pickOf([0, 15, 45, 180]), size: pickOf([0, 0.2, 0.4]), jitter: pickOf([0, 0.1, 0.3]), skip: pickOf([0, 0, 0.2]), flip: Math.random() < 0.3, order: pickOf(["sequence", "shuffle"] as const), seed: newSeed() } } : {}),
       },
       true,
     );
   });
+  // view-state: (a chooser's own control: what it gives goes to the command that opened it)
+  q("[data-tex-filler]").addEventListener("click", () => void hooks!.pickSource("objects").then((src) => {
+    if (t && src?.kind === "objects") change({ ...t, filler: { ids: src.ids, size: t.filler?.size ?? 0.3 } }, true);
+  }));
+  // view-state: (a chooser's own control: what it gives goes to the command that opened it)
+  q("[data-tex-filler-off]").addEventListener("click", () => {
+    if (!t) return;
+    const { filler: _f, ...rest } = t;
+    change(rest, true);
+  });
+  // view-state: (a chooser's own control: what it gives goes to the command that opened it)
+  el.querySelector("[data-tex-look]")?.addEventListener("change", (e) => {
+    const s = e.target as HTMLSelectElement;
+    if (t && s.value) change(withLook(t, s.value), true);
+    s.value = "";
+    e.stopPropagation();
+  });
+  const setColours = (colours: readonly string[], final: boolean): void => {
+    if (!t) return;
+    const { colours: _c, ...rest } = varied(t);
+    change({ ...t, vary: { ...rest, ...(colours.length ? { colours } : {}) } }, final);
+  };
+  const colourRow = el.querySelector<HTMLElement>("[data-tex-colours]");
+  // view-state: (a chooser's own control: what it gives goes to the command that opened it)
+  colourRow?.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-tex-colour]");
+    if (!b || !t || e.detail > 1) return;
+    const i = Number(b.dataset["texColour"]), now = (): string[] => [...(t?.vary?.colours ?? [])];
+    const put = (hex: string, final: boolean): void => { const l = now(); l[i] = hex; setColours(l, final); };
+    if (i === now().length) put("#3e63dd", true);
+    o.pickColour?.(b, { name: "Colour", value: now()[i] ?? "#3e63dd", onInput: (hex) => put(hex, false), onChange: (hex) => put(hex, true) });
+  });
+  // view-state: (a chooser's own control: what it gives goes to the command that opened it)
+  colourRow?.addEventListener("dblclick", (e) => {
+    const i = Number((e.target as HTMLElement).closest<HTMLElement>("[data-tex-colour]")?.dataset["texColour"] ?? NaN), l = [...(t?.vary?.colours ?? [])];
+    e.stopPropagation();
+    if (i < l.length) l.splice(i, 1), setColours(l, true);
+  });
+  // commands: fill.makeTile
+  q("[data-tex-tile]").addEventListener("click", () => void pressCommand("fill.makeTile"));
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
   q("[data-tex-background]").addEventListener("click", (e) => {
     const b = e.currentTarget as HTMLElement;
@@ -253,7 +314,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
   el.addEventListener("input", (e) => {
     const i = (e.target as HTMLElement).closest<HTMLInputElement>("[data-tex-num]");
-    const f = i && NUMBERS.find((x) => x.key === i.dataset["texNum"]);
+    const f = i && [...NUMBERS, FILLER_SIZE].find((x) => x.key === i.dataset["texNum"]);
     if (t && f && i.value !== "" && Number.isFinite(Number(i.value))) change(f.set(t, Number(i.value)), false);
   });
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
@@ -263,7 +324,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     const s = target.closest<HTMLSelectElement>("[data-tex-sel]");
     if (!t) return;
     if (i) {
-      const f = NUMBERS.find((x) => x.key === i.dataset["texNum"])!;
+      const f = [...NUMBERS, FILLER_SIZE].find((x) => x.key === i.dataset["texNum"])!;
       if (i.value === "" || !Number.isFinite(Number(i.value))) return sync();
       change(f.set(t, Number(i.value)), true);
     } else if (s) {

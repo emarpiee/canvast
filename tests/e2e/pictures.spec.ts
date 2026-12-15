@@ -1203,7 +1203,8 @@ test("Vary each copy: turned copies differ from plain ones, stay the same after 
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await app.frame();
-  await expect.poll(look, { message: "the same copies after a reload" }).toBe(varied);
+  await expect.poll(look, { message: "the same copies after a reload", timeout: 30_000 }) // (a few hundred px, one by one)
+    .toBe(varied);
   await set([], true);
   expect(await look(), "a new seed: other copies").not.toBe(varied);
   // an SVG of it: the copies as vectors, a <use> of each object for each copy, turned and sized as on the canvas (not one stretched arrangement)

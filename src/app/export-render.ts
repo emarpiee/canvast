@@ -69,6 +69,8 @@ export interface RenderDeps {
   readonly theme: SceneTheme;
   /** Draw the objects as a gesture shows them before it is committed (a texture's tile following a drag); absent: as stored. */
   readonly editor?: EditorState | null;
+  /** Each object drawn as this makes it (a motif in another colour). */
+  readonly swap?: ((o: CanvasObject) => CanvasObject) | null;
 }
 
 /** The camera that makes the target's box cover a canvas of `w` × `h` (to within a hundredth of a pixel), centred on it. */
@@ -113,6 +115,7 @@ export function paintExport(deps: RenderDeps, t: ExportTarget, ctx: CanvasRender
     }
     if (extra.length) list = [...list, ...extra].sort((a, b) => a.obj.z - b.obj.z);
   }
+  if (deps.swap) list = list.map((po) => projectedAs(po, deps.swap!(po.obj)));
   return drawObjects(ctx, list, deps.assets, vp, 1, deps.theme);
 }
 

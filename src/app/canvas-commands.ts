@@ -78,6 +78,9 @@ export interface CanvasActions {
   cut(e?: ClipboardEvent): void;
   paste(): Promise<void>;
   duplicate(): void;
+  /** Why it could not be made, or null. */
+  linkedCopy(): string | null;
+  seamlessTile(): string | null;
   canRename(): boolean;
   rename(): Promise<void>;
   canDeleteEverywhere(): boolean;
@@ -264,6 +267,16 @@ export function canvasCommands(a: CanvasActions): Command[] {
     cmd("edit.cut", "Edit", "Cut", "Copy, then remove", "edit", picked, (o) => (o["event"] !== undefined && !clipEvent(o) ? { ok: false, error: '"event" is the keys\' cut event.' } : onItems(() => a.cut(clipEvent(o)))(o)), { options: [IDS, CLIP_EVENT], keys: a.keys("edit.cut") ?? "Ctrl+X" }),
     cmd("edit.paste", "Edit", "Paste", "From the clipboard", "edit", canvas, onItems(() => a.paste()), { keys: "Ctrl+V" }),
     item("edit.duplicate", "Edit", "Duplicate", "A copy beside it", () => a.duplicate(), picked, { words: "copy" }),
+    cmd("edit.linkedCopy", "Edit", "Linked copy", "A copy that follows the original", "edit", writable(picked), async (o) => {
+      let error: string | null = null;
+      const r = await onItems(() => void (error = a.linkedCopy()))(o);
+      return error ? { ok: false, error } : r;
+    }, { options: [IDS], words: "instance clone symbol component live duplicate" }),
+    cmd("fill.makeTile", "Edit", "Seamless tile", "One repeat of its pattern, to export", "edit", writable(picked), async (o) => {
+      let error: string | null = null;
+      const r = await onItems(() => void (error = a.seamlessTile()))(o);
+      return error ? { ok: false, error } : r;
+    }, { options: [IDS], words: "pattern repeat print fabric export texture" }),
     item("edit.rename", "Edit", "Rename", "Give it a new name", () => a.rename(), writable(when(canvas, a.canRename, "No picture is selected.")), { words: "file name picture image library layer" }),
     cmd("edit.deleteEverywhere", "Edit", "Delete everywhere", "From every canvas and the library", "confirm", writable(when(picked, a.canDeleteEverywhere, "No library file is selected.")), onItems(() => a.deleteEverywhere()), { options: [IDS], words: "remove erase library every canvas file", asks: true }),
     cmd("edit.delete", "Edit", "Delete the selection", "From this canvas", "confirm", picked, async (o) => {

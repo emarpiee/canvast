@@ -10,11 +10,14 @@ import type { TextureHost } from "../render/texture";
 import type { FrameIndex } from "../scene/frame-index";
 import type { SceneTheme } from "../render/scene-renderer";
 import * as D from "../core/dyadic";
+import { recoloured } from "../doc/motif-colours";
 import { buildTarget } from "./actions";
 import type { ExportTarget } from "./export-render";
 import { paintExport } from "./export-render";
 
 const KEEP = 16;
+/** The tiles kept are at most this many px together (128 MB): a pattern of many motifs in many colours has all of its own at hand. */
+const KEEP_PX = 32_000_000;
 
 /**
  * The motifs of a pattern's objects: what is on a sheet that is one of them goes with the sheet, and what is grouped together is one; a
@@ -45,6 +48,14 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
   const tiles = new Map<string, HTMLCanvasElement>();
   const parts = new Map<string, HTMLCanvasElement>();
   const units = new Map<string, ReadonlyArray<readonly string[]>>();
+  let tilesPx = 0;
+  const swaps = new Map<string, (o: CanvasObject) => CanvasObject>();
+  /** The objects of a motif as they are in another colour. */
+  const inColour = (ids: readonly string[], colour: string | undefined): ((o: CanvasObject) => CanvasObject) | null => {
+    if (!colour) return null;
+    const key = `${ids.join(",")}|${colour}`;
+    return swaps.get(key) ?? swaps.set(key, recoloured(ids.map((i) => deps.doc.get(i)).filter((o): o is CanvasObject => !!o), colour)).get(key)!;
+  };
   let rev = -1;
   // While a gesture changes a source (live), tiles show it as the gesture does, drawn again at each step of it.
   let live = false;
@@ -57,6 +68,8 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
     targets.clear();
     units.clear();
     tiles.clear();
+    tilesPx = 0;
+    swaps.clear();
     parts.clear();
   };
   const shown = (o: CanvasObject): CanvasObject => (live ? (deps.editor.previewed(o) ?? o) : o);
@@ -92,10 +105,10 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
     aspect(ids) {
       return targetOf(ids)?.ratio ?? null;
     },
-    objects(ids, px) {
+    objects(ids, px, colour) {
       const t = targetOf(ids);
       if (!t) return null;
-      const key = `${ids.join(",")}|${px}`;
+      const key = `${ids.join(",")}|${px}|${colour ?? ""}`;
       const hit = tiles.get(key);
       if (hit) return { canvas: hit, version: `${rev}.${step}` };
       const [w, h] = t.ratio >= 1 ? [px, Math.max(1, Math.round(px / t.ratio))] : [Math.max(1, Math.round(px * t.ratio)), px];
@@ -104,17 +117,22 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
       canvas.height = h;
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
-      const pending = paintExport({ doc: deps.doc, index: deps.index, assets: deps.assets, theme: deps.theme(), editor: live ? deps.editor : null }, t, ctx, w, h, "transparent", true);
+      const pending = paintExport({ doc: deps.doc, index: deps.index, assets: deps.assets, theme: deps.theme(), editor: live ? deps.editor : null, swap: inColour(ids, colour) }, t, ctx, w, h, "transparent", true);
       if (!pending) {
         tiles.set(key, canvas);
-        if (tiles.size > KEEP) tiles.delete(tiles.keys().next().value!);
+        tilesPx += w * h;
+        while (tilesPx > KEEP_PX && tiles.size > 1) {
+          const [old, c] = tiles.entries().next().value!;
+          tilesPx -= c.width * c.height;
+          tiles.delete(old);
+        }
       }
       return { canvas, version: `${rev}.${step}${pending ? "p" : ""}` };
     },
-    objectsPart(ids, u0, v0, u1, v1, w, h) {
+    objectsPart(ids, u0, v0, u1, v1, w, h, colour) {
       const t = targetOf(ids);
       if (!t || !(w >= 1 && h >= 1)) return null;
-      const key = `${ids.join(",")}|${u0}|${v0}|${u1}|${v1}|${w}|${h}`;
+      const key = `${ids.join(",")}|${u0}|${v0}|${u1}|${v1}|${w}|${h}|${colour ?? ""}`;
       const hit = parts.get(key);
       if (hit) return { canvas: hit, pending: false };
       // the part's own box, exact: shares of the objects' box (at any depth, the numbers say exactly where)
@@ -125,7 +143,7 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
       canvas.height = h;
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
-      const pending = paintExport({ doc: deps.doc, index: deps.index, assets: deps.assets, theme: deps.theme(), editor: live ? deps.editor : null }, sub, ctx, w, h, "transparent", true);
+      const pending = paintExport({ doc: deps.doc, index: deps.index, assets: deps.assets, theme: deps.theme(), editor: live ? deps.editor : null, swap: inColour(ids, colour) }, sub, ctx, w, h, "transparent", true);
       if (!pending) {
         parts.set(key, canvas);
         if (parts.size > KEEP) parts.delete(parts.keys().next().value!);

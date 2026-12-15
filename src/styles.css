@@ -3014,6 +3014,7 @@ input[data-scrub-input]:focus { cursor: text; }
 .tex-source { display: flex; flex-wrap: wrap; gap: var(--pair-gap); align-items: center; }
 .tex-fields { display: grid; gap: var(--s-4); }
 .tex-fields[hidden] { display: none; }
+.tex-parts { grid-column: 2 / -1; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s-2); }
 .tex-random { display: flex; justify-content: flex-end; }
 .tex-random button { display: inline-flex; align-items: center; gap: var(--pair-gap); }
 .tex-random svg { width: var(--icon-sm); height: var(--icon-sm); }
