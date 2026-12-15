@@ -1036,7 +1036,10 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   expect(((await fillOf(app, rect.id)).fill as { src: { ids: string[] } }).src.ids).toEqual([b.id]);
   // A group is one thing, said by its name, or each shape of it on its own.
   await p.evaluate((ids) => window.__canvastDebug.runCommand("edit.group", { ids }, "test"), [a.id, b.id]);
+  await p.evaluate((id) => window.__canvastDebug.select([id]), rect.id);
+  if (!(await pop.isVisible())) await p.click('[data-paint="fill"]');
   await pop.locator("[data-tex-pick]").click();
+  await p.mouse.click(820, 360);
   await expect(use).toHaveText("Use Group as one");
   await p.locator('[data-ctx="sourceapart"]').click();
   await expect.poll(async () => (await fillOf(app, rect.id)).fill).toMatchObject({ src: { ids: [a.id, b.id], parts: true }, vary: { each: true } });
