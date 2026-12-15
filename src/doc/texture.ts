@@ -524,7 +524,7 @@ export function newTexture(src: TextureSource, avg = "#808080"): TexturePaint {
 }
 
 /** The same texture with another source (objects become `tile`, a picture keeps its mode). */
-export const withSource = (t: TexturePaint, src: TextureSource, avg: string): TexturePaint => ({ ...t, src, avg, mode: src.kind === "objects" ? "tile" : t.mode });
+export const withSource = (t: TexturePaint, src: TextureSource, avg: string): TexturePaint => ({ ...t, src, avg, mode: src.kind === "objects" ? "tile" : t.mode, ...(src.kind === "objects" && src.parts ? { vary: { ...(t.vary ?? noVary()), each: true } } : {}) });
 
 /** Whether two textures draw the same (the average colour is not part of it). */
 export const sameTexture = (a: TexturePaint, b: TexturePaint): boolean => JSON.stringify({ ...a, avg: 0 }) === JSON.stringify({ ...b, avg: 0 });

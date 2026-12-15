@@ -1,4 +1,3 @@
-import { plural } from "../doc/plural";
 import { MANY_SELECTED, calmly } from "./redraw";
 import type { EditorState } from "../app/editor-state";
 import { desktopBridge } from "../storage/desktop-bridge";
@@ -304,8 +303,8 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     cmd("text.onPath", "Text on path", "Select the text and the path", ICONS.route, () => actions.setOnPath(), can(() => actions.canSetOnPath(), "Select a text and a path.")),
     cmd("text.inShape", "Text in shape", "It flows inside the closed shape", ICONS.textInShape, () => actions.setInShape(), can(() => actions.canSetInShape(), "Select a text and a closed shape.")),
     cmd("text.offPath", "Free the text", "The text is set straight again", ICONS.routeOff, () => actions.takeOffPath(), can(() => actions.canTakeOffPath(), "Select text on a path or in a shape.")),
-    cmd("fill.useSelected", "Use selected", "As what the fill repeats", ICONS.check, () => editor.sourcePick!.use(), () => (editor.sourcePick?.kind !== "objects" ? "No fill is being chosen." : editor.sourcePick.chosen().units ? null : "Select the objects first.")),
-    cmd("fill.useShapes", "Use shapes separately", "Groups and sheets taken apart", ICONS.ungroup, () => editor.sourcePick!.use(true), () => (editor.sourcePick?.kind !== "objects" ? "No fill is being chosen." : editor.sourcePick.chosen().shapes ? null : "Select the objects first.")),
+    cmd("fill.useSelected", "Use selected", "As what the shape is filled with", ICONS.check, () => editor.sourcePick!.use(), () => (!editor.sourcePick ? "No fill is being chosen." : editor.sourcePick.bar().ready ? null : "Select what to fill with first.")),
+    cmd("fill.useShapes", "Use shapes separately", "Groups and sheets taken apart", ICONS.ungroup, () => editor.sourcePick!.use(true), () => (!editor.sourcePick ? "No fill is being chosen." : editor.sourcePick.bar().apart ? null : "Select a group or a sheet first.")),
     cmd("fill.cancelChoosing", "Cancel choosing", "The fill stays as it was", ICONS.x, () => editor.sourcePick!.cancel(), () => (editor.sourcePick ? null : "No fill is being chosen.")),
     cmd("shape.builderDone", "Done", "Keep what the Shape builder made", ICONS.check, () => actions.finishBuilder(true), () => (editor.builder || editor.gapFill ? null : "The Shape builder is not on.")),
     cmd("shape.builderCancel", "Cancel", "Leave the Shape builder without changes", ICONS.x, () => actions.finishBuilder(false), () => (editor.builder || editor.gapFill ? null : "The Shape builder is not on.")),
@@ -540,13 +539,12 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     lastKey = key;
     if (editor.sourcePick) {
       // (choosing for a fill: use what is selected, or cancel; nothing else is done to it)
-      const { units, shapes, names } = editor.sourcePick.chosen(), use = q("sourceuse"), apart = q("sourceapart"), picture = editor.sourcePick.kind === "image";
+      const say = editor.sourcePick.bar(), use = q("sourceuse"), apart = q("sourceapart");
       use.hidden = q("sourcecancel").hidden = false;
-      use.disabled = !units || picture; // (a picture is taken as it is selected)
-      use.querySelector("span")!.textContent = picture ? "Select a picture" : !units ? "Select objects" : units > 1 ? `Use ${units}: ${names}` : `Use ${names}${shapes > 1 ? " as one" : ""}`;
-      // (a group or a sheet is repeated whole, or each shape of it on its own)
-      apart.hidden = picture || shapes <= units;
-      apart.querySelector("span")!.textContent = `Use its ${shapes} shapes separately`.replace("its", units > 1 ? "their" : "its");
+      use.disabled = !say.ready;
+      use.querySelector("span")!.textContent = say.use;
+      apart.hidden = say.apart === null;
+      apart.querySelector("span")!.textContent = say.apart ?? "";
       bar.hidden = false;
       syncGroups(bar, (g) => g.getAttribute("aria-label") === "Fill with");
       return follow();

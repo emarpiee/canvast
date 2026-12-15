@@ -279,7 +279,14 @@ export class EditorState {
   editingText = false;
   /** A texture fill is waiting for its source (ADR 0154): the next press on the canvas gives what is under it to `take` instead of picking it. */
   /** What is selected now is what the fill takes (its own shape is put back after): selected in any way, the Layers too; nothing is moved or changed meanwhile. */
-  sourcePick: { readonly kind: "image" | "objects"; /** What it would take: how many things (a group or a sheet is one), by name, and how many shapes they hold. */ chosen(): { units: number; shapes: number; names: string }; /** `apart`: each of those shapes on its own. */ use(apart?: boolean): void; cancel(): void } | null = null;
+  sourcePick: {
+    /** What its bar says: what would be used, by name, and whether it can be; `apart`: its shapes, each on its own (null: there is no such choice). */
+    bar(): { use: string; ready: boolean; apart: string | null };
+    use(apart?: boolean): void;
+    cancel(): void;
+    /** What to select, for the hint line. */
+    readonly hint: string;
+  } | null = null;
   /** The words Reveal says for a screen reader (the hint line speaks them): what is under the pointer; null when nothing is revealed. */
   revealText: string | null = null;
   /** When a finger's long press last opened the "under your finger" list (performance.now): the context menu the browser sends with the same long press is not wanted then. */

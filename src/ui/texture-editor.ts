@@ -7,7 +7,7 @@ import { esc } from "./format";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { ICONS } from "./icons";
 import type { TextureMode, TextureSource, TexturePaint, TextureVary, TileAlign, TileType, VaryOrder } from "../doc/texture";
-import { varyOf, LOOKS, MAX_COLOURS, MIN_FILLER, isRadial, withLook, MAX_SCALE, MAX_SPACING, MIN_SPACING, MAX_VARY_JITTER, MAX_VARY_ROTATION, MAX_VARY_SIZE, MAX_VARY_SKIP, MIN_SCALE, TEXTURE_MODES, TILE_ALIGNS, TILE_TYPES, noVary , newTexture } from "../doc/texture";
+import { varyOf, withSource, LOOKS, MAX_COLOURS, MIN_FILLER, isRadial, withLook, MAX_SCALE, MAX_SPACING, MIN_SPACING, MAX_VARY_JITTER, MAX_VARY_ROTATION, MAX_VARY_SIZE, MAX_VARY_SKIP, MIN_SCALE, TEXTURE_MODES, TILE_ALIGNS, TILE_TYPES, noVary , newTexture } from "../doc/texture";
 import { pressCommand } from "../commands/registry";
 import { morph } from "./redraw";
 
@@ -205,7 +205,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     const src = await pick;
     if (!src || !hooks) return;
     const avg = hooks.avg(src);
-    t = t ? { ...t, src, avg, mode: src.kind === "objects" ? "tile" : t.mode, ...(src.kind === "objects" && src.parts ? { vary: { ...varied(t), each: true } } : {}) } : null;
+    t = t ? withSource(t, src, avg) : null;
     o.onSource(src, avg);
   };
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)

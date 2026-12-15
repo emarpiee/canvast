@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.122 — Pictures and objects are chosen the same way (2026-12-15)
+
+- **Changed:** the picture of a fill is chosen as its objects are: select it, see its name, then **Use …**; with several selected it asks for one, and it says when what is selected is no still picture ([Fill and outline](README.md#fill-and-outline))
+
 ## 1.4.121 — A fill's objects by name, a group's shapes on their own (2026-12-15)
 
 - **Added:** while the objects of a fill are chosen, the bar and the fill's options name them as the Layers do (**Use 5: Star, Ellipse and 3 more**) ([Fill and outline](README.md#fill-and-outline))

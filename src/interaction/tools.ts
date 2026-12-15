@@ -1887,8 +1887,8 @@ export function attachTools(
     } else {
       cycleIndex = 0;
     }
-    // (choosing what a fill repeats: the inside of a sheet with nothing there is the sheet, as it can be nothing else)
-    if (!target && editor.sourcePick?.kind === "objects") click = sheetAt(s.x, s.y) ?? undefined;
+    // (choosing for a fill: the inside of a sheet with nothing there is the sheet, as it can be nothing else)
+    if (!target && editor.sourcePick) click = sheetAt(s.x, s.y) ?? undefined;
     g = { kind: "press", pointerId: e.pointerId, start: s, target, additive: e.shiftKey, ...(click ? { click } : {}), ...(deep ? { exact: true } : {}) };
     if (e.pointerType === "touch") {
       // A finger cannot hover or hold Ctrl: held still, it lists everything under it to choose from (the same shapes Ctrl+hover outlines)

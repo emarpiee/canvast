@@ -5,7 +5,7 @@ import { commands, pressCommand } from "../commands/registry";
  */
 import type { DocumentStore } from "../doc/document-store";
 import { rootsOf } from "../doc/containers";
-import type { CanvasObject } from "../doc/model";
+import type { CanvasObject, ImageObject } from "../doc/model";
 import type { TextureSource } from "../doc/texture";
 import { averageColour, textureUnits } from "../render/texture";
 import { plural } from "../doc/plural";
@@ -75,8 +75,8 @@ export function createTextureHooks(deps: {
   return {
     /**
      * The objects (or the picture) of a fill are selected as anything is: a click, Shift, a box, the lasso, Ctrl+click, the Layers, with the
-     * view panned and zoomed meanwhile. The shape being filled is put aside and selected again after. A picture is taken as soon as it is
-     * selected; objects when the person says so (the Actions bar, Enter).
+     * view panned and zoomed meanwhile, and used when the person says so (the Actions bar, Enter). The shape being filled is put aside and
+     * selected again after.
      */
     pickSource: (kind, now = []) =>
       new Promise((resolve) => {
@@ -84,15 +84,18 @@ export function createTextureHooks(deps: {
         const was = { ids: [...editor.selection], entered: [...editor.entered], tool: editor.tool, made: [...editor.made] };
         const own = new Set(was.ids);
         const chosen = (): CanvasObject[] => rootsOf(deps.doc.ordered().filter((o) => editor.selection.has(o.id) && !own.has(o.id))); // (a sheet is what is on it too)
-        const off = editor.subscribe(() => {
-          if (kind !== "image" || !editor.selection.size) return;
-          const pic = chosen().find((o) => o.kind === "image" && !o.media);
-          // (a moment later: the click that selected it ends first)
-          if (pic?.kind === "image") queueMicrotask(() => end({ kind: "asset", hash: pic.assetId }));
-        });
+        // (what a fill takes of it: objects as they are selected; a picture, the one still picture among them, in a group or on a sheet too)
+        const pictures = (): ImageObject[] => [...new Map(shapesOf(deps.doc, chosen().map((o) => o.id)).map((id) => deps.doc.get(id)).filter((o): o is ImageObject => o?.kind === "image" && !o.media).map((o) => [o.assetId, o])).values()]; // (one file placed twice is one picture)
+        const take = (apart: boolean): TextureSource | null => {
+          if (kind === "image") {
+            const list = pictures();
+            return list.length === 1 ? { kind: "asset", hash: list[0]!.assetId } : null;
+          }
+          const ids = chosen().map((o) => o.id);
+          return ids.length ? { kind: "objects", ids, ...(apart ? { parts: true } : {}) } : null;
+        };
         finish = (src, back = true) => {
           finish = null;
-          off();
           editor.sourcePick = null;
           holdColourPopover(false);
           if (back) {
@@ -105,14 +108,24 @@ export function createTextureHooks(deps: {
         };
         holdColourPopover(true);
         editor.sourcePick = {
-          kind,
-          chosen: () => {
-            const ids = chosen().map((o) => o.id), units = textureUnits(ids);
-            return { units: units.length, shapes: shapesOf(deps.doc, ids).length, names: namesOf(units) };
+          hint: `Select the ${kind === "image" ? "picture to fill with" : "objects to repeat"}, here or in the Layers · Shift adds · drag a box · Enter uses ${kind === "image" ? "it" : "them"} · Esc cancels`,
+          bar: () => {
+            const ids = chosen().map((o) => o.id);
+            if (kind === "image") {
+              const list = pictures(), n = list.length;
+              return { ready: n === 1, apart: null, use: n === 1 ? `Use ${namesOf([[list[0]!.id]])}` : n ? `Select one of these ${n} pictures` : ids.length ? "That is no still picture" : "Select a picture" };
+            }
+            const units = textureUnits(ids), n = units.length, shapes = shapesOf(deps.doc, ids).length;
+            return {
+              ready: n > 0,
+              use: !n ? "Select objects" : n > 1 ? `Use ${n}: ${namesOf(units)}` : `Use ${namesOf(units)}${shapes > 1 ? " as one" : ""}`,
+              // (a group or a sheet is repeated whole, or each shape of it on its own)
+              apart: shapes > n ? `Use ${n > 1 ? "their" : "its"} ${shapes} shapes separately` : null,
+            };
           },
           use: (apart = false) => {
-            const ids = chosen().map((o) => o.id);
-            if (kind === "objects" && ids.length) end({ kind: "objects", ids, ...(apart ? { parts: true } : {}) });
+            const src = take(apart);
+            if (src) end(src);
           },
           cancel: () => end(null),
         };

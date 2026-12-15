@@ -31,7 +31,7 @@ export const setHintKeys = (fn: (id: string) => string): void => void (keysOf = 
 const EDIT_SHAPES = "in Edit shapes on the Actions bar";
 
 export function toolHint(editor: EditorState, doc: DocumentStore): string | null {
-  if (editor.sourcePick) return editor.sourcePick.kind === "image" ? "Select the picture to fill with, here or in the Layers · Esc cancels" : "Select the objects to repeat, here or in the Layers · Shift adds · drag a box · Enter uses them · Esc cancels";
+  if (editor.sourcePick) return editor.sourcePick.hint;
   const sel = [...editor.selection].map((id) => doc.get(id)).filter((o) => !!o);
   const paths = sel.filter((o) => o!.kind === "path");
   switch (editor.tool) {

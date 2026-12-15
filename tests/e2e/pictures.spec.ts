@@ -834,6 +834,7 @@ test("a number changed in the fill options never makes the chooser blink: it sta
   await pop.locator("[data-tex-pick]").click();
   const pb = await boxOf(app, picture.id);
   await p.mouse.click(Math.round((pb.minX + pb.maxX) / 2), Math.round((pb.minY + pb.maxY) / 2));
+  await p.keyboard.press("Enter");
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { type?: string } | undefined)?.type).toBe("texture");
   await p.waitForTimeout(500); // (the chooser has finished appearing)
   const dips = await p.evaluate(async () => {
@@ -872,6 +873,7 @@ test("picture and objects fills still show their own colour far inside the shape
   await pop.locator("[data-tex-pick]").click();
   const pb = await boxOf(app, picture.id);
   await p.mouse.click(Math.round((pb.minX + pb.maxX) / 2), Math.round((pb.minY + pb.maxY) / 2));
+  await p.keyboard.press("Enter");
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { type?: string } | undefined)?.type).toBe("texture");
   await p.keyboard.press("Escape");
   await p.mouse.click(60, 650);
@@ -929,6 +931,7 @@ test("a picture fills a shape (ADR 0154): picked on the canvas, Fill covers it, 
   expect(typeof (await fillOf(app, rect.id)).fill, "still its own fill").toBe("string");
   const pb = await boxOf(app, picture.id);
   await p.mouse.click(Math.round((pb.minX + pb.maxX) / 2), Math.round((pb.minY + pb.maxY) / 2));
+  await p.keyboard.press("Enter");
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { type?: string } | undefined)?.type).toBe("texture");
   const t = (await fillOf(app, rect.id)).fill as { src: { kind: string; hash: string }; mode: string };
   expect([t.src.kind, t.mode]).toEqual(["asset", "fill"]);
@@ -1045,6 +1048,21 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   await expect.poll(async () => (await fillOf(app, rect.id)).fill).toMatchObject({ src: { ids: [a.id, b.id], parts: true }, vary: { each: true } });
   await expect(pop.locator("[data-tex-note]")).toHaveText("2 objects: Ellipse ×2");
   await expect(pop.locator('[data-tex-sel="veach"]')).toHaveValue("parts");
+  // A picture is chosen the same way; a fill holds one, so of several it asks for one.
+  await p.keyboard.press("Escape");
+  const one = await place(app, "halves.png", makePng(40, 40, () => [255, 0, 0, 255])), other = await place(app, "other.png", makePng(40, 40, () => [0, 0, 255, 255]));
+  await p.evaluate((id) => window.__canvastDebug.select([id]), rect.id);
+  await p.click('[data-paint="fill"]');
+  await pop.locator('[data-mode="image"]').click();
+  await pop.locator("[data-tex-pick]").click();
+  await expect(use).toHaveText("Select a picture");
+  await p.evaluate((ids) => window.__canvastDebug.select(ids), [one.id, other.id]);
+  await expect(use).toHaveText("Select one of these 2 pictures");
+  await expect(use).toBeDisabled();
+  await p.locator(`li.layer[data-key="${other.id}"] .layer-name`).click();
+  await expect(use).toHaveText("Use other.png");
+  await p.keyboard.press("Enter");
+  await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { src?: { hash?: string } } | undefined)?.src?.hash).toBe((other as unknown as { assetId: string }).assetId);
 });
 
 test("objects repeat over a shape as a fill (ADR 0154): picked on the canvas, the grid and its rows, and a change to the source changes the fill", async ({ app }) => {
@@ -1463,6 +1481,7 @@ test("an SVG export of a picture fill is the picture itself, put where the canva
   await pop.locator("[data-tex-pick]").click();
   const pb = await boxOf(app, picture.id);
   await p.mouse.click(Math.round((pb.minX + pb.maxX) / 2), Math.round((pb.minY + pb.maxY) / 2));
+  await p.keyboard.press("Enter");
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { type?: string } | undefined)?.type).toBe("texture");
   await p.keyboard.press("Escape");
   await p.mouse.click(60, 650);
@@ -1534,6 +1553,7 @@ test("Ctrl+C on a shape with a picture fill puts the picture of it on the system
   await pop.locator("[data-tex-pick]").click();
   const pb = await boxOf(app, picture.id);
   await p.mouse.click(Math.round((pb.minX + pb.maxX) / 2), Math.round((pb.minY + pb.maxY) / 2));
+  await p.keyboard.press("Enter");
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { type?: string } | undefined)?.type).toBe("texture");
   await p.keyboard.press("Escape");
   await p.mouse.click(500, 500);
