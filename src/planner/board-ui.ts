@@ -12,7 +12,7 @@ import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
 import { CARD_COLOURS, cardText, readBoard } from "./kanban";
 import { COLOUR_NAMES } from "./ics";
-import { batchBar, inkOn, pickIn, selects, taskChips } from "./parts";
+import { batchBar, batchSlot, inkOn, pickIn, selects, taskChips } from "./parts";
 import { markdownHtml } from "./parts";
 import { cardContent, cardDialog, cardParts, columnDialog } from "./card-dialog";
 import type { PlannerStore, Row } from "./store";
@@ -138,7 +138,7 @@ export class BoardView {
     const bar = `<div class="pl-board-bar"><label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label><div class="pl-board-tags">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}</div></div>`;
     // (a column is a panel with its head, its cards inside it, and two buttons under it, add at the top and at
     // the end; a card is its title with its pencil, its content drawn as a note's, its tags; a + after the columns adds one)
-    const html = `${batch}${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
+    const html = `${batchSlot(batch)}${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
       .map((c, ci) => {
         // (its colour, and its width when its edge was dragged: in its markup, so a drawing keeps it)
         const w = widths[`kanban:${this.name}:${c.title}`];

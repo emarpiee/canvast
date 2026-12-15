@@ -22,7 +22,7 @@ import { NoteTabs, type OpenWhere } from "./note-tabs";
 import { taskDialog } from "./task-dialog";
 import { EVENT_TYPE, TASK_TYPE, agendaHtml, dayHtml, daysItems, eventDialog, monthHtml, monthOf, monthStep, weekHtml, weekOf } from "./calendar-ui";
 import { PLANNER_TABS, type PlannerTab } from "./commands";
-import { emptyHtml, taskBox, taskChips, taskWords, batchBar, pickIn, selects } from "./parts";
+import { emptyHtml, taskBox, taskChips, taskWords, batchBar, batchSlot, pickIn, selects } from "./parts";
 import { readBoard } from "./kanban";
 import type { PlannerStore, Row } from "./store";
 import type { AlarmClock } from "./alarms";
@@ -345,7 +345,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         ] })
       : "";
     // (the same markup leaves the list alone: a store's update never replaces the bar or a row being pressed)
-    morph(el, batch + capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + (capped.long ? showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" }) : ""));
+    morph(el, batchSlot(batch) + capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + (capped.long ? showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" }) : ""));
   };
   const quickRead = (): void => {
     const v = $<HTMLInputElement>("[data-quick]").value.trim();
@@ -429,7 +429,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const listed = boardRows.shown.some((r) => r.name === boardName) ? boardRows.shown : [...boardRows.shown, ...boards.filter((r) => r.name === boardName)];
     for (const n of [...pickedBoards]) if (!listed.some((r) => r.name === n)) pickedBoards.delete(n);
     const batch = pickedBoards.size ? batchBar({ attr: "boards", label: "Selected kanbans", count: plural(pickedBoards.size, "kanban"), command: "planner.removeBoards", all: "Every kanban listed", actions: [{ id: "remove", icon: ICONS.trash2, label: "Delete", title: "Delete them, with their cards" }] }) : "";
-    morph($(`[data-side="boards"]`), `${batch}<div class="pl-side-group">${listed.map((r) => {
+    morph($(`[data-side="boards"]`), `${batchSlot(batch)}<div class="pl-side-group">${listed.map((r) => {
       const open = store.tasksOf(r.hash).filter((t) => !isDone(t)).length;
       // (its name whole on hover; its ⋯, or a right click, for what is done to the kanban itself)
       return `<div class="pl-side-line"><button type="button" class="pl-side-row${r.name === boardName ? " is-on" : ""}${pickedBoards.has(r.name) ? " is-picked" : ""}" data-board-pick="${esc(r.hash)}" data-view-state aria-pressed="${r.name === boardName}" title="${esc(store.titleOf(r))}">${ICONS.columns3}<span class="pl-side-name">${esc(store.titleOf(r))}</span><span class="pl-count">${open || ""}</span></button><button type="button" class="side-more" data-board-more="${esc(r.hash)}" data-command="planner.renameBoard" aria-haspopup="menu" aria-label="${esc(store.titleOf(r))}: more" title="Rename, duplicate, export, delete">${ICONS.ellipsis}</button></div>`;

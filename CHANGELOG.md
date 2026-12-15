@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.106 — Keys after selecting (2026-12-15)
+
+- **Fixed before release:** Ctrl+A, Delete and Esc did nothing right after the first card or kanban was selected: the bar that appeared had the board drawn anew, and it lost the focus and its scroll
+
 ## 1.4.105 — Several kanbans and cards at once (2026-12-15)
 
 - **Added:** several kanbans selected in the sidebar (Ctrl+click, Shift+click, Ctrl+A) and deleted together; one undo brings them all back ([The Notes view](README.md#the-notes-view))

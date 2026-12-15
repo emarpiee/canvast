@@ -3957,6 +3957,7 @@ button.pl-chip:hover { background: var(--hud-hover); }
 .pl-side-row.is-on.is-picked { box-shadow: inset var(--state-w) 0 0 var(--hud-accent-fg); }
 .pl-ghost-count { align-self: flex-end; padding: 0 var(--s-4); border-radius: var(--r-pill); background: var(--hud-accent); color: var(--hud-accent-fg); font-size: var(--text-xs); line-height: var(--chip-btn); }
 .pl-batch { position: sticky; top: 0; z-index: var(--z-item); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-4); padding: var(--s-2) var(--s-4); background: var(--hud-bg); border: var(--line-w) solid var(--hud-accent); border-radius: var(--r-md); }
+.pl-batch-slot { display: contents; }
 .pl-batch-count { margin-right: var(--s-4); font: var(--font-control); font-weight: var(--weight-semibold); }
 .pl-batch-end { margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-2); }
 .pl-task > .layer-btn { visibility: hidden; }
