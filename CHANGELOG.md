@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.4.96 — The Notes view, all over (2026-12-15)
+
+- **Fixed:** a task typed in a calendar day's box went into a note named by the day only, and the view jumped to Notes and back; it now goes into that day's note whatever its name, and the calendar stays ([Calendar](README.md#calendar))
+- **Fixed:** a task typed with a tag chosen in the sidebar lacked the tag and vanished from the list ([Tasks](README.md#tasks))
+- **Fixed:** "Paint the sun study" was given a Sunday: `sun`, `sat`, `wed` and `mon` are days only after `on`, `next` or `this` ([Tasks](README.md#tasks))
+- **Fixed:** other apps' marks were lost on a change: their own states (`[>]`), `🔺` and `⏬`, `➕ ❌ 🆔 ⛔ 🏁`, a repeat `when done`; tasks inside quotes and callouts are read ([Tasks](README.md#tasks))
+- **Fixed:** a note open in a tab did not follow a task ticked on Tasks, Kanban or Calendar, and its next save warned of another app ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a kanban card showed its day's marks in its title, and the kanban counted no card as done ([Kanban](README.md#kanban))
+- **Fixed:** times written for a time zone showed as the computer's own; one time of a series changed in another app showed twice ([Calendar](README.md#calendar))
+- **Fixed:** an all-day event's words could not be read on a light colour ([Calendar](README.md#calendar))
+- **Added:** a kanban's menu in the sidebar (⋯ or a right click): rename, duplicate, export, open as text, show in Library, delete ([Kanban](README.md#kanban))
+- **Added:** a card's **Day** and **Reminder** in its window, shown on the card; Obsidian Kanban's `@{day}` read and kept ([Kanban](README.md#kanban))
+- **Added:** a long card is cut with **Show all**; **Alt+arrows** move a card; the card window is bigger and both it and its content box are sized at their corners (kept) ([Kanban](README.md#kanban))
+- **Added:** the calendar's **Week** and **Agenda** views, events of several days as one bar, arrow keys between days, "Every 2nd Tuesday" repeats, a repeating task's later days ([Calendar](README.md#calendar))
+- **Added:** deleting one time of a repeating event, asked plainly (no hidden Shift+click) ([Calendar](README.md#calendar))
+- **Added:** dragging tasks and events on a touch screen (hold, then move) ([Calendar](README.md#calendar))
+- **Added:** search on Kanban and Calendar, and the Notes search finds any word in a note ([The Notes view](README.md#the-notes-view))
+- **Added:** **Undo** and **Redo** buttons; undo also brings back a note, kanban or calendar deleted, and takes back one made ([The Notes view](README.md#the-notes-view))
+- **Added:** right-click menus on notes, events, days and tasks ([The Notes view](README.md#the-notes-view))
+- **Added:** Ctrl+W, Ctrl+Tab and Ctrl+Page Up/Down for note tabs; a tab's × on a touch screen ([Tabs and splits](README.md#tabs-and-splits))
+- **Added:** **Run in background** in the desktop app: closing the window minimizes it so alarms still ring ([Alarms](README.md#alarms))
+- **Changed:** Upcoming lists every later day, not two weeks; the sidebars' long lists have **Show more** ([Tasks](README.md#tasks))
+- **Changed:** alarms ring on their minute (they could be up to 30 s late) ([Alarms](README.md#alarms))
+- **Changed:** the Notes view's lists change only what changed; its own saves no longer read the whole library again; the first read of the notes runs in quiet moments and counts ([The Notes view](README.md#the-notes-view))
+- **Changed:** a calendar's colour is a dot beside its name; the code-language list says each language's name and files, not the same words on every row ([Calendar](README.md#calendar))
+- **Fixed:** the text cursor shows over a card's content and every note editor ([Kanban](README.md#kanban))
+
+### For developers
+
+- `subscribeAssets` listeners get `saved: { from, to }` for a file saved as its new version; `PlannerStore.remove` and `create` record undo steps (`UndoStep`: `before`/`after` null for a file made or deleted).
+- `.ics`: `TZID` read through `Intl`, events with a zone written back in UTC (`CalEvent.utc`), `RECURRENCE-ID` overrides (`series`, `instead`, `replaced`), `Rule.nth` (`BYDAY=2TU`, `nthWeekday`).
+- Tasks: `Task.mark`, `Task.extra`, `Task.atStyle`, `Repeat.whenDone`; `Status` is any character.
+- Desktop: `keepRunning` on the bridge (`canvast:keepRunning`), setting `planner.keepRunning`; setting `planner.calView`.
+- New command ids: `planner.renameBoard`, `planner.duplicateBoard`, `planner.removeBoard`, `planner.removeNote`; `planner.addTask` takes `dayNote`.
+
 ## 1.4.95 — The notes list on a small screen (2026-12-15)
 
 - **Fixed:** on a small screen (a phone, a narrow window) an open note hid the notes list with no way back: the ← at the top shows the list again, the note staying open; the sidebar opened over the page was see-through and narrow, it now covers the page ([The Notes view](README.md#the-notes-view))

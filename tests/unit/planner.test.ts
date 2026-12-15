@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { addMonths, dayOfNote, monthGrid, momentOf, nextRepeat, parseQuick, parseRepeat } from "../../src/planner/dates";
 import { addTask, changeTask, readTasks, taskOrder, writeTask } from "../../src/planner/tasks";
-import { boardFromJson, boardToJson, cardLines, isBoard, moveCard, newBoard, readBoard, writeBoard } from "../../src/planner/kanban";
-import { newCalendar, occurrences, readCalendar, writeCalendar } from "../../src/planner/ics";
+import { boardFromJson, boardToJson, cardLines, cardParts, cardText, isBoard, moveCard, newBoard, readBoard, writeBoard } from "../../src/planner/kanban";
+import { newCalendar, nthWeekday, occurrences, readCalendar, writeCalendar } from "../../src/planner/ics";
 import { alarmsBetween } from "../../src/planner/alarm-times";
 
 // A fixed "now": Wednesday 16 December 2026, 10:00 local.
@@ -19,6 +19,9 @@ describe("quick add", () => {
     expect(parseQuick("Stretch 8:00", NOW)).toMatchObject({ due: "2026-12-17", time: "08:00" }); // (a time already past today: tomorrow's)
     expect(parseQuick("Read page 12 of the book", NOW)).toEqual({ text: "Read page 12 of the book", priority: 0 });
     expect(parseQuick("Monday meeting next monday", NOW).due).toBe("2026-12-21");
+    // (a word that is also a short day's name is a day only with "on", "next" or "this" before it)
+    expect(parseQuick("Paint the sun study", NOW)).toEqual({ text: "Paint the sun study", priority: 0 });
+    expect(parseQuick("Paint the sun study on sun", NOW)).toMatchObject({ text: "Paint the sun study", due: "2026-12-20" });
   });
   it("repeats and months", () => {
     expect(parseRepeat("every 2 weeks")).toEqual({ every: 2, unit: "week" });
@@ -157,12 +160,51 @@ const ICS = [
   "END:VCALENDAR",
 ].join("\r\n");
 
+describe("other apps' marks", () => {
+  const OTHER = [
+    "- [>] Forwarded 🔺 ➕ 2026-12-01 🆔 abc ⛔ xyz",
+    "- [ ] Water plants 🔁 every week when done 📅 2026-12-16 ⏬",
+    "> - [ ] In a quote 📅 2026-12-17",
+  ].join("\n");
+  it("reads them and writes them back as they were", () => {
+    const [fwd, plants, quoted] = readTasks(OTHER);
+    expect(fwd).toMatchObject({ status: ">", text: "Forwarded", priority: 3, extra: ["➕ 2026-12-01", "🆔 abc", "⛔ xyz"] });
+    expect(plants).toMatchObject({ priority: 1, repeat: { every: 1, unit: "week", whenDone: true } });
+    expect(quoted).toMatchObject({ text: "In a quote", due: "2026-12-17" });
+    // a change of its day keeps every other mark, its own status and its quote
+    const moved = changeTask(OTHER, fwd!, { due: "2026-12-20" }, "2026-12-16")!;
+    expect(moved.split("\n")[0]).toMatch(/^- \[>\] Forwarded 🔺 .*➕ 2026-12-01 🆔 abc ⛔ xyz/);
+    expect(changeTask(OTHER, quoted!, { status: "x" }, "2026-12-16")!.split("\n")[2]).toMatch(/^> - \[x\] In a quote/);
+  });
+  it("a repeat counted from when it is done counts from the day it is done", () => {
+    const [, plants] = readTasks(OTHER);
+    const after = readTasks(changeTask(OTHER, plants!, { status: "x" }, "2026-12-20")!).filter((t) => t.text === "Water plants");
+    expect(after.map((t) => [t.status, t.due])).toEqual([[" ", "2026-12-27"], ["x", "2026-12-16"]]);
+    expect(after[0]!.repeat?.whenDone).toBe(true);
+  });
+  it("kanban cards keep Obsidian Kanban's @{day} and @@{time}", () => {
+    const p = cardParts("Ink cover #comic @{2026-12-20} @@{09:30}");
+    expect(p).toMatchObject({ title: "Ink cover", tags: ["comic"], task: { due: "2026-12-20", remind: { day: "2026-12-20", time: "09:30" } } });
+    expect(cardText(p.task, "Ink the cover", p.tags, { due: "2026-12-21", remind: { day: "2026-12-21", time: "10:00" } })).toBe("Ink the cover #comic @{2026-12-21} @@{10:00}");
+    // a card with the tasks' marks keeps them as written
+    const q = cardParts("Letter page 3 📅 2026-12-18");
+    expect(q.title).toBe("Letter page 3");
+    expect(cardText(q.task, q.title, [])).toBe("Letter page 3 📅 2026-12-18");
+  });
+});
+
 describe("calendars", () => {
   it("reads events, repeats, reminders and keeps what it does not use", () => {
     const c = readCalendar(ICS);
     expect(c).toMatchObject({ name: "Studio", colour: "#30A46C" });
     const [life, hol] = c.events;
-    expect(life).toMatchObject({ title: "Life drawing, room 2", start: "2026-12-16", startTime: "14:00", end: "2026-12-16", endTime: "15:30", alarms: [15], except: ["2026-12-18"] });
+    // (14:00 in Paris is 13:00 UTC in December: shown in this computer's time, wherever it is)
+    const local = (utc: number): [string, string] => {
+      const d = new Date(utc), two = (n: number): string => String(n).padStart(2, "0");
+      return [`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, `${two(d.getHours())}:${two(d.getMinutes())}`];
+    };
+    const [start, startTime] = local(Date.UTC(2026, 11, 16, 13, 0)), [end, endTime] = local(Date.UTC(2026, 11, 16, 14, 30));
+    expect(life).toMatchObject({ title: "Life drawing, room 2", start, startTime, end, endTime, alarms: [15], except: [local(Date.UTC(2026, 11, 18, 13, 0))[0]] });
     expect(life!.rule).toEqual({ freq: "WEEKLY", interval: 1, count: 4, byDay: [3, 5] });
     expect(hol).toMatchObject({ start: "2026-12-24", end: "2026-12-25" });
     expect(hol!.startTime).toBeUndefined();
@@ -172,6 +214,20 @@ describe("calendars", () => {
     expect(writeCalendar(c)).toContain("X-OTHER:kept");
     expect(writeCalendar(c)).toContain("BEGIN:VTIMEZONE");
     expect(writeCalendar(c).split("\r\n").every((l) => l.length <= 75)).toBe(true);
+    // (a time written for a zone is written back as the same moment in UTC)
+    expect(writeCalendar(c)).toContain("DTSTART:20261216T130000Z");
+  });
+  it("reads one time of a series changed in another app, and every 2nd Tuesday", () => {
+    const moved = ICS.replace("END:VCALENDAR", ["BEGIN:VEVENT", "UID:a@x", "RECURRENCE-ID;TZID=Europe/Paris:20261223T140000", "DTSTART:20261224T090000", "DTEND:20261224T100000", "SUMMARY:Life drawing (moved)", "END:VEVENT", "END:VCALENDAR"].join("\r\n"));
+    const c = readCalendar(moved);
+    const life = c.events.find((e) => e.uid === "a@x")!, once = c.events.find((e) => e.series === "a@x")!;
+    expect(once).toMatchObject({ title: "Life drawing (moved)", start: "2026-12-24", startTime: "09:00" });
+    expect(occurrences(life, "2026-12-01", "2027-01-31").map((o) => o.start)).not.toContain(once.instead);
+    expect(writeCalendar(c).match(/UID:a@x/g)).toHaveLength(2); // (both written back under the series' UID)
+    expect(nthWeekday("2027-02-01", { n: 2, day: 2 })).toBe("2027-02-09");
+    expect(nthWeekday("2027-03-01", { n: -1, day: 5 })).toBe("2027-03-26");
+    const nth = readCalendar(ICS.replace("RRULE:FREQ=WEEKLY;BYDAY=WE,FR;COUNT=4", "RRULE:FREQ=MONTHLY;BYDAY=3WE")).events[0]!;
+    expect(occurrences(nth, "2027-01-01", "2027-03-31").map((o) => o.start)).toEqual(["2027-01-20", "2027-02-17", "2027-03-17"]);
   });
   it("lists the times a repeating event happens", () => {
     const [life, hol] = readCalendar(ICS).events;

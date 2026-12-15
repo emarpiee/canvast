@@ -1709,8 +1709,11 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 | Panel edges | Drag the edge between two panels to size them (kept for next time); a double-click gives a panel back its width |
 | Its own command | Each page (Go to Notes, Tasks, Kanban, Calendar) is a command: in the commands' list and Settings > Shortcuts |
 | A small screen | One pane at a time: the sidebar opens over the page from the button at its top left, a note opens over the list (**←** at the top goes back to the list, the note staying open), the day's list sits under the month, a kanban shows a column at a time |
-| Search | Finds notes by their title, file name, first words or tags, and tasks by their words or their note's name |
-| Undo and redo | **Ctrl+Z** takes back the last change to a task, a card, a column or an event made in the view (up to 100), **Ctrl+Shift+Z** or **Ctrl+Y** makes it again; while nothing is typed (a note's editor keeps its own). A file changed since (in its editor, on another device) is left as it is, and that is said |
+| Search | On Notes: by title, file name, tags or any word in them. On Tasks: their words or their note's name. On Kanban: the cards' titles and tags. On Calendar: the events' titles, places and notes, and the tasks |
+| Undo and redo | **Undo** and **Redo** at the top, or **Ctrl+Z** and **Ctrl+Shift+Z** (**Ctrl+Y**): the last change to a task, a card, a column or an event (up to 100), and a note, kanban or calendar made or deleted in the view. While nothing is typed (a note's editor keeps its own). A file changed since (in its editor, on another device) is left as it is, and that is said |
+| Right click | A note of the list: **Open**, **Open in tab**, **Open beside**, **Show in Library**, **Delete** (Undo brings it back). An event: **Edit**, **Delete**. A day: **New event**, **Day note**. A task: its **⋯** menu |
+| A note open while it changes elsewhere | A task ticked on Tasks, Kanban or Calendar, or the file changed in another app: the open note shows it at once while nothing is typed in it; with words typed, saving asks first |
+| The first time | The view reads every note once, in quiet moments, saying how many are read |
 | **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |
 
 #### Tabs and splits
@@ -1722,7 +1725,8 @@ Keep a script beside its thumbnails, or a reference list above a draft: notes op
 | Click a note in the list | Opens it in the focused tab, or goes to it when it is open already |
 | **Ctrl+click** (⌘ on a Mac) | Opens it in a new tab; **Ctrl+Alt+click** opens it split to the right |
 | A new note, a new kanban, Today's note | Each opens in a new tab: the notes open stay open |
-| A tab | The one worked in has the accent colour (as its note in the list); each other group's shown tab is lightly filled. A click shows it; its × or a middle click closes it (asking first about changes not saved); a right click or the bar's **⋯**: **Split right**, **Split down**, **Place on canvas**, **Show in Library** |
+| A tab | The one worked in has the accent colour (as its note in the list); each other group's shown tab is lightly filled. A click shows it; its × or a middle click closes it (asking first about changes not saved); a right click or the bar's **⋯**: **Split right**, **Split down**, **Place on canvas**, **Show in Library**. On a touch screen every tab shows its × |
+| Keys | **Ctrl+W** closes the tab shown; **Ctrl+Tab** and **Ctrl+Shift+Tab** (or **Ctrl+Page Down** and **Page Up**, where the browser keeps the others) go to the next tab and the one before |
 | **Pin tab** (a tab's right click or **⋯**) | The tab keeps its note: a note opened from the list or a link goes to a new tab, its × becomes a pin (a click unpins it), Ctrl+W and a middle click leave it, and it stands before the others |
 | Drag a tab | Onto another group's tabs or middle: moved there; onto the left, right, top or bottom of a note: split there. A note dragged from the list opens there the same way |
 | The edge between two splits | Drag it to size them (kept); a double-click gives them equal room |
@@ -1736,8 +1740,9 @@ Write `- [ ] Ink page 4` in any note and it is a task: the Tasks page gathers th
 | Do this | What you get |
 | --- | --- |
 | Type in the box at the top: `Ink page 4 fri 9am !high every week` | A task in the inbox note (Settings > Notes > **Inbox note**), on Friday, with an alarm at 9:00, high priority, repeating weekly. What it read shows under the box as you type |
-| Words it reads | A day (`today`, `tomorrow`, `fri`, `next week`, `in 3 days`, `dec 24`, `2026-12-24`), a time (`9am`, `14:30`, `at 5pm`), a priority (`!high`, `!med`, `!low`, `!!!`), a repeat (`every day`, `every 2 weeks`, `every weekday`) |
-| Today, Upcoming, Anytime, All, Done | What is due today and late, the next two weeks, the tasks with no day, all, and what was done (by the day it was ticked) |
+| Words it reads | A day (`today`, `tomorrow`, `fri`, `next week`, `in 3 days`, `dec 24`, `2026-12-24`), a time (`9am`, `14:30`, `at 5pm`), a priority (`!high`, `!med`, `!low`, `!!!`), a repeat (`every day`, `every 2 weeks`, `every weekday`). `sun`, `sat`, `wed` and `mon` are days only after `on`, `next` or `this` ("Paint the sun study" has no day) |
+| With a tag chosen | A task typed in the box gets that `#tag`, so it stays in the list |
+| Today, Upcoming, Anytime, All, Done | What is due today and late, every later day, the tasks with no day, all, and what was done (by the day it was ticked) |
 | Click a task | Opens it: its title, tags, day, reminder, priority, state and repeat, saved as you change them; **Open note**; **Delete** |
 | Tick its box | Done, with today's date (`✅ 2026-12-14`) written in its note; a repeating task adds its next one above it |
 | Its **⋯** | Today, Tomorrow, Next week or No day; a reminder at a time; its priority; Doing; Open note; Delete |
@@ -1745,7 +1750,7 @@ Write `- [ ] Ink page 4` in any note and it is a task: the Tasks page gathers th
 | **Ctrl+click** (⌘ on a Mac) a task | Selects it (again: lets it go); **Shift+click** selects the tasks between; **Ctrl+A** every task listed; **Esc** lets them go |
 | The bar over selected tasks | **Done**, **To do**, **Day** (Today, Tomorrow, Next week, a day of your choice, No day), **Priority**, **Delete** (asks first; also the Delete key), for all of them at once, each note written once |
 
-Tasks are written as the Obsidian Tasks plugin writes them (`📅` due, `⏳` scheduled, `🛫` start, `✅` done, `🔁` repeat, `⏫ 🔼 🔽` priority), so the same notes work in both; a reminder is `⏰ 2026-12-14 09:00`.
+Tasks are written as the Obsidian Tasks plugin writes them (`📅` due, `⏳` scheduled, `🛫` start, `✅` done, `🔁` repeat, `⏫ 🔼 🔽` priority), so the same notes work in both; a reminder is `⏰ 2026-12-14 09:00`. What other apps write is kept as written: their own states (`[>]`, `[!]`), `🔺` and `⏬`, `➕ ❌ 🆔 ⛔ 🏁`, a repeat `when done` (counted from the day it is ticked), and tasks inside quotes and callouts (`> - [ ]`).
 
 ### Kanban
 
@@ -1756,7 +1761,11 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | **New kanban** | A kanban with To do, Doing and Done |
 | Hold and drag a card | A tilted copy follows the pointer and a faded one shows where it will land, the others making room; let go to move it there (Escape puts it back). While dragging, **Drop here to delete** shows under the columns; near an edge the board scrolls |
 | Click a card's title | Rename it in place (Enter or Escape keeps it; on the last card of a column, Enter starts a new card under it) |
-| A card's ✎ | Opens it: its **Title**, its **Content** (written in the notes editor, with its toolbar; drawn on the card as a note draws it), its **Tags** and its **Colour** (**None** or one of eight). What you change is saved as you change it; **Close** or Escape ends it; **Delete** |
+| A card's ✎ | Opens it: its **Title**, its **Content** (written in the notes editor, with its toolbar; drawn on the card as a note draws it), its **Tags**, its **Day** and **Reminder**, and its **Colour** (**None** or one of eight). What you change is saved as you change it; **Close** or Escape ends it; **Delete**. Drag the window's corner or its content box's to size them (kept on this device) |
+| A card's day | Shows on the card, with its reminder, as the Tasks page shows a task's; a card ticked counts as done |
+| A long card | Cut with a fade, and **Show all** under it (**Show less** folds it again) |
+| **Alt+arrows** on a card | Up and down in its column, left and right to the next column; Enter opens it |
+| A kanban's **⋯** in the sidebar (or a right click) | **Rename**, **Duplicate**, **Export**, **Open as text**, **Show in Library**, **Delete** (asked first) |
 | The two buttons under a column | Add a card at its top or at its end, written in place: Enter adds it and starts the next, Escape stops (`#tags` in it are its tags) |
 | Click a column's name | Rename it in place (Enter or Escape keeps it) |
 | **+** after the last column | Adds a column, its name written in place |
@@ -1771,7 +1780,7 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | **Import** (beside **+ Kanban**) | A kanban from CryptPad (its exported `.json`), from Trello (its `.json`), or a kanban note (`.md`), made a kanban note: columns, cards, their content, tags and colours |
 | **Export** (beside **Import**) | The kanban shown, as **Kanban JSON** (`.json`, which CryptPad's kanban imports) or as its note (`.md`) |
 
-A card is a card, not a task: it is not listed on the Tasks page nor shown on the calendar (a task belongs in a note). Every change shows at once and is saved behind it. A colour is kept in the file as a comment no Markdown app shows. A kanban opens as a kanban in the library's viewer and beside a canvas too.
+A card is a card, not a task: it is not listed on the Tasks page nor shown on the calendar (a task belongs in a note). A card's day written by Obsidian's Kanban (`@{2026-12-20}`, `@@{09:30}`) is read and written back the same way. Every change shows at once and is saved behind it. A colour is kept in the file as a comment no Markdown app shows. A kanban opens as a kanban in the library's viewer and beside a canvas too.
 
 ### Calendar
 
@@ -1779,16 +1788,22 @@ See the month's classes, deadlines and journal days together: events come from c
 
 | Do this | What you get |
 | --- | --- |
-| Click a day | Its list beside the month: events, tasks, its day note, a box to add a task to that day |
+| **Month**, **Week**, **Agenda** | The month; the week of the chosen day, everything on each day; or the next 60 days that hold something, as lists. The arrows go by a month, a week or 30 days; **Today** comes back |
+| Click a day | Its list beside the month: events, tasks, its day note, a box to add a task to that day (into the day's note, made if needed) |
+| The arrow keys on a day | Go from day to day (up and down by a week), **Home** and **End** to the week's ends, **Page Up** and **Page Down** by a month; **Enter** opens the day's note |
 | Double-click a day, or **Event** | A new event: title, start and end, all day or times, repeat, reminder, calendar, place, notes. With no calendar yet, saving makes one with the event in it |
-| Drag an event or a task to another day | It moves there (a repeating event moves every time it happens) |
+| Drag an event or a task to another day | It moves there (a repeating event moves every time it happens). On a touch screen, hold it a moment, then move it |
+| An event of several days | One bar across its days |
+| Delete a repeating event | Asks: **Only** that day, or **Every time** |
+| A repeating task | Its later days show faded with 🔁 (ticked on its own day) |
+| **Repeat** in an event | Never, every day, weekday, week, month, the same weekday of the month ("Every 2nd Tuesday", "Every last Friday") or year |
 | Drag a task from **No day yet** onto a day | It is due that day |
 | A calendar's box | Shows or hides its events |
 | A calendar's **⋯** | **Rename** it, give its events another **Colour**, or **Delete** it (asked first) |
 | The note mark on a day | Opens that day's note |
 | **New calendar** | A `.ics` file in the library, in its own colour |
 
-A calendar is a standard `.ics` file: one exported from another calendar app opens here, and one made here opens in them. A `.ics` file opens as its month in the library's viewer and beside a canvas.
+A calendar is a standard `.ics` file: one exported from another calendar app opens here, and one made here opens in them. Times written for a time zone show in the computer's own time (and are written back as the same moment); one time of a series changed in another app shows on its new day. A `.ics` file opens as its month in the library's viewer and beside a canvas.
 
 ### Alarms
 
@@ -1797,7 +1812,9 @@ A task's reminder (`⏰`) and an event's reminder ring while the app is open. A 
 | | |
 | --- | --- |
 | The alarm | A notice that stays until answered: **Snooze** (5 minutes to tomorrow), **Done** (ticks the task), **Open** (a task's note, or an event's day in the calendar), or dismiss. A short chime plays (**Alarm sound**) |
+| On time | An alarm rings on its minute |
 | Missed | Alarms of the last day that rang while the app was closed ring when it opens, marked *Missed* |
+| **Run in background** (desktop app, Settings > Notes) | Closing the window only minimizes it, so alarms still ring; **Quit** in the File menu (Alt shows it) ends the app. Off at first |
 | Outside the window | **Desktop alarms** (Settings > Notes, on at first): the system's notification in the desktop app; the browser's notification in the browser (it asks once, when an event with a reminder is saved) |
 
 ---
@@ -2973,7 +2990,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Speech balloons | Connectors join balloons in the same frame; two far apart in zoom may not connect |
 | ⚠️ Notes | No autosave and no version history: a saved note replaces the file |
 | Notes | Markdown holds no fonts, sizes or alignment: notes have none (inline HTML can colour words). Rich text notes of older versions (`.note.html`) open as pages of the library, not as notes. Embedded web pages (YouTube, posts) and PDF export are not in the editor: they need a server or another library the app does not ship. A table's cells hold inline Markdown on one line. HTML other than the simple tags (kbd, u, sup, sub, mark, s, del, ins, small, b, strong, i, em, span) is drawn only in Preview, cleaned of scripts. No grammar or spelling check of the app's own. Obsidian's `![[embed]]` shows its picture in the editor when it is one, and stays as written when it is another kind of file. Saving is manual (no autosave while you work; **Save on close** saves on leaving a note) and there is no version history: a saved note replaces the file |
-| Notes view | Alarms ring only while the app is open (one missed in the last day rings when it opens). An event's times are kept in the computer's own time: one made in another time zone shows at its local time. A calendar shows events that repeat by day, week, month or year; rarer rules (the last Friday of a month) show only their first time. Notes larger than 2 MB are listed but their tasks are not read. Its sidebar has no Properties list (a property is searched for in the Library); in a library of 20,000 items or more its counts are of the notes read so far. A note is open in one tab at a time: opening it in another split moves it there. |
+| Notes view | Alarms ring only while the app is open (one missed in the last day rings when it opens). An event made here is kept in the computer's own time; one read with a time zone is written back in UTC. A calendar shows events that repeat by day, week, month, the nth weekday of a month or year; rarer rules (several weekdays of a month, by week number) show only their first time. Week and Agenda have no hours grid: events are listed in their day. In a browser, Ctrl+W and Ctrl+Tab may belong to the browser (use Ctrl+Page Down and Page Up). A minimized window may ring an alarm up to a minute late. Notes larger than 2 MB are listed but their tasks are not read. Its sidebar has no Properties list (a property is searched for in the Library); in a library of 20,000 items or more its counts are of the notes read so far. A note is open in one tab at a time: opening it in another split moves it there. |
 | Angular gradient in SVG | Exported as a picture, not vectors, with a warning |
 | Varied fills | Repeat after 16 to 31 cells |
 | Pattern | No rotated sheets; at most 600 shapes |

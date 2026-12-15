@@ -39,6 +39,8 @@ export interface CalEvent {
   alarms: number[];
   /** Its lines this file does not use, kept. */
   extra: string[];
+  /** Its times were written for a time zone (or as UTC): written back as UTC, the same moment for every app. */
+  utc?: boolean | undefined;
   /** One time of a repeating event changed in another app (its RECURRENCE-ID kept in `extra`): the repeating event's UID, and the day it stands for. */
   series?: string | undefined;
   instead?: Day | undefined;
@@ -86,7 +88,7 @@ const unescape = (v: string): string => v.replace(/\\([\\;,nN])/g, (_m, c: strin
 const escape = (v: string): string => v.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, "\\n");
 
 /** A date or date-time value: its day and (for a time) its wall-clock time, read in this computer's zone when it ends in Z. */
-function whenOf(p: Prop): { day: Day; time?: string } | null {
+function whenOf(p: Prop): { day: Day; time?: string; utc?: true } | null {
   const v = p.value.trim();
   const d = /^(\d{4})(\d{2})(\d{2})$/.exec(v);
   if (d) {
@@ -97,12 +99,12 @@ function whenOf(p: Prop): { day: Day; time?: string } | null {
   if (!t) return null;
   if (t[7]) {
     const at = new Date(Date.UTC(+t[1]!, +t[2]! - 1, +t[3]!, +t[4]!, +t[5]!, +t[6]!));
-    return { day: dayOf(at), time: timeOf(at) };
+    return { day: dayOf(at), time: timeOf(at), utc: true };
   }
   // (a time in a named zone, as calendars from other apps write them: turned into this computer's)
   const tz = p.params["TZID"]?.replace(/^"|"$/g, "").replace(/^\//, "");
   const zoned = tz ? fromZone(+t[1]!, +t[2]!, +t[3]!, +t[4]!, +t[5]!, +t[6]!, tz) : null;
-  if (zoned) return { day: dayOf(zoned), time: timeOf(zoned) };
+  if (zoned) return { day: dayOf(zoned), time: timeOf(zoned), utc: true };
   const day = `${t[1]}-${t[2]}-${t[3]}`, time = `${t[4]}:${t[5]}`;
   return isDay(day) && isTime(time) ? { day, time } : null;
 }
@@ -123,7 +125,8 @@ function fromZone(y: number, mo: number, d: number, h: number, mi: number, sec: 
   }
 }
 const icsDay = (day: Day): string => day.replace(/-/g, "");
-const icsWhen = (day: Day, time?: string): string => (time ? `${icsDay(day)}T${time.replace(":", "")}00` : icsDay(day));
+const icsWhen = (day: Day, time?: string, utc = false): string =>
+  !time ? icsDay(day) : utc ? new Date(momentOf(day, time === "24:00" ? "00:00" : time) + (time === "24:00" ? 86_400_000 : 0)).toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "") : `${icsDay(day)}T${time.replace(":", "")}00`;
 
 /** Minutes of an ISO duration (-PT15M, P1D, -P1DT2H). */
 function minutesOf(dur: string): number | null {
@@ -246,6 +249,7 @@ export function readCalendar(text: string, fallbackName = "Calendar"): Calendar 
         if (w) {
           ev.start = w.day;
           if (w.time) ev.startTime = w.time;
+          if (w.utc) ev.utc = true;
         }
       } else if (p.name === "DTEND") {
         const w = whenOf(p);
@@ -304,9 +308,9 @@ export function writeCalendar(cal: Calendar): string {
     out.push("BEGIN:VEVENT", `UID:${e.series ?? e.uid}`);
     if (!e.extra.some((l) => /^DTSTAMP[:;]/i.test(l))) out.push(`DTSTAMP:${stamp}`);
     if (e.startTime) {
-      out.push(`DTSTART:${icsWhen(e.start, e.startTime)}`);
+      out.push(`DTSTART:${icsWhen(e.start, e.startTime, e.utc)}`);
       const endTime = e.endTime ?? e.startTime;
-      out.push(endTime === "24:00" ? `DTEND:${icsWhen(addDays(e.end, 1), "00:00")}` : `DTEND:${icsWhen(e.end, endTime)}`);
+      out.push(endTime === "24:00" ? `DTEND:${icsWhen(addDays(e.end, 1), "00:00", e.utc)}` : `DTEND:${icsWhen(e.end, endTime, e.utc)}`);
     } else {
       out.push(`DTSTART;VALUE=DATE:${icsDay(e.start)}`, `DTEND;VALUE=DATE:${icsDay(addDays(e.end, 1))}`);
     }
@@ -314,7 +318,7 @@ export function writeCalendar(cal: Calendar): string {
     if (e.notes) out.push(`DESCRIPTION:${escape(e.notes)}`);
     if (e.location) out.push(`LOCATION:${escape(e.location)}`);
     if (e.rule) out.push(`RRULE:${ruleText(e.rule)}`);
-    if (e.except.length) out.push(e.startTime ? `EXDATE:${e.except.map((d) => icsWhen(d, e.startTime)).join(",")}` : `EXDATE;VALUE=DATE:${e.except.map(icsDay).join(",")}`);
+    if (e.except.length) out.push(e.startTime ? `EXDATE:${e.except.map((d) => icsWhen(d, e.startTime, e.utc)).join(",")}` : `EXDATE;VALUE=DATE:${e.except.map(icsDay).join(",")}`);
     out.push(...e.extra);
     for (const m of e.alarms) out.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escape(e.title)}`, `TRIGGER:${durationOf(m)}`, "END:VALARM");
     out.push("END:VEVENT");
