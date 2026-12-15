@@ -119,11 +119,11 @@ export function plannerCommands(h: PlannerHost): Command[] {
     },
     {
       id: "planner.newNote", group: "Notes", title: "New note", icon: ICONS.notebookPen, hint: "A note in the folder shown", risk: "edit", why: writable,
-      options: [{ name: "name", type: "text", doc: "Its name" }, { name: "folder", type: "id", doc: "The folder it goes into" }],
+      options: [{ name: "name", type: "text", doc: "Its name" }, { name: "folder", type: "id", doc: "The folder it goes into" }, { name: "hidden", type: "boolean", doc: "A hidden note (the hidden items open)" }],
       exec: async (o) => {
         const base = str(o, "name").trim() || "Untitled";
         const name = freeName(store, base, ".md");
-        const hash = await store.create(name, `# ${name.slice(0, -3)}\n\n`, str(o, "folder") || null);
+        const hash = await store.create(name, `# ${name.slice(0, -3)}\n\n`, str(o, "folder") || null, true, o["hidden"] === true);
         if (!hash) return fail("The note could not be made.");
         await h.show("notes", { hash, where: "tab" });
         return { ok: true, made: [hash] };

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.97 — Hidden and other notes together (2026-12-15)
+
+- **Added:** the Notes view shows hidden notes beside the others while the hidden items are open: a **Hidden** part of the sidebar (in hidden mode, **Not hidden**) with their folders and tags, a closed eye on a hidden note; no need to leave or enter hidden mode to write either ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a note made in the Notes view in hidden mode was not hidden; locking the hidden items left their notes open in the Notes view ([The Notes view](README.md#the-notes-view))
+
+### For developers
+
+- `AssetsView.sideHidden()` and `hiddenShown()`; the lent sidebar's `other:` scopes (`other:all`, `other:folder:<id>`, `other:tag:<name>`) choose the other kind's notes. `Planner.hiddenChanged(on)`; `planner.newNote` takes `hidden`.
+
 ## 1.4.96 — The Notes view, all over (2026-12-15)
 
 - **Fixed:** a task typed in a calendar day's box went into a note named by the day only, and the view jumped to Notes and back; it now goes into that day's note whatever its name, and the calendar stays ([Calendar](README.md#calendar))

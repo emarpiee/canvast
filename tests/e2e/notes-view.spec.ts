@@ -310,3 +310,49 @@ test("a calendar's first event, with no calendar yet: a double-click on a day ma
   await dlg.locator("button[value=ok]").click();
   await expect(cell.locator(".pl-ev").filter({ hasText: "Life drawing" })).toHaveCount(1);
 });
+
+test("hidden notes beside the others while the hidden items are open: a part of the sidebar for the other kind, gone once locked", async ({ app }) => {
+  const p = app.page;
+  const notes = view(p).locator(".pl-note[data-note]");
+  // Two notes, one of them hidden, and a password.
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles([
+    { name: "plain.md", mimeType: "text/markdown", buffer: Buffer.from("# Plain\n\nOut in the open.\n") },
+    { name: "secret.md", mimeType: "text/markdown", buffer: Buffer.from("# Secret\n\nKept apart.\n") },
+  ]);
+  const secretCard = p.locator('[data-testid="asset-card"]', { hasText: /secret/i });
+  await secretCard.click();
+  await p.getByTestId("asset-hide").click();
+  await p.getByTestId("view-settings").click();
+  await p.getByRole("tab", { name: /Privacy/ }).click();
+  await p.getByTestId("hidden-pw-set").click();
+  for (let i = 0; i < 2; i++) {
+    await p.getByTestId("prompt-input").fill("secret");
+    await p.getByTestId("prompt-ok").click();
+  }
+  // Hidden mode, kept on outside the library: the Notes view lists both, and its sidebar has the other kind's part.
+  await command(p, "go.library");
+  await p.getByTestId("assets-search").fill("hidden:");
+  if (await p.getByTestId("prompt-input").isVisible()) (await p.getByTestId("prompt-input").fill("secret"), await p.getByTestId("prompt-ok").click());
+  await expect(p.getByTestId("hidden-mode-bar")).toBeVisible();
+  await p.getByTestId("hidden-mode-stay").click();
+  await command(p, "go.notes");
+  await expect(notes).toHaveCount(2);
+  await expect(notes.filter({ hasText: "Secret" }).locator(".pl-note-title svg")).toHaveCount(1); // (its closed eye)
+  const other = view(p).getByTestId("other-kind");
+  await expect(other).toBeVisible();
+  await other.locator('[data-scope="other:all"]').click();
+  await expect(notes).toHaveCount(1);
+  await expect(notes).toContainText("Plain");
+  // A note made there is of that kind: not hidden.
+  await view(p).locator("[data-new-note]").first().click();
+  await expect(notes).toHaveCount(2);
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.plannerRows().filter((r) => r.name.startsWith("Untitled")).map((r) => !!r.hidden))).toEqual([false]);
+  // Out of hidden mode, the hidden items locked: the part is gone, and so is the hidden note.
+  await command(p, "go.library");
+  await p.getByTestId("hidden-mode-exit").click();
+  await command(p, "go.notes");
+  await expect(view(p).getByTestId("other-kind")).toHaveCount(0);
+  await expect(notes.filter({ hasText: "Secret" })).toHaveCount(0);
+  expect(app.consoleErrors).toEqual([]);
+});

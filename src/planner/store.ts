@@ -42,6 +42,8 @@ export interface Row {
   at: number;
   size: number;
   favorite: boolean;
+  /** A hidden item (listed while the hidden items are open). */
+  hidden?: boolean;
 }
 
 export interface PlannerDeps {
@@ -161,7 +163,7 @@ export class PlannerStore {
       if (m.hidden && !showHidden) continue;
       const cal = isCalendarName(e.name);
       if (!cal && !noteKindOf(e.name)) continue;
-      rows.push({ hash: e.hash, name: e.name, title: titleOf(e.name), kind: cal ? "calendar" : "note", folderId: m.folderIds[0] ?? null, tags: m.tags, fields: m.fields, at: e.importedAt, size: e.size, favorite: m.favorite });
+      rows.push({ hash: e.hash, name: e.name, title: titleOf(e.name), kind: cal ? "calendar" : "note", folderId: m.folderIds[0] ?? null, tags: m.tags, fields: m.fields, at: e.importedAt, size: e.size, favorite: m.favorite, ...(m.hidden ? { hidden: true } : {}) });
     }
     // (a file saved here and not listed yet, or listed by its version before the save, as a listing read while it was saved has it:
     // it stays as saved, never gone from the lists for a moment; the library is read again until it lists it)
@@ -455,13 +457,19 @@ export class PlannerStore {
   }
 
   /** A new file in the library (a note into `folderId`, else where new notes go: Settings > Notes): its hash. */
-  async create(name: string, text: string, folderId: string | null = null, keep = true): Promise<string | null> {
+  async create(name: string, text: string, folderId: string | null = null, keep = true, hidden = false): Promise<string | null> {
     const { session, assets, settings } = this.deps;
     if (session.editor.blockEdit() || !session.catalog) return null;
+    if (hidden && !assets.revealing) return null; // (a hidden note only while the hidden items are open: never left out in plain sight)
     const type = isCalendarName(name) ? "text/calendar" : "text/markdown";
     const out = noteKindOf(name) ? stampNote(noteKindOf(name)!, text, Date.now(), Date.now()) : text;
     const { record } = await assets.importFileDetailed(new File([out], name, { type }), false);
     if (noteKindOf(name)) await session.adoptNoteProps(record.hash);
+    // (a hidden note is hidden before anything else: if that fails, the note made goes again)
+    if (hidden && !(await session.organize((c) => c.updateMeta(record.hash, { hidden: true }), "Hidden"))) {
+      await session.deleteAsset(record.hash);
+      return null;
+    }
     if (folderId) await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folderId] }), "File a note");
     else await fileInLibrary(session, record.hash, settings.get("notes.folder"), []);
     const facts = factsOf({ name, title: titleOf(name) }, out);

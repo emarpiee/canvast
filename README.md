@@ -1714,6 +1714,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 | Right click | A note of the list: **Open**, **Open in tab**, **Open beside**, **Show in Library**, **Delete** (Undo brings it back). An event: **Edit**, **Delete**. A day: **New event**, **Day note**. A task: its **⋯** menu |
 | A note open while it changes elsewhere | A task ticked on Tasks, Kanban or Calendar, or the file changed in another app: the open note shows it at once while nothing is typed in it; with words typed, saving asks first |
 | The first time | The view reads every note once, in quiet moments, saying how many are read |
+| Hidden and other notes together | While the hidden items are open (their password given, or in hidden mode), the sidebar has a part for the other kind under the rest: **Hidden** (or, in hidden mode, **Not hidden**) with its notes' folders and tags. The list shows both kinds, a hidden note marked by a closed eye; a note made while that part is chosen is of its kind. Locking the hidden items closes their notes and takes the part away. What is done to a hidden folder (rename, move, delete) is done in the Library |
 | **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |
 
 #### Tabs and splits

@@ -44,7 +44,7 @@ export interface ViewHostDeps {
   showInLibrary(hash: string): void;
   showCanvas(): void;
   /** The Library's sidebar and details, lent to the Notes page: the same folders, tags, properties and menus as in the Library. */
-  library: Pick<AssetsView, "lendSide" | "scopeEntries" | "sideScope" | "onScope" | "viewIn" | "detailsIn">;
+  library: Pick<AssetsView, "lendSide" | "scopeEntries" | "sideScope" | "sideHidden" | "hiddenShown" | "onScope" | "viewIn" | "detailsIn">;
 }
 
 /** Which notes of the sidebar's choice are listed: all, the day notes or the kanban. */
@@ -160,7 +160,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     listOpen = false;
     if (shown && tab === "notes") renderNotesList();
   });
-  const folderNow = (): string => (h.library.sideScope().startsWith("folder:") ? h.library.sideScope().slice(7) : "");
+  // (a folder of the sidebar's other part too: "other:folder:<id>")
+  const folderNow = (): string => /(?:^|:)folder:(.+)$/.exec(h.library.sideScope())?.[1] ?? "";
   const renderNotesList = (): void => {
     const rows = store.rows.filter((r) => inScope(r) && matches(r));
     if (sort === "name") rows.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
@@ -174,7 +175,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         const open = tasks.filter((t) => !isDone(t)).length;
         const title = store.titleOf(r);
         const on = r.name === focused()?.name;
-        return `<li role="option" class="pl-note${on ? " is-focused" : ""}${openNames.has(r.name) ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${on}" tabindex="0" draggable="true" title="Open it; Ctrl+click: new tab; Ctrl+Alt: split right"><span class="pl-note-title" title="${esc(title)}">${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span><span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
+        return `<li role="option" class="pl-note${on ? " is-focused" : ""}${openNames.has(r.name) ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${on}" tabindex="0" draggable="true" title="Open it; Ctrl+click: new tab; Ctrl+Alt: split right"><span class="pl-note-title" title="${esc(title)}${r.hidden ? " (hidden)" : ""}">${r.hidden ? ICONS.eyeClosed : ""}${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span><span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
       }).join("")}</ul>${long ? showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' }) : ""}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}`);
     // (a note's tags wider than its row scroll sideways, with the fade and arrow every such row has)
     for (const row of el.querySelectorAll<HTMLElement>(".pl-note-tags")) syncScroll(row);
@@ -612,7 +613,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const note = t.closest<HTMLElement>("[data-note]");
     if (note) return void openNote(note.dataset["note"]!, e.ctrlKey || e.metaKey ? (e.altKey ? "right" : "tab") : "here");
     const nn = t.closest<HTMLElement>("[data-new-note]");
-    if (nn) return void pressCommand("planner.newNote", { folder: nn.dataset["newNote"] || folderNow() });
+    if (nn) return void pressCommand("planner.newNote", { folder: nn.dataset["newNote"] || folderNow(), ...(h.library.sideHidden() ? { hidden: true } : {}) });
     if (t.closest("[data-today-note]")) return void pressCommand("planner.openDay", { day: today() });
     if (t.closest("[data-new-board]")) return void pressCommand("planner.newBoard", {});
     if (t.closest("[data-import-board]")) {
@@ -1030,6 +1031,10 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       return shown;
     },
     /** A note's tab pinned or unpinned (planner.pinTab). */
+    /** A note's tabs closed (its hidden items locked): asked first about what is not saved, as its ×. */
+    closeNote(name: string): Promise<void> {
+      return tabs ? tabs.closeNamed(name) : Promise.resolve();
+    },
     pin(name: string, on: boolean): boolean {
       return tabs!.pin(name, on);
     },

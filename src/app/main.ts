@@ -813,6 +813,7 @@ async function start(): Promise<void> {
     const on = ((settings.get("library.hiddenRemember") && hiddenRemembered()) || hiddenModeOn()) && (storage?.hidden ? storage.hidden.isOpen() : true);
     if (on === assets.revealing) return;
     if (!on) notePanel.closeHidden(); // (nothing hidden stays open on a canvas once hidden items are no longer shown)
+    void planner()?.hiddenChanged(on); // (nor in the Notes view; its lists show them or not)
     pinsWindows?.refresh(); // (Pins' galleries show hidden pictures only while they show here)
     assets.reveal(on);
     assetNames.clear();

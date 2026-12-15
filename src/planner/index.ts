@@ -22,6 +22,8 @@ export interface Planner {
   /** The view if it is made already (so leaving it is at once, before the next view shows), else null. */
   made(): PlannerView | null;
   show(tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere }): Promise<void>;
+  /** The hidden items shown or not any more: the lists follow, and a hidden note open is closed once they are locked. */
+  hiddenChanged(on: boolean): Promise<void>;
 }
 
 export interface InstallOptions extends PlannerDeps, Omit<ViewHostDeps, "store" | "clock"> {
@@ -76,6 +78,11 @@ export function installPlanner(o: InstallOptions): Planner {
     // (the browser asks once whether it may show notifications, when they are turned on)
     if (key === "planner.systemAlarms" && o.settings.get("planner.systemAlarms")) void askNotifications();
   });
-  current = { store, clock: () => clock, view: getView, made: () => view, show };
+  const hiddenChanged = async (on: boolean): Promise<void> => {
+    if (!on) for (const r of store.rows.filter((x) => x.hidden)) await view?.closeNote(r.name);
+    await store.refresh();
+    o.library.hiddenShown();
+  };
+  current = { store, clock: () => clock, view: getView, made: () => view, show, hiddenChanged };
   return current;
 }

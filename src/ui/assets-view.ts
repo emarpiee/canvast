@@ -77,6 +77,8 @@ import { keepViewState, markActions, viewStateOf } from "./view-state";
 import type { MarksChange } from "./view-state";
 
 import { noteKindOf, newNoteFile } from "../notes/note-file";
+/** The Notes view's sidebar: a choice of the other kind's notes (hidden ones out of hidden mode, the others in it). */
+const OTHER = "other:";
 import { noteFaceKey } from "../notes/note-preview";
 import { nameWarnings } from "../doc/file-names";
 import { AUTO_NOTE_SETTINGS, autoDates, formatNoteDate, isAutoDate, isAutoKey } from "../notes/note-dates";
@@ -151,6 +153,10 @@ export interface AssetsView {
   scopeEntries(): CatalogListing["entries"] | null;
   /** The sidebar's choice now ("all", "folder:<id>", "tag:<name>"…). */
   sideScope(): string;
+  /** Whether the sidebar's choice is of hidden notes (a note made there is hidden). */
+  sideHidden(): boolean;
+  /** The hidden items shown or not any more: the lent sidebar's part for them follows (a choice in it is let go once they are locked). */
+  hiddenShown(): void;
   /** Called when the sidebar's choice or the library's items change: its unsubscribe. */
   onScope(fn: () => void): () => void;
   detailsIn(host: HTMLElement | null, hash?: string, view?: ElsewhereView): Promise<void>;
@@ -1672,9 +1678,13 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   /** Whether an item is in the sidebar's choice (`similar`: the look-alike groups; `text`: the search, which may ask for missing items). */
   const scopeTest = (similar: Map<string, number>, text: string): ((e: CatalogListing["entries"][number]) => boolean) => {
-    const inFolders = scope.startsWith("folder:") ? scopeSubtree(listing!.folders) : null;
-    const sets = { inFolders, canvasTagged: scope.startsWith("ctag:") ? canvasTagAssets(scope.slice(5)) : null, similar, concealed: concealedNow(), missing: asksMissing({ scope, text }) };
-    return (e) => inScopeOf(e, scope, sets, hiddenMode);
+    // (lent to the Notes view with the hidden items open: `other:` is a choice of the other kind's notes, hidden ones in the library's normal
+    // mode, the not hidden in hidden mode, from the sidebar's second part)
+    const other = sideLent && scope.startsWith(OTHER);
+    const sc = other ? scope.slice(OTHER.length) : scope;
+    const inFolders = sc.startsWith("folder:") ? new Set(scopeFolders(sc).flatMap((id) => [...folderSubtree(other ? allFolders : listing!.folders, id)])) : null;
+    const sets = { inFolders, canvasTagged: sc.startsWith("ctag:") ? canvasTagAssets(sc.slice(5)) : null, similar, concealed: concealedNow(), missing: asksMissing({ scope: sc, text }) };
+    return (e) => inScopeOf(e, sc, sets, other ? !hiddenMode : hiddenMode);
   };
   const filterNow = (): CatalogListing["entries"] => {
     if (!listing) return [];
@@ -2162,6 +2172,25 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     return notesMemo;
   };
   const listingNow = (): CatalogListing | null => listing;
+  /**
+   * The Notes view's sidebar, the hidden items open: the notes of the other kind (hidden ones out of hidden mode, the others in it) in a
+   * part of their own under the rest, with their folders and tags, so both are seen and written without leaving or entering hidden mode.
+   * Their rows only choose (no menus, no drag): what is done to a hidden folder is done in the Library.
+   */
+  const otherKindSection = (whole: CatalogListing, item: (key: string, label: string, n: number | null, o?: { depth?: number; icon?: string; cls?: string; title?: string }) => string, section: (id: string, title: string, add: string, body: string) => string): string => {
+    if (!hiddenMode && !assets.revealing) return "";
+    const hid = !hiddenMode;
+    const notes = whole.entries.filter((e) => noteKindOf(e.name) && meta(e).hidden === hid && e.present !== false);
+    if (!notes.length) return "";
+    const c = countSideOf(notes, allFolders, hid, concealedIds);
+    const holding = allFolders.filter((f) => (c.folders.get(f.id) ?? 0) > 0).sort((a, b) => a.name.localeCompare(b.name));
+    const ids = new Set(holding.map((f) => f.id));
+    const tree = (parent: string | null, depth: number): string =>
+      holding.filter((f) => (f.parentId && ids.has(f.parentId) ? f.parentId : null) === parent).map((f) => item(`${OTHER}folder:${f.id}`, esc(f.name), c.folders.get(f.id) ?? 0, { depth, icon: ICONS.folder, cls: "tree-row" }) + tree(f.id, depth + 1)).join("");
+    const tags = [...c.tags].sort((a, b) => a[1].label.localeCompare(b[1].label)).map(([k, t]) => item(`${OTHER}tag:${k}`, `#${esc(t.label)}`, t.n, { icon: ICONS.tag, cls: "is-tag" })).join("");
+    const word = hid ? "Hidden" : "Not hidden";
+    return section("other-kind", word, "", `<ul class="side-list" data-testid="other-kind">${item(`${OTHER}all`, hid ? "All hidden notes" : "All other notes", notes.length, { icon: hid ? ICONS.eyeClosed : ICONS.notebookPen, title: hid ? "The hidden notes, beside the others" : "The notes that are not hidden" })}${tree(null, 0)}${tags}</ul>`);
+  };
   const renderSide = (): void => {
     requestAnimationFrame(markSide);
     if (scopeFns.size) queueMicrotask(() => { for (const fn of [...scopeFns]) fn(); });
@@ -2429,6 +2458,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
             ${canvasTagSection.rows || `<li class="side-empty">${canvasTagSection.empty ?? "No tags on canvases yet. Tag items on a canvas (Layers panel)."}</li>`}
           </ul>`,
         )}
+        ${notesOnly ? otherKindSection(whole, item, section) : ""}
         ${!notesOnly && savedRows.length ? section("saved", "Saved searches", savedRows.length > 1 ? sortBtn("saved") : "", `<ul class="side-list" data-testid="side-saved">${capped("saved", savedRows)}</ul>`) : ""}
       </div>`;
     // Drawn again only when something in it changed (a redraw for a pick or a look read leaves it, its scroll and its input alone).
@@ -5658,6 +5688,11 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       return sortedAll().filter(inScope);
     },
     sideScope: () => scope,
+    sideHidden: () => (sideLent && scope.startsWith(OTHER) ? !hiddenMode : hiddenMode),
+    hiddenShown() {
+      if (sideLent && scope.startsWith(OTHER) && !hiddenMode && !assets.revealing) scope = "all";
+      if (listing) renderSide();
+    },
     onScope(fn) {
       scopeFns.add(fn);
       return () => void scopeFns.delete(fn);
