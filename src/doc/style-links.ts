@@ -25,3 +25,15 @@ export function withStyleLinks<T extends CanvasObject>(o: T, parts: Partial<Reco
   const { styles: _s, ...rest } = o;
   return (Object.keys(next).length ? { ...rest, styles: next } : rest) as T;
 }
+
+/** Every link of an object to a saved style: its parts', and those of the colours inside its paints. */
+export function linksOf(o: { styles?: Readonly<Record<string, string>>; fill?: unknown; stroke?: unknown; gradient?: unknown }): string[] {
+  const out = Object.values(o.styles ?? {});
+  for (const p of [o.fill, o.stroke, o.gradient] as Array<{ stops?: Array<{ link?: string }>; links?: { background?: string; colours?: Record<string, string> } } | string | null | undefined>) {
+    if (!p || typeof p !== "object") continue;
+    for (const s of p.stops ?? []) if (s.link) out.push(s.link);
+    if (p.links?.background) out.push(p.links.background);
+    out.push(...Object.values(p.links?.colours ?? {}));
+  }
+  return out;
+}

@@ -32,6 +32,8 @@ export interface StyleItem {
   readonly name: string;
   /** When it was saved (ms). */
   readonly at: number;
+  /** What it is in each mode it has a value of its own for, by the mode's name: a sheet set to one shows it so. */
+  readonly modes?: Readonly<Record<string, unknown>>;
   /** Styles merged into this one: what still follows one of them, on a canvas not opened since, follows this. */
   readonly was?: readonly string[];
   /** The kind's own data; `StyleKind.validate` says what it must be. */
@@ -304,6 +306,12 @@ export function assetsOfStyles(items: unknown): string[] {
   return [...out];
 }
 
+const modesOf = (kind: StyleKind | undefined, raw: unknown): { modes?: Record<string, unknown> } => {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const modes = Object.fromEntries(Object.entries(raw).flatMap(([name, v]) => { const data = kind ? kind.validate(v) : v; return name.trim() && data !== null && data !== undefined ? [[name.trim().slice(0, MAX_STYLE_NAME), data]] : []; }));
+  return Object.keys(modes).length ? { modes } : {};
+};
+
 /** What was stored (anything, maybe from another version or hand-edited) as a list of styles: the sound ones, kept in order. */
 export function cleanStyles(raw: unknown): StyleItem[] {
   if (!Array.isArray(raw)) return [];
@@ -316,7 +324,7 @@ export function cleanStyles(raw: unknown): StyleItem[] {
     const data = kind ? kind.validate(r["data"]) : r["data"]; // (an unknown kind is kept untouched)
     if (data === null || data === undefined) continue;
     seen.add(r["id"]);
-    out.push({ id: r["id"], kind: r["kind"], name: r["name"].trim().slice(0, MAX_STYLE_NAME), at: typeof r["at"] === "number" && Number.isFinite(r["at"]) ? r["at"] : 0, data, ...(Array.isArray(r["was"]) && r["was"].every((x) => typeof x === "string" && ID_RE.test(x)) && r["was"].length ? { was: r["was"] as string[] } : {}) });
+    out.push({ id: r["id"], kind: r["kind"], name: r["name"].trim().slice(0, MAX_STYLE_NAME), at: typeof r["at"] === "number" && Number.isFinite(r["at"]) ? r["at"] : 0, data, ...(Array.isArray(r["was"]) && r["was"].every((x) => typeof x === "string" && ID_RE.test(x)) && r["was"].length ? { was: r["was"] as string[] } : {}), ...(modesOf(kind, r["modes"])) });
   }
   return out;
 }
@@ -432,6 +440,26 @@ export class StyleLibrary {
     if (!item || !name.trim()) return null;
     const n = this.freeName(item.kind, name.trim(), id);
     return (await this.set(this.list.map((s) => (s.id === id ? { ...s, name: n } : s)))) ? n : null;
+  }
+
+  /** The modes styles have values for, by name. */
+  modes(): string[] {
+    return [...new Set(this.list.flatMap((s) => Object.keys(s.modes ?? {})))].sort((a, b) => a.localeCompare(b));
+  }
+
+  /** A style's value in a mode; null: it has none of its own there any more, and is as it is. */
+  async setMode(id: string, mode: string, data: unknown): Promise<boolean> {
+    const item = this.list.find((s) => s.id === id), name = mode.trim().slice(0, MAX_STYLE_NAME);
+    if (!item || !name) return false;
+    const { [name]: _was, ...kept } = item.modes ?? {}, rest: Record<string, unknown> = { ...kept };
+    if (data !== null) {
+      const clean = kindById(item.kind)?.validate(data);
+      if (clean === null || clean === undefined) return false;
+      // (a palette's colours are the same ones in each mode)
+      rest[name] = item.kind === "palette" ? { colours: (clean as PaletteData).colours.map((c, i) => { const own = c.id ?? (item.data as PaletteData).colours[i]?.id; return own ? { ...c, id: own } : c; }) } : clean;
+    }
+    const { modes: _m, ...bare } = item;
+    return this.set(this.list.map((s) => (s.id === id ? { ...bare, ...(Object.keys(rest).length ? { modes: rest } : {}) } : s)));
   }
 
   /** The style a link's own was merged into, as a link; null: it was not merged. */

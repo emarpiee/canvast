@@ -69,6 +69,8 @@ export interface ToolbarActions {
   paintSelected(patch: PaintPatch, final: boolean, link?: string): void;
   /** A saved style's name by a link to it; null: it is gone. */
   styleName(link: string): string | null;
+  /** A paint with saved styles in the place of colours in it, as colours that follow them; a sentence when one is none. */
+  withStyles(v: unknown): Promise<unknown>;
   /** A paint given as a saved style, with the link to it; a sentence when it is none; null when it was not given so. */
   stylePaint(v: unknown): Promise<{ paint: Paint; link: string } | string | null>;
   /** The corners, ends and place of the first selected path's outline and its width in px at this zoom; null when no path is selected. */
@@ -96,6 +98,8 @@ export interface ToolbarActions {
   /** The shape (width ÷ height) of the one picked sheet, and giving it another, keeping its area (ADR 0147). */
   /** The width ÷ height of the one selected sheet or shape (not a line), or null. */
   sheetRatio(): number | null;
+  /** The mode of the selected sheet, and those saved styles have; null: no sheet. */
+  sheetMode(): { now: string | null; modes: readonly string[] } | null;
   /** Whether that one is a sheet. */
   ratioOfSheet(): boolean;
   /** The workspace's custom ratios (saved styles of the kind "ratio"), in their order. */
@@ -302,7 +306,7 @@ const BAR_COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ["[data-mask-ink=show]", "mask.paintWhite"], ["[data-mask-ink=hide]", "mask.paintBlack"], ["[data-mask-ink=done]", "mask.paintDone"],
   ["[data-text-font]", "text.setStyle"], ["[data-text-size]", "text.setStyle"], ["[data-text-align]", "text.setStyle"], ["[data-text-fit]", "text.setStyle"], ["[data-text-colour]", "text.setStyle"], ["[data-text-outline]", "text.setStyle"], ["[data-text-outline-w]", "text.setStyle"], ["[data-text-font-options]", "text.setStyle"], ["[data-text-box]", "text.setStyle"], ["[data-text-line]", "text.setStyle"], ["[data-text-track]", "text.setStyle"],
   ["[data-pin-h]", "item.setPin"], ["[data-pin-v]", "item.setPin"], ["[data-on-x]", "item.moveOnSheet"], ["[data-on-y]", "item.moveOnSheet"], ["[data-on-w]", "item.resizeOnSheet"], ["[data-on-h]", "item.resizeOnSheet"],
-  ["[data-sheet-ratio]", "sheet.setRatio"], ["[data-sheet-preset]", "sheet.setRatio"], ["[data-sheet-turn]", "sheet.turn"], ["[data-sheet-scale]", "sheet.toggleScale"],
+  ["[data-sheet-ratio]", "sheet.setRatio"], ["[data-sheet-preset]", "sheet.setRatio"], ["[data-sheet-turn]", "sheet.turn"], ["[data-sheet-mode]", "sheet.setMode"], ["[data-sheet-scale]", "sheet.toggleScale"],
   ["[data-auto-layout] input, [data-auto-layout] select, [data-layout-flow], [data-layout-overflow], [data-layout-tracks]", "sheet.setLayout"], ["[data-layout-styles]", "layout.applyStyle"], ["[data-layout-pad-each]", "sheet.setLayout"], ["[data-layout-link]", "sheet.setLayout"],
   ["[data-in-span], [data-in-min], [data-in-max], [data-in-fill], [data-in-free]", "item.setInLayout"],
   ["[data-crop]", "picture.crop"], ["[data-uncrop]", "picture.uncrop"], ["[data-flip=x]", "edit.flipH"], ["[data-flip=y]", "edit.flipV"], ["[data-unflip]", "item.unflip"],
@@ -392,7 +396,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
           <label>Ratio <input type="text" data-sheet-ratio data-name="Ratio" size="11" spellcheck="false" autocomplete="off" inputmode="text" aria-label="Shape: width to height, like 16:9, 1.5 or A4" title="A ratio: 16:9, A4, 2000x1920…"></label>
           <select data-sheet-preset data-name="Common ratios" aria-label="Shape preset" title="Common ratios"><option value="">Shapes…</option><optgroup label="Custom" data-custom-ratios></optgroup>${["Basic", "Screen", "Paper", "Social"].map((g) => `<optgroup label="${g}">${RATIO_PRESETS.filter((r) => r.group === g).map((r) => `<option value="${r.ratio}">${r.label}</option>`).join("")}</optgroup>`).join("")}</select>
           <button type="button" data-sheet-turn aria-label="Turn it on its side: swap its width and height" title="Turn it on its side: portrait ⇄ landscape (the same area)">${ICONS.arrowRightLeft}</button>
-          <button type="button" data-sheet-scale aria-pressed="false" aria-label="Scale contents with the sheet" title="Scale contents with the sheet">${ICONS.sheetScale}</button></span>
+          <button type="button" data-sheet-scale aria-pressed="false" aria-label="Scale contents with the sheet" title="Scale contents with the sheet">${ICONS.sheetScale}</button>
+          <select data-sheet-mode data-name="Mode" aria-label="Mode" title="Its saved styles in a mode, such as Night" hidden></select></span>
         <span class="tb-count" data-kind="sheet" data-auto-layout hidden title="Auto layout (px at this zoom)">
           <span class="seg" role="radiogroup" aria-label="Flow">${[["row", "Row: objects left to right", ICONS.flowRow], ["column", "Column: objects top to bottom", ICONS.flowColumn], ["wrap", "Wrap: rows that break at the sheet's width", ICONS.flowWrap], ["grid", "Grid: columns and rows", ICONS.flowGrid], ["masonry", "Masonry: columns of one width, each object in the shortest", ICONS.flowMasonry], ["justified", "Justified rows: each row one height, as wide as the sheet", ICONS.flowJustified]].map(([v, t, i]) => `<button type="button" role="radio" data-layout-flow="${v}" aria-checked="false" aria-label="${t}" title="${t}">${i}</button>`).join("")}</span>
           <label>Gap <input type="number" data-layout-gap="0" data-default="0" data-name="Gap between objects" step="any" inputmode="decimal" aria-label="Gap between objects along the flow (px)" title="Gap between objects along the flow"></label><label><input type="number" data-layout-gap="1" data-default="0" step="any" inputmode="decimal" aria-label="Gap between lines (px)" title="Gap between lines (a wrap or a grid)"></label>
@@ -536,7 +541,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     ['.tb-group[data-kind="text"]', "text"],
     ['.tb-group[data-for="shape balloon panel path select node"]', "look"],
     ['.tb-group[data-for="shape balloon panel path"]', "look"],
-    ['.tb-group[aria-label="Size"][data-for="pen select"], .tb-group[aria-label="Smooth"], .tb-group[aria-label="Keep size"]', "brush"],
+    ['.tb-group[aria-label="Size"][data-for="pen select"], .tb-group[aria-label="Line"][data-for="pen"], .tb-group[aria-label="Smooth"], .tb-group[aria-label="Keep size"]', "brush"],
     ['.tb-group[data-for="eraser"]', "eraser"],
     ['.tb-group[data-for="lasso"]', "lasso"],
   ]);
@@ -627,6 +632,31 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const b = actions.boxOnSheet();
     return b && (!sized || b.resizable) ? null : { ok: false, error: b ? "Its width and height cannot be set apart: a stroke, a text and what is turned scale as a whole (item.size)." : "This is for one item that is on a sheet (several: item.size and item.move, with sheet)." };
   };
+  const setPaintOf = (o: Options): Result | Promise<Result> | void => {
+    let p = o["paint"] ?? null;
+    if (typeof p === "object" && p !== null && "style" in p) {
+      const here = keepStage(), ids = [...editor.selection], which = o["which"] as "fill" | "stroke";
+      if (!ids.length) return { ok: false, error: REASON.noSelection };
+      return actions.stylePaint(p).then((got) => here((): Result => {
+        if (!got || typeof got === "string") return { ok: false, error: got ?? "That is no saved style." };
+        const was = [...editor.selection];
+        editor.select(ids);
+        actions.paintSelected({ [which]: got.paint }, true, got.link);
+        if (was.join() !== ids.join()) editor.select(was);
+        return { ok: true };
+      }));
+    }
+    if (typeof p === "object" && p !== null && (p as { type?: unknown }).type === "texture") {
+      const whole = actions.pattern(p as Record<string, unknown>);
+      if (typeof whole === "object" && "error" in whole) return { ok: false, error: whole.error };
+      p = whole;
+      const stroke = o["which"] === "stroke", on = editsSelection() ? [...editor.selection].map((id) => doc.get(id)) : [];
+      if (isTexture(p) && p.src.kind === "asset" && (stroke || (on.length && on.every((x) => x?.kind === "text")))) return { ok: false, error: "A library picture fills shapes only: an outline and a text's letters take a colour, a gradient or an objects fill." };
+      if (on.length && on.every((x) => x?.kind === "stroke" || (stroke && x?.kind === "text"))) return { ok: false, error: `${on[0]!.kind === "text" ? "The line round a text's letters" : "A pen stroke"} is one colour (#rrggbb).${on[0]!.kind === "stroke" ? " path.strokeToPath makes it a path, whose outline takes an objects fill." : ""}` };
+      if (isTexture(p) && showsItself((id) => doc.get(id), p, [...editor.selection])) return { ok: false, error: "A shape cannot be filled with itself, nor with the sheet it is on or with what is filled with it: choose other objects." };
+    } else if (p !== null && !isPaint(p)) return { ok: false, error: "paint is a colour (#rrggbb), a gradient, an objects fill or null for none; a gradient has two stops or more, in order from 0 to 1." };
+    return editsSelection() && !editor.selection.size ? { ok: false, error: `${REASON.noSelection} With the Select tool the paint goes on what is selected; a new shape takes its own (item.create's fill and stroke).` } : setPaint(o["which"] as "fill" | "stroke", p as Paint | null, kept(o));
+  };
   commands.setProvider("properties", () => [
     prop("tools.set", "Set tool option", "A pen width, a shape's sides or points, the eraser", [{ name: "name", type: "choice", doc: "which option", required: true, choices: TOOL_OPTIONS }, num("value", "its value (px for widths)", 0, 100000), LIVE], (o) => setToolOption(o["name"] as (typeof TOOL_OPTIONS)[number], Number(o["value"]), kept(o)), () => null),
     prop("tools.toggle", "Toggle tool option", "The stabilizer, snapping, erasing parts, a locked width and more", [{ name: "name", type: "choice", doc: "which option", required: true, choices: TOGGLES }], (o) => {
@@ -711,29 +741,20 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     prop("path.setSmoothing", "Set the smoothing", "How smooth the selected paths' corners are", [num("value", "percent", 0, 100), LIVE], (o) => actions.setSmoothing(Number(o["value"]), kept(o))),
     prop("item.setStrokeWidth", "Set line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o))),
     prop("paint.set", "Set fill/outline", "A colour, a gradient or an objects fill, on the selection or the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, a saved style it then follows ({"style": id}, of a palette {"style": id, "index": which colour from 0}), or ${GRADIENT_DOC}, or ${PATTERN_DOC}` }, LIVE], (o) => {
-      let p = o["paint"] ?? null;
-      if (typeof p === "object" && p !== null && "style" in p) {
-        const here = keepStage(), ids = [...editor.selection], which = o["which"] as "fill" | "stroke";
-        if (!ids.length) return { ok: false, error: REASON.noSelection };
-        return actions.stylePaint(p).then((got) => here((): Result => {
-          if (!got || typeof got === "string") return { ok: false, error: got ?? "That is no saved style." };
+      const given = o["paint"] ?? null;
+      // (saved colours inside a gradient or an objects fill: read first, then the rest on the same canvas and items)
+      if (given && typeof given === "object" && !("style" in given) && /"style"\s*:/.test(JSON.stringify(given))) {
+        const here = keepStage(), ids = [...editor.selection];
+        return actions.withStyles(given).then((paint) => here((): Result | Promise<Result> => {
+          if (typeof paint === "string") return { ok: false, error: paint };
           const was = [...editor.selection];
           editor.select(ids);
-          actions.paintSelected({ [which]: got.paint }, true, got.link);
+          const r = setPaintOf({ ...o, paint });
           if (was.join() !== ids.join()) editor.select(was);
-          return { ok: true };
+          return r ?? { ok: true };
         }));
       }
-      if (typeof p === "object" && p !== null && (p as { type?: unknown }).type === "texture") {
-        const whole = actions.pattern(p as Record<string, unknown>);
-        if (typeof whole === "object" && "error" in whole) return { ok: false, error: whole.error };
-        p = whole;
-        const stroke = o["which"] === "stroke", on = editsSelection() ? [...editor.selection].map((id) => doc.get(id)) : [];
-        if (isTexture(p) && p.src.kind === "asset" && (stroke || (on.length && on.every((x) => x?.kind === "text")))) return { ok: false, error: "A library picture fills shapes only: an outline and a text's letters take a colour, a gradient or an objects fill." };
-        if (on.length && on.every((x) => x?.kind === "stroke" || (stroke && x?.kind === "text"))) return { ok: false, error: `${on[0]!.kind === "text" ? "The line round a text's letters" : "A pen stroke"} is one colour (#rrggbb).${on[0]!.kind === "stroke" ? " path.strokeToPath makes it a path, whose outline takes an objects fill." : ""}` };
-        if (isTexture(p) && showsItself((id) => doc.get(id), p, [...editor.selection])) return { ok: false, error: "A shape cannot be filled with itself, nor with the sheet it is on or with what is filled with it: choose other objects." };
-      } else if (p !== null && !isPaint(p)) return { ok: false, error: "paint is a colour (#rrggbb), a gradient, an objects fill or null for none; a gradient has two stops or more, in order from 0 to 1." };
-      return editsSelection() && !editor.selection.size ? { ok: false, error: `${REASON.noSelection} With the Select tool the paint goes on what is selected; a new shape takes its own (item.create's fill and stroke).` } : setPaint(o["which"] as "fill" | "stroke", p as Paint | null, kept(o));
+      return setPaintOf(o);
     }, () => null),
     prop("paint.replace", "Replace selection colour", "Every use of one colour in the selected becomes another", [{ name: "from", type: "json", doc: "the colour (#rrggbb) or paint to replace, as the selection uses it", required: true }, { name: "paint", type: "json", doc: "what it becomes; null for none" }, LIVE], (o) => {
       const from = o["from"] as Paint;
@@ -1024,6 +1045,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const now = actions.sheetRatio();
     if (r > 0 && now !== null) pressCommand("sheet.setRatio", { ratio: now < 1 ? 1 / r : r }); // (a sheet on its side stays on its side)
   });
+  q<HTMLSelectElement>("[data-sheet-mode]")!.addEventListener("change", (e) => void pressCommand("sheet.setMode", { mode: (e.target as HTMLSelectElement).value }));
   q<HTMLElement>("[data-sheet-turn]")!.addEventListener("click", () => void pressCommand("sheet.turn"));
   q<HTMLElement>("[data-sheet-scale]")!.addEventListener("click", () => void pressCommand("sheet.toggleScale"));
   // Auto layout (ADR 0186): the flow, the gap and padding (typed in px as seen now, kept in the sheet's units), the alignment, hugging, columns.
@@ -1552,6 +1574,13 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     }
     const ratio = pick && still ? actions.sheetRatio() : null;
     q<HTMLElement>("[data-sheet-size]")!.hidden = ratio === null;
+    const modes = pick && still ? actions.sheetMode() : null, modeSelect = q<HTMLSelectElement>("[data-sheet-mode]")!;
+    modeSelect.hidden = !modes?.modes.length;
+    if (modes) {
+      const html = `<option value="">No mode</option>${modes.modes.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("")}`;
+      if (modeSelect.innerHTML !== html) modeSelect.innerHTML = html;
+      modeSelect.value = modes.now ?? "";
+    }
     if (ratio !== null) {
       showRatio();
       showCustom();

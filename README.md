@@ -851,6 +851,7 @@ Take the colours of a reference as a palette to paint with.
 | --- | --- |
 | Kinds | The button at its top lists the kinds, each with how many there are; one kind shows at a time |
 | Keeping | In the workspace, for all its canvases, as many as you like; they go with a backup. A name another style of the kind has is numbered |
+| Modes | A style can have another value in a mode, such as *Night*: choose or name one in **Values in**, and what you change then is that mode's. A sheet's **Mode**, in its options, shows everything on it in that mode, and back, with nothing painted by hand; another sheet keeps its own |
 | Folders | A name such as *Night/Sky* puts *Sky* in a folder, *Night*, which folds |
 | Where it is used | Each card says how many items follow it, and on how many canvases; **Select its items** in its More menu selects those of this canvas. Changing one that other canvases use asks first |
 | Copy | A colour, gradient or palette card with a long press or right click (a palette as CSS variables; a colour inside an opened palette as hex), or *Copy hex* / *Copy as CSS* in its More menu. A long press copies without applying |
@@ -3382,7 +3383,8 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `edit.linkedCopy`, `fill.makeTile` | A copy that follows its original; one seamless tile of a shape's objects fill, in free room or at `x`, `y` (on a `sheet`), repeating after as many motifs as `cells` says |
 | `bool.union` and the other three | The group they make (its id) and the shape in it |
 | `path.create` | A path from SVG path data (`d`), curves too |
-| `read.styles`, `style.select`, `style.detach`, `style.merge` | The saved styles with their values and how many items follow each; the items that follow one; items taken off theirs; two made one. `style.apply` and `style.applyColour` take `ids`, and a paint can be a style: `{"style": id}` |
+| `style.setMode`, `sheet.setMode` | A style's value in a mode, and the mode a sheet shows its styles in |
+| `read.styles`, `style.select`, `style.detach`, `style.merge` | The saved styles with their values and how many items follow each; the items that follow one; items taken off theirs; two made one. `style.apply` and `style.applyColour` take `ids`, and a paint can be a style: `{"style": id}`, as can a stop of a gradient and the background and colours of an objects fill |
 | `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn; `above` and `below` put it beside an item in the layers. The answer lists its named parts with their ids. Gradients, opacity and clip paths are kept; what would run or reach outside it (scripts, links) is taken out |
 | `path.getNodes`, `path.setNodes` | A path's points and curve handles, read and set |
 | `picture.insert` | A picture from its data (PNG, JPEG, WebP, GIF), `locked` and see-through if wanted, to draw over. Its file goes into the library, so canvast asks you first |

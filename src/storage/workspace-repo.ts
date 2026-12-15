@@ -1,6 +1,6 @@
 import type { SerializedCamera } from "../core/camera";
 import { formatTags, renamedTag, tagIsOrUnder } from "../doc/tags";
-import { linkTo } from "../doc/style-links";
+import { linkTo, linksOf } from "../doc/style-links";
 import type { FrameRecord, StoredFrameView } from "../core/frames";
 import type { Bookmark } from "./bookmarks";
 import { readBookmarks } from "./bookmarks";
@@ -621,8 +621,8 @@ export class WorkspaceRepo implements WorkspaceStore {
       cur.onsuccess = () => {
         const c = cur.result;
         if (!c) return resolve();
-        const { canvasId, data } = c.value as { canvasId: string; data: { styles?: Record<string, string> } };
-        if (data.styles && canvasId !== skip) for (const id of new Set(Object.values(data.styles).map((l) => linkTo(l).style))) {
+        const { canvasId, data } = c.value as { canvasId: string; data: Parameters<typeof linksOf>[0] };
+        if (canvasId !== skip) for (const id of new Set(linksOf(data).map((l) => linkTo(l).style))) {
           const on = out.get(id) ?? out.set(id, new Map()).get(id)!;
           on.set(canvasId, (on.get(canvasId) ?? 0) + 1);
         }

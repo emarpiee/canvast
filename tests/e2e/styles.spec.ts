@@ -386,3 +386,37 @@ test("an SVG's radial gradient on an ellipse fades out oval, at every edge; its 
   expect(Math.max(...cut.made!.map((id) => order.indexOf(id)))).toBeLessThan(order.indexOf(glow.made![0]!));
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("modes: a style has a value in Night, set in the panel; a sheet shown in Night changes what is on it and back, another stays; colours inside a gradient and an objects fill follow too", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; error?: string }>;
+  const fill = async (id: string) => (await objs(app)).find((o) => o.id === id)!.fill as any;
+  const sky = (await run("style.save", { kind: "colour", name: "Sky", value: "#88ccff" })).value.id as string;
+  const sheets = [(await run("item.create", { kind: "sheet", x: 380, y: 100, w: 240, h: 160 })).made![0]!, (await run("item.create", { kind: "sheet", x: 380, y: 320, w: 240, h: 160 })).made![0]!];
+  const on = async (sheet: string, f: unknown) => (await run("item.create", { kind: "rect", sheet, x: 20, y: 20, w: 80, h: 80, fill: f })).made![0]!;
+  const a = await on(sheets[0]!, { style: sky }), b = await on(sheets[1]!, { style: sky });
+  const glow = await on(sheets[0]!, { type: "linear", x0: 0, y0: 0, x1: 1, y1: 0, stops: [{ o: 0, c: { style: sky } }, { o: 1, c: "#ffffff" }] });
+  expect((await fill(glow)).stops[0]).toMatchObject({ c: "#88ccff", link: sky });
+  expect(await run("paint.set", { ids: [b], which: "stroke", paint: { type: "texture", src: { kind: "objects", ids: [a] }, background: { style: sky } } })).toMatchObject({ ok: true });
+  // In the panel: a mode is named, and the colour changed while it is chosen is the colour there.
+  await command(p, "panel.styles");
+  await styleKind(p, "colour");
+  const panel = p.getByTestId("styles-panel");
+  await panel.locator("[data-styles-mode]").selectOption("new");
+  await p.getByRole("button", { name: "Make it" }).click();
+  await panel.getByRole("button", { name: "More actions for style Sky" }).click();
+  await p.getByRole("menuitem", { name: /^Change the colour/ }).click();
+  await p.locator(".colour-pop [data-hex]").fill("101840");
+  await p.locator(".colour-pop [data-hex]").press("Enter");
+  await p.keyboard.press("Escape");
+  await expect.poll(async () => (await run("read.styles", { filter: "sky" })).value.styles[0].modes).toEqual({ Night: "#101840" });
+  expect(await fill(a), "no sheet is in it yet").toBe("#88ccff");
+  expect(await run("sheet.setMode", { ids: [sheets[0]!], mode: "Night" })).toMatchObject({ ok: true });
+  expect([await fill(a), await fill(b), (await fill(glow)).stops[0].c]).toEqual(["#101840", "#88ccff", "#101840"]);
+  expect((await run("sheet.setMode", { ids: [sheets[0]!], mode: "Dusk" })).error).toContain("Night");
+  await run("sheet.setMode", { ids: [sheets[0]!] });
+  expect([await fill(a), (await fill(glow)).stops[0].c]).toEqual(["#88ccff", "#88ccff"]);
+  await run("style.set", { style: sky, value: "#ffaa00" });
+  await expect.poll(async () => (await objs(app)).find((o) => o.id === b)!.stroke).toMatchObject({ background: "#ffaa00" });
+  expect(app.consoleErrors).toEqual([]);
+});

@@ -11,6 +11,8 @@ import { isTexture, isTextureValid } from "./texture";
 export interface GradientStop {
   readonly o: number;
   readonly c: string;
+  /** The saved colour it follows (doc/style-links.ts). */
+  readonly link?: string;
 }
 
 export interface LinearGradient {
@@ -56,6 +58,7 @@ const COLOUR = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i;
 export const isGradient = (p: Paint | null | undefined): p is Gradient => typeof p === "object" && p !== null && p.type !== "texture";
 export const isColour = (v: unknown): v is string => typeof v === "string" && COLOUR.test(v);
 
+export const isLink = (v: unknown): v is string => typeof v === "string" && /^[0-9a-z]{1,40}(:[0-9a-z]{1,12})?$/i.test(v);
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e6;
 
 /** Whether `v` is a paint the document accepts; a texture only where `texture` says: any (the fill of a shape), or one of objects (an outline, letters: a picture of the library is counted as used by fills only). */
@@ -68,7 +71,7 @@ export function isPaint(v: unknown, texture: boolean | "objects" = false): v is 
   if (!Array.isArray(stops) || stops.length < 2 || stops.length > MAX_STOPS) return false;
   let last = 0;
   for (const s of stops as Array<Record<string, unknown>>) {
-    if (!s || !num(s["o"]) || (s["o"] as number) < 0 || (s["o"] as number) > 1 || (s["o"] as number) < last || !isColour(s["c"])) return false;
+    if (!s || !num(s["o"]) || (s["o"] as number) < 0 || (s["o"] as number) > 1 || (s["o"] as number) < last || !isColour(s["c"]) || (s["link"] !== undefined && !isLink(s["link"]))) return false;
     last = s["o"] as number;
   }
   if (g["type"] === "linear") return num(g["x0"]) && num(g["y0"]) && num(g["x1"]) && num(g["y1"]) && (g["x0"] !== g["x1"] || g["y0"] !== g["y1"]);

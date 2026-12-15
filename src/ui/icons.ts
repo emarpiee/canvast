@@ -237,7 +237,7 @@ import lineSquiggle from "lucide-static/icons/line-squiggle.svg";
 import lineStyle from "lucide-static/icons/line-style.svg";
 import signatureSvg from "lucide-static/icons/signature.svg";
 import markerPen from "lucide-static/icons/pen.svg";
-import paintbrush2 from "lucide-static/icons/paintbrush-2.svg";
+import glassWater from "lucide-static/icons/glass-water.svg";
 import bold from "lucide-static/icons/bold.svg";
 import expandSvg from "lucide-static/icons/expand.svg";
 import scaleTool from "lucide-static/icons/square-arrow-out-up-right.svg";
@@ -586,7 +586,7 @@ export const ICONS = {
   penBrush: clean(paintbrushVertical),
   penCrayon: clean(pencilSparkles),
   penDashed: clean(lineStyle),
-  penWatercolour: clean(paintbrush2),
+  penWatercolour: clean(glassWater),
   penTaper: clean(signatureSvg),
   penWobble: clean(lineSquiggle),
   bold: clean(bold),

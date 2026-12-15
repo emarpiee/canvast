@@ -82,6 +82,8 @@ export class DocumentStore {
     return o.length ? o[o.length - 1]!.z : 0;
   }
 
+  /** What follows saved styles, as a change leaves it: an item put on a sheet of another mode, or a sheet given one (src/app/style-commands.ts). */
+  static follow: (doc: DocumentStore, next: readonly CanvasObject[]) => readonly CanvasObject[] = (_d, next) => next;
   /** Who works now: "" the person, else an AI agent's session (src/canvas/focus.ts says). */
   static actor: () => string = () => "";
   /** Where the last step of who works now is in a stack; -1: none. */
@@ -125,6 +127,7 @@ export class DocumentStore {
     ({ next, removed } = withDerived(this, next, removed));
     ({ next, removed } = withBalloonLinks(this, next, removed)); // (and the connectors of the balloons it changes)
     next = withShapeTexts(this, next, removed); // (and the words inside the shapes it changes)
+    next = DocumentStore.follow(this, next);
     const before = new Map<ObjectId, CanvasObject | null>();
     const after = new Map<ObjectId, CanvasObject | null>();
     for (const o of next) {

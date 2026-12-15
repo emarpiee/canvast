@@ -22,7 +22,7 @@ import { cssOfPaint, parseCssPaint } from "../app/css-paint";
 import type { Gradient, Paint } from "../doc/paint";
 import { writeZip } from "../storage/zip";
 import { openColourPopover, openGradientPopover } from "./colour-popover";
-import { chooseDialog, confirmDialog } from "./confirm";
+import { chooseDialog, confirmDialog, promptDialog } from "./confirm";
 import { saveFile } from "./file-actions";
 import { esc } from "./format";
 import { ICONS } from "./icons";
@@ -100,6 +100,10 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
   let tab = "adjustment";
   let target: "fill" | "stroke" | "both" = "fill";
   const folded = new Set<string>();
+  /** The mode whose values are shown and changed here; null: the styles as they are. */
+  let modeNow: string | null = null;
+  /** One just named, which no style has a value in yet. */
+  let modeNew: string | null = null;
   /** The style being renamed. */
   let renaming: string | null = null;
   /** Palettes opened to show their colours, and the one being edited. */
@@ -223,7 +227,8 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     const q = filter.trim().toLowerCase();
     const total = styles.items.filter((s) => kindsShown.some((k) => k.id === s.kind)).length;
     const k = kindsShown.find((x) => x.id === tab) ?? kindsShown[0]!;
-    const all = styles.of(k.id);
+    if (modeNow !== null && !styles.modes().includes(modeNow) && modeNow !== modeNew) modeNow = null;
+    const all = styles.of(k.id).map(asShown), modal = LINKED.has(k.id) && all.length > 0, names = [...new Set([...styles.modes(), ...(modeNow !== null ? [modeNow] : [])])];
     const items = all.filter((s) => !q || s.name.toLowerCase().includes(q));
     const can = canApply(k.id);
     const paints = k.id === "gradient" || k.id === "colour" || k.id === "palette";
@@ -259,6 +264,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       body: `<div class="styles-body" role="tabpanel" aria-label="${esc(k.plural)}">
         <div class="styles-tab-head"><h3>${esc(k.plural)}</h3>${k.id === "gradient" || k.id === "palette" ? moreButton(`More actions for ${k.plural}`, `data-kind-more="${k.id}"`) : ""}</div>
         ${paints ? `<div class="styles-target"><span id="styles-target-l">Apply to</span><div class="seg" role="radiogroup" aria-labelledby="styles-target-l">${seg("fill", "Fill", "Colours go on the fill of the selected shapes")}${seg("stroke", "Outline", "Colours go on the outline of the selected shapes")}${seg("both", "Both", "Fill and outline")}</div></div>` : ""}
+        ${modal ? `<div class="styles-target"><label for="styles-mode">Values in</label><select id="styles-mode" data-styles-mode title="A mode, such as Night: a sheet can be shown in it"><option value="">No mode</option>${names.map((m) => `<option value="m:${esc(m)}"${m === modeNow ? " selected" : ""}>${esc(m)}</option>`).join("")}<option value="new">New mode…</option></select></div>` : ""}
         ${!can ? `<p class="styles-hint">${ICONS.pointer}<span>${esc(k.howTo)}</span></p>` : ""}
         ${actions ? `<div class="styles-actions">${actions}</div>` : ""}
         ${empty}
@@ -282,7 +288,12 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
   styles.subscribe(schedule);
   render();
 
-  const find = (id: string | undefined): StyleItem | undefined => styles.items.find((s) => s.id === id);
+  /** A style as the panel shows it: in the mode being edited. */
+  const asShown = (s: StyleItem): StyleItem => (modeNow === null || !s.modes || !(modeNow in s.modes) ? s : { ...s, data: s.modes[modeNow] });
+  const find = (id: string | undefined): StyleItem | undefined => { const s = styles.items.find((x) => x.id === id); return s && asShown(s); };
+  /** What changes a style here: its value, or its value in the mode being edited. */
+  const changing = (style: string, value: unknown): [string, Options] => (modeNow === null ? ["style.set", { style, value }] : ["style.setMode", { style, mode: modeNow, value }]);
+  const change = (style: string, value: unknown): void => void pressCommand(...changing(style, value)); // commands: style.set, or style.setMode
   const paletteOf = (item: StyleItem): PaletteColour[] => [...dataOf<PaletteData>(item).colours];
   const setPalette = (item: StyleItem, colours: PaletteColour[]): Promise<boolean> => styles.update(item.id, { colours });
   const addPalette = async (name: string, colours: readonly (string | PaletteColour)[], then?: (made: StyleItem) => void): Promise<void> => {
@@ -375,7 +386,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
   const styleCmd = (id: string, title: string, hint: string, risk: Risk, options: readonly OptionSpec[], exec: (item: StyleItem, o: Options, ctx: RunContext) => Result | void | Promise<Result | void>): Command => ({
     id, group: "Styles", kind: "styles", title, hint, risk, options: [STYLE, ...options], why: () => null,
     exec: (o, ctx) => {
-      const item = find(String(o["style"]));
+      const item = styles.items.find((s) => s.id === String(o["style"]));
       return item ? exec(item, o, ctx) : { ok: false, error: `There is no saved style "${String(o["style"])}".` };
     },
   });
@@ -538,7 +549,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       return [
         { label: "Apply to fill", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the fill`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "fill" }) },
         { label: "Apply to outline", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the outline`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "stroke" }) },
-        { label: "Edit the gradient", hint: "Change its colours", icon: ICONS.blend, aria: `Edit the gradient ${item.name}`, command: "style.set", run: () => openGradientPopover(panel.querySelector<HTMLElement>(`[data-more="${item.id}"]`)!, { name: `Gradient ${item.name}`, gradient: item.data as Gradient, onChange: (g) => void press("style.set", { ...S, value: g }) }) },
+        { label: "Edit the gradient", hint: "Change its colours", icon: ICONS.blend, aria: `Edit the gradient ${item.name}`, command: "style.set", run: () => openGradientPopover(panel.querySelector<HTMLElement>(`[data-more="${item.id}"]`)!, { name: `Gradient ${item.name}`, gradient: item.data as Gradient, onChange: (g) => void change(item.id, g) }) },
         { label: "Copy as CSS", hint: "As text for a stylesheet", icon: ICONS.clipboardCopy, aria: `Copy the gradient ${item.name} as CSS`, command: "style.copy", run: () => void press("style.copy", S) },
         ...common(item),
         { label: "Export as .ggr", hint: "A GIMP gradient file", icon: ICONS.download, aria: `Export ${item.name} as a GIMP gradient`, command: "style.export", run: () => void press("style.export", { ...S, format: "ggr" }) },
@@ -548,7 +559,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       return [
         { label: "Apply to fill", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the fill`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "fill" }) },
         { label: "Apply to outline", hint: "On what is selected", icon: ICONS.pointer, disabled: deps.paint.count() === 0, aria: `Apply ${item.name} to the outline`, command: "style.apply", run: () => void press("style.apply", { ...S, to: "stroke" }) },
-        { label: "Change colour", hint: "Choose another colour", icon: ICONS.droplets, aria: `Change the colour of ${item.name}`, command: "style.set", run: () => editColour(panel.querySelector<HTMLElement>(`[data-more="${item.id}"]`)!, `Colour ${item.name}`, String(item.data), (hex) => void press("style.set", { ...S, value: hex })) },
+        { label: "Change colour", hint: "Choose another colour", icon: ICONS.droplets, aria: `Change the colour of ${item.name}`, command: "style.set", run: () => editColour(panel.querySelector<HTMLElement>(`[data-more="${item.id}"]`)!, `Colour ${item.name}`, String(item.data), (hex) => void change(item.id, hex)) },
         { label: "Copy hex", hint: "As a colour code", icon: ICONS.clipboardCopy, aria: `Copy the hex of ${item.name}`, command: "style.copy", run: () => void press("style.copy", S) },
         ...common(item),
         del,
@@ -577,7 +588,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       ];
     if (item.kind === "ratio")
       return [
-        { label: "Change the ratio", hint: "Type a ratio or a size in px", icon: ICONS.rulerDimension, aria: `Change the ratio of ${item.name}`, command: "style.set", run: () => void deps.ratio.ask(`Change “${item.name}”`, item.data as number).then((r) => r !== null && press("style.set", { ...S, value: r })) },
+        { label: "Change the ratio", hint: "Type a ratio or a size in px", icon: ICONS.rulerDimension, aria: `Change the ratio of ${item.name}`, command: "style.set", run: () => void deps.ratio.ask(`Change “${item.name}”`, item.data as number).then((r) => r !== null && change(item.id, r)) },
         { label: "Update from selection", hint: "Take its ratio", icon: ICONS.refresh, disabled: deps.ratio.current() === null, aria: `Replace ${item.name} with the ratio of the selected sheet or shape`, command: "style.updateFrom", run: () => void press("style.updateFrom", S) },
         ...common(item),
         del,
@@ -774,13 +785,13 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       const owner = ownerOf(editBtn);
       const i = Number(editBtn.dataset["editColour"]);
       const cur = owner ? paletteOf(owner)[i] : undefined;
-      if (owner && cur) editColour(editBtn, `Colour ${i + 1} of ${owner.name}`, cur.c, (hex) => { const list = paletteOf(owner); list[i] = { ...list[i]!, c: hex.toLowerCase() }; press("style.set", { style: owner.id, value: { colours: list } }); });
+      if (owner && cur) editColour(editBtn, `Colour ${i + 1} of ${owner.name}`, cur.c, (hex) => { const list = paletteOf(owner); list[i] = { ...list[i]!, c: hex.toLowerCase() }; change(owner.id, { colours: list }); });
       return;
     }
     const rm = t.closest<HTMLElement>("[data-remove-colour]");
     if (rm) {
       const owner = ownerOf(rm);
-      if (owner) press("style.set", { style: owner.id, value: { colours: paletteOf(owner).filter((_, i) => i !== Number(rm.dataset["removeColour"])) } });
+      if (owner) change(owner.id, { colours: paletteOf(owner).filter((_, i) => i !== Number(rm.dataset["removeColour"])) });
       return;
     }
     const addColour = t.closest<HTMLElement>("[data-add-colour]");
@@ -789,7 +800,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       if (!owner) return;
       const list = paletteOf(owner);
       list.push({ c: list.at(-1)?.c ?? "#808080" });
-      void runCommand("style.set", { style: owner.id, value: { colours: list } }).then(() => requestAnimationFrame(() => requestAnimationFrame(() => panel.querySelectorAll<HTMLElement>("[data-edit-colour]")[list.length - 1]?.click())));
+      void runCommand(...changing(owner.id, { colours: list })).then(() => requestAnimationFrame(() => requestAnimationFrame(() => panel.querySelectorAll<HTMLElement>("[data-edit-colour]")[list.length - 1]?.click())));
       return;
     }
     if (t.closest("[data-done]")) {
@@ -809,8 +820,17 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     filter = t.value;
     render();
   });
+  // view-state: (which mode's values are shown; what is changed there runs style.setMode)
   panel.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
+    if (t.matches("[data-styles-mode]")) {
+      const v = t.value;
+      if (v !== "new") return void ((modeNow = v ? v.slice(2) : null), render());
+      return void promptDialog({ title: "New mode", lines: ["Its name. Change a style while it is chosen, and that is its value in this mode; a sheet set to it shows them so."], value: "Night", confirmLabel: "Make it" }).then((name) => {
+        if (name?.trim()) modeNow = modeNew = name.trim().slice(0, 60);
+        render();
+      });
+    }
     if (!t.matches("[data-colour-name]")) return;
     const owner = find(t.closest<HTMLElement>(".style-palette")?.querySelector<HTMLElement>("[data-toggle]")?.dataset["toggle"]);
     if (!owner) return;
@@ -819,7 +839,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     const name = t.value.trim().slice(0, MAX_NAME);
     const { name: _was, ...kept } = list[i]!;
     list[i] = { ...kept, ...(name ? { name } : {}) };
-    pressCommand("style.set", { style: owner.id, value: { colours: list } });
+    change(owner.id, { colours: list });
   });
   panel.addEventListener("keydown", (e) => {
     const t = e.target as HTMLInputElement;

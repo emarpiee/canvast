@@ -64,6 +64,8 @@ export interface TexturePaint {
   readonly whole?: true;
   /** The pattern keeps its size on the canvas when the shape is resized (else it grows and shrinks with it). */
   readonly fixed?: true;
+  /** The saved colours its background and its copies' colours follow (the place in `vary.colours`: the link). */
+  readonly links?: { readonly background?: string; readonly colours?: Readonly<Record<string, string>> };
   /** Small motifs in the gaps between the others, under them: each item, group or sheet one, `size` a share of a tile. */
   readonly filler?: Filler;
   /** Repeated tiles only: it changes across the shape, so it does not repeat. */
@@ -587,6 +589,7 @@ export function isTextureValid(v: unknown): v is TexturePaint {
     && (t["whole"] === undefined || t["whole"] === true)
     && (t["fixed"] === undefined || t["fixed"] === true)
     && (t["filler"] === undefined || isFillerValid(t["filler"]))
+    && (t["links"] === undefined || (typeof t["links"] === "object" && t["links"] !== null && [(t["links"] as Record<string, unknown>)["background"], ...Object.values((t["links"] as { colours?: object }).colours ?? {})].every((l) => l === undefined || (typeof l === "string" && l.length < 60))))
     && (t["across"] === undefined || isAcrossValid(t["across"]))
     && (t["vary"] === undefined || isVaryValid(t["vary"]));
 }
@@ -612,7 +615,7 @@ const SOURCE_DOC = 'src is {"kind": "objects", "ids": [items, sheets or groups]}
  * `mains`: the main colours of a source's motifs (`withLook`). `sources` turns the ids asked for into items of the canvas (a group into all of its own); `avg` is the average colour of a source.
  */
 export function textureFrom(v: Readonly<Record<string, unknown>>, sources: (ids: readonly string[]) => readonly string[] | string, avg: (src: TextureSource) => string, mains: (src: TextureSource) => readonly string[] = () => []): TexturePaint | string {
-  const KEYS = ["type", "src", "mode", "scale", "rotation", "offset", "tile", "spacing", "align", "avg", "background", "whole", "fixed", "filler", "across", "vary", "look"];
+  const KEYS = ["type", "src", "mode", "scale", "rotation", "offset", "tile", "spacing", "align", "avg", "background", "whole", "fixed", "filler", "across", "vary", "look", "links"];
   const odd = Object.keys(v).find((k) => !KEYS.includes(k));
   if (odd) return `An objects fill has no "${odd}": ${KEYS.slice(1).join(", ")}.`;
   const s = v["src"] as Record<string, unknown> | undefined;

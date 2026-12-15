@@ -46,7 +46,7 @@ import type { BoardRecord, CanvasRecord, CurrentMeta, ViewGround, WorkspaceRecor
 import { HierarchyError, RevisionConflictError } from "../storage/workspace-repo";
 import type { BackupRecord, BackupStore, CatalogStore, Storage, TagUse, WorkspaceStore } from "../storage/store";
 import type { StartupOutcome } from "../storage/migrate-v1";
-import { linkTo } from "../doc/style-links";
+import { linkTo, linksOf } from "../doc/style-links";
 import { WriterLease } from "../storage/writer-lease";
 
 /** Messages between tabs of the same profile (BroadcastChannel "canvast-commits"). */
@@ -306,7 +306,7 @@ export class Session {
     const add = (id: string, n: number): void => { const u = out.get(id) ?? { items: 0, canvases: 0 }; out.set(id, { items: u.items + n, canvases: u.canvases + 1 }); };
     for (const [id, on] of stored) for (const [canvas, n] of on) if (canvas !== open && there.has(canvas)) add(id, n);
     const here = new Map<string, number>();
-    for (const o of this.doc.all()) if (o.styles) for (const id of new Set(Object.values(o.styles).map((l) => linkTo(l).style))) here.set(id, (here.get(id) ?? 0) + 1);
+    for (const o of this.doc.all()) for (const id of new Set(linksOf(o).map((l) => linkTo(l).style))) here.set(id, (here.get(id) ?? 0) + 1);
     for (const [id, n] of here) add(id, n);
     return out;
   }

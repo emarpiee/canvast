@@ -162,7 +162,7 @@ import { modelViewInFront } from "../ui/model-front";
 import { columnsOf, layoutNow, layoutOverflow } from "../doc/auto-layout";
 import type { ModelLook } from "../assets/model-look";
 import { nameOfLink } from "./style-sync";
-import { followMerged, styleCommands, stylePaint, stylesTold } from "./style-commands";
+import { followMerged, followModes, styleCommands, stylePaint, stylesTold, withStyles } from "./style-commands";
 import { PanelDock } from "../ui/panel-dock";
 import { mountAdjustPanel } from "../ui/adjust-panel";
 import { mountPatternPanel } from "../ui/pattern-panel";
@@ -807,6 +807,7 @@ async function start(): Promise<void> {
     if (doc.canUndo || doc.canRedo) doc.commit(doc.transaction("Update from the saved style", next));
     else doc.refit(next);
   };
+  DocumentStore.follow = (d, next) => followModes(d, next, session.styles);
   session.styles.subscribe(followStyles);
   doc.subscribe((source, changed) => {
     if (source === "load" && changed === null) followStyles();
@@ -994,6 +995,11 @@ async function start(): Promise<void> {
     for (const k of ["fill", "stroke"]) {
       const got = await stylePaint(o[k], session.styles);
       if (typeof got === "string") return got;
+      if (!got && o[k] && typeof o[k] === "object") {
+        const inner = await withStyles(o[k], session.styles);
+        if (typeof inner === "string") return inner;
+        options[k] = inner;
+      }
       if (got) (options[k] = got.paint), (links[k] = got.link);
     }
     return { options, ...(Object.keys(links).length ? { links } : {}) };
@@ -1743,6 +1749,10 @@ async function start(): Promise<void> {
     },
     setPin: (patch) => setPin(doc, editor, patch as { h?: "left"; v?: "top" }),
     sheetRatio: () => sheetRatio(doc, editor),
+    sheetMode: () => {
+      const s = [...editor.selection].map((id) => doc.get(id)).find((o) => isContainer(o));
+      return isContainer(s) ? { now: s.container.mode ?? null, modes: session.styles.modes() } : null;
+    },
     customRatios: () => session.styles.of(RATIO_KIND.id).map((c) => ({ name: c.name, ratio: c.data as number })),
     saveRatio: () => void saveCustomRatio(),
     manageRatios: () => {
@@ -1813,6 +1823,7 @@ async function start(): Promise<void> {
     },
     styleName: (link) => nameOfLink(link, (id) => session.styles.items.find((s) => s.id === id))?.name ?? null,
     stylePaint: (v) => stylePaint(v, session.styles),
+    withStyles: (v) => withStyles(v, session.styles),
     paintSelected: (patch, final, link) => (final ? asChange("Fill and outline", () => commitPaint(doc, editor, patch, link === undefined ? undefined : patch.fill !== undefined ? { fill: link } : { stroke: link }, true)) : previewPaint(doc, editor, patch, true)),
   })));
   // How the Properties bar shows (ADR 0198): the bar at the top, or value chips just above the selection.

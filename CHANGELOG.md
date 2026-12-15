@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.132 — Day and night by a sheet's mode (2026-12-16)
+
+- **Added:** modes: a saved style has a value of its own in *Night* (or any name), and a sheet set to it shows everything on it so ([Styles](README.md#styles))
+- **Fixed before release:** Watercolour had the Brush's cursor, and the pen's line options a section without a name ([Pen](README.md#pen))
+
+### For developers
+
+- `style.setMode` and `sheet.setMode`; saved colours inside gradients and objects fills: `{"style": id}` in the place of a colour, followed from then on (`GradientStop.link`, `TexturePaint.links`)
+
 ## 1.4.131 — AI agents beside you, several at once (2026-12-16)
 
 - **Added:** the AI agent button's menu: who works on which canvas, **Pause**, **Stop** and **Undo its work** ([Seeing what an agent does](README.md#seeing-what-an-agent-does))

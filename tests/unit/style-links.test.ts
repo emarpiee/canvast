@@ -7,7 +7,8 @@ import { deserializeObject, newObjectId, serializeObject } from "../../src/doc/m
 import type { ImageObject, PathObject } from "../../src/doc/model";
 import { rectSubs } from "../../src/doc/path";
 import { StyleLibrary, type StyleItem } from "../../src/assets/styles";
-import { followMerged } from "../../src/app/style-commands";
+import { followMerged, followModes } from "../../src/app/style-commands";
+import type { Gradient } from "../../src/doc/paint";
 
 const path = (extra: Partial<PathObject> = {}): PathObject => ({ id: newObjectId(), kind: "path", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: 1, opacity: 1, attachmentTargetId: null, sub: rectSubs(0, 0, 10, 10), fill: "#112233", stroke: null, width: 2, ...extra });
 const colour = (id: string, c: string): StyleItem => ({ id, kind: "colour", name: "wow", at: 0, data: c });
@@ -52,6 +53,32 @@ describe("objects that follow a saved colour (ADR 0157)", () => {
     expect(next.map((o) => [o.fill, o.styles])).toEqual([["#0000ff", { fill: to.id }]]);
     doc.load(next);
     expect(followMerged(doc, l)).toEqual([]);
+  });
+  it("modes: what is on a sheet shows its styles in the sheet's mode, put there later or with the mode changed; another sheet keeps its own", async () => {
+    let n = 0;
+    const l = new StyleLibrary(async () => undefined, () => (++n).toString(16).padStart(32, "0")), sky = (await l.add("colour", "Sky", "#88ccff"))!;
+    expect(await l.setMode(sky.id, "Night", "#101840")).toBe(true);
+    expect(await l.setMode(sky.id, "Night", "blue")).toBe(false);
+    expect(l.modes()).toEqual(["Night"]);
+    const was = DocumentStore.follow, doc = new DocumentStore();
+    DocumentStore.follow = (d, next) => followModes(d, next, l);
+    try {
+      const sheet = path({ container: { clip: true } }), other = path({ container: { clip: true } }), on = (parent: string) => paintedWith(path({ parent }), { fill: "#88ccff" }, { fill: sky.id }) as PathObject, a = on(sheet.id), b = on(other.id);
+      doc.load([sheet, other, a, b]);
+      const fill = (o: PathObject) => (doc.get(o.id) as PathObject).fill;
+      doc.commit(doc.transaction("mode", [{ ...sheet, container: { clip: true, mode: "Night" } }]));
+      expect([fill(a), fill(b)]).toEqual(["#101840", "#88ccff"]);
+      const c = on(sheet.id), g: Gradient = { type: "linear", x0: 0, y0: 0, x1: 1, y1: 0, stops: [{ o: 0, c: "#88ccff", link: sky.id }, { o: 1, c: "#ffffff" }] }, d = path({ parent: sheet.id, fill: g });
+      doc.commit(doc.transaction("new ones", [c, d]));
+      expect(fill(c)).toBe("#101840");
+      expect((fill(d) as Gradient).stops.map((s) => s.c), "a colour inside a gradient too").toEqual(["#101840", "#ffffff"]);
+      doc.commit(doc.transaction("off", [{ ...(doc.get(sheet.id) as PathObject), container: { clip: true } }]));
+      expect([fill(a), fill(c), (fill(d) as Gradient).stops[0]!.c]).toEqual(["#88ccff", "#88ccff", "#88ccff"]);
+      doc.undo();
+      expect(fill(a), "one step with its sheet").toBe("#101840");
+    } finally {
+      DocumentStore.follow = was;
+    }
   });
   it("a style that is gone unlinks the object and keeps its paint", () => {
     const doc = new DocumentStore();
