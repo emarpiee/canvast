@@ -348,9 +348,10 @@ test("hidden notes beside the others while the hidden items are open: a part of 
   await command(p, "go.notes");
   await expect(notes).toHaveCount(2);
   await expect(notes.filter({ hasText: "Secret" }).locator(".pl-note-title svg")).toHaveCount(1); // (its closed eye)
-  const other = view(p).getByTestId("other-kind");
-  await expect(other).toBeVisible();
-  await other.locator('[data-scope="other:all"]').click();
+  // (in the same cards, under a line of their own: no card of their own)
+  await expect(view(p).getByTestId("kind-line-views")).toBeVisible();
+  await expect(view(p).locator('[data-sec^="other"]')).toHaveCount(0);
+  await view(p).locator('[data-scope="other:all"]').click();
   await expect(notes).toHaveCount(1);
   await expect(notes).toContainText("Plain");
   // A note made there is of that kind: not hidden.
@@ -361,7 +362,8 @@ test("hidden notes beside the others while the hidden items are open: a part of 
   await command(p, "go.library");
   await p.getByTestId("hidden-mode-exit").click();
   await command(p, "go.notes");
-  await expect(view(p).getByTestId("other-kind")).toHaveCount(0);
+  await expect(view(p).getByTestId("kind-line-views")).toHaveCount(0);
+  await expect(view(p).locator('[data-scope="other:all"]')).toHaveCount(0);
   await expect(notes.filter({ hasText: "Secret" })).toHaveCount(0);
   expect(app.consoleErrors).toEqual([]);
 });

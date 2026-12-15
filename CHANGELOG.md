@@ -1,9 +1,12 @@
 # Changelog
 
+## 1.4.100 — Hidden notes in the same cards (2026-12-15)
+
+- **Changed:** the hidden (or not hidden) notes are in the sidebar's own cards, under a line of their own in each (as the folders with no note): their All notes, folders and tags, each working as the others, with no card of their own; a hidden folder's menu works from there too ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.99 — Focus mode for notes (2026-12-15)
 
 - **Added:** **Focus mode** on the Notes view's status bar: the note alone, the sidebar and the notes list hidden, kept for the next time ([The Notes view](README.md#the-notes-view))
-- **Changed:** the hidden (or not hidden) notes' folders and tags are two sections of the sidebar, as the others, each with its first rows and Show more ([The Notes view](README.md#the-notes-view))
 - **Changed:** a kanban's Import and Export are in its ⋯ menu (Import also on the page with no kanban yet), no longer buttons at the top; **Titles only** stands at the left, under the kanban's name ([Kanban](README.md#kanban))
 
 ## 1.4.98 — Middle click opens a note in a tab (2026-12-15)

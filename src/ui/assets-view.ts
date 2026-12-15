@@ -42,7 +42,7 @@ import type { AssetLibrary } from "../assets/asset-library";
 import { duplicateNotice } from "../assets/asset-library";
 import type { AssetField, AssetFolder, CatalogEntry, CatalogListing, MetaChange } from "../assets/asset-catalog";
 import type { CatalogStore, LibraryPages } from "../storage/store";
-import { MAX_FIELD_KEY, MAX_FIELD_VALUE, MAX_NOTE, MAX_TAG_TEXT, folderClash, folderName, folderPath, folderSubtree, hiddenModeFolders, meta, usageOf, visibleFolders } from "../assets/asset-catalog";
+import { MAX_FIELD_KEY, MAX_FIELD_VALUE, MAX_NOTE, MAX_TAG_TEXT, folderClash, folderName, folderPath, folderSubtree, hiddenModeFolders, inHiddenFolder, meta, usageOf, visibleFolders } from "../assets/asset-catalog";
 import { artTile, THUMB_PX, makeThumb, shrinkPicture } from "../assets/thumb";
 import { typeOfName } from "../storage/workspace-names";
 import type { AssetRecord } from "../assets/asset-library";
@@ -2172,30 +2172,6 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     return notesMemo;
   };
   const listingNow = (): CatalogListing | null => listing;
-  /**
-   * The Notes view's sidebar, the hidden items open: the notes of the other kind (hidden ones out of hidden mode, the others in it) in a
-   * part of their own under the rest, with their folders and tags, so both are seen and written without leaving or entering hidden mode.
-   * Their rows only choose (no menus, no drag): what is done to a hidden folder is done in the Library.
-   */
-  const otherKindSection = (whole: CatalogListing, item: (key: string, label: string, n: number | null, o?: { depth?: number; icon?: string; cls?: string; title?: string }) => string, section: (id: string, title: string, add: string, body: string) => string, capped: (id: keyof typeof SIDE_SHOWN, rows: Array<{ html: string; active: boolean }>) => string): string => {
-    if (!hiddenMode && !assets.revealing) return "";
-    const hid = !hiddenMode;
-    const notes = whole.entries.filter((e) => noteKindOf(e.name) && meta(e).hidden === hid && e.present !== false);
-    if (!notes.length) return "";
-    const c = countSideOf(notes, allFolders, hid, concealedIds);
-    const holding = allFolders.filter((f) => (c.folders.get(f.id) ?? 0) > 0).sort((a, b) => a.name.localeCompare(b.name));
-    const ids = new Set(holding.map((f) => f.id));
-    const row = (key: string, html: string) => ({ html, active: scope === key });
-    // (each top folder with the ones under it is one row of the list, so a long list shows its first ones)
-    const tree = (parent: string | null, depth: number): string =>
-      holding.filter((f) => (f.parentId && ids.has(f.parentId) ? f.parentId : null) === parent).map((f) => item(`${OTHER}folder:${f.id}`, esc(f.name), c.folders.get(f.id) ?? 0, { depth, icon: ICONS.folder, cls: "tree-row" }) + tree(f.id, depth + 1)).join("");
-    const folderRows = holding.filter((f) => !f.parentId || !ids.has(f.parentId)).map((f) => row(`${OTHER}folder:${f.id}`, item(`${OTHER}folder:${f.id}`, esc(f.name), c.folders.get(f.id) ?? 0, { depth: 0, icon: ICONS.folder, cls: "tree-row" }) + tree(f.id, 1)));
-    const tags = capped("otherTags", [...c.tags].sort((a, b) => a[1].label.localeCompare(b[1].label)).map(([k, t]) => row(`${OTHER}tag:${k}`, item(`${OTHER}tag:${k}`, `#${esc(t.label)}`, t.n, { cls: "is-tag" }))));
-    const word = hid ? "Hidden" : "Not hidden";
-    // (two sections, as the folders and the tags above them: their folders with all of them first, then their tags)
-    return section("other-folders-kind", `${word} folders`, "", `<ul class="side-list" data-testid="other-kind">${item(`${OTHER}all`, hid ? "All hidden notes" : "All other notes", notes.length, { icon: hid ? ICONS.eyeClosed : ICONS.notebookPen, title: hid ? "The hidden notes, beside the others" : "The notes that are not hidden" })}${capped("otherFolders", folderRows)}</ul>`)
-      + (tags ? section("other-tags-kind", `${word} tags`, "", `<ul class="${su().tagsInline ? "tag-cloud" : "side-list"}" data-testid="other-kind-tags">${tags}</ul>`) : "");
-  };
   const renderSide = (): void => {
     requestAnimationFrame(markSide);
     if (scopeFns.size) queueMicrotask(() => { for (const fn of [...scopeFns]) fn(); });
@@ -2212,6 +2188,17 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     }
     if (naming) sideFind.folders = "";
     const counts = notes?.counts ?? countSide(listing);
+    // The Notes view with the hidden items open: the other kind's notes (hidden ones out of hidden mode, the others in it) in the same
+    // cards, after a line of their own in each: their row among the views, their folders under the folders, their tags under the tags.
+    const otherNotes = notesOnly && (hiddenMode || assets.revealing) ? whole.entries.filter((e) => noteKindOf(e.name) && meta(e).hidden === !hiddenMode && e.present !== false) : [];
+    const oc = otherNotes.length ? countSideOf(otherNotes, allFolders, !hiddenMode, concealedIds) : null;
+    const otherPool = oc ? allFolders.filter((f) => (oc.folders.get(f.id) ?? 0) > 0) : [];
+    const otherWord = hiddenMode ? "Not hidden" : "Hidden";
+    /** The line in a card before the other kind's rows: its name and count; a click folds them away (remembered on this device). */
+    const kindLine = (id: string, n: number, what: string): { html: string; open: boolean } => {
+      const open = !su().expanded.includes(`kind-fold:${id}`);
+      return { open, html: `<li class="side-sep is-kind"><button type="button" class="side-sep-btn" data-show-all="kind-fold:${id}" data-view-state data-testid="kind-line-${id}" aria-expanded="${open}" aria-label="${otherWord} ${what}" title="${open ? "Fold" : "Show"} the ${otherWord.toLowerCase()} ${what}">${open ? ICONS.chevronDown : ICONS.chevronRight}${hiddenMode ? ICONS.eye : ICONS.eyeClosed}<span class="side-label">${otherWord}</span><span class="side-n">${n}</span></button></li>` };
+    };
     const tagCounts = counts.tags;
     const typeCounts = counts.types;
     const ro = session.readOnly;
@@ -2257,8 +2244,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       for (let n = 0; at && n < 64; n++, at = listing.folders.find((f) => f.id === at)?.parentId ?? null) if (!isOpen(at)) setOpen(at, true);
     }
     const allListed = notes ? [...listing.folders, ...notes.others] : listing.folders;
-    const foldersKept = findingFolders ? treeSearch(allListed, (f) => f.parentId, (f) => folderPath(allListed, f.id).join("/"), sideFind.folders).keep : null;
-    const kidsIn = (pool: readonly AssetFolder[], id: string): AssetFolder[] => folderSorted(pool.filter((f) => f.parentId === id && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))));
+    const searched = otherPool.length ? [...new Map([...allListed, ...otherPool].map((f) => [f.id, f])).values()] : allListed;
+    const foldersKept = findingFolders ? treeSearch(searched, (f) => f.parentId, (f) => folderPath(searched, f.id).join("/"), sideFind.folders).keep : null;
+    const kidsIn = (pool: readonly AssetFolder[], id: string, pins = true): AssetFolder[] => folderSorted(pool.filter((f) => f.parentId === id && !(pins && pinnedNow.has(f.id)) && (!foldersKept || foldersKept.has(f.id))));
     const folderKids = (id: string): AssetFolder[] => kidsIn(listing!.folders, id);
     // (the Notes view: the folders with no note, after a line, so a note can still be filed or made in one)
     const others = notes?.others ?? [];
@@ -2272,14 +2260,15 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const below = allListed.filter((f) => belowIds.has(f.id));
     const otherFolders = folderSorted(below.filter((f) => !(f.parentId && belowIds.has(f.parentId)) && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))));
     /** A folder's row, then its subfolders' rows (of `pool`: the listed folders, or the Notes view's folders with no note), in the app's one tree. */
-    const treeOf = (root: AssetFolder, pool: readonly AssetFolder[] = listing!.folders): string =>
-      walkTree([root], (f) => kidsIn(pool, f.id), (f) => findingFolders || isOpen(f.id), (f, at) =>
+    // (`other`: the other kind's folders, under their line: their own keys and counts, their pins in place, hidden or shown by their kind)
+    const treeOf = (root: AssetFolder, pool: readonly AssetFolder[] = listing!.folders, other = false): string =>
+      walkTree([root], (f) => kidsIn(pool, f.id, !other), (f) => findingFolders || isOpen(f.id), (f, at) =>
         (naming?.kind === "rename" && naming.id === f.id
           ? nameInput(f.name, `New name for folder ${f.name}`)
-          : item(`folder:${f.id}`, esc(f.name), subtreeCount(f.id), {
+          : item(`${other ? OTHER : ""}folder:${f.id}`, esc(f.name), other ? (oc?.folders.get(f.id) ?? 0) : subtreeCount(f.id), {
               depth: at.depth,
-              cls: `tree-row${pinnedNow.has(f.id) ? " is-pinned" : ""}`,
-              drag: !ro,
+              cls: `tree-row${!other && pinnedNow.has(f.id) ? " is-pinned" : ""}`,
+              drag: !ro && !other, // (a folder is moved among its own kind: one of the other kind is moved in the Library)
               // (a pinned folder says so before its count, and a concealed one, which it leaves out of every list but its own)
               ...(ui.pinned.includes(f.id) || concealedIds.includes(f.id) ? { mark: `${concealedIds.includes(f.id) ? `<span class="side-pinned side-concealed" aria-hidden="true">${ICONS.conceal}</span>` : ""}${ui.pinned.includes(f.id) ? `<span class="side-pinned" aria-hidden="true">${ICONS.pin}</span>` : ""}` } : {}),
               before: treeGuides(at.depth, at.last, at.conts), // (no arrow: a folder with subfolders opens and closes on its own row)
@@ -2293,13 +2282,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
                 ui.pinned.includes(f.id)
                   ? { attr: "data-folder-action", value: "pin", label: "Unpin", hint: "Back in its place in the list", icon: ICONS.pinOff, aria: `Unpin folder ${f.name}` }
                   : { attr: "data-folder-action", value: "pin", label: "Pin to top", hint: "First in the list, on this device", icon: ICONS.pin, aria: `Pin folder ${f.name}` },
-                ...(hiddenMode ? [] : [concealedIds.includes(f.id)
+                ...(hiddenMode !== other ? [] : [concealedIds.includes(f.id)
                   ? { attr: "data-folder-action", value: "conceal", label: "Reveal folder", hint: "Its items in every list again", icon: ICONS.reveal, aria: `Reveal folder ${f.name}: its items are listed everywhere again` }
                   : { attr: "data-folder-action", value: "conceal", label: "Conceal folder", hint: "Its items listed only in it", icon: ICONS.conceal, aria: `Conceal folder ${f.name}: its items are listed only when it is opened` }]),
-                hiddenMode
+                hiddenMode !== other
                   ? { attr: "data-folder-action", value: "show", label: "Unhide folder", hint: "And everything in it", icon: ICONS.eye, aria: `Unhide folder ${f.name} and everything in it` }
                   : { attr: "data-folder-action", value: "hide", label: "Hide folder", hint: "And everything in it", icon: ICONS.eyeClosed, aria: `Hide folder ${f.name} and everything in it` },
-                { attr: "data-folder-action", value: "export", label: EXPORT_WORDS.folderFiles.label, hint: EXPORT_WORDS.folderFiles.hint, icon: ICONS.fileArchive, aria: `Export the files of folder ${f.name}` },
+                // (the other kind's files are exported from the Library, in their own mode: hidden ones only in hidden mode)
+                ...(other ? [] : [{ attr: "data-folder-action", value: "export", label: EXPORT_WORDS.folderFiles.label, hint: EXPORT_WORDS.folderFiles.hint, icon: ICONS.fileArchive, aria: `Export the files of folder ${f.name}` }]),
                 { attr: "data-folder-action", value: "delete", label: "Delete", hint: "The items stay in the library", icon: ICONS.trash2, aria: `Delete folder ${f.name}`, danger: true },
               ]),
             })) + (naming?.kind === "new" && naming.parent === f.id ? nameInput("", `Name of the new folder inside ${f.name}`) : ""),
@@ -2330,25 +2320,26 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const foldAll = findingFolders ? "" : foldAllBtn("data-folders-fold", "folders", listing.folders.filter((f) => folderKids(f.id).length).map((f) => f.id));
     // The tags and the canvas tags: a tree on `/`, or all in a row with their whole names.
     sideTagLabels.clear();
-    const tagList = (o: { scope: "tag" | "ctag"; labels: readonly string[]; shown: keyof typeof SIDE_SHOWN; word: string; cls: string; n: (id: string) => number; active: (id: string) => boolean; title?: (id: string) => string | undefined; menu: (id: string, own: boolean, nested: boolean, label: string) => string }): { rows: string; head: string; find: string; empty: string | null } => {
+    const tagList = (o: { scope: "tag" | "ctag"; labels: readonly string[]; shown: keyof typeof SIDE_SHOWN; word: string; cls: string; n: (id: string) => number; active: (id: string) => boolean; title?: (id: string) => string | undefined; /** The other kind's tags (under their line): their own keys. */ prefix?: string; menu: (id: string, own: boolean, nested: boolean, label: string) => string }): { rows: string; head: string; find: string; empty: string | null } => {
       const nodes = pathNodes([...o.labels].sort((a, b) => (su().sideSort[o.scope] === "za" ? b.localeCompare(a) : a.localeCompare(b))).map((l) => ({ id: l, name: l, value: l })));
       const kids = new Map<string | null, typeof nodes>();
       for (const t of nodes) kids.set(t.parent, [...(kids.get(t.parent) ?? []), t]);
       const full = (id: string): string => sideTagLabels.get(`${o.scope}:${id}`) ?? id;
       for (const t of nodes) sideTagLabels.set(`${o.scope}:${t.id}`, t.value ?? (t.parent ? `${full(t.parent)}/${t.name}` : t.name));
-      const parents = nodes.filter((t) => kids.has(t.id)).map((t) => `${o.scope}:${t.id}`);
-      sideTagParents.set(o.scope, parents);
+      const pre = o.prefix ?? "";
+      const parents = nodes.filter((t) => kids.has(t.id)).map((t) => `${pre}${o.scope}:${t.id}`);
+      sideTagParents.set(`${pre}${o.scope}`, parents);
       const words = sideFind[o.scope].trim().replace(/^#/, ""); // (the rows show a tag as #name)
       const finding = words !== "";
       const found = treeSearch(nodes, (t) => t.parent, (t) => t.id, words);
       const hit = new Set(found.hits.map((t) => t.id));
       const row = (t: (typeof nodes)[number], label: string, opts: { depth?: number; cls: string; before?: string }): string => {
         const title = o.title?.(t.id);
-        return item(`${o.scope}:${t.id}`, `#${esc(label)}`, o.n(t.id), { ...opts, ...(title || opts.before !== undefined ? { title: title ?? `#${esc(full(t.id))}` } : {}), extra: o.menu(t.id, t.value !== null, kids.has(t.id), full(t.id)) });
+        return item(`${pre}${o.scope}:${t.id}`, `#${esc(label)}`, o.n(t.id), { ...opts, ...(title || opts.before !== undefined ? { title: title ?? `#${esc(full(t.id))}` } : {}), extra: o.menu(t.id, t.value !== null, kids.has(t.id), full(t.id)) });
       };
       const tree = (root: (typeof nodes)[number]): string =>
-        walkTree([root], (t) => (kids.get(t.id) ?? []).filter((k) => found.keep.has(k.id)), (t) => finding || isOpen(`${o.scope}:${t.id}`), (t, at) =>
-          row(t, t.name, { depth: at.depth, cls: "tree-row", before: treeGuides(at.depth, at.last, at.conts) + treeSlot(at, `data-tag-twist="${o.scope}:${esc(t.id)}"`) }),
+        walkTree([root], (t) => (kids.get(t.id) ?? []).filter((k) => found.keep.has(k.id)), (t) => finding || isOpen(`${pre}${o.scope}:${t.id}`), (t, at) =>
+          row(t, t.name, { depth: at.depth, cls: "tree-row", before: treeGuides(at.depth, at.last, at.conts) + treeSlot(at, `data-tag-twist="${pre}${o.scope}:${esc(t.id)}"`) }),
         );
       const rows = su().tagsInline
         ? capped(o.shown, nodes.filter((t) => t.value !== null && hit.has(t.id)).map((t) => ({ active: o.active(t.id), html: row(t, t.value!, { cls: o.cls }) })), finding)
@@ -2357,6 +2348,11 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       const head = (nodes.length ? `<button type="button" class="side-add" data-tags-view aria-label="${view}" title="${view}">${su().tagsInline ? ICONS.listTree : ICONS.wrapText}</button>` : "") + (o.labels.length > 1 ? sortBtn(o.scope) : "") + (su().tagsInline || finding ? "" : foldAllBtn(`data-tags-fold="${o.scope}"`, o.word, parents));
       return { rows, head, find: nodes.length ? findBox(o.scope, o.word) : "", empty: finding ? `No ${o.word} match.` : null };
     };
+    const tagMenu = (id: string, own: boolean, nested: boolean, label: string): string =>
+        more("tag", id, label, [
+          { attr: "data-tag-action", value: "rename", label: "Rename", hint: nested ? "With the tags nested under it" : "On every item that has it", icon: ICONS.textCursorInput, aria: `Rename tag ${label}` },
+          ...(own ? [{ attr: "data-tag-action", value: "delete", label: "Delete", hint: nested ? "Items and nested tags stay" : "The items stay", icon: ICONS.trash2, aria: `Delete tag ${label}`, danger: true }] : []),
+        ]);
     const tagSection = tagList({
       scope: "tag",
       labels: [...tagCounts.values()].map((c) => c.label),
@@ -2365,12 +2361,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       cls: "is-tag",
       n: (id) => counts.tagsUnder.get(id) ?? 0,
       active: (id) => picked.has(`tag:${id}`),
-      menu: (id, own, nested, label) =>
-        more("tag", id, label, [
-          { attr: "data-tag-action", value: "rename", label: "Rename", hint: nested ? "With the tags nested under it" : "On every item that has it", icon: ICONS.textCursorInput, aria: `Rename tag ${label}` },
-          ...(own ? [{ attr: "data-tag-action", value: "delete", label: "Delete", hint: nested ? "Items and nested tags stay" : "The items stay", icon: ICONS.trash2, aria: `Delete tag ${label}`, danger: true }] : []),
-        ]),
+      menu: tagMenu,
     });
+    // (the other kind's tags: the same list, under their line)
+    const otherTags = oc && oc.tags.size ? tagList({ scope: "tag", labels: [...oc.tags.values()].map((c) => c.label), shown: "otherTags", word: "tags", cls: "is-tag", n: (id) => oc.tagsUnder.get(id) ?? 0, active: (id) => scope === `${OTHER}tag:${id}`, prefix: OTHER, menu: tagMenu }) : null;
     const canvasTagSection = tagList({
       scope: "ctag",
       labels: [...canvasTags.values()].map((c) => c.label),
@@ -2421,6 +2415,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           ${item("all", notesOnly ? "All notes" : hiddenMode ? "All hidden items" : "All items", hiddenMode ? counts.hidden : counts.shown, { icon: ICONS.images })}
           ${item("favorites", "Favourites", counts.favourites, { icon: ICONS.star })}
           ${item("unfiled", "Unfiled", counts.unfiled, { icon: ICONS.folderX })}
+          ${oc ? ((l) => l.html + (l.open ? item(`${OTHER}all`, "All notes", otherNotes.length, { icon: hiddenMode ? ICONS.eye : ICONS.eyeClosed, title: hiddenMode ? "Every note that is not hidden" : "Every hidden note, beside the others" }) : ""))(kindLine("views", otherNotes.length, "notes")) : ""}
           ${notesOnly || pagesNow() ? "" : item("similar", "Similar pictures", similar().reduce((n, g) => n + g.length, 0), { icon: ICONS.copyCheck })}
           ${!notesOnly && (counts.missing || scope === "missing") ? item("missing", "Missing", counts.missing, { icon: ICONS.fileMissing }) : ""}
           ${!notesOnly && desktopBridge() ? item("trash", "Trash", trashCount, { icon: ICONS.trashBin }) : ""}
@@ -2433,6 +2428,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
             ${naming?.kind === "new" && naming.parent === null ? nameInput("", "Name of the new folder") : ""}
             ${capped("folders", [...folderSorted(listing.folders.filter((f) => pinnedNow.has(f.id))), ...folderSorted(listing.folders.filter((f) => f.parentId === null && !pinnedNow.has(f.id) && (!foldersKept || foldersKept.has(f.id))))].map((f) => ({ html: `<li class="folder-group${folderKids(f.id).length && (findingFolders || !su().folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f)}</ul></li>`, active: pinnedNow.has(f.id) || [...scopeFolders(scope), naming?.kind === "rename" ? naming.id : "", naming?.kind === "new" ? (naming.parent ?? "") : ""].some((id) => id && folderSubtree(listing!.folders, f.id).has(id)) })), findingFolders) || (naming || otherFolders.length ? "" : `<li class="side-empty">${findingFolders ? "No folders match." : "No folders yet."}</li>`)}
             ${otherFolders.length ? `<li class="side-sep"><button type="button" class="side-sep-btn" data-show-all="other-folders" data-view-state data-testid="other-folders" aria-expanded="${othersOpen}" aria-label="Other folders" title="${othersOpen ? "Fold" : "Show"} the folders with no note">${othersOpen ? ICONS.chevronDown : ICONS.chevronRight}<span class="side-n">${others.length}</span></button></li>${othersOpen ? otherFolders.map((f) => `<li class="folder-group${kidsIn(below, f.id).length && (findingFolders || !su().folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f, below)}</ul></li>`).join("") : ""}` : ""}
+            ${otherPool.length ? ((l) => l.html + (l.open ? capped("otherFolders", folderSorted(otherPool.filter((f) => !(f.parentId && otherPool.some((x) => x.id === f.parentId)) && (!foldersKept || foldersKept.has(f.id)))).map((f) => ({ html: `<li class="folder-group${kidsIn(otherPool, f.id, false).length && (findingFolders || !su().folded.includes(f.id)) ? " is-open" : ""}"><ul class="folder-group-list">${treeOf(f, otherPool, true)}</ul></li>`, active: scope === `${OTHER}folder:${f.id}` })), findingFolders) : ""))(kindLine("folders", otherNotes.length, "folders")) : ""}
           </ul>`,
         )}
         ${notesOnly ? "" : section(
@@ -2453,6 +2449,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           tagSection.head,
           `${tagSection.find}<ul class="${su().tagsInline ? "tag-cloud" : "side-list"}" data-testid="tag-list">
             ${tagSection.rows || `<li class="side-empty">${tagSection.empty ?? "No tags yet. Add them in the details."}</li>`}
+            ${otherTags ? ((l) => l.html + (l.open ? otherTags.rows : ""))(kindLine("tags", oc!.tags.size, "tags")) : ""}
           </ul>`,
         )}
         ${notesOnly ? "" : section(
@@ -2463,7 +2460,6 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
             ${canvasTagSection.rows || `<li class="side-empty">${canvasTagSection.empty ?? "No tags on canvases yet. Tag items on a canvas (Layers panel)."}</li>`}
           </ul>`,
         )}
-        ${notesOnly ? otherKindSection(whole, item, section, capped) : ""}
         ${!notesOnly && savedRows.length ? section("saved", "Saved searches", savedRows.length > 1 ? sortBtn("saved") : "", `<ul class="side-list" data-testid="side-saved">${capped("saved", savedRows)}</ul>`) : ""}
       </div>`;
     // Drawn again only when something in it changed (a redraw for a pick or a look read leaves it, its scroll and its input alone).
@@ -4466,9 +4462,13 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const nameFolder = async (name: string, kind: "new" | "rename", at: string | null): Promise<void> => {
     warnName(name);
     const folders = listing?.folders ?? [];
-    const parent = kind === "new" ? at : (folders.find((f) => f.id === at)?.parentId ?? null);
+    const parent = kind === "new" ? at : (allFolders.find((f) => f.id === at)?.parentId ?? null);
     const except = kind === "rename" ? (at ?? undefined) : undefined;
-    const clash = !hiddenMode && name.trim() ? folderClash(folders, parent, name, except) : undefined;
+    // (hidden: made or named in hidden mode, or in a hidden folder, which the Notes view lists outside it while the hidden items are open;
+    // a hidden one's name is never compared with the others', so no hidden folder is told of)
+    const near = kind === "new" ? at : except;
+    const hid = hiddenMode || (!!near && inHiddenFolder(allFolders, near));
+    const clash = !hid && name.trim() ? folderClash(visibleFolders(allFolders), parent, name, except) : undefined;
     const way = clash ? await askFolderClash(clash.name, name, kind === "new" ? "Continue" : "Rename") : null;
     if (clash && way !== "separate" && !(way === "merge" && kind === "rename")) return renderSide();
     if (clash && way === "merge") {
@@ -4484,13 +4484,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const id = newObjectId();
     const ok = await session.organize(async (c) => {
       await c.createFolder(named, parent, id);
-      if (hiddenMode) await c.hideFolder(id); // (a folder made in hidden mode is hidden)
+      if (hiddenMode) await c.hideFolder(id); // (a folder made in hidden mode is hidden; one made in a hidden folder is, by being in it)
     });
     if (!ok || clash) renderSide();
   };
   // (its work's promise, a dialog's answer too: what it writes is the command's, which runs until it is done)
   const folderAct = (action: string, id: string, name?: string): Promise<unknown> | void => {
-    const f = listing?.folders.find((x) => x.id === id);
+    // (a folder of either kind: the Notes view lists the other kind's too while the hidden items are open)
+    const f = allFolders.find((x) => x.id === id);
     switch (action) {
       case "conceal":
         // (only the list of concealed folders changes: the folder and its items are left as they are)
@@ -4525,7 +4526,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         }).then(async (ok) => {
           if (!ok || !(await readyForHidden(session, true))) return;
           // (a file of the folder open in the viewer or on a canvas is left first: it is about to be hidden)
-          const inside = folderSubtree(listing?.folders ?? [], id);
+          const inside = folderSubtree(allFolders, id);
           if (!(await leaveOpen((h) => { const e = entryOf(h); return !!e && meta(e).folderIds.some((x) => inside.has(x)); }))) return;
           if ((await session.organize((c) => c.hideFolder(id), "Hidden")) && scope.startsWith("folder:")) scope = "all";
         });
@@ -4585,7 +4586,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     why: () => (!listing ? "The Library is not open yet." : session.readOnly && action !== "conceal" && action !== "pin" && action !== "export" ? REASON.readOnly : null),
     exec: (o) => {
       const fid = String(o["id"] ?? "");
-      if (fid && !listing?.folders.some((x) => x.id === fid)) return { ok: false, error: `There is no folder "${fid}".` };
+      if (fid && !(listing?.folders.some((x) => x.id === fid) || (sideLent && (hiddenMode || assets.revealing) && allFolders.some((x) => x.id === fid)))) return { ok: false, error: `There is no folder "${fid}".` };
       const work = folderAct(action, fid, o["name"] === undefined ? undefined : String(o["name"]));
       return work ? work.then(() => ({ ok: true })) : { ok: true };
     },
