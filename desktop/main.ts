@@ -636,10 +636,14 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
     return new Uint8Array((await win.webContents.capturePage()).toPNG());
   });
   // An alarm of the Notes view as the system's notification (Settings > Notes > Desktop alarms): a click brings the window up.
-  ipcMain.handle("canvast:notify", (e, title: unknown, body: unknown) => {
+  ipcMain.handle("canvast:notify", (e, title: unknown, body: unknown, stay: unknown) => {
     own(e);
+    if (stay === true && !win.isFocused()) {
+      win.flashFrame(true);
+      win.once("focus", () => win.flashFrame(false));
+    }
     if (!Notification.isSupported()) return false;
-    const n = new Notification({ title: String(title).slice(0, 200), body: String(body).slice(0, 500), silent: false });
+    const n = new Notification({ title: String(title).slice(0, 200), body: String(body).slice(0, 500), silent: false, ...(stay === true ? { urgency: "critical" as const, timeoutType: "never" as const } : {}) });
     n.on("click", () => {
       if (win.isMinimized()) win.restore();
       win.show();

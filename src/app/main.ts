@@ -9,9 +9,9 @@ import { setCodeNumbers } from "../markdown-editor";
 import { moodboardsToCanvases } from "../pins/migrate";
 import { createCanvasView } from "../canvas/canvas-view";
 import { LIBRARY_DRAG } from "../ui/assets-view";
-import { addCanvasView, docInUse, editorInUse, focusCanvasView, focusedCanvasView, routedActions, routedBarActions, setBarActions, setViewActions } from "../canvas/focus";
+import { addCanvasView, type CanvasView, docInUse, editorInUse, focusCanvasView, focusedCanvasView, keepStage, mainOrStaged, onStage, partsInUse, routedActions, routedBarActions, setBarActions, setViewActions, staged } from "../canvas/focus";
 import { PINS_MENU_ROWS, mountPins } from "../pins/pins";
-import type { FrameIndex } from "../scene/frame-index";
+import { FrameIndex } from "../scene/frame-index";
 import type { Choice } from "../canvas/canvas-view";
 import { validComicStyle } from "../doc/comic";
 import { applyComicStyle, comicStyleOf, chosenGutter, mergeSelectedPanels, pagePer, panelCount, selectedComicPage, setComicOption, splitSelectedPanels } from "./comic";
@@ -78,7 +78,7 @@ import type { Theme } from "../render/canvas2d-renderer";
 import { projectObject, type ScreenBox } from "../render/projection";
 import type { SceneTheme } from "../render/scene-renderer";
 import { hiddenInView, visibleObjects } from "../render/scene-view";
-import { setTextureHost } from "../render/texture";
+import { type TextureHost, setTextureHost } from "../render/texture";
 import { isTexture } from "../doc/texture";
 import { createTextureHost } from "./texture-host";
 import { pickAll } from "../render/hit-test";
@@ -116,7 +116,7 @@ import { be, plural } from "../doc/plural";
 import { installAutoIndex } from "../storage/auto-index";
 import { fmtBytes } from "../ui/format";
 import { runSaveLibraryFile } from "../ui/archive-ui";
-import { mountToolbar, toolIcon } from "../ui/toolbar";
+import { type ToolbarActions, mountToolbar, toolIcon } from "../ui/toolbar";
 import type { FontChoice } from "../ui/font-choice";
 import { initColourPopover, openColourPopover } from "../ui/colour-popover";
 import { toolCursor } from "../ui/tool-cursor";
@@ -168,9 +168,9 @@ import { KEY_COMMANDS, Keymap, comboOfEvent, displayCombo, installKeymap } from 
 import { randomEmptyView, viewIsEmpty } from "../interaction/random-view";
 import { renderExport } from "./export-render";
 import type { Background, ExportTarget } from "./export-render";
-import { drawCommands } from "./draw-commands";
+import { type DrawHost, drawCommands } from "./draw-commands";
 import { type FontRow, fontNamed, fontRows, noFont } from "./draw-words";
-import { type Drawing, boxIn, sheetView } from "./draw-items";
+import { type Drawing, boxIn, fillTold, sheetView } from "./draw-items";
 import * as D from "../core/dyadic";
 import { translate } from "../doc/edit-ops";
 import { openExportDialog, exportAgain, setExportChoices, exportedBefore, exportPresetSummary, type ExportPreset } from "../ui/export-dialog";
@@ -180,7 +180,10 @@ import { followScrolling } from "../ui/scrollbars";
 import type { AppView } from "../ui/view-switch";
 import { entriesOfDrop, fileByFolders, filesOfEntries, hasFolder } from "./directory";
 import { isArchiveFile, runExport, runExportChanges, runAdvancedExport, runExportFiles, runImport, takeAfterReload, takeStayUnlocked } from "../ui/archive-ui";
-import { copyText, mountTextEditor } from "../ui/text-editor";
+import { addText, copyText, mountTextEditor } from "../ui/text-editor";
+import { createOtherCanvases } from "../canvas/other-canvases";
+import { createAgentCanvases } from "./agent-canvases";
+import { syncIndex } from "../scene/spatial-index";
 import { FontLoader, whyNotFont } from "./font-loader";
 import { fontFor, onFontsChange } from "../text/fonts";
 import { isArtFile } from "../assets/art-preview";
@@ -705,7 +708,9 @@ async function start(): Promise<void> {
   /** The library for what makes a file or a copy: hidden items always a padlock there (see `syncReveal`). */
   const filesAssets = assets.forFiles();
   const textureHost = createTextureHost({ doc, index, assets: filesAssets, theme: () => theme, editor });
-  setTextureHost(textureHost); // (texture fills, ADR 0154)
+  // (a pattern is made of its own canvas's objects: another canvas's while an AI agent works on that one)
+  const textures = mainOrStaged<TextureHost>(textureHost, (v) => v.texture);
+  setTextureHost(textures); // (texture fills, ADR 0154)
   // A gesture on a source of an objects fill (moving, turning, resizing, recolouring it): the fill follows at each step, not on release.
   let livePreview: EditorState["preview"] | null = null;
   let liveUsers: string[] = [];
@@ -742,8 +747,10 @@ async function start(): Promise<void> {
   setInterval(() => assets.evict(), 2000);
 
   /** The tools' way to make a shape or a sheet without a drag (`item.create`). */
-  let makeShape: MakeShape | null = null;
-  let mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean; scaleAll(ids: readonly ObjectId[], fixed: ScreenPoint, k: number): boolean; rotate(ids: readonly ObjectId[], degrees: number, to: boolean): boolean; nodes(id: ObjectId, sub: PathObject["sub"]): boolean } | null = null;
+  interface ViewTools { make: MakeShape | null; mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean; scaleAll(ids: readonly ObjectId[], fixed: ScreenPoint, k: number): boolean; rotate(ids: readonly ObjectId[], degrees: number, to: boolean): boolean; nodes(id: ObjectId, sub: PathObject["sub"]): boolean } | null }
+  const toolsByView = new WeakMap<EditorState, ViewTools>();
+  /** Of one view of a canvas, by its editor. */
+  const toolsOf = (e: EditorState): ViewTools => toolsByView.get(e) ?? toolsByView.set(e, { make: null, mover: null }).get(e)!;
 
   let appView: AppView = "canvas";
   let contextUpdate: (full?: boolean) => void = () => undefined;
@@ -958,7 +965,8 @@ async function start(): Promise<void> {
     }).sort((a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file));
   };
   /** A pattern fill as a command gives it, made whole (textureFrom): its items, whatever group or sheet they were named by. */
-  const patternFrom = (v: Readonly<Record<string, unknown>>): Paint | { error: string } => {
+  const patternFrom = (v: Readonly<Record<string, unknown>>, on?: DocumentStore): Paint | { error: string } => {
+    const doc = on ?? staged()?.doc ?? mainDoc;
     const t = textureFrom(v, (ids) => {
       const objs = commands.expandIds(ids).map((id) => ({ id, o: doc.get(id) }));
       const gone = objs.filter((x) => !x.o);
@@ -1005,6 +1013,7 @@ async function start(): Promise<void> {
   /** Screen px per local unit of an object at this view (0 when it is not on screen). */
   // (that object alone, projected as the view does: not every object in view, which a large selection asks for on each change)
   const textPpu = (id: string): number => {
+    const { doc, view } = staged() ?? { doc: mainDoc, view: mainView };
     const o = doc.get(id);
     const frame = o && (o.frame ?? doc.space.world);
     const cam = frame && !isCoarse(view.frameCamera, frame) ? cameraIn(view.frameCamera, frame) : null;
@@ -1223,7 +1232,7 @@ async function start(): Promise<void> {
     takeDrops(el, () => { const p = now(); return p && { doc: p.doc, view: p.view, editor: p.editor, el }; }, !main);
     return (p) => {
       const off: Array<() => void> = [];
-      off.push(attachTools(el, p.view, p.doc, p.index, p.editor, { ...toolHooksFor(p.doc, p.editor, p.view, p.focus, p.labels), active: p.active, ...own }));
+      off.push(attachTools(el, p.view, p.doc, p.index, p.editor, { ...toolHooksFor(p.doc, p.editor, p.view, p.focus, p.labels), setMaker: (fn) => void (toolsOf(p.editor).make = fn), setMover: (m) => void (toolsOf(p.editor).mover = m), active: p.active, ...own }));
       off.push(attachNavigation(el, p.view, p.active));
       // the cursor of the tool in use: its own icon beside a crosshair (ui/tool-cursor.ts), made again only when the tool or its kind changes
       let cursorFor = "";
@@ -1251,8 +1260,6 @@ async function start(): Promise<void> {
   }
   const mainParts: ViewParts = { doc, view, editor, index, focus: focusCycle, labels: () => engine.labels(), active: () => focusedCanvasView() === "main" };
   wireCanvasView(canvas, () => mainParts, true, {
-    setMaker: (fn) => void (makeShape = fn),
-    setMover: (m) => void (mover = m),
     // canvas pictures dragged onto a pinned canvas (Pins) are placed there too, and stay where they were (ADR 0208)
     droppedOff: (ids, cx, cy) => {
       const under = document.elementFromPoint(cx, cy);
@@ -1285,7 +1292,16 @@ async function start(): Promise<void> {
     const ent = o?.kind === "image" ? await session.catalog?.entry(o.assetId).catch(() => undefined) : undefined;
     await copyFrame(png, ent, copyOnCanvas.say);
   }, repaint: (id) => { picture.changed([id]); invalidate(); }, mediaUrl: (h) => session.storage?.originals.mediaUrl(h) ?? Promise.resolve(null) });
-  mountLayersPanel(side, editor, doc, {
+  /** A bar's or panel's actions on the main view, or on an AI agent's while its command runs there (`onStage`): made once for each. */
+  const byView = <T extends object>(make: (doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex) => T): T => {
+    const main = make(doc, editor, view, index), made = new WeakMap<CanvasView, T>();
+    return new Proxy(main, { get: (_t, k) => {
+      const v = staged();
+      return ((!v || v.id === "main" ? main : (made.get(v) ?? made.set(v, make(v.doc, v.editor, v.view, v.index)).get(v)!)) as Record<string | symbol, unknown>)[k];
+    } });
+  };
+  const stagedEditor = mainOrStaged(editor, (v) => v.editor), stagedDoc = mainOrStaged(doc, (v) => v.doc);
+  mountLayersPanel(side, stagedEditor, stagedDoc, byView((doc, editor) => ({
     setFlagOn: (ids, flag, on) => setFlagOn(doc, editor, ids, flag, on),
     setClip: (id, clip) => setSheetClip(doc, editor, id, clip),
     setLayout: (id, on) => setSheetLayout(doc, editor, id, on),
@@ -1296,7 +1312,7 @@ async function start(): Promise<void> {
     setBlend: (ids, blend) => setBlendOn(doc, editor, ids, blend),
     rename: (key, name) => renameLayer(doc, editor, key, name),
     names: assetNames,
-  });
+  })));
   /** A ratio typed (16:9, 1.5, A4) or a size in px (1920 x 1080), as the Ratio field reads it; null when cancelled or not a ratio (said). */
   const askRatio = async (title: string, value: number | null): Promise<{ ratio: number; typed: string } | null> => {
     const typed = await promptDialog({ title, lines: ["A ratio (16:9, 3/2, 1.5, A4) or a size in px (1920 x 1080), which becomes its ratio."], value: value === null ? "" : formatRatio(value), confirmLabel: "OK" });
@@ -1557,7 +1573,8 @@ async function start(): Promise<void> {
   };
   let lastGrid: { cmd: Extract<LayoutCommand, { grid: unknown }>; ids: string } | null = null;
   const hintLine = { current: null as null | { refresh(): void } };
-  const propsBar = mountToolbar(document.getElementById("toolbar")!, editor, doc, {
+  // (its commands, an AI agent's too, work on the canvas that agent is on)
+  const propsBar = mountToolbar(document.getElementById("toolbar")!, stagedEditor, stagedDoc, byView((doc, editor, view, index): ToolbarActions => ({
     importFiles,
     comic: {
       options: () => editor.comic,
@@ -1693,7 +1710,8 @@ async function start(): Promise<void> {
       // (a date order: the pictures on the sheet placed before they kept their library date get it now, in the same step)
       const got = patch.sort === "date" ? autoLayoutOf(doc, editor) : null;
       if (!got) return patchAutoLayout(doc, editor, patch, final);
-      void libraryDates(doc.ordered().filter((o) => o.parent === got.sheet.id)).then((dates) => patchAutoLayout(doc, editor, patch, final, dates));
+      const here = keepStage();
+      void libraryDates(doc.ordered().filter((o) => o.parent === got.sheet.id)).then((dates) => here(() => patchAutoLayout(doc, editor, patch, final, dates)));
     },
     layoutStyles: () => session.styles.of(LAYOUT_STYLE_KIND.id).map((st) => ({ name: st.name, summary: LAYOUT_STYLE_KIND.summary(st.data), data: st.data as SheetLayout })),
     saveLayoutStyle: (l) => void saveStyle(LAYOUT_STYLE_KIND.id, "", l).then((made) => { editor.message = made ? `Saved the layout “${made.name}” in Styles.` : "The layout could not be saved."; editor.changed(); }),
@@ -1737,7 +1755,7 @@ async function start(): Promise<void> {
       }, final), final);
     },
     paintSelected: (patch, final) => (final ? asChange("Fill and outline", () => commitPaint(doc, editor, patch, undefined, true)) : previewPaint(doc, editor, patch, true)),
-  });
+  })));
   // How the Properties bar shows (ADR 0198): the bar at the top, or value chips just above the selection.
   const PROPS_WHERE = { bar: "under Appearance in the bar above", near: "under Appearance, just above the selection" } as const;
   const propsLayout = mountPropertiesLayout(document.getElementById("toolbar")!, host, editor, propsBar, () => settings.get("ui.properties"), { get: () => settings.get("ui.chipsGap"), set: (px) => setSetting("ui.chipsGap", px) });
@@ -1846,7 +1864,7 @@ async function start(): Promise<void> {
   // Texture fills (ADR 0154): the chooser's Image and Objects take their source from the canvas or a file.
   setTextureHooks(createTextureHooks({
     editor,
-    host: textureHost,
+    host: textures,
     nameOf: (hash) => assetNames.get(hash),
     libraryPictures: async () => {
       const list = await session.catalog?.list().catch(() => undefined);
@@ -2440,12 +2458,14 @@ async function start(): Promise<void> {
   // The Note tool's click or box (ADR 0205: a command, which waits for the note's file).
   // A command of the selection given ids works on those items, and the selection is put back after (B28: an agent changes any item by its id).
   commands.setExpander((ids) => {
+    const { doc } = partsInUse();
     if (ids.every((id) => doc.get(id))) return ids;
     const inGroup = new Map<string, string[]>();
     for (const o of doc.all()) for (const g of o.groups ?? []) (inGroup.get(g) ?? inGroup.set(g, []).get(g)!).push(o.id);
     return [...new Set(ids.flatMap((id) => (doc.get(id) ? [id] : (inGroup.get(id) ?? [id]))))];
   });
   commands.setTargeter((ids, run) => {
+    const { doc, editor } = partsInUse();
     const missing = ids.filter((id) => !doc.get(id));
     if (missing.length) return { ok: false, error: `No item has the id ${missing.slice(0, 3).map((id) => `"${id}"`).join(", ")}${missing.length > 3 ? ` (and ${plural(missing.length - 3, "more")})` : ""}.` };
     if (!ids.length) return { ok: false, error: "ids is empty: name at least one item." };
@@ -2993,7 +3013,7 @@ async function start(): Promise<void> {
     return { minX: Math.min(...bs.map((b) => b.minX)), minY: Math.min(...bs.map((b) => b.minY)), maxX: Math.max(...bs.map((b) => b.maxX)), maxY: Math.max(...bs.map((b) => b.maxY)) };
   };
   const canvasActionsFor = (doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, focusCycle: ReturnType<typeof createFocusCycle>): CanvasActions => ({
-    onCanvas: () => editor !== mainEditor || appView === "canvas", // (a Pins window is on its canvas over any view)
+    onCanvas: () => editor !== mainEditor || appView === "canvas" || !!staged(), // (a Pins window is on its canvas over any view; so is an AI agent)
     selectionSize: () => editor.selection.size,
     selectedIds: () => [...editor.selection],
     readOnly: () => session.readOnly,
@@ -3014,7 +3034,7 @@ async function start(): Promise<void> {
           id: o.id, kind: path?.container ? "sheet" : path?.shape ? path.shape : o.kind, name: labelOf(o, assetNames.map).text,
           box: b ? { x: r(b.minX), y: r(b.minY), w: r(b.maxX - b.minX), h: r(b.maxY - b.minY) } : null, selected: editor.selection.has(o.id),
           ...(o.hidden ? { hidden: true } : {}), ...(o.locked ? { locked: true } : {}), ...(isContainer(o.parent !== undefined ? doc.get(o.parent) : undefined) ? { sheet: o.parent! } : {}),
-          ...(path ? { fill: path.fill, stroke: path.stroke } : {}),
+          ...(path ? { fill: fillTold(doc, path.fill), stroke: path.stroke } : {}),
           // (one unit of a pattern's settings on the view: its unit level against the camera's)
           ...(o.gen ? { pattern: { generator: o.gen.id, settings: o.gen.v, unitPx: r(2 ** (view.camera.zi + o.unit + view.camera.zf)) } } : {}),
         };
@@ -3027,7 +3047,7 @@ async function start(): Promise<void> {
       if (typeof box === "string") return box;
       const dx = to.x !== undefined ? to.x - box.minX : (to.dx ?? 0);
       const dy = to.y !== undefined ? to.y - box.minY : (to.dy ?? 0);
-      return mover?.move(ids, dx, dy) ? null : "They could not be moved now (a tool is in use, or the canvas cannot be changed).";
+      return toolsOf(editor).mover?.move(ids, dx, dy) ? null : "They could not be moved now (a tool is in use, or the canvas cannot be changed).";
     },
     sizeItems: (ids, w, h) => {
       const box = boxOnViewOf(doc, editor, view, index, ids);
@@ -3036,15 +3056,15 @@ async function start(): Promise<void> {
       if (!(bw > 0 && bh > 0)) return "They have no size on the view to change.";
       const kx = w !== undefined ? w / bw : h! / bh;
       const ky = h !== undefined ? h / bh : kx;
-      return mover?.scale(ids, { x: box.minX, y: box.minY }, kx, ky) ? null : "They could not be sized now (a tool is in use, or the canvas cannot be changed).";
+      return toolsOf(editor).mover?.scale(ids, { x: box.minX, y: box.minY }, kx, ky) ? null : "They could not be sized now (a tool is in use, or the canvas cannot be changed).";
     },
     scaleSelected: (k) => {
       const ids = rootsOf([...editor.selection].map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o)).map((o) => o.id);
       const box = boxOnViewOf(doc, editor, view, index, ids);
       if (typeof box === "string") return box;
-      return mover?.scaleAll(ids, { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, k) ? null : "They could not be scaled now (a tool is in use, or the canvas cannot be changed).";
+      return toolsOf(editor).mover?.scaleAll(ids, { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, k) ? null : "They could not be scaled now (a tool is in use, or the canvas cannot be changed).";
     },
-    pattern: (v) => patternFrom(v),
+    pattern: (v) => patternFrom(v, doc),
     scale: () => 2 ** (view.camera.zi + view.camera.zf),
     onSheet: (id, fn) => {
       const v = sheetView({ doc, editor, view, index }, id);
@@ -3067,7 +3087,7 @@ async function start(): Promise<void> {
         const { card: _card, heightPx: _h, ...plain } = was;
         editor.textLook = { ...plain, ...(typeof paint.fill === "string" ? { color: paint.fill, gradient: null } : isGradient(paint.fill) ? { gradient: paint.fill } : {}), ...(own.assetId !== undefined ? { assetId: own.assetId } : {}), ...(own.sizePx !== undefined ? { sizePx: own.sizePx } : {}) };
         try {
-          return textEditor.add(text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)), own: { ...mine, ...(own.sheet !== undefined ? { parent: own.sheet } : {}) } });
+          return addText({ doc, editor, view }, text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)), own: { ...mine, ...(own.sheet !== undefined ? { parent: own.sheet } : {}) } });
         } finally {
           editor.textLook = was;
         }
@@ -3079,7 +3099,7 @@ async function start(): Promise<void> {
       if (outline?.widthPx !== undefined) editor.shapeWidthPx = outline.widthPx;
       if (outline?.dash !== undefined) editor.shapeDash = outline.dash;
       try {
-        return makeShape?.(kind === "sheet" ? "sheet" : "shape", kind === "sheet" ? "rect" : kind, { x: b.x, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { ...(own.sheet !== undefined ? { sheet: own.sheet } : {}), look: { ...mine, ...(kind === "sheet" && paint.fill !== undefined ? { fill: paint.fill } : {}), ...(kind === "sheet" && paint.stroke !== undefined ? { stroke: paint.stroke } : {}) } }) ?? false;
+        return toolsOf(editor).make?.(kind === "sheet" ? "sheet" : "shape", kind === "sheet" ? "rect" : kind, { x: b.x, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { ...(own.sheet !== undefined ? { sheet: own.sheet } : {}), look: { ...mine, ...(kind === "sheet" && paint.fill !== undefined ? { fill: paint.fill } : {}), ...(kind === "sheet" && paint.stroke !== undefined ? { stroke: paint.stroke } : {}) } }) ?? false;
       } finally {
         editor.shapeFill = was.fill;
         editor.shapeStroke = was.stroke;
@@ -3217,20 +3237,23 @@ async function start(): Promise<void> {
     hidden: storage?.hidden ? { isOpen: () => !!storage.hidden?.isOpen(), lock: () => lockHidden(session).then(() => { editor.message = HIDDEN_LOCKED; editor.changed(); }) } : null,
   });
   setViewActions("main", canvasActionsFor(doc, editor, view, index, focusCycle));
-  registry.setProvider("app", () => canvasCommands(routedActions()));
+  const otherCanvases = createOtherCanvases(session, doc);
+  registry.setProvider("app", () => canvasCommands(staged()?.actions ?? routedActions()));
   // Drawing by numbers (strokes, paths, SVG, nodes, pictures of the canvas): what an AI agent or a macro draws with (src/app/draw-commands.ts)
-  registry.setProvider("draw", () => drawCommands({
-    onCanvas: () => appView === "canvas",
+  const drawHostFor = (doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, within?: <T>(fn: () => T) => T): DrawHost => ({
+    onCanvas: () => doc !== mainDoc || appView === "canvas" || !!staged(),
     readOnly: () => session.readOnly,
     canvas: () => ({ doc, editor, view, index }),
-    rotate: (ids, degrees, to) => mover?.rotate(ids, degrees, to) ?? false,
-    setNodes: (id, sub) => mover?.nodes(id, sub) ?? false,
+    rotate: (ids, degrees, to) => toolsOf(editor).mover?.rotate(ids, degrees, to) ?? false,
+    setNodes: (id, sub) => toolsOf(editor).mover?.nodes(id, sub) ?? false,
     fonts: drawFonts,
-    pattern: patternFrom,
-    picture: (t, w, h, bg) => renderExport({ doc, index, assets: filesAssets, theme }, t, w, h, bg === "canvas" ? (theme.background as Background) : bg),
+    pattern: (v) => patternFrom(v, doc),
+    picture: (t, w, h, bg) => renderExport({ doc, index, assets: filesAssets, theme, ...(within ? { within } : {}) }, t, w, h, bg === "canvas" ? (theme.background as Background) : bg),
     placePicture: async (file, at, sheet, own) => {
       if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
+      const at0 = session.current?.canvasId;
       const { record } = await assets.importFileDetailed(file);
+      if (doc === mainDoc && session.current?.canvasId !== at0) return { error: "The person opened another canvas meanwhile. The picture is in the library: run it again with your canvas." };
       const k = Math.min(at.w !== undefined ? at.w / record.pixelW : Infinity, at.h !== undefined ? at.h / record.pixelH : Infinity);
       const s = Number.isFinite(k) ? k : 1;
       const c = { doc, editor, view, index }, inside = sheet !== undefined ? sheetView(c, sheet) : null;
@@ -3240,11 +3263,28 @@ async function start(): Promise<void> {
       editor.selectMade([o.id]);
       return { id: o.id };
     },
-  }));
+  });
+  const drawHost = drawHostFor(doc, editor, view, index);
+  registry.setProvider("draw", () => drawCommands(staged()?.draw ?? drawHost));
+  // AI agents work on any canvas, open or not (src/app/agent-canvases.ts): a view of one with no surface has its tools on an element of its own
+  const agentCanvases = createAgentCanvases({
+    session, others: otherCanvases, appView: () => appView,
+    main: { editor, view: { id: "main", doc, editor, view, index, actions: canvasActionsFor(doc, editor, view, index, focusCycle), bar: barActionsFor(doc, editor, view), draw: drawHost, texture: textureHost } },
+    make: (id, doc, view, editor) => {
+      const index = new FrameIndex(() => doc.space), offIndex = syncIndex(doc, index), focus = createFocusCycle(doc, view, editor, () => true);
+      const tools = toolsOf(editor);
+      const offTools = attachTools(document.createElement("div"), view, doc, index, editor, { ...toolHooksFor(doc, editor, view, focus, () => []), active: () => false, setMaker: (fn) => void (tools.make = fn), setMover: (m) => void (tools.mover = m) });
+      const it: CanvasView = {
+        id, doc, editor, view, index, actions: canvasActionsFor(doc, editor, view, index, focus), bar: barActionsFor(doc, editor, view),
+        draw: drawHostFor(doc, editor, view, index, (fn) => onStage(it, fn)), texture: createTextureHost({ doc, index, assets: filesAssets, theme: () => theme, editor }),
+      };
+      return { view: it, close: () => (offTools(), offIndex()) };
+    },
+  });
   for (const [old, now] of Object.entries(OLD_CANVAS_IDS)) registry.alias(old, now);
   registry.onFail((_c, error) => { editor.message = error; editor.changed(); });
   // The link to AI agents as the person sees it (src/app/agent-presence.ts)
-  const { watchItems, agentRan, showAgentChip, agentState } = mountAgentPresence({ registry, settings, doc, editor, view, appView: () => appView, setView, agentPointerAt: () => engine.agentPointerAt() });
+  const { agentCall, showAgentChip, agentState } = mountAgentPresence({ registry, canvases: agentCanvases, openCanvas: () => session.current?.canvasId ?? null, settings, doc, editor, view, appView: () => appView, setView, agentPointerAt: () => engine.agentPointerAt() });
   // Activity: what you and AI agents did, in a window over everything (ui/activity-panel.ts)
   const activity = mountActivity({
     dock,
@@ -3424,7 +3464,7 @@ async function start(): Promise<void> {
   }
   // Pins (ADR 0208, src/pins/): windows above every view that show a canvas, from the canvas's own engine, tools and actions
   pinsWindows = mountPins({
-    dock, session, main: { doc },
+    dock, session, main: { doc }, others: otherCanvases,
     engine: (o) => {
       const e = createCanvasView({
         canvas: o.canvas, ctx: o.ctx, doc: o.doc, view: o.view, stats: new FrameStats(),
@@ -3601,7 +3641,7 @@ async function start(): Promise<void> {
     if (!words || isPlaceholderText(words)) return false;
     const vp = view.viewport;
     const at = screenToWorld(view.camera, vp, editor.pointerAt ?? { x: vp.width / 2, y: vp.height / 2 });
-    return textEditor.add(keepSpaces(words), at, words.length > 60 || words.includes("\n") ? { widthPx: PASTED_TEXT_WRAP_PX } : undefined);
+    return addText({ doc, editor, view }, keepSpaces(words), at, words.length > 60 || words.includes("\n") ? { widthPx: PASTED_TEXT_WRAP_PX } : undefined);
   };
   // A picture of the copied things (PNG: one still at full size with its crop and adjustments, else at most 1024 px) next to the text (alone when the text would only say "N objects"), for other apps; the text stays what copySelection set,
   // which is how a paste here knows the objects are still ours. Best effort: a browser without the clipboard picture API keeps the text.
@@ -3793,7 +3833,7 @@ async function start(): Promise<void> {
       },
       { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
-        agentRun: async (id, options) => { const r = await answer(registry, "run", { id, options }, settings.get("agents.readOnly"), watchItems); agentRan("run", { id, options }, r); return r; },
+        agentRun: (id, options, canvas) => agentCall("run", { id, options, ...(canvas ? { canvas } : {}) }, settings.get("agents.readOnly")),
         agentShown: (connected) => showAgentChip(connected) },
     );
   }

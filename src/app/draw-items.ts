@@ -26,6 +26,8 @@ import { type ScreenBox, exactX, exactY, fromPx, projectionFor } from "../render
 import { visibleObjects } from "../render/scene-view";
 import { type FrameIndex, cameraIn } from "../scene/frame-index";
 import { textOutline } from "../text/outline";
+import { isTexture } from "../doc/texture";
+import { motifsOf } from "./texture-host";
 import { buildTarget, svgShapes } from "./actions";
 import type { EditorState } from "./editor-state";
 import type { ExportTarget } from "./export-render";
@@ -171,7 +173,10 @@ export function drawPath(c: Drawing, d: string, x: number, y: number, look: Path
 }
 
 /** The shapes of SVG text with its corner at (x, y), fitted in `w` × `h` when given: their ids, or why not. */
-export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean }, sheet: ObjectId | undefined, name?: string): { ids: string[]; group?: string } | { error: string } {
+export interface SvgPart { name: string; id: string; items: number }
+/** The most named parts of an SVG its answer lists. */
+const PARTS_TOLD = 60;
+export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean }, sheet: ObjectId | undefined, name?: string): { ids: string[]; group?: string; parts: SvgPart[] } | { error: string } {
   const { doc, editor, view } = c;
   if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
   const objs = svgShapes(doc, editor, view, text, undefined, at);
@@ -182,7 +187,14 @@ export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?
   doc.commit(doc.transaction("Insert SVG", put));
   editor.selectMade(put.map((o) => o.id));
   editor.changed();
-  return { ids: put.map((o) => o.id), ...(gid ? { group: gid } : {}) };
+  // (its named parts: a named group of shapes by the group's id, one shape alone by its own)
+  const parts = new Map<string, SvgPart>();
+  for (const o of put) {
+    const inner = (o.groups ?? []).filter((g) => g !== gid && o.groupNames?.[g]);
+    for (const g of inner) (parts.get(g) ?? parts.set(g, { name: o.groupNames![g]!, id: g, items: 0 }).get(g)!).items++;
+    if (!inner.length && gid && o.name) parts.set(o.id, { name: o.name, id: o.id, items: 1 });
+  }
+  return { ids: put.map((o) => o.id), ...(gid ? { group: gid } : {}), parts: [...parts.values()].slice(0, PARTS_TOLD) };
 }
 
 const projectionIn = (c: Drawing, o: CanvasObject) => {
@@ -259,10 +271,23 @@ function looksOf(c: Drawing, o: CanvasObject, items: boolean): Record<string, un
     rotation: round((radiansFromAngle(o.rot ?? 0) * 180) / Math.PI), opacity: o.opacity,
     ...(o.blend ? { blend: o.blend } : {}), ...(o.adjust ? { adjust: o.adjust } : {}),
     clippedBy: ancestorsOf((id) => doc.get(id), o).filter((a) => a.container.clip).map((a) => a.id),
-    ...(o.kind === "path" ? { fill: o.fill, stroke: o.stroke, lineWidth: o.stroke === null || px === null ? null : round(o.width * px), cap: o.cap ?? "round", join: o.join ?? "round", closed: o.sub.every((s) => s.closed), nodes: o.sub.reduce((n, s) => n + s.n.length / NODE, 0) } : {}),
+    ...(o.kind === "path" ? { fill: fillTold(doc, o.fill), stroke: o.stroke, lineWidth: o.stroke === null || px === null ? null : round(o.width * px), cap: o.cap ?? "round", join: o.join ?? "round", closed: o.sub.every((s) => s.closed), nodes: o.sub.reduce((n, s) => n + s.n.length / NODE, 0) } : {}),
     ...(o.kind === "stroke" ? { stroke: o.color, lineWidth: px === null ? null : round(o.width * px), points: o.points.length / 2 } : {}),
     ...(o.kind === "text" ? { text: o.md, letters: boxRow(ink()), size: px === null ? null : round(o.size * px), color: o.gradient ?? o.color, font: o.assetId ?? null, align: o.align ?? "left", lineHeight: o.lineHeight ?? 1.3, tracking: o.tracking ?? 0, autoWidth: !!o.autoWidth } : {}),
   };
+}
+
+/** A fill as an agent reads it: the items of a pattern by their groups and sheets, as it was asked for, not one by one. */
+export function fillTold(doc: DocumentStore, fill: PathObject["fill"]): PathObject["fill"] {
+  if (!isTexture(fill)) return fill;
+  const told = (ids: readonly string[]): string[] => motifsOf(doc, ids).flatMap((m) => {
+    if (m.length === 1) return m;
+    const objs = m.map((id) => doc.get(id)), top = objs.find((o) => isContainer(o) && (o.parent === undefined || !m.includes(o.parent)));
+    const all = new Set(m), g = objs[0]?.groups?.find((id) => objs.every((o) => o?.groups?.includes(id)));
+    if (g && [...doc.all()].every((o) => !o.groups?.includes(g) || all.has(o.id))) return [g];
+    return top && objs.every((o) => o === top || o?.parent !== undefined) ? [top.id] : m;
+  });
+  return { ...fill, ...(fill.src.kind === "objects" ? { src: { kind: "objects", ids: told(fill.src.ids) } } : {}), ...(fill.filler ? { filler: { ...fill.filler, ids: told(fill.filler.ids) } } : {}) };
 }
 
 /** The part of the canvas a picture is taken of: these items (one sheet: its own box), or the view; null when there is nothing. */

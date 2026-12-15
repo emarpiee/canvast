@@ -75,6 +75,32 @@ describe("patterns of whole motifs", () => {
     expect(grid.list.map((c) => [c.filler, c.x / grid.l.cw, c.y / grid.l.ch, Math.round(c.w)])).toEqual([[true, 1, 1, 30], [false, 0.5, 0.5, 100]]);
   });
 
+  it("fillers lie in the widest gaps of brick rows and columns, or between neighbours; round a middle no motif is beside itself", () => {
+    for (const tile of ["hex-v", "hex-h"] as TileType[]) {
+      const t = (place?: "between"): TexturePaint => ({ ...base, tile, spacing: [0.35, 0.35], filler: { ids: ["b"], size: 0.3, ...(place ? { place } : {}) } });
+      const room = (place?: "between"): number[] => {
+        const { list, l } = copies(t(place), 1, 1), main = list.filter((c) => !c.filler);
+        return list.filter((c) => c.filler && c.x > 3 * l.cw && c.x < 6 * l.cw && c.y > 3 * l.ch && c.y < 6 * l.ch).map((c) => Math.min(...main.map((m) => Math.hypot(m.x - c.x, m.y - c.y))) / l.tw);
+      };
+      const wide = room(), near = room("between");
+      expect(Math.min(...wide), tile).toBeCloseTo(Math.max(...wide), 6);
+      expect(Math.min(...wide), "farther from every motif than halfway between two").toBeGreaterThan(1.2 * Math.min(...near));
+    }
+    const { list } = copies({ ...base, tile: "rings", scale: 0.5, vary: noVary() }, 6);
+    const at = list.map((c) => ({ r: Math.round(Math.hypot(c.x - 200, c.y - 200)), src: c.src }));
+    const rings = [...new Set(at.map((c) => c.r))].map((r) => at.filter((c) => c.r === r).map((c) => c.src));
+    expect(rings.slice(1).flatMap((ring) => ring.filter((s, i) => s === ring[(i + 1) % ring.length])), "beside itself in a ring").toEqual([]);
+    expect(rings[1]!.filter((s) => s === rings[0]![0]), "or against the middle").toEqual([]);
+  });
+
+  it("a look with a colour and fillers of its own gives them up for another look; what was chosen stays", () => {
+    const garden = withLook(base, "garden");
+    expect(garden).toMatchObject({ background: "#f6f0e1", filler: { ids: ["a"], size: 0.3 } });
+    const plain = withLook(garden, "wallpaper");
+    expect([plain.background, plain.filler]).toEqual([undefined, undefined]);
+    expect(withLook({ ...base, background: "#123456" }, "night").background).toBe("#123456");
+  });
+
   it("every ready-made look is a pattern the document accepts, and keeps its colours, fillers and background", () => {
     for (const l of LOOKS) {
       const t = withLook({ ...base, background: "#ffffff", filler: { ids: ["f"], size: 0.2 }, vary: { ...noVary(9), colours: ["#112233"] } }, l.id);
@@ -111,6 +137,10 @@ describe("patterns of whole motifs", () => {
     const t = make({ tile: "hex-v", vary: { order: "apart", gap: 0.2 }, background: "#ffeecc" });
     expect(t).toMatchObject({ src: { kind: "objects", ids: ["a", "b"] }, tile: "hex-v", avg: "#123456", scale: 1, vary: { each: true, order: "apart", seed: 1 } });
     expect(isTextureValid(t)).toBe(true);
+    // Three motifs or more: never the same side by side, unless told.
+    const three = { src: { kind: "objects", ids: ["a", "b", "c"] } };
+    expect(make({ ...three, vary: { flip: true } })).toMatchObject({ vary: { each: true, order: "apart", flip: true } });
+    expect(make({ ...three, vary: { order: "sequence" } })).toMatchObject({ vary: { order: "sequence" } });
     expect(make({ look: "giftwrap", filler: { ids: ["f"] }, fixed: true })).toMatchObject({ tile: "hex-h", rotation: -30, filler: { ids: ["a", "b"], size: 0.3 }, fixed: true });
     for (const [v, word] of [[{ tile: "brick" }, "tile"], [{ look: "nice" }, "look"], [{ filler: { ids: [] } }, "filler"], [{ vary: { colours: ["red"] } }, "vary.colours"], [{ mode: "fill" }, "mode"], [{ vary: { order: "random" } }, "vary.order"], [{ vary: { size: 4 } }, "vary.size"], [{ colour: 1 }, "colour"], [{ background: "red" }, "background"], [{ scale: 0 }, "scale"]] as const) expect(make(v as Record<string, unknown>)).toEqual(expect.stringContaining(`"${word}"`));
   });

@@ -446,3 +446,54 @@ test("a pattern of the canvas's own items, as an AI agent makes it: a group is o
   expect(sheet.value.size).toEqual({ w: 640, h: 320 });
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("an AI agent works on a canvas the person is not looking at: shapes, a fill, a layer's name and a picture of it, saved there; the open canvas and the view stay", async ({ app }) => {
+  const p = app.page;
+  type R = { ok: boolean; made?: string[]; value?: any; error?: string; canvas?: { id: string; open: boolean } };
+  const run = (id: string, o: Record<string, unknown> = {}, canvas?: string) => p.evaluate(([i, o, c]) => window.__canvastDebug.agentRun(i as string, o as Record<string, unknown>, c as string | undefined), [id, o, canvas] as const) as Promise<R>;
+  const open = () => p.evaluate(() => window.__canvastDebug.objects().map((o) => String((o as { name?: string }).name))) as Promise<string[]>;
+  await run("item.create", { kind: "rect", x: 300, y: 200, w: 100, h: 80, name: "Mine", fill: "#ff0000" });
+  const boards = (await run("read.canvases")).value as Array<{ id: string; canvases: Array<{ id: string }> }>;
+  const first = boards[0]!.canvases[0]!.id;
+  // The person goes to a new canvas, then to the Library: what the agent does next is still on its own canvas.
+  await p.evaluate((b) => window.__canvastDebug.workspaceOp("newCanvas", b, "Second"), boards[0]!.id);
+  await expect.poll(open).toEqual([]);
+  await command(p, "go.library");
+  const made = await run("item.create", { kind: "rect", x: 450, y: 200, w: 100, h: 80, name: "Theirs" });
+  expect(made).toMatchObject({ ok: true, canvas: { id: first, open: false } });
+  expect(await run("paint.set", { ids: made.made, which: "fill", paint: "#00ff00" })).toMatchObject({ ok: true });
+  expect(await run("layer.rename", { key: made.made![0], name: "Green" })).toMatchObject({ ok: true });
+  expect((await run("item.create", { kind: "text", x: 300, y: 400, text: "Away", name: "Words" })).ok).toBe(true);
+  // A named part of one shape is found by its name, and the SVG's answer lists its parts.
+  const svg = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 20"><g id="leaf"><rect width="20" height="20"/></g><g id="eye"><rect x="30" width="20" height="20"/><rect x="35" y="5" width="9" height="9" fill="#fff"/></g></svg>', x: 600, y: 200 });
+  expect(svg.value.parts).toMatchObject([{ name: "leaf", items: 1 }, { name: "eye", items: 2 }]);
+  // (a pattern there is of that canvas's items, and is read back by the group it was asked for with)
+  const eye = svg.value.parts[1].id as string;
+  const pattern = await run("item.create", { kind: "rect", x: 300, y: 500, w: 200, h: 100, name: "Pattern", stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [eye] }, background: "#0000ff" } });
+  expect((await run("read.item", { ids: pattern.made })).value[0].fill.src.ids).toEqual([eye]);
+  const shot = await run("read.image", { ids: pattern.made, maxWidth: 200 });
+  const blue = await p.evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const g = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, img.width, img.height).data;
+    let n = 0, dark = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 2]! > 200 && d[i]! < 60) n++; else if (d[i + 2]! < 60) dark++;
+    return [n > 500, dark > 500];
+  }, shot.value.image.data);
+  expect(blue, "its background, and its motif").toEqual([true, true]);
+  expect((await run("view.zen")).error, "what is only for the screen").toContain("works only on the canvas the person has open");
+  expect(await p.evaluate(() => window.__canvastDebug.objects().length), "nothing on the person's canvas").toBe(0);
+  await expect(p.locator("#canvas"), "nor was their view changed").toBeHidden();
+  // Named, the open canvas is worked on, from the Library too.
+  const second = ((await run("read.canvases")).value as typeof boards)[0]!.canvases.map((c) => c.id).find((c) => c !== first)!;
+  expect((await run("item.create", { kind: "rect", x: 300, y: 200, w: 50, h: 50, name: "Here" }, second)).canvas).toBeUndefined();
+  await expect.poll(open).toEqual(["Here"]);
+  // The person opens the agent's canvas: all of it is there, and goes on being saved.
+  expect((await run("canvas.openId", { id: first })).ok).toBe(true);
+  await expect.poll(async () => (await open()).slice(0, 3)).toEqual(["Mine", "Green", "Words"]);
+  expect((await run("item.create", { kind: "rect", x: 300, y: 300, w: 50, h: 50, name: "After" })).ok).toBe(true);
+  expect(await p.evaluate(() => window.__canvastDebug.flushSave()), "no other copy of it was written meanwhile").toBe("saved");
+});

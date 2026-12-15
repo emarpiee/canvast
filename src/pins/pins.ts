@@ -4,12 +4,10 @@ import type { Session } from "../app/session";
 import { EditorState } from "../app/editor-state";
 import { ViewState } from "../app/view-state";
 import { DocumentStore } from "../doc/document-store";
-import { CanvasPersistence } from "../storage/canvas-persistence";
+import type { OtherCanvases } from "../canvas/other-canvases";
 import type { FrameIndex } from "../scene/frame-index";
 import type { ItemLabel } from "../render/item-label";
 import { createFocusCycle, fitAllVisible } from "../interaction/item-navigation";
-import { deserializeFrameCamera } from "../core/frames";
-import { deserializeCamera } from "../core/camera";
 import { addCanvasView, dropBarActions, focusCanvasView, focusedCanvasView, setBarActions } from "../canvas/focus";
 import type { PanelDock } from "../ui/panel-dock";
 import { panelHtml } from "../ui/panel";
@@ -53,6 +51,8 @@ export interface PinsDeps {
   wire(el: HTMLCanvasElement, now: () => ViewParts | null): (p: ViewParts) => () => void;
   /** The canvas's actions for a view (one function for every view), and the Actions bar's. */
   actionsFor(doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, focus: ReturnType<typeof createFocusCycle>): CanvasActions;
+  /** The documents of canvases not open in the main view. */
+  others: OtherCanvases;
   barActionsFor(doc: DocumentStore, editor: EditorState, view: ViewState): object;
   /** The Library in `host`, as its viewer (app/main.ts: `mountAssetsView`, embedded: its viewer only, no commands of its own). */
   library(host: HTMLElement): { show(): void; viewIn(scope: string): Promise<void> };
@@ -167,48 +167,6 @@ export function mountPins(deps: PinsDeps): { open(source?: PinSource): void; ref
     });
     const on = done?.get("folder")?.on[0];
     if (on !== undefined) void pressCommand("pins.show", { window: pin.id, source: on ? `folder:${on}` : "all" });
-  };
-
-  /** A canvas's document for a pinned view: the main view's when it shows that canvas, else one of its own (read once, saved as the main one is). */
-  const own = new Map<string, { doc: DocumentStore; persistence: CanvasPersistence; users: number; placed: boolean }>();
-  const docFor = async (canvasId: string, view: ViewState, use: (doc: DocumentStore) => void): Promise<{ doc: DocumentStore; placed: boolean; release(): void } | null> => {
-    if (deps.session.current?.canvasId === canvasId) return { doc: deps.main.doc, placed: false, release: () => undefined };
-    const repo = deps.session.repo;
-    if (!repo) return null;
-    let o = own.get(canvasId);
-    let placed = false;
-    if (!o) {
-      const loaded = await repo.loadCanvas(canvasId).catch(() => null);
-      if (!loaded) return null;
-      const doc = new DocumentStore();
-      doc.load(loaded.objects, loaded.space);
-      use(doc); // (the view's frames are this document's before its camera is placed in them)
-      const persistence = new CanvasPersistence(repo, doc, view);
-      persistence.attach(canvasId, loaded.canvas.revision, loaded.space, loaded.bookmarks);
-      try {
-        // (its view where it was left, as the main view opens it)
-        if (loaded.camera) {
-          if ("v" in loaded.camera) view.setFrameCamera(deserializeFrameCamera(loaded.space, loaded.camera));
-          else view.setWorldCamera(deserializeCamera(loaded.camera));
-          placed = true;
-        }
-      } catch {
-        /* (no view kept: fitted below) */
-      }
-      o = { doc, persistence, users: 0, placed };
-      own.set(canvasId, o);
-    }
-    o.users++;
-    const it = o;
-    return {
-      doc: it.doc,
-      placed: it.placed,
-      release: () => {
-        if (--it.users > 0) return;
-        void it.persistence.flush();
-        own.delete(canvasId);
-      },
-    };
   };
 
   // ---- what a window shows, chosen from its title: the app's own list to pick a canvas (boards folded, a search over them: as Place on…),
@@ -360,7 +318,7 @@ export function mountPins(deps: PinsDeps): { open(source?: PinSource): void; ref
       // (its frames are its document's: read at once by the view, so the document it has until its own is known is the main one's)
       let shownDoc: DocumentStore = deps.main.doc;
       const view = new ViewState(() => shownDoc.space);
-      const got = await docFor(cid, view, (d) => void (shownDoc = d));
+      const got = await deps.others.open(cid, view, (d) => void (shownDoc = d));
       if (!got || pin.source !== src) return got?.release();
       const doc = got.doc;
       shownDoc = doc;

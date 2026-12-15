@@ -1,3 +1,4 @@
+import { keepStage } from "../canvas/focus";
 import { MANY_SELECTED, calmly } from "./redraw";
 import { PAGE_LAYOUTS } from "../app/comic";
 import type { ComicOptions } from "../app/comic";
@@ -638,12 +639,13 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       if (named === undefined) return setStyle(o);
       // (a font by its name: an AI agent's way; the bar gives its id)
       if (typeof named !== "string") return { ok: false, error: '"font" is a font\'s family or name (read.fonts).' };
-      return actions.fontNames().then((fonts): Result => {
+      const here = keepStage(); // (the fonts are read first: then on the same canvas)
+      return actions.fontNames().then((fonts): Result => here((): Result => {
         const f = fontNamed(fonts, named);
         if (!f) return { ok: false, error: noFont(named, fonts) };
         const { font: _font, ...style } = o["style"] as Record<string, unknown>;
         return setStyle({ ...o, style: { ...style, assetId: f.id } });
-      });
+      }));
     }),
     ...(["bold", "italic", "underline"] as const).map((k) => prop(`text.${k}`, k[0]!.toUpperCase() + k.slice(1), `Every word of the selected texts, on or off (Ctrl+${k[0]!.toUpperCase()})`, [], () => void textStyle({ emphasis: { k } }), () => sel() ?? (actions.selectedTextStyle() ? null : "Select a text."))),
     prop("item.setPin", "Pin to sheet", "Where it stays when its sheet is resized", [{ name: "h", type: "text", doc: "left, right, both, centre or scale" }, { name: "v", type: "text", doc: "top, bottom, both, centre or scale" }], (o) => actions.setPin({ ...(typeof o["h"] === "string" ? { h: o["h"] } : {}), ...(typeof o["v"] === "string" ? { v: o["v"] } : {}) })),

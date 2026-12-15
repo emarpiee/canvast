@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.117 — AI agents call you, and work beside you (2026-12-15)
+
+- **Added:** when an AI agent waits for your answer and you are in another window, the system tells you and canvast's window asks for attention; the agent is told you have not answered yet, where it waited two minutes and gave up ([AI agents](README.md#ai-agents))
+- **Added:** an AI agent works on any canvas, open or not: you can draw on another one or be in the Library, and nothing it does lands on yours ([AI agents](README.md#ai-agents))
+- **Added:** two looks with a colour and fillers of their own, **Garden** and **Night**, and fillers in the widest gaps or between neighbours ([Fill and outline](README.md#fill-and-outline))
+- **Changed:** an agent's text is put on the canvas without opening the text editor, so what you are typing goes on ([AI agents](README.md#ai-agents))
+- **Fixed before release:** a picture of a pattern made of drawings asked for your files, which it has none of
+- **Fixed before release:** fillers of brick rows and columns made chains and left the widest gaps empty, mirrored tiles touched, rings put a motif beside itself, and a pattern of three motifs or more lined them up
+- **Fixed before release:** a pattern is read back by the groups it was made of, a named SVG part of one shape is found by its name, and an SVG's answer lists its named parts
+
 ## 1.4.116 — Patterns that look designed (2026-12-15)
 
 - **Added:** for a fill of objects: small **Fillers** in the gaps, each copy in one of your **Colours** (its shades follow, outlines and eyes stay), and new grids: Scattered, Mirrored, Pinwheel, Rings and Kaleidoscope ([Fill and outline](README.md#fill-and-outline))

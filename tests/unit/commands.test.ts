@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CommandRegistry, clearWhich, findCommands, kindOf, parseQuery } from "../../src/commands/registry";
 import { keysIn, shortTitle } from "../../src/commands/from-bars";
 import { settingCommands } from "../../src/commands/settings-commands";
-import type { Command } from "../../src/commands/types";
+import type { Command, Result } from "../../src/commands/types";
 import { Macros } from "../../src/commands/macros";
 import { answer, short } from "../../src/app/agent-link";
 
@@ -155,6 +155,17 @@ describe("the command contract (ADR 0205)", () => {
     let asked = 0;
     r.setConfirmer(async () => (asked++, false));
     expect((await r.execute("item.delete", {}, { caller: "agent" })).ok).toBe(false);
+    // (the person has not answered yet: said, and not done; the same run again takes the answer)
+    r.setConfirmer(async () => "waiting");
+    const wait = await r.execute("item.delete", {}, { caller: "agent" });
+    expect(wait.ok ? "" : wait.error).toContain("have not answered yet");
+    // Where it runs is asked first: refused there, or run inside, and again after the person's answer.
+    const where: string[] = [];
+    const at = async () => ({ stage: <T>(fn: () => T): T => { where.push("in"); try { return fn(); } finally { where.push("out"); } }, done: async (x: Result): Promise<Result> => (where.push("done"), x) });
+    expect(await r.execute("item.delete", {}, { caller: "agent", at: async () => "Not there." })).toEqual({ ok: false, error: "Not there." });
+    r.setConfirmer(async () => true);
+    expect((await r.execute("item.delete", {}, { caller: "agent", at })).ok).toBe(true);
+    expect(where).toEqual(["in", "out", "in", "out", "done"]);
     let who = "";
     r.setConfirmer(async (_c, _o, _caller, agent) => ((asked++, (who = agent)), true));
     expect((await r.execute("item.delete", {}, { caller: "agent", agent: "Claude Code" })).ok).toBe(true);

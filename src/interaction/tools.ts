@@ -3440,6 +3440,7 @@ export function attachTools(
   window.addEventListener("focus", releaseSpace);
   document.addEventListener("visibilitychange", releaseSpace);
   return () => {
+    gestureDocs.delete(gestureKey);
     el.removeEventListener("pointerdown", onDown);
     edgePan.stop();
     el.removeEventListener("pointermove", onPointerMove);

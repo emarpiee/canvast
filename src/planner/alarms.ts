@@ -1,3 +1,4 @@
+import { systemNotify } from "../ui/system-notify";
 import { internal } from "../commands/guard";
 import { pressCommand } from "../commands/registry";
 import { setSetting } from "../commands/settings-commands";
@@ -141,7 +142,7 @@ export class AlarmClock {
     });
     if (this.store.deps.settings.get("planner.sound")) chime();
     if (document.hidden) this.flashTitle(true, a.title);
-    if (this.store.deps.settings.get("planner.systemAlarms")) void systemNotify(a.title, [missed ? "Missed" : "", a.detail].filter(Boolean).join(" · "));
+    if (this.store.deps.settings.get("planner.systemAlarms")) void systemNotify(`⏰ ${a.title}`, [missed ? "Missed" : "", a.detail].filter(Boolean).join(" · "));
   }
 
   /** The alarm's notice went (answered): it is no longer showing. */
@@ -205,20 +206,6 @@ function chime(): void {
     setTimeout(() => void ctx.close().catch(() => undefined), 4500);
   } catch {
     // (no sound: the card still shows)
-  }
-}
-
-/** The system's notification: the desktop app's own, else the browser's once allowed. */
-async function systemNotify(title: string, body: string): Promise<void> {
-  const bridge = desktopBridge();
-  if (bridge?.notify) return void (await bridge.notify(`⏰ ${title}`, body).catch(() => false));
-  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  try {
-    const n = new Notification(`⏰ ${title}`, { body, tag: title });
-    // view-state: (a click on the notification only brings the window forward)
-    n.onclick = () => window.focus();
-  } catch {
-    // (a browser that only shows them from a service worker: the card is enough)
   }
 }
 

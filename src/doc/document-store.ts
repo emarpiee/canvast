@@ -53,7 +53,9 @@ export class DocumentStore {
   private heldBytes = 0;
   private readonly listeners = new Set<(source: ChangeSource, changed: ChangedIds) => void>();
   private sortedCache: CanvasObject[] | null = null;
-  revision = 0;
+  /** Never the same for two documents, nor for two states of one: what is kept of a document by its revision is never taken for another's. */
+  private static changes = 0;
+  revision = ++DocumentStore.changes;
   /** Coordinate frames of this document's objects (ADR 0014); replaced on load. */
   space = new FrameSpace();
 
@@ -273,7 +275,7 @@ export class DocumentStore {
   }
 
   private emit(source: ChangeSource, changed: ChangedIds): void {
-    this.revision++;
+    this.revision = ++DocumentStore.changes;
     this.sortedCache = null;
     for (const fn of this.listeners) fn(source, changed);
   }

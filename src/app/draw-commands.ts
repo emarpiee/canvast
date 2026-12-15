@@ -10,6 +10,7 @@ import { plural } from "../doc/plural";
 import { cleanAdjust, validAdjust } from "../doc/adjust";
 import { cleanName } from "../doc/file-names";
 import { traceColours } from "../assets/trace-colours";
+import { isTexture, sourceIds } from "../doc/texture";
 import { type Drawing, type PathLook, type PenLine, detailsOf, drawPath, drawStrokes, drawSvg, groupsOn, nodesOf, pictureTarget, placeTrace, sheetView, subsFrom } from "./draw-items";
 import type { ExportTarget } from "./export-render";
 
@@ -112,7 +113,12 @@ export function drawCommands(h: DrawHost): Command[] {
   /** Whether a target shows pictures of the library (the person's files). */
   const showsFiles = (t: ExportTarget | null): boolean => {
     const { doc } = h.canvas();
-    return !!t && [...t.ids].some((id) => { const o = doc.get(id); return o?.kind === "image" || (o?.kind === "path" && typeof o.fill === "object" && o.fill?.type === "texture"); });
+    // (a pattern of drawings is none; of pictures, it is)
+    const file = (id: string, deep = 0): boolean => {
+      const o = doc.get(id), fill = o?.kind === "path" && isTexture(o.fill) ? o.fill : null;
+      return o?.kind === "image" || (!!fill && (fill.src.kind === "asset" || (deep < 4 && sourceIds(fill).some((s) => file(s, deep + 1)))));
+    };
+    return !!t && [...t.ids].some((id) => file(id));
   };
 
   return [
@@ -191,7 +197,7 @@ export function drawCommands(h: DrawHost): Command[] {
       return placed(o, (c, sheet) => {
         const r = drawSvg(c, svg, at, sheet, str(o, "name"));
         if ("error" in r && /<(\w+:)?pattern[\s>]/i.test(svg)) return fail("This app does not read SVG <pattern> fills, and nothing else is drawn in it. Insert the pattern's shapes, then fill with a pattern of them (paint.set).");
-        return !("error" in r) ? { ok: true, made: r.ids, ...(r.group ? { value: { group: r.group } } : {}), ...(left ? { note: `Left out: ${left}. Make them with item.create, or insert it as a picture.` } : {}) } : fail(r.error);
+        return !("error" in r) ? { ok: true, made: r.ids, value: { ...(r.group ? { group: r.group } : {}), ...(r.parts.length ? { parts: r.parts } : {}) }, ...(left ? { note: `Left out: ${left}. Make them with item.create, or insert it as a picture.` } : {}) } : fail(r.error);
       });
     }, { words: "vector import paste markup drawing", files: (o) => o["as"] === "picture" }),
     cmd("path.getNodes", "Draw", "Read path nodes", "Its points and curve handles", [{ name: "id", type: "id", doc: "the path", required: true }, SHEET], (o) => placed(o, (c) => {

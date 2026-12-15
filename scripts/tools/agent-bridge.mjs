@@ -62,6 +62,8 @@ export function decodeFrames(buf) {
 }
 
 // ---- MCP: what the agent sees ----
+/** The canvas a call works on: any one, open or not. */
+const CANVAS = { canvas: { type: "string", description: "the canvas to work on, by its id (read.canvases); the person may have another one open, and stays there. Left out: the one you worked on last, else the one open" } };
 export const TOOLS = [
   {
     name: "command_list",
@@ -74,14 +76,14 @@ export const TOOLS = [
     name: "command_run",
     title: "Run a canvast command",
     description: "Run one command by its id with its options. The answer says whether it was done, what it made or changed, or why not. A risky command (deleting, hidden items, writing files) waits for the person to allow it in canvast.",
-    inputSchema: { type: "object", properties: { id: { type: "string", description: "the command's id, from command_list" }, options: { type: "object", description: "its options, as command_list describes them" } }, required: ["id"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { id: { type: "string", description: "the command's id, from command_list" }, options: { type: "object", description: "its options, as command_list describes them" }, ...CANVAS }, required: ["id"], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   },
   {
     name: "command_batch",
     title: "Run several canvast commands",
     description: "Run commands in order; stops at the first that fails unless stop_on_error is false. Not one undo step: what ran stays. At most 256 steps. The answer is short: how many ran, what the batch made, changed or removed, and only the steps that failed or read something (by their number); details: true gives every step's answer.",
-    inputSchema: { type: "object", properties: { steps: { type: "array", items: { type: "object", properties: { id: { type: "string" }, options: { type: "object" } }, required: ["id"] } }, stop_on_error: { type: "boolean" }, details: { type: "boolean", description: "every step's answer, not only the failed ones and those that read something" } }, required: ["steps"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { steps: { type: "array", items: { type: "object", properties: { id: { type: "string" }, options: { type: "object" } }, required: ["id"] } }, ...CANVAS, stop_on_error: { type: "boolean" }, details: { type: "boolean", description: "every step's answer, not only the failed ones and those that read something" } }, required: ["steps"], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   },
 ];
@@ -103,7 +105,7 @@ export function groupTools(rows) {
     name: `canvast_${group.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "other"}`,
     title: `canvast: ${group}`,
     description: `${group} in canvast: ${cs.length === 1 ? "one command" : `${cs.length} commands`}, run by id with its options (command_list describes them). ${cs.slice(0, 40).map((c) => `${c.id} (${c.title})`).join("; ")}${cs.length > 40 ? "; …" : ""}`.slice(0, 4000),
-    inputSchema: { type: "object", properties: { command: { type: "string", enum: cs.map((c) => c.id), description: "which command" }, options: { type: "object", description: "its options" } }, required: ["command"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { command: { type: "string", enum: cs.map((c) => c.id), description: "which command" }, options: { type: "object", description: "its options" }, ...CANVAS }, required: ["command"], additionalProperties: false },
     annotations: { title: `canvast: ${group}`, readOnlyHint: cs.every((c) => c.risk === "read"), destructiveHint: cs.some((c) => c.risk === "confirm"), idempotentHint: false, openWorldHint: false },
   }));
 }
@@ -153,6 +155,8 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
   const known = Object.keys(tool.inputSchema.properties);
   const extra = Object.keys(args).filter((k) => !known.includes(k));
   if (extra.length) return fail(-32602, `${name} takes no ${extra.join(", ")}.`);
+  if (args.canvas !== undefined && typeof args.canvas !== "string") return fail(-32602, "canvas is the id of a canvas (read.canvases).");
+  const on = { ...who, ...(args.canvas ? { canvas: args.canvas } : {}) };
   const text = (value, isError = false) => {
     const { rest, images } = picturesOf(value);
     return reply({ content: [{ type: "text", text: typeof rest === "string" ? rest : JSON.stringify(rest, null, 1) }, ...images], isError });
@@ -161,17 +165,17 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
     if (!TOOLS.includes(tool)) {
       const ids = tool.inputSchema.properties.command.enum;
       if (!ids.includes(args.command)) return text(`${name} runs one of: ${ids.join(", ")}.`, true);
-      const r = await app("run", { id: args.command, options: args.options ?? {}, ...who });
+      const r = await app("run", { id: args.command, options: args.options ?? {}, ...on });
       return text(r, !r?.ok);
     }
     if (name === "command_list") return text(await commands(typeof args.filter === "string" ? args.filter : ""));
     if (name === "command_run") {
       if (typeof args.id !== "string") return text("command_run needs id.", true);
-      const r = await app("run", { id: args.id, options: args.options ?? {}, ...who });
+      const r = await app("run", { id: args.id, options: args.options ?? {}, ...on });
       return text(r, !r?.ok);
     }
     if (!Array.isArray(args.steps)) return text("command_batch needs steps.", true);
-    const r = await app("batch", { steps: args.steps, stopOnError: args.stop_on_error !== false, details: args.details === true, ...who });
+    const r = await app("batch", { steps: args.steps, stopOnError: args.stop_on_error !== false, details: args.details === true, ...on });
     return text(r, !r?.ok);
   } catch (e) {
     return text(e.message, true);

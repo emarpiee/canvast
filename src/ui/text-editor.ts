@@ -95,8 +95,6 @@ export interface TextEditor {
   /** Edit `target`, or a new text: at the point `at` (the middle of its first line), as wide as its words, or (`widthPx`, dragged out) as wide as that, from its top-left corner. */
   open(target: TextObject | null, at: WorldPoint, box?: { widthPx: number }): void;
   commit(): void;
-  /** A new text of these words (pasted from another program) at `at`, in the look of a new text; it is selected. Whether it was made. */
-  add(md: string, at: WorldPoint, box?: { widthPx: number; /** What it has of its own (its sheet, name, opacity). */ own?: Partial<TextObject> }): boolean;
   readonly isOpen: boolean;
   /** The look of the text being edited at the zoom now (null: none is open). */
   look(): ReturnType<typeof lookOf> | null;
@@ -104,6 +102,32 @@ export interface TextEditor {
   restyle(look: TextLook): void;
   /** Keep the format bar where the Properties bar is (ADR 0198): above the words being typed when it is by the selection; called every frame. */
   follow(): void;
+}
+
+/** A new text with no words yet: where a click is (as wide as its words), or a box `drawn` from there, in the Text tool's look. */
+function newText(doc: DocumentStore, editor: EditorState, view: ViewState, at: WorldPoint, drawn?: { widthPx: number; own?: Partial<TextObject> }): TextObject {
+  const cam = view.camera;
+  const f = 2 ** cam.zf;
+  const unit = -cam.zi;
+  const look = editor.textLook;
+  const size = (look.sizePx ?? NEW_TEXT_PX) / f;
+  const pad = look.card?.pad ?? 0;
+  // A click: the point is the middle of the first line (inside the card's space). A drag: the top-left corner of the box that was drawn.
+  const anchor = drawn ? at : { x: D.sub(at.x, D.shift(D.fromNumber(size * pad), unit)), y: D.sub(at.y, D.shift(D.fromNumber(size * (0.65 + pad)), unit)) };
+  // `at` is in the camera frame's coordinates: the new text starts there.
+  const frame = view.frame === doc.space.world ? {} : { frame: view.frame };
+  const base: TextObject = { id: newObjectId(), kind: "text", ...frame, anchor, unit, z: 0, opacity: 1, attachmentTargetId: null, md: "", w: drawn ? drawn.widthPx / f : size, size, color: look.color ?? newInk(editor.penColor) };
+  return { ...withLook(base, { ...look, autoWidth: !drawn }), ...drawn?.own };
+}
+/** A text put on a canvas in one step, selected; nothing is opened and what is being typed goes on. False: it could not be. */
+export function addText(on: { doc: DocumentStore; editor: EditorState; view: ViewState }, words: string, at: WorldPoint, drawn?: { widthPx: number; own?: Partial<TextObject> }): boolean {
+  const { doc, editor, view } = on, md = serialize(parse(words));
+  if (editor.blockEdit() || !md || md.length > MAX_MARKDOWN_LENGTH) return false;
+  const o = homeObject(normalizeUnit(fitWidth({ ...newText(doc, editor, view, at, drawn), md, z: doc.topZ() + 1 })), doc.space);
+  doc.commit(doc.transaction("Add text", [o]));
+  editor.select([o.id]);
+  editor.changed();
+  return true;
 }
 
 export function mountTextEditor(
@@ -322,17 +346,7 @@ export function mountTextEditor(
       isNew = false;
       editor.preview = { kind: "edit", ids: [t.id] };
     } else {
-      const f = 2 ** cam.zf;
-      const unit = -cam.zi;
-      const look = editor.textLook;
-      const size = (look.sizePx ?? NEW_TEXT_PX) / f;
-      const pad = look.card?.pad ?? 0;
-      // A click: the point is the middle of the first line (inside the card's space). A drag: the top-left corner of the box that was drawn.
-      const anchor = drawn ? at : { x: D.sub(at.x, D.shift(D.fromNumber(size * pad), unit)), y: D.sub(at.y, D.shift(D.fromNumber(size * (0.65 + pad)), unit)) };
-      // `at` is in the camera frame's coordinates: the new text starts there.
-      const frame = view.frame === doc.space.world ? {} : { frame: view.frame };
-      const base: TextObject = { id: newObjectId(), kind: "text", ...frame, anchor, unit, z: 0, opacity: 1, attachmentTargetId: null, md: "", w: drawn ? drawn.widthPx / f : size, size, color: look.color ?? newInk(editor.penColor) };
-      target = { ...withLook(base, { ...look, autoWidth: !drawn }), ...drawn?.own };
+      target = newText(doc, editor, view, at, drawn);
       isNew = true;
     }
     box.innerHTML = blocksToHtml(parse(target.md));
@@ -724,18 +738,6 @@ export function mountTextEditor(
     host.querySelector<HTMLElement>("canvas")?.focus({ preventScroll: true });
   });
 
-  const add = (md: string, at: WorldPoint, drawn?: { widthPx: number; own?: Partial<TextObject> }): boolean => {
-    open(null, at, drawn);
-    const made = target;
-    if (!made || !isNew) return false;
-    box.innerHTML = blocksToHtml(parse(md));
-    commit();
-    if (!doc.get(made.id)) return false;
-    editor.select([made.id]);
-    editor.changed();
-    return true;
-  };
-
   /** The format bar where the Properties bar is: under the bars at the top (the stylesheet), or just above the words being typed. */
   const follow = (): void => {
     const near = !bar.hidden && place() === "near";
@@ -748,7 +750,6 @@ export function mountTextEditor(
     follow,
     open,
     commit,
-    add,
     get isOpen() {
       return target !== null;
     },

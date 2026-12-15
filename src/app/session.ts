@@ -145,15 +145,7 @@ export class Session {
     this.lease = new WriterLease();
     this.lease.subscribe(() => void this.onLease());
     this.persistence.busy = () => this.editor.preview.kind !== "none";
-    this.persistence.onCommitted = (canvasId, revision) => {
-      // The canvas lists read the tree: its count follows each save (it was read when the tree was, so it went stale after deletes).
-      const rec = this.tree?.boards.flatMap((b) => b.canvases).find((c) => c.id === canvasId);
-      if (rec && canvasId === this.current?.canvasId) Object.assign(rec, { revision, objectCount: this.doc.size });
-      this.post({ kind: "commit", canvasId, revision });
-      this.emitAssets(false, true); // usage counts changed
-      // An undo may have re-created an instance of an asset deleted from the library.
-      if (this.gcPending) void this.collectGarbage();
-    };
+    this.persistence.onCommitted = (canvasId, revision) => this.committed(canvasId, revision, canvasId === this.current?.canvasId ? this.doc.size : undefined);
     // Read-only tabs follow the writer: reload the canvas when it commits.
     if (typeof BroadcastChannel === "function") {
       try {
@@ -292,6 +284,24 @@ export class Session {
     }
   }
 
+  /** A canvas was saved, by whichever view works on it: how many objects it holds now. */
+  committed(canvasId: string, revision: number, count: number | undefined): void {
+    // The canvas lists read the tree: its count follows each save (it was read when the tree was, so it went stale after deletes).
+    const rec = this.tree?.boards.flatMap((b) => b.canvases).find((c) => c.id === canvasId);
+    if (rec && count !== undefined) Object.assign(rec, { revision, objectCount: count });
+    this.post({ kind: "commit", canvasId, revision });
+    this.emitAssets(false, true); // usage counts changed
+    // An undo may have re-created an instance of an asset deleted from the library.
+    if (this.gcPending) void this.collectGarbage();
+  }
+
+  /** Run before the main view reads a canvas: who else works on it ends first (canvas/other-canvases.ts). */
+  readonly beforeLoad: Array<(canvasId: string) => Promise<void>> = [];
+  /** Once no switch to another canvas is under way. */
+  async settled(): Promise<void> {
+    while (this.switching) await this.switching.catch(() => undefined);
+  }
+
   async refreshTree(): Promise<void> {
     if (!this.repo || !this.current) return;
     this.tree = await this.repo.tree(this.current.workspaceId);
@@ -299,6 +309,7 @@ export class Session {
   }
 
   private async load(canvasId: string): Promise<void> {
+    for (const f of this.beforeLoad) await f(canvasId);
     const loaded = await this.repo!.loadCanvas(canvasId);
     this.editor.select([]);
     this.doc.load(loaded.objects, loaded.space);

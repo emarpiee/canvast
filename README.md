@@ -722,9 +722,9 @@ A fill of objects also has:
 
 | Option | What it does |
 | --- | --- |
-| Look | A ready-made one to start from: Wallpaper, Scattered, Fabric, Gift wrap, Mirrored tiles, Pinwheel, Rings or Kaleidoscope |
+| Look | A ready-made one to start from: Wallpaper, Scattered, Fabric, Gift wrap, Mirrored tiles, Pinwheel, Rings or Kaleidoscope; **Garden** and **Night** come with a colour under them and small copies in the gaps |
 | Grid | In rows, as bricks (rows or columns), **Scattered** (even, with no grid to be seen), **Mirrored** (edges meet), **Pinwheel** (a quarter turn each), or round the middle: **Rings** and **Kaleidoscope** |
-| Fillers | Small objects in the gaps between the others, under them |
+| Fillers | Small objects in the gaps between the others, under them: in the widest gaps, or between neighbours |
 | On resize | The pattern grows with the shape, or keeps its size |
 | Make a seamless tile | One repeat of it as a rectangle beside the shape: export that, and it repeats edge to edge |
 
@@ -2897,6 +2897,8 @@ Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Cod
 | Your files | Before an agent sees the names of your files, reads them or puts one on a canvas, canvast asks **Let … use your files?** It asks once for each agent; your answer, **Allow** or **Cancel**, holds until the agent disconnects. Canvases with files on them count: their items' names are the files' |
 | What asks you first | Deleting for good (*Delete everywhere*, Library items, canvases, boards), hidden items, replacing the workspace and writing files to the disk: canvast shows the agent's name (**Claude Code wants to…**, or **An AI agent wants to…** when it gives none) with **Allow** and **Cancel**. Deleting things from a canvas does not ask: Undo brings them back |
 | What it never does | Passwords, unlocking hidden items, these settings, sharing on the network and erasing the trash for good stay yours |
+| When it waits for you | If canvast is not the window you are in, the system tells you (**… is waiting for you**) and canvast's window asks for attention (the desktop app; a browser once it may show notifications). The agent is told you have not answered yet, and takes your answer when it asks again |
+| Which canvas | Any one, open or not: you can work on another canvas, or in the Library, and it stays on its own. Nothing it does lands on yours, and your view never moves |
 | Only look | **Agents read-only**: it can list, search and read, and changes nothing |
 | Where it connects | To the canvast tools on this computer only (127.0.0.1), and only while it is on |
 | Several agents | As many at once as you like, on this computer with the same pairing code: each starts its own tools, the first holds the place canvast connects to and the others go through it. When it leaves, another takes its place |
@@ -3009,7 +3011,8 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | AI agents | With no window only through the desktop app and the canvast tools; in a browser, canvast must be open |
 | AI agents | `svg.insert` as shapes leaves out the SVG's texts and pictures (as a picture it keeps them, in the library), and `<pattern>` fills; its text, and a path's, is 100,000 characters at most |
 | AI agents | `read.image` is 2,000 px on its longest side at most; a big one with photos comes as JPEG. An agent started before canvast was updated must be started again to see pictures |
-| AI agents | The canvast tools need Node.js 20 or later; a command that waits for you times out for the agent after two minutes |
+| AI agents | The canvast tools need Node.js 20 or later |
+| AI agents | On a canvas you do not have open, an agent draws, edits, reads and sees; the clipboard, exports, picture adjustments, bookmarks and comic pages are for the open one. Its undo steps there last while canvast keeps the canvas ready (the last three) |
 | AI agents | canvast with no window needs the desktop app and a workspace not open in another canvast; `export` exports the canvas the workspace opens on, all of it |
 | AI agents | Off the view, the pointer finds only items in the canvas's own space, not items deep inside a nested frame (the info bar and the list still say what it did) |
 | Concealed folders | A view filter, not privacy: no password, nothing encrypted, the files stay readable on the disk. The canvas's font list and texture picker still offer their items |
@@ -3335,6 +3338,8 @@ Every action of canvast is a command with a fixed name (`edit.undo`, `library.mo
 | `command_batch` | Several in order, stopping at the first that fails (or not); not one undo step |
 | `canvast_<group>` | While canvast is connected, one tool per group of commands (`canvast_library`, `canvast_text`, …), so the agent's tool list reads like the app: each runs one of its group's commands, and is marked read-only or destructive from their risks |
 
+Each of the last three takes `canvas`, the id of the canvas to work on (`read.canvases`). Left out, it is the one the agent worked on last, else the one open; an answer from a canvas that is not open names it. A command only for the screen (the clipboard, a panel) says so and does nothing there.
+
 The notes editor's keys, buttons and drags are commands too (`notes.bold`, `notes.undo`, `notes.cells` for a table's selected cells, `notes.moveBlock`), on the note used last. A stroke or a drag on the canvas ends in `canvas.gesture`, a drop in `canvas.drop`, and a paste in `edit.pasted`; those take what is in the page, so they are the person's only.
 
 Canvas items can be placed and set by their numbers too, without a drag:
@@ -3346,7 +3351,7 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `paint.set` | The fill or outline: a colour, a gradient, or (a fill) a pattern of the canvas's own items, live: each item, group or sheet is one motif |
 | `edit.linkedCopy`, `fill.makeTile` | A copy that follows its original; one seamless tile of a shape's pattern |
 | `path.create` | A path from SVG path data (`d`), curves too |
-| `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn. Gradients, opacity and clip paths are kept; what would run or reach outside it (scripts, links) is taken out |
+| `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn. The answer lists its named parts with their ids. Gradients, opacity and clip paths are kept; what would run or reach outside it (scripts, links) is taken out |
 | `path.getNodes`, `path.setNodes` | A path's points and curve handles, read and set |
 | `picture.insert` | A picture from its data (PNG, JPEG, WebP, GIF), `locked` and see-through if wanted, to draw over. Its file goes into the library, so canvast asks you first |
 | `picture.trace` | A picture as flat colour shapes over it: 2 to 32 colours, three levels of detail |

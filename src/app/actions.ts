@@ -2422,7 +2422,9 @@ export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewSta
     const ids = new Map<number, string>(), size = new Map<number, number>();
     for (const s of svg.shapes) for (const [n] of s.within ?? []) size.set(n, (size.get(n) ?? 0) + 1);
     objs = objs.map((o, i) => {
-      const of = (svg.shapes[i]!.within ?? []).filter(([n]) => size.get(n)! > 1).slice(0, 12);
+      const parts = svg.shapes[i]!.within ?? [], of = parts.filter(([n]) => size.get(n)! > 1).slice(0, 12);
+      const alone = parts.find(([n]) => size.get(n) === 1)?.[1]; // (a named part of one shape is that shape, by that name)
+      if (alone) o = { ...o, name: alone };
       if (!of.length) return o;
       const groups = of.map(([n]) => ids.get(n) ?? ids.set(n, newObjectId()).get(n)!);
       return { ...o, groups, groupNames: Object.fromEntries(of.map(([, name], k) => [groups[k]!, name])) } as CanvasObject;

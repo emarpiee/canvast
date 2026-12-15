@@ -51,6 +51,15 @@ export interface RunContext {
   progress?: (fraction: number, message?: string) => void;
   /** A long command stops when this is aborted, leaving things as they were. */
   signal?: AbortSignal;
+  /** Where an outside caller's command runs (an AI agent's canvas), asked before each one; a sentence when it cannot. */
+  at?: (c: ResolvedCommand | undefined, id: string) => Promise<Place | string>;
+  /** Runs a part of the command there (set from `at`). */
+  stage?: Place["stage"];
+}
+export interface Place {
+  stage<T>(fn: () => T): T;
+  /** The command ended: its answer, as the caller gets it. */
+  done(r: Result): Promise<Result>;
 }
 
 /** The common reasons a command cannot run now; a command may give any other sentence. */

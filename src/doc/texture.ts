@@ -26,6 +26,9 @@ export const isRadial = (t: TileType): boolean => t === "rings" || t === "kaleid
 const gridOf = (t: TileType): GridType => (t === "hex-h" || t === "hex-v" ? t : "rect");
 export type TileAlign = "start" | "center" | "end";
 
+/** `place`: in the widest gaps (absent), or halfway between two neighbours (`between`). */
+export interface Filler { readonly ids: readonly string[]; readonly size: number; readonly place?: "between" }
+
 export interface TexturePaint {
   readonly type: "texture";
   readonly src: TextureSource;
@@ -50,7 +53,7 @@ export interface TexturePaint {
   /** The pattern keeps its size on the canvas when the shape is resized (else it grows and shrinks with it). */
   readonly fixed?: true;
   /** Small motifs in the gaps between the others, under them: each item, group or sheet one, `size` a share of a tile. */
-  readonly filler?: { readonly ids: readonly string[]; readonly size: number };
+  readonly filler?: Filler;
   /** Each repeated copy varied by its own random values (ADR 0173); absent: every copy the same. */
   readonly vary?: TextureVary;
 }
@@ -263,6 +266,30 @@ export const MAX_ROUND = 6000;
 const PAIRS = 6;
 
 /**
+ * Where the fillers of one motif go, from its middle: the points farthest from every motif round them (the middle of the circle through
+ * three neighbours). Brick rows and columns have two a motif, one each side of where two of a line meet; too near each other for their
+ * size, or with no such point, one halfway.
+ */
+function gapsOf(grid: GridType, w: number, h: number, size: number, between: boolean): ReadonlyArray<readonly [number, number]> {
+  if (grid === "rect") return between ? [[w / 2, 0]] : [[w / 2, h / 2]];
+  const [across, along] = grid === "hex-v" ? [w, h] : [h, w];
+  const off = between ? 0 : across / 2 - (along * along) / (8 * across);
+  const two = 2 * off >= size * 1.1 ? [off, -off] : [0];
+  return two.map((o) => (grid === "hex-v" ? [o, along / 2] : [along / 2, o]));
+}
+
+/** For place `q` of `m` on a ring: the first motif from `from` on that is not beside itself, in the ring or against the one within; else the one with the fewest such. */
+function besideNone(count: number, from: number, inner: readonly number[], now: readonly number[], q: number, m: number): number {
+  const at = (q / m) * inner.length, near = [now[q - 1], q === m - 1 ? now[0] : undefined, inner[Math.floor(at)], inner[Math.ceil(at) % inner.length]];
+  let best = mod(from, count), least = Infinity;
+  for (let i = 0; i < count && least > 0; i++) {
+    const s = mod(from + i, count), n = near.filter((x) => x === s).length;
+    if (n < least) (best = s), (least = n);
+  }
+  return best;
+}
+
+/**
  * Every copy of `t` that is in cells `i0`..`i1` × `j0`..`j1` of its layout, or, laid round a middle, all of them: the fillers first, as they lie
  * under the others. `sizes` is the width ÷ height of each motif and each filler. The one place copies are put: the canvas, the colour deep
  * inside a shape and the SVG all ask it.
@@ -281,7 +308,9 @@ export function eachCopy(t: TexturePaint, l: Layout, sizes: { readonly main: rea
     if (!n || !l.mid || !(cellW > 0 && cellH > 0)) return;
     const pairs = t.tile === "kaleidoscope", rings = Math.ceil((l.reach ?? 0) / cellH) + 1;
     if ((Math.PI * rings * rings * cellH) / cellW > MAX_ROUND) return;
+    let inner: number[] = [], now: number[] = []; // (the motifs of the ring within, and of this one so far)
     for (const filling of [true, false]) for (let r = 0; r <= rings; r++) {
+      (inner = now), (now = []);
       const radius = r * cellH, room = r === 0 ? 1 : Math.max(1, Math.floor((2 * Math.PI * radius) / cellW)), m = r > 0 && pairs ? 2 * PAIRS * Math.max(1, Math.round(room / (2 * PAIRS))) : room;
       const step = 360 / m;
       for (let q = 0; q < m; q++) {
@@ -292,8 +321,9 @@ export function eachCopy(t: TexturePaint, l: Layout, sizes: { readonly main: rea
           if (sizes.filler.length) small(v.seed, pairs ? 0 : q, r, 1, ...put(radius + cellH / 2, at + step / 2), at + step / 2 + 90);
           continue;
         }
+        const count = v.each ? n : 1, src = v.order === "shuffle" ? Math.floor(u(1) * count) % count : pairs ? mod(r, count) : besideNone(count, q + 2 * r, inner, now, q, m);
+        now.push(src);
         if (v.skip > 0 && u(0) < v.skip) continue;
-        const count = v.each ? n : 1, src = v.order === "shuffle" ? Math.floor(u(1) * count) % count : mod(pairs ? r : q + 2 * r, count);
         const a = sizes.main[src]!, crowd = r > 0 ? Math.min(1, (2 * Math.PI * radius) / m / cellW) : 1; // (more of them than have room: smaller)
         const [w, h] = fit(a, l.tw * crowd, l.th * crowd), s = (what: number, by: number): number => (u(what) * 2 - 1) * by || 0;
         const turn = s(2, v.rotation), [x, y] = put(radius + s(4, v.jitter) * (gap === undefined ? cellH : Math.max(0, cellH - h - gap)), at);
@@ -303,6 +333,7 @@ export function eachCopy(t: TexturePaint, l: Layout, sizes: { readonly main: rea
     return;
   }
   const period = varyPeriod(v, n, t.tile), slots = grid === "rect" ? 1 : 2, spread = t.tile === "scatter" ? scatterIn(v.seed, period, cellH / cellW) : null;
+  const gaps = gapsOf(grid, cellW, cellH, side * (t.filler?.size ?? 0), t.filler?.place === "between");
   const paints = colours > 1 ? apartIn(v.seed + 1009, colours, period, grid) : null;
   for (const filling of sizes.filler.length ? [true, false] : [false]) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const a = mod(i, period), b = mod(j, period), cell = b * period + a;
@@ -310,7 +341,7 @@ export function eachCopy(t: TexturePaint, l: Layout, sizes: { readonly main: rea
       const x = i * l.cw + tx + l.tw / 2, y = j * l.ch + ty + l.th / 2;
       if (filling) {
         if (spread) small(v.seed, a, b, slot, x + spread.gx[cell]! * cellW, y + spread.gy[cell]! * cellH);
-        else small(v.seed, a, b, slot, x + (grid === "hex-v" ? 0 : cellW / 2), y + (grid === "hex-h" ? 0 : cellH / 2));
+        else gaps.forEach(([gx, gy], s) => small(v.seed, a, b, slot + 2 * s, x + gx, y + gy));
         return;
       }
       const c = copyAt(v, n, i, j, slot, t.tile);
@@ -342,21 +373,26 @@ export function eachCopy(t: TexturePaint, l: Layout, sizes: { readonly main: rea
 }
 
 /** Ready-made looks: what each sets; the objects, the colours, the fillers and what is under them stay as they are. */
-export const LOOKS: ReadonlyArray<{ readonly id: string; readonly label: string; readonly set: Partial<Pick<TexturePaint, "tile" | "scale" | "spacing" | "rotation">>; readonly vary: Partial<TextureVary> }> = [
+export const LOOKS: ReadonlyArray<{ readonly id: string; readonly label: string; readonly set: Partial<Pick<TexturePaint, "tile" | "scale" | "spacing" | "rotation">>; readonly vary: Partial<TextureVary>; /** Its own colour under them, and small copies of the same motifs in the gaps: for a pattern with none. */ readonly background?: string; readonly small?: number }> = [
   { id: "wallpaper", label: "Wallpaper", set: { tile: "hex-v", scale: 0.9, spacing: [0.35, 0.35] }, vary: { each: true, order: "apart", flip: true, gap: 0.1 } },
   { id: "scattered", label: "Scattered", set: { tile: "scatter", scale: 0.75, spacing: [0.2, 0.2] }, vary: { each: true, order: "apart", rotation: 180, size: 0.25, gap: 0.05 } },
-  { id: "fabric", label: "Fabric", set: { tile: "hex-h", scale: 0.4, spacing: [0.7, 0.7] }, vary: { each: true, order: "sequence" } },
+  { id: "fabric", label: "Fabric", set: { tile: "hex-h", scale: 0.4, spacing: [0.7, 0.7] }, vary: { each: true, order: "apart" } },
   { id: "giftwrap", label: "Gift wrap", set: { tile: "hex-h", scale: 0.8, spacing: [0.25, 0.25], rotation: -30 }, vary: { each: true, order: "apart", rotation: 12, size: 0.1, gap: 0.05 } },
-  { id: "tiles", label: "Mirrored tiles", set: { tile: "mirror", scale: 1, spacing: [0, 0] }, vary: { each: false } },
-  { id: "pinwheel", label: "Pinwheel", set: { tile: "pinwheel", scale: 0.8, spacing: [0.1, 0.1] }, vary: { each: true, order: "sequence" } },
+  { id: "tiles", label: "Mirrored tiles", set: { tile: "mirror", scale: 1, spacing: [0.15, 0.15] }, vary: { each: false } },
+  { id: "pinwheel", label: "Pinwheel", set: { tile: "pinwheel", scale: 0.8, spacing: [0.1, 0.1] }, vary: { each: true, order: "apart" } },
   { id: "rings", label: "Rings", set: { tile: "rings", scale: 0.6, spacing: [0.15, 0.15] }, vary: { each: true, order: "sequence" } },
   { id: "kaleidoscope", label: "Kaleidoscope", set: { tile: "kaleidoscope", scale: 0.6, spacing: [0.1, 0.1] }, vary: { each: true, order: "sequence" } },
+  { id: "garden", label: "Garden", set: { tile: "hex-v", scale: 0.9, spacing: [0.4, 0.4] }, vary: { each: true, order: "apart", flip: true, rotation: 10, gap: 0.1 }, background: "#f6f0e1", small: 0.3 },
+  { id: "night", label: "Night", set: { tile: "scatter", scale: 0.75, spacing: [0.25, 0.25] }, vary: { each: true, order: "apart", rotation: 180, size: 0.2, gap: 0.05 }, background: "#1f2a44", small: 0.25 },
 ];
 export function withLook(t: TexturePaint, id: string): TexturePaint {
   const look = LOOKS.find((l) => l.id === id);
   if (!look) return t;
-  const { whole: _w, ...rest } = t, v = varyOf(t);
-  return { ...rest, mode: "tile", rotation: 0, offset: [0, 0], align: "center", ...look.set, vary: { ...noVary(v.seed), ...look.vary, ...(v.colours ? { colours: v.colours } : {}) } };
+  const { whole: _w, background: under, filler, ...rest } = t, v = varyOf(t), ids = t.src.kind === "objects" ? t.src.ids : null;
+  // (what another look put there goes with it; what was chosen stays)
+  const background = LOOKS.some((l) => l.background === under) ? look.background : (under ?? look.background);
+  const own = filler && !LOOKS.some((l) => l.small === filler.size && filler.ids.join() === ids?.join()) ? filler : look.small && ids ? { ids, size: look.small } : undefined;
+  return { ...rest, ...(background ? { background } : {}), ...(own ? { filler: own } : {}), mode: "tile", rotation: 0, offset: [0, 0], align: "center", ...look.set, vary: { ...noVary(v.seed), ...look.vary, ...(v.colours ? { colours: v.colours } : {}) } };
 }
 /** The items of the canvas a texture is made of, its fillers too. */
 export const sourceIds = (t: TexturePaint): readonly string[] => [...(t.src.kind === "objects" ? t.src.ids : []), ...(t.filler?.ids ?? [])];
@@ -405,7 +441,7 @@ export function isTextureValid(v: unknown): v is TexturePaint {
 }
 
 const idsOk = (v: unknown): v is string[] => Array.isArray(v) && v.length >= 1 && v.length <= MAX_SOURCE_OBJECTS && v.every((i) => typeof i === "string" && i.length > 0);
-const isFillerValid = (v: unknown): boolean => typeof v === "object" && v !== null && idsOk((v as Record<string, unknown>)["ids"]) && fin((v as Record<string, unknown>)["size"], MIN_FILLER, 1);
+const isFillerValid = (v: unknown): boolean => typeof v === "object" && v !== null && idsOk((v as Record<string, unknown>)["ids"]) && fin((v as Record<string, unknown>)["size"], MIN_FILLER, 1) && [undefined, "between"].includes((v as Record<string, unknown>)["place"] as undefined);
 
 function isVaryValid(v: unknown): v is TextureVary {
   if (typeof v !== "object" || v === null) return false;
@@ -454,12 +490,15 @@ export function textureFrom(v: Readonly<Record<string, unknown>>, sources: (ids:
   }
   if (t["filler"] !== undefined) {
     const f = t["filler"] as Record<string, unknown>;
-    if (typeof f !== "object" || !idsOk(f["ids"])) return bad("filler", 'small motifs for the gaps: {"ids": [items, sheets or groups], "size": 0.05 to 1 of a tile}');
+    if (typeof f !== "object" || !idsOk(f["ids"])) return bad("filler", 'small motifs for the gaps: {"ids": [items, sheets or groups], "size": 0.05 to 1 of a tile, "place": gaps or between}');
     const ids = sources(f["ids"]);
     if (typeof ids === "string") return ids;
     if (f["size"] !== undefined && !fin(f["size"], MIN_FILLER, 1)) return bad("filler.size", `${MIN_FILLER} to 1, a share of a tile`);
-    t["filler"] = { ids, size: f["size"] ?? 0.3 };
+    if (f["place"] !== undefined && f["place"] !== "gaps" && f["place"] !== "between") return bad("filler.place", "gaps (the widest, the default) or between (halfway between neighbours)");
+    t["filler"] = { ids, size: f["size"] ?? 0.3, ...(f["place"] === "between" ? { place: "between" } : {}) };
   }
+  // (three motifs or more: never the same side by side, unless an order is asked for)
+  if (src.kind === "objects" && typeof look !== "string" && (s!["ids"] as string[]).length >= 3 && (t["vary"] as Record<string, unknown> | undefined)?.["order"] === undefined && (t["vary"] === undefined || typeof t["vary"] === "object")) t["vary"] = { order: "apart", ...(t["vary"] as object) };
   if (t["vary"] !== undefined) {
     if (typeof t["vary"] !== "object") return bad("vary", "a set of named values");
     const base = { ...noVary(), each: src.kind === "objects", ...(start.vary ?? {}) }, r: Record<string, unknown> = { ...base, ...given(t["vary"] as Record<string, unknown>) };

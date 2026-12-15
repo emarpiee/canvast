@@ -102,7 +102,8 @@ const VARY_CHOICES: readonly Choice[] = [
   { key: "vgap", label: "Overlap", tiled: true, items: [["may", "Allowed"], ["never", "Never"]], get: (t) => (varied(t).gap === undefined ? "may" : "never"), set: (t, v) => { const { gap, ...rest } = varied(t); return { ...t, vary: v === "never" ? { ...rest, gap: gap ?? 0.05 } : rest }; } },
   { key: "vflip", label: "Random flip", tiled: true, items: [["no", "No"], ["yes", "Yes"]], get: (t) => (varied(t).flip ? "yes" : "no"), set: (t, v) => withVary(t, { flip: v === "yes" }) },
 ];
-const SELECTS = [...CHOICES, ...VARY_CHOICES];
+const FILLER_PLACE: Choice = { key: "fplace", label: "Fillers go", tiled: true, items: [["gaps", "In the widest gaps"], ["between", "Between neighbours"]], get: (t) => t.filler?.place ?? "gaps", set: (t, v) => { if (!t.filler) return t; const { place: _p, ...rest } = t.filler; return { ...t, filler: v === "between" ? { ...rest, place: "between" } : rest }; } };
+const SELECTS = [...CHOICES, ...VARY_CHOICES, FILLER_PLACE];
 
 export interface TextureEditorOptions {
   kind: "image" | "objects";
@@ -149,6 +150,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
       ${select(CHOICES[4]!)}
       <div class="adj-row" data-tex-row="filler" data-tiled><span class="adj-label" title="Small objects in the gaps between the others">Fillers</span><span class="tex-parts"><button type="button" class="colour-save" data-tex-filler title="Select small objects to put in the gaps"></button><button type="button" class="colour-save" data-tex-filler-off aria-label="No fillers" title="No fillers">${ICONS.x}</button></span></div>
       ${number(FILLER_SIZE)}
+      ${select(FILLER_PLACE)}
       ${o.kind === "objects" ? `<div class="adj-row" data-tex-row="colours" data-tiled><span class="adj-label" title="Each copy in one of these, in place of its main colour">Colours</span><span class="tex-parts" data-tex-colours></span></div>` : ""}
       <div class="adj-row" data-tex-row="background" data-tiled><label class="adj-label" title="Double-click for none" for="tex-background">Background</label><button type="button" class="set-colour" id="tex-background" data-tex-background aria-haspopup="dialog" aria-expanded="false" aria-label="Background colour" title="The colour under the tiles"><span class="set-colour-dot"></span><span class="set-colour-hex"></span></button></div>
       <p class="tex-vary-title" data-tiled>Vary each copy</p>
@@ -175,7 +177,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     const filler = q("[data-tex-filler]");
     filler.textContent = t.filler ? hooks?.describe({ kind: "objects", ids: t.filler.ids }) ?? "" : "Select objects";
     q("[data-tex-filler-off]").hidden = !t.filler;
-    q('[data-tex-row="fsize"]').hidden = !tiled || !t.filler;
+    for (const k of ["fsize", "fplace"]) q(`[data-tex-row="${k}"]`).hidden = !tiled || !t.filler;
     const size = el.querySelector<HTMLInputElement>('[data-tex-num="fsize"]')!;
     if (document.activeElement !== size) size.value = String(Math.round(FILLER_SIZE.get(t)));
     const colours = el.querySelector<HTMLElement>("[data-tex-colours]"), list = t.vary?.colours ?? [];
@@ -255,7 +257,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
   });
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
   q("[data-tex-filler]").addEventListener("click", () => void hooks!.pickSource("objects").then((src) => {
-    if (t && src?.kind === "objects") change({ ...t, filler: { ids: src.ids, size: t.filler?.size ?? 0.3 } }, true);
+    if (t && src?.kind === "objects") change({ ...t, filler: { size: 0.3, ...t.filler, ids: src.ids } }, true);
   }));
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
   q("[data-tex-filler-off]").addEventListener("click", () => {

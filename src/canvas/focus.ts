@@ -1,6 +1,10 @@
 import type { CanvasActions } from "../app/canvas-commands";
 import type { EditorState } from "../app/editor-state";
+import type { DrawHost } from "../app/draw-commands";
+import type { ViewState } from "../app/view-state";
 import type { DocumentStore } from "../doc/document-store";
+import type { TextureHost } from "../render/texture";
+import type { FrameIndex } from "../scene/frame-index";
 
 /**
  * Which view of a canvas is in use (the main view, or a pinned one in Pins that was pressed last), ADR 0208: every command, key and menu
@@ -9,6 +13,29 @@ import type { DocumentStore } from "../doc/document-store";
  * view's changes.
  */
 interface View { id: string; actions: CanvasActions | null; editor: EditorState; doc: DocumentStore; offs: Array<() => void> }
+/** A view of a canvas with all that a command may work on (an AI agent's: `onStage`). */
+export interface CanvasView { readonly id: string; readonly doc: DocumentStore; readonly editor: EditorState; readonly view: ViewState; readonly index: FrameIndex; readonly actions: CanvasActions; readonly bar: object; readonly draw: DrawHost; readonly texture: TextureHost }
+let stage: CanvasView | null = null;
+/**
+ * `fn` with every command, bar and panel on this view, whatever view the person uses: an AI agent's command, which may be on a canvas that
+ * is not on the screen. While `fn` runs only: what it goes on with later asks for it again (`keepStage`), or has the view's own parts.
+ */
+export function onStage<T>(v: CanvasView | null, fn: () => T): T {
+  const was = stage;
+  stage = v;
+  try {
+    return fn();
+  } finally {
+    stage = was;
+    if (v && v.id !== "main" && !was) tell(); // (a bar that followed the command shows the person's view again)
+  }
+}
+export const staged = (): CanvasView | null => stage;
+/** What runs a later part of a command where its first part ran. */
+export const keepStage = (): (<T>(fn: () => T) => T) => {
+  const v = stage;
+  return (fn) => (v ? onStage(v, fn) : fn());
+};
 let views: View[] = [];
 let focused = "main";
 const heard = { editor: new Set<() => void>(), redraw: new Set<() => void>(), doc: new Set<(...a: unknown[]) => void>() };
@@ -39,8 +66,11 @@ export const focusCanvasView = (id: string): void => {
   tell(); // (what follows the view in use shows it)
 };
 export const focusedCanvasView = (): string => focused;
-const inUse = (): View => views.find((v) => v.id === focused) ?? views.find((v) => v.id === "main")!;
+const inUse = (): Pick<View, "actions" | "editor" | "doc"> => stage ?? views.find((v) => v.id === focused) ?? views.find((v) => v.id === "main")!;
 const mainView = (): View => views.find((v) => v.id === "main")!;
+
+/** The editor and document a command of the view in use works on, themselves (kept through what it waits for). */
+export const partsInUse = (): { editor: EditorState; doc: DocumentStore } => inUse();
 
 /** The actions of the view in use, as one object (the registry's commands read it at each call). */
 export function routedActions(): CanvasActions {
@@ -50,7 +80,7 @@ export function routedActions(): CanvasActions {
 /** Whether the app's panels are open is the app's, not a view's: it stays with the main view's editor. */
 const APP_FLAGS = new Set(["adjustOpen", "layersOpen", "bookmarksOpen", "tagsOpen", "stylesOpen", "stylesTab", "patternOpen"]);
 /** One object standing for the view in use's `T`: it reads and writes that one; `subscribe` hears every view (and a change of view). */
-function forward<T extends object>(of: (v: View) => T, subs: Record<string, Set<(...a: never[]) => void>>): T {
+function forward<T extends object>(of: (v: Pick<View, "editor" | "doc">) => T, subs: Record<string, Set<(...a: never[]) => void>>): T {
   return new Proxy({} as T, {
     get: (_t, k) => {
       const set = typeof k === "string" ? subs[k] : undefined;
@@ -71,11 +101,26 @@ export const editorInUse: EditorState = forward((v) => v.editor, { subscribe: he
 /** The document of the view in use. */
 export const docInUse: DocumentStore = forward((v) => v.doc, { subscribe: heard.doc as Set<(...a: never[]) => void> });
 
+/** One part of the main view, or of the view an AI agent's command runs on: for what never follows a pinned view (the Properties bar, the Layers). */
+export function mainOrStaged<T extends object>(main: T, of: (v: CanvasView) => T): T {
+  const now = (k: string | symbol): Record<string | symbol, unknown> => (stage && !(typeof k === "string" && APP_FLAGS.has(k)) ? of(stage) : main) as Record<string | symbol, unknown>;
+  return new Proxy(main, {
+    get: (_t, k) => {
+      const target = now(k), v = target[k];
+      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+    set: (_t, k, value) => {
+      now(k)[k] = value;
+      return true;
+    },
+  });
+}
+
 /** The Actions bar's actions of each view (ui/context-bar.ts), by view. */
 const barActions = new Map<string, object>();
 export const setBarActions = (id: string, actions: object): void => void barActions.set(id, actions);
 export const dropBarActions = (id: string): void => void barActions.delete(id);
 /** The Actions bar's actions of the view in use, as one object. */
 export function routedBarActions<T extends object>(): T {
-  return new Proxy({} as T, { get: (_t, k) => (barActions.get(focused) ?? barActions.get("main"))![k as never] });
+  return new Proxy({} as T, { get: (_t, k) => ((stage?.bar ?? barActions.get(focused) ?? barActions.get("main")) as object)[k as never] });
 }

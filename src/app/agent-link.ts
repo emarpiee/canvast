@@ -1,6 +1,6 @@
 import type { CommandRegistry } from "../commands/registry";
 import { MAX_BATCH } from "../commands/registry";
-import type { Options, Result } from "../commands/types";
+import type { Options, Result, RunContext } from "../commands/types";
 
 /**
  * The link to AI agents (ADR 0205). An agent (an MCP client) talks to the canvast tools on this computer (`canvast-tools mcp`), and the
@@ -23,18 +23,16 @@ export interface AgentLinkDeps {
   say(text: string): void;
   /** Whether it is connected changed (what shows it on the screen). */
   changed?(connected: boolean): void;
-  /** Start noting what the canvas's items do; the function returned stops and tells (what a run made, changed or removed). */
-  watch?: Watch;
-  /** The groups these items are in (the outermost of each), and those in none. */
-  groupsOf?(ids: readonly string[]): { groups: Array<{ id: string; name: string; items: number }>; loose: string[] };
-  /** A call was answered: what it asked and what came of it (what shows the person where the agent works). */
-  ran?(method: string, params: unknown, result: unknown): void;
+  /** A call answered as the agent gets it (`answer`, on the canvas it works on, with what it did there). */
+  call(method: string, params: unknown, readOnly: boolean): Promise<unknown>;
 }
 
 /** A batch's answer lists the ids it touched up to this many of each; past it, only how many (`madeCount` and the rest). */
 const FEW_IDS = 20;
 
 export type Touched = { made: string[]; changed: string[]; removed: string[] };
+/** The groups these items are in (the outermost of each), and those in none. */
+export type GroupsOf = ((ids: readonly string[]) => { groups: Array<{ id: string; name: string; items: number }>; loose: string[] }) | undefined;
 export type Watch = () => () => Touched;
 
 export interface AgentLink {
@@ -47,7 +45,7 @@ export interface AgentLink {
  * An answer as it is sent: past FEW_IDS items, those in groups are told as their groups (id, name, how many), which every command takes in
  * place of their ids. A batch told step by step does not list everything once more for the whole.
  */
-export function short(result: unknown, groupsOf: AgentLinkDeps["groupsOf"]): unknown {
+export function short(result: unknown, groupsOf: GroupsOf): unknown {
   if (!result || typeof result !== "object" || Array.isArray(result)) return result; // (a list, as the commands' is, stays one)
   const out = { ...(result as Record<string, unknown>) };
   const steps = Array.isArray(out["results"]) ? (out["results"] as unknown[]) : null;
@@ -59,7 +57,7 @@ export function short(result: unknown, groupsOf: AgentLinkDeps["groupsOf"]): unk
       delete out[k];
     } else if (ids.length > FEW_IDS && groupsOf) {
       const { groups, loose } = groupsOf(ids as string[]);
-      if (groups.length) Object.assign(out, { [k]: loose, [`${k}Count`]: ids.length, [`${k}Groups`]: groups });
+      if (groups.length) Object.assign(out, { [k]: loose.length ? loose : undefined, [`${k}Count`]: ids.length, [`${k}Groups`]: groups });
     }
   }
   if (steps) out["results"] = steps.map((s) => short(s, groupsOf));
@@ -74,7 +72,7 @@ const seen = (r: Record<string, unknown>, pictures: boolean): Record<string, unk
 /** The agent's name its calls carry (the canvast tools give it, from the agent's own program). */
 const agentOf = (p: Record<string, unknown>): { agent?: string } => (typeof p["agent"] === "string" && p["agent"].trim() ? { agent: p["agent"].trim().slice(0, 60) } : {});
 
-export async function answer(registry: CommandRegistry, method: string, params: unknown, readOnly: boolean, watch?: Watch): Promise<unknown> {
+export async function answer(registry: CommandRegistry, method: string, params: unknown, readOnly: boolean, watch?: Watch, at?: RunContext["at"]): Promise<unknown> {
   registry.readOnlyCallers = readOnly;
   const p = (params ?? {}) as { id?: unknown; options?: unknown; steps?: unknown; filter?: unknown; stopOnError?: unknown; details?: unknown; pictures?: unknown };
   if (method === "list") return registry.list(typeof p.filter === "string" ? p.filter : "");
@@ -90,7 +88,7 @@ export async function answer(registry: CommandRegistry, method: string, params: 
   };
   if (method === "run") {
     if (typeof p.id !== "string") throw new Error('"run" needs the id of a command.');
-    const r = seen(await told(() => registry.execute(String(p.id), (p.options ?? {}) as Options, { caller: "agent", ...agentOf(p as Record<string, unknown>) })), p.pictures === true) as unknown as Result;
+    const r = seen(await told(() => registry.execute(String(p.id), (p.options ?? {}) as Options, { caller: "agent", ...agentOf(p as Record<string, unknown>), ...(at ? { at } : {}) })), p.pictures === true) as unknown as Result;
     // (an edit of items that touched none says so, rather than a bare ok: B28)
     const c = registry.get(p.id);
     const quiet = r.ok && !["made", "changed", "removed", "value", "note"].some((k) => (r as Record<string, unknown>)[k] !== undefined);
@@ -99,7 +97,7 @@ export async function answer(registry: CommandRegistry, method: string, params: 
   if (method === "batch") {
     if (!Array.isArray(p.steps)) throw new Error('"batch" needs its steps: [{ id, options }].');
     if (p.steps.length > MAX_BATCH) throw new Error(`A batch has at most ${MAX_BATCH} steps.`);
-    const r = await told(() => registry.batch(p.steps as Array<{ id: string; options?: Options }>, { caller: "agent", ...agentOf(p as Record<string, unknown>) }, p.stopOnError !== false));
+    const r = await told(() => registry.batch(p.steps as Array<{ id: string; options?: Options }>, { caller: "agent", ...agentOf(p as Record<string, unknown>), ...(at ? { at } : {}) }, p.stopOnError !== false));
     r.results = r.results.map((x) => seen(x as unknown as Record<string, unknown>, p.pictures === true) as unknown as Result);
     if (p.details === true) return r;
     // (short by default: only the steps that failed or have something to say, by their number; what was made is told once for the batch)
@@ -163,17 +161,8 @@ export function mountAgentLink(deps: AgentLinkDeps): AgentLink {
         return;
       }
       const id = req.id;
-      void answer(deps.registry, String(req.method), req.params, deps.readOnly(), deps.watch).then(
-        (result) => {
-          deps.ran?.(String(req.method), req.params, result);
-          if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ id, result: short(result, deps.groupsOf) }));
-        },
-        (err: unknown) => {
-          const error = (err as Error)?.message ?? String(err);
-          deps.ran?.(String(req.method), req.params, { ok: false, error });
-          if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ id, error }));
-        },
-      );
+      const send = (a: object): void => void (sock.readyState === WebSocket.OPEN && sock.send(JSON.stringify({ id, ...a })));
+      void deps.call(String(req.method), req.params, deps.readOnly()).then((result) => send({ result }), (err: unknown) => send({ error: (err as Error)?.message ?? String(err) }));
     };
     sock.onclose = () => {
       if (ws !== sock) return;

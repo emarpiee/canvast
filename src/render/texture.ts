@@ -510,7 +510,7 @@ const MAX_VIEW_COPIES = 6000;
 const marginOf = (t: TexturePaint): number => (t.tile === "scatter" ? 3 : 2);
 
 /** What a drawing of a pattern's copies depends on, beside their size. */
-const lookKey = (t: TexturePaint, l: Layout): string => `${JSON.stringify(varyOf(t))}|${t.tile}|${t.background ?? ""}|${t.filler?.size ?? ""}|${l.tw}|${l.th}|${l.cw}|${l.ch}|${l.tiles}`;
+const lookKey = (t: TexturePaint, l: Layout): string => `${JSON.stringify(varyOf(t))}|${t.tile}|${t.background ?? ""}|${t.filler?.size ?? ""}${t.filler?.place ?? ""}|${l.tw}|${l.th}|${l.cw}|${l.ch}|${l.tiles}`;
 const keep = (key: string, c: HTMLCanvasElement): HTMLCanvasElement => {
   cells.set(key, c);
   if (cells.size > CELL_CACHE) cells.delete(cells.keys().next().value!);

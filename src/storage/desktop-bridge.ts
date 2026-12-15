@@ -123,7 +123,8 @@ export interface DesktopBridge {
   /** A picture of the app's window as it is now (PNG, at the screen's pixels), for the colour picker's eyedropper. */
   windowPicture?(): Promise<Uint8Array<ArrayBuffer>>;
   /** A notification of the system (an alarm of the Notes view): shown even while the window is in the background; a click on it brings the window up. False when the system has none. */
-  notify?(title: string, body: string): Promise<boolean>;
+  /** `stay`: it stays until it is seen to, and the window asks for attention (an AI agent waits for an answer). */
+  notify?(title: string, body: string, stay?: boolean): Promise<boolean>;
   /** What each of the app's processes holds in memory (MB): its kind (Browser, Tab, GPU, Utility) and size. */
   memory?(): Promise<Array<{ type: string; mb: number }>>;
   /** The pairing code the canvast tools made on this computer, for the link to AI agents (null: none yet). */

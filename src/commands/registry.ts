@@ -3,6 +3,11 @@ import { commandGuard } from "./guard";
 import type { Caller, Command, CommandProvider, CommandRow, Options, OptionSpec, ResolvedCommand, Result, RunContext } from "./types";
 import { REASON } from "./types";
 
+/** What the person answered, or `waiting`: not yet. The question stays open, and the same run again takes its answer. */
+export type Answer = boolean | "waiting";
+const waitingFor = (c: ResolvedCommand): string => `canvast is asking the person to allow "${c.title}", and they have not answered yet (they may be in another window). Tell them, then run it again: it takes their answer.`;
+const FILES_REFUSED = (c: ResolvedCommand): string => `The person did not allow access to their files ("${c.title}"). Do not try again: ask them.`;
+
 /**
  * The one list of commands (ADR 0129, ADR 0205). Each part of the app that has commands adds a provider under its own name
  * (`setProvider`): the palette, the menus, the keys, a macro runner, tests and an outside caller ask the registry, never the parts.
@@ -16,7 +21,7 @@ export class CommandRegistry {
    * every command of the app (the bars' are found by reading the page) on each press: a pan started and ended with two such lists. */
   private readonly sourceOf = new Map<string, string>();
   /** Asks the person whether an outside caller may run a `confirm` command (the app sets it; without one the run is refused). */
-  private confirmer: ((c: ResolvedCommand, options: Options, caller: Caller, agent: string) => Promise<boolean>) | null = null;
+  private confirmer: ((c: ResolvedCommand, options: Options, caller: Caller, agent: string) => Promise<Answer>) | null = null;
   /** Outside callers may only read (the control channel's read-only switch). */
   readOnlyCallers = false;
   /** How many commands have started running (one that finishes later, a promise's, counts at once: `canvas.gesture` leaves a change to it). */
@@ -37,7 +42,7 @@ export class CommandRegistry {
   }
 
   /** Asks the person whether an outside caller may reach their files (the app sets it, and keeps the answer; without one the run is refused). */
-  private fileAsker: ((c: ResolvedCommand, agent: string) => Promise<boolean>) | null = null;
+  private fileAsker: ((c: ResolvedCommand, agent: string) => Promise<Answer>) | null = null;
   private targeter: Targeter | null = null;
   /** The items a list of ids means: a group's id stands for all that is in it (the app's). */
   private expander: ((ids: readonly string[]) => readonly string[]) | null = null;
@@ -51,10 +56,10 @@ export class CommandRegistry {
   setTargeter(fn: Targeter): void {
     this.targeter = fn;
   }
-  setFileAsker(fn: (c: ResolvedCommand, agent: string) => Promise<boolean>): void {
+  setFileAsker(fn: (c: ResolvedCommand, agent: string) => Promise<Answer>): void {
     this.fileAsker = fn;
   }
-  setConfirmer(fn: (c: ResolvedCommand, options: Options, caller: Caller, agent: string) => Promise<boolean>): void {
+  setConfirmer(fn: (c: ResolvedCommand, options: Options, caller: Caller, agent: string) => Promise<Answer>): void {
     this.confirmer = fn;
   }
 
@@ -165,7 +170,10 @@ export class CommandRegistry {
    * run of a `confirm` command waits for the person's answer.
    */
   async execute(id: string, options: Options = {}, ctx: RunContext = { caller: "ui" }): Promise<Result> {
-    return await this.start(id, options, ctx);
+    if (!ctx.at) return await this.start(id, options, ctx);
+    const { at, ...rest } = ctx, place = await at(this.get(id), id);
+    if (typeof place === "string") return { ok: false, error: place };
+    return place.done(await place.stage(() => this.start(id, options, { ...rest, stage: place.stage })));
   }
 
   /**
@@ -239,13 +247,24 @@ export class CommandRegistry {
       if (this.readOnlyCallers && risk !== "read") return { ok: false, error: "Outside callers may only read now (Settings: the connection is read-only)." };
       const files = reachesFiles(c, options), asks = risk === "confirm" && !c.asks;
       if (files || asks) return (async (): Promise<Result> => {
-        if (files && !(await (this.fileAsker?.(c, ctx.agent ?? "") ?? Promise.resolve(false)).catch(() => false))) return { ok: false, error: `The person did not allow access to their files ("${c.title}"). Do not try again: ask them.` };
-        if (asks && !(await (this.confirmer?.(c, options, ctx.caller, ctx.agent ?? "") ?? Promise.resolve(false)).catch(() => false))) return { ok: false, error: `The person did not allow "${c.title}".` };
-        return this.perform(c, options, ctx);
+        for (const ask of [files && this.askFiles, asks && this.askRisky]) {
+          const said = ask && (await ask(c, options, ctx));
+          if (said && said !== true) return { ok: false, error: said };
+        }
+        return ctx.stage ? ctx.stage(() => this.perform(c, options, ctx)) : this.perform(c, options, ctx);
       })();
     }
     return this.perform(c, options, ctx);
   }
+
+  private readonly askFiles = async (c: ResolvedCommand, _o: Options, ctx: RunContext): Promise<true | string> => {
+    const said = await (this.fileAsker?.(c, ctx.agent ?? "") ?? Promise.resolve(false)).catch(() => false);
+    return said === "waiting" ? waitingFor(c) : said || FILES_REFUSED(c);
+  };
+  private readonly askRisky = async (c: ResolvedCommand, o: Options, ctx: RunContext): Promise<true | string> => {
+    const said = await (this.confirmer?.(c, o, ctx.caller, ctx.agent ?? "") ?? Promise.resolve(false)).catch(() => false);
+    return said === "waiting" ? waitingFor(c) : said || `The person did not allow "${c.title}".`;
+  };
 
   private perform(c: ResolvedCommand, options: Options, ctx: RunContext): Result | Promise<Result> {
     // (the person reads what failed; where it failed goes to the console, never into a notice: a stack names files on the computer)

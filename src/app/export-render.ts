@@ -70,6 +70,8 @@ export interface RenderDeps {
   /** Draw the objects as a gesture shows them before it is committed (a texture's tile following a drag); absent: as stored. */
   readonly editor?: EditorState | null;
   /** Each object drawn as this makes it (a motif in another colour). */
+  /** Where each drawing runs (a canvas that is not on the screen: its patterns are made of its own objects). */
+  readonly within?: <T>(fn: () => T) => T;
   readonly swap?: ((o: CanvasObject) => CanvasObject) | null;
 }
 
@@ -132,8 +134,10 @@ export async function renderExport(deps: RenderDeps, t: ExportTarget, w: number,
   canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("the browser could not make a picture this size");
-  for (let i = 0; i < 60; i++) {
-    if (!paintExport(deps, t, ctx, w, h, bg)) break;
+  // (about three seconds: a window in the background waits longer between two tries, so the time counts too)
+  const within = deps.within ?? ((fn) => fn()), until = performance.now() + 5000;
+  for (let i = 0; i < 60 && (i < 2 || performance.now() < until); i++) {
+    if (!within(() => paintExport(deps, t, ctx, w, h, bg))) break;
     await pause(50);
   }
   return canvas;
