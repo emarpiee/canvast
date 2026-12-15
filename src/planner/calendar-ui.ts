@@ -66,7 +66,9 @@ export function daysItems(store: PlannerStore, days: readonly Day[], o: MonthOpt
 
 const eventLine = (x: DayItems["events"][number], day: Day): string => {
   const e = x.event, time = e.startTime && x.start === day ? `<span class="pl-ev-time">${esc(e.startTime)}</span>` : "";
-  return `<div class="pl-ev${e.startTime ? "" : " is-allday"}" draggable="true" data-event="${esc(e.uid)}" data-cal="${esc(x.row.hash)}" data-day="${day}" style="--ev:${esc(x.colour)};--ev-ink:var(${inkOn(x.colour)})" title="${esc([e.title, e.startTime ? `${e.startTime}–${e.endTime ?? ""}` : "All day", e.location].filter(Boolean).join(" · "))}">${time}<span class="pl-ev-title">${esc(e.title)}</span></div>`;
+  // (an event of several days is one bar across them: joined to the day before and after)
+  const joins = `${day > x.start ? " is-from-before" : ""}${day < x.end ? " goes-on" : ""}`;
+  return `<div class="pl-ev${e.startTime ? "" : " is-allday"}${joins}" draggable="true" data-event="${esc(e.uid)}" data-cal="${esc(x.row.hash)}" data-day="${day}" style="--ev:${esc(x.colour)};--ev-ink:var(${inkOn(x.colour)})" title="${esc([e.title, e.startTime ? `${e.startTime}–${e.endTime ?? ""}` : "All day", e.location].filter(Boolean).join(" · "))}">${time}<span class="pl-ev-title">${esc(e.title)}</span></div>`;
 };
 /** How many later days of one repeating task are looked at, at most (an every-day one over the days shown). */
 const MAX_LATER = 400;
@@ -78,10 +80,31 @@ const taskLine = (x: DayItems["tasks"][number]): string =>
 /** The month page's markup: `month` its first day, `selected` the day chosen. */
 export function monthHtml(store: PlannerStore, month: Day, selected: Day, o: MonthOptions): string {
   const m = dateOf(month);
-  const days = monthGrid(m.getFullYear(), m.getMonth(), o.weekStart);
+  return gridHtml(store, monthGrid(m.getFullYear(), m.getMonth(), o.weekStart), selected, o, 3, m.getMonth(), `${MONTHS[m.getMonth()]} ${m.getFullYear()}`);
+}
+/** The week of `selected`: its seven days, everything on each. */
+export function weekHtml(store: PlannerStore, selected: Day, o: MonthOptions): string {
+  const first = weekOf(selected, o.weekStart);
+  return gridHtml(store, Array.from({ length: 7 }, (_, i) => addDays(first, i)), selected, o, Infinity, -1, `Week of ${dayWords(first)}`, " is-week");
+}
+/** The first day of the week `day` is in. */
+export const weekOf = (day: Day, weekStart: number): Day => addDays(day, -((dateOf(day).getDay() - weekStart + 7) % 7));
+/** The days from `from` on that hold something (up to `days` days), each with its events and tasks, as the day's list shows them. */
+export function agendaHtml(store: PlannerStore, from: Day, o: MonthOptions, days = AGENDA_DAYS): string {
+  const list = Array.from({ length: days }, (_, i) => addDays(from, i));
+  const items = daysItems(store, list, o);
+  const out = list.map((d) => {
+    const it = items.get(d)!;
+    const body = agendaItems(it, d);
+    return body ? `<section class="pl-agenda-day${d === today() ? " is-today" : ""}"><h4 class="pl-side-title"><button type="button" class="pl-more" data-day-more="${d}" data-view-state title="See the whole day">${esc(dayWords(d))}</button></h4><ul class="pl-agenda">${body}</ul></section>` : "";
+  }).join("");
+  return `<div class="pl-agenda-view">${out || `<p class="pl-muted">Nothing in the next ${days} days.</p>`}</div>`;
+}
+/** How many days the agenda looks ahead. */
+const AGENDA_DAYS = 60;
+function gridHtml(store: PlannerStore, days: readonly Day[], selected: Day, o: MonthOptions, MAX: number, month: number, label: string, kind = ""): string {
   const items = daysItems(store, days, o);
   const t = today();
-  const MAX = 3;
   const heads = Array.from({ length: 7 }, (_, i) => `<div class="pl-wd" aria-hidden="true">${WEEKDAYS[(i + o.weekStart) % 7]!.slice(0, 3)}</div>`).join("");
   const cells = days
     .map((d) => {
@@ -89,15 +112,15 @@ export function monthHtml(store: PlannerStore, month: Day, selected: Day, o: Mon
       const all = [...it.events.map((x) => eventLine(x, d)), ...it.tasks.map(taskLine), ...it.later.map(laterLine)];
       const extra = all.length - MAX;
       const dd = dateOf(d);
-      return `<div class="pl-day${dd.getMonth() !== m.getMonth() ? " is-other" : ""}${d === t ? " is-today" : ""}${d === selected ? " is-selected" : ""}" data-day="${d}" role="gridcell" aria-selected="${d === selected}" aria-label="${esc(dayWords(d))}${all.length ? `, ${all.length} on it` : ""}" tabindex="${d === selected ? 0 : -1}" title="Click to see the day; double-click to add an event"><div class="pl-day-head"><span class="pl-day-n">${dd.getDate()}</span>${it.note ? `<button type="button" class="layer-btn pl-day-note" data-open-day="${d}" data-command="planner.openDay" aria-label="Open the day's note" title="Open the day's note">${ICONS.fileText}</button>` : ""}</div>${all.slice(0, extra > 0 ? MAX - 1 : MAX).join("")}${extra > 0 ? `<button type="button" class="pl-more" data-day-more="${d}" data-view-state title="See the whole day">${extra + 1} more</button>` : ""}</div>`;
+      return `<div class="pl-day${month >= 0 && dd.getMonth() !== month ? " is-other" : ""}${d === t ? " is-today" : ""}${d === selected ? " is-selected" : ""}" data-day="${d}" role="gridcell" aria-selected="${d === selected}" aria-label="${esc(dayWords(d))}${all.length ? `, ${all.length} on it` : ""}" tabindex="${d === selected ? 0 : -1}" title="Click to see the day; double-click to add an event"><div class="pl-day-head"><span class="pl-day-n">${dd.getDate()}</span>${it.note ? `<button type="button" class="layer-btn pl-day-note" data-open-day="${d}" data-command="planner.openDay" aria-label="Open the day's note" title="Open the day's note">${ICONS.fileText}</button>` : ""}</div>${all.slice(0, extra > 0 ? MAX - 1 : MAX).join("")}${extra > 0 ? `<button type="button" class="pl-more" data-day-more="${d}" data-view-state title="See the whole day">${extra + 1} more</button>` : ""}</div>`;
     })
     .join("");
-  return `<div class="pl-month" role="grid" aria-label="${MONTHS[m.getMonth()]} ${m.getFullYear()}"><div class="pl-week-heads">${heads}</div><div class="pl-days">${cells}</div></div>`;
+  return `<div class="pl-month${kind}" role="grid" aria-label="${esc(label)}"><div class="pl-week-heads">${heads}</div><div class="pl-days">${cells}</div></div>`;
 }
 
 /** The chosen day's list: its events, its tasks, its note. */
-export function dayHtml(store: PlannerStore, day: Day, o: MonthOptions): string {
-  const it = daysItems(store, [day], o).get(day)!;
+/** A day's events, then its tasks and its repeating tasks' later days, as rows of a list ("" when it has none): the day's list's and the agenda's. */
+function agendaItems(it: DayItems, day: Day): string {
   const ev = it.events
     .map((x) => {
       const e = x.event;
@@ -109,10 +132,16 @@ export function dayHtml(store: PlannerStore, day: Day, o: MonthOptions): string 
     .join("");
   // (a repeating task's later day: shown, ticked only on its own day)
   const later = it.later.map((x) => `<li class="pl-agenda-task is-later" title="${esc(`Repeats ${repeatWords(x.task.repeat!)}`)}">${ICONS.repeat}<span class="pl-agenda-title">${taskWords(x.task.text)}<span class="pl-muted"> · ${esc(x.row.title)}</span></span></li>`).join("");
+  return ev + tasks + later;
+}
+
+export function dayHtml(store: PlannerStore, day: Day, o: MonthOptions): string {
+  const it = daysItems(store, [day], o).get(day)!;
+  const rows = agendaItems(it, day);
   return `<div class="pl-dayview"><h3>${esc(dayWords(day))}<span class="pl-muted"> ${esc(day)}</span></h3>
     <div class="pl-day-actions"><button type="button" class="assets-btn" data-new-event data-command="planner.saveEvent" title="An event on this day">${ICONS.plus}Event</button><button type="button" class="assets-btn" data-day-note data-command="planner.openDay" title="${it.note ? "Open this day's note" : "A note for this day: a journal, its tasks"}">${ICONS.fileText}${it.note ? "Day note" : "Write a day note"}</button></div>
     <input type="text" class="pl-add" data-add-day-task data-command="planner.addTask" placeholder="Add a task for this day" aria-label="Add a task for this day" title="Enter adds it to the day's note">
-    ${ev ? `<ul class="pl-agenda">${ev}</ul>` : ""}${tasks || later ? `<ul class="pl-agenda">${tasks}${later}</ul>` : ""}${!ev && !tasks && !later ? `<p class="pl-muted">Nothing on this day yet.</p>` : ""}</div>`;
+    ${rows ? `<ul class="pl-agenda">${rows}</ul>` : `<p class="pl-muted">Nothing on this day yet.</p>`}</div>`;
 }
 
 const REMINDERS: ReadonlyArray<[string, string]> = [["", "None"], ["0", "At its start"], ["5", "5 minutes before"], ["10", "10 minutes before"], ["15", "15 minutes before"], ["30", "30 minutes before"], ["60", "1 hour before"], ["120", "2 hours before"], ["1440", "1 day before"], ["10080", "1 week before"]];

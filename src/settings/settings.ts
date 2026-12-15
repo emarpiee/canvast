@@ -223,6 +223,7 @@ export const SETTINGS = {
   "planner.sound": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "planner.systemAlarms": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "planner.weekStart": { scope: "device", default: "monday", validate: oneOf("monday", "sunday"), effect: "immediate" } as Def<"monday" | "sunday">,
+  "planner.calView": { scope: "device", default: "month", validate: oneOf("month", "week", "agenda"), effect: "immediate" } as Def<"month" | "week" | "agenda">,
   "planner.inbox": { scope: "workspace", default: "Inbox", validate: text(120), effect: "immediate" } as Def<string>,
   /** The alarms rung and snoozed, and when they were last looked for (JSON, written by the alarms themselves). */
   "planner.alarmState": { scope: "device", default: "", validate: text(200_000), effect: "immediate" } as Def<string>,

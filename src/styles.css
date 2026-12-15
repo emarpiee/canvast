@@ -4043,6 +4043,15 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pl-cal-head { display: flex; align-items: center; gap: var(--s-6); flex-wrap: wrap; }
 .pl-cal-title { flex: 1; margin: 0; font: var(--weight-semibold) var(--text-xl) var(--font-ui); }
 .pl-cal-nav { display: flex; align-items: center; gap: var(--s-2); }
+.pl-cal-views { display: flex; gap: var(--s-2); }
+/* (the week: its seven days as tall as the page, each with everything on it) */
+.pl-month.is-week .pl-days { grid-auto-rows: 1fr; }
+.pl-month.is-week .pl-day { overflow-y: auto; }
+.pl-agenda-view { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--s-6); padding: var(--s-4) 0; }
+.pl-agenda-day.is-today .pl-side-title { color: var(--hud-accent-text); }
+/* (an event of several days: one bar, joined to the day before and the day after) */
+.pl-ev.is-from-before { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: calc(-1 * var(--s-2)); border-left-width: 0; }
+.pl-ev.goes-on { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: calc(-1 * var(--s-2)); }
 .pl-cal-month { flex: 1; min-height: 0; display: flex; }
 .pl-month { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .pl-week-heads, .pl-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -4060,6 +4069,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pl-ev { display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding: 0 var(--s-2); border-radius: var(--r-xs); border-left: var(--ring-w-strong) solid var(--ev, var(--hud-accent)); background: var(--hud-edge-soft); font: var(--font-meta); cursor: grab; }
 .pl-ev.is-allday { background: var(--ev, var(--hud-accent)); color: var(--ev-ink, var(--hud-accent-fg)); }
 .pl-ev.is-task { border-left-color: var(--hud-muted); }
+.pl-ev.is-lifted { outline: var(--ring-w-strong) solid var(--hud-accent); opacity: 0.7; }
 .pl-ev.is-later { color: var(--hud-muted); border-left-style: dashed; }
 .pl-agenda-task.is-later { color: var(--hud-muted); }
 .pl-agenda-task.is-later > svg, .pl-ev.is-later svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }

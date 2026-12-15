@@ -17,7 +17,7 @@ import { type Task, isDone, taskDay, taskOrder } from "./tasks";
 import { BoardView, elementOf } from "./board-ui";
 import { NoteTabs, type OpenWhere } from "./note-tabs";
 import { taskDialog } from "./task-dialog";
-import { EVENT_TYPE, TASK_TYPE, dayHtml, daysItems, eventDialog, monthHtml, monthOf, monthStep } from "./calendar-ui";
+import { EVENT_TYPE, TASK_TYPE, agendaHtml, dayHtml, daysItems, eventDialog, monthHtml, monthOf, monthStep, weekHtml, weekOf } from "./calendar-ui";
 import { PLANNER_TABS, type PlannerTab } from "./commands";
 import { emptyHtml, taskBox, taskChips, taskWords } from "./parts";
 import type { PlannerStore, Row } from "./store";
@@ -53,6 +53,9 @@ type TaskList = "today" | "upcoming" | "anytime" | "all" | "done";
 const LIST_CAP = 200;
 /** The keys that move between the calendar's days, and by how many days (Home and End: the week's ends; Enter: its note). */
 const DAY_KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: 0, End: 0, Enter: 0 };
+/** A touch held this long lifts a task or an event to drag it; a finger moving further first is scrolling. */
+const TOUCH_HOLD_MS = 350;
+const TOUCH_SLOP = 8;
 /** Below this many notes to read, the first read is quick and says no count. */
 const READING_TOLD = 40;
 
@@ -463,6 +466,14 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const boardStatus = (st: { cards: number; shown: number }): void => setStatus(bar, [esc(plural(st.cards, "card")), st.shown !== st.cards && esc(`${st.shown} shown`)], "");
 
   // ---- Calendar ---------------------------------------------------------------------------------------------------------------
+  /** The calendar moved a month, a week or the agenda's days (`n` −1 or 1), or back to today (0). */
+  const calStep = (n: number): void => {
+    const view = settings.get("planner.calView");
+    if (n === 0) selected = today();
+    else if (view === "month") month = monthStep(month, n);
+    else selected = addDays(selected, n * (view === "week" ? 7 : 30));
+    month = n === 0 || view !== "month" ? monthOf(selected) : month;
+  };
   const calOptions = () => ({ hidden: hiddenCals, tasks: calTasks, weekStart: settings.get("planner.weekStart") === "sunday" ? 0 : 1, query: query.toLowerCase() });
   const renderCalendar = (): void => {
     const cals = store.calendars();
@@ -471,8 +482,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       <h4 class="pl-side-title">Show</h4><div class="pl-side-group"><label class="pl-side-row"><input type="checkbox" data-cal-tasks data-view-state ${calTasks ? "checked" : ""}><span class="pl-side-name">Tasks with a day</span></label></div>
       ${unscheduledHtml()}`);
     const m = dateOf(month);
-    morph($(".pl-cal-head"), `<h2 class="pl-cal-title">${MONTHS[m.getMonth()]} <span class="pl-muted">${m.getFullYear()}</span></h2><div class="pl-cal-nav"><button type="button" class="layer-btn" data-month="-1" data-view-state aria-label="Month before" title="Month before (Page Up)">${ICONS.chevronLeft}</button><button type="button" class="assets-btn" data-month="0" data-view-state title="This month">Today</button><button type="button" class="layer-btn" data-month="1" data-view-state aria-label="Month after" title="Month after (Page Down)">${ICONS.chevronRight}</button></div>`);
-    morph($(".pl-cal-month"), monthHtml(store, month, selected, calOptions()));
+    // (a month, the week of the day chosen, or the days ahead from it: the arrows go by that much)
+    const view = settings.get("planner.calView"), unit = view === "month" ? "Month" : view === "week" ? "Week" : "Agenda";
+    const title = view === "month" ? `${MONTHS[m.getMonth()]} <span class="pl-muted">${m.getFullYear()}</span>` : view === "week" ? `${esc(dayWords(weekOf(selected, calOptions().weekStart)))} <span class="pl-muted">week</span>` : `${esc(dayWords(selected))} <span class="pl-muted">on</span>`;
+    const views = (["month", "week", "agenda"] as const).map((v) => `<button type="button" class="tag-chip is-filter" data-cal-view="${v}" data-view-state aria-pressed="${view === v}">${v === "month" ? "Month" : v === "week" ? "Week" : "Agenda"}</button>`).join("");
+    morph($(".pl-cal-head"), `<h2 class="pl-cal-title">${title}</h2><div class="pl-cal-views" role="group" aria-label="Calendar view">${views}</div><div class="pl-cal-nav"><button type="button" class="layer-btn" data-month="-1" data-view-state aria-label="${unit} before" title="${unit} before (Page Up)">${ICONS.chevronLeft}</button><button type="button" class="assets-btn" data-month="0" data-view-state title="Back to today">Today</button><button type="button" class="layer-btn" data-month="1" data-view-state aria-label="${unit} after" title="${unit} after (Page Down)">${ICONS.chevronRight}</button></div>`);
+    morph($(".pl-cal-month"), view === "week" ? weekHtml(store, selected, calOptions()) : view === "agenda" ? agendaHtml(store, selected, calOptions()) : monthHtml(store, month, selected, calOptions()));
     morph($("[data-dayside]"), dayHtml(store, selected, calOptions()));
     calStatus();
   };
@@ -657,9 +672,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     // calendar
     const mo = t.closest<HTMLElement>("[data-month]");
     if (mo) {
-      const n = Number(mo.dataset["month"]);
-      month = n === 0 ? monthOf(today()) : monthStep(month, n);
-      if (n === 0) selected = today();
+      calStep(Number(mo.dataset["month"]));
+      return renderCalendar();
+    }
+    const cv = t.closest<HTMLElement>("[data-cal-view]");
+    if (cv) {
+      void setSetting("planner.calView", cv.dataset["calView"] as "month" | "week" | "agenda");
       return renderCalendar();
     }
     if (t.closest("[data-new-event]")) return void eventDialog(store, { day: selected, ...(firstCal() ? { calendar: firstCal()! } : {}) });
@@ -863,7 +881,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       ((e.key === "ArrowDown" ? t.nextElementSibling : t.previousElementSibling) as HTMLElement | null)?.focus();
     } else if (tab === "calendar" && (e.key === "PageUp" || e.key === "PageDown") && !t.matches("input, textarea, select")) {
       e.preventDefault();
-      month = monthStep(month, e.key === "PageUp" ? -1 : 1);
+      calStep(e.key === "PageUp" ? -1 : 1);
       renderCalendar();
     } else if (tab === "calendar" && t.matches(".pl-day[data-day]") && DAY_KEYS[e.key] !== undefined) {
       // (the arrows go from day to day, a week up and down; Home and End to the week's ends; Enter opens the day's note; the month follows)
@@ -913,23 +931,76 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   // commands: (planner.setTask, planner.moveEvent)
   root.addEventListener("drop", (e) => {
     const day = elementOf(e.target)?.closest<HTMLElement>(".pl-day");
+    if (!day || !e.dataTransfer) return clearDrop();
+    if (dropOn(day, e.dataTransfer.getData(TASK_TYPE), e.dataTransfer.getData(EVENT_TYPE))) e.preventDefault();
+  });
+  const clearDrop = (): void => {
     for (const d of root.querySelectorAll(".pl-day.is-drop")) d.classList.remove("is-drop");
-    if (!day || !e.dataTransfer) return;
-    const task = e.dataTransfer.getData(TASK_TYPE), ev = e.dataTransfer.getData(EVENT_TYPE);
+  };
+  /** A task or an event (as dragged: their JSON) let go on a day: it moves there. Whether one was. */
+  const dropOn = (day: HTMLElement, task: string, ev: string): boolean => {
+    clearDrop();
     dragging = false;
     const to = day.dataset["day"]!;
     if (task) {
-      e.preventDefault();
       void run("planner.setTask", { ...(JSON.parse(task) as object), due: to });
-    } else if (ev) {
-      e.preventDefault();
-      const x = JSON.parse(ev) as { calendar: string; uid: string; from: string };
-      const e2 = store.calendarOf(x.calendar)?.events.find((y) => y.uid === x.uid);
-      if (!e2) return;
-      // (moved by as many days as it was dropped from where it was grabbed)
-      const shift = Math.round((dateOf(to).getTime() - dateOf(x.from).getTime()) / 86_400_000);
-      if (shift) void run("planner.moveEvent", { calendar: x.calendar, uid: x.uid, day: addDays(e2.start, shift) });
+      return true;
     }
+    if (!ev) return false;
+    const x = JSON.parse(ev) as { calendar: string; uid: string; from: string };
+    const e2 = store.calendarOf(x.calendar)?.events.find((y) => y.uid === x.uid);
+    if (!e2) return true;
+    // (moved by as many days as it was dropped from where it was grabbed)
+    const shift = Math.round((dateOf(to).getTime() - dateOf(x.from).getTime()) / 86_400_000);
+    if (shift) void run("planner.moveEvent", { calendar: x.calendar, uid: x.uid, day: addDays(e2.start, shift) });
+    return true;
+  };
+  // On a touch screen, where the browser drags nothing: a task or an event of the calendar held a moment is lifted, follows the
+  // finger and is let go on a day (a finger that moves before is scrolling).
+  // commands: planner.setTask, planner.moveEvent (by dropOn, when it is let go)
+  root.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch" || tab !== "calendar") return;
+    const item = elementOf(e.target)?.closest<HTMLElement>(".pl-ev[data-task-note], .pl-ev[data-event], .pl-unscheduled [data-task-note]");
+    if (!item || elementOf(e.target)?.closest("input, button")) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    let lifted = false;
+    const what = item.dataset["event"] ? { task: "", ev: JSON.stringify({ calendar: item.dataset["cal"], uid: item.dataset["event"], from: item.dataset["day"] }) } : { task: JSON.stringify(taskOf(item)), ev: "" };
+    const hold = window.setTimeout(() => {
+      lifted = dragging = true;
+      item.classList.add("is-lifted");
+      navigator.vibrate?.(15);
+    }, TOUCH_HOLD_MS);
+    const under = (ev: PointerEvent): HTMLElement | null => document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>(".pl-day[data-day]") ?? null;
+    const noScroll = (ev: TouchEvent): void => void (lifted && ev.preventDefault());
+    const move = (ev: PointerEvent): void => {
+      if (!lifted) return void (Math.hypot(ev.clientX - x0, ev.clientY - y0) > TOUCH_SLOP && end());
+      const day = under(ev);
+      for (const d of root.querySelectorAll(".pl-day.is-drop")) if (d !== day) d.classList.remove("is-drop");
+      day?.classList.add("is-drop");
+    };
+    const up = (ev: PointerEvent): void => {
+      const day = lifted ? under(ev) : null;
+      end();
+      if (day) dropOn(day, what.task, what.ev);
+    };
+    const end = (): void => {
+      clearTimeout(hold);
+      item.classList.remove("is-lifted");
+      clearDrop();
+      if (lifted && !(lifted = false)) (dragging = false), stale && ((stale = false), render());
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("touchmove", noScroll);
+    };
+    // gesture: (the held item follows the finger: a day is marked under it)
+    window.addEventListener("pointermove", move);
+    // commands: planner.setTask, planner.moveEvent (let go on a day, by dropOn)
+    window.addEventListener("pointerup", up);
+    // view-state: (the touch taken by the browser: nothing moves, the item is put down where it was)
+    window.addEventListener("pointercancel", end);
+    // gesture: (no scrolling while an item is held)
+    window.addEventListener("touchmove", noScroll, { passive: false });
   });
 
   return {
