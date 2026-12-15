@@ -29,9 +29,9 @@ on:
         options: [chromium, chromium-cpu, chromium-dpr2, firefox, desktop]
         default: chromium
       repeat:
-        description: "With a spec: how many times it runs (a failure that comes now and then shows up)"
+        description: "With a spec: how many times it runs (more only to chase a failure that comes now and then)"
         type: number
-        default: 10
+        default: 1
       readable:
         description: "With a spec: build without minifying, so a profile the test prints has readable names"
         type: boolean
