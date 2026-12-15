@@ -469,7 +469,7 @@ test("an AI agent works on a canvas the person is not looking at: shapes, a fill
   expect(svg.value.parts).toMatchObject([{ name: "leaf", items: 1 }, { name: "eye", items: 2 }]);
   // (a pattern there is of that canvas's items, and is read back by the group it was asked for with)
   const eye = svg.value.parts[1].id as string;
-  const pattern = await run("item.create", { kind: "rect", x: 300, y: 500, w: 200, h: 100, name: "Pattern", stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [eye] }, background: "#0000ff" } });
+  const pattern = await run("item.create", { kind: "rect", x: 300, y: 500, w: 200, h: 100, name: "Pattern", stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [eye] }, spacing: [1, 1], background: "#0000ff" } });
   expect((await run("read.item", { ids: pattern.made })).value[0].fill.src.ids).toEqual([eye]);
   const shot = await run("read.image", { ids: pattern.made, maxWidth: 200 });
   const blue = await p.evaluate(async (data) => {
