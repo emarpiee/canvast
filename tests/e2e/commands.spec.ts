@@ -598,6 +598,8 @@ test("an AI agent works on a canvas the person is not looking at: shapes, a fill
   await expect.poll(open).toEqual(["Here"]);
   // The person opens the agent's canvas: all of it is there, and goes on being saved.
   expect((await run("canvas.openId", { id: first })).ok).toBe(true);
+  expect(await open(), "asked for by the agent, it works there: the person stays").toEqual(["Here"]);
+  expect((await run("canvas.openId", { id: first, show: true })).ok).toBe(true);
   await expect.poll(async () => (await open()).slice(0, 3)).toEqual(["Mine", "Green", "Words"]);
   expect((await run("item.create", { kind: "rect", x: 300, y: 300, w: 50, h: 50, name: "After" })).ok).toBe(true);
   expect(await p.evaluate(() => window.__canvastDebug.flushSave()), "no other copy of it was written meanwhile").toBe("saved");

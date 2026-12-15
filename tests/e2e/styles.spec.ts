@@ -112,11 +112,11 @@ test("Styles: a gradient is saved from the fill picker, applied (the part asked 
 
   // a text takes a saved gradient too, on its letters
   await p.keyboard.press("t");
-  await p.mouse.click(300, 520);
+  await p.mouse.click(420, 560);
   await p.keyboard.type("Hi");
   await p.keyboard.press("Escape");
   await p.keyboard.press("v");
-  await p.mouse.click(310, 528);
+  await p.mouse.click(430, 568);
   await card("Gradient 1").click();
   await expect.poll(async () => ((await objs(app)).find((o) => o.kind === "text") as Obj & { gradient?: Grad }).gradient?.type).toBe("linear");
 
