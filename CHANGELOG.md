@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.110 — Union stays on its sheet; agents' commands act on the ids given (2026-12-15)
+
+- **Fixed:** shapes on a sheet combined (union, subtract, intersect, exclude) left the result off the sheet: it was not cut by it, moved with it or exported with it ([Commands](README.md#commands))
+- **Fixed:** commands given `ids` (Outline stroke, the width profiles, masks and others) said nothing fitting was selected instead of acting on those items ([Commands](README.md#commands))
+- **Changed:** an agent whose canvast tools are too old to show a picture is told to start again, instead of getting the picture as text; `read.fonts` says each font's kind, and it and `read.patterns` take a `filter` ([Commands](README.md#commands))
+
 ## 1.4.109 — Sizes read on their sheet (2026-12-15)
 
 - **Fixed before release:** `read.item` gave a line's width and a text's size in px of the view for what is on a sheet, so they changed with the zoom: they are the sheet's own px now, as its place there

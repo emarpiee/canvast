@@ -1,3 +1,4 @@
+export type FontCategory = "handwriting" | "serif" | "sans-serif" | "monospace";
 /**
  * The OpenType layout tables a text needs (ADR 0132): the names of a font (family, style, weight, italic), kerning (`GPOS` pair
  * adjustment for the `kern` feature, or the old `kern` table), and the glyph substitutions of `GSUB` that a feature turns on: single,
@@ -9,6 +10,8 @@ export interface FontNames {
   readonly family: string;
   readonly style: string;
   readonly weight: number;
+  /** What kind of letters it has, when the file (or its name) says. */
+  readonly category?: FontCategory;
   readonly italic: boolean;
 }
 
@@ -44,7 +47,20 @@ export function readNames(v: DataView, tables: Tables, name: (id: number) => str
   const sel = os2 && os2.len >= 64 ? v.getUint16(os2.o + 62) : 0;
   const post = tables.get("post");
   const angle = post ? v.getInt32(post.o + 4) : 0;
-  return { family: name(16) || name(1) || "Font", style: name(17) || name(2) || "Regular", weight: weight || 400, italic: (sel & 1) === 1 || angle !== 0 };
+  const family = name(16) || name(1) || "Font";
+  return { family, style: name(17) || name(2) || "Regular", weight: weight || 400, italic: (sel & 1) === 1 || angle !== 0, ...kindOf(v, os2, family) };
+}
+
+/** What kind of letters a font says it has (its family class and PANOSE numbers), or its name does; nothing when neither tells. */
+function kindOf(v: DataView, os2: { o: number; len: number } | undefined, family: string): { category?: FontCategory } {
+  if (os2 && os2.len >= 42) {
+    const kind = v.getUint8(os2.o + 32), serif = v.getUint8(os2.o + 33), cls = v.getInt8(os2.o + 30);
+    if (kind === 3 || cls === 10) return { category: "handwriting" };
+    if (kind === 2 && v.getUint8(os2.o + 35) === 9) return { category: "monospace" };
+    if (cls === 8 || (kind === 2 && serif >= 11)) return { category: "sans-serif" };
+    if ((cls >= 1 && cls <= 7) || (kind === 2 && serif >= 2)) return { category: "serif" };
+  }
+  return /hand|script|brush|cursive|caveat/i.test(family) ? { category: "handwriting" } : /\bmono|\bcode\b/i.test(family) ? { category: "monospace" } : {};
 }
 
 // ---- common structures -----------------------------------------------------------------------------------------------------------

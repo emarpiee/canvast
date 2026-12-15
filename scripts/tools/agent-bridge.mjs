@@ -133,7 +133,8 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
     const name = typeof info?.title === "string" && info.title.trim() ? info.title : typeof info?.name === "string" ? info.name : "";
     if (name.trim()) session.agent = name.trim().slice(0, 60);
   }
-  const who = session.agent ? { agent: session.agent } : {};
+  // (`pictures`: these tools hand a picture over as one; older ones would pour it out as text, so canvast gives them none)
+  const who = { ...(session.agent ? { agent: session.agent } : {}), pictures: true };
   if (method === "initialize") return reply({ protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL, capabilities: { tools: { listChanged: true } }, serverInfo: { name: "canvast", title: "canvast", version }, instructions: "canvast is an endless canvas and a library of files. Call command_list first: every action of canvast is a command with an id. Risky commands wait for the person to allow them in canvast." });
   if (method === "ping") return reply({});
   if (method.startsWith("notifications/")) return null;

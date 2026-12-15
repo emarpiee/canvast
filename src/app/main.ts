@@ -2978,6 +2978,7 @@ async function start(): Promise<void> {
   const canvasActionsFor = (doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, focusCycle: ReturnType<typeof createFocusCycle>): CanvasActions => ({
     onCanvas: () => editor !== mainEditor || appView === "canvas", // (a Pins window is on its canvas over any view)
     selectionSize: () => editor.selection.size,
+    selectedIds: () => [...editor.selection],
     readOnly: () => session.readOnly,
     select: (ids) => editor.select([...ids]),
     selectItems: (ids, add) => editor.select(add ? [...new Set([...editor.selection, ...ids])] : [...ids]),

@@ -30,6 +30,7 @@ export interface MakeOwn { sheet?: string; name?: string; opacity?: number; asse
 export interface CanvasActions {
   onCanvas(): boolean;
   selectionSize(): number;
+  selectedIds(): readonly string[];
   readOnly(): boolean;
   select(ids: readonly string[]): void;
   /** Select these items, or add them to the selection (`add`); entering the groups they are in when they are inside one. */
@@ -447,7 +448,28 @@ export function canvasCommands(a: CanvasActions): Command[] {
     const h = a.hidden;
     list.push(cmd("hidden.lock", "Workspace", "Lock hidden items", "Hide them again behind the password", "edit", () => (h.isOpen() ? null : REASON.hiddenLocked), () => h.lock(), { words: "encrypt password hide close" }));
   }
-  return list;
+  // (`ids` are what a command of the selection acts on, so what it needs is asked of them, not of what was selected before: they are
+  // selected first, and what was selected comes back when it cannot run)
+  return list.map((c): Command => {
+    if (!c.options?.includes(IDS)) return c;
+    const why = c.why, exec = c.exec!;
+    return {
+      ...c,
+      why: (o) => (Array.isArray(o?.["ids"]) ? canvas() : (why?.(o) ?? null)),
+      exec: (o, ctx) => {
+        const ids = o["ids"];
+        if (!Array.isArray(ids)) return exec(o, ctx);
+        const there = a.itemIds(), gone = (ids as string[]).filter((id) => !there.has(id));
+        if (!ids.length || gone.length) return { ok: false, error: gone.length ? `No item ${gone.slice(0, 3).map((g) => `"${g}"`).join(", ")} on this canvas.` : "ids is empty: name at least one item." };
+        const was = a.selectedIds();
+        a.select(ids as string[]);
+        const no = why?.(o) ?? null;
+        if (no === null) return exec(o, ctx);
+        a.select(was);
+        return { ok: false, error: no };
+      },
+    };
+  });
 }
 
 /** The ids the canvas commands had before they had fixed ones (made from kind and title): old macros still find them. */

@@ -245,6 +245,10 @@ describe("the link to AI agents, the app's side (ADR 0205)", () => {
     expect(((await answer(r, "run", { id: "a.pass" }, false)) as { ok: boolean }).ok).toBe(false);
     expect(((await answer(r, "run", { id: "a.edit" }, true)) as { ok: boolean }).ok).toBe(false);
     expect(await answer(r, "run", { id: "a.read" }, true)).toEqual({ ok: true, value: 1 });
+    // A picture goes only to tools that can hand it on as one; others are told to start again.
+    r.setProvider("shot", () => [{ id: "a.shot", title: "Shot", group: "A", hint: "", risk: "read", exec: () => ({ ok: true, value: { image: { data: "QUJD", mimeType: "image/png" } } }) }]);
+    expect(await answer(r, "run", { id: "a.shot", options: {}, pictures: true }, false)).toMatchObject({ ok: true, value: { image: { data: "QUJD" } } });
+    expect(await answer(r, "run", { id: "a.shot" }, false)).toMatchObject({ ok: false });
     expect(await answer(r, "batch", { steps: [{ id: "a.edit" }, { id: "a.edit" }] }, false)).toEqual({ ok: true, completed: 2 });
     // (short by default: only the steps that read something or failed, by their number; details: every step)
     expect(await answer(r, "batch", { steps: [{ id: "a.edit" }, { id: "a.read" }] }, false)).toEqual({ ok: true, completed: 2, results: [{ step: 1, ok: true, value: 1 }] });

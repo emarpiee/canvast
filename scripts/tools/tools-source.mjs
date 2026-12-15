@@ -457,7 +457,7 @@ export async function withHeadless({ workspace, app = process.env.CANVAST_APP, a
   const early = gone.then((code) => { throw new Error(`canvast stopped (${code}) before it linked: ${said.trim().split("\n").filter((l) => l.startsWith("canvast")).pop() ?? "see its output above"}`); });
   try {
     await Promise.race([bridge.app("list", { filter: "" }), early]);
-    return await fn(bridge.app, files);
+    return await fn((method, params) => bridge.app(method, { ...params, pictures: true }), files);
   } finally {
     early.catch(() => undefined);
     if (child.exitCode === null) {

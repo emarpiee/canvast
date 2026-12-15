@@ -38,6 +38,8 @@ const PEN: OptionSpec[] = [
   { name: "width", type: "number", doc: "px (default 3)", min: 0.1, max: 1000 },
   { name: "smooth", type: "number", doc: "0 straight from point to point, 100 (default) a curve through them", min: 0, max: 100 },
 ];
+const FILTER: OptionSpec = { name: "filter", type: "text", doc: "only those with all these words in their name or kind (handwriting, serif, waves, tiles…)" };
+const matches = (o: Options, of: string): boolean => (str(o, "filter") ?? "").toLowerCase().split(/\s+/).every((w) => of.toLowerCase().includes(w));
 /** The longest side of a picture an agent is given. */
 const PICTURE_MAX = 2000;
 /** A picture over this is sent as JPEG (a photo as PNG is many MB). */
@@ -122,7 +124,7 @@ export function drawCommands(h: DrawHost): Command[] {
       }
       return placed(o, (c, sheet) => {
         const r = drawStrokes(c, lines, sheet, own(o));
-        return typeof r === "string" ? fail(r) : { ok: true, made: r.flat(), value: { strokes: r.length } };
+        return typeof r === "string" ? fail(r) : { ok: true, made: r.flat(), value: { strokes: r.length }, ...(r.some((l) => l.length > 1) ? { note: "Pencil and ink draw a line in several pieces, grouped as one." } : {}) };
       });
     }, { words: "pen pencil ink marker hand freehand sketch handwriting lines draw" }),
     cmd("path.create", "Draw", "Draw a path", "From SVG path data, curves too", [
@@ -214,10 +216,10 @@ export function drawCommands(h: DrawHost): Command[] {
       const data = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] ?? ""); r.onerror = () => no(r.error ?? new Error("not read")); r.readAsDataURL(blob); });
       return { ok: true, value: { image: { data, mimeType: blob.type }, width: w, height, items: plural(t.ids.size, "item") } };
     }, { risk: "read", why: canvas, files: (o) => showsFiles(targetOf(o)), words: "look screenshot picture image view render preview check photo export" }),
-    cmd("read.fonts", "Read", "List fonts", "Those a text can be set in", [], async () => ({ ok: true, value: await h.fonts(), note: "Give a font by its family or its name: item.create's font, or text.setStyle's style {\"font\": \"…\"}." }), { risk: "read", why: () => null, files: () => true, words: "typeface family handwriting text style" }),
-    cmd("read.patterns", "Read", "List patterns", "The generators and their settings", [{ name: "generator", type: "text", doc: "one generator's id: its settings too (without it: every generator's id and name)" }], (o) => {
+    cmd("read.fonts", "Read", "List fonts", "Those a text can be set in", [FILTER], async (o) => ({ ok: true, value: (await h.fonts()).filter((f) => matches(o, `${f.name} ${f.family} ${f.style} ${f.category ?? ""}`)), note: "Give a font by its family or its name: item.create's font, or text.setStyle's style {\"font\": \"…\"}." }), { risk: "read", why: () => null, files: () => true, words: "typeface family handwriting text style" }),
+    cmd("read.patterns", "Read", "List patterns", "The generators and their settings", [{ name: "generator", type: "text", doc: "one generator's id: its settings too (without it: every generator's id and name)" }, FILTER], (o) => {
       const id = str(o, "generator");
-      if (!id) return { ok: true, value: GENERATORS.filter((g) => !g.hidden).map((g) => ({ id: g.id, name: g.label, family: g.family, about: g.about })) };
+      if (!id) return { ok: true, value: GENERATORS.filter((g) => !g.hidden && matches(o, `${g.id} ${g.label} ${g.family} ${g.about}`)).map((g) => ({ id: g.id, name: g.label, family: g.family, about: g.about })) };
       const g = generatorById(id);
       if (!g) return fail(`No generator "${id}": read.patterns without one lists them.`);
       return { ok: true, value: { id: g.id, name: g.label, about: g.about, settings: g.sections.flatMap((s) => s.items.map((i) => ({ key: i.k, name: i.label, default: i.def, ...(i.t === "range" ? { min: i.min, max: i.max, step: i.step } : i.t === "choice" ? { choices: i.opts.map((x) => x[0]) } : i.t === "toggle" ? { choices: [true, false] } : { is: "a colour (#rrggbb)" }), ...(i.when ? { when: i.when } : {}) }))) }, note: "pattern.choose, then pattern.set for each setting (key, value), then pattern.make." };

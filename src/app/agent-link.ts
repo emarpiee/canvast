@@ -1,6 +1,6 @@
 import type { CommandRegistry } from "../commands/registry";
 import { MAX_BATCH } from "../commands/registry";
-import type { Options } from "../commands/types";
+import type { Options, Result } from "../commands/types";
 
 /**
  * The link to AI agents (ADR 0205). An agent (an MCP client) talks to the canvast tools on this computer (`canvast-tools mcp`), and the
@@ -41,13 +41,17 @@ export interface AgentLink {
   sync(): void;
 }
 
+/** A picture in an answer to tools that cannot hand it on as one (started before they could): what to do, not 100,000 characters of it. */
+const seen = (r: Record<string, unknown>, pictures: boolean): Record<string, unknown> =>
+  !pictures && (r["value"] as { image?: unknown } | null | undefined)?.image !== undefined ? { ok: false, error: "The canvast tools this agent started are older than canvast and cannot show a picture: start the agent (or its canvast connection) again." } : r;
+
 /** How a request is answered: the one place an agent's call becomes a command's run. */
 /** The agent's name its calls carry (the canvast tools give it, from the agent's own program). */
 const agentOf = (p: Record<string, unknown>): { agent?: string } => (typeof p["agent"] === "string" && p["agent"].trim() ? { agent: p["agent"].trim().slice(0, 60) } : {});
 
 export async function answer(registry: CommandRegistry, method: string, params: unknown, readOnly: boolean, watch?: Watch): Promise<unknown> {
   registry.readOnlyCallers = readOnly;
-  const p = (params ?? {}) as { id?: unknown; options?: unknown; steps?: unknown; filter?: unknown; stopOnError?: unknown; details?: unknown };
+  const p = (params ?? {}) as { id?: unknown; options?: unknown; steps?: unknown; filter?: unknown; stopOnError?: unknown; details?: unknown; pictures?: unknown };
   if (method === "list") return registry.list(typeof p.filter === "string" ? p.filter : "");
   // (what the run did to the items, told in its answer when the command does not say it itself: the agent sees what it made)
   const told = async <R extends { ok: boolean }>(run: Promise<R>): Promise<R> => {
@@ -61,7 +65,7 @@ export async function answer(registry: CommandRegistry, method: string, params: 
   };
   if (method === "run") {
     if (typeof p.id !== "string") throw new Error('"run" needs the id of a command.');
-    const r = await told(registry.execute(p.id, (p.options ?? {}) as Options, { caller: "agent", ...agentOf(p as Record<string, unknown>) }));
+    const r = seen(await told(registry.execute(p.id, (p.options ?? {}) as Options, { caller: "agent", ...agentOf(p as Record<string, unknown>) })), p.pictures === true) as unknown as Result;
     // (an edit of items that touched none says so, rather than a bare ok: B28)
     const c = registry.get(p.id);
     const quiet = r.ok && !["made", "changed", "removed", "value", "note"].some((k) => (r as Record<string, unknown>)[k] !== undefined);
@@ -71,6 +75,7 @@ export async function answer(registry: CommandRegistry, method: string, params: 
     if (!Array.isArray(p.steps)) throw new Error('"batch" needs its steps: [{ id, options }].');
     if (p.steps.length > MAX_BATCH) throw new Error(`A batch has at most ${MAX_BATCH} steps.`);
     const r = await told(registry.batch(p.steps as Array<{ id: string; options?: Options }>, { caller: "agent", ...agentOf(p as Record<string, unknown>) }, p.stopOnError !== false));
+    r.results = r.results.map((x) => seen(x as unknown as Record<string, unknown>, p.pictures === true) as unknown as Result);
     if (p.details === true) return r;
     // (short by default: only the steps that failed or have something to say, by their number; what was made is told once for the batch)
     const { results, ...rest } = r as typeof r & { results: Array<Record<string, unknown>> };

@@ -280,6 +280,7 @@ test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on 
   expect(await run("path.setNodes", { id, nodes, sheet: on })).toMatchObject({ ok: true });
   expect((await run("path.getNodes", { id, sheet: on })).value.nodes[0].nodes[1][0]).toBe(450);
   expect(await run("path.create", { d: "hello" })).toMatchObject({ ok: false });
+  const text0 = await run("item.create", { kind: "text", text: "Note", x: 500, y: 20, size: 20, sheet: on });
   // Turned by an angle, then to one.
   await run("item.rotate", { ids: box.made, degrees: 30 });
   await run("item.rotate", { ids: box.made, degrees: 15 });
@@ -290,6 +291,18 @@ test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on 
   const svg = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>window.__ran = 1</script><rect width="10" height="10" fill="#00ff00" onload="window.__ran = 1"/></svg>', x: 500, y: 300, w: 50, sheet: on });
   expect(await details(svg.made![0]!)).toMatchObject({ fill: "#00ff00", boxOnSheet: { x: 500, y: 300, w: 50, h: 50 } });
   expect(await p.evaluate(() => (window as { __ran?: number }).__ran)).toBeUndefined();
+  // A command given ids acts on them with nothing selected before: a line made a shape; what it cannot act on is said, the selection kept.
+  const open = await run("path.create", { d: "M0 0 C20 40 60 40 80 0", x: 300, y: 320, width: 6, sheet: on });
+  await run("select.items", { ids: box.made });
+  expect(await run("path.outline", { ids: text0.made })).toMatchObject({ ok: false, error: "Select a path with a stroke." });
+  expect(await p.evaluate(() => window.__canvastDebug.selection())).toEqual(box.made);
+  expect(await run("path.outline", { ids: open.made })).toMatchObject({ ok: true });
+  // Two shapes of a sheet made one: the result is on that sheet, and cut by it.
+  const two = await Promise.all([420, 450].map((x) => run("path.create", { d: "M0 0 L60 0 L60 60 L0 60 Z", x, y: 180, fill: "#8e4ec6", sheet: on })));
+  const union = await run("bool.union", { ids: two.flatMap((x) => x.made!) });
+  const whole = (await p.evaluate(() => window.__canvastDebug.objects().find((o) => (o as { result?: string }).result)!.id)) as string;
+  expect(union.ok).toBe(true);
+  expect(await details(whole)).toMatchObject({ sheet: on, clippedBy: [on], boxOnSheet: { x: 420, y: 180, w: 90, h: 60 } });
   // A text with its font, size and colour in one step; a font that is not there is said.
   const text = await run("item.create", { kind: "text", text: "Hello", x: 60, y: 200, size: 40, font: "inter", fill: "#ffffff", sheet: on });
   const t = await details(text.made![0]!);
@@ -297,7 +310,10 @@ test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on 
   expect(t.letters.h).toBeLessThan(40);
   expect((await run("text.setStyle", { ids: text.made, style: { font: "No such font" } })).error).toContain("No font");
   expect((await run("read.fonts")).value[0]).toMatchObject({ family: "Inter" });
-  expect((await run("read.patterns")).value.length).toBeGreaterThan(50);
+  expect((await run("read.fonts", { filter: "handwriting" })).value).toEqual([]);
+  const patterns = (await run("read.patterns")).value.length;
+  expect(patterns).toBeGreaterThan(50);
+  expect((await run("read.patterns", { filter: "waves" })).value.length).toBeLessThan(patterns);
   // The picture: the sheet alone, its own shape, the red box's half red where it is; nothing was saved.
   const before = await p.evaluate(() => window.__canvastDebug.catalogEntries().then((e) => e.length));
   const shot = await run("read.image", { sheet: on, maxWidth: 600 });

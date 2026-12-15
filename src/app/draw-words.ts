@@ -2,7 +2,7 @@ import type { OptionSpec } from "../commands/types";
 import type { FontChoice } from "../ui/font-choice";
 
 /** What several commands say the same way to who calls them by numbers: a gradient, a sheet, a font by its name. */
-export interface FontRow { id: string | null; name: string; family: string; style: string; weight: number; italic: boolean }
+export interface FontRow { id: string | null; name: string; family: string; style: string; weight: number; italic: boolean; /** handwriting, serif, sans-serif or monospace, when the font says. */ category?: string }
 
 /** The font a name means: its whole name, else its family (its regular, upright face before others). */
 export function fontNamed<T extends { name: string; family: string; weight: number; italic: boolean }>(fonts: readonly T[], name: string): T | undefined {
@@ -11,11 +11,11 @@ export function fontNamed<T extends { name: string; family: string; weight: numb
   return fonts.find((f) => f.name.toLowerCase() === n) ?? [...of].sort((a, b) => Number(a.italic) - Number(b.italic) || Math.abs(a.weight - 400) - Math.abs(b.weight - 400))[0];
 }
 export const noFont = (name: string, fonts: readonly { family: string }[]): string => `No font "${name}" in the library. It has: ${[...new Set(fonts.map((f) => f.family))].slice(0, 20).join(", ")}.`;
-export const fontRows = (list: readonly FontChoice[], namesOf: (hash: string) => { family: string; style: string; weight: number; italic: boolean }): FontRow[] => [
-  { id: null, name: "Inter", family: "Inter", style: "Regular", weight: 400, italic: false },
+export const fontRows = (list: readonly FontChoice[], namesOf: (hash: string) => { family: string; style: string; weight: number; italic: boolean; category?: string }): FontRow[] => [
+  { id: null, name: "Inter", family: "Inter", style: "Regular", weight: 400, italic: false, category: "sans-serif" },
   ...list.filter((f) => !f.unusable).map((f) => {
     const n = namesOf(f.hash);
-    return { id: f.hash, name: f.name, family: n.family || f.name, style: n.style || "Regular", weight: n.weight, italic: n.italic };
+    return { id: f.hash, name: f.name, family: n.family || f.name, style: n.style || "Regular", weight: n.weight, italic: n.italic, ...(n.category ? { category: n.category } : {}) };
   }),
 ];
 
