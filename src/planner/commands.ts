@@ -5,9 +5,10 @@ import { ICONS } from "../ui/icons";
 import { type Day, dateOf, isDay, isTime, MONTHS, today, WEEKDAYS } from "./dates";
 import { parseQuick, parseRepeat } from "./dates";
 import { type Status, addTask, changeTask, newTaskLine, removeTask } from "./tasks";
-import { boardFromJson, boardTitle, boardToJson, isBoard, moveCard, newBoard, readBoard, withBoardTitle, writeBoard } from "./kanban";
+import { cardIn, boardFromJson, boardTitle, boardToJson, isBoard, moveCard, newBoard, readBoard, withBoardTitle, writeBoard } from "./kanban";
 import { saveFile } from "../ui/file-actions";
 import { cleanName, numberedName } from "../doc/file-names";
+import { plural } from "../doc/plural";
 import { type CalEvent, CALENDAR_COLOURS, newCalendar, newUid, readCalendar, writeCalendar } from "./ics";
 import type { PlannerStore } from "./store";
 import type { AlarmClock } from "./alarms";
@@ -112,6 +113,9 @@ export function plannerCommands(h: PlannerHost): Command[] {
     if (typeof was !== "string" || here?.text === was) return here ?? null;
     return b.columns.flatMap((c) => c.cards).find((c) => c.text === was) ?? null;
   };
+  const cardsOpt = { name: "cards", type: "json", doc: "The cards: a list of { col, card, was } (its column, place, and words as read)", required: true } as const;
+  const cardsOf = (o: Options): Array<{ col: number; card: number; was?: string }> =>
+    (Array.isArray(o["cards"]) ? (o["cards"] as Array<Record<string, unknown>>) : []).flatMap((x) => (typeof x?.["col"] === "number" && typeof x["card"] === "number" ? [{ col: x["col"], card: x["card"], ...(typeof x["was"] === "string" ? { was: x["was"] } : {}) }] : []));
   const calOpt = { name: "calendar", type: "id", doc: "The calendar's hash", required: true } as const;
 
   return [
@@ -200,6 +204,16 @@ export function plannerCommands(h: PlannerHost): Command[] {
         if (!row || row.kind !== "board") return fail("That kanban is not in the library.");
         const done = await store.remove(row.hash);
         return done ? ok() : fail("The kanban could not be deleted.");
+      },
+    },
+    {
+      id: "planner.removeBoards", group: "Notes", title: "Delete kanbans", icon: ICONS.trash2, hint: "Several, with their cards", risk: "confirm", why: writable,
+      options: [{ name: "boards", type: "json", doc: "The kanbans: a list of their hashes", required: true }],
+      exec: async (o) => {
+        const boards = (Array.isArray(o["boards"]) ? o["boards"] : []).filter((x): x is string => typeof x === "string" && store.row(x)?.kind === "board");
+        if (!boards.length) return fail("Say which kanbans: a list of their hashes.");
+        const done = await store.removeAll(boards);
+        return done === boards.length ? { ok: true, value: done } : fail(`${plural(boards.length - done, "kanban")} could not be deleted.`);
       },
     },
     {
@@ -449,6 +463,35 @@ export function plannerCommands(h: PlannerHost): Command[] {
       }),
     },
     {
+      id: "planner.changeCards", group: "Kanban", title: "Change cards", icon: ICONS.listChecks, hint: "Move, colour or delete several", risk: "confirm", why: writable,
+      options: [
+        boardOpt, cardsOpt,
+        { name: "action", type: "choice", doc: "What to do to each", choices: ["move", "colour", "remove"], required: true },
+        { name: "toCol", type: "number", doc: "For move: the column, from 0" },
+        { name: "toCard", type: "number", doc: "For move: the place in it before the move (default: its end)" },
+        { name: "colour", type: "text", doc: "For colour: #rrggbb, or none" },
+      ],
+      exec: (o) => {
+        const colour = str(o, "colour").toLowerCase();
+        if (str(o, "action") === "colour" && colour !== "none" && !/^#[0-9a-f]{6}$/.test(colour)) return Promise.resolve(fail("A colour is written #rrggbb, or none."));
+        return boardEdit(str(o, "board"), (b) => {
+          const found = new Set(cardsOf(o).flatMap((x) => cardAt(b, x.col, x.card, x.was) ?? []));
+          if (!found.size) return null;
+          if (str(o, "action") === "colour") {
+            for (const c of found) if (colour === "none") delete c.colour; else c.colour = colour;
+            return b;
+          }
+          const to = str(o, "action") === "move" ? b.columns[num(o, "toCol")] : null;
+          if (to === undefined) return null;
+          const before = to && Number.isFinite(num(o, "toCard")) ? to.cards.slice(num(o, "toCard")).find((c) => !found.has(c)) : undefined;
+          const moved = b.columns.flatMap((col) => col.cards.filter((c) => found.has(c)).map((c) => (to && to !== col ? cardIn(c, col, to) : c)));
+          for (const col of b.columns) col.cards = col.cards.filter((c) => !found.has(c));
+          if (to) to.cards.splice(before ? to.cards.indexOf(before) : to.cards.length, 0, ...moved);
+          return b;
+        });
+      },
+    },
+    {
       id: "planner.moveCard", group: "Kanban", title: "Move card", icon: ICONS.columns3, hint: "To another place or column", risk: "edit", why: writable,
       options: [boardOpt, { name: "fromCol", type: "number", doc: "Its column", required: true }, { name: "fromCard", type: "number", doc: "Its place", required: true }, { name: "toCol", type: "number", doc: "The column it goes to", required: true }, { name: "toCard", type: "number", doc: "The place it goes to", required: true }],
       exec: (o) => boardEdit(str(o, "board"), (b) => (b.columns[num(o, "fromCol")]?.cards[num(o, "fromCard")] && b.columns[num(o, "toCol")] ? moveCard(b, { col: num(o, "fromCol"), card: num(o, "fromCard") }, { col: num(o, "toCol"), card: num(o, "toCard") }) : null)),
@@ -461,6 +504,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
         { name: "col", type: "number", doc: "The column (alone: the whole column moves)", required: true },
         { name: "card", type: "number", doc: "The card (else the whole column)" },
         { name: "was", type: "text", doc: "The card's words as read: found by them if it moved meanwhile" },
+        { ...cardsOpt, required: false },
       ],
       exec: async (o) => {
         const from = str(o, "board"), to = str(o, "to");
@@ -471,19 +515,29 @@ export function plannerCommands(h: PlannerHost): Command[] {
         const src = readBoard(text);
         const col = src.columns[num(o, "col")];
         if (!col) return fail("That column is not on the kanban any more.");
-        const whole = typeof o["card"] !== "number";
-        const card = whole ? null : cardAt(src, num(o, "col"), num(o, "card"), o["was"]);
-        if (!whole && !card) return fail("That card is not on the kanban any more.");
+        const several = cardsOf(o);
+        const whole = typeof o["card"] !== "number" && !several.length;
+        // (a card, or several: each with the column it is in, which names the one it goes to)
+        const asked = several.length ? several : [{ col: num(o, "col"), card: num(o, "card"), was: o["was"] }];
+        const cards = whole ? [] : asked.flatMap((x) => {
+          const card = cardAt(src, x.col, x.card, x.was);
+          return card ? [{ at: x, card, title: src.columns.find((c) => c.cards.includes(card))!.title }] : [];
+        });
+        if (!whole && !cards.length) return fail("That card is not on the kanban any more.");
         // (the other kanban first, then this one: a failure on the way leaves a copy, never nothing; one step for undo)
         const group = `move:${Date.now()}:${Math.random()}`;
         const put = await boardEdit(to, (b) => {
-          const same = b.columns.find((c) => c.title.toLowerCase() === col.title.toLowerCase());
+          const named = (title: string) => b.columns.find((c) => c.title.toLowerCase() === title.toLowerCase());
           if (whole) {
+            const same = named(col.title);
             if (same) same.cards.push(...col.cards);
             else b.columns.push({ ...col, cards: [...col.cards] });
-          } else if (same) same.cards.push({ ...card!, checked: same.complete });
-          else if (b.columns[0]) b.columns[0].cards.push({ ...card!, checked: b.columns[0].complete });
-          else b.columns.push({ title: col.title, complete: false, cards: [{ ...card!, checked: false }] });
+          }
+          for (const { card, title } of cards) {
+            if (!b.columns.length) b.columns.push({ title, complete: false, cards: [] });
+            const into = named(title) ?? b.columns[0]!;
+            into.cards.push({ ...card, checked: into.complete });
+          }
           return b;
         }, group);
         if (!put.ok) return put;
@@ -492,9 +546,9 @@ export function plannerCommands(h: PlannerHost): Command[] {
             const i = b.columns.findIndex((c) => c.title === col.title);
             return i >= 0 ? (b.columns.splice(i, 1), b) : null;
           }
-          const c = cardAt(b, num(o, "col"), num(o, "card"), card!.text);
-          if (!c) return null;
-          for (const x of b.columns) if (x.cards.includes(c)) x.cards.splice(x.cards.indexOf(c), 1);
+          const gone = new Set(cards.flatMap((x) => cardAt(b, x.at.col, x.at.card, x.card.text) ?? []));
+          if (!gone.size) return null;
+          for (const x of b.columns) x.cards = x.cards.filter((c) => !gone.has(c));
           return b;
         }, group);
       },

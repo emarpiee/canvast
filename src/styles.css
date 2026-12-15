@@ -3951,7 +3951,11 @@ button.pl-chip:hover { background: var(--hud-hover); }
 .pl-task { display: flex; align-items: flex-start; gap: var(--s-4); padding: var(--s-2) var(--s-4) var(--s-2) calc(var(--s-4) + var(--depth, 0) * var(--tree-indent)); border-radius: var(--r-sm); }
 .pl-task:hover { background: var(--hud-hover); }
 /* (selected tasks, and the bar that acts on them all, held at the top of the list) */
-.pl-task.is-picked { background: color-mix(in oklch, var(--hud-accent) 18%, transparent); box-shadow: inset var(--state-w) 0 0 var(--hud-accent); }
+.pl-task.is-picked, .pl-side-row.is-picked:not(.is-on) { background: color-mix(in oklch, var(--hud-accent) 18%, transparent); box-shadow: inset var(--state-w) 0 0 var(--hud-accent); }
+/* (a card keeps its own colour; the kanban shown, its filled row: a ring says it is selected) */
+.pl-card.is-picked { outline: var(--ring-w) solid var(--hud-accent); }
+.pl-side-row.is-on.is-picked { box-shadow: inset var(--state-w) 0 0 var(--hud-accent-fg); }
+.pl-ghost-count { align-self: flex-end; padding: 0 var(--s-4); border-radius: var(--r-pill); background: var(--hud-accent); color: var(--hud-accent-fg); font-size: var(--text-xs); line-height: var(--chip-btn); }
 .pl-batch { position: sticky; top: 0; z-index: var(--z-item); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-4); padding: var(--s-2) var(--s-4); background: var(--hud-bg); border: var(--line-w) solid var(--hud-accent); border-radius: var(--r-md); }
 .pl-batch-count { margin-right: var(--s-4); font: var(--font-control); font-weight: var(--weight-semibold); }
 .pl-batch-end { margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-2); }

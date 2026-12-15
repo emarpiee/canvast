@@ -8,7 +8,7 @@ import { ICONS } from "../ui/icons";
 import { chooseDialog, confirmDialog, promptDialog } from "../ui/confirm";
 import { morph } from "../ui/redraw";
 import { syncScroll } from "../ui/bar";
-import { CALENDAR_COLOURS } from "./ics";
+import { CALENDAR_COLOURS, COLOUR_NAMES } from "./ics";
 import { openMoreMenu } from "../ui/more-menu";
 import { capList, showMoreButton } from "../ui/show-more";
 import type { OpenView, ViewPlace } from "../ui/file-views";
@@ -22,7 +22,8 @@ import { NoteTabs, type OpenWhere } from "./note-tabs";
 import { taskDialog } from "./task-dialog";
 import { EVENT_TYPE, TASK_TYPE, agendaHtml, dayHtml, daysItems, eventDialog, monthHtml, monthOf, monthStep, weekHtml, weekOf } from "./calendar-ui";
 import { PLANNER_TABS, type PlannerTab } from "./commands";
-import { emptyHtml, taskBox, taskChips, taskWords } from "./parts";
+import { emptyHtml, taskBox, taskChips, taskWords, batchBar, pickIn, selects } from "./parts";
+import { readBoard } from "./kanban";
 import type { PlannerStore, Row } from "./store";
 import type { AlarmClock } from "./alarms";
 
@@ -83,6 +84,10 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   /** The tasks selected on the Tasks page (by note name and line as written: a note's save gives it a new version), and the last one clicked. */
   const picked = new Set<string>();
   let pickAnchor = "";
+  /** The kanbans selected in the sidebar, by file name (Ctrl+click, as the tasks), and the last one clicked. */
+  const pickedBoards = new Set<string>();
+  let boardAnchor = "";
+  const pickedHashes = (): string[] => [...pickedBoards].flatMap((n) => store.named(n)?.hash ?? []);
   const pickKey = (li: HTMLElement): string => `${store.row(li.dataset["taskNote"]!)?.name ?? ""}\n${li.dataset["raw"]}`;
   // Boards page
   let boardName = "";
@@ -331,13 +336,13 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const listed = new Set(items.map((x) => `${x.row.name}\n${x.task.raw}`));
     for (const k of [...picked]) if (!listed.has(k)) picked.delete(k);
     const batch = picked.size
-      ? `<div class="pl-batch" role="toolbar" aria-label="Selected tasks"><span class="pl-batch-count">${esc(plural(picked.size, "task"))} selected</span>${[
-          ["done", ICONS.squareCheckBig, "Done", "Tick them"],
-          ["todo", ICONS.squareIcon, "To do", "Untick them"],
-          ["due", ICONS.calendarDays, "Day", "Give them a day"],
-          ["priority", ICONS.triangleAlert, "Priority", "Give them a priority"],
-          ["remove", ICONS.trash2, "Delete", "Take them out of their notes"],
-        ].map(([a, icon, label, title]) => `<button type="button" class="assets-btn" data-batch="${a}" data-command="planner.changeTasks"${a === "due" || a === "priority" ? ' aria-haspopup="menu"' : ""} title="${title}">${icon}${label}</button>`).join("")}<span class="pl-batch-end"><button type="button" class="assets-btn" data-batch-all data-view-state title="Every task listed (Ctrl+A)">Select all</button><button type="button" class="layer-btn" data-batch-clear data-view-state aria-label="Clear the selection" title="Clear the selection (Esc)">${ICONS.x}</button></span></div>`
+      ? batchBar({ attr: "batch", label: "Selected tasks", count: plural(picked.size, "task"), command: "planner.changeTasks", all: "Every task listed", actions: [
+          { id: "done", icon: ICONS.squareCheckBig, label: "Done", title: "Tick them" },
+          { id: "todo", icon: ICONS.squareIcon, label: "To do", title: "Untick them" },
+          { id: "due", icon: ICONS.calendarDays, label: "Day", title: "Give them a day", menu: true },
+          { id: "priority", icon: ICONS.triangleAlert, label: "Priority", title: "Give them a priority", menu: true },
+          { id: "remove", icon: ICONS.trash2, label: "Delete", title: "Take them out of their notes" },
+        ] })
       : "";
     // (the same markup leaves the list alone: a store's update never replaces the bar or a row being pressed)
     morph(el, batch + capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + (capped.long ? showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" }) : ""));
@@ -422,10 +427,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const boardRows = sideCap("boards", boards, 40);
     // (the kanban shown is listed even when it is past the cut)
     const listed = boardRows.shown.some((r) => r.name === boardName) ? boardRows.shown : [...boardRows.shown, ...boards.filter((r) => r.name === boardName)];
-    morph($(`[data-side="boards"]`), `<div class="pl-side-group">${listed.map((r) => {
+    for (const n of [...pickedBoards]) if (!listed.some((r) => r.name === n)) pickedBoards.delete(n);
+    const batch = pickedBoards.size ? batchBar({ attr: "boards", label: "Selected kanbans", count: plural(pickedBoards.size, "kanban"), command: "planner.removeBoards", all: "Every kanban listed", actions: [{ id: "remove", icon: ICONS.trash2, label: "Delete", title: "Delete them, with their cards" }] }) : "";
+    morph($(`[data-side="boards"]`), `${batch}<div class="pl-side-group">${listed.map((r) => {
       const open = store.tasksOf(r.hash).filter((t) => !isDone(t)).length;
       // (its name whole on hover; its ⋯, or a right click, for what is done to the kanban itself)
-      return `<div class="pl-side-line"><button type="button" class="pl-side-row${r.name === boardName ? " is-on" : ""}" data-board-pick="${esc(r.hash)}" data-view-state aria-pressed="${r.name === boardName}" title="${esc(store.titleOf(r))}">${ICONS.columns3}<span class="pl-side-name">${esc(store.titleOf(r))}</span><span class="pl-count">${open || ""}</span></button><button type="button" class="side-more" data-board-more="${esc(r.hash)}" data-command="planner.renameBoard" aria-haspopup="menu" aria-label="${esc(store.titleOf(r))}: more" title="Rename, duplicate, export, delete">${ICONS.ellipsis}</button></div>`;
+      return `<div class="pl-side-line"><button type="button" class="pl-side-row${r.name === boardName ? " is-on" : ""}${pickedBoards.has(r.name) ? " is-picked" : ""}" data-board-pick="${esc(r.hash)}" data-view-state aria-pressed="${r.name === boardName}" title="${esc(store.titleOf(r))}">${ICONS.columns3}<span class="pl-side-name">${esc(store.titleOf(r))}</span><span class="pl-count">${open || ""}</span></button><button type="button" class="side-more" data-board-more="${esc(r.hash)}" data-command="planner.renameBoard" aria-haspopup="menu" aria-label="${esc(store.titleOf(r))}: more" title="Rename, duplicate, export, delete">${ICONS.ellipsis}</button></div>`;
     }).join("")}</div>${boardRows.more}<button type="button" class="assets-btn pl-side-new" data-command="planner.newBoard" data-new-board>${ICONS.plus}New kanban</button>`);
     const page = $("[data-board-page]");
     const row = store.named(boardName);
@@ -459,10 +466,27 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     });
     pick.click();
   };
+  /** Kanbans deleted, asked first with how many cards go with them. */
+  const deleteBoards = async (hashes: readonly string[]): Promise<void> => {
+    const texts = await Promise.all(hashes.map((h) => store.readText(h)));
+    const cards = texts.reduce((n, t) => n + readBoard(t ?? "").columns.reduce((m, c) => m + c.cards.length, 0), 0);
+    const one = hashes.length === 1 ? store.row(hashes[0]!) : undefined;
+    if (!(await confirmDialog({ title: one ? `Delete “${store.titleOf(one)}”?` : `Delete ${plural(hashes.length, "kanban")}?`, lines: [`${cards ? `${plural(cards, "card")} ${cards === 1 ? "goes" : "go"} with ${one ? "it" : "them"}. ` : ""}Undo brings ${one ? "it" : "them"} back.`], confirmLabel: "Delete", danger: true }))) return;
+    pickedBoards.clear();
+    if (one) return void run("planner.removeBoard", { board: one.hash });
+    void run("planner.removeBoards", { boards: [...hashes] });
+  };
+  const selectAllBoards = (): void => {
+    for (const b of root.querySelectorAll<HTMLElement>("[data-board-pick]")) pickedBoards.add(store.row(b.dataset["boardPick"]!)?.name ?? "");
+    renderBoardsSide();
+  };
   /** A kanban's own menu (its ⋯ in the sidebar, a right click on it): rename, duplicate, export, its text, the Library, delete. */
   const boardMenu = (anchor: HTMLElement, hash: string, pt?: MouseEvent): void => {
     const r = store.row(hash);
     if (!r) return;
+    // (a right click on one of several selected: for all of them)
+    if (pt && pickedBoards.size > 1 && pickedBoards.has(r.name))
+      return menuAt(anchor, pt, [{ label: `Delete ${plural(pickedBoards.size, "kanban")}`, icon: ICONS.trash2, hint: "With their cards", danger: true, command: "planner.removeBoards", run: () => void deleteBoards(pickedHashes()) }], "Selected kanbans");
     menuAt(anchor, pt, [
       { label: "Rename", icon: ICONS.textCursorInput, hint: "Its title; its file keeps its name", command: "planner.renameBoard", run: () => void promptDialog({ title: "Rename the kanban", lines: [], value: store.titleOf(r), confirmLabel: "Rename" }).then(async (v) => {
         if (!v?.trim()) return;
@@ -477,11 +501,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       { label: "Import kanban", icon: ICONS.arrowDownToLine, hint: "Another, from a .json or .md file", command: "planner.importBoard", run: importBoard },
       { label: "Open as text", icon: ICONS.fileText, hint: "Its note, in the notes editor", command: "go.notes", run: () => void show("notes", {}).then(() => openNote(r.hash, "tab", true)) },
       { label: "Show in Library", icon: ICONS.images, hint: "Its file among the others", command: "go.library", run: () => h.showInLibrary(r.hash) },
-      { label: "Delete", icon: ICONS.trash2, hint: "Its note, with its cards", danger: true, sep: true, command: "planner.removeBoard", run: () => void confirmDialog({ title: `Delete “${store.titleOf(r)}”?`, lines: [`Its ${plural(store.tasksOf(r.hash).length, "card")} go with it.`], confirmLabel: "Delete", danger: true }).then((yes) => {
-        if (!yes) return;
-        if (boardName === r.name) boardName = "";
-        void run("planner.removeBoard", { board: r.hash });
-      }) },
+      { label: "Delete", icon: ICONS.trash2, hint: "Its note, with its cards", danger: true, sep: true, command: "planner.removeBoard", run: () => void deleteBoards([r.hash]) },
     ], "Kanban");
   };
   /** The status bar on the Kanban page: its cards, and how many the tags show. */
@@ -664,7 +684,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     // boards
     const bm = t.closest<HTMLElement>("[data-board-more]");
     if (bm) return boardMenu(bm, bm.dataset["boardMore"]!);
+    if (t.closest("[data-boards-all]")) return selectAllBoards();
+    if (t.closest("[data-boards-clear]")) return void (pickedBoards.clear(), renderBoardsSide());
+    if (t.closest("[data-boards]")) return void deleteBoards(pickedHashes());
     const bp = t.closest<HTMLElement>("[data-board-pick]");
+    // (a Ctrl or Shift click selected it at its press)
+    if (bp && e.detail && (e.ctrlKey || e.metaKey || e.shiftKey)) return;
     if (bp) return void ((boardName = store.row(bp.dataset["boardPick"]!)?.name ?? ""), renderBoardsSide());
     if (t.closest("[data-board-text]")) {
       const r = store.named(boardName);
@@ -691,10 +716,9 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       const hash = cm.dataset["calMore"]!;
       const c = store.calendarOf(hash);
       if (!c) return;
-      const NAMES = ["Blue", "Red", "Green", "Orange", "Purple", "Yellow", "Teal", "Pink"];
       return void openMoreMenu(cm, [
         { label: "Rename", icon: ICONS.textCursorInput, hint: "The name its events show under", command: "planner.renameCalendar", run: () => void promptDialog({ title: "Rename the calendar", lines: [], value: c.name, confirmLabel: "Rename" }).then((name) => name?.trim() && pressCommand("planner.renameCalendar", { calendar: hash, name: name.trim() })) },
-        { label: "Colour", icon: ICONS.palette, hint: "The colour of its events", command: "planner.calendarColour", run: () => undefined, sub: CALENDAR_COLOURS.map((colour, i) => ({ label: NAMES[i] ?? colour, icon: ICONS.palette, hint: colour, checked: c.colour === colour, command: "planner.calendarColour", run: () => pressCommand("planner.calendarColour", { calendar: hash, colour }) })) },
+        { label: "Colour", icon: ICONS.palette, hint: "The colour of its events", command: "planner.calendarColour", run: () => undefined, sub: CALENDAR_COLOURS.map((colour, i) => ({ label: COLOUR_NAMES[i]!, icon: ICONS.palette, hint: colour, checked: c.colour === colour, command: "planner.calendarColour", run: () => pressCommand("planner.calendarColour", { calendar: hash, colour }) })) },
         { label: "Delete", icon: ICONS.trash2, hint: c.events.length ? `With its ${plural(c.events.length, "event")}` : "The empty calendar", danger: true, sep: true, command: "planner.removeCalendar", run: () => void confirmDialog({ title: `Delete “${c.name}”?`, lines: [c.events.length ? `Its ${plural(c.events.length, "event")} go with it.` : "It has no events."], confirmLabel: "Delete", danger: true }).then((yes) => yes && pressCommand("planner.removeCalendar", { calendar: hash })) },
       ], "Calendar");
     }
@@ -840,18 +864,33 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   root.addEventListener("pointerdown", (e) => {
     const t = e.target as HTMLElement;
     const pickRow = t.closest<HTMLElement>("[data-tasks] .pl-task[data-task-note]");
-    if (e.button !== 0 || !pickRow || !(e.ctrlKey || e.metaKey || e.shiftKey) || t.closest("a, button, input")) return;
+    if (!pickRow || !selects(e) || t.closest("a, button, input")) return;
     e.preventDefault(); // (no text selected, no drag)
     const k = pickKey(pickRow);
-    if (e.shiftKey && pickAnchor) {
-      const rows = [...root.querySelectorAll<HTMLElement>("[data-tasks] .pl-task[data-task-note]")].map(pickKey);
-      const [a, b] = [rows.indexOf(pickAnchor), rows.indexOf(k)].sort((x, y) => x - y);
-      if (a! >= 0) for (const x of rows.slice(a, b! + 1)) picked.add(x);
-      else picked.add(k);
-    } else if (picked.has(k)) picked.delete(k);
-    else picked.add(k);
+    pickIn(picked, [...root.querySelectorAll<HTMLElement>("[data-tasks] .pl-task[data-task-note]")].map(pickKey), k, pickAnchor, e.shiftKey);
     pickAnchor = k;
     renderTasks();
+  });
+  // view-state: (kanbans selected in the sidebar as the tasks are; Shift from the one shown when none was)
+  root.addEventListener("pointerdown", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-board-pick]");
+    if (!b || !selects(e)) return;
+    e.preventDefault();
+    const nameOf = (x: HTMLElement): string => store.row(x.dataset["boardPick"]!)?.name ?? "";
+    const k = nameOf(b);
+    pickIn(pickedBoards, [...root.querySelectorAll<HTMLElement>("[data-board-pick]")].map(nameOf), k, boardAnchor || boardName, e.shiftKey);
+    boardAnchor = k;
+    b.focus();
+    renderBoardsSide();
+  });
+  // commands: planner.removeBoards (Delete on the selected kanbans); Ctrl+A in their list selects them all, Escape lets them go
+  root.addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if (tab !== "boards" || typingIn(t) || !t.closest('[data-side="boards"]') || document.querySelector("dialog[open]")) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") return void (e.preventDefault(), selectAllBoards());
+    if (!pickedBoards.size) return;
+    if (e.key === "Escape") return void (e.preventDefault(), pickedBoards.clear(), renderBoardsSide());
+    if (e.key === "Delete" || e.key === "Backspace") return void (e.preventDefault(), void deleteBoards(pickedHashes()));
   });
   // (the note tabs by key, in the editor too: Ctrl+W closes the tab shown, Ctrl+Tab and Ctrl+Shift+Tab go to the next and the one
   // before, Ctrl+Page Down and Up too, for a browser that keeps Ctrl+Tab and Ctrl+W for its own tabs)

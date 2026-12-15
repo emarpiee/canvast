@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.105 — Several kanbans and cards at once (2026-12-15)
+
+- **Added:** several kanbans selected in the sidebar (Ctrl+click, Shift+click, Ctrl+A) and deleted together; one undo brings them all back ([The Notes view](README.md#the-notes-view))
+- **Added:** several cards selected the same way, or a whole column's from its ⋯ (Select cards), then moved to another column or kanban, coloured or deleted together, or dragged together; each is one undo ([The Notes view](README.md#the-notes-view))
+- **Fixed:** deleting a kanban always said "Its 0 cards go with it": the cards are counted now ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.104 — A new kanban at once, with a name of its own (2026-12-15)
 
 - **Fixed:** one kanban or note was listed twice for a while (Kanban 2 and kanban_2), then one of the two went away: the workspace folder writes a new file under its tidy name a moment later, and the Notes view took the two names for two files. It knows a file by its versions now, whatever it is called, and its unsaved changes and undo steps follow the new name ([The Notes view](README.md#the-notes-view))

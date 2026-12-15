@@ -67,3 +67,16 @@ export const inkOn = (hex: string): string => {
   }) as [number, number, number];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "--ink-on-light" : "--ink-on-dark";
 };
+
+/** Whether a press selects (Ctrl or ⌘ adds or takes away, Shift the ones between): tasks, cards and kanbans alike. */
+export const selects = (e: MouseEvent): boolean => e.button === 0 && (e.ctrlKey || e.metaKey || e.shiftKey);
+/** `key` pressed so: added or taken away, or with `between` every one of `keys` (as listed) from `anchor` to it. */
+export function pickIn(picked: Set<string>, keys: readonly string[], key: string, anchor: string, between: boolean): void {
+  const [a, b] = [keys.indexOf(anchor), keys.indexOf(key)].sort((x, y) => x - y) as [number, number];
+  if (between && a >= 0) for (const k of keys.slice(a, b + 1)) picked.add(k);
+  else if (picked.has(key)) picked.delete(key);
+  else picked.add(key);
+}
+/** The bar over what is selected: how many, what is done to all of them (`data-<attr>` says which), Select all (`-all`) and × (`-clear`). */
+export const batchBar = (o: { attr: string; label: string; count: string; command: string; all: string; actions: ReadonlyArray<{ id: string; icon: string; label: string; title: string; menu?: boolean }> }): string =>
+  `<div class="pl-batch" role="toolbar" aria-label="${o.label}"><span class="pl-batch-count">${esc(o.count)} selected</span>${o.actions.map((a) => `<button type="button" class="assets-btn" data-${o.attr}="${a.id}" data-command="${o.command}"${a.menu ? ' aria-haspopup="menu"' : ""} title="${a.title}">${a.icon}${a.label}</button>`).join("")}<span class="pl-batch-end"><button type="button" class="assets-btn" data-${o.attr}-all data-view-state title="${o.all} (Ctrl+A)">Select all</button><button type="button" class="layer-btn" data-${o.attr}-clear data-view-state aria-label="Clear the selection" title="Clear the selection (Esc)">${ICONS.x}</button></span></div>`;

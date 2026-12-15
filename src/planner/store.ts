@@ -448,6 +448,17 @@ export class PlannerStore {
     // (on the other side at once, as it shows at once: a redo pressed right after an undo finds it, its save still on the way)
     const to = redo ? this.undos : this.redos;
     to.push(...[...steps].reverse());
+    // (several deleted files come back together, shown at once, not one after the other)
+    if (steps.length > 1 && steps.every((x) => (redo ? x.before : x.after) === null)) {
+      const back = await Promise.all(steps.map(async (x) => {
+        await this.saving.get(this.nameNow(x.name).toLowerCase());
+        return (await this.undoStep(x, this.named(x.name), null, redo ? x.after : x.before))?.ok === true;
+      }));
+      const left = steps.filter((_, n) => !back[n]);
+      for (const x of left) if (to.includes(x)) to.splice(to.indexOf(x), 1);
+      from.push(...[...left].reverse());
+      return left.length ? { ok: false, why: `${left.map((x) => `“${this.called(x)}”`).join(", ")} could not be brought back.` } : { ok: true, name: this.called(last) };
+    }
     for (const step of steps) {
       // (a file made or deleted: once its making or its last save is done)
       if (step.before === null || step.after === null) await this.saving.get(this.nameNow(step.name).toLowerCase());
@@ -477,24 +488,34 @@ export class PlannerStore {
   }
   /** A note, kanban or calendar deleted (to the library's trash), kept for undo unless `record` is false: whether it was. */
   async remove(hash: string, record = true): Promise<boolean> {
-    const asked = this.row(hash);
-    if (!asked) return false;
-    // (being made or saved: its file first)
-    await this.saving.get(asked.name.toLowerCase());
-    const row = this.named(asked.name);
-    if (!row) return false;
-    const text = record ? await this.readText(row.hash) : null;
+    return (await this.removeAll([hash], record)) === 1;
+  }
+  /** Several files deleted, gone from the lists together and taken back by one undo: how many were. */
+  async removeAll(hashes: readonly string[], record = true): Promise<number> {
+    const going: Array<{ row: Row; text: string | null }> = [];
+    for (const name of new Set(hashes.flatMap((h) => this.row(h)?.name ?? []))) {
+      // (being made or saved: its file first)
+      await this.saving.get(this.nameNow(name).toLowerCase());
+      const row = this.named(name);
+      if (row) going.push({ row, text: record ? await this.readText(row.hash) : null });
+    }
     // (gone from the lists at once, deleted after)
-    this.leaving.add(row.hash);
-    this.written.delete(row.name.toLowerCase());
-    this.rows = this.rows.filter((r) => r.hash !== row.hash);
+    for (const { row } of going) (this.leaving.add(row.hash), this.written.delete(row.name.toLowerCase()));
+    this.rows = this.rows.filter((r) => !this.leaving.has(r.hash));
     for (const fn of [...this.listeners]) fn();
-    const done = await this.deps.session.deleteAsset(row.hash).catch(() => false);
-    if (!done) this.leaving.delete(row.hash);
-    else if (record && text !== null) this.record({ name: row.name, before: text, after: null, folderId: row.folderId });
+    const group = going.length > 1 ? { group: `remove:${Date.now()}:${Math.random()}` } : {};
+    let done = 0;
+    for (const { row, text } of going) {
+      if (!(await this.deps.session.deleteAsset(row.hash).catch(() => null))) {
+        this.leaving.delete(row.hash);
+        continue;
+      }
+      done++;
+      if (text !== null) this.record({ name: row.name, before: text, after: null, folderId: row.folderId, ...group });
+    }
     await this.refresh();
-    this.leaving.delete(row.hash);
-    return !!done;
+    for (const { row } of going) this.leaving.delete(row.hash);
+    return done;
   }
   /** What an undo step's file is called: a kanban's title, else its file's name. */
   private called(step: UndoStep): string {

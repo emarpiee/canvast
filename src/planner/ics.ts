@@ -56,6 +56,8 @@ export interface Calendar {
   extra: string[];
 }
 
+/** Their names, in the same order. */
+export const COLOUR_NAMES = ["Blue", "Red", "Green", "Orange", "Purple", "Yellow", "Teal", "Pink"] as const;
 export const CALENDAR_COLOURS = ["#3e63dd", "#e5484d", "#30a46c", "#f76b15", "#8e4ec6", "#e2a336", "#0d9488", "#d6409f"] as const;
 
 interface Prop {

@@ -1768,6 +1768,9 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | A long card | Cut with a fade, and **Show all** under it (**Show less** folds it again) |
 | **Alt+arrows** on a card | Up and down in its column, left and right to the next column; Enter opens it |
 | A kanban's **⋯** in the sidebar (or a right click) | **Rename**, **Duplicate**, **Export**, **Import kanban**, **Open as text**, **Show in Library**, **Delete** (asked first). A kanban's name is its title, written in its note; **Rename** changes that, never its file's name (`kanban-<date>-<time>.md`) |
+| **Ctrl+click** (⌘ on a Mac) a card | Selects it (again: lets it go); **Shift+click** selects the cards between; **Ctrl+A** every card shown; a column's **⋯**, **Select cards**, all of its own; **Esc** lets them go |
+| The bar over selected cards | **Move** (to the end of a column, or to another kanban), **Colour**, **Delete** (asks first; also the Delete key), for all of them, one undo each. One of them dragged takes the others with it |
+| **Ctrl+click** (⌘ on a Mac) a kanban in the sidebar | Selects it; **Shift+click** the ones between, **Ctrl+A** all of them; **Delete** in the bar over them (or the Delete key, or a right click) deletes them together, asked first, and one undo brings them back |
 | The two buttons under a column | Add a card at its top or at its end, written in place: Enter adds it and starts the next, Escape stops (`#tags` in it are its tags) |
 | Click a column's name | Rename it in place (Enter or Escape keeps it) |
 | **+** after the last column | Adds a column, its name written in place |

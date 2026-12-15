@@ -3,17 +3,19 @@ import { menuAt } from "../ui/context-menu";
 import { confirmDialog } from "../ui/confirm";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
-import { type MenuItem } from "../ui/more-menu";
+import { type MenuItem, openMoreMenu } from "../ui/more-menu";
+import { typingIn } from "../ui/typing";
 import { syncScroll } from "../ui/bar";
 import { morph } from "../ui/redraw";
 import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
-import { cardText, readBoard } from "./kanban";
-import { inkOn, taskChips } from "./parts";
+import { CARD_COLOURS, cardText, readBoard } from "./kanban";
+import { COLOUR_NAMES } from "./ics";
+import { batchBar, inkOn, pickIn, selects, taskChips } from "./parts";
 import { markdownHtml } from "./parts";
 import { cardContent, cardDialog, cardParts, columnDialog } from "./card-dialog";
-import type { PlannerStore } from "./store";
+import type { PlannerStore, Row } from "./store";
 
 /**
  * A kanban on show: its columns side by side, its cards in them. A card (a title, Markdown content, tags, a colour: not a
@@ -37,6 +39,9 @@ export class BoardView {
   /** The tags the cards are filtered by (a card shows when it has every one), and titles only. */
   private tags = new Set<string>();
   private titlesOnly = false;
+  /** The cards selected (Ctrl+click, as the tasks): by column, place and words, so one that changed or moved meanwhile is let go. */
+  private readonly picked = new Set<string>();
+  private anchor = "";
   /** Only cards with these words (lower case; "": all), the search box's: set by `search`. */
   private query = "";
   search(q: string): void {
@@ -118,6 +123,13 @@ export class BoardView {
     for (const tag of [...this.tags]) if (!all.has(tag)) this.tags.delete(tag);
     const shows = (p: { tags: string[]; title: string }): boolean => [...this.tags].every((x) => p.tags.includes(x)) && (!this.query || p.title.toLowerCase().includes(this.query) || p.tags.some((x) => x.includes(this.query)));
     this.cards = b.columns.map((c) => c.cards.map((card) => card.text));
+    const there = new Set(cols.flatMap((c, ci) => c.flatMap((x, ki) => (shows(x.p) ? [cardKey(ci, ki, x.card.text)] : []))));
+    for (const k of [...this.picked]) if (!there.has(k)) this.picked.delete(k);
+    const batch = this.picked.size ? batchBar({ attr: "cards-do", label: "Selected cards", count: plural(this.picked.size, "card"), command: "planner.changeCards", all: "Every card shown", actions: [
+      { id: "move", icon: ICONS.columns3, label: "Move", title: "To another column or kanban", menu: true },
+      { id: "colour", icon: ICONS.palette, label: "Colour", title: "Give them a colour", menu: true },
+      { id: "remove", icon: ICONS.trash2, label: "Delete", title: "Take them off the kanban" },
+    ] }) : "";
     const flat = cols.flat();
     this.state = { cards: flat.length, done: flat.filter((x) => x.card.checked).length, shown: flat.filter((x) => shows(x.p)).length };
     this.onState?.(this.state);
@@ -126,7 +138,7 @@ export class BoardView {
     const bar = `<div class="pl-board-bar"><label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label><div class="pl-board-tags">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}</div></div>`;
     // (a column is a panel with its head, its cards inside it, and two buttons under it, add at the top and at
     // the end; a card is its title with its pencil, its content drawn as a note's, its tags; a + after the columns adds one)
-    const html = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
+    const html = `${batch}${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns
       .map((c, ci) => {
         // (its colour, and its width when its edge was dragged: in its markup, so a drawing keeps it)
         const w = widths[`kanban:${this.name}:${c.title}`];
@@ -135,7 +147,7 @@ export class BoardView {
         return `<section class="pl-col${c.colour ? " has-colour" : ""}" data-col="${ci}" aria-label="${esc(c.title)}"${ink}>
           <header class="pl-col-head" title="Hold and drag to move the column"><button type="button" class="pl-col-title" data-col-rename data-command="planner.renameColumn" title="Click to rename it">${esc(c.title)}</button><button type="button" class="layer-btn" data-col-edit data-command="planner.columnColour" aria-label="Edit the column ${esc(c.title)}" title="Its title and colour">${ICONS.pencil}</button><button type="button" class="layer-btn" data-col-more aria-haspopup="menu" data-command="planner.moveColumn" aria-label="Column ${esc(c.title)}: more" title="More">${ICONS.ellipsis}</button></header>
           <ol class="pl-cards" data-cards="${ci}">${cols[ci]!
-            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}${card.checked ? " is-checked" : ""}" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)};--card-ink:var(${inkOn(card.colour)})"` : ""} title="Hold and drag to move it"><div class="pl-card-head"><span class="pl-card-text" data-card-title data-command="planner.editCard" title="Click to rename it">${esc(p.title)}</span><button type="button" class="layer-btn pl-card-edit" data-card-edit data-command="planner.editCard" aria-label="Edit the card" title="Its title, content, tags and colour">${ICONS.pencil}</button></div>${this.moreHtml(card)}${((chips) => (chips ? `<div class="pl-chips pl-card-chips">${chips}</div>` : ""))(taskChips(card.checked ? { ...p.task, status: "x" } : p.task))}${p.tags.length ? `<div class="pl-card-tags">${p.tags.map((x) => `<span class="pl-card-tag">${esc(x)}</span>`).join("")}</div>` : ""}</li>`)
+            .map(({ card, p }, ki) => `<li class="pl-card${card.colour ? " has-colour" : ""}${card.checked ? " is-checked" : ""}${this.picked.has(cardKey(ci, ki, card.text)) ? " is-picked" : ""}" data-card="${ki}" ${shows(p) ? "" : "hidden"} tabindex="0"${card.colour ? ` style="--card:${esc(card.colour)};--card-ink:var(${inkOn(card.colour)})"` : ""} title="Hold and drag to move it"><div class="pl-card-head"><span class="pl-card-text" data-card-title data-command="planner.editCard" title="Click to rename it">${esc(p.title)}</span><button type="button" class="layer-btn pl-card-edit" data-card-edit data-command="planner.editCard" aria-label="Edit the card" title="Its title, content, tags and colour">${ICONS.pencil}</button></div>${this.moreHtml(card)}${((chips) => (chips ? `<div class="pl-chips pl-card-chips">${chips}</div>` : ""))(taskChips(card.checked ? { ...p.task, status: "x" } : p.task))}${p.tags.length ? `<div class="pl-card-tags">${p.tags.map((x) => `<span class="pl-card-tag">${esc(x)}</span>`).join("")}</div>` : ""}</li>`)
             .join("")}</ol>
           <footer class="pl-col-foot"><button type="button" class="pl-add-btn" data-add-card="${ci}" data-top data-command="planner.addCard" aria-label="Add a card at the top of ${esc(c.title)}" title="Add a card at the top">${ICONS.addTop}</button><button type="button" class="pl-add-btn" data-add-card="${ci}" data-command="planner.addCard" aria-label="Add a card at the end of ${esc(c.title)}" title="Add a card at the end">${ICONS.addEnd}</button></footer>
         </section>${colGripHtml("Resize the column", `data-col-grip="${esc(c.title)}"`)}`;
@@ -178,6 +190,49 @@ export class BoardView {
     return r.ok;
   }
 
+  private shownCards(): HTMLElement[] {
+    return [...this.el.querySelectorAll<HTMLElement>(".pl-card[data-card]:not([hidden])")];
+  }
+  private keyOf(li: HTMLElement): string {
+    const col = Number(li.closest<HTMLElement>("[data-col]")?.dataset["col"]), card = Number(li.dataset["card"]);
+    return cardKey(col, card, this.cards[col]?.[card] ?? "");
+  }
+  private pickAll(col?: number): void {
+    for (const li of this.shownCards()) if (col === undefined || Number(li.closest<HTMLElement>("[data-col]")?.dataset["col"]) === col) this.picked.add(this.keyOf(li));
+    void this.render();
+  }
+  private unpick(): void {
+    this.picked.clear();
+    void this.render();
+  }
+  /** The selected cards, as planner.changeCards takes them. */
+  private pickedCards(): Array<{ col: number; card: number; was: string }> {
+    return this.cards.flatMap((c, col) => c.flatMap((was, card) => (this.picked.has(cardKey(col, card, was)) ? [{ col, card, was }] : [])));
+  }
+  /** An action of the selection's bar on every selected card: a column or a colour chosen first, a delete asked first. */
+  private changeCards(action: string, anchor: HTMLElement): void {
+    const cards = this.pickedCards();
+    if (!cards.length) return;
+    const go = (options: Record<string, unknown>, id = "planner.changeCards"): void => {
+      this.unpick();
+      void this.run(id, { cards, ...options });
+    };
+    if (action === "colour")
+      return openMoreMenu(anchor, [
+        { label: "None", icon: ICONS.x, hint: "No colour", command: "planner.changeCards", run: () => go({ action, colour: "none" }) },
+        ...CARD_COLOURS.map((colour, i) => ({ label: COLOUR_NAMES[i]!, icon: ICONS.palette, hint: colour, command: "planner.changeCards", run: () => go({ action, colour }) })),
+      ], "Colour");
+    if (action === "move") {
+      const titles = [...this.el.querySelectorAll<HTMLElement>(".pl-col[data-col]")].map((c) => c.getAttribute("aria-label") ?? "");
+      const others = this.boardsBeside().map((r) => ({ label: this.store.titleOf(r), icon: ICONS.columns3, hint: "Their column of that name, else its first", command: "planner.moveToBoard", run: () => go({ to: r.hash, col: cards[0]!.col }, "planner.moveToBoard") }));
+      return openMoreMenu(anchor, [
+        ...titles.map((label, toCol) => ({ label, icon: ICONS.columns3, hint: "To the end of this column", command: "planner.changeCards", run: () => go({ action, toCol }) })),
+        ...(others.length ? [{ label: "Move to kanban", icon: ICONS.columns3, hint: "The cards, to another kanban", sep: true, command: "planner.moveToBoard", sub: others, run: () => undefined }] : []),
+      ], "Move");
+    }
+    void confirmDialog({ title: cards.length === 1 ? "Delete this card?" : `Delete ${plural(cards.length, "card")}?`, lines: [`${cards.length === 1 ? "It is" : "They are"} taken off the kanban. Undo brings ${cards.length === 1 ? "it" : "them"} back.`], confirmLabel: "Delete", danger: true }).then((yes) => yes && go({ action: "remove" }));
+  }
+
   private wire(): void {
     const el = this.el;
     const spot = (t: EventTarget | null): { col: number; card: number } | null => {
@@ -192,10 +247,40 @@ export class BoardView {
       e.preventDefault();
       this.columnMenu(head, Number(head.closest<HTMLElement>("[data-col]")!.dataset["col"]), e);
     });
+    // view-state: (the click of a Ctrl or Shift press on a card: it was selected at the press)
+    el.addEventListener("click", (e) => {
+      if (e.detail && (e.ctrlKey || e.metaKey || e.shiftKey) && pickable(e.target)) (e.preventDefault(), e.stopPropagation());
+    }, true);
+    // view-state: (cards selected as the tasks are: Ctrl+click one, Shift+click the ones between)
+    el.addEventListener("pointerdown", (e) => {
+      const li = selects(e) ? pickable(e.target) : null;
+      if (!li || this.editing) return;
+      e.preventDefault(); // (no text selected; the drag's own press lets it be)
+      const k = this.keyOf(li);
+      pickIn(this.picked, this.shownCards().map((x) => this.keyOf(x)), k, this.anchor, e.shiftKey);
+      this.anchor = k;
+      li.focus({ preventScroll: true });
+      void this.render();
+    });
+    // commands: planner.changeCards (Delete on the selected cards); Ctrl+A selects every card shown, Escape lets them go
+    el.addEventListener("keydown", (e) => {
+      if (typingIn(e.target) || this.editing) return;
+      const key = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" ? "all" : !this.picked.size ? "" : e.key === "Escape" ? "clear" : e.key === "Delete" || e.key === "Backspace" ? "remove" : "";
+      if (!key) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (key === "all") this.pickAll();
+      else if (key === "clear") this.unpick();
+      else this.changeCards("remove", el);
+    });
     // view-state: (each control runs its command: planner.editCard, planner.renameColumn and the others of a column's menu)
     el.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
       const colOf = (x: HTMLElement): number => Number(x.closest<HTMLElement>("[data-col]")!.dataset["col"]);
+      if (t.closest("[data-cards-do-all]")) return this.pickAll();
+      if (t.closest("[data-cards-do-clear]")) return this.unpick();
+      const many = t.closest<HTMLElement>("[data-cards-do]");
+      if (many) return this.changeCards(many.dataset["cardsDo"]!, many);
       // (a long card shown whole on the kanban, or cut again: only the view)
       const all = t.closest<HTMLElement>("[data-card-all]");
       if (all) {
@@ -264,7 +349,7 @@ export class BoardView {
    */
   private wireDrag(): void {
     const el = this.el;
-    type Held = { kind: "card" | "col"; item: HTMLElement; ghost: HTMLElement; dx: number; dy: number; col: number; card: number; x: number; y: number; bin: boolean; frame: number; toBoard: HTMLElement | null; moved: boolean };
+    type Held = { kind: "card" | "col"; item: HTMLElement; ghost: HTMLElement; dx: number; dy: number; col: number; card: number; x: number; y: number; bin: boolean; frame: number; toBoard: HTMLElement | null; moved: boolean; many: boolean };
     let press: { x: number; y: number; item: HTMLElement; kind: "card" | "col" } | null = null;
     let held: Held | null = null;
     let swallowClick = false;
@@ -355,9 +440,12 @@ export class BoardView {
       ghost.removeAttribute("data-card");
       ghost.removeAttribute("data-col");
       Object.assign(ghost.style, { left: "0px", top: "0px", width: `${r.width}px`, height: `${r.height}px` });
+      // (one of several selected: they all go where it goes)
+      const many = p.kind === "card" && this.picked.size > 1 && this.picked.has(this.keyOf(p.item));
+      if (many) ghost.insertAdjacentHTML("beforeend", `<span class="pl-ghost-count">${plural(this.picked.size, "card")}</span>`);
       document.body.append(ghost);
       const col = Number(p.item.closest<HTMLElement>("[data-col]")!.dataset["col"]);
-      held = { kind: p.kind, item: p.item, ghost, dx: p.x - r.left, dy: p.y - r.top, col, card: Number(p.item.dataset["card"] ?? -1), x: e.clientX, y: e.clientY, bin: false, frame: 0, toBoard: null, moved: false };
+      held = { kind: p.kind, item: p.item, ghost, dx: p.x - r.left, dy: p.y - r.top, col, card: Number(p.item.dataset["card"] ?? -1), x: e.clientX, y: e.clientY, bin: false, frame: 0, toBoard: null, moved: false, many };
       p.item.classList.add("is-placeholder");
       el.classList.add("is-holding");
       this.dragging = true;
@@ -386,6 +474,10 @@ export class BoardView {
       const back = (): void => void this.render(); // (where the file has it)
       h.toBoard?.classList.remove("is-drop");
       if (!keep) return back();
+      const several = h.many ? this.pickedCards() : [];
+      if (several.length && h.bin) return back(), this.changeCards("remove", el);
+      if (several.length) this.picked.clear();
+      if (several.length && h.toBoard) return back(), void this.run("planner.moveToBoard", { to: h.toBoard.dataset["boardPick"], col: h.col, cards: several });
       if (h.toBoard) {
         back();
         return void this.run("planner.moveToBoard", { to: h.toBoard.dataset["boardPick"], col: h.col, ...(h.kind === "card" ? { card: h.card } : {}) });
@@ -406,6 +498,7 @@ export class BoardView {
       const k = [...list.querySelectorAll<HTMLElement>(".pl-card[data-card]")].indexOf(h.item);
       // (the place in the column before the move, as planner.moveCard takes it: under its own place, one more)
       const toCard = toCol === h.col && k >= h.card ? k + 1 : k;
+      if (several.length) return void this.run("planner.changeCards", { action: "move", cards: several, toCol, toCard });
       if (toCol === h.col && (toCard === h.card || toCard === h.card + 1)) return;
       void this.run("planner.moveCard", { fromCol: h.col, fromCard: h.card, toCol, toCard });
     };
@@ -428,7 +521,7 @@ export class BoardView {
     // view-state: (a hold on a card or a column's head: a drag starts once the pointer moves; buttons, fields and links keep their own presses)
     el.addEventListener("pointerdown", (e) => {
       const t = elementOf(e.target);
-      if (e.button !== 0 || this.editing || !t || t.closest("input, textarea, a, .col-grip, .layer-btn, .pl-add-card, .is-new")) return;
+      if (e.button !== 0 || selects(e) || this.editing || !t || t.closest("input, textarea, a, .col-grip, .layer-btn, .pl-add-card, .is-new")) return;
       const card = t.closest<HTMLElement>(".pl-card[data-card]");
       const col = card ? null : t.closest(".pl-col-head")?.closest<HTMLElement>(".pl-col[data-col]");
       const item = card ?? col;
@@ -544,10 +637,12 @@ export class BoardView {
     return new Promise((done) => this.drawn.push(done));
   }
 
+  private boardsBeside(): Row[] {
+    return this.store.rows.filter((r) => r.kind === "board" && r.hash !== this.hash).sort((a, b) => this.store.titleOf(a).localeCompare(this.store.titleOf(b)));
+  }
   /** The other kanbans, as rows of a "Move to kanban" group: each runs planner.moveToBoard (a card's, or the whole column's). */
   otherBoards(col: number, card?: { card: number; was: string }): MenuItem[] {
-    return this.store.rows.filter((r) => r.kind === "board" && r.hash !== this.hash).sort((a, b) => this.store.titleOf(a).localeCompare(this.store.titleOf(b)))
-      .map((r) => ({ label: this.store.titleOf(r), icon: ICONS.columns3, hint: "Its column of that name, else its first", command: "planner.moveToBoard", run: () => void this.run("planner.moveToBoard", { to: r.hash, col, ...(card ?? {}) }) }));
+    return this.boardsBeside().map((r) => ({ label: this.store.titleOf(r), icon: ICONS.columns3, hint: "Its column of that name, else its first", command: "planner.moveToBoard", run: () => void this.run("planner.moveToBoard", { to: r.hash, col, ...(card ?? {}) }) }));
   }
 
   private columnMenu(anchor: HTMLElement, col: number, pt?: MouseEvent): void {
@@ -559,6 +654,7 @@ export class BoardView {
         { label: "Rename", icon: ICONS.textCursorInput, hint: "Give the column another name", command: "planner.renameColumn", run: () => { const btn = this.el.querySelector<HTMLElement>(`[data-col="${col}"] [data-col-rename]`); if (btn) this.rename(btn, col); } },
         { label: "Move left", icon: ICONS.arrowLeft, hint: "One place to the left", disabled: col === 0, command: "planner.moveColumn", run: () => void this.run("planner.moveColumn", { col, to: col - 1 }) },
         { label: "Move right", icon: ICONS.arrowRight, hint: "One place to the right", disabled: col === b.columns.length - 1, command: "planner.moveColumn", run: () => void this.run("planner.moveColumn", { col, to: col + 1 }) },
+        ...(c.cards.length ? [{ label: "Select cards", icon: ICONS.listChecks, hint: "All of this column's, to change together", command: "planner.changeCards", run: () => this.pickAll(col) }] : []),
         ...(this.otherBoards(col).length ? [{ label: "Move to kanban", icon: ICONS.columns3, hint: "The column and its cards", command: "planner.moveToBoard", sub: this.otherBoards(col), run: () => undefined }] : []),
         { label: "Delete", icon: ICONS.trash2, hint: c.cards.length ? `With its ${plural(c.cards.length, "card")}` : "The empty column", danger: true, sep: true, command: "planner.removeColumn", run: () => void (async () => { if (c.cards.length && !(await confirmDialog({ title: `Delete “${c.title}”?`, lines: [`Its ${plural(c.cards.length, "card")} go with it.`], confirmLabel: "Delete", danger: true }))) return; void this.run("planner.removeColumn", { col }); })() },
       ], "Column");
@@ -567,5 +663,11 @@ export class BoardView {
 }
 
 
+const cardKey = (col: number, card: number, text: string): string => `${col}\n${card}\n${text}`;
+/** The card a Ctrl or Shift press on `t` selects (its title and content too, not its buttons, links or fields). */
+const pickable = (t: EventTarget | null): HTMLElement | null => {
+  const at = elementOf(t);
+  return at && !at.closest("a, button, input, textarea") ? at.closest<HTMLElement>(".pl-card[data-card]") : null;
+};
 /** The element an event is on: in Firefox a drag's target can be the words' text node inside it. */
 export const elementOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? (t as HTMLElement) : t instanceof Node ? t.parentElement : null);

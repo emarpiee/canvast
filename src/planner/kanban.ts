@@ -156,6 +156,11 @@ export function newBoard(columns: readonly string[] = ["To do", "Doing", "Done"]
   return writeBoard({ head: [], lead: [], tail: [], columns: columns.map((title, i) => ({ title, complete: i === columns.length - 1 && columns.length > 1, cards: [] })) });
 }
 
+/** A card as it is in the column it goes to: ticked in a Complete one, not ticked out of one (its done date gone). */
+export function cardIn(card: Card, src: Column, dst: Column): Card {
+  const checked = dst.complete ? true : src.complete ? false : card.checked;
+  return { ...card, checked, text: checked === card.checked ? card.text : card.text.replace(/\s*✅️?\s*\d{4}-\d{2}-\d{2}/u, "") };
+}
 /** The board with a card moved (to a place in a column; into a Complete column it is ticked, out of one it is not). */
 export function moveCard(b: Board, from: { col: number; card: number }, to: { col: number; card: number }): Board {
   const cols = b.columns.map((c) => ({ ...c, cards: [...c.cards] }));
@@ -164,8 +169,7 @@ export function moveCard(b: Board, from: { col: number; card: number }, to: { co
   const [card] = src.cards.splice(from.card, 1);
   // (`to.card` is the place before the move: below its own place in the same column, it is one less once the card is out)
   const at = Math.max(0, Math.min(from.col === to.col && from.card < to.card ? to.card - 1 : to.card, dst.cards.length));
-  const checked = dst.complete ? true : src.complete && !dst.complete ? false : card!.checked;
-  dst.cards.splice(at, 0, { ...card!, checked, text: checked === card!.checked ? card!.text : card!.text.replace(/\s*✅️?\s*\d{4}-\d{2}-\d{2}/u, "") });
+  dst.cards.splice(at, 0, cardIn(card!, src, dst));
   return { ...b, columns: cols };
 }
 

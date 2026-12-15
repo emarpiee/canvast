@@ -396,3 +396,58 @@ test("hidden notes beside the others while the hidden items are open: a part of 
   await expect(notes.filter({ hasText: "Secret" })).toHaveCount(0);
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("several cards and several kanbans selected: cards moved, dragged and deleted together, kanbans deleted together, each taken back by one undo", async ({ app }) => {
+  const p = app.page;
+  await command(p, "go.kanban");
+  const json = JSON.stringify({ list: [1, 2], data: { 1: { id: 1, title: "Pages", item: [1, 2, 3, 4] }, 2: { id: 2, title: "Inked", item: [] } }, items: Object.fromEntries([1, 2, 3, 4].map((n) => [n, { id: n, title: `Page ${n}` }])) });
+  await command(p, "planner.importBoard", { name: "Chapter one.json", text: json });
+  const card = (n: number) => view(p).locator(".pl-card").filter({ hasText: `Page ${n}` });
+  const cardsIn = (col: number) => view(p).locator(`[data-cards="${col}"] .pl-card-text`).allTextContents();
+  // Two selected by their titles (no rename starts), moved by the bar: one undo.
+  await card(1).locator(".pl-card-text").click({ modifiers: ["ControlOrMeta"] });
+  await card(3).locator(".pl-card-text").click({ modifiers: ["ControlOrMeta"] });
+  await expect(view(p).locator(".pl-card.is-picked")).toHaveCount(2);
+  await expect(view(p).locator(".pl-edit-in")).toHaveCount(0);
+  await view(p).locator('[data-cards-do="move"]').click();
+  await p.getByRole("menu", { name: "Move" }).getByText("Inked").click();
+  await expect.poll(() => cardsIn(1)).toEqual(["Page 1", "Page 3"]);
+  expect(await cardsIn(0)).toEqual(["Page 2", "Page 4"]);
+  await command(p, "planner.undo");
+  await expect.poll(() => cardsIn(0)).toEqual(["Page 1", "Page 2", "Page 3", "Page 4"]);
+  // A range dragged by one of them: they all go.
+  await card(1).click({ modifiers: ["ControlOrMeta"], position: { x: 4, y: 4 } });
+  await card(2).click({ modifiers: ["Shift"], position: { x: 4, y: 4 } });
+  const from = (await card(2).boundingBox())!, to = (await view(p).locator('[data-cards="1"]').boundingBox())!;
+  await p.mouse.move(from.x + 20, from.y + 5);
+  await p.mouse.down();
+  await p.mouse.move(from.x + 40, from.y + 15, { steps: 3 });
+  await p.mouse.move(to.x + to.width / 2, to.y + 10, { steps: 8 });
+  await p.mouse.up();
+  await expect.poll(() => cardsIn(1)).toEqual(["Page 1", "Page 2"]);
+  // Every card, deleted with the key: one undo.
+  await card(3).click({ modifiers: ["ControlOrMeta"], position: { x: 4, y: 4 } });
+  await p.keyboard.press("ControlOrMeta+a");
+  await expect(view(p).locator(".pl-card.is-picked")).toHaveCount(4);
+  await p.keyboard.press("Delete");
+  await p.getByTestId("confirm-ok").click();
+  await expect(view(p).locator(".pl-card")).toHaveCount(0);
+  await p.keyboard.press("ControlOrMeta+z");
+  await expect(view(p).locator(".pl-card")).toHaveCount(4);
+  // Kanbans: two of three selected and deleted; the one shown is not touched; one undo brings both back, cards and all.
+  await command(p, "planner.importBoard", { name: "Chapter two.json", text: json });
+  await command(p, "planner.importBoard", { name: "Chapter three.json", text: json });
+  const names = () => view(p).locator('[data-side="boards"] .pl-side-name').allTextContents();
+  const kanban = (name: string) => view(p).locator("[data-board-pick]").filter({ hasText: name });
+  await kanban("Chapter one").click({ modifiers: ["ControlOrMeta"] });
+  await kanban("Chapter two").click({ modifiers: ["ControlOrMeta"] });
+  await expect(view(p).locator(".pl-board-title")).toHaveText("Chapter three");
+  await view(p).locator('[data-boards="remove"]').click();
+  await expect(p.getByRole("dialog")).toContainText("8 cards");
+  await p.getByTestId("confirm-ok").click();
+  await expect.poll(names).toEqual(["Chapter three"]);
+  await command(p, "planner.undo");
+  await expect.poll(names).toEqual(["Chapter one", "Chapter three", "Chapter two"]);
+  await expect.poll(() => fileText(p, "Chapter one")).toContain("- [ ] Page 4");
+  expect(app.consoleErrors).toEqual([]);
+});
