@@ -65,7 +65,7 @@ function smoothed(at: readonly number[], dirs: readonly number[], tol: number): 
     const pts = [at[2 * from]!, at[2 * from + 1]!];
     if (!Array.from({ length: count }, (_, j) => dirs[i(from + j)]).every((d) => d === dirs[from])) for (let j = 0; j < count; j++) pts.push(...mid(i(from + j)));
     pts.push(at[2 * to]!, at[2 * to + 1]!);
-    const f = fitPolyline(pts, tol).n;
+    const f = [...fitPolyline(pts, tol).n];
     if (lastIn.length) (f[2] = lastIn[0]!), (f[3] = lastIn[1]!);
     lastIn = f.slice(-NODE + 2, -NODE + 4);
     n.push(...f.slice(0, -NODE));
