@@ -34,7 +34,7 @@ export function traceColours(rgba: Uint8ClampedArray, w: number, h: number, coun
       const l = raw[i + dy * w + dx]!;
       if (l >= 0 && ++near[l]! > near[top]!) top = l;
     }
-    label[i] = top;
+    if (near[raw[i]!]! <= 2) label[i] = top; // (a corner has three of its own beside it, a thin line two: they stay)
   }
   const area = new Array<number>(rgb.length).fill(0);
   for (const l of label) if (l >= 0) area[l]!++;

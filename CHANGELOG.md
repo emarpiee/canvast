@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.113 — Corners and thin lines kept when tracing (2026-12-15)
+
+- **Fixed before release:** tracing's clean-up of single px took the tips of corners and the thinnest lines with them
+
 ## 1.4.112 — Sharp corners when tracing (2026-12-15)
 
 - **Fixed before release:** a traced picture's square corners came out a little round and past its edge: corners stay corners now
