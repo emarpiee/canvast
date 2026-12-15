@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.107 — Undo right after deleting several (2026-12-15)
+
+- **Fixed before release:** an undo pressed while several kanbans were still being deleted brought back only some of them: it waits for all of them now
+
 ## 1.4.106 — Keys after selecting (2026-12-15)
 
 - **Fixed before release:** Ctrl+A, Delete and Esc did nothing right after the first card or kanban was selected: the bar that appeared had the board drawn anew, and it lost the focus and its scroll

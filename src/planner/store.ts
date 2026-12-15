@@ -439,6 +439,7 @@ export class PlannerStore {
    * words the change gave it. Changed since (in the notes editor, on another device): nothing is done and that is said.
    */
   async undo(redo = false): Promise<{ ok: true; name: string } | { ok: false; why: string }> {
+    await this.removing;
     const from = redo ? this.redos : this.undos;
     const last = from.at(-1);
     if (!last) return { ok: false, why: redo ? "Nothing to redo." : "Nothing to undo." };
@@ -492,6 +493,18 @@ export class PlannerStore {
   }
   /** Several files deleted, gone from the lists together and taken back by one undo: how many were. */
   async removeAll(hashes: readonly string[], record = true): Promise<number> {
+    const work = this.removeNow(hashes, record);
+    // (they are gone from the lists before they are deleted: an undo asked for meanwhile waits, or it would miss the ones still to go)
+    const mine = Promise.all([this.removing, work]).then(() => undefined, () => undefined);
+    this.removing = mine;
+    const done = await work;
+    await this.refresh();
+    for (const h of done) this.leaving.delete(h);
+    return done.length;
+  }
+  private removing: Promise<void> = Promise.resolve();
+  /** The versions deleted. */
+  private async removeNow(hashes: readonly string[], record: boolean): Promise<string[]> {
     const going: Array<{ row: Row; text: string | null }> = [];
     for (const name of new Set(hashes.flatMap((h) => this.row(h)?.name ?? []))) {
       // (being made or saved: its file first)
@@ -504,17 +517,15 @@ export class PlannerStore {
     this.rows = this.rows.filter((r) => !this.leaving.has(r.hash));
     for (const fn of [...this.listeners]) fn();
     const group = going.length > 1 ? { group: `remove:${Date.now()}:${Math.random()}` } : {};
-    let done = 0;
+    const done: string[] = [];
     for (const { row, text } of going) {
       if (!(await this.deps.session.deleteAsset(row.hash).catch(() => null))) {
         this.leaving.delete(row.hash);
         continue;
       }
-      done++;
+      done.push(row.hash);
       if (text !== null) this.record({ name: row.name, before: text, after: null, folderId: row.folderId, ...group });
     }
-    await this.refresh();
-    for (const { row } of going) this.leaving.delete(row.hash);
     return done;
   }
   /** What an undo step's file is called: a kanban's title, else its file's name. */
