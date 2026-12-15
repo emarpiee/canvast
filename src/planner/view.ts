@@ -51,6 +51,8 @@ type NoteKind = "all" | "days" | "boards" | "tasks";
 type TaskList = "today" | "upcoming" | "anytime" | "all" | "done";
 
 const LIST_CAP = 200;
+/** Below this many notes to read, the first read is quick and says no count. */
+const READING_TOLD = 40;
 
 export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const store = h.store;
@@ -135,6 +137,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     return store.titleOf(r).toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || store.snippet(r.hash).toLowerCase().includes(q) || r.tags.some((t) => t.includes(q));
   };
   /** The Library's own sidebar, in this page while it shows. */
+  // (the first read's count, on the page that waits for it)
+  store.progressFns.add(() => void (shown && !store.ready && render()));
   const renderNotesSide = (): void => {
     const host = notesSide;
     if (!host.querySelector(".assets-side")) h.library.lendSide(host);
@@ -486,7 +490,11 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     for (const b of root.querySelectorAll<HTMLElement>("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset["tab"] === tab));
     for (const p of root.querySelectorAll<HTMLElement>("[data-page]")) p.hidden = p.dataset["page"] !== tab;
     root.classList.toggle("on-notes", tab === "notes");
-    if (!store.ready) return void ($(`[data-page="${tab}"]`).dataset["loading"] = "");
+    if (!store.ready) {
+      const page = $(`[data-page="${tab}"]`), p = store.progress;
+      page.dataset["loading"] = p && p.total > READING_TOLD ? `Reading your notes… ${p.done} of ${p.total}` : "Reading your notes…";
+      return;
+    }
     delete $(`[data-page="${tab}"]`).dataset["loading"];
     if (tab === "notes") {
       renderNotesSide();

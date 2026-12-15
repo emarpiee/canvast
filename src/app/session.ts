@@ -115,7 +115,7 @@ export class Session {
   /** The last garbage-collection result (diagnostics and tests). */
   lastGc: GcReport | null = null;
   private readonly listeners = new Set<() => void>();
-  private readonly assetListeners = new Set<(metaOnly: boolean, usageOnly: boolean) => void>();
+  private readonly assetListeners = new Set<(metaOnly: boolean, usageOnly: boolean, saved?: { from: string; to: string }) => void>();
   private switching: Promise<void> | null = null;
   private channel: BroadcastChannel | null = null;
   /** Deleted assets are still retained by roots: collect again when the roots may have shrunk. */
@@ -204,7 +204,8 @@ export class Session {
    * Listen for changes to the asset library or its usage (`metaOnly`: only its organization changed, nothing was added, removed or placed;
    * `usageOnly`: only where items are placed changed, a canvas edit).
    */
-  subscribeAssets(fn: (metaOnly: boolean, usageOnly: boolean) => void): () => void {
+  /** `saved`: the change was one file saved as its new version (`from` replaced by `to`), nothing else. */
+  subscribeAssets(fn: (metaOnly: boolean, usageOnly: boolean, saved?: { from: string; to: string }) => void): () => void {
     this.assetListeners.add(fn);
     return () => this.assetListeners.delete(fn);
   }
@@ -235,9 +236,9 @@ export class Session {
     this.emitAssets();
   }
 
-  private emitAssets(metaOnly = false, usageOnly = false): void {
+  private emitAssets(metaOnly = false, usageOnly = false, saved?: { from: string; to: string }): void {
     if (!usageOnly) this.dropLinkIndex(); // (a canvas edit changes no item, name, folder or note)
-    for (const fn of this.assetListeners) fn(metaOnly, usageOnly);
+    for (const fn of this.assetListeners) fn(metaOnly, usageOnly, saved);
   }
 
   subscribe(fn: () => void): () => void {
@@ -1210,7 +1211,7 @@ export class Session {
       this.gcPending = true;
       await this.collectGarbage();
       this.post({ kind: "assets" });
-      this.emitAssets();
+      this.emitAssets(false, false, { from: old, to: record.hash });
       return record.hash;
     } catch (e) {
       this.tell(`Not saved: ${(e as Error).message}`);

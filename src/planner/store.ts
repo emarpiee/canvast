@@ -44,6 +44,8 @@ export interface PlannerDeps {
 /** A note bigger than this is listed, never read for tasks (a log, a data file). */
 const READ_MAX = 2 * 1024 * 1024;
 const READ_AT_ONCE = 8;
+/** A moment the app is idle (a frame at most later where the browser has no idle time to tell). */
+const idle = (): Promise<void> => new Promise((r) => ("requestIdleCallback" in window ? requestIdleCallback(() => r(), { timeout: 100 }) : setTimeout(r, 0)));
 /** How long a file saved here is shown as saved while the library does not list it yet. */
 const WRITTEN_KEEP_MS = 30_000;
 /** How many changes undo can take back. */
@@ -101,9 +103,9 @@ export class PlannerStore {
   /** Follow the library: read again a moment after it changes (while anyone listens). */
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
-    this.stopFollow ??= this.deps.session.subscribeAssets((metaOnly, usageOnly) => {
-      if (usageOnly) return;
-      void metaOnly;
+    this.stopFollow ??= this.deps.session.subscribeAssets((_metaOnly, usageOnly, saved) => {
+      // (a file this store saved: its row and words are known already, the library is not listed again for it)
+      if (usageOnly || (saved && this.savingFrom.has(saved.from))) return;
       this.soon();
     });
     return () => {
@@ -174,8 +176,16 @@ export class PlannerStore {
     }
     // read what is new (a few at a time), let go of what is gone; a calendar whatever its size (its events are the page)
     const wanted = rows.filter((r) => (r.size <= READ_MAX || r.kind === "calendar") && !this.read.has(r.hash));
-    for (let i = 0; i < wanted.length; i += READ_AT_ONCE)
+    // (the first read, of every note, is told as it goes and runs in the moments the app is idle: opening the app stays smooth)
+    for (let i = 0; i < wanted.length; i += READ_AT_ONCE) {
+      if (!this.ready) {
+        this.progress = { done: i, total: wanted.length };
+        for (const fn of [...this.progressFns]) fn(this.progress);
+        await idle();
+      }
       await Promise.all(wanted.slice(i, i + READ_AT_ONCE).map(async (r) => this.read.set(r.hash, factsOf(r, (await this.readSaved(r.hash)) ?? ""))));
+    }
+    this.progress = null;
     const live = new Set(rows.map((r) => r.hash));
     for (const k of [...this.read.keys()]) if (!live.has(k)) this.read.delete(k);
     // (a version gone is remembered by its name: a write asked for it goes to the file's version now, see current)
@@ -275,7 +285,8 @@ export class PlannerStore {
     const kind = noteKindOf(row.name);
     const out = kind ? stampNote(kind, text, undefined, Date.now()) : text;
     const type = row.kind === "calendar" ? "text/calendar" : "text/markdown";
-    const to = await this.deps.session.saveVersion(hash, new File([out], row.name, { type }));
+    this.savingFrom.add(hash);
+    const to = await this.deps.session.saveVersion(hash, new File([out], row.name, { type })).finally(() => this.savingFrom.delete(hash));
     if (!to) return null;
     if (out.length <= READ_MAX) this.texts.set(to, out); // (its words known: never read back to be drawn)
     const facts = factsOf(row, out);
@@ -289,10 +300,14 @@ export class PlannerStore {
       this.written.set(row.name.toLowerCase(), { row: r, was: hash, when: Date.now() });
     }
     for (const fn of [...this.listeners]) fn();
-    this.soon();
     return to;
   }
 
+  /** How far the first read is (null: not reading), and who is told as it goes. */
+  progress: { done: number; total: number } | null = null;
+  readonly progressFns = new Set<(p: { done: number; total: number }) => void>();
+  /** Versions being saved by this store: the library's news of them is not news here. */
+  private readonly savingFrom = new Set<string>();
   /** Changes shown and not saved yet, by file name (lower case): the text each file is to have. */
   private readonly pending = new Map<string, string>();
   /** The edits of a file, one after the other (each sees the one before), and its saves, one after the other. */
