@@ -966,8 +966,10 @@ function drawSelection(
     }
   }
   // Editing nodes: the nodes are the handles; the selection's own handles would sit on top of them.
-  const sel = editor.tool === "node" ? null : selectedFrame(visible, editor, vp);
-  if (editor.tool === "node") editor.selectionBoxOnScreen = null;
+  // (choosing for a fill: what is chosen is outlined, with nothing to drag)
+  const bare = editor.tool === "node" || !!editor.sourcePick;
+  const sel = bare ? null : selectedFrame(visible, editor, vp);
+  if (bare) editor.selectionBoxOnScreen = null;
   if (sel && sel.frame.corners.every(finite)) {
     const { frame, handle } = sel;
     // The box the handles sit on, always drawn: for one object in an axis-aligned box it is not the object's own outline.

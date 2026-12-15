@@ -1358,6 +1358,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     q<HTMLElement>("[data-tips-wrap]")!.hidden = editor.shapeKind !== "star";
     if (document.activeElement !== sides) sides.value = String(editor.shapeSides);
     if (document.activeElement !== tips) tips.value = String(editor.shapeTips);
+    if (editor.sourcePick) return; // (what is selected now is for the fill: the options stay the shape's, hidden meanwhile)
     const pick = editor.editsSelection;
     const still = !editor.gesturing;
     // (a field is left as it is while it is typed in, and while a value from one is being shown: the document has the old number until it is settled)

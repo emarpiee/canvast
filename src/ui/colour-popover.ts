@@ -129,6 +129,7 @@ function place(pop: HTMLElement, anchor: HTMLElement): void {
 let picking = false;
 export const holdColourPopover = (on: boolean): void => {
   // (released a moment later: the press that ended the pick is still on its way to the document, and is not a press outside)
+  document.body.classList.toggle("is-choosing-source", on); // (the chooser and the bars of the shape step aside: the canvas is free)
   if (on) picking = true;
   else setTimeout(() => (picking = false));
 };

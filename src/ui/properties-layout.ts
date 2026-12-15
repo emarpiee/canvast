@@ -146,6 +146,7 @@ export function mountPropertiesLayout(root: HTMLElement, canvasHost: HTMLElement
     }
   };
   const settleOnce = (): void => {
+    if (editor.sourcePick) return; // (choosing for a fill: the shape's chips wait, hidden, with the chooser open from one)
     const was = now;
     now = place();
     if (was !== now) closePop();

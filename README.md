@@ -706,6 +706,8 @@ Paint a sky as a gradient from dusk to dawn colours.
 | Picture | A picture of the library |
 | **Objects** | Other objects of the canvas repeated over the shape, following those objects live as you change them. A group, or a sheet with what is on it, is one motif, repeated whole. **Background** is a colour under them; **At the edges: Whole tiles** widens the gaps a little so none is cut at the sides of an upright box |
 
+**Select the objects on the canvas** (or a fill's *Fillers*) leaves the canvas free: select as you always do, by a click, Shift, a box, the lasso, `Ctrl`+click or the Layers, and pan and zoom meanwhile; nothing is moved or changed. **Use … objects** on the Actions bar (or `Enter`) fills the shape with them, **Cancel** (or `Esc`) leaves the fill as it was. A picture is taken as soon as you select it.
+
 A repeated fill can **vary each copy**:
 
 | Variation | What it does |

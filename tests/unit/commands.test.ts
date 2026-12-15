@@ -180,7 +180,7 @@ describe("the command contract (ADR 0205)", () => {
     r.readOnlyCallers = true;
     expect((await r.execute("item.rename", { name: "z" }, { caller: "agent" })).ok).toBe(false);
     expect((await r.execute("item.slow", {}, { caller: "agent" })).ok).toBe(true);
-    expect(log).toEqual(["password", "delete", "delete"]);
+    expect(log).toEqual(["password", "delete", "delete", "delete"]);
   });
 
   it("lists every command with its options, risk and why it cannot run; a batch stops at the first failure", async () => {

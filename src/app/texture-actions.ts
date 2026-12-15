@@ -1,8 +1,9 @@
-import { commands } from "../commands/registry";
+import { commands, pressCommand } from "../commands/registry";
 /**
  * What the paint chooser needs for texture fills (ADR 0154) from the app: choosing the source on the canvas, taking a picture file into the
  * library, the average colour of a source, and words for it. The controls themselves are `ui/texture-editor.ts`.
  */
+import type { DocumentStore } from "../doc/document-store";
 import type { CanvasObject } from "../doc/model";
 import type { TextureSource } from "../doc/texture";
 import { averageColour, textureUnits } from "../render/texture";
@@ -15,6 +16,7 @@ import { openLibraryPicker } from "../ui/library-picker";
 import type { LibraryPicture } from "../ui/library-picker";
 
 export function createTextureHooks(deps: {
+  doc: DocumentStore;
   editor: EditorState;
   host: TextureHost;
   /** A picture file into the library: its hash, or null when it is not a picture. */
@@ -26,28 +28,20 @@ export function createTextureHooks(deps: {
   say(text: string): void;
 }): TextureHooks {
   const { editor, host } = deps;
-  let finish: ((src: TextureSource | null) => void) | null = null;
-  const end = (src: TextureSource | null): void => {
-    if (!finish) return;
-    const done = finish;
-    finish = null;
-    editor.sourcePick = null;
-    holdColourPopover(false);
-    deps.say("");
-    done(src);
-  };
-  // view-state: (Escape leaves choosing a texture, nothing changed)
+  let finish: ((src: TextureSource | null, back?: boolean) => void) | null = null;
+  const end = (src: TextureSource | null, back = true): void => finish?.(src, back);
+  // view-state: (Enter and Escape press the bar's two commands while the objects of a fill are chosen)
   document.addEventListener(
     "keydown",
     (e) => {
-      if (e.key === "Escape" && finish) {
-        e.preventDefault();
-        e.stopPropagation();
-        end(null);
-      }
+      if (!finish || (e.key !== "Escape" && e.key !== "Enter") || (e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable], dialog, .pop-menu") || (e.key === "Enter" && (e.target as HTMLElement).closest?.("button"))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation(); // (the chooser and the popover it came from stay open)
+      void pressCommand(e.key === "Enter" ? "fill.useSelected" : "fill.cancelChoosing", {}, "key");
     },
     true,
   );
+  deps.doc.subscribe((source) => void (source === "load" && end(null, false))); // (another canvas: what was selected here is gone)
   // (a picture file chosen for a fill or an outline is kept in the library: a command, as every change is, ADR 0205)
   commands.setProvider("fill-import", () => [
     { id: "fill.importPicture", group: "Properties", kind: "selection", title: "Import fill picture", hint: "Into the library, for the fill", risk: "edit", why: () => null,
@@ -59,24 +53,52 @@ export function createTextureHooks(deps: {
       } },
   ]);
   return {
-    pickSource: (kind) =>
+    /**
+     * The objects (or the picture) of a fill are selected as anything is: a click, Shift, a box, the lasso, Ctrl+click, the Layers, with the
+     * view panned and zoomed meanwhile. The shape being filled is put aside and selected again after. A picture is taken as soon as it is
+     * selected; objects when the person says so (the Actions bar, Enter).
+     */
+    pickSource: (kind, now = []) =>
       new Promise((resolve) => {
         end(null); // (a pick that is still waiting is over)
-        finish = resolve;
+        const was = { ids: [...editor.selection], entered: [...editor.entered], tool: editor.tool, made: [...editor.made] };
+        const own = new Set(was.ids);
+        const chosen = (): CanvasObject[] => deps.doc.ordered().filter((o) => editor.selection.has(o.id) && !own.has(o.id));
+        const say = (): void => deps.say(kind === "image" ? "Select a picture, on the canvas or in the Layers (Esc cancels)." : "Select what to repeat, any way you like: Shift adds, a drag draws a box, the Layers too. Enter uses it, Esc cancels.");
+        const off = editor.subscribe(() => {
+          if (kind !== "image" || !editor.selection.size) return;
+          const pic = chosen().find((o) => o.kind === "image" && !o.media);
+          // (a moment later: the click that selected it ends first)
+          if (pic?.kind === "image") queueMicrotask(() => end({ kind: "asset", hash: pic.assetId }));
+        });
+        finish = (src, back = true) => {
+          finish = null;
+          off();
+          editor.sourcePick = null;
+          holdColourPopover(false);
+          if (back) {
+            if (editor.tool !== was.tool) editor.setTool(was.tool);
+            editor.entered = was.entered;
+            editor.select(was.ids.filter((id) => deps.doc.get(id)));
+            for (const id of was.made) editor.made.add(id);
+          }
+          deps.say("");
+          resolve(src);
+        };
         holdColourPopover(true);
         editor.sourcePick = {
           kind,
-          take: (objs: readonly CanvasObject[]) => {
-            if (kind === "image") {
-              const pic = objs.find((o) => o.kind === "image" && !o.media);
-              if (!pic || pic.kind !== "image") return deps.say("That is not a picture. Click a picture, or press Esc.");
-              return end({ kind: "asset", hash: pic.assetId });
-            }
-            if (!objs.length) return deps.say("Nothing there. Click what to repeat, or press Esc.");
-            end({ kind: "objects", ids: objs.map((o) => o.id) });
+          count: () => textureUnits(chosen().map((o) => o.id)).length,
+          use: () => {
+            const ids = chosen().map((o) => o.id);
+            if (kind === "objects" && ids.length) end({ kind: "objects", ids });
           },
+          cancel: () => end(null),
         };
-        deps.say(kind === "image" ? "Click a picture on the canvas (Esc cancels)." : "Click what to repeat over the shape (Esc cancels).");
+        if (editor.tool !== "select") editor.setTool("select");
+        editor.entered = [];
+        editor.select(now.filter((id) => deps.doc.get(id)));
+        say();
       }),
     async chooseFromLibrary(anchor) {
       const hash = await openLibraryPicker(anchor, await deps.libraryPictures());

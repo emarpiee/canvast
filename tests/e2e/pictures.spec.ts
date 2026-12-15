@@ -813,6 +813,7 @@ async function objectsFill(app: App, target: readonly [number, number], source: 
   await p.locator('.colour-pop [data-mode="objects"]').click();
   await p.locator(".colour-pop [data-tex-pick]").click();
   await p.mouse.click(source[0], source[1]);
+  await p.keyboard.press("Enter");
   await expect(async () => {
     await p.keyboard.press("Escape");
     await p.mouse.click(60, 650);
@@ -922,9 +923,9 @@ test("a picture fills a shape (ADR 0154): picked on the canvas, Fill covers it, 
   await pop.locator('[data-mode="image"]').click();
   await expect(pop.locator("[data-tex-note]")).toContainText("Choose a picture");
   await pop.locator("[data-tex-pick]").click();
-  // a click on something that is not a picture is not a source; the chooser stays open, and Esc ends the pick
+  // a click on something that is not a picture is not a source; the chooser waits out of the way
   await p.mouse.click(500, 500);
-  await expect(pop, "the chooser stays while a source is being picked").toBeVisible();
+  await expect(pop, "the chooser leaves the canvas free while a source is chosen").toBeHidden();
   expect(typeof (await fillOf(app, rect.id)).fill, "still its own fill").toBe("string");
   const pb = await boxOf(app, picture.id);
   await p.mouse.click(Math.round((pb.minX + pb.maxX) / 2), Math.round((pb.minY + pb.maxY) / 2));
@@ -983,6 +984,56 @@ test("a picture fills a shape (ADR 0154): picked on the canvas, Fill covers it, 
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("the objects of a fill are selected as anything is: a box, the view panned meanwhile, Shift, a row of the Layers; a drag moves none of them, and the shape is selected again after", async ({ app }) => {
+  const p = app.page;
+  await p.keyboard.press("u");
+  await p.locator('[data-shape-kind="ellipse"]').click();
+  await app.drag({ x: 800, y: 300 }, { x: 840, y: 340 }, 6);
+  await app.drag({ x: 880, y: 300 }, { x: 920, y: 340 }, 6);
+  const [a, b] = (await objs(app)).slice(-2) as [{ id: string }, { id: string }];
+  const rect = await pickedRect(app, [400, 450], [700, 600]);
+  const pop = p.locator(".colour-pop"), use = p.locator('[data-ctx="sourceuse"]');
+  const selected = () => p.evaluate(() => window.__canvastDebug.selection());
+  await p.click('[data-paint="fill"]');
+  await pop.locator('[data-mode="objects"]').click();
+  await pop.locator("[data-tex-pick]").click();
+  await expect(pop, "out of the way").toBeHidden();
+  await expect(use).toBeDisabled();
+  // The view is panned, then a box is drawn round both.
+  await p.mouse.move(900, 600);
+  await p.mouse.down({ button: "middle" });
+  await p.mouse.move(900, 640, { steps: 4 });
+  await p.mouse.up({ button: "middle" });
+  await app.drag({ x: 780, y: 320 }, { x: 940, y: 400 }, 6);
+  await expect(use).toHaveText("Use 2 objects");
+  // A drag from a selected one draws another box: nothing is moved.
+  const was = await boxOf(app, a.id);
+  await app.drag({ x: 820, y: 360 }, { x: 860, y: 385 }, 6);
+  await expect(use).toHaveText("Use 1 object");
+  expect(await boxOf(app, a.id)).toEqual(was);
+  await p.keyboard.press("Delete");
+  expect((await objs(app)).some((o) => o.id === a.id), "nor deleted").toBe(true);
+  // Shift adds; a row of the Layers selects.
+  await p.keyboard.down("Shift");
+  await p.mouse.click(900, 360);
+  await p.keyboard.up("Shift");
+  await expect(use).toHaveText("Use 2 objects");
+  await p.evaluate(() => window.__canvastDebug.runCommand("panel.layers", {}, "test"));
+  await p.locator(`li.layer[data-key="${b.id}"] .layer-name`).click();
+  await expect(use).toHaveText("Use 1 object");
+  expect(await selected()).toEqual([b.id]);
+  await use.click();
+  await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { src?: { ids: string[] } } | undefined)?.src?.ids).toEqual([b.id]);
+  await expect(pop, "back, on the shape").toBeVisible();
+  expect(await selected()).toEqual([rect.id]);
+  // Asked for again, what it has is selected to start with; Escape leaves all as it was.
+  await pop.locator("[data-tex-pick]").click();
+  await expect(use).toHaveText("Use 1 object");
+  await p.keyboard.press("Escape");
+  await expect(pop).toBeVisible();
+  expect(((await fillOf(app, rect.id)).fill as { src: { ids: string[] } }).src.ids).toEqual([b.id]);
+});
+
 test("objects repeat over a shape as a fill (ADR 0154): picked on the canvas, the grid and its rows, and a change to the source changes the fill", async ({ app }) => {
   const p = app.page;
   await p.keyboard.press("u");
@@ -995,6 +1046,7 @@ test("objects repeat over a shape as a fill (ADR 0154): picked on the canvas, th
   await pop.locator('[data-mode="objects"]').click();
   await pop.locator("[data-tex-pick]").click();
   await p.mouse.click(930, 330);
+  await p.keyboard.press("Enter");
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { src?: { kind: string; ids: string[] } } | undefined)?.src?.ids).toEqual([src.id]);
   await p.keyboard.press("Escape");
   await p.mouse.click(60, 650);
@@ -1319,6 +1371,7 @@ test("a sparse objects fill (small shapes far apart) far out is the colour of it
   await pop.locator('[data-mode="objects"]').click();
   await pop.locator("[data-tex-pick]").click();
   await p.mouse.click(930, 330);
+  await p.keyboard.press("Enter");
   for (const [k, v] of [["sx", "300"], ["sy", "300"], ["scale", "10"]]) await pop.locator(`[data-tex-num="${k}"]`).fill(v!);
   await pop.locator('[data-tex-num="scale"]').press("Enter");
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { spacing?: number[] } | undefined)?.spacing).toEqual([3, 3]);
@@ -1351,6 +1404,7 @@ test("an SVG export of an objects fill is the tile put where the canvas puts it 
   await pop.locator('[data-mode="objects"]').click();
   await pop.locator("[data-tex-pick]").click();
   await p.mouse.click(930, 330);
+  await p.keyboard.press("Enter");
   await pop.locator('[data-tex-sel="tile"]').selectOption("hex-h");
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { tile?: string } | undefined)?.tile).toBe("hex-h");
   await p.keyboard.press("Escape");

@@ -1863,6 +1863,7 @@ async function start(): Promise<void> {
   const takeScreenshot = makeTakeScreenshot({ session, settings, assets, doc, editor, view, index, canvas, host, appView: () => appView, dpr: () => dpr, renderNow, invalidate, padlocked });
   // Texture fills (ADR 0154): the chooser's Image and Objects take their source from the canvas or a file.
   setTextureHooks(createTextureHooks({
+    doc,
     editor,
     host: textures,
     nameOf: (hash) => assetNames.get(hash),

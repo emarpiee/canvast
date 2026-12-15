@@ -283,8 +283,10 @@ export function fillTold(doc: DocumentStore, fill: PathObject["fill"]): PathObje
   const told = (ids: readonly string[]): string[] => motifsOf(doc, ids).flatMap((m) => {
     if (m.length === 1) return m;
     const objs = m.map((id) => doc.get(id)), top = objs.find((o) => isContainer(o) && (o.parent === undefined || !m.includes(o.parent)));
-    const all = new Set(m), g = objs[0]?.groups?.find((id) => objs.every((o) => o?.groups?.includes(id)));
-    if (g && [...doc.all()].every((o) => !o.groups?.includes(g) || all.has(o.id))) return [g];
+    // (the outermost group that holds these and nothing else: the one they were asked for with may be inside another)
+    const all = new Set(m), mine = new Set(objs[0]?.groups?.filter((id) => objs.every((o) => o?.groups?.includes(id))));
+    if (mine.size) for (const o of doc.all()) if (!all.has(o.id)) for (const id of o.groups ?? []) mine.delete(id);
+    if (mine.size) return [[...mine][0]!];
     return top && objs.every((o) => o === top || o?.parent !== undefined) ? [top.id] : m;
   });
   return { ...fill, ...(fill.src.kind === "objects" ? { src: { kind: "objects", ids: told(fill.src.ids) } } : {}), ...(fill.filler ? { filler: { ...fill.filler, ids: told(fill.filler.ids) } } : {}) };

@@ -14,7 +14,8 @@ import { morph } from "./redraw";
 /** What the app gives the editor: the person's choices on the canvas and in files, and words for a source. */
 export interface TextureHooks {
   /** Wait for a click on the canvas: a picture (`image`) or the objects under the pointer (`objects`). null: cancelled. */
-  pickSource(kind: "image" | "objects"): Promise<TextureSource | null>;
+  /** `now`: the objects it has, selected to start with. */
+  pickSource(kind: "image" | "objects", now?: readonly string[]): Promise<TextureSource | null>;
   /** Choose one of the pictures already in the library (a panel beside `anchor`). null: none was chosen. */
   chooseFromLibrary(anchor: HTMLElement): Promise<TextureSource | null>;
   /** A picture file put in the library. null: it could not be. */
@@ -204,7 +205,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     o.onSource(src, avg);
   };
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
-  q("[data-tex-pick]").addEventListener("click", () => void take(hooks!.pickSource(o.kind)));
+  q("[data-tex-pick]").addEventListener("click", () => void take(hooks!.pickSource(o.kind, t?.src.kind === "objects" ? t.src.ids : [])));
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
   el.querySelector<HTMLElement>("[data-tex-lib]")?.addEventListener("click", (e) => void take(hooks!.chooseFromLibrary(e.currentTarget as HTMLElement)));
   const file = el.querySelector<HTMLInputElement>("[data-tex-input]");
@@ -256,7 +257,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     );
   });
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
-  q("[data-tex-filler]").addEventListener("click", () => void hooks!.pickSource("objects").then((src) => {
+  q("[data-tex-filler]").addEventListener("click", () => void hooks!.pickSource("objects", t?.filler?.ids).then((src) => {
     if (t && src?.kind === "objects") change({ ...t, filler: { size: 0.3, ...t.filler, ids: src.ids } }, true);
   }));
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)

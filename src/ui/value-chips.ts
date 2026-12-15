@@ -103,7 +103,7 @@ export function openChipPopover(anchor: HTMLElement, label: string, content: (po
     // view-state: (a press outside closes the popover)
     document.addEventListener("pointerdown", (e) => {
       const t = e.target as HTMLElement;
-      if (open && !t.closest(CHILDREN) && !open.anchor.contains(t)) closeChipPopover();
+      if (open && !document.body.classList.contains("is-choosing-source") && !t.closest(CHILDREN) && !open.anchor.contains(t)) closeChipPopover();
     });
     // (capture, as the colour picker's and the menus': one Escape closes the innermost only; they mark the key as used)
     // view-state: (Escape closes the popover)

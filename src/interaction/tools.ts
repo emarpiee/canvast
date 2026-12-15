@@ -1705,9 +1705,9 @@ export function attachTools(
       return;
     }
     // A comic page's gutter and corner handles (ADR 0206)
-    if (editor.selection.size && startComicHandle(e, s)) return;
+    if (editor.selection.size && !editor.sourcePick && startComicHandle(e, s)) return;
     // A picked sheet's auto layout handles (ADR 0193): its padding and gaps, dragged as the bar's numbers are.
-    if (editor.selection.size && !editor.blockEdit()) {
+    if (editor.selection.size && !editor.sourcePick && !editor.blockEdit()) {
       const lh = layoutHandles(doc, visible().filter((p) => editor.selection.has(p.obj.id)));
       const h = lh && layoutHandleAt(lh.handles, s.x, s.y);
       if (lh && h) {
@@ -1715,7 +1715,7 @@ export function attachTools(
         return;
       }
     }
-    if (startGradientPress(e, s) || startCornerPress(e, s)) return;
+    if (!editor.sourcePick && (startGradientPress(e, s) || startCornerPress(e, s))) return;
     // Ctrl or Cmd and a click on a link of a text opens it in a new tab (nothing is picked).
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
       const top = pickAll(unlocked(visible()), s.x, s.y)[0];
@@ -1755,7 +1755,7 @@ export function attachTools(
     const vis = visible();
     // Rotate and resize handles take priority when a selection is visible.
     const sel = editor.selection.size ? selectedFrame(vis, editor, view.viewport) : null;
-    if (sel && canRotate(vis, editor) && !editor.blockEdit()) {
+    if (sel && !editor.sourcePick && canRotate(vis, editor) && !editor.blockEdit()) {
       const { frame, handle } = sel;
       if (inRotateZone(s, frame, handle) && !itemLabelAt(hooks.labels(), s.x, s.y)) { // (a name above a sheet or picture is picked, not turned, even near a corner)
         // (where a turn began and the box it turns, for a test or a bug report to read)
@@ -1778,7 +1778,7 @@ export function attachTools(
         return;
       }
     }
-    if (sel && !editor.blockEdit()) {
+    if (sel && !editor.sourcePick && !editor.blockEdit()) {
       const h = handleAt(sel.frame, s, keys(e).alt);
       if (h) {
         const picked = [...editor.selection].filter((id) => doc.get(id));
@@ -1923,7 +1923,7 @@ export function attachTools(
     const hasGaps = editor.selection.size > 1 || [...editor.selection].some((id) => { const o = doc.get(id); return !!o && isContainer(o); });
     // (Shift too: a Shift-click adds, but a Shift-drag in the box moves the selection in a straight line)
     const inGaps = !editor.readOnly && hasGaps && inBox;
-    const draggable = (!!t && editor.selection.has(t.id) && !editor.readOnly) || inGaps;
+    const draggable = !editor.sourcePick && ((!!t && editor.selection.has(t.id) && !editor.readOnly) || inGaps); // (choosing for a fill: a drag selects, from anywhere)
     if (draggable) {
       // Alt held as the drag starts: the drag carries a copy (placed exactly on the original) and the original stays.
       const copy = alt && !editor.blockEdit();
@@ -2394,14 +2394,6 @@ export function attachTools(
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     el.focus({ preventScroll: true });
-    if (editor.sourcePick) {
-      // choosing the source of a texture fill: what is under the press is given to it, nothing is picked or started
-      // (objects: a sheet too by its name, or by its inside where nothing on it is: one with no fill is there all the same)
-      const named = editor.sourcePick.kind === "objects" ? itemLabelAt(hooks.labels(), s.x, s.y) : null;
-      const top = (named && doc.get(named.id)) ?? pickAll(visible(), s.x, s.y)[0]?.obj ?? (editor.sourcePick.kind === "objects" ? sheetAt(s.x, s.y) : null);
-      editor.sourcePick.take(top ? expandToUnits(doc.ordered(), [top], editor.entered).map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o) : []);
-      return;
-    }
     // A gesture whose pointer is gone (its release was lost) must not block this press, nor undo and redo.
     if ("pointerId" in g && g.pointerId !== e.pointerId && !active.has(g.pointerId)) cancelGesture();
     const touch = e.pointerType === "touch";
@@ -2583,7 +2575,7 @@ export function attachTools(
     const over = g.kind === "none" && altDown && !!lastAt && !!b && effectiveTool() === "select" && !editor.blockEdit() && pointInPolygon(lastAt.x, lastAt.y, b.frame.corners.flat()) && !handleAt(b.frame, lastAt, true);
     el.classList.toggle("is-copy", (g.kind === "move" && !!g.copy) || over);
     // (its picture is drawn ahead: canvas/drag-sprite.ts)
-    const may = !!lastAt && !!b && effectiveTool() === "select" && (g.kind === "press" || (g.kind === "none" && pointInPolygon(lastAt.x, lastAt.y, b.frame.corners.flat())));
+    const may = !editor.sourcePick && !!lastAt && !!b && effectiveTool() === "select" && (g.kind === "press" || (g.kind === "none" && pointInPolygon(lastAt.x, lastAt.y, b.frame.corners.flat())));
     if (may !== editor.mayDrag) (editor.mayDrag = may), editor.redraw();
   };
   const onPointerMove = (e: PointerEvent): void => {

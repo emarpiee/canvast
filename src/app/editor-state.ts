@@ -278,7 +278,8 @@ export class EditorState {
   /** A text is being typed in (ui/text-editor.ts): the Properties bar shows the text's options, not the active tool's. */
   editingText = false;
   /** A texture fill is waiting for its source (ADR 0154): the next press on the canvas gives what is under it to `take` instead of picking it. */
-  sourcePick: { readonly kind: "image" | "objects"; take(objs: readonly CanvasObject[]): void } | null = null;
+  /** What is selected now is what the fill takes (its own shape is put back after): selected in any way, the Layers too; nothing is moved or changed meanwhile. */
+  sourcePick: { readonly kind: "image" | "objects"; /** How many it would take. */ count(): number; use(): void; cancel(): void } | null = null;
   /** The words Reveal says for a screen reader (the hint line speaks them): what is under the pointer; null when nothing is revealed. */
   revealText: string | null = null;
   /** When a finger's long press last opened the "under your finger" list (performance.now): the context menu the browser sends with the same long press is not wanted then. */
@@ -334,8 +335,8 @@ export class EditorState {
 
   /** Returns true (and tells the user) when an edit must not happen. */
   blockEdit(): boolean {
-    if (!this.readOnly) return false;
-    this.message = readOnlyLine();
+    if (!this.readOnly && !this.sourcePick) return false;
+    this.message = this.readOnly ? readOnlyLine() : "Choosing for the fill: use what is selected (Enter), or cancel (Esc), first.";
     this.changed();
     return true;
   }
