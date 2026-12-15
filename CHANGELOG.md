@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.133 — The app starts with the Styles panel open (2026-12-16)
+
+- **Fixed before release:** with the Styles panel left open, the app did not start: no tools and no keys ([Styles](README.md#styles))
+
 ## 1.4.132 — Day and night by a sheet's mode (2026-12-16)
 
 - **Added:** modes: a saved style has a value of its own in *Night* (or any name), and a sheet set to it shows everything on it so ([Styles](README.md#styles))

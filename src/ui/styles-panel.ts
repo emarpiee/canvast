@@ -133,6 +133,8 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     return t;
   };
 
+  /** A style as the panel shows it: in the mode being edited. */
+  const asShown = (s: StyleItem): StyleItem => (modeNow === null || !s.modes || !(modeNow in s.modes) ? s : { ...s, data: s.modes[modeNow] });
   /** The kinds whose items follow them when they change. */
   const LINKED = new Set(["colour", "gradient", "palette", "adjustment", "pen"]);
   /** How many items follow each, as last counted (the canvases not open are read for it, so not at every frame). */
@@ -288,8 +290,6 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
   styles.subscribe(schedule);
   render();
 
-  /** A style as the panel shows it: in the mode being edited. */
-  const asShown = (s: StyleItem): StyleItem => (modeNow === null || !s.modes || !(modeNow in s.modes) ? s : { ...s, data: s.modes[modeNow] });
   const find = (id: string | undefined): StyleItem | undefined => { const s = styles.items.find((x) => x.id === id); return s && asShown(s); };
   /** What changes a style here: its value, or its value in the mode being edited. */
   const changing = (style: string, value: unknown): [string, Options] => (modeNow === null ? ["style.set", { style, value }] : ["style.setMode", { style, mode: modeNow, value }]);

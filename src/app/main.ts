@@ -1380,6 +1380,8 @@ async function start(): Promise<void> {
     editor.message = made ? `Saved the ratio “${made.name}”.` : "Could not save the ratio.";
     editor.changed();
   };
+  /** One px of the view in use, in an object's own units. */
+  const pxOf = (o: { unit: number }): number => { const { camera } = (staged()?.view ?? view); return 2 ** -(camera.zi + o.unit + camera.zf); };
   mountStylesPanel(side, editor, session.styles, {
     ratio: {
       say: (text) => { editor.message = text; editor.changed(); },
@@ -1504,8 +1506,6 @@ async function start(): Promise<void> {
         confirmLabel: "Delete tag",
       }).then(async (ok) => void (ok && (await session.changeCanvasTag(tag, null)))),
   });
-  /** One px of the view in use, in an object's own units. */
-  const pxOf = (o: { unit: number }): number => { const { camera } = (staged()?.view ?? view); return 2 ** -(camera.zi + o.unit + camera.zf); };
   /** The AI agent that saved each style since the app started: it may change its own as it likes, and asks before it changes another's that is used. */
   const styleMaker = new Map<string, string>();
   commands.setProvider("style-items", () => styleCommands({ styles: session.styles, uses: () => session.styleUses(), parts: partsInUse, onCanvas: () => appView === "canvas" || !!staged(), readOnly: () => session.readOnly }));

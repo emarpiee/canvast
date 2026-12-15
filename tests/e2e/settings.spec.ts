@@ -1,4 +1,4 @@
-import { APP_URL, expect, settingsRowProblems, test, saveSettings, settingsTaken, command } from "./harness";
+import { styleKind, APP_URL, expect, settingsRowProblems, test, saveSettings, settingsTaken, command } from "./harness";
 
 /** The Settings view (ADR 0048): tabs, rows that write the shared store, scope and reset, theme, and what is remembered. */
 
@@ -563,4 +563,24 @@ test("every settings tab: each row's controls end at the right edge, on one line
   await expect(p.getByTestId("about-errors").locator("li")).toHaveCount(1);
   await p.getByTestId("about-all").click();
   await expect.poll(() => p.getByTestId("about-errors-dialog").locator("li").count()).toBeGreaterThanOrEqual(30);
+});
+
+test("the app starts as it was left: every panel open, saved styles, a pen with options and AI agents on; the tools show and the keys work", async ({ app }) => {
+  const p = app.page;
+  for (const [kind, value] of [["colour", "#3366cc"], ["palette", { colours: [{ c: "#aa0000" }] }], ["pen", { kind: "ink", widthPx: 4 }]] as const) await command(p, "style.save", { kind, name: `Kept ${kind}`, value });
+  const set = { "ui.stylesOpen": true, "ui.layersOpen": true, "ui.tagsOpen": true, "ui.bookmarksOpen": true, "agents.on": true, "pen.kind": "brush", "pen.taper": "both", "pen.wobble": 20 };
+  for (const [key, value] of Object.entries(set)) await command(p, "settings.set", { key, value });
+  await p.evaluate(() => window.__canvastDebug.flushStorage());
+  await p.reload();
+  await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await expect(p.getByRole("radio", { name: "Select" })).toBeVisible();
+  for (const id of ["styles-panel", "layers-panel", "tags-panel"]) await expect(p.getByTestId(id), id).toBeVisible();
+  for (const kind of ["colour", "palette", "pen"]) {
+    await styleKind(p, kind);
+    await expect(p.getByTestId("styles-panel").locator(".style-card")).toContainText(`Kept ${kind}`);
+  }
+  await p.keyboard.press("p");
+  await app.drag({ x: 560, y: 500 }, { x: 760, y: 540 }, 6);
+  expect(await p.evaluate(() => window.__canvastDebug.objects())).toMatchObject([{ kind: "stroke", pen: { kind: "brush", taper: "both", wobble: 20 } }]);
+  expect(app.consoleErrors).toEqual([]);
 });
