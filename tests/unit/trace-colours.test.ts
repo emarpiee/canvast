@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { traceColours } from "../../src/assets/trace-colours";
-import { geometryBounds } from "../../src/doc/path";
+import { NODE, geometryBounds } from "../../src/doc/path";
 
 describe("a picture traced into flat colours", () => {
   it("puts the main colour at the back and each other over it, where it is, holes kept and specks left out", () => {
@@ -16,7 +16,15 @@ describe("a picture traced into flat colours", () => {
     const [back, red] = [geometryBounds(out[0]!.sub), geometryBounds(out[1]!.sub)];
     expect([back.minX, back.minY, back.maxX, back.maxY]).toEqual([0, 0, w, h]);
     expect(out[1]!.sub).toHaveLength(2); // (its outline and its hole)
-    for (const [v, want] of [[red.minX, 10], [red.minY, 5], [red.maxX, 40], [red.maxY, 35]] as const) expect(Math.abs(v - want)).toBeLessThan(1.5);
+    expect([red.minX, red.minY, red.maxX, red.maxY]).toEqual([10, 5, 40, 35]);
+    expect(out[1]!.sub.map((s) => s.n.length / NODE)).toEqual([4, 4]); // (square corners stay corners)
+  });
+  it("draws a round shape round, with few nodes", () => {
+    const w = 80, px = new Uint8ClampedArray(w * w * 4);
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) px.set(Math.hypot(x + 0.5 - 40, y + 0.5 - 40) < 30 ? [0, 0, 255, 255] : [255, 255, 255, 255], (y * w + x) * 4);
+    const disc = traceColours(px, w, w, 2, 6)[1]!.sub[0]!;
+    expect(disc.n.length / NODE).toBeLessThan(20);
+    for (let i = 0; i < disc.n.length; i += NODE) expect(Math.abs(Math.hypot(disc.n[i]! - 40, disc.n[i + 1]! - 40) - 30)).toBeLessThan(1.2);
   });
   it("makes nothing of see-through px", () => expect(traceColours(new Uint8ClampedArray(400), 10, 10, 4, 1)).toEqual([]));
 });

@@ -1,5 +1,5 @@
-import { simplifySub } from "../doc/fit-curve";
-import type { SubPath } from "../doc/path";
+import { fitPolyline, simplifySub } from "../doc/fit-curve";
+import { NODE, type SubPath } from "../doc/path";
 import { extractPalette } from "./extract-palette";
 
 /** One flat colour of a traced picture: its shape in the picture's px, holes and all. */
@@ -47,6 +47,34 @@ export function traceColours(rgba: Uint8ClampedArray, w: number, h: number, coun
   });
 }
 
+/** Straight for this many px on both sides of a turn: a corner of the drawing, not a step of a slope. */
+const CORNER_RUN = 4;
+
+/** A loop of px edges (where each starts, its way: 0 right, 1 down, 2 left, 3 up) as a smooth outline, the drawing's own corners kept sharp. */
+function smoothed(at: readonly number[], dirs: readonly number[], tol: number): SubPath {
+  const N = dirs.length, i = (k: number): number => ((k % N) + N) % N;
+  const mid = (k: number): [number, number] => [at[2 * k]! + [0.5, 0, -0.5, 0][dirs[k]!]!, at[2 * k + 1]! + [0, 0.5, 0, -0.5][dirs[k]!]!]; // (the middle of an edge: a stair becomes a slope)
+  const straight = (k: number, step: 1 | -1): boolean => Array.from({ length: CORNER_RUN }, (_, j) => dirs[i(k + j * step)]!).every((d) => d === dirs[i(k)]);
+  const corners = dirs.flatMap((d, k) => (d !== dirs[i(k - 1)] && straight(k, 1) && straight(i(k - 1), -1) ? [k] : []));
+  if (!corners.length) return simplifySub({ n: dirs.flatMap((_, k) => [...mid(k), ...mid(k), ...mid(k)]), closed: true }, tol);
+  // (from corner to corner, each stretch fitted on its own: its ends stay where they are)
+  const n: number[] = [];
+  let lastIn: number[] = [];
+  corners.forEach((from, c) => {
+    const to = corners[(c + 1) % corners.length]!, count = i(to - from) || N;
+    const pts = [at[2 * from]!, at[2 * from + 1]!];
+    if (!Array.from({ length: count }, (_, j) => dirs[i(from + j)]).every((d) => d === dirs[from])) for (let j = 0; j < count; j++) pts.push(...mid(i(from + j)));
+    pts.push(at[2 * to]!, at[2 * to + 1]!);
+    const f = fitPolyline(pts, tol).n;
+    if (lastIn.length) (f[2] = lastIn[0]!), (f[3] = lastIn[1]!);
+    lastIn = f.slice(-NODE + 2, -NODE + 4);
+    n.push(...f.slice(0, -NODE));
+  });
+  n[2] = lastIn[0]!;
+  n[3] = lastIn[1]!;
+  return { n, closed: true };
+}
+
 /** The outlines of the px that are `in`, holes the other way round: walked along the px edges, then smoothed within `tol`. */
 function outlines(inside: (x: number, y: number) => boolean, w: number, h: number, speck: number, tol: number): SubPath[] {
   // (an edge leaves a corner of the px grid to the right, down, left or up, the px that are in on its right hand)
@@ -61,20 +89,20 @@ function outlines(inside: (x: number, y: number) => boolean, w: number, h: numbe
   const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1], out: SubPath[] = [];
   for (let s = 0; s < edge.length; s++) {
     if (!edge[s]) continue;
-    const n: number[] = [];
+    const at: number[] = [], dirs: number[] = [];
     let e = s, twice = 0;
     do {
       edge[e] = 0;
       const d = e % 4, v = (e - d) / 4, x = v % W, y = (v - x) / W;
-      const mx = x + DX[d]! / 2, my = y + DY[d]! / 2; // (the middle of each edge: a stair becomes a slope)
-      n.push(mx, my, mx, my, mx, my);
+      at.push(x, y);
+      dirs.push(d);
       const x1 = x + DX[d]!, y1 = y + DY[d]!, to = (y1 * W + x1) * 4;
       twice += x * y1 - x1 * y;
       const next = [(d + 1) % 4, d, (d + 3) % 4].find((t) => edge[to + t]);
       if (next === undefined) break;
       e = to + next;
     } while (e !== s);
-    if (Math.abs(twice) / 2 >= speck) out.push(simplifySub({ n, closed: true }, tol));
+    if (Math.abs(twice) / 2 >= speck) out.push(smoothed(at, dirs, tol));
   }
   return out;
 }

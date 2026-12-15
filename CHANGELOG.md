@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.112 — Sharp corners when tracing (2026-12-15)
+
+- **Fixed before release:** a traced picture's square corners came out a little round and past its edge: corners stay corners now
+
 ## 1.4.111 — AI agents: groups, soft shading, references and tracing (2026-12-15)
 
 - **Added:** an agent sets blur, a drop shadow and an inner shadow on items, puts in a picture to draw over, and traces a picture into flat colour shapes ([Commands](README.md#commands))
