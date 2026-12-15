@@ -263,6 +263,7 @@ export function remoteBridge(origin: string, token: string): DesktopBridge {
     showFile: nothing,
     onClosing: () => {},
     holdClose: nothing,
+    keepRunning: nothing,
     workspaces: async () => null,
     switchWorkspace: async () => false,
     forgetWorkspace: nothing,

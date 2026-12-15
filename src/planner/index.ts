@@ -2,6 +2,7 @@ import type { OpenWhere } from "./note-tabs";
 import { commands } from "../commands/registry";
 import type { Day } from "./dates";
 import { AlarmClock, askNotifications } from "./alarms";
+import { desktopBridge } from "../storage/desktop-bridge";
 import { type PlannerHost, type PlannerTab, plannerCommands } from "./commands";
 import { PlannerStore, type PlannerDeps } from "./store";
 import type { PlannerView, ViewHostDeps } from "./view";
@@ -66,10 +67,12 @@ export function installPlanner(o: InstallOptions): Planner {
     const want = o.settings.get("planner.alarms");
     if (want && !clock) (clock = new AlarmClock(store, o.notices)).start();
     else if (!want && clock) (clock.end(), (clock = null));
+    // (the desktop app: closing its window only minimizes it while alarms are on and Run in background is)
+    void desktopBridge()?.keepRunning(want && o.settings.get("planner.keepRunning"));
   };
   followAlarms(); // (on at once: what it reads of the notes waits until the app has opened, AlarmClock.start)
   o.settings.subscribe((key) => {
-    if (key === "planner.alarms") followAlarms();
+    if (key === "planner.alarms" || key === "planner.keepRunning") followAlarms();
     // (the browser asks once whether it may show notifications, when they are turned on)
     if (key === "planner.systemAlarms" && o.settings.get("planner.systemAlarms")) void askNotifications();
   });

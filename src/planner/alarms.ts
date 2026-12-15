@@ -71,6 +71,7 @@ export class AlarmClock {
   private first: ReturnType<typeof setTimeout> | undefined;
   end(): void {
     clearTimeout(this.first);
+    clearTimeout(this.exact);
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.stop?.();
@@ -104,6 +105,14 @@ export class AlarmClock {
       this.ring(a, now - a.at > 2 * LOOK_EVERY + 5000);
     }
     if (changed) this.save();
+    this.aim();
+  }
+  /** A timer at the next alarm, so it rings on its minute (the look every half minute stays, for a computer that slept). */
+  private exact: ReturnType<typeof setTimeout> | undefined;
+  private aim(): void {
+    clearTimeout(this.exact);
+    const next = this.timer ? this.upcoming(24)[0] : undefined;
+    if (next) this.exact = setTimeout(() => this.look(), Math.max(0, next.at - Date.now()) + 50);
   }
 
   /** The upcoming alarms (for the view's list): the next ones within `hours`. */

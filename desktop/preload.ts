@@ -110,6 +110,7 @@ const bridge: DesktopBridge = {
     });
   },
   holdClose: () => ipcRenderer.invoke("canvast:holdClose"),
+  keepRunning: (on) => ipcRenderer.invoke("canvast:keepRunning", on),
   workspaces: () => ipcRenderer.invoke("canvast:workspaces"),
   switchWorkspace: (to) => ipcRenderer.invoke("canvast:switchWorkspace", to),
   forgetWorkspace: (path) => ipcRenderer.invoke("canvast:forgetWorkspace", path),

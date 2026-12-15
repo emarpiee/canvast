@@ -1515,6 +1515,12 @@ async function openWindow(workspace: string): Promise<void> {
   win.on("close", (e) => {
     if (!closing) keepBounds(win);
     if (closing || win.webContents.isDestroyed()) return;
+    // (Run in background: the window is minimized, the page and its alarms keep going; Quit, a workspace switch or the system's end close it)
+    if (keepRunning && !quitting && !switchTo) {
+      e.preventDefault();
+      win.minimize();
+      return;
+    }
     e.preventDefault();
     closing = true;
     win.webContents.send("canvast:closing");
@@ -1522,6 +1528,10 @@ async function openWindow(workspace: string): Promise<void> {
   });
   ipcMain.handle("canvast:closed", (e) => {
     if (e.sender === win.webContents) setImmediate(() => win.destroy());
+  });
+  let keepRunning = false;
+  ipcMain.handle("canvast:keepRunning", (e, on: unknown) => {
+    if (e.sender === win.webContents) keepRunning = on === true;
   });
   ipcMain.handle("canvast:holdClose", (e) => {
     if (e.sender === win.webContents) clearTimeout(closeTimer);
@@ -1590,6 +1600,9 @@ app.on("web-contents-created", (_e, contents) => {
 
 // (the canvast tools stop a run with no window by a signal: it closes as a window does, its last writes saved first, then quits)
 if (HEADLESS) for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => (BrowserWindow.getAllWindows().length ? BrowserWindow.getAllWindows().forEach((w) => w.close()) : app.quit()));
+/** The app is ending (Quit, the system shutting down): a window set to run in the background closes for real. */
+let quitting = false;
+app.on("before-quit", () => void (quitting = true));
 app.on("window-all-closed", () => void (!starting && app.quit())); // (the welcome page's window closing before the workspace's opens: not the end)
 app.on("will-quit", (e) => {
   rmSync(OPENED_DIR, { recursive: true, force: true });

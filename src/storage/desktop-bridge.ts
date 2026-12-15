@@ -208,6 +208,8 @@ export interface DesktopBridge {
   onClosing(write: () => Promise<boolean | void>): void;
   /** Stop the 15 s limit of a close in progress (the page asks the person first). */
   holdClose(): Promise<void>;
+  /** Closing the window only minimizes it, so the alarms still ring (Settings > Notes > Run in background); the menu's Quit ends it. */
+  keepRunning(on: boolean): Promise<void>;
   /** The open workspace folder and the recent ones (newest first), each with whether its folder is still there. */
   workspaces(): Promise<{ current: string; recent: Array<{ path: string; name: string; exists: boolean }> } | null>;
   /**
