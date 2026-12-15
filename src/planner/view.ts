@@ -4,7 +4,8 @@ import { plural } from "../doc/plural";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
 import { chooseDialog, confirmDialog, promptDialog } from "../ui/confirm";
-import { morph, redraw } from "../ui/redraw";
+import { morph } from "../ui/redraw";
+import { syncScroll } from "../ui/bar";
 import { CALENDAR_COLOURS } from "./ics";
 import { openMoreMenu } from "../ui/more-menu";
 import { capList, showMoreButton } from "../ui/show-more";
@@ -175,6 +176,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         const on = r.name === focused()?.name;
         return `<li role="option" class="pl-note${on ? " is-focused" : ""}${openNames.has(r.name) ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${on}" tabindex="0" draggable="true" title="Open it; Ctrl+click: new tab; Ctrl+Alt: split right"><span class="pl-note-title" title="${esc(title)}">${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span><span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
       }).join("")}</ul>${long ? showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' }) : ""}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}`);
+    // (a note's tags wider than its row scroll sideways, with the fade and arrow every such row has)
+    for (const row of el.querySelectorAll<HTMLElement>(".pl-note-tags")) syncScroll(row);
     notesStatus(rows.length);
   };
   /** The status bar on the Notes page: the notes listed; the open note's words and when it changed; the list's order. */
@@ -837,6 +840,15 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     else picked.add(k);
     pickAnchor = k;
     renderTasks();
+  });
+  // (the note tabs by key, in the editor too: Ctrl+W closes the tab shown, Ctrl+Tab and Ctrl+Shift+Tab go to the next and the one
+  // before, Ctrl+Page Down and Up too, for a browser that keeps Ctrl+Tab and Ctrl+W for its own tabs)
+  // view-state: (which note tab shows; closing one asks first about what is not saved, as its ×)
+  document.addEventListener("keydown", (e) => {
+    if (!shown || tab !== "notes" || !tabs || !(e.ctrlKey || e.metaKey) || e.altKey || document.querySelector("dialog[open]")) return;
+    const k = e.key.toLowerCase();
+    if (k === "w" && !e.shiftKey) (e.preventDefault(), void tabs.closeActive());
+    else if (k === "tab" || k === "pagedown" || k === "pageup") (e.preventDefault(), tabs.step(k === "pageup" || (k === "tab" && e.shiftKey) ? -1 : 1));
   });
   // commands: planner.undo, planner.redo (Ctrl+Z, and Ctrl+Shift+Z or Ctrl+Y, while the Notes view shows and nothing is being typed:
   // a field, a note's editor and a dialog keep their own)

@@ -128,6 +128,11 @@ export class NoteTabs {
     if (t?.pinned) return Promise.resolve(this.host.say("This tab is pinned: unpin it to close it."));
     return t ? this.close(t) : Promise.resolve();
   }
+  /** The focused group's next tab shown (`by` −1: the one before), round from the last to the first. */
+  step(by: 1 | -1): void {
+    const g = this.focus, n = g.tabs.length;
+    if (n > 1) this.show(g, (g.active + by + n) % n);
+  }
   /** A note's tab pinned or unpinned (the focused group's, else the first that holds it); a pinned tab goes before the others. Whether one was found. */
   pin(name: string, on: boolean): boolean {
     const at = this.focus.tabs.find((t) => t.name === name) ? { g: this.focus, t: this.focus.tabs.find((t) => t.name === name)! } : this.find((t) => t.name === name);
