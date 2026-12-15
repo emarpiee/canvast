@@ -163,14 +163,16 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect.poll(() => fileText(p, "comic plan.md")).toContain(`- [ ] Ink page 4 📅 ${day}`);
   await p.keyboard.press("ControlOrMeta+Shift+z");
   await expect.poll(() => fileText(p, "comic plan.md")).toContain(`- [x] Ink page 4 📅 ${day} ✅ ${day}`);
-  // A right click opens the task's menu where it is clicked, not at the row's far end.
-  const inkBox = (await view(p).locator(".pl-task").filter({ hasText: "Ink page 4" }).locator(".pl-task-text").boundingBox())!;
+  // Tasks selected (Ctrl+click) and changed together from the bar: a priority for all of them; Escape lets them go.
+  await view(p).locator('[data-list-pick="upcoming"]').click();
+  // (first, a right click opens a task's menu where it is clicked, not at the row's far end)
+  const inkText = view(p).locator(".pl-task").filter({ hasText: "Buy ink" }).locator(".pl-task-text");
+  await expect(inkText).toBeVisible();
+  const inkBox = (await inkText.boundingBox())!;
   await p.mouse.click(inkBox.x + 8, inkBox.y + inkBox.height / 2, { button: "right" });
   const taskMenuBox = (await p.getByRole("menu", { name: "Task" }).boundingBox())!;
   expect(Math.abs(taskMenuBox.x - (inkBox.x + 8))).toBeLessThan(24);
   await p.keyboard.press("Escape");
-  // Tasks selected (Ctrl+click) and changed together from the bar: a priority for all of them; Escape lets them go.
-  await view(p).locator('[data-list-pick="upcoming"]').click();
   await view(p).locator(".pl-task").filter({ hasText: "Buy ink" }).locator(".pl-task-text").click({ modifiers: ["ControlOrMeta"] });
   await expect(view(p).locator(".pl-batch-count")).toHaveText("1 task selected");
   await view(p).locator('[data-batch="priority"]').click();
