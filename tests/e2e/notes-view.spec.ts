@@ -329,7 +329,7 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
 
   // Every note, kanban and calendar is a file of the library.
   await command(p, "go.library");
-  await expect(p.locator('[data-testid="asset-card"]')).toHaveCount(8); // (the four files, the picture, Thumbnails, and the kanban from CryptPad)
+  await expect(p.locator('[data-testid="asset-card"]')).toHaveCount(11); // (the four files, the picture, Thumbnails, the kanban from CryptPad and the three made at once)
 });
 
 test("a calendar's first event, with no calendar yet: a double-click on a day makes the calendar and opens the event dialog", async ({ app }) => {
