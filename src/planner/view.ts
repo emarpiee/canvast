@@ -1,4 +1,6 @@
 import { pressCommand, runCommand } from "../commands/registry";
+import { menuAt } from "../ui/context-menu";
+import { typingIn } from "../ui/typing";
 import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
 import { esc } from "../ui/format";
@@ -381,14 +383,14 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (action === "remove") return void confirmDialog({ title: `Delete ${plural(tasks.length, "task")}?`, lines: ["Their lines are taken out of their notes."], confirmLabel: "Delete", danger: true }).then((yes) => yes && go({}));
     go({});
   };
-  const taskMenu = (anchor: HTMLElement, at: { note: string; line: number; raw: string }): void => {
+  const taskMenu = (anchor: HTMLElement, at: { note: string; line: number; raw: string }, pt?: MouseEvent): void => {
     const t = store.tasksOf(at.note).find((x) => x.raw === at.raw);
     if (!t) return;
     const set = (o: Record<string, unknown>) => () => void run("planner.setTask", { ...at, ...o });
     const now = today();
     const nextMonday = addDays(now, ((8 - dateOf(now).getDay()) % 7) || 7);
     const day = t.due ?? t.scheduled ?? now;
-    openMoreMenu(anchor, [
+    menuAt(anchor, pt, [
       { label: "Today", icon: ICONS.sun, hint: dayWords(now), command: "planner.setTask", checked: t.due === now, run: set({ due: now }) },
       { label: "Tomorrow", icon: ICONS.calendarDays, hint: dayWords(addDays(now, 1)), command: "planner.setTask", checked: t.due === addDays(now, 1), run: set({ due: addDays(now, 1) }) },
       { label: "Next week", icon: ICONS.calendarArrowUp, hint: dayWords(nextMonday), command: "planner.setTask", run: set({ due: nextMonday }) },
@@ -455,10 +457,10 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     pick.click();
   };
   /** A kanban's own menu (its ⋯ in the sidebar, a right click on it): rename, duplicate, export, its text, the Library, delete. */
-  const boardMenu = (anchor: HTMLElement, hash: string): void => {
+  const boardMenu = (anchor: HTMLElement, hash: string, pt?: MouseEvent): void => {
     const r = store.row(hash);
     if (!r) return;
-    openMoreMenu(anchor, [
+    menuAt(anchor, pt, [
       { label: "Rename", icon: ICONS.textCursorInput, hint: "Its name, and its file's", command: "planner.renameBoard", run: () => void promptDialog({ title: "Rename the kanban", lines: [], value: r.title, confirmLabel: "Rename" }).then(async (v) => {
         if (!v?.trim()) return;
         const res = await runCommand("planner.renameBoard", { board: r.hash, name: v.trim() });
@@ -741,12 +743,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       })();
   };
   /** What a right click shows: on a note of the list, an event, a day of the month (a task has its ⋯ menu). */
-  const contextMenu = (t: HTMLElement): boolean => {
+  const contextMenu = (t: HTMLElement, pt: MouseEvent): boolean => {
     const note = t.closest<HTMLElement>("[data-note]");
     if (note) {
       const r = store.row(note.dataset["note"]!);
       if (!r) return false;
-      openMoreMenu(note, [
+      menuAt(note, pt, [
         { label: "Open", icon: ICONS.notebookPen, hint: "In the tab shown", command: "go.notes", run: () => void openNote(r.hash) },
         { label: "Open in tab", icon: ICONS.plus, hint: "A new tab beside the others", command: "go.notes", run: () => void openNote(r.hash, "tab") },
         { label: "Open beside", icon: ICONS.panelLeft, hint: "Side by side with the note shown", command: "go.notes", run: () => void openNote(r.hash, "right") },
@@ -759,7 +761,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (ev) {
       const e2 = store.calendarOf(ev.dataset["cal"]!)?.events.find((x) => x.uid === ev.dataset["event"]);
       if (!e2) return false;
-      openMoreMenu(ev, [
+      menuAt(ev, pt, [
         { label: "Edit", icon: ICONS.textCursorInput, hint: "Its time, repeat, reminder", command: "planner.saveEvent", run: () => void eventDialog(store, { day: ev.dataset["day"]!, event: e2, calendar: ev.dataset["cal"]! }) },
         { label: "Delete", icon: ICONS.trash2, hint: e2.rule ? "This day or every time" : "From its calendar", danger: true, sep: true, command: "planner.removeEvent", run: () => removeEvent(ev) },
       ], "Event");
@@ -768,7 +770,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const day = t.closest<HTMLElement>(".pl-day[data-day]");
     if (day) {
       const d = day.dataset["day"]!;
-      openMoreMenu(day, [
+      menuAt(day, pt, [
         { label: "New event", icon: ICONS.plus, hint: `On ${dayWords(d)}`, command: "planner.saveEvent", run: () => void eventDialog(store, { day: d }) },
         { label: "Day note", icon: ICONS.calendarDays, hint: "Its note, made if needed", command: "planner.openDay", run: () => void pressCommand("planner.openDay", { day: d }) },
       ], "Day");
@@ -776,7 +778,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
     const task = t.closest<HTMLElement>("[data-task-note]");
     const at = task && taskOf(task);
-    if (at) return taskMenu(task, at), true;
+    if (at) return taskMenu(task, at, pt), true;
     return false;
   };
   // (a middle click on a note of the list opens it in a new tab, as a browser's link; its press does not start the browser's scrolling)
@@ -795,10 +797,10 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   // commands: planner.renameBoard, planner.removeNote, planner.saveEvent, planner.removeEvent, planner.openDay, planner.setTask
   root.addEventListener("contextmenu", (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("input, textarea, .cm-editor, [contenteditable]")) return;
+    if (typingIn(t) || t.closest(".cm-editor")) return; // (a field keeps the browser's menu; a task's checkbox has the task's)
     const row = t.closest<HTMLElement>("[data-board-pick]");
-    if (row) return void (e.preventDefault(), boardMenu(row, row.dataset["boardPick"]!));
-    if (contextMenu(t)) e.preventDefault();
+    if (row) return void (e.preventDefault(), boardMenu(row, row.dataset["boardPick"]!, e));
+    if (contextMenu(t, e)) e.preventDefault();
   });
   // view-state: (a double-click on a day makes an event there by planner.saveEvent's dialog)
   root.addEventListener("dblclick", (e) => {
@@ -866,14 +868,15 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const k = e.key.toLowerCase();
     if (k !== "z" && k !== "y") return;
     const t = e.target as HTMLElement;
-    if (t.closest?.("input, textarea, select, [contenteditable='true'], .cm-editor")) return;
+    // (a ticked checkbox keeps the focus: Undo still takes the tick back; a field, a note's editor keep their own)
+    if (typingIn(t) || t.closest?.(".cm-editor")) return;
     e.preventDefault();
     void pressCommand(k === "y" || e.shiftKey ? "planner.redo" : "planner.undo", {}, "key");
   });
   // commands: planner.changeTasks (Delete on the selected tasks); Ctrl+A selects every task listed, Escape lets them go
   root.addEventListener("keydown", (e) => {
     const t = e.target as HTMLElement;
-    if (tab !== "tasks" || t.matches("input, textarea, select, [contenteditable='true']") || document.querySelector("dialog[open]")) return;
+    if (tab !== "tasks" || typingIn(t) || document.querySelector("dialog[open]")) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") return void (e.preventDefault(), selectAllTasks());
     if (e.key === "Escape" && picked.size) return void (e.preventDefault(), picked.clear(), renderTasks());
     if ((e.key === "Delete" || e.key === "Backspace") && picked.size) return void (e.preventDefault(), batchTasks("remove", t));
@@ -900,7 +903,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       e.preventDefault();
       (e.key === "ArrowDown" ? t.nextElementSibling : t.previousElementSibling as HTMLElement | null)?.dispatchEvent(new Event("focus"));
       ((e.key === "ArrowDown" ? t.nextElementSibling : t.previousElementSibling) as HTMLElement | null)?.focus();
-    } else if (tab === "calendar" && (e.key === "PageUp" || e.key === "PageDown") && !t.matches("input, textarea, select")) {
+    } else if (tab === "calendar" && (e.key === "PageUp" || e.key === "PageDown") && !typingIn(t)) {
       e.preventDefault();
       calStep(e.key === "PageUp" ? -1 : 1);
       renderCalendar();

@@ -272,8 +272,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       why: writable,
       exec: async (o) => {
         const day = isDay(str(o, "day")) ? str(o, "day") : today();
-        let hash = store.dayNote(day)?.hash;
-        if (!hash) hash = (await store.create(dayNoteName(day), dayNoteText(day))) ?? undefined;
+        const hash = (await store.ensure(dayNoteName(day), dayNoteText(day), () => store.dayNote(day) ?? store.named(dayNoteName(day)))) ?? undefined;
         if (!hash) return fail("The day's note could not be made.");
         await h.show("notes", { hash, where: "tab" });
         return ok(hash);
@@ -296,13 +295,13 @@ export function plannerCommands(h: PlannerHost): Command[] {
         let note = str(o, "note");
         if (!note && o["dayNote"] === true && isDay(str(o, "day"))) {
           const day = str(o, "day");
-          note = store.dayNote(day)?.hash ?? (await store.create(dayNoteName(day), dayNoteText(day))) ?? "";
+          note = (await store.ensure(dayNoteName(day), dayNoteText(day), () => store.dayNote(day) ?? store.named(dayNoteName(day)))) ?? "";
           if (!note) return fail("The day's note could not be made.");
           return rewrite(note, (text) => addTask(text, line, "Tasks"));
         }
         if (!note) {
           const inbox = `${store.deps.settings.get("planner.inbox").trim() || "Inbox"}.md`;
-          note = store.named(inbox)?.hash ?? (await store.create(inbox, `# ${inbox.slice(0, -3)}\n\n`)) ?? "";
+          note = (await store.ensure(inbox, `# ${inbox.slice(0, -3)}\n\n`)) ?? "";
           if (!note) return fail("The inbox note could not be made.");
         }
         return rewrite(note, (text) => addTask(text, line, str(o, "under") || undefined));

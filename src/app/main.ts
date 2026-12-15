@@ -1,4 +1,5 @@
 import { installDoubleReset } from "../ui/double-reset";
+import { typingIn } from "../ui/typing";
 import { calmly } from "../ui/redraw";
 import { finishReset } from "../storage/reset";
 import { resizeEdges, resized } from "../ui/resize-edges";
@@ -3252,10 +3253,7 @@ async function start(): Promise<void> {
   });
   // In Assets view, files go into the library only; in Canvas view they are also placed.
   /** Whether a clipboard event belongs to a text field (or the text editor) rather than to the canvas. */
-  const typing = (t: EventTarget | null): boolean => {
-    const el = t as HTMLElement | null;
-    return !!el && (el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === "INPUT" && !/^(range|checkbox|radio|button|color)$/.test((el as HTMLInputElement).type)));
-  };
+  const typing = typingIn;
   /** Where a copy, cut or paste belongs: the element that has the keys (the page itself when none does), else the event's target. */
   // (a field that is no longer shown has not the keys: a dialog just closed keeps its focused button until it leaves the page, the palette
   // its box until the next frame. A paste then is the page's, not lost.)

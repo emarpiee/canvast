@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.101 — Undo, one inbox, menus where you click (2026-12-15)
+
+- **Fixed:** Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) did nothing in the Notes view right after a click on a checkbox (a task ticked, a card's box): a checkbox is no longer taken for a text field; Delete and Ctrl+A on the selected tasks too ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a task added while the Notes view was still reading the notes, or two added at once, made a second inbox note (a copy named like inbox-3) and the task could end up in both; the inbox and a day's note are now found before one is made, made once, and a copy the library renamed is let go ([Tasks](README.md#tasks))
+- **Fixed:** a right click in the Notes view (a task, a note, an event, a day, a kanban, a tab) opened its menu at the row's far end: it opens at the pointer; a column's head has its menu on a right click too; the sidebar's folders and tags have their right-click menu there as in the Library ([The Notes view](README.md#the-notes-view))
+
 ## 1.4.100 — Hidden notes in the same cards (2026-12-15)
 
 - **Changed:** the hidden (or not hidden) notes are in the sidebar's own cards, under a line of their own in each (as the folders with no note): their All notes, folders and tags, each working as the others, with no card of their own; a hidden folder's menu works from there too ([The Notes view](README.md#the-notes-view))

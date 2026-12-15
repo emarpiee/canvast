@@ -4879,7 +4879,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   // A row of the sidebar (a folder, a tag): what its ⋯ button offers.
   bindContextMenu(side, {
     label: "Sidebar actions",
-    active: () => visible,
+    active: () => visible || !!sideLent, // (lent to the Notes view too: the same rows, the same menu)
     build: ({ target }) => {
       const b = target.closest<HTMLElement>(".side-row")?.querySelector<HTMLElement>("[data-side-more]");
       return b ? (sideRows.get(`${b.dataset["kind"]}:${b.dataset["id"]}`)?.items ?? null) : null;

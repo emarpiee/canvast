@@ -86,6 +86,15 @@ export function showContextMenu(clientX: number, clientY: number, items: readonl
   } });
 }
 
+/**
+ * A thing's menu: at the pointer for a right click (`at`, its event), else from the thing's own button (`anchor`, its ⋯). One menu,
+ * opened where the person asked for it.
+ */
+export function menuAt(anchor: HTMLElement, at: { clientX: number; clientY: number } | null | undefined, items: readonly MenuItem[], label: string, opts: MenuOptions = {}): void {
+  if (at) showContextMenu(at.clientX, at.clientY, items, label, opts);
+  else openMoreMenu(anchor, items, label, opts);
+}
+
 export interface ContextPoint {
   readonly clientX: number;
   readonly clientY: number;

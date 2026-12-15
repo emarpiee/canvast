@@ -1,7 +1,7 @@
 import { esc } from "../ui/format";
+import { menuAt } from "../ui/context-menu";
 import { ICONS } from "../ui/icons";
 import { colGripHtml, wireColGrip } from "../ui/col-grip";
-import { openMoreMenu } from "../ui/more-menu";
 import { viewKindOf, type OpenView, type ViewPlace } from "../ui/file-views";
 import { LIBRARY_DRAG } from "../ui/assets-view";
 import { BoardView } from "./board-ui";
@@ -414,7 +414,7 @@ export class NoteTabs {
       const tab = g?.tabs.find((x) => x.id === Number(tabEl?.dataset["noteTab"]));
       if (!g || !tab) return;
       e.preventDefault();
-      this.menu(tabEl!, g, tab);
+      this.menu(tabEl!, g, tab, e);
     });
     // view-state: (Enter or Space on a tab shows it)
     el.addEventListener("keydown", (e) => {
@@ -511,14 +511,14 @@ export class NoteTabs {
     this.saveNow();
   }
   /** A tab's menu (its right click, the bar's ⋯): split it right or down (as a dragged tab), place it on the canvas, show it in the Library. */
-  private menu(anchor: HTMLElement, g: Group, t: Tab | undefined): void {
+  private menu(anchor: HTMLElement, g: Group, t: Tab | undefined, pt?: MouseEvent): void {
     const r = t ? this.host.store.named(t.name) : undefined;
     const alone = g.tabs.length < 2 ? "Open another note in this group first (Ctrl+click in the list)" : "";
     const split = (where: "right" | "down"): void => {
       this.focus = g;
       if (r) pressCommand("go.notes", { open: r.hash, where });
     };
-    openMoreMenu(anchor, [
+    menuAt(anchor, pt, [
       { label: "Split right", icon: ICONS.columns2, hint: alone || "This tab beside the others", disabled: !r || !!alone, command: "go.notes", run: () => split("right") },
       { label: "Split down", icon: ICONS.rows2, hint: alone || "This tab under the others", disabled: !r || !!alone, command: "go.notes", run: () => split("down") },
       { label: t?.pinned ? "Unpin tab" : "Pin tab", icon: t?.pinned ? ICONS.pinOff : ICONS.pin, hint: t?.pinned ? "It can be closed and replaced again" : "It keeps its note; new notes open beside", disabled: !t, sep: true, command: "planner.pinTab", run: () => t && pressCommand("planner.pinTab", { name: t.name, on: !t.pinned }) },

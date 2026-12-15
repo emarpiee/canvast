@@ -456,6 +456,42 @@ export class PlannerStore {
     });
   }
 
+  /** The notes being made by `ensure`, by name: a second ask while one is made waits for it. */
+  private readonly making = new Map<string, Promise<string | null>>();
+  /**
+   * The note of this name (the inbox, a day's note: `find`), made only when there is none: its hash. Never a second one: it waits for the
+   * library's notes to be listed (the first read runs in idle moments, and a note asked for before would not be seen), looks in a listing
+   * read now, makes one at a time, and a note the library had already by that name (the new one renamed for it) is used, the new one let go.
+   */
+  async ensure(name: string, text: string, find: () => Row | undefined = () => this.named(name)): Promise<string | null> {
+    const key = name.toLowerCase();
+    const busy = this.making.get(key);
+    if (busy) return busy;
+    const work = (async (): Promise<string | null> => {
+      while (!this.ready) await (this.loading ?? this.refresh());
+      const had = find();
+      if (had) return had.hash;
+      await this.refresh(); // (a listing read now: a note listed since, from another device or window, is found)
+      const now = find();
+      if (now) return now.hash;
+      const hash = await this.create(name, text, null, false);
+      if (!hash) return null;
+      if ((this.row(hash)?.name ?? name).toLowerCase() !== key) {
+        // (the library had a file of that name the listing did not show: that one is the note, the copy made goes)
+        await this.refresh();
+        const theirs = find();
+        if (theirs && theirs.hash !== hash) {
+          await this.remove(hash, false);
+          return theirs.hash;
+        }
+      }
+      this.record({ name: this.row(hash)?.name ?? name, before: null, after: (await this.readText(hash)) ?? text });
+      return hash;
+    })().finally(() => this.making.delete(key));
+    this.making.set(key, work);
+    return work;
+  }
+
   /** A new file in the library (a note into `folderId`, else where new notes go: Settings > Notes): its hash. */
   async create(name: string, text: string, folderId: string | null = null, keep = true, hidden = false): Promise<string | null> {
     const { session, assets, settings } = this.deps;

@@ -1774,7 +1774,7 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | Hold and drag a column's head | Moves the column; the others make room where it will land |
 | Drag a column's edge | Sizes it (a double-click gives it its own width back); kept on this device |
 | A column's ✎ | Its title and colour (a colour fills its head; a card's fills the card, its words dark or light to be read) |
-| A column's **⋯** | Rename, move it left or right, delete it |
+| A column's **⋯** (or a right click on its head) | Rename, move it left or right, delete it |
 | Move to another kanban | Drag a card or a column onto another kanban in the sidebar, or **Move to** in a card's window, or **Move to kanban** in a column's **⋯**: it goes to that kanban's column of the same name, else (a card) its first column, else (a column) after its columns |
 | A tag above the columns | Shows only the cards with that `#tag` (several: every one; again: all); a card added then gets them too. The tags stay on one row, scrolled sideways with the wheel |
 | **Titles only** | Each card's title alone, without its content and tags |

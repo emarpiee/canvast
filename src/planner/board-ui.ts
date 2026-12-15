@@ -1,8 +1,9 @@
 import { runCommand } from "../commands/registry";
+import { menuAt } from "../ui/context-menu";
 import { confirmDialog } from "../ui/confirm";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
-import { type MenuItem, openMoreMenu } from "../ui/more-menu";
+import { type MenuItem } from "../ui/more-menu";
 import { syncScroll } from "../ui/bar";
 import { morph } from "../ui/redraw";
 import { colGripHtml, wireColGrip } from "../ui/col-grip";
@@ -184,6 +185,13 @@ export class BoardView {
       const col = c?.closest<HTMLElement>("[data-col]");
       return c && col ? { col: Number(col.dataset["col"]), card: Number(c.dataset["card"]) } : null;
     };
+    // view-state: (a right click on a column's head opens its menu at the pointer, as its ⋯ does; its rows run their commands)
+    el.addEventListener("contextmenu", (e) => {
+      const head = (e.target as HTMLElement).closest<HTMLElement>(".pl-col-head");
+      if (!head || (e.target as HTMLElement).closest("input, textarea")) return;
+      e.preventDefault();
+      this.columnMenu(head, Number(head.closest<HTMLElement>("[data-col]")!.dataset["col"]), e);
+    });
     // view-state: (each control runs its command: planner.editCard, planner.renameColumn and the others of a column's menu)
     el.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
@@ -542,12 +550,12 @@ export class BoardView {
       .map((r) => ({ label: r.title, icon: ICONS.columns3, hint: "Its column of that name, else its first", command: "planner.moveToBoard", run: () => void this.run("planner.moveToBoard", { to: r.hash, col, ...(card ?? {}) }) }));
   }
 
-  private columnMenu(anchor: HTMLElement, col: number): void {
+  private columnMenu(anchor: HTMLElement, col: number, pt?: MouseEvent): void {
     void this.store.readText(this.hash).then((text) => {
       const b = text ? readBoard(text) : null;
       const c = b?.columns[col];
       if (!b || !c) return;
-      openMoreMenu(anchor, [
+      menuAt(anchor, pt, [
         { label: "Rename", icon: ICONS.textCursorInput, hint: "Give the column another name", command: "planner.renameColumn", run: () => { const btn = this.el.querySelector<HTMLElement>(`[data-col="${col}"] [data-col-rename]`); if (btn) this.rename(btn, col); } },
         { label: "Move left", icon: ICONS.arrowLeft, hint: "One place to the left", disabled: col === 0, command: "planner.moveColumn", run: () => void this.run("planner.moveColumn", { col, to: col - 1 }) },
         { label: "Move right", icon: ICONS.arrowRight, hint: "One place to the right", disabled: col === b.columns.length - 1, command: "planner.moveColumn", run: () => void this.run("planner.moveColumn", { col, to: col + 1 }) },

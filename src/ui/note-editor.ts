@@ -1,4 +1,5 @@
 import { edited } from "../commands/guard";
+import { typingIn } from "./typing";
 import { ICONS } from "./icons";
 import { commands } from "../commands/registry";
 import { showContextMenu } from "./context-menu";
@@ -488,7 +489,7 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     if (!here || e.altKey || !(e.ctrlKey || e.metaKey) || !root.isConnected || root.hidden || document.querySelector("dialog[open]")) return;
     if (editor.view.hasFocus) return; // (the editor's own keys)
     const t = e.target as HTMLElement | null;
-    const typing = !!t && (t.isContentEditable || /^(TEXTAREA|SELECT|INPUT)$/.test(t.tagName));
+    const typing = typingIn(t);
     // Undo and Redo with the focus elsewhere in the note (its header, a toolbar button) are the note's, never the canvas's or the library's behind it.
     if (!typing && (e.code === "KeyZ" || (e.code === "KeyY" && !e.shiftKey))) {
       e.preventDefault();
