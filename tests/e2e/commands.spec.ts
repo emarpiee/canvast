@@ -390,8 +390,8 @@ test("a pattern of the canvas's own items, as an AI agent makes it: a group is o
   };
   await expect.poll(colours).toEqual(["001", "100", "010"]);
   // In two colours: the red is one or the other, the blue eye stays.
-  const seen = async (ids: string[]) => {
-    const shot = await run("read.image", { ids, maxWidth: 400 });
+  const seen = async (ids: string[], maxWidth = 400) => {
+    const shot = await run("read.image", { ids, maxWidth });
     return p.evaluate(async (data) => {
       const img = new Image();
       img.src = `data:image/png;base64,${data}`;
@@ -413,7 +413,7 @@ test("a pattern of the canvas's own items, as an AI agent makes it: a group is o
   expect(await object(shape[0]!)).toMatchObject({ fill: { tile: "scatter", filler: { size: 0.3 }, vary: { order: "apart" } } });
   const tile = await run("fill.makeTile", { ids: shape });
   expect(tile.made).toHaveLength(1);
-  await expect.poll(async () => (await seen(tile.made!)).edge, "its left side meets its right").toBeGreaterThan(0.9);
+  await expect.poll(async () => (await seen(tile.made!, 2000)).edge, "its left side meets its right").toBeGreaterThan(0.9); // (close to: its copies over 100 px, read 3 px apart)
   expect(await run("paint.set", { ids: shape, which: "fill", paint: fill({ look: "kaleidoscope", spacing: undefined, vary: undefined }) })).toMatchObject({ ok: true });
   await expect.poll(async () => ((await seen(shape)).n["300"] ?? 0) > 1000).toBe(true);
   expect((await run("fill.makeTile", { ids: shape })).error).toContain("do not repeat");

@@ -1175,11 +1175,12 @@ test("Vary each copy: turned copies differ from plain ones, stay the same after 
   await p.keyboard.press("Control+g");
   await pickedRect(app, [400, 320], [700, 470]); // T
   await objectsFill(app, [670, 440], [980, 330]);
-  const look = async () => {
+  // (read in one call in the page: hundreds of round trips take longer than a poll waits)
+  const look = () => p.evaluate(() => {
     const out: string[] = [];
-    for (let y = 330; y < 470; y += 7) for (let x = 410; x < 700; x += 7) out.push((await px(app, x, y)).join());
+    for (let y = 330; y < 470; y += 7) for (let x = 410; x < 700; x += 7) out.push(window.__canvastDebug.pixelAt(x, y).join());
     return out.join(" ");
-  };
+  });
   const plain = await look();
   const set = async (pairs: Array<[string, string]>, newSeed = false) => {
     await openFill(app, [670, 440]);
@@ -1203,8 +1204,7 @@ test("Vary each copy: turned copies differ from plain ones, stay the same after 
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await app.frame();
-  await expect.poll(look, { message: "the same copies after a reload", timeout: 30_000 }) // (a few hundred px, one by one)
-    .toBe(varied);
+  await expect.poll(look, { message: "the same copies after a reload" }).toBe(varied);
   await set([], true);
   expect(await look(), "a new seed: other copies").not.toBe(varied);
   // an SVG of it: the copies as vectors, a <use> of each object for each copy, turned and sized as on the canvas (not one stretched arrangement)
@@ -1298,8 +1298,12 @@ test("a varied fill deep in shows the copy that is there, not the plain layout's
   await p.evaluate(() => window.__canvastDebug.jump(-5));
   await app.frame();
   const vp = p.viewportSize()!;
-  const seen = new Set<string>();
-  for (let y = vp.height / 2 - 40; y < vp.height / 2 + 40; y++) for (let x = vp.width / 2 - 40; x < vp.width / 2 + 40; x++) seen.add(kind(await px(app, x, y)));
+  const far = await p.evaluate(([w, h]) => {
+    const out = new Set<string>();
+    for (let y = h! / 2 - 40; y < h! / 2 + 40; y++) for (let x = w! / 2 - 40; x < w! / 2 + 40; x++) out.add(window.__canvastDebug.pixelAt(x, y).join());
+    return [...out].map((c) => c.split(",").map(Number));
+  }, [vp.width, vp.height]);
+  const seen = new Set(far.map(kind));
   expect(seen.has("red") && seen.has("yellow"), "both colours far out").toBe(true);
   expect(app.consoleErrors).toEqual([]);
 });

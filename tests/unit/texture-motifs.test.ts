@@ -29,7 +29,7 @@ describe("patterns of whole motifs", () => {
       const used = new Set<number>();
       for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
         used.add(at(i, j, 0));
-        if (at(i, j, 0) === at(i + 1, j, 0)) clashes++;
+        if (grid !== "hex-v" && at(i, j, 0) === at(i + 1, j, 0)) clashes++; // (brick columns: the next one is the other tile's)
         if (grid === "rect" || grid === "hex-v") clashes += Number(at(i, j, 0) === at(i, j + 1, 0));
         if (grid !== "rect") clashes += Number(at(i, j, 0) === at(i, j, 1));
       }
@@ -44,7 +44,7 @@ describe("patterns of whole motifs", () => {
     list.forEach((c, at) => {
       const i = at % 16, j = Math.floor(at / 16), a = (c.rot * Math.PI) / 180, half = (c.k * (Math.abs(Math.cos(a)) * c.w + Math.abs(Math.sin(a)) * c.h)) / 2;
       expect(Math.abs(c.x - (i + 0.5) * l.cw) + half).toBeLessThanOrEqual((l.cw - 0.1 * l.tw) / 2 + 1e-6);
-      expect(Math.abs(c.y - (j + 0.5) * l.ch) + half).toBeLessThanOrEqual((l.ch - 0.1 * l.th) / 2 + 1e-6);
+      expect(Math.abs(c.y - (j * l.ch + l.th / 2)) + half).toBeLessThanOrEqual((l.ch - 0.1 * l.th) / 2 + 1e-6);
     });
   });
 
@@ -65,7 +65,7 @@ describe("patterns of whole motifs", () => {
   });
 
   it("round a middle: rings reach past the corners, a kaleidoscope's halves face each other; fillers lie under the rest, in the gaps", () => {
-    const rings = copies({ ...base, tile: "rings", scale: 0.5, vary: noVary() }, 3, 1);
+    const rings = copies({ ...base, tile: "rings", scale: 0.5, filler: { ids: ["b"], size: 0.3 }, vary: noVary() }, 3, 1);
     expect(Math.max(...rings.list.map((c) => Math.hypot(c.x - 200, c.y - 200)))).toBeGreaterThan(Math.hypot(200, 200));
     expect(rings.list.findIndex((c) => !c.filler), "every filler first").toBe(rings.list.filter((c) => c.filler).length);
     const k = copies({ ...base, tile: "kaleidoscope", scale: 0.5, vary: { ...noVary(), rotation: 30, jitter: 0.2 } }, 3).list.slice(1, 13);
@@ -112,6 +112,6 @@ describe("patterns of whole motifs", () => {
     expect(t).toMatchObject({ src: { kind: "objects", ids: ["a", "b"] }, tile: "hex-v", avg: "#123456", scale: 1, vary: { each: true, order: "apart", seed: 1 } });
     expect(isTextureValid(t)).toBe(true);
     expect(make({ look: "giftwrap", filler: { ids: ["f"] }, fixed: true })).toMatchObject({ tile: "hex-h", rotation: -30, filler: { ids: ["a", "b"], size: 0.3 }, fixed: true });
-    for (const [v, word] of [[{ tile: "brick" }, "tile"], [{ look: "nice" }, "look"], [{ filler: { ids: [] } }, "filler"], [{ vary: { colours: ["red"] } }, "vary.colours"], [{ mode: "fit" }, "mode"], [{ vary: { order: "random" } }, "vary.order"], [{ vary: { size: 4 } }, "vary.size"], [{ colour: 1 }, "colour"], [{ background: "red" }, "background"], [{ scale: 0 }, "scale"]] as const) expect(make(v as Record<string, unknown>)).toEqual(expect.stringContaining(`"${word}"`));
+    for (const [v, word] of [[{ tile: "brick" }, "tile"], [{ look: "nice" }, "look"], [{ filler: { ids: [] } }, "filler"], [{ vary: { colours: ["red"] } }, "vary.colours"], [{ mode: "fill" }, "mode"], [{ vary: { order: "random" } }, "vary.order"], [{ vary: { size: 4 } }, "vary.size"], [{ colour: 1 }, "colour"], [{ background: "red" }, "background"], [{ scale: 0 }, "scale"]] as const) expect(make(v as Record<string, unknown>)).toEqual(expect.stringContaining(`"${word}"`));
   });
 });
