@@ -3,8 +3,8 @@ import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
-import { confirmDialog, promptDialog } from "../ui/confirm";
-import { redraw } from "../ui/redraw";
+import { chooseDialog, confirmDialog, promptDialog } from "../ui/confirm";
+import { morph, redraw } from "../ui/redraw";
 import { CALENDAR_COLOURS } from "./ics";
 import { openMoreMenu } from "../ui/more-menu";
 import { capList, showMoreButton } from "../ui/show-more";
@@ -93,6 +93,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       <button type="button" class="layer-btn pl-side-btn" data-side-open data-view-state aria-expanded="false" aria-label="Sidebar" title="Show the sidebar">${ICONS.panelLeft}</button>
       <div class="pl-tabs" role="tablist" aria-label="Notes view">${PLANNER_TABS.map((t) => `<button type="button" role="tab" data-tab="${t.id}" data-command="${t.command}" aria-selected="false" aria-label="${esc(t.label)}" title="${esc(t.hint)}">${t.icon}<span>${esc(t.label)}</span></button>`).join("")}</div>
       <input type="search" class="pl-search" data-view-state placeholder="Search" aria-label="Search">
+      <div class="pl-head-undo"><button type="button" class="layer-btn" data-planner-undo data-command="planner.undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>${ICONS.undo}</button><button type="button" class="layer-btn" data-planner-redo data-command="planner.redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled>${ICONS.redo}</button></div>
       <div class="pl-head-actions"></div>
     </header>
     <div class="pl-page" data-page="notes" hidden><aside class="pl-side pl-lib-side" data-side="notes"></aside>${grip("notes-side")}<div class="pl-list" data-list="notes"></div>${grip("notes-list")}<div class="pl-tabs-area" data-editor></div>${grip("notes-details", "left")}<aside class="pl-details" data-details hidden></aside></div>
@@ -134,7 +135,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const matches = (r: Row): boolean => {
     if (!query) return true;
     const q = query.toLowerCase();
-    return store.titleOf(r).toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || store.snippet(r.hash).toLowerCase().includes(q) || r.tags.some((t) => t.includes(q));
+    // (and every word in it: the words are read once, while a search asks, and the list follows as they come)
+    return store.titleOf(r).toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.tags.some((t) => t.includes(q)) || (store.textOf(r.hash) ?? store.snippet(r.hash).toLowerCase()).includes(q);
   };
   /** The Library's own sidebar, in this page while it shows. */
   // (the first read's count, on the page that waits for it)
@@ -160,14 +162,14 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const el = notesList;
     const folderId = folderNow();
     const kindBtn = (k: NoteKind, label: string, title: string): string => `<button type="button" class="tag-chip is-filter" data-note-kind="${k}" data-view-state aria-pressed="${noteKind === k}" title="${title}">${label}</button>`;
-    el.innerHTML = `<div class="pl-list-head"><span class="pl-note-kinds">${kindBtn("all", "All", "Every note of the sidebar's choice")}${kindBtn("tasks", "Tasks", "The notes with tasks in them")}${kindBtn("boards", "Kanban", "The kanban notes")}${kindBtn("days", "Days", "The day notes")}</span>${`<button type="button" class="layer-btn" data-sort data-view-state aria-label="Sorted by ${sort === "modified" ? "last changed" : "name"}" title="Sorted by ${sort === "modified" ? "last changed" : "name"}: sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}</button>`}</div>
+    morph(el, `<div class="pl-list-head"><span class="pl-note-kinds">${kindBtn("all", "All", "Every note of the sidebar's choice")}${kindBtn("tasks", "Tasks", "The notes with tasks in them")}${kindBtn("boards", "Kanban", "The kanban notes")}${kindBtn("days", "Days", "The day notes")}</span>${`<button type="button" class="layer-btn" data-sort data-view-state aria-label="Sorted by ${sort === "modified" ? "last changed" : "name"}" title="Sorted by ${sort === "modified" ? "last changed" : "name"}: sort by ${sort === "modified" ? "name" : "last changed"}">${sort === "modified" ? ICONS.history : ICONS.arrowDownAZ}</button>`}</div>
       ${rows.length ? `<ul class="pl-notes" role="listbox" aria-label="Notes">${list.map((r) => {
         const tasks = store.tasksOf(r.hash);
         const open = tasks.filter((t) => !isDone(t)).length;
         const title = store.titleOf(r);
         const on = r.name === focused()?.name;
         return `<li role="option" class="pl-note${on ? " is-focused" : ""}${openNames.has(r.name) ? " is-open" : ""}" data-note="${esc(r.hash)}" aria-selected="${on}" tabindex="0" draggable="true" title="Open it; Ctrl+click: new tab; Ctrl+Alt: split right"><span class="pl-note-title" title="${esc(title)}">${r.kind === "board" ? ICONS.columns3 : ""}${esc(title)}</span><span class="pl-note-file" title="${esc(r.name)}">${esc(r.name)}</span><span class="pl-note-snippet">${esc(store.snippet(r.hash))}</span>${r.tags.length ? `<span class="pl-note-tags">${r.tags.map((t) => `<button type="button" class="tag-chip is-filter" data-note-tag="${esc(t)}" data-view-state title="Show the notes tagged #${esc(t)}">#${esc(t)}</button>`).join("")}</span>` : ""}<span class="pl-note-meta">${esc(dayWords(dayOf(new Date(r.at))))}${tasks.length ? `<span class="pl-chip${open ? "" : " is-done"}" title="${esc(`${open} open of ${plural(tasks.length, "task")}`)}">${ICONS.squareCheckBig}${tasks.length - open}/${tasks.length}</span>` : ""}</span></li>`;
-      }).join("")}</ul>${long ? showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' }) : ""}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}`;
+      }).join("")}</ul>${long ? showMoreButton({ open: listOpen, hidden, attrs: 'data-more-notes data-view-state' }) : ""}` : emptyHtml(ICONS.notebookPen, query ? "Nothing found" : "No notes here yet", query ? ["Try other words."] : [`<button type="button" class="assets-btn" data-new-note="${esc(folderId)}" data-command="planner.newNote">${ICONS.plus}New note</button>`])}`);
     notesStatus(rows.length);
   };
   /** The status bar on the Notes page: the notes listed; the open note's words and when it changed; the list's order. */
@@ -255,6 +257,13 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   }, settings.get("planner.tabs"));
   tabsChanged();
 
+  /** The sidebars' long lists (task tags, alarms, tasks with no day, kanbans) shown whole: their keys. */
+  const openLists = new Set<string>();
+  /** A sidebar list cut to its first rows, and its "Show n more" (its key opens it). */
+  const sideCap = <T,>(key: string, items: readonly T[], limit: number): { shown: readonly T[]; more: string } => {
+    const { shown, hidden, long } = capList(items, limit, openLists.has(key));
+    return { shown, more: long ? showMoreButton({ open: openLists.has(key), hidden, attrs: `data-more-list="${key}" data-view-state` }) : "" };
+  };
   // ---- Tasks ----------------------------------------------------------------------------------------------------------------
   const listOf = (t: Task): TaskList[] => {
     const d = taskDay(t), now = today();
@@ -262,7 +271,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const out: TaskList[] = ["all"];
     if (!d) out.push("anytime");
     else if (d <= now) out.push("today");
-    else if (d <= addDays(now, 14)) out.push("upcoming");
+    else out.push("upcoming");
     return out;
   };
   const renderTasksSide = (): void => {
@@ -273,10 +282,11 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     for (const x of all) if (!isDone(x.task)) for (const t of x.task.tags) tags.set(t, (tags.get(t) ?? 0) + 1);
     const row = (l: TaskList, icon: string, label: string): string =>
       `<button type="button" class="pl-side-row${taskList === l ? " is-on" : ""}" data-list-pick="${l}" data-view-state aria-pressed="${taskList === l}">${icon}<span class="pl-side-name">${label}</span>${l === "today" && late ? `<span class="pl-count is-late" title="${esc(`${late} late`)}">${late}</span>` : ""}<span class="pl-count">${count(l) || ""}</span></button>`;
-    const upcoming = h.clock()?.upcoming(48) ?? [];
-    $(`[data-side="tasks"]`).innerHTML = `<div class="pl-side-group">${row("today", ICONS.sun, "Today")}${row("upcoming", ICONS.calendarDays, "Upcoming")}${row("anytime", ICONS.listChecks, "Anytime")}${row("all", ICONS.layoutList, "All")}${row("done", ICONS.circleCheck, "Done")}</div>
-      ${tags.size ? `<h4 class="pl-side-title">Tags</h4><div class="pl-side-group">${[...tags].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([t, n]) => `<button type="button" class="pl-side-row${taskTag === t ? " is-on" : ""}" data-task-tag="${esc(t)}" data-view-state aria-pressed="${taskTag === t}">${ICONS.tag}<span class="pl-side-name">#${esc(t)}</span><span class="pl-count">${n}</span></button>`).join("")}</div>` : ""}
-      ${upcoming.length ? `<h4 class="pl-side-title">Alarms</h4><ul class="pl-alarm-list">${upcoming.slice(0, 8).map((a) => `<li title="${esc(a.detail)}">${ICONS.bell}<span>${esc(`${dayWords(dayOf(new Date(a.at)))} ${timeWords(new Date(a.at).toTimeString().slice(0, 5))}`)}</span><span class="pl-side-name">${esc(a.title)}</span></li>`).join("")}</ul>` : ""}`;
+    const upcoming = sideCap("alarms", h.clock()?.upcoming(48) ?? [], 8);
+    const tagRows = sideCap("task-tags", [...tags].sort((a, b) => b[1] - a[1]), 40);
+    morph($(`[data-side="tasks"]`), `<div class="pl-side-group">${row("today", ICONS.sun, "Today")}${row("upcoming", ICONS.calendarDays, "Upcoming")}${row("anytime", ICONS.listChecks, "Anytime")}${row("all", ICONS.layoutList, "All")}${row("done", ICONS.circleCheck, "Done")}</div>
+      ${tags.size ? `<h4 class="pl-side-title">Tags</h4><div class="pl-side-group">${tagRows.shown.map(([t, n]) => `<button type="button" class="pl-side-row${taskTag === t ? " is-on" : ""}" data-task-tag="${esc(t)}" data-view-state aria-pressed="${taskTag === t}" title="#${esc(t)}">${ICONS.tag}<span class="pl-side-name">#${esc(t)}</span><span class="pl-count">${n}</span></button>`).join("")}</div>${tagRows.more}` : ""}
+      ${upcoming.shown.length ? `<h4 class="pl-side-title">Alarms</h4><ul class="pl-alarm-list">${upcoming.shown.map((a) => `<li title="${esc(a.detail)}">${ICONS.bell}<span>${esc(`${dayWords(dayOf(new Date(a.at)))} ${timeWords(new Date(a.at).toTimeString().slice(0, 5))}`)}</span><span class="pl-side-name">${esc(a.title)}</span></li>`).join("")}</ul>${upcoming.more}` : ""}`);
   };
   const taskRow = (row: Row, t: Task): string =>
     `<li class="pl-task${isDone(t) ? " is-checked" : ""}${picked.has(`${row.name}\n${t.raw}`) ? " is-picked" : ""}" draggable="true" data-task-note="${esc(row.hash)}" data-line="${t.line}" data-raw="${esc(t.raw)}" style="--depth:${Math.min(t.depth, 4)}">${taskBox(t, t.text)}<span class="pl-task-body"><span class="pl-task-text">${taskWords(t.text)}</span><span class="pl-chips">${taskChips(t, { title: row.title, hash: row.hash })}</span></span><button type="button" class="layer-btn" data-task-more aria-haspopup="menu" data-command="planner.setTask" aria-label="${esc(t.text)}: more" title="Day, reminder, priority">${ICONS.ellipsis}</button></li>`;
@@ -292,7 +302,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       setStatus(bar, [esc(`${open.length} open`), esc(`${open.filter((x) => taskDay(x.task) === now).length} today`), late > 0 && esc(`${late} late`), esc(`${all.length - open.length} done`), items.length !== open.length && esc(`${plural(items.length, "task")} shown`)], "");
     }
     if (!items.length) {
-      redraw(el, emptyHtml(ICONS.squareCheckBig, taskList === "today" ? "Nothing for today" : "No tasks here", taskList === "today" ? ["Add one above, or write <code>- [ ] a task</code> in any note: it shows here."] : ["Tasks are the checklist lines of your notes and boards."]));
+      morph(el, emptyHtml(ICONS.squareCheckBig, taskList === "today" ? "Nothing for today" : "No tasks here", taskList === "today" ? ["Add one above, or write <code>- [ ] a task</code> in any note: it shows here."] : ["Tasks are the checklist lines of your notes and boards."]));
       return;
     }
     // grouped: Today (late first), Upcoming by day, the others by note
@@ -317,7 +327,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         ].map(([a, icon, label, title]) => `<button type="button" class="assets-btn" data-batch="${a}" data-command="planner.changeTasks"${a === "due" || a === "priority" ? ' aria-haspopup="menu"' : ""} title="${title}">${icon}${label}</button>`).join("")}<span class="pl-batch-end"><button type="button" class="assets-btn" data-batch-all data-view-state title="Every task listed (Ctrl+A)">Select all</button><button type="button" class="layer-btn" data-batch-clear data-view-state aria-label="Clear the selection" title="Clear the selection (Esc)">${ICONS.x}</button></span></div>`
       : "";
     // (the same markup leaves the list alone: a store's update never replaces the bar or a row being pressed)
-    redraw(el, batch + capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + (capped.long ? showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" }) : ""));
+    morph(el, batch + capped.shown.map(([g, list]) => `<section class="pl-task-group"><h4 class="pl-group-title${g === "Late" ? " is-late" : ""}">${esc(g)}<span class="pl-count">${list.length}</span></h4><ul class="pl-task-list">${list.map((x) => taskRow(x.row, x.task)).join("")}</ul></section>`).join("") + (capped.long ? showMoreButton({ open: tasksOpen, hidden: capped.hidden, attrs: "data-more-tasks data-view-state" }) : ""));
   };
   const quickRead = (): void => {
     const v = $<HTMLInputElement>("[data-quick]").value.trim();
@@ -394,11 +404,14 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const renderBoardsSide = (): void => {
     const boards = store.rows.filter((r) => r.kind === "board").sort((a, b) => a.title.localeCompare(b.title));
     if (!boardName && boards[0]) boardName = boards[0].name;
-    $(`[data-side="boards"]`).innerHTML = `<div class="pl-side-group">${boards.map((r) => {
+    const boardRows = sideCap("boards", boards, 40);
+    // (the kanban shown is listed even when it is past the cut)
+    const listed = boardRows.shown.some((r) => r.name === boardName) ? boardRows.shown : [...boardRows.shown, ...boards.filter((r) => r.name === boardName)];
+    morph($(`[data-side="boards"]`), `<div class="pl-side-group">${listed.map((r) => {
       const open = store.tasksOf(r.hash).filter((t) => !isDone(t)).length;
       // (its name whole on hover; its ⋯, or a right click, for what is done to the kanban itself)
       return `<div class="pl-side-line"><button type="button" class="pl-side-row${r.name === boardName ? " is-on" : ""}" data-board-pick="${esc(r.hash)}" data-view-state aria-pressed="${r.name === boardName}" title="${esc(r.title)}">${ICONS.columns3}<span class="pl-side-name">${esc(r.title)}</span><span class="pl-count">${open || ""}</span></button><button type="button" class="side-more" data-board-more="${esc(r.hash)}" data-command="planner.renameBoard" aria-haspopup="menu" aria-label="${esc(r.title)}: more" title="Rename, duplicate, export, delete">${ICONS.ellipsis}</button></div>`;
-    }).join("")}</div><button type="button" class="assets-btn pl-side-new" data-command="planner.newBoard" data-new-board>${ICONS.plus}New kanban</button>`;
+    }).join("")}</div>${boardRows.more}<button type="button" class="assets-btn pl-side-new" data-command="planner.newBoard" data-new-board>${ICONS.plus}New kanban</button>`);
     const page = $("[data-board-page]");
     const row = store.named(boardName);
     if (!row || row.kind !== "board") {
@@ -412,6 +425,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       pageBoard?.destroy();
       page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title">${esc(row.title)}</h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button></div><div class="pl-board-wrap"></div>`;
       pageBoard = new BoardView(page.querySelector(".pl-board-wrap")!, store, row.hash);
+      if (query) pageBoard.search(query.toLowerCase());
       pageBoard.onState = (st) => void (tab === "boards" && boardStatus(st));
     }
     if (pageBoard.state) boardStatus(pageBoard.state);
@@ -447,17 +461,17 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const boardStatus = (st: { cards: number; shown: number }): void => setStatus(bar, [esc(plural(st.cards, "card")), st.shown !== st.cards && esc(`${st.shown} shown`)], "");
 
   // ---- Calendar ---------------------------------------------------------------------------------------------------------------
-  const calOptions = () => ({ hidden: hiddenCals, tasks: calTasks, weekStart: settings.get("planner.weekStart") === "sunday" ? 0 : 1 });
+  const calOptions = () => ({ hidden: hiddenCals, tasks: calTasks, weekStart: settings.get("planner.weekStart") === "sunday" ? 0 : 1, query: query.toLowerCase() });
   const renderCalendar = (): void => {
     const cals = store.calendars();
-    $(`[data-side="calendar"]`).innerHTML = `<h4 class="pl-side-title">Calendars</h4><div class="pl-side-group">${cals.map((c) => `<label class="pl-side-row pl-cal-row" style="--ev:${esc(c.calendar.colour)}" title="${esc(c.row.name)}"><input type="checkbox" data-cal-show="${esc(c.row.name)}" data-view-state ${hiddenCals.has(c.row.name) ? "" : "checked"}><span class="pl-side-name">${esc(c.calendar.name)}</span><span class="pl-count">${c.calendar.events.length || ""}</span><button type="button" class="layer-btn" data-cal-more="${esc(c.row.hash)}" aria-haspopup="menu" data-command="planner.renameCalendar" aria-label="Calendar ${esc(c.calendar.name)}: more" title="More">${ICONS.ellipsis}</button></label>`).join("") || `<p class="pl-muted">None yet: a calendar is a .ics file. Import one into the library, or make one.</p>`}</div>
+    morph($(`[data-side="calendar"]`), `<h4 class="pl-side-title">Calendars</h4><div class="pl-side-group">${cals.map((c) => `<label class="pl-side-row pl-cal-row" style="--ev:${esc(c.calendar.colour)}" title="${esc(c.row.name)}"><input type="checkbox" data-cal-show="${esc(c.row.name)}" data-view-state ${hiddenCals.has(c.row.name) ? "" : "checked"}><span class="pl-side-name">${esc(c.calendar.name)}</span><span class="pl-count">${c.calendar.events.length || ""}</span><button type="button" class="layer-btn" data-cal-more="${esc(c.row.hash)}" aria-haspopup="menu" data-command="planner.renameCalendar" aria-label="Calendar ${esc(c.calendar.name)}: more" title="More">${ICONS.ellipsis}</button></label>`).join("") || `<p class="pl-muted">None yet: a calendar is a .ics file. Import one into the library, or make one.</p>`}</div>
       <button type="button" class="assets-btn pl-side-new" data-command="planner.newCalendar" data-new-cal>${ICONS.plus}New calendar</button>
       <h4 class="pl-side-title">Show</h4><div class="pl-side-group"><label class="pl-side-row"><input type="checkbox" data-cal-tasks data-view-state ${calTasks ? "checked" : ""}><span class="pl-side-name">Tasks with a day</span></label></div>
-      ${unscheduledHtml()}`;
+      ${unscheduledHtml()}`);
     const m = dateOf(month);
-    $(".pl-cal-head").innerHTML = `<h2 class="pl-cal-title">${MONTHS[m.getMonth()]} <span class="pl-muted">${m.getFullYear()}</span></h2><div class="pl-cal-nav"><button type="button" class="layer-btn" data-month="-1" data-view-state aria-label="Month before" title="Month before (Page Up)">${ICONS.chevronLeft}</button><button type="button" class="assets-btn" data-month="0" data-view-state title="This month">Today</button><button type="button" class="layer-btn" data-month="1" data-view-state aria-label="Month after" title="Month after (Page Down)">${ICONS.chevronRight}</button></div>`;
-    $(".pl-cal-month").innerHTML = monthHtml(store, month, selected, calOptions());
-    $("[data-dayside]").innerHTML = dayHtml(store, selected, calOptions());
+    morph($(".pl-cal-head"), `<h2 class="pl-cal-title">${MONTHS[m.getMonth()]} <span class="pl-muted">${m.getFullYear()}</span></h2><div class="pl-cal-nav"><button type="button" class="layer-btn" data-month="-1" data-view-state aria-label="Month before" title="Month before (Page Up)">${ICONS.chevronLeft}</button><button type="button" class="assets-btn" data-month="0" data-view-state title="This month">Today</button><button type="button" class="layer-btn" data-month="1" data-view-state aria-label="Month after" title="Month after (Page Down)">${ICONS.chevronRight}</button></div>`);
+    morph($(".pl-cal-month"), monthHtml(store, month, selected, calOptions()));
+    morph($("[data-dayside]"), dayHtml(store, selected, calOptions()));
     calStatus();
   };
   /** The status bar on the Calendar page: the day chosen, its events and tasks. */
@@ -467,25 +481,33 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   };
   /** Tasks with no day, to drag onto one. */
   const unscheduledHtml = (): string => {
-    const list = store.allTasks().filter((x) => !isDone(x.task) && !taskDay(x.task)).slice(0, 30);
-    return list.length ? `<h4 class="pl-side-title" title="Drag one onto a day">No day yet</h4><ul class="pl-unscheduled">${list.map((x) => `<li class="pl-ev is-task" draggable="true" data-task-note="${esc(x.row.hash)}" data-line="${x.task.line}" data-raw="${esc(x.task.raw)}" title="Drag it onto a day · ${esc(x.row.title)}"><span class="pl-ev-title">${taskWords(x.task.text)}</span></li>`).join("")}</ul>` : "";
+    const { shown: list, more } = sideCap("no-day", store.allTasks().filter((x) => !isDone(x.task) && !taskDay(x.task)), 30);
+    return list.length ? `<h4 class="pl-side-title" title="Drag one onto a day">No day yet</h4><ul class="pl-unscheduled">${list.map((x) => `<li class="pl-ev is-task" draggable="true" data-task-note="${esc(x.row.hash)}" data-line="${x.task.line}" data-raw="${esc(x.task.raw)}" title="Drag it onto a day · ${esc(x.row.title)}"><span class="pl-ev-title">${taskWords(x.task.text)}</span></li>`).join("")}</ul>${more}` : "";
   };
 
   // ---- Showing ----------------------------------------------------------------------------------------------------------------
   const headActions = (): void => {
     const a = $(".pl-head-actions");
     const b = (attrs: string, icon: string, label: string, title: string): string => `<button type="button" class="assets-btn" ${attrs} title="${esc(title)}">${icon}${esc(label)}</button>`;
-    a.innerHTML = tab === "notes" ? b('data-new-note="" data-command="planner.newNote"', ICONS.plus, "Note", "A new note") + b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note: a journal, its tasks")
+    morph(a, tab === "notes" ? b('data-new-note="" data-command="planner.newNote"', ICONS.plus, "Note", "A new note") + b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note: a journal, its tasks")
       : tab === "tasks" ? b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note")
       : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Kanban", "A new kanban") + b('data-import-board data-command="planner.importBoard"', ICONS.arrowDownToLine, "Import", "A kanban from a .json or a .md file") + (store.rows.some((r) => r.kind === "board") ? b('data-export-board aria-haspopup="menu" data-command="planner.exportBoard"', ICONS.download, "Export", "The kanban shown, as a .json or a .md") : "")
-      : b('data-new-event data-command="planner.saveEvent"', ICONS.plus, "Event", "A new event") + b('data-new-cal data-command="planner.newCalendar"', ICONS.calendarDays, "Calendar", "A new calendar file");
-    search.placeholder = tab === "notes" ? "Search notes" : tab === "tasks" ? "Search tasks" : tab === "boards" ? "Search kanban" : "Search";
-    search.hidden = tab === "calendar" || tab === "boards";
+      : b('data-new-event data-command="planner.saveEvent"', ICONS.plus, "Event", "A new event") + b('data-new-cal data-command="planner.newCalendar"', ICONS.calendarDays, "Calendar", "A new calendar file"));
+    search.placeholder = tab === "calendar" ? "Search events" : tab === "boards" ? "Search cards" : tab === "tasks" ? "Search tasks" : "Search notes";
   };
   /** A task or an event being dragged: nothing is drawn again under it (the browser would drop the drag), but once it ends. */
   let dragging = false, stale = false;
+  /** Undo and Redo greyed out with nothing to take back or make again (their tooltips say so). */
+  const syncUndo = (): void => {
+    const u = $<HTMLButtonElement>("[data-planner-undo]"), r = $<HTMLButtonElement>("[data-planner-redo]");
+    u.disabled = !store.canUndo;
+    r.disabled = !store.canRedo;
+    u.title = store.canUndo ? "Undo (Ctrl+Z)" : "Nothing to undo";
+    r.title = store.canRedo ? "Redo (Ctrl+Shift+Z)" : "Nothing to redo";
+  };
   const render = (): void => {
     if (!shown) return;
+    syncUndo();
     if (dragging) return void (stale = true);
     for (const b of root.querySelectorAll<HTMLElement>("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset["tab"] === tab));
     for (const p of root.querySelectorAll<HTMLElement>("[data-page]")) p.hidden = p.dataset["page"] !== tab;
@@ -561,7 +583,11 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (ntag) return void h.library.viewIn(`tag:${ntag.dataset["noteTag"]!}`);
     if (t.closest("[data-details-toggle]")) return void toggleDetails(!detailsOn);
     if (t.closest("[data-sort]")) return void ((sort = sort === "modified" ? "name" : "modified"), renderNotesList());
+    if (t.closest("[data-planner-undo]")) return void pressCommand("planner.undo", {});
+    if (t.closest("[data-planner-redo]")) return void pressCommand("planner.redo", {});
     if (t.closest("[data-more-notes]")) return void ((listOpen = !listOpen), renderNotesList());
+    const ml = t.closest<HTMLElement>("[data-more-list]")?.dataset["moreList"];
+    if (ml) return void (openLists.has(ml) ? openLists.delete(ml) : openLists.add(ml), render());
     if (t.closest("[data-more-tasks]")) return void ((tasksOpen = !tasksOpen), renderTasks());
     const note = t.closest<HTMLElement>("[data-note]");
     if (note) return void openNote(note.dataset["note"]!, e.ctrlKey || e.metaKey ? (e.altKey ? "right" : "tab") : "here");
@@ -663,10 +689,15 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       void (async () => {
         let only = "";
         if (e2.rule) {
-          const yes = await confirmDialog({ title: `Delete “${e2.title}”?`, lines: ["It repeats. Delete every time it happens? (Cancel leaves it; to take out only this day, choose it in the day's list and press Delete again with Shift.)"], confirmLabel: "Delete all" });
-          if (!yes) return;
+          // (a repeating event: this day only, or every time, chosen in plain sight)
+          const day = ev.dataset["day"]!;
+          const how = await chooseDialog({ title: `Delete “${e2.title}”?`, lines: ["It repeats."], confirmLabel: "Delete", choices: [
+            { value: "one", label: `Only ${dayWords(day)}`, help: "The other times stay" },
+            { value: "all", label: "Every time", help: "The event and all its repeats" },
+          ] });
+          if (!how) return;
+          if (how === "one") only = day;
         } else if (!(await confirmDialog({ title: `Delete “${e2.title}”?`, lines: ["It is taken out of its calendar."], confirmLabel: "Delete" }))) return;
-        if ((e as MouseEvent).shiftKey && e2.rule) only = ev.dataset["day"]!;
         void run("planner.removeEvent", { calendar: ev.dataset["cal"]!, uid: e2.uid, ...(only ? { day: only } : {}) });
       })();
       return;
@@ -682,7 +713,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         c.setAttribute("aria-selected", String(on));
         c.tabIndex = on ? 0 : -1;
       }
-      $("[data-dayside]").innerHTML = dayHtml(store, selected, calOptions());
+      morph($("[data-dayside]"), dayHtml(store, selected, calOptions()));
       calStatus();
       return;
     }
@@ -716,8 +747,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   search.addEventListener("input", () => {
     query = search.value.trim();
     listOpen = false;
-    if (tab === "notes") renderNotesList();
-    else if (tab === "tasks") renderTasks();
+    if (tab === "notes") {
+      renderNotesList();
+      if (query) store.readWords(() => void (query && tab === "notes" && renderNotesList()));
+    } else if (tab === "tasks") renderTasks();
+    else if (tab === "boards") pageBoard?.search(query.toLowerCase());
+    else if (tab === "calendar") renderCalendar();
   });
   // view-state: (the quick add box: what it reads of the words shows under it as they are typed; Enter adds it by planner.addTask)
   root.addEventListener("input", (e) => {
@@ -768,21 +803,15 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       const v = t.value;
       t.value = "";
       quickRead();
-      void run("planner.addTask", { text: v, ...(taskTag ? {} : {}) });
+      // (with a tag picked in the sidebar, the task has it: it stays in the list it was typed in)
+      const tagged = taskTag && !v.split(/\s+/).some((w) => w.toLowerCase() === `#${taskTag.toLowerCase()}`) ? `${v} #${taskTag}` : v;
+      void run("planner.addTask", { text: tagged });
     } else if (e.key === "Enter" && t.matches("[data-add-day-task]") && t.value.trim()) {
       e.preventDefault();
       const v = t.value;
       t.value = "";
-      void (async () => {
-        let hash = store.named(`${selected}.md`)?.hash;
-        if (!hash) {
-          const r = await runCommand("planner.openDay", { day: selected });
-          if (!r.ok) return say(r.error);
-          hash = store.named(`${selected}.md`)?.hash;
-          await show("calendar");
-        }
-        if (hash) await run("planner.addTask", { text: v, note: hash, under: "Tasks", day: selected });
-      })();
+      // (into the day's note, whatever its name, made if needed: the calendar stays where it is)
+      void run("planner.addTask", { text: v, day: selected, dayNote: true });
     } else if (e.key === "Enter" && t.matches("[data-note]")) void openNote(t.dataset["note"]!);
     else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && t.matches("[data-note]")) {
       e.preventDefault();

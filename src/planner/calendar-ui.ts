@@ -33,6 +33,8 @@ export interface MonthOptions {
   only?: string;
   tasks: boolean;
   weekStart: number;
+  /** Only events and tasks with these words (lower case; "": all). */
+  query?: string;
 }
 
 /** What each day of these days holds. */
@@ -41,14 +43,16 @@ export function daysItems(store: PlannerStore, days: readonly Day[], o: MonthOpt
   const first = days[0]!, last = days[days.length - 1]!;
   for (const { row, calendar } of store.calendars()) {
     if (o.only ? row.hash !== o.only : o.hidden.has(row.name)) continue;
-    for (const e of calendar.events)
+    for (const e of calendar.events) {
+      if (o.query && ![e.title, e.location, e.notes].some((x) => x.toLowerCase().includes(o.query!))) continue;
       for (const oc of occurrences(e, first, last))
         for (let d = oc.start < first ? first : oc.start; d <= oc.end && d <= last; d = addDays(d, 1)) map.get(d)?.events.push({ row, colour: calendar.colour, event: e, start: oc.start, end: oc.end });
+    }
   }
   if (o.tasks && !o.only)
     for (const { row, task } of store.allTasks()) {
       const d = taskDay(task);
-      if (d) map.get(d)?.tasks.push({ row, task });
+      if (d && (!o.query || task.text.toLowerCase().includes(o.query))) map.get(d)?.tasks.push({ row, task });
     }
   for (const v of map.values()) v.events.sort((a, b) => Number(!!a.event.startTime) - Number(!!b.event.startTime) || (a.event.startTime ?? "").localeCompare(b.event.startTime ?? ""));
   return map;

@@ -3828,6 +3828,7 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .pl-tabs button[aria-selected="true"] { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pl-tabs svg, .pl-side-row svg, .pl-chip svg, .pl-note-title svg, .pl-alarm-list svg, .pl-day-note svg, .pl-col-mark svg, .pl-empty > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
 .pl-search { flex: 0 1 280px; min-width: 0; height: var(--ctl); }
+.pl-head-undo { display: flex; gap: var(--s-1); flex: none; }
 .pl-head-actions { display: flex; gap: var(--s-4); margin-left: auto; }
 .pl-page { flex: 1; min-height: 0; display: flex; gap: var(--near); }
 .pl-page[hidden] { display: none; }

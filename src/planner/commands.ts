@@ -105,7 +105,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
     })),
     ...([false, true] as const).map((redo): Command => ({
       id: redo ? "planner.redo" : "planner.undo", group: "Notes", title: redo ? "Redo change" : "Undo change", icon: redo ? ICONS.redo : ICONS.undo,
-      hint: redo ? "Make again what was undone" : "Take back the last change to a task, card or event", risk: "edit", record: false,
+      hint: redo ? "Make again what was undone" : "Take back a change, a file made or deleted", risk: "edit", record: false,
       why: () => (redo ? (store.canRedo ? null : "Nothing to redo.") : store.canUndo ? null : "Nothing to undo: changes made in the Notes view are kept from when the app opens."),
       exec: async () => {
         const r = await store.undo(redo);
@@ -176,8 +176,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       exec: async (o) => {
         const row = store.row(str(o, "board"));
         if (!row || row.kind !== "board") return fail("That kanban is not in the library.");
-        const done = await store.deps.session.deleteAsset(row.hash);
-        await store.refresh();
+        const done = await store.remove(row.hash);
         return done ? ok() : fail("The kanban could not be deleted.");
       },
     },
@@ -254,8 +253,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
       exec: async (o) => {
         const row = store.row(str(o, "calendar"));
         if (!row || row.kind !== "calendar") return fail("That calendar is not in the library.");
-        const done = await store.deps.session.deleteAsset(row.hash);
-        await store.refresh();
+        const done = await store.remove(row.hash);
         return done ? ok() : fail("The calendar could not be deleted.");
       },
     },
@@ -279,6 +277,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
         { name: "note", type: "id", doc: "The note it goes into (default: the inbox note, Settings > Notes)" },
         { name: "under", type: "text", doc: "The heading it goes under" },
         { name: "day", type: "text", doc: "Its day when the words say none (YYYY-MM-DD)" },
+        { name: "dayNote", type: "boolean", doc: "Into its day's note (made if needed, not opened), under Tasks" },
       ],
       exec: async (o) => {
         const q = parseQuick(str(o, "text"));
@@ -286,6 +285,12 @@ export function plannerCommands(h: PlannerHost): Command[] {
         const due = q.due ?? (isDay(str(o, "day")) ? str(o, "day") : undefined);
         const line = newTaskLine({ text: q.text, priority: q.priority, ...(due ? { due } : {}), ...(q.repeat ? { repeat: q.repeat } : {}), ...(q.time && due ? { remind: { day: due, time: q.time } } : {}) });
         let note = str(o, "note");
+        if (!note && o["dayNote"] === true && isDay(str(o, "day"))) {
+          const day = str(o, "day");
+          note = store.dayNote(day)?.hash ?? (await store.create(dayNoteName(day), dayNoteText(day))) ?? "";
+          if (!note) return fail("The day's note could not be made.");
+          return rewrite(note, (text) => addTask(text, line, "Tasks"));
+        }
         if (!note) {
           const inbox = `${store.deps.settings.get("planner.inbox").trim() || "Inbox"}.md`;
           note = store.named(inbox)?.hash ?? (await store.create(inbox, `# ${inbox.slice(0, -3)}\n\n`)) ?? "";

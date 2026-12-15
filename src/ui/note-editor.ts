@@ -175,8 +175,17 @@ const lookOf = (id: string): readonly [string, string] => {
     return [group ?? (NOTE_ICONS as Record<string, string>)[n] ?? ICONS.pilcrow, TOOL_HINTS[n] ?? "Apply it to the selected words or lines"];
   }
   if (id.startsWith("turn.")) return [(NOTE_ICONS as Record<string, string>)[id.slice(5)] ?? ICONS.pilcrow, "The selected lines become this block"];
+  // (a code language: its full name and its files', each row its own words)
+  if (id.startsWith("language.") && LANGUAGE_HINTS[id.slice(9)]) return [ICONS.fileCode, LANGUAGE_HINTS[id.slice(9)]!];
   const hit = CHOICE_LOOK.find(([re]) => re.test(id));
   return hit ? [hit[1], hit[2]] : [ICONS.fileCode, "Choose it"];
+};
+/** A code language's full name and its files (the language list's hints). */
+const LANGUAGE_HINTS: Record<string, string> = {
+  bash: "Shell script, .sh", c: "C, .c .h", cpp: "C++, .cpp .hpp", csharp: "C#, .cs", css: "Style sheet, .css", go: "Go, .go", html: "Web page, .html",
+  java: "Java, .java", javascript: "JavaScript, .js", json: "Data, .json", kotlin: "Kotlin, .kt", markdown: "Markdown, .md", php: "PHP, .php",
+  python: "Python, .py", ruby: "Ruby, .rb", rust: "Rust, .rs", sql: "Database query, .sql", swift: "Swift, .swift", typescript: "TypeScript, .ts",
+  xml: "XML, .xml", yaml: "Settings data, .yaml",
 };
 /** The short line under each choice of the note toolbar's lists. */
 const TOOL_HINTS: Record<string, string> = {

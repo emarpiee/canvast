@@ -20,6 +20,15 @@ import { type Day, dayOfNote } from "./dates";
 
 export type RowKind = "note" | "board" | "calendar";
 
+interface UndoStep {
+  name: string;
+  before: string | null;
+  after: string | null;
+  group?: string;
+  /** A file made or deleted: its folder, where an undo or a redo makes it again. */
+  folderId?: string | null;
+}
+
 export interface Row {
   hash: string;
   name: string;
@@ -188,6 +197,7 @@ export class PlannerStore {
     this.progress = null;
     const live = new Set(rows.map((r) => r.hash));
     for (const k of [...this.read.keys()]) if (!live.has(k)) this.read.delete(k);
+    for (const k of [...this.allWords.keys()]) if (!live.has(k)) this.allWords.delete(k);
     // (a version gone is remembered by its name: a write asked for it goes to the file's version now, see current)
     for (const r of this.rows) if (!live.has(r.hash)) this.gone.set(r.hash, r.name);
     for (const r of rows) if (r.kind === "note" && this.read.get(r.hash)?.board) r.kind = "board";
@@ -289,6 +299,7 @@ export class PlannerStore {
     const to = await this.deps.session.saveVersion(hash, new File([out], row.name, { type })).finally(() => this.savingFrom.delete(hash));
     if (!to) return null;
     if (out.length <= READ_MAX) this.texts.set(to, out); // (its words known: never read back to be drawn)
+    if (this.allWords.size) this.allWords.set(to, out.toLowerCase());
     const facts = factsOf(row, out);
     // (a change made while this one was saved is what shows: its facts stay)
     const waiting = fromEdit ? this.pending.get(row.name.toLowerCase()) : undefined;
@@ -303,6 +314,26 @@ export class PlannerStore {
     return to;
   }
 
+  /** Each note's words in lower case, for the search: read once per version, only once a search asks (then kept while it is in the library). */
+  private readonly allWords = new Map<string, string>();
+  private wordsRun: Promise<void> | null = null;
+  /** A note's text in lower case (undefined: not read yet: `readWords` reads them). */
+  textOf(hash: string): string | undefined {
+    return this.allWords.get(hash);
+  }
+  /** Read the words of every note not read yet (a few at a time, when the app is idle); `then` when they are. */
+  readWords(then: () => void): void {
+    this.wordsRun ??= (async () => {
+      const todo = this.rows.filter((r) => r.kind !== "calendar" && r.size <= READ_MAX && !this.allWords.has(r.hash));
+      for (let i = 0; i < todo.length; i += READ_AT_ONCE) {
+        await idle();
+        await Promise.all(todo.slice(i, i + READ_AT_ONCE).map(async (r) => this.allWords.set(r.hash, ((await this.readSaved(r.hash)) ?? "").toLowerCase())));
+      }
+    })().finally(() => {
+      this.wordsRun = null;
+      then();
+    });
+  }
   /** How far the first read is (null: not reading), and who is told as it goes. */
   progress: { done: number; total: number } | null = null;
   readonly progressFns = new Set<(p: { done: number; total: number }) => void>();
@@ -319,9 +350,9 @@ export class PlannerStore {
    * cannot be done, `same`: nothing to do). Everything showing it is drawn again at once from the new text; the file is saved after,
    * in order, the changes made meanwhile saved together. Resolves once it is saved: the new hash, or "gone", "same", "failed".
    */
-  /** The changes made here, to take back (undo) and to make again (redo): a file's words before and after each. */
-  private readonly undos: Array<{ name: string; before: string; after: string; group?: string }> = [];
-  private readonly redos: Array<{ name: string; before: string; after: string; group?: string }> = [];
+  /** The changes made here, to take back (undo) and to make again (redo): a file's words before and after each (null: no file, made or deleted). */
+  private readonly undos: UndoStep[] = [];
+  private readonly redos: UndoStep[] = [];
   get canUndo(): boolean {
     return this.undos.length > 0;
   }
@@ -345,18 +376,43 @@ export class PlannerStore {
     for (const step of steps) {
       const row = this.named(step.name);
       const [now, then] = redo ? [step.before, step.after] : [step.after, step.before];
-      const r = row ? await this.edit(row.hash, (text) => (text === now ? then : null), false) : null;
+      const r = await this.undoStep(step, row, now, then);
       if (!r?.ok) {
         // (what could not be taken back stays where it was; what was, is kept to be made again)
         const left = steps.slice(steps.indexOf(step));
         for (const x of left) if (to.includes(x)) to.splice(to.indexOf(x), 1);
         from.push(...left.reverse());
-        return { ok: false, why: !row ? `“${step.name}” is not in the library any more.` : r && r.why === "refused" ? `“${titleOf(step.name)}” changed since: not ${redo ? "redone" : "undone"}.` : "It could not be saved." };
+        return { ok: false, why: !row && now !== null ? `“${step.name}” is not in the library any more.` : row && now === null ? `“${titleOf(step.name)}” is back already.` : r && r.why === "refused" ? `“${titleOf(step.name)}” changed since: not ${redo ? "redone" : "undone"}.` : "It could not be saved." };
       }
     }
     return { ok: true, name: last.name };
   }
 
+  /** One step taken back or made again: words changed, a file made again (`then` its words) or deleted (when it has the words it was made with). */
+  private async undoStep(step: UndoStep, row: Row | undefined, now: string | null, then: string | null): Promise<{ ok: boolean; why?: string } | null> {
+    if (now === null) return row ? null : (await this.create(step.name, then!, step.folderId ?? null, false)) ? { ok: true } : { ok: false, why: "failed" };
+    if (!row) return null;
+    if (then !== null) return this.edit(row.hash, (text) => (text === now ? then : null), false);
+    // (deleted only as it was: words written in it since keep it, and that is said)
+    if (((await this.readText(row.hash)) ?? "") !== now) return { ok: false, why: "refused" };
+    return (await this.remove(row.hash, false)) ? { ok: true } : { ok: false, why: "failed" };
+  }
+  /** A note, kanban or calendar deleted (to the library's trash), kept for undo unless `record` is false: whether it was. */
+  async remove(hash: string, record = true): Promise<boolean> {
+    const row = this.row(hash);
+    if (!row) return false;
+    const text = record ? await this.readText(hash) : null;
+    const folderId = row.folderId;
+    if (!(await this.deps.session.deleteAsset(hash))) return false;
+    if (record && text !== null) this.record({ name: row.name, before: text, after: null, folderId });
+    await this.refresh();
+    return true;
+  }
+  private record(step: UndoStep): void {
+    this.undos.push(step);
+    if (this.undos.length > UNDO_MAX) this.undos.shift();
+    this.redos.length = 0;
+  }
   /** `record`: kept for undo (a text: kept with the other changes of the same action, taken back together); false: an undo's own. */
   edit(asked: string, fn: (text: string) => string | null, record: boolean | string = true): Promise<{ ok: true; hash: string; same?: boolean } | { ok: false; why: "gone" | "refused" | "failed" }> {
     const applied = this.applying.then(async () => {
@@ -370,11 +426,7 @@ export class PlannerStore {
       if (next === null) return { ok: false as const, why: "refused" as const };
       if (next === text) return { ok: true as const, hash: row.hash, same: true };
       // (each change kept for undo: its file's words before and after; a new change ends what could be redone)
-      if (record) {
-        this.undos.push({ name, before: text, after: next, ...(typeof record === "string" ? { group: record } : {}) });
-        if (this.undos.length > UNDO_MAX) this.undos.shift();
-        this.redos.length = 0;
-      }
+      if (record) this.record({ name, before: text, after: next, ...(typeof record === "string" ? { group: record } : {}) });
       this.pending.set(key, next);
       this.read.set(row.hash, factsOf(row, next));
       for (const f of [...this.listeners]) f();
@@ -403,7 +455,7 @@ export class PlannerStore {
   }
 
   /** A new file in the library (a note into `folderId`, else where new notes go: Settings > Notes): its hash. */
-  async create(name: string, text: string, folderId: string | null = null): Promise<string | null> {
+  async create(name: string, text: string, folderId: string | null = null, keep = true): Promise<string | null> {
     const { session, assets, settings } = this.deps;
     if (session.editor.blockEdit() || !session.catalog) return null;
     const type = isCalendarName(name) ? "text/calendar" : "text/markdown";
@@ -422,6 +474,8 @@ export class PlannerStore {
       this.read.set(now, facts);
       for (const fn of [...this.listeners]) fn();
     }
+    // (kept for undo with the words it has now, its properties adopted: an undo deletes it only while it still has them)
+    if (keep) this.record({ name: this.row(now)?.name ?? name, before: null, after: (await this.readText(now)) ?? out, folderId });
     return now;
   }
 }

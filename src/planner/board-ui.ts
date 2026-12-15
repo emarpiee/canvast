@@ -36,6 +36,13 @@ export class BoardView {
   /** The tags the cards are filtered by (a card shows when it has every one), and titles only. */
   private tags = new Set<string>();
   private titlesOnly = false;
+  /** Only cards with these words (lower case; "": all), the search box's: set by `search`. */
+  private query = "";
+  search(q: string): void {
+    if (q === this.query) return;
+    this.query = q;
+    void this.render();
+  }
   /** A card being dragged: the board is not drawn again under it (the browser would drop the drag), but once it ends. */
   private dragging = false;
   private stale = false;
@@ -108,7 +115,7 @@ export class BoardView {
       return { card, p: { title: p.title, tags: p.tags.map((x) => x.toLowerCase()), task: p.task } };
     }));
     for (const tag of [...this.tags]) if (!all.has(tag)) this.tags.delete(tag);
-    const shows = (p: { tags: string[] }): boolean => [...this.tags].every((x) => p.tags.includes(x));
+    const shows = (p: { tags: string[]; title: string }): boolean => [...this.tags].every((x) => p.tags.includes(x)) && (!this.query || p.title.toLowerCase().includes(this.query) || p.tags.some((x) => x.includes(this.query)));
     this.cards = b.columns.map((c) => c.cards.map((card) => card.text));
     const flat = cols.flat();
     this.state = { cards: flat.length, done: flat.filter((x) => x.card.checked).length, shown: flat.filter((x) => shows(x.p)).length };
