@@ -971,7 +971,7 @@ async function start(): Promise<void> {
       const objs = commands.expandIds(ids).map((id) => ({ id, o: doc.get(id) }));
       const gone = objs.filter((x) => !x.o);
       return gone.length ? `No item, sheet or group ${gone.slice(0, 3).map((x) => `"${x.id}"`).join(", ")} on this canvas.` : withDescendants(doc.all(), objs.map((x) => x.id));
-    }, (src) => textureHooks()?.avg(src) ?? "#808080");
+    }, (src) => textureHooks()?.avg(src) ?? "#808080", (src) => textureHooks()?.mains(src) ?? []);
     return typeof t === "string" ? { error: t } : t;
   };
   /** The fonts a text can be set in, as a command names them. */
@@ -2149,6 +2149,10 @@ async function start(): Promise<void> {
       canStrokeToPath: () => canStrokeToPath(doc, editor),
       combine: (op) => combineSelection(doc, editor, op),
       booleanState: () => booleanSelection(doc, editor)?.op ?? null,
+      booleanGroup: () => {
+        const b = booleanSelection(doc, editor);
+        return b && { group: b.gid, shape: [...editor.selection].find((id) => { const o = doc.get(id); return o?.kind === "path" && o.result === b.gid; }) ?? null };
+      },
       groupJoin: () => groupJoinMode(doc, editor),
       addToGroup: () => addToBooleanGroup(doc, editor),
       takeOutOfGroup: () => takeOutOfBooleanGroup(doc, editor),
@@ -3122,7 +3126,7 @@ async function start(): Promise<void> {
     paste: async () => void (await pasteObjects(doc, editor, view, null)),
     duplicate: () => duplicateSelection(doc, editor, view),
     linkedCopy: () => linkedCopy(doc, editor, (ids) => textureHooks()?.avg({ kind: "objects", ids }) ?? "#808080"),
-    seamlessTile: () => seamlessTile(doc, editor),
+    seamlessTile: (cells, at) => seamlessTile(doc, editor, cells, at && { ...screenToWorld(view.camera, view.viewport, at), frame: view.frame, ...(at.sheet !== undefined ? { sheet: at.sheet } : {}) }),
     canRename: () => selectedPictures().length > 0,
     rename: () => renamePictures(),
     canDeleteEverywhere: () => selectedHashes().length > 0,

@@ -10,7 +10,7 @@ import { plural } from "../doc/plural";
 import { cleanAdjust, validAdjust } from "../doc/adjust";
 import { cleanName } from "../doc/file-names";
 import { traceColours } from "../assets/trace-colours";
-import { isTexture, sourceIds } from "../doc/texture";
+import { sourceIds, texturesOf } from "../doc/texture";
 import { type Drawing, type PathLook, type PenLine, detailsOf, drawPath, drawStrokes, drawSvg, groupsOn, nodesOf, pictureTarget, placeTrace, sheetView, subsFrom } from "./draw-items";
 import type { ExportTarget } from "./export-render";
 
@@ -113,10 +113,10 @@ export function drawCommands(h: DrawHost): Command[] {
   /** Whether a target shows pictures of the library (the person's files). */
   const showsFiles = (t: ExportTarget | null): boolean => {
     const { doc } = h.canvas();
-    // (a pattern of drawings is none; of pictures, it is)
+    // (an objects fill of drawings is none; of pictures, it is)
     const file = (id: string, deep = 0): boolean => {
-      const o = doc.get(id), fill = o?.kind === "path" && isTexture(o.fill) ? o.fill : null;
-      return o?.kind === "image" || (!!fill && (fill.src.kind === "asset" || (deep < 4 && sourceIds(fill).some((s) => file(s, deep + 1)))));
+      const o = doc.get(id);
+      return o?.kind === "image" || texturesOf(o).some((t) => t.src.kind === "asset" || (deep < 4 && sourceIds(t).some((s) => file(s, deep + 1))));
     };
     return !!t && [...t.ids].some((id) => file(id));
   };
@@ -146,8 +146,8 @@ export function drawCommands(h: DrawHost): Command[] {
     }, { words: "pen pencil ink marker hand freehand sketch handwriting lines draw" }),
     cmd("path.create", "Draw", "Draw a path", "From SVG path data, curves too", [
       { name: "d", type: "text", doc: 'SVG path data, such as "M0 0 C10 20 30 20 40 0 Z"', required: true }, X, Y,
-      { name: "fill", type: "json", doc: `a colour (#rrggbb), or ${GRADIENT_DOC}, or a pattern as paint.set takes it; none by default` },
-      { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, or null for none (default: the canvas's ink when there is no fill)" },
+      { name: "fill", type: "json", doc: `a colour (#rrggbb), or ${GRADIENT_DOC}, or an objects fill as paint.set takes it; none by default` },
+      { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, an objects fill (its motifs along the line with \"tile\": \"edge\"), or null for none (default: the canvas's ink when there is no fill)" },
       { name: "width", type: "number", doc: "its outline's width in px (default 2)", min: 0.05, max: 10000 },
       { name: "cap", type: "choice", doc: "its ends (default round)", choices: ["round", "butt", "square"] },
       { name: "join", type: "choice", doc: "its corners (default round)", choices: ["round", "miter", "bevel"] },
@@ -158,13 +158,13 @@ export function drawCommands(h: DrawHost): Command[] {
       for (const k of ["fill", "stroke"] as const) {
         const v = o[k];
         if (v === undefined) continue;
-        if (k === "fill" && typeof v === "object" && (v as { type?: unknown } | null)?.type === "texture") {
+        if (typeof v === "object" && (v as { type?: unknown } | null)?.type === "texture") {
           const p = h.pattern(v as Record<string, unknown>);
           if (typeof p === "object" && "error" in p) return fail(p.error);
-          look.fill = p;
+          look[k] = p;
           continue;
         }
-        if (v !== null && !isPaint(v)) return fail(`${k} is a colour (#rrggbb), a gradient${k === "fill" ? ", a pattern (see paint.set)" : ""} or null for none.`);
+        if (v !== null && !isPaint(v)) return fail(`${k} is a colour (#rrggbb), a gradient, an objects fill (see paint.set) or null for none.`);
         look[k] = v as Paint | null;
       }
       if (num(o, "width") !== undefined) look.widthPx = num(o, "width")!;
@@ -196,7 +196,7 @@ export function drawCommands(h: DrawHost): Command[] {
       const left = [/<(\w+:)?text[\s>]/i.test(svg) ? "its texts" : "", /<(\w+:)?image[\s>]/i.test(svg) ? "its pictures" : "", /<(\w+:)?pattern[\s>]/i.test(svg) ? "its <pattern> fills" : ""].filter(Boolean).join(" and ");
       return placed(o, (c, sheet) => {
         const r = drawSvg(c, svg, at, sheet, str(o, "name"));
-        if ("error" in r && /<(\w+:)?pattern[\s>]/i.test(svg)) return fail("This app does not read SVG <pattern> fills, and nothing else is drawn in it. Insert the pattern's shapes, then fill with a pattern of them (paint.set).");
+        if ("error" in r && /<(\w+:)?pattern[\s>]/i.test(svg)) return fail("This app does not read SVG <pattern> fills, and nothing else is drawn in it. Insert the pattern's shapes, then paint with them: an objects fill (paint.set).");
         return !("error" in r) ? { ok: true, made: r.ids, value: { ...(r.group ? { group: r.group } : {}), ...(r.parts.length ? { parts: r.parts } : {}) }, ...(left ? { note: `Left out: ${left}. Make them with item.create, or insert it as a picture.` } : {}) } : fail(r.error);
       });
     }, { words: "vector import paste markup drawing", files: (o) => o["as"] === "picture" }),
@@ -228,7 +228,7 @@ export function drawCommands(h: DrawHost): Command[] {
     }, { risk: "read", why: canvas, files: (o) => (Array.isArray(o["ids"]) ? (o["ids"] as string[]) : []).some((id) => h.canvas().doc.get(id)?.kind === "image"), words: "details info inspect sheet parent rotation text style" }),
     cmd("read.groups", "Read", "List groups", "Their ids, names, sheets and boxes", [FILTER], (o) => ({ ok: true, value: groupsOn(h.canvas()).filter((g) => matches(o, String(g["name"]))), note: "A group's id stands for all its items in any command's ids." }), { risk: "read", why: canvas, words: "group named strokes" }),
     cmd("item.setEffects", "Edit", "Set effects", "Blur, drop shadow, inner shadow", [ids,
-      { name: "blur", type: "number", doc: "0 (none) to 400: how soft its edges and all of it are, a share of its size (100 is a fiftieth)", min: 0, max: 400 },
+      { name: "blur", type: "number", doc: "0 (none) to 1600: how soft it is, a share of its size (100, a fiftieth: soft edges; 1600: all of it fades out, a glow or a haze)", min: 0, max: 1600 },
       { name: "shadow", type: "json", doc: 'a drop shadow: {"x": 0, "y": 30, "blur": 30, "spread": 0, "opacity": 40, "color": "#000000"}, or null for none; x and y -300 to 300 (100 is a tenth of its size), blur 0 to 400, spread -400 to 400, opacity 0 to 100' },
       { name: "innerShadow", type: "json", doc: "the same, inside its edge, or null" },
     ], (o) => {

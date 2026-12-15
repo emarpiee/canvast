@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PathObject } from "../../src/doc/model";
-import { alignedOutlineOf, outlineOf } from "../../src/doc/outline-stroke";
+import { alignedOutlineOf, joinedOutline, outlineOf } from "../../src/doc/outline-stroke";
 import * as D from "../../src/core/dyadic";
-import { geometryBounds, rectSubs } from "../../src/doc/path";
+import { ellipseSubs, geometryBounds, rectSubs } from "../../src/doc/path";
 
 const path = (extra: Partial<PathObject> = {}): PathObject => ({ id: "a", kind: "path", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: 1, opacity: 1, attachmentTargetId: null, sub: [{ n: [0, 0, 0, 0, 0, 0, 100, 0, 100, 0, 100, 0], closed: false }], fill: null, stroke: "#000000", width: 10, ...extra });
 
@@ -23,6 +23,16 @@ describe("outline of a path's stroke", () => {
     expect(outlineOf(path({ dash: [3, 2], cap: "butt" })).length).toBeGreaterThan(1);
     const t = geometryBounds(outlineOf(path({ cap: "butt" }), "taper-end"));
     expect(t.maxY).toBeLessThanOrEqual(5.0001);
+  });
+  it("one clean shape to edit: a ring is two outlines of a few nodes, square corners stay square, and nothing moves", () => {
+    const nodes = (subs: ReturnType<typeof outlineOf>): number => subs.reduce((n, s) => n + s.n.length / 6, 0);
+    for (const [o, most] of [[path({ sub: ellipseSubs(0, 0, 200, 200) }), 24], [path({ sub: rectSubs(0, 0, 200, 100), join: "miter" }), 8]] as const) {
+      const pieces = outlineOf(o), one = joinedOutline(pieces, o.width);
+      expect(one).toHaveLength(2);
+      expect(nodes(one)).toBeLessThanOrEqual(most);
+      const [a, b] = [geometryBounds(one), geometryBounds(pieces)];
+      for (const k of ["minX", "minY", "maxX", "maxY"] as const) expect(Math.abs(a[k] - b[k])).toBeLessThan(0.25);
+    }
   });
   it("inside or outside the edge: the double-width outline kept where the shape is, or taken out of it", () => {
     const box = path({ sub: rectSubs(0, 0, 100, 50), join: "miter", width: 10 });

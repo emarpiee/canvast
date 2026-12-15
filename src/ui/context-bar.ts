@@ -15,7 +15,7 @@ import type { CanvasObject } from "../doc/model";
 import { closeMoreMenu, commandRows as rowsOf, MENU_GAP, openMoreMenu } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
 import { REASON } from "../commands/types";
-import type { Command } from "../commands/types";
+import type { Command, Result } from "../commands/types";
 import { mediaBarTop } from "./media-player";
 import type { MenuItem } from "./more-menu";
 import type { BoolOp } from "../doc/boolean";
@@ -122,6 +122,8 @@ export interface ContextActions {
   canCombine(): boolean;
   /** The operation of the boolean group that is the selection, if it is one (ADR 0103), and taking it apart or making it one path. */
   booleanState(): BoolOp | null;
+  /** The boolean group that is selected: its id, and the shape it makes. */
+  booleanGroup(): { group: string; shape: string | null } | null;
   /** How the picked shapes can join or leave a boolean group: "add" (a group picked with shapes beside it), "out" (shapes of the group being worked in), or null. */
   groupJoin(): "add" | "out" | null;
   addToGroup(): void;
@@ -291,7 +293,11 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     cmd("state.set", "Set initial state", "To come back to it later", ICONS.stateSet, () => actions.setInitialState(true), can(() => { const st = actions.initialState(); return !!st && st.saved < st.count; }, "Every selected shape has one.")),
     cmd("state.update", "Update initial state", "Save the shape as it is now", ICONS.refresh, () => actions.setInitialState(false), can(() => (actions.initialState()?.saved ?? 0) > 0, "No initial state is saved.")),
     cmd("state.reset", "Reset to initial", "Back to how it was saved", ICONS.stateReset, () => actions.resetInitialState(), can(() => (actions.initialState()?.saved ?? 0) > 0, "No initial state is saved.")),
-    ...OPS.map((o) => cmd(`bool.${o.op}`, o.label, o.aria.slice(o.aria.indexOf(": ") + 2), o.icon, () => actions.combine(o.op), can(() => actions.canCombine() || actions.booleanState() !== null, "Select two or more shapes."))),
+    ...OPS.map((o) => cmd(`bool.${o.op}`, o.label, o.aria.slice(o.aria.indexOf(": ") + 2), o.icon, (): Result => {
+      actions.combine(o.op);
+      const made = actions.booleanGroup();
+      return made ? { ok: true, value: made } : { ok: false, error: editor.message || "Those shapes could not be combined." };
+    }, can(() => actions.canCombine() || actions.booleanState() !== null, "Select two or more shapes."))),
     cmd("bool.addToGroup", "Add to group", "They take the group's operation", ICONS.squarePlus, () => actions.addToGroup(), can(() => actions.groupJoin() === "add", "Select a boolean group and shapes.")),
     cmd("bool.takeOut", "Remove from group", "The shapes stay where they are", ICONS.squareOut, () => actions.takeOutOfGroup(), can(() => actions.groupJoin() === "out", "Select shapes of a boolean group.")),
     cmd("bool.flatten", "Flatten boolean group", "Make the group one path (Ctrl+E)", ICONS.merge, () => actions.flattenBoolean(), can(() => actions.booleanState() !== null, "Select a boolean group.")),
@@ -303,8 +309,8 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     cmd("text.onPath", "Text on path", "Select the text and the path", ICONS.route, () => actions.setOnPath(), can(() => actions.canSetOnPath(), "Select a text and a path.")),
     cmd("text.inShape", "Text in shape", "It flows inside the closed shape", ICONS.textInShape, () => actions.setInShape(), can(() => actions.canSetInShape(), "Select a text and a closed shape.")),
     cmd("text.offPath", "Free the text", "The text is set straight again", ICONS.routeOff, () => actions.takeOffPath(), can(() => actions.canTakeOffPath(), "Select text on a path or in a shape.")),
-    cmd("fill.useSelected", "Use selected", "As what the shape is filled with", ICONS.check, () => editor.sourcePick!.use(), () => (!editor.sourcePick ? "No fill is being chosen." : editor.sourcePick.bar().ready ? null : "Select what to fill with first.")),
-    cmd("fill.useShapes", "Use shapes separately", "Groups and sheets taken apart", ICONS.ungroup, () => editor.sourcePick!.use(true), () => (!editor.sourcePick ? "No fill is being chosen." : editor.sourcePick.bar().whole ? null : "Select a group or a sheet first.")),
+    cmd("fill.useSelected", "Use selected", "While a person chooses a fill's objects (paint.set does it by ids)", ICONS.check, () => editor.sourcePick!.use(), () => (!editor.sourcePick ? "No fill is being chosen." : editor.sourcePick.bar().ready ? null : "Select what to fill with first.")),
+    cmd("fill.useShapes", "Use shapes separately", "As Use selected, each group and sheet taken apart (paint.set: parts)", ICONS.ungroup, () => editor.sourcePick!.use(true), () => (!editor.sourcePick ? "No fill is being chosen." : editor.sourcePick.bar().whole ? null : "Select a group or a sheet first.")),
     cmd("fill.cancelChoosing", "Cancel choosing", "The fill stays as it was", ICONS.x, () => editor.sourcePick!.cancel(), () => (editor.sourcePick ? null : "No fill is being chosen.")),
     cmd("shape.builderDone", "Done", "Keep what the Shape builder made", ICONS.check, () => actions.finishBuilder(true), () => (editor.builder || editor.gapFill ? null : "The Shape builder is not on.")),
     cmd("shape.builderCancel", "Cancel", "Leave the Shape builder without changes", ICONS.x, () => actions.finishBuilder(false), () => (editor.builder || editor.gapFill ? null : "The Shape builder is not on.")),

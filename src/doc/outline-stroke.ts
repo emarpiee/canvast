@@ -5,8 +5,9 @@
 import type { PathObject } from "./model";
 import { pathSubs } from "./model";
 import type { Arrow, SubPath } from "./path";
-import { ARROW_LEN, NODE, corner, miterLimitOf, nodeCount } from "./path";
+import { ARROW_LEN, NODE, corner, geometryBounds, miterLimitOf, nodeCount } from "./path";
 import { booleanOp } from "./boolean";
+import { smoothOutline } from "./fit-curve";
 import { alignOf } from "./model";
 import { WIDTH_PROFILES, strokeToSubs } from "./stroker";
 import type { WidthProfile } from "./stroker";
@@ -97,6 +98,25 @@ export function alignedOutlineOf(o: PathObject, profile?: WidthProfile): SubPath
     out.push(...r);
   }
   return out;
+}
+
+/** More pieces than this (a long scribble) stay as they are: joining them would keep the person waiting. */
+const MAX_JOINED = 2500;
+
+/** The pieces of an outline as one clean shape to edit: joined, and as few nodes as keep its look. The pieces themselves when they cannot be joined. */
+export function joinedOutline(pieces: readonly SubPath[], width: number): SubPath[] {
+  if (pieces.length > MAX_JOINED) return [...pieces];
+  // (two by two, those beside each other first: joining all at once takes a hundred times as long on a long line)
+  const along = pieces.map((p) => { const b = geometryBounds([p]); return { subs: [p] as readonly SubPath[], x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }; });
+  const join = (list: typeof along): readonly SubPath[] | null => {
+    if (list.length === 1) return list[0]!.subs;
+    const xs = list.map((p) => p.x), ys = list.map((p) => p.y), wide = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys);
+    const by = [...list].sort((a, b) => (wide ? a.x - b.x : a.y - b.y)), half = by.length >> 1;
+    const a = join(by.slice(0, half)), b = a && join(by.slice(half));
+    return a && b && booleanOp("union", [{ subs: a, evenodd: false }, { subs: b, evenodd: false }]);
+  };
+  const one = along.length ? join(along) : null;
+  return one?.length ? one.map((s) => smoothOutline(s, width * 0.02)) : [...pieces];
 }
 
 const liveCache = new WeakMap<PathObject, readonly SubPath[]>();

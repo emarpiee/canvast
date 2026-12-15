@@ -80,7 +80,8 @@ export interface CanvasActions {
   duplicate(): void;
   /** Why it could not be made, or null. */
   linkedCopy(): string | null;
-  seamlessTile(): string | null;
+  /** `cells`: it repeats after this many motifs; `at`: its top left in px of the view. */
+  seamlessTile(cells?: number, at?: { x: number; y: number; sheet?: string }): string | null;
   canRename(): boolean;
   rename(): Promise<void>;
   canDeleteEverywhere(): boolean;
@@ -242,7 +243,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
         paint.fill = p;
         continue;
       }
-      if (v !== null && !isPaint(v)) return { ok: false, error: `${k} is a colour (#rrggbb), a gradient${k === "fill" && kind !== "text" ? ", a pattern" : ""} or null for none.` };
+      if (v !== null && !isPaint(v)) return { ok: false, error: `${k} is a colour (#rrggbb), a gradient, an objects fill (see paint.set) or null for none.` };
       paint[k] = v as Paint | null;
     }
     const outline: { widthPx?: number; dash?: DashChoice } = {};
@@ -272,11 +273,14 @@ export function canvasCommands(a: CanvasActions): Command[] {
       const r = await onItems(() => void (error = a.linkedCopy()))(o);
       return error ? { ok: false, error } : r;
     }, { options: [IDS], words: "instance clone symbol component live duplicate" }),
-    cmd("fill.makeTile", "Edit", "Seamless tile", "One repeat of its pattern, to export", "edit", writable(picked), async (o) => {
+    cmd("fill.makeTile", "Edit", "Seamless tile", "One repeat of its objects fill, in the free room beside it, to export", "edit", writable(picked), async (o) => {
       let error: string | null = null;
-      const r = await onItems(() => void (error = a.seamlessTile()))(o);
+      const [x, y, sheet] = [o["x"], o["y"], o["sheet"]], cells = typeof o["cells"] === "number" ? Math.round(o["cells"]) : undefined;
+      if ((sheet !== undefined || y !== undefined) && x === undefined) return { ok: false, error: "Give x and y, its top left corner, to say where it goes." };
+      const at = typeof x === "number" ? { x, y: typeof y === "number" ? y : 0, ...(typeof sheet === "string" ? { sheet } : {}) } : undefined;
+      const r = await onItems(() => void (error = onSheetOf(o, () => a.seamlessTile(cells, at))))(o);
       return error ? { ok: false, error } : r;
-    }, { options: [IDS], words: "pattern repeat print fabric export texture" }),
+    }, { options: [IDS, { name: "cells", type: "number", doc: "the tile repeats after this many motifs across and down: a small tile of a pattern mixed at random, which needs 16 or more by itself (default: the fewest at which it comes round exactly)", min: 1, max: 64 }, { name: "x", type: "number", doc: "its left, in px of the view, or of the sheet (default: the free room to the right of the shape)", min: -1e6, max: 1e6 }, { name: "y", type: "number", doc: "its top", min: -1e6, max: 1e6 }, SHEET], words: "pattern objects fill repeat print fabric export texture" }),
     item("edit.rename", "Edit", "Rename", "Give it a new name", () => a.rename(), writable(when(canvas, a.canRename, "No picture is selected.")), { words: "file name picture image library layer" }),
     cmd("edit.deleteEverywhere", "Edit", "Delete everywhere", "From every canvas and the library", "confirm", writable(when(picked, a.canDeleteEverywhere, "No library file is selected.")), onItems(() => a.deleteEverywhere()), { options: [IDS], words: "remove erase library every canvas file", asks: true }),
     cmd("edit.delete", "Edit", "Delete the selection", "From this canvas", "confirm", picked, async (o) => {
@@ -403,9 +407,9 @@ export function canvasCommands(a: CanvasActions): Command[] {
     item("mask.invert", "Mask", "Invert the mask", "Swap what shows and what hides", () => a.invertMask(), when(canvas, a.canReleaseMask, "No masked item is selected."), { words: "swap show hide" }),
     item("mask.release", "Mask", "Release the mask", "Everything shows again", () => a.releaseMask(), when(canvas, a.canReleaseMask, "No masked item is selected."), { words: "remove unmask" }),
 
-    item("path.outline", "Path", "Outline stroke", "Turn the line into a shape", () => a.outline(), when(canvas, a.canOutline, "Select a path with a stroke."), { words: "stroke to shape expand" }),
-    ...(["taper", "taper-start", "taper-end", "swell"] as const).map((p) => item(`path.width-${p}`, "Path", `Width: ${p.replace("-", " ")}`, "A line that changes width", () => a.widthProfile(p), when(canvas, a.canOutline, "Select a path with a stroke."), { words: "variable width thin thick shape" })),
-    item("path.width-even", "Path", "Width: even", "One width all along", () => a.widthProfile(null), when(canvas, a.canOutline, "Select a path with a stroke."), { words: "variable width taper remove" }),
+    item("path.outline", "Path", "Outline stroke", "Turn the line into a shape", () => a.outline(), when(canvas, a.canOutline, "Select a path with an outline, or a pen stroke."), { words: "stroke to shape expand" }),
+    ...(["taper", "taper-start", "taper-end", "swell"] as const).map((p) => item(`path.width-${p}`, "Path", `Width: ${p.replace("-", " ")}`, "A line that changes width", () => a.widthProfile(p), when(canvas, a.canOutline, "Select a path with an outline, or a pen stroke."), { words: "variable width thin thick shape" })),
+    item("path.width-even", "Path", "Width: even", "One width all along", () => a.widthProfile(null), when(canvas, a.canOutline, "Select a path with an outline, or a pen stroke."), { words: "variable width taper remove" }),
 
     item("export.copySvg", "Export", "Copy the selection as SVG", "Vector text to paste", () => a.copySvg(), when(canvas, a.canSvg, "Select shapes or paths."), { words: "vector clipboard text"}),
     cmd("export.open", "Export", "Export… (choose a size)", "Save as a picture file", "edit", when(canvas, a.canExport, "Select what to export, or open a canvas."), () => a.openExport(), { words: "picture png jpeg webp size dpi print sheet image save"}),

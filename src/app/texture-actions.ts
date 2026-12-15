@@ -7,6 +7,7 @@ import type { DocumentStore } from "../doc/document-store";
 import { rootsOf } from "../doc/containers";
 import type { CanvasObject, ImageObject } from "../doc/model";
 import type { TextureSource } from "../doc/texture";
+import { mainColour } from "../doc/motif-colours";
 import { averageColour, textureUnits } from "../render/texture";
 import { plural } from "../doc/plural";
 import { labelOf } from "../ui/layers-panel";
@@ -140,6 +141,14 @@ export function createTextureHooks(deps: {
       const source = src.kind === "asset" ? host.picture(src.hash, 64)?.source : host.objects(src.ids, 16)?.canvas;
       return source ? averageColour(source) : "#808080";
     },
+    mains(src) {
+      if (src.kind === "asset") return [this.avg(src)];
+      return textureUnits(src.ids, src.parts).slice(0, 60).map((ids) => {
+        const own = mainColour(ids.map((id) => deps.doc.get(id)).filter((o): o is CanvasObject => !!o)), tile = own ? null : host.objects(ids, 16);
+        return own ?? (tile ? averageColour(tile.canvas) : "#808080");
+      });
+    },
+    motifs: (src) => (src.kind === "asset" ? [] : textureUnits(src.ids, src.parts).map((ids) => ({ ids, name: namesOf([ids]) }))),
     describe(src) {
       if (src.kind === "asset") return `Picture ${deps.nameOf(src.hash) ?? src.hash.slice(0, 8)}`;
       const units = textureUnits(src.ids, src.parts); // (a group or a sheet is one)

@@ -3022,6 +3022,8 @@ input[data-scrub-input]:focus { cursor: text; }
 .tex-source > .op-note { width: 0; min-width: 100%; overflow-wrap: anywhere; }
 .tex-parts > [data-tex-filler] { max-width: calc(4 * var(--ctl)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tex-fields { display: grid; gap: var(--s-4); }
+.tex-motifs { display: grid; gap: var(--s-4); margin-top: var(--s-4); }
+.tex-motif { grid-column: 1 / 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tex-fields[hidden] { display: none; }
 .tex-parts { grid-column: 2 / -1; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--s-2); }
 .tex-random { display: flex; justify-content: flex-end; }

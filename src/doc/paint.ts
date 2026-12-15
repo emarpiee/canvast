@@ -44,7 +44,7 @@ export interface AngularGradient {
 
 export type Gradient = LinearGradient | RadialGradient | AngularGradient;
 export type GradientKind = Gradient["type"];
-/** A colour, a gradient, or (on a fill) a texture: a picture or objects repeated over the shape (ADR 0154, doc/texture.ts). */
+/** A colour, a gradient, or a texture: a picture or objects repeated over the shape (ADR 0154, doc/texture.ts). */
 export type Paint = string | Gradient | TexturePaint;
 
 export const MAX_STOPS = 32;
@@ -55,11 +55,11 @@ export const isColour = (v: unknown): v is string => typeof v === "string" && CO
 
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e6;
 
-/** Whether `v` is a paint the document accepts; a texture only where `texture` says (the fill of a shape). */
-export function isPaint(v: unknown, texture = false): v is Paint {
+/** Whether `v` is a paint the document accepts; a texture only where `texture` says: any (the fill of a shape), or one of objects (an outline, letters: a picture of the library is counted as used by fills only). */
+export function isPaint(v: unknown, texture: boolean | "objects" = false): v is Paint {
   if (typeof v === "string") return COLOUR.test(v);
   if (typeof v !== "object" || v === null) return false;
-  if (isTexture(v)) return texture && isTextureValid(v);
+  if (isTexture(v)) return texture !== false && isTextureValid(v) && (texture === true || v.src.kind === "objects");
   const g = v as Record<string, unknown>;
   const stops = g["stops"];
   if (!Array.isArray(stops) || stops.length < 2 || stops.length > MAX_STOPS) return false;

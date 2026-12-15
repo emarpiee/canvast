@@ -318,8 +318,8 @@ export interface TextObject extends ObjectBase {
   /** Body font size (1 em) in local units. */
   readonly size: number;
   readonly color: string;
-  /** A gradient the letters are filled with instead of `color`, placed on the text's box (doc/paint.ts); a range with a colour of its own keeps it. */
-  readonly gradient?: Gradient;
+  /** A gradient, or objects repeated over them, the letters are filled with instead of `color`, placed on the text's box (doc/paint.ts); a range with a colour of its own keeps it. */
+  readonly gradient?: Exclude<Paint, string>;
   /** A line round the letters: its colour and its width in em, drawn outside them (behind the fill). */
   readonly outline?: { readonly c: string; readonly w: number };
   /** A set height in local units: the box is this tall whatever the words need (they may run past it), and `valign` places them in it. Absent = as tall as the words. */
@@ -738,7 +738,7 @@ export function validateObject(o: CanvasObject): CanvasObject {
       const rs = typeof o.radius === "number" ? [o.radius] : o.radius;
       if (!Array.isArray(rs) || (typeof o.radius !== "number" && rs.length !== 4) || !rs.every((v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0)) throw new InvalidObjectError("bad radius");
     }
-    if (o.stroke !== undefined && !(isPaint(o.stroke) && o.width !== undefined && Number.isFinite(o.width) && o.width > 0)) throw new InvalidObjectError("bad outline");
+    if (o.stroke !== undefined && !(isPaint(o.stroke, "objects") && o.width !== undefined && Number.isFinite(o.width) && o.width > 0)) throw new InvalidObjectError("bad outline");
     if (o.join !== undefined && o.join !== "miter" && o.join !== "bevel") throw new InvalidObjectError("bad join");
     if (o.cap !== undefined && o.cap !== "butt" && o.cap !== "square") throw new InvalidObjectError("bad cap");
     if (o.align !== undefined && o.align !== "inside" && o.align !== "outside") throw new InvalidObjectError("bad align");
@@ -755,8 +755,8 @@ export function validateObject(o: CanvasObject): CanvasObject {
       s.n.forEach((v: number, i: number) => finite(v, `node[${i}]`));
     }
     if (nodes > MAX_PATH_NODES) throw new InvalidObjectError("too many nodes");
-    if (o.fill !== null && !isPaint(o.fill, true)) throw new InvalidObjectError(`bad fill ${JSON.stringify(o.fill)}`); // (a texture is for the fill only)
-    if (o.stroke !== null && !isPaint(o.stroke)) throw new InvalidObjectError(`bad stroke ${JSON.stringify(o.stroke)}`);
+    if (o.fill !== null && !isPaint(o.fill, true)) throw new InvalidObjectError(`bad fill ${JSON.stringify(o.fill)}`);
+    if (o.stroke !== null && !isPaint(o.stroke, "objects")) throw new InvalidObjectError(`bad stroke ${JSON.stringify(o.stroke)}`);
     if (!(finite(o.width, "width") > 0)) throw new InvalidObjectError("width must be positive");
     if (o.join !== undefined && o.join !== "miter" && o.join !== "bevel") throw new InvalidObjectError("bad join");
     if (o.cap !== undefined && o.cap !== "butt" && o.cap !== "square") throw new InvalidObjectError("bad cap");
@@ -794,7 +794,7 @@ export function validateObject(o: CanvasObject): CanvasObject {
     }
     if (o.initial?.paint !== undefined) {
       const q = o.initial.paint;
-      if (!(q.fill === null || isPaint(q.fill, true)) || !(q.stroke === null || isPaint(q.stroke)) || !Number.isFinite(q.width) || q.width <= 0) throw new InvalidObjectError("bad initial paint");
+      if (!(q.fill === null || isPaint(q.fill, true)) || !(q.stroke === null || isPaint(q.stroke, "objects")) || !Number.isFinite(q.width) || q.width <= 0) throw new InvalidObjectError("bad initial paint");
     }
     if (o.evenodd !== undefined && o.evenodd !== true) throw new InvalidObjectError("evenodd is true or absent");
     if (o.shape !== undefined && !SHAPE_KINDS.includes(o.shape)) throw new InvalidObjectError("bad shape");
@@ -820,7 +820,7 @@ export function validateObject(o: CanvasObject): CanvasObject {
     if (o.align !== undefined && !(o.align === "center" || o.align === "right" || o.align === "justify")) throw new InvalidObjectError("bad alignment");
     if (o.autoWidth !== undefined && o.autoWidth !== true) throw new InvalidObjectError("bad auto width");
     if (!TEXT_COLOR_RE.test(o.color)) throw new InvalidObjectError(`bad color ${o.color}`);
-    if (o.gradient !== undefined && !(typeof o.gradient === "object" && isPaint(o.gradient))) throw new InvalidObjectError("bad text gradient");
+    if (o.gradient !== undefined && !(typeof o.gradient === "object" && isPaint(o.gradient, "objects"))) throw new InvalidObjectError("bad text gradient");
     if (o.outline !== undefined && !(TEXT_COLOR_RE.test(o.outline.c) && Number.isFinite(o.outline.w) && o.outline.w > 0 && o.outline.w <= 1)) throw new InvalidObjectError("bad text outline");
     if (o.card !== undefined && !(typeof o.card === "object" && o.card !== null && TEXT_COLOR_RE.test(o.card.fill) && Number.isFinite(o.card.pad) && o.card.pad >= 0 && o.card.pad <= 5 && Number.isFinite(o.card.radius) && o.card.radius >= 0 && o.card.radius <= 5)) throw new InvalidObjectError("bad text card");
     if (o.h !== undefined) positive(o.h, "h");

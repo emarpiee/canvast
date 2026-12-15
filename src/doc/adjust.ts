@@ -1,7 +1,7 @@
 /**
  * Non-destructive adjustments of a picture (ADR 0118): numbers kept on the instance, applied when it is drawn, so the original is
  * never touched and every number can be changed again. Each has its own range (`ADJUSTMENTS`, 0: no change): the colour ones go past 100
- * for a stronger change, blur to 400, sharpen and grain to 200; a blur has a type (`blurType`, ADR 0189) and pixelate makes square cells. `adjustPixel` is the whole of the colour part, one pixel at a time, so a picture seen magnified (each source pixel a big
+ * for a stronger change, blur to 1600 (all of it fades out), sharpen and grain to 200; a blur has a type (`blurType`, ADR 0189) and pixelate makes square cells. `adjustPixel` is the whole of the colour part, one pixel at a time, so a picture seen magnified (each source pixel a big
  * rectangle), seen from so far in that it is one colour, and drawn at ordinary size all agree.
  */
 import type { GradientStop } from "./paint";
@@ -113,6 +113,8 @@ export interface AdjustSpec {
   readonly label: string;
   readonly min: number;
   readonly max: number;
+  /** Its slider goes to here, so its small values stay easy to set; its number goes on to `max`. */
+  readonly slide?: number;
   /** Part of the colour of each pixel (true), or needs the pixels around it (false). */
   readonly pointwise: boolean;
 }
@@ -130,7 +132,7 @@ export const ADJUSTMENTS: readonly AdjustSpec[] = [
   { key: "red", label: "Red", min: -200, max: 200, pointwise: true },
   { key: "green", label: "Green", min: -200, max: 200, pointwise: true },
   { key: "blue", label: "Blue", min: -200, max: 200, pointwise: true },
-  { key: "blur", label: "Blur", min: 0, max: 400, pointwise: false },
+  { key: "blur", label: "Blur", min: 0, max: 1600, slide: 400, pointwise: false },
   { key: "blurAngle", label: "Angle", min: 0, max: 359, pointwise: false },
   { key: "blurOffset", label: "Offset", min: -100, max: 100, pointwise: false },
   { key: "blurCenterX", label: "Centre across", min: -100, max: 100, pointwise: false },

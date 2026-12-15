@@ -13,7 +13,7 @@ import { adjustsContents } from "../doc/containers";
 import { alignOf, expressObjectIn, inkStyle, isBackdrop, pathSubs } from "../doc/model";
 import type { Gradient, Paint } from "../doc/paint";
 import { isGradient, solidOf } from "../doc/paint";
-import { eachCopy, isRadial, isTexture, isVaried, varyOf } from "../doc/texture";
+import { eachCopy, isLaid, isTexture, isVaried, varyOf } from "../doc/texture";
 import { recoloured } from "../doc/motif-colours";
 import { svgTexture, textureUnits } from "../render/texture";
 import { svgAdjustFilter, svgAdjustReach } from "../render/adjust-filter";
@@ -184,14 +184,22 @@ export function exportSvg(
   const defs: string[] = [];
   let usesXlink = false;
   let cover = ""; // (what a path's fill needs drawn before it: the images of an objects fill)
-  let coverLine = ""; // (what its outline needs drawn after it: the picture of an angular gradient, cut to the line)
+  let coverLine = ""; // (what its outline needs drawn after it: the picture of an angular gradient, or the images of an objects fill, cut to the line)
   // An angular gradient is written as a picture (SVG has none), and its real definition rides on the element (`data-canvast-fill`, `data-canvast-stroke`):
   // other programs show the picture, and this app reads the attribute back, so the file can be made editable again (svg-import.ts).
   const paintAttr = (p: Placed, which: "fill" | "stroke", paint: Paint | null, d?: string): string =>
     paintAttrOf(p, which, paint, d) + (isGradient(paint) && paint.type === "angular" ? ` data-canvast-${which}="${esc(JSON.stringify(paint))}"` : "");
+  /** How far the outline of a path can reach past its edge. */
+  const lineReach = (p: Placed): number => p.o.width * p.k * sc * ((alignOf(p.o) ? 1 : 0.5) + (p.o.miterAngle !== undefined || p.o.join === "miter" ? 2 : 0));
+  /** What an outline that is not one colour is cut to: a mask of the stroked path, put in the file as `id`. */
+  const lineMask = (p: Placed, id: string, d: string): void => {
+    const bb = geometryBounds(mapSubs(p.subs, (x, y) => [(x - minX) * sc, (y - minY) * sc])), r = lineReach(p), w = p.o.width * p.k * sc;
+    const line = ` stroke="#fff" stroke-width="${num(w)}" stroke-linejoin="${p.o.join ?? "round"}" stroke-linecap="${p.o.dash && p.o.dash[0] === 0 ? "round" : (p.o.cap ?? "round")}"${p.o.dash ? ` stroke-dasharray="${num(p.o.dash[0] * w)} ${num(p.o.dash[1] * w)}"` : ""}`;
+    defs.push(`<mask id="${id}" maskUnits="userSpaceOnUse" x="${num(bb.minX - r)}" y="${num(bb.minY - r)}" width="${num(bb.maxX - bb.minX + 2 * r)}" height="${num(bb.maxY - bb.minY + 2 * r)}"><path d="${d}" fill="none"${line}/></mask>`);
+  };
   const paintAttrOf = (p: Placed, which: "fill" | "stroke", paint: Paint | null, d?: string): string => {
     if (paint === null) return ` ${which}="none"`;
-    if (isTexture(paint) && which === "fill") {
+    if (isTexture(paint)) {
       // an objects fill: the tile as a picture, put where the canvas puts it, one image for each tile in view, cut to the shape (a <pattern> is
       // left for very many tiles: viewers that read Qt's SVG or import into design tools leave a <pattern> empty); a picture is one image of it, the same way
       // the shapes of the source as vectors: all of them as one tile, or (varied, each object) one piece for each object
@@ -201,6 +209,17 @@ export function exportSvg(
         const svg = src?.length ? exportSvg(src, space, maskOf, undefined, sourceOf, true, depth + 1) : null;
         const vb = svg ? /viewBox="0 0 ([\d.e+-]+) ([\d.e+-]+)"/.exec(svg) : null;
         return svg && vb ? { svg, w: Number(vb[1]), h: Number(vb[2]) } : null;
+      };
+      /** The tiles in view, cut to the shape (drawn before it) or to its line (after it). */
+      const covered = (id: string, uses: string): string => {
+        if (which === "stroke") {
+          lineMask(p, `${id}c`, d!);
+          coverLine += `  <g${p.o.opacity < 1 ? ` opacity="${num(p.o.opacity)}"` : ""}${p.o.blend ? ` style="mix-blend-mode:${p.o.blend}"` : ""} mask="url(#${id}c)">${under(w, h)}${uses}</g>\n`;
+          return ` stroke="none"`;
+        }
+        defs.push(`<clipPath id="${id}c"><path d="${d}"${p.o.evenodd ? ' clip-rule="evenodd"' : ""}/></clipPath>`);
+        cover += `  <g clip-path="url(#${id}c)">${under(w, h)}${uses}</g>\n`;
+        return ` fill="none"`;
       };
       /** The colour under the tiles, over this much. */
       const under = (w: number, h: number): string => (paint.background && paint.mode === "tile" ? `<rect width="${num(w)}" height="${num(h)}" fill="${paint.background}"/>` : "");
@@ -224,7 +243,7 @@ export function exportSvg(
           const l = vt.vary!.layout, M = paint.tile === "scatter" ? 3 : 2;
           const [i0, i1] = [Math.floor(Math.min(...cs.map((c) => c.x)) / vt.cw) - M, Math.ceil(Math.max(...cs.map((c) => c.x)) / vt.cw) + M];
           const [j0, j1] = [Math.floor(Math.min(...cs.map((c) => c.y)) / vt.ch) - M, Math.ceil(Math.max(...cs.map((c) => c.y)) / vt.ch) + M];
-          if (isRadial(paint.tile) || (i1 - i0 + 1) * (j1 - j0 + 1) * vt.tiles.length <= MAX_TILE_USES) {
+          if (isLaid(paint.tile) || (i1 - i0 + 1) * (j1 - j0 + 1) * vt.tiles.length <= MAX_TILE_USES) {
             const every = [...pieces!, ...fillers];
             every.forEach((pc, k) => {
               const b = body(pc!.svg);
@@ -236,11 +255,9 @@ export function exportSvg(
             eachCopy(paint, l, vt.vary!.sizes, [i0, i1, j0, j1], (c) => {
               const at = c.filler ? pieces!.length + c.src : c.src * colours.length + (colours.length > 1 ? c.colour : 0), pc = every[at];
               if (!pc) return;
-              uses.push(`<use xlink:href="#${id}p${at}" transform="${mat} translate(${num(c.x)} ${num(c.y)}) rotate(${num(c.rot)}) scale(${num(c.k * (c.flip ? -1 : 1) * (c.w / pc.w))} ${num(c.k * (c.h / pc.h))}) translate(${num(-pc.w / 2)} ${num(-pc.h / 2)})"/>`);
+              uses.push(`<use xlink:href="#${id}p${at}" transform="${mat} translate(${num(c.x)} ${num(c.y)}) rotate(${num(c.rot)}) scale(${num(c.k * (c.flip ? -1 : 1) * (c.w / pc.w))} ${num(c.k * (c.h / pc.h))}) translate(${num(-pc.w / 2)} ${num(-pc.h / 2)})"${c.alpha === undefined ? "" : ` opacity="${num(c.alpha)}"`}/>`);
             });
-            defs.push(`<clipPath id="${id}c"><path d="${d}"${p.o.evenodd ? ' clip-rule="evenodd"' : ""}/></clipPath>`);
-            cover += `  <g clip-path="url(#${id}c)">${under(w, h)}${uses.join("")}</g>\n`;
-            return ` fill="none"`;
+            return covered(id, uses.join(""));
           }
           tex = svgTexture(p.o, paint, (x, y) => { const [px, py] = p.at(x, y); return [(px - minX) * sc, (py - minY) * sc]; }, true) ?? tex;
         }
@@ -265,14 +282,13 @@ export function exportSvg(
           const mat = `matrix(${tex.matrix.map(num).join(" ")})`;
           const uses: string[] = [];
           for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const [tx, ty] of tex.tiles) uses.push(`<use xlink:href="#${id}i" transform="${mat} translate(${num(tx + i * tex.cw)} ${num(ty + j * tex.ch)})"/>`);
-          defs.push(img, `<clipPath id="${id}c"><path d="${d}"${p.o.evenodd ? ' clip-rule="evenodd"' : ""}/></clipPath>`);
-          cover += `  <g clip-path="url(#${id}c)">${under(w, h)}${uses.join("")}</g>\n`;
-          return ` fill="none"`;
+          defs.push(img);
+          return covered(id, uses.join(""));
         }
         const [cellW, cellH] = [tex.cw, tex.ch];
         const cells = tex.tiles.flatMap(([tx, ty]) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => `<use xlink:href="#${id}i" x="${num(tx + i * cellW)}" y="${num(ty + j * cellH)}"/>`)));
         defs.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" width="${num(tex.cw)}" height="${num(tex.ch)}" patternTransform="matrix(${tex.matrix.map(num).join(" ")})">${under(tex.cw, tex.ch)}${img}${cells.join("")}</pattern>`);
-        return ` fill="url(#${id})"`;
+        return ` ${which}="url(#${id})"`;
       }
     }
     if (isGradient(paint) && paint.type === "angular" && d !== undefined) {
@@ -281,7 +297,7 @@ export function exportSvg(
       if (lg.type === "angular") {
         const [gx, gy] = [(p.at(lg.cx, lg.cy)[0] - minX) * sc, (p.at(lg.cx, lg.cy)[1] - minY) * sc];
         const bb = geometryBounds(mapSubs(p.subs, (x, y) => [(x - minX) * sc, (y - minY) * sc]));
-        const reach = which === "stroke" ? (p.o.width * p.k * sc) * (alignOf(p.o) ? 1 : 0.5) + (p.o.miterAngle !== undefined || p.o.join === "miter" ? (p.o.width * p.k * sc) * 2 : 0) : 0;
+        const reach = which === "stroke" ? lineReach(p) : 0;
         const box = { x: bb.minX - reach, y: bb.minY - reach, w: bb.maxX - bb.minX + 2 * reach, h: bb.maxY - bb.minY + 2 * reach };
         const href = angularPicture(paint as Gradient & { type: "angular" }, box, gx, gy, lg.a0);
         if (href) {
@@ -294,9 +310,7 @@ export function exportSvg(
             cover += `  <g${grp} clip-path="url(#${id})">${image}</g>\n`;
             return ` fill="none"`;
           }
-          const w = p.o.width * p.k * sc;
-          const line = ` stroke="#fff" stroke-width="${num(w)}" stroke-linejoin="${p.o.join ?? "round"}" stroke-linecap="${p.o.dash && p.o.dash[0] === 0 ? "round" : (p.o.cap ?? "round")}"${p.o.dash ? ` stroke-dasharray="${num(p.o.dash[0] * w)} ${num(p.o.dash[1] * w)}"` : ""}`;
-          defs.push(`<mask id="${id}" maskUnits="userSpaceOnUse" x="${num(box.x)}" y="${num(box.y)}" width="${num(box.w)}" height="${num(box.h)}"><path d="${d}" fill="none"${line}/></mask>`);
+          lineMask(p, id, d);
           coverLine += `  <g${grp} mask="url(#${id})">${image}</g>\n`;
           return ` stroke="none"`;
         }

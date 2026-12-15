@@ -109,6 +109,10 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
       if (!u) units.set(key, (u = parts ? shapesOf(deps.doc, ids).map((id) => [id]) : motifsOf(deps.doc, ids)));
       return u;
     },
+    longSide(ids) {
+      const t = targetOf(ids);
+      return t ? Math.max(D.log2Abs(D.sub(t.max.x, t.min.x)), D.log2Abs(D.sub(t.max.y, t.min.y))) : 0;
+    },
     aspect(ids) {
       return targetOf(ids)?.ratio ?? null;
     },

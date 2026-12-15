@@ -303,7 +303,7 @@ test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on 
   // A command given ids acts on them with nothing selected before: a line made a shape; what it cannot act on is said, the selection kept.
   const open = await run("path.create", { d: "M0 0 C20 40 60 40 80 0", x: 300, y: 320, width: 6, sheet: on });
   await run("select.items", { ids: box.made });
-  expect(await run("path.outline", { ids: text0.made })).toMatchObject({ ok: false, error: "Select a path with a stroke." });
+  expect(await run("path.outline", { ids: text0.made })).toMatchObject({ ok: false, error: "Select a path with an outline, or a pen stroke." });
   expect(await p.evaluate(() => window.__canvastDebug.selection())).toEqual(box.made);
   expect(await run("path.outline", { ids: open.made })).toMatchObject({ ok: true });
   // Two shapes of a sheet made one: the result is on that sheet, and cut by it.
@@ -444,6 +444,62 @@ test("a pattern of the canvas's own items, as an AI agent makes it: a group is o
   await run("view.zoomOut");
   const sheet = await run("item.create", { kind: "sheet", x: 10, y: 10, w: 640, h: 320, units: "full" });
   expect(sheet.value.size).toEqual({ w: 640, h: 320 });
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("an objects fill on an outline, on letters and beside another alike, and what an AI agent is told: a tile in free room, a union's group, a pen stroke's clean outline, what cannot be", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; error?: string }>;
+  const object = (id: string) => p.evaluate((i) => window.__canvastDebug.objects().find((o) => o.id === i), id) as Promise<any>;
+  const rect = async (x: number, y: number, w: number, h: number, o: Record<string, unknown> = {}) => (await run("item.create", { kind: "rect", x, y, w, h, stroke: null, ...o })).made![0]!;
+  const reds = await rect(380, 80, 60, 60, { fill: "#ff0000" }), blues = await rect(460, 80, 60, 60, { fill: "#0000ff" });
+  const of = (id: string, extra: Record<string, unknown> = {}) => ({ type: "texture", src: { kind: "objects", ids: [id] }, vary: { each: true }, ...extra });
+  /** The share of an item's picture that is red, and that is blue. */
+  const seen = async (id: string) => {
+    const shot = await run("read.image", { ids: [id], maxWidth: 400, background: "white" });
+    return p.evaluate(async (data) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const g = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, img.width, img.height).data;
+      let red = 0, blue = 0;
+      for (let i = 0; i < d.length; i += 4) (red += Number(d[i]! > 200 && d[i + 1]! < 60 && d[i + 2]! < 60)), (blue += Number(d[i]! < 60 && d[i + 1]! < 60 && d[i + 2]! > 200));
+      return { red: (4 * red) / d.length, blue: (4 * blue) / d.length };
+    }, shot.value.image.data);
+  };
+  // Two shapes alike but for what they are filled with: each shows its own.
+  const one = await rect(380, 180, 120, 120, { fill: of(reds) }), two = await rect(520, 180, 120, 120, { fill: of(blues) });
+  await expect.poll(async () => [(await seen(one)).red > 0.9, (await seen(two)).blue > 0.9, (await seen(two)).red < 0.05]).toEqual([true, true, true]);
+  // Round the edge of a shape, on its outline alone; and the letters of a text.
+  const framed = await rect(380, 330, 200, 120, { fill: "#ffffff" });
+  await run("item.setStrokeWidth", { ids: [framed], px: 30 });
+  expect(await run("paint.set", { ids: [framed], which: "stroke", paint: of(reds, { tile: "edge" }) })).toMatchObject({ ok: true });
+  await expect.poll(async () => { const { red } = await seen(framed); return red > 0.35 && red < 0.6; }).toBe(true);
+  const words = (await run("item.create", { kind: "text", text: "WWW", x: 620, y: 330, size: 90 })).made![0]!;
+  expect(await run("paint.set", { ids: [words], which: "fill", paint: of(blues, { scale: 0.5 }) })).toMatchObject({ ok: true });
+  await expect.poll(async () => (await seen(words)).blue > 0.1).toBe(true);
+  expect((await run("paint.set", { ids: [words], which: "fill", paint: { type: "texture", src: { kind: "asset", hash: "a".repeat(64) } } })).error).toContain("fills shapes only");
+  // Deleted, what an outline is made of is hidden, as a fill's.
+  await run("edit.delete", { ids: [reds] });
+  expect(await object(reds)).toMatchObject({ hidden: true });
+  expect((await run("paint.set", { ids: [one], which: "fill", paint: of(one) })).error).toContain("itself");
+  // A tile lands in free room, and where it is told.
+  const tile = (await run("fill.makeTile", { ids: [one] })).made![0]!, boxes = (await run("read.item", { ids: [tile, two] })).value as Array<{ box: { x: number; y: number; w: number; h: number } }>;
+  expect(boxes[0]!.box.x, "past the shape beside it").toBeGreaterThan(boxes[1]!.box.x + boxes[1]!.box.w);
+  const placed = (await run("fill.makeTile", { ids: [one], x: 400, y: 500, cells: 2 })).made![0]!;
+  expect((await run("read.item", { ids: [placed] })).value[0].box).toMatchObject({ x: 400, y: 500, w: 60, h: 60 });
+  // A union says which group it made; a pen stroke's outline is a clean shape.
+  const union = await run("bool.union", { ids: [await rect(700, 80, 60, 60, { fill: "#00aa00" }), await rect(730, 100, 60, 60, { fill: "#00aa00" })] });
+  expect((await object(union.value.shape)).groups).toContain(union.value.group);
+  const pen = (await run("stroke.create", { points: [[700, 200], [760, 260], [800, 190]], pen: "fine", width: 12 })).made![0]!;
+  expect(await run("path.outline", { ids: [pen] })).toMatchObject({ ok: true });
+  const outline = await object(pen);
+  expect(outline).toMatchObject({ kind: "path", stroke: null });
+  expect(outline.sub.reduce((n: number, s: { n: number[] }) => n + s.n.length / 6, 0)).toBeLessThan(60);
+  expect((await run("item.resizeOnSheet", { ids: [one, two], w: 50, h: 50 })).error).toContain("item.size");
+  expect((await run("item.setEffects", { ids: [two], blur: 1600 })).ok).toBe(true);
   expect(app.consoleErrors).toEqual([]);
 });
 

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { motifsOf, shapesOf } from "../../src/app/texture-host";
 import type { CanvasObject } from "../../src/doc/model";
-import { LOOKS, type PlacedCopy, type TexturePaint, type TileType, copyAt, eachCopy, isTextureValid, layoutOf, newTexture, noVary, textureFrom, varyOf, varyPeriod, withLook } from "../../src/doc/texture";
+import { LOOKS, type PlacedCopy, type TexturePaint, type TileType, cellsOver, copyAt, eachCopy, isTextureValid, layoutOf, newTexture, noVary, showsItself, smallestRepeat, textureFrom, turnOf, varyOf, varyPeriod, withLook } from "../../src/doc/texture";
 import { mainColour, recoloured } from "../../src/doc/motif-colours";
 import { rgbToOklch, parseHex } from "../../src/colour-picker/colour";
+import { placesAlong } from "../../src/doc/edge-places";
+import { rectSubs } from "../../src/doc/path";
 
 const of = (objs: Array<{ id: string; groups?: string[]; parent?: string }>) => ({ get: (id: string) => objs.find((o) => o.id === id) as unknown as CanvasObject | undefined });
 
@@ -104,6 +106,72 @@ describe("patterns of whole motifs", () => {
     const plain = withLook(garden, "wallpaper");
     expect([plain.background, plain.filler]).toEqual([undefined, undefined]);
     expect(withLook({ ...base, background: "#123456" }, "night").background).toBe("#123456");
+    // Its motifs are always seen on it: white daisies not on cream, black ones not on night blue; another look takes that colour away too.
+    const daisies = withLook(base, "garden", ["#ffffff"]);
+    expect(daisies.background).toBe("#7d9b76");
+    expect(withLook(base, "night", ["#101010"]).background).not.toBe("#1f2a44");
+    expect(withLook(daisies, "fabric").background).toBeUndefined();
+  });
+
+  it("how often each comes: as many of each as its number says, still apart where it can be, none of what is left out", () => {
+    expect(turnOf(3, [3, 1, 0]).filter((s) => s === 0)).toHaveLength(3);
+    expect(turnOf(2, [2, 2]), "the same for all: as without").toEqual([0, 1]);
+    const t: TexturePaint = { ...base, vary: { ...noVary(2), order: "apart" } }, l = layoutOf(t, { w: 400, h: 400 }, 1), at = new Map<string, number>();
+    eachCopy(t, l, { main: [1, 1, 1, 1], filler: [], weights: [4, 2, 2, 0] }, [0, 15, 0, 15], (c) => void at.set(`${Math.floor(c.x / l.cw)},${Math.floor(c.y / l.ch)}`, c.src));
+    const n = [0, 1, 2, 3].map((s) => [...at.values()].filter((x) => x === s).length);
+    expect(n).toEqual([128, 64, 64, 0]);
+    let beside = 0;
+    for (const [k, s] of at) { const [x, y] = k.split(",").map(Number); beside += Number(at.get(`${x! + 1},${y}`) === s) + Number(at.get(`${x},${y! + 1}`) === s); }
+    expect(beside / 480, "at random, two in eight would be; half of them one motif, few are").toBeLessThan(0.1);
+  });
+
+  it("as drawn: the motifs keep how big they are beside each other", () => {
+    const l = layoutOf(base, { w: 400, h: 400 }, 1), w: number[] = [];
+    eachCopy({ ...base, vary: noVary() }, l, { main: [1, 1], filler: [], rel: [1, 0.25] }, [0, 1, 0, 0], (c) => void w.push(c.w));
+    expect(w).toEqual([100, 25]);
+  });
+
+  it("the smallest repeat: what comes round after a few motifs is a tile of those few, fillers and all, or of as many as asked for", () => {
+    const of = (t: TexturePaint, n: number, f = 0) => { const v = varyOf(t), l = layoutOf(t, { w: 400, h: 400 }, 1), s = { main: Array.from({ length: n }, () => 1), filler: Array.from({ length: f }, () => 1) }; return smallestRepeat(t, l, s, varyPeriod(v, n, t.tile, f)); };
+    const apart = { ...noVary(), order: "apart" as const };
+    expect(of({ ...base, tile: "hex-v", vary: apart, filler: { ids: ["f"], size: 0.3 } }, 3, 2), "not the 18 by 18 its copies are kept for").toEqual([2, 6]);
+    expect(of({ ...base, vary: noVary() }, 3)).toEqual([3, 3]);
+    expect(of({ ...base, vary: { ...apart, repeat: 4, rotation: 20 } }, 6)).toEqual([4, 4]);
+    expect(of({ ...base, vary: { ...noVary(), rotation: 20 } }, 1)).toEqual([16, 16]);
+  });
+
+  it("towards one side: smaller, paler and fewer, whichever way the pattern is turned", () => {
+    const t: TexturePaint = { ...base, scale: 0.4, rotation: 30, across: { angle: 0, size: 0.8, skip: 0, fade: 0.5 } }, l = layoutOf(t, { w: 400, h: 200 }, 1), [mx, my, r] = [l.mid![0], l.mid![1], l.reach!];
+    const all = (x: TexturePaint): Array<{ x: number; k: number; alpha: number }> => {
+      const out: Array<{ x: number; k: number; alpha: number }> = [], a = Math.PI / 6;
+      eachCopy(x, layoutOf(x, { w: 400, h: 200 }, 1), { main: [1], filler: [] }, cellsOver(l, mx - r, my - r, mx + r, my + r, 0), (c) => void out.push({ x: (c.x + l.ox) * Math.cos(a) - (c.y + l.oy) * Math.sin(a), k: c.k, alpha: c.alpha ?? 1 }));
+      return out.sort((p, q) => p.x - q.x);
+    };
+    const list = all(t);
+    expect(list[0]).toMatchObject({ k: 1, alpha: 1 });
+    expect(list.at(-1)!.k).toBeCloseTo(0.2, 6);
+    expect(list.at(-1)!.alpha).toBeCloseTo(0.5, 6);
+    expect(list.every((c, i) => i === 0 || c.k <= list[i - 1]!.k + 1e-9)).toBe(true);
+    const few = all({ ...t, across: { angle: 0, size: 0, skip: 1, fade: 0 } });
+    expect(few.filter((c) => c.x < -100).length).toBeGreaterThan(3 * few.filter((c) => c.x > 100).length);
+  });
+
+  it("along an edge: a whole number of them all round just inside it, their tops out; in a row of each motif, stripes", () => {
+    const p = placesAlong(rectSubs(0, 0, 400, 200), 40, 20, 0, 6000)!.filter((_, i) => i % 2 === 0);
+    expect(p).toHaveLength(26);
+    for (const [x, y] of p) expect(Math.min(x, 400 - x, y, 200 - y)).toBeCloseTo(20, 1);
+    expect(p.find(([x, y]) => Math.abs(y - 20) < 1 && x > 100)![2], "up, on the top side").toBeCloseTo(0, 6);
+    expect(Math.abs(p.find(([x, y]) => Math.abs(y - 180) < 1 && x > 100 && x < 300)![2]), "down, on the bottom one").toBeCloseTo(180, 6);
+    expect(placesAlong(rectSubs(0, 0, 400, 200), 0.1, 20, 0, 6000), "too many to draw").toBeNull();
+    const rows = copies({ ...base, tile: "stripes", vary: noVary() }, 3, 0, [0, 3, 0, 5]).list.map((c) => c.src);
+    expect(rows).toEqual([0, 1, 2, 0, 1, 2].flatMap((s) => [s, s, s, s]));
+  });
+
+  it("a shape is never made of itself: not of the sheet it is on, nor of what is filled with it", () => {
+    const fill = (id: string) => ({ ...base, src: { kind: "objects" as const, ids: [id] } });
+    const objs: Record<string, unknown> = { a: { id: "a", kind: "path", parent: "s", fill: null, stroke: null }, b: { id: "b", kind: "path", fill: null, stroke: fill("a") }, s: { id: "s", kind: "path", fill: null, stroke: null }, c: { id: "c", kind: "path", fill: "#ffffff", stroke: null } };
+    const of = (from: string) => showsItself((id) => objs[id] as CanvasObject | undefined, fill(from), ["a"]);
+    expect([of("a"), of("s"), of("b"), of("c")]).toEqual([true, true, true, false]);
   });
 
   it("every ready-made look is a pattern the document accepts, and keeps its colours, fillers and background", () => {
@@ -147,6 +215,7 @@ describe("patterns of whole motifs", () => {
     expect(make({ ...three, vary: { flip: true } })).toMatchObject({ vary: { each: true, order: "apart", flip: true } });
     expect(make({ ...three, vary: { order: "sequence" } })).toMatchObject({ vary: { order: "sequence" } });
     expect(make({ look: "giftwrap", filler: { ids: ["f"] }, fixed: true })).toMatchObject({ tile: "hex-h", rotation: -30, filler: { ids: ["a", "b"], size: 0.3 }, fixed: true });
-    for (const [v, word] of [[{ tile: "brick" }, "tile"], [{ look: "nice" }, "look"], [{ filler: { ids: [] } }, "filler"], [{ vary: { colours: ["red"] } }, "vary.colours"], [{ mode: "fill" }, "mode"], [{ vary: { order: "random" } }, "vary.order"], [{ vary: { size: 4 } }, "vary.size"], [{ colour: 1 }, "colour"], [{ background: "red" }, "background"], [{ scale: 0 }, "scale"]] as const) expect(make(v as Record<string, unknown>)).toEqual(expect.stringContaining(`"${word}"`));
+    expect(make({ across: { size: 0.5 }, vary: { weights: { g: 3 }, sizes: "same" } })).toMatchObject({ across: { angle: 0, size: 0.5, skip: 0, fade: 0 }, vary: { weights: { a: 3 } } });
+    for (const [v, word] of [[{ tile: "brick" }, "tile"], [{ look: "nice" }, "look"], [{ filler: { ids: [] } }, "filler"], [{ vary: { colours: ["red"] } }, "vary.colours"], [{ mode: "fill" }, "mode"], [{ vary: { order: "random" } }, "vary.order"], [{ vary: { size: 4 } }, "vary.size"], [{ colour: 1 }, "colour"], [{ background: "red" }, "background"], [{ scale: 0 }, "scale"], [{ across: { size: 2 } }, "across"], [{ vary: { weights: { g: 1.5 } } }, "vary.weights"], [{ vary: { sizes: "big" } }, "vary.sizes"]] as const) expect(make(v as Record<string, unknown>)).toEqual(expect.stringContaining(`"${word}"`));
   });
 });

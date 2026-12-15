@@ -10,9 +10,11 @@ import { radiansFromAngle } from "../core/angle";
 import * as D from "../core/dyadic";
 import type { Viewport } from "../core/camera";
 import type { PathObject } from "../doc/model";
-import { geometryBounds } from "../doc/path";
-import type { Layout, PlacedCopy, TexturePaint, TextureVary } from "../doc/texture";
-import { TILE_SHARE, eachCopy, isRadial, isVaried, layoutOf, nearOrigin, noVary, varyOf, varyPeriod } from "../doc/texture";
+import { geometryBounds, mapSubs } from "../doc/path";
+import { alignOf } from "../doc/model";
+import { type Place, placesAlong } from "../doc/edge-places";
+import type { Layout, PlacedCopy, Sizes, TexturePaint, TextureVary } from "../doc/texture";
+import { MAX_ROUND, TILE_SHARE, cellsOver, eachCopy, isVaried, layoutOf, nearOrigin, noVary, repeats, smallestRepeat, turnOf, varyOf, varyPeriod } from "../doc/texture";
 import { boxToLocal } from "./gradient";
 import type { Projection } from "./projection";
 
@@ -21,6 +23,8 @@ export interface TextureHost {
   picture(hash: string, shownPx: number): { readonly source: CanvasImageSource; readonly w: number; readonly h: number } | null;
   /** Width ÷ height of the objects as they are drawn as a tile, or null when none of them can be drawn. */
   aspect(ids: readonly string[]): number | null;
+  /** How big these are on the canvas, beside each other: the longer side, as a power of two. */
+  longSide(ids: readonly string[]): number;
   /** What each motif of these objects is: a group or a sheet with all of its own is one, whatever else is alone one each. */
   units(ids: readonly string[], parts?: boolean): ReadonlyArray<readonly string[]>;
   /** The objects drawn on a transparent canvas whose longer side is `px` pixels, or null. `version` changes when the drawing would. */
@@ -121,7 +125,7 @@ export interface SvgTexture {
   /** False for a picture that fits or covers the shape once (one cell, no repeat). */
   readonly repeat: boolean;
   /** Varied copies (ADR 0173): the cell and tiles above are one cell's, and `href` is the block they repeat after (`period` cells a side). */
-  readonly vary?: { readonly layout: Layout; readonly sizes: Pieces["sizes"]; readonly period: number };
+  readonly vary?: { readonly layout: Layout; readonly sizes: Sizes; readonly period: number };
 }
 export function svgTexture(o: PathObject, t: TexturePaint, toSvg: (x: number, y: number) => [number, number], withTile = true): SvgTexture | null {
   if (!host) return null;
@@ -130,7 +134,7 @@ export function svgTexture(o: PathObject, t: TexturePaint, toSvg: (x: number, y:
   // a picture: its decoded copy (null while it is still being decoded: the average is written, and the next export has it), as a PNG of at most 2048 px
   const pic = t.src.kind === "asset" ? host.picture(t.src.hash, SVG_PICTURE_PX) : null;
   const aspect = t.src.kind === "asset" ? (pic ? pic.w / pic.h : null) : host.aspect(t.src.ids);
-  if (!(bw > 0 && bh > 0) || aspect === null) return null;
+  if (!hasRoom(o, t, bw, bh) || aspect === null) return null;
   const lay = layoutOf(t, { w: bw, h: bh }, aspect);
   // local units to the SVG's: from where three local points go
   const [x0, y0] = toSvg(0, 0), [x1, y1] = toSvg(1, 0), [x2, y2] = toSvg(0, 1);
@@ -177,6 +181,11 @@ const samples = new Map<string, ImageData | null>();
 /** The last pattern made for each shape: shown instead of the flat average while the next one is not ready (a picture still being decoded at a new size), so a fill never blinks. */
 const lastPattern = new Map<string, CanvasPattern>();
 const KEEP_PATTERNS = 64;
+/** The width of the line `t` paints, when it is the outline's (else undefined: it fills the shape). */
+const lineOf = (o: PathObject, t: TexturePaint): number | undefined => (t === o.stroke && t !== o.fill ? o.width : undefined);
+/** Whether a box this big can be painted: a shape has both sides, a straight line only one. */
+const hasRoom = (o: PathObject, t: TexturePaint, w: number, h: number): boolean => (lineOf(o, t) === undefined ? w > 0 && h > 0 : Math.max(w, h) > 0);
+const lastKey = (o: PathObject, t: TexturePaint): string => (lineOf(o, t) === undefined ? o.id : `${o.id}|line`);
 /** The last canvas of copies drawn one by one, reused by the other tiles of the same frame. */
 let oneByOneLast: { key: string; canvas: HTMLCanvasElement } | null = null;
 
@@ -208,7 +217,7 @@ export function textureColourAt(o: PathObject, t: TexturePaint, x: number, y: nu
   if (isVaried(t)) return variedColourAt(o, t, x, y);
   const box = geometryBounds(o.base ?? o.sub);
   const bw = box.maxX - box.minX, bh = box.maxY - box.minY;
-  if (!(bw > 0 && bh > 0)) return flat(t);
+  if (!hasRoom(o, t, bw, bh)) return flat(t);
   let source: CanvasImageSource;
   let sw: number, sh: number, key: string;
   if (t.src.kind === "asset") {
@@ -288,7 +297,7 @@ export function texturePaint(ctx: CanvasRenderingContext2D, o: PathObject, t: Te
   const box = geometryBounds(o.base ?? o.sub);
   const bw = box.maxX - box.minX, bh = box.maxY - box.minY;
   const ppu = p.ppu;
-  if (!(bw > 0 && bh > 0 && ppu > 0 && Number.isFinite(ppu))) return flat(t);
+  if (!(hasRoom(o, t, bw, bh) && ppu > 0 && Number.isFinite(ppu))) return flat(t);
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   // The source: a picture, or the objects drawn as one.
   let pendingTile = false;
@@ -298,7 +307,7 @@ export function texturePaint(ctx: CanvasRenderingContext2D, o: PathObject, t: Te
     pic = host.picture(t.src.hash, Math.min(bw, bh) * ppu * t.scale);
     if (!pic) {
       notReady = true;
-      return lastPattern.get(o.id) ?? flat(t);
+      return lastPattern.get(lastKey(o, t)) ?? flat(t);
     }
     aspect = pic.w / pic.h;
   } else {
@@ -330,7 +339,7 @@ export function texturePaint(ctx: CanvasRenderingContext2D, o: PathObject, t: Te
     } else {
       const k = Math.min(pow2(tilePx * dpr), 2048) / Math.max(lay.tw, lay.th);
       const made = cellCanvas(`${t.src.hash}|${Math.round(k * 1e6)}|${t.tile}|${t.spacing}|${t.align}|${lay.tw}`, lay, k, px.source, lay.repeat ? t.background : undefined);
-      if (!made) return lastPattern.get(o.id) ?? flat(t);
+      if (!made) return lastPattern.get(lastKey(o, t)) ?? flat(t);
       [cell, cw, ch] = [made, made.width, made.height];
     }
   } else {
@@ -342,7 +351,7 @@ export function texturePaint(ctx: CanvasRenderingContext2D, o: PathObject, t: Te
     } finally {
       drawing.pop();
     }
-    if (!tile) return lastPattern.get(o.id) ?? flat(t);
+    if (!tile) return lastPattern.get(lastKey(o, t)) ?? flat(t);
     if (tile.version.endsWith("p")) {
       notReady = true; // (its pictures are still being decoded)
       pendingTile = true;
@@ -359,11 +368,11 @@ export function texturePaint(ctx: CanvasRenderingContext2D, o: PathObject, t: Te
     }
   }
   const pat = ctx.createPattern(cell, lay.repeat ? "repeat" : "no-repeat");
-  if (!pat) return lastPattern.get(o.id) ?? flat(t);
+  if (!pat) return lastPattern.get(lastKey(o, t)) ?? flat(t);
   // a canvas pattern still waiting for its pictures is not kept as the one to show later (a half-drawn tile would stay)
   if (!pendingTile) {
-    lastPattern.delete(o.id);
-    lastPattern.set(o.id, pat);
+    lastPattern.delete(lastKey(o, t));
+    lastPattern.set(lastKey(o, t), pat);
     if (lastPattern.size > KEEP_PATTERNS) lastPattern.delete(lastPattern.keys().next().value!);
   }
   // local units → screen px (the view's middle is `p.lx`, `p.ly`), then the box's frame, then the cell's own pixels.
@@ -417,7 +426,7 @@ interface Pieces {
   readonly main: readonly Piece[];
   readonly colours: number;
   readonly filler: readonly Piece[];
-  readonly sizes: { readonly main: readonly number[]; readonly filler: readonly number[] };
+  readonly sizes: Sizes;
   readonly pending: boolean;
   readonly version: string;
 }
@@ -427,17 +436,19 @@ const PIECES_PX = 16_000_000;
 /** The pieces of `t` at `px` on their longer side; `pending` when a picture in them is still being decoded. Null: nothing to draw. */
 function piecesOf(o: PathObject, t: TexturePaint, px: number): Pieces | null {
   if (!host) return null;
-  const main: Piece[] = [], filler: Piece[] = [], versions: string[] = [];
+  const main: Piece[] = [], filler: Piece[] = [], versions: string[] = [], weights: number[] = [], long: number[] = [];
   let pending = false, colours = 1;
-  const add = (to: Piece[], ids: readonly string[], size: number, paints: readonly (string | undefined)[]): void => {
+  const v = varyOf(t);
+  const add = (to: Piece[], ids: readonly string[], size: number, paints: readonly (string | undefined)[]): boolean => {
     const a = host!.aspect(ids);
     const tiles = a === null ? [] : paints.map((colour) => host!.objects(ids, size, colour));
-    if (a === null || tiles.some((x) => !x)) return; // (objects that cannot be drawn: the others still are)
+    if (a === null || tiles.some((x) => !x)) return false; // (objects that cannot be drawn: the others still are)
     tiles.forEach((tile, k) => {
       to.push({ img: tile!.canvas, aspect: a, ids, ...(paints[k] ? { colour: paints[k]! } : {}) });
       pending ||= tile!.version.endsWith("p");
-      versions.push(tile!.version);
     });
+    versions.push(`${ids}@${tiles[0]!.version}`); // (which objects too: two shapes alike but for those are not one drawing)
+    return true;
   };
   drawing.push(o.id);
   try {
@@ -448,16 +459,22 @@ function piecesOf(o: PathObject, t: TexturePaint, px: number): Pieces | null {
       main.push({ img: pic.source, aspect: pic.w / pic.h });
       versions.push(t.src.hash);
     } else {
-      const groups = varyOf(t).each ? host.units(t.src.ids, t.src.parts) : [t.src.ids], paints = t.vary?.colours?.length ? t.vary.colours : [undefined];
+      const groups = v.each ? host.units(t.src.ids, t.src.parts) : [t.src.ids], paints = t.vary?.colours?.length ? t.vary.colours : [undefined];
       colours = paints.length;
       const size = Math.max(16, Math.min(px, Math.floor(Math.sqrt(PIECES_PX / (groups.length * colours + small.length)))));
-      for (const ids of groups) add(main, ids, size, paints);
+      for (const ids of groups) {
+        if (!add(main, ids, size, paints)) continue;
+        const own = v.weights && ids.find((id) => id in v.weights!);
+        weights.push(own === undefined ? 1 : v.weights![own]!);
+        if (v.sizes) long.push(host.longSide(ids));
+      }
     }
     for (const ids of small) add(filler, ids, Math.max(16, Math.ceil(px * t.filler!.size)), [undefined]);
   } finally {
     drawing.pop();
   }
-  return main.length ? { main, colours, filler, sizes: { main: main.filter((_, k) => k % colours === 0).map((x) => x.aspect), filler: filler.map((x) => x.aspect) }, pending, version: versions.join(",") } : null;
+  const most = Math.max(...long);
+  return main.length ? { main, colours, filler, sizes: { ...(v.each && v.weights ? { weights } : {}), ...(v.each && long.length ? { rel: long.map((l) => Math.max(0.02, 2 ** (l - most))) } : {}), main: main.filter((_, k) => k % colours === 0).map((x) => x.aspect), filler: filler.map((x) => x.aspect) }, pending, version: versions.join(",") } : null;
 }
 const pieceFor = (got: Pieces, c: PlacedCopy): Piece | undefined => (c.filler ? got.filler[c.src] : got.main[c.src * got.colours + (got.colours > 1 ? c.colour : 0)]);
 
@@ -490,12 +507,16 @@ function drawCopies(g: CanvasRenderingContext2D, base: Affine, l: Layout, t: Tex
         // huge offsets of a copy shown a billion times enlarged must not reach it (the part itself lies on the canvas: small numbers)
         const pc2 = part.canvas as { width: number; height: number };
         g.setTransform(...grow(move(m, -w / 2 + u0 * w, -h / 2 + v0 * h), ((u1 - u0) * w) / pc2.width, ((v1 - v0) * h) / pc2.height));
+        g.globalAlpha = c.alpha ?? 1;
         g.drawImage(part.canvas, 0, 0);
+        g.globalAlpha = 1;
         return;
       }
     }
     g.setTransform(...m);
+    g.globalAlpha = c.alpha ?? 1;
     g.drawImage(pc.img, -w / 2, -h / 2, w, h);
+    g.globalAlpha = 1;
   });
   return { pending };
 }
@@ -509,8 +530,21 @@ const MAX_VIEW_COPIES = 6000;
 /** Cells drawn beyond each edge, for copies that are moved, turned or enlarged past their own cell. */
 const marginOf = (t: TexturePaint): number => (t.tile === "scatter" ? 3 : 2);
 
+/** The places along a shape's edge, worked out once for each shape and fill; and a number for each such list, to tell drawings of them apart. */
+const edges = new WeakMap<PathObject, { readonly t: TexturePaint; readonly places: readonly Place[] }>();
+const numbers = new WeakMap<readonly Place[], number>();
+let lastNumber = 0;
+const numberOf = (p: readonly Place[]): number => numbers.get(p) ?? (numbers.set(p, ++lastNumber), lastNumber);
+function placesOf(o: PathObject, t: TexturePaint, step: number, inset: number, from: number, x: number, y: number): readonly Place[] {
+  const hit = edges.get(o);
+  if (hit?.t === t) return hit.places;
+  const places = step > 0 ? (placesAlong(mapSubs(o.sub, (px, py) => [px - x, py - y]), step, inset, from, MAX_ROUND) ?? []) : [];
+  edges.set(o, { t, places });
+  return places;
+}
+
 /** What a drawing of a pattern's copies depends on, beside their size. */
-const lookKey = (t: TexturePaint, l: Layout): string => `${JSON.stringify(varyOf(t))}|${t.tile}|${t.background ?? ""}|${t.filler?.size ?? ""}${t.filler?.place ?? ""}|${l.tw}|${l.th}|${l.cw}|${l.ch}|${l.tiles}`;
+const lookKey = (t: TexturePaint, l: Layout): string => `${JSON.stringify(varyOf(t))}|${t.tile}|${t.background ?? ""}|${t.filler?.size ?? ""}${t.filler?.place ?? ""}|${JSON.stringify(l.across ?? "")}|${l.places ? `${t.rotation}|${numberOf(l.places)}` : ""}|${l.tw}|${l.th}|${l.cw}|${l.ch}|${l.tiles}`;
 const keep = (key: string, c: HTMLCanvasElement): HTMLCanvasElement => {
   cells.set(key, c);
   if (cells.size > CELL_CACHE) cells.delete(cells.keys().next().value!);
@@ -534,7 +568,8 @@ function blockCanvas(name: string, l: Layout, t: TexturePaint, got: Pieces, peri
   if (t.background) (g.fillStyle = t.background), g.fillRect(0, 0, w, h);
   // (the scale is the block's own, so it repeats without a seam; the cells past its edges are the next block's, which copyAt repeats)
   const base = grow(ID, w / uw, h / uh), M = marginOf(t);
-  drawCopies(g, round ? move(base, l.reach! - l.mid![0], l.reach! - l.mid![1]) : base, l, t, got, [-M, period - 1 + M, -M, period - 1 + M]);
+  if (round) drawCopies(g, move(base, l.reach! - l.mid![0], l.reach! - l.mid![1]), l, t, got, cellsOver(l, l.mid![0] - l.reach!, l.mid![1] - l.reach!, l.mid![0] + l.reach!, l.mid![1] + l.reach!, M));
+  else drawCopies(g, base, l, t, got, [-M, period - 1 + M, -M, period - 1 + M]);
   return keep(key, c);
 }
 
@@ -545,7 +580,7 @@ function variedPaint(ctx: CanvasRenderingContext2D, o: PathObject, t: TexturePai
   if (!vl || !(ppu > 0 && Number.isFinite(ppu))) return flat(t);
   const { lay0, period, mx, my, theta } = vl;
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
-  const tilePx = Math.max(lay0.tw, lay0.th) * ppu, round = isRadial(t.tile) && t.mode === "tile";
+  const tilePx = Math.max(lay0.tw, lay0.th) * ppu, round = !!lay0.mid;
   // copies too small to see one by one: the block is still drawn while it is a few px, so the shape keeps its pattern's look far out
   if (!(period * tilePx >= MIN_TILE_PX) || !Number.isFinite(tilePx)) return flat(t);
   const vx = D.toNumber(p.lx) + (vp.width / 2 - p.cx) / ppu - mx, vy = D.toNumber(p.ly) + (vp.height / 2 - p.cy) / ppu - my;
@@ -555,7 +590,7 @@ function variedPaint(ctx: CanvasRenderingContext2D, o: PathObject, t: TexturePai
   const toUser = move(turn(move(grow(move(ID, p.cx - D.toNumber(p.lx) * ppu, p.cy - D.toNumber(p.ly) * ppu), ppu), mx, my), (theta * 180) / Math.PI), lay.ox, lay.oy);
   const res = Math.min(Math.max(pow2(tilePx * dpr), 8), 2048);
   const got = piecesOf(o, t, res);
-  if (!got) return lastPattern.get(o.id) ?? flat(t);
+  if (!got) return lastPattern.get(lastKey(o, t)) ?? flat(t);
   if (got.pending) notReady = true;
   const want = res / Math.max(lay.tw, lay.th); // px per box unit the copies need
   const uw = round ? 2 * lay.reach! : period * lay.cw, uh = round ? 2 * lay.reach! : period * lay.ch;
@@ -564,9 +599,12 @@ function variedPaint(ctx: CanvasRenderingContext2D, o: PathObject, t: TexturePai
   const inv = invert(toUser), M = marginOf(t);
   const corners = [[0, 0], [vp.width, 0], [0, vp.height], [vp.width, vp.height]].map(([x, y]) => { const [qx, qy] = apply(inv, x!, y!); return { x: qx, y: qy }; });
   // (what is shown once has the one cell)
-  const [i0, i1, j0, j1] = lay.repeat
-    ? [Math.floor(Math.min(...corners.map((q) => q.x)) / lay.cw) - M, Math.ceil(Math.max(...corners.map((q) => q.x)) / lay.cw) + M, Math.floor(Math.min(...corners.map((q) => q.y)) / lay.ch) - M, Math.ceil(Math.max(...corners.map((q) => q.y)) / lay.ch) + M]
-    : [0, 0, 0, 0];
+  const over = (axis: "x" | "y", at: 0 | 1): [number, number] => {
+    const q = corners.map((c) => c[axis]), [lo, hi] = [Math.min(...q), Math.max(...q)];
+    return lay.mid ? [Math.max(lo, lay.mid[at] - lay.reach!), Math.min(hi, lay.mid[at] + lay.reach!)] : [lo, hi]; // (drawn once: no farther than it reaches)
+  };
+  const [x0, x1] = over("x", 0), [y0, y1] = over("y", 1);
+  const [i0, i1, j0, j1] = lay.repeat || (lay.across && x1 >= x0 && y1 >= y0) ? cellsOver(lay, x0, y0, x1, y1, M) : [0, 0, 0, 0];
   const copies = (i1 - i0 + 1) * (j1 - j0 + 1) * lay.tiles.length;
   let pat: CanvasPattern | null;
   if (fits || !(copies <= MAX_VIEW_COPIES)) {
@@ -596,10 +634,10 @@ function variedPaint(ctx: CanvasRenderingContext2D, o: PathObject, t: TexturePai
     pat = ctx.createPattern(c, "no-repeat");
     pat?.setTransform(new DOMMatrix().scaleSelf(1 / dpr));
   }
-  if (!pat) return lastPattern.get(o.id) ?? flat(t);
+  if (!pat) return lastPattern.get(lastKey(o, t)) ?? flat(t);
   if (!got.pending) {
-    lastPattern.delete(o.id);
-    lastPattern.set(o.id, pat);
+    lastPattern.delete(lastKey(o, t));
+    lastPattern.set(lastKey(o, t), pat);
     if (lastPattern.size > KEEP_PATTERNS) lastPattern.delete(lastPattern.keys().next().value!);
   }
   return pat;
@@ -610,14 +648,20 @@ function variedLayout(o: PathObject, t: TexturePaint): { v: TextureVary; n: numb
   const v = varyOf(t);
   const box = geometryBounds(o.base ?? o.sub);
   const bw = box.maxX - box.minX, bh = box.maxY - box.minY;
-  if (!host || !(bw > 0 && bh > 0)) return null;
+  if (!host || !hasRoom(o, t, bw, bh)) return null;
   // each object in a square cell of its own; else the cell has the shape of the arrangement (or picture), as without Vary
-  const n = t.src.kind === "objects" && v.each ? host.units(t.src.ids, t.src.parts).length : 1;
+  const units = t.src.kind === "objects" && v.each ? host.units(t.src.ids, t.src.parts) : null, n = turnOf(units?.length ?? 1, units && v.weights ? units.map((u) => v.weights![u.find((id) => id in v.weights!) ?? ""] ?? 1) : undefined).length;
   const pic = t.src.kind === "asset" ? host.picture(t.src.hash, 64) : null;
   const aspect = t.src.kind === "asset" ? (pic ? pic.w / pic.h : null) : v.each ? 1 : host.aspect(t.src.ids);
   if (aspect === null) return null;
   const [mx, my] = boxToLocal(o, 0.5, 0.5);
-  return { v, n, lay0: layoutOf(t, { w: bw, h: bh }, aspect), period: varyPeriod(v, n, t.tile), mx, my, theta: (o.rot ? radiansFromAngle(o.rot) : 0) + (t.rotation * Math.PI) / 180 };
+  const line = lineOf(o, t), l = layoutOf(t, { w: bw, h: bh }, aspect, line), turned = o.rot ? radiansFromAngle(o.rot) : 0;
+  if (t.tile === "edge" && t.mode === "tile") {
+    // along the edge: just inside it, or on the line itself (of an outline kept inside or outside the edge, in the middle of that)
+    const side = alignOf(o), inset = (line === undefined ? l.th / 2 : side ? (side === "inside" ? line : -line) / 2 : 0) + t.offset[1] * bh;
+    return { v, n, lay0: { ...l, places: placesOf(o, t, l.cw, inset, t.offset[0] * bw, box.minX, box.minY) }, period: 1, mx, my, theta: turned };
+  }
+  return { v, n, lay0: l, period: varyPeriod(v, n, t.tile, v.order === "shuffle" || !t.filler ? 0 : host.units(t.filler.ids, t.filler.parts).length), mx, my, theta: turned + (t.rotation * Math.PI) / 180 };
 }
 
 /**
@@ -652,12 +696,13 @@ function variedColourAt(o: PathObject, t: TexturePaint, x: number, y: number): s
 
 /** One whole repeat of a shape's pattern as a shape of its own would have it (it meets itself edge to edge): its size in the shape's units and its fill; null when it does not repeat. */
 export function repeatOf(o: PathObject, t: TexturePaint): { w: number; h: number; fill: TexturePaint } | null {
-  if (!host || t.mode !== "tile" || isRadial(t.tile)) return null;
+  if (!host || !repeats(t)) return null;
   const varied = isVaried(t), vl = varied ? variedLayout(o, t) : null, box = geometryBounds(o.base ?? o.sub);
   const pic = t.src.kind === "asset" ? host.picture(t.src.hash, 64) : null, aspect = t.src.kind === "asset" ? (pic ? pic.w / pic.h : null) : host.aspect(t.src.ids);
   const l = vl?.lay0 ?? (aspect === null || varied ? null : layoutOf(t, { w: box.maxX - box.minX, h: box.maxY - box.minY }, aspect));
   if (!l) return null;
-  const n = vl?.period ?? 1, w = n * l.cw, h = n * l.ch, cellW = t.tile === "hex-v" ? l.cw / 2 : l.cw, cellH = t.tile === "hex-h" ? l.ch / 2 : l.ch;
+  const got = vl && piecesOf(o, t, 16), [across, down] = vl ? (got ? smallestRepeat(t, l, got.sizes, vl.period) : [vl.period, vl.period]) : [1, 1];
+  const w = across * l.cw, h = down * l.ch, cellW = t.tile === "hex-v" ? l.cw / 2 : l.cw, cellH = t.tile === "hex-h" ? l.ch / 2 : l.ch;
   const { whole: _w, ...rest } = t;
   return { w, h, fill: { ...rest, rotation: 0, offset: [0, 0], scale: Math.max(l.tw, l.th) / (TILE_SHARE * Math.max(w, h)), spacing: [cellW / l.tw - 1, cellH / l.th - 1] } };
 }

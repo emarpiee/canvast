@@ -5,8 +5,8 @@
  */
 import { outlineBox } from "./shape-flow";
 import type { TextObject } from "../doc/model";
-import type { Gradient } from "../doc/paint";
-import { isPaint } from "../doc/paint";
+import type { Gradient, Paint } from "../doc/paint";
+import { isGradient, isPaint } from "../doc/paint";
 import { normalizeUnit } from "../doc/edit-ops";
 import type { TextAlign } from "./layout";
 import { BLOCK_GAP, LINE_HEIGHT, layoutOf } from "./layout";
@@ -22,7 +22,7 @@ export interface TextLook {
   /** The font file (library asset hash); null = the bundled font. */
   readonly assetId?: string | null;
   /** A gradient the letters are filled with (instead of the colour); null = a plain colour. */
-  readonly gradient?: Gradient | null;
+  readonly gradient?: Exclude<Paint, string> | null;
   /** A line round the letters (colour and width in em); null = none. */
   readonly outline?: { readonly c: string; readonly w: number } | null;
   /** A card behind the words (a note): colour, space round the words and corner radius in em; null = none. */
@@ -287,5 +287,5 @@ export function cleanLook(d: unknown): TextLook | null {
 
 /** The part of a look a saved style keeps (everything but the width mode, and a size only when it is known). */
 export function styleOf(look: ReturnType<typeof lookOf>): TextLook {
-  return { ...(look.sizePx !== null ? { sizePx: Math.round(look.sizePx * 100) / 100 } : {}), lineHeight: look.lineHeight, tracking: look.tracking, align: look.align, color: look.color, ...(look.assetId ? { assetId: look.assetId } : {}), ...(look.gradient ? { gradient: look.gradient } : {}), ...(look.outline ? { outline: look.outline } : {}), paraGap: look.paraGap, indent: look.indent, ...(look.caps ? { caps: look.caps } : {}), valign: look.valign, ...(look.maxLines !== null ? { maxLines: look.maxLines } : {}), ...(look.kerning ? { kerning: true } : {}), ...(look.features.length ? { features: look.features } : {}), ...(look.axes ? { axes: look.axes } : {}) };
+  return { ...(look.sizePx !== null ? { sizePx: Math.round(look.sizePx * 100) / 100 } : {}), lineHeight: look.lineHeight, tracking: look.tracking, align: look.align, color: look.color, ...(look.assetId ? { assetId: look.assetId } : {}), ...(isGradient(look.gradient) ? { gradient: look.gradient } : {}), ...(look.outline ? { outline: look.outline } : {}), paraGap: look.paraGap, indent: look.indent, ...(look.caps ? { caps: look.caps } : {}), valign: look.valign, ...(look.maxLines !== null ? { maxLines: look.maxLines } : {}), ...(look.kerning ? { kerning: true } : {}), ...(look.features.length ? { features: look.features } : {}), ...(look.axes ? { axes: look.axes } : {}) };
 }

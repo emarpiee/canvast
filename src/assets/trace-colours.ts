@@ -1,4 +1,4 @@
-import { fitPolyline, simplifySub } from "../doc/fit-curve";
+import { fitStretches, simplifySub } from "../doc/fit-curve";
 import { NODE, type SubPath } from "../doc/path";
 import { extractPalette } from "./extract-palette";
 
@@ -58,21 +58,13 @@ function smoothed(at: readonly number[], dirs: readonly number[], tol: number): 
   const corners = dirs.flatMap((d, k) => (d !== dirs[i(k - 1)] && straight(k, 1) && straight(i(k - 1), -1) ? [k] : []));
   if (!corners.length) return simplifySub({ n: dirs.flatMap((_, k) => [...mid(k), ...mid(k), ...mid(k)]), closed: true }, tol);
   // (from corner to corner, each stretch fitted on its own: its ends stay where they are)
-  const n: number[] = [];
-  let lastIn: number[] = [];
-  corners.forEach((from, c) => {
+  return fitStretches(corners.map((from, c) => {
     const to = corners[(c + 1) % corners.length]!, count = i(to - from) || N;
     const pts = [at[2 * from]!, at[2 * from + 1]!];
     if (!Array.from({ length: count }, (_, j) => dirs[i(from + j)]).every((d) => d === dirs[from])) for (let j = 0; j < count; j++) pts.push(...mid(i(from + j)));
     pts.push(at[2 * to]!, at[2 * to + 1]!);
-    const f = [...fitPolyline(pts, tol).n];
-    if (lastIn.length) (f[2] = lastIn[0]!), (f[3] = lastIn[1]!);
-    lastIn = f.slice(-NODE + 2, -NODE + 4);
-    n.push(...f.slice(0, -NODE));
-  });
-  n[2] = lastIn[0]!;
-  n[3] = lastIn[1]!;
-  return { n, closed: true };
+    return pts;
+  }), tol);
 }
 
 /** The outlines of the px that are `in`, holes the other way round: walked along the px edges, then smoothed within `tol`. */

@@ -139,3 +139,38 @@ export function simplifySub(s: SubPath, tol: number): SubPath {
   n[3] = fitted.n[fitted.n.length - NODE + 3]!;
   return { n, closed: true };
 }
+
+/** Stretches of points, each from where the one before ends and the last back to the first, as one closed outline: each fitted on its own within `tol`, so where two meet stays a corner. */
+export function fitStretches(stretches: readonly (readonly number[])[], tol: number): SubPath {
+  const n: number[] = [];
+  let lastIn: number[] = [];
+  for (const pts of stretches) {
+    const f = [...fitPolyline(pts, tol).n];
+    if (f.length < 2 * NODE) continue;
+    if (lastIn.length) (f[2] = lastIn[0]!), (f[3] = lastIn[1]!);
+    lastIn = f.slice(-NODE + 2, -NODE + 4);
+    n.push(...f.slice(0, -NODE));
+  }
+  if (n.length) (n[2] = lastIn[0]!), (n[3] = lastIn[1]!);
+  return { n, closed: true };
+}
+
+/** A closed outline of many short straight sides as a smooth one within `tol`: a turn of more than `turn` degrees is a corner and stays where it is. */
+export function smoothOutline(s: SubPath, tol: number, turn = 25): SubPath {
+  const p: V[] = [];
+  for (let i = 0; i < s.n.length; i += NODE) {
+    const v: V = [s.n[i]!, s.n[i + 1]!];
+    if (!p.length || len(sub(v, p[p.length - 1]!)) > tol * 1e-3) p.push(v);
+  }
+  if (p.length > 1 && len(sub(p[0]!, p[p.length - 1]!)) <= tol * 1e-3) p.pop();
+  const N = p.length, at = (i: number): V => p[((i % N) + N) % N]!, least = Math.cos((turn * Math.PI) / 180);
+  if (N < 3) return s;
+  const corners = p.flatMap((v, i) => (dot(unit(sub(v, at(i - 1))), unit(sub(at(i + 1), v))) < least ? [i] : []));
+  const from = corners.length ? corners : [0];
+  const out = fitStretches(from.map((a, k) => {
+    const b = k + 1 < from.length ? from[k + 1]! : from[0]! + N, pts = Array.from({ length: b - a + 1 }, (_, i) => at(a + i));
+    const [p0, p1] = [pts[0]!, pts[pts.length - 1]!], d = unit(sub(p1, p0)); // (a straight side has its two ends only)
+    return (corners.length && pts.every((v) => Math.abs((v[0] - p0[0]) * d[1] - (v[1] - p0[1]) * d[0]) < tol / 4) ? [p0, p1] : pts).flat();
+  }), tol);
+  return out.n.length < 2 * NODE || out.n.length > s.n.length ? s : out;
+}

@@ -62,7 +62,9 @@ function build(top: Adjust, id: string, blurPx = 0, ref = 0): string {
     const mainName = inner ? `${id}-main2` : `${id}-main`;
     if (drop) f.push(`<feColorMatrix in="${mainName}" type="matrix" values="${alphaOut}  0 0 0 1 0" result="${id}-al"/>` + shade(drop, `${id}-al`, "d") + `<feMerge><feMergeNode in="${id}-d"/><feMergeNode in="${mainName}"/></feMerge>`);
   }
-  const room = ref && (inner || drop) ? ' x="-60%" y="-60%" width="220%" height="220%"' : blurPx ? ' x="-30%" y="-30%" width="160%" height="160%"' : ' x="0" y="0" width="100%" height="100%"';
+  // (room round the object, in percent of it, for what a shadow and a blur spread: three standard deviations)
+  const r = Math.max(ref && (inner || drop) ? 60 : 0, blurPx ? Math.max(30, ref ? Math.ceil((300 * blurPx) / ref) : 0) : 0);
+  const room = r ? ` x="-${r}%" y="-${r}%" width="${100 + 2 * r}%" height="${100 + 2 * r}%"` : ' x="0" y="0" width="100%" height="100%"';
   return `<filter id="${id}" color-interpolation-filters="sRGB"${room}>${f.join("")}</filter>`;
 }
 

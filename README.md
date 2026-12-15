@@ -355,7 +355,7 @@ Give prints a soft drop shadow so they read as paper laid on a table.
 | How it works | |
 | --- | --- |
 | Stacks | Reorder, hide, and **Copy** and **Paste adjustments** (the Adjust group of the Actions bar) to move a whole stack between objects. Each group has its own *Reset* |
-| Ranges | Past 100 where a stronger change means something: exposure, temperature, tint and the three primaries from -200 to 200, contrast, saturation and vibrance up to 200, blur up to 400, sharpen and grain up to 200, a shadow's blur and spread up to 400 and its offset to ±300 |
+| Ranges | Past 100 where a stronger change means something: exposure, temperature, tint and the three primaries from -200 to 200, contrast, saturation and vibrance up to 200, blur up to 1600 (its slider goes to 400, its number on: near the end all of the object fades out, a glow or a haze), sharpen and grain up to 200, a shadow's blur and spread up to 400 and its offset to ±300 |
 | Saturation and gradient map | Change how colourful a colour is, never how light it looks (measured in OKLab): at *Saturation* -100 a yellow and a blue of one lightness become one grey, as light as they look. The **Gradient map** places each colour by that lightness too, so a grey keeps its place |
 | Blur types and pixelate | The blur's *Type*: **Soft**, **Motion** (with its *Angle*), **Zoom** or **Spin**, as wide as a soft blur of the same number. **Pixelate** makes square cells, a tenth of the object at 100 |
 | Advanced controls | The arrow before Blur, Sharpen, Grain and Pixelate folds out their own settings (open ones stay open on this device). **Blur**: its type; for Motion the *Angle* and *Offset* (the streak behind or ahead instead of on both sides), for Zoom and Spin the *Centre across* and *down*; *Quality* (fewer or more copies). **Sharpen**: *Radius*, one to ten pixels. **Grain**: *Size* and *Colour* (grey to coloured). **Pixelate**: *Shape*, squares or round dots. Each starts where the adjustment was before, so nothing already made changes |
@@ -673,8 +673,8 @@ Build an icon from simple shapes: a wave crest is a circle and a block joined, w
 | **Union, Intersect, Subtract, Exclude** | Stay editable until you **Flatten** them (`Ctrl/⌘+E`); *Add to group* and *Remove from group* change what is in it; *Release* takes it apart |
 | **Divide**, **Shape builder** | Split overlapping shapes into their regions; the Shape builder merges regions dragged across and deletes them with `Alt` |
 | **Fill gaps** | Fills every empty place the selected shapes close in (with the Shape tool's fill, under them); *Fill a gap…* fills the ones you click, one by one. A slit narrower than a few pixels (4 by default, in Settings) counts as closed, and the fill stops at it |
-| **Outline stroke** | Turns a line into a shape of its own |
-| **Taper** | Gives a line a varying width; it stays editable |
+| **Outline stroke** | Turns a line or a pen stroke into one clean shape of its own, with few nodes to edit |
+| **Taper** | Gives a line (or a pen stroke, which becomes one) a varying width; it stays editable |
 
 ### Masks
 
@@ -717,6 +717,8 @@ A repeated fill can **vary each copy**:
 | Mirror, leave out | Some copies mirrored, some cells left empty |
 | Colours | Each copy in one of up to 12 colours, in place of the object's main one; the shades of it change with it, outlines, eyes and other colours stay |
 | Copies of | **The arrangement** (all of them together, as they lie), **Each object** (a group or a sheet is one) or **Each shape** (groups and sheets taken apart) |
+| How often | A number for each object: 2 comes twice as often as the others, 0 is left out (a part of a drawing taken apart that should not show) |
+| Motif sizes | **All the same**, or **As drawn**: as big beside each other as they are on the canvas (a thin stem stays small beside its petals) |
 | Order | Each object on its own (in turn, shuffled, or never side by side with itself, where there are enough of them) or the whole arrangement |
 | Overlap | **Never** keeps each copy in its own place, smaller if it must be |
 | Seed | The same copies every time; *New seed* gives others |
@@ -725,15 +727,16 @@ A fill of objects also has:
 
 | Option | What it does |
 | --- | --- |
-| Look | A ready-made one to start from: Wallpaper, Scattered, Fabric, Gift wrap, Mirrored tiles, Pinwheel, Rings or Kaleidoscope; **Garden** and **Night** come with a colour under them and small copies in the gaps |
-| Grid | In rows, as bricks (rows or columns), **Scattered** (even, with no grid to be seen), **Mirrored** (edges meet), **Pinwheel** (a quarter turn each), or round the middle: **Rings** and **Kaleidoscope** |
+| Look | A ready-made one to start from: Wallpaper, Scattered, Fabric, Gift wrap, Mirrored tiles, Pinwheel, Stripes, Border, Rings or Kaleidoscope; **Garden** and **Night** come with small copies in the gaps and a colour under them, one the objects can be seen on |
+| Grid | In rows, as bricks (rows or columns), **Scattered** (even, with no grid to be seen), **Mirrored** (edges meet), **Pinwheel** (a quarter turn each), **Stripes** (a row of each object), round the middle (**Rings** and **Kaleidoscope**), or **Along edge**: a border just inside the shape, each object turned with it |
+| Towards one side | Across the shape they get smaller, fewer or paler, towards the side its angle points to (0° the right, 90° down) |
 | Fillers | Small objects in the gaps between the others, under them: in the widest gaps, or between neighbours |
 | On resize | The pattern grows with the shape, or keeps its size |
-| Make seamless tile | One repeat of it as a rectangle beside the shape: export that, and it repeats edge to edge |
+| Make seamless tile | Its smallest repeat as a rectangle in the free room beside the shape: export that, and it repeats edge to edge. Not for a pattern round the middle, along the edge or that changes towards one side, which do not repeat |
 
 Deleting all the objects a fill is made of hides them instead, so the pattern stays; delete them from **Layers** to remove it too.
 
-**Outlines** have a width (the field beside **Outline** in the bar: type it or drag it; also in Outline options), a position (inside, centre, outside), corners, ends, dashes, arrow heads and a sharp-corner limit, and can be a gradient.
+**Outlines** have a width (the field beside **Outline** in the bar: type it or drag it; also in Outline options), a position (inside, centre, outside), corners, ends, dashes, arrow heads and a sharp-corner limit, and can be a gradient or **objects**: with **Along edge** they follow the line, as high as it is wide, which makes a garland, a chain or a frame. The letters of a text (its colour chip) and the outline of a picture take objects too.
 
 ### Linked copies
 
@@ -3004,6 +3007,8 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Text | No Indic shaping; other computers can wrap missing characters differently |
 | Text | Letter spacing, case, OpenType features, outline, gradient and the paragraph options are the whole text's, never a few selected words' |
 | Text | Trim space takes the side space of each line's first letter only on left-aligned and justified lines (the last letter's on right-aligned ones); centred lines and texts on a path or in a shape are not trimmed |
+| Text | Letters filled with objects show a plain colour while they are typed |
+| Objects fill | A picture of the library fills shapes only, not an outline or letters; a pen stroke and the line round letters are one colour |
 | Text | While a text with a gradient on a card is typed, its words show the gradient's first colour; a text's line limit shows all its lines while typed |
 | Partial backups | ⚠️ An Advanced export can only be added, never used to update a workspace. Links in notes to items left out find nothing until those items are there |
 | Pins | A pinned canvas edits text, lists what lies under the pointer and searches only through the main view; the Actions and Properties bars follow the main view |
@@ -3351,8 +3356,9 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | --- | --- |
 | `item.create` | A shape, a sheet or a text at a place and size, with its fill, outline colour, outline `width` and `dash` (solid, dashed, dotted), `name`, `opacity`, and a text's `font` (by name) and `size` |
 | `stroke.create`, `strokes.create` | A line drawn with a pen (`fine`, `pencil`, `ink`, `marker`) through points, each with its pressure if wanted; `smooth` curves it through them. Several lines are one undo step and one named group |
-| `paint.set` | The fill or outline: a colour, a gradient, or (a fill) a pattern of the canvas's own items, live: each item, group or sheet is one motif |
-| `edit.linkedCopy`, `fill.makeTile` | A copy that follows its original; one seamless tile of a shape's pattern |
+| `paint.set` | The fill or outline: a colour, a gradient, or an **objects fill** of the canvas's own items, live: each item, group or sheet is one motif. An outline takes one too, and a text's letters |
+| `edit.linkedCopy`, `fill.makeTile` | A copy that follows its original; one seamless tile of a shape's objects fill, in free room or at `x`, `y` (on a `sheet`), repeating after as many motifs as `cells` says |
+| `bool.union` and the other three | The group they make (its id) and the shape in it |
 | `path.create` | A path from SVG path data (`d`), curves too |
 | `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn. The answer lists its named parts with their ids. Gradients, opacity and clip paths are kept; what would run or reach outside it (scripts, links) is taken out |
 | `path.getNodes`, `path.setNodes` | A path's points and curve handles, read and set |

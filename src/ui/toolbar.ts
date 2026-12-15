@@ -30,7 +30,7 @@ import { layoutTimes } from "../doc/edit-ops";
 import { SHAPE_KINDS } from "../doc/path";
 import type { Paint } from "../doc/paint";
 import { isGradient, isPaint, paintCss } from "../doc/paint";
-import { isTexture } from "../doc/texture";
+import { isTexture, showsItself } from "../doc/texture";
 import type { Arrow, ShapeKind } from "../doc/path";
 import type { GradientStop } from "../doc/paint";
 import { openColourPopover, openFontOptionsPopover, openOutlinePopover, openPaintPopover, openTextBoxPopover, openTracksPopover } from "./colour-popover";
@@ -83,7 +83,7 @@ export interface ToolbarActions {
   fonts(): Promise<FontChoice[]>;
   /** The same, with each one's family, for a font asked for by name. */
   fontNames(): Promise<FontRow[]>;
-  /** A pattern fill as a command gives it, made whole, or what is wrong with it. */
+  /** An objects fill as a command gives it, made whole, or what is wrong with it. */
   pattern(v: Readonly<Record<string, unknown>>): Paint | { error: string };
   importFont(file: File): Promise<string | null>;
   setPin(patch: { h?: string; v?: string }): void;
@@ -599,6 +599,11 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   // (what the bar changes is the selection's, or the tool's for what it makes next: the bar's own code knows which, so no reason by default)
   const prop = (id: string, title: string, hint: string, options: readonly OptionSpec[], exec: NonNullable<Command["exec"]>, why: () => string | null = () => null): Command => ({ id, group: "Properties", kind: "selection", title, hint, risk: "edit", options, why, exec });
   const setStyle = withPatch("style", TEXT_KEYS, (p, o) => actions.setTextStyle(p as TextLook, kept(o)));
+  /** Why what is selected has no place (or size: `sized`) of its own on a sheet, as an answer; null when it has. */
+  const oneOnSheet = (sized = false): Result | null => {
+    const b = actions.boxOnSheet();
+    return b && (!sized || b.resizable) ? null : { ok: false, error: b ? "Its width and height cannot be set apart: a stroke, a text and what is turned scale as a whole (item.size)." : "This is for one item that is on a sheet (several: item.size and item.move, with sheet)." };
+  };
   commands.setProvider("properties", () => [
     prop("tools.set", "Set tool option", "A pen width, a shape's sides or points, the eraser", [{ name: "name", type: "choice", doc: "which option", required: true, choices: TOOL_OPTIONS }, num("value", "its value (px for widths)", 0, 100000), LIVE], (o) => setToolOption(o["name"] as (typeof TOOL_OPTIONS)[number], Number(o["value"]), kept(o)), () => null),
     prop("tools.toggle", "Toggle tool option", "The stabilizer, snapping, erasing parts, a locked width and more", [{ name: "name", type: "choice", doc: "which option", required: true, choices: TOGGLES }], (o) => {
@@ -649,8 +654,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     }),
     ...(["bold", "italic", "underline"] as const).map((k) => prop(`text.${k}`, k[0]!.toUpperCase() + k.slice(1), `Every word of the selected texts, on or off (Ctrl+${k[0]!.toUpperCase()})`, [], () => void textStyle({ emphasis: { k } }), () => sel() ?? (actions.selectedTextStyle() ? null : "Select a text."))),
     prop("item.setPin", "Pin to sheet", "Where it stays when its sheet is resized", [{ name: "h", type: "text", doc: "left, right, both, centre or scale" }, { name: "v", type: "text", doc: "top, bottom, both, centre or scale" }], (o) => actions.setPin({ ...(typeof o["h"] === "string" ? { h: o["h"] } : {}), ...(typeof o["v"] === "string" ? { v: o["v"] } : {}) })),
-    prop("item.moveOnSheet", "Place on sheet", "Its place from the sheet's corner, in px as seen now", [num("x", "from the left"), num("y", "from the top"), LIVE], (o) => actions.moveOnSheet(Number(o["x"]), Number(o["y"]), kept(o))),
-    prop("item.resizeOnSheet", "Size on sheet", "Its size in px as seen now", [num("w", "width", 0), num("h", "height", 0), LIVE], (o) => actions.resizeOnSheet(Number(o["w"]), Number(o["h"]), kept(o))),
+    prop("item.moveOnSheet", "Place on sheet", "From its sheet's corner, in percent of the sheet", [num("x", "from the left, percent of the sheet's width (item.move, with sheet: in px)"), num("y", "from the top, percent of its height"), LIVE], (o) => oneOnSheet() ?? actions.moveOnSheet(Number(o["x"]), Number(o["y"]), kept(o))),
+    prop("item.resizeOnSheet", "Size on sheet", "In percent of its sheet", [num("w", "width, percent of the sheet's (item.size, with sheet: in px)", 0), num("h", "height, percent of the sheet's", 0), LIVE], (o) => oneOnSheet(true) ?? actions.resizeOnSheet(Number(o["w"]), Number(o["h"]), kept(o))),
     prop("sheet.setRatio", "Set sheet shape", "Its width over its height (16:9 is 1.778)", [num("ratio", "width over height", 0.01, 100)], (o) => actions.setSheetRatio(Number(o["ratio"]), true), () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),
     prop("sheet.turn", "Turn sheet", "Portrait to landscape, or back", [], () => { const now = actions.sheetRatio(); if (now !== null) actions.setSheetRatio(1 / now, true); }, () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),
     prop("sheet.toggleScale", "Scale sheet contents", "What is on it grows and shrinks with it, or stays", [], () => actions.setSheetScale(!actions.sheetScale())),
@@ -676,14 +681,17 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     prop("shape.set", "Set shape numbers", "A polygon's sides, a star's points and depth, a corner radius", [{ name: "shape", type: "json", doc: "what to change: sides, tips, inner, radiusPx", required: true }, LIVE], withPatch("shape", ["sides", "tips", "inner", "radiusPx"], (p, o) => actions.shapeSelected(p, kept(o)))),
     prop("path.setSmoothing", "Set the smoothing", "How smooth the selected paths' corners are", [num("value", "percent", 0, 100), LIVE], (o) => actions.setSmoothing(Number(o["value"]), kept(o))),
     prop("item.setStrokeWidth", "Set line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o))),
-    prop("paint.set", "Set fill/outline", "The colour, gradient or pattern of the selection, or of the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, or ${GRADIENT_DOC}, or ${PATTERN_DOC}` }, LIVE], (o) => {
+    prop("paint.set", "Set fill/outline", "A colour, a gradient or an objects fill, on the selection or the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, or ${GRADIENT_DOC}, or ${PATTERN_DOC}` }, LIVE], (o) => {
       let p = o["paint"] ?? null;
       if (typeof p === "object" && p !== null && (p as { type?: unknown }).type === "texture") {
-        if (o["which"] === "stroke") return { ok: false, error: "A pattern is for a fill: an outline takes a colour or a gradient." };
         const whole = actions.pattern(p as Record<string, unknown>);
         if (typeof whole === "object" && "error" in whole) return { ok: false, error: whole.error };
         p = whole;
-      } else if (p !== null && !isPaint(p)) return { ok: false, error: "paint is a colour (#rrggbb), a gradient, a pattern or null for none; a gradient has two stops or more, in order from 0 to 1." };
+        const stroke = o["which"] === "stroke", on = editsSelection() ? [...editor.selection].map((id) => doc.get(id)) : [];
+        if (isTexture(p) && p.src.kind === "asset" && (stroke || (on.length && on.every((x) => x?.kind === "text")))) return { ok: false, error: "A library picture fills shapes only: an outline and a text's letters take a colour, a gradient or an objects fill." };
+        if (on.length && on.every((x) => x?.kind === "stroke" || (stroke && x?.kind === "text"))) return { ok: false, error: `${on[0]!.kind === "text" ? "The line round a text's letters" : "A pen stroke"} is one colour (#rrggbb).${on[0]!.kind === "stroke" ? " path.strokeToPath makes it a path, whose outline takes an objects fill." : ""}` };
+        if (isTexture(p) && showsItself((id) => doc.get(id), p, [...editor.selection])) return { ok: false, error: "A shape cannot be filled with itself, nor with the sheet it is on or with what is filled with it: choose other objects." };
+      } else if (p !== null && !isPaint(p)) return { ok: false, error: "paint is a colour (#rrggbb), a gradient, an objects fill or null for none; a gradient has two stops or more, in order from 0 to 1." };
       return editsSelection() && !editor.selection.size ? { ok: false, error: `${REASON.noSelection} With the Select tool the paint goes on what is selected; a new shape takes its own (item.create's fill and stroke).` } : setPaint(o["which"] as "fill" | "stroke", p as Paint | null, kept(o));
     }, () => null),
     prop("paint.replace", "Replace selection colour", "Every use of one colour in the selected becomes another", [{ name: "from", type: "json", doc: "the colour (#rrggbb) or paint to replace, as the selection uses it", required: true }, { name: "paint", type: "json", doc: "what it becomes; null for none" }, LIVE], (o) => {
@@ -760,8 +768,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       name: which === "fill" ? "Fill" : "Outline",
       paint: paintNow(which),
       noneLabel: which === "fill" ? "No fill" : "No outline",
-      // a picture or objects fill the picked shapes (ADR 0154)
-      ...(which === "fill" && editsSelection() ? { modes: ["none", "solid", "linear", "radial", "angular", "image", "objects"] as const } : {}),
+      // a picture or objects fill the picked shapes, objects their outline too (ADR 0154)
+      ...(editsSelection() ? { modes: ["none", "solid", "linear", "radial", "angular", ...(which === "fill" ? (["image"] as const) : []), "objects"] as const } : {}),
       onInput: (p) => pressCommand("paint.set", { which, paint: p, live: true }),
       onChange: (p) => pressCommand("paint.set", { which, paint: p }),
       onClose: () => {
@@ -853,9 +861,10 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       name: "Text colour",
       paint: actions.selectedTextStyle()?.gradient ?? actions.selectedTextStyle()?.color ?? null,
       noneLabel: "No colour",
-      modes: ["solid", "linear", "radial"],
-      onInput: (p) => p !== null && textStyle(typeof p === "string" ? { color: p, gradient: null } : isGradient(p) ? { gradient: p } : {}, false),
-      onChange: (p) => p !== null && textStyle(typeof p === "string" ? { color: p, gradient: null } : isGradient(p) ? { gradient: p } : {}),
+      // (objects are selected on the canvas, so not while the words are being typed)
+      modes: ["solid", "linear", "radial", ...(editor.editsSelection && !document.querySelector(".text-editor") ? (["objects"] as const) : [])],
+      onInput: (p) => p !== null && textStyle(typeof p === "string" ? { color: p, gradient: null } : { gradient: p }, false),
+      onChange: (p) => p !== null && textStyle(typeof p === "string" ? { color: p, gradient: null } : { gradient: p }),
     });
   });
   // The line round the letters: its colour here, its width beside it (px at this zoom, kept as a share of the size).

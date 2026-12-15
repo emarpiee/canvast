@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.126 — Objects along edges, on outlines and in letters (2026-12-16)
+
+- **Added:** an outline, a picture's outline and the letters of a text can be filled with objects, as a shape can ([Fill and outline](README.md#fill-and-outline))
+- **Added:** an objects fill in **Stripes**, or **Along edge**: a border inside a shape, or a garland along a line ([Fill and outline](README.md#fill-and-outline))
+- **Added:** **How often** each object of a fill comes, 0 to leave it out, and **Motif sizes: As drawn**, to keep how big they are beside each other ([Fill and outline](README.md#fill-and-outline))
+- **Added:** **Towards one side**: the objects of a fill get smaller, fewer or paler across the shape ([Fill and outline](README.md#fill-and-outline))
+- **Changed:** a blur goes up to 1600, where all of an object fades out: a glow or a haze ([Adjustments](README.md#adjust))
+- **Changed:** **Outline stroke** makes one clean shape of few nodes (a ring had 224, now under 24), and works on pen strokes, as **Taper** does ([Combining shapes](README.md#combining-shapes))
+- **Changed:** text made into a path keeps its gradient ([Text](README.md#text))
+- **Fixed before release:** **Make seamless tile** makes the smallest repeat, in free room instead of on top of other work; fillers come in turn, so a pattern of few objects comes round sooner ([Fill and outline](README.md#fill-and-outline))
+- **Fixed before release:** **Garden** and **Night** choose a colour their objects can be seen on ([Fill and outline](README.md#fill-and-outline))
+- **Fixed before release:** two shapes of one size and look, filled with different objects, could show each other's ([Fill and outline](README.md#fill-and-outline))
+- **Fixed before release:** a shape cannot be filled with itself, with its own sheet or with what is filled with it ([Fill and outline](README.md#fill-and-outline))
+
+### For developers
+
+- AI agents: "objects fill" is the name in every description and error; `fill.makeTile` takes `x`, `y`, `sheet` and `cells`; the boolean commands answer with the group and its shape, or why they could not; `item.resizeOnSheet` and `item.moveOnSheet` say they are in percent and refuse several items
+- `src/doc/edge-places.ts` places copies along an edge; `joinedOutline` joins an outline's pieces
+
 ## 1.4.125 — The last long buttons (2026-12-15)
 
 - **Changed:** **Open externally**, **Show in folder**, **Open in tab**, **Import to library**, **Save as macro…** and more say in three words or fewer what they said in four to seven, in the menus too ([Taking files out](README.md#taking-files-out))

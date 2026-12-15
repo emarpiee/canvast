@@ -30,7 +30,8 @@ import { kindName } from "../search/kind-name";
 import type { BoolOp } from "../doc/boolean";
 import { boolGroupsOf, isBoolMember, isResult, operandOf, resultOf } from "../doc/boolean-group";
 import { ancestorsOf, descendantsOf, isContainer, isMaskSheet, rootsOf, withDescendants } from "../doc/containers";
-import { MAX_SCALE, MAX_SOURCE_OBJECTS, MIN_SCALE, isTexture, newTexture } from "../doc/texture";
+import { MAX_SCALE, MAX_SOURCE_OBJECTS, MIN_SCALE, isTexture, newTexture, repeats, texturesOf, varyOf } from "../doc/texture";
+import type { Frame } from "../core/frames";
 import { repeatOf } from "../render/texture";
 import { planLayerMove, type LayerPlace } from "../doc/layer-move";
 import { cleanAdjust, cropOf, isNeutral, reachFraction } from "../doc/adjust";
@@ -40,7 +41,7 @@ import { renderedPicture, setAdjustPreviewing } from "../render/adjust-image";
 import { DEFAULT_INK, newInk } from "../render/ink";
 import { MITER_LIMIT, NODE, type Arrow, drawnParams, drawnSubs, geometryBounds, type SubPath } from "../doc/path";
 import { fitPolyline, simplifySub } from "../doc/fit-curve";
-import { alignedOutlineOf, outlineOf } from "../doc/outline-stroke";
+import { alignedOutlineOf, joinedOutline, outlineOf } from "../doc/outline-stroke";
 import { divideShapes, pathLookOf } from "../doc/divide";
 import { remadePatterns } from "./pattern";
 import { buildNetwork, regionFillAt, withRegionFill } from "../doc/network";
@@ -106,12 +107,14 @@ export function deleteSelection(doc: DocumentStore, editor: EditorState): string
   if (editor.selection.size && editor.blockEdit()) return null;
   const ids = [...editor.selection].filter((id) => doc.get(id));
   if (!ids.length) return null;
-  // (all that a pattern fill which stays is made of, deleted: hidden instead, or the pattern would be gone, as the fill draws hidden
-  // sources. A part of it goes, and the pattern is made of the rest; what is hidden already is deleted)
+  // (all that an objects fill which stays is made of, deleted: hidden instead, or it would be gone, as it draws hidden
+  // sources. A part of it goes, and the fill is made of the rest; what is hidden already is deleted)
   const going = new Set(ids), used = new Set<ObjectId>();
   for (const o of doc.all()) {
-    const src = !going.has(o.id) && o.kind === "path" && isTexture(o.fill) && o.fill.src.kind === "objects" ? o.fill.src.ids : [];
-    if (src.length && !src.some((id) => doc.get(id) && !going.has(id))) for (const id of src) if (going.has(id)) used.add(id);
+    for (const t of going.has(o.id) ? [] : texturesOf(o)) {
+      const src = t.src.kind === "objects" ? t.src.ids : [];
+      if (src.length && !src.some((id) => doc.get(id) && !going.has(id))) for (const id of src) if (going.has(id)) used.add(id);
+    }
   }
   const kept = [...used].map((id) => doc.get(id)!).filter((o) => !o.hidden);
   for (const o of kept) going.delete(o.id);
@@ -121,7 +124,7 @@ export function deleteSelection(doc: DocumentStore, editor: EditorState): string
   doc.commit(doc.transaction(ids.length === 1 ? "Delete object" : `Delete ${ids.length} objects`, put, [...going]));
   editor.select([]);
   if (!put.length) return null;
-  const say = `${put.length === 1 ? "One item is" : `${put.length} items are`} what a pattern is made of: hidden, not deleted, so the pattern stays. Delete ${put.length === 1 ? "it" : "them"} from Layers to remove the pattern too.`;
+  const say = `${put.length === 1 ? "One item is" : `${put.length} items are`} what an objects fill is made of: hidden, not deleted, so the fill stays. Delete ${put.length === 1 ? "it" : "them"} from Layers to remove the fill too.`;
   editor.message = say;
   editor.changed();
   return say;
@@ -1090,7 +1093,7 @@ export function paintedWithRaw(o: PathObject | TextObject | StrokeObject | Image
   let t: TextObject = o;
   if (patch.fill) {
     const { gradient: _g, ...rest } = t;
-    t = typeof patch.fill === "string" ? { ...rest, color: patch.fill } : isGradient(patch.fill) ? { ...t, gradient: patch.fill } : t;
+    t = typeof patch.fill === "string" ? { ...rest, color: patch.fill } : isGradient(patch.fill) || patch.fill.src.kind === "objects" ? { ...t, gradient: patch.fill } : t; // (letters take no picture of the library)
   }
   if (patch.stroke === null) {
     const { outline: _o, ...rest } = t;
@@ -1929,9 +1932,9 @@ export function convertTextToPath(doc: DocumentStore, editor: EditorState): void
     const { sub, missing: m } = textOutline(o);
     missing += m;
     if (!sub.length) continue;
-    const { kind: _k, md, w: _w, size, color, rot: _r, lineHeight: _l, tracking: _t, align: _a, autoWidth: _f, ...base } = o;
+    const { kind: _k, md, w: _w, size, color, gradient, rot: _r, lineHeight: _l, tracking: _t, align: _a, autoWidth: _f, ...base } = o;
     const plain = plainText(md, MAX_NAME_LENGTH).replace(/\s+/g, " ").trim(); // (the words, not the Markdown: no tags, no marks)
-    const path: PathObject = { ...base, kind: "path", sub, fill: color, stroke: null, width: Math.max(size * 0.05, Number.MIN_VALUE), ...(!base.name && plain ? { name: plain } : {}) };
+    const path: PathObject = { ...base, kind: "path", sub, fill: gradient ?? color, stroke: null, width: Math.max(size * 0.05, Number.MIN_VALUE), ...(!base.name && plain ? { name: plain } : {}) };
     made.push(homeObject(normalizeUnit(path), doc.space));
   }
   if (!made.length) {
@@ -1944,8 +1947,14 @@ export function convertTextToPath(doc: DocumentStore, editor: EditorState): void
   editor.changed();
 }
 
-const strokable = (doc: DocumentStore, editor: EditorState): PathObject[] => selected(doc, editor).filter((o): o is PathObject => o.kind === "path" && o.stroke !== null && !o.result && !o.container && o.sub.length > 0);
-export const canOutlineStroke = (doc: DocumentStore, editor: EditorState): boolean => strokable(doc, editor).length > 0;
+/** A pen stroke as an open path of the same colour and width, with round ends (curve fitting within a quarter of the width). */
+function lineOfStroke(o: StrokeObject, doc: DocumentStore): PathObject {
+  const { kind: _k, points: _pts, color, rot: _r, ...base } = o;
+  return homeObject(normalizeUnit({ ...base, kind: "path", sub: [fitPolyline(strokePoints(o), Math.max(o.width / 4, Number.MIN_VALUE))], fill: null, stroke: color, width: o.width } as PathObject), doc.space) as PathObject;
+}
+/** The selected lines whose outline can be made a shape or given a width profile: paths, and pen strokes as paths. */
+const strokable = (doc: DocumentStore, editor: EditorState): PathObject[] => selected(doc, editor).flatMap((o) => (o.kind === "path" && o.stroke !== null && !o.result && !o.container && o.sub.length > 0 ? [o] : o.kind === "stroke" && !o.locked && o.points.length >= 4 ? [lineOfStroke(o, doc)] : []));
+export const canOutlineStroke = (doc: DocumentStore, editor: EditorState): boolean => selected(doc, editor).some((o) => (o.kind === "path" && o.stroke !== null && !o.result && !o.container && o.sub.length > 0) || (o.kind === "stroke" && !o.locked && o.points.length >= 4));
 
 /**
  * Make the stroke of the picked paths a shape (ADR 0143), with a width profile when one is given (a taper). A path with no fill becomes
@@ -1965,7 +1974,7 @@ export function outlineStroke(doc: DocumentStore, editor: EditorState, given?: W
     const turned: PathObject = o.rot ? { ...flat, sub: pathSubs(o) } : o;
     const aligned = alignedOutlineOf(turned, profile);
     if (!aligned) editor.message = "That outline could not be made inside or outside the edge; it is centred.";
-    const sub = aligned ?? outlineOf(turned, profile);
+    const sub = joinedOutline(aligned ?? outlineOf(turned, profile), o.width);
     if (!sub.length) continue;
     const { profile: _pf, net: _nt, regions: _rg, join: _j, cap: _c, align: _a, dash: _d, dashOffset: _do, arrowStart: _as, arrowEnd: _ae, miterAngle: _m, shape: _s, params: _p, radius: _r, base: _b, initial: _i, evenodd: _e, rot: _rot, sub: _sub, fill, stroke, ...keep } = o;
     const shape: PathObject = { ...keep, kind: "path", sub, fill: stroke, stroke: null, width: o.width };
@@ -2058,11 +2067,7 @@ export function simplifySelection(doc: DocumentStore, editor: EditorState): void
 /** Pen strokes as open paths of the same colour and width, with round ends (curve fitting within a quarter of the width): editable with Edit nodes. One undo step. */
 export function strokeToPath(doc: DocumentStore, editor: EditorState): void {
   if (editor.blockEdit()) return;
-  const made = penStrokes(doc, editor).map((o): CanvasObject => {
-    const { kind: _k, points: _pts, color, rot: _r, ...base } = o;
-    const path: PathObject = { ...base, kind: "path", sub: [fitPolyline(strokePoints(o), Math.max(o.width / 4, Number.MIN_VALUE))], fill: null, stroke: color, width: o.width };
-    return homeObject(normalizeUnit(path), doc.space);
-  });
+  const made = penStrokes(doc, editor).map((o) => lineOfStroke(o, doc));
   if (!made.length) return;
   doc.commit(doc.transaction(made.length === 1 ? "Stroke to path" : `${made.length} pen strokes to paths`, made));
   editor.changed();
@@ -2152,7 +2157,7 @@ export function linkedCopy(doc: DocumentStore, editor: EditorState, avg: (ids: r
   const ids = withDescendants(doc.all(), roots.map((o) => o.id)), parent = roots.every((o) => o.parent === roots[0]!.parent) ? roots[0]!.parent : undefined;
   if (ids.length > MAX_SOURCE_OBJECTS) return `A linked copy is of at most ${MAX_SOURCE_OBJECTS.toLocaleString()} items.`;
   const obj: PathObject = {
-    id: newObjectId(), kind: "path", ...(t.frame === doc.space.world ? {} : { frame: t.frame }), anchor: { x: D.add(t.max.x, D.shift(D.fromNumber(w * 0.1), unit)), y: t.min.y }, unit, z: doc.topZ() + 1, opacity: 1, attachmentTargetId: null,
+    id: newObjectId(), kind: "path", ...(t.frame === doc.space.world ? {} : { frame: t.frame }), anchor: parent === undefined ? freeRight(doc, t.frame, { x: t.max.x, y: t.min.y }, w, h, unit) : { x: D.add(t.max.x, D.shift(D.fromNumber(w * 0.1), unit)), y: t.min.y }, unit, z: doc.topZ() + 1, opacity: 1, attachmentTargetId: null,
     sub: rectSubs(0, 0, w, h), fill: { ...newTexture({ kind: "objects", ids }, avg(ids)), mode: "fit" }, stroke: null, width: Math.max(w, h) / 200, shape: "rect", name: `Copy of ${t.name}`.slice(0, 200), ...(parent !== undefined ? { parent } : {}),
   };
   const made = homeObject(normalizeUnit(obj), doc.space);
@@ -2162,17 +2167,31 @@ export function linkedCopy(doc: DocumentStore, editor: EditorState, avg: (ids: r
   return null;
 }
 
-/** The selected shape's pattern as one seamless tile, a rectangle beside it: exported, it repeats edge to edge. Why not, when it cannot be. */
-export function seamlessTile(doc: DocumentStore, editor: EditorState): string | null {
+/** The nearest place to the right of `at` where `w` × `h` (units of 2^`unit`) covers nothing on the canvas. */
+function freeRight(doc: DocumentStore, frame: Frame, at: { x: D.Dyadic; y: D.Dyadic }, w: number, h: number, unit: number): { x: D.Dyadic; y: D.Dyadic } {
+  const long = (n: number): D.Dyadic => D.shift(D.fromNumber(n), unit), gap = long(Math.max(w, h) * 0.05), bottom = D.add(at.y, long(h));
+  const there = [...doc.all()].filter((o) => !o.hidden && (o.frame ?? doc.space.world) === frame).map(worldBounds).filter((b) => D.cmp(b.min.y, bottom) < 0 && D.cmp(b.max.y, at.y) > 0).sort((a, b) => D.cmp(a.min.x, b.min.x));
+  let x = D.add(at.x, gap);
+  for (const b of there) if (D.cmp(b.max.x, x) > 0 && D.cmp(b.min.x, D.add(x, long(w))) < 0) x = D.add(b.max.x, gap); // (leftmost first: what was passed is never met again)
+  return { x, y: at.y };
+}
+
+/**
+ * The selected shape's pattern as one seamless tile, a rectangle in the free room beside it: exported, it repeats edge to edge. `cells`: it
+ * comes round after this many motifs across and down, a smaller tile of a pattern that needs many. `at`: its top left corner, and the sheet it is on. Why not, when it cannot be.
+ */
+export function seamlessTile(doc: DocumentStore, editor: EditorState, cells?: number, at?: { x: D.Dyadic; y: D.Dyadic; frame: Frame; sheet?: ObjectId }): string | null {
   if (editor.blockEdit()) return "The canvas cannot be changed now.";
   const o = selected(doc, editor).find((x): x is PathObject => x.kind === "path" && isTexture(x.fill) && x.fill.mode === "tile");
-  if (!o || !isTexture(o.fill)) return "Select a shape filled with a repeated pattern.";
-  const r = repeatOf(o, o.fill);
-  if (!r) return "Rings and kaleidoscopes do not repeat: choose another grid for a seamless tile.";
+  if (!o || !isTexture(o.fill)) return "Select a shape with a repeated objects fill.";
+  if (!repeats(o.fill)) return o.fill.across ? "A pattern that changes across its shape does not repeat: set that to none for a seamless tile." : "Rings, a kaleidoscope and a border do not repeat: choose another grid for a seamless tile.";
+  const r = repeatOf(o, cells ? { ...o.fill, vary: { ...varyOf(o.fill), repeat: cells } } : o.fill);
+  if (!r) return "Its objects cannot be drawn now.";
   if (!(r.fill.scale >= MIN_SCALE && r.fill.scale <= MAX_SCALE)) return "Its tiles are too small or too large for that.";
   const b = worldBounds(o), { rot: _r, groups: _g, groupNames: _n, parent: _p, shape: _s, params: _pa, radius: _ra, base: _b, initial: _i, backdrop: _bd, adjust: _a, boolOps: _bo, result: _re, gen: _ge, evenodd: _e, styles: _st, ...rest } = o;
-  const gap = D.shift(D.fromNumber(Math.max(r.w, r.h) * 0.05), o.unit);
-  const made = homeObject(normalizeUnit({ ...rest, id: newObjectId(), anchor: { x: D.add(b.max.x, gap), y: b.min.y }, z: doc.topZ() + 1, opacity: 1, sub: rectSubs(0, 0, r.w, r.h), shape: "rect", fill: r.fill, stroke: null, name: "Seamless tile" } as PathObject), doc.space);
+  const frame = o.frame ?? doc.space.world, put = at ?? freeRight(doc, frame, { x: b.max.x, y: b.min.y }, r.w, r.h, o.unit), home = at?.frame ?? frame;
+  const { frame: _f, ...plain } = rest;
+  const made = homeObject(normalizeUnit({ ...plain, ...(home === doc.space.world ? {} : { frame: home }), ...(at?.sheet !== undefined ? { parent: at.sheet } : {}), id: newObjectId(), anchor: { x: put.x, y: put.y }, z: doc.topZ() + 1, opacity: 1, sub: rectSubs(0, 0, r.w, r.h), shape: "rect", fill: r.fill, stroke: null, name: "Seamless tile" } as PathObject), doc.space);
   doc.commit(doc.transaction("Make a seamless tile", [made]));
   editor.select([made.id]);
   editor.message = "A seamless tile, beside the shape: export it, and it repeats edge to edge.";

@@ -271,13 +271,13 @@ function looksOf(c: Drawing, o: CanvasObject, items: boolean): Record<string, un
     rotation: round((radiansFromAngle(o.rot ?? 0) * 180) / Math.PI), opacity: o.opacity,
     ...(o.blend ? { blend: o.blend } : {}), ...(o.adjust ? { adjust: o.adjust } : {}),
     clippedBy: ancestorsOf((id) => doc.get(id), o).filter((a) => a.container.clip).map((a) => a.id),
-    ...(o.kind === "path" ? { fill: fillTold(doc, o.fill), stroke: o.stroke, lineWidth: o.stroke === null || px === null ? null : round(o.width * px), cap: o.cap ?? "round", join: o.join ?? "round", closed: o.sub.every((s) => s.closed), nodes: o.sub.reduce((n, s) => n + s.n.length / NODE, 0) } : {}),
+    ...(o.kind === "path" ? { fill: fillTold(doc, o.fill), stroke: fillTold(doc, o.stroke), lineWidth: o.stroke === null || px === null ? null : round(o.width * px), cap: o.cap ?? "round", join: o.join ?? "round", closed: o.sub.every((s) => s.closed), nodes: o.sub.reduce((n, s) => n + s.n.length / NODE, 0) } : {}),
     ...(o.kind === "stroke" ? { stroke: o.color, lineWidth: px === null ? null : round(o.width * px), points: o.points.length / 2 } : {}),
-    ...(o.kind === "text" ? { text: o.md, letters: boxRow(ink()), size: px === null ? null : round(o.size * px), color: o.gradient ?? o.color, font: o.assetId ?? null, align: o.align ?? "left", lineHeight: o.lineHeight ?? 1.3, tracking: o.tracking ?? 0, autoWidth: !!o.autoWidth } : {}),
+    ...(o.kind === "text" ? { text: o.md, letters: boxRow(ink()), size: px === null ? null : round(o.size * px), color: fillTold(doc, o.gradient ?? null) ?? o.color, font: o.assetId ?? null, align: o.align ?? "left", lineHeight: o.lineHeight ?? 1.3, tracking: o.tracking ?? 0, autoWidth: !!o.autoWidth } : {}),
   };
 }
 
-/** A fill as an agent reads it: the items of a pattern by their groups and sheets, as it was asked for, not one by one. */
+/** A paint as an agent reads it: the items of an objects fill by their groups and sheets, as it was asked for, not one by one. */
 export function fillTold(doc: DocumentStore, fill: PathObject["fill"]): PathObject["fill"] {
   if (!isTexture(fill)) return fill;
   const told = (ids: readonly string[]): string[] => motifsOf(doc, ids).flatMap((m) => {

@@ -20,7 +20,7 @@ import type { Block, BlockType, Span } from "../text/markdown";
 import { SCALE_RANGE, MAX_MARKDOWN_LENGTH, decorated, isLinkUrl, linkUrlOf, listed, parse, serialize } from "../text/markdown";
 import { BLOCK_GAP, BLOCK_SCALE, BULLETS, ITEM_GAP, LINE_HEIGHT, LIST_INDENT, MARK_AT, TASK_BOX, layoutOf } from "../text/layout";
 import { contrastRatio, parseHex, prefersDarkText } from "../colour-picker/colour";
-import { paintCss } from "../doc/paint";
+import { paintCss, isGradient } from "../doc/paint";
 import { NEW_TEXT_PX, fitWidth, lookOf, withLook } from "../text/text-style";
 import type { TextLook } from "../text/text-style";
 import { FALLBACK_FAMILY, faceStyleOf, familyFor, hashOfFamily } from "../text/fonts";
@@ -222,7 +222,7 @@ export function mountTextEditor(
     box.style.setProperty("paint-order", target.outline ? "stroke fill" : "");
     // (a gradient fills the words that have no colour of their own, as on the canvas; on a card the card's colour is the box's background)
     // shortcut: a gradient text on a card shows its first colour while typed, until the card is drawn by its own layer
-    const grad = target.gradient && !target.card;
+    const grad = isGradient(target.gradient) && !target.card; // (objects repeated over the letters: their plain colour while typed)
     box.style.background = target.card ? target.card.fill : ""; // (before the gradient, which it would take away)
     box.style.backgroundImage = grad ? paintCss(target.gradient!) : "";
     box.style.setProperty("background-clip", grad ? "text" : "");
