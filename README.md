@@ -1714,7 +1714,8 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 | Right click | A note of the list: **Open**, **Open in tab**, **Open beside**, **Show in Library**, **Delete** (Undo brings it back). An event: **Edit**, **Delete**. A day: **New event**, **Day note**. A task: its **⋯** menu |
 | A note open while it changes elsewhere | A task ticked on Tasks, Kanban or Calendar, or the file changed in another app: the open note shows it at once while nothing is typed in it; with words typed, saving asks first |
 | The first time | The view reads every note once, in quiet moments, saying how many are read |
-| Hidden and other notes together | While the hidden items are open (their password given, or in hidden mode), the sidebar has a part for the other kind under the rest: **Hidden** (or, in hidden mode, **Not hidden**) with its notes' folders and tags. The list shows both kinds, a hidden note marked by a closed eye; a note made while that part is chosen is of its kind. Locking the hidden items closes their notes and takes the part away. What is done to a hidden folder (rename, move, delete) is done in the Library |
+| **Focus mode** (the status bar's button) | The note alone: the sidebar and the notes list are hidden, and stay hidden the next time, until it is pressed again |
+| Hidden and other notes together | While the hidden items are open (their password given, or in hidden mode), the sidebar has two sections for the other kind under the rest: **Hidden folders** and **Hidden tags** (in hidden mode, **Not hidden folders** and **Not hidden tags**). The list shows both kinds, a hidden note marked by a closed eye; a note made while that part is chosen is of its kind. Locking the hidden items closes their notes and takes the part away. What is done to a hidden folder (rename, move, delete) is done in the Library |
 | **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |
 
 #### Tabs and splits
@@ -1766,7 +1767,7 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | A card's day | Shows on the card, with its reminder, as the Tasks page shows a task's; a card ticked counts as done |
 | A long card | Cut with a fade, and **Show all** under it (**Show less** folds it again) |
 | **Alt+arrows** on a card | Up and down in its column, left and right to the next column; Enter opens it |
-| A kanban's **⋯** in the sidebar (or a right click) | **Rename**, **Duplicate**, **Export**, **Open as text**, **Show in Library**, **Delete** (asked first) |
+| A kanban's **⋯** in the sidebar (or a right click) | **Rename**, **Duplicate**, **Export**, **Import kanban**, **Open as text**, **Show in Library**, **Delete** (asked first) |
 | The two buttons under a column | Add a card at its top or at its end, written in place: Enter adds it and starts the next, Escape stops (`#tags` in it are its tags) |
 | Click a column's name | Rename it in place (Enter or Escape keeps it) |
 | **+** after the last column | Adds a column, its name written in place |
@@ -1778,8 +1779,8 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | A tag above the columns | Shows only the cards with that `#tag` (several: every one; again: all); a card added then gets them too. The tags stay on one row, scrolled sideways with the wheel |
 | **Titles only** | Each card's title alone, without its content and tags |
 | **Text** | The kanban's Markdown, in the notes editor |
-| **Import** (beside **+ Kanban**) | A kanban from CryptPad (its exported `.json`), from Trello (its `.json`), or a kanban note (`.md`), made a kanban note: columns, cards, their content, tags and colours |
-| **Export** (beside **Import**) | The kanban shown, as **Kanban JSON** (`.json`, which CryptPad's kanban imports) or as its note (`.md`) |
+| **Import kanban** (a kanban's **⋯**, or the page with no kanban yet) | A kanban from CryptPad (its exported `.json`), from Trello (its `.json`), or a kanban note (`.md`), made a kanban note: columns, cards, their content, tags and colours |
+| **Export** (a kanban's **⋯**) | That kanban, as **Kanban JSON** (`.json`, which CryptPad's kanban imports) or as its note (`.md`) |
 
 A card is a card, not a task: it is not listed on the Tasks page nor shown on the calendar (a task belongs in a note). A card's day written by Obsidian's Kanban (`@{2026-12-20}`, `@@{09:30}`) is read and written back the same way. Every change shows at once and is saved behind it. A colour is kept in the file as a comment no Markdown app shows. A kanban opens as a kanban in the library's viewer and beside a canvas too.
 

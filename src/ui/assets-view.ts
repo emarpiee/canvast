@@ -269,7 +269,7 @@ const SIDE_SORT_LOOK: Record<SideSort, { word: string; icon: string }> = {
 };
 /** The most items dragged out of the app at once (each is looked up when the pointer goes down). */
 const MAX_DRAG_OUT = 1000;
-const SIDE_SHOWN = { folders: 8, types: 8, tags: 12, ctags: 12, saved: 8 } as const;
+const SIDE_SHOWN = { folders: 8, types: 8, tags: 12, ctags: 12, saved: 8, otherFolders: 8, otherTags: 12 } as const;
 /** How many loaded thumbnails are kept ready to show again. */
 // (each address holds its thumbnail's bytes: enough for a few screens of cards to come back at once, not a whole session's browsing)
 const THUMB_URLS_KEPT = 600;
@@ -2177,7 +2177,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
    * part of their own under the rest, with their folders and tags, so both are seen and written without leaving or entering hidden mode.
    * Their rows only choose (no menus, no drag): what is done to a hidden folder is done in the Library.
    */
-  const otherKindSection = (whole: CatalogListing, item: (key: string, label: string, n: number | null, o?: { depth?: number; icon?: string; cls?: string; title?: string }) => string, section: (id: string, title: string, add: string, body: string) => string): string => {
+  const otherKindSection = (whole: CatalogListing, item: (key: string, label: string, n: number | null, o?: { depth?: number; icon?: string; cls?: string; title?: string }) => string, section: (id: string, title: string, add: string, body: string) => string, capped: (id: keyof typeof SIDE_SHOWN, rows: Array<{ html: string; active: boolean }>) => string): string => {
     if (!hiddenMode && !assets.revealing) return "";
     const hid = !hiddenMode;
     const notes = whole.entries.filter((e) => noteKindOf(e.name) && meta(e).hidden === hid && e.present !== false);
@@ -2185,11 +2185,16 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const c = countSideOf(notes, allFolders, hid, concealedIds);
     const holding = allFolders.filter((f) => (c.folders.get(f.id) ?? 0) > 0).sort((a, b) => a.name.localeCompare(b.name));
     const ids = new Set(holding.map((f) => f.id));
+    const row = (key: string, html: string) => ({ html, active: scope === key });
+    // (each top folder with the ones under it is one row of the list, so a long list shows its first ones)
     const tree = (parent: string | null, depth: number): string =>
       holding.filter((f) => (f.parentId && ids.has(f.parentId) ? f.parentId : null) === parent).map((f) => item(`${OTHER}folder:${f.id}`, esc(f.name), c.folders.get(f.id) ?? 0, { depth, icon: ICONS.folder, cls: "tree-row" }) + tree(f.id, depth + 1)).join("");
-    const tags = [...c.tags].sort((a, b) => a[1].label.localeCompare(b[1].label)).map(([k, t]) => item(`${OTHER}tag:${k}`, `#${esc(t.label)}`, t.n, { icon: ICONS.tag, cls: "is-tag" })).join("");
+    const folderRows = holding.filter((f) => !f.parentId || !ids.has(f.parentId)).map((f) => row(`${OTHER}folder:${f.id}`, item(`${OTHER}folder:${f.id}`, esc(f.name), c.folders.get(f.id) ?? 0, { depth: 0, icon: ICONS.folder, cls: "tree-row" }) + tree(f.id, 1)));
+    const tags = capped("otherTags", [...c.tags].sort((a, b) => a[1].label.localeCompare(b[1].label)).map(([k, t]) => row(`${OTHER}tag:${k}`, item(`${OTHER}tag:${k}`, `#${esc(t.label)}`, t.n, { cls: "is-tag" }))));
     const word = hid ? "Hidden" : "Not hidden";
-    return section("other-kind", word, "", `<ul class="side-list" data-testid="other-kind">${item(`${OTHER}all`, hid ? "All hidden notes" : "All other notes", notes.length, { icon: hid ? ICONS.eyeClosed : ICONS.notebookPen, title: hid ? "The hidden notes, beside the others" : "The notes that are not hidden" })}${tree(null, 0)}${tags}</ul>`);
+    // (two sections, as the folders and the tags above them: their folders with all of them first, then their tags)
+    return section("other-folders-kind", `${word} folders`, "", `<ul class="side-list" data-testid="other-kind">${item(`${OTHER}all`, hid ? "All hidden notes" : "All other notes", notes.length, { icon: hid ? ICONS.eyeClosed : ICONS.notebookPen, title: hid ? "The hidden notes, beside the others" : "The notes that are not hidden" })}${capped("otherFolders", folderRows)}</ul>`)
+      + (tags ? section("other-tags-kind", `${word} tags`, "", `<ul class="${su().tagsInline ? "tag-cloud" : "side-list"}" data-testid="other-kind-tags">${tags}</ul>`) : "");
   };
   const renderSide = (): void => {
     requestAnimationFrame(markSide);
@@ -2458,7 +2463,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
             ${canvasTagSection.rows || `<li class="side-empty">${canvasTagSection.empty ?? "No tags on canvases yet. Tag items on a canvas (Layers panel)."}</li>`}
           </ul>`,
         )}
-        ${notesOnly ? otherKindSection(whole, item, section) : ""}
+        ${notesOnly ? otherKindSection(whole, item, section, capped) : ""}
         ${!notesOnly && savedRows.length ? section("saved", "Saved searches", savedRows.length > 1 ? sortBtn("saved") : "", `<ul class="side-list" data-testid="side-saved">${capped("saved", savedRows)}</ul>`) : ""}
       </div>`;
     // Drawn again only when something in it changed (a redraw for a pick or a look read leaves it, its scroll and its input alone).

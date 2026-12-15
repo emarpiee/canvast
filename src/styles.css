@@ -3831,6 +3831,8 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .pl-head-undo { display: flex; gap: var(--s-1); flex: none; }
 .pl-head-actions { display: flex; gap: var(--s-4); margin-left: auto; }
 .pl-page { flex: 1; min-height: 0; display: flex; gap: var(--near); }
+/* Focus mode (the status bar's button): the note alone, its sidebar and the notes list hidden (on a small screen, the list still opens from ←) */
+.pl-view.is-focus .pl-page[data-page="notes"] > :is(.pl-side, .col-grip), .pl-view.is-focus:not(.show-list) .pl-page[data-page="notes"] > .pl-list { display: none; }
 .pl-page[hidden] { display: none; }
 .pl-page[data-loading]::after { content: attr(data-loading); margin: auto; color: var(--hud-muted); }
 .pl-page[data-loading] > * { display: none; }

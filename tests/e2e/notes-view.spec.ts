@@ -96,6 +96,15 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await expect(shown).toContainText("paper");
   await expect(view(p).locator(".pl-note.is-open")).toHaveCount(2);
   await expect(view(p).locator(".pl-note.is-focused")).toContainText("Shopping");
+  // Focus mode (the status bar's button): the note alone, the sidebar and the notes list hidden until it is pressed again.
+  const focusBtn = p.getByTestId("planner-statusbar").locator("[data-notes-focus]");
+  await focusBtn.click();
+  await expect(focusBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(view(p).locator('[data-page="notes"] > .pl-list')).toBeHidden();
+  await expect(view(p).locator('[data-page="notes"] > .pl-side')).toBeHidden();
+  await expect(shown).toContainText("paper");
+  await focusBtn.click();
+  await expect(view(p).locator('[data-page="notes"] > .pl-list')).toBeVisible();
   await view(p).locator("[data-details-toggle]").first().click();
   await expect(view(p).locator(".pl-details")).toContainText("Shopping");
   await tabsOf.first().click();

@@ -121,7 +121,8 @@ export class BoardView {
     this.state = { cards: flat.length, done: flat.filter((x) => x.card.checked).length, shown: flat.filter((x) => shows(x.p)).length };
     this.onState?.(this.state);
     const widths = this.store.deps.settings.get("planner.widths");
-    const bar = `<div class="pl-board-bar"><div class="pl-board-tags">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}</div><label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label></div>`;
+    // (Titles only first, under the kanban's name; its tags after it)
+    const bar = `<div class="pl-board-bar"><label class="pl-board-titles" title="Each card's words only"><input type="checkbox" data-titles-only data-view-state ${this.titlesOnly ? "checked" : ""}> Titles only</label><div class="pl-board-tags">${[...all].sort().map((tag) => `<button type="button" class="tag-chip is-filter" data-board-tag="${esc(tag)}" data-view-state aria-pressed="${this.tags.has(tag)}" title="Show only the cards with #${esc(tag)}">#${esc(tag)}</button>`).join("")}</div></div>`;
     // (a column is a panel with its head, its cards inside it, and two buttons under it, add at the top and at
     // the end; a card is its title with its pencil, its content drawn as a note's, its tags; a + after the columns adds one)
     const html = `${bar}<div class="pl-board${this.titlesOnly ? " is-titles" : ""}" data-testid="board">${b.columns

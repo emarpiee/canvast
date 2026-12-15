@@ -224,6 +224,8 @@ export const SETTINGS = {
   "planner.systemAlarms": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "planner.keepRunning": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "planner.weekStart": { scope: "device", default: "monday", validate: oneOf("monday", "sunday"), effect: "immediate" } as Def<"monday" | "sunday">,
+  // (the Notes page with only its note: the sidebar and the notes list hidden, kept for the next time)
+  "planner.focus": { scope: "device", default: false, validate: (v: unknown) => (typeof v === "boolean" ? v : undefined), effect: "immediate" } as Def<boolean>,
   "planner.calView": { scope: "device", default: "month", validate: oneOf("month", "week", "agenda"), effect: "immediate" } as Def<"month" | "week" | "agenda">,
   "planner.inbox": { scope: "workspace", default: "Inbox", validate: text(120), effect: "immediate" } as Def<string>,
   /** The alarms rung and snoozed, and when they were last looked for (JSON, written by the alarms themselves). */

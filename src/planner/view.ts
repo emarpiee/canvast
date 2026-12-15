@@ -185,11 +185,13 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const notesStatus = (n: number): void => {
     const name = focused()?.name;
     const r = name ? store.named(name) : undefined;
+    const focus = settings.get("planner.focus");
     setStatus(bar, [
       esc(plural(n, noteKind === "boards" ? "kanban" : "note")),
       r && r.kind !== "board" && esc(plural(store.words(r.hash), "word")),
       r && esc(`Changed ${new Date(r.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`),
-    ]);
+    ], `<button type="button" class="layer-btn" data-notes-focus data-command="settings.set" aria-pressed="${focus}" aria-label="Focus mode" title="${focus ? "Show the sidebar and the notes list again" : "Only the note: hide the sidebar and the notes list"}">${ICONS.panelLeft}</button>`);
+    root.classList.toggle("is-focus", focus);
   };
   const place: ViewPlace = {
     root: () => $("[data-editor]"),
@@ -427,7 +429,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       pageBoard?.destroy();
       pageBoard = null;
       setStatus(bar, [esc(plural(0, "kanban"))], "");
-      page.innerHTML = emptyHtml(ICONS.columns3, "No kanban yet", ["A kanban is a note of columns and cards: drag cards from one column to the next.", `<button type="button" class="assets-btn" data-new-board data-command="planner.newBoard">${ICONS.plus}New kanban</button>`]);
+      page.innerHTML = emptyHtml(ICONS.columns3, "No kanban yet", ["A kanban is a note of columns and cards: drag cards from one column to the next.", `<button type="button" class="assets-btn" data-new-board data-command="planner.newBoard">${ICONS.plus}New kanban</button> <button type="button" class="assets-btn" data-import-board data-command="planner.importBoard">${ICONS.arrowDownToLine}Import kanban</button>`]);
       return;
     }
     if (pageBoard?.hash !== row.hash || !page.contains(page.querySelector(".pl-board-title"))) {
@@ -440,6 +442,18 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (pageBoard.state) boardStatus(pageBoard.state);
   };
 
+  /** A kanban from a file: it is chosen, then read; its text goes to planner.importBoard. */
+  const importBoard = (): void => {
+    const pick = document.createElement("input");
+    pick.type = "file";
+    pick.accept = ".json,.md,application/json,text/markdown";
+    // commands: planner.importBoard (the chosen file's text)
+    pick.addEventListener("change", () => {
+      const f = pick.files?.[0];
+      if (f) void f.text().then((text) => pressCommand("planner.importBoard", { text, name: f.name }));
+    });
+    pick.click();
+  };
   /** A kanban's own menu (its ⋯ in the sidebar, a right click on it): rename, duplicate, export, its text, the Library, delete. */
   const boardMenu = (anchor: HTMLElement, hash: string): void => {
     const r = store.row(hash);
@@ -457,6 +471,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         { label: "Kanban JSON (.json)", icon: ICONS.download, hint: "Opens in other kanban apps", command: "planner.exportBoard", run: () => void pressCommand("planner.exportBoard", { board: r.hash, format: "json" }) },
         { label: "Markdown (.md)", icon: ICONS.fileText, hint: "The kanban note itself", command: "planner.exportBoard", run: () => void pressCommand("planner.exportBoard", { board: r.hash, format: "md" }) },
       ] },
+      { label: "Import kanban", icon: ICONS.arrowDownToLine, hint: "Another, from a .json or .md file", command: "planner.importBoard", run: importBoard },
       { label: "Open as text", icon: ICONS.fileText, hint: "Its note, in the notes editor", command: "go.notes", run: () => void show("notes", {}).then(() => openNote(r.hash, "tab", true)) },
       { label: "Show in Library", icon: ICONS.images, hint: "Its file among the others", command: "go.library", run: () => h.showInLibrary(r.hash) },
       { label: "Delete", icon: ICONS.trash2, hint: "Its note, with its cards", danger: true, sep: true, command: "planner.removeBoard", run: () => void confirmDialog({ title: `Delete “${r.title}”?`, lines: [`Its ${plural(store.tasksOf(r.hash).length, "card")} go with it.`], confirmLabel: "Delete", danger: true }).then((yes) => {
@@ -512,7 +527,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     const b = (attrs: string, icon: string, label: string, title: string): string => `<button type="button" class="assets-btn" ${attrs} title="${esc(title)}">${icon}${esc(label)}</button>`;
     morph(a, tab === "notes" ? b('data-new-note="" data-command="planner.newNote"', ICONS.plus, "Note", "A new note") + b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note: a journal, its tasks")
       : tab === "tasks" ? b('data-today-note data-command="planner.openDay"', ICONS.calendarDays, "Today", "Today's note")
-      : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Kanban", "A new kanban") + b('data-import-board data-command="planner.importBoard"', ICONS.arrowDownToLine, "Import", "A kanban from a .json or a .md file") + (store.rows.some((r) => r.kind === "board") ? b('data-export-board aria-haspopup="menu" data-command="planner.exportBoard"', ICONS.download, "Export", "The kanban shown, as a .json or a .md") : "")
+      : tab === "boards" ? b('data-new-board data-command="planner.newBoard"', ICONS.plus, "Kanban", "A new kanban") // (import and export: a kanban's ⋯ menu)
       : b('data-new-event data-command="planner.saveEvent"', ICONS.plus, "Event", "A new event") + b('data-new-cal data-command="planner.newCalendar"', ICONS.calendarDays, "Calendar", "A new calendar file"));
     search.placeholder = tab === "calendar" ? "Search events" : tab === "boards" ? "Search cards" : tab === "tasks" ? "Search tasks" : "Search notes";
   };
@@ -616,27 +631,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (nn) return void pressCommand("planner.newNote", { folder: nn.dataset["newNote"] || folderNow(), ...(h.library.sideHidden() ? { hidden: true } : {}) });
     if (t.closest("[data-today-note]")) return void pressCommand("planner.openDay", { day: today() });
     if (t.closest("[data-new-board]")) return void pressCommand("planner.newBoard", {});
-    if (t.closest("[data-import-board]")) {
-      // (the file is chosen, then read: its text goes to planner.importBoard)
-      const pick = document.createElement("input");
-      pick.type = "file";
-      pick.accept = ".json,.md,application/json,text/markdown";
-      // commands: planner.importBoard (the chosen file's text)
-      pick.addEventListener("change", () => {
-        const f = pick.files?.[0];
-        if (f) void f.text().then((text) => pressCommand("planner.importBoard", { text, name: f.name }));
-      });
-      return void pick.click();
-    }
-    const exp = t.closest<HTMLElement>("[data-export-board]");
-    if (exp) {
-      const r = store.named(boardName);
-      if (!r) return;
-      return void openMoreMenu(exp, [
-        { label: "Kanban JSON (.json)", icon: ICONS.download, hint: "Opens in other kanban apps", command: "planner.exportBoard", run: () => pressCommand("planner.exportBoard", { board: r.hash, format: "json" }) },
-        { label: "Markdown (.md)", icon: ICONS.fileText, hint: "The kanban note itself", command: "planner.exportBoard", run: () => pressCommand("planner.exportBoard", { board: r.hash, format: "md" }) },
-      ], "Export");
-    }
+    if (t.closest("[data-import-board]")) return importBoard();
     if (t.closest("[data-new-cal]")) return void pressCommand("planner.newCalendar", {});
     const opn = t.closest<HTMLElement>("[data-open-note]");
     if (opn) return void pressCommand("go.notes", { tab: "notes", open: opn.dataset["openNote"]! });
@@ -679,6 +674,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       calStep(Number(mo.dataset["month"]));
       return renderCalendar();
     }
+    if (t.closest("[data-notes-focus]")) return void (setSetting("planner.focus", !settings.get("planner.focus")), render());
     const cv = t.closest<HTMLElement>("[data-cal-view]");
     if (cv) {
       void setSetting("planner.calView", cv.dataset["calView"] as "month" | "week" | "agenda");
