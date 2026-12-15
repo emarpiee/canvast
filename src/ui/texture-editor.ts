@@ -7,7 +7,7 @@ import { esc } from "./format";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { ICONS } from "./icons";
 import type { TextureMode, TextureSource, TexturePaint, TextureVary, TileAlign, TileType, VaryOrder } from "../doc/texture";
-import { LOOKS, MAX_COLOURS, MIN_FILLER, isRadial, withLook, MAX_SCALE, MAX_SPACING, MIN_SPACING, MAX_VARY_JITTER, MAX_VARY_ROTATION, MAX_VARY_SIZE, MAX_VARY_SKIP, MIN_SCALE, TEXTURE_MODES, TILE_ALIGNS, TILE_TYPES, noVary , newTexture } from "../doc/texture";
+import { varyOf, LOOKS, MAX_COLOURS, MIN_FILLER, isRadial, withLook, MAX_SCALE, MAX_SPACING, MIN_SPACING, MAX_VARY_JITTER, MAX_VARY_ROTATION, MAX_VARY_SIZE, MAX_VARY_SKIP, MIN_SCALE, TEXTURE_MODES, TILE_ALIGNS, TILE_TYPES, noVary , newTexture } from "../doc/texture";
 import { pressCommand } from "../commands/registry";
 import { morph } from "./redraw";
 
@@ -98,7 +98,11 @@ const CHOICES: readonly Choice[] = [
 /** The small motifs in the gaps. */
 const FILLER_SIZE: Field = { key: "fsize", label: "Filler size %", min: MIN_FILLER * 100, max: 100, step: 1, tiled: true, get: (t) => (t.filler?.size ?? 0.3) * 100, set: (t, v) => (t.filler ? { ...t, filler: { ...t.filler, size: clamp(v / 100, MIN_FILLER, 1) } } : t) };
 const VARY_CHOICES: readonly Choice[] = [
-  { key: "veach", label: "Copies of", tiled: true, objects: true, items: [["each", "Each object"], ["all", "The arrangement"]], get: (t) => (t.vary && !t.vary.each ? "all" : "each"), set: (t, v) => withVary(t, { each: v === "each" }) },
+  { key: "veach", label: "Copies of", tiled: true, objects: true, items: [["all", "The arrangement"], ["each", "Each object"], ["parts", "Each shape"]], get: (t) => (!varyOf(t).each ? "all" : t.src.kind === "objects" && t.src.parts ? "parts" : "each"), set: (t, v) => {
+    if (t.src.kind !== "objects") return t;
+    const { parts: _p, ...src } = t.src;
+    return withVary({ ...t, src: v === "parts" ? { ...src, parts: true } : src }, { each: v !== "all" });
+  } },
   { key: "vorder", label: "Order", tiled: true, objects: true, items: [["sequence", "In turn"], ["shuffle", "Shuffled"], ["apart", "Never side by side"]], get: (t) => varied(t).order, set: (t, v) => withVary(t, { order: v as VaryOrder }) },
   { key: "vgap", label: "Overlap", tiled: true, items: [["may", "Allowed"], ["never", "Never"]], get: (t) => (varied(t).gap === undefined ? "may" : "never"), set: (t, v) => { const { gap, ...rest } = varied(t); return { ...t, vary: v === "never" ? { ...rest, gap: gap ?? 0.05 } : rest }; } },
   { key: "vflip", label: "Random flip", tiled: true, items: [["no", "No"], ["yes", "Yes"]], get: (t) => (varied(t).flip ? "yes" : "no"), set: (t, v) => withVary(t, { flip: v === "yes" }) },
@@ -176,7 +180,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
       if (s) s.value = c.get(t);
     }
     const filler = q("[data-tex-filler]");
-    filler.textContent = t.filler ? hooks?.describe({ kind: "objects", ids: t.filler.ids }) ?? "" : "Select objects";
+    filler.textContent = t.filler ? hooks?.describe({ ...t.filler, kind: "objects" }) ?? "" : "Select objects";
     q("[data-tex-filler-off]").hidden = !t.filler;
     for (const k of ["fsize", "fplace"]) q(`[data-tex-row="${k}"]`).hidden = !tiled || !t.filler;
     const size = el.querySelector<HTMLInputElement>('[data-tex-num="fsize"]')!;
@@ -201,7 +205,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     const src = await pick;
     if (!src || !hooks) return;
     const avg = hooks.avg(src);
-    t = t ? { ...t, src, avg, mode: src.kind === "objects" ? "tile" : t.mode } : null;
+    t = t ? { ...t, src, avg, mode: src.kind === "objects" ? "tile" : t.mode, ...(src.kind === "objects" && src.parts ? { vary: { ...varied(t), each: true } } : {}) } : null;
     o.onSource(src, avg);
   };
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
@@ -258,7 +262,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
   });
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
   q("[data-tex-filler]").addEventListener("click", () => void hooks!.pickSource("objects", t?.filler?.ids).then((src) => {
-    if (t && src?.kind === "objects") change({ ...t, filler: { size: 0.3, ...t.filler, ids: src.ids } }, true);
+    if (t && src?.kind === "objects") change({ ...t, filler: { size: 0.3, ...(t.filler ? { size: t.filler.size, ...(t.filler.place ? { place: t.filler.place } : {}) } : {}), ids: src.ids, ...(src.parts ? { parts: true } : {}) } }, true);
   }));
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
   q("[data-tex-filler-off]").addEventListener("click", () => {

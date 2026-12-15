@@ -706,7 +706,7 @@ Paint a sky as a gradient from dusk to dawn colours.
 | Picture | A picture of the library |
 | **Objects** | Other objects of the canvas repeated over the shape, following those objects live as you change them. A group, or a sheet with what is on it, is one motif, repeated whole. **Background** is a colour under them; **At the edges: Whole tiles** widens the gaps a little so none is cut at the sides of an upright box |
 
-**Select the objects on the canvas** (or a fill's *Fillers*) leaves the canvas free: select as you always do, by a click, Shift, a box, the lasso, `Ctrl`+click or the Layers, and pan and zoom meanwhile; nothing is moved or changed. **Use … objects** on the Actions bar (or `Enter`) fills the shape with them, **Cancel** (or `Esc`) leaves the fill as it was. A picture is taken as soon as you select it.
+**Select the objects on the canvas** (or a fill's *Fillers*) leaves the canvas free: select as you always do, by a click, Shift, a box, the lasso, `Ctrl`+click or the Layers, and pan and zoom meanwhile; nothing is moved or changed. **Use …** on the Actions bar (or `Enter`) names what is selected and fills the shape with it; a group or a sheet is one thing, and **Use its … shapes separately** repeats each shape in it on its own. **Cancel** (or `Esc`) leaves the fill as it was. A picture is taken as soon as you select it.
 
 A repeated fill can **vary each copy**:
 
@@ -716,6 +716,7 @@ A repeated fill can **vary each copy**:
 | Size, move in its cell | Each copy its own |
 | Mirror, leave out | Some copies mirrored, some cells left empty |
 | Colours | Each copy in one of up to 12 colours, in place of the object's main one; the shades of it change with it, outlines, eyes and other colours stay |
+| Copies of | **The arrangement** (all of them together, as they lie), **Each object** (a group or a sheet is one) or **Each shape** (groups and sheets taken apart) |
 | Order | Each object on its own (in turn, shuffled, or never side by side with itself, where there are enough of them) or the whole arrangement |
 | Overlap | **Never** keeps each copy in its own place, smaller if it must be |
 | Seed | The same copies every time; *New seed* gives others |

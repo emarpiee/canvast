@@ -22,7 +22,7 @@ export interface TextureHost {
   /** Width ÷ height of the objects as they are drawn as a tile, or null when none of them can be drawn. */
   aspect(ids: readonly string[]): number | null;
   /** What each motif of these objects is: a group or a sheet with all of its own is one, whatever else is alone one each. */
-  units(ids: readonly string[]): ReadonlyArray<readonly string[]>;
+  units(ids: readonly string[], parts?: boolean): ReadonlyArray<readonly string[]>;
   /** The objects drawn on a transparent canvas whose longer side is `px` pixels, or null. `version` changes when the drawing would. */
   objects(ids: readonly string[], px: number, /** In this colour (doc/motif-colours.ts). */ colour?: string): { readonly canvas: CanvasImageSource; readonly version: string } | null;
   /**
@@ -34,7 +34,7 @@ export interface TextureHost {
 
 let host: TextureHost | null = null;
 /** The motifs of a pattern of objects (see TextureHost.units). */
-export const textureUnits = (ids: readonly string[]): ReadonlyArray<readonly string[]> => host?.units(ids) ?? ids.map((id) => [id]);
+export const textureUnits = (ids: readonly string[], parts = false): ReadonlyArray<readonly string[]> => host?.units(ids, parts) ?? ids.map((id) => [id]);
 export const setTextureHost = (h: TextureHost | null): void => {
   host = h;
   cells.clear();
@@ -441,14 +441,14 @@ function piecesOf(o: PathObject, t: TexturePaint, px: number): Pieces | null {
   };
   drawing.push(o.id);
   try {
-    const small = t.filler ? host.units(t.filler.ids) : [];
+    const small = t.filler ? host.units(t.filler.ids, t.filler.parts) : [];
     if (t.src.kind === "asset") {
       const pic = host.picture(t.src.hash, px);
       if (!pic) return null;
       main.push({ img: pic.source, aspect: pic.w / pic.h });
       versions.push(t.src.hash);
     } else {
-      const groups = varyOf(t).each ? host.units(t.src.ids) : [t.src.ids], paints = t.vary?.colours?.length ? t.vary.colours : [undefined];
+      const groups = varyOf(t).each ? host.units(t.src.ids, t.src.parts) : [t.src.ids], paints = t.vary?.colours?.length ? t.vary.colours : [undefined];
       colours = paints.length;
       const size = Math.max(16, Math.min(px, Math.floor(Math.sqrt(PIECES_PX / (groups.length * colours + small.length)))));
       for (const ids of groups) add(main, ids, size, paints);
@@ -612,7 +612,7 @@ function variedLayout(o: PathObject, t: TexturePaint): { v: TextureVary; n: numb
   const bw = box.maxX - box.minX, bh = box.maxY - box.minY;
   if (!host || !(bw > 0 && bh > 0)) return null;
   // each object in a square cell of its own; else the cell has the shape of the arrangement (or picture), as without Vary
-  const n = t.src.kind === "objects" && v.each ? host.units(t.src.ids).length : 1;
+  const n = t.src.kind === "objects" && v.each ? host.units(t.src.ids, t.src.parts).length : 1;
   const pic = t.src.kind === "asset" ? host.picture(t.src.hash, 64) : null;
   const aspect = t.src.kind === "asset" ? (pic ? pic.w / pic.h : null) : v.each ? 1 : host.aspect(t.src.ids);
   if (aspect === null) return null;

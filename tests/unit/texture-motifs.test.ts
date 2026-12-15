@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { motifsOf } from "../../src/app/texture-host";
+import { motifsOf, shapesOf } from "../../src/app/texture-host";
 import type { CanvasObject } from "../../src/doc/model";
 import { LOOKS, type PlacedCopy, type TexturePaint, type TileType, copyAt, eachCopy, isTextureValid, layoutOf, newTexture, noVary, textureFrom, varyOf, varyPeriod, withLook } from "../../src/doc/texture";
 import { mainColour, recoloured } from "../../src/doc/motif-colours";
@@ -20,6 +20,11 @@ describe("patterns of whole motifs", () => {
     expect(motifsOf(doc, ["a", "b", "c", "s", "d"])).toEqual([["a", "b"], ["c"], ["s", "d"]]);
     expect(motifsOf(doc, ["a", "b"])).toEqual([["a", "b"]]);
     expect(motifsOf(of([{ id: "a", groups: ["all", "cat"] }, { id: "b", groups: ["all", "cat"] }, { id: "c", groups: ["all", "fish"] }]), ["a", "b", "c"])).toEqual([["a", "b"], ["c"]]);
+  });
+
+  it("taken apart: each shape of a group or on a sheet is one; the sheet itself is none", () => {
+    const objs = [{ id: "a", groups: ["cat"] }, { id: "b", groups: ["cat"] }, { id: "s", kind: "path", container: { clip: true } }, { id: "d", parent: "s" }].map((o) => ({ attachmentTargetId: null, ...o }));
+    expect(shapesOf({ ...of(objs), all: () => (objs as unknown as CanvasObject[]).values() as IterableIterator<CanvasObject> }, ["a", "b", "s"])).toEqual(["a", "b", "d"]);
   });
 
   it("apart: no motif beside itself, on every grid and across the block's edges, the same for the same seed", () => {

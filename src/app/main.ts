@@ -1864,6 +1864,7 @@ async function start(): Promise<void> {
   // Texture fills (ADR 0154): the chooser's Image and Objects take their source from the canvas or a file.
   setTextureHooks(createTextureHooks({
     doc,
+    names: () => assetNames.map,
     editor,
     host: textures,
     nameOf: (hash) => assetNames.get(hash),

@@ -23,7 +23,7 @@ export const fontRows = (list: readonly FontChoice[], namesOf: (hash: string) =>
 export const GRADIENT_DOC = 'a gradient: {"type":"linear","x0":0,"y0":0,"x1":1,"y1":1,"stops":[{"o":0,"c":"#ff8800"},{"o":1,"c":"#3e63dd"}]} (0 to 1 over its box; or "radial" with cx, cy, r; "angular" with cx, cy, angle); a stop can be see-through (#rrggbbaa)';
 /** A fill made of the canvas's own items, said once for every command that takes one. */
 export const PATTERN_DOC = [
-  'a pattern of your own items (fills only), live: {"type":"texture","src":{"kind":"objects","ids":[items, sheets or groups: each is one motif]}}, each of these optional: "look": a ready-made one to start from (' + LOOKS.map((l) => l.id).join(", ") + ")",
+  'a pattern of your own items (fills only), live: {"type":"texture","src":{"kind":"objects","ids":[items, sheets or groups: each is one motif; "parts": true beside ids takes them apart, each shape one]}}, each of these optional: "look": a ready-made one to start from (' + LOOKS.map((l) => l.id).join(", ") + ")",
   '"tile": rect (grid), hex-h (brick rows), hex-v (half-drop columns), mirror, pinwheel, scatter (even, no grid to be seen), rings or kaleidoscope (round the middle, not repeating)',
   '"scale" 0.01 to 100 (1: a motif is a quarter of the shape\'s longer side), "rotation" degrees, "offset" [x, y] shares of the shape, "spacing" [x, y] shares of a tile, -0.5 to 20, "align" start, center or end',
   '"background" "#rrggbb" under the motifs, "filler" {"ids", "size" 0.05 to 1, "place" gaps (the widest) or between (neighbours)}: small motifs between the others, "whole" true: a whole number of tiles across, none cut, "fixed" true: keeps its size when the shape is resized',

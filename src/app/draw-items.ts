@@ -289,7 +289,7 @@ export function fillTold(doc: DocumentStore, fill: PathObject["fill"]): PathObje
     if (mine.size) return [[...mine][0]!];
     return top && objs.every((o) => o === top || o?.parent !== undefined) ? [top.id] : m;
   });
-  return { ...fill, ...(fill.src.kind === "objects" ? { src: { kind: "objects", ids: told(fill.src.ids) } } : {}), ...(fill.filler ? { filler: { ...fill.filler, ids: told(fill.filler.ids) } } : {}) };
+  return { ...fill, ...(fill.src.kind === "objects" ? { src: { ...fill.src, ids: told(fill.src.ids) } } : {}), ...(fill.filler ? { filler: { ...fill.filler, ids: told(fill.filler.ids) } } : {}) };
 }
 
 /** The part of the canvas a picture is taken of: these items (one sheet: its own box), or the view; null when there is nothing. */

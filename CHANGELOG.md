@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.121 — A fill's objects by name, a group's shapes on their own (2026-12-15)
+
+- **Added:** while the objects of a fill are chosen, the bar and the fill's options name them as the Layers do (**Use 5: Star, Ellipse and 3 more**) ([Fill and outline](README.md#fill-and-outline))
+- **Added:** a group or a sheet can be taken apart for a fill: **Use its 5 shapes separately**, or **Copies of: Each shape** in the options ([Fill and outline](README.md#fill-and-outline))
+- **Fixed:** **Copies of** said *Each object* for a fill whose objects are repeated together as they lie ([Fill and outline](README.md#fill-and-outline))
+
 ## 1.4.120 — Nothing over the bar while choosing (2026-12-15)
 
 - **Fixed before release:** while the objects of a fill are chosen, a message lay over the bar with **Use … objects**, and an empty box stood beside it ([Fill and outline](README.md#fill-and-outline))

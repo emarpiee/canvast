@@ -230,7 +230,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
       btn("adjustreset", ICONS.listRestart, "Reset the adjustments"),
       btn("copyadj", ICONS.clipboardList, "Copy the adjustments of the picture"),
       btn("pasteadj", ICONS.clipboardPaste, "Paste the copied adjustments on the selected pictures")) +
-    group("Fill with", `<button type="button" class="ctx-words" data-ctx="sourceuse" title="Use what is selected (Enter)">${ICONS.check}<span></span></button>`, `<button type="button" class="ctx-words" data-ctx="sourcecancel" title="Keep the fill as it was (Esc)">${ICONS.x}<span>Cancel</span></button>`) +
+    group("Fill with", `<button type="button" class="ctx-words" data-ctx="sourceuse" title="Use what is selected (Enter)">${ICONS.check}<span></span></button>`, `<button type="button" class="ctx-words" data-ctx="sourceapart" title="Each shape in the group or sheet is repeated on its own">${ICONS.ungroup}<span></span></button>`, `<button type="button" class="ctx-words" data-ctx="sourcecancel" title="Keep the fill as it was (Esc)">${ICONS.x}<span>Cancel</span></button>`) +
     group("Regions", btn("builderdone", ICONS.check, "Done: keep the regions as they are now (Enter)"), btn("buildercancel", ICONS.x, "Cancel the Shape builder (Esc)")) +
     group("Edit shapes", btn("pathmenu", ICONS.pathMenu, "Path tools: simplify, outline stroke, taper, vector network, divide, shape builder, text to path", 'aria-haspopup="menu" aria-expanded="false"'), btn("maskmenu", ICONS.maskMenu, "Masks: make one from the top shape, or change the one selected", 'aria-haspopup="menu" aria-expanded="false"'), btn("boolmenu", ICONS.boolMenu, "Shapes: join, intersect, subtract or exclude the selected shapes, and manage the group they make", 'aria-haspopup="menu" aria-expanded="false"'), btn("sheetmenu", ICONS.sheetMenu, "Sheets: put the selected objects on a sheet, release the sheet, fit it to what is on it", 'aria-haspopup="menu" aria-expanded="false"')) +
     group("Arrange", btn("alignmenu", ICONS.alignMenu, "Align and distribute: a list of the ways to line the selected objects up", 'aria-haspopup="menu" aria-expanded="false"'), btn("arrangemenu", ICONS.arrangeMenu, "Arrange in a grid: the ways to order the objects, and the space between them", 'aria-haspopup="menu" aria-expanded="false"'), btn("sizemenu", ICONS.sizeMenu, "Size: reset it, or give the selected the same width or height", 'aria-haspopup="menu" aria-expanded="false"'), btn("statemenu", ICONS.stateMenu, "Initial state: save the shape as it is now, replace the saved one, or go back to it", 'aria-haspopup="menu" aria-expanded="false"'), btn("front", ICONS.bringToFront, "Bring to front"), btn("back", ICONS.sendToBack, "Send to back"), btn("unrotate", ICONS.rotateCcw, "Reset rotation"), btn("baserot", ICONS.rotateCwSquare, "Apply rotation: make the current turn the shape's own, the new zero (it looks the same; its box fits it)"), btn("unstretch", ICONS.ratio, "Reset proportions (the picture's own shape)")) +
@@ -304,7 +304,8 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     cmd("text.onPath", "Text on path", "Select the text and the path", ICONS.route, () => actions.setOnPath(), can(() => actions.canSetOnPath(), "Select a text and a path.")),
     cmd("text.inShape", "Text in shape", "It flows inside the closed shape", ICONS.textInShape, () => actions.setInShape(), can(() => actions.canSetInShape(), "Select a text and a closed shape.")),
     cmd("text.offPath", "Free the text", "The text is set straight again", ICONS.routeOff, () => actions.takeOffPath(), can(() => actions.canTakeOffPath(), "Select text on a path or in a shape.")),
-    cmd("fill.useSelected", "Use selected", "As what the fill repeats", ICONS.check, () => editor.sourcePick!.use(), () => (editor.sourcePick?.kind !== "objects" ? "No fill is being chosen." : editor.sourcePick.count() ? null : "Select the objects first.")),
+    cmd("fill.useSelected", "Use selected", "As what the fill repeats", ICONS.check, () => editor.sourcePick!.use(), () => (editor.sourcePick?.kind !== "objects" ? "No fill is being chosen." : editor.sourcePick.chosen().units ? null : "Select the objects first.")),
+    cmd("fill.useShapes", "Use shapes separately", "Groups and sheets taken apart", ICONS.ungroup, () => editor.sourcePick!.use(true), () => (editor.sourcePick?.kind !== "objects" ? "No fill is being chosen." : editor.sourcePick.chosen().shapes ? null : "Select the objects first.")),
     cmd("fill.cancelChoosing", "Cancel choosing", "The fill stays as it was", ICONS.x, () => editor.sourcePick!.cancel(), () => (editor.sourcePick ? null : "No fill is being chosen.")),
     cmd("shape.builderDone", "Done", "Keep what the Shape builder made", ICONS.check, () => actions.finishBuilder(true), () => (editor.builder || editor.gapFill ? null : "The Shape builder is not on.")),
     cmd("shape.builderCancel", "Cancel", "Leave the Shape builder without changes", ICONS.x, () => actions.finishBuilder(false), () => (editor.builder || editor.gapFill ? null : "The Shape builder is not on.")),
@@ -331,7 +332,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
   commands.setProvider("actions", barCommands);
   /** The command each plain button of the bar runs (the menus' buttons open their menu; their rows are commands). */
   const CTX_COMMAND: Readonly<Record<string, string>> = {
-    sourceuse: "fill.useSelected", sourcecancel: "fill.cancelChoosing", builderdone: "shape.builderDone", buildercancel: "shape.builderCancel", tag: "item.tag", library: "item.showInLibrary", open: "item.open", editnote: "item.editNote", viewfile: "item.editNote",
+    sourceuse: "fill.useSelected", sourceapart: "fill.useShapes", sourcecancel: "fill.cancelChoosing", builderdone: "shape.builderDone", buildercancel: "shape.builderCancel", tag: "item.tag", library: "item.showInLibrary", open: "item.open", editnote: "item.editNote", viewfile: "item.editNote",
     makenote: "item.makeNotes", attach: "item.attach", detach: "edit.detach", vectorise: "picture.vectorise", adjust: "picture.adjust", adjustreset: "picture.resetAdjust", copyadj: "picture.copyAdjust",
     pasteadj: "picture.pasteAdjust", copypng: "picture.copyRendered", bake: "picture.bake", photocraft: "picture.photocraft", unrotate: "item.resetRotation", baserot: "item.applyRotation",
     unstretch: "item.resetProportions", duplicate: "edit.duplicate", group: "edit.group", ungroup: "edit.ungroup", front: "edit.front", back: "edit.back", lock: "item.lock", hide: "item.hide",
@@ -539,11 +540,13 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     lastKey = key;
     if (editor.sourcePick) {
       // (choosing for a fill: use what is selected, or cancel; nothing else is done to it)
-      const n = editor.sourcePick.count(), use = q("sourceuse");
-      use.hidden = false;
-      q("sourcecancel").hidden = false;
-      use.querySelector("span")!.textContent = n && editor.sourcePick.kind === "objects" ? `Use ${plural(n, "object")}` : editor.sourcePick.kind === "image" ? "Select a picture" : "Select objects";
-      use.disabled = !n || editor.sourcePick.kind === "image"; // (a picture is taken as it is selected)
+      const { units, shapes, names } = editor.sourcePick.chosen(), use = q("sourceuse"), apart = q("sourceapart"), picture = editor.sourcePick.kind === "image";
+      use.hidden = q("sourcecancel").hidden = false;
+      use.disabled = !units || picture; // (a picture is taken as it is selected)
+      use.querySelector("span")!.textContent = picture ? "Select a picture" : !units ? "Select objects" : units > 1 ? `Use ${units}: ${names}` : `Use ${names}${shapes > 1 ? " as one" : ""}`;
+      // (a group or a sheet is repeated whole, or each shape of it on its own)
+      apart.hidden = picture || shapes <= units;
+      apart.querySelector("span")!.textContent = `Use its ${shapes} shapes separately`.replace("its", units > 1 ? "their" : "its");
       bar.hidden = false;
       syncGroups(bar, (g) => g.getAttribute("aria-label") === "Fill with");
       return follow();
@@ -560,7 +563,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     q("boolmenu").hidden = !(actions.canCombine() || cur !== null || join !== null);
     q("pathmenu").hidden = !(actions.canSimplify() || actions.canStrokeToPath() || actions.canOutlineStroke() || actions.canMakeNetwork() || actions.canReleaseNetwork() || ((actions.canDivide() || actions.canFillGaps()) && editor.builder === null && editor.gapFill === null) || actions.canOutline() || actions.canSetOnPath() || actions.canTakeOffPath());
     for (const k of ["builderdone", "buildercancel"]) q(k).hidden = editor.builder === null && editor.gapFill === null;
-    for (const k of ["sourceuse", "sourcecancel"]) q(k).hidden = true;
+    for (const k of ["sourceuse", "sourceapart", "sourcecancel"]) q(k).hidden = true;
     q("maskmenu").hidden = !(actions.canMakeMask() || actions.canReleaseMask());
 
     const reset = actions.resettable();

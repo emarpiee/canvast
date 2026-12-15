@@ -9,6 +9,8 @@ import type { CanvasObject } from "../doc/model";
 import type { TextureSource } from "../doc/texture";
 import { averageColour, textureUnits } from "../render/texture";
 import { plural } from "../doc/plural";
+import { labelOf } from "../ui/layers-panel";
+import { shapesOf } from "./texture-host";
 import type { TextureHost } from "../render/texture";
 import type { EditorState } from "./editor-state";
 import { holdColourPopover } from "../ui/colour-popover";
@@ -16,7 +18,12 @@ import type { TextureHooks } from "../ui/texture-editor";
 import { openLibraryPicker } from "../ui/library-picker";
 import type { LibraryPicture } from "../ui/library-picker";
 
+/** The most letters of a name on a button. */
+const NAME_SHOWN = 24;
+
 export function createTextureHooks(deps: {
+  /** The names of the Library's files, by hash. */
+  names(): ReadonlyMap<string, string>;
   doc: DocumentStore;
   editor: EditorState;
   host: TextureHost;
@@ -41,6 +48,20 @@ export function createTextureHooks(deps: {
     true,
   );
   deps.doc.subscribe((source) => void (source === "load" && end(null, false))); // (another canvas: what was selected here is gone)
+  /** What these are called in the Layers: a group by its name, a sheet or a shape by its own; the first two names, and how many more. */
+  const namesOf = (units: ReadonlyArray<readonly string[]>): string => {
+    const count = new Map<string, number>();
+    for (const ids of units) {
+      const objs = ids.map((id) => deps.doc.get(id)).filter((o): o is CanvasObject => !!o);
+      if (!objs.length) continue;
+      const top = rootsOf(objs), gid = top.length > 1 ? top[0]!.groups?.find((g) => top.every((o) => o.groups?.includes(g))) : undefined;
+      const name = gid ? (top[0]!.groupNames?.[gid] ?? "Group") : labelOf(top[0]!, deps.names()).text;
+      const short = name.length > NAME_SHOWN ? `${name.slice(0, NAME_SHOWN - 1)}…` : name;
+      count.set(short, (count.get(short) ?? 0) + 1);
+    }
+    const shown = [...count].slice(0, 2), more = [...count].slice(2).reduce((n, [, k]) => n + k, 0);
+    return shown.map(([name, k]) => (k > 1 ? `${name} ×${k}` : name)).join(", ") + (more ? ` and ${more} more` : "");
+  };
   // (a picture file chosen for a fill or an outline is kept in the library: a command, as every change is, ADR 0205)
   commands.setProvider("fill-import", () => [
     { id: "fill.importPicture", group: "Properties", kind: "selection", title: "Import fill picture", hint: "Into the library, for the fill", risk: "edit", why: () => null,
@@ -85,10 +106,13 @@ export function createTextureHooks(deps: {
         holdColourPopover(true);
         editor.sourcePick = {
           kind,
-          count: () => textureUnits(chosen().map((o) => o.id)).length,
-          use: () => {
+          chosen: () => {
+            const ids = chosen().map((o) => o.id), units = textureUnits(ids);
+            return { units: units.length, shapes: shapesOf(deps.doc, ids).length, names: namesOf(units) };
+          },
+          use: (apart = false) => {
             const ids = chosen().map((o) => o.id);
-            if (kind === "objects" && ids.length) end({ kind: "objects", ids });
+            if (kind === "objects" && ids.length) end({ kind: "objects", ids, ...(apart ? { parts: true } : {}) });
           },
           cancel: () => end(null),
         };
@@ -110,7 +134,8 @@ export function createTextureHooks(deps: {
     },
     describe(src) {
       if (src.kind === "asset") return `Picture ${deps.nameOf(src.hash) ?? src.hash.slice(0, 8)}`;
-      return plural(textureUnits(src.ids).length, "object"); // (a group or a sheet is one)
+      const units = textureUnits(src.ids, src.parts); // (a group or a sheet is one)
+      return units.length > 1 ? `${plural(units.length, "object")}: ${namesOf(units)}` : namesOf(units);
     },
   };
 }

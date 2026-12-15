@@ -10,7 +10,8 @@
 
 export type TextureSource =
   | { readonly kind: "asset"; readonly hash: string }
-  | { readonly kind: "objects"; readonly ids: readonly string[] };
+  /** `parts`: groups and sheets are taken apart, each shape in them repeated on its own. */
+  | { readonly kind: "objects"; readonly ids: readonly string[]; readonly parts?: true };
 
 /** How a picture lies in the shape: `fill` covers it (the overflow is cut), `fit` shows all of it, `crop` is `fill` with the controls free, `tile` repeats it. Objects are always `tile`. */
 export type TextureMode = "fill" | "fit" | "crop" | "tile";
@@ -27,7 +28,7 @@ const gridOf = (t: TileType): GridType => (t === "hex-h" || t === "hex-v" ? t : 
 export type TileAlign = "start" | "center" | "end";
 
 /** `place`: in the widest gaps (absent), or halfway between two neighbours (`between`). */
-export interface Filler { readonly ids: readonly string[]; readonly size: number; readonly place?: "between" }
+export interface Filler { readonly ids: readonly string[]; readonly size: number; readonly place?: "between"; /** As a source's. */ readonly parts?: true }
 
 export interface TexturePaint {
   readonly type: "texture";
@@ -422,7 +423,7 @@ export function isTextureValid(v: unknown): v is TexturePaint {
   if (!isTexture(v)) return false;
   const t = v as unknown as Record<string, unknown>;
   const s = t["src"] as Record<string, unknown> | undefined;
-  const srcOk = !!s && ((s["kind"] === "asset" && typeof s["hash"] === "string" && HASH.test(s["hash"])) || (s["kind"] === "objects" && Array.isArray(s["ids"]) && s["ids"].length >= 1 && s["ids"].length <= MAX_SOURCE_OBJECTS && s["ids"].every((i) => typeof i === "string" && i.length > 0 && i.length < 100)));
+  const srcOk = !!s && ((s["kind"] === "asset" && typeof s["hash"] === "string" && HASH.test(s["hash"])) || (s["kind"] === "objects" && Array.isArray(s["ids"]) && s["ids"].length >= 1 && s["ids"].length <= MAX_SOURCE_OBJECTS && s["ids"].every((i) => typeof i === "string" && i.length > 0 && i.length < 100) && (s["parts"] === undefined || s["parts"] === true)));
   return srcOk
     && TEXTURE_MODES.includes(t["mode"] as TextureMode)
     && (s!["kind"] === "asset" || t["mode"] === "tile" || t["mode"] === "fit") // (objects once, all of them: a linked copy)
@@ -441,7 +442,7 @@ export function isTextureValid(v: unknown): v is TexturePaint {
 }
 
 const idsOk = (v: unknown): v is string[] => Array.isArray(v) && v.length >= 1 && v.length <= MAX_SOURCE_OBJECTS && v.every((i) => typeof i === "string" && i.length > 0);
-const isFillerValid = (v: unknown): boolean => typeof v === "object" && v !== null && idsOk((v as Record<string, unknown>)["ids"]) && fin((v as Record<string, unknown>)["size"], MIN_FILLER, 1) && [undefined, "between"].includes((v as Record<string, unknown>)["place"] as undefined);
+const isFillerValid = (v: unknown): boolean => typeof v === "object" && v !== null && idsOk((v as Record<string, unknown>)["ids"]) && fin((v as Record<string, unknown>)["size"], MIN_FILLER, 1) && [undefined, "between"].includes((v as Record<string, unknown>)["place"] as undefined) && [undefined, true].includes((v as Record<string, unknown>)["parts"] as undefined);
 
 function isVaryValid(v: unknown): v is TextureVary {
   if (typeof v !== "object" || v === null) return false;
@@ -466,7 +467,8 @@ export function textureFrom(v: Readonly<Record<string, unknown>>, sources: (ids:
     const ids = sources(s["ids"] as string[]);
     if (typeof ids === "string") return ids;
     if (ids.length > MAX_SOURCE_OBJECTS) return `A pattern is made of at most ${MAX_SOURCE_OBJECTS.toLocaleString()} items; these are ${ids.length.toLocaleString()}.`;
-    src = { kind: "objects", ids };
+    if (s["parts"] !== undefined && typeof s["parts"] !== "boolean") return '"src.parts" is true (each shape in the groups and sheets on its own) or false.';
+    src = { kind: "objects", ids, ...(s["parts"] === true ? { parts: true as const } : {}) };
   } else if (s?.["kind"] === "asset" && typeof s["hash"] === "string" && HASH.test(s["hash"])) src = { kind: "asset", hash: s["hash"] };
   else return `${SOURCE_DOC}.`;
   const bad = (name: string, what: string): string => `"${name}" is ${what}.`;
@@ -495,7 +497,8 @@ export function textureFrom(v: Readonly<Record<string, unknown>>, sources: (ids:
     if (typeof ids === "string") return ids;
     if (f["size"] !== undefined && !fin(f["size"], MIN_FILLER, 1)) return bad("filler.size", `${MIN_FILLER} to 1, a share of a tile`);
     if (f["place"] !== undefined && f["place"] !== "gaps" && f["place"] !== "between") return bad("filler.place", "gaps (the widest, the default) or between (halfway between neighbours)");
-    t["filler"] = { ids, size: f["size"] ?? 0.3, ...(f["place"] === "between" ? { place: "between" } : {}) };
+    if (f["parts"] !== undefined && typeof f["parts"] !== "boolean") return bad("filler.parts", "true (each shape in its groups and sheets on its own) or false");
+    t["filler"] = { ids, ...(f["parts"] === true ? { parts: true } : {}), size: f["size"] ?? 0.3, ...(f["place"] === "between" ? { place: "between" } : {}) };
   }
   // (three motifs or more: never the same side by side, unless an order is asked for)
   if (src.kind === "objects" && typeof look !== "string" && (s!["ids"] as string[]).length >= 3 && (t["vary"] as Record<string, unknown> | undefined)?.["order"] === undefined && (t["vary"] === undefined || typeof t["vary"] === "object")) t["vary"] = { order: "apart", ...(t["vary"] as object) };
@@ -517,7 +520,7 @@ export function textureFrom(v: Readonly<Record<string, unknown>>, sources: (ids:
 
 /** A texture with the usual starting values: a picture covers the shape, objects repeat. */
 export function newTexture(src: TextureSource, avg = "#808080"): TexturePaint {
-  return { type: "texture", src, mode: src.kind === "asset" ? "fill" : "tile", scale: 1, rotation: 0, offset: [0, 0], tile: "rect", spacing: [0, 0], align: "center", avg };
+  return { type: "texture", src, mode: src.kind === "asset" ? "fill" : "tile", scale: 1, rotation: 0, offset: [0, 0], tile: "rect", spacing: [0, 0], align: "center", avg, ...(src.kind === "objects" && src.parts ? { vary: noVary() } : {}) };
 }
 
 /** The same texture with another source (objects become `tile`, a picture keeps its mode). */

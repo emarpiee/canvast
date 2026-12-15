@@ -2,6 +2,8 @@
  * Where a texture fill (ADR 0154) gets its pictures and objects: the app's asset library for a picture, and Export's own drawing
  * (`paintExport`) for objects, so a tile of objects is drawn by the same code as everything else. Told to `render/texture.ts` once.
  */
+import { isContainer, withDescendants } from "../doc/containers";
+import { isBoolMember } from "../doc/boolean-group";
 import type { AssetLibrary } from "../assets/asset-library";
 import type { DocumentStore } from "../doc/document-store";
 import type { EditorState } from "./editor-state";
@@ -41,6 +43,11 @@ export function motifsOf(doc: Pick<DocumentStore, "get">, ids: readonly string[]
   const top = by(0);
   if (top.length > 1) return top;
   return ids.some((id) => { const o = doc.get(id); return !!o && (root(o).groups?.length ?? 0) > 1; }) ? by(1) : top;
+}
+
+/** Every shape among these objects, on the sheets and in the groups of them too, each on its own (a sheet itself, a mask and what a boolean group is made of are none). */
+export function shapesOf(doc: Pick<DocumentStore, "get" | "all">, ids: readonly string[]): string[] {
+  return withDescendants(doc.all(), ids).filter((id) => { const o = doc.get(id); return !!o && !isContainer(o) && !o.isMask && !isBoolMember(o); });
 }
 
 export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex; assets: AssetLibrary; theme: () => SceneTheme; editor: EditorState }): TextureHost & { live(on: boolean): void } {
@@ -95,11 +102,11 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
       const k = src.scale ?? 1;
       return { source: src.source, w: s.width ?? src.pixelW * k, h: s.height ?? src.pixelH * k };
     },
-    units(ids) {
+    units(ids, parts = false) {
       fresh();
-      const key = ids.join(",");
+      const key = `${parts ? "each:" : ""}${ids.join(",")}`;
       let u = units.get(key);
-      if (!u) units.set(key, (u = motifsOf(deps.doc, ids)));
+      if (!u) units.set(key, (u = parts ? shapesOf(deps.doc, ids).map((id) => [id]) : motifsOf(deps.doc, ids)));
       return u;
     },
     aspect(ids) {

@@ -1007,11 +1007,11 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   await p.mouse.move(900, 640, { steps: 4 });
   await p.mouse.up({ button: "middle" });
   await app.drag({ x: 780, y: 320 }, { x: 940, y: 400 }, 6);
-  await expect(use).toHaveText("Use 2 objects");
+  await expect(use).toHaveText("Use 2: Ellipse ×2");
   // A drag from a selected one draws another box: nothing is moved.
   const was = await boxOf(app, a.id);
   await app.drag({ x: 820, y: 360 }, { x: 860, y: 385 }, 6);
-  await expect(use).toHaveText("Use 1 object");
+  await expect(use).toHaveText("Use Ellipse");
   expect(await boxOf(app, a.id)).toEqual(was);
   await p.keyboard.press("Delete");
   expect((await objs(app)).some((o) => o.id === a.id), "nor deleted").toBe(true);
@@ -1019,10 +1019,10 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   await p.keyboard.down("Shift");
   await p.mouse.click(900, 360);
   await p.keyboard.up("Shift");
-  await expect(use).toHaveText("Use 2 objects");
+  await expect(use).toHaveText("Use 2: Ellipse ×2");
   await p.evaluate(() => window.__canvastDebug.runCommand("panel.layers", {}, "test"));
   await p.locator(`li.layer[data-key="${b.id}"] .layer-name`).click();
-  await expect(use).toHaveText("Use 1 object");
+  await expect(use).toHaveText("Use Ellipse");
   expect(await selected()).toEqual([b.id]);
   await use.click();
   await expect.poll(async () => ((await fillOf(app, rect.id)).fill as { src?: { ids: string[] } } | undefined)?.src?.ids).toEqual([b.id]);
@@ -1030,10 +1030,18 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   expect(await selected()).toEqual([rect.id]);
   // Asked for again, what it has is selected to start with; Escape leaves all as it was.
   await pop.locator("[data-tex-pick]").click();
-  await expect(use).toHaveText("Use 1 object");
+  await expect(use).toHaveText("Use Ellipse");
   await p.keyboard.press("Escape");
   await expect(pop).toBeVisible();
   expect(((await fillOf(app, rect.id)).fill as { src: { ids: string[] } }).src.ids).toEqual([b.id]);
+  // A group is one thing, said by its name, or each shape of it on its own.
+  await p.evaluate((ids) => window.__canvastDebug.runCommand("edit.group", { ids }, "test"), [a.id, b.id]);
+  await pop.locator("[data-tex-pick]").click();
+  await expect(use).toHaveText("Use Group as one");
+  await p.locator('[data-ctx="sourceapart"]').click();
+  await expect.poll(async () => (await fillOf(app, rect.id)).fill).toMatchObject({ src: { ids: [a.id, b.id], parts: true }, vary: { each: true } });
+  await expect(pop.locator("[data-tex-note]")).toHaveText("2 objects: Ellipse ×2");
+  await expect(pop.locator('[data-tex-sel="veach"]')).toHaveValue("parts");
 });
 
 test("objects repeat over a shape as a fill (ADR 0154): picked on the canvas, the grid and its rows, and a change to the source changes the fill", async ({ app }) => {
