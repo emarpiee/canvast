@@ -3052,6 +3052,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Blur types, pixelate | An SVG writes a motion, zoom, spin or one-sided blur as a soft one (its advanced settings with it) and leaves out pixelate and the surface; a playing video or GIF shows a soft blur, no pixelate and no surface |
 | Surface | Kept as a share of the item's size; seen from so far that one repeat is under 24 px, it is not drawn |
 | Colours along a pen's line | By command only (`colors`, `fade`); outlined or made a path, the line has one colour |
+| Gradient mesh | Made by command only: in the colour picker it shows as a gradient of its top and bottom colours, and a change there makes it one. An SVG or a PDF has that gradient in its place |
 | Pictures by path | Only through the canvast tools, which read the file on the agent's own computer; 20 MB at most |
 | Text in a shape | While typing, the lines are straight, in a box in the shape; they take the shape's flow when you finish |
 | Text in a shape | A text moved on its own goes back into its shape; on a turned balloon the words stay upright |
@@ -3383,6 +3384,7 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `item.create` | A shape, a sheet or a text at a place and size, with its fill, outline colour, outline `width` and `dash` (solid, dashed, dotted), `name`, `opacity`, and a text's `font` (by name) and `size` |
 | `stroke.create`, `strokes.create` | A line drawn with any pen through points, as wide as `width` says, each point with its pressure if wanted; `smooth` curves it through them, `taper` thins its ends, `wobble` shakes it; `colors` change along it from start to end, see-through ones too, and `fade` makes it as see-through as it is pressed lightly; `above` and `below` put it beside an item. `objects` lays your own items along it instead. Several lines are one undo step and one named group |
 | `stroke.setPen`, `stroke.erase` | Another pen, width, taper or shake for strokes already drawn, or their lines smoothed; a part of strokes erased along a line |
+| A gradient mesh | In any fill or outline: `{"type": "mesh", "colours": [[…], […]]}`, a grid of colours over the shape, smooth between them every way, its points moved if wanted. For skin, folds and curved metal |
 | `strokes.inShape` | Hair, fur, grass or threads: up to 2,000 fine lines that begin inside a shape, in one group. Their direction (or lines they follow), length, curl, range of colours and a seed |
 | `path.blend` | Shapes between two shapes, from the outline and colour of one to the other's: with enough steps no edge is seen |
 | `paint.set` | The fill or outline: a colour, a gradient, or an **objects fill** of the canvas's own items, live: each item, group or sheet is one motif. An outline takes one too, and a text's letters |

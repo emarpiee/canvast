@@ -696,6 +696,13 @@ test("looking closely and shading, as an AI agent does: an area, colours and a c
   await run("stroke.create", { sheet: on, points: [[300, 300], [340, 260], [380, 300], [340, 340], [306, 312]], width: 10, colors: ["#00ff00", "#000000"] });
   const [from, to] = await colours([[302, 298], [309, 315]]);
   expect(parseInt(from!.slice(3, 5), 16)).toBeGreaterThan(parseInt(to!.slice(3, 5), 16) + 100);
+  // A gradient mesh: a colour in each corner, drawn so, and kept when it is turned.
+  const skin = (await run("item.create", { kind: "rect", sheet: on, x: 480, y: 220, w: 100, h: 60, stroke: null, fill: { type: "mesh", colours: [["#ff0000", "#0000ff"], ["#00ff00", "#ffffff"]] } })).made![0]!;
+  const corners = async () => (await colours([[484, 223], [576, 223], [484, 277], [576, 277]])).map((c) => [1, 3, 5].map((i) => (parseInt(c!.slice(i, i + 2), 16) > 127 ? 1 : 0)).join(""));
+  expect(await corners()).toEqual(["100", "001", "010", "111"]);
+  await run("item.rotate", { ids: [skin], degrees: 180 });
+  expect(await corners()).toEqual(["111", "010", "001", "100"]);
+  await run("edit.delete", { ids: [skin] });
   // Hair: one group, under what it is told; cut where the shape ends.
   const hair = await run("strokes.inShape", { id: red, sheet: on, count: 50, length: 30, colors: ["#222222", "#aaaaaa"], inside: true, below: blue });
   expect(hair.value.strokes).toBe(50);

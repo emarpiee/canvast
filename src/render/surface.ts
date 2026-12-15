@@ -38,7 +38,7 @@ export function surfaceHeights(kind: SurfaceKind, seed: number): Float32Array {
     each((x, y) => fine(x, y) * 0.7 + soft(x, y) * 0.5);
   } else if (kind === "paper") {
     const a = bumps(rnd, 12, 12), b = bumps(rnd, 40, 40), c = bumps(rnd, 90, 90), d = bumps(rnd, 200, 200);
-    each((x, y) => a(x, y) * 0.2 + b(x, y) * 0.35 + c(x, y) * 0.5 + d(x, y) * 0.35);
+    each((x, y) => a(x, y) * 0.05 + b(x, y) * 0.1 + c(x, y) * 0.3 + d(x, y) * 0.4);
   } else if (kind === "canvas") {
     // threads over and under each other, none quite as thick as the next
     const N = 32, thick = bumps(rnd, 64, 4), other = bumps(rnd, 4, 64), fuzz = bumps(rnd, 180, 180);

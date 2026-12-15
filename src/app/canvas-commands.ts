@@ -3,7 +3,7 @@ import { REASON } from "../commands/types";
 import { EXPORT_WORDS } from "../ui/export-words";
 import { isPaint, type Paint } from "../doc/paint";
 import type { DashChoice } from "../doc/stroke-look";
-import { GRADIENT_DOC, PATTERN_DOC, SHEET } from "./draw-words";
+import { GRADIENT_DOC, PATTERN_DOC, SHEET, madeByName } from "./draw-words";
 import { keepStage } from "../canvas/focus";
 
 /**
@@ -242,7 +242,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
     for (const k of ["fill", "stroke"] as const) {
       const v = o[k];
       if (v === undefined) continue;
-      if (typeof v === "object" && (v as { type?: unknown } | null)?.type === "texture") {
+      if (typeof v === "object" && madeByName(v)) {
         const p = a.pattern(v as Record<string, unknown>);
         if (typeof p === "object" && "error" in p) return { ok: false, error: p.error };
         paint[k] = p;

@@ -8,7 +8,7 @@ import { finishScrub, scrubNumbers, stepper } from "../colour-picker/scrub";
 import { RATIO_PRESETS, formatRatio, parseRatio } from "../app/export-size";
 import { esc } from "./format";
 import { FONT_LIST, fontOption, fontSample, type FontChoice } from "./font-choice";
-import { type FontRow, GRADIENT_DOC, PATTERN_DOC, fontNamed, noFont } from "../app/draw-words";
+import { type FontRow, GRADIENT_DOC, PATTERN_DOC, fontNamed, madeByName, noFont } from "../app/draw-words";
 import { refreshCombobox } from "./combobox";
 import { openMoreMenu } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
@@ -648,7 +648,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         return { ok: true };
       }));
     }
-    if (typeof p === "object" && p !== null && (p as { type?: unknown }).type === "texture") {
+    if (typeof p === "object" && p !== null && madeByName(p)) {
       const whole = actions.pattern(p as Record<string, unknown>);
       if (typeof whole === "object" && "error" in whole) return { ok: false, error: whole.error };
       p = whole;

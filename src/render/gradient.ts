@@ -6,6 +6,7 @@ import { pathStyle } from "../doc/model";
 import type { Gradient, Paint } from "../doc/paint";
 import { hexOf, isGradient, sliceStops, solidOf, stopsAt } from "../doc/paint";
 import { geometryBounds, paintBounds, rectSubs } from "../doc/path";
+import { type Mesh, meshPixels } from "../doc/mesh";
 import { isTexture } from "../doc/texture";
 import { texturePaint, textureColourAt } from "./texture";
 import type { Projection } from "./projection";
@@ -99,15 +100,50 @@ export function offsetAt(l: LocalGradient, x: number, y: number): number {
   return len2 > 0 ? ((x - l.x0) * ax + (y - l.y0) * ay) / len2 : 0;
 }
 
+/** The longer side of the picture a mesh is drawn from: it is smooth, so it is only ever scaled up softly. */
+const MESH_PX = 384;
+/** Room round it in the colours of its edge, for an outline, which lies half outside the box. */
+const MESH_ROOM = 96;
+const meshes = new WeakMap<Mesh, { w: number; h: number; px: Uint8ClampedArray<ArrayBuffer>; canvas?: HTMLCanvasElement }>();
+function meshPicture(o: PathObject, m: Mesh): { w: number; h: number; px: Uint8ClampedArray<ArrayBuffer>; canvas?: HTMLCanvasElement } {
+  let p = meshes.get(m);
+  if (!p) {
+    const b = geometryBounds(o.base ?? o.sub), r = Math.min(8, Math.max(1 / 8, (b.maxX - b.minX) / (b.maxY - b.minY) || 1)), w = Math.round(MESH_PX * Math.min(1, r)), h = Math.round(MESH_PX * Math.min(1, 1 / r));
+    meshes.set(m, (p = { w, h, px: meshPixels(m, w, h) }));
+  }
+  return p;
+}
+const meshColour = (o: PathObject, m: Mesh, x: number, y: number): string => {
+  const p = meshPicture(o, m), [u, v] = localToBox(o, x, y), at = (t: number, n: number): number => Math.min(n - 1, Math.max(0, Math.floor(t * n))), i = (at(v, p.h) * p.w + at(u, p.w)) * 4;
+  return hexOf([p.px[i]!, p.px[i + 1]!, p.px[i + 2]!, p.px[i + 3]! / 255]);
+};
+/** A mesh as a fill: its picture laid over the shape's box and turned with it; its colour in the middle of the view where a canvas cannot place it. */
+function meshFill(ctx: CanvasRenderingContext2D, o: PathObject, m: Mesh, p: Projection, vp: Viewport): string | CanvasPattern {
+  const lx = D.toNumber(p.lx), ly = D.toNumber(p.ly), pic = meshPicture(o, m), [x0, y0] = boxToLocal(o, 0, 0), [x1, y1] = boxToLocal(o, 1, 0), [x2, y2] = boxToLocal(o, 0, 1), k = p.ppu;
+  const t = [((x1 - x0) * k) / pic.w, ((y1 - y0) * k) / pic.w, ((x2 - x0) * k) / pic.h, ((y2 - y0) * k) / pic.h, vp.width / 2 + (x0 - lx) * k, vp.height / 2 + (y0 - ly) * k];
+  if (!t.every((v) => Number.isFinite(v) && Math.abs(v) < 1e7)) return meshColour(o, m, lx, ly);
+  if (!pic.canvas) {
+    const { w, h } = pic, r = MESH_ROOM, c = (pic.canvas = Object.assign(document.createElement("canvas"), { width: w + 2 * r, height: h + 2 * r })), g = c.getContext("2d")!;
+    g.putImageData(new ImageData(pic.px, w, h), r, r);
+    for (const [x, to] of [[r, 0], [r + w - 1, r + w]] as const) g.drawImage(c, x, r, 1, h, to, r, r, h);
+    for (const [y, to] of [[r, 0], [r + h - 1, r + h]] as const) g.drawImage(c, 0, y, w + 2 * r, 1, 0, to, w + 2 * r, r);
+  }
+  const pat = ctx.createPattern(pic.canvas, "no-repeat");
+  if (!pat) return meshColour(o, m, lx, ly);
+  pat.setTransform(new DOMMatrix(t).translate(-MESH_ROOM, -MESH_ROOM));
+  return pat;
+}
+
 /** The colour a paint has at a local point (a solid colour is itself). */
 export function paintAt(o: PathObject, paint: Paint, x: number, y: number): string {
-  return isTexture(paint) ? textureColourAt(o, paint, x, y) : isGradient(paint) ? hexOf(stopsAt(paint.stops, offsetAt(localGradient(o, paint), x, y))) : solidOf(paint);
+  return isTexture(paint) ? textureColourAt(o, paint, x, y) : isGradient(paint) && paint.type === "linear" && paint.mesh ? meshColour(o, paint.mesh, x, y) : isGradient(paint) ? hexOf(stopsAt(paint.stops, offsetAt(localGradient(o, paint), x, y))) : solidOf(paint);
 }
 
 /** What to set as `fillStyle` or `strokeStyle` for a paint, in the view described by `p` and `vp` (see the head of this file). */
 export function canvasPaint(ctx: CanvasRenderingContext2D, o: PathObject, paint: Paint, p: Projection, vp: Viewport): string | CanvasGradient | CanvasPattern {
   if (isTexture(paint)) return texturePaint(ctx, o, paint, p, vp);
   if (!isGradient(paint)) return paint;
+  if (paint.type === "linear" && paint.mesh) return meshFill(ctx, o, paint.mesh, p, vp);
   const l = localGradient(o, paint);
   const cx = D.toNumber(p.lx);
   const cy = D.toNumber(p.ly);

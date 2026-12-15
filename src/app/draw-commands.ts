@@ -5,7 +5,7 @@ import type { CanvasObject, ObjectId, PathObject, StrokeObject, TextObject } fro
 import { isPaint, type Paint } from "../doc/paint";
 import type { DashChoice } from "../doc/stroke-look";
 import { GENERATORS, generatorById } from "../gen";
-import { type FontRow, GRADIENT_DOC, SHEET } from "./draw-words";
+import { type FontRow, GRADIENT_DOC, SHEET, madeByName } from "./draw-words";
 import { be, plural } from "../doc/plural";
 import { MAX_MARKDOWN_LENGTH } from "../text/markdown";
 import { fitWidth } from "../text/text-style";
@@ -153,7 +153,7 @@ export function drawCommands(h: DrawHost): Command[] {
     for (const k of ["fill", "stroke"] as const) {
       const v = o[k];
       if (v === undefined) continue;
-      if (typeof v === "object" && (v as { type?: unknown } | null)?.type === "texture") {
+      if (typeof v === "object" && madeByName(v)) {
         const p = h.pattern(v as Record<string, unknown>);
         if (typeof p === "object" && "error" in p) return fail(p.error);
         look[k] = p;

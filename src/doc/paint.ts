@@ -5,6 +5,7 @@
  * shape keeps its gradient when its nodes are edited. Stops are offsets from 0 to 1, in order, with a colour each (transparency
  * allowed), and the colour before the first stop and after the last is theirs.
  */
+import { type Mesh, isMeshValid } from "./mesh";
 import type { TexturePaint } from "./texture";
 import { isTexture, isTextureValid } from "./texture";
 
@@ -22,6 +23,8 @@ export interface LinearGradient {
   readonly x1: number;
   readonly y1: number;
   readonly stops: readonly GradientStop[];
+  /** A grid of colours drawn in place of the line between its two (doc/mesh.ts). */
+  readonly mesh?: Mesh;
 }
 
 export interface RadialGradient {
@@ -74,7 +77,7 @@ export function isPaint(v: unknown, texture: boolean | "objects" = false): v is 
     if (!s || !num(s["o"]) || (s["o"] as number) < 0 || (s["o"] as number) > 1 || (s["o"] as number) < last || !isColour(s["c"]) || (s["link"] !== undefined && !isLink(s["link"]))) return false;
     last = s["o"] as number;
   }
-  if (g["type"] === "linear") return num(g["x0"]) && num(g["y0"]) && num(g["x1"]) && num(g["y1"]) && (g["x0"] !== g["x1"] || g["y0"] !== g["y1"]);
+  if (g["type"] === "linear") return num(g["x0"]) && num(g["y0"]) && num(g["x1"]) && num(g["y1"]) && (g["x0"] !== g["x1"] || g["y0"] !== g["y1"]) && (g["mesh"] === undefined || isMeshValid(g["mesh"]));
   if (g["type"] === "radial") return num(g["cx"]) && num(g["cy"]) && num(g["r"]) && (g["r"] as number) > 0 && (g["ry"] === undefined || (num(g["ry"]) && (g["ry"] as number) > 0)) && (g["turn"] === undefined || num(g["turn"]));
   if (g["type"] === "angular") return num(g["cx"]) && num(g["cy"]) && num(g["angle"]) && (g["angle"] as number) >= 0 && (g["angle"] as number) < 360;
   return false;
@@ -173,7 +176,7 @@ export function asKind(g: Gradient, type: GradientKind): Gradient {
 export function mirroredPaint(p: Paint, axis: "x" | "y"): Paint {
   if (!isGradient(p)) return p;
   const fx = (v: number): number => (axis === "x" ? 1 - v : v), fy = (v: number): number => (axis === "y" ? 1 - v : v);
-  if (p.type === "linear") return { ...p, x0: fx(p.x0), y0: fy(p.y0), x1: fx(p.x1), y1: fy(p.y1) };
+  if (p.type === "linear") return { ...p, x0: fx(p.x0), y0: fy(p.y0), x1: fx(p.x1), y1: fy(p.y1), ...(p.mesh ? { mesh: { ...p.mesh, points: p.mesh.points.map(([x, y, c]) => [fx(x), fy(y), c] as const) } } : {}) };
   if (p.type === "radial") return { ...p, cx: fx(p.cx), cy: fy(p.cy), ...(p.turn ? { turn: -p.turn } : {}) };
   // (colours going round turn the other way: the stops are read backwards, from the mirrored start)
   const angle = (((axis === "x" ? 180 - p.angle : -p.angle) % 360) + 360) % 360;

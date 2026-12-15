@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.135 — Gradient mesh (2026-12-16)
+
+- **Added:** for AI agents: a gradient mesh, a grid of colours over a shape, smooth between them every way, for skin, folds and curved metal ([What an agent can draw](README.md#ai-agents))
+
+### For developers
+
+- `{"type": "mesh", "colours", "points"}` wherever a command takes a gradient; kept as `LinearGradient.mesh` (`src/doc/mesh.ts`)
+
 ## 1.4.134 — Shading and looking closely (2026-12-16)
 
 - **Added:** a blur soft on one side only, and a surface over any fill: noise, paper, canvas, wool, denim or leather ([Adjust](README.md#adjust))

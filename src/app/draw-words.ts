@@ -20,7 +20,9 @@ export const fontRows = (list: readonly FontChoice[], namesOf: (hash: string) =>
   }),
 ];
 
-export const GRADIENT_DOC = 'a gradient: {"type":"linear","x0":0,"y0":0,"x1":1,"y1":1,"stops":[{"o":0,"c":"#ff8800"},{"o":1,"c":"#3e63dd"}]} (0 to 1 over its box; or "radial" with cx, cy, r, and for an oval ry and turn in degrees; "angular" with cx, cy, angle); a stop can be see-through (#rrggbbaa), or a saved colour it then follows: "c": {"style": id}';
+export const GRADIENT_DOC = 'a gradient: {"type":"linear","x0":0,"y0":0,"x1":1,"y1":1,"stops":[{"o":0,"c":"#ff8800"},{"o":1,"c":"#3e63dd"}]} (0 to 1 over its box; or "radial" with cx, cy, r, and for an oval ry and turn in degrees; "angular" with cx, cy, angle); a stop can be see-through (#rrggbbaa), or a saved colour it then follows: "c": {"style": id}; or a gradient mesh, colours that change every way at once (skin, folds, curved metal): {"type":"mesh","colours":[["#f4c9a8","#e8b08c"],["#d99a78","#b87758"]]}, 2 to 16 rows of 2 to 16, smooth between them, each see-through if wanted; "points": as many rows of [x, y], 0 to 1 over its box, moves them (default: evenly)';
+/** A paint given by what it is made from, not as it is kept: an objects fill, a mesh. */
+export const madeByName = (v: unknown): boolean => ["texture", "mesh"].includes(String((v as { type?: unknown } | null)?.type));
 /** A paint made of the canvas's own items, said once for every command that takes one. */
 export const PATTERN_DOC = [
   'an objects fill: your own items repeated as a pattern, live, on a shape, its outline, a picture\'s outline or a text\'s letters: {"type":"texture","src":{"kind":"objects","ids":[items, sheets or groups: each is one motif; "parts": true beside ids takes them apart, each shape one]}}, each of these optional: "look": a ready-made one to start from (' + LOOKS.map((l) => l.id).join(", ") + ")",

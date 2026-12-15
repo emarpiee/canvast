@@ -156,6 +156,7 @@ import { currentBusy, openBusyScreen, openStartScreen } from "../ui/busy-screen"
 import { canSwitchWorkspace, openWorkspaceSwitcher } from "../ui/workspace-switch";
 import type { BusyScreen } from "../ui/busy-screen";
 import { extractPalette } from "../assets/extract-palette";
+import { meshFrom } from "../doc/mesh";
 import { contentOf } from "../assets/library-match";
 import { mountTagsPanel } from "../ui/tags-panel";
 import { mountStylesPanel } from "../ui/styles-panel";
@@ -981,6 +982,7 @@ async function start(): Promise<void> {
   };
   /** A pattern fill as a command gives it, made whole (textureFrom): its items, whatever group or sheet they were named by. */
   const patternFrom = (v: Readonly<Record<string, unknown>>, on?: DocumentStore): Paint | { error: string } => {
+    if (v["type"] === "mesh") { const m = meshFrom(v); return typeof m === "string" ? { error: m } : m; }
     const doc = on ?? staged()?.doc ?? mainDoc;
     const t = textureFrom(v, (ids) => {
       const objs = commands.expandIds(ids).map((id) => ({ id, o: doc.get(id) }));
