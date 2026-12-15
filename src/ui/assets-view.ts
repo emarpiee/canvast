@@ -2503,12 +2503,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     keepDetails();
     inspector.innerHTML = `
       <div class="asset-insp-head">
-        <h2>${n} selected</h2>${(() => {
-          // picked items a search or filter now hides still count (and what is done here is done to them): say so, and offer to drop them
-          const shown = new Set(filtered());
-          const hidden = hashes.filter((h) => !shown.has(h)).length;
-          return hidden ? `<button type="button" class="assets-btn" data-action="drop-hidden" data-testid="bulk-hidden" title="${hidden} of the selected items are not shown by the search or filter, and what is done here is done to them too. Keep only the ${n - hidden} shown.">${hidden} not shown · keep the shown</button>` : "";
-        })()}
+        <h2>${n} selected</h2>
         <button type="button" class="assets-btn is-icon" data-action="clear" aria-label="Clear the selection" title="Clear the selection (Esc)">${ICONS.x}</button>
       </div>
       <div class="asset-quick">
@@ -2516,7 +2511,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         <button type="button" class="assets-btn is-icon" data-action="hide-all" data-testid="bulk-hide" aria-pressed="${allHidden}" aria-label="${allHidden ? "Show them again in the library" : "Hide them from the library"}" title="${allHidden ? "Show them again in the library" : "Hide them from the library (they stay in the Hidden list)"}"${dis}>${ICONS.eyeClosed}</button>
         <span class="split"><button type="button" class="assets-btn is-primary" data-action="place-all" data-testid="bulk-place"${placeable ? "" : " disabled"}${dis} title="Place them on the open canvas, in a grid">${ICONS.mapPin}<span>Place ${placeable}</span></button><button type="button" class="assets-btn is-primary is-icon" data-action="place-all-menu" data-testid="bulk-place-menu" data-arrow-only${placeable ? "" : " disabled"}${dis} aria-haspopup="menu" aria-label="Place them on another canvas or a new one" title="Place them on another canvas or a new one">${ICONS.chevronDown}</button></span>
       </div>
-      <div class="asset-facts"><span>${fmtBytes(bytes)} in all</span><span>${unused} of ${n} not used on any canvas</span></div>
+      <div class="asset-facts"><span>${fmtBytes(bytes)} in all</span><span>${unused} of ${n} not used on any canvas</span>${(() => {
+        // picked items a search or filter now hides still count (and what is done here is done to them): said here, with a button to drop them
+        const shown = new Set(filtered());
+        const hidden = hashes.filter((h) => !shown.has(h)).length;
+        return hidden ? `<span>${hidden} of ${n} not shown by the search or filter</span><button type="button" class="assets-btn" data-action="drop-hidden" data-testid="bulk-hidden" title="What is done here is done to them too">Keep ${n - hidden} shown</button>` : "";
+      })()}</div>
       ${tagsAndFolderHtml(ents, true)}
       <div class="asset-actions">
         <button type="button" class="assets-btn" data-action="rename-all" data-testid="bulk-rename" title="Rename together (F2)"${dis}>${ICONS.textCursorInput}<span>Rename ${n}…</span></button>

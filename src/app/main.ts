@@ -144,7 +144,7 @@ import { installCombobox } from "../ui/combobox";
 import { installTooltips } from "../ui/tooltip";
 import { installMenuKeys } from "../ui/more-menu";
 import { chooseDialog, confirmDialog, promptDialog, promptFields } from "../ui/confirm";
-import { busyProgress, currentBusy, openBusyScreen, openStartScreen } from "../ui/busy-screen";
+import { currentBusy, openBusyScreen, openStartScreen } from "../ui/busy-screen";
 import { canSwitchWorkspace, openWorkspaceSwitcher } from "../ui/workspace-switch";
 import type { BusyScreen } from "../ui/busy-screen";
 import { extractPalette } from "../assets/extract-palette";
@@ -2940,7 +2940,8 @@ async function start(): Promise<void> {
   const registry = commands;
   /** Settings of the two checks of the library's files (desktop): the full one reads every file, the quick one looks at sizes. */
   const checkLibraryFiles = (quick: boolean): void => {
-    const p = busyProgress(editor, quick ? "Checking the library file sizes" : "Checking the library files", [quick ? "Each file is looked for and its size compared with the library's. Nothing is read." : "Each file is read and compared with what the library knows of it. Hidden items are left out."]);
+    // (only reads: a notice with its bar, the app used meanwhile)
+    const p = beginProgress(editor, "library-check", quick ? "Checking file sizes" : "Checking the library files");
     void storage!.folderSync!.checkFiles((done, total) => p.update(done / total, `${done} of ${plural(total, "file")}`), quick).then(
       (r) => {
         const list = (names: string[]) => names.slice(0, 5).map((n) => `“${n}”`).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : "");

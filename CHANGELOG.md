@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.102 — Undo that holds, kanbans that stay, quiet drop outlines (2026-12-15)
+
+- **Fixed:** Undo in tasks, kanbans and calendars said "changed since: not undone" whenever notes get their modified date stamped (Settings > Notes): the date a save stamps in no longer counts as a change, so every step is taken back however long after ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a new kanban (or note) edited at once on the desktop app showed twice, as "Kanban" and "kanban-2", and the one being edited then went away: its first save wrote a copy beside the file not yet in the workspace folder; the file is written first now, and saved over ([The Notes view](README.md#the-notes-view))
+- **Fixed:** renaming a kanban could not be undone, and the undo steps of a file renamed (here, in the Library or on the disk) were lost; a rename is a step of its own now, and the steps follow the new name; the kanban shown stays shown when it is renamed ([The Notes view](README.md#the-notes-view))
+- **Changed:** encrypting hidden files and writing many files to the workspace folder show a notice with a bar in the corner, no longer a screen in front of the app that had to be waited out; the check of the library files too ([Hidden items](README.md#privacy-and-hidden-items))
+- **Changed:** while items are dragged, the places they can be dropped (folders, tags, the strip at the top, the dock's sides) have a thin, quiet dashed outline, so their names read ([The Library](README.md#the-library))
+- **Fixed:** the Library's panel for several selected items cut its heading ("2 s…") when some of them were hidden by the search: that line and its *Keep N shown* button are under the facts now ([The Library](README.md#the-library))
+
+### For developers
+
+- The Notes view test turns on the stamped dates before its undo steps, and checks that Ctrl+Z in a card's words stays in the card; the desktop test reads the encrypting notice instead of the busy screen.
+
 ## 1.4.101 — Undo, one inbox, menus where you click (2026-12-15)
 
 - **Fixed:** Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) did nothing in the Notes view right after a click on a checkbox (a task ticked, a card's box): a checkbox is no longer taken for a text field; Delete and Ctrl+A on the selected tasks too ([The Notes view](README.md#the-notes-view))

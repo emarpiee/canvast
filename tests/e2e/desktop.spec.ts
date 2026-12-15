@@ -1405,18 +1405,19 @@ test("hidden items and sync tools: a conflict copy of hidden.json is joined, a l
     // Alpha's version 1 file is left as it is (its content did not change: never encrypted again), and opens the same.
     expect(readFileSync(join(ws, alphaFile)).subarray(0, 8).toString("latin1")).not.toBe("CVSTHID2");
     expect(await page.evaluate((h) => window.__canvastDebug.originalBytes(h), sha(alpha))).toEqual(Array.from(alpha));
-    // Hiding five at once: the busy screen says it is encrypting them, and how far it is.
+    // Hiding five at once: a notice says it is encrypting them, and how far it is (the app is not held up).
     await page.evaluate(() => {
       const w = window as { seen?: string };
       w.seen = "";
-      new MutationObserver(() => (w.seen += document.querySelector("[data-testid=busy-screen]")?.textContent ?? "")).observe(document.body, { subtree: true, childList: true, characterData: true });
+      new MutationObserver(() => (w.seen += document.querySelector("[data-testid=toast]")?.textContent ?? "")).observe(document.body, { subtree: true, childList: true, characterData: true });
     });
     const five = [1, 2, 3, 4, 5].map((k) => makePng(k, 2, () => [k * 40, 90, 30, 255]));
     await page.getByTestId("import-input").setInputFiles(five.map((buffer, k) => ({ name: `Five ${k}.png`, mimeType: "image/png", buffer })));
     await expect.poll(() => listing().then((l) => l.length)).toBe(8);
     await page.evaluate(async (hs) => { for (const h of hs) await window.__canvastDebug.libraryOp("hide", h, "1"); }, five.map(sha));
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    expect(await page.evaluate(() => (window as { seen?: string }).seen)).toMatch(/Encrypting hidden items[\s\S]*Encrypting \d of 5 files/);
+    expect(await page.evaluate(() => (window as { seen?: string }).seen)).toMatch(/Encrypting hidden items: \d of 5 files/);
+    await expect(page.getByTestId("busy-screen")).toHaveCount(0);
     expect(sealedNames()).toHaveLength(8);
     // Renamed here: only its file is renamed (its encrypted name), never encrypted again: the same bytes under one new name (the tool,
     // with no index, gives it the new name).

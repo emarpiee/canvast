@@ -154,6 +154,8 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   // (saved as it is changed: nothing to confirm)
   await expect.poll(async () => (await fileText(p, "Inbox.md")) ?? "").toMatch(/- \[ \] Buy ink 🔽/);
   await taskDlg.locator('button[value="close"]').click();
+  // (from here each save stamps the note's created and modified dates, as many people have it: undo still takes a change back)
+  await command(p, "settings.set", { key: "notes.autoDates", value: true });
   // Ticked in the list: its note says done, with today's date.
   await view(p).locator('[data-list-pick="today"]').click();
   await view(p).locator(".pl-task").filter({ hasText: "Ink page 4" }).locator(".pl-check").click();
@@ -224,6 +226,11 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator(".pl-card").filter({ hasText: "Ink cover" }).locator("[data-card-edit]").click();
   const cardDlg = p.getByTestId("card-dialog");
   await cardDlg.locator(".cm-content").click();
+  // (Ctrl+Z in the card's words is the words' own: what was typed is taken back there, the kanban's last change is left alone)
+  await p.keyboard.type("oops");
+  await p.keyboard.press("ControlOrMeta+z");
+  await expect(cardDlg.locator(".cm-content")).not.toContainText("oops");
+  await expect.poll(() => fileText(p, "Studio board.md")).toContain("- [ ] Warm-up sketches\n");
   await p.keyboard.type("Blue and **gold**");
   await p.keyboard.press("Enter");
   await p.keyboard.press("Enter");

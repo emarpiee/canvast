@@ -618,7 +618,13 @@ export class WorkspaceMirror {
   /** A new version of an item's file made in the app, written over it and followed (on the write queue). Whether it was. */
   saveItemFile(hash: string, bytes: Uint8Array, onChange: () => void): Promise<boolean> {
     const saved = Promise.all([this.running, this.ready]).then(async () => {
-      const path = await this.lib.fileOf(hash);
+      let path = await this.lib.fileOf(hash);
+      // (an item made a moment ago may not have its file in the folder yet: what waits is written now, here on the write queue, and its
+      // file used. Never a copy of it saved beside it: that came back under a numbered name, the item made gone)
+      if (!path) {
+        await this.write();
+        path = await this.lib.fileOf(hash);
+      }
       if (!path) return false;
       await this.bridge.write(path, bytes);
       if (!(await this.lib.followChanged([path], true))) return false;

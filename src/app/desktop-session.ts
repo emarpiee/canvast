@@ -2,7 +2,8 @@ import { useMediaAddress } from "../assets/thumb";
 import { plural } from "../doc/plural";
 import { desktopBridge } from "../storage/desktop-bridge";
 import type { Storage } from "../storage/store";
-import { currentBusy, openBusyScreen, type BusyScreen } from "../ui/busy-screen";
+import { currentBusy } from "../ui/busy-screen";
+import { beginProgress, type Progress } from "./progress";
 import { confirmDialog } from "../ui/confirm";
 import { anyNoteDirty, leaveAllNotes } from "../ui/note-session";
 import { installShareAsk, installShareFolder } from "../ui/share-panel";
@@ -10,14 +11,14 @@ import { sendView } from "./follow";
 import type { Session } from "./session";
 import type { ViewState } from "./view-state";
 
-/** A write of this many files into the workspace folder (an import's) shows the busy screen and asks before closing; fewer go by quietly. */
+/** A write of this many files into the workspace folder (an import's) shows its notice and asks before closing; fewer go by quietly. */
 const BUSY_FILES = 20;
-/** From this many files encrypted at once (hiding them), the busy screen shows how far it is. */
+/** From this many files encrypted at once (hiding them), a notice shows how far it is. */
 const BUSY_SEALS = 5;
 /**
  * The desktop build's session (ADR 0177): a device asking to see this workspace answered from anywhere (Settings > Sharing), hidden
  * media read a part at a time, the last edits written into the workspace folder before the window closes (asking first while files
- * are still being written, or a note has changes), and the busy screen while a long write runs.
+ * are still being written, or a note has changes), and a notice with its bar while a long write runs.
  */
 export interface DesktopSessionDeps {
   view: ViewState;
@@ -69,25 +70,20 @@ export function mountDesktopSession(d: DesktopSessionDeps): void {
     await session.persistence.saveCamera();
     await storage?.flush();
   });
-  // A long write of files into the workspace folder (an import's) keeps the app waiting, so nothing is changed half-way.
-  let busy: BusyScreen | null = null;
+  // A long write of files into the workspace folder, encrypting hidden files: a notice with its bar, the app used meanwhile (each change
+  // waits its turn on the write queue; closing before it ends asks first, and a readable file is deleted only once its copy is proven).
+  let busy: Progress | null = null;
   storage?.folderWriting?.subscribe((done, total, encrypting) => {
     if (!total) {
-      busy?.close();
+      busy?.done();
       busy = null;
       return;
     }
     const doing = encrypting === "placing" ? "Renaming hidden files into their encrypted folders" : encrypting ? "Encrypting hidden files" : "Writing the files into the workspace folder";
     const shown = currentBusy();
-    if (shown && shown !== busy) return shown.update(done / total, `${doing}: ${done} of ${total}`); // (a task's own screen, as an import's: one bar)
-    // (Encrypting reads each file back and opens it to prove it, so a few already take a while: shown from BUSY_SEALS on.)
+    if (shown) return shown.update(done / total, `${doing}: ${done} of ${total}`); // (a task's own screen, as an import's: one bar)
     if (!busy && total < (encrypting === true ? BUSY_SEALS : BUSY_FILES)) return;
-    busy ??=
-      encrypting === "placing"
-        ? openBusyScreen("Updating hidden items", ["Hidden files are renamed into encrypted folders and names, once, after this update. Nothing is encrypted again, so your sync tool sees renames. Keep the app open until it ends."])
-        : encrypting
-          ? openBusyScreen("Encrypting hidden items", ["Each file is encrypted into .hidden/, read back to prove it, and only then is the readable one deleted. Keep the app open until it ends."])
-          : openBusyScreen("Writing the workspace to its folder", ["The files are copied into the workspace folder, so other programs and devices see them. Keep the app open until it ends."]);
-    busy.update(done / total, `${encrypting === "placing" ? "Renaming" : encrypting ? "Encrypting" : "Writing"} ${done} of ${plural(total, "file")}`);
+    busy ??= beginProgress(session.editor, "folder-writing", encrypting === "placing" ? "Updating hidden items" : encrypting ? "Encrypting hidden items" : "Writing to the workspace folder");
+    busy.update(done / total, `${done} of ${plural(total, "file")}`);
   });
 }

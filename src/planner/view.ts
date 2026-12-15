@@ -416,7 +416,9 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   // ---- Boards -----------------------------------------------------------------------------------------------------------------
   const renderBoardsSide = (): void => {
     const boards = store.rows.filter((r) => r.kind === "board").sort((a, b) => a.title.localeCompare(b.title));
-    if (!boardName && boards[0]) boardName = boards[0].name;
+    // (the kanban shown gone, deleted or renamed elsewhere: the first one shows, never an empty page beside a list of kanbans)
+    // (renamed, here or by an undo: it is the same file, so it stays shown under its new name)
+    if (!boards.some((r) => r.name === boardName)) boardName = (boards.find((r) => r.hash === pageBoard?.hash) ?? boards[0])?.name ?? "";
     const boardRows = sideCap("boards", boards, 40);
     // (the kanban shown is listed even when it is past the cut)
     const listed = boardRows.shown.some((r) => r.name === boardName) ? boardRows.shown : [...boardRows.shown, ...boards.filter((r) => r.name === boardName)];

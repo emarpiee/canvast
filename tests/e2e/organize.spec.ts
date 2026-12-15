@@ -1387,7 +1387,7 @@ test("the library's own undo and redo; items dragged onto a folder or a tag; a p
   await expect(p.getByRole("heading", { name: "2 selected" })).toBeVisible();
   const name0 = await p.evaluate((x) => window.__canvastDebug.catalogEntries().then((es) => es.find((e) => e.hash === x)!.name), hashes[0]!);
   await p.getByTestId("assets-search").fill(name0);
-  await expect(p.getByTestId("bulk-hidden")).toContainText("1 not shown");
+  await expect(p.locator(".asset-facts")).toContainText("1 of 2 not shown");
   await p.getByTestId("bulk-hidden").click();
   await expect(card(p, hashes[0]!)).toHaveAttribute("aria-pressed", "true");
   await expect(p.getByTestId("bulk-hidden")).toHaveCount(0);

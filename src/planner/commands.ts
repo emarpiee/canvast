@@ -159,11 +159,10 @@ export function plannerCommands(h: PlannerHost): Command[] {
         const base = cleanName(str(o, "name").trim(), "kept", "");
         if (!base) return fail("A kanban needs a name.");
         if (`${base}.md`.toLowerCase() === row.name.toLowerCase()) return ok();
-        const name = freeName(store, base, ".md");
-        const n = await store.deps.session.renameAssets([{ hash: row.hash, name }]);
-        if (!n) return fail("The kanban could not be renamed.");
-        await store.refresh();
-        return ok(store.named(name)?.hash ?? null, name);
+        // (kept for undo: Undo gives it its name back)
+        const now = await store.rename(row.hash, freeName(store, base, ".md"));
+        if (!now) return fail("The kanban could not be renamed.");
+        return ok(store.named(now)?.hash ?? null, now);
       },
     },
     {

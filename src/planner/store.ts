@@ -4,11 +4,11 @@ import { type AssetField, type AssetFolder, type CatalogEntry, meta } from "../a
 import { fileInLibrary } from "../app/library-filing";
 import type { SettingsStore } from "../settings/settings";
 import { noteKindOf, withoutComments } from "../notes/note-file";
-import { firstHeading, stampNote } from "../notes/note-dates";
+import { autoDates, firstHeading, stampNote } from "../notes/note-dates";
 import { type Task, readTasks } from "./tasks";
 import { isBoard } from "./kanban";
 import { type Calendar, readCalendar } from "./ics";
-import { splitFrontmatter } from "../notes/frontmatter";
+import { splitFrontmatter, withFrontmatter } from "../notes/frontmatter";
 import { type Day, dayOfNote } from "./dates";
 
 /**
@@ -27,6 +27,22 @@ interface UndoStep {
   group?: string;
   /** A file made or deleted: its folder, where an undo or a redo makes it again. */
   folderId?: string | null;
+  /** A file renamed: its name before (`name` is its name after); its words are not touched. */
+  from?: string;
+}
+
+/**
+ * A file's words as an undo compares them: without the modified date a save stamps in (the same words saved a minute later are the
+ * same words), so a change is taken back however long after its save.
+ */
+function bare(name: string, text: string): string {
+  const kind = noteKindOf(name);
+  if (kind !== "md") return text;
+  // (stamped as a save stamps it, then its created and modified dates left out: one stamp may have them, the words before it not)
+  const { props, body } = splitFrontmatter(stampNote(kind, text, 0, 0));
+  const { created, modified } = autoDates();
+  const kept = (props ?? []).filter((p) => !p.key || ![created, modified].some((k) => k.toLowerCase() === p.key!.toLowerCase()));
+  return kept.length ? withFrontmatter(body, kept) : body;
 }
 
 export interface Row {
@@ -204,6 +220,12 @@ export class PlannerStore {
     for (const r of this.rows) if (!live.has(r.hash)) this.gone.set(r.hash, r.name);
     for (const r of rows) if (r.kind === "note" && this.read.get(r.hash)?.board) r.kind = "board";
     rows.sort((a, b) => b.at - a.at);
+    // (a file renamed since, here, in the Library or on the disk: what undo keeps of it follows its new name)
+    const was = new Map(this.rows.map((r) => [r.hash, r.name]));
+    for (const r of rows) {
+      const old = was.get(r.hash);
+      if (old && old !== r.name) this.renamedTo(old, r.name);
+    }
     this.rows = rows;
     this.folders = listing.folders;
     this.ready = true;
@@ -378,12 +400,13 @@ export class PlannerStore {
     for (const step of steps) {
       const row = this.named(step.name);
       const [now, then] = redo ? [step.before, step.after] : [step.after, step.before];
-      const r = await this.undoStep(step, row, now, then);
+      const r = await this.undoStep(step, row, now, then, redo);
       if (!r?.ok) {
         // (what could not be taken back stays where it was; what was, is kept to be made again)
         const left = steps.slice(steps.indexOf(step));
         for (const x of left) if (to.includes(x)) to.splice(to.indexOf(x), 1);
         from.push(...left.reverse());
+        if (step.from !== undefined) return { ok: false, why: `“${titleOf(redo ? step.from : step.name)}” could not be renamed ${redo ? "again" : "back"}: another file has that name.` };
         return { ok: false, why: !row && now !== null ? `“${step.name}” is not in the library any more.` : row && now === null ? `“${titleOf(step.name)}” is back already.` : r && r.why === "refused" ? `“${titleOf(step.name)}” changed since: not ${redo ? "redone" : "undone"}.` : "It could not be saved." };
       }
     }
@@ -391,12 +414,21 @@ export class PlannerStore {
   }
 
   /** One step taken back or made again: words changed, a file made again (`then` its words) or deleted (when it has the words it was made with). */
-  private async undoStep(step: UndoStep, row: Row | undefined, now: string | null, then: string | null): Promise<{ ok: boolean; why?: string } | null> {
+  private async undoStep(step: UndoStep, row: Row | undefined, now: string | null, then: string | null, redo: boolean): Promise<{ ok: boolean; why?: string } | null> {
+    if (step.from !== undefined) {
+      // (a rename: the file under its name of now gets its name of then)
+      const [has, gets] = redo ? [step.from, step.name] : [step.name, step.from];
+      const r = this.named(has);
+      if (!r) return null;
+      if (this.named(gets) && this.named(gets)!.hash !== r.hash) return { ok: false, why: "refused" };
+      return (await this.rename(r.hash, gets, false)) ? { ok: true } : { ok: false, why: "failed" };
+    }
     if (now === null) return row ? null : (await this.create(step.name, then!, step.folderId ?? null, false)) ? { ok: true } : { ok: false, why: "failed" };
     if (!row) return null;
-    if (then !== null) return this.edit(row.hash, (text) => (text === now ? then : null), false);
+    // (its words as the change left them, whatever the save stamped in since)
+    if (then !== null) return this.edit(row.hash, (text) => (bare(row.name, text) === bare(row.name, now) ? then : null), false);
     // (deleted only as it was: words written in it since keep it, and that is said)
-    if (((await this.readText(row.hash)) ?? "") !== now) return { ok: false, why: "refused" };
+    if (bare(row.name, (await this.readText(row.hash)) ?? "") !== bare(row.name, now)) return { ok: false, why: "refused" };
     return (await this.remove(row.hash, false)) ? { ok: true } : { ok: false, why: "failed" };
   }
   /** A note, kanban or calendar deleted (to the library's trash), kept for undo unless `record` is false: whether it was. */
@@ -409,6 +441,28 @@ export class PlannerStore {
     if (record && text !== null) this.record({ name: row.name, before: text, after: null, folderId });
     await this.refresh();
     return true;
+  }
+  /** What undo and redo keep of a file follows its new name. */
+  private renamedTo(from: string, to: string): void {
+    const f = from.toLowerCase();
+    for (const st of [...this.undos, ...this.redos]) {
+      if (st.name.toLowerCase() === f) st.name = to;
+      if (st.from?.toLowerCase() === f) st.from = to;
+    }
+  }
+  /**
+   * A file renamed (the name asked for, cleaned by the library's rules), kept for undo unless `record` is false: its name now, or null
+   * when it could not be.
+   */
+  async rename(hash: string, name: string, record = true): Promise<string | null> {
+    const row = this.row(hash);
+    if (!row) return null;
+    if (!(await this.deps.session.renameAssets([{ hash, name }]))) return null;
+    await this.refresh();
+    const now = this.row(hash)?.name ?? this.named(name)?.name ?? name;
+    this.renamedTo(row.name, now);
+    if (record && now !== row.name) this.record({ name: now, before: null, after: null, from: row.name });
+    return now;
   }
   private record(step: UndoStep): void {
     this.undos.push(step);
