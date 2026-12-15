@@ -247,12 +247,14 @@ describe("alarms", () => {
     const calendar = readCalendar(ICS);
     const from = momentOf("2026-12-16", "00:00"), to = momentOf("2026-12-18", "23:59");
     const a = alarmsBetween({ tasks: [{ hash: "n1", name: "Page 4.md", tasks }], calendars: [{ hash: "c1", calendar }] }, from, to);
-    expect(a.map((x) => [x.kind, x.title, new Date(x.at).getHours(), new Date(x.at).getMinutes()])).toEqual([
-      ["event", "Life drawing, room 2", 13, 45],
-      ["task", "Thumbnails", 15, 0],
-      ["task", "Colours", 9, 30],
-    ]);
-    expect(a[1]!.detail).toBe("Page 4");
+    // (the event is at 14:00 in Paris, its reminder 15 minutes before: 12:45 UTC, wherever the computer is; the tasks' at their own times)
+    const want: Array<[string, string, number]> = [
+      ["event", "Life drawing, room 2", Date.UTC(2026, 11, 16, 12, 45)],
+      ["task", "Thumbnails", momentOf("2026-12-16", "15:00")],
+      ["task", "Colours", momentOf("2026-12-18", "09:30")],
+    ];
+    expect(a.map((x) => [x.kind, x.title, x.at])).toEqual(want.sort((x, y) => x[2] - y[2]));
+    expect(a.find((x) => x.title === "Thumbnails")!.detail).toBe("Page 4");
     const ticked = readTasks(changeTask(NOTE, tasks[2]!, { status: "x" }, "2026-12-16")!);
     expect(alarmsBetween({ tasks: [{ hash: "n1", name: "Page 4.md", tasks: ticked }], calendars: [] }, from, to).map((x) => x.title)).toEqual(["Colours"]);
   });
