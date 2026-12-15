@@ -48,7 +48,7 @@ export interface AgentLink {
  * place of their ids. A batch told step by step does not list everything once more for the whole.
  */
 export function short(result: unknown, groupsOf: AgentLinkDeps["groupsOf"]): unknown {
-  if (!result || typeof result !== "object") return result;
+  if (!result || typeof result !== "object" || Array.isArray(result)) return result; // (a list, as the commands' is, stays one)
   const out = { ...(result as Record<string, unknown>) };
   const steps = Array.isArray(out["results"]) ? (out["results"] as unknown[]) : null;
   for (const k of ["made", "changed"] as const) {

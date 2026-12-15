@@ -138,9 +138,11 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
   if (method === "initialize") return reply({ protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL, capabilities: { tools: { listChanged: true } }, serverInfo: { name: "canvast", title: "canvast", version }, instructions: "canvast is an endless canvas and a library of files. Call command_list first: every action of canvast is a command with an id. Risky commands wait for the person to allow them in canvast." });
   if (method === "ping") return reply({});
   if (method.startsWith("notifications/")) return null;
+  // (canvast 1.4.111 to 1.4.113 sent the list as an object of its rows)
+  const commands = async (filter) => Object.values((await app("list", { filter, ...who })) ?? []);
   // (while canvast is connected: its command groups too; the list is sent again when it connects, `notifications/tools/list_changed`)
   if (method === "tools/list") {
-    session.groups = session.connected?.() ? groupTools(await app("list", { filter: "", ...who }).catch(() => [])) : [];
+    session.groups = session.connected?.() ? groupTools(await commands("").catch(() => [])) : [];
     return reply({ tools: [...TOOLS, ...session.groups] });
   }
   if (method !== "tools/call") return fail(-32601, `No method ${method}.`);
@@ -162,7 +164,7 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
       const r = await app("run", { id: args.command, options: args.options ?? {}, ...who });
       return text(r, !r?.ok);
     }
-    if (name === "command_list") return text(await app("list", { filter: typeof args.filter === "string" ? args.filter : "", ...who }));
+    if (name === "command_list") return text(await commands(typeof args.filter === "string" ? args.filter : ""));
     if (name === "command_run") {
       if (typeof args.id !== "string") return text("command_run needs id.", true);
       const r = await app("run", { id: args.id, options: args.options ?? {}, ...who });
@@ -331,7 +333,8 @@ export function startBridge({ code, port = AGENT_PORT, input = process.stdin, ou
         write({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Not JSON." } });
         continue;
       }
-      void handleMcp(msg, app, version, session).then(write);
+      // (whatever goes wrong with one request is its answer: the connection stays)
+      void handleMcp(msg, app, version, session).catch((e) => ({ jsonrpc: "2.0", id: msg?.id ?? null, error: { code: -32603, message: String(e?.message ?? e) } })).then(write);
     }
   });
   // The place canvast connects to; taken by another agent's tools: theirs, joined.

@@ -149,6 +149,9 @@ describe("canvast tools: the link to AI agents (mcp, ADR 0205)", () => {
     expect(seen?.result.content[1]).toEqual({ type: "image", data: "QUJD", mimeType: "image/png" });
     expect(seen?.result.content[0].text).not.toContain("QUJD");
     expect(picturesOf({ ok: true, results: [{ step: 0, ok: true }, { step: 1, ...shot }] }).images).toHaveLength(1);
+    // The list of commands sent as an object (canvast 1.4.111 to 1.4.113) is read as the list it is
+    const odd = await handleMcp({ jsonrpc: "2.0", id: 11, method: "tools/list" }, async () => ({ 0: { id: "edit.undo", group: "Edit", title: "Undo", risk: "edit" } }), "0", { connected: () => true });
+    expect(odd?.result.tools.map((t: { name: string }) => t.name)).toContain("canvast_edit");
     // While canvast is connected: a tool per group of commands, marked from their risks; a refused command is left out
     const rows = [{ id: "library.search", group: "Library", title: "Search", risk: "read" }, { id: "library.delete", group: "Library", title: "Delete", risk: "confirm" }, { id: "view.home", group: "View", title: "Home", risk: "read" }, { id: "x.secret", group: "View", title: "No", risk: "refused" }];
     const live = { connected: () => true };

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.114 — AI agents connect again (2026-12-15)
+
+- **Fixed before release:** an AI agent could not connect: its list of commands was sent in a shape its tools could not read, and they stopped. It is sent as before, and one answer that goes wrong never ends the connection ([AI agents](README.md#ai-agents))
+
 ## 1.4.113 — Corners and thin lines kept when tracing (2026-12-15)
 
 - **Fixed before release:** tracing's clean-up of single px took the tips of corners and the thinnest lines with them

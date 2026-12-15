@@ -251,6 +251,9 @@ describe("the link to AI agents, the app's side (ADR 0205)", () => {
     expect(short({ ok: true, made: many }, groupsOf)).toEqual({ ok: true, made: ["i0"], madeCount: 30, madeGroups: [{ id: "g", name: "Word", items: 29 }] });
     expect(short({ ok: true, made: many, results: [{ ok: true, made: ["i0"] }] }, groupsOf)).toEqual({ ok: true, madeCount: 30, results: [{ ok: true, made: ["i0"] }] });
     expect(short({ ok: true, made: ["a"] }, groupsOf)).toEqual({ ok: true, made: ["a"] });
+    // (the commands' list, what an agent asks for first, stays a list: as an object it broke the connection)
+    expect(short(await answer(r, "list", {}, false), groupsOf)).toEqual(await answer(r, "list", {}, false));
+    expect(Array.isArray(short([{ id: "a" }], groupsOf))).toBe(true);
     // A picture goes only to tools that can hand it on as one; others are told to start again.
     r.setProvider("shot", () => [{ id: "a.shot", title: "Shot", group: "A", hint: "", risk: "read", exec: () => ({ ok: true, value: { image: { data: "QUJD", mimeType: "image/png" } } }) }]);
     expect(await answer(r, "run", { id: "a.shot", options: {}, pictures: true }, false)).toMatchObject({ ok: true, value: { image: { data: "QUJD" } } });
