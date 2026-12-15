@@ -4,6 +4,7 @@ import { commands, pressCommand } from "../commands/registry";
  * library, the average colour of a source, and words for it. The controls themselves are `ui/texture-editor.ts`.
  */
 import type { DocumentStore } from "../doc/document-store";
+import { rootsOf } from "../doc/containers";
 import type { CanvasObject } from "../doc/model";
 import type { TextureSource } from "../doc/texture";
 import { averageColour, textureUnits } from "../render/texture";
@@ -63,7 +64,7 @@ export function createTextureHooks(deps: {
         end(null); // (a pick that is still waiting is over)
         const was = { ids: [...editor.selection], entered: [...editor.entered], tool: editor.tool, made: [...editor.made] };
         const own = new Set(was.ids);
-        const chosen = (): CanvasObject[] => deps.doc.ordered().filter((o) => editor.selection.has(o.id) && !own.has(o.id));
+        const chosen = (): CanvasObject[] => rootsOf(deps.doc.ordered().filter((o) => editor.selection.has(o.id) && !own.has(o.id))); // (a sheet is what is on it too)
         const say = (): void => deps.say(kind === "image" ? "Select a picture, on the canvas or in the Layers (Esc cancels)." : "Select what to repeat, any way you like: Shift adds, a drag draws a box, the Layers too. Enter uses it, Esc cancels.");
         const off = editor.subscribe(() => {
           if (kind !== "image" || !editor.selection.size) return;

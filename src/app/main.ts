@@ -3834,7 +3834,7 @@ async function start(): Promise<void> {
       },
       { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
-        agentRun: (id, options, canvas) => agentCall("run", { id, options, ...(canvas ? { canvas } : {}) }, settings.get("agents.readOnly")),
+        agentRun: (id, options, canvas) => agentCall("run", { id, options, pictures: true, ...(canvas ? { canvas } : {}) }, settings.get("agents.readOnly")),
         agentShown: (connected) => showAgentChip(connected) },
     );
   }

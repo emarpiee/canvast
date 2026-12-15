@@ -990,7 +990,7 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   await p.locator('[data-shape-kind="ellipse"]').click();
   await app.drag({ x: 800, y: 300 }, { x: 840, y: 340 }, 6);
   await app.drag({ x: 880, y: 300 }, { x: 920, y: 340 }, 6);
-  const [a, b] = (await objs(app)).slice(-2) as [{ id: string }, { id: string }];
+  const [a, b] = (await objs(app)).slice(-2) as unknown as [Pic, Pic];
   const rect = await pickedRect(app, [400, 450], [700, 600]);
   const pop = p.locator(".colour-pop"), use = p.locator('[data-ctx="sourceuse"]');
   const selected = () => p.evaluate(() => window.__canvastDebug.selection());

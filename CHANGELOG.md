@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.119 — A sheet chosen for a fill by its inside (2026-12-15)
+
+- **Fixed before release:** while the objects of a fill are chosen, a click on an empty part of a sheet selects the sheet, as it did ([Fill and outline](README.md#fill-and-outline))
+
 ## 1.4.118 — Choose a fill's objects your way (2026-12-15)
 
 - **Changed:** the objects or the picture of a fill are selected as anything is: a click, Shift, a box, the lasso, `Ctrl`+click or the Layers, with the view panned and zoomed meanwhile, then **Use … objects** (`Enter`); it took one click on the canvas and nothing else ([Fill and outline](README.md#fill-and-outline))
