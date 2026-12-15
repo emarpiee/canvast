@@ -1048,7 +1048,7 @@ test("the objects of a fill are selected as anything is: a box, the view panned 
   await expect.poll(async () => (await fillOf(app, rect.id)).fill).toMatchObject({ src: { ids: [a.id, b.id], parts: true }, vary: { each: true } });
   await expect(pop.locator("[data-tex-note]")).toHaveText("2 objects: Ellipse ×2");
   // (names, however long, never make the chooser wider)
-  expect(await pop.evaluate((el) => { const n = el.querySelector("[data-tex-note]")!, was = el.offsetWidth, text = n.textContent; n.textContent = "A very long name of a layer, and another one ".repeat(4); const now = el.offsetWidth; n.textContent = text; return now - was; })).toBe(0);
+  expect(await pop.evaluate((el: HTMLElement) => { const n = el.querySelector("[data-tex-note]")!, was = el.offsetWidth, text = n.textContent; n.textContent = "A very long name of a layer, and another one ".repeat(4); const now = el.offsetWidth; n.textContent = text; return now - was; })).toBe(0);
   await expect(pop.locator('[data-tex-sel="veach"]')).toHaveValue("parts");
   // A picture is chosen the same way; a fill holds one, so of several it asks for one.
   await p.keyboard.press("Escape");
