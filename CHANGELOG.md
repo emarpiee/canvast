@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.131 — AI agents beside you, several at once (2026-12-16)
+
+- **Added:** the AI agent button's menu: who works on which canvas, **Pause**, **Stop** and **Undo its work** ([Seeing what an agent does](README.md#seeing-what-an-agent-does))
+- **Added:** **Canvases agents use** in Settings: an agent asks before it works on a canvas it did not make ([AI agents](README.md#ai-agents))
+- **Changed:** an agent works in a view of its own on the canvas you have open too: your zoom, selection and tool never change ([AI agents](README.md#ai-agents))
+- **Changed:** undo is each one's own: yours never takes back an agent's step, nor the other way round ([AI agents](README.md#ai-agents))
+- **Changed:** several agents each have their own name, colour and canvas, and one is told when another works on a canvas ([AI agents](README.md#ai-agents))
+
+### For developers
+
+- The canvast tools send a `session` with each call; `src/app/agent-sessions.ts` keeps the agents, `DocumentStore` the author of each step. `canvas.newIn`, `canvas.duplicate` and `board.duplicate` answer an agent with the new canvas and do not open it; `canvas.openId` opens one for the person only with `show: true`; `read.canvases` says who works where; settings, tags and styles of others ask first
+
 ## 1.4.130 — New pens, one clean stroke each (2026-12-16)
 
 - **Added:** five pens: **Brush**, **Highlighter**, **Crayon**, **Watercolour** and **Dashed** ([Pen](README.md#pen))

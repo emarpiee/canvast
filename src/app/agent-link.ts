@@ -70,7 +70,7 @@ const seen = (r: Record<string, unknown>, pictures: boolean): Record<string, unk
 
 /** How a request is answered: the one place an agent's call becomes a command's run. */
 /** The agent's name its calls carry (the canvast tools give it, from the agent's own program). */
-const agentOf = (p: Record<string, unknown>): { agent?: string } => (typeof p["agent"] === "string" && p["agent"].trim() ? { agent: p["agent"].trim().slice(0, 60) } : {});
+const agentOf = (p: Record<string, unknown>): { agent?: string; session?: string } => ({ ...(typeof p["agent"] === "string" && p["agent"].trim() ? { agent: p["agent"].trim().slice(0, 60) } : {}), ...(typeof p["session"] === "string" ? { session: p["session"] } : {}) });
 
 export async function answer(registry: CommandRegistry, method: string, params: unknown, readOnly: boolean, watch?: Watch, at?: RunContext["at"]): Promise<unknown> {
   registry.readOnlyCallers = readOnly;

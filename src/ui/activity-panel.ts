@@ -20,7 +20,7 @@ export const stateOf = (e: Pick<ActivityEntry, "ok" | "error">): "DONE" | "FAILE
   e.ok ? "DONE" : /^There is no command/.test(e.error ?? "") ? "UNKNOWN" : /did not allow|can only be done by the person|may only read|only be changed by the person|only for the person/.test(e.error ?? "") ? "REFUSED" : "FAILED";
 const isAgents = (e: ActivityEntry): boolean => e.caller === "agent";
 /** Who did it, as the row says it. */
-const whoOf = (e: ActivityEntry): string => (e.caller === "agent" ? (e.agent ?? "An AI agent") : e.caller === "macro" ? "A macro" : e.caller === "key" ? "You, by a key" : e.caller === "palette" ? "You, in the palette" : "You");
+const whoOf = (e: ActivityEntry): string => (e.caller === "agent" ? `${e.agent ?? "An AI agent"}${e.where ? ` · ${e.where}` : ""}` : e.caller === "macro" ? "A macro" : e.caller === "key" ? "You, by a key" : e.caller === "palette" ? "You, in the palette" : "You");
 
 export interface ActivityDeps {
   /** The dock its window floats in (over everything: ui/top-window.ts). */

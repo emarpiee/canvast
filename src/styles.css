@@ -54,6 +54,7 @@
   --hud-star: oklch(0.6 0.13 85);
   --hud-success: oklch(0.5 0.13 150);
   --hud-warning: oklch(0.52 0.11 80);
+  --agent-1: oklch(0.55 0.16 255); --agent-2: oklch(0.55 0.15 150); --agent-3: oklch(0.58 0.16 45); --agent-4: oklch(0.55 0.18 320); --agent-5: oklch(0.55 0.11 200); --agent-6: oklch(0.55 0.18 20); /* each AI agent's own, in both themes */
   --tone-clipboard: oklch(0.5 0.14 250); --tone-privacy: oklch(0.5 0.16 300); /* menu families with no status colour (light) */
   --logo-colour: var(--hud-accent);
   --scroll-size: 10px; --scroll-inset: var(--sp-2);
@@ -1289,6 +1290,12 @@ input[type="radio"]:checked::before { content: ""; width: var(--sp-3); height: v
 .view-settings .agent-chip[hidden] { display: none; }
 .agent-chip::after { content: ""; position: absolute; right: var(--sp-2); bottom: var(--sp-2); width: var(--sp-4); height: var(--sp-4); border-radius: var(--r-dot); background: var(--hud-muted); outline: var(--sp-1) solid var(--hud-bg); }
 .agent-chip[data-state="connected"]::after { background: var(--hud-success); }
+/* (at work: the dot beats; one paused or stopped: it warns) */
+.agent-chip[data-state="working"]::after { background: var(--hud-accent); animation: agent-work 1.2s var(--ease-out) infinite alternate; }
+.agent-chip[data-state="held"]::after { background: var(--hud-warning); }
+@keyframes agent-work { to { outline-width: var(--sp-2); outline-color: var(--hud-accent); } }
+@media (prefers-reduced-motion: reduce) { .agent-chip[data-state="working"]::after { animation: none; } }
+.agent-dot { display: inline-flex; color: var(--agent); }
 :root.has-agent-chip { --gear-w: calc(5 * var(--bar-h) + 4 * var(--s-4)); }
 .view-settings button { display: inline-flex; align-items: center; justify-content: center; width: var(--bar-h); height: var(--bar-h); padding: 0; box-sizing: border-box; color: inherit; background: var(--hud-bg); box-shadow: var(--hud-lift); /* (its border and corners: the one rule of the top bar's view buttons, above) */ backdrop-filter: blur(8px); cursor: pointer; }
 .view-settings button svg { width: 18px; height: 18px; }

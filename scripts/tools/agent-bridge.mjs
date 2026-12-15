@@ -5,7 +5,7 @@
 // page (a file:// or the desktop app's, never a website), only with the code. No dependency: Node.js 20 or later.
 // Several agents at once: the first one's tools hold the place canvast connects to; those of the others join them there (with the same code)
 // and their calls go through it. When the first one leaves, one of the others takes its place.
-import { createHash, randomInt } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { createServer, request } from "node:http";
 
 export const AGENT_PORT = 47380;
@@ -136,7 +136,8 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
     if (name.trim()) session.agent = name.trim().slice(0, 60);
   }
   // (`pictures`: these tools hand a picture over as one; older ones would pour it out as text, so canvast gives them none)
-  const who = { ...(session.agent ? { agent: session.agent } : {}), pictures: true };
+  // (`session`: which connection it is, the same after canvast was closed and opened: two agents of one program are two)
+  const who = { ...(session.agent ? { agent: session.agent } : {}), ...(session.id ? { session: session.id } : {}), pictures: true };
   if (method === "initialize") return reply({ protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL, capabilities: { tools: { listChanged: true } }, serverInfo: { name: "canvast", title: "canvast", version }, instructions: "canvast is an endless canvas and a library of files. Call command_list first: every action of canvast is a command with an id. Risky commands wait for the person to allow them in canvast." });
   if (method === "ping") return reply({});
   if (method.startsWith("notifications/")) return null;
@@ -188,7 +189,7 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
  * tools have the place already, join them.
  */
 export function startBridge({ code, port = AGENT_PORT, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(`${s}\n`), version = "0", waitMs = WAIT_FOR_APP_MS, share = false, retryMs = 3000 }) {
-  const session = { connected: () => !!page || there }; // (the agent's name, from its initialize; whether canvast is connected, for the tool list)
+  const session = { id: randomUUID(), connected: () => !!page || there }; // (the agent's name, from its initialize; whether canvast is connected, for the tool list)
   let page = null; // { send(obj), close() }
   let there = false; // (joined to another agent's tools: whether canvast is connected to them)
   let host = null; // (their end of it: { send(obj), close() })

@@ -123,7 +123,7 @@ export function mountTagsPanel(host: HTMLElement, editor: EditorState, doc: Docu
     tc("tag.add", "Tag items", "One tag on the items", "edit", [TAG, { name: "ids", type: "ids", doc: "the items (default: the selection)" }], (o) => actions.tag((o["ids"] as string[] | undefined) ?? [...editor.selection], { add: [String(o["tag"])] })),
     tc("tag.remove", "Untag items", "Take a tag off the items", "edit", [TAG, { name: "ids", type: "ids", doc: "the items (default: the selection)" }], (o) => actions.tag((o["ids"] as string[] | undefined) ?? [...editor.selection], { remove: [String(o["tag"])] })),
     tc("tag.select", "Select by tag", "Everything with the tag", "edit", [TAG, { name: "add", type: "boolean", doc: "add them to what is selected" }], (o) => { editor.entered = []; editor.select(tagged(String(o["tag"])), o["add"] === true); }),
-    tc("tag.rename", "Rename a tag", "On every canvas", "edit", [TAG, { name: "to", type: "text", doc: "the new name", required: true }], (o) => actions.renameTag(String(o["tag"]), String(o["to"]))),
+    { ...tc("tag.rename", "Rename a tag", "On every canvas", "edit", [TAG, { name: "to", type: "text", doc: "the new name", required: true }], (o) => actions.renameTag(String(o["tag"]), String(o["to"]))), asksFor: () => true }, // (on canvases that are not its own: an AI agent asks)
     tc("tag.delete", "Delete a tag", "From every canvas; the objects stay", "confirm", [TAG], (o) => actions.deleteTag(String(o["tag"]))),
   ]);
   panel.addEventListener("click", (e) => {

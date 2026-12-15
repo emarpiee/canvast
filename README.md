@@ -2922,10 +2922,12 @@ Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Cod
 | What asks you first | Deleting for good (*Delete everywhere*, Library items, canvases, boards), hidden items, replacing the workspace and writing files to the disk: canvast shows the agent's name (**Claude Code wants to…**, or **An AI agent wants to…** when it gives none) with **Allow** and **Cancel**. Deleting things from a canvas does not ask: Undo brings them back |
 | What it never does | Passwords, unlocking hidden items, these settings, sharing on the network and erasing the trash for good stay yours |
 | When it waits for you | If canvast is not the window you are in, the system tells you (**… is waiting for you**) and canvast's window asks for attention (the desktop app; a browser once it may show notifications). The agent is told you have not answered yet, and takes your answer when it asks again |
-| Which canvas | Any one, open or not: you can work on another canvas, or in the Library, and it stays on its own. Nothing it does lands on yours, and your view never moves |
+| Which canvas | The one open when it starts, and those it makes; each other one it asks for once (**Canvases agents use**: *Ask me*, *Any*, or *Only the open one*). It works in the background, in a view of its own: your canvas, zoom, selection and tool stay as they are, on the canvas you have open too |
+| On your canvas | What you are dragging or typing in is left alone, and it waits while you draw. `Ctrl/⌘+Z` takes back your steps only, never its own |
+| What it shares | Saved styles, settings and tags count for every canvas: before it changes one it did not make, it asks |
 | Only look | **Agents read-only**: it can list, search and read, and changes nothing |
 | Where it connects | To the canvast tools on this computer only (127.0.0.1), and only while it is on |
-| Several agents | As many at once as you like, on this computer with the same pairing code: each starts its own tools, the first holds the place canvast connects to and the others go through it. When it leaves, another takes its place |
+| Several agents | As many at once as you like, on this computer with the same pairing code: each has a name of its own (two of one program are numbered), its colour, canvas, view, selection and undo. A canvas is one agent's at a time: another is told who works there, and you can let it in. After a restart each goes on where it was |
 
 #### Seeing what an agent does
 
@@ -2945,8 +2947,9 @@ Watch an agent work as you would watch someone at your desk: where it is, what i
 | On the interface | When a command it runs is a control on the screen (a bar's button, a menu row, the Library's details, a note's toolbar), its pointer glides there with the command's name and shows a press; a batch's steps one after another. It is over every panel and dialog and never takes a click |
 | Work off the view | The pointer waits at the edge of the view, turned toward the place, with a ring pulsing round it |
 | The info bar | Says each action as it happens |
-| The AI agent button | First of the buttons at the top right while **Allow AI agents** is on; its dot is green while an agent is connected, grey while it waits for one |
-| What it did | The button opens the [Activity](#activity) list at its **AI agents** tab: each action, which agent did it, its state, **Go there** and **Run again**, and rows to save as a macro |
+| The AI agent button | First of the buttons at the top right while **Allow AI agents** is on; its dot is green while an agent is connected, beats while one works, warns while one is paused or stopped, and is grey while it waits for one. Its tooltip says who works on which canvas |
+| Its menu | Each agent with what it does and where: click it to see its canvas; **Pause**, **Stop**, or **Undo its work**, all it did on that canvas |
+| What it did | **What they did**, in the button's menu, opens the [Activity](#activity) list, on its **AI agents** tab: each action, which agent did it, its state, **Go there** and **Run again**, and rows to save as a macro |
 | Reduced motion | The pointer jumps instead of gliding, and the ring stays still |
 
 ### Accessibility

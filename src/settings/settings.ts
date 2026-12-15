@@ -98,6 +98,8 @@ export const SETTINGS = {
   "agents.on": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   /** The pairing code the canvast tools show: only a program that knows it is answered. */
   "agents.code": { scope: "device", default: "", validate: text(32), effect: "immediate" } as Def<string>,
+  /** The canvases agents may change: any they made, and others once the person allows each; any at all; or only the one open. */
+  "agents.canvases": { scope: "device", default: "ask", validate: oneOf("ask", "any", "open"), effect: "immediate" } as Def<"ask" | "any" | "open">,
   /** Agents may only read (list, search, look): every other command is refused to them. */
   "agents.readOnly": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   /** How long the Activity list keeps what was done: until the app closes, or an hour, a day, a week of it (older entries go by themselves). */

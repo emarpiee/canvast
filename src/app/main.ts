@@ -1,3 +1,5 @@
+import { createAgentSessions } from "./agent-sessions";
+import type { AskPerson } from "./agent-canvases";
 import type { StrokeObject } from "../doc/model";
 import { HAND_WIDTH } from "../interaction/pens";
 import { penChanged, withPen } from "../doc/pen-edit";
@@ -317,7 +319,7 @@ async function start(): Promise<void> {
   engine.follow(editor); // (drawn again on every change, as every view of a canvas is)
   addCanvasView("main", null, editor, doc); // (the main view, from its start: what follows the view in use reads it; its actions come later)
   /** The main view's parts, by names a function made for any view can default to (its own parameters take the short names). */
-  const mainDoc = doc, mainEditor = editor, mainView = view;
+  const mainDoc = doc, mainEditor = editor, mainView = view, mainIndex = index;
   const notices = mountNotices(document.body, editor);
   // Device settings (ADR 0017): pen and select options come back after a reload.
   const wiped = finishReset();
@@ -2083,7 +2085,9 @@ async function start(): Promise<void> {
     }).observe({ type: "longtask", buffered: false });
   } catch { /* (a browser that does not tell long tasks, Firefox: no line) */ }
   if (debug) mountDevPanel(document.getElementById("hud")!, view, doc, () => pruneSelection(doc, editor), (n) => notices.push(n));
-  const markNav = mountNavigator(document.getElementById("workspace")!, session, () => setView("canvas"));
+  /** The AI agents that work on a canvas (theirs are told of later in the start). */
+  let agentsOn: (canvas: string) => ReadonlyArray<{ id: string; name: string }> = () => [];
+  const markNav = mountNavigator(document.getElementById("workspace")!, session, () => setView("canvas"), (c) => agentsOn(c));
   const followButton = document.querySelector<HTMLButtonElement>('[data-testid="follow-host"]');
   if (followButton) followHost(view, session, canvas, followButton);
 
@@ -3337,15 +3341,26 @@ async function start(): Promise<void> {
   const drawHost = drawHostFor(doc, editor, view, index);
   registry.setProvider("draw", () => drawCommands(staged()?.draw ?? drawHost));
   // AI agents work on any canvas, open or not (src/app/agent-canvases.ts): a view of one with no surface has its tools on an element of its own
-  const agentCanvases = createAgentCanvases({
+  // (what the person's hand is doing: pressing, or typing a moment ago)
+  let pressing = false, typedAt = -1e9;
+  // view-state: (only told to the agents, who wait)
+  for (const [type, on] of [["pointerdown", true], ["pointerup", false], ["pointercancel", false]] as const) window.addEventListener(type, () => void (pressing = on), { capture: true, passive: true });
+  // view-state: (only told to the agents, who wait)
+  window.addEventListener("keydown", () => void (typedAt = performance.now()), { capture: true, passive: true });
+  const agentSessions = createAgentSessions({ busy: () => pressing || performance.now() - typedAt < 250, store: localStorage });
+  agentsOn = (canvas) => agentSessions.list().filter((s) => s.canvas === canvas && s.state !== "stopped");
+  const agentCanvases = (ask: AskPerson) => createAgentCanvases({
+    sessions: agentSessions, ask, allowed: () => settings.get("agents.canvases"),
+    held: () => new Set([...("ids" in editor.preview ? editor.preview.ids : []), ...(textEditor.isOpen && textEditor.editing ? [textEditor.editing] : [])]),
     session, others: otherCanvases, appView: () => appView,
     main: { editor, view: { id: "main", doc, editor, view, index, actions: canvasActionsFor(doc, editor, view, index, focusCycle), bar: barActionsFor(doc, editor, view), draw: drawHost, texture: textureHost } },
-    make: (id, doc, view, editor) => {
-      const index = new FrameIndex(() => doc.space), offIndex = syncIndex(doc, index), focus = createFocusCycle(doc, view, editor, () => true);
+    make: (id, by, doc, view, editor) => {
+      // (on the canvas that is open, its index is there already)
+      const shared = doc === mainDoc, index = shared ? mainIndex : new FrameIndex(() => doc.space), offIndex = shared ? () => undefined : syncIndex(doc, index), focus = createFocusCycle(doc, view, editor, () => true);
       const tools = toolsOf(editor);
       const offTools = attachTools(document.createElement("div"), view, doc, index, editor, { ...toolHooksFor(doc, editor, view, focus, () => []), active: () => false, setMaker: (fn) => void (tools.make = fn), setMover: (m) => void (tools.mover = m) });
       const it: CanvasView = {
-        id, doc, editor, view, index, actions: canvasActionsFor(doc, editor, view, index, focus), bar: barActionsFor(doc, editor, view),
+        id, by, doc, editor, view, index, actions: canvasActionsFor(doc, editor, view, index, focus), bar: barActionsFor(doc, editor, view),
         draw: drawHostFor(doc, editor, view, index, (fn) => onStage(it, fn)), texture: createTextureHost({ doc, index, assets: filesAssets, theme: () => theme, editor }),
       };
       return { view: it, close: () => (offTools(), offIndex()) };
@@ -3354,7 +3369,7 @@ async function start(): Promise<void> {
   for (const [old, now] of Object.entries(OLD_CANVAS_IDS)) registry.alias(old, now);
   registry.onFail((_c, error) => { editor.message = error; editor.changed(); });
   // The link to AI agents as the person sees it (src/app/agent-presence.ts)
-  const { agentCall, showAgentChip, agentState } = mountAgentPresence({ registry, canvases: agentCanvases, openCanvas: () => session.current?.canvasId ?? null, settings, doc, editor, view, appView: () => appView, setView, agentPointerAt: () => engine.agentPointerAt() });
+  const { agentCall, showAgentChip, agentState } = mountAgentPresence({ registry, sessions: agentSessions, canvases: agentCanvases, openCanvas: () => session.current?.canvasId ?? null, settings, doc, editor, view, appView: () => appView, setView, agentPointerAt: () => engine.agentPointerAt() });
   // Activity: what you and AI agents did, in a window over everything (ui/activity-panel.ts)
   const activity = mountActivity({
     dock,
@@ -3903,7 +3918,7 @@ async function start(): Promise<void> {
       },
       { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
-        agentRun: (id, options, canvas) => agentCall("run", { id, options, pictures: true, ...(canvas ? { canvas } : {}) }, settings.get("agents.readOnly")),
+        agentRun: (id, options, canvas, session) => agentCall("run", { id, options, pictures: true, ...(canvas ? { canvas } : {}), ...(session ? { session, agent: "Tester" } : {}) }, settings.get("agents.readOnly")),
         agentShown: (connected) => showAgentChip(connected) },
     );
   }

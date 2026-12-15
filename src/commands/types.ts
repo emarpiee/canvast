@@ -47,16 +47,22 @@ export interface RunContext {
   caller: Caller;
   /** An outside caller's name, as its program gives it (Claude Code, Codex…): shown beside what it did. */
   agent?: string;
+  /** Which connection it is: two agents may have one name. */
+  session?: string;
+  /** The canvas it runs on, by name (an AI agent's). */
+  where?: string;
   /** A long command (`job`) tells how far it is, 0 to 1. */
   progress?: (fraction: number, message?: string) => void;
   /** A long command stops when this is aborted, leaving things as they were. */
   signal?: AbortSignal;
   /** Where an outside caller's command runs (an AI agent's canvas), asked before each one; a sentence when it cannot. */
-  at?: (c: ResolvedCommand | undefined, id: string) => Promise<Place | string>;
+  at?: (c: ResolvedCommand | undefined, id: string, options?: Options) => Promise<Place | string>;
   /** Runs a part of the command there (set from `at`). */
   stage?: Place["stage"];
 }
 export interface Place {
+  /** The canvas, by name. */
+  where?: string | undefined;
   stage<T>(fn: () => T): T;
   /** The command ended: its answer, as the caller gets it. */
   done(r: Result): Promise<Result>;

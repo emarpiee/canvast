@@ -120,7 +120,7 @@ export interface DebugHook {
   /** The changes of the person's data made while no command ran (commands/guard.ts): none, or a mistake. */
   editsOutsideCommands(): string[];
   /** A command run as an AI agent's call: its answer, and the agent's pointer, button and list as a real link shows them. */
-  agentRun(id: string, options?: Options, canvas?: string): Promise<unknown>;
+  agentRun(id: string, options?: Options, canvas?: string, /** Which connection, to be several agents. */ session?: string): Promise<unknown>;
   /** The AI agent button shown as connected (true) or waiting (Settings > AI agents on). */
   agentShown(connected: boolean): void;
   /** The commands that do not follow the rule yet, each with what it lacks (the live audit). */
@@ -359,7 +359,7 @@ export interface DebugHook {
 
 export interface DebugDeps {
   /** Run a command as an AI agent's call (through the link's answer, so its pointer and its list show it). */
-  agentRun?: (id: string, options: Options, canvas?: string) => Promise<unknown>;
+  agentRun?: (id: string, options: Options, canvas?: string, session?: string) => Promise<unknown>;
   /** Show the AI agent button as connected or waiting (Settings > AI agents must be on). */
   agentShown?: (connected: boolean) => void;
   doc: DocumentStore;
@@ -455,7 +455,7 @@ export function installDebugHook(
     hasCommand: (id) => !!commands.get(id),
     commandsRun: () => [...ran],
     editsOutsideCommands: () => commandGuard.outside(),
-    agentRun: (id, options = {}, canvas) => deps.agentRun?.(id, options, canvas) ?? Promise.resolve(null),
+    agentRun: (id, options = {}, canvas, session) => deps.agentRun?.(id, options, canvas, session) ?? Promise.resolve(null),
     agentShown: (connected) => deps.agentShown?.(connected),
     commandRuleProblems: () => ruleProblems(commands.all()),
     camera: () => serializeCamera(view.worldCamera()),

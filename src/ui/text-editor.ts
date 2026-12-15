@@ -96,6 +96,8 @@ export interface TextEditor {
   open(target: TextObject | null, at: WorldPoint, box?: { widthPx: number }): void;
   commit(): void;
   readonly isOpen: boolean;
+  /** The text whose words are being typed (null: none, or a new one). */
+  readonly editing: string | null;
   /** The look of the text being edited at the zoom now (null: none is open). */
   look(): ReturnType<typeof lookOf> | null;
   /** Change the look of the text being edited (stored when the edit is finished). */
@@ -752,6 +754,9 @@ export function mountTextEditor(
     commit,
     get isOpen() {
       return target !== null;
+    },
+    get editing() {
+      return target?.id ?? null;
     },
     look: () => {
       if (!target) return null;

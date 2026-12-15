@@ -57,7 +57,7 @@ let core: Required<Store> | null = null;
 export function settingsCore(store: Required<Store>, isKey: (key: string) => boolean, refused: (key: string) => boolean): Command[] {
   core = store;
   return [
-    { id: "settings.set", group: "Settings", kind: "settings", title: "Change a setting", hint: "Any setting, by its key", risk: "edit", why: () => null,
+    { id: "settings.set", group: "Settings", kind: "settings", title: "Change a setting", hint: "Any setting, by its key", risk: "edit", asksFor: (o) => isKey(String(o["key"])) && !refused(String(o["key"])), why: () => null, // (the person's own: an AI agent asks)
       options: [{ name: "key", type: "text", doc: "the setting's key (Settings shows them)", required: true }, { name: "value", type: "json", doc: "its new value", required: true }],
       exec: (o, ctx) => {
         const key = String(o["key"]);

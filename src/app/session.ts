@@ -1515,47 +1515,51 @@ export class Session {
     this.editor.changed();
   }
 
-  async newBoard(): Promise<void> {
-    if (!this.guardWrite() || !this.current) return;
+  async newBoard(open = true): Promise<string | undefined> {
+    if (!this.guardWrite() || !this.current) return undefined;
     const n = (this.tree?.boards.length ?? 0) + 1;
     const { canvas } = await this.repo!.createBoard(this.current.workspaceId, `Board ${n}`);
     await this.refreshTree();
     this.post({ kind: "tree" });
-    await this.openCanvas(canvas.id);
+    if (open) await this.openCanvas(canvas.id);
+    return canvas.id;
   }
 
-  async newCanvas(boardId: string): Promise<void> {
-    if (!this.guardWrite()) return;
+  async newCanvas(boardId: string, open = true): Promise<string | undefined> {
+    if (!this.guardWrite()) return undefined;
     const entry = this.tree?.boards.find((b) => b.board.id === boardId);
     const n = (entry?.canvases.length ?? 0) + 1;
     const canvas = await this.repo!.createCanvas(boardId, `Canvas ${n}`);
     await this.refreshTree();
     this.post({ kind: "tree" });
-    await this.openCanvas(canvas.id);
+    if (open) await this.openCanvas(canvas.id);
+    return canvas.id;
   }
 
-  /** A copy of a canvas, opened (ADR 0110). */
-  async duplicateCanvas(id: string): Promise<void> {
-    if (!this.guardWrite()) return;
+  /** A copy of a canvas, opened (ADR 0110); `open` false: made, and the person stays where they are (an AI agent's). */
+  async duplicateCanvas(id: string, open = true): Promise<string | undefined> {
+    if (!this.guardWrite()) return undefined;
     const src = this.tree?.boards.flatMap((b) => b.canvases).find((c) => c.id === id);
-    if (!src) return;
+    if (!src) return undefined;
     await this.persistence.flush(); // (the copy is made from what is stored)
     const canvas = await this.repo!.duplicateCanvas(id, `${src.name} copy`.slice(0, 120));
     await this.refreshTree();
     this.post({ kind: "tree" });
-    await this.openCanvas(canvas.id);
+    if (open) await this.openCanvas(canvas.id);
+    return canvas.id;
   }
 
   /** A copy of a board with all its canvases; its first canvas is opened. */
-  async duplicateBoard(id: string): Promise<void> {
-    if (!this.guardWrite()) return;
+  async duplicateBoard(id: string, open = true): Promise<string | undefined> {
+    if (!this.guardWrite()) return undefined;
     const src = this.tree?.boards.find((b) => b.board.id === id);
-    if (!src) return;
+    if (!src) return undefined;
     await this.persistence.flush();
     const { canvas } = await this.repo!.duplicateBoard(id, `${src.board.name} copy`.slice(0, 120));
     await this.refreshTree();
     this.post({ kind: "tree" });
-    await this.openCanvas(canvas.id);
+    if (open) await this.openCanvas(canvas.id);
+    return canvas.id;
   }
 
   /** Put a canvas at `index` of a board (another board too). The open canvas stays open, in its new board. */

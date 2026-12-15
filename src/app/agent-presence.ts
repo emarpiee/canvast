@@ -10,8 +10,10 @@ import { ICONS } from "../ui/icons";
 import { systemNotify } from "../ui/system-notify";
 import { commands } from "../commands/registry";
 import { controlOf, showAgentPointer } from "../ui/agent-pointer";
-import type { RunContext } from "../commands/types";
-import type { AgentCanvases, AgentPlace } from "./agent-canvases";
+import type { Command, RunContext } from "../commands/types";
+import type { AgentCanvases, AgentPlace, AskPerson } from "./agent-canvases";
+import { type AgentSession, type AgentSessions, agentSaid } from "./agent-sessions";
+import { type MenuItem, openMoreMenu } from "../ui/more-menu";
 import { type GroupsOf, type Touched, answer, mountAgentLink, short } from "./agent-link";
 import type { EditorState } from "./editor-state";
 import type { ViewState } from "./view-state";
@@ -26,8 +28,9 @@ const ANSWER_KEPT_MS = 600_000;
  */
 export interface AgentPresenceDeps {
   registry: CommandRegistry;
-  /** The canvas each agent works on. */
-  canvases: AgentCanvases;
+  /** The agents at work, and the canvas each works on. */
+  sessions: AgentSessions;
+  canvases(ask: AskPerson): AgentCanvases;
   settings: SettingsStore;
   /** The main view's canvas: what an agent's run touched, and where its pointer goes. */
   doc: DocumentStore;
@@ -54,21 +57,30 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
   const soon = (answer: Promise<boolean>): Promise<Answer> => Promise.race([answer, new Promise<Answer>((r) => setTimeout(() => r("waiting"), ASK_MS))]);
   // (a risky run asked for and not answered in time: the same run again finds its question, or the answer given meanwhile, once)
   const asked = new Map<string, Promise<boolean>>();
-  registry.setConfirmer(async (c, options, _caller, agent) => {
-    if (headless) return headless.allow;
-    if (c.undoable) return true;
-    const key = JSON.stringify([agent, c.id, options]);
+  /** The one way an agent's question is asked: once while it waits, its answer kept a while for an agent that comes back for it. */
+  const put = async (key: string, agent: string, what: string, dialog: Parameters<typeof confirmDialog>[0]): Promise<Answer> => {
     let said = asked.get(key);
-    if (!said) asked.set(key, (said = ask(agent, c.title, {
-      title: `${agent || "An AI agent"} wants to: ${c.title}`,
-      lines: [c.hint ?? "", ...(Object.keys(options).length ? [`With: ${JSON.stringify(options).slice(0, 300)}`] : []), "Allow it only if you asked the agent for this."],
-      confirmLabel: "Allow",
-      danger: true,
-    })));
+    if (!said) asked.set(key, (said = ask(agent, what, dialog)));
     const answer = await soon(said);
     if (answer !== "waiting") asked.delete(key);
     else void said.then(() => setTimeout(() => asked.delete(key), ANSWER_KEPT_MS)); // (an agent that never comes back for it: asked again later)
     return answer;
+  };
+  const canvases = d.canvases(async (s, what, lines) => {
+    if (headless) return headless.allow || "this canvast runs with no one to ask.";
+    const said = await put(`${s.id}|${what}`, s.name, what, { title: `Let ${s.name} ${what}?`, lines, confirmLabel: "Allow", danger: false });
+    return said === true || (said === "waiting" ? `${s.name} waits for the person to allow it: run the same again to take their answer.` : "the person did not allow it.");
+  });
+  registry.setConfirmer(async (c, options, _caller, agent) => {
+    if (headless) return headless.allow;
+    if (c.undoable) return true;
+    const on = d.sessions.list().find((x) => x.name === agent)?.canvas, where = on ? canvases.named(on)?.name : undefined;
+    return put(JSON.stringify([agent, c.id, options]), agent, c.title, {
+      title: `${agent || "An AI agent"} wants to: ${c.title}`,
+      lines: [...(where ? [`It works on “${where}”.`] : []), c.hint ?? "", ...(Object.keys(options).length ? [`With: ${JSON.stringify(options).slice(0, 300)}`] : []), "Allow it only if you asked the agent for this."],
+      confirmLabel: "Allow",
+      danger: true,
+    });
   });
   // The person's files (their names too) are theirs to give: each agent asks once, and the answer, yes or no, holds until the link closes.
   const filesAllowed = new Map<string, Promise<boolean>>();
@@ -110,7 +122,7 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
   /** What agents did, newest last (Settings never grows with it: the AI agent button opens it in a list). */
   let agentLoop = 0;
   /** Its pointer moves to what it touched, or to the selection; the info bar says what it did. */
-  const agentRan = (method: string, params: unknown, result: unknown, elsewhere = ""): void => {
+  const agentRan = (method: string, params: unknown, result: unknown, elsewhere = "", who = "AI agent"): void => {
     const p = (params ?? {}) as { id?: unknown; options?: Record<string, unknown>; steps?: Array<{ id?: unknown; options?: Record<string, unknown> }> };
     const r = (result ?? {}) as { ok?: boolean; error?: string; made?: string[]; changed?: string[]; results?: Array<{ ok: boolean; error?: string; step?: number }> };
     const title = (id: unknown): string => registry.get(String(id))?.title ?? String(id);
@@ -123,7 +135,7 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
     if (method === "list") return;
     const last = steps[steps.length - 1];
     const words = steps.length > 1 ? `${last?.title ?? ""} (${plural(steps.length, "step")})` : (last?.title ?? "");
-    editor.message = r.ok === false ? `AI agent${elsewhere}: ${words}: ${r.error ?? last?.res.error ?? "not done"}` : `AI agent${elsewhere}: ${words}`;
+    editor.message = r.ok === false ? `${who}${elsewhere}: ${words}: ${r.error ?? last?.res.error ?? "not done"}` : `${who}${elsewhere}: ${words}`;
     // (its pointer on the interface: to the control of each command it ran that is on the screen, a batch's one after another; what it made
     // or changed on the canvas, the canvas's own pointer shows)
     const ran = (method === "run" ? [String(p.id)] : (p.steps ?? []).slice(0, done.length || MAX_BATCH).map((st) => String(st.id))).map((id) => ({ id, title: title(id) }));
@@ -149,21 +161,62 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
     editor.changed();
   };
   const agentChip = document.querySelector<HTMLButtonElement>('[data-testid="agent-chip"]');
+  const where = (s: AgentSession): string | null => (s.canvas ? (canvases.named(s.canvas)?.name ?? null) : null);
+  let linked = false;
   const showAgentChip = (connected: boolean): void => {
+    linked = connected;
     if (!agentChip) return;
+    const there = d.sessions.list(), busy = there.filter((s) => s.running > 0 || Date.now() - s.seen < 8000), one = busy[0];
     agentChip.hidden = !settings.get("agents.on");
-    agentChip.dataset["state"] = connected ? "connected" : "waiting";
-    const words = connected ? "AI agent: connected. What it did" : "AI agent: waiting for one. What it did";
+    agentChip.dataset["state"] = !connected ? "waiting" : there.some((s) => s.state !== "on") ? "held" : one ? "working" : "connected";
+    const words = connected && one ? `${busy.length > 1 ? plural(busy.length, "AI agent") : one.name}: ${agentSaid(one, where(one))}` : connected ? "AI agent: connected" : "AI agent: waiting for one";
+    if (agentChip.title === words) return;
     agentChip.setAttribute("aria-label", words);
     agentChip.title = words;
   };
-  agentChip?.addEventListener("click", () => void pressCommand("agents.activity"));
+  let chipTimer: ReturnType<typeof setTimeout> | undefined;
+  d.sessions.subscribe(() => {
+    showAgentChip(linked);
+    clearTimeout(chipTimer);
+    chipTimer = setTimeout(() => showAgentChip(linked), 8500); // (no longer at work: its sign goes)
+  });
+  /** The agents at work, what each does and where, and what the person can do about it. */
+  const agentRows = (): MenuItem[] => {
+    const there = d.sessions.list(), rows: MenuItem[] = [];
+    for (const s of there) {
+      const on = where(s), o = { agent: s.id };
+      rows.push({ label: s.name, hint: agentSaid(s, on), icon: `<span class="agent-dot" style="--agent:var(--agent-${s.colour})">${ICONS.tabAgents}</span>`, sep: rows.length > 0, disabled: !s.canvas, command: "agents.show", run: () => void pressCommand("agents.show", o) });
+      rows.push(s.state === "on" ? { label: "Pause", hint: "It waits where it is", icon: ICONS.pause, command: "agents.pause", run: () => void pressCommand("agents.pause", o) } : { label: "Go on", hint: "Let it work again", icon: ICONS.play, command: "agents.resume", run: () => void pressCommand("agents.resume", o) });
+      if (s.state !== "stopped") rows.push({ label: "Stop", hint: "Nothing more from it", icon: ICONS.x, command: "agents.stop", run: () => void pressCommand("agents.stop", o) });
+      rows.push({ label: "Undo its work", hint: "All it did on that canvas", icon: ICONS.undo, disabled: !s.canvas, command: "agents.undoWork", run: () => void pressCommand("agents.undoWork", o) });
+    }
+    if (there.length > 1) rows.push({ label: "Stop all", hint: "Every agent", icon: ICONS.x, sep: true, command: "agents.stop", run: () => void pressCommand("agents.stop") });
+    rows.push({ label: "What they did", hint: "Newest first, in Activity", icon: ICONS.history, sep: rows.length > 0, command: "agents.activity", run: () => void pressCommand("agents.activity") });
+    return rows;
+  };
+  agentChip?.addEventListener("click", () => (d.sessions.list().length ? openMoreMenu(agentChip, agentRows(), "AI agents") : void pressCommand("agents.activity"))); // commands: agents.activity, or its menu's rows
   // What the agents did is a tab of the one Activity list (ui/activity-panel.ts, made by the app): the chip opens Activity.
   registry.setProvider("agents", () => [{
     id: "agents.activity", group: "AI agents", kind: "settings", title: "AI agent activity", hint: "Its last actions, newest first", icon: ICONS.tabAgents, risk: "read",
     why: () => null,
     exec: () => commands.execute("activity.show", {}, { caller: "ui" }), // (Activity opens on your actions; its AI agents' tab is beside)
-  }]);
+  }, ...([
+    ["show", "Show its canvas", "Open the canvas it works on", async (s: AgentSession) => void (s.canvas && (await commands.execute("canvas.openId", { id: s.canvas }, { caller: "ui" })), d.setView("canvas"))],
+    ["pause", "Pause an agent", "It waits where it is", (s: AgentSession) => d.sessions.set(s.id, "paused")],
+    ["resume", "Let it go on", "After a pause or a stop", (s: AgentSession) => d.sessions.set(s.id, "on")],
+    ["stop", "Stop an agent", "Nothing more from it until you let it", (s: AgentSession) => d.sessions.set(s.id, "stopped")],
+    ["undoWork", "Undo its work", "All it did on its canvas; yours stays", async (s: AgentSession) => { const n = await canvases.undoWork(s); editor.message = n ? `Undone: ${plural(n, "step")} of ${s.name}.` : `Nothing of ${s.name} to undo there.`; editor.changed(); }],
+  ] as const).map(([id, title, hint, go]): Command => ({
+    id: `agents.${id}`, group: "AI agents", kind: "settings", title, hint, icon: ICONS.tabAgents, risk: "refused",
+    why: () => (d.sessions.list().length ? null : "No AI agent is connected."),
+    options: [{ name: "agent", type: "id", doc: "which one (default: all of them)" }],
+    exec: async (o) => {
+      const of = d.sessions.list().filter((s) => o["agent"] === undefined || s.id === o["agent"]);
+      if (!of.length) return { ok: false, error: "That agent has left." };
+      for (const s of of) await go(s);
+      return { ok: true };
+    },
+  }))]);
   /** The outermost groups of these items of `doc`, and those in none. */
   const groupsIn = (doc: DocumentStore) => (ids: readonly string[]): ReturnType<NonNullable<GroupsOf>> => {
     const groups = new Map<string, { id: string; name: string; items: number }>(), loose: string[] = [];
@@ -175,20 +228,27 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
     return { groups: [...groups.values()], loose };
   };
   const agentCall = async (method: string, params: unknown, readOnly: boolean): Promise<unknown> => {
-    const p = (params ?? {}) as { agent?: unknown; canvas?: unknown; id?: unknown; options?: Record<string, unknown> };
-    const agent = typeof p.agent === "string" ? p.agent : "", asked = typeof p.canvas === "string" && p.canvas.trim() ? p.canvas.trim() : undefined;
+    const p = (params ?? {}) as { agent?: unknown; session?: unknown; canvas?: unknown; id?: unknown; options?: Record<string, unknown> };
+    // (tools older than sessions: one agent for each name)
+    const named = typeof p.agent === "string" ? p.agent : "", agent = d.sessions.of(typeof p.session === "string" && p.session ? p.session : `name:${named}`, named);
+    params = { ...p, agent: agent.name, session: agent.id };
+    const asked = typeof p.canvas === "string" && p.canvas.trim() ? p.canvas.trim() : undefined;
     const seen = new Map<DocumentStore, () => Touched>();
     let on: AgentPlace | null = null;
-    const at: RunContext["at"] = async (c) => {
-      const place = await d.canvases.place(c, agent, asked);
+    const at: RunContext["at"] = async (c, _id, options) => {
+      const place = await canvases.place(c, agent, asked, options);
       if (typeof place === "string") return place;
       on = place;
       if (!seen.has(place.view.doc)) seen.set(place.view.doc, watchItems(place.view.doc, place.view.view));
       return {
+        where: place.canvas?.name,
         stage: place.stage,
         done: async (r) => {
           const out = await place.done(r);
-          if (out.ok && c?.id === "canvas.openId") d.canvases.now(agent, d.openCanvas());
+          // (the canvas it asked for, or made, is the one it works on)
+          const made = out.ok ? (out.value as { canvas?: unknown } | undefined)?.canvas : undefined;
+          if (out.ok && c?.id === "canvas.openId") canvases.now(agent, String(options?.["id"]));
+          else if (typeof made === "string" && canvases.named(made)) canvases.now(agent, made);
           return out;
         },
       };
@@ -199,14 +259,20 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
     };
     const run = (): Promise<unknown> => answer(registry, method, params, readOnly, watch, at);
     let result: unknown;
+    agent.running++;
+    d.sessions.changed();
     try {
-      result = await (method === "list" ? d.canvases.listed(run) : run());
+      result = await (method === "list" ? canvases.listed(run) : run());
     } catch (e) {
-      agentRan(method, params, { ok: false, error: (e as Error)?.message ?? String(e) });
+      agentRan(method, params, { ok: false, error: (e as Error)?.message ?? String(e) }, "", agent.name);
       throw e;
+    } finally {
+      agent.running--;
+      agent.seen = Date.now();
+      d.sessions.changed();
     }
     const place = on as AgentPlace | null, away = place && !place.open ? place.canvas : null;
-    agentRan(method, params, result, away ? ` on “${away.name}”` : "");
+    agentRan(method, params, result, away ? ` on “${away.name}”` : "", agent.name);
     const told = short(result, groupsIn(place?.view.doc ?? doc));
     // (where it was done, when that is not the canvas the person has open)
     return away && told && typeof told === "object" && !Array.isArray(told) ? { ...told, canvas: { ...away, open: false } } : told;
@@ -218,7 +284,7 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
     readOnly: () => settings.get("agents.readOnly"),
     say: (text) => { editor.message = text; editor.changed(); },
     changed: (on) => {
-      if (!on) filesAllowed.clear(), asked.clear(), d.canvases.clear();
+      if (!on) filesAllowed.clear(), asked.clear();
       showAgentChip(on);
     },
     call: agentCall,
@@ -235,6 +301,6 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
     headless = h;
     agentLink.sync();
   }, () => undefined);
-  const agentState = (): "connected" | "waiting" | "off" => (!settings.get("agents.on") ? "off" : agentChip?.dataset["state"] === "connected" ? "connected" : "waiting");
+  const agentState = (): "connected" | "waiting" | "off" => (!settings.get("agents.on") ? "off" : agentChip?.dataset["state"] !== "waiting" ? "connected" : "waiting");
   return { agentCall, showAgentChip, agentState };
 }

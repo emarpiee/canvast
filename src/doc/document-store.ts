@@ -19,6 +19,8 @@ import { withAutoLayout } from "./auto-layout";
  */
 export interface Transaction {
   readonly label: string;
+  /** Who made it, when it was not the person: an AI agent's session. Each undoes its own steps. */
+  readonly by?: string;
   readonly before: ReadonlyMap<ObjectId, CanvasObject | null>;
   readonly after: ReadonlyMap<ObjectId, CanvasObject | null>;
 }
@@ -80,17 +82,26 @@ export class DocumentStore {
     return o.length ? o[o.length - 1]!.z : 0;
   }
 
+  /** Who works now: "" the person, else an AI agent's session (src/canvas/focus.ts says). */
+  static actor: () => string = () => "";
+  /** Where the last step of who works now is in a stack; -1: none. */
+  private static own(stack: readonly Transaction[]): number {
+    const by = DocumentStore.actor();
+    for (let i = stack.length - 1; i >= 0; i--) if ((stack[i]!.by ?? "") === by) return i;
+    return -1;
+  }
+
   get canUndo(): boolean {
-    return this.undoStack.length > 0;
+    return DocumentStore.own(this.undoStack) >= 0;
   }
 
   /** The step the next undo would take back (a panel that remakes its own last step finds out here whether it is still the last one). */
   get lastTransaction(): Transaction | undefined {
-    return this.undoStack[this.undoStack.length - 1];
+    return this.undoStack[DocumentStore.own(this.undoStack)];
   }
 
   get canRedo(): boolean {
-    return this.redoStack.length > 0;
+    return DocumentStore.own(this.redoStack) >= 0;
   }
 
   subscribe(fn: (source: ChangeSource, changed: ChangedIds) => void): () => void {
@@ -140,10 +151,13 @@ export class DocumentStore {
     if (tx.after.size === 0) return;
     edited(`canvas: ${tx.label}`);
     this.applyStates(tx.after, tx.before);
+    const by = DocumentStore.actor();
+    if (by) tx = { ...tx, by };
     this.undoStack.push(tx);
     this.hold(tx, 1);
     if (this.undoStack.length > HISTORY_LIMIT) this.hold(this.undoStack.shift()!, -1);
-    for (const t of this.redoStack.splice(0)) this.hold(t, -1);
+    // (what this one undid is gone; what another did, undone, is theirs to do again)
+    for (let i = this.redoStack.length - 1; i >= 0; i--) if ((this.redoStack[i]!.by ?? "") === by) this.hold(this.redoStack.splice(i, 1)[0]!, -1);
     while (this.undoStack.length > 1 && this.heldBytes > HISTORY_BYTES) this.hold(this.undoStack.shift()!, -1);
     this.emit("do", new Set(tx.after.keys()));
   }
@@ -200,24 +214,43 @@ export class DocumentStore {
     }
   }
 
+  /** The last step of who works now, taken back. What another changed since stays as they left it. */
   undo(): Transaction | null {
-    const tx = this.undoStack.pop();
-    if (!tx) return null;
-    edited(`canvas: undo ${tx.label}`);
-    this.applyStates(tx.before, tx.after);
-    this.redoStack.push(tx);
-    this.emit("undo", new Set(tx.before.keys()));
-    return tx;
+    return this.step(this.undoStack, this.redoStack, "undo");
   }
 
   redo(): Transaction | null {
-    const tx = this.redoStack.pop();
-    if (!tx) return null;
-    edited(`canvas: redo ${tx.label}`);
-    this.applyStates(tx.after, tx.before);
-    this.undoStack.push(tx);
-    this.emit("redo", new Set(tx.after.keys()));
-    return tx;
+    return this.step(this.redoStack, this.undoStack, "redo");
+  }
+
+  private step(from: Transaction[], to: Transaction[], what: "undo" | "redo"): Transaction | null {
+    for (let i = DocumentStore.own(from); i >= 0; i = DocumentStore.own(from)) {
+      const tx = from[i]!, [target, expected] = what === "undo" ? [tx.before, tx.after] : [tx.after, tx.before];
+      // (with steps of others after it, some of its items may not be as it left them, or hold what another put there: those are left)
+      const free = i === from.length - 1 && [...expected].every(([id, o]) => (this.objects.get(id) ?? null) === o);
+      const part = free ? tx : this.partOf(tx, target, expected);
+      from.splice(i, 1);
+      this.hold(tx, -1);
+      if (!part) continue;
+      edited(`canvas: ${what} ${tx.label}`);
+      const [now, was] = what === "undo" ? [part.before, part.after] : [part.after, part.before];
+      this.applyStates(now, was);
+      to.push(part);
+      this.hold(part, 1);
+      this.emit(what, new Set(now.keys()));
+      return part;
+    }
+    return null;
+  }
+  private partOf(tx: Transaction, target: Transaction["after"], expected: Transaction["after"]): Transaction | null {
+    const ids = new Set([...expected].filter(([id, o]) => (this.objects.get(id) ?? null) === o).map(([id]) => id));
+    const goes = [...ids].filter((id) => target.get(id) === null), held = new Set<ObjectId>();
+    if (goes.length) for (const o of this.objects.values()) if (!ids.has(o.id)) for (const up of [o.parent, o.attachmentTargetId]) if (up) held.add(up);
+    for (const id of goes) if (held.has(id)) ids.delete(id);
+    // (nor is an item put back on a sheet that has gone)
+    for (const id of [...ids]) { const up = target.get(id)?.parent; if (up !== undefined && !this.objects.has(up) && !target.get(up)) ids.delete(id); }
+    const only = (m: Transaction["after"]): Map<ObjectId, CanvasObject | null> => new Map([...m].filter(([id]) => ids.has(id)));
+    return ids.size ? { ...tx, before: only(tx.before), after: only(tx.after) } : null;
   }
 
   /**

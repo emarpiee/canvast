@@ -602,3 +602,46 @@ test("an AI agent works on a canvas the person is not looking at: shapes, a fill
   expect((await run("item.create", { kind: "rect", x: 300, y: 300, w: 50, h: 50, name: "After" })).ok).toBe(true);
   expect(await p.evaluate(() => window.__canvastDebug.flushSave()), "no other copy of it was written meanwhile").toBe("saved");
 });
+
+test("two AI agents and the person at once: each its own canvas, view, selection and undo; the person's view never moves, a taken canvas is said, and Pause, Stop and Undo are the person's", async ({ app }) => {
+  const p = app.page;
+  type R = { ok: boolean; made?: string[]; value?: any; error?: string; canvas?: { id: string } };
+  const agent = (who: string) => (id: string, o: Record<string, unknown> = {}, canvas?: string) => p.evaluate(([w, i, o, c]) => window.__canvastDebug.agentRun(i as string, o as Record<string, unknown>, c as string | undefined, w as string), [who, id, o, canvas] as const) as Promise<R>;
+  const [a, b] = [agent("one"), agent("two")];
+  const names = () => p.evaluate(() => window.__canvastDebug.objects().map((o) => String((o as { name?: string }).name)).sort()) as Promise<string[]>;
+  const camera = () => p.evaluate(() => JSON.stringify(window.__canvastDebug.camera()));
+  await p.keyboard.press("u");
+  await app.drag({ x: 400, y: 300 }, { x: 480, y: 360 }, 4);
+  const mine = await p.evaluate(() => window.__canvastDebug.selection().slice());
+  const before = await camera();
+  // On the canvas the person has open: in a view of its own.
+  const made = await a("item.create", { kind: "rect", x: 600, y: 300, w: 80, h: 60, name: "A", fill: "#ff0000" });
+  await a("select.items", { ids: made.made });
+  await a("view.zoomIn");
+  expect((await a("read.selection")).value.items).toHaveLength(1);
+  expect(await p.evaluate(() => window.__canvastDebug.selection().slice())).toEqual(mine);
+  expect(await camera(), "the person's view is where it was").toBe(before);
+  // The other agent makes a canvas, which is not opened, and works there; the first one's is taken.
+  const boards = (await b("read.canvases")).value as Array<{ id: string; canvases: Array<{ id: string; agents?: string[]; open: boolean }> }>;
+  expect(boards[0]!.canvases[0]!).toMatchObject({ open: true, agents: ["Tester"] });
+  const own = (await b("canvas.newIn", { id: boards[0]!.id })).value.canvas as string;
+  expect((await names()).length, "still on their own canvas").toBe(2);
+  await Promise.all([...Array.from({ length: 12 }, (_, i) => a("item.create", { kind: "rect", x: 10 * i, y: 20, w: 20, h: 20, name: "A" })), ...Array.from({ length: 12 }, (_, i) => b("item.create", { kind: "ellipse", x: 10 * i, y: 20, w: 20, h: 20, name: "B" }))]);
+  expect((await names()).filter((n) => n === "A")).toHaveLength(13);
+  expect((await names()).filter((n) => n === "B")).toHaveLength(0);
+  expect(((await b("read.items", { all: true })).value.items as Array<{ name: string }>).map((i) => i.name)).toEqual(Array(12).fill("B"));
+  // Undo: the person's takes back the person's, the agent's its own.
+  await p.keyboard.press("Control+z");
+  expect(await names()).toEqual(Array(13).fill("A"));
+  await a("edit.undo");
+  expect(await names()).toHaveLength(12);
+  // The person holds it back, lets it go on, and takes back all it did.
+  await p.evaluate(() => window.__canvastDebug.runCommand("agents.stop", { agent: "one" }, "ui"));
+  expect((await a("item.create", { kind: "rect", x: 0, y: 0, name: "A" })).error).toContain("stopped you");
+  await p.evaluate(() => window.__canvastDebug.runCommand("agents.resume", { agent: "one" }, "ui"));
+  await p.evaluate(() => window.__canvastDebug.runCommand("agents.undoWork", { agent: "one" }, "ui"));
+  expect(await names()).toEqual([]);
+  expect((await b("read.items", { all: true })).value.total).toBe(12);
+  expect((await b("item.create", { kind: "rect", x: 300, y: 300, name: "B" })).canvas).toMatchObject({ id: own });
+  expect(app.consoleErrors).toEqual([]);
+});

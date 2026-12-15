@@ -171,9 +171,9 @@ export class CommandRegistry {
    */
   async execute(id: string, options: Options = {}, ctx: RunContext = { caller: "ui" }): Promise<Result> {
     if (!ctx.at) return await this.start(id, options, ctx);
-    const { at, ...rest } = ctx, place = await at(this.get(id), id);
+    const { at, ...rest } = ctx, place = await at(this.get(id), id, options);
     if (typeof place === "string") return { ok: false, error: place };
-    return place.done(await place.stage(() => this.start(id, options, { ...rest, stage: place.stage })));
+    return place.done(await place.stage(() => this.start(id, options, { ...rest, stage: place.stage, ...(place.where ? { where: place.where } : {}) })));
   }
 
   /**
@@ -203,7 +203,7 @@ export class CommandRegistry {
     if (c?.id === "settings.set" && /^(ui\.|macros\.|pins\.)/.test(String(options["key"]))) return; // (how the interface is laid out)
     const keep = plainOptions(options);
     this.activity.push({
-      n: ++this.activitySeq, at: Date.now(), id: c?.id ?? id, title: c ? (r.ok && r.title ? r.title : r.ok && r.what ? `${c.title}: ${r.what}` : typeof options["what"] === "string" ? `${c.title}: ${options["what"]}` : c.title) : id, caller: ctx.caller, ...(ctx.agent ? { agent: ctx.agent } : {}),
+      n: ++this.activitySeq, at: Date.now(), id: c?.id ?? id, title: c ? (r.ok && r.title ? r.title : r.ok && r.what ? `${c.title}: ${r.what}` : typeof options["what"] === "string" ? `${c.title}: ${options["what"]}` : c.title) : id, caller: ctx.caller, ...(ctx.agent ? { agent: ctx.agent } : {}), ...(ctx.where ? { where: ctx.where } : {}),
       ok: r.ok, ...(r.ok ? {} : { error: r.error }), ...(keep && Object.keys(options).length ? { options } : {}),
       repeatable: !!c && c.record !== false && keep && c.kind !== "macro",
       ids: r.ok ? [...(r.made ?? []), ...(r.changed ?? [])] : [],
@@ -383,6 +383,8 @@ export interface ActivityEntry {
   caller: Caller;
   /** An AI agent's name, as its program gives it. */
   agent?: string;
+  /** The canvas it worked on, by name. */
+  where?: string;
   ok: boolean;
   error?: string;
   options?: Options;

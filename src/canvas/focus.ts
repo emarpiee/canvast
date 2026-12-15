@@ -2,7 +2,7 @@ import type { CanvasActions } from "../app/canvas-commands";
 import type { EditorState } from "../app/editor-state";
 import type { DrawHost } from "../app/draw-commands";
 import type { ViewState } from "../app/view-state";
-import type { DocumentStore } from "../doc/document-store";
+import { DocumentStore } from "../doc/document-store";
 import type { TextureHost } from "../render/texture";
 import type { FrameIndex } from "../scene/frame-index";
 
@@ -14,8 +14,9 @@ import type { FrameIndex } from "../scene/frame-index";
  */
 interface View { id: string; actions: CanvasActions | null; editor: EditorState; doc: DocumentStore; offs: Array<() => void> }
 /** A view of a canvas with all that a command may work on (an AI agent's: `onStage`). */
-export interface CanvasView { readonly id: string; readonly doc: DocumentStore; readonly editor: EditorState; readonly view: ViewState; readonly index: FrameIndex; readonly actions: CanvasActions; readonly bar: object; readonly draw: DrawHost; readonly texture: TextureHost }
+export interface CanvasView { readonly id: string; /** The AI agent whose own view it is (its session): its steps are its own to undo. */ readonly by?: string; readonly doc: DocumentStore; readonly editor: EditorState; readonly view: ViewState; readonly index: FrameIndex; readonly actions: CanvasActions; readonly bar: object; readonly draw: DrawHost; readonly texture: TextureHost }
 let stage: CanvasView | null = null;
+DocumentStore.actor = () => stage?.by ?? "";
 /**
  * `fn` with every command, bar and panel on this view, whatever view the person uses: an AI agent's command, which may be on a canvas that
  * is not on the screen. While `fn` runs only: what it goes on with later asks for it again (`keepStage`), or has the view's own parts.

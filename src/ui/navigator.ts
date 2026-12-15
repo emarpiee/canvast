@@ -22,7 +22,7 @@ import type { Command, Options, OptionSpec, Risk, RunContext } from "../commands
  * with create, rename and export actions. Everything is a button or input, so it is keyboard-usable; Escape closes the menu.
  * Returns a function that tells it which view is open.
  */
-export function mountNavigator(root: HTMLElement, session: Session, openCanvasView: () => void): (v: AppView) => void {
+export function mountNavigator(root: HTMLElement, session: Session, openCanvasView: () => void, /** The AI agents that work on a canvas. */ agentsOn: (canvas: string) => ReadonlyArray<{ id: string; name: string }> = () => []): (v: AppView) => void {
   const filter = boardFilterState(); // (what is typed in the menu's search field, kept while it is drawn again)
   root.innerHTML = `
     <div class="nav">
@@ -227,20 +227,25 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     exec: async (o, ctx) => {
       const no = check?.(o);
       if (no) return { ok: false, error: no };
-      await exec(o, ctx);
-      return { ok: true };
+      const made = await exec(o, ctx);
+      return { ok: true, ...(typeof made === "string" ? { value: { canvas: made } } : {}) };
     },
   });
+  /** Made by an AI agent, a canvas is not opened: the person stays where they are, and the agent works on it. */
+  const shown = (ctx: RunContext): boolean => ctx.caller !== "agent";
   commands.setProvider("navigator-actions", () => [
     { id: "read.canvases", unlisted: true, group: "Boards and canvases", kind: "canvas", title: "List boards, canvases", hint: "Their ids and names, and which is open", risk: "read", why: () => (session.tree ? null : REASON.noWorkspace),
-      exec: () => ({ ok: true, value: session.tree!.boards.map((b) => ({ id: b.board.id, name: b.board.name, canvases: b.canvases.map((c) => ({ id: c.id, name: c.name, items: c.objectCount, open: session.current?.canvasId === c.id })) })) }) },
-    nav("canvas.openId", "Open a canvas", "By its id", "edit", [ID], (o) => session.openCanvas(String(o["id"])), hasCanvas),
-    nav("canvas.newIn", "New canvas on a board", "An empty canvas", "edit", [{ ...ID, doc: "the board" }], (o) => session.newCanvas(String(o["id"])), hasBoard),
+      exec: (_o, ctx) => ({ ok: true, value: session.tree!.boards.map((b) => ({ id: b.board.id, name: b.board.name, canvases: b.canvases.map((c) => {
+        const on = agentsOn(c.id), you = on.some((a) => a.id === ctx.session), others = on.filter((a) => a.id !== ctx.session).map((a) => a.name);
+        return { id: c.id, name: c.name, items: c.objectCount, open: session.current?.canvasId === c.id, ...(you ? { you: true } : {}), ...(others.length ? { agents: others } : {}) };
+      }) })), note: "open: the one the person has open; you: the one you work on; agents: other AI agents working there." }) },
+    { ...nav("canvas.openId", "Open a canvas", "By its id", "edit", [ID, { name: "show", type: "boolean", doc: "an AI agent's: open it for the person too (default: it works there, and the person stays where they are)" }], (o, ctx) => (ctx.caller === "agent" && o["show"] !== true ? undefined : session.openCanvas(String(o["id"]))), hasCanvas) },
+    nav("canvas.newIn", "New canvas on a board", "An empty canvas", "edit", [{ ...ID, doc: "the board" }], (o, ctx) => session.newCanvas(String(o["id"]), shown(ctx)), hasBoard),
     nav("canvas.renameId", "Rename a canvas", "By its id", "edit", [ID, { name: "name", type: "text", doc: "the new name", required: true }], (o) => session.renameCanvas(String(o["id"]), String(o["name"])), hasCanvas),
     nav("board.renameId", "Rename a board", "By its id", "edit", [ID, { name: "name", type: "text", doc: "the new name", required: true }], (o) => session.renameBoard(String(o["id"]), String(o["name"])), hasBoard),
     nav("workspace.rename", "Rename the workspace", "Its name", "edit", [{ name: "name", type: "text", doc: "the new name", required: true }], (o) => session.renameWorkspace(String(o["name"]))),
-    nav("canvas.duplicate", "Duplicate a canvas", "A copy on the same board", "edit", [ID], (o) => session.duplicateCanvas(String(o["id"])), hasCanvas),
-    nav("board.duplicate", "Duplicate a board", "A copy with its canvases", "edit", [ID], (o) => session.duplicateBoard(String(o["id"])), hasBoard),
+    nav("canvas.duplicate", "Duplicate a canvas", "A copy on the same board", "edit", [ID], (o, ctx) => session.duplicateCanvas(String(o["id"]), shown(ctx)), hasCanvas),
+    nav("board.duplicate", "Duplicate a board", "A copy with its canvases", "edit", [ID], (o, ctx) => session.duplicateBoard(String(o["id"]), shown(ctx)), hasBoard),
     nav("canvas.moveBy", "Move a canvas up or down", "In its board's list", "edit", [ID, { name: "by", type: "number", doc: "-1 up, 1 down", required: true, min: -1000, max: 1000 }], (o) => {
       const entry = boardOf(String(o["id"]))!;
       const at = entry.canvases.findIndex((c) => c.id === o["id"]);
