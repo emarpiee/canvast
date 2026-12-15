@@ -6,7 +6,7 @@
 import { esc } from "./format";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { ICONS } from "./icons";
-import type { TextureMode, TextureSource, TexturePaint, TextureVary, TileAlign, TileType } from "../doc/texture";
+import type { TextureMode, TextureSource, TexturePaint, TextureVary, TileAlign, TileType, VaryOrder } from "../doc/texture";
 import { MAX_SCALE, MAX_SPACING, MIN_SPACING, MAX_VARY_JITTER, MAX_VARY_ROTATION, MAX_VARY_SIZE, MAX_VARY_SKIP, MIN_SCALE, TEXTURE_MODES, TILE_ALIGNS, TILE_TYPES, noVary , newTexture } from "../doc/texture";
 
 /** What the app gives the editor: the person's choices on the canvas and in files, and words for a source. */
@@ -89,10 +89,12 @@ const CHOICES: readonly Choice[] = [
   { key: "mode", label: "Mode", image: true, items: TEXTURE_MODES.map((m) => [m, LABEL[m]] as const), get: (t) => t.mode, set: (t, v) => ({ ...t, mode: v as TextureMode }) },
   { key: "tile", label: "Grid", tiled: true, items: TILE_TYPES.map((m) => [m, TILE_LABEL[m]] as const), get: (t) => t.tile, set: (t, v) => ({ ...t, tile: v as TileType }) },
   { key: "align", label: "Align", tiled: true, items: TILE_ALIGNS.map((m) => [m, ALIGN_LABEL[m]] as const), get: (t) => t.align, set: (t, v) => ({ ...t, align: v as TileAlign }) },
+  { key: "whole", label: "At the edges", tiled: true, items: [["cut", "Cut"], ["whole", "Whole tiles"]], get: (t) => (t.whole ? "whole" : "cut"), set: (t, v) => { const { whole: _w, ...rest } = t; return v === "whole" ? { ...rest, whole: true } : rest; } },
 ];
 const VARY_CHOICES: readonly Choice[] = [
   { key: "veach", label: "Copies of", tiled: true, objects: true, items: [["each", "Each object"], ["all", "The arrangement"]], get: (t) => (t.vary && !t.vary.each ? "all" : "each"), set: (t, v) => withVary(t, { each: v === "each" }) },
-  { key: "vorder", label: "Order", tiled: true, objects: true, items: [["sequence", "In turn"], ["shuffle", "Shuffled"]], get: (t) => varyOf(t).order, set: (t, v) => withVary(t, { order: v === "shuffle" ? "shuffle" : "sequence" }) },
+  { key: "vorder", label: "Order", tiled: true, objects: true, items: [["sequence", "In turn"], ["shuffle", "Shuffled"], ["apart", "Never side by side"]], get: (t) => varyOf(t).order, set: (t, v) => withVary(t, { order: v as VaryOrder }) },
+  { key: "vgap", label: "Overlap", tiled: true, items: [["may", "Allowed"], ["never", "Never"]], get: (t) => (varyOf(t).gap === undefined ? "may" : "never"), set: (t, v) => { const { gap, ...rest } = varyOf(t); return { ...t, vary: v === "never" ? { ...rest, gap: gap ?? 0.05 } : rest }; } },
   { key: "vflip", label: "Random flip", tiled: true, items: [["no", "No"], ["yes", "Yes"]], get: (t) => (varyOf(t).flip ? "yes" : "no"), set: (t, v) => withVary(t, { flip: v === "yes" }) },
 ];
 const SELECTS = [...CHOICES, ...VARY_CHOICES];
@@ -106,6 +108,8 @@ export interface TextureEditorOptions {
   /** Every step while a number is typed, and once when it is settled. */
   onInput(t: TexturePaint): void;
   onChange(t: TexturePaint): void;
+  /** A colour chosen beside this editor, from its button (a second press closes it). */
+  pickColour?(from: HTMLElement, c: { name: string; value: string; onInput(hex: string): void; onChange(hex: string): void }): void;
   /** The size changed (a source row appeared): the popover is put in place again. */
   onResize?(): void;
 }
@@ -120,7 +124,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     shows(f) ? `<div class="adj-row" data-tex-row="${f.key}"${f.tiled ? " data-tiled" : ""}><label class="adj-label" title="Double-click to reset" for="tex-${f.key}">${f.label}</label>${extra || "<span></span>"}<input type="number" class="adj-num" id="tex-${f.key}" data-tex-num="${f.key}" min="${f.min}" max="${f.max}" step="${f.step}" aria-label="${f.label}"></div>` : "";
   const select = (c: Choice): string =>
     shows(c) ? `<div class="adj-row has-select" data-tex-row="${c.key}"${c.tiled ? " data-tiled" : ""}><label class="adj-label" title="Double-click to reset" for="tex-${c.key}">${c.label}</label><select id="tex-${c.key}" data-tex-sel="${c.key}" aria-label="${c.label}">${c.items.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select><span></span></div>` : "";
-  const vary = [VARY_CHOICES[0]!, ...VARY_FIELDS.slice(0, -1)].map((f) => ("items" in f ? select(f) : number(f))).join("") + select(VARY_CHOICES[1]!) + select(VARY_CHOICES[2]!)
+  const vary = [VARY_CHOICES[0]!, ...VARY_FIELDS.slice(0, -1)].map((f) => ("items" in f ? select(f) : number(f))).join("") + VARY_CHOICES.slice(1).map(select).join("")
     + number(VARY_FIELDS.at(-1)!, `<button type="button" class="tex-newseed" data-tex-newseed aria-label="New seed" title="New seed: the same settings, other copies">${ICONS.shuffle}</button>`);
   el.innerHTML = `
     <div class="tex-source">
@@ -135,6 +139,8 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
       ${FIELDS.map((f) => number(f)).join("")}
       ${select(CHOICES[1]!)}
       ${select(CHOICES[2]!)}
+      ${select(CHOICES[3]!)}
+      <div class="adj-row" data-tex-row="background" data-tiled><label class="adj-label" title="Double-click for none" for="tex-background">Background</label><button type="button" class="set-colour" id="tex-background" data-tex-background aria-haspopup="dialog" aria-expanded="false" aria-label="Background colour" title="The colour under the tiles"><span class="set-colour-dot"></span><span class="set-colour-hex"></span></button></div>
       <p class="tex-vary-title" data-tiled>Vary each copy</p>
       ${vary}
     </div>`;
@@ -155,6 +161,13 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
       const s = el.querySelector<HTMLSelectElement>(`[data-tex-sel="${c.key}"]`);
       if (s) s.value = c.get(t);
     }
+    const under = q("[data-tex-background]");
+    under.querySelector<HTMLElement>(".set-colour-dot")!.style.background = t.background ?? "transparent";
+    under.querySelector<HTMLElement>(".set-colour-hex")!.textContent = t.background ?? "None";
+    // (whole tiles only lie along the shape's sides when they are not turned)
+    const edges = q<HTMLSelectElement>('[data-tex-sel="whole"]');
+    edges.disabled = t.rotation !== 0;
+    edges.title = edges.disabled ? "Not while the pattern is turned" : "";
     // the order is a choice only between several objects copied one by one
     const order = el.querySelector<HTMLElement>('[data-tex-row="vorder"]');
     if (order && tiled) order.hidden = !varyOf(t).each;
@@ -193,7 +206,10 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     if (!key || !t) return;
     const field = [...FIELDS, ...VARY_FIELDS].find((f) => f.key === key);
     const choice = SELECTS.find((c) => c.key === key);
-    if (field) change(field.set(t, field.get(usual(t))), true);
+    if (key === "background") {
+      const { background: _b, ...rest } = t;
+      change(rest, true);
+    } else if (field) change(field.set(t, field.get(usual(t))), true);
     else if (choice) change(choice.set(t, choice.get(usual(t))), true);
   });
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
@@ -215,6 +231,15 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
       },
       true,
     );
+  });
+  // view-state: (a chooser's own control: what it gives goes to the command that opened it)
+  q("[data-tex-background]").addEventListener("click", (e) => {
+    const b = e.currentTarget as HTMLElement;
+    o.pickColour?.(b, {
+      name: "Background colour", value: t?.background ?? "#ffffff",
+      onInput: (background) => t && change({ ...t, background }, false),
+      onChange: (background) => t && change({ ...t, background }, true),
+    });
   });
   // view-state: (a chooser's own control: what it gives goes to the command that opened it)
   q("[data-tex-newseed]")?.addEventListener("click", () => {

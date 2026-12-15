@@ -79,9 +79,9 @@ export async function answer(registry: CommandRegistry, method: string, params: 
   const p = (params ?? {}) as { id?: unknown; options?: unknown; steps?: unknown; filter?: unknown; stopOnError?: unknown; details?: unknown; pictures?: unknown };
   if (method === "list") return registry.list(typeof p.filter === "string" ? p.filter : "");
   // (what the run did to the items, told in its answer when the command does not say it itself: the agent sees what it made)
-  const told = async <R extends { ok: boolean }>(run: Promise<R>): Promise<R> => {
-    const stop = watch?.();
-    const r = await run;
+  const told = async <R extends { ok: boolean }>(run: () => Promise<R>): Promise<R> => {
+    const stop = watch?.(); // (before the run starts: its first command may be done at once)
+    const r = await run();
     const t = stop?.();
     if (!t || !r.ok) return r;
     const out: Record<string, unknown> = { ...r };
@@ -90,7 +90,7 @@ export async function answer(registry: CommandRegistry, method: string, params: 
   };
   if (method === "run") {
     if (typeof p.id !== "string") throw new Error('"run" needs the id of a command.');
-    const r = seen(await told(registry.execute(p.id, (p.options ?? {}) as Options, { caller: "agent", ...agentOf(p as Record<string, unknown>) })), p.pictures === true) as unknown as Result;
+    const r = seen(await told(() => registry.execute(String(p.id), (p.options ?? {}) as Options, { caller: "agent", ...agentOf(p as Record<string, unknown>) })), p.pictures === true) as unknown as Result;
     // (an edit of items that touched none says so, rather than a bare ok: B28)
     const c = registry.get(p.id);
     const quiet = r.ok && !["made", "changed", "removed", "value", "note"].some((k) => (r as Record<string, unknown>)[k] !== undefined);
@@ -99,7 +99,7 @@ export async function answer(registry: CommandRegistry, method: string, params: 
   if (method === "batch") {
     if (!Array.isArray(p.steps)) throw new Error('"batch" needs its steps: [{ id, options }].');
     if (p.steps.length > MAX_BATCH) throw new Error(`A batch has at most ${MAX_BATCH} steps.`);
-    const r = await told(registry.batch(p.steps as Array<{ id: string; options?: Options }>, { caller: "agent", ...agentOf(p as Record<string, unknown>) }, p.stopOnError !== false));
+    const r = await told(() => registry.batch(p.steps as Array<{ id: string; options?: Options }>, { caller: "agent", ...agentOf(p as Record<string, unknown>) }, p.stopOnError !== false));
     r.results = r.results.map((x) => seen(x as unknown as Record<string, unknown>, p.pictures === true) as unknown as Result);
     if (p.details === true) return r;
     // (short by default: only the steps that failed or have something to say, by their number; what was made is told once for the batch)

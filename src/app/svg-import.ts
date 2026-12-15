@@ -27,6 +27,8 @@ export interface SvgShape {
   /** Adjustments this app wrote on the group the shape is in (`data-canvast-adjust`). */
   adjust?: Adjust;
   name?: string;
+  /** The `<use>`s and named `<g>`s it is in, outermost first: each its own number, and its name. */
+  within?: ReadonlyArray<readonly [number, string]>;
   /** The clip (an index of `SvgImport.clips`) that cuts this shape, if any. */
   clip?: number;
 }
@@ -334,6 +336,14 @@ export function parseSvg(text: string): SvgImport | null {
     const c = cssColour(v);
     return c ? fade(c, factor) : null;
   };
+  const within: Array<readonly [number, string]> = [];
+  let places = 0;
+  /** `fn`'s shapes are in a group of this name (none: as they are). */
+  const inside = (name: string | null | undefined, fn: () => void): void => {
+    if (name) within.push([++places, name.slice(0, 80)]);
+    fn();
+    if (name) within.pop();
+  };
   const add = (el: Element, subs: SubPath[], st: Style, m: Matrix, alpha: number): void => {
     if (!subs.length) return;
     const sub = mapSubs(subs, (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
@@ -354,6 +364,7 @@ export function parseSvg(text: string): SvgImport | null {
     const dash: Dash | undefined = stroke !== null && pattern.length === 2 && pattern[0]! + pattern[1]! > 0 ? [(pattern[0]! * scale) / width, (pattern[1]! * scale) / width] : undefined;
     const id = el.getAttribute("id");
     shapes.push({
+      ...(within.length ? { within: [...within] } : {}),
       sub, fill, stroke, width, evenodd: st.evenodd, opacity: Math.min(1, Math.max(0.01, alpha)),
       ...(activeClip !== undefined ? { clip: activeClip } : {}), ...(st.adjust ? { adjust: st.adjust } : {}),
       ...(st.join ? { join: st.join } : {}), ...(st.cap ? { cap: st.cap } : {}), ...(dash ? { dash } : {}), ...(id ? { name: id.slice(0, 80) } : {}),
@@ -444,15 +455,21 @@ export function parseSvg(text: string): SvgImport | null {
     }
     switch (name) {
       case "svg": case "g": case "a": case "switch":
-        for (const c of el.children) walk(c, st, m, a, vw, vh);
+        inside(name === "g" ? el.getAttribute("id") : null, () => { for (const c of el.children) walk(c, st, m, a, vw, vh); });
         return;
       case "use": {
         const target = byId.get((el.getAttribute("href") ?? el.getAttribute("xlink:href") ?? "").replace(/^#/, ""));
         if (!target || target === el || target.contains(el) || useDepth >= 8) return; // (a use of itself, or of what holds it, would never end)
         useDepth++;
         const um = mul(m, [1, 0, 0, 1, f("x", vw), f("y", vh)] as unknown as Matrix);
-        if (target.localName === "symbol") for (const c of target.children) walk(c, st, um, a, vw, vh);
-        else walk(target, st, um, a, vw, vh);
+        // (named by the copy's own id, else by what it is a copy of; a copied <g> is that one group, not one more in it)
+        inside(el.getAttribute("id") ?? target.getAttribute("id"), () => {
+          if (target.localName === "symbol") for (const c of target.children) walk(c, st, um, a, vw, vh);
+          else if (target.localName === "g" && !target.hasAttribute("clip-path")) {
+            const gs = readStyle(target, st), gm = mul(um, parseTransform(target.getAttribute("transform")));
+            for (const c of target.children) walk(c, gs, gm, a * gs.opacity, vw, vh);
+          } else walk(target, st, um, a, vw, vh);
+        });
         useDepth--;
         return;
       }

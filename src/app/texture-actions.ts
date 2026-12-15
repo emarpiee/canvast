@@ -5,7 +5,8 @@ import { commands } from "../commands/registry";
  */
 import type { CanvasObject } from "../doc/model";
 import type { TextureSource } from "../doc/texture";
-import { averageColour } from "../render/texture";
+import { averageColour, textureUnits } from "../render/texture";
+import { plural } from "../doc/plural";
 import type { TextureHost } from "../render/texture";
 import type { EditorState } from "./editor-state";
 import { holdColourPopover } from "../ui/colour-popover";
@@ -91,7 +92,7 @@ export function createTextureHooks(deps: {
     },
     describe(src) {
       if (src.kind === "asset") return `Picture ${deps.nameOf(src.hash) ?? src.hash.slice(0, 8)}`;
-      return `${src.ids.length} ${src.ids.length === 1 ? "object" : "objects"}`;
+      return plural(textureUnits(src.ids).length, "object"); // (a group or a sheet is one)
     },
   };
 }

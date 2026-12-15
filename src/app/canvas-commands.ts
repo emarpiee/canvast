@@ -3,7 +3,7 @@ import { REASON } from "../commands/types";
 import { EXPORT_WORDS } from "../ui/export-words";
 import { isPaint, type Paint } from "../doc/paint";
 import type { DashChoice } from "../doc/stroke-look";
-import { GRADIENT_DOC, SHEET } from "./draw-words";
+import { GRADIENT_DOC, PATTERN_DOC, SHEET } from "./draw-words";
 
 /**
  * The commands of the canvas (ADR 0205): tools, edit, arrange, shape, mask, path, export, view, panels, go to and workspace. Each has a
@@ -53,6 +53,10 @@ export interface CanvasActions {
   onSheet<T>(id: string, fn: (size: { width: number; height: number }) => T): T | null;
   /** The font a text is set in by a name: its id (null: the one built in), or what is wrong. */
   fontId(name: string): Promise<{ id: string | null } | { error: string }>;
+  /** A fill asked for as a pattern, whole and checked (see doc/texture.ts), or what is wrong with it. */
+  pattern(v: Readonly<Record<string, unknown>>): Paint | { error: string };
+  /** Px of the view for one of the canvas at 100%. */
+  scale(): number;
   /** The size of a sheet at 100%. */
   sheetSize(id: string): { w: number; h: number } | null;
   /** Move items (their box together) to a place of the view or by px: an error, or null when done. */
@@ -78,7 +82,8 @@ export interface CanvasActions {
   rename(): Promise<void>;
   canDeleteEverywhere(): boolean;
   deleteEverywhere(): Promise<void>;
-  deleteSelection(): void;
+  /** What to say of it, when not all was deleted. */
+  deleteSelection(): string | null;
   anyHidden(): boolean;
   showHidden(): void;
   anyLocked(): boolean;
@@ -216,8 +221,9 @@ export function canvasCommands(a: CanvasActions): Command[] {
   /** What `item.create` makes, in a space of `v` px (the view's, or a sheet's). */
   const makeItem = (o: Options, v: { width: number; height: number }, own: MakeOwn): Result => {
     const kind = o["kind"] as MakeKind;
-    const w = typeof o["w"] === "number" ? o["w"] : kind === "text" ? 320 : 240;
-    const h = typeof o["h"] === "number" ? o["h"] : kind === "line" ? 0 : 160;
+    const full = o["units"] === "full" ? a.scale() : 1; // (its size at 100%, as px of the view now)
+    const w = (typeof o["w"] === "number" ? o["w"] : kind === "text" ? 320 : 240) * full;
+    const h = (typeof o["h"] === "number" ? o["h"] : kind === "line" ? 0 : 160) * full;
     const x = typeof o["x"] === "number" ? o["x"] : (v.width - w) / 2;
     const y = typeof o["y"] === "number" ? o["y"] : (v.height - h) / 2;
     const text = typeof o["text"] === "string" ? o["text"].trim() : "";
@@ -227,7 +233,13 @@ export function canvasCommands(a: CanvasActions): Command[] {
     for (const k of ["fill", "stroke"] as const) {
       const v = o[k];
       if (v === undefined) continue;
-      if (v !== null && !isPaint(v)) return { ok: false, error: `${k} is a colour (#rrggbb), a gradient or null for none.` };
+      if (k === "fill" && kind !== "text" && typeof v === "object" && (v as { type?: unknown } | null)?.type === "texture") {
+        const p = a.pattern(v as Record<string, unknown>);
+        if (typeof p === "object" && "error" in p) return { ok: false, error: p.error };
+        paint.fill = p;
+        continue;
+      }
+      if (v !== null && !isPaint(v)) return { ok: false, error: `${k} is a colour (#rrggbb), a gradient${k === "fill" && kind !== "text" ? ", a pattern" : ""} or null for none.` };
       paint[k] = v as Paint | null;
     }
     const outline: { widthPx?: number; dash?: DashChoice } = {};
@@ -254,7 +266,11 @@ export function canvasCommands(a: CanvasActions): Command[] {
     item("edit.duplicate", "Edit", "Duplicate", "A copy beside it", () => a.duplicate(), picked, { words: "copy" }),
     item("edit.rename", "Edit", "Rename", "Give it a new name", () => a.rename(), writable(when(canvas, a.canRename, "No picture is selected.")), { words: "file name picture image library layer" }),
     cmd("edit.deleteEverywhere", "Edit", "Delete everywhere", "From every canvas and the library", "confirm", writable(when(picked, a.canDeleteEverywhere, "No library file is selected.")), onItems(() => a.deleteEverywhere()), { options: [IDS], words: "remove erase library every canvas file", asks: true }),
-    cmd("edit.delete", "Edit", "Delete the selection", "From this canvas", "confirm", picked, onItems(() => a.deleteSelection()), { undoable: true, options: [IDS], words: "remove erase" }),
+    cmd("edit.delete", "Edit", "Delete the selection", "From this canvas", "confirm", picked, async (o) => {
+      let note: string | null = null;
+      const r = await onItems(() => void (note = a.deleteSelection()))(o);
+      return r.ok && note ? { ...r, note } : r;
+    }, { undoable: true, options: [IDS], words: "remove erase" }),
     cmd("edit.showHidden", "Edit", "Show all hidden", "Items hidden on this canvas", "edit", when(canvas, a.anyHidden, "Nothing is hidden on this canvas."), () => a.showHidden(), { words: "unhide reveal eye" }),
     cmd("edit.unlockAll", "Edit", "Unlock all", "So they can be moved", "edit", when(canvas, a.anyLocked, "Nothing is locked."), () => a.unlockAll(), { words: "unlock locked" }),
     cmd("select.items", "Edit", "Select items", "These items, or add them to the selection", "edit", canvas, (o) => {
@@ -291,8 +307,9 @@ export function canvasCommands(a: CanvasActions): Command[] {
       { name: "y", type: "number", doc: "its top, in px of the view, or of the sheet (default: centred)", min: -100000, max: 100000 },
       { name: "w", type: "number", doc: "its width in px (default 240; a line goes from x, y to x + w, y + h)", min: -100000, max: 100000 },
       { name: "h", type: "number", doc: "its height in px (default 160)", min: -100000, max: 100000 },
+      { name: "units", type: "choice", doc: "what w and h are: view (default: px as the view is zoomed now) or full (px at 100%, whatever the zoom)", choices: ["view", "full"] },
       { name: "text", type: "text", doc: "a text's words (Markdown)" },
-      { name: "fill", type: "json", doc: `its fill: a colour (#rrggbb), null for none, or ${GRADIENT_DOC} (default: the shape tool's, a sheet's white); a text's: the colour of its words` },
+      { name: "fill", type: "json", doc: `its fill: a colour (#rrggbb), null for none, or ${GRADIENT_DOC}, or ${PATTERN_DOC} (default: the shape tool's, a sheet's white); a text's: the colour of its words` },
       { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, or null for none (default: the shape tool's; a sheet's none)" },
       { name: "width", type: "number", doc: "its outline's width in px (default: the shape tool's)", min: 0.5, max: 128 },
       { name: "dash", type: "choice", doc: "its outline solid, dashed or dotted (default: the shape tool's)", choices: ["solid", "dashed", "dotted"] },

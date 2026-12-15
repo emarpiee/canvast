@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.115 — Patterns made of whole drawings (2026-12-15)
+
+- **Added:** in a fill of objects, a group, or a sheet with what is on it, is one motif: it is repeated whole, where its parts were scattered on their own ([Fill and outline](README.md#fill-and-outline))
+- **Added:** for a fill of objects: an order in which no object is beside itself, copies that never overlap, a colour under them, and whole tiles at the shape's edges ([Fill and outline](README.md#fill-and-outline))
+- **Changed:** deleting all that a pattern is made of hides it instead, and says so, so the pattern is not lost ([Fill and outline](README.md#fill-and-outline))
+- **Added:** an AI agent makes such a fill with every part of it described, what it leaves out filled in, and a wrong value named; `item.create` and `path.create` take it too, and a size at 100% whatever the zoom ([Commands](README.md#commands))
+- **Changed:** in an SVG put in by an agent, each copy (`<use>`) and each named group is a group of its own ([Commands](README.md#commands))
+- **Fixed:** an agent's view commands answered while the view was still on its way, a batch did not count what its first step made, and `paint.set` said a refused paint was set ([Commands](README.md#commands))
+
 ## 1.4.114 — AI agents connect again (2026-12-15)
 
 - **Fixed before release:** an AI agent could not connect: its list of commands was sent in a shape its tools could not read, and they stopped. It is sent as before, and one answer that goes wrong never ends the connection ([AI agents](README.md#ai-agents))

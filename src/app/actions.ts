@@ -30,6 +30,7 @@ import { kindName } from "../search/kind-name";
 import type { BoolOp } from "../doc/boolean";
 import { boolGroupsOf, isBoolMember, isResult, operandOf, resultOf } from "../doc/boolean-group";
 import { ancestorsOf, descendantsOf, isContainer, isMaskSheet, rootsOf } from "../doc/containers";
+import { isTexture } from "../doc/texture";
 import { planLayerMove, type LayerPlace } from "../doc/layer-move";
 import { cleanAdjust, cropOf, isNeutral, reachFraction } from "../doc/adjust";
 import type { Adjust } from "../doc/adjust";
@@ -100,12 +101,29 @@ export function pruneSelection(doc: DocumentStore, editor: EditorState): void {
   editor.changed();
 }
 
-export function deleteSelection(doc: DocumentStore, editor: EditorState): void {
-  if (editor.selection.size && editor.blockEdit()) return;
+export function deleteSelection(doc: DocumentStore, editor: EditorState): string | null {
+  if (editor.selection.size && editor.blockEdit()) return null;
   const ids = [...editor.selection].filter((id) => doc.get(id));
-  if (!ids.length) return;
-  doc.commit(doc.transaction(ids.length === 1 ? "Delete object" : `Delete ${ids.length} objects`, [], ids));
+  if (!ids.length) return null;
+  // (all that a pattern fill which stays is made of, deleted: hidden instead, or the pattern would be gone, as the fill draws hidden
+  // sources. A part of it goes, and the pattern is made of the rest; what is hidden already is deleted)
+  const going = new Set(ids), used = new Set<ObjectId>();
+  for (const o of doc.all()) {
+    const src = !going.has(o.id) && o.kind === "path" && isTexture(o.fill) && o.fill.src.kind === "objects" ? o.fill.src.ids : [];
+    if (src.length && !src.some((id) => doc.get(id) && !going.has(id))) for (const id of src) if (going.has(id)) used.add(id);
+  }
+  const kept = [...used].map((id) => doc.get(id)!).filter((o) => !o.hidden);
+  for (const o of kept) going.delete(o.id);
+  for (const o of kept) for (const a of ancestorsOf((id) => doc.get(id), o)) going.delete(a.id);
+  const put = kept.map((o) => ({ ...o, hidden: true }) as CanvasObject);
+  if (!going.size && !put.length) return null;
+  doc.commit(doc.transaction(ids.length === 1 ? "Delete object" : `Delete ${ids.length} objects`, put, [...going]));
   editor.select([]);
+  if (!put.length) return null;
+  const say = `${put.length === 1 ? "One item is" : `${put.length} items are`} what a pattern is made of: hidden, not deleted, so the pattern stays. Delete ${put.length === 1 ? "it" : "them"} from Layers to remove the pattern too.`;
+  editor.message = say;
+  editor.changed();
+  return say;
 }
 
 /** Group the selection (at least two units) into one group at the level the user is working at. */
@@ -2356,6 +2374,17 @@ export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewSta
     ...(s.adjust ? { adjust: s.adjust } : {}),
     ...(s.name ? { name: s.name } : {}),
   } as PathObject));
+  // (put in by a command: each copy and each named part a group of its own, so it can be taken as one; pasted, the drawing is one group, as ever)
+  if (place) {
+    const ids = new Map<number, string>(), size = new Map<number, number>();
+    for (const s of svg.shapes) for (const [n] of s.within ?? []) size.set(n, (size.get(n) ?? 0) + 1);
+    objs = objs.map((o, i) => {
+      const of = (svg.shapes[i]!.within ?? []).filter(([n]) => size.get(n)! > 1).slice(0, 12);
+      if (!of.length) return o;
+      const groups = of.map(([n]) => ids.get(n) ?? ids.set(n, newObjectId()).get(n)!);
+      return { ...o, groups, groupNames: Object.fromEntries(of.map(([, name], k) => [groups[k]!, name])) } as CanvasObject;
+    });
+  }
   objs = [...masks.filter((m): m is PathObject => m !== null), ...objs];
   return objs.length > 1 ? groupObjects(objs, over?.groups?.length ?? 0) : objs;
 }

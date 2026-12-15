@@ -44,6 +44,9 @@ export class CommandRegistry {
   setExpander(fn: (ids: readonly string[]) => readonly string[]): void {
     this.expander = fn;
   }
+  expandIds(ids: readonly string[]): readonly string[] {
+    return this.expander?.(ids) ?? ids;
+  }
   /** How a command of the selection runs on the items its `ids` name instead, the selection left as it was (B28): the app's. */
   setTargeter(fn: Targeter): void {
     this.targeter = fn;
@@ -217,7 +220,7 @@ export class CommandRegistry {
     }
     const bad = checkOptions(optionsOf(c), options, c);
     if (bad) return { ok: false, error: bad };
-    if (this.expander && Array.isArray(options["ids"])) options = { ...options, ids: this.expander(options["ids"] as string[]) };
+    if (this.expander && Array.isArray(options["ids"])) options = { ...options, ids: this.expandIds(options["ids"] as string[]) };
     // (a command of the selection given ids: run on those items, as if they were selected, and the selection is put back)
     if (targets(c) && options["ids"] !== undefined) {
       if (!this.targeter) return { ok: false, error: `"${c.title}" works on the selection here: leave out ids.` };

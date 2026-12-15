@@ -360,3 +360,45 @@ test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on 
   expect(await p.evaluate(() => window.__canvastDebug.catalogEntries().then((e) => e.length)), "the reference's file alone").toBe(before + 1);
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("a pattern of the canvas's own items, as an AI agent makes it: a group is one motif, a wrong value is named, its background fills the gaps, and it outlives its source", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; error?: string; note?: string }>;
+  const object = (id: string) => p.evaluate((i) => window.__canvastDebug.objects().find((o) => o.id === i), id) as Promise<any>;
+  // The motif: a red square with a blue one in its middle, named by the SVG's own <g>.
+  const svg = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 100"><defs><g id="eye"><rect width="100" height="100" fill="#ff0000"/><rect x="30" y="30" width="40" height="40" fill="#0000ff"/></g></defs><use href="#eye"/><use href="#eye" x="120"/></svg>', x: 400, y: 80 });
+  const eyes = (await run("read.groups", { filter: "eye" })).value as Array<{ id: string; items: number }>;
+  expect(eyes.map((g) => g.items)).toEqual([2, 2]);
+  expect(svg.made).toHaveLength(4);
+  const fill = (extra: Record<string, unknown>) => ({ type: "texture", src: { kind: "objects", ids: [eyes[0]!.id] }, scale: 1, spacing: [1, 1], vary: { each: true }, background: "#00ff00", ...extra });
+  const bad = await run("item.create", { kind: "rect", x: 400, y: 250, w: 400, h: 400, fill: fill({ tile: "brick" }) });
+  expect(bad).toMatchObject({ ok: false });
+  expect(bad.error).toContain('"tile"');
+  const shape = (await run("item.create", { kind: "rect", x: 400, y: 250, w: 400, h: 400, stroke: null, fill: fill({}) })).made!;
+  expect((await run("paint.set", { ids: shape, which: "fill", paint: fill({ vary: { order: "random" } }) })).error).toContain('"vary.order"');
+  // Whole tiles of 100 px with 100 px between them: the blue middle in the red square, the background between.
+  const colours = async () => {
+    const shot = await run("read.image", { ids: shape, maxWidth: 400 });
+    return p.evaluate(async (data) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const g = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d")!;
+      g.drawImage(img, 0, 0);
+      return [[100, 50], [65, 50], [10, 50]].map(([x, y]) => [...g.getImageData(x!, y!, 1, 1).data].slice(0, 3).map((v) => (v > 127 ? 1 : 0)).join(""));
+    }, shot.value.image.data);
+  };
+  await expect.poll(colours).toEqual(["001", "100", "010"]);
+  // Its source deleted: hidden instead, said, and the pattern is still drawn; once hidden, deleting it is meant.
+  const gone = await run("edit.delete", { ids: [eyes[0]!.id] });
+  expect(gone.note).toContain("hidden, not deleted");
+  for (const id of svg.made!.slice(0, 2)) expect(await object(id)).toMatchObject({ hidden: true });
+  await expect.poll(colours).toEqual(["001", "100", "010"]);
+  await run("edit.delete", { ids: svg.made!.slice(2) });
+  expect(await object(svg.made![2]!), "what no pattern is made of is deleted").toBeUndefined();
+  // A sheet of a size at 100%, whatever the zoom.
+  await run("view.zoomOut");
+  const sheet = await run("item.create", { kind: "sheet", x: 10, y: 10, w: 640, h: 320, units: "full" });
+  expect(sheet.value.size).toEqual({ w: 640, h: 320 });
+  expect(app.consoleErrors).toEqual([]);
+});

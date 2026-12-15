@@ -254,6 +254,11 @@ describe("the link to AI agents, the app's side (ADR 0205)", () => {
     // (the commands' list, what an agent asks for first, stays a list: as an object it broke the connection)
     expect(short(await answer(r, "list", {}, false), groupsOf)).toEqual(await answer(r, "list", {}, false));
     expect(Array.isArray(short([{ id: "a" }], groupsOf))).toBe(true);
+    // What a batch made is counted from before its first step, done at once as it may be.
+    const there: string[] = [];
+    r.setProvider("makes", () => [{ id: "a.make", title: "Make", group: "A", hint: "", exec: () => void there.push(`n${there.length}`) }]);
+    const counts = () => { const was = there.length; return () => ({ made: there.slice(was), changed: [], removed: [] }); };
+    expect(await answer(r, "batch", { steps: [{ id: "a.make" }, { id: "a.make" }, { id: "a.make" }] }, false, counts)).toMatchObject({ ok: true, madeCount: 3 });
     // A picture goes only to tools that can hand it on as one; others are told to start again.
     r.setProvider("shot", () => [{ id: "a.shot", title: "Shot", group: "A", hint: "", risk: "read", exec: () => ({ ok: true, value: { image: { data: "QUJD", mimeType: "image/png" } } }) }]);
     expect(await answer(r, "run", { id: "a.shot", options: {}, pictures: true }, false)).toMatchObject({ ok: true, value: { image: { data: "QUJD" } } });

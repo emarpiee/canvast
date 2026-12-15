@@ -69,8 +69,12 @@ export function mountAgentPresence(d: AgentPresenceDeps): { watchItems: () => ()
     const was = new Set([...doc.all()].map((o) => o.id));
     const touched = new Set<string>();
     const off = doc.subscribe((source, ids) => void (source !== "load" && ids && ids.forEach((id) => touched.add(id))));
+    // (a view command is there when it answers, not on its way: what comes next is placed by the view)
+    const glide = view.glideMs;
+    view.glideMs = 0;
     return () => {
       off();
+      view.glideMs = glide;
       const t = [...touched];
       return { made: [...doc.all()].filter((o) => !was.has(o.id)).map((o) => o.id), changed: t.filter((id) => was.has(id) && doc.get(id)), removed: t.filter((id) => was.has(id) && !doc.get(id)) };
     };

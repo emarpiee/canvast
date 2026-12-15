@@ -26,6 +26,7 @@ export interface DrawHost {
   rotate(ids: readonly ObjectId[], degrees: number, to: boolean): boolean;
   setNodes(id: ObjectId, sub: PathObject["sub"]): boolean;
   fonts(): Promise<FontRow[]>;
+  pattern(v: Readonly<Record<string, unknown>>): Paint | { error: string };
   /** The picture of a part of the canvas, hidden items left out. */
   picture(t: ExportTarget, w: number, h: number, background: "canvas" | "white" | "transparent"): Promise<HTMLCanvasElement>;
   /** A picture's file kept in the library and placed: its item, or why not. */
@@ -139,7 +140,7 @@ export function drawCommands(h: DrawHost): Command[] {
     }, { words: "pen pencil ink marker hand freehand sketch handwriting lines draw" }),
     cmd("path.create", "Draw", "Draw a path", "From SVG path data, curves too", [
       { name: "d", type: "text", doc: 'SVG path data, such as "M0 0 C10 20 30 20 40 0 Z"', required: true }, X, Y,
-      { name: "fill", type: "json", doc: `a colour (#rrggbb), or ${GRADIENT_DOC}; none by default` },
+      { name: "fill", type: "json", doc: `a colour (#rrggbb), or ${GRADIENT_DOC}, or a pattern as paint.set takes it; none by default` },
       { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, or null for none (default: the canvas's ink when there is no fill)" },
       { name: "width", type: "number", doc: "its outline's width in px (default 2)", min: 0.05, max: 10000 },
       { name: "cap", type: "choice", doc: "its ends (default round)", choices: ["round", "butt", "square"] },
@@ -151,7 +152,13 @@ export function drawCommands(h: DrawHost): Command[] {
       for (const k of ["fill", "stroke"] as const) {
         const v = o[k];
         if (v === undefined) continue;
-        if (v !== null && !isPaint(v)) return fail(`${k} is a colour (#rrggbb), a gradient or null for none.`);
+        if (k === "fill" && typeof v === "object" && (v as { type?: unknown } | null)?.type === "texture") {
+          const p = h.pattern(v as Record<string, unknown>);
+          if (typeof p === "object" && "error" in p) return fail(p.error);
+          look.fill = p;
+          continue;
+        }
+        if (v !== null && !isPaint(v)) return fail(`${k} is a colour (#rrggbb), a gradient${k === "fill" ? ", a pattern (see paint.set)" : ""} or null for none.`);
         look[k] = v as Paint | null;
       }
       if (num(o, "width") !== undefined) look.widthPx = num(o, "width")!;
@@ -167,7 +174,7 @@ export function drawCommands(h: DrawHost): Command[] {
       { name: "svg", type: "text", doc: "the SVG's text (at most 100,000 characters)", required: true }, X, Y,
       { name: "w", type: "number", doc: "the width it is fitted in, in px (default: its own size)", min: 1, max: 1e6 },
       { name: "h", type: "number", doc: "the height it is fitted in", min: 1, max: 1e6 },
-      { name: "as", type: "choice", doc: "shapes (default: each can be edited, in one group; gradients, opacity and clip paths are kept, its texts and pictures left out) or picture (one item, its file in the library)", choices: ["shapes", "picture"] },
+      { name: "as", type: "choice", doc: "shapes (default: each can be edited, in one group, each <use> and each named <g> a group in it; gradients, opacity, clip paths and <use> are kept, its texts and pictures left out) or picture (one item, its file in the library)", choices: ["shapes", "picture"] },
       { name: "fit", type: "choice", doc: "what x, y, w and h place: page (default: the SVG's viewBox, or its width and height, so several line up) or content (the box of what is drawn)", choices: ["page", "content"] },
       SHEET, NAME,
     ], async (o) => {
@@ -180,9 +187,10 @@ export function drawCommands(h: DrawHost): Command[] {
         const r = await h.placePicture(new File([svg], fileName(name, "svg"), { type: "image/svg+xml" }), at, str(o, "sheet"), { name });
         return "id" in r ? { ok: true, made: [r.id] } : fail(r.error);
       }
-      const left = [/<(\w+:)?text[\s>]/i.test(svg) ? "its texts" : "", /<(\w+:)?image[\s>]/i.test(svg) ? "its pictures" : ""].filter(Boolean).join(" and ");
+      const left = [/<(\w+:)?text[\s>]/i.test(svg) ? "its texts" : "", /<(\w+:)?image[\s>]/i.test(svg) ? "its pictures" : "", /<(\w+:)?pattern[\s>]/i.test(svg) ? "its <pattern> fills" : ""].filter(Boolean).join(" and ");
       return placed(o, (c, sheet) => {
         const r = drawSvg(c, svg, at, sheet, str(o, "name"));
+        if ("error" in r && /<(\w+:)?pattern[\s>]/i.test(svg)) return fail("This app does not read SVG <pattern> fills, and nothing else is drawn in it. Insert the pattern's shapes, then fill with a pattern of them (paint.set).");
         return !("error" in r) ? { ok: true, made: r.ids, ...(r.group ? { value: { group: r.group } } : {}), ...(left ? { note: `Left out: ${left}. Make them with item.create, or insert it as a picture.` } : {}) } : fail(r.error);
       });
     }, { words: "vector import paste markup drawing", files: (o) => o["as"] === "picture" }),

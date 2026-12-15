@@ -6,7 +6,7 @@ import { finishScrub, scrubNumbers, stepper } from "../colour-picker/scrub";
 import { RATIO_PRESETS, formatRatio, parseRatio } from "../app/export-size";
 import { esc } from "./format";
 import { FONT_LIST, fontOption, fontSample, type FontChoice } from "./font-choice";
-import { type FontRow, GRADIENT_DOC, fontNamed, noFont } from "../app/draw-words";
+import { type FontRow, GRADIENT_DOC, PATTERN_DOC, fontNamed, noFont } from "../app/draw-words";
 import { refreshCombobox } from "./combobox";
 import { openMoreMenu } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
@@ -28,7 +28,7 @@ import type { InLayoutPatch, InLayoutState, PaintPatch } from "../app/actions";
 import { layoutTimes } from "../doc/edit-ops";
 import { SHAPE_KINDS } from "../doc/path";
 import type { Paint } from "../doc/paint";
-import { isGradient, paintCss } from "../doc/paint";
+import { isGradient, isPaint, paintCss } from "../doc/paint";
 import { isTexture } from "../doc/texture";
 import type { Arrow, ShapeKind } from "../doc/path";
 import type { GradientStop } from "../doc/paint";
@@ -82,6 +82,8 @@ export interface ToolbarActions {
   fonts(): Promise<FontChoice[]>;
   /** The same, with each one's family, for a font asked for by name. */
   fontNames(): Promise<FontRow[]>;
+  /** A pattern fill as a command gives it, made whole, or what is wrong with it. */
+  pattern(v: Readonly<Record<string, unknown>>): Paint | { error: string };
   importFont(file: File): Promise<string | null>;
   setPin(patch: { h?: string; v?: string }): void;
   /** The shape (width ÷ height) of the one picked sheet, and giving it another, keeping its area (ADR 0147). */
@@ -672,7 +674,16 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     prop("shape.set", "Set shape numbers", "A polygon's sides, a star's points and depth, a corner radius", [{ name: "shape", type: "json", doc: "what to change: sides, tips, inner, radiusPx", required: true }, LIVE], withPatch("shape", ["sides", "tips", "inner", "radiusPx"], (p, o) => actions.shapeSelected(p, kept(o)))),
     prop("path.setSmoothing", "Set the smoothing", "How smooth the selected paths' corners are", [num("value", "percent", 0, 100), LIVE], (o) => actions.setSmoothing(Number(o["value"]), kept(o))),
     prop("item.setStrokeWidth", "Set line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o))),
-    prop("paint.set", "Set fill/outline", "The colour, gradient or pattern of the selection, or of the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, or ${GRADIENT_DOC}` }, LIVE], (o) => (editsSelection() && !editor.selection.size ? { ok: false, error: `${REASON.noSelection} With the Select tool the paint goes on what is selected; a new shape takes its own (item.create's fill and stroke).` } : setPaint(o["which"] as "fill" | "stroke", (o["paint"] ?? null) as Paint | null, kept(o))), () => null),
+    prop("paint.set", "Set fill/outline", "The colour, gradient or pattern of the selection, or of the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, or ${GRADIENT_DOC}, or ${PATTERN_DOC}` }, LIVE], (o) => {
+      let p = o["paint"] ?? null;
+      if (typeof p === "object" && p !== null && (p as { type?: unknown }).type === "texture") {
+        if (o["which"] === "stroke") return { ok: false, error: "A pattern is for a fill: an outline takes a colour or a gradient." };
+        const whole = actions.pattern(p as Record<string, unknown>);
+        if (typeof whole === "object" && "error" in whole) return { ok: false, error: whole.error };
+        p = whole;
+      } else if (p !== null && !isPaint(p)) return { ok: false, error: "paint is a colour (#rrggbb), a gradient, a pattern or null for none; a gradient has two stops or more, in order from 0 to 1." };
+      return editsSelection() && !editor.selection.size ? { ok: false, error: `${REASON.noSelection} With the Select tool the paint goes on what is selected; a new shape takes its own (item.create's fill and stroke).` } : setPaint(o["which"] as "fill" | "stroke", p as Paint | null, kept(o));
+    }, () => null),
     prop("paint.replace", "Replace selection colour", "Every use of one colour in the selected becomes another", [{ name: "from", type: "json", doc: "the colour (#rrggbb) or paint to replace, as the selection uses it", required: true }, { name: "paint", type: "json", doc: "what it becomes; null for none" }, LIVE], (o) => {
       const from = o["from"] as Paint;
       if (!actions.selectionPaints().items.some((it) => JSON.stringify(it.paint) === JSON.stringify(from))) return { ok: false, error: "The selection does not use that colour." };

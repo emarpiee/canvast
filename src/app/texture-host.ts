@@ -16,10 +16,35 @@ import { paintExport } from "./export-render";
 
 const KEEP = 16;
 
+/**
+ * The motifs of a pattern's objects: what is on a sheet that is one of them goes with the sheet, and what is grouped together is one; a
+ * group that holds nothing but the whole source is looked into, when it is made of groups itself.
+ */
+export function motifsOf(doc: Pick<DocumentStore, "get">, ids: readonly string[]): ReadonlyArray<readonly string[]> {
+  const set = new Set(ids);
+  const root = (o: CanvasObject): CanvasObject => {
+    let r = o;
+    for (let n = 0; n < 64 && r.parent !== undefined && set.has(r.parent); n++) r = doc.get(r.parent) ?? r;
+    return r;
+  };
+  const by = (level: number): string[][] => {
+    const out = new Map<string, string[]>();
+    for (const id of set) {
+      const o = doc.get(id), r = o && root(o), key = r ? (r.groups?.[Math.min(level, r.groups.length - 1)] ?? r.id) : id;
+      (out.get(key) ?? out.set(key, []).get(key)!).push(id);
+    }
+    return [...out.values()];
+  };
+  const top = by(0);
+  if (top.length > 1) return top;
+  return ids.some((id) => { const o = doc.get(id); return !!o && (root(o).groups?.length ?? 0) > 1; }) ? by(1) : top;
+}
+
 export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex; assets: AssetLibrary; theme: () => SceneTheme; editor: EditorState }): TextureHost & { live(on: boolean): void } {
   const targets = new Map<string, ExportTarget | null>();
   const tiles = new Map<string, HTMLCanvasElement>();
   const parts = new Map<string, HTMLCanvasElement>();
+  const units = new Map<string, ReadonlyArray<readonly string[]>>();
   let rev = -1;
   // While a gesture changes a source (live), tiles show it as the gesture does, drawn again at each step of it.
   let live = false;
@@ -30,6 +55,7 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
     rev = deps.doc.revision;
     drawnStep = step;
     targets.clear();
+    units.clear();
     tiles.clear();
     parts.clear();
   };
@@ -55,6 +81,13 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
       const s = src.source as { width?: number; height?: number };
       const k = src.scale ?? 1;
       return { source: src.source, w: s.width ?? src.pixelW * k, h: s.height ?? src.pixelH * k };
+    },
+    units(ids) {
+      fresh();
+      const key = ids.join(",");
+      let u = units.get(key);
+      if (!u) units.set(key, (u = motifsOf(deps.doc, ids)));
+      return u;
     },
     aspect(ids) {
       return targetOf(ids)?.ratio ?? null;

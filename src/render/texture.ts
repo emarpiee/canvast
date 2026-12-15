@@ -11,8 +11,8 @@ import * as D from "../core/dyadic";
 import type { Viewport } from "../core/camera";
 import type { PathObject } from "../doc/model";
 import { geometryBounds } from "../doc/path";
-import type { Layout, TexturePaint, TextureVary } from "../doc/texture";
-import { copyAt, isVaried, layoutOf, nearOrigin, noVary, varyPeriod } from "../doc/texture";
+import type { Layout, TexturePaint, TextureVary, TileType } from "../doc/texture";
+import { copyAt, isVaried, keptApart, layoutOf, nearOrigin, noVary, varyPeriod } from "../doc/texture";
 import { boxToLocal } from "./gradient";
 import type { Projection } from "./projection";
 
@@ -21,6 +21,8 @@ export interface TextureHost {
   picture(hash: string, shownPx: number): { readonly source: CanvasImageSource; readonly w: number; readonly h: number } | null;
   /** Width ÷ height of the objects as they are drawn as a tile, or null when none of them can be drawn. */
   aspect(ids: readonly string[]): number | null;
+  /** What each motif of these objects is: a group or a sheet with all of its own is one, whatever else is alone one each. */
+  units(ids: readonly string[]): ReadonlyArray<readonly string[]>;
   /** The objects drawn on a transparent canvas whose longer side is `px` pixels, or null. `version` changes when the drawing would. */
   objects(ids: readonly string[], px: number): { readonly canvas: CanvasImageSource; readonly version: string } | null;
   /**
@@ -31,6 +33,8 @@ export interface TextureHost {
 }
 
 let host: TextureHost | null = null;
+/** The motifs of a pattern of objects (see TextureHost.units). */
+export const textureUnits = (ids: readonly string[]): ReadonlyArray<readonly string[]> => host?.units(ids) ?? ids.map((id) => [id]);
 export const setTextureHost = (h: TextureHost | null): void => {
   host = h;
   cells.clear();
@@ -86,6 +90,7 @@ export function averageColour(source: CanvasImageSource): string {
 const flats = new Map<string, string>();
 let measuring = false;
 function flat(t: TexturePaint): string {
+  if (t.background && t.mode === "tile") return t.background;
   if (!host || t.src.kind !== "objects" || measuring || drawing.length) return t.avg;
   measuring = true;
   try {
@@ -137,7 +142,7 @@ export function svgTexture(o: PathObject, t: TexturePaint, toSvg: (x: number, y:
     const got = withTile ? piecesOf(o, t, Math.min(Math.max(pow2(tilePx * 2), 64), 1024)) : null;
     if (withTile && (!got || got.pending)) return null;
     const k = Math.min(Math.min(Math.max(pow2(tilePx * 2), 64), 1024) / Math.max(lv.tw, lv.th), MAX_BLOCK_PX / (period * Math.max(lv.cw, lv.ch)));
-    const block = got ? blockCanvas(`svg|${got.version}|${JSON.stringify(vl.v)}|${period}|${lv.cw}|${lv.ch}|${Math.round(k * 1e6)}`, lv, vl.v, got.pieces, period, k) : null;
+    const block = got ? blockCanvas(`svg|${got.version}|${JSON.stringify(vl.v)}|${period}|${lv.cw}|${lv.ch}|${Math.round(k * 1e6)}`, lv, t, vl.v, got.pieces, period, k) : null;
     const m = new DOMMatrix([x1 - x0, y1 - y0, x2 - x0, y2 - y0, x0, y0]).translateSelf(vl.mx, vl.my).rotateSelf((vl.theta * 180) / Math.PI).translateSelf(lv.ox, lv.oy);
     return { cw: lv.cw, ch: lv.ch, tw: lv.tw, th: lv.th, tiles: lv.tiles, matrix: [m.a, m.b, m.c, m.d, m.e, m.f], href: block ? block.toDataURL("image/png") : "", repeat: true, vary: { v: vl.v, n, period } };
   }
@@ -222,13 +227,13 @@ export function textureColourAt(o: PathObject, t: TexturePaint, x: number, y: nu
     pv -= Math.floor(pv / lay.ch) * lay.ch;
   }
   const at = lay.tiles.find(([tx, ty]) => pu >= tx && pu < tx + lay.tw && pv >= ty && pv < ty + lay.th);
-  if (!at) return "transparent";
+  if (!at) return (lay.repeat && t.background) || "transparent";
   const px = pixelsOf(key, source, sw, sh);
   if (!px) return flat(t);
   const i = Math.min(px.width - 1, Math.max(0, Math.floor(((pu - at[0]) / lay.tw) * px.width)));
   const j = Math.min(px.height - 1, Math.max(0, Math.floor(((pv - at[1]) / lay.th) * px.height)));
   const d = px.data, n = (j * px.width + i) * 4;
-  if (d[n + 3]! < 8) return "transparent";
+  if (d[n + 3]! < 8) return (lay.repeat && t.background) || "transparent";
   return `#${[d[n]!, d[n + 1]!, d[n + 2]!].map((q) => q.toString(16).padStart(2, "0")).join("")}`;
 }
 
@@ -236,7 +241,8 @@ export function textureColourAt(o: PathObject, t: TexturePaint, x: number, y: nu
  * The cell that is repeated, as a canvas: the tile at each place the layout gives it, and the copies that cross the cell's edges (so a hex
  * grid joins up). `k`: px per local unit. Made once for each source, size and grid (the cache is small and least recently used first).
  */
-function cellCanvas(key: string, l: Layout, k: number, tile: CanvasImageSource): HTMLCanvasElement | null {
+function cellCanvas(name: string, l: Layout, k: number, tile: CanvasImageSource, background?: string): HTMLCanvasElement | null {
+  const key = `${name}|${background ?? ""}|${l.cw}|${l.ch}`;
   const hit = cells.get(key);
   if (hit) {
     cells.delete(key);
@@ -251,6 +257,7 @@ function cellCanvas(key: string, l: Layout, k: number, tile: CanvasImageSource):
   const g = c.getContext("2d");
   if (!g) return null;
   g.imageSmoothingQuality = "high";
+  if (background) (g.fillStyle = background), g.fillRect(0, 0, w, h);
   for (const [tx, ty] of l.tiles) {
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
@@ -308,7 +315,7 @@ export function texturePaint(ctx: CanvasRenderingContext2D, o: PathObject, t: Te
   // The cell: the picture itself when it is one tile on a plain grid, else a canvas made of the tiles and the space between them.
   let cell: CanvasImageSource;
   let cw: number, ch: number; // the cell's size in px of its own
-  const plain = lay.tiles.length === 1 && lay.tiles[0]![0] === 0 && lay.tiles[0]![1] === 0 && lay.cw === lay.tw && lay.ch === lay.th;
+  const plain = lay.tiles.length === 1 && lay.tiles[0]![0] === 0 && lay.tiles[0]![1] === 0 && lay.cw === lay.tw && lay.ch === lay.th && !(t.background && lay.repeat);
   if (t.src.kind === "asset") {
     const px = pic!;
     if (plain) {
@@ -317,7 +324,7 @@ export function texturePaint(ctx: CanvasRenderingContext2D, o: PathObject, t: Te
       ch = px.h;
     } else {
       const k = Math.min(pow2(tilePx * dpr), 2048) / Math.max(lay.tw, lay.th);
-      const made = cellCanvas(`${t.src.hash}|${Math.round(k * 1e6)}|${t.tile}|${t.spacing}|${t.align}|${lay.tw}`, lay, k, px.source);
+      const made = cellCanvas(`${t.src.hash}|${Math.round(k * 1e6)}|${t.tile}|${t.spacing}|${t.align}|${lay.tw}`, lay, k, px.source, lay.repeat ? t.background : undefined);
       if (!made) return lastPattern.get(o.id) ?? flat(t);
       [cell, cw, ch] = [made, made.width, made.height];
     }
@@ -341,7 +348,7 @@ export function texturePaint(ctx: CanvasRenderingContext2D, o: PathObject, t: Te
       cw = (tile.canvas as HTMLCanvasElement).width;
       ch = (tile.canvas as HTMLCanvasElement).height;
     } else {
-      const made = cellCanvas(`${t.src.ids.join(",")}|${tile.version}|${res}|${t.tile}|${t.spacing}|${t.align}|${lay.tw}`, lay, k, tile.canvas);
+      const made = cellCanvas(`${t.src.ids.join(",")}|${tile.version}|${res}|${t.tile}|${t.spacing}|${t.align}|${lay.tw}`, lay, k, tile.canvas, t.background);
       if (!made) return flat(t);
       [cell, cw, ch] = [made, made.width, made.height];
     }
@@ -407,7 +414,7 @@ function piecesOf(o: PathObject, t: TexturePaint, px: number): { pieces: Piece[]
     const pic = host.picture(t.src.hash, px);
     return pic ? { pieces: [{ img: pic.source, aspect: pic.w / pic.h }], pending: false, version: t.src.hash } : null;
   }
-  const groups = t.vary?.each ? t.src.ids.map((id) => [id]) : [t.src.ids];
+  const groups = t.vary?.each ? host.units(t.src.ids) : [t.src.ids];
   const pieces: Piece[] = [];
   let pending = false;
   const versions: string[] = [];
@@ -431,15 +438,16 @@ function piecesOf(o: PathObject, t: TexturePaint, px: number): { pieces: Piece[]
  * The copies of cells `i0`..`i1` × `j0`..`j1` drawn on `g`, whose transform `base` takes the layout's cell space (units of the box, the
  * first cell's top left at 0, 0) to its pixels. Each copy is fitted in its tile, then moved, turned, scaled and mirrored as `copyAt` says.
  */
-function drawCopies(g: CanvasRenderingContext2D, base: Affine, l: Layout, v: TextureVary, pieces: readonly Piece[], i0: number, i1: number, j0: number, j1: number, sharp = false): { pending: boolean } {
+function drawCopies(g: CanvasRenderingContext2D, base: Affine, l: Layout, grid: TileType, v: TextureVary, pieces: readonly Piece[], i0: number, i1: number, j0: number, j1: number, sharp = false): { pending: boolean } {
   let pending = false;
   for (let j = j0; j <= j1; j++) {
     for (let i = i0; i <= i1; i++) {
       l.tiles.forEach(([tx, ty], slot) => {
-        const c = copyAt(v, pieces.length, i, j, slot);
-        const pc = c.src >= 0 ? pieces[c.src] : undefined;
+        const c0 = copyAt(v, pieces.length, i, j, slot, grid);
+        const pc = c0.src >= 0 ? pieces[c0.src] : undefined;
         if (!pc) return;
         const [w, h] = pc.aspect >= l.tw / l.th ? [l.tw, l.tw / pc.aspect] : [l.th * pc.aspect, l.th];
+        const c = keptApart(c0, v.gap, l, grid, w, h);
         const m = grow(turn(move(base, i * l.cw + tx + l.tw / 2 + c.dx * l.cw, j * l.ch + ty + l.th / 2 + c.dy * l.ch), c.rot), c.k * (c.flip ? -1 : 1), c.k);
         // (the transform is set only for a copy that is drawn: most copies here are culled)
         // shown larger than its picture (in a view drawn copy by copy): the part of it in the canvas, drawn again from the objects at that size
@@ -480,7 +488,8 @@ const MAX_VIEW_COPIES = 6000;
 const MARGIN = 2;
 
 /** A whole block of varied cells (they repeat after it) as a canvas, `k` px per box unit. */
-function blockCanvas(key: string, l: Layout, v: TextureVary, pieces: readonly Piece[], period: number, k: number): HTMLCanvasElement | null {
+function blockCanvas(name: string, l: Layout, t: TexturePaint, v: TextureVary, pieces: readonly Piece[], period: number, k: number): HTMLCanvasElement | null {
+  const key = `${name}|${t.tile}|${t.background ?? ""}|${l.cw}|${l.ch}`;
   const hit = cells.get(key);
   if (hit) return hit;
   const w = Math.max(1, Math.round(period * l.cw * k)), h = Math.max(1, Math.round(period * l.ch * k));
@@ -491,8 +500,9 @@ function blockCanvas(key: string, l: Layout, v: TextureVary, pieces: readonly Pi
   const g = c.getContext("2d");
   if (!g) return null;
   g.imageSmoothingQuality = "high";
+  if (t.background) (g.fillStyle = t.background), g.fillRect(0, 0, w, h);
   // (the scale is the block's own, so it repeats without a seam; the cells past its edges are the next block's, which copyAt repeats)
-  drawCopies(g, grow(ID, w / (period * l.cw), h / (period * l.ch)), l, v, pieces, -MARGIN, period - 1 + MARGIN, -MARGIN, period - 1 + MARGIN);
+  drawCopies(g, grow(ID, w / (period * l.cw), h / (period * l.ch)), l, t.tile, v, pieces, -MARGIN, period - 1 + MARGIN, -MARGIN, period - 1 + MARGIN);
   cells.set(key, c);
   if (cells.size > CELL_CACHE) cells.delete(cells.keys().next().value!);
   return c;
@@ -528,14 +538,14 @@ function variedPaint(ctx: CanvasRenderingContext2D, o: PathObject, t: TexturePai
   let pat: CanvasPattern | null;
   if (fits || !(copies <= MAX_VIEW_COPIES)) {
     const k = Math.min(want, MAX_BLOCK_PX / (period * Math.max(lay.cw, lay.ch)));
-    const block = blockCanvas(`vary|${got.version}|${JSON.stringify(v)}|${period}|${t.tile}|${t.spacing}|${t.align}|${lay.tw}|${lay.th}|${Math.round(k * 1e6)}`, lay, v, got.pieces, period, k);
+    const block = blockCanvas(`vary|${got.version}|${JSON.stringify(v)}|${period}|${t.tile}|${t.spacing}|${t.align}|${lay.tw}|${lay.th}|${Math.round(k * 1e6)}`, lay, t, v, got.pieces, period, k);
     if (!block) return flat(t);
     pat = ctx.createPattern(block, "repeat");
     pat?.setTransform(asDom(grow(toUser, (period * lay.cw) / block.width, (period * lay.ch) / block.height)));
   } else {
     // shown large: the copies in view, one by one, at the size they are shown. Every tile of a frame asks for the same view (each one drew
     // all of it again, ~100 ms a time at DPR 2), so the last one is kept while the shape, the view and the pieces stay the same
-    const key = `${o.id}|${got.version}|${JSON.stringify(v)}|${JSON.stringify(lay)}|${toUser.join(",")}|${vp.width}x${vp.height}|${dpr}|${i0},${i1},${j0},${j1}`;
+    const key = `${o.id}|${got.version}|${JSON.stringify(v)}|${JSON.stringify(lay)}|${toUser.join(",")}|${vp.width}x${vp.height}|${t.tile}|${t.background ?? ""}|${dpr}|${i0},${i1},${j0},${j1}`;
     let c = oneByOneLast?.key === key ? oneByOneLast.canvas : null;
     if (!c) {
       c = document.createElement("canvas");
@@ -544,7 +554,8 @@ function variedPaint(ctx: CanvasRenderingContext2D, o: PathObject, t: TexturePai
       const g = c.getContext("2d");
       if (!g) return flat(t);
       g.imageSmoothingQuality = "high";
-      const pending = drawCopies(g, mul([dpr, 0, 0, dpr, 0, 0], toUser), lay, v, got.pieces, i0, i1, j0, j1, true).pending;
+      if (t.background) (g.fillStyle = t.background), g.fillRect(0, 0, c.width, c.height);
+      const pending = drawCopies(g, mul([dpr, 0, 0, dpr, 0, 0], toUser), lay, t.tile, v, got.pieces, i0, i1, j0, j1, true).pending;
       if (pending) notReady = true;
       oneByOneLast = pending || got.pending ? null : { key, canvas: c };
     }
@@ -567,7 +578,7 @@ function variedLayout(o: PathObject, t: TexturePaint): { v: TextureVary; n: numb
   const bw = box.maxX - box.minX, bh = box.maxY - box.minY;
   if (!host || !(bw > 0 && bh > 0)) return null;
   // each object in a square cell of its own; else the cell has the shape of the arrangement (or picture), as without Vary
-  const n = t.src.kind === "objects" && v.each ? t.src.ids.length : 1;
+  const n = t.src.kind === "objects" && v.each ? host.units(t.src.ids).length : 1;
   const pic = t.src.kind === "asset" ? host.picture(t.src.hash, 64) : null;
   const aspect = t.src.kind === "asset" ? (pic ? pic.w / pic.h : null) : v.each ? 1 : host.aspect(t.src.ids);
   if (aspect === null) return null;
@@ -587,18 +598,19 @@ function variedColourAt(o: PathObject, t: TexturePaint, x: number, y: number): s
   const cs = Math.cos(theta), sn = Math.sin(theta);
   const pu = cs * (x - mx) + sn * (y - my) - l.ox, pv = -sn * (x - mx) + cs * (y - my) - l.oy;
   const ci = Math.floor(pu / l.cw), cj = Math.floor(pv / l.ch);
-  let hit = "transparent";
+  let hit = t.background ?? "transparent";
   for (let j = cj - MARGIN; j <= cj + MARGIN; j++) {
     for (let i = ci - MARGIN; i <= ci + MARGIN; i++) {
       l.tiles.forEach(([tx, ty], slot) => {
-        const c = copyAt(v, got.pieces.length, i, j, slot);
-        const pc = c.src >= 0 ? got.pieces[c.src] : undefined;
+        const c0 = copyAt(v, got.pieces.length, i, j, slot, t.tile);
+        const pc = c0.src >= 0 ? got.pieces[c0.src] : undefined;
         if (!pc) return;
+        const [w, h] = pc.aspect >= l.tw / l.th ? [l.tw, l.tw / pc.aspect] : [l.th * pc.aspect, l.th];
+        const c = keptApart(c0, v.gap, l, t.tile, w, h);
         // the point in the copy's own frame: back from its place, turn and scale
         const dx = pu - (i * l.cw + tx + l.tw / 2 + c.dx * l.cw), dy = pv - (j * l.ch + ty + l.th / 2 + c.dy * l.ch);
         const r = (-c.rot * Math.PI) / 180;
         const qx = ((Math.cos(r) * dx - Math.sin(r) * dy) / c.k) * (c.flip ? -1 : 1), qy = (Math.sin(r) * dx + Math.cos(r) * dy) / c.k;
-        const [w, h] = pc.aspect >= l.tw / l.th ? [l.tw, l.tw / pc.aspect] : [l.th * pc.aspect, l.th];
         if (Math.abs(qx) >= w / 2 || Math.abs(qy) >= h / 2) return;
         const s = pc.img as { width?: number; height?: number };
         const px = pixelsOf(`vary|${got.version}|${c.src}`, pc.img, s.width ?? 64, s.height ?? 64);

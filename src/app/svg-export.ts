@@ -13,8 +13,8 @@ import { adjustsContents } from "../doc/containers";
 import { alignOf, expressObjectIn, inkStyle, isBackdrop, pathSubs } from "../doc/model";
 import type { Gradient, Paint } from "../doc/paint";
 import { isGradient, solidOf } from "../doc/paint";
-import { copyAt, isTexture, isVaried } from "../doc/texture";
-import { svgTexture } from "../render/texture";
+import { copyAt, isTexture, isVaried, keptApart } from "../doc/texture";
+import { svgTexture, textureUnits } from "../render/texture";
 import { svgAdjustFilter, svgAdjustReach } from "../render/adjust-filter";
 import { isNeutral } from "../doc/adjust";
 import { regionSplit } from "../doc/network";
@@ -200,8 +200,10 @@ export function exportSvg(
         const vb = svg ? /viewBox="0 0 ([\d.e+-]+) ([\d.e+-]+)"/.exec(svg) : null;
         return svg && vb ? { svg, w: Number(vb[1]), h: Number(vb[2]) } : null;
       };
+      /** The colour under the tiles, over this much. */
+      const under = (w: number, h: number): string => (paint.background && paint.mode === "tile" ? `<rect width="${num(w)}" height="${num(h)}" fill="${paint.background}"/>` : "");
       const varied = isVaried(paint) ? paint.vary! : null;
-      const pieces = paint.src.kind !== "objects" ? null : (varied?.each ? paint.src.ids.map((i) => [i]) : [paint.src.ids]).map(vector);
+      const pieces = paint.src.kind !== "objects" ? null : (varied?.each ? textureUnits(paint.src.ids) : [paint.src.ids]).map(vector);
       const allVector = !!pieces?.length && pieces.every((x) => x !== null);
       const inner = !varied && allVector ? pieces![0]!.svg : null;
       const box = inner ? ([inner, String(pieces![0]!.w), String(pieces![0]!.h)] as const) : null;
@@ -227,15 +229,16 @@ export function exportSvg(
             const mat = `matrix(${vt.matrix.map(num).join(" ")})`;
             const uses: string[] = [];
             for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) vt.tiles.forEach(([tx, ty], slot) => {
-              const c = copyAt(vt.vary!.v, vt.vary!.n, i, j, slot);
-              const pc = c.src >= 0 ? pieces![c.src] : null;
+              const c0 = copyAt(vt.vary!.v, vt.vary!.n, i, j, slot, paint.tile);
+              const pc = c0.src >= 0 ? pieces![c0.src] : null;
               if (!pc) return;
               const a = pc.w / pc.h;
               const [fw, fh] = a >= vt.tw / vt.th ? [vt.tw, vt.tw / a] : [vt.th * a, vt.th];
+              const c = keptApart(c0, vt.vary!.v.gap, { ...vt, ox: 0, oy: 0 }, paint.tile, fw, fh);
               uses.push(`<use xlink:href="#${id}p${c.src}" transform="${mat} translate(${num(i * vt.cw + tx + vt.tw / 2 + c.dx * vt.cw)} ${num(j * vt.ch + ty + vt.th / 2 + c.dy * vt.ch)}) rotate(${num(c.rot)}) scale(${num(c.k * (c.flip ? -1 : 1))} ${num(c.k)}) translate(${num(-fw / 2)} ${num(-fh / 2)}) scale(${num(fw / pc.w)} ${num(fh / pc.h)})"/>`);
             });
             defs.push(`<clipPath id="${id}c"><path d="${d}"${p.o.evenodd ? ' clip-rule="evenodd"' : ""}/></clipPath>`);
-            cover += `  <g clip-path="url(#${id}c)">${uses.join("")}</g>\n`;
+            cover += `  <g clip-path="url(#${id}c)">${under(w, h)}${uses.join("")}</g>\n`;
             return ` fill="none"`;
           }
           tex = svgTexture(p.o, paint, (x, y) => { const [px, py] = p.at(x, y); return [(px - minX) * sc, (py - minY) * sc]; }, true) ?? tex;
@@ -262,12 +265,12 @@ export function exportSvg(
           const uses: string[] = [];
           for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const [tx, ty] of tex.tiles) uses.push(`<use xlink:href="#${id}i" transform="${mat} translate(${num(tx + i * tex.cw)} ${num(ty + j * tex.ch)})"/>`);
           defs.push(img, `<clipPath id="${id}c"><path d="${d}"${p.o.evenodd ? ' clip-rule="evenodd"' : ""}/></clipPath>`);
-          cover += `  <g clip-path="url(#${id}c)">${uses.join("")}</g>\n`;
+          cover += `  <g clip-path="url(#${id}c)">${under(w, h)}${uses.join("")}</g>\n`;
           return ` fill="none"`;
         }
         const [cellW, cellH] = [tex.cw, tex.ch];
         const cells = tex.tiles.flatMap(([tx, ty]) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => `<use xlink:href="#${id}i" x="${num(tx + i * cellW)}" y="${num(ty + j * cellH)}"/>`)));
-        defs.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" width="${num(tex.cw)}" height="${num(tex.ch)}" patternTransform="matrix(${tex.matrix.map(num).join(" ")})">${img}${cells.join("")}</pattern>`);
+        defs.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" width="${num(tex.cw)}" height="${num(tex.ch)}" patternTransform="matrix(${tex.matrix.map(num).join(" ")})">${under(tex.cw, tex.ch)}${img}${cells.join("")}</pattern>`);
         return ` fill="url(#${id})"`;
       }
     }

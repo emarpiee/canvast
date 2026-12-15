@@ -597,6 +597,11 @@ export function openPaintPopover(anchor: HTMLElement, o: PaintPopoverOptions): v
         },
         onInput: (t: TexturePaint) => o.onInput((paint = t)),
         onChange: (t: TexturePaint) => settle((paint = t)),
+        pickColour: (b, c) => {
+          if (child && b.getAttribute("aria-expanded") === "true") return closeChild();
+          openChildColour(pop, { ...c, onClose: () => b.setAttribute("aria-expanded", "false") });
+          b.setAttribute("aria-expanded", "true");
+        },
         onResize: () => place(pop, anchor),
       });
       body.append(ed.el);

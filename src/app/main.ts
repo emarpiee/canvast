@@ -51,7 +51,7 @@ import { rasterKey } from "../doc/model";
 import type { CanvasObject, ImageObject, ObjectId, TextObject } from "../doc/model";
 import { screenToWorld, type ScreenPoint } from "../core/camera";
 import type { AssetRecord } from "../assets/asset-library";
-import type { Gradient } from "../doc/paint";
+import type { Gradient, Paint } from "../doc/paint";
 import type { PathObject } from "../doc/model";
 import type { JoinChoice } from "../doc/stroke-look";
 import { nameWords, shotTags } from "./screenshot";
@@ -189,7 +189,8 @@ import { describeFile } from "../assets/file-kind";
 import { styleOf, toolLook } from "../text/text-style";
 import { installTextFont } from "../text/inter";
 import { keepSpaces, plainText } from "../text/markdown";
-import { descendantsOf, isContainer, rootsOf } from "../doc/containers";
+import { descendantsOf, isContainer, rootsOf, withDescendants } from "../doc/containers";
+import { textureFrom } from "../doc/texture";
 import { isResult } from "../doc/boolean-group";
 import { CameraHistory } from "./camera-history";
 import { mountTour } from "./tour";
@@ -197,7 +198,7 @@ import { EXPORT_KIND, EXPORT_NAME_KIND, LAYOUT_STYLE_KIND, RATIO_KIND, type Styl
 import type { SheetLayout } from "../doc/model";
 import { formatRatio, parseRatio } from "./export-size";
 import { setColourStyles } from "../ui/colour-popover";
-import { setTextureHooks } from "../ui/texture-editor";
+import { setTextureHooks, textureHooks } from "../ui/texture-editor";
 import { createTextureHooks } from "./texture-actions";
 import type { Adjust } from "../doc/adjust";
 import { downloadSelection, pickedFiles } from "./download";
@@ -956,6 +957,15 @@ async function start(): Promise<void> {
       return { hash: e.hash, name, file, unusable: failed ? fontLoader.reason(e.hash) : "" };
     }).sort((a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file));
   };
+  /** A pattern fill as a command gives it, made whole (textureFrom): its items, whatever group or sheet they were named by. */
+  const patternFrom = (v: Readonly<Record<string, unknown>>): Paint | { error: string } => {
+    const t = textureFrom(v, (ids) => {
+      const objs = commands.expandIds(ids).map((id) => ({ id, o: doc.get(id) }));
+      const gone = objs.filter((x) => !x.o);
+      return gone.length ? `No item, sheet or group ${gone.slice(0, 3).map((x) => `"${x.id}"`).join(", ")} on this canvas.` : withDescendants(doc.all(), objs.map((x) => x.id));
+    }, (src) => textureHooks()?.avg(src) ?? "#808080");
+    return typeof t === "string" ? { error: t } : t;
+  };
   /** The fonts a text can be set in, as a command names them. */
   const drawFonts = async (): Promise<FontRow[]> => fontRows(await libraryFonts(), (h) => fontFor(h).names);
   // PhotoCraft (src/artcraft/photocraft/): ArtCraft's photo editor, its released build, a view of its own; closing it goes back where it came from.
@@ -1634,6 +1644,7 @@ async function start(): Promise<void> {
     selectedPin: () => selectedPin(doc, editor),
     fonts: libraryFonts,
     fontNames: () => drawFonts(),
+    pattern: (v) => patternFrom(v),
     importFont: async (file) => {
       const why = await whyNotFont(new Uint8Array(await file.arrayBuffer()));
       if (why) {
@@ -3033,6 +3044,8 @@ async function start(): Promise<void> {
       if (typeof box === "string") return box;
       return mover?.scaleAll(ids, { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, k) ? null : "They could not be scaled now (a tool is in use, or the canvas cannot be changed).";
     },
+    pattern: (v) => patternFrom(v),
+    scale: () => 2 ** (view.camera.zi + view.camera.zf),
     onSheet: (id, fn) => {
       const v = sheetView({ doc, editor, view, index }, id);
       return v ? view.through(v.camera, () => fn({ width: v.width, height: v.height })) : null;
@@ -3211,6 +3224,7 @@ async function start(): Promise<void> {
     rotate: (ids, degrees, to) => mover?.rotate(ids, degrees, to) ?? false,
     setNodes: (id, sub) => mover?.nodes(id, sub) ?? false,
     fonts: drawFonts,
+    pattern: patternFrom,
     picture: (t, w, h, bg) => renderExport({ doc, index, assets: filesAssets, theme }, t, w, h, bg === "canvas" ? (theme.background as Background) : bg),
     placePicture: async (file, at, sheet, own) => {
       if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
