@@ -9,7 +9,7 @@ import { colGripHtml, wireColGrip } from "../ui/col-grip";
 import { setSetting } from "../commands/settings-commands";
 import { plural } from "../doc/plural";
 import { cardText, readBoard } from "./kanban";
-import { taskChips } from "./parts";
+import { inkOn, taskChips } from "./parts";
 import { markdownHtml } from "./parts";
 import { cardContent, cardDialog, cardParts, columnDialog } from "./card-dialog";
 import type { PlannerStore } from "./store";
@@ -557,14 +557,6 @@ export class BoardView {
   }
 }
 
-/** The words' colour on a colour (dark on a light one, light on a dark one), as a token's name. */
-const inkOn = (hex: string): string => {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.18 ? "--ink-on-light" : "--ink-on-dark";
-};
 
 /** The element an event is on: in Firefox a drag's target can be the words' text node inside it. */
 export const elementOf = (t: EventTarget | null): HTMLElement | null => (t instanceof Element ? (t as HTMLElement) : t instanceof Node ? t.parentElement : null);

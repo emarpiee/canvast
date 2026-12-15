@@ -4,10 +4,10 @@ import { fieldHtml } from "../ui/confirm";
 import { esc } from "../ui/format";
 import { ICONS } from "../ui/icons";
 import { makeModal, showModal } from "../ui/modal";
-import { type Day, addDays, dateOf, dayOf, dayWords, isDay, isTime, MONTHS, monthGrid, today, WEEKDAYS } from "./dates";
+import { type Day, addDays, dateOf, dayOf, dayWords, isDay, isTime, MONTHS, monthGrid, nextRepeat, repeatWords, today, WEEKDAYS } from "./dates";
 import { type CalEvent, type Rule, occurrences } from "./ics";
 import { type Task, isDone, taskDay } from "./tasks";
-import { taskBox, taskWords } from "./parts";
+import { inkOn, taskBox, taskWords } from "./parts";
 import type { PlannerStore, Row } from "./store";
 
 /**
@@ -23,6 +23,8 @@ export const TASK_TYPE = "application/x-canvast-task";
 export interface DayItems {
   events: Array<{ row: Row; colour: string; event: CalEvent; start: Day; end: Day }>;
   tasks: Array<{ row: Row; task: Task }>;
+  /** Repeating tasks' later days: shown faded, ticked only on their own day. */
+  later: Array<{ row: Row; task: Task }>;
   note: Row | undefined;
 }
 
@@ -39,7 +41,7 @@ export interface MonthOptions {
 
 /** What each day of these days holds. */
 export function daysItems(store: PlannerStore, days: readonly Day[], o: MonthOptions): Map<Day, DayItems> {
-  const map = new Map<Day, DayItems>(days.map((d) => [d, { events: [], tasks: [], note: store.dayNote(d) }]));
+  const map = new Map<Day, DayItems>(days.map((d) => [d, { events: [], tasks: [], later: [], note: store.dayNote(d) }]));
   const first = days[0]!, last = days[days.length - 1]!;
   for (const { row, calendar } of store.calendars()) {
     if (o.only ? row.hash !== o.only : o.hidden.has(row.name)) continue;
@@ -52,7 +54,11 @@ export function daysItems(store: PlannerStore, days: readonly Day[], o: MonthOpt
   if (o.tasks && !o.only)
     for (const { row, task } of store.allTasks()) {
       const d = taskDay(task);
-      if (d && (!o.query || task.text.toLowerCase().includes(o.query))) map.get(d)?.tasks.push({ row, task });
+      if (!d || (o.query && !task.text.toLowerCase().includes(o.query))) continue;
+      map.get(d)?.tasks.push({ row, task });
+      // (a repeat counted from its own day has its later days known; one counted from when it is done does not)
+      if (task.repeat && !task.repeat.whenDone && !isDone(task))
+        for (let n = nextRepeat(d, task.repeat), i = 0; n <= last && i < MAX_LATER; n = nextRepeat(n, task.repeat), i++) if (n >= first) map.get(n)?.later.push({ row, task });
     }
   for (const v of map.values()) v.events.sort((a, b) => Number(!!a.event.startTime) - Number(!!b.event.startTime) || (a.event.startTime ?? "").localeCompare(b.event.startTime ?? ""));
   return map;
@@ -60,8 +66,12 @@ export function daysItems(store: PlannerStore, days: readonly Day[], o: MonthOpt
 
 const eventLine = (x: DayItems["events"][number], day: Day): string => {
   const e = x.event, time = e.startTime && x.start === day ? `<span class="pl-ev-time">${esc(e.startTime)}</span>` : "";
-  return `<div class="pl-ev${e.startTime ? "" : " is-allday"}" draggable="true" data-event="${esc(e.uid)}" data-cal="${esc(x.row.hash)}" data-day="${day}" style="--ev:${esc(x.colour)}" title="${esc([e.title, e.startTime ? `${e.startTime}–${e.endTime ?? ""}` : "All day", e.location].filter(Boolean).join(" · "))}">${time}<span class="pl-ev-title">${esc(e.title)}</span></div>`;
+  return `<div class="pl-ev${e.startTime ? "" : " is-allday"}" draggable="true" data-event="${esc(e.uid)}" data-cal="${esc(x.row.hash)}" data-day="${day}" style="--ev:${esc(x.colour)};--ev-ink:var(${inkOn(x.colour)})" title="${esc([e.title, e.startTime ? `${e.startTime}–${e.endTime ?? ""}` : "All day", e.location].filter(Boolean).join(" · "))}">${time}<span class="pl-ev-title">${esc(e.title)}</span></div>`;
 };
+/** How many later days of one repeating task are looked at, at most (an every-day one over the days shown). */
+const MAX_LATER = 400;
+const laterLine = (x: DayItems["later"][number]): string =>
+  `<div class="pl-ev is-task is-later" title="${esc(`Repeats ${repeatWords(x.task.repeat!)} · ${x.task.text} · ${x.row.title}`)}">${ICONS.repeat}<span class="pl-ev-title">${taskWords(x.task.text)}</span></div>`;
 const taskLine = (x: DayItems["tasks"][number]): string =>
   `<div class="pl-ev is-task${isDone(x.task) ? " is-checked" : ""}" draggable="true" data-task-note="${esc(x.row.hash)}" data-line="${x.task.line}" data-raw="${esc(x.task.raw)}" title="${esc(`${x.task.text} · ${x.row.title}`)}">${taskBox(x.task, x.task.text)}<span class="pl-ev-title">${taskWords(x.task.text)}</span></div>`;
 
@@ -76,7 +86,7 @@ export function monthHtml(store: PlannerStore, month: Day, selected: Day, o: Mon
   const cells = days
     .map((d) => {
       const it = items.get(d)!;
-      const all = [...it.events.map((x) => eventLine(x, d)), ...it.tasks.map(taskLine)];
+      const all = [...it.events.map((x) => eventLine(x, d)), ...it.tasks.map(taskLine), ...it.later.map(laterLine)];
       const extra = all.length - MAX;
       const dd = dateOf(d);
       return `<div class="pl-day${dd.getMonth() !== m.getMonth() ? " is-other" : ""}${d === t ? " is-today" : ""}${d === selected ? " is-selected" : ""}" data-day="${d}" role="gridcell" aria-selected="${d === selected}" aria-label="${esc(dayWords(d))}${all.length ? `, ${all.length} on it` : ""}" tabindex="${d === selected ? 0 : -1}" title="Click to see the day; double-click to add an event"><div class="pl-day-head"><span class="pl-day-n">${dd.getDate()}</span>${it.note ? `<button type="button" class="layer-btn pl-day-note" data-open-day="${d}" data-command="planner.openDay" aria-label="Open the day's note" title="Open the day's note">${ICONS.fileText}</button>` : ""}</div>${all.slice(0, extra > 0 ? MAX - 1 : MAX).join("")}${extra > 0 ? `<button type="button" class="pl-more" data-day-more="${d}" data-view-state title="See the whole day">${extra + 1} more</button>` : ""}</div>`;
@@ -97,10 +107,12 @@ export function dayHtml(store: PlannerStore, day: Day, o: MonthOptions): string 
   const tasks = it.tasks
     .map((x) => `<li class="pl-agenda-task${isDone(x.task) ? " is-checked" : ""}" data-task-note="${esc(x.row.hash)}" data-line="${x.task.line}" data-raw="${esc(x.task.raw)}">${taskBox(x.task, x.task.text)}<span class="pl-agenda-title">${taskWords(x.task.text)}<span class="pl-muted"> · ${esc(x.row.title)}</span></span></li>`)
     .join("");
+  // (a repeating task's later day: shown, ticked only on its own day)
+  const later = it.later.map((x) => `<li class="pl-agenda-task is-later" title="${esc(`Repeats ${repeatWords(x.task.repeat!)}`)}">${ICONS.repeat}<span class="pl-agenda-title">${taskWords(x.task.text)}<span class="pl-muted"> · ${esc(x.row.title)}</span></span></li>`).join("");
   return `<div class="pl-dayview"><h3>${esc(dayWords(day))}<span class="pl-muted"> ${esc(day)}</span></h3>
     <div class="pl-day-actions"><button type="button" class="assets-btn" data-new-event data-command="planner.saveEvent" title="An event on this day">${ICONS.plus}Event</button><button type="button" class="assets-btn" data-day-note data-command="planner.openDay" title="${it.note ? "Open this day's note" : "A note for this day: a journal, its tasks"}">${ICONS.fileText}${it.note ? "Day note" : "Write a day note"}</button></div>
     <input type="text" class="pl-add" data-add-day-task data-command="planner.addTask" placeholder="Add a task for this day" aria-label="Add a task for this day" title="Enter adds it to the day's note">
-    ${ev ? `<ul class="pl-agenda">${ev}</ul>` : ""}${tasks ? `<ul class="pl-agenda">${tasks}</ul>` : ""}${!ev && !tasks ? `<p class="pl-muted">Nothing on this day yet.</p>` : ""}</div>`;
+    ${ev ? `<ul class="pl-agenda">${ev}</ul>` : ""}${tasks || later ? `<ul class="pl-agenda">${tasks}${later}</ul>` : ""}${!ev && !tasks && !later ? `<p class="pl-muted">Nothing on this day yet.</p>` : ""}</div>`;
 }
 
 const REMINDERS: ReadonlyArray<[string, string]> = [["", "None"], ["0", "At its start"], ["5", "5 minutes before"], ["10", "10 minutes before"], ["15", "15 minutes before"], ["30", "30 minutes before"], ["60", "1 hour before"], ["120", "2 hours before"], ["1440", "1 day before"], ["10080", "1 week before"]];

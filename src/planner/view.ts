@@ -51,6 +51,8 @@ type NoteKind = "all" | "days" | "boards" | "tasks";
 type TaskList = "today" | "upcoming" | "anytime" | "all" | "done";
 
 const LIST_CAP = 200;
+/** The keys that move between the calendar's days, and by how many days (Home and End: the week's ends; Enter: its note). */
+const DAY_KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: 0, End: 0, Enter: 0 };
 /** Below this many notes to read, the first read is quick and says no count. */
 const READING_TOLD = 40;
 
@@ -464,7 +466,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const calOptions = () => ({ hidden: hiddenCals, tasks: calTasks, weekStart: settings.get("planner.weekStart") === "sunday" ? 0 : 1, query: query.toLowerCase() });
   const renderCalendar = (): void => {
     const cals = store.calendars();
-    morph($(`[data-side="calendar"]`), `<h4 class="pl-side-title">Calendars</h4><div class="pl-side-group">${cals.map((c) => `<label class="pl-side-row pl-cal-row" style="--ev:${esc(c.calendar.colour)}" title="${esc(c.row.name)}"><input type="checkbox" data-cal-show="${esc(c.row.name)}" data-view-state ${hiddenCals.has(c.row.name) ? "" : "checked"}><span class="pl-side-name">${esc(c.calendar.name)}</span><span class="pl-count">${c.calendar.events.length || ""}</span><button type="button" class="layer-btn" data-cal-more="${esc(c.row.hash)}" aria-haspopup="menu" data-command="planner.renameCalendar" aria-label="Calendar ${esc(c.calendar.name)}: more" title="More">${ICONS.ellipsis}</button></label>`).join("") || `<p class="pl-muted">None yet: a calendar is a .ics file. Import one into the library, or make one.</p>`}</div>
+    morph($(`[data-side="calendar"]`), `<h4 class="pl-side-title">Calendars</h4><div class="pl-side-group">${cals.map((c) => `<label class="pl-side-row pl-cal-row" style="--ev:${esc(c.calendar.colour)}" title="${esc(c.row.name)}"><input type="checkbox" data-cal-show="${esc(c.row.name)}" data-view-state ${hiddenCals.has(c.row.name) ? "" : "checked"}><span class="layer-swatch" style="background:var(--ev)"></span><span class="pl-side-name">${esc(c.calendar.name)}</span><span class="pl-count">${c.calendar.events.length || ""}</span><button type="button" class="layer-btn" data-cal-more="${esc(c.row.hash)}" aria-haspopup="menu" data-command="planner.renameCalendar" aria-label="Calendar ${esc(c.calendar.name)}: more" title="More">${ICONS.ellipsis}</button></label>`).join("") || `<p class="pl-muted">None yet: a calendar is a .ics file. Import one into the library, or make one.</p>`}</div>
       <button type="button" class="assets-btn pl-side-new" data-command="planner.newCalendar" data-new-cal>${ICONS.plus}New calendar</button>
       <h4 class="pl-side-title">Show</h4><div class="pl-side-group"><label class="pl-side-row"><input type="checkbox" data-cal-tasks data-view-state ${calTasks ? "checked" : ""}><span class="pl-side-name">Tasks with a day</span></label></div>
       ${unscheduledHtml()}`);
@@ -683,25 +685,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       if (e2) void eventDialog(store, { day: ev.dataset["day"]!, event: e2, calendar: ev.dataset["cal"]! });
       return;
     }
-    if (ev && t.closest("[data-remove-event]")) {
-      const e2 = store.calendarOf(ev.dataset["cal"]!)?.events.find((x) => x.uid === ev.dataset["event"]);
-      if (!e2) return;
-      void (async () => {
-        let only = "";
-        if (e2.rule) {
-          // (a repeating event: this day only, or every time, chosen in plain sight)
-          const day = ev.dataset["day"]!;
-          const how = await chooseDialog({ title: `Delete “${e2.title}”?`, lines: ["It repeats."], confirmLabel: "Delete", choices: [
-            { value: "one", label: `Only ${dayWords(day)}`, help: "The other times stay" },
-            { value: "all", label: "Every time", help: "The event and all its repeats" },
-          ] });
-          if (!how) return;
-          if (how === "one") only = day;
-        } else if (!(await confirmDialog({ title: `Delete “${e2.title}”?`, lines: ["It is taken out of its calendar."], confirmLabel: "Delete" }))) return;
-        void run("planner.removeEvent", { calendar: ev.dataset["cal"]!, uid: e2.uid, ...(only ? { day: only } : {}) });
-      })();
-      return;
-    }
+    if (ev && t.closest("[data-remove-event]")) return removeEvent(ev);
     const more = t.closest<HTMLElement>("[data-day-more]");
     const day = t.closest<HTMLElement>(".pl-day");
     if (more || day) {
@@ -719,12 +703,72 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
   });
   const firstCal = (): string | null => store.calendars().find((c) => !hiddenCals.has(c.row.name))?.row.hash ?? null;
-  // commands: (a right click on a kanban of the sidebar opens its menu: planner.renameBoard and the others, as its ⋯)
+  /** An event deleted, after asking (a repeating one: only that day, or every time): its × in the day's list, its menu. */
+  const removeEvent = (ev: HTMLElement): void => {
+    const e2 = store.calendarOf(ev.dataset["cal"]!)?.events.find((x) => x.uid === ev.dataset["event"]);
+    if (!e2) return;
+    void (async () => {
+      let only = "";
+      if (e2.rule) {
+        // (a repeating event: this day only, or every time, chosen in plain sight)
+        const day = ev.dataset["day"]!;
+        const how = await chooseDialog({ title: `Delete “${e2.title}”?`, lines: ["It repeats."], confirmLabel: "Delete", choices: [
+          { value: "one", label: `Only ${dayWords(day)}`, help: "The other times stay" },
+          { value: "all", label: "Every time", help: "The event and all its repeats" },
+        ] });
+        if (!how) return;
+        if (how === "one") only = day;
+      } else if (!(await confirmDialog({ title: `Delete “${e2.title}”?`, lines: ["It is taken out of its calendar."], confirmLabel: "Delete" }))) return;
+      void run("planner.removeEvent", { calendar: ev.dataset["cal"]!, uid: e2.uid, ...(only ? { day: only } : {}) });
+      })();
+  };
+  /** What a right click shows: on a note of the list, an event, a day of the month (a task has its ⋯ menu). */
+  const contextMenu = (t: HTMLElement): boolean => {
+    const note = t.closest<HTMLElement>("[data-note]");
+    if (note) {
+      const r = store.row(note.dataset["note"]!);
+      if (!r) return false;
+      openMoreMenu(note, [
+        { label: "Open", icon: ICONS.notebookPen, hint: "In the tab shown", command: "go.notes", run: () => void openNote(r.hash) },
+        { label: "Open in new tab", icon: ICONS.plus, hint: "Beside the tabs open", command: "go.notes", run: () => void openNote(r.hash, "tab") },
+        { label: "Open beside", icon: ICONS.panelLeft, hint: "Side by side with the note shown", command: "go.notes", run: () => void openNote(r.hash, "right") },
+        { label: "Show in Library", icon: ICONS.images, hint: "Its file among the others", command: "go.library", run: () => h.showInLibrary(r.hash) },
+        { label: "Delete", icon: ICONS.trash2, hint: "Its file, to the trash", danger: true, sep: true, command: "planner.removeNote", run: () => void confirmDialog({ title: `Delete “${store.titleOf(r)}”?`, lines: ["Its file goes to the Library's trash. Undo brings it back."], confirmLabel: "Delete", danger: true }).then((yes) => yes && void run("planner.removeNote", { note: r.hash })) },
+      ], "Note");
+      return true;
+    }
+    const ev = t.closest<HTMLElement>("[data-event]");
+    if (ev) {
+      const e2 = store.calendarOf(ev.dataset["cal"]!)?.events.find((x) => x.uid === ev.dataset["event"]);
+      if (!e2) return false;
+      openMoreMenu(ev, [
+        { label: "Edit", icon: ICONS.textCursorInput, hint: "Its time, repeat, reminder", command: "planner.saveEvent", run: () => void eventDialog(store, { day: ev.dataset["day"]!, event: e2, calendar: ev.dataset["cal"]! }) },
+        { label: "Delete", icon: ICONS.trash2, hint: e2.rule ? "This day or every time" : "From its calendar", danger: true, sep: true, command: "planner.removeEvent", run: () => removeEvent(ev) },
+      ], "Event");
+      return true;
+    }
+    const day = t.closest<HTMLElement>(".pl-day[data-day]");
+    if (day) {
+      const d = day.dataset["day"]!;
+      openMoreMenu(day, [
+        { label: "New event", icon: ICONS.plus, hint: `On ${dayWords(d)}`, command: "planner.saveEvent", run: () => void eventDialog(store, { day: d }) },
+        { label: "Day note", icon: ICONS.calendarDays, hint: "Its note, made if needed", command: "planner.openDay", run: () => void pressCommand("planner.openDay", { day: d }) },
+      ], "Day");
+      return true;
+    }
+    const task = t.closest<HTMLElement>("[data-task-note]");
+    const at = task && taskOf(task);
+    if (at) return taskMenu(task, at), true;
+    return false;
+  };
+  // (a right click opens the menu of what is under it: a kanban of the sidebar, as its ⋯; a note; an event; a day; a task)
+  // commands: planner.renameBoard, planner.removeNote, planner.saveEvent, planner.removeEvent, planner.openDay, planner.setTask
   root.addEventListener("contextmenu", (e) => {
-    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-board-pick]");
-    if (!row) return;
-    e.preventDefault();
-    boardMenu(row, row.dataset["boardPick"]!);
+    const t = e.target as HTMLElement;
+    if (t.closest("input, textarea, .cm-editor, [contenteditable]")) return;
+    const row = t.closest<HTMLElement>("[data-board-pick]");
+    if (row) return void (e.preventDefault(), boardMenu(row, row.dataset["boardPick"]!));
+    if (contextMenu(t)) e.preventDefault();
   });
   // view-state: (a double-click on a day makes an event there by planner.saveEvent's dialog)
   root.addEventListener("dblclick", (e) => {
@@ -821,6 +865,15 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
       e.preventDefault();
       month = monthStep(month, e.key === "PageUp" ? -1 : 1);
       renderCalendar();
+    } else if (tab === "calendar" && t.matches(".pl-day[data-day]") && DAY_KEYS[e.key] !== undefined) {
+      // (the arrows go from day to day, a week up and down; Home and End to the week's ends; Enter opens the day's note; the month follows)
+      e.preventDefault();
+      if (e.key === "Enter") return void pressCommand("planner.openDay", { day: selected });
+      const d = dateOf(selected), wd = (d.getDay() - (settings.get("planner.weekStart") === "sunday" ? 0 : 1) + 7) % 7;
+      selected = addDays(selected, e.key === "Home" ? -wd : e.key === "End" ? 6 - wd : DAY_KEYS[e.key]!);
+      month = monthOf(selected);
+      renderCalendar();
+      root.querySelector<HTMLElement>(`.pl-cal-month .pl-day[data-day="${selected}"]`)?.focus();
     }
   });
   // Drag a task (from the list, the calendar or the tray) or an event onto a day of the calendar: it moves there. A note of the list

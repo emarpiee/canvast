@@ -130,6 +130,15 @@ export function plannerCommands(h: PlannerHost): Command[] {
       },
     },
     {
+      id: "planner.removeNote", group: "Notes", title: "Delete note", icon: ICONS.trash2, hint: "Its file, to the Library's trash", risk: "confirm", why: writable,
+      options: [{ name: "note", type: "id", doc: "The note's hash", required: true }],
+      exec: async (o) => {
+        const row = store.row(str(o, "note"));
+        if (!row || row.kind === "calendar") return fail("That note is not in the library.");
+        return (await store.remove(row.hash)) ? ok() : fail("The note could not be deleted.");
+      },
+    },
+    {
       id: "planner.newBoard", group: "Notes", title: "New kanban", icon: ICONS.columns3, hint: "Columns of cards (a note)", risk: "edit", why: writable,
       options: [{ name: "name", type: "text", doc: "Its name" }],
       exec: async (o) => {

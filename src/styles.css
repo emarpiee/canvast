@@ -4058,8 +4058,11 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pl-day.is-today .pl-day-n { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pl-day-note { color: var(--hud-muted); display: inline-flex; }
 .pl-ev { display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding: 0 var(--s-2); border-radius: var(--r-xs); border-left: var(--ring-w-strong) solid var(--ev, var(--hud-accent)); background: var(--hud-edge-soft); font: var(--font-meta); cursor: grab; }
-.pl-ev.is-allday { background: var(--ev, var(--hud-accent)); color: var(--hud-accent-fg); }
+.pl-ev.is-allday { background: var(--ev, var(--hud-accent)); color: var(--ev-ink, var(--hud-accent-fg)); }
 .pl-ev.is-task { border-left-color: var(--hud-muted); }
+.pl-ev.is-later { color: var(--hud-muted); border-left-style: dashed; }
+.pl-agenda-task.is-later { color: var(--hud-muted); }
+.pl-agenda-task.is-later > svg, .pl-ev.is-later svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
 .pl-ev .pl-check { margin: 0; }
 .pl-ev-time { font-variant-numeric: tabular-nums; color: var(--hud-muted); }
 .pl-ev.is-allday .pl-ev-time { color: inherit; }
@@ -4073,7 +4076,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pl-agenda-ev:hover, .pl-agenda-task:hover { background: var(--hud-hover); }
 .pl-agenda-time { flex: 0 0 auto; min-width: 9ch; color: var(--hud-muted); font: var(--font-meta); font-variant-numeric: tabular-nums; padding-top: var(--s-1); }
 .pl-agenda-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.pl-cal-row input { margin: 0; accent-color: var(--ev); }
+.pl-cal-row input { margin: 0; }
 .pl-unscheduled .pl-ev { padding: var(--s-1) var(--s-4); }
 .pl-dlg-row { display: flex; gap: var(--s-6); }
 .pl-dlg-row > * { flex: 1; min-width: 0; }
