@@ -191,7 +191,7 @@ export function drawCommands(h: DrawHost): Command[] {
       if (!list.length || gone.length) return fail(gone.length ? `No item ${gone.slice(0, 3).map((g) => `"${g}"`).join(", ")} on this canvas.` : "ids is empty: name at least one item.");
       return h.rotate(list, num(o, "degrees")!, o["mode"] === "to") ? { ok: true, changed: list } : fail("They could not be turned now (locked, a tool is in use, or the canvas cannot be changed).");
     }, { words: "turn angle tilt degrees spin" }),
-    cmd("read.item", "Read", "Read an item", "All of it: place, sheet, look, words", [ids], (o) => {
+    cmd("read.item", "Read", "Read an item", "All of it: place, sheet, look, words", [{ ...ids, doc: "the items: box is in px of the view; boxOnSheet, letters, lineWidth and size in px of the sheet it is on (none: of the view)" }], (o) => {
       const c = h.canvas(), list = o["ids"] as string[];
       if (!list.length || list.length > 200) return fail("ids names 1 to 200 items.");
       const gone = list.filter((id) => !c.doc.get(id));

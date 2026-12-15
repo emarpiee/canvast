@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.109 — Sizes read on their sheet (2026-12-15)
+
+- **Fixed before release:** `read.item` gave a line's width and a text's size in px of the view for what is on a sheet, so they changed with the zoom: they are the sheet's own px now, as its place there
+
 ## 1.4.108 — AI agents can draw, and see what they drew (2026-12-15)
 
 - **Added:** an AI agent can draw: pen strokes through points (fine, pencil, ink, marker), many at once, paths with curves, and SVG text as shapes or a picture ([Commands](README.md#commands))

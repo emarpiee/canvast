@@ -224,11 +224,15 @@ export function subsFrom(c: Drawing, o: PathObject, parts: unknown): SubPath[] |
 const round = (v: number): number => Math.round(v * 10) / 10;
 export const boxRow = (b: ScreenBox | null): { x: number; y: number; w: number; h: number } | null => b && { x: round(b.minX), y: round(b.minY), w: round(b.maxX - b.minX), h: round(b.maxY - b.minY) };
 
-/** What an item is and how it looks, in full (`read.item`). */
+/** What an item is and how it looks, in full (`read.item`): its sizes in the px of the sheet it is on, as its box there, else of the view. */
 export function detailsOf(c: Drawing, o: CanvasObject): Record<string, unknown> {
+  const parent = o.parent !== undefined ? c.doc.get(o.parent) : undefined;
+  const inside = isContainer(parent) ? sheetView(c, parent.id) : null;
+  const box = boxRow(boxIn(c, o));
+  return inside ? { box, sheet: parent!.id, ...c.view.through(inside.camera, () => ({ boxOnSheet: boxRow(boxIn(c, o)), ...looksOf(c, o) })) } : { box, ...looksOf(c, o) };
+}
+function looksOf(c: Drawing, o: CanvasObject): Record<string, unknown> {
   const { doc } = c;
-  const parent = o.parent !== undefined ? doc.get(o.parent) : undefined;
-  const sheet = isContainer(parent) ? parent : undefined;
   const cam = cameraIn(c.view.frameCamera, o.frame ?? doc.space.world);
   const px = cam ? 2 ** (o.unit + cam.zi + cam.zf) : null;
   const beside = doc.ordered().filter((x) => x.parent === o.parent);
@@ -237,10 +241,7 @@ export function detailsOf(c: Drawing, o: CanvasObject): Record<string, unknown> 
     return sub.length ? boxIn(c, o, geometryBounds(sub)) : null;
   };
   const own = isContainer(o) ? sheetView(c, o.id) : null;
-  const inside = sheet ? sheetView(c, sheet.id) : null;
   return {
-    box: boxRow(boxIn(c, o)),
-    ...(sheet ? { sheet: sheet.id, boxOnSheet: inside ? c.view.through(inside.camera, () => boxRow(boxIn(c, o))) : null } : {}),
     ...(own ? { size: { w: round(own.width), h: round(own.height) }, clip: (o as PathObject).container!.clip, items: doc.ordered().filter((x) => x.parent === o.id).map((x) => x.id) } : {}),
     ...(o.groups?.length ? { groups: o.groups.map((g) => ({ id: g, name: o.groupNames?.[g] ?? "Group" })) } : {}),
     order: beside.findIndex((x) => x.id === o.id), of: beside.length,

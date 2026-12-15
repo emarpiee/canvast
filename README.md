@@ -3331,7 +3331,7 @@ What is on the canvas is read without changing anything:
 | Command | What it gives |
 | --- | --- |
 | `read.image` | A picture of the view, of a `sheet` or of some items, as an MCP image. It is saved nowhere; hidden items are left out |
-| `read.item` | Items in full: their place (on their sheet too), order, rotation, opacity, look, a text's words, style and where its letters are |
+| `read.item` | Items in full: their place (on their sheet too), order, rotation, opacity, look, a text's words, style and where its letters are. Sizes are the px of the sheet it is on, or of the view |
 | `read.fonts` | The fonts a text can be set in |
 | `read.patterns` | The pattern generators, and one's settings |
 
