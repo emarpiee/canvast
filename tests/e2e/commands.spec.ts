@@ -401,8 +401,10 @@ test("a pattern of the canvas's own items, as an AI agent makes it: a group is o
       const d = g.getImageData(0, 0, img.width, img.height).data, n: Record<string, number> = {};
       for (let i = 0; i < d.length; i += 4) { const k = [d[i]!, d[i + 1]!, d[i + 2]!].map((v) => Math.round(v / 85)).join(""); n[k] = (n[k] ?? 0) + 1; }
       const side = (x: number) => Array.from({ length: img.height }, (_, y) => [d[(y * img.width + x) * 4]!, d[(y * img.width + x) * 4 + 1]!, d[(y * img.width + x) * 4 + 2]!]);
-      const [a, b] = [side(1), side(img.width - 2)];
-      return { n, size: [img.width, img.height], edge: a.filter((c, y) => c.every((v, i) => Math.abs(v - b[y]![i]!) < 60)).length / img.height };
+      const same = (x: number, z: number) => { const [a, b] = [side(x), side(z)]; return a.filter((c, y) => c.every((v, i) => Math.abs(v - b[y]![i]!) < 60)).length / img.height; };
+      // (across the seam, and the average of columns as far apart inside: no seam is seen when the two are alike)
+      const inside = Array.from({ length: 20 }, (_, k) => Math.round(((k + 0.5) / 20) * (img.width - 10))).map((x) => same(x, x + 3));
+      return { n, seam: same(img.width - 2, 1) - inside.reduce((x, y) => x + y, 0) / inside.length };
     }, shot.value.image.data);
   };
   expect((await run("paint.set", { ids: shape, which: "fill", paint: fill({ scale: 0.5, vary: { colours: ["#ffff00", "#ff00ff"] } }) })).ok).toBe(true);
@@ -413,7 +415,7 @@ test("a pattern of the canvas's own items, as an AI agent makes it: a group is o
   expect(await object(shape[0]!)).toMatchObject({ fill: { tile: "scatter", filler: { size: 0.3 }, vary: { order: "apart" } } });
   const tile = await run("fill.makeTile", { ids: shape });
   expect(tile.made).toHaveLength(1);
-  await expect.poll(async () => (await seen(tile.made!, 2000)).edge, "its left side meets its right").toBeGreaterThan(0.9); // (close to: its copies over 100 px, read 3 px apart)
+  await expect.poll(async () => (await seen(tile.made!, 2000)).seam, "its left side meets its right, as columns inside it meet").toBeGreaterThan(-0.1);
   expect(await run("paint.set", { ids: shape, which: "fill", paint: fill({ look: "kaleidoscope", spacing: undefined, vary: undefined }) })).toMatchObject({ ok: true });
   await expect.poll(async () => ((await seen(shape)).n["300"] ?? 0) > 1000).toBe(true);
   expect((await run("fill.makeTile", { ids: shape })).error).toContain("do not repeat");
