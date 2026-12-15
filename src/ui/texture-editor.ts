@@ -181,6 +181,7 @@ export function createTextureEditor(o: TextureEditorOptions): { el: HTMLElement;
     }
     const filler = q("[data-tex-filler]");
     filler.textContent = t.filler ? hooks?.describe({ ...t.filler, kind: "objects" }) ?? "" : "Select objects";
+    filler.title = t.filler ? `${filler.textContent}: select others` : "Select small objects to put in the gaps";
     q("[data-tex-filler-off]").hidden = !t.filler;
     for (const k of ["fsize", "fplace"]) q(`[data-tex-row="${k}"]`).hidden = !tiled || !t.filler;
     const size = el.querySelector<HTMLInputElement>('[data-tex-num="fsize"]')!;

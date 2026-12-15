@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.123 — The fill options keep their width (2026-12-15)
+
+- **Fixed before release:** the names of a fill's objects made its options wider; they are on lines of their own under the button now ([Fill and outline](README.md#fill-and-outline))
+
 ## 1.4.122 — Pictures and objects are chosen the same way (2026-12-15)
 
 - **Changed:** the picture of a fill is chosen as its objects are: select it, see its name, then **Use …**; with several selected it asks for one, and it says when what is selected is no still picture ([Fill and outline](README.md#fill-and-outline))
