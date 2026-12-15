@@ -190,6 +190,13 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   // Boards: a card dragged into the Done column is moved there in the file and ticked.
   await tab(p, "boards").click();
   await expect(p.getByTestId("planner-statusbar")).toContainText("cards");
+  // Three kanbans made at once (quick clicks): three files of their own, named one after the other, and still three a moment later.
+  const kanbans = () => p.evaluate(() => window.__canvastDebug.plannerRows().filter((r) => /^kanban/i.test(r.name)).map((r) => r.name).sort());
+  await Promise.all([1, 2, 3].map(() => p.evaluate(() => window.__canvastDebug.runCommand("planner.newBoard", {}, "test"))));
+  await expect.poll(kanbans).toEqual(["Kanban 2.md", "Kanban 3.md", "Kanban.md"]);
+  await p.waitForTimeout(1500);
+  expect(await kanbans()).toEqual(["Kanban 2.md", "Kanban 3.md", "Kanban.md"]);
+  await view(p).locator("[data-board-pick]").filter({ hasText: "Studio board" }).click();
   const card = view(p).locator(".pl-card").filter({ hasText: "Sketch thumbnails" });
   // Held and dragged with the pointer (both browsers): its place shows while it is held, the others make room.
   const from = (await card.boundingBox())!, to = (await view(p).locator('[data-cards="1"]').boundingBox())!;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.103 — New kanbans made quickly stay apart (2026-12-15)
+
+- **Fixed:** kanbans (and notes, calendars) made quickly one after the other were given one name and the same words, so the library took them for one file: the list showed copies (Kanban 3, kanban-2…) that came and went. New files are made one at a time now, each with a free name and as a file of its own ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a new note, or a note saved, with exactly the words of a deleted one brought the deleted one back under its old name: it is a file of its own now ([The Notes view](README.md#the-notes-view))
+
+### For developers
+
+- The Notes view test makes three kanbans at once and checks they stay three, named apart.
+
 ## 1.4.102 — Undo that holds, kanbans that stay, quiet drop outlines (2026-12-15)
 
 - **Fixed:** Undo in tasks, kanbans and calendars said "changed since: not undone" whenever notes get their modified date stamped (Settings > Notes): the date a save stamps in no longer counts as a change, so every step is taken back however long after ([The Notes view](README.md#the-notes-view))

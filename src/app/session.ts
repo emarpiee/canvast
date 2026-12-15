@@ -1194,8 +1194,9 @@ export class Session {
       let bytes = new Uint8Array(await file.arrayBuffer());
       let hash = await sha256Hex(bytes.buffer);
       if (hash === old) return old;
-      // A note's words the same as another note's: one line more at its end keeps them two notes (an item is its bytes).
-      while (noteKindOf(file.name) && !isDataText(file.name) && (await this.catalog.entry(hash).catch(() => undefined))?.state === "active") {
+      // A note's words the same as another item's, a deleted one's too: one line more at its end keeps them two (an item is its bytes;
+      // a deleted one with these bytes came back under its old name, beside the note saved)
+      while (noteKindOf(file.name) && !isDataText(file.name) && (await this.catalog.entry(hash).catch(() => undefined))) {
         bytes = new Uint8Array([...bytes, 10]);
         hash = await sha256Hex(bytes.buffer);
         file = new File([bytes], file.name, { type: file.type });

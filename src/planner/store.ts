@@ -9,6 +9,7 @@ import { type Task, readTasks } from "./tasks";
 import { isBoard } from "./kanban";
 import { type Calendar, readCalendar } from "./ics";
 import { splitFrontmatter, withFrontmatter } from "../notes/frontmatter";
+import { sha256Hex } from "../assets/sha256";
 import { type Day, dayOfNote } from "./dates";
 
 /**
@@ -548,11 +549,27 @@ export class PlannerStore {
 
   /** A new file in the library (a note into `folderId`, else where new notes go: Settings > Notes): its hash. */
   async create(name: string, text: string, folderId: string | null = null, keep = true, hidden = false): Promise<string | null> {
+    // (one at a time: two made at once, as by quick clicks, were given one name and the same words, so one file, listed twice)
+    const turn = this.creating.then(() => this.createNow(name, text, folderId, keep, hidden));
+    this.creating = turn.catch(() => null);
+    return turn;
+  }
+  private creating: Promise<unknown> = Promise.resolve();
+  private async createNow(asked: string, text: string, folderId: string | null, keep: boolean, hidden: boolean): Promise<string | null> {
     const { session, assets, settings } = this.deps;
-    if (session.editor.blockEdit() || !session.catalog) return null;
+    const catalog = session.catalog;
+    if (session.editor.blockEdit() || !catalog) return null;
     if (hidden && !assets.revealing) return null; // (a hidden note only while the hidden items are open: never left out in plain sight)
+    // (a new file never takes a name listed: the next free one, by the listing read now)
+    await this.refresh();
+    const ext = asked.slice(asked.lastIndexOf("."));
+    const base = asked.slice(0, -ext.length).replace(/ \d+$/, "");
+    let name = asked;
+    for (let i = 2; this.named(name); i++) name = `${base} ${i}${ext}`;
     const type = isCalendarName(name) ? "text/calendar" : "text/markdown";
-    const out = noteKindOf(name) ? stampNote(noteKindOf(name)!, text, Date.now(), Date.now()) : text;
+    let out = noteKindOf(name) ? stampNote(noteKindOf(name)!, text, Date.now(), Date.now()) : text;
+    // (a new file is a new item: never one the library has, nor a deleted one brought back with its old name, for having the same words)
+    while (await catalog.entry(await sha256Hex(new TextEncoder().encode(out).buffer as ArrayBuffer)).catch(() => undefined)) out += "\n";
     const { record } = await assets.importFileDetailed(new File([out], name, { type }), false);
     if (noteKindOf(name)) await session.adoptNoteProps(record.hash);
     // (a hidden note is hidden before anything else: if that fails, the note made goes again)
