@@ -408,7 +408,7 @@ export function parseSvg(text: string): SvgImport | null {
     const a = alpha * st.opacity;
     const f = (k: string, of = 0): number => len(el.getAttribute(k), of);
     // clip-path="url(#id)": the clip's shapes (in the user space of this element) become a clipping mask for what is inside; the outermost one counts
-    const clipRef = /url\(\s*['"]?#([^'")\s]+)/.exec(el.getAttribute("clip-path") ?? /clip-path:\s*([^;]+)/.exec(el.getAttribute("style") ?? "")?.[1] ?? "");
+    const clipRef = /url\(\s*['"]?#([^'")]+?)\s*['"]?\s*\)/.exec(el.getAttribute("clip-path") ?? /clip-path:\s*([^;]+)/.exec(el.getAttribute("style") ?? "")?.[1] ?? "");
     const clipEl = clipRef ? byId.get(clipRef[1]!) : undefined;
     // A group that holds an HTML box with a CSS conic gradient, cut by a clip path (how another design tool writes an angular gradient, which SVG has
     // none of): the clip's shape is filled with that angular gradient. Where the box is turned or flipped, the gradient follows.

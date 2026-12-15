@@ -113,4 +113,20 @@ describe("a stroke changed after it was drawn", () => {
     for (const s of left) expect(s.pen!.p).toHaveLength(s.points.length / 2);
     expect(erased(o, 5, [{ x: 120, y: 400 }])).toBeNull();
   });
+
+  it("colours along a line, and as see-through as it is pressed: a gradient while it is straight, place by place where it bends; cut, each piece keeps its part; one colour chosen takes them off", () => {
+    const ramp = ["#000000", "#ffffff"], o = stroke("fine", { ...flat(), ramp }), shape = penShape(o)!;
+    expect(shape.fill).toMatchObject({ type: "linear", stops: expect.arrayContaining([{ o: 0, c: "#000000" }, { o: 1, c: "#ffffff" }]) });
+    const bent = penShape(stroke("fine", { points: line(60, (i) => [60 * Math.cos(i / 10), 60 * Math.sin(i / 10)]), width: 10, ramp }))!;
+    expect([bent.along!.c[0], bent.along!.c.at(-1)]).toEqual(["#000000", "#ffffff"]);
+    const faded = penShape(stroke("fine", { ...flat(), fade: true, pressure: Array.from({ length: 60 }, (_, i) => i / 59) }))!.fill as unknown as { stops: Array<{ c: string }> };
+    expect([faded.stops[0]!.c, faded.stops.at(-1)!.c]).toEqual(["#11223300", "#112233ff"]);
+    const [left, right] = erased(o, 4, [{ x: 118, y: 0 }])!;
+    expect(left!.pen!.ramp![0]).toBe("#000000");
+    expect(parseInt(left!.pen!.ramp![1]!.slice(1, 3), 16), "half way there").toBeGreaterThan(90);
+    expect(parseInt(left!.pen!.ramp![1]!.slice(1, 3), 16)).toBeLessThan(150);
+    expect(right!.pen!.ramp![1]).toBe("#ffffff");
+    expect(penChanged(o, { color: "#ff0000" }).pen!.ramp).toBeUndefined();
+    expect(deserializeObject(JSON.parse(JSON.stringify(serializeObject(o)))) as StrokeObject).toMatchObject({ pen: { ramp } });
+  });
 });

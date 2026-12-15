@@ -69,6 +69,8 @@ export interface Adjust {
   /** Advanced (ADR 0190), each 0 = as before: a motion blur's streak behind (-100) or ahead (100) instead of centred; how many copies make a
    * blur of another type (-100: a quarter, 100: four times); the middle of a zoom or spin blur, a share of half the object across and down. */
   readonly blurOffset?: number;
+  /** A blur to one side: how soft its sharp side is, a share of the blur (0: as it is). */
+  readonly blurNear?: number;
   readonly blurQuality?: number;
   readonly blurCenterX?: number;
   readonly blurCenterY?: number;
@@ -79,6 +81,11 @@ export interface Adjust {
   /** How coarse the grain is (0: one pixel, 100: eight), and how much colour it has (0: grey). */
   readonly grainSize?: number;
   readonly grainColour?: number;
+  /** The surface of a material over its colours, turned with it: which, how strong, how wide one tile of it is (a share of the object's size, 100: all of it; absent: 30) and which of its kind. */
+  readonly surface?: SurfaceKind;
+  readonly surfaceStrength?: number;
+  readonly surfaceSize?: number;
+  readonly surfaceSeed?: number;
   /** Square cells, a share of the object's size (100: a tenth of it). */
   readonly pixelate?: number;
   /** The cells of pixelate: squares (absent) or round dots. */
@@ -102,11 +109,15 @@ export interface Adjust {
   readonly innerColor?: string;
 }
 
-export type AdjustKey = Exclude<keyof Adjust, "map" | "levels" | "curves" | "next" | "dropColor" | "innerColor" | "blurType" | "pixelShape">;
+export type AdjustKey = Exclude<keyof Adjust, "map" | "levels" | "curves" | "next" | "dropColor" | "innerColor" | "blurType" | "pixelShape" | "surface">;
+
+/** The materials a surface can be of. */
+export type SurfaceKind = "noise" | "paper" | "canvas" | "wool" | "denim" | "leather";
+export const SURFACES: ReadonlyArray<readonly [SurfaceKind, string]> = [["noise", "Noise"], ["paper", "Paper"], ["canvas", "Canvas"], ["wool", "Wool"], ["denim", "Denim"], ["leather", "Leather"]];
 
 /** The kinds of blur besides the usual one (ADR 0189). */
-export type BlurType = "motion" | "zoom" | "spin";
-export const BLUR_TYPES: ReadonlyArray<readonly [BlurType | "", string]> = [["", "Soft"], ["motion", "Motion"], ["zoom", "Zoom"], ["spin", "Spin"]];
+export type BlurType = "motion" | "zoom" | "spin" | "side";
+export const BLUR_TYPES: ReadonlyArray<readonly [BlurType | "", string]> = [["", "Soft"], ["motion", "Motion"], ["zoom", "Zoom"], ["spin", "Spin"], ["side", "To one side"]];
 
 export interface AdjustSpec {
   readonly key: AdjustKey;
@@ -135,6 +146,7 @@ export const ADJUSTMENTS: readonly AdjustSpec[] = [
   { key: "blur", label: "Blur", min: 0, max: 1600, slide: 400, pointwise: false },
   { key: "blurAngle", label: "Angle", min: 0, max: 359, pointwise: false },
   { key: "blurOffset", label: "Offset", min: -100, max: 100, pointwise: false },
+  { key: "blurNear", label: "Sharp side", min: 0, max: 100, pointwise: false },
   { key: "blurCenterX", label: "Centre across", min: -100, max: 100, pointwise: false },
   { key: "blurCenterY", label: "Centre down", min: -100, max: 100, pointwise: false },
   { key: "blurQuality", label: "Quality", min: -100, max: 100, pointwise: false },
@@ -143,6 +155,9 @@ export const ADJUSTMENTS: readonly AdjustSpec[] = [
   { key: "grain", label: "Grain", min: 0, max: 200, pointwise: false },
   { key: "grainSize", label: "Size", min: 0, max: 100, pointwise: false },
   { key: "grainColour", label: "Colour", min: 0, max: 100, pointwise: false },
+  { key: "surfaceStrength", label: "Surface", min: 0, max: 100, pointwise: false },
+  { key: "surfaceSize", label: "Size", min: 0, max: 100, pointwise: false },
+  { key: "surfaceSeed", label: "Variation", min: 0, max: 999, pointwise: false },
   { key: "pixelate", label: "Pixelate", min: 0, max: 100, pointwise: false },
   { key: "dropOpacity", label: "Opacity", min: 0, max: 100, pointwise: false },
   { key: "dropX", label: "Across", min: -300, max: 300, pointwise: false },
@@ -237,6 +252,7 @@ export function validAdjust(a: unknown, depth = 1): a is Adjust {
     if (k === "dropColor" || k === "innerColor") return isColour(v);
     if (k === "blurType") return BLUR_TYPES.some(([t]) => t !== "" && t === v);
     if (k === "pixelShape") return v === "dots";
+    if (k === "surface") return SURFACES.some(([s]) => s === v);
     if (k === "levels") return !!v && typeof v === "object" && Object.entries(v).every(([ch, l]) => CHANNELS.includes(ch as Channel) && cleanLevels(l as Levels) !== undefined);
     if (k === "curves") return !!v && typeof v === "object" && Object.entries(v).every(([ch, c]) => CHANNELS.includes(ch as Channel) && cleanCurve(c as CurvePoints) !== undefined);
     const s = ADJUSTMENTS.find((x) => x.key === k);
@@ -258,7 +274,7 @@ export function validMap(m: unknown): m is GradientMap {
 }
 
 /** Whether the pictures around a pixel matter (blur, sharpen, grain): such an adjustment is drawn at the size seen, never at depth. */
-export const needsNeighbours = (a: Adjust | undefined): boolean => layersOf(a).some((l) => !!l.blur || !!l.sharpen || !!l.grain || !!l.pixelate);
+export const needsNeighbours = (a: Adjust | undefined): boolean => layersOf(a).some((l) => !!l.blur || !!l.sharpen || !!l.grain || !!l.pixelate || !!l.surfaceStrength);
 
 /** The adjustments with only the nonzero numbers, in range; undefined when nothing is left. A stack keeps its layers that change something. */
 export function cleanAdjust(a: Adjust, depth = 1): Adjust | undefined {
@@ -285,18 +301,22 @@ export function cleanAdjust(a: Adjust, depth = 1): Adjust | undefined {
   for (const s of ADJUSTMENTS) {
     const v = a[s.key];
     if (typeof v !== "number" || !Number.isFinite(v)) continue;
-    const c = Math.max(s.min, Math.min(s.max, Math.round(v)));
+    const c = Math.max(s.min, Math.min(s.max, s.key === "blur" ? Math.round(v * 10) / 10 : Math.round(v))); // (a blur of one px on a large item is less than one)
     if (c !== 0) out[s.key] = c;
   }
   // (a blur's type only with a blur, and its angle only with a motion blur)
   if (out["blur"] && a.blurType && BLUR_TYPES.some(([t]) => t !== "" && t === a.blurType)) out["blurType"] = a.blurType;
   // (each advanced number only where it means something, ADR 0190)
   const type = out["blurType"];
-  if (type !== "motion") (delete out["blurAngle"], delete out["blurOffset"]);
+  if (type !== "motion") delete out["blurOffset"];
+  if (type !== "motion" && type !== "side") delete out["blurAngle"];
+  if (type !== "side") delete out["blurNear"];
   if (type !== "zoom" && type !== "spin") (delete out["blurCenterX"], delete out["blurCenterY"]);
-  if (!type) delete out["blurQuality"];
+  if (!type || type === "side") delete out["blurQuality"];
   if (!out["sharpen"]) delete out["sharpenRadius"];
   if (!out["grain"]) (delete out["grainSize"], delete out["grainColour"]);
+  if (!out["surfaceStrength"]) (delete out["surfaceSize"], delete out["surfaceSeed"]);
+  else if (a.surface && a.surface !== "noise" && SURFACES.some(([s]) => s === a.surface)) out["surface"] = a.surface;
   if (out["pixelate"] && a.pixelShape === "dots") out["pixelShape"] = "dots";
   if (out["dropOpacity"] && isColour(a.dropColor) && a.dropColor.toLowerCase() !== "#000000") out["dropColor"] = a.dropColor.toLowerCase();
   if (out["innerOpacity"] && isColour(a.innerColor) && a.innerColor.toLowerCase() !== "#000000") out["innerColor"] = a.innerColor.toLowerCase();
@@ -305,7 +325,7 @@ export function cleanAdjust(a: Adjust, depth = 1): Adjust | undefined {
 
 /** A short text that differs whenever the adjustments do (to cache what was drawn with them). */
 export const adjustKey = (a: Adjust | undefined): string =>
-  a ? ADJUSTMENTS.map((s) => a[s.key] ?? 0).join(",") + (a.blurType ? `|B${a.blurType}` : "") + (a.pixelShape ? `|P${a.pixelShape}` : "") + (a.map ? `|${a.map.amount}:${a.map.stops.map((s) => `${s.o}${s.c}`).join(",")}` : "") + (a.levels ? `|L${JSON.stringify(a.levels)}` : "") + (a.curves ? `|C${JSON.stringify(a.curves)}` : "") + (a.next ? `|N(${adjustKey(a.next)})` : "") + (a.dropColor ?? "") + (a.innerColor ?? "") : "";
+  a ? ADJUSTMENTS.map((s) => a[s.key] ?? 0).join(",") + (a.blurType ? `|B${a.blurType}` : "") + (a.pixelShape ? `|P${a.pixelShape}` : "") + (a.surface ? `|S${a.surface}` : "") + (a.map ? `|${a.map.amount}:${a.map.stops.map((s) => `${s.o}${s.c}`).join(",")}` : "") + (a.levels ? `|L${JSON.stringify(a.levels)}` : "") + (a.curves ? `|C${JSON.stringify(a.curves)}` : "") + (a.next ? `|N(${adjustKey(a.next)})` : "") + (a.dropColor ?? "") + (a.innerColor ?? "") : "";
 
 const clamp = (v: number): number => (v < 0 ? 0 : v > 255 ? 255 : v);
 /** sRGB byte to linear light, and back (a table of 4096 steps): exposure works in linear light, and a table is far quicker than a power. */

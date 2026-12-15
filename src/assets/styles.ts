@@ -364,8 +364,8 @@ export class StyleLibrary {
   private async set(next: StyleItem[]): Promise<boolean> {
     const before = this.list;
     this.list = next;
-    this.emit();
     try {
+      this.emit(); // (one that fails: the style is not changed either)
       await this.persist(next);
       return true;
     } catch {

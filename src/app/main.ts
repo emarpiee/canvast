@@ -156,6 +156,7 @@ import { currentBusy, openBusyScreen, openStartScreen } from "../ui/busy-screen"
 import { canSwitchWorkspace, openWorkspaceSwitcher } from "../ui/workspace-switch";
 import type { BusyScreen } from "../ui/busy-screen";
 import { extractPalette } from "../assets/extract-palette";
+import { contentOf } from "../assets/library-match";
 import { mountTagsPanel } from "../ui/tags-panel";
 import { mountStylesPanel } from "../ui/styles-panel";
 import { modelViewInFront } from "../ui/model-front";
@@ -804,8 +805,7 @@ async function start(): Promise<void> {
   const followStyles = (): void => {
     const next = followMerged(doc, session.styles);
     if (!next.length || editor.blockEdit()) return;
-    if (doc.canUndo || doc.canRedo) doc.commit(doc.transaction("Update from the saved style", next));
-    else doc.refit(next);
+    doc.refit("Update from the saved style", next);
   };
   DocumentStore.follow = (d, next) => followModes(d, next, session.styles);
   session.styles.subscribe(followStyles);
@@ -1764,6 +1764,10 @@ async function start(): Promise<void> {
     setSheetRatio: (r, final) => setSheetRatio(doc, editor, r, final),
     boxOnSheet: () => boxOnSheet(doc, editor),
     moveOnSheet: (x, y, final) => moveOnSheet(doc, editor, x, y, final),
+    placeOnSheet: (x, y, percent) => {
+      const ids = [...editor.selection], on = new Set(rootsOf(ids.map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o)).map((o) => o.parent)), sheet = [...on][0], v = on.size === 1 && sheet !== undefined ? sheetView({ doc, editor, view, index }, sheet) : null;
+      return v ? view.through(v.camera, () => (staged()?.actions ?? routedActions()).moveItems(ids, percent ? { x: (x / 100) * v.width, y: (y / 100) * v.height } : { x, y })) : "They are not all on one sheet (item.move places them on the view).";
+    },
     resizeOnSheet: (w, h, final) => resizeOnSheet(doc, editor, w, h, final),
     sheetScale: () => sheetScalesContents(doc, editor),
     setSheetScale: (on) => setSheetScale(doc, editor, on),
@@ -3101,16 +3105,20 @@ async function start(): Promise<void> {
     clearFlagOn: (ids, flag) => setFlagOn(doc, editor, [...ids], flag, false),
     revealInLibrary: (hashes) => { setView("assets"); void assetsView.reveal([...hashes]); },
     itemIds: () => new Set([...doc.all()].map((o) => o.id)),
-    items: (which) => {
+    items: (which, only = {}) => {
       const vis = visibleObjects(doc, index, editor, view.frameCamera, view.viewport);
       const boxes = new Map(vis.map((po) => [po.obj.id, po.box]));
-      const src = which === "view" ? vis.map((po) => po.obj) : which === "selection" ? [...editor.selection].map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o) : doc.ordered();
+      const every = which === "view" ? vis.map((po) => po.obj) : which === "selection" ? [...editor.selection].map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o) : doc.ordered();
       const r = (n: number): number => Math.round(n * 10) / 10;
-      const rows = src.slice(0, ITEMS_MAX).map((o): ItemRow => {
+      const kindOf = (o: CanvasObject): string => (o.kind === "path" ? (o.container ? "sheet" : (o.shape ?? "path")) : o.kind), nameOf = (o: CanvasObject): string => labelOf(o, assetNames.map).text;
+      const within = typeof only["sheet"] === "string" ? new Set(descendantsOf(doc.all(), new Set([only["sheet"]]))) : null, kind = String(only["kind"] ?? "").trim().toLowerCase(), words = String(only["filter"] ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+      const src = within || kind || words.length ? every.filter((o) => (!within || within.has(o.id)) && (!kind || kindOf(o) === kind || o.kind === kind) && (!words.length || words.every((w) => nameOf(o).toLowerCase().includes(w)))) : every;
+      const from = Math.round(Number(only["offset"] ?? 0));
+      const rows = src.slice(from, from + Math.min(ITEMS_MAX, Math.round(Number(only["limit"] ?? ITEMS_MAX)))).map((o): ItemRow => {
         const b = itemBox({ doc, editor, view, index }, o, boxes);
         const path = o.kind === "path" ? (o as PathObject) : null;
         return {
-          id: o.id, kind: path?.container ? "sheet" : path?.shape ? path.shape : o.kind, name: labelOf(o, assetNames.map).text,
+          id: o.id, kind: kindOf(o), name: nameOf(o),
           box: b ? { x: r(b.minX), y: r(b.minY), w: r(b.maxX - b.minX), h: r(b.maxY - b.minY) } : null, selected: editor.selection.has(o.id),
           ...(o.hidden ? { hidden: true } : {}), ...(o.locked ? { locked: true } : {}), ...(isContainer(o.parent !== undefined ? doc.get(o.parent) : undefined) ? { sheet: o.parent! } : {}),
           ...(path ? { fill: fillTold(doc, path.fill), stroke: fillTold(doc, path.stroke) } : {}), ...stylesTold(o, session.styles),
@@ -3319,7 +3327,7 @@ async function start(): Promise<void> {
   setViewActions("main", canvasActionsFor(doc, editor, view, index, focusCycle));
   const otherCanvases = createOtherCanvases(session, doc, (d) => {
     const next = followMerged(d, session.styles);
-    if (next.length && !session.readOnly) internal("items follow their saved style", () => (d.canUndo || d.canRedo ? d.commit(d.transaction("Update from the saved style", next)) : d.refit(next)));
+    if (next.length && !session.readOnly) internal("items follow their saved style", () => d.refit("Update from the saved style", next));
   });
   registry.setProvider("app", () => canvasCommands(staged()?.actions ?? routedActions()));
   // Drawing by numbers (strokes, paths, SVG, nodes, pictures of the canvas): what an AI agent or a macro draws with (src/app/draw-commands.ts)
@@ -3337,7 +3345,10 @@ async function start(): Promise<void> {
     placePicture: async (file, at, sheet, own) => {
       if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
       const at0 = session.current?.canvasId;
-      const { record } = await assets.importFileDetailed(file);
+      const kept = typeof file === "string" ? (assets.isHidden(file) ? undefined : await assets.record(file)) : (await assets.importFileDetailed(file)).record;
+      if (!kept) return { error: `No picture "${String(file)}" in the library (library.search gives each file's hash).` };
+      if (!kept.type.startsWith("image/") || kept.card) return { error: `“${kept.name}” is not a picture this command places: library.place does.` };
+      const record = { ...kept, hash: contentOf(kept.hash) };
       if (doc === mainDoc && session.current?.canvasId !== at0) return { error: "The person opened another canvas meanwhile. The picture is in the library: run it again with your canvas." };
       const k = Math.min(at.w !== undefined ? at.w / record.pixelW : Infinity, at.h !== undefined ? at.h / record.pixelH : Infinity);
       const s = Number.isFinite(k) ? k : 1;

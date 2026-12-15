@@ -647,3 +647,73 @@ test("two AI agents and the person at once: each its own canvas, view, selection
   expect((await b("item.create", { kind: "rect", x: 300, y: 300, name: "B" })).canvas).toMatchObject({ id: own });
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("looking closely and shading, as an AI agent does: an area, colours and a comparison read; words changed, items listed in part; effects in px, soft on one side, a surface; colours along a line; hair; shapes blended; a library picture placed", async ({ app }) => {
+  const p = app.page;
+  type R = { ok: boolean; made?: string[]; value?: any; error?: string; note?: string };
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<R>;
+  const object = (id: string) => p.evaluate((i) => window.__canvastDebug.objects().find((o) => o.id === i), id) as Promise<any>;
+  const on = (await run("item.create", { kind: "sheet", x: 400, y: 100, w: 600, h: 400, fill: "#ffffff" })).made![0]!;
+  await run("view.zoomOut"); // (everything below is in the sheet's own px)
+  const rect = async (x: number, y: number, w: number, h: number, fill: string, name: string) => (await run("item.create", { kind: "rect", sheet: on, x, y, w, h, fill, stroke: null, name })).made![0]!;
+  const colours = async (points: number[][], o: Record<string, unknown> = {}) => (await run("read.colour", { points, sheet: on, ...o })).value.colours as Array<string | null>;
+  const light = (c: string | null) => parseInt(c!.slice(1, 3), 16);
+  const red = await rect(20, 20, 100, 100, "#ff0000", "Red"), blue = await rect(120, 20, 100, 100, "#0000ff", "Blue");
+  // An area is that part, at the width asked; colours are read where they are, of one item alone too.
+  expect((await run("read.image", { sheet: on, area: [100, 40, 40, 20], maxWidth: 400 })).value).toMatchObject({ width: 400, height: 200 });
+  expect(await run("read.image", { sheet: on, area: [0, 0, 0, 10] })).toMatchObject({ ok: false });
+  expect(await colours([[60, 60], [160, 60], [400, 60]])).toEqual(["#ff0000", "#0000ff", "#ffffff"]);
+  expect(await colours([[160, 60]], { ids: [red] })).toEqual([null]);
+  expect((await run("read.colour", { sheet: on, area: [30, 30, 50, 50] })).value).toEqual({ average: "#ff0000", main: ["#ff0000"] });
+  expect((await run("read.compare", { ids: [red], with: [red], show: "difference" })).value).toMatchObject({ differs: 0, most: [] });
+  expect((await run("read.compare", { ids: [red], with: [blue], show: "difference" })).value.differs).toBeGreaterThan(30);
+  expect((await run("read.compare", { ids: [red], with: [blue], maxWidth: 612 })).value).toMatchObject({ width: 612, height: 300 });
+  // Words changed, the look kept; a long list in part.
+  const text = (await run("item.create", { kind: "text", sheet: on, x: 20, y: 300, text: "Before", size: 30, fill: "#aa0000" })).made![0]!, was = await object(text);
+  expect(await run("text.setWords", { ids: [text], text: "After **all**" })).toMatchObject({ ok: true });
+  expect(await object(text)).toMatchObject({ md: "After **all**", size: was.size, color: "#aa0000" });
+  expect(await run("text.setWords", { ids: [red], text: "x" })).toMatchObject({ ok: false });
+  expect((await run("read.items", { sheet: on, kind: "rect", brief: true })).value).toEqual({ items: [{ id: red, kind: "rect", name: "Red" }, { id: blue, kind: "rect", name: "Blue" }], total: 2 });
+  expect((await run("read.items", { sheet: on, limit: 1, offset: 1 })).value).toMatchObject({ items: [{ id: blue }], total: 3 });
+  // As soft in px on a small item as on a large one; soft on one side only.
+  const small = await rect(300, 20, 50, 50, "#000000", "Small"), large = await rect(300, 100, 200, 100, "#000000", "Large");
+  await run("item.setEffects", { ids: [small, large], blur: 4, unit: "px" });
+  expect([(await object(small)).adjust.blur, (await object(large)).adjust.blur]).toEqual([400, 100]);
+  await run("item.setEffects", { ids: [large], blur: 12, unit: "px", towards: 0 });
+  const [sharpIn, sharpOut, softIn, softOut] = (await colours([[304, 150], [296, 150], [492, 150], [508, 150]])).map(light) as [number, number, number, number];
+  expect([sharpIn < 25, sharpOut > 230], `sharp at the left: ${sharpIn} ${sharpOut}`).toEqual([true, true]);
+  expect([softIn > 30, softOut < 225], `soft at the right: ${softIn} ${softOut}`).toEqual([true, true]);
+  // A surface over the fill: lighter and darker places, on the item only.
+  const cloth = await rect(20, 140, 160, 100, "#808080", "Cloth");
+  await run("item.setEffects", { ids: [cloth], surface: { kind: "canvas", strength: 60, size: 50 } });
+  const spots = (await colours(Array.from({ length: 40 }, (_, i) => [30 + i * 3.3, 150 + i * 2]))).map(light);
+  expect(Math.max(...spots) - Math.min(...spots)).toBeGreaterThan(25);
+  expect(await colours([[190, 190]])).toEqual(["#ffffff"]);
+  // Colours along a line, straight and round; faded by how it is pressed.
+  await run("stroke.create", { sheet: on, points: [[20, 270], [220, 270]], width: 12, colors: ["#ff0000", "#0000ff"] });
+  const [a, b] = await colours([[26, 270], [214, 270]]);
+  expect([light(a!) > 200, parseInt(b!.slice(5, 7), 16) > 200]).toEqual([true, true]);
+  await run("stroke.create", { sheet: on, points: [[300, 300], [340, 260], [380, 300], [340, 340], [306, 312]], width: 10, colors: ["#00ff00", "#000000"] });
+  const [from, to] = await colours([[302, 298], [309, 315]]);
+  expect(parseInt(from!.slice(3, 5), 16)).toBeGreaterThan(parseInt(to!.slice(3, 5), 16) + 100);
+  // Hair: one group, under what it is told; cut where the shape ends.
+  const hair = await run("strokes.inShape", { id: red, sheet: on, count: 50, length: 30, colors: ["#222222", "#aaaaaa"], inside: true, below: blue });
+  expect(hair.value.strokes).toBe(50);
+  const z = async (id: string) => (await object(id)).z as number;
+  expect(await z(hair.made![49]!)).toBeLessThan(await z(blue));
+  // Steps between two shapes, from one colour to the other.
+  const steps = await run("path.blend", { from: red, to: blue, steps: 3, sheet: on });
+  expect(steps.made).toHaveLength(3);
+  expect((await object(steps.made![1]!)).fill).toMatch(/^#[78]0[0-9a-f]{2}[78]/);
+  // A group is put on its sheet as one; a clip that is not there is said; a name with a space is found.
+  expect(await run("item.moveOnSheet", { ids: [steps.value.group], x: 400, y: 250 })).toMatchObject({ ok: true });
+  const svg = (ref: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><clipPath id="Face outline"><rect width="20" height="20"/></clipPath><g clip-path="url(#${ref})"><rect width="40" height="40" fill="#0a0"/></g></svg>`;
+  expect((await run("svg.insert", { svg: svg("Gone"), sheet: on })).note).toContain('"Gone" was not found');
+  expect((await run("svg.insert", { svg: svg("Face outline"), sheet: on })).note).toBeUndefined();
+  // A picture of the library by its hash; a path without the tools says so.
+  const first = await run("picture.insert", { data: await p.evaluate(() => { const c = Object.assign(document.createElement("canvas"), { width: 8, height: 8 }); c.getContext("2d")!.fillRect(0, 0, 8, 8); return c.toDataURL("image/png"); }), sheet: on });
+  const again = await run("picture.insert", { asset: (await object(first.made![0]!)).assetId, sheet: on, x: 500, y: 20, w: 40, locked: true });
+  expect(await object(again.made![0]!)).toMatchObject({ kind: "image", locked: true, parent: on });
+  expect((await run("picture.insert", { path: "/tmp/x.png" })).error).toContain("canvast tools");
+  expect(app.consoleErrors).toEqual([]);
+});

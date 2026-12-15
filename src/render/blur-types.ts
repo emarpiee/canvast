@@ -16,12 +16,41 @@ function layer(i: number, w: number, h: number): CanvasRenderingContext2D {
 /** Most copies laid over each other: enough for a smooth streak, few enough to stay quick. */
 const MAX_COPIES = 40;
 
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+/** How many blurs, each softer than the last, a blur to one side is made of. */
+const SIDE_STEPS = 7;
+/**
+ * `src` sharp on one side of `box` (or soft by the share `near`) and as soft as `sigma` on the other, along `rad`: blurs of growing softness,
+ * each shown in its own band, the bands fading into each other so that everywhere they add up to one whole.
+ */
+function sideBlur(src: HTMLCanvasElement, sigma: number, near: number, rad: number, box: Box): HTMLCanvasElement {
+  const w = src.width, h = src.height, out = layer(1, w, h), ux = Math.cos(rad), uy = Math.sin(rad), cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
+  const half = (Math.abs(ux) * (box.x1 - box.x0) + Math.abs(uy) * (box.y1 - box.y0)) / 2, at = 1 / (SIDE_STEPS - 1);
+  out.globalCompositeOperation = "lighter";
+  for (let k = 0; k < SIDE_STEPS; k++) {
+    const g = layer(0, w, h), s = sigma * (near + (1 - near) * k * at);
+    if (s > 0.05) g.filter = `blur(${s.toFixed(2)}px)`;
+    g.drawImage(src, 0, 0);
+    g.filter = "none";
+    const band = g.createLinearGradient(cx - ux * half, cy - uy * half, cx + ux * half, cy + uy * half);
+    if (k > 0) band.addColorStop((k - 1) * at, "rgba(0,0,0,0)");
+    band.addColorStop(Math.min(1, k * at), "#000");
+    if (k < SIDE_STEPS - 1) band.addColorStop(Math.min(1, (k + 1) * at), "rgba(0,0,0,0)");
+    g.globalCompositeOperation = "destination-in";
+    g.fillStyle = band;
+    g.fillRect(0, 0, w, h);
+    out.drawImage(g.canvas, 0, 0);
+  }
+  return out.canvas;
+}
+
 /**
  * `src` blurred by `type`, as wide as a soft blur of standard deviation `sigma` (px) spreads (about 6 sigma end to end): a motion blur along
  * `angle` (degrees), a zoom blur out from the middle, a spin blur round it. Returns a canvas of the same size (one of this module's own).
  */
-export function typedBlur(src: HTMLCanvasElement, type: BlurType, sigma: number, o: Pick<Adjust, "blurAngle" | "blurOffset" | "blurQuality" | "blurCenterX" | "blurCenterY"> = {}): HTMLCanvasElement {
+export function typedBlur(src: HTMLCanvasElement, type: BlurType, sigma: number, o: Pick<Adjust, "blurAngle" | "blurOffset" | "blurQuality" | "blurCenterX" | "blurCenterY" | "blurNear"> = {}, /** Where the whole object is on `src` (px), when it is not all of it. */ box?: Box): HTMLCanvasElement {
   const w = src.width, h = src.height;
+  if (type === "side") return sideBlur(src, sigma, (o.blurNear ?? 0) / 100, ((o.blurAngle ?? 0) * Math.PI) / 180, box ?? { x0: 0, y0: 0, x1: w, y1: h });
   const len = 6 * sigma;
   const half = Math.max(1, Math.max(w, h) / 2);
   // (Quality: fewer or more copies than the usual, ADR 0190)

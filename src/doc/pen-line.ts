@@ -5,9 +5,10 @@
  * Everything is in the stroke's own units; nothing here knows the zoom.
  */
 import { cosSin } from "../core/angle";
+import { hexOf, isColour, stopsAt } from "./paint";
 import type { PathObject, StrokeObject } from "./model";
 import { strokePivot } from "./model";
-import type { SubPath } from "./path";
+import { type SubPath, geometryBounds } from "./path";
 
 export const PEN_KINDS = ["fine", "pencil", "ink", "marker", "brush", "crayon", "watercolour", "highlighter", "dashed"] as const;
 export type PenKind = (typeof PEN_KINDS)[number];
@@ -28,9 +29,18 @@ export interface PenLook {
   readonly nib?: number;
   /** A marker with a flat tip: broad across it, thin along it. */
   readonly flat?: true;
+  /** Its colours from its start to its end (two to RAMP_MOST, each may be see-through), in place of the stroke's one. */
+  readonly ramp?: readonly string[];
+  /** As see-through as it was pressed lightly. */
+  readonly fade?: true;
   /** One px of the screen when it was drawn, in the stroke's units: the grain of the paper is as big, and a saved pen's width is that many of them. */
   readonly px?: number;
 }
+
+export const RAMP_MOST = 8;
+/** The colours of a line at `t`, 0 its start and 1 its end. */
+export const rampAt = (ramp: readonly string[], t: number): string => hexOf(stopsAt(ramp.map((c, i) => ({ o: i / (ramp.length - 1), c })), t));
+export const rampValid = (v: unknown): v is string[] => Array.isArray(v) && v.length >= 2 && v.length <= RAMP_MOST && v.every(isColour);
 
 /** The pen of a stroke whose numbers are `k` times as many (scaled, or in another unit). */
 export const scaledPen = (pen: PenLook | undefined, k: number): { pen?: PenLook } => (pen ? { pen: pen.px === undefined ? pen : { ...pen, px: pen.px * k } } : {});
@@ -40,7 +50,7 @@ export function penValid(v: unknown, points: number): v is PenLook {
   if (typeof v !== "object" || v === null) return false;
   const p = v as Record<string, unknown>, opt = (k: string, ok: (x: unknown) => boolean): boolean => p[k] === undefined || ok(p[k]);
   return PEN_KINDS.includes(p["kind"] as PenKind) && opt("p", (x) => Array.isArray(x) && x.length === points && x.every((n) => num(n, 0, 1))) && opt("taper", (x) => TAPERS.includes(x as Taper))
-    && opt("wobble", (x) => num(x, 0, 100)) && opt("seed", (x) => num(x, 0, 2 ** 31)) && opt("nib", (x) => num(x, -100, 100)) && opt("flat", (x) => x === true) && opt("px", (x) => num(x, Number.MIN_VALUE, 1e12));
+    && opt("wobble", (x) => num(x, 0, 100)) && opt("seed", (x) => num(x, 0, 2 ** 31)) && opt("nib", (x) => num(x, -100, 100)) && opt("flat", (x) => x === true) && opt("ramp", rampValid) && opt("fade", (x) => x === true) && opt("px", (x) => num(x, Number.MIN_VALUE, 1e12));
 }
 
 /** Pens with a nib held at an angle, how much of their width is left along it, and those laid on grainy paper, and how rough their edge is. */
@@ -83,7 +93,7 @@ function laid(o: { points: readonly number[]; width: number }, pen: PenLook): { 
   let long = 0;
   for (let i = 1; i < n0; i++) long += Math.hypot(o.points[2 * i]! - o.points[2 * i - 2]!, o.points[2 * i + 1]! - o.points[2 * i - 1]!);
   // (a rough or shaking edge needs points closer than the hand gave them)
-  const step = rough || pen.wobble ? Math.max(w * (rough ? 0.3 : 0.6), long / MOST) : Infinity, least = Math.max(w * 0.02, long / MOST);
+  const step = rough || pen.wobble ? Math.max(w * (rough ? 0.3 : 0.6), long / MOST) : pen.ramp || pen.fade ? Math.max(w * 0.2, long / 60) : Infinity, least = Math.max(w * 0.02, long / MOST);
   const add = (px: number, py: number, pr: number): void => {
     const k = x.length - 1, d = k < 0 ? 0 : Math.hypot(px - x[k]!, py - y[k]!);
     if (k >= 0 && d < least) return;
@@ -173,13 +183,37 @@ function outlines(l: ReturnType<typeof laid>, pen: PenLook, width: number, k = 1
 
 const alpha = (c: string, a: number): string => `${c.slice(0, 7)}${Math.round(a * (c.length === 9 ? parseInt(c.slice(7), 16) : 255)).toString(16).padStart(2, "0")}`;
 
-interface Made { readonly pen: PenLook; readonly width: number; readonly rot: number | undefined; readonly sub: readonly SubPath[]; readonly core?: readonly SubPath[] }
+interface Made { readonly pen: PenLook; readonly width: number; readonly rot: number | undefined; readonly sub: readonly SubPath[]; readonly core?: readonly SubPath[]; /** The middle of the line and its width there, with how far along and how hard it was pressed. */ readonly mid?: { x: number[]; y: number[]; r: number[]; t: number[]; press: number[] } }
 /** By the points, which a stroke keeps while it is moved, recoloured or shown as it would be. */
 const made = new WeakMap<readonly number[], Made>();
 const shapes = new WeakMap<StrokeObject, PathObject>();
 
 /** The line of the stroke itself is what is drawn: its pen has nothing to say about its width or look. */
-const isPlain = (pen: PenLook): boolean => (pen.kind === "fine" || (pen.kind === "marker" && !pen.flat)) && !pen.p && !pen.taper && !pen.wobble;
+const isPlain = (pen: PenLook): boolean => (pen.kind === "fine" || (pen.kind === "marker" && !pen.flat)) && !pen.p && !pen.taper && !pen.wobble && !pen.ramp && !pen.fade;
+
+const MOST_COLOURS = 120;
+/** The middle of a laid line, at no more places than its colours need. */
+function middle(l: ReturnType<typeof laid>, turned: (subs: SubPath[]) => SubPath[]): NonNullable<Made["mid"]> {
+  const n = l.x.length, every = Math.max(1, Math.ceil(n / MOST_COLOURS)), at = [0];
+  for (let i = 1; i < n; i++) at.push(at[i - 1]! + Math.hypot(l.x[i]! - l.x[i - 1]!, l.y[i]! - l.y[i - 1]!));
+  const keep = l.x.map((_, i) => i).filter((i) => i % every === 0 || i === n - 1), long = at[n - 1]! || 1;
+  const { n: p } = turned([{ n: keep.flatMap((i) => [l.x[i]!, l.y[i]!, l.x[i]!, l.y[i]!, l.x[i]!, l.y[i]!]), closed: false }])[0]!;
+  return { x: keep.map((_, k) => p[6 * k]!), y: keep.map((_, k) => p[6 * k + 1]!), r: keep.map((i) => l.r[i]!), t: keep.map((i) => at[i]! / long), press: keep.map((i) => l.press[i]!) };
+}
+/** The shape of a line with its colours along it: a gradient while the line is nearly straight, else laid place by place (render/along.ts). */
+function alongIt(shape: PathObject, mid: NonNullable<Made["mid"]>, pen: PenLook, color: string): PathObject {
+  const c = mid.t.map((t, i) => { const own = pen.ramp ? rampAt(pen.ramp, t) : color; return pen.fade ? alpha(own, pen.p ? mid.press[i]! : 1) : own; }), n = c.length;
+  const dx = mid.x[n - 1]! - mid.x[0]!, dy = mid.y[n - 1]! - mid.y[0]!, l2 = dx * dx + dy * dy, l = Math.sqrt(l2);
+  const straight = typeof shape.fill === "string" && shape.stroke === null && !shape.grain && l2 > 0 && mid.x.every((x, i) => Math.abs((x - mid.x[0]!) * dy - (mid.y[i]! - mid.y[0]!) * dx) / l < l * 0.08);
+  if (!straight) return { ...shape, along: { x: mid.x, y: mid.y, r: mid.r, c } };
+  const b = geometryBounds(shape.sub), w = b.maxX - b.minX || 1, h = b.maxY - b.minY || 1, every = Math.ceil(n / 30), stops: Array<{ o: number; c: string }> = [];
+  for (let i = 0; i < n; i++) {
+    if (i % every && i !== n - 1) continue;
+    const o = Math.min(1, Math.max(0, ((mid.x[i]! - mid.x[0]!) * dx + (mid.y[i]! - mid.y[0]!) * dy) / l2));
+    stops.push({ o: Math.max(o, stops.at(-1)?.o ?? 0), c: c[i]! });
+  }
+  return { ...shape, fill: { type: "linear", x0: (mid.x[0]! - b.minX) / w, y0: (mid.y[0]! - b.minY) / h, x1: (mid.x[n - 1]! - b.minX) / w, y1: (mid.y[n - 1]! - b.minY) / h, stops } };
+}
 
 /** A stroke as the shape its pen makes of it, the same item in all else; null: it is the plain line. */
 export function penShape(o: StrokeObject): PathObject | null {
@@ -195,7 +229,7 @@ export function penShape(o: StrokeObject): PathObject | null {
     const turned = (subs: SubPath[]): SubPath[] => (pv ? subs.map((q) => ({ closed: q.closed, n: q.n.map((v, i) => { const dx = (i % 2 ? q.n[i - 1]! : v) - pv.x, dy = (i % 2 ? v : q.n[i + 1]!) - pv.y; return i % 2 ? pv.y + s * dx + c * dy : pv.x + c * dx - s * dy; }) })) : subs);
     // (where a pencil is pressed harder a darker line lies in the middle of it)
     const core = isGrainy(pen.kind) ? turned(outlines({ ...l, r: l.r.map((r, i) => r * Math.min(1, 0.25 + 0.9 * (pen.p ? l.press[i]! : 0.5))) }, { ...pen, seed: (pen.seed ?? 1) + 101 }, o.width, 0.8)) : undefined;
-    m = { pen, width: o.width, rot: o.rot, sub: turned(dashed ? centre() : outlines(l, pen, o.width)), ...(core ? { core } : {}) };
+    m = { pen, width: o.width, rot: o.rot, sub: turned(dashed ? centre() : outlines(l, pen, o.width)), ...(core ? { core } : {}), ...(pen.ramp || pen.fade ? { mid: middle(l, turned) } : {}) };
     made.set(o.points, m);
   }
   const { points: _p, width: _w, color, rot: _r, pen: _pen, kind: _k, ...rest } = o;
@@ -205,6 +239,7 @@ export function penShape(o: StrokeObject): PathObject | null {
     ...(line ? { dash: [2.5, 1.8] as const, cap: "butt" as const } : {}),
     ...(m.core ? { grain: { size: (pen.px ?? o.width / 12) * (pen.kind === "crayon" ? 1.4 : 1), seed: pen.seed ?? 1, core: m.core, coarse: pen.kind === "crayon" } } : {}),
   };
-  shapes.set(o, shape);
-  return shape;
+  const coloured = m.mid ? alongIt(shape, m.mid, pen, color) : shape;
+  shapes.set(o, coloured);
+  return coloured;
 }

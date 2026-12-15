@@ -7,6 +7,9 @@
 // and their calls go through it. When the first one leaves, one of the others takes its place.
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { createServer, request } from "node:http";
+import { open } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, isAbsolute, join } from "node:path";
 
 export const AGENT_PORT = 47380;
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -123,6 +126,36 @@ export function picturesOf(value) {
   return { rest: Array.isArray(rest?.results) ? { ...rest, results: rest.results.map(take) } : rest, images };
 }
 
+const PICTURE_BYTES = 20 * 1024 * 1024;
+/** Whether bytes are a picture canvast places (PNG, JPEG, WebP, GIF), by how they start. */
+const isPicture = (b) => b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) || b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) || b.subarray(0, 4).toString("latin1") === "GIF8" || (b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP");
+/**
+ * `picture.insert` with the path of a picture: its bytes in place of the path (the app cannot open a file by its path, and an agent cannot
+ * write a large picture out). Only a picture is ever read whole and handed on; canvast asks the person before it uses it.
+ */
+export async function withFile(id, options) {
+  if (id !== "picture.insert" || typeof options?.path !== "string") return options;
+  const { path, ...rest } = options, full = path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
+  if (!isAbsolute(full)) throw new Error(`path is a file's whole path, from the top of the disk: "${path}" is not.`);
+  let file;
+  try {
+    file = await open(full, "r");
+  } catch (e) {
+    throw new Error(e.code === "ENOENT" ? `There is no file "${path}".` : `"${path}" cannot be opened (${e.code ?? "unknown"}).`);
+  }
+  try {
+    const at = await file.stat();
+    if (!at.isFile()) throw new Error(`"${path}" is not a file.`);
+    if (at.size > PICTURE_BYTES) throw new Error(`"${path}" is ${Math.ceil(at.size / 1048576)} MB: at most 20.`);
+    const head = Buffer.alloc(12);
+    await file.read(head, 0, 12, 0);
+    if (!isPicture(head)) throw new Error(`"${path}" is not a PNG, JPEG, WebP or GIF (an SVG: svg.insert).`);
+    return { name: basename(full).replace(/\.[^.]+$/, ""), ...rest, data: (await file.readFile()).toString("base64") };
+  } finally {
+    await file.close();
+  }
+}
+
 /** The answer to one MCP request (null for a notification). `app(method, params)` asks canvast. `session` keeps what the agent said of
  *  itself at `initialize` (its name, as its program gives it): canvast shows it beside each action it does. */
 export async function handleMcp(msg, app, version = "0", session = {}) {
@@ -166,17 +199,19 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
     if (!TOOLS.includes(tool)) {
       const ids = tool.inputSchema.properties.command.enum;
       if (!ids.includes(args.command)) return text(`${name} runs one of: ${ids.join(", ")}.`, true);
-      const r = await app("run", { id: args.command, options: args.options ?? {}, ...on });
+      const r = await app("run", { id: args.command, options: await withFile(args.command, args.options ?? {}), ...on });
       return text(r, !r?.ok);
     }
     if (name === "command_list") return text(await commands(typeof args.filter === "string" ? args.filter : ""));
     if (name === "command_run") {
       if (typeof args.id !== "string") return text("command_run needs id.", true);
-      const r = await app("run", { id: args.id, options: args.options ?? {}, ...on });
+      const r = await app("run", { id: args.id, options: await withFile(args.id, args.options ?? {}), ...on });
       return text(r, !r?.ok);
     }
     if (!Array.isArray(args.steps)) return text("command_batch needs steps.", true);
-    const r = await app("batch", { steps: args.steps, stopOnError: args.stop_on_error !== false, details: args.details === true, ...on });
+    const steps = [];
+    for (const s of args.steps) steps.push(s?.options?.path === undefined ? s : { ...s, options: await withFile(s.id, s.options) });
+    const r = await app("batch", { steps, stopOnError: args.stop_on_error !== false, details: args.details === true, ...on });
     return text(r, !r?.ok);
   } catch (e) {
     return text(e.message, true);

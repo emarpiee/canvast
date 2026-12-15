@@ -92,15 +92,26 @@ describe("objects that follow a saved colour (ADR 0157)", () => {
     const a = paintedWith(path(), { fill: "#ff0000" }, { fill: "s1" }) as PathObject;
     expect(deserializeObject(JSON.parse(JSON.stringify(serializeObject(a)))).styles).toEqual({ fill: "s1" });
   });
-  it("undo after an update brings back the old paint with its link; refit is for an empty history only", () => {
+  it("undo after an update brings back the old paint with its link; an update is a step only when there are steps, whoever made them", () => {
     const doc = new DocumentStore();
     const a = paintedWith(path(), { fill: "#ff0000" }, { fill: "s1" }) as PathObject;
     doc.load([a]);
-    doc.refit(linkedUpdates(doc, [colour("s1", "#0000ff")]));
+    doc.refit("style", linkedUpdates(doc, [colour("s1", "#0000ff")]));
     expect((doc.get(a.id) as PathObject).fill).toBe("#0000ff");
     expect(doc.canUndo, "a quiet change leaves nothing to undo").toBe(false);
     doc.commit(doc.transaction("x", linkedUpdates(doc, [colour("s1", "#00ff00")])));
-    expect(() => doc.refit(linkedUpdates(doc, [colour("s1", "#ffffff")]))).toThrow();
+    // an AI agent changes the style while the steps are the person's: not a step of its own yet, but a history all the same (AA1)
+    const was = DocumentStore.actor;
+    DocumentStore.actor = () => "agent-1";
+    try {
+      expect(doc.canUndo).toBe(false);
+      doc.refit("style", linkedUpdates(doc, [colour("s1", "#ffffff")]));
+      expect((doc.get(a.id) as PathObject).fill).toBe("#ffffff");
+      doc.undo();
+    } finally {
+      DocumentStore.actor = was;
+    }
+    expect((doc.get(a.id) as PathObject).fill).toBe("#00ff00");
     doc.undo();
     expect((doc.get(a.id) as PathObject).fill).toBe("#0000ff");
   });

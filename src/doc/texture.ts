@@ -98,6 +98,8 @@ export interface TextureVary {
   readonly weights?: Readonly<Record<string, number>>;
   /** Objects: the motifs as big beside each other as they are on the canvas (absent: each as big as its tile). */
   readonly sizes?: "drawn";
+  /** Objects: which motif is in which cell, by the id of one of its items (null: none), as rows of a block that repeats, in place of an order. */
+  readonly cells?: readonly (readonly (string | null)[])[];
   /** The copies repeat after this many cells (absent: as many as they need, VARY_PERIOD at least): fewer, a smaller seamless tile. */
   readonly repeat?: number;
   readonly flip: boolean;
@@ -115,8 +117,9 @@ export const VARY_PERIOD = 16;
 /** The repeat for `n` places in a turn: a whole number of turns, so the turn does not jump where the block repeats (more than 16: 16), of the fillers' turn too when that is short. */
 export const varyPeriod = (v: TextureVary, n: number, tile: TileType = "rect", fillers = 0): number => {
   const even = (p: number): number => ((tile === "mirror" || tile === "pinwheel") && p % 2 ? 2 * p : p); // (those come round after two)
-  if (v.repeat) return even(v.repeat);
+  if (v.repeat && !v.cells) return even(v.repeat);
   const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a), both = (a: number, b: number): number => (a * b) / gcd(a, b);
+  if (v.cells) return even(both(v.cells.length, v.cells[0]!.length));
   const own = v.each ? Math.max(1, n) : 1, count = fillers && both(own, fillers) <= VARY_PERIOD ? both(own, fillers) : own;
   return even(count > VARY_PERIOD ? VARY_PERIOD : count * Math.ceil(VARY_PERIOD / count));
 };
@@ -254,13 +257,14 @@ function weighed(of: Uint16Array, seed: number, turn: readonly number[], period:
 }
 
 /** The copy in cell (i, j), tile `slot` of the cell (a brick grid has two), of a source of `motifs` objects, or the turn they come in (`turnOf`), or one arrangement. */
-export function copyAt(v: TextureVary, motifs: number | readonly number[], i: number, j: number, slot: number, tile: TileType = "rect", period = varyPeriod(v, typeof motifs === "number" ? motifs : motifs.length, tile)): Copy {
+export function copyAt(v: TextureVary, motifs: number | readonly number[], i: number, j: number, slot: number, tile: TileType = "rect", period = varyPeriod(v, typeof motifs === "number" ? motifs : motifs.length, tile), /** The motif of each cell of `v.cells` (-1: none). */ cells?: readonly (readonly number[])[]): Copy {
   const grid = gridOf(tile), turn = v.each ? (typeof motifs === "number" ? turnOf(motifs) : motifs) : [0], count = turn.length;
   const [a, b] = [mod(i, period), mod(j, period)];
   const r = (what: number): number => unit(v.seed, a, b, slot, what);
   if (v.skip > 0 && r(0) < v.skip) return { src: -1, dx: 0, dy: 0, rot: 0, k: 1, flip: false };
   // (stripes: one motif a row, in turn, or at random)
-  const src = tile === "stripes" ? turn[v.order === "shuffle" ? Math.floor(unit(v.seed, 0, b, 0, 1) * count) % count : b % count]!
+  // (cells: rows and columns as they are seen, two to a cell of the layout where every other one is moved half a tile)
+  const src = cells ? cells[(grid === "hex-h" ? 2 * b + slot : b) % cells.length]![(grid === "hex-v" ? 2 * a + slot : a) % cells[0]!.length]! : tile === "stripes" ? turn[v.order === "shuffle" ? Math.floor(unit(v.seed, 0, b, 0, 1) * count) % count : b % count]!
     : v.order === "apart" && count > 1 ? apartIn(v.seed, turn, period, grid)[(b * period + a) * (grid === "rect" ? 1 : 2) + slot]! : turn[v.order === "shuffle" ? Math.floor(r(1) * count) % count : mod(a + b + slot, count)]!;
   const spread = (what: number, by: number): number => (r(what) * 2 - 1) * by || 0; // (|| 0: no -0)
   let rot = spread(2, v.rotation);
@@ -286,7 +290,7 @@ export interface PlacedCopy {
 }
 
 /** What the copies are made of: the width ÷ height of each motif and filler, how big each motif is beside the biggest (absent: all the same), and how often it comes. */
-export interface Sizes { readonly main: readonly number[]; readonly filler: readonly number[]; readonly rel?: readonly number[]; readonly weights?: readonly number[] }
+export interface Sizes { readonly main: readonly number[]; readonly filler: readonly number[]; readonly rel?: readonly number[]; readonly weights?: readonly number[]; readonly cells?: readonly (readonly number[])[] }
 
 interface Scatter { readonly x: Float32Array; readonly y: Float32Array; /** How far the nearest one is, in cells across. */ readonly near: Float32Array; readonly gx: Float32Array; readonly gy: Float32Array }
 const scatters = new Map<string, Scatter>();
@@ -442,7 +446,7 @@ export function eachCopy(t: TexturePaint, l: Layout, sizes: Sizes, [i0, i1, j0, 
         else gaps.forEach(([gx, gy], s) => small(v.seed, a, b, slot + 2 * s, x + gx, y + gy, 0, i, j));
         return;
       }
-      const c = copyAt(v, turn, i, j, slot, t.tile, period);
+      const c = copyAt(v, turn, i, j, slot, t.tile, period, sizes.cells);
       if (c.src < 0 || !(sizes.main[c.src]! > 0)) return;
       let [w, h] = motif(c.src, l.tw, l.th), { rot, flip, k } = c, dx = c.dx * l.cw, dy = c.dy * l.ch;
       if (t.tile === "mirror") {
@@ -598,6 +602,9 @@ const idsOk = (v: unknown): v is string[] => Array.isArray(v) && v.length >= 1 &
 const isFillerValid = (v: unknown): boolean => typeof v === "object" && v !== null && idsOk((v as Record<string, unknown>)["ids"]) && fin((v as Record<string, unknown>)["size"], MIN_FILLER, 1) && [undefined, "between"].includes((v as Record<string, unknown>)["place"] as undefined) && [undefined, true].includes((v as Record<string, unknown>)["parts"] as undefined);
 
 const isAcrossValid = (v: unknown): boolean => typeof v === "object" && v !== null && fin((v as Record<string, unknown>)["angle"], -360, 360) && ["size", "skip", "fade"].every((k) => fin((v as Record<string, unknown>)[k], 0, 1));
+const CELL_TILES: readonly TileType[] = ["rect", "hex-h", "hex-v", "mirror", "pinwheel", "scatter"];
+const isCellsValid = (v: unknown): v is (string | null)[][] => Array.isArray(v) && v.length >= 1 && v.length <= MAX_REPEAT && v.every((r) => Array.isArray(r) && r.length === (v[0] as unknown[]).length && r.length >= 1 && r.length <= MAX_REPEAT && r.every((c) => c === null || (typeof c === "string" && c.length > 0)))
+  && varyPeriod({ ...noVary(), cells: v as string[][] }, 1) <= MAX_REPEAT && v.some((r) => (r as unknown[]).some((c) => c !== null));
 const isWeightsValid = (v: unknown): boolean => typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).length <= MAX_SOURCE_OBJECTS && Object.values(v).every((w) => Number.isInteger(w) && fin(w, 0, MAX_WEIGHT));
 
 function isVaryValid(v: unknown): v is TextureVary {
@@ -605,7 +612,7 @@ function isVaryValid(v: unknown): v is TextureVary {
   const r = v as Record<string, unknown>;
   return typeof r["each"] === "boolean" && fin(r["rotation"], 0, MAX_VARY_ROTATION) && fin(r["rotStep"], 0, 180) && fin(r["size"], 0, MAX_VARY_SIZE)
     && fin(r["jitter"], 0, MAX_VARY_JITTER) && VARY_ORDERS.includes(r["order"] as VaryOrder) && (r["gap"] === undefined || fin(r["gap"], 0, MAX_VARY_GAP)) && (r["colours"] === undefined || (Array.isArray(r["colours"]) && r["colours"].length >= 1 && r["colours"].length <= MAX_COLOURS && r["colours"].every((c) => typeof c === "string" && AVG.test(c)))) && typeof r["flip"] === "boolean"
-    && (r["weights"] === undefined || isWeightsValid(r["weights"])) && (r["sizes"] === undefined || r["sizes"] === "drawn") && (r["repeat"] === undefined || (Number.isInteger(r["repeat"]) && fin(r["repeat"], 1, MAX_REPEAT)))
+    && (r["weights"] === undefined || isWeightsValid(r["weights"])) && (r["cells"] === undefined || isCellsValid(r["cells"])) && (r["sizes"] === undefined || r["sizes"] === "drawn") && (r["repeat"] === undefined || (Number.isInteger(r["repeat"]) && fin(r["repeat"], 1, MAX_REPEAT)))
     && fin(r["skip"], 0, MAX_VARY_SKIP) && Number.isInteger(r["seed"]) && fin(r["seed"], 0, 2 ** 31);
 }
 
@@ -668,13 +675,28 @@ export function textureFrom(v: Readonly<Record<string, unknown>>, sources: (ids:
   if (t["vary"] !== undefined) {
     if (typeof t["vary"] !== "object") return bad("vary", "a set of named values");
     const base = { ...noVary(), each: src.kind === "objects", ...(start.vary ?? {}) }, r: Record<string, unknown> = { ...base, ...given(t["vary"] as Record<string, unknown>) };
-    const MORE = ["gap", "colours", "weights", "sizes", "repeat"];
+    const MORE = ["gap", "colours", "weights", "sizes", "repeat", "cells"];
     const extra = Object.keys(r).find((k) => !(k in base) && !MORE.includes(k));
     if (extra) return `"vary" has no "${extra}": ${[...new Set([...Object.keys(base), ...MORE])].join(", ")}.`;
     if (r["colours"] !== undefined && !(Array.isArray(r["colours"]) && r["colours"].length >= 1 && r["colours"].length <= MAX_COLOURS && r["colours"].every((c) => typeof c === "string" && AVG.test(c)))) return bad("vary.colours", `1 to ${MAX_COLOURS} colours (#rrggbb)`);
     if (r["sizes"] === "same") delete r["sizes"];
     else if (r["sizes"] !== undefined && r["sizes"] !== "drawn") return bad("vary.sizes", "same (each motif as big as a tile) or drawn (as big beside each other as they are on the canvas)");
     if (r["repeat"] !== undefined && !(Number.isInteger(r["repeat"]) && fin(r["repeat"], 1, MAX_REPEAT))) return bad("vary.repeat", `a whole number of cells, 1 to ${MAX_REPEAT}`);
+    if (r["cells"] !== undefined) {
+      if (src.kind !== "objects" || !isCellsValid(r["cells"])) return bad("vary.cells", `rows of ids, all as long: [["id", "id"], ["id", null]], null an empty cell; their rows and columns come round together within ${MAX_REPEAT} cells`);
+      if (!CELL_TILES.includes(t["tile"] as TileType)) return bad("vary.cells", `for a tile of ${CELL_TILES.join(", ")}`);
+      const named = new Map<string, string>();
+      for (const id of new Set(r["cells"].flat())) {
+        if (id === null) continue;
+        const items = sources([id]);
+        if (typeof items === "string") return items;
+        const own = items.find((i) => src.ids.includes(i));
+        if (!own) return `"${id}" of vary.cells is not among src's ids: name every motif there too.`;
+        named.set(id, own);
+      }
+      r["cells"] = r["cells"].map((row) => row.map((id) => (id === null ? null : named.get(id)!)));
+      r["each"] = true;
+    }
     if (r["weights"] !== undefined) {
       if (!isWeightsValid(r["weights"])) return bad("vary.weights", `how often each motif comes: {"its id": 0 (left out) to ${MAX_WEIGHT}, …}, whole numbers; what is not in it is 1`);
       const own: Record<string, number> = {}, each = src.kind === "objects" && src.parts;

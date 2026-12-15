@@ -8,7 +8,7 @@ import { makePng } from "../e2e/png";
 // @ts-expect-error (plain JavaScript, no types)
 import { cleanPath, cleanPaths, shareFolder } from "../../scripts/tools/tools-source.mjs";
 // @ts-expect-error (a build script, plain JavaScript)
-import { decodeFrames, encodeFrame, handleMcp, newCode, picturesOf, pageOrigin, startBridge } from "../../scripts/tools/agent-bridge.mjs";
+import { decodeFrames, encodeFrame, handleMcp, newCode, picturesOf, pageOrigin, startBridge, withFile } from "../../scripts/tools/agent-bridge.mjs";
 import { PassThrough } from "node:stream";
 import { connect as netConnect, type Socket } from "node:net";
 // @ts-expect-error (plain JavaScript, no types)
@@ -242,5 +242,19 @@ describe("canvast tools: the link to AI agents (mcp, ADR 0205)", () => {
     });
     await expect.poll(again, { timeout: 5000 }).toContain("101");
     second.close();
+  });
+});
+
+describe("a picture by its path", () => {
+  it("only a picture is read and handed on, with its name; anything else says why", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "canvast-path-")), png = join(dir, "My sketch.png"), text = join(dir, "notes.png");
+    writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0, 1, 2, 3]));
+    writeFileSync(text, "secret words, not a picture");
+    expect(await withFile("picture.insert", { path: png, x: 5 })).toEqual({ name: "My sketch", x: 5, data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 0, 1, 2, 3]).toString("base64") });
+    await expect(withFile("picture.insert", { path: text })).rejects.toThrow("not a PNG");
+    await expect(withFile("picture.insert", { path: join(dir, "gone.png") })).rejects.toThrow("no file");
+    await expect(withFile("picture.insert", { path: dir })).rejects.toThrow("not a file");
+    await expect(withFile("picture.insert", { path: "sketch.png" })).rejects.toThrow("whole path");
+    expect(await withFile("item.create", { path: png }), "no other command takes one").toEqual({ path: png });
   });
 });

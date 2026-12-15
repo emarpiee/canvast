@@ -10,7 +10,7 @@ import type { PenKind, PenLook, Taper } from "./pen-line";
 import { isGrainy } from "./pen-line";
 import { type Pt, cutPen, cutStroke } from "./stroke-cut";
 
-export interface PenChange { readonly kind?: PenKind; readonly taper?: Taper | null; readonly wobble?: number; readonly seed?: number; readonly flat?: boolean; readonly color?: string; readonly width?: number; /** 0 to 100. */ readonly smooth?: number }
+export interface PenChange { readonly kind?: PenKind; readonly taper?: Taper | null; readonly wobble?: number; readonly seed?: number; readonly flat?: boolean; readonly color?: string; /** Its colours along it; null: its one colour. */ readonly ramp?: readonly string[] | null; readonly fade?: boolean; readonly width?: number; /** 0 to 100. */ readonly smooth?: number }
 
 /** How see-through each pen is, and whether it darkens what is under it: what changing a stroke's pen changes with it. */
 const DARKENS: ReadonlySet<PenKind> = new Set(["marker", "highlighter"]);
@@ -18,10 +18,11 @@ const opacityOf = (k: PenKind): number => (k === "marker" ? 0.8 : k === "highlig
 
 /** The same stroke with another pen: what is not given stays; `px`: one px of the view, for a stroke that does not know it. */
 export function penChanged(o: StrokeObject, c: PenChange, px?: number): StrokeObject {
-  const was: PenLook = o.pen ?? { kind: "fine" }, kind = c.kind ?? was.kind, { taper: _t, wobble: _w, seed: _s, flat: _f, nib: _n, ...rest } = was;
+  const was: PenLook = o.pen ?? { kind: "fine" }, kind = c.kind ?? was.kind, { taper: _t, wobble: _w, seed: _s, flat: _f, nib: _n, ramp: _r, fade: _o, ...rest } = was, ramp = c.ramp === undefined ? (c.color ? undefined : was.ramp) : c.ramp, fade = c.fade ?? was.fade;
   const taper = c.taper === undefined ? was.taper : c.taper, wobble = c.wobble ?? was.wobble, flat = c.flat ?? was.flat, own = was.px ?? px;
   const pen: PenLook = {
     ...rest, kind, ...(own !== undefined ? { px: own } : {}), ...(taper ? { taper } : {}), ...(wobble ? { wobble } : {}), ...(flat && kind === "marker" ? { flat: true as const } : {}), ...(was.nib !== undefined && kind === "ink" ? { nib: was.nib } : {}),
+    ...(ramp ? { ramp } : {}), ...(fade ? { fade: true as const } : {}),
     ...(wobble || isGrainy(kind) ? { seed: c.seed ?? was.seed ?? 1 } : {}),
   };
   let next: StrokeObject = { ...o, pen, ...(c.color ? { color: c.color } : {}), ...(c.width ? { width: c.width } : {}) };

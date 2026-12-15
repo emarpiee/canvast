@@ -357,7 +357,8 @@ Give prints a soft drop shadow so they read as paper laid on a table.
 | Stacks | Reorder, hide, and **Copy** and **Paste adjustments** (the Adjust group of the Actions bar) to move a whole stack between objects. Each group has its own *Reset* |
 | Ranges | Past 100 where a stronger change means something: exposure, temperature, tint and the three primaries from -200 to 200, contrast, saturation and vibrance up to 200, blur up to 1600 (its slider goes to 400, its number on: near the end all of the object fades out, a glow or a haze), sharpen and grain up to 200, a shadow's blur and spread up to 400 and its offset to ±300 |
 | Saturation and gradient map | Change how colourful a colour is, never how light it looks (measured in OKLab): at *Saturation* -100 a yellow and a blue of one lightness become one grey, as light as they look. The **Gradient map** places each colour by that lightness too, so a grey keeps its place |
-| Blur types and pixelate | The blur's *Type*: **Soft**, **Motion** (with its *Angle*), **Zoom** or **Spin**, as wide as a soft blur of the same number. **Pixelate** makes square cells, a tenth of the object at 100 |
+| Blur types and pixelate | The blur's *Type*: **Soft**, **Motion** (with its *Angle*), **Zoom**, **Spin** or **To one side** (sharp at one side and softer towards the other, along its *Angle*; *Sharp side* is how soft the sharp one is), as wide as a soft blur of the same number. **Pixelate** makes square cells, a tenth of the object at 100 |
+| Surface | The surface of a material over an item's own colours, turned with it: **Noise**, **Paper**, **Canvas**, **Wool**, **Denim** or **Leather**, with its *Size* (how wide one repeat is, 100 the whole item; 0 is the usual) and *Variation* under its arrow. Smooth gradients no longer look like plastic |
 | Advanced controls | The arrow before Blur, Sharpen, Grain and Pixelate folds out their own settings (open ones stay open on this device). **Blur**: its type; for Motion the *Angle* and *Offset* (the streak behind or ahead instead of on both sides), for Zoom and Spin the *Centre across* and *down*; *Quality* (fewer or more copies). **Sharpen**: *Radius*, one to ten pixels. **Grain**: *Size* and *Colour* (grey to coloured). **Pixelate**: *Shape*, squares or round dots. Each starts where the adjustment was before, so nothing already made changes |
 | Shadows | A new shadow starts soft and a little below. Offset and blur are shares of the object's own size (an offset of 100 is a tenth of it), so a shadow looks the same at any zoom. A picture's pixels are not touched; its shadow is drawn beside it. A playing video shows no shadow (its paused frame does) |
 | On shapes, strokes and text | Applied to the object as drawn (fill, outline, gradient and texture together). A blur is a share of the object's size, so it does not change with zoom (far inside an object it stays at most about 330 px wide) |
@@ -3048,7 +3049,10 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Concealed folders | A view filter, not privacy: no password, nothing encrypted, the files stay readable on the disk. The canvas's font list and texture picker still offer their items |
 | Adjustment shapes | In an SVG, what is under one is written again through its filter; made into shapes again, it comes back as a plain path |
 | Saturation in SVG and video | An SVG and a playing video or GIF keep a colour's luminance when they take its colour away or place it on a gradient map, not how light it looks: the grey of a strong colour can differ a little from the canvas's |
-| Blur types, pixelate | An SVG writes a motion, zoom or spin blur as a soft one (its advanced settings with it) and leaves out pixelate; a playing video or GIF shows a soft blur and no pixelate |
+| Blur types, pixelate | An SVG writes a motion, zoom, spin or one-sided blur as a soft one (its advanced settings with it) and leaves out pixelate and the surface; a playing video or GIF shows a soft blur, no pixelate and no surface |
+| Surface | Kept as a share of the item's size; seen from so far that one repeat is under 24 px, it is not drawn |
+| Colours along a pen's line | By command only (`colors`, `fade`); outlined or made a path, the line has one colour |
+| Pictures by path | Only through the canvast tools, which read the file on the agent's own computer; 20 MB at most |
 | Text in a shape | While typing, the lines are straight, in a box in the shape; they take the shape's flow when you finish |
 | Text in a shape | A text moved on its own goes back into its shape; on a turned balloon the words stay upright |
 | Text on a path | A text set along a path by an older version does not follow it until it is set again |
@@ -3095,7 +3099,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Adjustment shapes | SVG cannot read what lies behind a shape: an exported SVG writes what is under an adjustment shape again, through its adjustments, cut by its outline (other programs show it as on the canvas). Made into shapes again in this app, the copy is left out and the adjustment shape comes back as a plain path, which cannot be one. A blur over a large, busy area is drawn again whenever what is under it changes |
 | Adjustment shapes over much of the view | A blur or sharpen still slows panning a little (a frame about 25 to 40 ms on a test machine); grain, pixelate and the colour adjustments pan smoothly |
 | Saturation in SVG and video | A filter cannot measure OKLab lightness: an exported SVG and a playing video or GIF take saturation away (and place colours on a gradient map) by luminance in linear light, the closest a filter comes. A strong colour's grey can then differ a little from the one on the canvas, which keeps its OKLab lightness |
-| Blur types, pixelate | SVG has only a soft blur: a motion, zoom or spin blur is written as a soft one of the same width, and pixelate is left out (the exported picture formats draw both). A playing video or GIF is adjusted by the browser's own filter, which has a soft blur only and no pixelate; its paused frame shows them |
+| Blur types, pixelate | SVG has only a soft blur: a motion, zoom, spin or one-sided blur is written as a soft one of the same width, and pixelate and the surface are left out (the exported picture formats draw both). A playing video or GIF is adjusted by the browser's own filter, which has a soft blur only and no pixelate; its paused frame shows them |
 | Clipboard | Ctrl+C keeps the real objects for pasting back only while nothing else was copied: a picture copied for other apps pastes back as the objects only if the window kept the focus and the app copied nothing else in between (otherwise it comes back as a new picture, and shapes as an SVG import or a picture). A copy of a single picture, GIF or video is one PNG (a GIF or video is its current frame); files such as audio and PDF cannot be put on the system clipboard by a web page; Cut puts text only |
 | Video | Only what the built-in browser engine plays: HEVC (H.265) video, the format of many phones, does not play in the desktop app or in most browsers (the viewer says so; *Open externally* plays it in the system's player), and shows as a card on Firefox for Android (it still plays from the player) |
 
@@ -3377,8 +3381,10 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | Command | What it does |
 | --- | --- |
 | `item.create` | A shape, a sheet or a text at a place and size, with its fill, outline colour, outline `width` and `dash` (solid, dashed, dotted), `name`, `opacity`, and a text's `font` (by name) and `size` |
-| `stroke.create`, `strokes.create` | A line drawn with any pen through points, as wide as `width` says, each point with its pressure if wanted; `smooth` curves it through them, `taper` thins its ends, `wobble` shakes it. `objects` lays your own items along it instead. Several lines are one undo step and one named group |
+| `stroke.create`, `strokes.create` | A line drawn with any pen through points, as wide as `width` says, each point with its pressure if wanted; `smooth` curves it through them, `taper` thins its ends, `wobble` shakes it; `colors` change along it from start to end, see-through ones too, and `fade` makes it as see-through as it is pressed lightly; `above` and `below` put it beside an item. `objects` lays your own items along it instead. Several lines are one undo step and one named group |
 | `stroke.setPen`, `stroke.erase` | Another pen, width, taper or shake for strokes already drawn, or their lines smoothed; a part of strokes erased along a line |
+| `strokes.inShape` | Hair, fur, grass or threads: up to 2,000 fine lines that begin inside a shape, in one group. Their direction (or lines they follow), length, curl, range of colours and a seed |
+| `path.blend` | Shapes between two shapes, from the outline and colour of one to the other's: with enough steps no edge is seen |
 | `paint.set` | The fill or outline: a colour, a gradient, or an **objects fill** of the canvas's own items, live: each item, group or sheet is one motif. An outline takes one too, and a text's letters |
 | `edit.linkedCopy`, `fill.makeTile` | A copy that follows its original; one seamless tile of a shape's objects fill, in free room or at `x`, `y` (on a `sheet`), repeating after as many motifs as `cells` says |
 | `bool.union` and the other three | The group they make (its id) and the shape in it |
@@ -3387,9 +3393,10 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `read.styles`, `style.select`, `style.detach`, `style.merge` | The saved styles with their values and how many items follow each; the items that follow one; items taken off theirs; two made one. `style.apply` and `style.applyColour` take `ids`, and a paint can be a style: `{"style": id}`, as can a stop of a gradient and the background and colours of an objects fill |
 | `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn; `above` and `below` put it beside an item in the layers. The answer lists its named parts with their ids. Gradients, opacity and clip paths are kept; what would run or reach outside it (scripts, links) is taken out |
 | `path.getNodes`, `path.setNodes` | A path's points and curve handles, read and set |
-| `picture.insert` | A picture from its data (PNG, JPEG, WebP, GIF), `locked` and see-through if wanted, to draw over. Its file goes into the library, so canvast asks you first |
+| `picture.insert` | A picture from a file (`path`), from the library (`asset`) or from its data (PNG, JPEG, WebP, GIF), `locked` and see-through if wanted, to draw over. Its file goes into the library, so canvast asks you first |
 | `picture.trace` | A picture as flat colour shapes over it: 2 to 32 colours, three levels of detail |
-| `item.setEffects` | Blur, a drop shadow and an inner shadow, for soft shading |
+| `item.setEffects` | Blur, a drop shadow and an inner shadow, for soft shading, as shares of each item's size or in px (`unit`), so a small item is as soft as a large one; `towards` makes a blur soft on one side only; `surface` gives the fill a material |
+| `text.setWords` | Other words in a text already there, its look kept |
 | `item.rotate` | Items turned `by` an angle, or each set `to` one |
 | `item.move` | Items (`ids`) to a place on the view (`x`, `y`) or by an amount (`dx`, `dy`), one undo step |
 | `item.size` | Items to a width and height; one of the two alone keeps the proportions |
@@ -3399,7 +3406,9 @@ What is on the canvas is read without changing anything:
 
 | Command | What it gives |
 | --- | --- |
-| `read.image` | A picture of the view, of a `sheet` or of some items, as an MCP image. It is saved nowhere; hidden items are left out |
+| `read.colour` | The colours at points, or an area's average and main colours |
+| `read.compare` | A drawing and its reference side by side at one height, or a picture of where they differ and by how much |
+| `read.image` | A picture of the view, of a `sheet`, of some items or of one `area`, as an MCP image. It is saved nowhere; hidden items are left out |
 | `read.item` | Items in full: their place (on their sheet too), order, rotation, opacity, look, a text's words, style and where its letters are. Sizes are the px of the sheet it is on, or of the view |
 | `read.groups` | The groups: name, how many items, sheet and place |
 | `read.fonts` | The fonts a text can be set in, with their kind (handwriting, serif…) when the font says; `filter` keeps those with some words |

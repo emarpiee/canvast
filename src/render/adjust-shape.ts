@@ -12,6 +12,8 @@ import { adjustInto } from "./adjust-image";
 import { morphFilter, playingFilter } from "./adjust-filter";
 import { withClipExtra } from "./draw-objects";
 import { pixelCell, pixelateInto, typedBlur } from "./blur-types";
+import { surfaceInto } from "./surface";
+import { radiansFromAngle } from "../core/angle";
 
 /** Largest scratch layer (device px at its own resolution): a bigger one is made smaller and drawn scaled up (what is blurred is smooth). */
 const MAX_PIXELS = 4_000_000;
@@ -99,6 +101,9 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
   };
+  // (where the whole object is on the layer: what runs from one side of it to the other, or lies on it, stays with it as the view moves)
+  const whole = { x0: (po.box.minX * t.a + t.e - x0) / s, y0: (po.box.minY * t.d + t.f - y0) / s, x1: (po.box.maxX * t.a + t.e - x0) / s, y1: (po.box.maxY * t.d + t.f - y0) / s, turn: radiansFromAngle(po.obj.rot ?? 0) };
+  const placed = [whole.x0, whole.y0, whole.x1, whole.y1].every((v) => Math.abs(v) < 1e7) ? whole : { x0: 0, y0: 0, x1: w, y1: h, turn: 0 };
   let out: HTMLCanvasElement;
   // (a blur of another type is made after the colour, from copies of the layer: the filter then has no blur of its own)
   const typed = colour && a.blurType && maxBlur(a) ? a.blurType : null;
@@ -123,11 +128,12 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
     const c = (layers[base] ??= document.createElement("canvas"));
     c.width = w;
     c.height = h;
-    if (!adjustInto(c, draw, a, refDev, from)) return body(ctx);
+    if (!adjustInto(c, draw, a, refDev, from, placed)) return body(ctx);
     out = c;
   }
-  if (typed && gpu) out = typedBlur(out, typed, (maxBlur(a) / 100) * 0.02 * refDev, a);
+  if (typed && gpu) out = typedBlur(out, typed, (maxBlur(a) / 100) * 0.02 * refDev, a, placed);
   if (colour && a.pixelate && gpu) pixelateInto(out, pixelCell(a.pixelate, refDev), a.pixelShape === "dots", from);
+  if (colour && gpu) for (const l of layersOf(a)) surfaceInto(out, l, refDev, { x: placed.x0, y: placed.y0 }, placed.turn);
   const inner = shadowOf(a, "inner");
   if (inner) {
     // the inside of the edge: what is not under the object (made smaller by the spread) moved by the offset, blurred, kept where the object is

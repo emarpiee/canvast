@@ -58,6 +58,8 @@ interface Field {
 
 /** Vary (ADR 0173): the values of the texture, or none varied yet. */
 const varied = (t: TexturePaint): TextureVary => t.vary ?? noVary();
+/** Without a motif named for each cell: an order is chosen instead. */
+const noCells = (t: TexturePaint): TexturePaint => { const { cells: _c, ...vary } = varied(t); return { ...t, vary }; };
 const withVary = (t: TexturePaint, patch: Partial<TextureVary>): TexturePaint => ({ ...t, vary: { ...varied(t), ...patch } });
 const SEED_MAX = 2 ** 31 - 1;
 const newSeed = (): number => 1 + Math.floor(Math.random() * (SEED_MAX - 1));
@@ -119,7 +121,7 @@ const VARY_CHOICES: readonly Choice[] = [
     const { parts: _p, ...src } = t.src;
     return withVary({ ...t, src: v === "parts" ? { ...src, parts: true } : src }, { each: v !== "all" });
   } },
-  { key: "vorder", label: "Order", tiled: true, objects: true, items: [["sequence", "In turn"], ["shuffle", "Shuffled"], ["apart", "Never side by side"]], get: (t) => varied(t).order, set: (t, v) => withVary(t, { order: v as VaryOrder }) },
+  { key: "vorder", label: "Order", tiled: true, objects: true, items: [["sequence", "In turn"], ["shuffle", "Shuffled"], ["apart", "Never side by side"]], get: (t) => varied(t).order, set: (t, v) => withVary(noCells(t), { order: v as VaryOrder }) },
   { key: "vsizes", label: "Motif sizes", tiled: true, objects: true, items: [["same", "All the same"], ["drawn", "As drawn"]], get: (t) => varied(t).sizes ?? "same", set: (t, v) => { const { sizes: _s, ...rest } = varied(t); return { ...t, vary: v === "drawn" ? { ...rest, sizes: "drawn" } : rest }; } },
   { key: "vgap", label: "Overlap", tiled: true, items: [["may", "Allowed"], ["never", "Never"]], get: (t) => (varied(t).gap === undefined ? "may" : "never"), set: (t, v) => { const { gap, ...rest } = varied(t); return { ...t, vary: v === "never" ? { ...rest, gap: gap ?? 0.05 } : rest }; } },
   { key: "vflip", label: "Random flip", tiled: true, items: [["no", "No"], ["yes", "Yes"]], get: (t) => (varied(t).flip ? "yes" : "no"), set: (t, v) => withVary(t, { flip: v === "yes" }) },

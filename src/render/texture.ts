@@ -437,6 +437,8 @@ const PIECES_PX = 16_000_000;
 function piecesOf(o: PathObject, t: TexturePaint, px: number): Pieces | null {
   if (!host) return null;
   const main: Piece[] = [], filler: Piece[] = [], versions: string[] = [], weights: number[] = [], long: number[] = [];
+  /** Which motif an item is in, for the cells that name one. */
+  const whose = new Map<string, number>();
   let pending = false, colours = 1;
   const v = varyOf(t);
   const add = (to: Piece[], ids: readonly string[], size: number, paints: readonly (string | undefined)[]): boolean => {
@@ -464,6 +466,7 @@ function piecesOf(o: PathObject, t: TexturePaint, px: number): Pieces | null {
       const size = Math.max(16, Math.min(px, Math.floor(Math.sqrt(PIECES_PX / (groups.length * colours + small.length)))));
       for (const ids of groups) {
         if (!add(main, ids, size, paints)) continue;
+        for (const id of ids) whose.set(id, weights.length);
         const own = v.weights && ids.find((id) => id in v.weights!);
         weights.push(own === undefined ? 1 : v.weights![own]!);
         if (v.sizes) long.push(host.longSide(ids));
@@ -474,7 +477,7 @@ function piecesOf(o: PathObject, t: TexturePaint, px: number): Pieces | null {
     drawing.pop();
   }
   const most = Math.max(...long);
-  return main.length ? { main, colours, filler, sizes: { ...(v.each && v.weights ? { weights } : {}), ...(v.each && long.length ? { rel: long.map((l) => Math.max(0.02, 2 ** (l - most))) } : {}), main: main.filter((_, k) => k % colours === 0).map((x) => x.aspect), filler: filler.map((x) => x.aspect) }, pending, version: versions.join(",") } : null;
+  return main.length ? { main, colours, filler, sizes: { ...(v.each && v.weights ? { weights } : {}), ...(v.each && v.cells ? { cells: v.cells.map((r) => r.map((id) => (id === null ? -1 : (whose.get(id) ?? -1)))) } : {}), ...(v.each && long.length ? { rel: long.map((l) => Math.max(0.02, 2 ** (l - most))) } : {}), main: main.filter((_, k) => k % colours === 0).map((x) => x.aspect), filler: filler.map((x) => x.aspect) }, pending, version: versions.join(",") } : null;
 }
 const pieceFor = (got: Pieces, c: PlacedCopy): Piece | undefined => (c.filler ? got.filler[c.src] : got.main[c.src * got.colours + (got.colours > 1 ? c.colour : 0)]);
 

@@ -10,6 +10,7 @@ import { ARROW_LEN, miterLimitOf } from "../doc/path";
 import type { Arrow, FlatPath } from "../doc/path";
 import { canvasPaint, pictureBox } from "./gradient";
 import { drawGrainCore, grainPaint } from "./grain";
+import { drawAlong } from "./along";
 import { exactStrokeCoverage } from "./stroke-coverage";
 import { adjustHex, adjustPixel, cropOf, isNeutral } from "../doc/adjust";
 import { playingFilter } from "./adjust-filter";
@@ -421,12 +422,13 @@ function stepShape(flats: readonly FlatPath[]): Path2D {
 
 /** A path at a steady zoom step with plain colours: drawn from the step's shape under its scale, no point moved (B55). */
 function stepDrawable(po: ProjectedObject, o: PathObject): boolean {
-  return !!po.step && !o.grain && !po.regionFills && !po.strokePolys && (o.fill === null || typeof o.fill === "string") && (o.stroke === null || (typeof o.stroke === "string" && !o.dash && !o.arrowStart && !o.arrowEnd && !alignOf(o)));
+  return !!po.step && !o.grain && !o.along && !po.regionFills && !po.strokePolys && (o.fill === null || typeof o.fill === "string") && (o.stroke === null || (typeof o.stroke === "string" && !o.dash && !o.arrowStart && !o.arrowEnd && !alignOf(o)));
 }
 
 export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp: Viewport): void {
   const o = po.obj as PathObject;
-  const body = (c: CanvasRenderingContext2D): void => {
+  const body = (c: CanvasRenderingContext2D): void => (o.along ? drawAlong(c, po, o, plain) : plain(c));
+  const plain = (c: CanvasRenderingContext2D): void => {
     if (stepDrawable(po, o)) {
       const { flats, k, ox, oy } = po.step!;
       const shape = stepShape(flats);

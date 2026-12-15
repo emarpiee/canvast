@@ -22,6 +22,24 @@ describe("patterns of whole motifs", () => {
     expect(motifsOf(doc, ["a", "b", "c", "s", "d"])).toEqual([["a", "b"], ["c"], ["s", "d"]]);
     expect(motifsOf(doc, ["a", "b"])).toEqual([["a", "b"]]);
     expect(motifsOf(of([{ id: "a", groups: ["all", "cat"] }, { id: "b", groups: ["all", "cat"] }, { id: "c", groups: ["all", "fish"] }]), ["a", "b", "c"])).toEqual([["a", "b"], ["c"]]);
+    // loose items beside a group, all in one group round them: each is still one, never joined into a row of dots (CC1)
+    expect(motifsOf(of([{ id: "star", groups: ["all"] }, { id: "p1", groups: ["all", "paw"] }, { id: "p2", groups: ["all", "paw"] }, { id: "ring", groups: ["all"] }]), ["star", "p1", "p2", "ring"])).toEqual([["star"], ["p1", "p2"], ["ring"]]);
+  });
+
+  it("cells name the motif of each place, in rows and columns as they are seen, and repeat as a block; an empty one stays empty", () => {
+    const at = (tile: TileType, cells: number[][]) => { const v = { ...noVary(), cells: cells.map((r) => r.map(String)) }; return (i: number, j: number, s = 0) => copyAt(v, 4, i, j, s, tile, varyPeriod(v, 4, tile), cells).src; };
+    const grid = at("rect", [[0, 1, 2], [3, -1, 0]]);
+    expect([0, 1, 2, 3].map((i) => grid(i, 0))).toEqual([0, 1, 2, 0]);
+    expect([0, 1, 2].map((i) => grid(i, 3))).toEqual([3, -1, 0]);
+    // (half-drop: the columns are the two of each layout cell in turn; brick rows: so are the rows)
+    const drop = at("hex-v", [[0, 1, 2]]), brick = at("hex-h", [[0], [1], [2]]);
+    expect([drop(0, 0, 0), drop(0, 0, 1), drop(1, 0, 0), drop(1, 0, 1)]).toEqual([0, 1, 2, 0]);
+    expect([brick(0, 0, 0), brick(0, 0, 1), brick(0, 1, 0), brick(0, 1, 1)]).toEqual([0, 1, 2, 0]);
+    const make = (cells: unknown, tile = "hex-v") => textureFrom({ type: "texture", src: { kind: "objects", ids: ["a", "b"] }, tile, vary: { cells } }, (ids) => ids, () => "#123456");
+    expect(make([["a", "b"], ["b", null]])).toMatchObject({ vary: { each: true, cells: [["a", "b"], ["b", null]] } });
+    expect(make([["a", "z"]])).toContain("not among src");
+    expect(make([["a", "b"], ["a"]])).toContain("vary.cells");
+    expect(make([["a"]], "rings")).toContain("vary.cells");
   });
 
   it("taken apart: each shape of a group or on a sheet is one; the sheet itself is none", () => {

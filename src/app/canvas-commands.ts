@@ -22,6 +22,8 @@ export interface ItemRow {
   pattern?: { generator: string; settings: Readonly<Record<string, number | string | boolean>>; unitPx: number };
 }
 export const ITEMS_MAX = 1000;
+/** Which items `read.items` starts from: what is asked of a sheet is all that is on it. */
+const listed = (o: Options): "all" | "view" => (o["all"] === true || o["sheet"] !== undefined ? "all" : "view");
 export const MAKE_KINDS = ["rect", "ellipse", "line", "polygon", "star", "sheet", "text"] as const;
 export type MakeKind = (typeof MAKE_KINDS)[number];
 
@@ -45,7 +47,7 @@ export interface CanvasActions {
   /** The keys of a command now (Settings > Shortcuts). */
   keys(id: string): string;
   /** The items on the view, every item of the canvas (at most `ITEMS_MAX`), or the selected ones, as an outside caller reads them. */
-  items(which: "view" | "all" | "selection"): { rows: ItemRow[]; total: number };
+  items(which: "view" | "all" | "selection", /** Only some of them: on a sheet, of a kind, named so; from which one, and how many. */ only?: Options): { rows: ItemRow[]; total: number };
   /** The view's size in px (where `item.create` places things). */
   viewSize(): { width: number; height: number };
   /** Make a shape, a sheet or a text in the box `b` (px of the view), as its tool makes it, selected. Whether it could. */
@@ -331,7 +333,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
       { name: "w", type: "number", doc: "its width in px (default 240; a line goes from x, y to x + w, y + h)", min: -100000, max: 100000 },
       { name: "h", type: "number", doc: "its height in px (default 160)", min: -100000, max: 100000 },
       { name: "units", type: "choice", doc: "what w and h are: view (default: px as the view is zoomed now) or full (px at 100%, whatever the zoom)", choices: ["view", "full"] },
-      { name: "text", type: "text", doc: "a text's words (Markdown)" },
+      { name: "text", type: "text", doc: "a text's words (Markdown: a line break alone joins two lines, an empty line between them starts a new one)" },
       { name: "fill", type: "json", doc: `its fill: a colour (#rrggbb), null for none, a saved style it then follows ({"style": id}), or ${GRADIENT_DOC}, or ${PATTERN_DOC} (default: the shape tool's, a sheet's white); a text's: the colour of its words` },
       { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, or null for none (default: the shape tool's; a sheet's none)" },
       { name: "width", type: "number", doc: "its outline's width in px (default: the shape tool's)", min: 0.5, max: 128 },
@@ -374,9 +376,9 @@ export function canvasCommands(a: CanvasActions): Command[] {
       return error ? { ok: false, error } : r;
     }, { options: [IDS, { name: "percent", type: "number", doc: "how big (200: twice)", required: true, min: 1, max: 10000 }], words: "resize size bigger smaller enlarge" }),
     cmd("read.items", "Read", "List the items", "Their id, kind, name and place on the view", "read", canvas, (o) => {
-      const { rows, total } = a.items(o["all"] === true ? "all" : "view");
-      return { ok: true, value: { items: rows, total }, ...(rows.length < total ? { note: `The first ${rows.length} of ${total}.` } : {}) };
-    }, { unlisted: true, files: (o) => a.items(o["all"] === true ? "all" : "view").rows.some((r) => r.kind === "image"), options: [{ name: "all", type: "boolean", doc: `every item of the canvas, not only those on the view (at most ${ITEMS_MAX.toLocaleString()})` }] }),
+      const { rows, total } = a.items(listed(o), o), from = Number(o["offset"] ?? 0);
+      return { ok: true, value: { items: o["brief"] === true ? rows.map(({ id, kind, name }) => ({ id, kind, name })) : rows, total }, ...(rows.length < total ? { note: rows.length ? `${from + 1} to ${from + rows.length} of ${total}${from + rows.length < total ? `: the next from offset ${from + rows.length}` : ""}.` : `There are only ${total}.` } : {}) };
+    }, { unlisted: true, files: (o) => a.items(listed(o), o).rows.some((r) => r.kind === "image"), options: [{ name: "all", type: "boolean", doc: `every item of the canvas, not only those on the view (at most ${ITEMS_MAX.toLocaleString()} at once)` }, { name: "sheet", type: "id", doc: "only what is on this sheet, on the sheets on it too" }, { name: "kind", type: "text", doc: "only this kind: text, stroke, path, image, sheet, rect, ellipse, line, polygon, star" }, { name: "filter", type: "text", doc: "only those with all these words in their name" }, { name: "limit", type: "number", doc: `how many at most (default ${ITEMS_MAX.toLocaleString()})`, min: 1, max: ITEMS_MAX }, { name: "offset", type: "number", doc: "from which one, for the next part of a long list (default 0)", min: 0, max: 1e7 }, { name: "brief", type: "boolean", doc: "only id, kind and name" }] }),
     cmd("read.selection", "Read", "List selected items", "Their id, kind, name and place on the view", "read", canvas, () => {
       const { rows, total } = a.items("selection");
       return { ok: true, value: { items: rows, total } };

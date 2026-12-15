@@ -112,6 +112,8 @@ export interface ToolbarActions {
   /** Where the one picked object on a sheet is and how big, in per cent of the sheet (null: none is), and moving or resizing it. */
   boxOnSheet(): { x: number; y: number; w: number; h: number; resizable: boolean; /** The sheet, in px at 100%. */ sheet: { w: number; h: number } } | null;
   moveOnSheet(x: number, y: number, final?: boolean): void;
+  /** Several items on one sheet, a group, put there as one; why not, or null. */
+  placeOnSheet(x: number, y: number, percent: boolean): string | null;
   /** Whether the picked sheet scales what is on it when it is resized, and the switch for it (a property of the sheet). */
   sheetScale(): boolean;
   /** Auto layout (ADR 0186) of the one picked sheet (null: none, or it has none), with the screen px per unit of the sheet (its lengths are shown in px), and changing it. */
@@ -713,7 +715,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     }),
     ...(["bold", "italic", "underline"] as const).map((k) => prop(`text.${k}`, k[0]!.toUpperCase() + k.slice(1), `Every word of the selected texts, on or off (Ctrl+${k[0]!.toUpperCase()})`, [], () => void textStyle({ emphasis: { k } }), () => sel() ?? (actions.selectedTextStyle() ? null : "Select a text."))),
     prop("item.setPin", "Pin to sheet", "Where it stays when its sheet is resized", [{ name: "h", type: "text", doc: "left, right, both, centre or scale" }, { name: "v", type: "text", doc: "top, bottom, both, centre or scale" }], (o) => actions.setPin({ ...(typeof o["h"] === "string" ? { h: o["h"] } : {}), ...(typeof o["v"] === "string" ? { v: o["v"] } : {}) })),
-    prop("item.moveOnSheet", "Place on sheet", "From its sheet's corner, in px or percent", [num("x", "from the left"), num("y", "from the top"), UNIT, LIVE], (o) => oneOnSheet() ?? actions.moveOnSheet(...inPercent(o, "x", "y"), kept(o))),
+    prop("item.moveOnSheet", "Place on sheet", "One item or a group, in px or percent", [num("x", "from the left"), num("y", "from the top"), UNIT, LIVE], (o) => { if (actions.boxOnSheet()) return actions.moveOnSheet(...inPercent(o, "x", "y"), kept(o)); const why = actions.placeOnSheet(Number(o["x"]), Number(o["y"]), o["unit"] === "percent"); return why ? { ok: false, error: why } : { ok: true }; }),
     prop("item.resizeOnSheet", "Size on sheet", "Its width and height, in px or percent", [num("w", "width", 0), num("h", "height", 0), UNIT, LIVE], (o) => oneOnSheet(true) ?? actions.resizeOnSheet(...inPercent(o, "w", "h"), kept(o))),
     prop("sheet.setRatio", "Set sheet shape", "Its width over its height (16:9 is 1.778)", [num("ratio", "width over height", 0.01, 100)], (o) => actions.setSheetRatio(Number(o["ratio"]), true), () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),
     prop("sheet.turn", "Turn sheet", "Portrait to landscape, or back", [], () => { const now = actions.sheetRatio(); if (now !== null) actions.setSheetRatio(1 / now, true); }, () => sel() ?? (actions.sheetRatio() === null ? "Select a sheet." : null)),

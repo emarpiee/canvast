@@ -4,7 +4,8 @@
  * is a 3 x 3 unsharp mask; grain is the same noise on every draw (it is fixed to the pixel, not to the time).
  */
 import { grainSizePx, sharpenRadiusPx } from "./adjust-filter";
-import { pixelCell, pixelateInto, typedBlur } from "./blur-types";
+import { type Box, pixelCell, pixelateInto, typedBlur } from "./blur-types";
+import { surfaceInto } from "./surface";
 import type { Adjust } from "../doc/adjust";
 import type { ImageObject } from "../doc/model";
 import { adjustKey, cropOf, isLayerColourNeutral, layersOf, prepare } from "../doc/adjust";
@@ -57,18 +58,18 @@ function boxBlur(d: Uint8ClampedArray, w: number, h: number, r: number): Float32
 /** Draw into `c` what `draw` paints, adjusted: blur while drawing, then the colour of every pixel, sharpening and grain. */
 /** `ref`: the size (px) a blur of 100 % is 2 % of; default the longer side of `c` (a shape passes its own, so blur does not depend on what part of it is drawn). */
 /** `at`: where `c`'s first pixel is from where grain and pixel cells start (see `pixelateInto`); none: from `c`'s corner. */
-export function adjustInto(c: HTMLCanvasElement, draw: (g: CanvasRenderingContext2D) => void, a: Adjust, ref?: number, at?: { x: number; y: number }): boolean {
+export function adjustInto(c: HTMLCanvasElement, draw: (g: CanvasRenderingContext2D) => void, a: Adjust, ref?: number, at?: { x: number; y: number }, /** Where the whole object is on `c` (px) and how far it is turned; none: it is all of `c`, upright. */ whole?: Box & { turn: number }): boolean {
   // a stack: the first layer is made from the picture, each next one from the result before it
   const layers = layersOf(a);
   if (layers.length > 1) {
-    if (!adjustInto(c, draw, single(layers[0]!), ref, at)) return false;
+    if (!adjustInto(c, draw, single(layers[0]!), ref, at, whole)) return false;
     for (const l of layers.slice(1)) {
       const prev = document.createElement("canvas");
       prev.width = c.width;
       prev.height = c.height;
       prev.getContext("2d")!.drawImage(c, 0, 0);
       c.getContext("2d")!.clearRect(0, 0, c.width, c.height);
-      if (!adjustInto(c, (g) => g.drawImage(prev, 0, 0), single(l), ref, at)) return false;
+      if (!adjustInto(c, (g) => g.drawImage(prev, 0, 0), single(l), ref, at, whole)) return false;
     }
     return true;
   }
@@ -81,7 +82,7 @@ export function adjustInto(c: HTMLCanvasElement, draw: (g: CanvasRenderingContex
   g.filter = "none";
   if (a.blur && a.blurType) {
     // (a blur of another type, ADR 0189: from copies of what was drawn)
-    const blurred = typedBlur(c, a.blurType, sigma, a);
+    const blurred = typedBlur(c, a.blurType, sigma, a, whole);
     g.clearRect(0, 0, w, h);
     g.drawImage(blurred, 0, 0);
   }
@@ -129,6 +130,7 @@ export function adjustInto(c: HTMLCanvasElement, draw: (g: CanvasRenderingContex
   }
   g.putImageData(img, 0, 0);
   if (a.pixelate) pixelateInto(c, pixelCell(a.pixelate, ref ?? Math.max(w, h)), a.pixelShape === "dots", at);
+  surfaceInto(c, a, ref ?? Math.max(w, h), whole && { x: whole.x0, y: whole.y0 }, whole?.turn);
   return true;
 }
 
@@ -162,7 +164,7 @@ export function adjustedSource(src: RasterSource, a: Adjust): { img: CanvasImage
 }
 
 /** Whether a stack changes only colours (each pixel on its own): no blur, sharpening, grain or pixelation, which need the pixels round it. */
-export const colourOnly = (a: Adjust): boolean => layersOf(a).every((l) => !l.blur && !l.sharpen && !l.grain && !l.pixelate);
+export const colourOnly = (a: Adjust): boolean => layersOf(a).every((l) => !l.blur && !l.sharpen && !l.grain && !l.pixelate && !l.surfaceStrength);
 
 /**
  * The colours of a window of source pixels (`x`, `y`, `w` x `h`, in the source's full-size pixels) as the adjusted picture has them: for a picture

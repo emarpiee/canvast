@@ -415,6 +415,8 @@ export interface PathObject extends ObjectBase {
   readonly params?: ShapeParams;
   /** Never stored: the paper's grain of a pen's line as it is drawn (doc/pen-line.ts): how big in local units, and the darker line in its middle. */
   readonly grain?: { readonly size: number; readonly seed: number; readonly core: readonly SubPath[]; readonly coarse: boolean };
+  /** Never stored: the colours along a pen's line as it is drawn: the middle of the line, half its width there, and its colour from there on. */
+  readonly along?: { readonly x: readonly number[]; readonly y: readonly number[]; readonly r: readonly number[]; readonly c: readonly string[] };
   /** The result of the boolean group with this id (ADR 0103): derived from the group's members, recomputed with every change to them. */
   readonly result?: string;
 }

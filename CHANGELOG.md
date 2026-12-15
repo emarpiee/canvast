@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.134 — Shading and looking closely (2026-12-16)
+
+- **Added:** a blur soft on one side only, and a surface over any fill: noise, paper, canvas, wool, denim or leather ([Adjust](README.md#adjust))
+- **Added:** for AI agents: hair, fur and grass in one command, soft steps between two shapes, colours and opacity along a pen's line, a picture from a file or the library, one area as a picture, colours read, a drawing compared with its reference, the words of a text changed ([What an agent can draw](README.md#ai-agents))
+- **Fixed before release:** a saved style changed by an AI agent while only your own steps could be undone failed, and its shapes kept the old colour ([Styles](README.md#styles))
+- **Fixed before release:** loose small motifs of a pattern, all in one group, came out as a row of dots ([Pattern](README.md#pattern-and-guides))
+
+### For developers
+
+- `text.setWords`, `read.colour`, `read.compare`, `strokes.inShape`, `path.blend`; `area` of `read.image`; `path` and `asset` of `picture.insert` (the agent bridge reads the file); `unit`, `towards`, `sharp`, `surface` of `item.setEffects`; `colors`, `fade`, `above`, `below` of the stroke commands; `sheet`, `kind`, `filter`, `limit`, `offset`, `brief` of `read.items`; `vary.cells` of an objects fill; a group in `item.moveOnSheet`
+- `DocumentStore.refit` decides itself between a step and none, by everybody's history
+
 ## 1.4.133 — The app starts with the Styles panel open (2026-12-16)
 
 - **Fixed before release:** with the Styles panel left open, the app did not start: no tools and no keys ([Styles](README.md#styles))

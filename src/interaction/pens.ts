@@ -20,7 +20,7 @@ export const HAND_WIDTH: Readonly<Record<PenKind, number>> = { fine: 1, pencil: 
 export const FEELS: ReadonlySet<PenKind> = new Set(["ink", "brush", "pencil", "crayon", "watercolour"]);
 
 /** What a line can have with any pen. */
-export interface PenOptions { readonly taper?: Taper; readonly wobble?: number; readonly seed?: number; readonly flat?: true }
+export interface PenOptions { readonly taper?: Taper; readonly wobble?: number; readonly seed?: number; readonly flat?: true; readonly ramp?: readonly string[]; readonly fade?: true }
 
 export interface RawStroke extends PenOptions {
   /** x, y pairs. */
@@ -53,7 +53,7 @@ export function strokeOf(kind: PenKind, s: RawStroke, onDark = false): PenStroke
   const ways = s.tiltAz?.length && lean > TILT_UPRIGHT ? [...s.tiltAz].sort((a, b) => a - b)[s.tiltAz.length >> 1] : undefined;
   const pen: PenLook = {
     kind, ...(p ? { p } : {}), ...(s.taper ? { taper: s.taper } : {}), ...(s.wobble ? { wobble: s.wobble } : {}), ...(s.wobble || isGrainy(kind) ? { seed: s.seed ?? 1 + (Math.round(Math.abs(s.points[0]! * 1e3 + s.points[1]! * 7e3)) % 1e6) } : {}),
-    ...(ways !== undefined && kind === "ink" ? { nib: hundredth(ways) } : {}), ...(s.flat && kind === "marker" ? { flat: true as const } : {}), ...(s.px !== undefined && kind !== "fine" ? { px: s.px } : {}),
+    ...(ways !== undefined && kind === "ink" ? { nib: hundredth(ways) } : {}), ...(s.flat && kind === "marker" ? { flat: true as const } : {}), ...(s.ramp ? { ramp: s.ramp } : {}), ...(s.fade ? { fade: true as const } : {}), ...(s.px !== undefined && kind !== "fine" ? { px: s.px } : {}),
   };
   const dark = kind === "marker" || kind === "highlighter", plain = kind === "fine" && Object.keys(pen).length === 1;
   return {

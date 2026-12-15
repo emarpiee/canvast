@@ -23,7 +23,7 @@ import { gradientCss } from "../assets/styles";
 import { ICONS } from "./icons";
 import { liveNumber } from "./live";
 import { scrubNumbers } from "../colour-picker/scrub";
-import { ADJUSTMENTS, BLUR_TYPES, MAX_CURVE_POINTS, MAX_LAYERS, SHADOW_START, cleanAdjust, curveFn, layersOf } from "../doc/adjust";
+import { ADJUSTMENTS, BLUR_TYPES, MAX_CURVE_POINTS, MAX_LAYERS, SHADOW_START, SURFACES, type SurfaceKind, cleanAdjust, curveFn, layersOf } from "../doc/adjust";
 import type { BlurType } from "../doc/adjust";
 import type { Adjust, AdjustKey, Channel } from "../doc/adjust";
 import type { GradientStop } from "../doc/paint";
@@ -1238,15 +1238,16 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
   };
   /** What each adjustment with advanced controls holds under its fold (ADR 0190): a choice first, then numbers. */
   const ADVANCED: Partial<Record<AdjustKey, { keys: readonly AdjustKey[]; lead?: () => string }>> = {
-    blur: { keys: ["blurAngle", "blurOffset", "blurCenterX", "blurCenterY", "blurQuality"], lead: () => blurTypeRow() },
+    blur: { keys: ["blurAngle", "blurNear", "blurOffset", "blurCenterX", "blurCenterY", "blurQuality"], lead: () => blurTypeRow() },
     sharpen: { keys: ["sharpenRadius"] },
     grain: { keys: ["grainSize", "grainColour"] },
+    surfaceStrength: { keys: ["surfaceSize", "surfaceSeed"], lead: () => surfaceRow() },
     pixelate: { keys: [], lead: () => pixelShapeRow() },
   };
   const GROUPS: Array<[string, readonly AdjustKey[]]> = [
     ["Light", ["exposure", "contrast", "highlights", "shadows"]],
     ["Colour", ["temperature", "tint", "saturation", "vibrance", "red", "green", "blue"]],
-    ["Detail", ["blur", "sharpen", "grain", "pixelate"]],
+    ["Detail", ["blur", "sharpen", "grain", "surfaceStrength", "pixelate"]],
     ["Drop shadow", ["dropOpacity", "dropX", "dropY", "dropBlur", "dropSpread"]],
     ["Inner shadow", ["innerOpacity", "innerX", "innerY", "innerBlur", "innerSpread"]],
   ];
@@ -1258,7 +1259,7 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
   };
   /** What each group holds, so its Reset can take it all off (a shadow's colour with it). */
   const GROUP_FIELDS: Record<string, readonly (keyof Adjust)[]> = {
-    ...Object.fromEntries(GROUPS.map(([name, keys]) => [name, [...keys, ...keys.flatMap((k) => ADVANCED[k]?.keys ?? []), ...(SHADOW_COLOUR[name] ? [SHADOW_COLOUR[name]!] : []), ...(name === "Detail" ? (["blurType", "pixelShape"] as const) : [])]])),
+    ...Object.fromEntries(GROUPS.map(([name, keys]) => [name, [...keys, ...keys.flatMap((k) => ADVANCED[k]?.keys ?? []), ...(SHADOW_COLOUR[name] ? [SHADOW_COLOUR[name]!] : []), ...(name === "Detail" ? (["blurType", "pixelShape", "surface"] as const) : [])]])),
     "Gradient map": ["map"],
     Levels: ["levels"],
     Curves: ["curves"],
@@ -1272,12 +1273,15 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
   /** The cells of pixelate: squares or round dots (ADR 0190). */
   const pixelShapeRow = (): string =>
     `<div class="adj-row has-select"><label class="adj-label" for="adj-pixel-shape">Shape</label><select id="adj-pixel-shape" data-adj-pixel-shape aria-label="Pixelate shape"><option value=""${cur.pixelShape ? "" : " selected"}>Squares</option><option value="dots"${cur.pixelShape === "dots" ? " selected" : ""}>Dots</option></select></div>`;
+  /** Which material a surface is of. */
+  const surfaceRow = (): string =>
+    `<div class="adj-row has-select"><label class="adj-label" for="adj-surface">Material</label><select id="adj-surface" data-adj-surface aria-label="Surface material">${SURFACES.map(([v, l]) => `<option value="${v}"${(cur.surface ?? "noise") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>`;
   /** How a blur spreads (ADR 0189): soft, along a line, out from the middle, round it; the angle row only for a line. */
   const blurTypeRow = (): string =>
     `<div class="adj-row has-select"><label class="adj-label" for="adj-blur-type">Type</label><select id="adj-blur-type" data-adj-blur-type aria-label="Blur type">${BLUR_TYPES.map(([v, l]) => `<option value="${v}"${(cur.blurType ?? "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>`;
   /** Which advanced rows a blur of this type shows (ADR 0190). */
   const advShown = (k: AdjustKey): boolean =>
-    k === "blurAngle" || k === "blurOffset" ? cur.blurType === "motion" : k === "blurCenterX" || k === "blurCenterY" ? cur.blurType === "zoom" || cur.blurType === "spin" : k === "blurQuality" ? !!cur.blurType : true;
+    k === "blurAngle" ? cur.blurType === "motion" || cur.blurType === "side" : k === "blurNear" ? cur.blurType === "side" : k === "blurOffset" ? cur.blurType === "motion" : k === "blurCenterX" || k === "blurCenterY" ? cur.blurType === "zoom" || cur.blurType === "spin" : k === "blurQuality" ? !!cur.blurType && cur.blurType !== "side" : true;
   /** An adjustment's advanced controls, folded under its row (open where they were left open, on this device). */
   const advanced = (k: AdjustKey): string => {
     const adv = ADVANCED[k];
@@ -1443,6 +1447,13 @@ function buildAdjustLayer(host: HTMLElement, o: AdjustOptions, layerAt: number, 
       for (const k of ADVANCED.blur!.keys) pop.querySelector<HTMLElement>(`[data-adj-row="${k}"]`)!.hidden = !advShown(k);
       cancelPreview();
       emitChange("Blur type");
+      return;
+    }
+    if (t.hasAttribute("data-adj-surface")) {
+      const { surface: _s, ...rest } = cur;
+      cur = t.value === "noise" ? rest : { ...rest, surface: t.value as SurfaceKind };
+      cancelPreview();
+      emitChange("Surface material");
       return;
     }
     if (t.hasAttribute("data-adj-pixel-shape")) {

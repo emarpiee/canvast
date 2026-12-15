@@ -166,11 +166,11 @@ export class DocumentStore {
   }
 
   /**
-   * Change objects without a step to undo (what a saved style they follow now says, right after a canvas was opened): only while there is
-   * no history, because a step recorded earlier would no longer find the objects as it left them.
+   * Bring objects up to date with the saved style they follow: without a step to undo while there is no history (right after a canvas was
+   * opened), else as a step, because one recorded earlier, by whoever, would no longer find the objects as it left them.
    */
-  refit(next: readonly CanvasObject[]): void {
-    if (this.undoStack.length || this.redoStack.length) throw new Error("refit needs an empty history");
+  refit(label: string, next: readonly CanvasObject[]): void {
+    if (this.historySteps) return this.commit(this.transaction(label, next));
     const after = new Map<ObjectId, CanvasObject | null>(next.map((o) => [o.id, o]));
     this.applyStates(after, new Map(next.map((o) => [o.id, this.objects.get(o.id) ?? null])));
     this.emit("do", new Set(after.keys()));

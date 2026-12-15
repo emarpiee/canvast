@@ -53,6 +53,8 @@ export interface PenLine {
   readonly wobble?: number;
   readonly seed?: number;
   readonly flat?: true;
+  readonly ramp?: readonly string[];
+  readonly fade?: true;
 }
 /** The most points all the lines of one call are drawn with. */
 const MAX_DRAWN_POINTS = 200_000;
@@ -134,9 +136,11 @@ const named = <T extends CanvasObject>(o: T, own: { name?: string; opacity?: num
 const inGroup = (objs: readonly CanvasObject[], id: string, name: string | undefined): CanvasObject[] => groupObjects(objs, 0, id).map((o) => (name ? ({ ...o, groupNames: { ...o.groupNames, [id]: name } } as CanvasObject) : o));
 
 /** Lines drawn with a pen, as strokes drawn by hand are, several in one group (`together`), all one undo step: what was made, or why not. */
-export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: ObjectId | undefined, own: { name?: string; opacity?: number }, together = true): { ids: string[]; group?: string } | string {
+export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: ObjectId | undefined, own: { name?: string; opacity?: number }, together = true, near?: Near): { ids: string[]; group?: string } | string {
   const { doc, editor, view } = c, cam = view.camera, f = 2 ** cam.zf;
   if (editor.blockEdit()) return "The canvas cannot be changed now.";
+  const place = beside(doc, near);
+  if (typeof place === "string") return place;
   let z = doc.topZ(), points = 0;
   const all: CanvasObject[][] = [];
   for (const l of lines) {
@@ -146,8 +150,8 @@ export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: Object
     const made = penObjects(doc, [{
       frame: view.frame, anchor: screenToWorld(cam, view.viewport, { x: x0, y: y0 }), unit: -cam.zi,
       points: xy.map((v, i) => (v - (i % 2 ? y0 : x0)) / f), width: l.widthPx / f, color: l.color ?? newInk(editor.penColor), kind: l.pen, px: 1 / f,
-      ...(pressure ? { pressure } : {}), ...(l.taper ? { taper: l.taper } : {}), ...(l.wobble ? { wobble: l.wobble } : {}), ...(l.seed !== undefined ? { seed: l.seed } : {}), ...(l.flat ? { flat: true as const } : {}),
-    }], z, sheet ?? sheetUnder(c, x0, y0));
+      ...(pressure ? { pressure } : {}), ...(l.taper ? { taper: l.taper } : {}), ...(l.wobble ? { wobble: l.wobble } : {}), ...(l.seed !== undefined ? { seed: l.seed } : {}), ...(l.flat ? { flat: true as const } : {}), ...(l.ramp ? { ramp: l.ramp } : {}), ...(l.fade ? { fade: true as const } : {}),
+    }], z, sheet ?? (place.by ? place.by.parent : sheetUnder(c, x0, y0)));
     z += made.length;
     all.push(made.map((o) => {
       const gid = o.groups?.[0];
@@ -159,16 +163,25 @@ export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: Object
   }
   const gid = lines.length > 1 && together ? newObjectId() : undefined;
   const made = gid ? inGroup(all.flat(), gid, own.name) : all.flat();
-  doc.commit(doc.transaction(lines.length === 1 ? "Draw stroke" : `Draw ${lines.length} strokes`, made));
+  doc.commit(doc.transaction(lines.length === 1 ? "Draw stroke" : `Draw ${lines.length} strokes`, place.put(made)));
   editor.changed();
   const group = gid ?? (lines.length === 1 ? made[0]?.groups?.[0] : undefined);
   return { ids: made.map((o) => o.id), ...(group ? { group } : {}) };
 }
 
+/** Just over, or just under, this item or group. */
+export interface Near { id: string; over: boolean }
+/** Where `near` is among the items: the one to go beside, or why it cannot be. Nothing asked: on top. */
+function beside(doc: DocumentStore, near: Near | undefined): { by?: CanvasObject; put(made: CanvasObject[]): CanvasObject[] } | string {
+  if (!near) return { put: (made) => made };
+  const all = doc.ordered(), of = all.filter((o) => o.id === near.id || o.groups?.includes(near.id)), by = near.over ? of.at(-1) : of[0];
+  return by ? { by, put: (made) => placeNextTo(all, made, by, near.over) } : `No item or group "${near.id}" on this canvas to put it ${near.over ? "above" : "below"}.`;
+}
+
 export interface PathLook { fill?: Paint | null; stroke?: Paint | null; widthPx?: number; cap?: Cap | "round"; join?: Join | "round"; dash?: DashChoice; name?: string; opacity?: number; /** The saved styles its fill and outline follow. */ styles?: Record<string, string> }
 
 /** A path of SVG path data, its (0, 0) at (x, y): its id, or why not. */
-export function drawPath(c: Drawing, d: string, x: number, y: number, look: PathLook, sheet: ObjectId | undefined): string | { error: string } {
+export function drawPath(c: Drawing, d: string, x: number, y: number, look: PathLook, sheet: ObjectId | undefined, near?: Near): string | { error: string } {
   const { doc, editor, view } = c, cam = view.camera, f = 2 ** cam.zf;
   if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
   const subs = parsePathData(d).filter((s) => s.n.length >= 2 * NODE);
@@ -177,7 +190,9 @@ export function drawPath(c: Drawing, d: string, x: number, y: number, look: Path
   const fill = look.fill ?? null;
   const stroke = look.stroke === undefined ? (fill === null ? newInk("#1f2329") : null) : look.stroke;
   if (fill === null && stroke === null) return { error: "Give it a fill or a stroke: with neither, it could not be seen." };
-  const parent = sheet ?? sheetUnder(c, at.x, at.y);
+  const place = beside(doc, near);
+  if (typeof place === "string") return { error: place };
+  const parent = sheet ?? (place.by ? place.by.parent : sheetUnder(c, at.x, at.y));
   const obj: PathObject = {
     id: newObjectId(), kind: "path", ...(view.frame === doc.space.world ? {} : { frame: view.frame }), anchor: screenToWorld(cam, view.viewport, at), unit: -cam.zi,
     z: doc.topZ() + 1, opacity: look.opacity ?? 1, attachmentTargetId: null, sub: mapSubs(subs, (px, py) => [(px - b.minX) / f, (py - b.minY) / f]), fill, stroke, width: (look.widthPx ?? 2) / f,
@@ -185,7 +200,7 @@ export function drawPath(c: Drawing, d: string, x: number, y: number, look: Path
     ...(look.name ? { name: look.name } : {}), ...(look.styles ? { styles: look.styles } : {}), ...(parent !== undefined ? { parent } : {}),
   };
   const made = homeObject(normalizeUnit(obj), doc.space);
-  doc.commit(doc.transaction("Draw path", [made]));
+  doc.commit(doc.transaction("Draw path", place.put([made])));
   editor.selectMade([made.id]);
   editor.changed();
   return made.id;
@@ -195,17 +210,17 @@ export function drawPath(c: Drawing, d: string, x: number, y: number, look: Path
 export interface SvgPart { name: string; id: string; items: number; /** It cuts what is on it, and is not seen itself. */ clip?: true }
 /** The most named parts of an SVG its answer lists. */
 const PARTS_TOLD = 60;
-export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean }, sheet: ObjectId | undefined, name?: string, /** Just over, or just under, this item or group. */ near?: { id: string; over: boolean }): { ids: string[]; group?: string; parts: SvgPart[] } | { error: string } {
+export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean }, sheet: ObjectId | undefined, name?: string, near?: Near): { ids: string[]; group?: string; parts: SvgPart[] } | { error: string } {
   const { doc, editor, view } = c;
   if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
   const objs = svgShapes(doc, editor, view, text, undefined, at);
   if (!objs?.length) return { error: "That is not an SVG drawing with shapes in it." };
-  const all = doc.ordered(), next = near && all.filter((o) => o.id === near.id || o.groups?.includes(near.id)), by = next && (near.over ? next.at(-1) : next[0]);
-  if (near && !by) return { error: `No item or group "${near.id}" on this canvas to put it ${near.over ? "above" : "below"}.` };
-  const parent = sheet ?? (by ? by.parent : sheetUnder(c, at.x, at.y));
+  const place = beside(doc, near);
+  if (typeof place === "string") return { error: place };
+  const parent = sheet ?? (place.by ? place.by.parent : sheetUnder(c, at.x, at.y));
   const gid = objs[0]!.groups?.[0];
   const put = objs.map((o) => ({ ...o, ...(parent !== undefined && o.parent === undefined ? { parent } : {}), ...(name ? (gid ? { groupNames: { ...o.groupNames, [gid]: name } } : { name }) : {}) }) as CanvasObject);
-  doc.commit(doc.transaction("Insert SVG", by ? placeNextTo(all, put, by, near.over) : put));
+  doc.commit(doc.transaction("Insert SVG", place.put(put)));
   editor.selectMade(put.map((o) => o.id));
   editor.changed();
   // (its named parts: a named group of shapes by the group's id, one shape alone by its own)
@@ -293,7 +308,7 @@ function looksOf(c: Drawing, o: CanvasObject, items: boolean): Record<string, un
     ...(o.blend ? { blend: o.blend } : {}), ...(o.adjust ? { adjust: o.adjust } : {}),
     clippedBy: ancestorsOf((id) => doc.get(id), o).filter((a) => a.container.clip).map((a) => a.id),
     ...(o.kind === "path" ? { fill: fillTold(doc, o.fill), stroke: fillTold(doc, o.stroke), lineWidth: o.stroke === null || px === null ? null : round(o.width * px), cap: o.cap ?? "round", join: o.join ?? "round", closed: o.sub.every((s) => s.closed), nodes: o.sub.reduce((n, s) => n + s.n.length / NODE, 0) } : {}),
-    ...(o.kind === "stroke" ? { pen: { kind: o.pen?.kind ?? "fine", pressure: !!o.pen?.p, taper: o.pen?.taper ?? "none", wobble: o.pen?.wobble ?? 0, ...(o.pen?.seed !== undefined ? { seed: o.pen.seed } : {}) }, stroke: o.color, lineWidth: px === null ? null : round(o.width * px), points: o.points.length / 2 } : {}),
+    ...(o.kind === "stroke" ? { pen: { kind: o.pen?.kind ?? "fine", pressure: !!o.pen?.p, taper: o.pen?.taper ?? "none", wobble: o.pen?.wobble ?? 0, ...(o.pen?.seed !== undefined ? { seed: o.pen.seed } : {}), ...(o.pen?.ramp ? { colors: o.pen.ramp } : {}), ...(o.pen?.fade ? { fade: true } : {}) }, stroke: o.color, lineWidth: px === null ? null : round(o.width * px), points: o.points.length / 2 } : {}),
     ...(o.kind === "text" ? { text: o.md, letters: boxRow(ink()), size: px === null ? null : round(o.size * px), color: fillTold(doc, o.gradient ?? null) ?? o.color, font: o.assetId ?? null, align: o.align ?? "left", lineHeight: o.lineHeight ?? 1.3, tracking: o.tracking ?? 0, autoWidth: !!o.autoWidth } : {}),
   };
 }

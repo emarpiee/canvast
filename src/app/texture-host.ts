@@ -32,10 +32,11 @@ export function motifsOf(doc: Pick<DocumentStore, "get">, ids: readonly string[]
     for (let n = 0; n < 64 && r.parent !== undefined && set.has(r.parent); n++) r = doc.get(r.parent) ?? r;
     return r;
   };
+  // (inside one group around all of them, what is in no smaller group is a motif of its own, as it is when nothing is round them)
   const by = (level: number): string[][] => {
     const out = new Map<string, string[]>();
     for (const id of set) {
-      const o = doc.get(id), r = o && root(o), key = r ? (r.groups?.[Math.min(level, r.groups.length - 1)] ?? r.id) : id;
+      const o = doc.get(id), r = o && root(o), key = r ? (r.groups?.[level] ?? r.id) : id;
       (out.get(key) ?? out.set(key, []).get(key)!).push(id);
     }
     return [...out.values()];

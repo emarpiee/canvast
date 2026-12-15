@@ -1089,7 +1089,9 @@ export function paintedWithRaw(o: PathObject | TextObject | StrokeObject | Image
   if (o.kind === "path") return { ...o, ...(patch.fill !== undefined ? { fill: patch.fill } : {}), ...(patch.stroke !== undefined ? { stroke: patch.stroke } : {}) };
   if (o.kind === "stroke") {
     const p = patch.fill ?? patch.stroke;
-    return p ? { ...o, color: firstColour(p) } : o;
+    if (!p) return o;
+    const { ramp: _r, ...pen } = o.pen ?? { kind: "fine" as const }; // (one colour for all of it: no more those along it)
+    return { ...o, color: firstColour(p), ...(o.pen?.ramp ? { pen } : {}) };
   }
   let t: TextObject = o;
   if (patch.fill) {
