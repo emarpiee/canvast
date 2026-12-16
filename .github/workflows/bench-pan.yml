@@ -29,6 +29,13 @@ on:
         description: "canvas: 1, also where the time went"
         default: "0"
 
+      own:
+        description: "canvas: 1, the encrypted test canvas of the branch bench-data in place of the drawn one (numbers only, no pictures of it)"
+        default: "0"
+      gpu:
+        description: "canvas: 1, drawn by an emulated graphics chip, whose memory is measured"
+        default: "0"
+
 permissions:
   contents: read
 
@@ -54,7 +61,14 @@ jobs:
           BEFORE: ${{ inputs.before }}
           BENCH_ONLY: ${{ inputs.only }}
           BENCH_PROFILE: ${{ inputs.profile }}
+          BENCH_GPU: ${{ inputs.gpu }}
+          OWN: ${{ inputs.own }}
+          KEY: ${{ secrets.BENCH_CANVAS_KEY }}
         run: |
+          if [ "$OWN" = 1 ]; then
+            git show origin/bench-data:canvas.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY | gunzip > /tmp/own.canvast
+            export BENCH_CANVAS=/tmp/own.canvast BENCH_SHEETS="F-D2 Rainy street|F-D1 Desk room|P1-05 Animal wallpaper"
+          fi
           cp -r dist /tmp/after
           if [ -n "$BEFORE" ]; then
             git checkout -q "$BEFORE" -- src package.json
