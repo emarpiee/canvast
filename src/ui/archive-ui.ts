@@ -74,7 +74,8 @@ async function exportScope(session: Session, scope: ExportScope): Promise<boolea
     const kept = r.manifest.assets.filter((a) => a.file).length;
     p.done(
       `Exported ${r.fileName} (${fmtBytes(r.blob.size)}; ${inc ? `only what changed since ${new Date(inc.since).toLocaleString()}: ` : ""}${plural(r.canvases, "canvas", "canvases")}, ${plural(r.objects, "object")}, ${plural(inc ? kept : r.manifest.assets.length, "file")}; checked before saving).` + (inc ? " Keep it with the full backup and the incremental ones before it: restoring takes them all together." : "") +
-        (missing ? ` ${plural(missing, "file")} ${were(missing)} already missing and ${missing === 1 ? "is" : "are"} not included.` : ""),
+        (missing ? ` ${plural(missing, "file")} ${were(missing)} already missing and ${missing === 1 ? "is" : "are"} not included.` : "") +
+        (r.unreadable ? ` ⚠ ${plural(r.unreadable, "object")} could not be read back from it: keep this workspace, and report it.` : ""),
     );
     return true;
   } catch (e) {

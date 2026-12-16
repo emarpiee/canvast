@@ -7,7 +7,8 @@ import { ArchiveError, readCanvasData } from "./archive";
 import type { PlannedCanvas } from "./archive";
 
 export const CANVAS_FILE_FORMAT = "canvast-canvas";
-export const CANVAS_FILE_VERSION = 1;
+/** 2: as the archive's version 8: an older canvast keeps its own copy instead of taking this one without what it does not know. */
+export const CANVAS_FILE_VERSION = 2;
 export const CANVAS_FILE_EXT = "cvst";
 
 export interface CanvasFileHead {

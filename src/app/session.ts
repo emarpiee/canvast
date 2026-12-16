@@ -341,6 +341,7 @@ export class Session {
     }
     if (!placed) this.view.setWorldCamera(HOME);
     this.persistence.attach(canvasId, loaded.canvas.revision, loaded.space, loaded.bookmarks);
+    if (loaded.changed) (this.editor.message = loaded.changed), this.editor.changed();
     if (loaded.skipped.length) {
       this.editor.message = `Skipped ${plural(loaded.skipped.length, "damaged item")} on "${loaded.canvas.name}".`;
       console.warn("canvast: skipped while loading", loaded.skipped);

@@ -6,7 +6,8 @@ import type { Bookmark } from "./bookmarks";
 import { readBookmarks } from "./bookmarks";
 import { FrameSpace } from "../core/frames";
 import type { CanvasObject, ObjectId, SerializedObject } from "../doc/model";
-import { deserializeObject, newObjectId, serializeObject } from "../doc/model";
+import { newObjectId, serializeObject } from "../doc/model";
+import { salvageLine, salvageObject } from "../doc/salvage";
 import { duplicateRecords } from "../doc/duplicate";
 import { done, idbGet, req } from "./idb";
 import type { TagUse, WorkspaceStore, WorkspaceTreeRecords } from "./store";
@@ -98,6 +99,8 @@ export interface LoadedCanvas {
   space: FrameSpace;
   /** Records that failed validation, with reasons; never silently repaired. */
   skipped: string[];
+  /** Objects kept without a part this version does not know: the line that says so. Storage keeps them whole until they are changed. */
+  changed: string | null;
   camera: StoredView | null;
   bookmarks: Bookmark[];
 }
@@ -455,14 +458,17 @@ export class WorkspaceRepo implements WorkspaceStore {
       skipped.push(`frames: ${(e as Error).message}`);
     }
     const objects: CanvasObject[] = [];
+    const kept: string[][] = [];
     for (const r of records) {
       try {
-        objects.push(deserializeObject(r.data, space));
+        const { object, lost } = salvageObject(r.data, space);
+        objects.push(object);
+        if (lost.length) kept.push(lost);
       } catch (e) {
         skipped.push(`${r.id}: ${(e as Error).message}`);
       }
     }
-    return { canvas, objects, space, skipped, camera, bookmarks: readBookmarks(saved?.items) };
+    return { canvas, objects, space, skipped, changed: salvageLine(canvas.name, kept), camera, bookmarks: readBookmarks(saved?.items) };
   }
 
   /**

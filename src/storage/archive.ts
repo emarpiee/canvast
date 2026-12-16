@@ -7,6 +7,8 @@ import { deserializeCamera } from "../core/camera";
 import type { FrameRecord, StoredFrameView } from "../core/frames";
 import { FrameSpace, deserializeFrameCamera } from "../core/frames";
 import type { CanvasObject, SerializedObject } from "../doc/model";
+import { salvageLine, salvageObject } from "../doc/salvage";
+import { linksOf, linkTo } from "../doc/style-links";
 import { assetOf, deserializeObject, newObjectId, serializeObject, storedAssetOf } from "../doc/model";
 import type { AssetRecord } from "../assets/asset-library";
 import { MAX_IMPORT_BYTES } from "../assets/asset-library";
@@ -54,7 +56,8 @@ import { ZipError, readZip, verifyEntry, writeZip } from "./zip";
 const MAX_KEY_FILE_BYTES = 256 * 2 ** 20;
 
 export const ARCHIVE_FORMAT = "canvast-archive";
-export const ARCHIVE_VERSION = 7;
+/** 8: pens, meshes, surfaces, groups as one picture and the rest since 1.4.0; an older canvast would leave out the objects that have them, so it must not read it. */
+export const ARCHIVE_VERSION = 8;
 
 /** A video's or GIF's length and a GIF's frame count from an archive's item (a GIF without its frame count would be placed as a still). */
 const playing = (a: Record<string, unknown>): { duration?: number; frames?: number } => ({
@@ -264,6 +267,8 @@ export interface ExportResult {
   manifest: Manifest;
   canvases: number;
   objects: number;
+  /** Objects this app could not read back from the file: told as it is made, not when it is needed. */
+  unreadable: number;
 }
 
 export class ArchiveError extends Error {}
@@ -291,6 +296,8 @@ export async function buildArchive(db: IDBDatabase, workspaceId: string, scope: 
     boardIds.push(c.boardId);
     canvasFilter = c.id;
   }
+  const usedStyles = new Set<string>();
+  let unreadable = 0;
   for (const bid of boardIds) {
     const b = await req(tx.objectStore("boards").get(bid) as IDBRequest<BoardRecord | undefined>);
     if (!b) throw new ArchiveError("board not found");
@@ -314,6 +321,9 @@ export async function buildArchive(db: IDBDatabase, workspaceId: string, scope: 
         for (const r of records) {
           const a = storedAssetOf(r.data);
           if (a) hashes.add(a);
+          for (const l of linksOf(r.data as Parameters<typeof linksOf>[0])) usedStyles.add(linkTo(l).style);
+          // (read back as an import reads it, now, while the canvas is still here to look at)
+          try { const { frame: _f, ...plain } = r.data as unknown as Record<string, unknown>; deserializeObject(plain as unknown as SerializedObject); } catch { unreadable++; }
         }
       });
       const file = `canvases/${c.id}.json`;
@@ -333,7 +343,9 @@ export async function buildArchive(db: IDBDatabase, workspaceId: string, scope: 
   // (custom ratios go with every backup and Advanced export, whether the other styles are taken or not)
   const storedStyles = ((await req(tx.objectStore("meta").get("styles") as IDBRequest<unknown>)) as unknown[] | undefined) ?? [];
   const ratiosOnly = storedStyles.filter((s) => (s as { kind?: unknown } | null)?.kind === RATIO_KIND.id);
-  const savedStyles = carriesStyles ? storedStyles : ratiosOnly.length ? ratiosOnly : null;
+  // (a board or a canvas takes the styles its items follow and no others: the names of the rest are nobody else's business)
+  const ofItems = scope.kind === "canvas" || scope.kind === "board" ? storedStyles.filter((s) => usedStyles.has(String((s as { id?: unknown } | null)?.id))) : ratiosOnly;
+  const savedStyles = carriesStyles ? storedStyles : ofItems.length ? ofItems : null;
   if (carriesStyles && savedStyles && (scope.kind === "assets" || (scope.kind === "workspace" && scope.only))) for (const h of assetsOfStyles(savedStyles)) if (await libraryIn(tx, snap).rec(contentOf(h))) hashes.add(contentOf(h));
   if (scope.skipHidden) for (const h of await hiddenSet(tx, snap)) hashes.delete(h);
   const hiddenLock = scope.kind === "workspace" && scope.withPrivacy && !noBytes ? await req(tx.objectStore("meta").get("hiddenLock") as IDBRequest<unknown>) : undefined;
@@ -508,7 +520,7 @@ export async function buildArchive(db: IDBDatabase, workspaceId: string, scope: 
   if (JSON.stringify(back) !== JSON.stringify(manifest) || entries.size !== 1 + canvasFiles.length + assetBlobs.length) {
     throw new ArchiveError("the archive failed verification after writing");
   }
-  return { blob, manifest, canvases: canvasFiles.length, objects };
+  return { blob, manifest, canvases: canvasFiles.length, objects, unreadable };
 }
 
 // ---- import -----------------------------------------------------------
@@ -645,6 +657,7 @@ export function readCanvasData(data: unknown, name: string, problems: string[], 
   const objects: CanvasObject[] = [];
   const seen = new Set<string>();
   let bad = 0;
+  const kept: string[][] = [];
   const space = new FrameSpace();
   if (Array.isArray(data["frames"]) && data["frames"].length) {
     try {
@@ -655,16 +668,19 @@ export function readCanvasData(data: unknown, name: string, problems: string[], 
   }
   for (const s of data["objects"] as unknown[]) {
     try {
-      const o = deserializeObject(s as SerializedObject, space);
+      const { object: o, lost } = salvageObject(s as SerializedObject, space);
       if (seen.has(o.id)) throw new Error("duplicate id");
       seen.add(o.id);
       objects.push(o);
+      if (lost.length) kept.push(lost);
       const a = assetOf(o);
       if (a) referenced.add(a);
     } catch {
       bad++;
     }
   }
+  const line = salvageLine(name, kept);
+  if (line) problems.push(line);
   if (bad) problems.push(`${plural(bad, "damaged object")} on “${name}” ${were(bad)} skipped.`);
   let view: StoredView | null = null;
   let viewFrame = space.world;

@@ -9,9 +9,9 @@ on:
         description: How many hatching strokes (when the scene is hatch)
         default: "900"
       scene:
-        description: "hatch: generated strokes; showcase: the Powers of two showcase at a bookmark"
+        description: "hatch: generated strokes; showcase: the Powers of two showcase at a bookmark; canvas: a heavy canvas (scripts/bench-canvas.mjs), also in the build of `before`, on the same machine"
         type: choice
-        options: [hatch, showcase]
+        options: [hatch, showcase, canvas]
         default: hatch
       bookmark:
         description: The showcase's bookmark to bench at
@@ -19,6 +19,15 @@ on:
       adjust:
         description: "Adjustment shapes over the scene, kind:value apart by commas (blur:40,pixelate:30); empty: none"
         default: ""
+      before:
+        description: "canvas: the commit to compare with (empty: this one alone)"
+        default: ""
+      only:
+        description: "canvas: only the runs whose name matches this"
+        default: ""
+      profile:
+        description: "canvas: 1, also where the time went"
+        default: "0"
 
 permissions:
   contents: read
@@ -26,9 +35,11 @@ permissions:
 jobs:
   bench:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -36,11 +47,26 @@ jobs:
       - run: npm ci
       - run: sudo apt-get update && sudo apt-get install -y xvfb
       - run: npx playwright install --with-deps chromium
-      - run: npm run build
+      - run: npm run build -- ${{ inputs.scene == 'canvas' && '--readable' || '' }}
+      - name: A heavy canvas, in both builds
+        if: inputs.scene == 'canvas'
+        env:
+          BEFORE: ${{ inputs.before }}
+          BENCH_ONLY: ${{ inputs.only }}
+          BENCH_PROFILE: ${{ inputs.profile }}
+        run: |
+          cp -r dist /tmp/after
+          if [ -n "$BEFORE" ]; then
+            git checkout -q "$BEFORE" -- src package.json
+            npm run build -- --readable && cp -r dist /tmp/before
+            git checkout -q "$GITHUB_SHA" -- .
+          fi
+          xvfb-run -a node scripts/bench-canvas.mjs bench-pan $([ -n "$BEFORE" ] && echo before=/tmp/before) after=/tmp/after
       - name: Draw the showcase
         if: inputs.scene == 'showcase'
         run: xvfb-run -a node scripts/showcase/build.mjs showcase.canvast
-      - run: xvfb-run -a node scripts/bench-pan.mjs ${{ inputs.scene == 'showcase' && 'showcase.canvast' || inputs.strokes }} bench-pan
+      - if: inputs.scene != 'canvas'
+        run: xvfb-run -a node scripts/bench-pan.mjs ${{ inputs.scene == 'showcase' && 'showcase.canvast' || inputs.strokes }} bench-pan
         env:
           BENCH_BOOKMARK: ${{ inputs.bookmark }}
           BENCH_ADJUST: ${{ inputs.adjust }}
