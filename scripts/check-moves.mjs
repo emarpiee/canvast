@@ -51,12 +51,13 @@ const copyAll = async (part) => {
   await page.keyboard.press("v");
   await page.keyboard.press("Control+a");
   await wait(800);
-  const at = await H(() => {
+  const find = () => H(() => {
     const h = window.__canvastDebug;
     for (const id of h.selection()) { const s = h.objectScreen(id), x = s && (s.box.minX + s.box.maxX) / 2, y = s && (s.box.minY + s.box.maxY) / 2; if (s && s.box.maxX - s.box.minX > 5 && x > 0 && x < innerWidth * 0.8 && y > 0 && y < innerHeight * 0.8 && document.elementFromPoint(x, y)?.id === "canvas") return { x, y }; }
     return null;
   });
-  if (!at) for (let i = 0; i < 3; i++) { console.log(`   view ${await H(() => { const h = window.__canvastDebug, c = h.camera(), b = h.objectScreen(h.objects().find((o) => !o.parent).id); return JSON.stringify({ zi: c.zi, zf: c.zf, cx: String(c.cx).length, b, stats: h.retainedStats().zooms, n: h.objects().length }); })}`); if (i === 1) await run("view.fitAll"); await wait(3000); }
+  let at = await find();
+  if (!at) { await run("view.fitAll"); await wait(1500); at = await find(); } // (Fit all twice goes back to the view before)
   if (!at) throw new Error(`nothing to hold: ${await H(() => { const h = window.__canvastDebug, b = h.selection().map((id) => h.objectScreen(id)?.box).filter((b) => b && b.maxX - b.minX > 5); return JSON.stringify({ picked: h.selection().length, boxes: b.length, some: b.slice(0, 3), over: b.slice(0, 5).map((b) => document.elementFromPoint((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2)?.className ?? null), focus: document.activeElement?.id || document.activeElement?.className, dialog: !!document.querySelector("dialog[open]") }); })}`);
   const dx = between(8, 30), dy = between(-10, 20);
   await page.keyboard.down("Alt");
