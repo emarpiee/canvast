@@ -410,19 +410,20 @@ export function groupsOn(c: Drawing): Array<Record<string, unknown>> {
 }
 
 /** A picture's traced colours as shapes over it, `w` × `h` px of the trace on its box, in one group: the group and its shapes. */
-export function placeTrace(c: Drawing, o: CanvasObject, colours: readonly TracedColour[], w: number, h: number, name: string): { ids: string[]; group: string } {
-  const { doc, editor } = c, b = worldBounds(o), gid = newObjectId();
+export function placeTrace(c: Drawing, o: CanvasObject, colours: readonly TracedColour[], w: number, h: number, name: string, /** The part of it that was read (default: all of it), and how wide the lines are in its px (lines, not filled shapes). */ how: { at?: Pick<ExportTarget, "min" | "max">; line?: number } = {}): { ids: string[]; group: string | null } {
+  const { doc, editor } = c, b = how.at ?? worldBounds(o), gid = newObjectId();
   const size = (a: D.Dyadic, z: D.Dyadic): number => D.toNumber(D.shift(D.sub(z, a), -o.unit));
   const kx = size(b.min.x, b.max.x) / w, ky = size(b.min.y, b.max.y) / h;
   const above = doc.ordered().find((x) => x.z > o.z)?.z ?? o.z + 1;
-  const made = inGroup(colours.map((t, i): CanvasObject => homeObject(normalizeUnit({
+  const list = colours.map((t, i): CanvasObject => homeObject(normalizeUnit({
     id: newObjectId(), kind: "path", ...(o.frame ? { frame: o.frame } : {}), anchor: b.min, unit: o.unit, z: o.z + ((above - o.z) * (i + 1)) / (colours.length + 1), opacity: 1, attachmentTargetId: null,
-    sub: mapSubs(t.sub, (x, y) => [x * kx, y * ky]), fill: t.colour, stroke: null, width: Math.max(kx, Number.MIN_VALUE), ...(o.parent !== undefined ? { parent: o.parent } : {}),
-  } as PathObject), doc.space)), gid, name);
+    sub: mapSubs(t.sub, (x, y) => [x * kx, y * ky]), fill: how.line ? null : t.colour, stroke: how.line ? t.colour : null, width: Math.max(kx * (how.line ?? 1), Number.MIN_VALUE), ...(o.parent !== undefined ? { parent: o.parent } : {}),
+  } as PathObject), doc.space));
+  const made = list.length > 1 ? inGroup(list, gid, name) : list.map((x) => ({ ...x, name }));
   doc.commit(doc.transaction("Trace a picture", made));
   editor.selectMade(made.map((x) => x.id));
   editor.changed();
-  return { ids: made.map((x) => x.id), group: gid };
+  return { ids: made.map((x) => x.id), group: list.length > 1 ? gid : null };
 }
 
 /** The nearest place beside a box, on a side of it, where `w` by `h` lies over none of `there`, `gap` away from each on its way out. */

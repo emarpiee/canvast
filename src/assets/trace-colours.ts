@@ -68,7 +68,7 @@ function smoothed(at: readonly number[], dirs: readonly number[], tol: number): 
 }
 
 /** The outlines of the px that are `in`, holes the other way round: walked along the px edges, then smoothed within `tol`. */
-function outlines(inside: (x: number, y: number) => boolean, w: number, h: number, speck: number, tol: number): SubPath[] {
+export function outlines(inside: (x: number, y: number) => boolean, w: number, h: number, speck: number, tol: number): SubPath[] {
   // (an edge leaves a corner of the px grid to the right, down, left or up, the px that are in on its right hand)
   const W = w + 1, edge = new Uint8Array(W * (h + 1) * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

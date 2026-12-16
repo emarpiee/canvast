@@ -160,6 +160,10 @@ import venetianMaskSvg from "lucide-static/icons/venetian-mask.svg";
 import circleDashedSvg from "lucide-static/icons/circle-dashed.svg";
 import contrastSvg from "lucide-static/icons/contrast.svg";
 import sunMoonSvg from "lucide-static/icons/sun-moon.svg";
+import scanSearchSvg from "lucide-static/icons/scan-search.svg";
+import lineSquiggleSvg from "lucide-static/icons/line-squiggle.svg";
+import lassoSelectSvg from "lucide-static/icons/lasso-select.svg";
+import torusSvg from "lucide-static/icons/torus.svg";
 import scanEyeSvg from "lucide-static/icons/scan-eye.svg";
 import circleSlashSvg from "lucide-static/icons/circle-slash.svg";
 import circleMinusSvg from "lucide-static/icons/circle-minus.svg";
@@ -506,6 +510,10 @@ export const ICONS = {
   contrast: clean(contrastSvg),
   sunMoon: clean(sunMoonSvg),
   scanEye: clean(scanEyeSvg),
+  scanSearch: clean(scanSearchSvg),
+  lineSquiggle: clean(lineSquiggleSvg),
+  lassoSelect: clean(lassoSelectSvg),
+  torus: clean(torusSvg),
   circleSlash: clean(circleSlashSvg),
   circleMinus: clean(circleMinusSvg),
   feather: clean(featherSvg),

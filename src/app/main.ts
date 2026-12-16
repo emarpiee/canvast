@@ -1550,6 +1550,7 @@ async function start(): Promise<void> {
     selectedAdjust: () => selectedAdjust(docInUse, editorInUse),
     previewAdjust: (a) => previewAdjust(docInUse, editorInUse, a),
     commitAdjust: (a, label) => asChange(label ?? "Adjust", () => commitAdjust(docInUse, editorInUse, a, label)),
+    mergeAdjust: (a) => asChange("Adjust", () => commitAdjust(docInUse, editorInUse, (was) => ({ ...was, ...a }), "Adjust")),
     adjustStyles: adjustStylesApi,
     backdropState: () => backdropState(docInUse, editorInUse),
     setBackdrop: (on) => setBackdrop(docInUse, editorInUse, on),
@@ -3313,7 +3314,13 @@ async function start(): Promise<void> {
     },
     canExport: () => exportTarget(doc, editor) !== null,
     openExport: () => openExport(),
-    exportNow: (change) => { setExportChoices(change); openExport(true); },
+    exportNow: (change, ids) => {
+      setExportChoices(change);
+      // (what to export is read at once: the person's selection is put back before the picture is made)
+      const was = [...editor.selection];
+      if (ids) editor.select(ids);
+      try { openExport(true); } finally { if (ids) editor.select(was); }
+    },
     svgToLibrary: () => saveSvgToLibrary(),
     zoom: (levels) => zoomByStep(view, levels),
     pan: (dir, far) => panStep(view, dir, far),

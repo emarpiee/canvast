@@ -371,3 +371,7 @@ One icon per function: two buttons that do different things never share an icon,
 | `refresh-cw` | Replace… a link's or an embed's file in a note (its tools, its right-click menu, the selection bar) |
 | `between-horizontal-start` | Add a card at the top of a kanban column (under the column) |
 | `between-horizontal-end` | Add a card at the end of a kanban column (under the column) |
+| `scan-search` | Trace: shapes, lines or an outline from a picture (Actions bar) |
+| `line-squiggle` | The contour lines of a picture (Actions bar, Trace) |
+| `lasso-select` | The outline of a picture's subject (Actions bar, Trace) |
+| `torus` | A mesh in the colours under a shape (Actions bar, Path tools) |

@@ -10,6 +10,7 @@ import { be, plural } from "../doc/plural";
 import { MAX_MARKDOWN_LENGTH } from "../text/markdown";
 import { fitWidth } from "../text/text-style";
 import { AREA, PICTURE_MAX, lookedAt, pictureValue, studyCommands } from "./study-commands";
+import { pictureCommands } from "./picture-commands";
 import { transformCommands } from "./transform-commands";
 import { strandCommands } from "./strand-commands";
 import { type Adjust, SURFACES, cleanAdjust, validAdjust } from "../doc/adjust";
@@ -400,25 +401,6 @@ export function drawCommands(h: DrawHost): Command[] {
       const r = await h.placePicture(new File([bytes], fileName(name, type), { type: `image/${type}` }), at, str(o, "sheet"), { ...look, name });
       return "id" in r ? { ok: true, made: [r.id], note: "Its file is in the library." } : fail(r.error);
     }, { words: "image photo reference base64 import place", files: () => true }),
-    cmd("picture.trace", "Draw", "Trace a picture", "Flat colour shapes from it", [
-      { name: "id", type: "id", doc: "the picture", required: true }, { name: "colours", type: "number", doc: "how many (default 8)", min: 2, max: 32 },
-      { name: "detail", type: "choice", doc: "how fine: low, medium (default) or high (many more nodes)", choices: ["low", "medium", "high"] }, NAME,
-    ], async (o) => {
-      const c = h.canvas(), x = item(c, o["id"]);
-      if (x?.kind !== "image") return fail(x ? "That item is not a picture." : `No item "${String(o["id"])}" on this canvas.`);
-      if (c.editor.blockEdit()) return fail("The canvas cannot be changed now.");
-      const t = pictureTarget(c, [x.id]);
-      if (!t) return fail("It is hidden.");
-      const long = { low: 240, medium: 480, high: 900 }[(o["detail"] as "medium") ?? "medium"];
-      const w = Math.max(8, Math.round(long * Math.min(1, t.ratio))), height = Math.max(8, Math.round(long * Math.min(1, 1 / t.ratio)));
-      const ctx = (await h.picture(t, w, height, "transparent")).getContext("2d");
-      if (!ctx) return fail("The picture could not be read.");
-      const traced = traceColours(ctx.getImageData(0, 0, w, height).data, w, height, Math.round(num(o, "colours") ?? 8), long / 40);
-      if (!traced.length) return fail("There is nothing in that picture to trace.");
-      if (c.doc.get(x.id) !== x) return fail("The picture changed meanwhile: try again.");
-      const r = placeTrace(c, x, traced, w, height, str(o, "name") ?? "Trace");
-      return { ok: true, made: r.ids, value: { group: r.group, colours: traced.map((k) => k.colour) }, note: "One shape for each colour, the largest at the back, over the picture, which stays." };
-    }, { words: "vectorise vectorize image to shapes posterise outline", files: () => true }),
     cmd("read.image", "Read", "See the canvas", "The view, a sheet, items or an area", [
       { name: "ids", type: "ids", doc: "only these items (default: the view)" }, { name: "sheet", type: "id", doc: "or a sheet, with what is on it" }, AREA,
       { name: "maxWidth", type: "number", doc: "px (default 1000)", min: 16, max: PICTURE_MAX }, { name: "background", type: "choice", doc: "canvas (default), white or transparent", choices: ["canvas", "white", "transparent"] },
@@ -433,6 +415,7 @@ export function drawCommands(h: DrawHost): Command[] {
       return { ok: true, value: { image, width: w, height, items: plural(t.ids.size, "item") } };
     }, { risk: "read", why: canvas, files: (o) => { const t = lookedAt(h.canvas(), { ...o, area: undefined }); return typeof t !== "string" && showsFiles(t); }, words: "look screenshot picture image view render preview check photo export" }),
     ...studyCommands(h, showsFiles),
+    ...pictureCommands(h),
     ...transformCommands(h, placed),
     ...strandCommands(h, placed, { specs: NEAR, of: nearOf }),
     cmd("text.setWords", "Text", "Set the words", "Of texts already there, look kept", [{ ...ids, doc: "the texts" }, { name: "text", type: "text", doc: "the new words (Markdown: a line break alone joins two lines, an empty line between them starts a new one)", required: true }], (o) => {

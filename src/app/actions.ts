@@ -3100,19 +3100,19 @@ export function previewAdjust(doc: DocumentStore, editor: EditorState, adjust: A
 }
 
 /** Store the adjustments on the picked pictures: one undo step. */
-export function commitAdjust(doc: DocumentStore, editor: EditorState, adjust: Adjust | undefined, label = "Adjust picture", styleId?: string): void {
+export function commitAdjust(doc: DocumentStore, editor: EditorState, adjust: Adjust | undefined | ((was: Adjust) => Adjust), label = "Adjust picture", styleId?: string): void {
   const ps = adjustables(doc, editor);
   editor.preview = { kind: "none" };
   setAdjustPreviewing(false);
   if (!ps.length || editor.blockEdit()) return editor.changed();
-  const clean = adjust ? cleanAdjust(adjust) : undefined;
+  const cleanFor = (p: CanvasObject): Adjust | undefined => { const a = typeof adjust === "function" ? adjust(p.adjust ?? {}) : adjust; return a ? cleanAdjust(a) : undefined; };
   // The pictures follow the saved adjustment it came from (`styleId`); any other way of changing them unlinks them (ADR 0157).
   const next = ps
     .map((p): CanvasObject => {
-      const { adjust: _a, ...rest } = p;
+      const { adjust: _a, ...rest } = p, clean = cleanFor(p);
       return withStyleLinks(clean ? { ...rest, adjust: clean } : rest, { adjust: styleId ?? null });
     })
-    .filter((n, i) => JSON.stringify(ps[i]!.adjust ?? null) !== JSON.stringify(clean ?? null) || JSON.stringify(ps[i]!.styles) !== JSON.stringify(n.styles));
+    .filter((n, i) => JSON.stringify(ps[i]!.adjust ?? null) !== JSON.stringify(n.adjust ?? null) || JSON.stringify(ps[i]!.styles) !== JSON.stringify(n.styles));
   if (next.length) doc.commit(doc.transaction(next.length === 1 ? label : `${label} (${next.length} pictures)`, next));
   editor.changed();
 }

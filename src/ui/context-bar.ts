@@ -224,7 +224,8 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
       btn("copypng", ICONS.clipboardPlain, "Copy the picture to the clipboard as it looks now (crop and adjustments included)"),
       btn("bake", ICONS.copyPlus, "Make a new picture of it as it looks now, beside it"),
       btn("photocraft", ICONS.photoCraft, "Edit in PhotoCraft: the selected pictures (each in its own document, or as layers of one) or sheet (each object a layer); what it saves comes back to the library and the canvas"),
-      btn("vectorise", ICONS.vectorPolygon, "Turn the selected SVG pictures into editable vector shapes, each in its place (the files stay in the library)")) +
+      btn("vectorise", ICONS.vectorPolygon, "Turn the selected SVG pictures into editable vector shapes, each in its place (the files stay in the library)"),
+      btn("tracemenu", ICONS.scanSearch, "Trace: flat shapes, contour lines or the outline of the subject, drawn over the picture", 'aria-haspopup="menu" aria-expanded="false"')) +
     // (the adjustments, for any picture, shape or text: one group, with their copy and paste: ADR 0198)
     group("Adjust",
       btn("adjust", ICONS.slidersVertical, "Adjust the picture", 'aria-pressed="false"'),
@@ -252,12 +253,15 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
   // layer of their own in the wrapper, so neither the bar nor the options bar beside it changes size or moves (ADR 0197).
   const placeNames = hoverNames(bar, wrap).place;
   // Tools that are for some kinds of thing only (the others are for any): with a mixed pick, a chip at the start shows the tools of one kind (ADR 0152).
-  const FOR_KINDS: Record<string, string> = { library: "image", open: "image", adjust: "image,path,stroke,text", adjustreset: "image,path,stroke,text", copyadj: "image,path,stroke,text", pasteadj: "image,path,stroke,text", copypng: "image", bake: "image", vectorise: "image", exportmenu: "image,path,stroke,text", pathmenu: "path,stroke,text", boolmenu: "path", statemenu: "path" };
+  const FOR_KINDS: Record<string, string> = { library: "image", open: "image", adjust: "image,path,stroke,text", adjustreset: "image,path,stroke,text", copyadj: "image,path,stroke,text", pasteadj: "image,path,stroke,text", copypng: "image", bake: "image", vectorise: "image", tracemenu: "image", exportmenu: "image,path,stroke,text", pathmenu: "path,stroke,text", boolmenu: "path", statemenu: "path" };
   for (const [act, kinds] of Object.entries(FOR_KINDS)) bar.querySelector<HTMLElement>(`[data-ctx="${act}"]`)?.setAttribute("data-for", kinds);
   // With a mixed pick the kind chosen in the Properties bar (`editor.subject`, its chips: All, Picture, Shape ...) also chooses which tools show here: one set of chips, not two.
   const BAR_KINDS: Record<string, readonly string[]> = { picture: ["image", "media"], shape: ["path"], stroke: ["stroke"], text: ["text"], sheet: [] };
   const q = (act: string, extra = ""): HTMLButtonElement => bar.querySelector<HTMLButtonElement>(`[data-ctx="${act}"]${extra}`)!;
   const each = (act: string, f: (b: HTMLButtonElement) => void): void => bar.querySelectorAll<HTMLButtonElement>(`[data-ctx="${act}"]`).forEach(f);
+
+  /** Only shapes and paths are selected, none a sheet (a mesh from what is under them). */
+  const shapesOnly = (): boolean => { const s = [...editor.selection].map((id) => doc.get(id)); return s.length > 0 && s.every((o) => o?.kind === "path" && !isContainer(o) && o.shape !== "line" && o.sub.every((p) => p.closed)); };
 
   // The Actions bar's commands (ADR 0205): each of its buttons and menu rows runs one by id, as the palette, a macro and an outside caller do.
   // What the canvas has already (group, masks, paths, networks) is the canvas's command (src/app/canvas-commands.ts), not a second one.
@@ -453,10 +457,21 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
           ] : []),
         ]));
         break;
+      case "tracemenu": {
+        // (what is read from a picture and drawn over it: the picture stays)
+        const of = (id: string, label: string, hint: string, icon: string, o: Record<string, unknown>): readonly [string, Partial<MenuItem>] => [id, { label, hint, icon, command: id, id: `${id}:${label}`, run: () => void pressCommand(id, { id: [...editor.selection][0], ...o }) }];
+        menu(b, "Trace", () => commandRows([
+          of("picture.trace", "Colour shapes", "Flat shapes, one for each colour", ICONS.shapes, { as: "shapes" }),
+          of("picture.trace", "Contour lines", "Its edges as one line drawing", ICONS.lineSquiggle, { as: "lines" }),
+          of("picture.outline", "Subject outline", "What stands in the middle, as a closed path", ICONS.lassoSelect, {}),
+        ]));
+        break;
+      }
       case "pathmenu": {
         // The tools that make, change or take apart paths and vector shapes, in one menu that stays open; only the ones that apply to the pick are listed
         const free = (): boolean => editor.builder === null && editor.gapFill === null; // (while the Shape builder or Fill a gap is on, Done and Cancel are on the bar)
         menu(b, "Path tools", () => commandRows([
+          ...(shapesOnly() ? [["paint.meshFrom", { icon: ICONS.torus, run: () => void pressCommand("paint.meshFrom", { ids: [...editor.selection] }) }] as const] : []),
           ...(actions.canSplitPaths() ? ["path.split"] : []),
           ...(actions.canSimplify() ? ["path.simplify"] : []),
           ...(actions.canStrokeToPath() ? ["path.strokeToPath"] : []),
@@ -568,7 +583,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     const cur = actions.booleanState();
     const join = actions.groupJoin();
     q("boolmenu").hidden = !(actions.canCombine() || cur !== null || join !== null);
-    q("pathmenu").hidden = !(actions.canSimplify() || actions.canStrokeToPath() || actions.canOutlineStroke() || actions.canMakeNetwork() || actions.canReleaseNetwork() || ((actions.canDivide() || actions.canFillGaps()) && editor.builder === null && editor.gapFill === null) || actions.canOutline() || actions.canSetOnPath() || actions.canTakeOffPath());
+    q("pathmenu").hidden = !(shapesOnly() || actions.canSimplify() || actions.canStrokeToPath() || actions.canOutlineStroke() || actions.canMakeNetwork() || actions.canReleaseNetwork() || ((actions.canDivide() || actions.canFillGaps()) && editor.builder === null && editor.gapFill === null) || actions.canOutline() || actions.canSetOnPath() || actions.canTakeOffPath());
     for (const k of ["builderdone", "buildercancel"]) q(k).hidden = editor.builder === null && editor.gapFill === null;
     for (const k of ["sourceuse", "sourceapart", "sourcecancel"]) q(k).hidden = true;
     saying.hidden = true;
@@ -585,6 +600,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     q("attach").setAttribute("aria-pressed", String(editor.attachMode));
     q("detach").hidden = !actions.canDetach();
     q("vectorise").hidden = !actions.svgPicture();
+    q("tracemenu").hidden = !(sel.length === 1 && sel[0]!.kind === "image" && !sel[0]!.media);
     const pic = actions.pictureTools();
     // (Adjust: the Adjust panel, for what can be adjusted; "adjusted" in its name when it is)
     const adj = actions.adjustState();
