@@ -1739,6 +1739,7 @@ async function start(): Promise<void> {
       return { ...o, widthPx: ppu > 0 && ppu < Infinity && wLocal !== undefined ? wLocal * ppu : null };
     },
     outlineSelected: (patch) => asChange("Outline", () => commitOutline(doc, editor, patch)),
+    placeOnCanvas: (x, y) => ({ frame: view.frame, at: screenToWorld(view.camera, view.viewport, { x: x ?? view.viewport.width / 2, y: y ?? view.viewport.height / 2 }) }),
     strokeSelected: (patch) => { let r: ReturnType<typeof setStroke> = {}; asChange("Outline", () => void (r = setStroke(doc, editor, patch, fullPpu))); return r; },
     selectedDashNumbers: () => selectedDashNumbers(doc, editor),
     setDashNumbers: (n) => asChange("Dash pattern", () => commitDashNumbers(doc, editor, n)),

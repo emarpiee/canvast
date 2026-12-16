@@ -905,7 +905,16 @@ export function attachTools(
     // Painting a brush mask: the strokes are part of the mask, in its ink, and cut nothing on their own.
     const m = editor.maskEdit;
     const made = m ? grouped.map((o) => ({ ...o, ...(o.kind === "stroke" ? { color: m.ink } : {}), isMask: true as const, groups: [...m.groups, ...(o.groups ?? [])] }) as CanvasObject) : grouped;
+    const mark = doc.lastTransaction;
     commit(m ? "Paint the mask" : "Draw stroke", made);
+    if (!m) repeated(mark, made.map((o) => o.id), "Draw stroke");
+  };
+  /** With symmetry on: what was just drawn in its other places too, in the same undo step. */
+  const repeated = (mark: typeof doc.lastTransaction, ids: readonly ObjectId[], label: string): void => {
+    const s = editor.symmetry, cam = s && cameraIn(view.frameCamera, s.frame);
+    if (!s || !cam || hooks.noDoubleClick) return;
+    const p = worldToScreen(cam, view.viewport, s.at), { push } = inSheet(CANVAS, { push: [[p.x, p.y]], radius: 1 });
+    if (pressCommand("item.symmetry", { ids, at: (push as number[][])[0], parts: s.parts, mirror: s.mirror, sheet: CANVAS })) doc.joinSince(mark, label);
   };
 
   // ---- shapes and paths (ADR 0099) ---------------------------------------
@@ -1054,7 +1063,9 @@ export function attachTools(
         if (roots.length) return drawSheetOver(doc, editor, obj as PathObject, roots);
       }
     }
-    commit(editor.tool === "sheet" ? "Draw sheet" : `Draw ${SHAPE_NAMES[d.kind].toLowerCase()}`, [obj]);
+    const mark = doc.lastTransaction, label = editor.tool === "sheet" ? "Draw sheet" : `Draw ${SHAPE_NAMES[d.kind].toLowerCase()}`;
+    commit(label, [obj]);
+    if (editor.tool === "shape") repeated(mark, [obj.id], label);
     editor.selectMade([obj.id]); // (the tool stays; its handles, a balloon's tail too, work on it: madeHandlePress)
   };
 
@@ -1237,7 +1248,9 @@ export function attachTools(
       ...(pathSheet && doc.get(pathSheet) ? { parent: pathSheet } : {}),
     };
     const made = homeObject(normalizeUnit(obj), doc.space);
+    const mark = doc.lastTransaction;
     commit(closed ? "Draw closed path" : "Draw path", [made]);
+    repeated(mark, [made.id], "Draw path");
     editor.selectMade([made.id]);
     editor.changed();
   };

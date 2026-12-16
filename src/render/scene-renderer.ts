@@ -18,6 +18,8 @@ import { addFillPath, batchable, drawCover, drawImageObject, drawLockMark, drawP
 import type { PathObject, SheetLayout, StrokeObject } from "../doc/model";
 import { NODE, drawnSubs } from "../doc/path";
 import { gridOf } from "../doc/warp";
+import { worldToScreen } from "../core/camera";
+import { copiesOf, matrixOf } from "../doc/symmetry";
 import { shapeHandles, gradientHandles, nodesOnScreen } from "../interaction/path-edit";
 import { takeTexturePending } from "./texture";
 import { isBackdrop, rasterKey } from "../doc/model";
@@ -459,6 +461,20 @@ export function drawOverlays(
     }
     ctx.restore();
   }
+  // With symmetry on, what is being drawn is seen in each of its places, and the lines between them.
+  const sym = editor.symmetry, symCam = sym && cameraIn(fc, sym.frame), mid = symCam ? worldToScreen(symCam, vp, sym.at) : null, copies = sym && mid ? copiesOf(sym, mid.x, mid.y).map(matrixOf) : [];
+  const again = (draw: () => void): void => { draw(); for (const m of copies) { ctx.save(); ctx.transform(...m); draw(); ctx.restore(); } };
+  if (sym && mid) {
+    const far = vp.width + vp.height, lines = sym.mirror ? sym.parts * 2 : sym.parts;
+    ctx.save();
+    ctx.strokeStyle = theme.guide;
+    ctx.globalAlpha = 0.5;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    for (let i = 0; i < lines; i++) { const a = (i * 2 * Math.PI) / lines - Math.PI / 2; ctx.moveTo(mid.x, mid.y); ctx.lineTo(mid.x + Math.cos(a) * far, mid.y + Math.sin(a) * far); }
+    ctx.stroke();
+    ctx.restore();
+  }
   // In-progress stroke, drawn through the same projection as committed ones (with the camera in its frame).
   const pieces = [...editor.draftDone, ...(editor.draft ? [editor.draft] : [])];
   for (const [i, d] of pieces.entries()) {
@@ -467,7 +483,7 @@ export function drawOverlays(
     // The pen's own stroke, so what is drawn while drawing is what is committed.
     const made = drawnBy(tapered(d, i, pieces.length));
     const po = made && projectObject({ id: DRAFT_ID, kind: "stroke", anchor: d.anchor, unit: d.unit, z: Infinity, attachmentTargetId: null, color: d.color, ...made }, cam, vp, { keepTiny: true });
-    if (po) (po.obj.kind === "path" ? drawPath : drawStroke)(ctx, po, vp);
+    if (po) again(() => (po.obj.kind === "path" ? drawPath : drawStroke)(ctx, po, vp));
   }
 
   // The shape being dragged out and the path being drawn, through the same projection as committed paths.
@@ -489,7 +505,7 @@ export function drawOverlays(
       ...lookFromChoices(editor.shapeJoin, editor.shapeCap, editor.shapeAlign, sd.kind === "rect" || sd.kind === "polygon" || sd.kind === "star" ? "miter" : undefined, editor.shapeDash),
     };
     const po = cam && projectObject(draft, cam, vp, { keepTiny: true });
-    if (po) drawPath(ctx, po, vp);
+    if (po) again(() => drawPath(ctx, po, vp));
   }
   const pd = editor.pathDraft;
   if (pd && pd.n.length) {
@@ -512,7 +528,7 @@ export function drawOverlays(
     };
     const po = cam && projectObject(draft, cam, vp, { keepTiny: true });
     if (po && !po.cover) {
-      drawPath(ctx, po, vp);
+      again(() => drawPath(ctx, po, vp));
       ctx.save();
       ctx.strokeStyle = theme.selection;
       ctx.fillStyle = theme.handleFill;

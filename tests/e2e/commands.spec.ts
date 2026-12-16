@@ -476,6 +476,24 @@ test("an own brush: items kept as a style, painted along a line by command and b
   expect(await p.evaluate(() => window.__canvastDebug.objects().at(-1)!.kind)).toBe("path");
   await p.keyboard.press("Control+z");
   expect(await count()).toBe(before);
+  // With symmetry: the line is there in each of its places, one undo step (GG10).
+  await run("tools.choose", { name: "penKind", value: "fine" });
+  await run("tools.setSymmetry", { parts: 4, mirror: true, x: 700, y: 450 });
+  await app.drag({ x: 760, y: 440 }, { x: 800, y: 420 });
+  await expect.poll(count).toBe(before + 8);
+  const boxes = (await run("read.item", { ids: await p.evaluate(() => window.__canvastDebug.objects().slice(-8).map((o) => o.id)) })).value.map((x: any) => x.box as { x: number; w: number });
+  expect(Math.abs(Math.min(...boxes.map((x: any) => x.x)) - 600), "as far to the left as to the right").toBeLessThan(3);
+  await p.keyboard.press("Control+z");
+  expect(await count()).toBe(before);
+  await run("tools.setSymmetry", { parts: 0 });
+  // A point in time: kept apart, compared, and gone back to (GG18).
+  const kept = await run("canvas.keepPoint", { name: "before" });
+  expect(kept, kept.error).toMatchObject({ ok: true });
+  await run("edit.delete", { ids: [leaf] });
+  const since = await run("canvas.comparePoint", { id: kept.value.point });
+  expect(since.value).toMatchObject({ same: before - 1, new: { count: 0 }, gone: { count: 1 } });
+  await run("canvas.goBack", { id: kept.value.point });
+  await expect.poll(count).toBe(before);
   expect(app.consoleErrors).toEqual([]);
 });
 

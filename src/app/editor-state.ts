@@ -1,3 +1,4 @@
+import type { Symmetry } from "../doc/symmetry";
 import type { BrushOptions } from "../doc/brush";
 import { COMIC_DEFAULTS } from "./comic";
 import type { ComicOptions } from "./comic";
@@ -189,6 +190,8 @@ export class EditorState {
   reshapeMode: "push" | "smudge" | "soften" | "grid" = "push";
   reshapePx = 80;
   reshapeStrength = 70;
+  /** Drawing with symmetry about a place (null: off). */
+  symmetry: (Symmetry & { readonly frame: Frame; readonly at: WorldPoint }) | null = null;
   /** While it is in use: where its brush is, and the warp grid round the selection (its points in CSS px, row by row). */
   reshape: { at: { x: number; y: number } | null; grid: { cols: number; points: number[][] } | null } | null = null;
   /** While the eraser is active: the brush position, and the boxes of what the swipe has touched so far. */

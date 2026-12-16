@@ -1,4 +1,4 @@
-import type { Session } from "../app/session";
+import { POINTS_BOARD, type Session } from "../app/session";
 import { isGuestPage, readOnlyLine, readOnlyWhy } from "../storage/guest-page";
 import { boardFilterHtml, boardFilterState, wireBoardFilter } from "./board-filter";
 import { plural } from "../doc/plural";
@@ -69,6 +69,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
         items: [
           row(`rename-${kind}`, "Rename", "Give it a new name", ICONS.textCursorInput, `Rename ${kind} ${name}`),
           row(`duplicate-${kind}`, "Duplicate", "Make a copy", ICONS.copy, `Duplicate ${kind} ${name}`),
+          ...(kind === "canvas" ? [boards.find((b) => b.board.id === here)?.board.name === POINTS_BOARD ? row("back-canvas", "Go back to", "A copy of it, as a canvas", ICONS.history, `Go back to ${name}`) : row("point-canvas", "Keep a point", "As it is now, kept apart", ICONS.history, `Keep a point of ${name}`)] : []),
           row(`up-${kind}`, "Move up", "Earlier in the list", ICONS.arrowUp, `Move ${kind} ${name} up`, { disabled: first }),
           row(`down-${kind}`, "Move down", "Later in the list", ICONS.arrowDown, `Move ${kind} ${name} down`, { disabled: last }),
           ...(kind === "canvas" && boards.length > 1
@@ -214,7 +215,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
   const NAV_COMMAND: Readonly<Record<string, readonly [string, boolean?]>> = {
     open: ["canvas.openId"], "new-board": ["workspace.newBoard", true], "new-canvas": ["canvas.newIn"], "export-workspace": ["workspace.backup", true],
     "export-files-workspace": ["workspace.exportFiles", true], "export-files-board": ["board.exportFiles"], "export-files-canvas": ["canvas.exportFiles"],
-    "export-board": ["board.export"], "export-canvas": ["canvas.export"], "duplicate-canvas": ["canvas.duplicate"], "duplicate-board": ["board.duplicate"],
+    "export-board": ["board.export"], "export-canvas": ["canvas.export"], "duplicate-canvas": ["canvas.duplicate"], "point-canvas": ["canvas.keepPoint"], "back-canvas": ["canvas.goBack"], "duplicate-board": ["board.duplicate"],
     "up-canvas": ["canvas.moveBy"], "down-canvas": ["canvas.moveBy"], "up-board": ["board.moveBy"], "down-board": ["board.moveBy"], "to-board": ["canvas.moveTo"],
     "delete-canvas": ["canvas.delete"], "delete-board": ["board.delete"],
   };
@@ -233,6 +234,8 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
   });
   /** Made by an AI agent, a canvas is not opened: the person stays where they are, and the agent works on it. */
   const shown = (ctx: RunContext): boolean => ctx.caller !== "agent";
+  /** The canvas a caller works on: an AI agent's own, else the open one. */
+  const worksOn = (ctx: RunContext): string => session.tree?.boards.flatMap((b) => b.canvases).find((c) => agentsOn(c.id).some((a) => a.id === ctx.session))?.id ?? session.current?.canvasId ?? "";
   commands.setProvider("navigator-actions", () => [
     { id: "read.canvases", unlisted: true, group: "Boards and canvases", kind: "canvas", title: "List boards, canvases", hint: "Their ids and names, and which is open", risk: "read", why: () => (session.tree ? null : REASON.noWorkspace),
       exec: (_o, ctx) => ({ ok: true, value: session.tree!.boards.map((b) => ({ id: b.board.id, name: b.board.name, canvases: b.canvases.map((c) => {
@@ -245,6 +248,25 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
     nav("board.renameId", "Rename a board", "By its id", "edit", [ID, { name: "name", type: "text", doc: "the new name", required: true }], (o) => session.renameBoard(String(o["id"]), String(o["name"])), hasBoard),
     nav("workspace.rename", "Rename the workspace", "Its name", "edit", [{ name: "name", type: "text", doc: "the new name", required: true }], (o) => session.renameWorkspace(String(o["name"]))),
     nav("canvas.duplicate", "Duplicate a canvas", "A copy on the same board", "edit", [ID], (o, ctx) => session.duplicateCanvas(String(o["id"]), shown(ctx)), hasCanvas),
+    { ...nav("canvas.keepPoint", "Keep a point", "The canvas as it is now, kept apart", "edit", [{ ...ID, required: false, doc: "the canvas (default: the one you work on)" }, { name: "name", type: "text", doc: "what it is: before the shading" }], async (o, ctx) => {
+      const id = typeof o["id"] === "string" ? o["id"] : worksOn(ctx), r = await session.keepPoint(id, String(o["name"] ?? ""));
+      return r ? { ok: true, value: { point: r.id, name: r.name }, note: `Kept on the board “${POINTS_BOARD}”. canvas.goBack makes a canvas of it again, canvas.comparePoint says what changed since.` } : { ok: false, error: "There is no such canvas, or nothing can be saved now." };
+    }), words: "version history snapshot save state checkpoint backup" },
+    nav("canvas.goBack", "Go back to", "A copy of a point, as a canvas", "edit", [{ ...ID, doc: "the point (read.canvases: the board Points in time)" }], async (o, ctx) => {
+      const id = String(o["id"]), made = await session.duplicateCanvas(id, false), home = session.current?.boardId;
+      if (!made) return { ok: false, error: "It could not be copied now." };
+      const name = boardOf(id)?.canvases.find((c) => c.id === id)?.name ?? "Point", board = session.tree?.boards.find((b) => b.board.id === home);
+      await session.renameCanvas(made, `${name} (back)`);
+      if (board && board.board.name !== POINTS_BOARD) await session.moveCanvas(made, board.board.id, board.canvases.length);
+      if (shown(ctx)) await session.openCanvas(made);
+      return { ok: true, value: { canvas: made }, note: "The canvas it was kept from stays as it is now." };
+    }, hasCanvas),
+    { ...nav("canvas.comparePoint", "Compare a point", "What changed since it was kept", "read", [{ ...ID, doc: "the point" }, { name: "canvas", type: "id", doc: "the canvas (default: the one you work on)" }], async (o, ctx) => {
+      const canvas = typeof o["canvas"] === "string" ? o["canvas"] : worksOn(ctx);
+      if (!boardOf(canvas)) return { ok: false, error: `There is no canvas "${canvas}".` };
+      const r = await session.comparePoint(canvas, String(o["id"])), told = (l: typeof r.added): unknown => ({ count: l.length, first: l.slice(0, 30).map((x) => ({ id: x.id, kind: x.kind, ...(x.name ? { name: x.name } : {}) })) });
+      return { ok: true, value: { same: r.same, new: told(r.added), gone: told(r.gone) }, note: "new: on the canvas and not in the point (what was changed is there too, as it is now). gone: only in the point, as it was." };
+    }, hasCanvas) },
     nav("board.duplicate", "Duplicate a board", "A copy with its canvases", "edit", [ID], (o, ctx) => session.duplicateBoard(String(o["id"]), shown(ctx)), hasBoard),
     nav("canvas.moveBy", "Move a canvas up or down", "In its board's list", "edit", [ID, { name: "by", type: "number", doc: "-1 up, 1 down", required: true, min: -1000, max: 1000 }], (o) => {
       const entry = boardOf(String(o["id"]))!;

@@ -104,6 +104,9 @@ const placedNameOf = (e: { name: string; hidden?: boolean } | undefined): { plac
 /** What the link cards read: the library, by hash, and the notes that link to anything (see `Session.linkIndexNow`). */
 type LinkIndex = { listing: CatalogListing; byHash: Map<string, CatalogEntry>; notes: Array<{ e: CatalogEntry; links: { wiki: string[]; paths: string[] } }>; dirs: Map<string, Promise<string[]>> };
 
+/** The board where points in time of canvases are kept. */
+export const POINTS_BOARD = "Points in time";
+
 export class Session {
   current: CurrentMeta | null = null;
   tree: WorkspaceTree | null = null;
@@ -1548,6 +1551,40 @@ export class Session {
     this.post({ kind: "tree" });
     if (open) await this.openCanvas(canvas.id);
     return canvas.id;
+  }
+
+  /**
+   * A point in time of a canvas: a copy of it as it is now, on a board of their own, named by the canvas, what it is and when. The canvas goes
+   * on; the copy's pictures are the library's own files, so it costs only its list of items.
+   */
+  async keepPoint(id: string, what: string): Promise<{ id: string; name: string } | undefined> {
+    const src = this.tree?.boards.flatMap((b) => b.canvases).find((c) => c.id === id);
+    if (!src || !this.guardWrite()) return undefined;
+    const now = new Date(), two = (n: number): string => String(n).padStart(2, "0"), when = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}`;
+    const name = `${src.name.slice(0, 50)} · ${(what.trim() || "Point").slice(0, 45)} · ${when}`, made = await this.duplicateCanvas(id, false);
+    if (!made) return undefined;
+    await this.renameCanvas(made, name);
+    let board = this.tree?.boards.find((b) => b.board.name === POINTS_BOARD)?.board.id, blank: string | undefined;
+    if (!board) {
+      blank = await this.newBoard(false);
+      board = this.tree?.boards.find((b) => b.canvases.some((c) => c.id === blank))?.board.id;
+      if (!board) return { id: made, name };
+      await this.renameBoard(board, POINTS_BOARD);
+    }
+    await this.moveCanvas(made, board, this.tree!.boards.find((b) => b.board.id === board)!.canvases.length);
+    if (blank) await this.deleteCanvas(blank); // (the empty canvas a new board comes with)
+    return { id: made, name };
+  }
+
+  /** What differs between a canvas and a point of it: items that are only in one, told by how they look (a copy's ids are its own). */
+  async comparePoint(id: string, point: string): Promise<{ same: number; added: CanvasObject[]; gone: CanvasObject[] }> {
+    await this.persistence.flush();
+    const [now, then] = await Promise.all([this.repo!.loadCanvas(id), this.repo!.loadCanvas(point)]);
+    const key = (o: CanvasObject): string => { const { id: _i, z: _z, parent: _p, groups: _g, groupNames: _n, attachmentTargetId: _a, frame, ...rest } = o; return JSON.stringify([frame?.id ?? "", rest], (_k, v: unknown) => (typeof v === "bigint" ? `${v}n` : v)); };
+    const left = new Map<string, CanvasObject[]>();
+    for (const o of then.objects) { const k = key(o); (left.get(k) ?? left.set(k, []).get(k)!).push(o); }
+    const added = now.objects.filter((o) => !left.get(key(o))?.pop()), gone = [...left.values()].flat();
+    return { same: now.objects.length - added.length, added, gone };
   }
 
   /** A copy of a board with all its canvases; its first canvas is opened. */

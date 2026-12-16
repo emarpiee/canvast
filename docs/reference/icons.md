@@ -385,3 +385,4 @@ One icon per function: two buttons that do different things never share an icon,
 | `scan-line` | Straighten the view (the view controls) |
 | `spray-can` | An own brush (Styles, the Pen) |
 | `squircle-dashed` | Offset a path (Actions bar, Path tools) |
+| `loader-pinwheel` | Draw with symmetry (the Pen, Shape and Path) |

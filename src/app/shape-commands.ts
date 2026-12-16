@@ -8,19 +8,21 @@ import { isColour } from "../doc/paint";
 import { mapSubs, type SubPath } from "../doc/path";
 import { plural } from "../doc/plural";
 import { byLight, colourChange, eachColour, mainColours } from "../doc/recolour";
+import { joinedOutline } from "../doc/outline-stroke";
 import { strokeToSubs } from "../doc/stroker";
 import { withStyleLinks } from "../doc/style-links";
 import type { DrawHost } from "./draw-commands";
 import { SHEET } from "./draw-words";
 import type { Drawing } from "./draw-items";
-import { partsOf } from "./reshape";
+import { mapped, partsOf } from "./reshape";
+import { SYMMETRY_MOST, copiesOf } from "../doc/symmetry";
 
 /** Changes to what is drawn already (ADR 0205): a path a little larger or smaller all round, and a whole drawing in other colours. */
 const fail = (error: string): Result => ({ ok: false, error });
 
 /** A shape (px) grown (`by` over 0) or shrunk all round; null: nothing is left, or it could not be made. */
 export function offsetSubs(subs: readonly SubPath[], evenodd: boolean, by: number, join: "round" | "miter" | "bevel"): SubPath[] | null {
-  const closed = subs.map((s) => ({ ...s, closed: true })), rim = strokeToSubs(closed, { width: Math.abs(by) * 2, join, cap: "round", miterLimit: 10 }), got = booleanOp(by > 0 ? "union" : "subtract", [{ subs: closed, evenodd }, { subs: rim, evenodd: false }]);
+  const closed = subs.map((s) => ({ ...s, closed: true })), rim = joinedOutline(strokeToSubs(closed, { width: Math.abs(by) * 2, join, cap: "round", miterLimit: 10 }), Math.abs(by) / 4), got = booleanOp(by > 0 ? "union" : "subtract", [{ subs: closed, evenodd }, { subs: rim, evenodd: false }]);
   return got?.length ? got : null;
 }
 
@@ -60,6 +62,25 @@ export function shapeCommands(h: DrawHost, placed: (o: Options, fn: (c: Drawing,
         if (made.length) editor.selectMade(made);
         editor.changed();
         return { ok: true, ...(made.length ? { made } : { changed: put.map((x) => x.id) }), ...(gone.length ? { removed: gone } : {}) };
+      }),
+    },
+    {
+      ...base, id: "item.symmetry", risk: "edit", group: "Edit", title: "Repeat around", hint: "Turned copies, mirrored ones too", words: "symmetry mandala kaleidoscope radial mirror rotate copies snowflake",
+      options: [{ ...ids, doc: "shapes, strokes or texts (copied as the shapes of their letters), or groups by their ids" }, { name: "at", type: "json", doc: "the middle: [x, y] in px of the sheet (no sheet: of the view)", required: true }, { name: "parts", type: "number", doc: "how many times round, them among it (default 1: only mirrored)", min: 1, max: SYMMETRY_MOST }, { name: "mirror", type: "boolean", doc: "each mirrored too, the first line upright through the middle (default true with 1 part)" }, SHEET],
+      exec: (o) => placed(o, (c) => {
+        const at = o["at"], parts = Number(o["parts"] ?? 1), mirror = (o["mirror"] as boolean | undefined) ?? parts < 2, p = partsOf(c, o["ids"] as string[]);
+        if (!(Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === "number" && Number.isFinite(v)))) return fail("at is [x, y].");
+        if (typeof p === "string") return fail(p);
+        if (!p.list.length) return fail("Pictures are not repeated: shapes, strokes and texts are.");
+        if (c.editor.blockEdit()) return fail("The canvas cannot be changed now.");
+        const copies = copiesOf({ parts, mirror }, at[0] as number, at[1] as number), top = c.doc.topZ(), n = p.list.length;
+        if (!copies.length) return fail("Say parts (2 or more), or mirror.");
+        if (copies.length * n > 5000) return fail("That is more than 5,000 items: fewer parts, or fewer items.");
+        // (a closed shape mirrored runs the other way round, which changes nothing of how it is filled)
+        const put = copies.flatMap((m, k) => mapped(c, p, m, (s) => s).map((x, i): CanvasObject => ({ ...x, id: newObjectId(), z: top + 1 + k * n + i })));
+        c.doc.commit(c.doc.transaction("Repeat around", put));
+        c.editor.changed();
+        return { ok: true, made: put.map((x) => x.id), ...(p.pictures.length ? { note: `${plural(p.pictures.length, "picture")} left out.` } : {}) };
       }),
     },
     {

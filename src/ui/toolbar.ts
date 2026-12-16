@@ -44,6 +44,9 @@ import type { AlignKey, SortKey } from "../doc/arrange";
 import type { PenKind } from "../interaction/pens";
 import { ICONS } from "./icons";
 import { brushOptions } from "../doc/brush";
+import { SYMMETRY_MOST } from "../doc/symmetry";
+import type { Frame } from "../core/frames";
+import type { WorldPoint } from "../core/camera";
 import { TOOL_COMMAND, TOOL_ORDER } from "../settings/shortcuts";
 import { newInk, swatchBackground } from "../render/ink";
 import { penFromSlider, sliderFromPen } from "../interaction/pen-width";
@@ -182,6 +185,8 @@ export interface ToolbarActions {
   /** Paint the brush mask in white (shows) or black (hides), or finish it. */
   paintMask(ink: "show" | "hide" | "done"): void;
   setDashNumbers(n: { len?: number; gap?: number; offset?: number }): void;
+  /** A place of the canvas under a point of the view (px; left out: its middle). */
+  placeOnCanvas(x?: number, y?: number): { frame: Frame; at: WorldPoint };
   strokeSelected(patch: { widthPx?: number; join?: JoinChoice; cap?: CapChoice; align?: AlignChoice; dash?: DashChoice; dashPx?: readonly [number, number]; colour?: string }): { error?: string; note?: string };
   outlineSelected(patch: { join?: JoinChoice; cap?: CapChoice; align?: AlignChoice; dash?: DashChoice }): void;
 }
@@ -474,6 +479,9 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         ${BRUSH_SLIDERS.map(([k, label, max]) => `<input type="range" class="size" data-brush="${k}" min="${k === "spacing" ? 5 : 0}" max="${max}" step="1" aria-label="${label}" title="${label}">`).join("")}
         <button type="button" class="stab" data-brush-follow aria-pressed="true" aria-label="Follow the line" title="Turned with the line">${ICONS.route}</button>
       </div>
+      <div class="tb-group tb-options" data-for="pen shape path" role="group" aria-label="Symmetry">
+        <button type="button" class="stab" data-symmetry data-view-state aria-haspopup="menu" aria-expanded="false" aria-pressed="false" aria-label="Symmetry" title="Draw with symmetry">${ICONS.symmetry}</button>
+      </div>
       <div class="tb-group tb-options" data-for="pen" role="group" aria-label="Smooth">
         <button type="button" class="stab" data-stab aria-pressed="false" aria-label="Stabilizer" title="Stabilizer: smooths wobble">${ICONS.waves}</button>
         <input type="range" class="size" data-strength min="1" max="100" step="1" aria-label="Stabilizer strength" title="Stabilizer strength (rope length)" hidden>
@@ -565,6 +573,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     ['.tb-group[data-for="shape balloon panel path"]', "look"],
     ['.tb-group[aria-label="Size"][data-for="pen select"], .tb-group[aria-label="Line"][data-for="pen"], .tb-group[aria-label="Smooth"], .tb-group[aria-label="Keep size"]', "brush"],
     ['.tb-group[data-for="eraser"]', "eraser"],
+    ['.tb-group[aria-label="Symmetry"]', "symmetry"],
     ['.tb-group[data-for="reshape"]', "reshape"],
     ["[data-own-brush]", "ownbrush"],
     ['.tb-group[data-for="lasso"]', "lasso"],
@@ -703,6 +712,14 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       const name = o["name"] as keyof ComicOptions, raw = o["value"];
       const value = name === "gutter" || name === "margin" ? Number(raw) : String(raw);
       return actions.comic.setOption(name, value) ? { ok: true } : { ok: false, error: `That is not a value for "${name}".` };
+    }, () => null),
+    prop("tools.setSymmetry", "Set symmetry", "What is drawn is drawn again, turned or mirrored", [{ name: "parts", type: "number", doc: "how many times round, 1 (only mirrored) to 32; 0: off", required: true, min: 0, max: SYMMETRY_MOST }, { name: "mirror", type: "boolean", doc: "each mirrored too (default with 1 part)" }, { name: "x", type: "number", doc: "its middle, in px of the view (default: the middle of the view)" }, { name: "y", type: "number", doc: "the same, down" }], (o) => {
+      const parts = Math.round(Number(o["parts"])), mirror = (o["mirror"] as boolean | undefined) ?? parts === 1, was = editor.symmetry;
+      if (parts < 1 || (parts === 1 && !mirror)) editor.symmetry = null;
+      // (another kind keeps the middle it has, unless one is given)
+      else editor.symmetry = { parts, mirror, ...(was && o["x"] === undefined ? { frame: was.frame, at: was.at } : actions.placeOnCanvas(o["x"] as number | undefined, o["y"] as number | undefined)) };
+      editor.changed();
+      return { ok: true };
     }, () => null),
     prop("tools.choose", "Choose tool kind", "The pen's kind or colour, the shape's kind, what the lasso takes", [{ name: "name", type: "choice", doc: "which choice", required: true, choices: ["penKind", "penTaper", "penColour", "shapeKind", "lassoFilter", "reshape"] }, { name: "value", type: "text", doc: "a pen kind, a colour (#rrggbb), a shape kind, or strokes or all", required: true }], (o) => {
       const v = String(o["value"]);
@@ -1437,6 +1454,12 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       pressCommand("tools.toggle", { name: "lockWidth" });
     } else if (d["filter"]) {
       pressCommand("tools.choose", { name: "lassoFilter", value: d["filter"] });
+    } else if (d["symmetry"] !== undefined) {
+      // view-state: (opens the list; each row is the command)
+      const rows = (): MenuItem[] => ([[0, false, "Off", "Drawn once"], [1, true, "Mirror", "Left and right alike"], [2, true, "Four corners", "Mirrored both ways"], [3, false, "Three turns", "Round the middle"], [4, false, "Four turns", "Round the middle"], [6, false, "Six turns", "Round the middle"], [6, true, "Snowflake", "Six turns, each mirrored"], [8, true, "Mandala", "Eight turns, each mirrored"], [12, true, "Fine mandala", "Twelve turns, each mirrored"]] as const).map(([parts, mirror, label, hint]): MenuItem => ({
+        label, hint, icon: parts === 1 ? ICONS.mirrorView : parts ? ICONS.symmetry : ICONS.x, command: "tools.setSymmetry", id: `symmetry:${label}`, checked: parts ? editor.symmetry?.parts === parts && editor.symmetry.mirror === mirror : !editor.symmetry, run: () => void pressCommand("tools.setSymmetry", { parts, mirror }),
+      }));
+      openMoreMenu(b, rows(), "Symmetry", { keepOpen: true, refresh: rows });
     } else if (d["brushFollow"] !== undefined) {
       pressCommand("tools.toggle", { name: "brushFollow" });
     } else if (d["reshape"]) {
@@ -1704,6 +1727,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const es = q<HTMLInputElement>("[data-eraser-size]")!;
     if (free(es)) es.value = String(editor.eraserPx);
     q<HTMLElement>("[data-eraser-out]")!.textContent = `${editor.eraserPx} px`;
+    q<HTMLElement>("[data-symmetry]")!.setAttribute("aria-pressed", String(!!editor.symmetry));
     const brush = editor.ownBrush;
     q<HTMLElement>("[data-own-brush]")!.toggleAttribute("data-off", editor.tool === "pen" && !brush);
     if (brush) {
