@@ -793,8 +793,10 @@ test("the canvas's own places, groups as one picture and an SVG whole, as an AI 
   const sign = await rect(1000, 100, 100, 100, "#00aa00");
   await run("item.transform", { ids: [sign], skewX: 45 });
   expect(await place(sign)).toMatchObject({ x: 950, y: 100, w: 200, h: 100 });
-  expect(await run("item.transform", { ids: [sign], corners: [[1000, 100], [1100, 120], [1100, 180], [1000, 200]], sheet: "canvas" })).toMatchObject({ ok: true });
-  expect(await place(sign)).toMatchObject({ x: 1000, y: 100, w: 100, h: 100 });
+  const wall = await rect(1200, 100, 100, 100, "#00aa00"); // (an upright one: its corners are those of its box)
+  expect(await run("item.transform", { ids: [wall], corners: [[1200, 100], [1300, 130], [1300, 170], [1200, 200]], sheet: "canvas" })).toMatchObject({ ok: true });
+  expect(await place(wall)).toEqual({ x: 1200, y: 100, w: 100, h: 100 });
+  expect(await colours([[1205, 110], [1295, 110]], { ids: [wall] }), "lower at its far side").toEqual(["#00aa00", null]);
   expect(await run("item.transform", { ids: [sign], corners: [[0, 0], [100, 100], [100, 0], [0, 100]] })).toMatchObject({ ok: false });
   // An SVG: a mask, a blend mode, a blur and a group's opacity come in; an arrow head and another filter are said.
   const art = (inner: string, defs = "") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs>${defs}</defs>${inner}</svg>`;

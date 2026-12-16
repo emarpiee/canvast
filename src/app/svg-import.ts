@@ -404,7 +404,7 @@ export function parseSvg(text: string): SvgImport | null {
     const own = (k: "fill" | "stroke"): Gradient | null => {
       try {
         const g = JSON.parse(el.getAttribute(`data-canvast-${k}`) ?? "null") as unknown;
-        return isPaint(g) && typeof g === "object" && (g as Gradient).type === "angular" ? (g as Gradient) : null;
+        return isPaint(g) && typeof g === "object" && ((g as Gradient).type === "angular" || (g as { mesh?: unknown }).mesh) ? (g as Gradient) : null;
       } catch { return null; }
     };
     const fill = own("fill") ?? paintOf(st.fill, st.fillOpacity, sub, m);

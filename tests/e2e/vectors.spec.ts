@@ -3161,6 +3161,31 @@ test("an angular gradient (SVG has none) is written as a picture inside the SVG,
   await expect(p.getByTestId("toast")).toContainText("saved as a picture inside the SVG");
 });
 
+test("a gradient mesh and a surface are pictures inside the SVG, with a warning, and the mesh is one again when the file is made into shapes", async ({ app }) => {
+  const p = app.page;
+  await key(app, "u");
+  await drag(app, [500, 300], [760, 460]);
+  await key(app, "v");
+  await click(app, 630, 380);
+  const run = (id: string, o: Record<string, unknown>) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[] }>;
+  const id = (await last(app)).id;
+  expect((await run("paint.set", { ids: [id], which: "fill", paint: { type: "mesh", colours: [["#ff0000", "#0000ff"], ["#00ff00", "#ffffff"]] } })).ok).toBe(true);
+  await run("item.setEffects", { ids: [id], surface: { kind: "denim" } });
+  const mesh = (await last(app)).fill;
+  await exportWith(p, "exportpic");
+  const dlg = p.getByTestId("export-dialog");
+  await dlg.locator('[data-format="svg"]').click();
+  await expect(dlg.locator("[data-ex-warn]")).toContainText("The gradient mesh of 1 shape is saved as a picture inside the SVG");
+  const [download] = await Promise.all([p.waitForEvent("download"), dlg.locator('[data-ex="download"]').click()]);
+  const svg = (await import("node:fs")).readFileSync((await download.path())!, "utf8");
+  expect(svg).toMatch(/<image xlink:href="data:image\/png;base64,[^"]+" width="\d+" height="\d+" preserveAspectRatio="none" transform="matrix\(/);
+  expect(svg).toContain('data-canvast-derived="surface"');
+  await dlg.locator('[data-ex="close"]').click();
+  expect((await run("svg.insert", { svg, x: 400, y: 100 })).made).toHaveLength(1);
+  expect((await last(app)).fill).toEqual(mesh);
+  expect(((await last(app)) as unknown as { adjust: unknown }).adjust).toMatchObject({ surface: "denim" });
+});
+
 test("a vector network with an angular fill is written as a picture too (its regions are filled one by one)", async ({ app }) => {
   const p = app.page;
   await key(app, "u");

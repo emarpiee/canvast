@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.138 — A mesh back from its SVG (2026-12-16)
+
+- **Changed:** an SVG written by canvast gives its gradient mesh back when it is made into shapes again ([Limitations](README.md#limitations))
+
 ## 1.4.137 — Fixed places, groups as one picture, SVG files whole (2026-12-16)
 
 - **Fixed:** holding Space to pan shows canvast's own open hand, and a closed one while dragging, on systems whose cursors have none ([Moving around](README.md#the-endless-canvas))

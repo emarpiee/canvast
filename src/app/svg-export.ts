@@ -204,7 +204,7 @@ export function exportSvg(
   // An angular gradient is written as a picture (SVG has none), and its real definition rides on the element (`data-canvast-fill`, `data-canvast-stroke`):
   // other programs show the picture, and this app reads the attribute back, so the file can be made editable again (svg-import.ts).
   const paintAttr = (p: Placed, which: "fill" | "stroke", paint: Paint | null, d?: string): string =>
-    paintAttrOf(p, which, paint, d) + (isGradient(paint) && paint.type === "angular" ? ` data-canvast-${which}="${esc(JSON.stringify(paint))}"` : "");
+    paintAttrOf(p, which, paint, d) + (isGradient(paint) && (paint.type === "angular" || meshOf(paint)) ? ` data-canvast-${which}="${esc(JSON.stringify(paint))}"` : "");
   /** How far the outline of a path can reach past its edge. */
   const lineReach = (p: Placed): number => p.o.width * p.k * sc * ((alignOf(p.o) ? 1 : 0.5) + (p.o.miterAngle !== undefined || p.o.join === "miter" ? 2 : 0));
   /** What an outline that is not one colour is cut to: a mask of the stroked path, put in the file as `id`. */
