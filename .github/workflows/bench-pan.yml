@@ -77,7 +77,7 @@ jobs:
         if: inputs.only == ''
         run: CANVAST_BUILD_DIR=/tmp/build timeout 1200 node scripts/bench-vanish.mjs || true
       - name: Does it look as it did in 1.4.138
-        if: matrix.commit == 'HEAD' && inputs.only != 'speed'
+        if: (matrix.commit == 'HEAD' || inputs.only == 'look') && inputs.only != 'speed'
         env:
           KEY: ${{ secrets.BENCH_CANVAS_KEY }}
           BEFORE: ${{ inputs.before || '37eb97cd' }}

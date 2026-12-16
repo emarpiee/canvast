@@ -62,13 +62,13 @@ for (const [id, a] of [...shots[0], ...views[0]]) {
   const d = await page.evaluate(async ([p, q]) => {
     const px = async (m) => { const i = new Image(); i.src = `data:${m.mimeType};base64,${m.data}`; await i.decode(); const c = Object.assign(document.createElement("canvas"), { width: i.width, height: i.height }), g = c.getContext("2d"); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height); };
     const [x, y] = [await px(p), await px(q)];
-    let most = 0, over = 0, sum = 0, any = 0;
-    for (let i = 0; i < x.data.length; i++) { const e = Math.abs(x.data[i] - y.data[i]); sum += e; if (e) any++; if (e > most) most = e; if (e > 8) over++; }
-    return { any, most, over: (100 * over) / x.data.length, mean: sum / x.data.length, same: x.width === y.width && x.height === y.height };
+    let most = 0, over = 0, sum = 0, any = 0, far = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    for (let i = 0; i < x.data.length; i++) { const e = Math.abs(x.data[i] - y.data[i]); sum += e; if (e) any++; if (e > 2) { const n = i >> 2, u = n % x.width, v = (n / x.width) | 0; far++; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); } if (e > most) most = e; if (e > 8) over++; }
+    return { any, far, box: far ? `${x0},${y0} to ${x1},${y1}` : "", most, over: (100 * over) / x.data.length, mean: sum / x.data.length, same: x.width === y.width && x.height === y.height };
   }, [a, b]);
   const ok = d.same && (live ? d.most <= 2 : d.over < 0.05); // (the views: no more than a rounding of the colour, anywhere)
   if (!ok) bad++;
-  if (live) { if (d.any) console.log(`${ok ? "✅" : "❌"} view ${a.name}: ${d.any} values differ, most ${d.most} of 255, ${d.over.toFixed(4)}% by more than 8`); continue; }
+  if (live) { if (d.any) console.log(`${ok ? "✅" : "❌"} view ${a.name}: ${d.any} values differ, most ${d.most} of 255, ${d.over.toFixed(4)}% by more than 8; ${d.far} by more than 2, in ${d.box}`); continue; }
   if (!ok || process.env.ALL) console.log(`${ok ? "✅" : "❌"} ${a.name}: mean ${d.mean.toFixed(3)}, most ${d.most} of 255, ${d.over.toFixed(3)}% by more than 8`);
 }
 console.log(`${shots[0].size} sheets and ${views[0].size} views compared, ${bad} look different, ${off} not at the same place`);
