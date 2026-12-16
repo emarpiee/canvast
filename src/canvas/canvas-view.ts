@@ -233,12 +233,22 @@ export function createCanvasView(d: CanvasViewDeps) {
   const plainGroups = new Map<string, ReadonlySet<string> | null>();
   const groupFits = new Map<string, boolean>();
   let plainAt = -1;
+  /** The groups found to fit (`groupFits`), and all that is on them. */
+  let fitting: { ids: ReadonlySet<string>; of: ReadonlyMap<string, ReadonlySet<string>> } | null = null;
+  const keptGroups = (): NonNullable<typeof fitting> | null => {
+    if (plainAt !== doc.revision) return null;
+    if (!fitting) {
+      const of = new Map([...groupFits].filter(([, ok]) => ok).map(([id]) => [id, plainGroups.get(id)!]));
+      fitting = { of, ids: new Set([...of.values()].flatMap((ids) => [...ids])) };
+    }
+    return fitting.of.size ? fitting : null;
+  };
   const plainGroup = (id: string): ReadonlySet<string> | null => {
-    if (plainAt !== doc.revision) plainGroups.clear(), groupFits.clear(), (plainAt = doc.revision);
+    if (plainAt !== doc.revision) plainGroups.clear(), groupFits.clear(), (fitting = null), (plainAt = doc.revision);
     let ids = plainGroups.get(id);
     if (ids === undefined) {
       const on = descendantsOf(doc.ordered(), new Set([id])).filter((x) => x !== id).map((x) => doc.get(x)!), colour = (p: unknown): boolean => p === null || p === undefined || typeof p === "string";
-      const plain = on.length > 0 && on.length <= 4000 && on.every((o) => !o.hidden && !o.adjust && !o.mask && !o.isMask && !o.blend && !isContainer(o) && (o.kind === "stroke" || (o.kind === "path" && !o.along && !o.grain && !o.net && colour(o.fill) && colour(o.stroke))));
+      const plain = on.length > 0 && on.length <= 4000 && on.every((o) => !o.hidden && o.attachmentTargetId === null && !o.adjust && !o.mask && !o.isMask && !o.blend && !isContainer(o) && (o.kind === "stroke" || (o.kind === "path" && !o.along && !o.grain && !o.net && colour(o.fill) && colour(o.stroke))));
       ids = plain ? new Set(on.map((o) => o.id)) : null;
       plainGroups.set(id, ids);
     }
@@ -437,11 +447,11 @@ export function createCanvasView(d: CanvasViewDeps) {
         if (!ids) return null;
         const off = 64 * Math.ceil((64 + Math.max(0, -b.minX, -b.minY, b.maxX - seenIn.width, b.maxY - seenIn.height)) / 64);
         if (!(off <= 4096)) return null;
-        const key = `${g.id} ${at.z} ${seenIn.width} ${doc.revision}`;
-        let ok = groupFits.get(key), found: ReturnType<WholeGroup["kids"]> | null = null;
-        const gather = (): ReturnType<WholeGroup["kids"]> => (found ??= ((wide) => ({ kids: visibleObjects(doc, index, null, at, wide, undefined, undefined, ids), vp: wide, off }))({ width: seenIn.width + 2 * off, height: seenIn.height + 2 * off }));
+        let ok = groupFits.get(g.id), found: ReturnType<WholeGroup["kids"]> | null = null;
+        const gather = (): ReturnType<WholeGroup["kids"]> => (found ??= ((wide) => ({ kids: visibleObjects(doc, index, null, at, wide, undefined, undefined, ids, { minX: b.minX + off, minY: b.minY + off, maxX: b.maxX + off, maxY: b.maxY + off }, true), vp: wide, off }))({ width: seenIn.width + 2 * off, height: seenIn.height + 2 * off }));
         if (ok === undefined) {
-          // (all of it in its box, so the blur is as wide as ever: a share of that box)
+          if (Math.max(b.maxX - b.minX, b.maxY - b.minY) < 300) return null; // (too small to tell: a pixel past its box is much of it)
+          // (all of it in its box, so the blur is as wide as ever: a share of that box; the same at every zoom, so looked at once for a state of the canvas)
           const { kids } = gather(), listed = new Set(kids.map((k) => k.obj.id));
           ok = kids.every((k) => !k.exact && !k.cover && k.box.minX - off >= b.minX - 1 && k.box.minY - off >= b.minY - 1 && k.box.maxX - off <= b.maxX + 1 && k.box.maxY - off <= b.maxY + 1) && [...ids].every((id) => {
             if (listed.has(id)) return true;
@@ -449,20 +459,29 @@ export function createCanvasView(d: CanvasViewDeps) {
             const o = doc.get(id)!, oc = cameraIn(at, o.frame ?? doc.space.world);
             return !!oc && !!projectObject(o, oc, { width: seenIn.width + 2 * off, height: seenIn.height + 2 * off }, { keepTiny: true });
           });
-          if (groupFits.size > 400) groupFits.clear();
-          groupFits.set(key, ok);
+          groupFits.set(g.id, ok), (fitting = null);
         }
         return ok ? { revision: doc.revision, kids: gather } : null;
       };
       const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
-        const seen = visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true, effectReach && !readsRound ? { area, whole: onAdjusted } : undefined);
+        const listed = (skip?: ReadonlySet<string>): ProjectedObject[] => visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true, effectReach && !readsRound ? { area, whole: onAdjusted, skip } : undefined);
+        // (what is on a group whose picture is kept is drawn from that picture: it is not listed, only where it is recorded, as the group's place)
+        const fits = effectReach && !readsRound && !live ? keptGroups() : null, whole = wholeGroup(at, drawn.vp);
+        let seen = listed(fits?.ids);
+        const groups = fits ? seen.filter((po) => fits.of.has(po.obj.id)) : [];
+        const asKept = groups.every((po) => !onAdjusted(po.obj) && whole(po)); // (one on another such sheet is drawn with that one)
+        if (!asKept) seen = listed();
         const shows = effectReach && !readsRound ? seen.filter((po) => reaches(po, area)) : seen;
         const list = out ? shows.filter((po) => !out.has(po.obj.id)) : shows;
         for (const po of list) {
           if (po.cover) retained.cover(po.obj.id);
           const e = reach(po);
           retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e }, po.obj.parent);
+        }
+        if (asKept) for (const po of groups) {
+          const e = reach(po), box = { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e };
+          for (const id of fits!.of.get(po.obj.id)!) retained.record(id, box, doc.get(id)!.parent);
         }
         return list;
       };

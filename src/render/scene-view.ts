@@ -247,8 +247,8 @@ export function visibleObjects(
   within?: ScreenRect,
   /** Only the cells that reach `within` are asked for (picking under the pointer: what an adjustment spreads past its box is not picked). */
   cellsWithin = false,
-  /** The part really drawn, when `within` is wider for what effects read: only what reaches it, and what `whole` says is needed whole. */
-  drawn?: { area: ScreenRect; whole: (o: CanvasObject) => boolean },
+  /** The part really drawn, when `within` is wider for what effects read: only what reaches it, and what `whole` says is needed whole; without `skip`. */
+  drawn?: { area: ScreenRect; whole: (o: CanvasObject) => boolean; skip?: ReadonlySet<ObjectId> | undefined },
 ): ProjectedObject[] {
   const { ids: previewIds, derived } = editor ? previewChanges(doc, editor) : NO_PREVIEW;
   const out: ProjectedObject[] = [];
@@ -280,6 +280,7 @@ export function visibleObjects(
         if (previewIds.has(e.obj.id)) continue;
         // (only these: an overlay over a few things, the hovered or the selected, never projects every curve in view on each frame, B55)
         if (only && !only.has(e.obj.id)) continue;
+        if (drawn?.skip?.has(e.obj.id)) continue;
         // Inside a boolean group the shapes under the pointer are its members; its result is not what a click is after.
         if (bool && inner && isResult(e.obj) && entered.includes(e.obj.result!)) continue;
         if (coarse) {
