@@ -130,7 +130,9 @@ try {
     console.log(`⏱️ canvas ${names.indexOf(name) + 1} of ${names.length}: a frame ${r.half} ms, 95 % under ${r.p95} ms, longest ${r.worst} ms, ${r.slow} % over 50 ms`);
   }
   // What is seen: as it is, then with each copy, then opened again.
+  const keep = (part) => H((p) => { (window.__ids ??= {})[p] = new Set(window.__canvastDebug.objects().map((o) => o.id)); }, part);
   const states = [{ part: "moves", n: await count() }];
+  await keep("moves");
   await look("moves");
   await move();
   for (let i = 1; i <= COPIES; i++) {
@@ -138,6 +140,9 @@ try {
     await copyAll(`copy ${i}`);
     states.push({ part: `copy ${i}`, n: await count() });
     await wait(700);
+    await look(null);
+    await keep(`copy ${i}`);
+    await look(`copy ${i}`);
     await move();
   }
   await look(null);
@@ -183,7 +188,12 @@ try {
       }
       say(!wrong, `${part}: ${wrong} of ${pick.length} frames seen wrong (${all.length} kept), at most ${Math.round(worst * 100)} % of the view, ${((100 * sum) / Math.max(1, pick.length)).toFixed(1)} % on average`);
     }
-    if (i) { await run("edit.undo"); await wait(1500); }
+    if (i) {
+      // (opened again, a canvas has no steps to undo: the copies are picked and deleted)
+      await H((p) => window.__canvastDebug.runCommand("select.items", { ids: window.__canvastDebug.objects().flatMap((o) => (window.__ids[p].has(o.id) ? [] : [o.id])) }, "test"), states[i - 1].part);
+      await page.keyboard.press("Delete");
+      await wait(3000);
+    }
   }
 } catch (e) { failed++; console.log("❌", String(e).slice(0, 400)); }
 await close();
