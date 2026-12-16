@@ -5,7 +5,8 @@
  * graphics card (the pixels are never read back, so zooming stays smooth); where the canvas has no `filter` they are made on the pixels. Blur and
  * shadows are shares of the object's whole size on screen, so zooming does not change how they look.
  */
-import { drawnBlend } from "../doc/model";
+import { drawnBlend, type CanvasObject } from "../doc/model";
+import { isGradient, type Paint } from "../doc/paint";
 import type { Adjust } from "../doc/adjust";
 import { SHADOW_OFFSET, SHADOW_SOFT, hasShadow, layersOf, needsPixels, reachFraction, shadowOf } from "../doc/adjust";
 import type { ProjectedObject } from "./projection";
@@ -45,6 +46,44 @@ function layer(i: number, w: number, h: number): CanvasRenderingContext2D {
   return c.getContext("2d")!;
 }
 
+/**
+ * Finished layers, kept for the zoom they were made at: a pan draws thin strips and a zoom bands, and each had every blur it met made again whole
+ * for a few pixels of it, hundreds a second, more than a graphics card keeps up with. One is kept only when it holds the whole object (nothing cut
+ * off at the edge of the view), so it is the same wherever the view goes. An object changed is another object, so none is ever old.
+ */
+interface KeptLayer { readonly obj: CanvasObject; readonly a: number; readonly d: number; readonly bw: number; readonly bh: number; readonly fx: number; readonly fy: number; readonly s: number; readonly canvas: HTMLCanvasElement }
+/** The most device px they have together (about 100 MB), one of them, and how many (zooms, pictures round the view) an object has. */
+const KEPT_PX = 24_000_000, KEPT_ONE_PX = 1_500_000, KEPT_SIDE = 4096, KEPT_EACH = 3;
+const kept = new Map<CanvasObject, KeptLayer[]>();
+let keptPx = 0;
+/** Objects drawn before: one drawn a single time (a step of a drag or of a slider is another object each) is not kept. */
+const drawnOnce = new WeakSet<CanvasObject>();
+/** Forget them (the graphics card dropped what it held). */
+export const dropKeptLayers = (): void => (kept.clear(), void (keptPx = 0));
+/** How many layers were made, and how many laid again (tests and benches). */
+export const layerStats = { made: 0, laid: 0 };
+const NEAR = 1 / 128;
+
+/** Whether its look comes from itself alone, at this zoom: plain colours and gradients, no picture still to come, nothing of other objects in it. */
+function keepable(po: ProjectedObject): boolean {
+  const o = po.obj, plain = (p: Paint | null | undefined): boolean => p === null || p === undefined || typeof p === "string" || isGradient(p);
+  if (po.exact || po.cover || po.rotated || po.synth || po.regionFills || po.fillPath || po.strokePolys || o.adjust?.blurType) return false;
+  return o.kind === "stroke" || (o.kind === "path" && !o.container && !o.along && !o.grain && !o.net && plain(o.fill) && plain(o.stroke));
+}
+function keep(e: KeptLayer): void {
+  const list = kept.get(e.obj) ?? [];
+  kept.delete(e.obj); // (the last used are last)
+  list.push(e);
+  keptPx += e.canvas.width * e.canvas.height;
+  if (list.length > KEPT_EACH) { const old = list.shift()!; keptPx -= old.canvas.width * old.canvas.height; }
+  kept.set(e.obj, list);
+  for (const [o, l] of kept) {
+    if (keptPx <= KEPT_PX || o === e.obj) break;
+    for (const x of l) keptPx -= x.canvas.width * x.canvas.height;
+    kept.delete(o);
+  }
+}
+
 const maxBlur = (a: Adjust): number => Math.max(0, ...layersOf(a).map((l) => l.blur ?? 0));
 
 /** The longer side of the object's box on screen (px), or `fallback` when it is unbounded. */
@@ -70,18 +109,20 @@ const rgba = (hex: string, a: number): string => `rgba(${parseInt(hex.slice(1, 3
  * resolution and drawn scaled up: what is blurred has no detail to lose, and the cost stays the same at any zoom.
  */
 /** `at`: the place on `ctx` (device px) grain and pixel cells start from, so that a part made apart lines up with the rest (B30); none: the layer's corner. */
-export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: (c: CanvasRenderingContext2D) => void, colour = true, alpha = 1, at?: { x: number; y: number }): void {
+export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: (c: CanvasRenderingContext2D) => void, colour = true, alpha = 1, at?: { x: number; y: number },
+  /** `body` draws `po`'s own object and nothing else: its layer may be kept. */
+  own = false): void {
   const t = ctx.getTransform();
   const W = ctx.canvas.width, H = ctx.canvas.height;
   if (t.b !== 0 || t.c !== 0 || t.a <= 0 || t.d <= 0) return body(ctx); // (the canvas is only ever scaled and moved here)
   const refCss = refSize(po, Math.max(W / t.a, H / t.d));
   const pad = adjustReach(po, refCss) || MARGIN;
   // the box in device px, with room, cut to the canvas and the room
-  const x0 = Math.max(Math.floor(po.box.minX * t.a + t.e - pad * t.a), Math.floor(-pad * t.a));
-  const y0 = Math.max(Math.floor(po.box.minY * t.d + t.f - pad * t.d), Math.floor(-pad * t.d));
-  const x1 = Math.min(Math.ceil(po.box.maxX * t.a + t.e + pad * t.a), Math.ceil(W + pad * t.a));
-  const y1 = Math.min(Math.ceil(po.box.maxY * t.d + t.f + pad * t.d), Math.ceil(H + pad * t.d));
-  const fw = x1 - x0, fh = y1 - y0;
+  let x0 = Math.max(Math.floor(po.box.minX * t.a + t.e - pad * t.a), Math.floor(-pad * t.a));
+  let y0 = Math.max(Math.floor(po.box.minY * t.d + t.f - pad * t.d), Math.floor(-pad * t.d));
+  let x1 = Math.min(Math.ceil(po.box.maxX * t.a + t.e + pad * t.a), Math.ceil(W + pad * t.a));
+  let y1 = Math.min(Math.ceil(po.box.maxY * t.d + t.f + pad * t.d), Math.ceil(H + pad * t.d));
+  let fw = x1 - x0, fh = y1 - y0;
   if (!(fw > 0 && fh > 0)) return;
   const refFull = refCss * t.a;
   // how many times smaller the layer is made
@@ -89,6 +130,26 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   const spreadFull = Math.max(0, shadowOf(a, "drop")?.spread ?? 0, Math.abs(shadowOf(a, "inner")?.spread ?? 0)) * SHADOW_SOFT * refFull;
   let s = 1;
   while ((sigma / s > SMOOTH_PX || spreadFull / s > MAX_SPREAD_PX || (fw / s) * (fh / s) > MAX_PIXELS) && s < 1024) s *= 2;
+  // The whole of it, past the edge of the view too, when that is no large layer: then it is kept, and laid again as it is.
+  let extra = pad, keepAt: Omit<KeptLayer, "canvas"> | null = null;
+  if (own && keepable(po) && !drawnOnce.has(po.obj)) drawnOnce.add(po.obj);
+  else if (own && keepable(po)) {
+    const bx = po.box.minX * t.a + t.e, by = po.box.minY * t.d + t.f, bw = (po.box.maxX - po.box.minX) * t.a, bh = (po.box.maxY - po.box.minY) * t.d;
+    const X0 = Math.floor(bx - pad * t.a), Y0 = Math.floor(by - pad * t.d), X1 = Math.ceil(bx + bw + pad * t.a), Y1 = Math.ceil(by + bh + pad * t.d);
+    const lw = (X1 - X0) / s, lh = (Y1 - Y0) / s;
+    if (lw <= KEPT_SIDE && lh <= KEPT_SIDE && lw * lh <= KEPT_ONE_PX) {
+      const fx = bx - Math.floor(bx), fy = by - Math.floor(by), had = kept.get(po.obj);
+      const e = had?.find((k) => k.a === t.a && k.d === t.d && k.s === s && Math.abs(k.bw - bw) < NEAR && Math.abs(k.bh - bh) < NEAR && Math.abs(k.fx - fx) < NEAR && Math.abs(k.fy - fy) < NEAR);
+      if (e) {
+        kept.delete(po.obj), kept.set(po.obj, had!); // (used last)
+        layerStats.laid++;
+        return lay(ctx, po, e.canvas, X0, Y0, s, alpha);
+      }
+      keepAt = { obj: po.obj, a: t.a, d: t.d, bw, bh, fx, fy, s };
+      extra = Math.max(pad, -X0 / t.a, -Y0 / t.d, (X1 - W) / t.a, (Y1 - H) / t.d) + pad;
+      x0 = X0, y0 = Y0, x1 = X1, y1 = Y1, fw = x1 - x0, fh = y1 - y0;
+    }
+  }
   const w = Math.ceil(fw / s), h = Math.ceil(fh / s);
   const refDev = refFull / s; // (the size every blur and offset is a share of, at the layer's resolution)
   const from = at && { x: (x0 - at.x) / s, y: (y0 - at.y) / s }; // (the layer's first pixel, from where the cells start, at its resolution)
@@ -96,7 +157,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
     g.setTransform(t.a / s, 0, 0, t.d / s, (t.e - x0) / s, (t.f - y0) / s);
     base += NESTED;
     try {
-      withClipExtra(pad, () => body(g));
+      withClipExtra(extra, () => body(g));
     } finally {
       base -= NESTED;
     }
@@ -184,6 +245,19 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
     fin.drawImage(out, 0, 0);
     shown = fin.canvas;
   }
+  layerStats.made++;
+  lay(ctx, po, shown, x0, y0, s, alpha);
+  // (the scratch layer it is on becomes the kept one: another is made in its place when next asked for)
+  const i = keepAt ? layers.indexOf(shown) : -1;
+  if (keepAt && i >= 0) {
+    delete layers[i];
+    keep({ ...keepAt, canvas: shown });
+  }
+}
+
+/** Put a finished layer, made `s` times smaller, on the canvas at (x0, y0) (device px). */
+function lay(ctx: CanvasRenderingContext2D, po: ProjectedObject, shown: HTMLCanvasElement, x0: number, y0: number, s: number, alpha: number): void {
+  const w = shown.width, h = shown.height;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = alpha;

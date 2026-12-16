@@ -286,7 +286,15 @@ test("with blurs, shadows and a blurred sheet in view a pan's strips look as dra
     await app.drag({ x: 700, y: 400 }, { x: 700 + dx, y: 400 + dy });
     await samePicture(app, `panned by ${dx}, ${dy}`);
   }
-  expect((await stats(p)).parts, "strips were drawn").toBeGreaterThan(before.parts);
+  const after = await stats(p);
+  expect(after.parts, "strips were drawn").toBeGreaterThan(before.parts);
+  expect(after.layers.laid - before.layers.laid, "a blur is made once for a zoom and laid again").toBeGreaterThan(after.layers.made - before.layers.made);
+  // (recoloured and moved: what was kept of it is not shown again)
+  expect(await run("paint.set", { ids: [ids[7]], which: "fill", paint: "#dd2266" })).toMatchObject({ ok: true });
+  expect(await run("item.move", { ids: [ids[14]], dx: 33, dy: 21 })).toMatchObject({ ok: true });
+  expect(await run("item.setEffects", { ids: [ids[0]], blur: 200 })).toMatchObject({ ok: true });
+  await run("select.none");
+  await samePicture(app, "changed");
   await p.keyboard.press("v");
   for (const d of [-500, 900]) { for (let i = 0; i < 3; i++) await app.wheel(650, 380, d); await rested(app); await samePicture(app, `wheel ${d}`); }
   expect(app.consoleErrors).toEqual([]);

@@ -258,7 +258,7 @@ export function drawObjects(
         return;
       }
       // (a picture is adjusted in its own pixels: only its shadows are made here)
-      if (a && po.obj.kind !== "image" && !po.cover && !isNeutral(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false));
+      if (a && po.obj.kind !== "image" && !po.cover && !isNeutral(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false), true, 1, undefined, true);
       else if (a && po.obj.kind === "image" && !po.cover && hasShadow(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false), false);
       else paintOne(c, po, false);
     };

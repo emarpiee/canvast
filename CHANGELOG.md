@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.142 — Blurs made once for a zoom (2026-12-17)
+
+- **Fixed:** panning close to a drawing with many blurs or shadows stalled for up to a second at a time: each is made once for a zoom and laid again, not made whole for every strip ([Rendering](README.md#rendering))
+
+### For developers
+
+- `drawAdjusted` keeps the finished layer of a shape or stroke whose look comes from itself alone (`keepable`), whole and uncut, for its zoom: about 100 MB at most, the least used going first. `retainedStats().layers` counts those made and laid.
+
 ## 1.4.141 — Smoother canvases with many effects (2026-12-16)
 
 - **Fixed:** with many blurs or shadows in view, panning and zooming drew far more at each step than what came into view, and lagged ([Rendering](README.md#rendering))

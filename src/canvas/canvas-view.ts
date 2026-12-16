@@ -20,7 +20,7 @@ import type { ProjectedObject } from "../render/projection";
 import { coverObject, projectObject, projectedAs } from "../render/projection";
 import { RetainedView } from "../render/retained";
 import { DragSprite, MANY } from "./drag-sprite";
-import { adjustReach } from "../render/adjust-shape";
+import { adjustReach, dropKeptLayers } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
 import type { SceneTheme } from "../render/scene-renderer";
 import { hiddenInView, previewChanges, visibleObjects } from "../render/scene-view";
@@ -117,6 +117,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     /** Everything looks different (the theme, a font, hidden things shown or not): nothing kept of it is laid again, not even soft (a capture must
      * never hold a hidden picture), and the next frame draws it whole. */
     clear: (): void => {
+      dropKeptLayers();
       retained.clear();
       sprite.clear();
       invalidate();
