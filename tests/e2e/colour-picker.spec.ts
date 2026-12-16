@@ -92,7 +92,7 @@ test("colour picker: a copied hex takes the #, a pasted one loses it; a long pre
   await hex.press("Enter");
   const sw = pop.locator(".cp-swatch[data-c]").first();
   // the chosen colour's ring (4px round it) is never cut by its row's scroll
-  expect(await sw.evaluate((e) => { const row = e.parentElement!.getBoundingClientRect(), b = e.getBoundingClientRect(); return Math.min(b.top - row.top, row.bottom - b.bottom); })).toBeGreaterThanOrEqual(4);
+  expect(await sw.evaluate((e) => { const row = e.parentElement!.getBoundingClientRect(), b = e.getBoundingClientRect(); return Math.min(b.top - row.top, row.bottom - b.bottom); }), "4 px, but for the browser's own rounding").toBeGreaterThan(3.99);
   const want = `#${String(await sw.getAttribute("data-c")).replace("#", "").toUpperCase()}`;
   const before = await hex.inputValue();
   const box = (await sw.boundingBox())!;

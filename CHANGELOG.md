@@ -6,6 +6,7 @@
 - **Fixed:** the canvas's name at the top turned see-through while its list was open (B73) ([The interface](README.md#the-interface))
 - **Fixed:** on Linux, a middle click on a note in the Notes list, or on anything else that is not a field, could paste the last selected words into the search box (B74) ([The Notes view](README.md#the-notes-view))
 - **Fixed:** a kanban in the sidebar lost its mark, and a card could go to another one, when the sidebar was drawn again while a card was held over it (B75) ([Kanban](README.md#kanban))
+- **Fixed:** with the last adjustment of a thing put back to 0, the field clicked into next in the Adjust panel lost what was typed in it ([Adjust](README.md#adjust))
 
 ### For developers
 

@@ -219,6 +219,11 @@ test("a blur has a type (motion, zoom, spin) and a picture can be pixelated (ADR
   await p.mouse.click(cx, cy);
   await openAdjust(p);
   await num("blur", 0);
+  // (the last adjustment put back to 0: the next field, clicked into at once, stays and takes what is typed)
+  await pop.locator('[data-adj-num="pixelate"]').focus();
+  await app.frame();
+  await app.frame();
+  await expect(pop.locator('[data-adj-num="pixelate"]')).toBeFocused();
   await num("pixelate", 100);
   await app.frame();
   await expect.poll(async () => { const r = JSON.parse(await row()) as number[][]; const v = r.map((c) => c[0]!); return Math.max(...v) - Math.min(...v); }).toBeLessThan(160);

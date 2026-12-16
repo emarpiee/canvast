@@ -95,7 +95,8 @@ export function mountAdjustPanel(host: HTMLElement, editor: EditorState, actions
     }
     // (a preview is on while a slider or a curve point is dragged: the stored adjustments are the old ones then, and rebuilding would end the drag)
     if (shown && shown.ids === ids && shown.handle && editor.preview.kind === "replace") return;
-    const same = shown && shown.ids === ids && shown.handle && adjustKey(cleanAdjust(shown.handle.current())) === adjustKey(sel.adjust);
+    // (both cleaned: with the last one put back to 0 there are none, however that is written; built again then, the panel took away the field just clicked into)
+    const same = shown && shown.ids === ids && shown.handle && adjustKey(cleanAdjust(shown.handle.current())) === adjustKey(cleanAdjust(sel.adjust));
     if (same) return;
     if (shown?.ids !== ids) settle();
     const handle = buildAdjustPanel(body, {
