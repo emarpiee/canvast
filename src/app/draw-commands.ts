@@ -10,6 +10,7 @@ import { be, plural } from "../doc/plural";
 import { MAX_MARKDOWN_LENGTH } from "../text/markdown";
 import { fitWidth } from "../text/text-style";
 import { svgTexts } from "./svg-import";
+import { finishCommands } from "./finish-commands";
 import { shapeCommands } from "./shape-commands";
 import { AREA, PICTURE_MAX, lookedAt, pictureValue, studyCommands } from "./study-commands";
 import { type BrushStyles, brushCommands } from "./brush-commands";
@@ -39,6 +40,8 @@ export interface DrawHost {
   readOnly(): boolean;
   /** The canvas in use. */
   canvas(): Drawing;
+  /** A file made here, kept in the library: its hash. */
+  keepFile(file: File): Promise<{ hash: string } | { error: string }>;
   /** The colours of a saved palette (null: there is none of that id). */
   palette(id: string): string[] | null;
   /** The own brushes kept in Styles. */
@@ -428,6 +431,7 @@ export function drawCommands(h: DrawHost): Command[] {
     ...pictureCommands(h),
     ...transformCommands(h, placed),
     ...shapeCommands(h, placed),
+    ...finishCommands(h, placed),
     ...brushCommands(h, h.brushes, placed, { specs: NEAR, of: nearOf }),
     ...strandCommands(h, placed, { specs: NEAR, of: nearOf }),
     cmd("text.setWords", "Text", "Set the words", "Of texts already there, look kept", [{ ...ids, doc: "the texts" }, { name: "text", type: "text", doc: "the new words (Markdown: a line break alone joins two lines, an empty line between them starts a new one)", required: true }], (o) => {

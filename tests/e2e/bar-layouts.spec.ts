@@ -205,7 +205,7 @@ test("with nothing selected a tool's chips are at the top; the palette opens a c
   await set(app, "ui.properties", "near");
   await p.keyboard.press("p");
   const top = p.locator(".props-chips");
-  await expect(top.locator(".tb-cap")).toHaveText(["Appearance", "Pen"]);
+  await expect(top.locator(".tb-cap")).toHaveText(["Appearance", "Pen", "Symmetry"]);
   expect(await auditChips(app, ".props-chips")).toEqual([]);
   await p.keyboard.press("/");
   await p.keyboard.type("Stabilizer");

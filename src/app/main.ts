@@ -3402,6 +3402,12 @@ async function start(): Promise<void> {
     styledPaints,
     stylesOf: (o) => stylesTold(o, session.styles),
     picture: (t, w, h, bg) => renderExport({ doc, index, assets: filesAssets, theme, ...(within ? { within } : {}) }, t, w, h, bg === "canvas" ? (theme.background as Background) : bg),
+    keepFile: async (file) => {
+      if (!session.catalog || session.readOnly) return { error: "Nothing can be kept in the library now." };
+      const { record } = await assets.importFileDetailed(file, false);
+      await fileInLibraryAs(record.hash, "export");
+      return { hash: record.hash };
+    },
     palette: (id) => { const p = session.styles.items.find((x) => x.id === id && x.kind === "palette"); return p ? (p.data as { colours: Array<{ c: string }> }).colours.map((x) => x.c) : null; },
     brushes: {
       of: (id) => session.styles.of("brush").find((x) => x.id === id) ?? null,

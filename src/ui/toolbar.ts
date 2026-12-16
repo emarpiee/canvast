@@ -1729,7 +1729,6 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     q<HTMLElement>("[data-eraser-out]")!.textContent = `${editor.eraserPx} px`;
     q<HTMLElement>("[data-symmetry]")!.setAttribute("aria-pressed", String(!!editor.symmetry));
     const brush = editor.ownBrush;
-    q<HTMLElement>("[data-own-brush]")!.toggleAttribute("data-off", editor.tool === "pen" && !brush);
     if (brush) {
       for (const [k] of BRUSH_SLIDERS) { const r = q<HTMLInputElement>(`[data-brush="${k}"]`)!; if (free(r)) r.value = String(brush.set[k]); }
       q<HTMLElement>("[data-brush-follow]")!.setAttribute("aria-pressed", String(brush.set.follow));
@@ -1738,7 +1737,6 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     if (free(rs)) rs.value = String(editor.reshapePx);
     if (free(rk)) rk.value = String(editor.reshapeStrength);
     q<HTMLElement>("[data-reshape-out]")!.textContent = `${editor.reshapePx} px`;
-    q<HTMLElement>("[data-reshape-brush]")!.toggleAttribute("data-off", editor.tool === "reshape" && editor.reshapeMode === "grid"); // (the grid has no brush)
     for (const b of qa<HTMLElement>("[data-reshape]")) b.setAttribute("aria-checked", String(b.dataset["reshape"] === editor.reshapeMode));
     q<HTMLElement>("[data-erase-groups]")!.setAttribute("aria-pressed", String(editor.eraseWholeGroups));
     q<HTMLElement>("[data-erase-parts]")!.setAttribute("aria-pressed", String(editor.eraseParts));
@@ -1801,6 +1799,9 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         el.toggleAttribute("data-off", !(ks.includes("any") || (chosen ? ks.includes(chosen) : ks.includes("tool"))));
       }
     } else for (const el of [...qa<HTMLElement>(".toolbar [data-off]"), ...pickGroup.querySelectorAll<HTMLElement>("[data-off]")]) el.removeAttribute("data-off");
+    // (an own brush's choices only while one is in use; the warp grid has no brush)
+    if (editor.tool === "pen") q<HTMLElement>("[data-own-brush]")!.toggleAttribute("data-off", !editor.ownBrush);
+    if (editor.tool === "reshape") q<HTMLElement>("[data-reshape-brush]")!.toggleAttribute("data-off", editor.reshapeMode === "grid");
     // The bar shows what the current tool offers and is gone when there is nothing to show.
     const row = barRow;
     q<HTMLElement>("[data-mask-paint]")!.dataset["for"] = editor.maskEdit ? "pen" : ""; // (only while a brush mask is painted)

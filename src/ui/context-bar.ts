@@ -272,6 +272,24 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     return lines.length === 1 ? { ids: [...editor.selection].filter((id) => id !== lines[0]), along: lines[0]! } : null;
   };
   const bendRow = (label: string, hint: string, icon: string, o: Record<string, unknown>): readonly [string, Partial<MenuItem>] => ["item.warp", { label, hint, icon, command: "item.warp", id: `item.warp:${label}`, run: () => void pressCommand("item.warp", { ids: [...editor.selection], ...o }) }];
+  /** The one sheet that is selected (with what is on it). */
+  const oneSheet = (): string | null => { const s = rootsOf([...editor.selection].map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o)); return s.length === 1 && isContainer(s[0]!) ? s[0]!.id : null; };
+  let blinks = false;
+  /** Pen strokes, or paths with an outline: lines whose width can change along them. */
+  const inked = (): boolean => { const s = [...editor.selection].map((id) => doc.get(id)); return s.length > 0 && s.every((o) => o?.kind === "stroke" || (o?.kind === "path" && !isContainer(o) && typeof o.stroke === "string")); };
+  const askWidths = async (): Promise<void> => {
+    const ids = [...editor.selection], v = await promptDialog({ title: "Line widths in px", lines: ["From its start to its end, spaced evenly: 2, 12, 4"], value: "2, 12, 2", confirmLabel: "Set widths" }), widths = (v ?? "").split(/[\s,;]+/).map(Number).filter((n) => Number.isFinite(n) && n >= 0);
+    if (widths.length > 1) pressCommand("path.setWidths", { ids, widths });
+  };
+  /** The selection's box in px of the view. */
+  const boxPx = (): { x0: number; y0: number; x1: number; y1: number } | null => { const c = editor.selectionBoxOnScreen?.frame.corners; return c ? { x0: Math.min(...c.map((p) => p[0])), y0: Math.min(...c.map((p) => p[1])), x1: Math.max(...c.map((p) => p[0])), y1: Math.max(...c.map((p) => p[1])) } : null; };
+  const lampBy = (): Record<string, unknown> => { const b = boxPx(); if (!b) return {}; const size = Math.max(b.x1 - b.x0, b.y1 - b.y0); return { ids: [...editor.selection], at: [b.x0 - size * 0.2, b.y0 - size * 0.4], reach: size * 1.2 }; };
+  const planeRows = (): MenuItem[] => {
+    const b = boxPx();
+    if (!b) return [];
+    const w = b.x1 - b.x0, h = b.y1 - b.y0, cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    return ([["left", "Wall, near left", [b.x1 + w * 2, cy]], ["right", "Wall, near right", [b.x0 - w * 2, cy]], ["bottom", "Floor", [cx, b.y0 - h * 2]], ["top", "Ceiling", [cx, b.y1 + h * 2]]] as const).map(([near, label, to]): MenuItem => ({ label, hint: "Smaller as it goes away", icon: ICONS.perspective, command: "item.transform", id: `item.transform:${near}`, run: () => void pressCommand("item.transform", { ids: [...editor.selection], plane: { to, near } }) }));
+  };
   const askOffset = async (): Promise<void> => {
     const ids = [...editor.selection], v = await promptDialog({ title: "Offset by how many px", lines: ["Over 0: larger, under it. Below 0: smaller, over it."], value: "10", confirmLabel: "Offset" }), by = parseFloat(v ?? "");
     if (by) pressCommand("path.offset", { ids, by });
@@ -435,6 +453,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
           ...(actions.canExport() && actions.canExportAgain() ? ["export.again"] : []),
           ...(actions.canDownload() ? ["export.download"] : []),
           ...(actions.canExportSvg() ? [["export.svgToLibrary", { label: "Save to library", hint: "An SVG in the library, to place again", icon: ICONS.save }] as const] : []),
+          ...(oneSheet() ? [["export.print", { hint: "A PDF, 210 mm wide, bleed and crop marks", icon: ICONS.printer, run: () => void pressCommand("export.print", { sheet: oneSheet() }) }] as const, ["export.film", { icon: ICONS.film, run: () => void pressCommand("export.film", { sheet: oneSheet() }) }] as const] : []),
           ...([...editor.selection].some((id) => doc.get(id)?.kind === "text") ? ["text.copyMarkdown"] : []),
         ]));
         break;
@@ -489,6 +508,10 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
         menu(b, "Path tools", () => commandRows([
           ...(bendable() ? [bendRow("Bend down", "An arch, its ends lower", ICONS.bendDown, { bend: 60 }), bendRow("Bend up", "A bowl, its ends higher", ICONS.bendUp, { bend: -60 })] : []),
           ...(bendable() ? [["brush.save", { hint: "Draw with these along a line; kept in Styles", icon: ICONS.ownBrush, run: () => { void pressCommand("brush.save", { ids: [...editor.selection] }); editor.stylesTab = "brush"; editor.stylesOpen = true; editor.changed(); } }] as const] : []),
+          ...(bendable() ? [["item.transform", { label: "Perspective", hint: "Onto a wall, a floor or a ceiling", icon: ICONS.perspective, sub: planeRows() }] as const] : []),
+          ...(inked() ? [["path.setWidths", { hint: "Wider and thinner along it", icon: ICONS.lineSquiggle, run: () => void askWidths() }] as const] : []),
+          ...(bendable() ? [["picture.printLook", { hint: "Dots, hatching, film grain", icon: ICONS.newspaper, sub: ([["halftone", "Halftone", "Dots, as in print"], ["hatching", "Hatching", "Lines, as in an engraving"], ["film", "Film", "Grain, a little faded"], ["shift", "Colour shift", "Its inks a little apart"]] as const).map(([look, label, hint]): MenuItem => ({ label, hint, icon: ICONS.newspaper, command: "picture.printLook", id: `picture.printLook:${look}`, run: () => void pressCommand("picture.printLook", { ids: [...editor.selection], look }) })) }] as const,
+            ["light.set", { hint: "From the upper left: move it, run it again", icon: ICONS.lightbulb, run: () => void pressCommand("light.set", lampBy()) }] as const, ["view.blink", { icon: ICONS.eye, run: () => void pressCommand("view.blink", blinks ? ((blinks = false), {}) : ((blinks = true), { ids: [...editor.selection] })) }] as const] : []),
           ...(alongLine() ? [bendRow("Bend along", "The others follow the open line", ICONS.route, alongLine()!)] : []),
           ...(shapesOnly() ? [["path.offset", { hint: "A larger or smaller copy, by px", icon: ICONS.offsetPath, run: () => void askOffset() }] as const] : []),
           ...(bendable() && actions.palettes().length ? [["item.recolour", { hint: "In the colours of a saved palette", icon: ICONS.swatchBook, sub: actions.palettes().map((p): MenuItem => ({ label: p.name, hint: "Its shades kept", icon: ICONS.palette, command: "item.recolour", id: `item.recolour:${p.id}`, run: () => void pressCommand("item.recolour", { ids: [...editor.selection], palette: p.id }) })) }] as const] : []),

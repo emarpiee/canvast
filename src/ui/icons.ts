@@ -173,6 +173,10 @@ import turnViewSvg from "lucide-static/icons/scan-line.svg";
 import ownBrushSvg from "lucide-static/icons/spray-can.svg";
 import offsetPathSvg from "lucide-static/icons/squircle-dashed.svg";
 import symmetrySvg from "lucide-static/icons/loader-pinwheel.svg";
+import perspectiveSvg from "lucide-static/icons/move-diagonal-2.svg";
+import newspaperSvg from "lucide-static/icons/newspaper.svg";
+import printerSvg from "lucide-static/icons/printer.svg";
+import filmSvg from "lucide-static/icons/clapperboard.svg";
 import torusSvg from "lucide-static/icons/torus.svg";
 import scanEyeSvg from "lucide-static/icons/scan-eye.svg";
 import circleSlashSvg from "lucide-static/icons/circle-slash.svg";
@@ -524,6 +528,10 @@ export const ICONS = {
   lineSquiggle: clean(lineSquiggleSvg),
   lassoSelect: clean(lassoSelectSvg),
   torus: clean(torusSvg),
+  printer: clean(printerSvg),
+  film: clean(filmSvg),
+  perspective: clean(perspectiveSvg),
+  newspaper: clean(newspaperSvg),
   symmetry: clean(symmetrySvg),
   offsetPath: clean(offsetPathSvg),
   ownBrush: clean(ownBrushSvg),

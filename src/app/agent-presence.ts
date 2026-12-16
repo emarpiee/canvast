@@ -15,7 +15,7 @@ import type { AgentCanvases, AgentPlace, AskPerson } from "./agent-canvases";
 import { onStage } from "../canvas/focus";
 import { type AgentSession, type AgentSessions, agentSaid } from "./agent-sessions";
 import { type MenuItem, openMoreMenu } from "../ui/more-menu";
-import { type GroupsOf, type Touched, answer, mountAgentLink, short } from "./agent-link";
+import { type Job, batchLater, type GroupsOf, type Touched, answer, mountAgentLink, short } from "./agent-link";
 import type { EditorState } from "./editor-state";
 import type { ViewState } from "./view-state";
 
@@ -229,7 +229,9 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
     return { groups: [...groups.values()], loose };
   };
   const lastStep = (doc: DocumentStore) => doc.lastTransaction;
-  const agentCall = async (method: string, params: unknown, readOnly: boolean): Promise<unknown> => {
+  const agentCall = async (method: string, params: unknown, readOnly: boolean, job?: Job): Promise<unknown> => {
+    const later = method === "batch" && !job ? batchLater((params ?? {}) as Record<string, unknown>, (j) => agentCall(method, params, readOnly, j)) : null;
+    if (later) return later;
     const p = (params ?? {}) as { agent?: unknown; session?: unknown; canvas?: unknown; id?: unknown; options?: Record<string, unknown>; undo?: unknown; allOrNothing?: unknown };
     if (p.allOrNothing === true) (params as { stopOnError?: boolean }).stopOnError = true;
     // (tools older than sessions: one agent for each name)
@@ -263,7 +265,7 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
       const all = [...seen.values()].map((stop) => stop());
       return { made: all.flatMap((t) => t.made), changed: all.flatMap((t) => t.changed), removed: all.flatMap((t) => t.removed) };
     };
-    const run = (): Promise<unknown> => answer(registry, method, params, readOnly, watch, at);
+    const run = (): Promise<unknown> => answer(registry, method, params, readOnly, watch, at, job);
     let result: unknown;
     agent.running++;
     d.sessions.changed();

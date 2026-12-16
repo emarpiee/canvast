@@ -72,7 +72,28 @@ const seen = (r: Record<string, unknown>, pictures: boolean): Record<string, unk
 /** The agent's name its calls carry (the canvast tools give it, from the agent's own program). */
 const agentOf = (p: Record<string, unknown>): { agent?: string; session?: string } => ({ ...(typeof p["agent"] === "string" && p["agent"].trim() ? { agent: p["agent"].trim().slice(0, 60) } : {}), ...(typeof p["session"] === "string" ? { session: p["session"] } : {}) });
 
-export async function answer(registry: CommandRegistry, method: string, params: unknown, readOnly: boolean, watch?: Watch, at?: RunContext["at"]): Promise<unknown> {
+/** A batch that runs while its agent goes on: how far it is, and its answer when it is done. */
+export interface Job { readonly id: string; done: number; readonly of: number; failed: Array<{ step: number; error: string }>; stop: boolean; answer: object | null }
+const jobs = new Map<string, Job>();
+let jobCount = 0;
+/** Start a batch (`later`) that answers at once, ask how far one is (`of`), or stop it; null: an ordinary batch. */
+export function batchLater(p: { later?: unknown; of?: unknown; stop?: unknown; steps?: unknown }, start: (job: Job) => Promise<unknown>): object | null {
+  if (typeof p.of === "string") {
+    const j = jobs.get(p.of);
+    if (!j) throw new Error("There is no such batch (the last few are kept, until canvast is closed).");
+    if (p.stop === true) j.stop = true;
+    return { batch: j.id, running: !j.answer, done: j.done, of: j.of, ...(j.failed.length ? { failed: j.failed } : {}), ...(j.answer ?? {}) };
+  }
+  if (p.later !== true) return null;
+  if (!Array.isArray(p.steps) || !p.steps.length) throw new Error('"batch" needs its steps: [{ id, options }].');
+  const j: Job = { id: `b${++jobCount}`, done: 0, of: p.steps.length, failed: [], stop: false, answer: null };
+  jobs.set(j.id, j);
+  for (const [id, old] of jobs) if (jobs.size > 20 && old.answer) jobs.delete(id);
+  void start(j).then((r) => void (j.answer = { ...(r as object), ...(j.stop ? { stopped: true } : {}) }), (e: unknown) => void (j.answer = { ok: false, error: (e as Error).message }));
+  return { batch: j.id, running: true, done: 0, of: j.of, note: "Ask how far it is by this id; stop ends it after the step it is at. The person can stop you as ever." };
+}
+
+export async function answer(registry: CommandRegistry, method: string, params: unknown, readOnly: boolean, watch?: Watch, at?: RunContext["at"], job?: Job): Promise<unknown> {
   registry.readOnlyCallers = readOnly;
   const p = (params ?? {}) as { id?: unknown; options?: unknown; steps?: unknown; filter?: unknown; stopOnError?: unknown; details?: unknown; pictures?: unknown; brief?: unknown };
   if (method === "list") { const rows = registry.list(typeof p.filter === "string" ? p.filter : ""); return p.brief === true ? rows.map(({ id, title, hint, risk }) => ({ id, title, hint, risk })) : rows; }
@@ -97,7 +118,7 @@ export async function answer(registry: CommandRegistry, method: string, params: 
   if (method === "batch") {
     if (!Array.isArray(p.steps)) throw new Error('"batch" needs its steps: [{ id, options }].');
     if (p.steps.length > MAX_BATCH) throw new Error(`A batch has at most ${MAX_BATCH} steps.`);
-    const r = await told(() => registry.batch(p.steps as Array<{ id: string; options?: Options }>, { caller: "agent", ...agentOf(p as Record<string, unknown>), ...(at ? { at } : {}) }, p.stopOnError !== false));
+    const r = await told(() => registry.batch(p.steps as Array<{ id: string; options?: Options }>, { caller: "agent", ...agentOf(p as Record<string, unknown>), ...(at ? { at } : {}) }, p.stopOnError !== false, job && ((r, n) => { job.done = n; if (!r.ok) job.failed.push({ step: n - 1, error: r.error }); return !job.stop; })));
     r.results = r.results.map((x) => seen(x as unknown as Record<string, unknown>, p.pictures === true) as unknown as Result);
     if (p.details === true) return r;
     // (short by default: only the steps that failed or have something to say, by their number; what was made is told once for the batch)

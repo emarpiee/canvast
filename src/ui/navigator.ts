@@ -13,7 +13,7 @@ import type { AppView } from "./view-switch";
 import { canSwitchWorkspace, openWorkspaceSwitcher } from "./workspace-switch";
 import { commands, pressCommand } from "../commands/registry";
 import { REASON } from "../commands/types";
-import type { Command, Options, OptionSpec, Risk, RunContext } from "../commands/types";
+import type { Command, Options, OptionSpec, Result, Risk, RunContext } from "../commands/types";
 
 /**
  * Board › Canvas navigator (top-left, the first control) and the read-only banner (ADR 0079).
@@ -229,6 +229,7 @@ export function mountNavigator(root: HTMLElement, session: Session, openCanvasVi
       const no = check?.(o);
       if (no) return { ok: false, error: no };
       const made = await exec(o, ctx);
+      if (made && typeof made === "object" && "ok" in made) return made as Result;
       return { ok: true, ...(typeof made === "string" ? { value: { canvas: made } } : {}) };
     },
   });

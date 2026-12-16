@@ -112,7 +112,7 @@ export function studyCommands(h: DrawHost, showsFiles: (t: ExportTarget | null) 
     },
     {
       id: "read.compare", group: "Read", title: "Compare pictures", hint: "A drawing and its reference", risk: "read", why: canvas, unlisted: true, files, words: "difference side by side reference check proportions",
-      options: [{ name: "with", type: "ids", doc: "the reference: a picture, a sheet or a group", required: true }, { ...ids, doc: "the drawing: these items" }, { ...sheet, doc: "or a sheet" }, AREA, { name: "show", type: "choice", doc: "side (default): the drawing at the left and the reference at the right, as high as each other; difference: red where they differ, the reference fitted to the drawing's box", choices: ["side", "difference"] }, { name: "maxWidth", type: "number", doc: "px (default 1600)", min: 64, max: PICTURE_MAX }],
+      options: [{ name: "with", type: "ids", doc: "the reference: a picture, a sheet or a group", required: true }, { ...ids, doc: "the drawing: these items" }, { ...sheet, doc: "or a sheet" }, AREA, { name: "show", type: "choice", doc: "grid: numbers for each place, lighter or darker and how far in colour; side (default): the drawing at the left and the reference at the right, as high as each other; difference: red where they differ, the reference fitted to the drawing's box", choices: ["side", "difference", "grid"] }, { name: "cells", type: "number", doc: "with grid: how many places each way (default 8)", min: 2, max: 24 }, { name: "maxWidth", type: "number", doc: "px (default 1600)", min: 64, max: PICTURE_MAX }],
       exec: async (o) => {
         if (!str(o, "sheet") && !Array.isArray(o["ids"]) && o["area"] === undefined) return fail("Name the drawing: ids, a sheet or an area.");
         const a = lookedAt(c(), o), b = pictureTarget(c(), commands.expandIds(o["with"] as string[])), max = num(o, "maxWidth") ?? 1600;
@@ -120,6 +120,13 @@ export function studyCommands(h: DrawHost, showsFiles: (t: ExportTarget | null) 
         if (!b) return fail("The reference is not on this canvas, or is hidden.");
         const shape = Math.round((b.ratio / a.ratio) * 1000) / 1000, shapes = Math.abs(shape - 1) > 0.02 ? { note: `Their shapes differ: the reference is ${shape} times as wide for its height as the drawing.` } : {};
         const out = document.createElement("canvas");
+        if (o["show"] === "grid") {
+          // (both on white, each place the mean of what is in it: how much lighter or darker the drawing is there, and how far its colour is)
+          const n = Math.round(num(o, "cells") ?? 8), px = 12, side = n * px, [p, q] = [await pixels(a, side, side, "white"), await pixels(b, side, side, "white")];
+          const mean = (d: Uint8ClampedArray, i: number, j: number): [number, number, number] => { const s = [0, 0, 0]; for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) for (let k = 0; k < 3; k++) s[k]! += d[((j * px + y) * side + i * px + x) * 4 + k]!; return s.map((v) => v / (px * px)) as [number, number, number]; };
+          const grid = Array.from({ length: n }, (_, j) => Array.from({ length: n }, (_, i) => { const u = mean(p, i, j), v = mean(q, i, j), light = (c: number[]): number => (0.3 * c[0]! + 0.59 * c[1]! + 0.11 * c[2]!) / 2.55; return { light: Math.round(light(u) - light(v)), colour: Math.round(Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) / 4.42), want: hex(...v) }; }));
+          return { ok: true, value: { light: grid.map((r) => r.map((x) => x.light)), colour: grid.map((r) => r.map((x) => x.colour)), reference: grid.map((r) => r.map((x) => x.want)) }, note: "Row by row from the top. light: how much lighter the drawing is there (below 0: darker), colour: how far apart, 0 to 100; reference: its colour there." };
+        }
         if (o["show"] === "difference") {
           const k = Math.min(max, 1000, PICTURE_MAX * a.ratio), w = Math.max(GRID, Math.round(k)), height = Math.max(GRID, Math.round(w / a.ratio));
           const d = differenceOf(await pixels(a, w, height, "white"), await pixels(b, w, height, "white"), w, height);

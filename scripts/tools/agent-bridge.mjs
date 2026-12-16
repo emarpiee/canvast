@@ -86,7 +86,7 @@ export const TOOLS = [
     name: "command_batch",
     title: "Run several canvast commands",
     description: "Run commands in order; stops at the first that fails unless stop_on_error is false. Each step is an undo step and what ran stays, unless undo or all_or_nothing says otherwise. At most 256 steps. The answer is short: how many ran, what the batch made, changed or removed, and only the steps that failed or read something (by their number); details: true gives every step's answer.",
-    inputSchema: { type: "object", properties: { steps: { type: "array", items: { type: "object", properties: { id: { type: "string" }, options: { type: "object" } }, required: ["id"] } }, ...CANVAS, stop_on_error: { type: "boolean" }, undo: { type: "string", enum: ["one"], description: "one: all the steps are one undo step" }, all_or_nothing: { type: "boolean", description: "true: when a step fails, what the others did on the canvas is taken back (one undo step too)" }, details: { type: "boolean", description: "every step's answer, not only the failed ones and those that read something" } }, required: ["steps"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { steps: { type: "array", items: { type: "object", properties: { id: { type: "string" }, options: { type: "object" } }, required: ["id"] } }, ...CANVAS, stop_on_error: { type: "boolean" }, later: { type: "boolean", description: "answer at once with a batch id, the steps running on: for long work, so you can look and go on meanwhile" }, batch: { type: "string", description: "in place of steps: how far the batch with this id is (done, of, failed), and its whole answer once it is done" }, stop: { type: "boolean", description: "with batch: stop it after the step it is at" }, undo: { type: "string", enum: ["one"], description: "one: all the steps are one undo step" }, all_or_nothing: { type: "boolean", description: "true: when a step fails, what the others did on the canvas is taken back (one undo step too)" }, details: { type: "boolean", description: "every step's answer, not only the failed ones and those that read something" } }, additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   },
 ];
@@ -208,10 +208,11 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
       const r = await app("run", { id: args.id, options: await withFile(args.id, args.options ?? {}), ...on });
       return text(r, !r?.ok);
     }
+    if (typeof args.batch === "string") { const r = await app("batch", { of: args.batch, ...(args.stop === true ? { stop: true } : {}), ...on }); return text(r, r?.ok === false); }
     if (!Array.isArray(args.steps)) return text("command_batch needs steps.", true);
     const steps = [];
     for (const s of args.steps) steps.push(s?.options?.path === undefined ? s : { ...s, options: await withFile(s.id, s.options) });
-    const r = await app("batch", { steps, stopOnError: args.stop_on_error !== false, details: args.details === true, ...(args.undo === "one" ? { undo: "one" } : {}), ...(args.all_or_nothing === true ? { allOrNothing: true } : {}), ...on });
+    const r = await app("batch", { steps, stopOnError: args.stop_on_error !== false, details: args.details === true, ...(args.undo === "one" ? { undo: "one" } : {}), ...(args.all_or_nothing === true ? { allOrNothing: true } : {}), ...(args.later === true ? { later: true } : {}), ...on });
     return text(r, !r?.ok);
   } catch (e) {
     return text(e.message, true);

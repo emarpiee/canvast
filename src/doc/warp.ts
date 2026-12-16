@@ -23,6 +23,16 @@ export function perspectiveOf(b: Box, q: ReadonlyArray<readonly number[]>): Poin
   return (x, y) => { const u = (x - b.minX) / w, v = (y - b.minY) / h, z = g * u + k * v + 1; return [(a * u + c * v + x0) / z, (d * u + e * v + y0) / z]; };
 }
 
+/** Where a box's corners go on a plane whose near edge is where it is and which goes away to a vanishing point. */
+export function planeCorners(b: Box, to: readonly [number, number], near: "left" | "right" | "top" | "bottom", depth: number): number[][] | null {
+  const [x, y] = to, wall = near === "left" || near === "right", long = wall ? b.maxX - b.minX : b.maxY - b.minY, edge = near === "left" ? b.minX : near === "right" ? b.maxX : near === "top" ? b.minY : b.maxY, sign = near === "left" || near === "top" ? 1 : -1;
+  const far = wall ? x - edge : y - edge, t = (sign * long * depth) / far;
+  // (the far edge lies between the near one and the point, never past it)
+  if (!(far * sign > 0) || !(t > 0)) return null;
+  const k = t / (1 + t), go = (px: number, py: number): number[] => [px + (x - px) * k, py + (y - py) * k], tl = [b.minX, b.minY], tr = [b.maxX, b.minY], br = [b.maxX, b.maxY], bl = [b.minX, b.maxY], g = (p: number[]): number[] => go(p[0]!, p[1]!);
+  return near === "left" ? [tl, g(tl), g(bl), bl] : near === "right" ? [g(tr), tr, br, g(br)] : near === "top" ? [tl, tr, g(tr), g(tl)] : [g(bl), g(br), br, bl];
+}
+
 /** Each curve of a part in `n` pieces, the same line: a curve bends only as finely as it has nodes. */
 export function finer(s: SubPath, n: number): SubPath {
   const m = s.n.length / NODE, ends = s.closed ? m : m - 1, out: number[][] = [Array.from(s.n.slice(0, NODE))];

@@ -1,13 +1,17 @@
 import type { Command, OptionSpec, Options, Result } from "../commands/types";
 import { REASON } from "../commands/types";
+import { PRINT_LOOKS, type PrintLook, printLook } from "../assets/print-look";
 import { smudged } from "../assets/smudge";
+import { worldToScreen } from "../core/camera";
+import { isContainer } from "../doc/containers";
+import { rgbaOf } from "../doc/paint";
 import { plural } from "../doc/plural";
 import { type Box, cubicPoints, cubicOf, NODE, segmentsOf } from "../doc/path";
 import type { ImageObject, ObjectId } from "../doc/model";
-import { alongOf, bendOf, cutTo, finer, gridOf, perspectiveOf, type PointMap, pushOf, skewOf } from "../doc/warp";
+import { alongOf, bendOf, cutTo, finer, gridOf, perspectiveOf, planeCorners, type PointMap, pushOf, skewOf } from "../doc/warp";
 import type { DrawHost } from "./draw-commands";
 import { SHEET } from "./draw-words";
-import { type Drawing, pictureTarget, putBeside, sheetView } from "./draw-items";
+import { CANVAS, type Drawing, pictureTarget, putBeside, sheetView } from "./draw-items";
 import { bentPicture, mapped, type Parts, partsOf } from "./reshape";
 import { lookedAt } from "./study-commands";
 
@@ -88,11 +92,18 @@ export function transformCommands(h: DrawHost, placed: (o: Options, fn: (c: Draw
     {
       ...base, id: "item.transform", title: "Skew or perspective", hint: "Of shapes, texts and pictures, as one", words: "distort shear slant lean warp corners wall sign label tilt 3d",
       options: [ids, { name: "skewX", type: "number", doc: "leaning sideways, in degrees, about its middle: the bottom to the right, the top to the left (below 0: the other way)", min: -85, max: 85 }, { name: "skewY", type: "number", doc: "leaning up or down, in degrees: the right side down, the left side up", min: -85, max: 85 },
+        { name: "plane", type: "json", doc: 'or onto a plane that goes away to a vanishing point: {"to": [x, y], "near": "left", "right" (a wall: that edge stays as it is), "bottom" or "top" (a floor, a ceiling), "depth": 0.1 to 3 how far it goes, a share of its own length (default 0.7)}' },
         { name: "corners", type: "json", doc: "or perspective: where the corners of their box go, [[x, y] top left, top right, bottom right, bottom left], in px of the sheet (no sheet: of the view)" }, SHEET],
       exec: (o) => {
         const q = o["corners"], ax = num(o, "skewX") ?? 0, ay = num(o, "skewY") ?? 0;
         if (q !== undefined && !(points(q, 4) && q.length === 4)) return fail("corners is four [x, y]: top left, top right, bottom right, bottom left.");
-        if (q === undefined && !ax && !ay) return fail("Say how: skewX, skewY or corners.");
+        const plane = o["plane"] as { to?: unknown; near?: unknown; depth?: unknown } | undefined;
+        if (plane !== undefined) {
+          const to = plane?.to, near = plane?.near ?? "left", depth = typeof plane?.depth === "number" ? Math.min(3, Math.max(0.05, plane.depth)) : 0.7;
+          if (!points([to], 1) || !["left", "right", "top", "bottom"].includes(String(near)) || q !== undefined || ax || ay) return fail('plane is {"to": [x, y], "near": "left", "right", "top" or "bottom"}, alone.');
+          return reshape(o, (_c, p) => { const at = planeCorners(p.all, to as unknown as [number, number], near as "left", depth), f = at && perspectiveOf(p.all, at); return f ? { to: f, cut: (s) => finer(s, FINE), title: "Perspective" } : "The vanishing point has to lie past the far side of them."; });
+        }
+        if (q === undefined && !ax && !ay) return fail("Say how: skewX, skewY, plane or corners.");
         if (q !== undefined && (ax || ay)) return fail("Give corners, or a skew, not both.");
         return reshape(o, (_c, p) => {
           const to = q ? perspectiveOf(p.all, q as number[][]) : skewOf(p.all, ax, ay);
@@ -111,6 +122,26 @@ export function transformCommands(h: DrawHost, placed: (o: Options, fn: (c: Draw
         if (typeof on === "string") return `along: ${on}`;
         return warpMap(p.all, o, on && lineOf(on));
       }),
+    },
+    {
+      ...base, id: "picture.printLook", title: "Print look", hint: "Halftone, hatching, film or colour shift", words: "halftone dots hatch crosshatch engraving film grain vintage risograph chromatic aberration comic newspaper", files: () => true,
+      options: [{ name: "look", type: "choice", doc: "halftone (dots, larger where it is darker, in the colours of print), hatching (lines, more ways the darker), film (grain and faded), shift (its colours a little apart)", required: true, choices: PRINT_LOOKS }, { name: "ids", type: "ids", doc: "these items, or groups by their ids" }, { name: "sheet", type: "id", doc: "or a sheet, with what is on it" },
+        { name: "size", type: "number", doc: "px from one dot or line to the next (default 8), of the grain (default 2), or how far the colours shift (default 4)", min: 0.5, max: 500 }, { name: "angle", type: "number", doc: "in degrees (default 45; shift 0)", min: -360, max: 360 }, { name: "strength", type: "number", doc: "1 to 100 (default 100; film 70)", min: 1, max: 100 }, { name: "ink", type: "colour", doc: "halftone and hatching in one ink, #rrggbb" }, { name: "paper", type: "colour", doc: "on this paper (default white)" }, { name: "name", type: "text", doc: "its layer name" }],
+      exec: async (o) => {
+        const c = h.canvas(), look = o["look"] as PrintLook, ids = Array.isArray(o["ids"]) ? (o["ids"] as string[]) : typeof o["sheet"] === "string" ? [o["sheet"]] : [], first = c.doc.get(ids[0] ?? "");
+        if (!first) return fail("Give ids, or a sheet.");
+        if (c.editor.blockEdit()) return fail("The canvas cannot be changed now.");
+        const on = o["sheet"] !== undefined && !Array.isArray(o["ids"]) && isContainer(first) ? first.id : (first.parent ?? CANVAS), v = sheetView(c, on)!, t = pictureTarget(c, ids);
+        const box = t && t.frame === v.camera.f ? c.view.through(v.camera, () => { const a = worldToScreen(c.view.camera, c.view.viewport, t.min), b = worldToScreen(c.view.camera, c.view.viewport, t.max); return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y }; }) : null;
+        if (!t || !box || !(box.w > 0 && box.h > 0)) return fail("They are hidden, or too far from one another to be one picture.");
+        const k = Math.min(3, 2400 / Math.max(box.w, box.h)), w = Math.max(1, Math.round(box.w * k)), height = Math.max(1, Math.round(box.h * k)), g = (await h.picture(t, w, height, "transparent")).getContext("2d")!, d = g.getImageData(0, 0, w, height), rgb = (n: string): [number, number, number] | undefined => { const q = rgbaOf(typeof o[n] === "string" ? (o[n] as string) : ""); return typeof o[n] === "string" ? [q[0], q[1], q[2]] : undefined; }, ink = rgb("ink"), paper = rgb("paper");
+        printLook(d.data, w, height, look, { size: (num(o, "size") ?? (look === "film" ? 2 : look === "shift" ? 4 : 8)) * k, angle: num(o, "angle") ?? (look === "shift" ? 0 : 45), strength: (num(o, "strength") ?? (look === "film" ? 70 : 100)) / 100, ...(ink ? { ink } : {}), ...(paper ? { paper } : {}), seed: 1 });
+        const out = document.createElement("canvas");
+        out.width = w, out.height = height;
+        out.getContext("2d")!.putImageData(d, 0, 0);
+        const file = await fileOf(out, look), got = file ? await h.placePicture(file, box, on, { name: typeof o["name"] === "string" ? o["name"] : "Print look" }) : { error: "The picture could not be made." };
+        return "error" in got ? fail(got.error) : { ok: true, made: [got.id], note: "A picture over them, which stay as they are under it: delete it and make it again when they change." };
+      },
     },
     {
       ...base, id: "picture.smudge", title: "Smudge colours", hint: "Pulled or softened along a line", words: "blend mix smear soften blur finger paint liquify", files: () => true,

@@ -386,3 +386,7 @@ One icon per function: two buttons that do different things never share an icon,
 | `spray-can` | An own brush (Styles, the Pen) |
 | `squircle-dashed` | Offset a path (Actions bar, Path tools) |
 | `loader-pinwheel` | Draw with symmetry (the Pen, Shape and Path) |
+| `move-diagonal-2` | Onto a wall, a floor or a ceiling (Actions bar, Path tools) |
+| `newspaper` | Print looks (Actions bar, Path tools) |
+| `printer` | Export for print (Actions bar, Export) |
+| `clapperboard` | Film a drawing (Actions bar, Export) |

@@ -525,6 +525,52 @@ test("an SVG's texts come in as texts where they are; a sticker's border; a draw
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("finishing a drawing: one light with its shadows, a print look, a wall, widths along a line, a page for the printer, a film, a comparison in numbers (GG4 to GG6, GG15, GG16, GG20, GG21)", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; changed?: string[]; value?: any; note?: string; error?: string }>;
+  const object = (id: string) => p.evaluate((i) => window.__canvastDebug.objects().find((o) => o.id === i), id) as Promise<any>;
+  const made = async (id: string, o: Record<string, unknown>): Promise<string> => { const r = await run(id, o); expect(r.error ?? "", id).toBe(""); return r.made![0]!; };
+  const sheet = await made("item.create", { kind: "sheet", x: 420, y: 150, w: 400, h: 300 }), ball = await made("item.create", { kind: "ellipse", x: 200, y: 120, w: 80, h: 80, fill: "#3366cc", sheet });
+  // The light at the left: the shadow falls to the right; moved to the right and set again, it falls to the left.
+  const lit = await run("light.set", { sheet, at: [60, 160], ids: [ball], reach: 200, dark: 40 });
+  expect(lit.made, lit.error).toHaveLength(2);
+  expect((await object(ball)).adjust.dropX).toBeGreaterThan(10);
+  const lamp = (await Promise.all(lit.made!.map(object))).find((o) => o.name === "Light")!;
+  expect(await run("item.moveOnSheet", { ids: [lamp.id], x: 180, y: -40 })).toMatchObject({ ok: true });
+  const again = await run("light.set", { sheet, ids: [ball] });
+  expect(again.made, again.error).toHaveLength(1);
+  expect((await object(ball)).adjust.dropX).toBeLessThan(0);
+  expect(await object(lamp.id), "the one before is gone").toBeUndefined();
+  // Compared in numbers: the drawing with itself is the same, with a dark card it is lighter.
+  const card = await made("item.create", { kind: "rect", x: 900, y: 150, w: 120, h: 90, fill: "#000000" });
+  expect((await run("read.compare", { sheet, with: [sheet], show: "grid", cells: 4 })).value.colour.flat()).toEqual(Array(16).fill(0));
+  expect(Math.min(...(await run("read.compare", { sheet, with: [card], show: "grid", cells: 4 })).value.light.flat())).toBeGreaterThan(20);
+  const dots = await made("picture.printLook", { ids: [ball], look: "halftone", size: 6 });
+  expect((await object(dots)).parent).toBe(sheet);
+  await run("item.transform", { ids: [card], plane: { to: [1500, 195], near: "left" } });
+  const n = (await object(card)).sub[0].n as number[], right = n.filter((_, i) => i % 6 === 0), tall = (at: number): number => { const ys = n.filter((_, i) => i % 6 === 1 && Math.abs(n[i - 1]! - at) < 1e-6 * Math.abs(at || 1) + 1e-9); return Math.max(...ys) - Math.min(...ys); };
+  expect(tall(Math.max(...right))).toBeLessThan(tall(Math.min(...right)));
+  const line = await made("stroke.create", { points: [[420, 520], [720, 520]], width: 2 });
+  expect(await run("path.setWidths", { ids: [line], widths: [2, 30, 2] })).toMatchObject({ ok: true });
+  const b = (await run("read.item", { ids: [line] })).value[0].box;
+  expect(Math.abs(b.h - 30)).toBeLessThan(3);
+  expect((await object(line)).kind).toBe("path");
+  const page = await run("export.print", { sheet, width: 100, dpi: 100, bleed: 3 });
+  expect(page.error ?? "").toBe("");
+  expect(page.value).toMatchObject({ mm: { width: 100, height: 75, bleed: 3 }, dpi: 100 });
+  const film = await run("export.film", { sheet, seconds: 3, width: 320 });
+  expect(film.error ?? "").toBe("");
+  const kept = await p.evaluate(() => window.__canvastDebug.catalogEntries().then((l) => l.map((e) => e.name)));
+  expect(kept.some((x) => x.endsWith(".pdf")) && kept.some((x) => x.endsWith(".webm")), kept.join()).toBe(true);
+  // Blinking shows and hides it, and stores nothing.
+  const before = JSON.stringify(await object(ball));
+  await run("view.blink", { ids: [ball], every: 200 });
+  await p.waitForTimeout(500);
+  await run("view.blink");
+  expect(JSON.stringify(await object(ball))).toBe(before);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("a pattern of the canvas's own items, as an AI agent makes it: a group is one motif, a wrong value is named, its background fills the gaps, and it outlives its source", async ({ app }) => {
   const p = app.page;
   const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; error?: string; note?: string }>;

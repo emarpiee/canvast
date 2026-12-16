@@ -309,12 +309,12 @@ export class CommandRegistry {
   }
 
   /** Several commands in order; stops at the first that fails unless `stopOnError` is false. Not one undo step: what ran stays. */
-  async batch(steps: ReadonlyArray<{ id: string; options?: Options }>, ctx: RunContext, stopOnError = true): Promise<{ ok: boolean; completed: number; results: Result[] }> {
+  async batch(steps: ReadonlyArray<{ id: string; options?: Options }>, ctx: RunContext, stopOnError = true, /** Told after each step; false: stop there. */ each?: (r: Result, step: number) => boolean | void): Promise<{ ok: boolean; completed: number; results: Result[] }> {
     const results: Result[] = [];
     for (const s of steps.slice(0, MAX_BATCH)) {
       const r = await this.execute(s.id, s.options ?? {}, ctx);
       results.push(r);
-      if (!r.ok && stopOnError) break;
+      if (each?.(r, results.length) === false || (!r.ok && stopOnError)) break;
     }
     if (steps.length > MAX_BATCH) results.push({ ok: false, error: `A batch has at most ${MAX_BATCH} steps.` });
     return { ok: results.every((r) => r.ok), completed: results.filter((r) => r.ok).length, results };
