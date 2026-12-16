@@ -61,7 +61,8 @@ const drawnOnce = new WeakSet<CanvasObject>();
 /** Forget them (the graphics card dropped what it held). */
 export const dropKeptLayers = (): void => (kept.clear(), void (keptPx = 0));
 /** How many layers were made, and how many laid again (tests and benches). */
-export const layerStats = { made: 0, laid: 0 };
+export const layerStats = { made: 0, laid: 0, why: {} as Record<string, number> };
+const count = (w: string): void => void (layerStats.why[w] = (layerStats.why[w] ?? 0) + 1);
 const NEAR = 1 / 128;
 
 /** Whether its look comes from itself alone, at this zoom: plain colours and gradients, no picture still to come, nothing of other objects in it. */
@@ -132,7 +133,9 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   while ((sigma / s > SMOOTH_PX || spreadFull / s > MAX_SPREAD_PX || (fw / s) * (fh / s) > MAX_PIXELS) && s < 1024) s *= 2;
   // The whole of it, past the edge of the view too, when that is no large layer: then it is kept, and laid again as it is.
   let extra = pad, keepAt: Omit<KeptLayer, "canvas"> | null = null;
-  if (own && keepable(po) && !drawnOnce.has(po.obj)) drawnOnce.add(po.obj);
+  if (!own) count(po.obj.kind === "path" && po.obj.container ? "group" : "notOwn");
+  else if (!keepable(po)) count(`not keepable: ${[po.exact && "exact", po.rotated && "rotated", po.synth && "synth", po.regionFills && "regions", po.fillPath && "fillPath", po.strokePolys && "strokePolys", po.obj.adjust?.blurType && "typed", po.obj.kind].filter(Boolean).join(" ")}`);
+  if (own && keepable(po) && !drawnOnce.has(po.obj)) drawnOnce.add(po.obj), count("first time");
   else if (own && keepable(po)) {
     const bx = po.box.minX * t.a + t.e, by = po.box.minY * t.d + t.f, bw = (po.box.maxX - po.box.minX) * t.a, bh = (po.box.maxY - po.box.minY) * t.d;
     const X0 = Math.floor(bx - pad * t.a), Y0 = Math.floor(by - pad * t.d), X1 = Math.ceil(bx + bw + pad * t.a), Y1 = Math.ceil(by + bh + pad * t.d);
@@ -145,10 +148,11 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
         layerStats.laid++;
         return lay(ctx, po, e.canvas, X0, Y0, s, alpha);
       }
+      count(!had ? "none kept (new, or thrown out)" : !had.some((k) => Math.abs(k.a / t.a - 1) < 1e-9) ? "another zoom" : !had.some((k) => k.a === t.a && k.s === s) ? "another scale" : !had.some((k) => Math.abs(k.fx - fx) < NEAR && Math.abs(k.fy - fy) < NEAR) ? "part of a pixel off" : "size");
       keepAt = { obj: po.obj, a: t.a, d: t.d, bw, bh, fx, fy, s };
       extra = Math.max(pad, -X0 / t.a, -Y0 / t.d, (X1 - W) / t.a, (Y1 - H) / t.d) + pad;
       x0 = X0, y0 = Y0, x1 = X1, y1 = Y1, fw = x1 - x0, fh = y1 - y0;
-    }
+    } else count("too large");
   }
   const w = Math.ceil(fw / s), h = Math.ceil(fh / s);
   const refDev = refFull / s; // (the size every blur and offset is a share of, at the layer's resolution)

@@ -97,6 +97,7 @@ try {
     } else for (let i = 0; i < notches; i++) { await page.mouse.wheel(0, sign * (i < notches / 2 ? -1 : 1) * 240); await page.waitForTimeout(4); }
     await page.waitForTimeout(1500);
     if (tracing) await browser.stopTracing();
+    { const L = await page.evaluate(() => JSON.stringify(window.__canvastDebug.retainedStats().layers ?? null)); if (L !== "null") console.log("layers", label, L); }
     if (prof) { const { profile } = await prof.send("Profiler.stop"); writeFileSync(`${process.env.PROF}-${label.replace(/\W+/g, "_")}.cpuprofile`, JSON.stringify(profile)); }
     const r = await page.evaluate(() => { const w = window; const t = w.__t; w.__t = null; w.__po?.disconnect(); return { t, long: w.__long, slow: w.__slow }; });
     const g = r.t.slice(1).map((v, i) => v - r.t[i]).sort((a, b) => a - b);
