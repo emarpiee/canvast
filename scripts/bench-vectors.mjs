@@ -26,6 +26,8 @@ try {
   const wheel = async (label, notches = 80, { out = false, level = 0 } = {}) => {
     const sign = out ? -1 : 1; // (out: the phase zooms out first, then back in)
     if (!label.startsWith("Powers")) { await page.keyboard.press("Control+a"); await page.keyboard.press("f"); await page.waitForTimeout(600); await page.keyboard.press("Escape"); await page.waitForTimeout(600); }
+    // (SHEET=<name>: "... on the sheet" starts a level in from that sheet, whole in the window)
+    if (label.endsWith("on the sheet")) { await page.evaluate(async (name) => { const h = window.__canvastDebug, go = (id, o = {}) => h.runCommand(id, o, "bench"); await go("select.items", { ids: h.objects().filter((o) => o.name === name).map((o) => o.id) }); await go("view.fitSelection"); await go("select.none"); }, process.env.SHEET); await page.waitForTimeout(2500); }
     const aimAt = () => page.evaluate(() => { const c = document.getElementById("canvas"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; const W = c.width, H = c.height, r = devicePixelRatio;
       const ink = (x, y) => { const i = (y * W + x) * 4; return Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 60; };
       for (let R = 0; R < Math.max(W, H) / 2; R += 6) for (let k = 0; k < 32; k++) { const x = Math.round(W / 2 + R * Math.cos(k * Math.PI / 16)), y = Math.round(H / 2 + R * Math.sin(k * Math.PI / 16)); if (x > 400 * r && y > 60 * r && x < W - 80 * r && y < H - 80 * r && ink(x, y)) return [x / r, y / r]; }
@@ -109,7 +111,7 @@ try {
   // zooms both ways (in then out, out then in); pans at five zooms (fit, in, deep in, out, far out); then the trips
   const ZOOMS = [["zoom", 80], ["fast zoom", "fastzoom"], ["deep zoom", 160], ["pinch", "pinch"], ["keys", "keys"], ["buttons", "buttons"], ["zoom selected", "selected"]];
   const PANS = [["pan", "pan"], ["fast pan", "fastpan"], ["space pan", "spacepan"], ["hand pan", "handpan"], ["shift wheel pan", "shiftpan"]];
-  const AT = [["fit", 0], ["zoomed in", 4], ["deep in", 30], ["zoomed out", -4], ["far out", -20]];
+  const AT = [["fit", 0], ["zoomed in", 4], ["deep in", 30], ["zoomed out", -4], ["far out", -20], ...(process.env.SHEET ? [["on the sheet", 1]] : [])];
   const ALL = [
     ...ZOOMS.flatMap(([n, how]) => [[`${n} in-out`, how, {}], [`${n} out-in`, how, { out: true }]]),
     ...PANS.flatMap(([n, how]) => AT.map(([at, level]) => [`${n} ${at}`, how, { level }])),

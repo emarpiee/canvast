@@ -3,7 +3,7 @@
 import { comicHandles } from "../interaction/comic-handles";
 import { isComicPage, selectedComicPage } from "../app/comic";
 import { ViewState } from "../app/view-state";
-import { isBackdrop, rasterKey } from "../doc/model";
+import { isBackdrop, localBounds, rasterKey } from "../doc/model";
 import type { CanvasObject, ImageObject, ObjectId, TextObject } from "../doc/model";
 import { fitRect, worldToScreen, type ScreenPoint, type WorldPoint } from "../core/camera";
 import { drawAgentPointer } from "../render/agent-mark";
@@ -17,7 +17,7 @@ import { batchRuns, drawObjects, drawOverlays, drawCropGhost } from "../render/s
 import { lettersDrawn } from "../render/draw-text";
 import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
-import { coverObject, projectObject, projectedAs } from "../render/projection";
+import { coverObject, exactX, exactY, projectionFor, projectObject, projectedAs } from "../render/projection";
 import { RetainedView } from "../render/retained";
 import { DragSprite, MANY } from "./drag-sprite";
 import { adjustReach, dropKeptLayers } from "../render/adjust-shape";
@@ -229,30 +229,44 @@ export function createCanvasView(d: CanvasViewDeps) {
   };
   /** How far (CSS px) a band or strip of the kept picture looks past itself for effects that spread into it, at most; and past how many
    * objects with effects in view it stops looking and takes the most. */
-  /** The things on a group of plain strokes and shapes, at any depth; null when one of them is anything else (worked out once per revision). */
-  const plainGroups = new Map<string, ReadonlySet<string> | null>();
-  const groupFits = new Map<string, boolean>();
-  let plainAt = -1;
-  /** The groups found to fit (`groupFits`), and all that is on them. */
-  let fitting: { ids: ReadonlySet<string>; of: ReadonlyMap<string, ReadonlySet<string>> } | null = null;
-  const keptGroups = (): NonNullable<typeof fitting> | null => {
-    if (plainAt !== doc.revision) return null;
-    if (!fitting) {
-      const of = new Map([...groupFits].filter(([, ok]) => ok).map(([id]) => [id, plainGroups.get(id)!]));
-      fitting = { of, ids: new Set([...of.values()].flatMap((ids) => [...ids])) };
+  /**
+   * The sheets with effects drawn as one picture whose picture may be kept: nothing but plain strokes and shapes on them, all inside their box
+   * (so the blur is as wide as ever: a share of that box). Looked at again only for one whose things changed. `rev`: never the same for two states.
+   */
+  interface KeptGroup { readonly group: CanvasObject; readonly on: readonly CanvasObject[]; readonly ids: ReadonlySet<string>; readonly fits: boolean; readonly rev: number; /** The zoom its picture was too large at. */ bigAt: number }
+  let groupsAt = -1, groupRev = 0, groupInfo = new Map<string, KeptGroup>();
+  const keptGroups = (): ReadonlyMap<string, KeptGroup> => {
+    if (groupsAt === doc.revision) return groupInfo;
+    groupsAt = doc.revision;
+    const all = doc.ordered(), on = new Map<string, CanvasObject[]>(), held = new Set<string>(), was = groupInfo;
+    groupInfo = new Map();
+    for (const o of all) if (isContainer(o) && adjustsContents(o) && o.fill === null && o.stroke === null && !o.mask && !o.rot) on.set(o.id, []);
+    if (!on.size) return groupInfo;
+    for (const o of all) {
+      if (o.parent !== undefined) on.get(o.parent)?.push(o);
+      if (o.attachmentTargetId !== null) held.add(o.attachmentTargetId);
     }
-    return fitting.of.size ? fitting : null;
+    for (const [id, things] of on) {
+      const group = doc.get(id)!, old = was.get(id);
+      const same = old && old.group === group && old.on.length === things.length && things.every((o, k) => o === old.on[k] && !held.has(o.id)) && !held.has(id);
+      const fits = same ? old.fits : things.length > 0 && things.length <= 4000 && !held.has(id) && things.every((o) => !held.has(o.id) && plainThing(o)) && allInside(group, things);
+      groupInfo.set(id, same ? old : { group, on: things, ids: new Set(things.map((o) => o.id)), fits, rev: ++groupRev, bigAt: NaN });
+    }
+    return groupInfo;
   };
-  const plainGroup = (id: string): ReadonlySet<string> | null => {
-    if (plainAt !== doc.revision) plainGroups.clear(), groupFits.clear(), (fitting = null), (plainAt = doc.revision);
-    let ids = plainGroups.get(id);
-    if (ids === undefined) {
-      const on = descendantsOf(doc.ordered(), new Set([id])).filter((x) => x !== id).map((x) => doc.get(x)!), colour = (p: unknown): boolean => p === null || p === undefined || typeof p === "string";
-      const plain = on.length > 0 && on.length <= 4000 && on.every((o) => !o.hidden && o.attachmentTargetId === null && !o.adjust && !o.mask && !o.isMask && !o.blend && !isContainer(o) && (o.kind === "stroke" || (o.kind === "path" && !o.along && !o.grain && !o.net && colour(o.fill) && colour(o.stroke))));
-      ids = plain ? new Set(on.map((o) => o.id)) : null;
-      plainGroups.set(id, ids);
-    }
-    return ids;
+  const plainThing = (o: CanvasObject): boolean => {
+    const colour = (p: unknown): boolean => p === null || p === undefined || typeof p === "string";
+    return !o.hidden && !o.adjust && !o.mask && !o.isMask && !o.blend && !isContainer(o) && (o.kind === "stroke" || (o.kind === "path" && !o.along && !o.grain && !o.net && colour(o.fill) && colour(o.stroke)));
+  };
+  /** Whether every box lies in the group's, give or take a three-hundredth of it (at one zoom, whatever the view's is). */
+  const allInside = (g: CanvasObject, things: readonly CanvasObject[]): boolean => {
+    const cam = { center: g.anchor, zi: -g.unit, zf: 0, pz: 0 }, at0 = { width: 0, height: 0 };
+    const boxOf = (o: CanvasObject): { x0: number; y0: number; x1: number; y1: number } => {
+      const p = projectionFor(cam, at0, o.anchor, o.unit), b = localBounds(o);
+      return { x0: exactX(p, b.minX), y0: exactY(p, b.minY), x1: exactX(p, b.maxX), y1: exactY(p, b.maxY) };
+    };
+    const b = boxOf(g), e = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 300;
+    return things.every((o) => { const k = o.frame === g.frame ? boxOf(o) : null; return !!k && k.x0 >= b.x0 - e && k.y0 >= b.y0 - e && k.x1 <= b.x1 + e && k.y1 <= b.y1 + e; });
   };
   const MAX_EFFECT_REACH = 256, MAX_EFFECTS_LOOKED = 64;
   /** The objects drawn on their own while an adjustment shape is in view and the view is drawn directly (ADR 0188). */
@@ -436,42 +450,25 @@ export function createCanvasView(d: CanvasViewDeps) {
         const r = reach(po) + 8, b = po.box;
         return !(b.minX - r > area.maxX || b.maxX + r < area.minX || b.minY - r > area.maxY || b.maxY + r < area.minY);
       };
-      /**
-       * A group with a blur, whole, when its picture may be kept: plain strokes and shapes only, none of them past its box, no paint of its own,
-       * nothing being changed. It is gathered as the view gathers things, in a view wide enough for all of it.
-       */
+      /** All that is on a group whose picture may be kept (`keptGroups`), nothing being changed: gathered as the view gathers things, in a view wide enough for all of it. */
       const wholeGroup = (at: typeof fc, seenIn: typeof vp) => (po: ProjectedObject): WholeGroup | null => {
-        const g = po.obj, b = po.box;
-        if (live || !isContainer(g) || g.fill !== null || g.stroke !== null || g.mask || po.exact || po.rotated) return null;
-        const ids = plainGroup(g.id);
-        if (!ids) return null;
+        const b = po.box, info = live || po.cover || po.exact || po.rotated ? undefined : keptGroups().get(po.obj.id);
+        if (!info?.fits || onAdjusted(po.obj)) return null; // (one on another such sheet is drawn with that one)
         const off = 64 * Math.ceil((64 + Math.max(0, -b.minX, -b.minY, b.maxX - seenIn.width, b.maxY - seenIn.height)) / 64);
         if (!(off <= 4096)) return null;
-        let ok = groupFits.get(g.id), found: ReturnType<WholeGroup["kids"]> | null = null;
-        const gather = (): ReturnType<WholeGroup["kids"]> => (found ??= ((wide) => ({ kids: visibleObjects(doc, index, null, at, wide, undefined, undefined, ids, { minX: b.minX + off, minY: b.minY + off, maxX: b.maxX + off, maxY: b.maxY + off }, true), vp: wide, off }))({ width: seenIn.width + 2 * off, height: seenIn.height + 2 * off }));
-        if (ok === undefined) {
-          if (Math.max(b.maxX - b.minX, b.maxY - b.minY) < 300) return null; // (too small to tell: a pixel past its box is much of it)
-          // (all of it in its box, so the blur is as wide as ever: a share of that box; the same at every zoom, so looked at once for a state of the canvas)
-          const { kids } = gather(), listed = new Set(kids.map((k) => k.obj.id));
-          ok = kids.every((k) => !k.exact && !k.cover && k.box.minX - off >= b.minX - 1 && k.box.minY - off >= b.minY - 1 && k.box.maxX - off <= b.maxX + 1 && k.box.maxY - off <= b.maxY + 1) && [...ids].every((id) => {
-            if (listed.has(id)) return true;
-            // (not listed: too small to see, never because it lies out of the wide view)
-            const o = doc.get(id)!, oc = cameraIn(at, o.frame ?? doc.space.world);
-            return !!oc && !!projectObject(o, oc, { width: seenIn.width + 2 * off, height: seenIn.height + 2 * off }, { keepTiny: true });
-          });
-          groupFits.set(g.id, ok), (fitting = null);
-        }
-        return ok ? { revision: doc.revision, kids: gather } : null;
+        const wide = { width: seenIn.width + 2 * off, height: seenIn.height + 2 * off }, box = { minX: b.minX + off, minY: b.minY + off, maxX: b.maxX + off, maxY: b.maxY + off };
+        return { revision: info.rev, kids: () => ({ kids: visibleObjects(doc, index, null, at, wide, undefined, undefined, info.ids, box, true), vp: wide, off }) };
       };
       const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
-        const listed = (skip?: ReadonlySet<string>): ProjectedObject[] => visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true, effectReach && !readsRound ? { area, whole: onAdjusted, skip } : undefined);
+        const listed = (skip?: (o: CanvasObject) => boolean): ProjectedObject[] => visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true, effectReach && !readsRound ? { area, whole: onAdjusted, skip } : undefined);
         // (what is on a group whose picture is kept is drawn from that picture: it is not listed, only where it is recorded, as the group's place)
-        const fits = effectReach && !readsRound && !live ? keptGroups() : null, whole = wholeGroup(at, drawn.vp);
-        let seen = listed(fits?.ids);
-        const groups = fits ? seen.filter((po) => fits.of.has(po.obj.id)) : [];
-        const asKept = groups.every((po) => !onAdjusted(po.obj) && whole(po)); // (one on another such sheet is drawn with that one)
-        if (!asKept) seen = listed();
+        const whole = wholeGroup(at, drawn.vp), kept = new Set(effectReach && !readsRound && !live ? [...keptGroups().values()].filter((g) => g.fits && g.bigAt !== at.z).map((g) => g.group.id) : []);
+        let seen = listed(kept.size ? (o) => o.parent !== undefined && kept.has(o.parent) : undefined);
+        const groups = kept.size ? seen.filter((po) => kept.has(po.obj.id)) : [];
+        const not = groups.filter((po) => !whole(po));
+        for (const po of not) keptGroups().get(po.obj.id)!.bigAt = at.z;
+        if (not.length) seen = listed(), (groups.length = 0);
         const shows = effectReach && !readsRound ? seen.filter((po) => reaches(po, area)) : seen;
         const list = out ? shows.filter((po) => !out.has(po.obj.id)) : shows;
         for (const po of list) {
@@ -479,9 +476,9 @@ export function createCanvasView(d: CanvasViewDeps) {
           const e = reach(po);
           retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e }, po.obj.parent);
         }
-        if (asKept) for (const po of groups) {
+        for (const po of groups) {
           const e = reach(po), box = { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e };
-          for (const id of fits!.of.get(po.obj.id)!) retained.record(id, box, doc.get(id)!.parent);
+          for (const id of keptGroups().get(po.obj.id)!.ids) retained.record(id, box, po.obj.id);
         }
         return list;
       };
