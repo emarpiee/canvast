@@ -72,9 +72,17 @@ try {
     await page.keyboard.up("Alt");
     const sharp = await settled();
     const { grey, frames } = await H(() => { window.__look = false; const t0 = window.__seen[0]?.t ?? 0, g = window.__seen.filter((s) => s.grey > 0.01); return { grey: g.length ? Math.round(g.at(-1).t - t0) : 0, frames: window.__seen.length }; });
+    // (the things themselves from the first frames on, not bare paper where they will be: told against the view once sharp)
+    const first = await H(() => {
+      const end = window.__small(), paper = [240, 239, 236], off = (d, i, q) => Math.max(Math.abs(d[i] - q[0]), Math.abs(d[i + 1] - q[1]), Math.abs(d[i + 2] - q[2]));
+      let worst = 0;
+      for (const s of window.__seen) { let bare = 0, things = 0; for (let i = 0; i < end.length; i += 4) if (off(end, i, paper) > 60) { things++; if (off(s.d, i, paper) < 20) bare++; } worst = Math.max(worst, bare / Math.max(1, things)); }
+      return worst;
+    });
     const n = await H(() => window.__canvastDebug.objects().length);
     console.log(`copy ${i + 1}: ${was} things, now ${n}; ${Math.round(during * 100)} % of the view grey in the drag, sharp ${sharp + dragged} ms after`);
     say(n > was * 1.9 && during > 0.01 && grey <= 250, `grey for ${grey} ms once let go (${frames} frames seen)`);
+    say(first < 0.05, `at most ${Math.round(first * 100)} % of the artwork missing on any frame after letting go`);
     await page.keyboard.press("Escape");
     await wait(i ? 4000 : 1500);
   }
