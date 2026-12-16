@@ -112,7 +112,7 @@ for (const b of builds) {
     await H(() => window.__canvastDebug.jump(-3));
     if (want(`${n}: edit`)) {
       const on = (await run("read.items", { sheet: s.id, kind: "rect", limit: 5 })).value.items.find((i) => i.sheet === s.id) ?? (await run("read.items", { sheet: s.id, limit: 1 })).value.items[0];
-      const mine = (await run("item.create", { kind: "rect", sheet: s.id, x: 60, y: 60, w: 80, h: 80, fill: "#ff8800", stroke: null, name: "Bench" })).made[0];
+      const mine = (await run("item.create", { kind: "rect", sheet: s.id, x: 720, y: 420, w: 120, h: 120, fill: "#ff8800", stroke: null, name: "Bench" })).made[0];
       await run("select.items", { ids: [mine] });
       await settled();
       const at = (await run("read.item", { ids: [mine] })).value[0].box, x = at.x + at.w / 2, y = at.y + at.h / 2;

@@ -247,15 +247,24 @@ export function placeAbove(all: readonly CanvasObject[], moving: readonly Canvas
   const own = [...moving].sort((a, b) => a.z - b.z || (a.id < b.id ? -1 : 1));
   const at = rest.findIndex((o) => o.id === above.id);
   if (at < 0) return [];
-  const lo = rest[at]!.z;
-  const hi = at + 1 < rest.length ? rest[at + 1]!.z : lo + own.length + 1;
-  const step = (hi - lo) / (own.length + 1);
-  const placed = own.map((o, i) => ({ ...o, z: lo + step * (i + 1) }));
-  const distinct = step > Math.abs(lo) * 2 ** -40 && placed.every((o, i) => i === 0 || o.z > placed[i - 1]!.z) && placed[0]!.z > lo;
-  if (distinct) return placed;
-  // Renumber everything in the new order.
-  const order = [...rest.slice(0, at + 1), ...own, ...rest.slice(at + 1)];
-  return order.map((o, i) => ({ ...o, z: i })).filter((o, i) => o.z !== order[i]!.z || ids.has(o.id));
+  return stackAt(rest, at + 1, own);
+}
+
+/** The least room between two places in the paint order, beside the numbers there: less, and the next thing put between them would find none. */
+const LEAST_STEP = 2 ** -36;
+
+/**
+ * `own` (in its order) put into `rest` (in paint order) before its `at`th: the objects whose place number changes. Only `own` while there is room
+ * between the two it goes between; else the fewest of their neighbours are spread out, never the whole canvas: a step of one thing stays
+ * small to undo and to save, and leaves alone what another is working on.
+ */
+export function stackAt(rest: readonly CanvasObject[], at: number, own: readonly CanvasObject[]): CanvasObject[] {
+  for (let room = 0; ; room = room ? room * 2 : 1) {
+    const from = Math.max(0, at - room), to = Math.min(rest.length, at + room), order = [...rest.slice(from, at), ...own, ...rest.slice(at, to)];
+    const below = from > 0 ? rest[from - 1]!.z : undefined, above = to < rest.length ? rest[to]!.z : undefined;
+    const lo = below ?? (above ?? order.length) - order.length - 1, hi = above ?? lo + order.length + 1, step = (hi - lo) / (order.length + 1);
+    if (step > Math.max(1, Math.abs(lo), Math.abs(hi)) * LEAST_STEP || (below === undefined && above === undefined)) return order.map((o, i) => ({ ...o, z: lo + step * (i + 1) }));
+  }
 }
 
 const MIN_EXTENT_LOG2 = 0;

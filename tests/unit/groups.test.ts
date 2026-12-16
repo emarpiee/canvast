@@ -49,6 +49,24 @@ describe("layers panel data (ADR 0024)", () => {
     expect(tree[0]!.children.map((n) => n.id)).toEqual([c!.id, a!.id]);
   });
 
+  it("a thing put between two others changes alone; with no room left only its neighbours move over, never the whole canvas (FF1)", async () => {
+    const { stackAt } = await import("../../src/doc/edit-ops");
+    const all = Array.from({ length: 1000 }, (_, i) => stroke(i));
+    let rest: CanvasObject[] = all, most = 0;
+    // (a hundred things one after the other just over the same one, as an agent draws)
+    for (let n = 0; n < 100; n++) {
+      const put = stackAt(rest, 501, [stroke(0)]), by = new Map(put.map((o) => [o.id, o]));
+      most = Math.max(most, put.length);
+      const made = put.find((o) => !rest.some((r) => r.id === o.id))!;
+      rest = [...rest.map((o) => by.get(o.id) ?? o), made].sort((x, y) => x.z - y.z);
+      expect(rest[501]!.id).toBe(made.id);
+    }
+    expect(most).toBeLessThan(12);
+    expect(new Set(rest.map((o) => o.z)).size, "each still has its own place").toBe(1100);
+    const [x, y] = stackAt([], 0, [stroke(5), stroke(6)]);
+    expect(x!.z).toBeLessThan(y!.z);
+  });
+
   it("sheets in a group: a row of the group with each sheet's row in it, what is on them still on them, its own groups too", async () => {
     const { layerTree } = await import("../../src/ui/layers-panel");
     const { rowMembers, rowMembersIndex, planLayerMove } = await import("../../src/doc/layer-move");

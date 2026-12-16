@@ -2,6 +2,7 @@ import type { CanvasObject, ObjectId } from "./model";
 import { MAX_GROUP_DEPTH } from "./groups";
 import { MAX_SHEET_DEPTH, ancestorsOf, descendantsOf, isContainer } from "./containers";
 import { belongingTo, ownerOf } from "./belongs";
+import { stackAt } from "./edit-ops";
 
 /**
  * Moving rows of the Layers panel (a row is an object, a sheet with what is on it, or a group by its id) before, after or inside another row.
@@ -139,11 +140,5 @@ export function planLayerMove(all: readonly CanvasObject[], keys: readonly strin
   const tz = tMembers.filter((m) => !ids.has(m.id)).map((m) => m.z);
   const pivot = place === "after" ? Math.min(...tz) : Math.max(...tz);
   const at = rest.findIndex((o) => o.z === pivot) + (place === "after" ? 0 : 1);
-  const order = [...rest.slice(0, at), ...own, ...rest.slice(at)];
-  const out = new Map<ObjectId, CanvasObject>(own.map((o) => [o.id, o]));
-  order.forEach((o, z) => {
-    const now = out.get(o.id) ?? o;
-    if (now.z !== z || out.has(o.id)) out.set(o.id, { ...now, z } as CanvasObject);
-  });
-  return { next: [...out.values()] };
+  return { next: stackAt(rest, at, own) };
 }
