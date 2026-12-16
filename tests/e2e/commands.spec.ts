@@ -360,6 +360,73 @@ test("drawing by numbers, as an AI agent does: strokes, a path, SVG and text on 
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("read from a picture and bent: its subject's outline, its lines, a mesh from below, a warp of shape, text and picture, a smudge, and the Reshape tool by hand (1.33 of the agent's report)", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; changed?: string[]; value?: any; note?: string; error?: string }>;
+  const object = (id: string) => p.evaluate((i) => window.__canvastDebug.objects().find((o) => o.id === i), id) as Promise<any>;
+  const made = async (id: string, o: Record<string, unknown>): Promise<string> => { const r = await run(id, o); expect(r, `${id}: ${r.error}`).toMatchObject({ ok: true }); return r.made![0]!; };
+  const data = await p.evaluate(() => {
+    const c = Object.assign(document.createElement("canvas"), { width: 300, height: 200 }), g = c.getContext("2d")!;
+    (g.fillStyle = "#dddddd"), g.fillRect(0, 0, 300, 200), (g.fillStyle = "#cc2222"), g.beginPath(), g.arc(150, 100, 60, 0, 7), g.fill();
+    return c.toDataURL("image/png").split(",")[1]!;
+  });
+  const sheet = await made("item.create", { kind: "sheet", x: 420, y: 160, w: 600, h: 400 });
+  const pic = await made("picture.insert", { data, x: 0, y: 0, w: 300, sheet });
+  // The red disc: found by itself and by a point on it, a closed path of few nodes as large as it is.
+  for (const how of [{}, { at: [150, 100], sheet }]) {
+    const id = await made("picture.outline", { id: pic, ...how }), o = await object(id), b = (await run("read.item", { ids: [id] })).value[0].boxOnSheet;
+    expect([o.sub.length, o.sub[0].closed, o.parent]).toEqual([1, true, sheet]);
+    expect(o.sub[0].n.length / 6).toBeLessThan(16);
+    for (const [k, v] of Object.entries({ x: 90, y: 40, w: 120, h: 120 })) expect(Math.abs(b[k] - v), k).toBeLessThan(8);
+    await run("edit.delete", { ids: [id] });
+  }
+  const lines = await run("picture.trace", { id: pic, as: "lines" });
+  expect(lines).toMatchObject({ ok: true });
+  expect(lines.made).toHaveLength(1);
+  await run("edit.delete", { ids: lines.made });
+  const half = await run("picture.trace", { id: pic, colours: 2, sheet, area: [0, 0, 150, 200] });
+  expect(half.value.shapes).toHaveLength(2);
+  expect((await run("read.item", { ids: half.made })).value[0].boxOnSheet.w).toBeLessThanOrEqual(151);
+  await run("edit.delete", { ids: half.made });
+  // A mesh in the colours under it: red in the middle, grey at its corners; the person's selection is left alone.
+  const over = await made("item.create", { kind: "rect", x: 60, y: 10, w: 180, h: 180, sheet, fill: "#000000" });
+  await run("select.none");
+  expect(await run("paint.meshFrom", { ids: [over], columns: 5, rows: 5 })).toMatchObject({ ok: true });
+  const mesh = (await object(over)).fill.mesh;
+  expect(mesh.points).toHaveLength(25);
+  expect(parseInt(mesh.points[12][2].slice(1, 3), 16) - parseInt(mesh.points[12][2].slice(3, 5), 16)).toBeGreaterThan(120);
+  expect(mesh.points[0][2].slice(0, 7)).toBe("#dddddd");
+  expect(await run("picture.setAdjust", { ids: [pic], values: { saturation: -100 } })).toMatchObject({ ok: true });
+  expect((await object(pic)).adjust).toMatchObject({ saturation: -100 });
+  expect(await p.evaluate(() => window.__canvastDebug.selection().length)).toBe(0);
+  // Bent: a shape keeps its id, a text becomes shapes, a picture a new one over the old, which is hidden; one undo step.
+  const bar = await made("item.create", { kind: "rect", x: 320, y: 40, w: 200, h: 20, sheet }), words = await made("item.create", { kind: "text", text: "Label", x: 320, y: 100, sheet });
+  const bent = await run("item.warp", { ids: [bar, words, pic], bend: 90, sheet });
+  expect(bent).toMatchObject({ ok: true });
+  expect(bent.made).toHaveLength(1);
+  expect([(await object(words)).kind, (await object(pic)).hidden, (await object(bent.made![0]!)).parent]).toEqual(["path", true, sheet]);
+  await run("edit.undo");
+  expect([(await object(words)).kind, (await object(pic)).hidden ?? false, await object(bent.made![0]!)]).toEqual(["text", false, undefined]);
+  const smudge = await run("picture.smudge", { points: [[150, 100], [280, 100]], radius: 30, strength: 100, sheet });
+  expect(smudge).toMatchObject({ ok: true });
+  expect((await object(smudge.made![0]!)).parent).toBe(sheet);
+  // By hand: the Reshape tool pushes the bar down where it is dragged, and a point of the grid moves a corner.
+  await run("edit.delete", { ids: [smudge.made![0]] });
+  const at = async (id: string) => (await run("read.item", { ids: [id] })).value[0].box as { x: number; y: number; w: number; h: number };
+  await run("select.items", { ids: [bar] });
+  await p.keyboard.press("r");
+  const b0 = await at(bar), mid = { x: b0.x + b0.w / 2, y: b0.y + b0.h / 2 };
+  await app.drag(mid, { x: mid.x, y: mid.y + 50 });
+  const b1 = await at(bar);
+  expect(b1.h).toBeGreaterThan(b0.h + 20);
+  expect(Math.abs(b1.w - b0.w)).toBeLessThan(2);
+  await run("tools.choose", { name: "reshape", value: "grid" });
+  await p.mouse.move(b1.x + 1, b1.y + 1);
+  await app.drag({ x: b1.x, y: b1.y }, { x: b1.x - 60, y: b1.y });
+  expect((await at(bar)).x).toBeLessThan(b1.x - 40);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("a pattern of the canvas's own items, as an AI agent makes it: a group is one motif, a wrong value is named, its background fills the gaps, and it outlives its source", async ({ app }) => {
   const p = app.page;
   const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; error?: string; note?: string }>;
@@ -705,6 +772,16 @@ test("looking closely and shading, as an AI agent does: an area, colours and a c
   await run("edit.delete", { ids: [skin] });
   // Hair: one group, under what it is told; cut where the shape ends.
   const hair = await run("strokes.inShape", { id: red, sheet: on, count: 50, length: 30, colors: ["#222222", "#aaaaaa"], inside: true, below: blue });
+  // As one: the same strands in a few shapes; an item made under another, turned, inside a shape; a text as wide as its words; a group read in brief.
+  const light = await run("strokes.inShape", { id: red, sheet: on, count: 400, length: 30, colors: ["#222222", "#aaaaaa"], as: "one", name: "Light hair" });
+  expect(light.made!.length).toBeLessThanOrEqual(8);
+  expect(light.value.strokes).toBeGreaterThan(200);
+  expect((await run("read.item", { ids: light.made, brief: true })).value[0] ?? (await run("read.item", { ids: light.made, brief: true })).value).toMatchObject({ items: light.made!.length, sheet: on });
+  await run("edit.delete", { ids: light.made });
+  const turned = await run("item.create", { kind: "rect", x: 10, y: 10, w: 30, h: 10, sheet: on, below: red, rotation: 45, fill: "#123456" });
+  expect(turned, turned.error).toMatchObject({ ok: true });
+  expect((await run("read.item", { ids: turned.made })).value[0].boxOnSheet.h).toBeGreaterThan(20);
+  await run("edit.delete", { ids: turned.made });
   expect(hair.value.strokes).toBe(50);
   const z = async (id: string) => (await object(id)).z as number;
   expect(await z(hair.made![49]!)).toBeLessThan(await z(blue));

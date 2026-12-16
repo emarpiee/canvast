@@ -253,13 +253,22 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
   // layer of their own in the wrapper, so neither the bar nor the options bar beside it changes size or moves (ADR 0197).
   const placeNames = hoverNames(bar, wrap).place;
   // Tools that are for some kinds of thing only (the others are for any): with a mixed pick, a chip at the start shows the tools of one kind (ADR 0152).
-  const FOR_KINDS: Record<string, string> = { library: "image", open: "image", adjust: "image,path,stroke,text", adjustreset: "image,path,stroke,text", copyadj: "image,path,stroke,text", pasteadj: "image,path,stroke,text", copypng: "image", bake: "image", vectorise: "image", tracemenu: "image", exportmenu: "image,path,stroke,text", pathmenu: "path,stroke,text", boolmenu: "path", statemenu: "path" };
+  const FOR_KINDS: Record<string, string> = { library: "image", open: "image", adjust: "image,path,stroke,text", adjustreset: "image,path,stroke,text", copyadj: "image,path,stroke,text", pasteadj: "image,path,stroke,text", copypng: "image", bake: "image", vectorise: "image", tracemenu: "image", exportmenu: "image,path,stroke,text", pathmenu: "path,stroke,text,image", boolmenu: "path", statemenu: "path" };
   for (const [act, kinds] of Object.entries(FOR_KINDS)) bar.querySelector<HTMLElement>(`[data-ctx="${act}"]`)?.setAttribute("data-for", kinds);
   // With a mixed pick the kind chosen in the Properties bar (`editor.subject`, its chips: All, Picture, Shape ...) also chooses which tools show here: one set of chips, not two.
   const BAR_KINDS: Record<string, readonly string[]> = { picture: ["image", "media"], shape: ["path"], stroke: ["stroke"], text: ["text"], sheet: [] };
   const q = (act: string, extra = ""): HTMLButtonElement => bar.querySelector<HTMLButtonElement>(`[data-ctx="${act}"]${extra}`)!;
   const each = (act: string, f: (b: HTMLButtonElement) => void): void => bar.querySelectorAll<HTMLButtonElement>(`[data-ctx="${act}"]`).forEach(f);
 
+  /** Shapes, strokes, texts or still pictures that can be bent (`item.warp`). */
+  const bendable = (): boolean => { const s = [...editor.selection].map((id) => doc.get(id)); return s.length > 0 && s.every((o) => !!o && !o.locked && !isContainer(o) && !(o.kind === "image" && o.media)); };
+  /** One open line among the selected, the others to be laid along it. */
+  const alongLine = (): { ids: string[]; along: string } | null => {
+    if (!bendable() || editor.selection.size < 2) return null;
+    const lines = [...editor.selection].filter((id) => { const o = doc.get(id); return o?.kind === "stroke" || (o?.kind === "path" && o.sub.length === 1 && !o.sub[0]!.closed); });
+    return lines.length === 1 ? { ids: [...editor.selection].filter((id) => id !== lines[0]), along: lines[0]! } : null;
+  };
+  const bendRow = (label: string, hint: string, icon: string, o: Record<string, unknown>): readonly [string, Partial<MenuItem>] => ["item.warp", { label, hint, icon, command: "item.warp", id: `item.warp:${label}`, run: () => void pressCommand("item.warp", { ids: [...editor.selection], ...o }) }];
   /** Only shapes and paths are selected, none a sheet (a mesh from what is under them). */
   const shapesOnly = (): boolean => { const s = [...editor.selection].map((id) => doc.get(id)); return s.length > 0 && s.every((o) => o?.kind === "path" && !isContainer(o) && o.shape !== "line" && o.sub.every((p) => p.closed)); };
 
@@ -471,6 +480,8 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
         // The tools that make, change or take apart paths and vector shapes, in one menu that stays open; only the ones that apply to the pick are listed
         const free = (): boolean => editor.builder === null && editor.gapFill === null; // (while the Shape builder or Fill a gap is on, Done and Cancel are on the bar)
         menu(b, "Path tools", () => commandRows([
+          ...(bendable() ? [bendRow("Bend down", "An arch, its ends lower", ICONS.bendDown, { bend: 60 }), bendRow("Bend up", "A bowl, its ends higher", ICONS.bendUp, { bend: -60 })] : []),
+          ...(alongLine() ? [bendRow("Bend along", "The others follow the open line", ICONS.route, alongLine()!)] : []),
           ...(shapesOnly() ? [["paint.meshFrom", { icon: ICONS.torus, run: () => void pressCommand("paint.meshFrom", { ids: [...editor.selection] }) }] as const] : []),
           ...(actions.canSplitPaths() ? ["path.split"] : []),
           ...(actions.canSimplify() ? ["path.simplify"] : []),
@@ -583,7 +594,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     const cur = actions.booleanState();
     const join = actions.groupJoin();
     q("boolmenu").hidden = !(actions.canCombine() || cur !== null || join !== null);
-    q("pathmenu").hidden = !(shapesOnly() || actions.canSimplify() || actions.canStrokeToPath() || actions.canOutlineStroke() || actions.canMakeNetwork() || actions.canReleaseNetwork() || ((actions.canDivide() || actions.canFillGaps()) && editor.builder === null && editor.gapFill === null) || actions.canOutline() || actions.canSetOnPath() || actions.canTakeOffPath());
+    q("pathmenu").hidden = !(bendable() || actions.canSimplify() || actions.canStrokeToPath() || actions.canOutlineStroke() || actions.canMakeNetwork() || actions.canReleaseNetwork() || ((actions.canDivide() || actions.canFillGaps()) && editor.builder === null && editor.gapFill === null) || actions.canOutline() || actions.canSetOnPath() || actions.canTakeOffPath());
     for (const k of ["builderdone", "buildercancel"]) q(k).hidden = editor.builder === null && editor.gapFill === null;
     for (const k of ["sourceuse", "sourceapart", "sourcecancel"]) q(k).hidden = true;
     saying.hidden = true;

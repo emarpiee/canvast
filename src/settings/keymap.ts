@@ -131,6 +131,7 @@ export const KEY_COMMANDS: readonly KeyCommand[] = [
   cmd("tool.text", "Text", TOOLS_GROUP, "T"),
   cmd("tool.note", "Note", TOOLS_GROUP, "M"),
   cmd("tool.eraser", "Eraser", TOOLS_GROUP, "E"),
+  cmd("tool.reshape", "Reshape", TOOLS_GROUP, "R"),
   cmd("nav.up", "Step up", STEP_GROUP, "W"),
   cmd("nav.left", "Step left", STEP_GROUP, "A"),
   cmd("nav.down", "Step down", STEP_GROUP, "S"),

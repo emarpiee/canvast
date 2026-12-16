@@ -375,3 +375,8 @@ One icon per function: two buttons that do different things never share an icon,
 | `line-squiggle` | The contour lines of a picture (Actions bar, Trace) |
 | `lasso-select` | The outline of a picture's subject (Actions bar, Trace) |
 | `torus` | A mesh in the colours under a shape (Actions bar, Path tools) |
+| `tangent` | The Reshape tool |
+| `move-3d` | Push shapes (the Reshape tool) |
+| `brush` | Smudge colours (the Reshape tool) |
+| `warpGrid` (own) | The warp grid (the Reshape tool) |
+| `bendUp`, `bendDown` (own) | Bend the selected up or down (Actions bar, Path tools) |

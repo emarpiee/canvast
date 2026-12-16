@@ -1953,6 +1953,15 @@ const outlinable = (doc: DocumentStore, editor: EditorState): TextObject[] => se
 
 export const canOutline = (doc: DocumentStore, editor: EditorState): boolean => outlinable(doc, editor).length > 0;
 
+/** A text as the filled path of its letters, the same object otherwise (null: it has none), and how many letters have no outline. */
+export function textAsPath(o: TextObject): { path: PathObject | null; missing: number } {
+  const { sub, missing } = textOutline(o);
+  if (!sub.length) return { path: null, missing };
+  const { kind: _k, md, w: _w, size, color, gradient, rot: _r, lineHeight: _l, tracking: _t, align: _a, autoWidth: _f, ...base } = o;
+  const plain = plainText(md, MAX_NAME_LENGTH).replace(/\s+/g, " ").trim(); // (the words, not the Markdown: no tags, no marks)
+  return { path: { ...base, kind: "path", sub, fill: gradient ?? color, stroke: null, width: Math.max(size * 0.05, Number.MIN_VALUE), ...(!base.name && plain ? { name: plain } : {}) } as PathObject, missing };
+}
+
 /**
  * Turn the selected text into paths, in place: the same object (its id, so a mention of it still finds it, its layer name, group, tags,
  * place in the stacking order and opacity), now a filled compound path of the letters' own outlines. One undo step. Characters the
@@ -1965,13 +1974,9 @@ export function convertTextToPath(doc: DocumentStore, editor: EditorState): void
   let missing = 0;
   const made: CanvasObject[] = [];
   for (const o of texts) {
-    const { sub, missing: m } = textOutline(o);
-    missing += m;
-    if (!sub.length) continue;
-    const { kind: _k, md, w: _w, size, color, gradient, rot: _r, lineHeight: _l, tracking: _t, align: _a, autoWidth: _f, ...base } = o;
-    const plain = plainText(md, MAX_NAME_LENGTH).replace(/\s+/g, " ").trim(); // (the words, not the Markdown: no tags, no marks)
-    const path: PathObject = { ...base, kind: "path", sub, fill: gradient ?? color, stroke: null, width: Math.max(size * 0.05, Number.MIN_VALUE), ...(!base.name && plain ? { name: plain } : {}) };
-    made.push(homeObject(normalizeUnit(path), doc.space));
+    const t = textAsPath(o);
+    missing += t.missing;
+    if (t.path) made.push(homeObject(normalizeUnit(t.path), doc.space));
   }
   if (!made.length) {
     editor.message = "There is nothing in that text to turn into a path.";

@@ -39,7 +39,7 @@ export function meshPaint(mesh: Mesh): LinearGradient {
 }
 
 /** Between four values one after the other, `t` from the second to the third, passing through both (Catmull-Rom). */
-const through = (a: number, b: number, c: number, d: number, t: number): number => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+export const through = (a: number, b: number, c: number, d: number, t: number): number => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 /** How many pieces each side of a cell is drawn in. */
 const FINE = 10;
 

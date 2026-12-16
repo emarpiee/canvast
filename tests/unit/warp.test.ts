@@ -5,7 +5,8 @@ import { DocumentStore } from "../../src/doc/document-store";
 import type { PathObject } from "../../src/doc/model";
 import { asOne, outOfOne } from "../../src/doc/one-group";
 import { rectSubs } from "../../src/doc/path";
-import { finer, perspectiveOf, skewOf } from "../../src/doc/warp";
+import { alongOf, bendOf, cutTo, finer, gridOf, perspectiveOf, pushOf, skewOf } from "../../src/doc/warp";
+import { smudged } from "../../src/assets/smudge";
 
 const rect = (id: string, x: number, extra: Partial<PathObject> = {}): PathObject => ({ id: id.padStart(32, "0"), kind: "path", anchor: { x: D.fromNumber(x), y: D.ZERO }, unit: 0, z: x + 1, opacity: 1, attachmentTargetId: null, sub: rectSubs(0, 0, 10, 10), fill: "#ff0000", stroke: null, width: 1, ...extra });
 const box = { minX: 0, minY: 0, maxX: 100, maxY: 50 };
@@ -19,6 +20,35 @@ describe("skew, perspective, free room, groups as one", () => {
     [[0, 0], [100, 0], [100, 50], [0, 50]].forEach(([x, y], i) => f(x!, y!).forEach((v, k) => expect(v).toBeCloseTo(to[i]![k]!)));
     expect(f(50, 25)[0], "farther things are smaller: the middle is past half way").toBeGreaterThan(55);
     expect(perspectiveOf(box, [[0, 0], [100, 50], [100, 0], [0, 50]])).toBeNull();
+  });
+  it("a bend is an arc, a line is followed, a grid left alone changes nothing, a push fades out at its edge (GG9)", () => {
+    const near = (p: readonly number[], q: readonly number[]): void => p.forEach((v, i) => expect(v).toBeCloseTo(q[i]!, 1));
+    const arc = bendOf(box, 180);
+    near(arc(50, 25), [50, 25]);
+    near(arc(0, 25), [50 - 100 / Math.PI, 25 + 100 / Math.PI]);
+    near(bendOf(box, 0)(13, 7), [13, 7]);
+    near(alongOf(box, [[0, 0], [50, 0], [50, 200]], false)!(100, 25), [50, 50]);
+    const even = [0, 25, 50].flatMap((y) => [0, 50, 100].map((x) => [x, y])), moved = even.map((p, i) => (i === 4 ? [60, 35] : p));
+    near(gridOf(box, 3, even)(-10, 60), [-10, 60]);
+    near(gridOf(box, 3, moved)(50, 25), [60, 35]);
+    near(gridOf(box, 3, moved)(0, 0), [0, 0]);
+    const push = pushOf([[50, 25], [60, 25]], 20, 1);
+    near(push(50, 25), [60, 25]);
+    expect(push(50, 50)).toEqual([50, 50]);
+    const cut = cutTo(rectSubs(0, 0, 100, 20)[0]!, 25);
+    expect([cut.closed, cut.n.length / 6, cutTo(cut, 25)]).toEqual([true, 10, cut]);
+  });
+  it("a smudge pulls a colour along and clears what the brush did not reach (GG7)", () => {
+    const w = 60, h = 20, red = (): Uint8ClampedArray => { const d = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) d.set(i % w < 30 ? [255, 0, 0, 255] : [0, 0, 255, 255], i * 4); return d; };
+    const at = (d: Uint8ClampedArray, x: number, y: number): number[] => [...d.subarray((y * w + x) * 4, (y * w + x) * 4 + 4)];
+    const pulled = red(), soft = red();
+    expect(smudged(pulled, w, h, [[25, 10], [40, 10]], 6, 1, false)).toBe(true);
+    expect(at(pulled, 34, 10)[0], "red is dragged into the blue").toBeGreaterThan(150);
+    expect(at(pulled, 34, 1)).toEqual([0, 0, 0, 0]);
+    smudged(soft, w, h, [[30, 10], [31, 10], [30, 10]], 8, 1, true);
+    expect(at(soft, 30, 10)[0]).toBeGreaterThan(30);
+    expect(at(soft, 25, 10)).toEqual([255, 0, 0, 255]);
+    expect(smudged(new Uint8ClampedArray(w * h * 4), w, h, [[30, 10]], 6, 1, false)).toBe(false);
   });
   it("a finer line is the same line", () => {
     const s = { closed: false, n: [0, 0, 0, 0, 0, 40, 100, 0, 100, 40, 100, 0] }, four = finer(s, 4).n;

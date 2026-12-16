@@ -17,7 +17,7 @@ import { roundCorners } from "../doc/rounding";
 import type { Paint } from "../doc/paint";
 import type { AlignChoice, CapChoice, DashChoice, JoinChoice } from "../doc/stroke-look";
 
-export type Tool = "select" | "pen" | "lasso" | "hand" | "text" | "note" | "eraser" | "shape" | "balloon" | "panel" | "path" | "node" | "sheet";
+export type Tool = "select" | "pen" | "lasso" | "hand" | "text" | "note" | "eraser" | "reshape" | "shape" | "balloon" | "panel" | "path" | "node" | "sheet";
 
 const EMPTY: ReadonlySet<ObjectId> = new Set();
 
@@ -125,7 +125,7 @@ export const PEN_WIDTHS = [1.5, 3, 8] as const;
  * its handles, a draft): a pinned view (Pins) takes the main view's, so the toolbar and the Properties bar set the tools of every view.
  */
 export const TOOL_OPTIONS = [
-  "tool", "scaling", "lassoFilter", "penColor", "textLook", "penWidthPx", "penKind", "penTaper", "penWobble", "lock", "eraserPx", "eraseWholeGroups", "eraseParts", "snap", "gridStep",
+  "tool", "scaling", "lassoFilter", "penColor", "textLook", "penWidthPx", "penKind", "penTaper", "penWobble", "lock", "eraserPx", "eraseWholeGroups", "eraseParts", "reshapeMode", "reshapePx", "reshapeStrength", "snap", "gridStep",
   "shapeKind", "shapeFill", "shapeStroke", "otherPaint", "shapeWidthPx", "lockRadius", "shapeJoin", "shapeCap", "shapeAlign", "shapeDash", "shapeSides", "comic", "comicStyle", "shapeTips", "attachMode",
 ] as const;
 
@@ -182,6 +182,12 @@ export class EditorState {
   eraseWholeGroups = true;
   /** The eraser cuts parts out of strokes instead of taking whole objects (ADR 0111). */
   eraseParts = false;
+  /** The Reshape tool: what a drag does, its brush (CSS px) and how strongly (1 to 100). */
+  reshapeMode: "push" | "smudge" | "soften" | "grid" = "push";
+  reshapePx = 80;
+  reshapeStrength = 70;
+  /** While it is in use: where its brush is, and the warp grid round the selection (its points in CSS px, row by row). */
+  reshape: { at: { x: number; y: number } | null; grid: { cols: number; points: number[][] } | null } | null = null;
   /** While the eraser is active: the brush position, and the boxes of what the swipe has touched so far. */
   eraser: { at: { x: number; y: number } | null; boxes: Array<{ minX: number; minY: number; maxX: number; maxY: number }> } | null = null;
   /** The selection box and rotate handle as last drawn (for the pointer hover; null when nothing is selected). */
@@ -375,6 +381,7 @@ export class EditorState {
     this.tool = t;
     this.scaling = false;
     this.eraser = null;
+    this.reshape = null;
     this.heldTool = null;
     this.region = null;
     this.nodeMulti.clear();

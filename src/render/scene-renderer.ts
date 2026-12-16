@@ -16,6 +16,7 @@ import { drawMasked } from "./mask";
 import { addFillPath, batchable, drawCover, drawImageObject, drawLockMark, drawPath, drawStroke, strokeBatch, strokeLineWidth } from "./draw-objects";
 import type { PathObject, SheetLayout, StrokeObject } from "../doc/model";
 import { NODE, drawnSubs } from "../doc/path";
+import { gridOf } from "../doc/warp";
 import { shapeHandles, gradientHandles, nodesOnScreen } from "../interaction/path-edit";
 import { takeTexturePending } from "./texture";
 import { isBackdrop, rasterKey } from "../doc/model";
@@ -376,6 +377,25 @@ export function drawOverlays(
         if (f.closed) ctx.closePath();
       }
       ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // The Reshape tool: its brush, or the grid over the selection with its points to drag.
+  if (editor.tool === "reshape" && editor.reshape) {
+    const { at, grid } = editor.reshape;
+    ctx.save();
+    ctx.strokeStyle = theme.selection;
+    ctx.lineWidth = 1.25;
+    if (at) { ctx.beginPath(); ctx.arc(at.x, at.y, editor.reshapePx / 2, 0, Math.PI * 2); ctx.stroke(); }
+    if (grid) {
+      const rows = grid.points.length / grid.cols, to = gridOf({ minX: 0, minY: 0, maxX: grid.cols - 1, maxY: rows - 1 }, grid.cols, grid.points);
+      ctx.beginPath();
+      for (const [lines, long, across] of [[rows, grid.cols, true], [grid.cols, rows, false]] as const) for (let j = 0; j < lines; j++) for (let i = 0; i <= (long - 1) * 8; i++) { const [x, y] = across ? to(i / 8, j) : to(j, i / 8); ctx[i ? "lineTo" : "moveTo"](x, y); }
+      ctx.globalAlpha = 0.6;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = theme.handleFill;
+      for (const [x, y] of grid.points as Array<[number, number]>) { ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
     }
     ctx.restore();
   }

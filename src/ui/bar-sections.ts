@@ -39,6 +39,7 @@ export const SECTIONS: readonly Section[] = [
   { id: "position", label: "On sheet", icon: ICONS.sheetTool },
   { id: "brush", label: "Pen", icon: ICONS.pencil },
   { id: "eraser", label: "Eraser", icon: ICONS.eraser },
+  { id: "reshape", label: "Reshape", icon: ICONS.reshape },
   { id: "lasso", label: "Lasso", icon: ICONS.lasso },
   { id: "options", label: "Options", icon: ICONS.pointer },
 ];

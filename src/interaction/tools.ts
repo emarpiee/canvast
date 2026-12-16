@@ -1,6 +1,6 @@
 import { selectedComicPage, newComicPageFrom, cornerMoved, gutterMoved, gutterTurned, gutterWidened, mergeGutter, pagePer, cutAcross, gutterOf, isComicPage, mergeAt, movedGutter, newComicPage, panelPoly, panelsOf } from "../app/comic";
 import { insidePoly } from "../doc/comic";
-import { comicHandleAt, comicHandles, gutterUnder, pageToScreen } from "./comic-handles";
+import { COMIC_HANDLE_REACH_PX, comicHandleAt, comicHandles, gutterUnder, pageToScreen } from "./comic-handles";
 import type { ComicHandle, ComicHandles } from "./comic-handles";
 import { lookFromChoices } from "../doc/stroke-look";
 import type { NavDir } from "./item-navigation";
@@ -60,6 +60,9 @@ import type { ProjectedObject, ScreenBox } from "../render/projection";
 import { projectObject } from "../render/projection";
 import type { Seg, SnapTargets } from "./snap-points";
 import { MAX_SNAP_POINTS, MAX_SNAP_SHAPES, snapTargets } from "./snap-points";
+import { CANVAS, type Drawing, sheetUnder, sheetView } from "../app/draw-items";
+import { mapped, type Parts, partsOf } from "../app/reshape";
+import { warpMap } from "../app/transform-commands";
 import { remadePatterns } from "../app/pattern";
 import { canRotate, selectedFrame } from "../render/scene-renderer";
 import { pointInPolygon } from "../render/geometry2d";
@@ -98,6 +101,8 @@ type Gesture =
   | { kind: "pan" }
   | { kind: "pen"; pointerId: number; last: ScreenPoint; tip: ScreenPoint; depth: { levels: bigint; frac: number }; px: number; at: number }
   | { kind: "lasso"; pointerId: number }
+  /** The Reshape tool: the line of its brush, or a point of its grid (`handle`) dragged; the items as they were, in px. */
+  | { kind: "reshape"; pointerId: number; line: ScreenPoint[]; ids: ObjectId[]; parts: Parts | null; handle: number }
   | { kind: "erase"; pointerId: number; last: ScreenPoint; picked: Set<ObjectId>; trail: ScreenPoint[] }
   /** Cropping the picked picture (ADR 0118): a side or corner of its box moves its window of the source. */
   | { kind: "crop"; pointerId: number; base: ImageObject; sides: { l: boolean; r: boolean; t: boolean; b: boolean }; start: ScreenPoint; ppu: number; /** The handle's place, and the edges and lines a cropped edge snaps to (null: snapping off). */ at: ScreenPoint; snap: SnapContext | null }
@@ -726,8 +731,91 @@ export function attachTools(
     for (const id of removes) editor.selection.delete(id);
   };
 
+  // ---- reshape (push, smudge, soften, a warp grid) -----------------------------------------------------
+  const RESHAPE_GRID = 4;
+  const here = (): Drawing => ({ doc, editor, view, index });
+  /** The warp grid over the selection, its points even; null when nothing that can be bent is selected. */
+  const evenGrid = (): { cols: number; points: number[][]; parts: Parts } | null => {
+    const parts = editor.selection.size ? partsOf(here(), [...editor.selection]) : null;
+    if (!parts || typeof parts === "string") return null;
+    const b = parts.all, n = RESHAPE_GRID;
+    return { cols: n, parts, points: Array.from({ length: n * n }, (_, i) => [b.minX + ((b.maxX - b.minX) * (i % n)) / (n - 1), b.minY + ((b.maxY - b.minY) * Math.floor(i / n)) / (n - 1)]) };
+  };
+  /** What the drag asks of `item.warp`, in px of the view. */
+  const warpAsked = (gs: Extract<Gesture, { kind: "reshape" }>): Record<string, unknown> => {
+    const grid = editor.reshape?.grid;
+    if (gs.handle >= 0 && grid) return { grid: Array.from({ length: grid.points.length / grid.cols }, (_, j) => grid.points.slice(j * grid.cols, (j + 1) * grid.cols)) };
+    return { push: gs.line.map((p) => [p.x, p.y]), radius: editor.reshapePx / 2, strength: editor.reshapeStrength };
+  };
+  const warpedNow = (gs: Extract<Gesture, { kind: "reshape" }>): { title: string; put: CanvasObject[] } | null => {
+    const w = gs.parts && (gs.handle >= 0 || gs.line.length > 1) ? warpMap(gs.parts.all, warpAsked(gs)) : null;
+    return w && typeof w !== "string" ? { title: w.title, put: mapped(here(), gs.parts!, w.to, w.cut) } : null;
+  };
+  const startReshape = (e: PointerEvent, s: ScreenPoint): void => {
+    const mode = editor.reshapeMode, gs: Extract<Gesture, { kind: "reshape" }> = { kind: "reshape", pointerId: e.pointerId, line: [s], ids: [], parts: null, handle: -1 };
+    if (mode === "grid") {
+      const grid = evenGrid(), at = grid ? grid.points.findIndex((p) => Math.hypot(p[0]! - s.x, p[1]! - s.y) <= COMIC_HANDLE_REACH_PX) : -1;
+      if (!grid || at < 0) {
+        // (a press elsewhere chooses what the grid is over)
+        const hit = pickAll(unlocked(visible(s)).filter((po) => !isContainer(po.obj)), s.x, s.y)[0];
+        editor.select(hit ? expandToUnits(doc.ordered(), [hit.obj], []) : []);
+        editor.reshape = { at: null, grid: evenGrid() };
+        return editor.changed();
+      }
+      editor.reshape = { at: null, grid: { cols: grid.cols, points: grid.points } };
+      Object.assign(gs, { ids: [...editor.selection], parts: grid.parts, handle: at });
+    } else {
+      editor.reshape = { at: s, grid: null };
+      if (mode === "push") {
+        // (the selection, or with none what is under the brush)
+        const r = editor.reshapePx / 2;
+        gs.ids = editor.selection.size ? [...editor.selection] : unlocked(visible()).filter((po) => !isContainer(po.obj) && !(po.obj.kind === "image" && po.obj.media) && sweepHits(po, s.x, s.y, s.x, s.y, r)).map((po) => po.obj.id);
+        const parts = gs.ids.length ? partsOf(here(), gs.ids) : "There is nothing under the brush to push.";
+        if (typeof parts === "string") { editor.message = parts; return editor.changed(); }
+        gs.parts = parts;
+      }
+    }
+    g = gs;
+    editor.changed();
+  };
+  const moveReshape = (gs: Extract<Gesture, { kind: "reshape" }>, to: ScreenPoint): void => {
+    const last = gs.line.at(-1)!;
+    if (gs.handle >= 0 && editor.reshape?.grid) {
+      const grid = editor.reshape.grid;
+      editor.reshape = { at: null, grid: { ...grid, points: grid.points.map((p, i) => (i === gs.handle ? [to.x, to.y] : p)) } };
+      gs.line = [gs.line[0]!, to];
+    } else {
+      editor.reshape = { at: to, grid: null };
+      if (Math.hypot(to.x - last.x, to.y - last.y) >= 2 && gs.line.length < 2000) gs.line.push(to);
+    }
+    if (!gs.parts) return;
+    const now = warpedNow(gs);
+    if (now?.put.length) editor.preview = { kind: "replace", ids: now.put.map((o) => o.id), objs: new Map(now.put.map((o) => [o.id, o])) };
+  };
+  const endReshape = (gs: Extract<Gesture, { kind: "reshape" }>, at: ScreenPoint): void => {
+    editor.preview = { kind: "none" };
+    const moved = gs.line.length > 1;
+    if (gs.parts) {
+      // (a picture becomes a new one, its file made: the command's own work. Shapes are changed as any drag's are, on a pinned canvas too)
+      if (moved && gs.parts.pictures.length && !hooks.noDoubleClick) void pressCommand("item.warp", { ids: gs.ids, ...inSheet(CANVAS, warpAsked(gs)) });
+      else { const now = moved ? warpedNow(gs) : null; if (now?.put.length) commit(now.title, now.put); }
+    } else if (!hooks.noDoubleClick) {
+      const s = gs.line[0]!, sheet = sheetUnder(here(), s.x, s.y) ?? CANVAS;
+      const { push, radius } = inSheet(sheet, { push: gs.line.map((p) => [p.x, p.y]), radius: editor.reshapePx / 2 });
+      void pressCommand("picture.smudge", { points: push, radius, strength: editor.reshapeStrength, as: editor.reshapeMode === "soften" ? "soften" : "pull", sheet });
+    }
+    editor.reshape = { at: editor.reshapeMode === "grid" ? null : at, grid: editor.reshapeMode === "grid" ? evenGrid() : null };
+  };
+  /** Px of the view as px of a sheet (or of the canvas at 100%): what a command is told, the same whatever the view shows when it runs. */
+  const inSheet = (sheet: ObjectId, o: Record<string, unknown>): Record<string, unknown> => {
+    const v = sheetView(here(), sheet)!, far = (at: readonly number[]): number[] => { const w = worldIn({ x: at[0]!, y: at[1]! }, v.camera.f), p = worldToScreen({ center: { x: v.camera.x, y: v.camera.y }, zi: 0, zf: 0 } as Parameters<typeof worldToScreen>[0], view.viewport, w); return [p.x, p.y]; };
+    const deep = (p: unknown): unknown => (Array.isArray(p) ? (typeof p[0] === "number" ? far(p as number[]) : p.map(deep)) : p), a = far([0, 0]), b = far([1000, 0]);
+    return { ...o, sheet, ...(o["push"] ? { push: deep(o["push"]), radius: (Number(o["radius"]) * Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!)) / 1000 } : {}), ...(o["grid"] ? { grid: deep(o["grid"]) } : {}) };
+  };
+
   const cancelGesture = (): void => {
     editor.eraser = null;
+    editor.reshape = null;
     editor.preview = { kind: "none" };
     editor.draft = null;
     editor.draftDone = [];
@@ -2499,6 +2587,9 @@ export function attachTools(
         editor.changed();
         break;
       }
+      case "reshape":
+        if (!editor.blockEdit()) startReshape(e, s);
+        break;
       case "select":
         startSelectPress(e, s);
         break;
@@ -2635,6 +2726,12 @@ export function attachTools(
     if (g.kind === "none" && effectiveTool() === "select" && !e.buttons) hoverHandleLabel(local(e), boxLabel);
     if (effectiveTool() !== "node" || g.kind !== "none" || e.buttons) el.classList.remove("is-add", "is-node");
     else hoverNode(local(e));
+    if (g.kind === "none" && effectiveTool() === "reshape") {
+      const grid = editor.reshapeMode === "grid";
+      editor.reshape = { at: grid ? null : local(e), grid: grid ? (editor.reshape?.grid ?? evenGrid()) : null };
+      editor.changed();
+      return;
+    }
     if (g.kind === "none" && effectiveTool() === "eraser") {
       editor.eraser = { at: local(e), boxes: [] };
       editor.changed();
@@ -2674,6 +2771,10 @@ export function attachTools(
         }
         break;
       }
+      case "reshape":
+        moveReshape(g, local(e));
+        editor.changed();
+        break;
       case "erase": {
         const events = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
         for (const ce of events.length ? events : [e]) sweep(g, local(ce));
@@ -2882,6 +2983,9 @@ export function attachTools(
     const s = local(e);
     if (g.kind === "scale" || g.kind === "rotate") editor.handleLabel = null; // (the number beside the pointer goes with the drag)
     switch (g.kind) {
+      case "reshape":
+        if (cancelled) { editor.preview = { kind: "none" }; editor.reshape = null; } else endReshape(g, s);
+        break;
       case "erase": {
         if (editor.eraseParts) {
           editor.eraser = { at: s, boxes: [] };
