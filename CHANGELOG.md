@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.141 — Smoother canvases with many effects (2026-12-16)
+
+- **Fixed:** with many blurs or shadows in view, panning and zooming drew far more at each step than what came into view, and lagged ([Rendering](README.md#rendering))
+
+### For developers
+
+- A strip or band is still looked for as far as the farthest effect in view reaches, but only what reaches the strip itself is drawn (`visibleObjects`' `drawn`); all of it with an adjustment shape in view, and for what lies on a sheet adjusted as one picture. `scripts/look-same.mjs` compares the same zooms and pans in two builds px by px, and `bench-vectors.mjs` takes `ROUNDS` and `WITHOUT`.
+
 ## 1.4.140 — Oval gradients without a picture each (2026-12-16)
 
 - **Fixed before release:** a canvas with many oval gradients (a glow wider than it is high) lagged to 2 frames a second and asked for hundreds of MB at each frame ([Rendering](README.md#rendering))
