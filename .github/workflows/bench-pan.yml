@@ -11,7 +11,7 @@ on:
       scene:
         description: "hatch: generated strokes; showcase: the Powers of two showcase at a bookmark; canvas: a heavy canvas (scripts/bench-canvas.mjs), also in the build of `before`, on the same machine"
         type: choice
-        options: [hatch, showcase, canvas]
+        options: [hatch, showcase, canvas, saved]
         default: hatch
       bookmark:
         description: The showcase's bookmark to bench at
@@ -29,11 +29,57 @@ on:
         description: "canvas: 1, also where the time went"
         default: "0"
 
+      phases:
+        description: "saved: only the ways to zoom and pan with one of these words (scripts/bench-vectors.mjs)"
+        default: "zoom in-out,zoom out-in,pan fit,pan zoomed in,pan deep in,travel"
+      commits:
+        description: "saved: the commits to measure, as a JSON list"
+        default: '["v1.4.0", "37eb97cd", "HEAD"]'
+
 permissions:
   contents: read
 
 jobs:
+  # The saved zoom and pan test with its profiler, and the test for things that vanish, on a real heavy canvas (encrypted on the branch
+  # bench-data), each commit on a machine of its own. The runs are public: numbers and function names only, never a picture of the canvas.
+  saved:
+    if: inputs.scene == 'saved'
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: ${{ fromJSON(inputs.commits) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build that commit
+        env:
+          COMMIT: ${{ matrix.commit }}
+        run: |
+          [ "$COMMIT" = HEAD ] || git checkout -q "$COMMIT" -- src package.json
+          npm run build -- --readable && cp -r dist /tmp/build
+          git checkout -q "$GITHUB_SHA" -- .
+      - name: Do things vanish on a zoom
+        run: CANVAST_BUILD_DIR=/tmp/build timeout 1200 node scripts/bench-vanish.mjs || true
+      - name: Zoom and pan the canvas
+        env:
+          KEY: ${{ secrets.BENCH_CANVAS_KEY }}
+          PHASES: ${{ inputs.phases }}
+        run: |
+          git show origin/bench-data:canvas.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY | gunzip > /tmp/own.canvast
+          mkdir -p /tmp/prof
+          CANVAST_BUILD_DIR=/tmp/build WORKSPACE=/tmp/own.canvast PROF=/tmp/prof/p timeout 2000 node scripts/bench-vectors.mjs || true
+          for f in /tmp/prof/*.cpuprofile; do echo "== $f"; CANVAST_BUILD_DIR=/tmp/build node scripts/bench-profile.mjs "$f" 14 | cut -c1-170; done
   bench:
+    if: inputs.scene != 'saved'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
