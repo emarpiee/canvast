@@ -22,7 +22,7 @@ import { RetainedView } from "../render/retained";
 import { DragSprite, MANY } from "./drag-sprite";
 import { adjustReach, dropKeptLayers } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
-import type { SceneTheme } from "../render/scene-renderer";
+import type { SceneTheme, WholeGroup } from "../render/scene-renderer";
 import { hiddenInView, previewChanges, visibleObjects } from "../render/scene-view";
 import { sourceIds, texturesOf } from "../doc/texture";
 import { dimHits, revealHits, type RevealWhy } from "../interaction/reveal";
@@ -229,6 +229,21 @@ export function createCanvasView(d: CanvasViewDeps) {
   };
   /** How far (CSS px) a band or strip of the kept picture looks past itself for effects that spread into it, at most; and past how many
    * objects with effects in view it stops looking and takes the most. */
+  /** The things on a group of plain strokes and shapes, at any depth; null when one of them is anything else (worked out once per revision). */
+  const plainGroups = new Map<string, ReadonlySet<string> | null>();
+  const groupFits = new Map<string, boolean>();
+  let plainAt = -1;
+  const plainGroup = (id: string): ReadonlySet<string> | null => {
+    if (plainAt !== doc.revision) plainGroups.clear(), groupFits.clear(), (plainAt = doc.revision);
+    let ids = plainGroups.get(id);
+    if (ids === undefined) {
+      const on = descendantsOf(doc.ordered(), new Set([id])).filter((x) => x !== id).map((x) => doc.get(x)!), colour = (p: unknown): boolean => p === null || p === undefined || typeof p === "string";
+      const plain = on.length > 0 && on.length <= 4000 && on.every((o) => !o.hidden && !o.adjust && !o.mask && !o.isMask && !o.blend && !isContainer(o) && (o.kind === "stroke" || (o.kind === "path" && !o.along && !o.grain && !o.net && colour(o.fill) && colour(o.stroke))));
+      ids = plain ? new Set(on.map((o) => o.id)) : null;
+      plainGroups.set(id, ids);
+    }
+    return ids;
+  };
   const MAX_EFFECT_REACH = 256, MAX_EFFECTS_LOOKED = 64;
   /** The objects drawn on their own while an adjustment shape is in view and the view is drawn directly (ADR 0188). */
   let objectsLayer: HTMLCanvasElement | null = null;
@@ -411,6 +426,34 @@ export function createCanvasView(d: CanvasViewDeps) {
         const r = reach(po) + 8, b = po.box;
         return !(b.minX - r > area.maxX || b.maxX + r < area.minX || b.minY - r > area.maxY || b.maxY + r < area.minY);
       };
+      /**
+       * A group with a blur, whole, when its picture may be kept: plain strokes and shapes only, none of them past its box, no paint of its own,
+       * nothing being changed. It is gathered as the view gathers things, in a view wide enough for all of it.
+       */
+      const wholeGroup = (at: typeof fc, seenIn: typeof vp) => (po: ProjectedObject): WholeGroup | null => {
+        const g = po.obj, b = po.box;
+        if (live || !isContainer(g) || g.fill !== null || g.stroke !== null || g.mask || po.exact || po.rotated) return null;
+        const ids = plainGroup(g.id);
+        if (!ids) return null;
+        const off = 64 * Math.ceil((64 + Math.max(0, -b.minX, -b.minY, b.maxX - seenIn.width, b.maxY - seenIn.height)) / 64);
+        if (!(off <= 4096)) return null;
+        const key = `${g.id} ${at.z} ${seenIn.width} ${doc.revision}`;
+        let ok = groupFits.get(key), found: ReturnType<WholeGroup["kids"]> | null = null;
+        const gather = (): ReturnType<WholeGroup["kids"]> => (found ??= ((wide) => ({ kids: visibleObjects(doc, index, null, at, wide, undefined, undefined, ids), vp: wide, off }))({ width: seenIn.width + 2 * off, height: seenIn.height + 2 * off }));
+        if (ok === undefined) {
+          // (all of it in its box, so the blur is as wide as ever: a share of that box)
+          const { kids } = gather(), listed = new Set(kids.map((k) => k.obj.id));
+          ok = kids.every((k) => !k.exact && !k.cover && k.box.minX - off >= b.minX - 1 && k.box.minY - off >= b.minY - 1 && k.box.maxX - off <= b.maxX + 1 && k.box.maxY - off <= b.maxY + 1) && [...ids].every((id) => {
+            if (listed.has(id)) return true;
+            // (not listed: too small to see, never because it lies out of the wide view)
+            const o = doc.get(id)!, oc = cameraIn(at, o.frame ?? doc.space.world);
+            return !!oc && !!projectObject(o, oc, { width: seenIn.width + 2 * off, height: seenIn.height + 2 * off }, { keepTiny: true });
+          });
+          if (groupFits.size > 400) groupFits.clear();
+          groupFits.set(key, ok);
+        }
+        return ok ? { revision: doc.revision, kids: gather } : null;
+      };
       const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
         const seen = visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true, effectReach && !readsRound ? { area, whole: onAdjusted } : undefined);
@@ -423,7 +466,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         }
         return list;
       };
-      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at, drawn) => lettered(() => drawObjects(c, listArea(area, at, drawn), assets, drawn.vp, drawn.px, theme, undefined, lod, area)), (area, at, drawn) => {
+      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at, drawn) => lettered(() => drawObjects(c, listArea(area, at, drawn), assets, drawn.vp, drawn.px, theme, undefined, lod, area, wholeGroup(at, drawn.vp))), (area, at, drawn) => {
         let n = 0;
         for (const { cam: vc, index: ix } of index.views(at)) n += ix.query(vc, drawn.vp, 8, area).candidates;
         return n;
@@ -437,12 +480,12 @@ export function createCanvasView(d: CanvasViewDeps) {
             for (let p = po.obj.parent, k = 0; p !== undefined && k < 32; p = doc.get(p)?.parent, k++) if (adjusted.has(p)) return true;
             return false;
           });
-          return { objs, runs: batchRuns(objs), onAdjusted, area };
+          return { objs, runs: batchRuns(objs), onAdjusted, area, at };
         },
         size: (l) => (l as { objs: ProjectedObject[] }).objs.length,
         draw: (c, l, from, to, drawn) => {
-          const { objs, runs, area } = l as { objs: ProjectedObject[]; runs: ReturnType<typeof batchRuns>; area: { minX: number; minY: number; maxX: number; maxY: number } };
-          return lettered(() => drawObjects(c, objs.slice(from, to), assets, drawn.vp, drawn.px, theme, runs, lod, area));
+          const { objs, runs, area, at } = l as { objs: ProjectedObject[]; runs: ReturnType<typeof batchRuns>; at: typeof fc; area: { minX: number; minY: number; maxX: number; maxY: number } };
+          return lettered(() => drawObjects(c, objs.slice(from, to), assets, drawn.vp, drawn.px, theme, runs, lod, area, wholeGroup(at, drawn.vp)));
         },
         end: (l, at) => {
           const { onAdjusted } = l as { onAdjusted: boolean[] };

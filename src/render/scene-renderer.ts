@@ -130,6 +130,9 @@ const shownEdge = (po: ProjectedObject): number => {
   return po.proj.ppu * Math.max((po.obj.w * po.obj.pixelW) / c.w, (po.obj.h * po.obj.pixelH) / c.h);
 };
 
+/** What is on a sheet, all of it, seen in a view `off` px wider on every side (`vp`), as of a revision of the canvas. */
+export interface WholeGroup { readonly revision: number; readonly kids: () => { kids: readonly ProjectedObject[]; vp: Viewport; off: number } }
+
 export function drawObjects(
   ctx: CanvasRenderingContext2D,
   list: readonly ProjectedObject[],
@@ -143,6 +146,8 @@ export function drawObjects(
   lod = false,
   /** The only part of the view that shows (CSS px): the letters outside it are left out (a long text reaches far past a strip of it). */
   area?: { minX: number; minY: number; maxX: number; maxY: number },
+  /** All that is on a sheet drawn as one picture, past the edges of the view too, so that the picture can be kept; null: it cannot. */
+  wholeGroup?: (po: ProjectedObject) => WholeGroup | null,
 ): boolean {
   let pending = false;
   let run: ProjectedObject[] = [];
@@ -244,6 +249,15 @@ export function drawObjects(
           if (b) box = { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) };
         }
         if (po.cover) box = { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height };
+        const all = po.cover ? null : wholeGroup?.(po);
+        if (all) {
+          drawAdjusted(c, { ...po, box: po.box }, a ?? {}, (g) => {
+            const { kids: every, vp: wide, off } = all.kids();
+            g.translate(-off, -off);
+            drawObjects(g, every, assets, wide, dpr, theme, undefined, lod);
+          }, true, (po.obj as PathObject).container?.one ? po.obj.opacity : 1, undefined, all.revision);
+          return;
+        }
         drawAdjusted(c, { ...po, box }, a ?? {}, (g) => {
           paintOne(g, po, false);
           if (drawObjects(g, kids, assets, vp, dpr, theme, undefined, lod)) pending = true;

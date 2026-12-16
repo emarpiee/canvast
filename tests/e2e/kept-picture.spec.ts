@@ -292,6 +292,7 @@ test("with blurs, shadows and a blurred sheet in view a pan's strips look as dra
   // (recoloured and moved: what was kept of it is not shown again)
   expect(await run("paint.set", { ids: [ids[7]], which: "fill", paint: "#dd2266" })).toMatchObject({ ok: true });
   expect(await run("item.move", { ids: [ids[14]], dx: 33, dy: 21 })).toMatchObject({ ok: true });
+  expect(await run("paint.set", { ids: [ids[25]], which: "fill", paint: "#2255dd" }), "one on the blurred sheet").toMatchObject({ ok: true });
   expect(await run("item.setEffects", { ids: [ids[0]], blur: 200 })).toMatchObject({ ok: true });
   await run("select.none");
   await samePicture(app, "changed");

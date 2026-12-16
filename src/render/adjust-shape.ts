@@ -51,7 +51,7 @@ function layer(i: number, w: number, h: number): CanvasRenderingContext2D {
  * for a few pixels of it, hundreds a second, more than a graphics card keeps up with. One is kept only when it holds the whole object (nothing cut
  * off at the edge of the view), so it is the same wherever the view goes. An object changed is another object, so none is ever old.
  */
-interface KeptLayer { readonly obj: CanvasObject; readonly a: number; readonly d: number; readonly bw: number; readonly bh: number; readonly fx: number; readonly fy: number; readonly s: number; /** From the layer's corner to the object's. */ readonly ox: number; readonly oy: number; readonly canvas: HTMLCanvasElement }
+interface KeptLayer { readonly obj: CanvasObject; readonly a: number; readonly d: number; readonly bw: number; readonly bh: number; readonly fx: number; readonly fy: number; readonly s: number; /** A group's: the canvas's revision it was made at. */ readonly rev: number; /** From the layer's corner to the object's. */ readonly ox: number; readonly oy: number; readonly canvas: HTMLCanvasElement }
 /** The most device px they have together (about 100 MB), one of them, and how many (zooms, pictures round the view) an object has. */
 const KEPT_PX = 24_000_000, KEPT_ONE_PX = 1_500_000, KEPT_SIDE = 4096, KEPT_EACH = 3;
 const kept = new Map<CanvasObject, KeptLayer[]>();
@@ -131,8 +131,8 @@ const rgba = (hex: string, a: number): string => `rgba(${parseInt(hex.slice(1, 3
  */
 /** `at`: the place on `ctx` (device px) grain and pixel cells start from, so that a part made apart lines up with the rest (B30); none: the layer's corner. */
 export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: (c: CanvasRenderingContext2D) => void, colour = true, alpha = 1, at?: { x: number; y: number },
-  /** `body` draws `po`'s own object and nothing else: its layer may be kept. */
-  own = false): void {
+  /** `body` draws `po`'s own object and nothing else: its layer may be kept. A number: the object and all that is on it, wholly, as of this revision of the canvas. */
+  own: boolean | number = false): void {
   const t = ctx.getTransform();
   const W = ctx.canvas.width, H = ctx.canvas.height;
   if (t.b !== 0 || t.c !== 0 || t.a <= 0 || t.d <= 0) return body(ctx); // (the canvas is only ever scaled and moved here)
@@ -153,16 +153,17 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   while ((sigma / s > SMOOTH_PX || spreadFull / s > MAX_SPREAD_PX || (fw / s) * (fh / s) > MAX_PIXELS) && s < 1024) s *= 2;
   // The whole of it, past the edge of the view too, when that is no large layer: then it is kept, and laid again as it is.
   let extra = pad, keepAt: Omit<KeptLayer, "canvas"> | null = null;
-  if (!own) count(po.obj.kind === "path" && po.obj.container ? "group" : "notOwn");
-  else if (!keepable(po)) count(`not keepable: ${[po.exact && "exact", po.rotated && "rotated", po.synth && "synth", po.regionFills && "regions", po.fillPath && "fillPath", po.strokePolys && "strokePolys", po.obj.adjust?.blurType && "typed", po.obj.kind].filter(Boolean).join(" ")}`);
-  if (own && keepable(po) && !drawnOnce.has(po.obj)) drawnOnce.add(po.obj), count("first time");
-  else if (own && keepable(po)) {
+  const may = typeof own === "number" || (own && keepable(po)), rev = typeof own === "number" ? own : -1;
+  if (own === false) count(po.obj.kind === "path" && po.obj.container ? "group" : "notOwn");
+  else if (!may) count(`not keepable: ${[po.exact && "exact", po.rotated && "rotated", po.synth && "synth", po.regionFills && "regions", po.fillPath && "fillPath", po.strokePolys && "strokePolys", po.obj.adjust?.blurType && "typed", po.obj.kind].filter(Boolean).join(" ")}`);
+  if (may && !drawnOnce.has(po.obj)) drawnOnce.add(po.obj), count("first time");
+  else if (may) {
     const bx = po.box.minX * t.a + t.e, by = po.box.minY * t.d + t.f, bw = (po.box.maxX - po.box.minX) * t.a, bh = (po.box.maxY - po.box.minY) * t.d;
     const X0 = Math.floor(bx - pad * t.a), Y0 = Math.floor(by - pad * t.d), X1 = Math.ceil(bx + bw + pad * t.a), Y1 = Math.ceil(by + bh + pad * t.d);
     const lw = (X1 - X0) / s, lh = (Y1 - Y0) / s;
     if (lw <= KEPT_SIDE && lh <= KEPT_SIDE && lw * lh <= KEPT_ONE_PX) {
       const fx = bx - Math.floor(bx), fy = by - Math.floor(by), had = kept.get(po.obj), any = soft(a, sigma) || moving;
-      const e = had?.find((k) => k.a === t.a && k.d === t.d && k.s === s && Math.abs(k.bw - bw) < NEAR && Math.abs(k.bh - bh) < NEAR && (any || (Math.abs(k.fx - fx) < NEAR && Math.abs(k.fy - fy) < NEAR)));
+      const e = had?.find((k) => k.rev === rev && k.a === t.a && k.d === t.d && k.s === s && Math.abs(k.bw - bw) < NEAR && Math.abs(k.bh - bh) < NEAR && (any || (Math.abs(k.fx - fx) < NEAR && Math.abs(k.fy - fy) < NEAR)));
       if (e) {
         kept.delete(po.obj), kept.set(po.obj, had!); // (used last)
         layerStats.laid++;
@@ -173,7 +174,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
         return lay(ctx, po, e.canvas, at.x, at.y, s, alpha);
       }
       count(!had ? "none kept (new, or thrown out)" : !had.some((k) => Math.abs(k.a / t.a - 1) < 1e-9) ? "another zoom" : !had.some((k) => k.a === t.a && k.s === s) ? "another scale" : !had.some((k) => Math.abs(k.fx - fx) < NEAR && Math.abs(k.fy - fy) < NEAR) ? "part of a pixel off" : "size");
-      keepAt = { obj: po.obj, a: t.a, d: t.d, bw, bh, fx, fy, s, ox: bx - X0, oy: by - Y0 };
+      keepAt = { obj: po.obj, a: t.a, d: t.d, bw, bh, fx, fy, s, rev, ox: bx - X0, oy: by - Y0 };
       extra = Math.max(pad, -X0 / t.a, -Y0 / t.d, (X1 - W) / t.a, (Y1 - H) / t.d) + pad;
       x0 = X0, y0 = Y0, x1 = X1, y1 = Y1, fw = x1 - x0, fh = y1 - y0;
     } else count("too large");
