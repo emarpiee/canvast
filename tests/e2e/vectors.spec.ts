@@ -3181,7 +3181,10 @@ test("a gradient mesh and a surface are pictures inside the SVG, with a warning,
   expect(svg).toMatch(/<image xlink:href="data:image\/png;base64,[^"]+" width="\d+" height="\d+" preserveAspectRatio="none" transform="matrix\(/);
   expect(svg).toContain('data-canvast-derived="surface"');
   await dlg.locator('[data-ex="close"]').click();
-  expect((await run("svg.insert", { svg, x: 400, y: 100 })).made).toHaveLength(1);
+  if (p.context().browser()?.browserType().name() !== "chromium") return; // (Firefox ignores the text of a made-up paste event)
+  const count = (await objs(app)).length;
+  await p.evaluate((t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, svg);
+  await expect.poll(async () => (await objs(app)).length, { timeout: 15_000 }).toBe(count + 1);
   expect((await last(app)).fill).toEqual(mesh);
   expect(((await last(app)) as unknown as { adjust: unknown }).adjust).toMatchObject({ surface: "denim" });
 });
