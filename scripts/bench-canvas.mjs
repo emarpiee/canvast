@@ -104,6 +104,9 @@ for (const b of builds) {
     const s = sheet(n);
     if (!s) { console.log(`no sheet "${n}"`); continue; }
     await fit(s.id);
+    if (want("picture")) { const p = await run("read.image", { sheet: s.id, maxWidth: 1600, background: "white" }); if (p.ok) writeFileSync(resolve(out, `${name} - ${n}.${p.value.image.mimeType.split("/")[1]}`), Buffer.from(p.value.image.data, "base64")), (shots[n] = p.value.image); else console.log(p.error); }
+    // (what is on the screen against the same view drawn anew without anything kept)
+    if (want("picture")) { const d = await H(() => { const { blocks, bad, sharp } = window.__canvastDebug.shownVsDirect(24); return { blocks, bad, sharp }; }); console.log(`${name} | ${n}: shown against drawn anew: ${d.bad} of ${d.blocks} blocks differ`); await settled(); }
     if (want(`${n}: pan`)) await measure(`${n}: pan`, () => pan());
     if (want(`${n}: zoom`)) await measure(`${n}: zoom`, () => zoom());
     await H(() => window.__canvastDebug.jump(3));
@@ -119,12 +122,11 @@ for (const b of builds) {
       await measure(`${n}: edit, drag`, async () => { await page.mouse.move(x, y); await page.mouse.down(); for (let i = 0; i < 90; i++) { await page.mouse.move(x + i * 3, y + Math.sin(i / 8) * 60); await page.waitForTimeout(14); } await page.mouse.up(); });
       await measure(`${n}: edit, recolour x10`, async () => { for (let i = 0; i < 10; i++) { await run("paint.set", { ids: [mine], which: "fill", paint: i % 2 ? "#ff8800" : "#0088ff" }); await page.waitForTimeout(60); } });
       await measure(`${n}: edit, draw a line`, async () => { await run("select.none"); await run("tool.pen"); await page.mouse.move(500, 300); await page.mouse.down(); for (let i = 0; i < 90; i++) { await page.mouse.move(500 + i * 4, 300 + Math.sin(i / 6) * 80); await page.waitForTimeout(14); } await page.mouse.up(); await run("tool.select"); });
-      const t = Date.now(), r = await run("layer.move", { keys: [mine], before: on.id });
+      const t = Date.now(), r = await run("layer.move", { keys: [mine], target: on.id, place: "after" });
       console.log(`${name} | ${n}: layer.move ${Date.now() - t} ms ${r.ok ? "" : r.error}`);
       rows.push({ label: `${n}: layer.move`, took: Date.now() - t });
     }
     if (want(`${n}: agent`)) await measure(`${n}: pan, an agent draws`, async () => { let on = true; const work = (async () => { for (let i = 0; on; i++) await agent("strokes.create", { sheet: s.id, strokes: Array.from({ length: 20 }, (_, k) => ({ points: [[i * 4, k * 8], [i * 4 + 60, k * 8 + 20]] })), width: 2, taper: "end" }); })(); await pan(); on = false; await work; });
-    if (want("picture")) { const p = await run("read.image", { sheet: s.id, maxWidth: 1600, background: "white" }); if (p.ok) writeFileSync(resolve(out, `${name} - ${n}.${p.value.image.mimeType.split("/")[1]}`), Buffer.from(p.value.image.data, "base64")), (shots[n] = p.value.image); else console.log(p.error); }
   }
   if (want("rest")) await rest("rest, after it all");
   all[name] = { rows, shots };

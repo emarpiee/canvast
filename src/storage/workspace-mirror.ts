@@ -24,6 +24,8 @@ import type { PlacedBoard } from "./workspace-names";
 import { placeTree, safeBase } from "./workspace-names";
 
 export const MIRROR_DELAY_MS = 2000;
+/** A canvas file that took long to write is written again after this many times as long, at most this long after a change. */
+const MIRROR_REST = 20, MIRROR_MOST_MS = 20_000;
 export const WORKSPACE_FILE = ".canvast/workspace.json";
 export const WORKSPACE_FILE_FORMAT = "canvast-workspace";
 export const deviceFile = (id: string): string => `.canvast/devices/${id}.json`;
@@ -775,8 +777,15 @@ export class WorkspaceMirror {
 
   private later(): void {
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.flush(), MIRROR_DELAY_MS);
+    // (a large canvas's file is written whole, so the larger it is the less often: after every small change of a canvas of 15,000 things, 14 MB
+    // went to the disk every two seconds while an AI agent drew. What is not in the file yet is in the app's storage, and closing writes it)
+    const now = performance.now(), wait = Math.min(MIRROR_MOST_MS, Math.max(MIRROR_DELAY_MS, this.tookMs * MIRROR_REST));
+    this.since ??= now; // (changes that never pause: written a minute after the first all the same)
+    this.timer = setTimeout(() => void this.flush(), Math.max(0, Math.min(wait, this.since + 60_000 - now)));
   }
+  private since: number | null = null;
+  /** How long the last canvas files took to write. */
+  private tookMs = 0;
 
   /**
    * A write of the library that did not finish is tried again by itself, after a moment and then less often: a hidden item's readable file must not stay
@@ -794,6 +803,7 @@ export class WorkspaceMirror {
   flush(): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.since = null;
     this.running = this.running.then(() => this.write()).catch((e: unknown) => {
       if (!this.failing) this.onError?.(`A change could not be written to the workspace folder: ${(e as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, "")}. Your work is kept in the app and is written again with the next change.`);
       this.failing = true;
@@ -843,7 +853,9 @@ export class WorkspaceMirror {
         continue;
       }
       try {
+        const t0 = performance.now();
         await this.writeCanvas(id, record.revision, file);
+        this.tookMs = performance.now() - t0;
         this.state.canvases[id] = { file: { revision: record.revision, savedBy: this.deviceId }, local: record.revision };
       } catch (e) {
         this.dirty.add(id); // tried again with the next write

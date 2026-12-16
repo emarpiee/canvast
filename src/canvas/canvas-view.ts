@@ -126,6 +126,11 @@ export function createCanvasView(d: CanvasViewDeps) {
   let effectsVp: typeof view.viewport | null = null;
   /** The frame camera of what is being drawn now (a preview's, or of what is round the view). */
   let effectsAt: typeof view.frameCamera | null = null;
+  /** The nearest sheet that looks different when a thing on it does: one that lays its things out, or is drawn as one picture with them. The others are only drawn under it: an edit draws its own area, not all of its sheet. */
+  const changesWith = (id: string): string | undefined => {
+    for (let p = doc.get(id)?.parent, n = 0; p !== undefined && n < 32; n++) { const s = doc.get(p); if (adjustsContents(s) || (isContainer(s) && s.container.layout)) return p; p = s?.parent; }
+    return undefined;
+  };
   /** The things `what` look different from now on (null: all of it). Where each is now is asked of the document, with the preview going on. */
   const dropKept = (what: Iterable<string> | null, renewed = false): void => {
     const fc = view.frameCamera, vp = view.viewport, editor = d.editor();
@@ -147,7 +152,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       if (!po) return null;
       const e = reach(po);
       return { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e };
-    }, view.camera, vp, (id) => doc.get(id)?.parent, renewed);
+    }, view.camera, vp, changesWith, renewed);
   };
   /** The kept picture, for what is outside it: `enabled` off draws the view directly (the picture check of the tests). */
   const picture = {
@@ -466,7 +471,7 @@ export function createCanvasView(d: CanvasViewDeps) {
         for (const po of list) {
           if (po.cover) retained.cover(po.obj.id);
           const e = reach(po);
-          retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e }, po.obj.parent);
+          retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e }, changesWith(po.obj.id));
         }
         return list;
       };
@@ -508,7 +513,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       }, (id) => (keptFrame && keptFrame.id === id && keptFrame.space === fc.f.space ? cameraIn(fc, keptFrame) : null), (id) => {
         const o = doc.get(id);
         return !!o && isCoarse(fc, o.frame ?? doc.space.world);
-      }, still && !live); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
+      }, still && !live && !editor.draft); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
       keptFrame = fc.f;
       retained.used = true;
       return { visible: null, t1, t2: t1, retained: true };

@@ -266,7 +266,7 @@ export function drawObjects(
         drawAdjusted(c, { ...po, box }, a ?? {}, (g) => {
           paintOne(g, po, false);
           if (drawObjects(g, kids, assets, vp, dpr, theme, undefined, lod)) pending = true;
-        }, true, (po.obj as PathObject).container?.one ? po.obj.opacity : 1);
+        }, true, (po.obj as PathObject).container?.one ? po.obj.opacity : 1, undefined, area);
         return;
       }
       if (isBackdrop(po.obj)) {
@@ -277,8 +277,8 @@ export function drawObjects(
         return;
       }
       // (a picture is adjusted in its own pixels: only its shadows are made here)
-      if (a && po.obj.kind !== "image" && !po.cover && !isNeutral(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false));
-      else if (a && po.obj.kind === "image" && !po.cover && hasShadow(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false), false);
+      if (a && po.obj.kind !== "image" && !po.cover && !isNeutral(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false), true, 1, undefined, area);
+      else if (a && po.obj.kind === "image" && !po.cover && hasShadow(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false), false, 1, undefined, area);
       else paintOne(c, po, false);
     };
     if (!sameCut(po.clip)) { uncut(); if (po.clip) clipTo(ctx, po), (cutBy = po.clip); }

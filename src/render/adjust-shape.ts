@@ -69,17 +69,19 @@ const rgba = (hex: string, a: number): string => `rgba(${parseInt(hex.slice(1, 3
  * resolution and drawn scaled up: what is blurred has no detail to lose, and the cost stays the same at any zoom.
  */
 /** `at`: the place on `ctx` (device px) grain and pixel cells start from, so that a part made apart lines up with the rest (B30); none: the layer's corner. */
-export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: (c: CanvasRenderingContext2D) => void, colour = true, alpha = 1, at?: { x: number; y: number }): void {
+export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: (c: CanvasRenderingContext2D) => void, colour = true, alpha = 1, at?: { x: number; y: number }, /** The only part that is drawn now (CSS px): the layer takes in no more than what reaches it. */ area?: { minX: number; minY: number; maxX: number; maxY: number }): void {
   const t = ctx.getTransform();
   const W = ctx.canvas.width, H = ctx.canvas.height;
   if (t.b !== 0 || t.c !== 0 || t.a <= 0 || t.d <= 0) return body(ctx); // (the canvas is only ever scaled and moved here)
   const refCss = refSize(po, Math.max(W / t.a, H / t.d));
   const pad = adjustReach(po, refCss) || MARGIN;
   // the box in device px, with room, cut to the canvas and the room
-  const x0 = Math.max(Math.floor(po.box.minX * t.a + t.e - pad * t.a), Math.floor(-pad * t.a));
-  const y0 = Math.max(Math.floor(po.box.minY * t.d + t.f - pad * t.d), Math.floor(-pad * t.d));
-  const x1 = Math.min(Math.ceil(po.box.maxX * t.a + t.e + pad * t.a), Math.ceil(W + pad * t.a));
-  const y1 = Math.min(Math.ceil(po.box.maxY * t.d + t.f + pad * t.d), Math.ceil(H + pad * t.d));
+  // (grain and pixel cells start at the layer's corner: those are made whole)
+  const part = area && layersOf(a).every((l) => !l.grain && !l.pixelate) && (!a.blurType || a.blurType === "side") ? area : { minX: -t.e / t.a, minY: -t.f / t.d, maxX: (W - t.e) / t.a, maxY: (H - t.f) / t.d };
+  const x0 = Math.max(Math.floor(po.box.minX * t.a + t.e - pad * t.a), Math.floor(-pad * t.a), Math.floor((part.minX - pad) * t.a + t.e) - 2);
+  const y0 = Math.max(Math.floor(po.box.minY * t.d + t.f - pad * t.d), Math.floor(-pad * t.d), Math.floor((part.minY - pad) * t.d + t.f) - 2);
+  const x1 = Math.min(Math.ceil(po.box.maxX * t.a + t.e + pad * t.a), Math.ceil(W + pad * t.a), Math.ceil((part.maxX + pad) * t.a + t.e) + 2);
+  const y1 = Math.min(Math.ceil(po.box.maxY * t.d + t.f + pad * t.d), Math.ceil(H + pad * t.d), Math.ceil((part.maxY + pad) * t.d + t.f) + 2);
   const fw = x1 - x0, fh = y1 - y0;
   if (!(fw > 0 && fh > 0)) return;
   const refFull = refCss * t.a;

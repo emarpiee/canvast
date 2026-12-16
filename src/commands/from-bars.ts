@@ -20,8 +20,16 @@ export const setControlRevealer = (fn: (el: HTMLElement) => void): void => void 
  * commands, the live audit finds it, and the reading of the bar below leaves it to that command. Called again when a bar is drawn again.
  */
 export function markCommands(root: ParentNode, table: ReadonlyArray<readonly [selector: string, id: string]>): void {
-  for (const [sel, id] of table) for (const el of root.querySelectorAll<HTMLElement>(sel)) if (el.dataset["command"] !== id) el.dataset["command"] = id;
+  // (one look for all of them, and each control named once: the bars ask at every change, and a look for each of 150 took a third of a pen's line)
+  let t = marked.get(table);
+  if (!t) marked.set(table, (t = { all: table.map(([sel]) => sel).join(","), seen: new WeakSet() }));
+  for (const el of root.querySelectorAll<HTMLElement>(t.all)) {
+    if (t.seen.has(el)) continue;
+    t.seen.add(el);
+    for (const [sel, id] of table) if (el.matches(sel) && el.dataset["command"] !== id) el.dataset["command"] = id;
+  }
 }
+const marked = new WeakMap<object, { all: string; seen: WeakSet<Element> }>();
 
 function usable(el: HTMLElement): boolean {
   if ((el as HTMLButtonElement).disabled) return false;
