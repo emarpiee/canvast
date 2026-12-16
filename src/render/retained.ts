@@ -9,6 +9,7 @@
 // surround, drawn while the view rests. Pictures are laid sharpest first, each softer one only where the sharper ones do not reach.
 import type { Camera, Viewport, WorldPoint } from "../core/camera";
 import { screenToWorld, worldToScreen } from "../core/camera";
+import * as D from "../core/dyadic";
 import { GREEK_PX } from "./draw-text";
 import { whileMoving } from "./adjust-shape";
 import { laySheet, type SheetPicture } from "./sheet-pictures";
@@ -411,6 +412,9 @@ export class RetainedView<V> {
   private drawnAt = 0;
   private drawnMs = 0;
   private wasBusy = false;
+  /** Where the view was on the last frame, and when it last moved. */
+  private lastCam: { z: number; x: D.Dyadic; y: D.Dyadic } | null = null;
+  private movedAt = 0;
   private pace = 1;
 
   private weigh: WeighArea<V> = () => 0;
@@ -427,6 +431,7 @@ export class RetainedView<V> {
       this.zoomStep = Number.isNaN(this.lastZ) ? 0 : z - this.lastZ;
       (this.lastZ = z), (this.zoomAt = now);
     }
+    if (frameId !== this.lastFrame || z !== this.lastCam?.z || !D.equals(cam.center.x, this.lastCam.x) || !D.equals(cam.center.y, this.lastCam.y)) (this.lastCam = { z, x: cam.center.x, y: cam.center.y }), (this.movedAt = now);
     this.lastFrame = frameId;
     this.waiting = false;
     const sheets = this.laid;
@@ -501,7 +506,10 @@ export class RetainedView<V> {
       this.drop(this.preview);
       (this.preview = this.previewNext), (this.previewNext = null), this.stats.previews++;
     }
-    if (this.next && this.stepShot(this.next, draw, budget - (performance.now() - t0))) {
+    // (the view moves and its sheets' pictures cover it: they are what is shown, and the sharp one, full of effects, has no frame until it stops)
+    const later = !!sheets?.complete && sheets.soft <= PREVIEW_FACTOR && !this.hurry && now - this.movedAt < SETTLE_MS;
+    if (this.next && later) (this.waiting = true), this.stats.waits++;
+    else if (this.next && this.stepShot(this.next, draw, budget - (performance.now() - t0))) {
       this.drop(this.shown);
       this.shown = this.next;
       this.next = null;

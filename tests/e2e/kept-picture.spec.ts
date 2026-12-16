@@ -341,6 +341,20 @@ test("on a canvas with many effects each sheet is kept as a picture of its own: 
   expect((await stats(p)).bareFrames, "frames with an empty edge").toBe(bare);
   await settled();
   await samePicture(app, "panned again and again");
+  // (while the view moves on and on, the sharp picture a zoom began is left: nothing with effects is drawn between two frames)
+  const drawn = await p.evaluate(async () => {
+    const h = window.__canvastDebug, c = h.camera(), v = h.viewport(), at = (dx: number) => { const w = h.screenToWorld(v.width / 2 + dx, v.height / 2); h.setCamera({ ...h.camera(), cx: w.x, cy: w.y }); };
+    h.jump(0.3);
+    await h.nextFrame();
+    const was = h.retainedStats().bands;
+    for (let i = 0; i < 30; i++) at(i % 2 ? 6 : -6), await h.nextFrame();
+    const n = h.retainedStats().bands - was;
+    h.setCamera(c);
+    return n;
+  });
+  expect(drawn, "bands drawn while it moves").toBe(0);
+  await settled();
+  await samePicture(app, "at rest after moving on and on");
   // (a thing on a sheet changed: that sheet's picture is not laid again until it is made anew)
   await settled();
   const all = await zoomed(0.5);
