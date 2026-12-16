@@ -8,7 +8,7 @@
 import { drawnBlend, type CanvasObject } from "../doc/model";
 import { isGradient, type Paint } from "../doc/paint";
 import type { Adjust } from "../doc/adjust";
-import { SHADOW_OFFSET, SHADOW_SOFT, hasShadow, layersOf, needsPixels, reachFraction, shadowOf } from "../doc/adjust";
+import { ADJUSTMENTS, SHADOW_OFFSET, SHADOW_SOFT, hasShadow, layersOf, needsPixels, reachFraction, shadowOf } from "../doc/adjust";
 import type { ProjectedObject } from "./projection";
 import { adjustInto } from "./adjust-image";
 import { morphFilter, playingFilter } from "./adjust-filter";
@@ -51,7 +51,7 @@ function layer(i: number, w: number, h: number): CanvasRenderingContext2D {
  * for a few pixels of it, hundreds a second, more than a graphics card keeps up with. One is kept only when it holds the whole object (nothing cut
  * off at the edge of the view), so it is the same wherever the view goes. An object changed is another object, so none is ever old.
  */
-interface KeptLayer { readonly obj: CanvasObject; readonly a: number; readonly d: number; readonly bw: number; readonly bh: number; readonly fx: number; readonly fy: number; readonly s: number; readonly canvas: HTMLCanvasElement }
+interface KeptLayer { readonly obj: CanvasObject; readonly a: number; readonly d: number; readonly bw: number; readonly bh: number; readonly fx: number; readonly fy: number; readonly s: number; /** From the layer's corner to the object's. */ readonly ox: number; readonly oy: number; readonly canvas: HTMLCanvasElement }
 /** The most device px they have together (about 100 MB), one of them, and how many (zooms, pictures round the view) an object has. */
 const KEPT_PX = 24_000_000, KEPT_ONE_PX = 1_500_000, KEPT_SIDE = 4096, KEPT_EACH = 3;
 const kept = new Map<CanvasObject, KeptLayer[]>();
@@ -71,6 +71,12 @@ function keepable(po: ProjectedObject): boolean {
   if (po.exact || po.cover || po.rotated || po.synth || po.regionFills || po.fillPath || po.strokePolys || o.adjust?.blurType) return false;
   return o.kind === "stroke" || (o.kind === "path" && !o.container && !o.along && !o.grain && !o.net && plain(o.fill) && plain(o.stroke));
 }
+/**
+ * Whether its layer may be laid a part of a pixel from where it was made (a pan stops between pixels): only a plain blur, of this many device px or
+ * more, with nothing sharp made after it. The next pixel of such a layer is nearly the same, so what is between two of them is too.
+ */
+const SOFT_PX = 2.5;
+const soft = (a: Adjust, sigma: number): boolean => sigma >= SOFT_PX && Object.entries(a).every(([k, v]) => !v || k === "blur" || (ADJUSTMENTS as ReadonlyArray<{ key: string; pointwise: boolean }>).some((x) => x.key === k && x.pointwise));
 function keep(e: KeptLayer): void {
   const list = kept.get(e.obj) ?? [];
   kept.delete(e.obj); // (the last used are last)
@@ -141,15 +147,17 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
     const X0 = Math.floor(bx - pad * t.a), Y0 = Math.floor(by - pad * t.d), X1 = Math.ceil(bx + bw + pad * t.a), Y1 = Math.ceil(by + bh + pad * t.d);
     const lw = (X1 - X0) / s, lh = (Y1 - Y0) / s;
     if (lw <= KEPT_SIDE && lh <= KEPT_SIDE && lw * lh <= KEPT_ONE_PX) {
-      const fx = bx - Math.floor(bx), fy = by - Math.floor(by), had = kept.get(po.obj);
-      const e = had?.find((k) => k.a === t.a && k.d === t.d && k.s === s && Math.abs(k.bw - bw) < NEAR && Math.abs(k.bh - bh) < NEAR && Math.abs(k.fx - fx) < NEAR && Math.abs(k.fy - fy) < NEAR);
+      const fx = bx - Math.floor(bx), fy = by - Math.floor(by), had = kept.get(po.obj), any = soft(a, sigma);
+      const e = had?.find((k) => k.a === t.a && k.d === t.d && k.s === s && Math.abs(k.bw - bw) < NEAR && Math.abs(k.bh - bh) < NEAR && (any || (Math.abs(k.fx - fx) < NEAR && Math.abs(k.fy - fy) < NEAR)));
       if (e) {
         kept.delete(po.obj), kept.set(po.obj, had!); // (used last)
         layerStats.laid++;
-        return lay(ctx, po, e.canvas, X0, Y0, s, alpha);
+        // (its corner lies as far from the object's as when it was made)
+        const at = any ? { x: bx - e.ox, y: by - e.oy } : { x: X0, y: Y0 };
+        return lay(ctx, po, e.canvas, at.x, at.y, s, alpha);
       }
       count(!had ? "none kept (new, or thrown out)" : !had.some((k) => Math.abs(k.a / t.a - 1) < 1e-9) ? "another zoom" : !had.some((k) => k.a === t.a && k.s === s) ? "another scale" : !had.some((k) => Math.abs(k.fx - fx) < NEAR && Math.abs(k.fy - fy) < NEAR) ? "part of a pixel off" : "size");
-      keepAt = { obj: po.obj, a: t.a, d: t.d, bw, bh, fx, fy, s };
+      keepAt = { obj: po.obj, a: t.a, d: t.d, bw, bh, fx, fy, s, ox: bx - X0, oy: by - Y0 };
       extra = Math.max(pad, -X0 / t.a, -Y0 / t.d, (X1 - W) / t.a, (Y1 - H) / t.d) + pad;
       x0 = X0, y0 = Y0, x1 = X1, y1 = Y1, fw = x1 - x0, fh = y1 - y0;
     } else count("too large");
