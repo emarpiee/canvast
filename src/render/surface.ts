@@ -53,7 +53,7 @@ export function surfaceHeights(kind: SurfaceKind, seed: number): Float32Array {
     each((x, y) => Math.cos(((x * 2 + y) / TILE) * 32 * Math.PI) * 0.5 + Math.max(0, fleck(x, y) - 0.35) * 1.1 + along(x, y) * 0.3 + fuzz(x, y) * 0.25 + turn(x, 128) * 0.1 - 0.05);
   } else if (kind === "wool") {
     // short curled fibres lying every way, over soft clumps
-    const clump = bumps(rnd, 14, 14), fuzz = bumps(rnd, 150, 150);
+    const clump = bumps(rnd, 30, 30), fuzz = bumps(rnd, 150, 150);
     for (let n = 0; n < 2600; n++) {
       let x = rnd() * TILE, y = rnd() * TILE, way = rnd() * 2 * Math.PI;
       const bend = (rnd() - 0.5) * 0.35, light = (rnd() - 0.45) * 0.9;
@@ -63,7 +63,7 @@ export function surfaceHeights(kind: SurfaceKind, seed: number): Float32Array {
         x = (x + Math.cos(way) + TILE) % TILE, y = (y + Math.sin(way) + TILE) % TILE, way += bend;
       }
     }
-    each((x, y) => out[y * TILE + x]! + clump(x, y) * 0.25 + fuzz(x, y) * 0.2);
+    each((x, y) => out[y * TILE + x]! * 0.75 + clump(x, y) * 0.05 + fuzz(x, y) * 0.3);
   } else {
     // leather: small raised cells with creases between them
     const N = 22, px: number[] = [], py: number[] = [], fine = bumps(rnd, 120, 120), broad = bumps(rnd, 8, 8);
@@ -122,3 +122,6 @@ export function surfaceInto(c: HTMLCanvasElement, a: Adjust, ref: number, at: { 
   g.fillRect(0, 0, c.width, c.height);
   g.restore();
 }
+
+/** One tile of a surface as a PNG's data URL, for a file that repeats it; null without a page to make it on. */
+export const surfaceTile = (a: Adjust): string | null => (typeof document === "undefined" ? null : (tile(a.surface ?? "noise", a.surfaceSeed ?? 0)?.toDataURL("image/png") ?? null));

@@ -18,3 +18,10 @@ export function toolCursor(icon: string): string {
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${SIZE}' height='${SIZE}' viewBox='0 0 ${SIZE} ${SIZE}'>${cross("white", 3)}${cross("black", 1.2)}${at("white", 5)}${at("black", 2)}</svg>`;
   return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}") ${HOT} ${HOT}, crosshair`;
 }
+
+/** A CSS `cursor` value of one icon, held by its middle: the open and the closed hand of a pan. (Drawn here: not every system's cursors have a hand, and then the arrow stayed.) */
+export function iconCursor(icon: string, otherwise: string): string {
+  const inner = icon.replace(/^<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "").replace(/"/g, "'");
+  const at = (fill: string, colour: string, width: number): string => `<svg x='2' y='2' width='24' height='24' viewBox='0 0 24 24' fill='${fill}' stroke='${colour}' stroke-width='${width}' stroke-linecap='round' stroke-linejoin='round'>${inner}</svg>`;
+  return `url("data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'>${at("white", "white", 4)}${at("white", "black", 1.6)}</svg>`)}") 14 14, ${otherwise}`;
+}

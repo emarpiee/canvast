@@ -21,7 +21,7 @@ import { ICONS } from "./icons";
 import { panelHtml } from "./panel";
 import { swatchBackground } from "../render/ink";
 import { commands, pressCommand } from "../commands/registry";
-import type { Command, Options, OptionSpec } from "../commands/types";
+import type { Command, Options, OptionSpec, Result } from "../commands/types";
 
 /**
  * Floating Layers panel (ADR 0024), like the layers list of a design tool:
@@ -45,6 +45,7 @@ export interface LayersActions {
   setOpacity(ids: readonly string[], opacity: number, final?: boolean): void;
   /** Blend mode of objects (null = normal), ADR 0047. */
   setBlend(ids: readonly string[], blend: BlendMode | null): void;
+  setLookAsOne(ids: readonly string[], look: { opacity?: number; blend?: BlendMode | null }): { holder: string } | string;
   /** Name an object or a group (its id); empty = automatic label. */
   rename(key: string, name: string): void;
   /** The file names of the originals (shared with the names above pictures). */
@@ -474,14 +475,17 @@ export function mountLayersPanel(host: HTMLElement, editor: EditorState, doc: Do
     });
   // The layers' commands (ADR 0205): the panel's buttons, its rows' switches and its drags run them, as the palette, a macro and an outside caller do.
   const IDS: OptionSpec = { name: "ids", type: "ids", doc: "the items (default: the selection)", required: false };
+  /** Faded or blended together, where the items would be each by itself. */
+  const AS_ONE: OptionSpec = { name: "as", type: "choice", doc: "each (default), or group: all of them as one picture, so nothing shows through where they overlap; they are then on a sheet with no paint of its own (its id is in the answer), moved and picked as one, taken apart by edit.releaseSheet", choices: ["each", "group"] };
+  const oneLook = (o: Options, look: { opacity?: number; blend?: BlendMode | null }): Result => { const r = actions.setLookAsOne(idsOf(o), look); return typeof r === "string" ? { ok: false, error: r } : { ok: true, value: { group: r.holder } }; };
   const idsOf = (o: Options): string[] => (o["ids"] as string[] | undefined) ?? [...editor.selection];
   const lc = (id: string, title: string, hint: string, options: readonly OptionSpec[], exec: NonNullable<Command["exec"]>): Command => ({ id, group: "Layers", kind: "layer", title, hint, risk: "edit", options, why: () => null, exec });
   const sheetOf = (o: Options): string | null => { const f = doc.get(String(o["id"])); return isContainer(f) ? f.id : null; };
   commands.setProvider("layers", () => [
     lc("layer.setHidden", "Hide or show items", "On this canvas", [IDS, { name: "hidden", type: "boolean", doc: "hidden, or shown", required: true }], (o) => actions.setFlagOn(idsOf(o), "hidden", o["hidden"] === true)),
     lc("layer.setLocked", "Lock or unlock items", "So they cannot be moved, or can", [IDS, { name: "locked", type: "boolean", doc: "locked, or not", required: true }], (o) => actions.setFlagOn(idsOf(o), "locked", o["locked"] === true)),
-    lc("layer.setOpacity", "Set the opacity", "Of the items, from 0 to 1", [IDS, { name: "opacity", type: "number", doc: "0 (clear) to 1 (solid)", required: true, min: 0, max: 1 }, { name: "live", type: "boolean", doc: "a step while dragging" }], (o) => actions.setOpacity(idsOf(o), Number(o["opacity"]), o["live"] !== true)),
-    lc("layer.setBlend", "Set the blend mode", "How the items mix with what is under them", [IDS, { name: "blend", type: "choice", doc: "a blend mode, or normal", required: true, choices: ["normal", ...BLEND_MODES] }], (o) => actions.setBlend(idsOf(o), o["blend"] === "normal" ? null : (o["blend"] as BlendMode))),
+    lc("layer.setOpacity", "Set the opacity", "Of the items, from 0 to 1", [IDS, { name: "opacity", type: "number", doc: "0 (clear) to 1 (solid)", required: true, min: 0, max: 1 }, AS_ONE, { name: "live", type: "boolean", doc: "a step while dragging" }], (o) => o["as"] === "group" ? oneLook(o, { opacity: Number(o["opacity"]) }) : actions.setOpacity(idsOf(o), Number(o["opacity"]), o["live"] !== true)),
+    lc("layer.setBlend", "Set the blend mode", "How the items mix with what is under them", [IDS, { name: "blend", type: "choice", doc: "a blend mode, or normal", required: true, choices: ["normal", ...BLEND_MODES] }, AS_ONE], (o) => o["as"] === "group" ? oneLook(o, { blend: o["blend"] === "normal" ? null : (o["blend"] as BlendMode) }) : actions.setBlend(idsOf(o), o["blend"] === "normal" ? null : (o["blend"] as BlendMode))),
     lc("layer.setClip", "Clip the sheet", "What is on it shows only inside it, or all of it", [{ name: "id", type: "id", doc: "the sheet", required: true }, { name: "clip", type: "boolean", doc: "clip, or not", required: true }], (o) => { const id = sheetOf(o); if (!id) return { ok: false, error: "That is not a sheet." }; actions.setClip(id, o["clip"] === true); return { ok: true }; }),
     lc("layer.setAutoLayout", "Auto layout on a sheet", "On or off", [{ name: "id", type: "id", doc: "the sheet", required: true }, { name: "on", type: "boolean", doc: "on, or off", required: true }], (o) => { const id = sheetOf(o); if (!id) return { ok: false, error: "That is not a sheet." }; actions.setLayout(id, o["on"] === true); return { ok: true }; }),
     lc("layer.sortByName", "Sort the layers by name", "A to Z, or Z to A", [{ name: "dir", type: "choice", doc: "asc or desc", required: true, choices: ["asc", "desc"] }], (o) => { const dir = o["dir"] === "desc" ? "desc" : "asc"; actions.setOrder(sortedByName(doc.ordered(), names, dir).map((x) => x.id), `Sort layers by name, ${dir === "asc" ? "A to Z" : "Z to A"}`); }),

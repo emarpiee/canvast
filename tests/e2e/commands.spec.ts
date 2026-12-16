@@ -721,9 +721,10 @@ test("looking closely and shading, as an AI agent does: an area, colours and a c
   const lines = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 20"><path d="M0 10H100" stroke="#000" stroke-width="10" stroke-dasharray="10 10"/></svg>', sheet: on, x: 480, y: 340 }), rung = lines.made![0]!;
   expect(await object(rung)).toMatchObject({ cap: "butt", join: "miter" });
   expect(await colours([[485, 350], [495, 350]], { ids: [rung] })).toEqual(["#000000", null]);
-  expect(await run("item.setStrokeStyle", { ids: [rung], cap: "square", join: "bevel" })).toMatchObject({ ok: true });
-  expect(await object(rung)).toMatchObject({ cap: "square", join: "bevel", dash: [1, 1] });
-  expect(await run("item.setStrokeStyle", { ids: [red], cap: "butt" })).toMatchObject({ ok: false });
+  expect(await run("item.setStroke", { ids: [rung], cap: "square", join: "bevel", width: 5, dash: [20, 10] })).toMatchObject({ ok: true });
+  expect(await object(rung)).toMatchObject({ cap: "square", join: "bevel", dash: [4, 2] });
+  expect((await run("read.item", { ids: [rung] })).value[0].lineWidth, "px of the sheet, though the view is zoomed out").toBe(5);
+  expect(await run("item.setStroke", { ids: [red], cap: "butt" })).toMatchObject({ ok: false });
   // Motifs two groups deep: each id is one, in the cell that names it (CC1).
   const inner = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 20"><g id="Animals"><g id="A"><rect width="5" height="20" fill="#f00"/><rect x="5" width="15" height="20" fill="#f00"/></g><g id="B"><rect x="40" width="5" height="20" fill="#00f"/><rect x="45" width="15" height="20" fill="#00f"/></g></g></svg>', sheet: on, x: 20, y: 360 });
   const [ga, gb] = ["A", "B"].map((n) => (inner.value.parts as Array<{ name: string; id: string }>).find((x) => x.name === n)!.id);
@@ -735,5 +736,80 @@ test("looking closely and shading, as an AI agent does: an area, colours and a c
   const again = await run("picture.insert", { asset: (await object(first.made![0]!)).assetId, sheet: on, x: 500, y: 20, w: 40, locked: true });
   expect(await object(again.made![0]!)).toMatchObject({ kind: "image", locked: true, parent: on });
   expect((await run("picture.insert", { path: "/tmp/x.png" })).error).toContain("canvast tools");
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("the canvas's own places, groups as one picture and an SVG whole, as an AI agent uses them: a place that stays when the view moves, free room beside an item; a batch that is one step or none; opacity with no overlap seen; clipped to a shape; skewed; masks, blends and blurs of an SVG kept and the rest said", async ({ app }) => {
+  const p = app.page;
+  type R = { ok: boolean; made?: string[]; value?: any; error?: string; note?: string };
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<R>;
+  const agent = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.agentRun(i as string, o as Record<string, unknown>, undefined, "one"), [id, o] as const) as Promise<R & { completed?: number }>;
+  const object = (id: string) => p.evaluate((i) => window.__canvastDebug.objects().find((o) => o.id === i), id) as Promise<any>;
+  const count = () => p.evaluate(() => window.__canvastDebug.objects().length);
+  const colours = async (points: number[][], o: Record<string, unknown> = {}) => (await run("read.colour", { points, sheet: "canvas", ...o })).value.colours as Array<string | null>;
+  const red = (c: string | null | undefined) => parseInt(c!.slice(1, 3), 16), blue = (c: string | null | undefined) => parseInt(c!.slice(5, 7), 16);
+  const rect = async (x: number, y: number, w: number, h: number, fill: unknown, o: Record<string, unknown> = {}) => (await run("item.create", { kind: "rect", sheet: "canvas", x, y, w, h, fill, stroke: null, ...o })).made![0]!;
+  const place = async (id: string) => (await run("read.item", { ids: [id] })).value[0].boxOnCanvas;
+  // The same numbers are the same place, whatever the view shows; nothing made there goes on a sheet that happens to be under it.
+  const a = await rect(100, 100, 100, 100, "#ff0000");
+  await run("view.zoomOut");
+  await run("view.zoomOut");
+  const b = await rect(200, 100, 100, 100, "#0000ff");
+  expect([await place(a), await place(b)]).toEqual([{ x: 100, y: 100, w: 100, h: 100 }, { x: 200, y: 100, w: 100, h: 100 }]);
+  await run("item.move", { ids: [b], x: 150, y: 100, sheet: "canvas" });
+  expect(await place(b)).toMatchObject({ x: 150 });
+  expect((await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><rect width="50" height="50"/></svg>', sheet: "canvas", x: 100, y: 900 })).ok).toBe(true);
+  expect((await run("read.items", { sheet: "canvas", brief: false })).value.items.at(-1)).toMatchObject({ boxOnCanvas: { x: 100, y: 900, w: 50, h: 50 } });
+  // Free room: past what is beside it already.
+  const sheet = (await run("item.create", { kind: "sheet", near: a, w: 300, h: 200, gap: 20 })).made![0]!;
+  expect(await place(sheet)).toEqual({ x: 270, y: 100, w: 300, h: 200 });
+  expect(await place((await run("item.create", { kind: "sheet", near: a, side: "below", w: 100, h: 100, gap: 20 })).made![0]!)).toMatchObject({ x: 100, y: 220 });
+  // Faded as one picture: the red under the blue is not seen through it; taken as each, it is.
+  const both = await run("layer.setOpacity", { ids: [a, b], opacity: 0.5, as: "group" });
+  expect(both).toMatchObject({ ok: true });
+  const [alone, over] = await colours([[220, 150], [175, 150]], { ids: [both.value.group] });
+  expect(over).toBe(alone);
+  await run("layer.setOpacity", { ids: [both.value.group], opacity: 1 });
+  expect(await object(a)).toMatchObject({ opacity: 1, parent: both.value.group });
+  await run("item.setEffects", { ids: [both.value.group], blur: 6, unit: "px", as: "group" });
+  expect((await object(both.value.group)).adjust.blur).toBeGreaterThan(0);
+  expect((await object(a)).adjust).toBeUndefined();
+  // A batch as one step; one that fails leaves nothing.
+  const before = await count(), step = (x: number) => ({ id: "item.create", options: { kind: "rect", sheet: "canvas", x, y: 1500, w: 20, h: 20 } });
+  expect(await agent("batch", { steps: [step(0), step(30), step(60)], undo: "one" })).toMatchObject({ ok: true, completed: 3 });
+  expect(await count()).toBe(before + 3);
+  await agent("edit.undo");
+  expect(await count()).toBe(before);
+  expect(await agent("batch", { steps: [step(0), step(30), { id: "item.create", options: { kind: "text" } }], allOrNothing: true })).toMatchObject({ ok: false, completed: 0 });
+  expect(await count()).toBe(before);
+  // Shown only inside a shape, which stays as it is; all that is clipped to it is on one mask.
+  const coat = await rect(700, 100, 100, 100, "#ffffff"), fold = await run("path.create", { d: "M0 0H200V20H0Z", x: 650, y: 140, fill: "#000000", sheet: "canvas", clipTo: coat });
+  await run("strokes.inShape", { id: coat, count: 5, length: 200, direction: 0, width: 4, sheet: "canvas", clipTo: coat });
+  const mask = (await object(fold.made![0]!)).parent as string;
+  expect(await object(mask)).toMatchObject({ attachmentTargetId: coat, container: { clip: true } });
+  expect((await p.evaluate((m) => window.__canvastDebug.objects().filter((o) => (o as { parent?: string }).parent === m).length, mask))).toBe(6);
+  expect(await colours([[660, 150], [702, 150], [850, 150]], { ids: [mask] })).toEqual([null, "#000000", null]);
+  // Skewed about its middle, and put in perspective.
+  const sign = await rect(1000, 100, 100, 100, "#00aa00");
+  await run("item.transform", { ids: [sign], skewX: 45 });
+  expect(await place(sign)).toMatchObject({ x: 950, y: 100, w: 200, h: 100 });
+  expect(await run("item.transform", { ids: [sign], corners: [[1000, 100], [1100, 120], [1100, 180], [1000, 200]], sheet: "canvas" })).toMatchObject({ ok: true });
+  expect(await place(sign)).toMatchObject({ x: 1000, y: 100, w: 100, h: 100 });
+  expect(await run("item.transform", { ids: [sign], corners: [[0, 0], [100, 100], [100, 0], [0, 100]] })).toMatchObject({ ok: false });
+  // An SVG: a mask, a blend mode, a blur and a group's opacity come in; an arrow head and another filter are said.
+  const art = (inner: string, defs = "") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs>${defs}</defs>${inner}</svg>`;
+  const masked = await run("svg.insert", { sheet: "canvas", x: 0, y: 2000, w: 100, h: 100, svg: art('<rect id="box" width="100" height="100" fill="#f00" mask="url(#half)"/>', '<mask id="half"><rect width="50" height="100" fill="#fff"/></mask>') });
+  expect(masked.note).toBeUndefined();
+  expect(await colours([[25, 2050], [75, 2050]], { ids: masked.made! })).toEqual(["#ff0000", null]);
+  const soft = await run("svg.insert", { sheet: "canvas", x: 200, y: 2000, w: 100, h: 100, svg: art('<g opacity="0.5"><rect width="60" height="100" fill="#f00"/><rect x="40" width="60" height="100" fill="#00f"/></g><circle cx="50" cy="50" r="9" filter="url(#b)" style="mix-blend-mode:multiply"/>', '<filter id="b"><feGaussianBlur stdDeviation="3"/></filter>') });
+  expect(soft.note).toBeUndefined();
+  const made = await Promise.all(soft.made!.map(object)), one = made.find((o) => o.container?.one), dot = made.find((o) => o.blend === "multiply");
+  expect(one).toMatchObject({ opacity: 0.5 });
+  expect(dot.adjust.blur).toBeGreaterThan(0);
+  const [through, plain] = await colours([[250, 2010], [290, 2010]], { ids: [one.id] });
+  expect([red(through), blue(through)], "no red seen through the blue").toEqual([red(plain), blue(plain)]);
+  const rest = await run("svg.insert", { sheet: "canvas", x: 400, y: 2000, svg: art('<path d="M0 0H50" stroke="#000" marker-end="url(#m)"/><rect width="9" height="9" filter="url(#t)"/>', '<marker id="m"/><filter id="t"><feTurbulence/></filter>') });
+  expect(rest.note).toContain("arrow heads");
+  expect(rest.note).toContain("filters other than a plain blur");
   expect(app.consoleErrors).toEqual([]);
 });

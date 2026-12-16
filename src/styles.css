@@ -400,7 +400,7 @@ input[type="range"], .media-scrub, .tb-count[data-scrub] input, input[data-scrub
 /* Each tool's cursor, in one place (a new tool gets a line here; tests/e2e/editing.spec.ts checks every tool of the rail): selecting is the
    arrow, the hand grabs, words take the text cursor, and everything that draws, picks by drawing or erases takes its own icon beside a crosshair. */
 .canvas-surface[data-tool="select"] { cursor: default; }
-.canvas-surface[data-tool="hand"] { cursor: grab; }
+.canvas-surface[data-tool="hand"] { cursor: var(--hand-cursor, grab); }
 .canvas-surface:is([data-tool="text"], [data-tool="note"]) { cursor: text; }
 .canvas-surface:is([data-tool="pen"], [data-tool="shape"], [data-tool="balloon"], [data-tool="panel"], [data-tool="path"], [data-tool="sheet"], [data-tool="lasso"], [data-tool="eraser"], [data-tool="node"]) { cursor: var(--tool-cursor, crosshair); } /* (the tool's icon beside a crosshair: ui/tool-cursor.ts) */
 .canvas-surface[data-tool="panel"][data-tool-cursor="gutter"] { cursor: move; } /* (the Panel tool on a gutter: a drag moves it) */
@@ -413,8 +413,8 @@ input[type="range"], .media-scrub, .tb-count[data-scrub] input, input[data-scrub
 .canvas-surface.is-add { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M4 3v15l4.5-4 3 7 2.5-1-3-7h6z' fill='white' stroke='black' stroke-width='1.2' stroke-linejoin='round'/><circle cx='18' cy='18' r='5' fill='black' stroke='white' stroke-width='1.2'/><path d='M18 15.5v5M15.5 18h5' stroke='white' stroke-width='1.6' stroke-linecap='round'/></svg>") 4 3, copy; }
 .canvas-surface.is-node { cursor: move; }
 .canvas-surface.is-copy { cursor: copy; } /* (Alt: a drag makes a copy, the system's + cursor) */
-.canvas-surface.is-hand { cursor: grab; }
-.canvas-surface.is-panning { cursor: grabbing; }
+.canvas-surface.is-hand { cursor: var(--hand-cursor, grab); } /* (canvast's own hands: ui/tool-cursor.ts) */
+.canvas-surface.is-panning { cursor: var(--grab-cursor, grabbing); }
 
 #hud { position: absolute; inset: 0; z-index: var(--z-edge); pointer-events: none; }
 

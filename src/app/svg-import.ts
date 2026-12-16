@@ -11,6 +11,7 @@ import { NODE, geometryBounds, mapSubs } from "../doc/path";
 import type { Cap, Join, SubPath } from "../doc/path";
 import { parsePathData } from "../doc/svg-path";
 import { cleanAdjust, validAdjust } from "../doc/adjust";
+import { BLEND_MODES, type BlendMode } from "../doc/model";
 import type { Adjust } from "../doc/adjust";
 
 export interface SvgShape {
@@ -29,14 +30,34 @@ export interface SvgShape {
   name?: string;
   /** The `<use>`s and named `<g>`s it is in, outermost first: each its own number, and its name. */
   within?: ReadonlyArray<readonly [number, string]>;
-  /** The clip (an index of `SvgImport.clips`) that cuts this shape, if any. */
-  clip?: number;
+  /** What it is in (an index of `SvgImport.holders`), if anything. */
+  holder?: number;
+  blend?: BlendMode;
+  /** A blur's standard deviation, in SVG units. */
+  blur?: number;
+  /** The mask (an index of `SvgImport.masks`) that shows or hides it, or the one it is a part of. */
+  mask?: number;
+  maskOf?: number;
+}
+/** A clip path with what it cuts, or a group shown as one picture (its opacity, blend or blur is all of its shapes' together). */
+export interface SvgHolder {
+  /** What it is in itself. */
+  up?: number;
+  name: string;
+  /** A clip's shapes (in SVG units); absent: a group as one picture. */
+  clip?: SubPath[];
+  opacity: number;
+  blend?: BlendMode;
+  blur?: number;
 }
 
 export interface SvgImport {
   shapes: SvgShape[];
-  /** The shapes of each `clip-path` used (in SVG units): one clipping mask for each. */
-  clips: Array<{ sub: SubPath[]; /** Its id in the file. */ name: string }>;
+  /** Each clip path used, and each group whose look is one picture's. */
+  holders: SvgHolder[];
+  masks: Array<{ mode: "luminance" | "alpha"; invert?: true }>;
+  /** What the file has that did not come in, in a few words each. */
+  left: string[];
   /** The drawing's own box (its viewBox, else the box of the shapes). */
   box: { x: number; y: number; w: number; h: number };
 }
@@ -271,9 +292,24 @@ export function parseSvg(text: string): SvgImport | null {
   const gradients = new Map<string, Element>();
   for (const g of docEl.querySelectorAll("linearGradient, radialGradient")) if (g.id) gradients.set(g.id, g);
   const shapes: SvgShape[] = [];
-  const clips: SvgImport["clips"] = [];
+  const holders: SvgHolder[] = [], masks: SvgImport["masks"] = [], maskIds = new Map<string, number>(), left = new Set<string>();
   const clipOf = new Map<string, number>(); // (a clip with its matrix: one mask for each place it is used)
-  let activeClip: number | undefined;
+  /** What is being read is in this holder, inside a clip, shown through this mask, or part of this one. */
+  let active: number | undefined, inClip = false, activeMask: number | undefined, maskTarget: number | undefined;
+  /** A property of an element, from its style or its attribute. */
+  const said = (el: Element, k: string): string => (new RegExp(`(?:^|;)\\s*${k}\\s*:\\s*([^;]+)`).exec(el.getAttribute("style") ?? "")?.[1] ?? el.getAttribute(k) ?? "").trim();
+  const refOf = (v: string): Element | undefined => { const id = /url\(\s*['"]?#([^'")]+?)\s*['"]?\s*\)/.exec(v)?.[1]; return id ? byId.get(id) : undefined; };
+  /** The blend mode and the plain blur of an element itself; what else its filter does is left out, and said. */
+  const lookOf = (el: Element, m: Matrix): { blend?: BlendMode; blur?: number } => {
+    const b = said(el, "mix-blend-mode"), f = said(el, "filter"), out: { blend?: BlendMode; blur?: number } = {};
+    if (b && b !== "normal") { if ((BLEND_MODES as readonly string[]).includes(b)) out.blend = b as BlendMode; else left.add(`the blend mode ${b}`); }
+    if (f && f !== "none" && !el.hasAttribute("data-canvast-adjust")) {
+      const of = refOf(f), parts = [...(of?.children ?? [])], css = /^blur\(\s*([\d.]+)(?:px)?\s*\)$/.exec(f), dev = css ? Number(css[1]) : parts.length === 1 && parts[0]!.localName === "feGaussianBlur" && of!.getAttribute("primitiveUnits") !== "objectBoundingBox" ? parseFloat(parts[0]!.getAttribute("stdDeviation") ?? "0") : NaN;
+      if (dev > 0) out.blur = dev * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
+      else if (dev !== 0) left.add("filters other than a plain blur");
+    }
+    return out;
+  };
   const stopsOf = (g: Element): Array<{ o: number; c: string }> => {
     let src: Element | undefined = g;
     for (let hops = 0; src && !src.querySelector("stop") && hops < 5; hops++) {
@@ -343,13 +379,22 @@ export function parseSvg(text: string): SvgImport | null {
     const c = cssColour(v);
     return c ? fade(c, factor) : null;
   };
+  /** Where a shape is: what holds it, and the mask it is shown through or is a part of. */
+  const placed = (): Pick<SvgShape, "holder" | "mask" | "maskOf"> => ({ ...(active !== undefined ? { holder: active } : {}), ...(maskTarget !== undefined ? { maskOf: maskTarget } : activeMask !== undefined ? { mask: activeMask } : {}) });
+  let lookNow: { blend?: BlendMode; blur?: number } | null = null;
+  /** Whether none of these lies over another (by their boxes). */
+  const apart = (list: readonly SvgShape[]): boolean => {
+    if (list.length > 200) return false;
+    const bs = list.map((s) => { const b = geometryBounds(s.sub), r = s.stroke !== null ? s.width / 2 : 0; return { minX: b.minX - r, minY: b.minY - r, maxX: b.maxX + r, maxY: b.maxY + r }; });
+    return bs.every((p, i) => bs.every((q, j) => j <= i || p.maxX <= q.minX || q.maxX <= p.minX || p.maxY <= q.minY || q.maxY <= p.minY));
+  };
   const within: Array<readonly [number, string]> = [];
   let places = 0;
   /** `fn`'s shapes are in a group of this name (none: as they are). */
   const inside = (name: string | null | undefined, fn: () => void): void => {
-    if (name) within.push([++places, name.slice(0, 80)]);
+    if (name !== null && name !== undefined) within.push([++places, name.slice(0, 80)]);
     fn();
-    if (name) within.pop();
+    if (name !== null && name !== undefined) within.pop();
   };
   const add = (el: Element, subs: SubPath[], st: Style, m: Matrix, alpha: number): void => {
     if (!subs.length) return;
@@ -373,7 +418,7 @@ export function parseSvg(text: string): SvgImport | null {
     shapes.push({
       ...(within.length ? { within: [...within] } : {}),
       sub, fill, stroke, width, evenodd: st.evenodd, opacity: Math.min(1, Math.max(0.01, alpha)),
-      ...(activeClip !== undefined ? { clip: activeClip } : {}), ...(st.adjust ? { adjust: st.adjust } : {}),
+      ...placed(), ...(lookNow ?? {}), ...(st.adjust ? { adjust: st.adjust } : {}),
       ...(stroke !== null && st.join ? { join: st.join } : {}), ...(stroke !== null && st.cap ? { cap: st.cap } : {}), ...(dash ? { dash } : {}), ...(id ? { name: id.slice(0, 80) } : {}),
     });
   };
@@ -399,14 +444,14 @@ export function parseSvg(text: string): SvgImport | null {
     }
   };
   const SKIP = new Set(["defs", "clipPath", "mask", "pattern", "marker", "symbol", "style", "script", "title", "desc", "metadata", "linearGradient", "radialGradient", "foreignObject", "text"]);
-  const walk = (el: Element, parent: Style, pm: Matrix, alpha: number, vw: number, vh: number, clipDone = false): void => {
+  const walk = (el: Element, parent: Style, pm: Matrix, alpha: number, vw: number, vh: number, clipDone = false, maskDone = false, /** Its own opacity, blend and blur are on what holds it. */ oneDone = false): void => {
     if (shapes.length > 20000) return;
     const name = el.localName;
     if (SKIP.has(name) || el.getAttribute("display") === "none" || /display:\s*none/.test(el.getAttribute("style") ?? "")) return;
     if (el.hasAttribute("data-canvast-derived")) return; // (what this app wrote again to show an adjustment shape's effect: not shapes of their own, ADR 0188)
     const st = readStyle(el, parent);
     const m = mul(pm, parseTransform(el.getAttribute("transform")));
-    const a = alpha * st.opacity;
+    let a = alpha * st.opacity;
     const f = (k: string, of = 0): number => len(el.getAttribute(k), of);
     // clip-path="url(#id)": the clip's shapes (in the user space of this element) become a clipping mask for what is inside; the outermost one counts
     const clipRef = /url\(\s*['"]?#([^'")]+?)\s*['"]?\s*\)/.exec(el.getAttribute("clip-path") ?? /clip-path:\s*([^;]+)/.exec(el.getAttribute("style") ?? "")?.[1] ?? "");
@@ -440,12 +485,13 @@ export function parseSvg(text: string): SvgImport | null {
           const stops = flipped ? [...conic.stops].reverse().map((s) => ({ o: 1 - s.o, c: s.c })) : conic.stops;
           const angle = ((((Math.atan2(dy, dx) * 180) / Math.PI) % 360) + 360) % 360;
           const grad = { type: "angular", cx: (X - b.minX) / bw, cy: (Y - b.minY) / bh, angle: flipped ? (360 - angle) % 360 : angle, stops: stops.map((s) => ({ o: s.o, c: fade(s.c, st.fillOpacity) })) } as Gradient;
-          shapes.push({ sub, fill: grad, stroke: null, width: 1e-9, evenodd: false, opacity: Math.min(1, Math.max(0.01, a)), ...(activeClip !== undefined ? { clip: activeClip } : {}) });
+          shapes.push({ sub, fill: grad, stroke: null, width: 1e-9, evenodd: false, opacity: Math.min(1, Math.max(0.01, a)), ...placed() });
           return; // (the shape that follows in the file is the outline, if it has one: it is read as any other)
         }
       }
     }
-    if (!clipDone && clipEl?.localName === "clipPath" && activeClip === undefined && (name === "g" || name === "use" || name === "svg" || name === "a")) {
+    if (!clipDone && clipEl?.localName === "clipPath" && inClip) left.add("clip paths inside another");
+    if (!clipDone && clipEl?.localName === "clipPath" && !inClip) {
       const subs: SubPath[] = [];
       for (const c of clipEl.children) {
         const cm = mul(m, parseTransform(c.getAttribute("transform")));
@@ -453,16 +499,60 @@ export function parseSvg(text: string): SvgImport | null {
         if (g) subs.push(...mapSubs(g, (x, y) => [cm[0] * x + cm[2] * y + cm[4], cm[1] * x + cm[3] * y + cm[5]]).map((q) => ({ ...q, closed: true })));
       }
       if (subs.length) {
-        const key = `${clipRef![1]}/${m.join(",")}`;
-        if (!clipOf.has(key)) { clipOf.set(key, clips.length); clips.push({ sub: subs, name: clipRef![1]!.slice(0, 80) }); }
-        activeClip = clipOf.get(key);
-        try { walk(el, parent, pm, alpha, vw, vh, true); } finally { activeClip = undefined; }
+        const key = `${clipRef![1]}/${m.join(",")}/${active ?? ""}`, was = active;
+        if (!clipOf.has(key)) { clipOf.set(key, holders.length); holders.push({ clip: subs, name: clipRef![1]!.slice(0, 80), opacity: 1, ...(was !== undefined ? { up: was } : {}) }); }
+        active = clipOf.get(key), inClip = true;
+        try { walk(el, parent, pm, alpha, vw, vh, true); } finally { active = was, inClip = false; }
         return;
       }
     }
+    const maskEl = refOf(said(el, "mask"));
+    if (maskEl?.localName === "mask" && !maskDone) {
+      if (maskTarget !== undefined || activeMask !== undefined) left.add("masks inside another");
+      else if (maskEl.getAttribute("maskContentUnits") === "objectBoundingBox") left.add("masks measured by what they hide");
+      else {
+        const key = `${maskEl.id}/${m.join(",")}/${active ?? ""}`;
+        if (!maskIds.has(key)) {
+          const n = masks.length, from = shapes.length;
+          maskIds.set(key, n), (maskTarget = n);
+          // (turned inside out by a filter round all of it, as this app writes one)
+          const only = maskEl.children.length === 1 ? maskEl.children[0]! : null, turned = only?.localName === "g" && /slope="-1"|0 0 0 -1 1/.test(refOf(said(only, "filter"))?.outerHTML ?? "");
+          masks.push({ mode: said(maskEl, "mask-type") === "alpha" || (turned && /0 0 0 -1 1/.test(refOf(said(only!, "filter"))!.outerHTML)) ? "alpha" : "luminance", ...(turned ? { invert: true as const } : {}) });
+          try { for (const c of (turned ? only! : maskEl).children) walk(c, readStyle(maskEl, BASE_STYLE), m, 1, vw, vh); } finally { maskTarget = undefined; }
+          if (shapes.length === from) left.add("masks with no shape in them");
+        }
+        const n = maskIds.get(key)!;
+        if (shapes.some((s) => s.maskOf === n)) {
+          activeMask = n;
+          try { walk(el, parent, pm, alpha, vw, vh, clipDone, true); } finally { activeMask = undefined; }
+          return;
+        }
+      }
+    }
+    for (const k of ["marker", "marker-start", "marker-mid", "marker-end"]) if (refOf(said(el, k))) left.add("arrow heads and other markers");
+    const look = lookOf(el, m), many = ["svg", "g", "a", "switch", "use"].includes(name);
+    if (many && !oneDone && maskTarget === undefined && (st.opacity < 1 || look.blend || look.blur)) {
+      // (a group faded, blended or blurred: of all of it as one picture, unless that comes to the same for each shape)
+      const n = holders.length, was = active, from = shapes.length, at = holders.push({ name: el.getAttribute("id")?.slice(0, 80) || "Group", opacity: st.opacity, ...look, ...(was !== undefined ? { up: was } : {}) }) - 1;
+      active = at;
+      try { walk(el, parent, pm, alpha, vw, vh, clipDone, maskDone, true); } finally { active = was; }
+      const own = shapes.slice(from), all = own.every((s) => s.holder === n);
+      if (!own.length || (all && (own.length === 1 || (!look.blur && apart(own))))) {
+        for (const s of own) {
+          s.opacity = Math.max(0.01, s.opacity * st.opacity);
+          if (look.blend) s.blend ??= look.blend;
+          if (look.blur) s.blur = Math.hypot(s.blur ?? 0, look.blur);
+          if (was === undefined) delete s.holder; else s.holder = was;
+        }
+        if (holders.length === n + 1) holders.pop();
+      }
+      return;
+    }
+    lookNow = many ? null : look;
+    if (oneDone) a = alpha;
     switch (name) {
       case "svg": case "g": case "a": case "switch":
-        inside(name === "g" ? el.getAttribute("id") : null, () => { for (const c of el.children) walk(c, st, m, a, vw, vh); });
+        inside(name === "g" ? (el.getAttribute("id") ?? "") : null, () => { for (const c of el.children) walk(c, st, m, a, vw, vh); });
         return;
       case "use": {
         const target = byId.get((el.getAttribute("href") ?? el.getAttribute("xlink:href") ?? "").replace(/^#/, ""));
@@ -472,7 +562,7 @@ export function parseSvg(text: string): SvgImport | null {
         // (named by the copy's own id, else by what it is a copy of; a copied <g> is that one group, not one more in it)
         inside(el.getAttribute("id") ?? target.getAttribute("id"), () => {
           if (target.localName === "symbol") for (const c of target.children) walk(c, st, um, a, vw, vh);
-          else if (target.localName === "g" && !target.hasAttribute("clip-path")) {
+          else if (target.localName === "g" && !["clip-path", "mask", "filter", "opacity", "mix-blend-mode"].some((k) => said(target, k))) {
             const gs = readStyle(target, st), gm = mul(um, parseTransform(target.getAttribute("transform")));
             for (const c of target.children) walk(c, gs, gm, a * gs.opacity, vw, vh);
           } else walk(target, st, um, a, vw, vh);
@@ -512,6 +602,9 @@ export function parseSvg(text: string): SvgImport | null {
     const b = geometryBounds(shapes.flatMap((s) => s.sub));
     box = { x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY };
   }
-  return { shapes, clips, box };
+  if ([...docEl.querySelectorAll("linearGradient, radialGradient")].some((g) => !["", "pad"].includes(g.getAttribute("spreadMethod") ?? ""))) left.add("gradients that repeat (they are drawn once)");
+  if ([...docEl.querySelectorAll("style")].some((s) => (s.textContent ?? "").trim())) left.add("the rules of its <style>");
+  if (shapes.some((s) => s.dash) && [...docEl.querySelectorAll("[stroke-dasharray]")].some((e) => (e.getAttribute("stroke-dasharray") ?? "").split(/[\s,]+/).filter(Boolean).length > 2)) left.add("dashes of more than two lengths (the first two are used)");
+  return { shapes, holders, masks, left: [...left], box };
 }
 

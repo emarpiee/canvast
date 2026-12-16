@@ -218,6 +218,37 @@ export class DocumentStore {
   }
 
   /** The last step of who works now, taken back. What another changed since stays as they left it. */
+  /** The steps of who works now after `mark` (their last one before; undefined: from the first), oldest first. */
+  private since(mark: Transaction | undefined): Transaction[] {
+    const by = DocumentStore.actor(), from = mark ? this.undoStack.indexOf(mark) : -1;
+    return this.undoStack.filter((tx, i) => i > from && (tx.by ?? "") === by);
+  }
+
+  /** Those steps as one, so one undo takes back all of them. */
+  joinSince(mark: Transaction | undefined, label: string): void {
+    const steps = this.since(mark), last = steps.at(-1);
+    if (!last || steps.length < 2) return;
+    const before = new Map<ObjectId, CanvasObject | null>(), after = new Map<ObjectId, CanvasObject | null>();
+    for (const tx of steps) {
+      for (const [id, o] of tx.before) if (!before.has(id)) before.set(id, o);
+      for (const [id, o] of tx.after) after.set(id, o);
+    }
+    for (const id of [...after.keys()]) if ((after.get(id) ?? null) === (before.get(id) ?? null)) (after.delete(id), before.delete(id)); // (made and gone again)
+    for (const tx of steps) this.hold(tx, -1);
+    const one: Transaction = { label, before, after, ...(last.by ? { by: last.by } : {}) }, gone = new Set(steps), at = this.undoStack.indexOf(last);
+    const kept = this.undoStack.filter((tx, i) => i === at || !gone.has(tx));
+    this.undoStack.splice(0, this.undoStack.length, ...kept.flatMap((tx) => (tx !== last ? [tx] : after.size ? [one] : [])));
+    if (after.size) this.hold(one, 1);
+  }
+
+  /** Those steps taken back, not to be done again: how many. */
+  dropSince(mark: Transaction | undefined): number {
+    const steps = this.since(mark).length, by = DocumentStore.actor();
+    for (let i = 0; i < steps; i++) this.undo();
+    for (let i = this.redoStack.length - 1; i >= 0; i--) if ((this.redoStack[i]!.by ?? "") === by) this.hold(this.redoStack.splice(i, 1)[0]!, -1);
+    return steps;
+  }
+
   undo(): Transaction | null {
     return this.step(this.undoStack, this.redoStack, "undo");
   }

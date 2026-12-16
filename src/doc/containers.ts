@@ -7,13 +7,13 @@ import { isNeutral } from "./adjust";
 
 export const MAX_SHEET_DEPTH = 32;
 
-export const isContainer = (o: CanvasObject | undefined | null): o is PathObject & { container: { clip: boolean } } => !!o && o.kind === "path" && !!o.container;
+export const isContainer = (o: CanvasObject | undefined | null): o is PathObject & { container: NonNullable<PathObject["container"]> } => !!o && o.kind === "path" && !!o.container;
 
 /**
  * A sheet's adjustments are made on it and everything on it, as one picture, as a frame's effects are in design tools: its inner shadow falls over
  * what is on it, its blur and colours change them too, its drop shadow is cast by all of it. The one rule the canvas and every export follow.
  */
-export const adjustsContents = (o: CanvasObject | undefined | null): boolean => isContainer(o) && !isNeutral(o.adjust);
+export const adjustsContents = (o: CanvasObject | undefined | null): boolean => isContainer(o) && (!isNeutral(o.adjust) || (o.container.one === true && (o.opacity < 1 || !!o.blend)));
 
 /** The sheets around `o`, innermost first. A sheet that is gone, or a loop in a hand-edited file, ends the chain. */
 /** A sheet that is a clipping mask (ADR 0144): the picked shape cutting what is on it. It is one unit with what it cuts: a click on the output picks all of it, a double click goes in. */

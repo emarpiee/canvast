@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.137 — Fixed places, groups as one picture, SVG files whole (2026-12-16)
+
+- **Fixed:** holding Space to pan shows canvast's own open hand, and a closed one while dragging, on systems whose cursors have none ([Moving around](README.md#the-endless-canvas))
+- **Changed:** a pasted or inserted SVG keeps its masks, blend modes, plain blurs and the opacity of its groups ([Limitations](README.md#limitations))
+- **Added:** for AI agents: places on the canvas that stay whatever the view shows, free room beside an item, opacity and blur of a group as one picture, drawing shown only inside a shape, skew and perspective, sizes in px at 100%, a batch as one undo step ([What an agent can draw](README.md#ai-agents))
+- **Changed:** an SVG file holds a picture of a gradient mesh and of a surface, where it had lost them; the wool surface is finer ([Adjust](README.md#adjust))
+
+### For developers
+
+- `sheet: "canvas"` (`CANVAS`, `sheetView`), `near`/`side`/`gap`, `clipTo`, `as: "group"` (`container.one`, `src/doc/one-group.ts`), `item.setStroke` (was `item.setStrokeStyle`), `item.transform` (`src/doc/warp.ts`), `unit: "px"`, `undo` and `all_or_nothing` of `command_batch` (`DocumentStore.joinSince`, `dropSince`); `svg.insert` names all it left out and gives unnamed groups too; `read.compare` gives `most` in px of the sheet it names
+
 ## 1.4.136 — Motifs in nested groups, line ends (2026-12-16)
 
 - **Fixed:** an SVG's lines that name no ends or corners came in with round ones, so its dashes grew together: they are straight and sharp, as SVG says ([What an agent can draw](README.md#ai-agents))

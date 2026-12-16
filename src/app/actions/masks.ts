@@ -229,7 +229,7 @@ export function releaseSheets(doc: DocumentStore, editor: EditorState): void {
   const gone = new Map(frames.map((f) => [f.id, f]));
   const next: CanvasObject[] = [];
   // A clipping mask goes back to being the shape it was made from (with the fill and outline it had); only plain sheets go.
-  const shapes = frames.filter((f) => isMaskSheet(f)).map((f): CanvasObject => {
+  const shapes = frames.filter((f) => isMaskSheet(f) && !f.container.one).map((f): CanvasObject => {
     const { container, name: _n, ...rest } = f;
     const was = container.was;
     const fill = was ? was.fill : f.fill;

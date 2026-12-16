@@ -10,6 +10,7 @@ import { be, plural } from "../doc/plural";
 import { MAX_MARKDOWN_LENGTH } from "../text/markdown";
 import { fitWidth } from "../text/text-style";
 import { AREA, PICTURE_MAX, lookedAt, pictureValue, studyCommands } from "./study-commands";
+import { transformCommands } from "./transform-commands";
 import { strandCommands } from "./strand-commands";
 import { type Adjust, SURFACES, cleanAdjust, validAdjust } from "../doc/adjust";
 import { cleanName } from "../doc/file-names";
@@ -20,6 +21,7 @@ import { type Drawing, type PathLook, type Near, type PenLine, boxIn, detailsOf,
 import type { ExportTarget } from "./export-render";
 import { keepStage } from "../canvas/focus";
 import { erased, penChanged } from "../doc/pen-edit";
+import { asOne, outOfOne } from "../doc/one-group";
 import { withStyleLinks } from "../doc/style-links";
 import { normalizeUnit } from "../doc/edit-ops";
 
@@ -47,8 +49,8 @@ export interface DrawHost {
 }
 const NAME: OptionSpec = { name: "name", type: "text", doc: "its layer name" };
 const OPACITY: OptionSpec = { name: "opacity", type: "number", doc: "0.01 to 1 (default 1)", min: 0.01, max: 1 };
-const X: OptionSpec = { name: "x", type: "number", doc: "left, in px of the view, or of the sheet (default 0)", min: -1e6, max: 1e6 };
-const Y: OptionSpec = { name: "y", type: "number", doc: "top, in px of the view, or of the sheet (default 0)", min: -1e6, max: 1e6 };
+const X: OptionSpec = { name: "x", type: "number", doc: "left, in px of the view, or of the sheet (default 0)", min: -1e9, max: 1e9 };
+const Y: OptionSpec = { name: "y", type: "number", doc: "top, in px of the view, or of the sheet (default 0)", min: -1e9, max: 1e9 };
 const PEN: OptionSpec[] = [
   { name: "pen", type: "choice", doc: "fine (default; pressure makes it thinner and thicker), pencil (grainy, darker where pressed), ink (a nib: thick across it, thin along it), brush (thin to thick by pressure, tapered), marker and highlighter (darken what is under them), crayon, watercolour or dashed", choices: PEN_KINDS },
   { name: "color", type: "colour", doc: "#rrggbb (default: the pen's)" },
@@ -74,8 +76,12 @@ const matches = (o: Options, of: string): boolean => (str(o, "filter") ?? "").to
 /** Where a new item goes among the others. */
 const NEAR: OptionSpec[] = [
   { name: "above", type: "id", doc: "put it just over this item or group, on its sheet (default: on top of everything)" }, { name: "below", type: "id", doc: "put it just under this one" },
+  { name: "clipTo", type: "id", doc: "shown only inside this closed shape, which stays as it is: folds and shadows that end at its edge, with no copy of it to make (all that is clipped to one shape is on one mask, which follows the shape)" },
 ];
-const nearOf = (o: Options): Near | undefined => (str(o, "above") ? { id: str(o, "above")!, over: true } : str(o, "below") ? { id: str(o, "below")!, over: false } : undefined);
+const nearOf = (o: Options): Near | undefined => {
+  const at = (str(o, "above") ? { id: str(o, "above")!, over: true } : str(o, "below") ? { id: str(o, "below")!, over: false } : str(o, "clipTo") ? { id: "", over: true } : undefined);
+  return at && str(o, "clipTo") ? { ...at, clipTo: str(o, "clipTo")! } : at;
+};
 
 const str = (o: Options, k: string): string | undefined => (typeof o[k] === "string" && (o[k] as string).trim() ? (o[k] as string) : undefined);
 const num = (o: Options, k: string): number | undefined => (typeof o[k] === "number" ? (o[k] as number) : undefined);
@@ -86,7 +92,7 @@ const fail = (error: string): Result => ({ ok: false, error });
 function lineOf(o: Options, i = ""): PenLine | string {
   const pts = o["points"];
   if (!Array.isArray(pts) || pts.length < 2 || pts.length > 50_000) return `points${i} is a list of 2 or more [x, y] or [x, y, pressure].`;
-  if (!pts.every((p) => Array.isArray(p) && (p.length === 2 || p.length === 3) && p.every((v) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e6) && (p[2] === undefined || (p[2] >= 0 && p[2] <= 1)))) return `points${i}: each is [x, y] or [x, y, pressure] with pressure from 0 to 1.`;
+  if (!pts.every((p) => Array.isArray(p) && (p.length === 2 || p.length === 3) && p.every((v) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e9) && (p[2] === undefined || (p[2] >= 0 && p[2] <= 1)))) return `points${i}: each is [x, y] or [x, y, pressure] with pressure from 0 to 1.`;
   if (pts.every((p) => p[0] === pts[0][0] && p[1] === pts[0][1])) return `points${i} are all in one place.`;
   const pen = o["pen"] ?? "fine", color = o["color"], width = o["width"] ?? 3, smooth = o["smooth"] ?? 100;
   if (!PEN_KINDS.includes(pen as PenKind)) return `pen${i} is one of ${PEN_KINDS.join(", ")}.`;
@@ -253,7 +259,7 @@ export function drawCommands(h: DrawHost): Command[] {
       { name: "svg", type: "text", doc: "the SVG's text (at most 100,000 characters)", required: true }, X, Y,
       { name: "w", type: "number", doc: "the width it is fitted in, in px (default: its own size)", min: 1, max: 1e6 },
       { name: "h", type: "number", doc: "the height it is fitted in", min: 1, max: 1e6 },
-      { name: "as", type: "choice", doc: "shapes (default: each can be edited, in one group, each <use> and each named <g> a group in it; gradients, opacity, clip paths and <use> are kept, its texts and pictures left out) or picture (one item, its file in the library)", choices: ["shapes", "picture"] },
+      { name: "as", type: "choice", doc: "shapes (default: each can be edited, in one group, each <use> and each named <g> a group in it; gradients, opacity, blend modes, plain blurs, masks, clip paths and <use> are kept, its texts and pictures left out; the answer says what else was) or picture (one item, its file in the library)", choices: ["shapes", "picture"] },
       { name: "fit", type: "choice", doc: "what x, y, w and h place: page (default: the SVG's viewBox, or its width and height, so several line up) or content (the box of what is drawn)", choices: ["page", "content"] },
       SHEET, NAME, ...NEAR,
     ], async (o) => {
@@ -268,9 +274,9 @@ export function drawCommands(h: DrawHost): Command[] {
       }
       const left = [/<(\w+:)?text[\s>]/i.test(svg) ? "its texts" : "", /<(\w+:)?image[\s>]/i.test(svg) ? "its pictures" : "", /<(\w+:)?pattern[\s>]/i.test(svg) ? "its <pattern> fills" : ""].filter(Boolean).join(" and ");
       return placed(o, (c, sheet) => {
-        const r = drawSvg(c, svg, at, sheet, str(o, "name"), nearOf(o));
+        const lost: string[] = [], r = drawSvg(c, svg, { ...at, left: lost }, sheet, str(o, "name"), nearOf(o));
         if ("error" in r && /<(\w+:)?pattern[\s>]/i.test(svg)) return fail("This app does not read SVG <pattern> fills, and nothing else is drawn in it. Insert the pattern's shapes, then paint with them: an objects fill (paint.set).");
-        const said = [left ? `Left out: ${left}. Make them with item.create, or insert it as a picture.` : "", MISSING_CLIP(svg)].filter(Boolean).join(" ");
+        const all = [left, ...lost].filter(Boolean), said = [all.length ? `Left out: ${all.join(", ")}. ${left ? "Texts are made with item.create; i" : "I"}nserted as a picture, all of it is kept.` : "", MISSING_CLIP(svg)].filter(Boolean).join(" ");
         return !("error" in r) ? { ok: true, made: r.ids, value: { ...(r.group ? { group: r.group } : {}), ...(r.parts.length ? { parts: r.parts } : {}) }, ...(said ? { note: said } : {}) } : fail(r.error);
       });
     }, { words: "vector import paste markup drawing", files: (o) => o["as"] === "picture" }),
@@ -306,6 +312,7 @@ export function drawCommands(h: DrawHost): Command[] {
       { name: "blur", type: "number", doc: "0 (none) to 1600: how soft it is, a share of its size (100, a fiftieth: soft edges; 1600: all of it fades out, a glow or a haze)", min: 0, max: 5000 },
       { name: "towards", type: "number", doc: "soft on one side only: the way it gets softer, in degrees (0 right, 90 down, 180 left, 270 up), sharp at the other side; left out: the same all round", min: -360, max: 360 },
       { name: "sharp", type: "number", doc: "with towards: how soft the sharp side is, as blur is (default 0)", min: 0, max: 5000 },
+      { name: "as", type: "choice", doc: "each (default), or group: all of them as one picture, so no seam is seen between them (on a sheet with no paint of its own, its id in the answer)", choices: ["each", "group"] },
       { name: "shadow", type: "json", doc: 'a drop shadow: {"x": 0, "y": 30, "blur": 30, "spread": 0, "opacity": 40, "color": "#000000"}, or null for none; x and y -300 to 300 (100 is a tenth of its size), blur 0 to 400, spread -400 to 400, opacity 0 to 100' },
       { name: "innerShadow", type: "json", doc: "the same, inside its edge, or null" },
       { name: "surface", type: "json", doc: `the surface of a material over its fill, turned with it: {"kind": ${SURFACES.map(([k]) => k).join(", ")}, "strength" 1 to 100 (default 40), "size" 1 to 100: how wide one repeat is, a share of the item (default 30; about 30 threads of canvas in it), "seed" 0 to 999}, or null for none` },
@@ -326,8 +333,10 @@ export function drawCommands(h: DrawHost): Command[] {
       if (num(o, "towards") !== undefined && num(o, "blur") === undefined) return fail("towards goes with blur: how soft that side is.");
       if (num(o, "blur") === undefined && !shadows.length && surface === undefined) return fail("Say what to set: blur, shadow, innerShadow or surface.");
       if (editor.blockEdit()) return fail("The canvas cannot be changed now.");
-      const list = o["ids"] as string[], objs = list.map((id) => doc.get(id)).filter((x): x is CanvasObject => !!x && !x.locked);
-      if (!objs.length || objs.length < list.length) return fail("One of those items is not on this canvas, or is locked.");
+      const one = o["as"] === "group" ? asOne(doc, o["ids"] as string[]) : null;
+      if (typeof one === "string") return fail(one);
+      const list = outOfOne((id) => doc.get(id), o["ids"] as string[]), objs = one ? [one.holder] : list.map((id) => doc.get(id)).filter((x): x is CanvasObject => !!x && !x.locked);
+      if (!objs.length || (!one && objs.length < list.length)) return fail("One of those items is not on this canvas, or is locked.");
       let most = false;
       const put: CanvasObject[] = [];
       for (const x of objs) {
@@ -351,9 +360,9 @@ export function drawCommands(h: DrawHost): Command[] {
         const next = cleanAdjust({ ...(blur !== undefined ? plain : adjust), ...patch } as Adjust);
         put.push((next ? { ...rest, adjust: next } : rest) as CanvasObject);
       }
-      doc.commit(doc.transaction("Set effects", put));
+      doc.commit(doc.transaction("Set effects", [...put, ...(one?.kids ?? [])]));
       editor.changed();
-      return { ok: true, changed: put.map((x) => x.id), ...(most ? { note: "One number is more than such a small item can take: the most it can was set." } : {}) };
+      return { ok: true, changed: put.map((x) => x.id), ...(one ? { value: { group: one.holder.id } } : {}), ...(most ? { note: "One number is more than such a small item can take: the most it can was set." } : {}) };
     }, { words: "blur shadow drop inner glow soft shading airbrush feather effect texture grain noise paper canvas wool denim leather material surface" }),
     cmd("picture.insert", "Draw", "Insert a picture", "From a file, the library or its data", [
       { name: "path", type: "text", doc: "a picture file on this computer, its whole path: PNG, JPEG, WebP or GIF, at most 20 MB (the canvast tools read it)" }, { name: "asset", type: "text", doc: "or a picture already in the library, by its hash (library.search)" }, { name: "data", type: "json", doc: "or the file's bytes in base64 (a data: URL too)" }, X, Y,
@@ -416,6 +425,7 @@ export function drawCommands(h: DrawHost): Command[] {
       return { ok: true, value: { image, width: w, height, items: plural(t.ids.size, "item") } };
     }, { risk: "read", why: canvas, files: (o) => { const t = lookedAt(h.canvas(), { ...o, area: undefined }); return typeof t !== "string" && showsFiles(t); }, words: "look screenshot picture image view render preview check photo export" }),
     ...studyCommands(h, showsFiles),
+    ...transformCommands(h, placed),
     ...strandCommands(h, placed, { specs: NEAR, of: nearOf }),
     cmd("text.setWords", "Text", "Set the words", "Of texts already there, look kept", [{ ...ids, doc: "the texts" }, { name: "text", type: "text", doc: "the new words (Markdown: a line break alone joins two lines, an empty line between them starts a new one)", required: true }], (o) => {
       const { doc, editor } = h.canvas(), list = o["ids"] as string[], md = String(o["text"]).trim(), texts = list.map((id) => doc.get(id)).filter((x): x is TextObject => x?.kind === "text" && !x.locked);

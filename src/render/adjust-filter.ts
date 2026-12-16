@@ -62,6 +62,7 @@ function build(top: Adjust, id: string, blurPx = 0, ref = 0): string {
     const mainName = inner ? `${id}-main2` : `${id}-main`;
     if (drop) f.push(`<feColorMatrix in="${mainName}" type="matrix" values="${alphaOut}  0 0 0 1 0" result="${id}-al"/>` + shade(drop, `${id}-al`, "d") + `<feMerge><feMergeNode in="${id}-d"/><feMergeNode in="${mainName}"/></feMerge>`);
   }
+  if (!f.length) f.push(`<feOffset dx="0" dy="0"/>`); // (nothing a filter can say, a surface alone: the shape as it is, or an empty filter would hide it)
   // (room round the object, in percent of it, for what a shadow and a blur spread: three standard deviations)
   const r = Math.max(ref && (inner || drop) ? 60 : 0, blurPx ? Math.max(30, ref ? Math.ceil((300 * blurPx) / ref) : 0) : 0);
   const room = r ? ` x="-${r}%" y="-${r}%" width="${100 + 2 * r}%" height="${100 + 2 * r}%"` : ' x="0" y="0" width="100%" height="100%"';

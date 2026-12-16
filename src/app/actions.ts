@@ -48,14 +48,14 @@ import { remadePatterns } from "./pattern";
 import { buildNetwork, regionFillAt, withRegionFill } from "../doc/network";
 import { regionIn } from "../doc/boolean-group";
 import type { WidthProfile } from "../doc/stroker";
-import { angularCount, exportSvg } from "./svg-export";
+import { angularCount, meshCount, exportSvg } from "./svg-export";
 import { pdfVectorOf } from "./pdf-vector";
 import type { PdfVector } from "./pdf-vector";
 import type { ExportTarget } from "./export-render";
 import type { ObjectId } from "../doc/model";
 import { isMaskObject, maskMembers } from "../doc/masks";
 import { parseCssPaint } from "./css-paint";
-import { parseSvg } from "./svg-import";
+import { type SvgShape, parseSvg } from "./svg-import";
 import { piecesOf } from "../doc/path-pieces";
 import { NOTE_PAGE_PIXEL_W, backdropOffered, pivotOf } from "../doc/model";
 import { MAX_NAME_LENGTH, editSubs, inkStyle, expressObjectIn, homeObject, localBounds, newObjectId, pathSubs, strokePoints } from "../doc/model";
@@ -78,6 +78,7 @@ import { selectionKey, type EditorState } from "./editor-state";
 import type { ViewState } from "./view-state";
 import { dividable, selected } from "./actions/shared";
 import { releaseSheets } from "./actions/masks";
+import { asOne, outOfOne } from "../doc/one-group";
 // (groups of actions in modules of their own, B34: what they export is the app's as before)
 export * from "./actions/masks";
 export * from "./actions/gaps";
@@ -473,17 +474,28 @@ export function setFlagOn(doc: DocumentStore, editor: EditorState, ids: readonly
 /** Set the opacity of specific objects (the Layers panel's slider); one undo step. */
 export function setOpacityOn(doc: DocumentStore, editor: EditorState, ids: readonly string[], opacity: number, final = true): void {
   if (editor.blockEdit()) return;
-  const objs = ids.map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o && o.opacity !== opacity);
+  const objs = outOfOne((id) => doc.get(id), ids).map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o && o.opacity !== opacity);
   if (!final) return showReplaced(editor, objs.map((o) => ({ ...o, opacity })));
   editor.preview = { kind: "none" };
   if (objs.length) doc.commit(doc.transaction("Set opacity", objs.map((o) => ({ ...o, opacity }))));
   editor.changed();
 }
 
+/** Items faded or blended as one picture, not each by itself: one undo step. The sheet that holds them, or why not. */
+export function setLookAsOne(doc: DocumentStore, editor: EditorState, ids: readonly string[], look: { opacity?: number; blend?: BlendMode | null }): { holder: string } | string {
+  if (editor.blockEdit()) return "The canvas cannot be changed now.";
+  const one = asOne(doc, ids);
+  if (typeof one === "string") return one;
+  const { blend: was, ...bare } = one.holder, blend = look.blend === undefined ? was : look.blend;
+  doc.commit(doc.transaction("Set the look of a group", [{ ...bare, ...(blend ? { blend } : {}), ...(look.opacity !== undefined ? { opacity: Math.max(0.01, look.opacity) } : {}) } as PathObject, ...one.kids]));
+  editor.changed();
+  return { holder: one.holder.id };
+}
+
 /** Set the blend mode of specific objects (null = normal); one undo step (ADR 0047). */
 export function setBlendOn(doc: DocumentStore, editor: EditorState, ids: readonly string[], blend: BlendMode | null): void {
   if (editor.blockEdit()) return;
-  const objs = ids.map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o && (o.blend ?? null) !== blend);
+  const objs = outOfOne((id) => doc.get(id), ids).map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o && (o.blend ?? null) !== blend);
   if (!objs.length) return;
   doc.commit(
     doc.transaction(
@@ -1255,6 +1267,26 @@ export function commitOutline(doc: DocumentStore, editor: EditorState, patch: Ou
   const label = patch.align !== undefined ? "Outline position" : patch.dash !== undefined ? "Outline dashes" : patch.join !== undefined ? "Outline corners" : "Outline ends";
   doc.commit(doc.transaction(paths.length === 1 ? label : `${label} of ${paths.length} paths`, next));
   editor.changed();
+}
+
+/**
+ * An outline's width, ends, corners, dashes and place at once, lengths in px of which `ppuOf` gives how many one of an item's units is: one
+ * undo step, for the picked shapes that have an outline (or are given a width). Why not, or null.
+ */
+export function setStroke(doc: DocumentStore, editor: EditorState, p: OutlinePatch & { widthPx?: number; dashPx?: readonly [number, number] }, ppuOf: (id: string) => number): string | null {
+  if (editor.blockEdit()) return "The canvas cannot be changed now.";
+  const paths = lined(doc, editor).filter((o) => (p.widthPx ?? 0) > 0 || (o.stroke !== null && o.stroke !== undefined));
+  if (!paths.length) return "None of those has an outline: give a width, or paint.set one (a pen's stroke: stroke.setPen).";
+  const next = paths.map((o): PathObject | ImageObject => {
+    const { join: _j, cap: _c, align: _a, dash: had, dashOffset: _o, ...rest } = o, width = p.widthPx !== undefined ? p.widthPx / ppuOf(o.id) : (o.width ?? 0);
+    const dash = p.dash ?? (p.dashPx ? "dashed" : dashChoice(o as PathObject)), dots = p.dash === "dotted";
+    const look = lookFromChoices(p.join ?? joinChoice(o as PathObject), dots ? "round" : p.cap ?? capChoice(o as PathObject), p.align ?? alignChoice(o as PathObject), undefined, dash);
+    const own: StrokeLook = p.dashPx ? { dash: [p.dashPx[0] / ppuOf(o.id) / width, p.dashPx[1] / ppuOf(o.id) / width] } : p.dash === undefined && had ? { dash: had, ...(o.dashOffset ? { dashOffset: o.dashOffset } : {}) } : {};
+    return { ...rest, ...(p.widthPx !== undefined ? { width, stroke: o.stroke ?? newInk("#1f2329") } : {}), ...look, ...own } as PathObject | ImageObject;
+  });
+  doc.commit(doc.transaction(paths.length === 1 ? "Line style" : `Line style of ${paths.length} lines`, next));
+  editor.changed();
+  return null;
 }
 
 const paintKey = (p: Paint | null): string => JSON.stringify(p);
@@ -2313,11 +2345,13 @@ const svgPaths = (doc: DocumentStore, editor: EditorState): PathObject[] => sele
 /** The words that warn that an SVG holds a picture of an angular gradient (SVG has none), or null when none of the shapes has one. */
 export const angularWarning = (shapes: number): string | null => (shapes ? `${shapes === 1 ? "The angular gradient of 1 shape is" : `The angular gradients of ${shapes} shapes are`} saved as a picture inside the SVG: SVG has no angular gradient.` : null);
 
+const meshWarning = (shapes: number): string | null => (shapes ? `${shapes === 1 ? "The gradient mesh of 1 shape is" : `The gradient meshes of ${shapes} shapes are`} saved as a picture inside the SVG: SVG has no gradient mesh.` : null);
+const svgWarning = (paths: readonly PathObject[]): string | null => [angularWarning(angularCount(paths)), meshWarning(meshCount(paths))].filter(Boolean).join(" ") || null;
 /** The warning for the SVG of these export targets (see `angularWarning`). */
-export const svgWarningOfTargets = (ts: readonly ExportTarget[]): string | null => angularWarning(ts.reduce((n, t) => n + (t.vectors ? angularCount(t.vectors) : 0), 0));
+export const svgWarningOfTargets = (ts: readonly ExportTarget[]): string | null => svgWarning(ts.flatMap((t) => t.vectors ?? []));
 
 /** The warning for the SVG of the picked paths (Save as SVG, Copy as SVG, Save to library as SVG). */
-export const svgWarningOfSelection = (doc: DocumentStore, editor: EditorState): string | null => angularWarning(angularCount(svgPaths(doc, editor)));
+export const svgWarningOfSelection = (doc: DocumentStore, editor: EditorState): string | null => svgWarning(svgPaths(doc, editor));
 
 export const canExportSvg = (doc: DocumentStore, editor: EditorState): boolean => svgPaths(doc, editor).length > 0;
 
@@ -2381,7 +2415,7 @@ export function vectorisePictures(doc: DocumentStore, editor: EditorState, view:
 }
 
 /** The shapes of SVG text, placed (see `importSvg`), not in the document yet; null when it is not a drawing the app can read. */
-export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject, /** Its top left corner in px of the view, and the box it is fitted in (default: its own size). */ place?: { x: number; y: number; w?: number; h?: number; /** Fit what is drawn, not its page. */ content?: boolean }): CanvasObject[] | null {
+export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewState, text: string, over?: ImageObject, /** Its top left corner in px of the view, and the box it is fitted in (default: its own size). */ place?: { x: number; y: number; w?: number; h?: number; /** Fit what is drawn, not its page. */ content?: boolean; /** Filled with what the file has that did not come in. */ left?: string[] }): CanvasObject[] | null {
   const svg = parseSvg(text);
   if (!svg) return null;
   const cam = view.camera;
@@ -2421,21 +2455,32 @@ export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewSta
   // A turned picture turns its shapes about its own centre.
   const centre = over && { x: D.add(over.anchor.x, D.shift(D.fromNumber(over.w / 2), over.unit)), y: D.add(over.anchor.y, D.shift(D.fromNumber(over.h / 2), over.unit)) };
   const placed = (o: PathObject): PathObject => homeObject(normalizeUnit(over?.rot && centre ? rotateAbout(o, centre, over.rot) : o), doc.space) as PathObject;
-  // a clip-path of the drawing is a clipping mask (a sheet of the clip's shape, ADR 0108, 0144) that holds what it cuts, behind it
-  const masks = svg.clips.map((c, ci) => {
-    const first = svg.shapes.findIndex((s) => s.clip === ci);
+  const used = new Set(svg.shapes.flatMap((s) => (s.mask !== undefined ? [s.mask] : []))), skip = (s: SvgShape): boolean => s.maskOf !== undefined && !used.has(s.maskOf);
+  svg.shapes = svg.shapes.filter((s) => !skip(s));
+  // A clip path of the drawing is a clipping mask (a sheet of the clip's shape, ADR 0108, 0144) that holds what it cuts, behind it; a group whose
+  // look is one picture's, a sheet with no paint round it (doc/one-group.ts). One inside another is on it.
+  const inside = (s: SvgShape, h: number): boolean => { for (let i = s.holder; i !== undefined; i = svg.holders[i]!.up) if (i === h) return true; return false; };
+  const depth = (h: number): number => { let n = 0; for (let i = svg.holders[h]!.up; i !== undefined; i = svg.holders[i]!.up) n++; return n; };
+  const soft = (sigma: number | undefined, b: { minX: number; minY: number; maxX: number; maxY: number }): { adjust?: Adjust } => { const a = sigma ? cleanAdjust({ blur: Math.min(1600, (sigma / (0.02 * Math.max(b.maxX - b.minX, b.maxY - b.minY, 1e-9))) * 100) }) : undefined; return a ? { adjust: a } : {}; };
+  const holdIds = svg.holders.map(() => newObjectId());
+  const holds = svg.holders.map((h, hi) => {
+    const own = svg.shapes.filter((s) => inside(s, hi)), first = svg.shapes.findIndex((s) => inside(s, hi)), b = geometryBounds(own.flatMap((s) => s.sub)), blend = !h.clip && h.blend;
     return first < 0 ? null : placed({
-      ...base, id: newObjectId(), kind: "path", z: z0 + (first + 0.5) * step, opacity: 1, sub: toLocal(c.sub), fill: null, stroke: null, width: 1e-9,
-      container: { clip: true, mask: true, was: { fill: null, stroke: null } }, name: place ? c.name : `Clip ${ci + 1}`,
+      ...base, id: holdIds[hi]!, kind: "path", z: z0 + (first + 0.1 + 0.8 * (depth(hi) / 34)) * step, opacity: Math.max(0.01, h.opacity), sub: toLocal(h.clip ?? rectSubs(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY)), fill: null, stroke: null, width: 1e-9,
+      container: h.clip ? { clip: true, mask: true, was: { fill: null, stroke: null } } : { clip: false, mask: true, one: true }, name: place || !h.clip ? h.name : `Clip ${hi + 1}`,
+      ...(h.up !== undefined ? { parent: holdIds[h.up]! } : {}), ...(blend ? { blend } : {}), ...(h.clip ? {} : soft(h.blur, b)),
     } as PathObject);
   });
+  const maskGroup = svg.masks.map(() => newObjectId());
   let objs: CanvasObject[] = svg.shapes.map((s, i): PathObject => placed({
     ...base,
     id: newObjectId(),
     kind: "path",
     z: z0 + (1 + i) * step,
     opacity: s.opacity,
-    ...(s.clip !== undefined && masks[s.clip] ? { parent: masks[s.clip]!.id } : {}),
+    ...(s.holder !== undefined ? { parent: holdIds[s.holder]! } : {}),
+    ...(s.blend ? { blend: s.blend } : {}), ...soft(s.blur, geometryBounds(s.sub)),
+    ...(s.mask !== undefined ? { mask: { by: maskGroup[s.mask]!, ...svg.masks[s.mask]! } } : {}), ...(s.maskOf !== undefined ? { isMask: true as const, groups: [maskGroup[s.maskOf]!], groupNames: { [maskGroup[s.maskOf]!]: "Mask" } } : {}),
     sub: toLocal(s.sub),
     fill: s.fill,
     stroke: s.stroke,
@@ -2451,16 +2496,19 @@ export function svgShapes(doc: DocumentStore, editor: EditorState, view: ViewSta
   if (place) {
     const ids = new Map<number, string>(), size = new Map<number, number>();
     for (const s of svg.shapes) for (const [n] of s.within ?? []) size.set(n, (size.get(n) ?? 0) + 1);
+    // (a group with no name is one too, unless it only goes round all that is in another, or round the whole drawing)
+    const part = (parts: ReadonlyArray<readonly [number, string]>, k: number): boolean => !!parts[k]![1] || size.get(parts[k]![0])! < (k ? size.get(parts[k - 1]![0])! : svg.shapes.length);
     objs = objs.map((o, i) => {
-      const parts = svg.shapes[i]!.within ?? [], of = parts.filter(([n]) => size.get(n)! > 1).slice(0, 12);
-      const alone = parts.find(([n]) => size.get(n) === 1)?.[1]; // (a named part of one shape is that shape, by that name)
+      const parts = svg.shapes[i]!.within ?? [], of = svg.shapes[i]!.maskOf !== undefined ? [] : parts.filter(([n], k) => size.get(n)! > 1 && part(parts, k)).slice(0, 12);
+      const alone = parts.find(([n, name]) => name && size.get(n) === 1)?.[1]; // (a named part of one shape is that shape, by that name)
       if (alone) o = { ...o, name: alone };
       if (!of.length) return o;
       const groups = of.map(([n]) => ids.get(n) ?? ids.set(n, newObjectId()).get(n)!);
-      return { ...o, groups, groupNames: Object.fromEntries(of.map(([, name], k) => [groups[k]!, name])) } as CanvasObject;
+      return { ...o, groups, groupNames: Object.fromEntries(of.map(([, name], k) => [groups[k]!, name || "Group"])) } as CanvasObject;
     });
   }
-  objs = [...masks.filter((m): m is PathObject => m !== null), ...objs];
+  objs = [...holds.filter((m): m is PathObject => m !== null), ...objs];
+  place?.left?.push(...svg.left);
   return objs.length > 1 ? groupObjects(objs, over?.groups?.length ?? 0) : objs;
 }
 

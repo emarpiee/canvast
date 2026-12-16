@@ -102,6 +102,7 @@ import volumeX from "lucide-static/icons/volume-x.svg";
 import settingsIcon from "lucide-static/icons/settings.svg";
 import download from "lucide-static/icons/download.svg";
 import hand from "lucide-static/icons/hand.svg";
+import handGrab from "lucide-static/icons/hand-grab.svg";
 import pointer from "lucide-static/icons/mouse-pointer-2.svg";
 import pencil from "lucide-static/icons/pencil.svg";
 import lasso from "lucide-static/icons/lasso.svg";
@@ -428,6 +429,7 @@ export const ICONS = {
   volume: clean(volume2),
   volumeOff: clean(volumeX),
   hand: clean(hand),
+  handGrab: clean(handGrab),
   pointer: clean(pointer),
   pencil: clean(pencil),
   lasso: clean(lasso),

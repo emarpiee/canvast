@@ -472,6 +472,15 @@ test("Space held pans; a Space whose release went to another window lets go once
   await p.keyboard.down(" ");
   await repeat();
   await expect(p.locator(".is-hand")).toHaveCount(1);
+  // (canvast's own hands, open and closed: a system without those cursors showed the arrow)
+  const cursor = (): Promise<string> => p.locator("#canvas").evaluate((c) => getComputedStyle(c).cursor);
+  const open = await cursor();
+  expect(open).toMatch(/^url\(.*\) 14 14, grab$/);
+  await p.mouse.move(420, 280);
+  await p.mouse.down();
+  expect(await cursor()).toMatch(/^url\(.*\) 14 14, grabbing$/);
+  await p.mouse.up();
+  expect(await cursor()).toBe(open);
   const before = await app.camera();
   await app.drag({ x: 380, y: 260 }, { x: 480, y: 300 }, 5);
   expect(await app.camera(), "held: a drag pans").not.toEqual(before);

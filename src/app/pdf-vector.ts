@@ -91,6 +91,7 @@ export function pdfVectorOf(paths: readonly PathObject[], space: FrameSpace, wPt
     const o = p.o;
     if (o.mask || o.adjust || o.net || o.profile || o.arrowStart || o.arrowEnd || o.align || (o.blend && !BLENDS[o.blend])) return null;
     if (o.stroke !== null && typeof o.stroke !== "string") return null;
+    if (o.container?.one || (o.fill && typeof o.fill !== "string" && o.fill.type === "linear" && o.fill.mesh)) return null; // (a mesh, or a group as one picture: drawn as a picture)
     if (isTexture(o.fill)) return null; // (a picture or objects: this page is drawn as a picture)
     if (o.fill !== null && o.stroke !== null && o.opacity < 1) return null; // (a group's opacity is not two opacities)
     const subs = mapSubs(p.subs, (x, y) => [(x - minX) * sc, (y - minY) * sc]);

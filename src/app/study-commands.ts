@@ -1,11 +1,11 @@
 import type { Command, OptionSpec, Options, Result } from "../commands/types";
 import { REASON } from "../commands/types";
-import { screenToWorld } from "../core/camera";
+import { screenToWorld, worldToScreen } from "../core/camera";
 import { extractPalette } from "../assets/extract-palette";
 import { plural } from "../doc/plural";
 import type { ObjectId } from "../doc/model";
 import type { DrawHost } from "./draw-commands";
-import { type Drawing, pictureTarget, sheetView } from "./draw-items";
+import { CANVAS, type Drawing, pictureTarget, sheetView } from "./draw-items";
 import type { ExportTarget } from "./export-render";
 
 /**
@@ -23,14 +23,14 @@ const GRID = 8;
 export const AREA: OptionSpec = { name: "area", type: "json", doc: "only this part: [x, y, width, height] in px of the sheet at 100% (no sheet: of the view), with everything in it" };
 const str = (o: Options, k: string): string | undefined => (typeof o[k] === "string" && (o[k] as string).trim() ? (o[k] as string) : undefined);
 const num = (o: Options, k: string): number | undefined => (typeof o[k] === "number" ? (o[k] as number) : undefined);
-const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length === n && v.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 1e6);
+const numbers = (v: unknown, n: number): v is number[] => Array.isArray(v) && v.length === n && v.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 1e9);
 const fail = (error: string): Result => ({ ok: false, error });
 
 /** The part of the canvas a command looks at (`ids`, `sheet`, `area`), or why there is none. */
 export function lookedAt(c: Drawing, o: Options): ExportTarget | string {
   const sheet = str(o, "sheet"), ids = Array.isArray(o["ids"]) ? (o["ids"] as string[]) : null, a = o["area"];
   if (a !== undefined && !(numbers(a, 4) && a[2]! > 0 && a[3]! > 0)) return "area is [x, y, width, height] in px, its width and height over 0.";
-  const whole = pictureTarget(c, ids ?? (sheet ? [sheet] : null));
+  const whole = pictureTarget(c, ids ?? (sheet && sheet !== CANVAS ? [sheet] : null));
   if (!whole) return "There is nothing to see: none of those items is on this canvas, or they are hidden.";
   if (a === undefined) return whole;
   const [x, y, w, h] = a as [number, number, number, number], v = sheet ? sheetView(c, sheet) : null;
@@ -38,7 +38,7 @@ export function lookedAt(c: Drawing, o: Options): ExportTarget | string {
   const part = (): ExportTarget => {
     const { camera, viewport, frame } = c.view;
     // (the view's own list holds only what is on the screen: an area may lie beside it)
-    const all = ids || sheet ? whole.ids : new Set<ObjectId>([...c.doc.all()].filter((i) => !i.hidden).map((i) => i.id));
+    const all = ids || (sheet && sheet !== CANVAS) ? whole.ids : new Set<ObjectId>([...c.doc.all()].filter((i) => !i.hidden).map((i) => i.id));
     return { ...whole, kind: "selection", frame, min: screenToWorld(camera, viewport, { x, y }), max: screenToWorld(camera, viewport, { x: x + w, y: y + h }), ids: all, ratio: w / h, vectors: null, original: null };
   };
   return v ? c.view.through(v.camera, part) : part();
@@ -124,9 +124,9 @@ export function studyCommands(h: DrawHost, showsFiles: (t: ExportTarget | null) 
           const d = differenceOf(await pixels(a, w, height, "white"), await pixels(b, w, height, "white"), w, height);
           out.width = w, out.height = height;
           out.getContext("2d")!.putImageData(new ImageData(d.picture, w, height), 0, 0);
-          const image = await pictureValue(out, false), box = boxOf(c(), o) ?? [0, 0, w, height];
+          const image = await pictureValue(out, false), at = boxOf(c(), o, a), box = at?.box ?? [0, 0, w, height];
           const r = (v: number): number => Math.round(v * 10) / 10;
-          return image ? { ok: true, value: { image, width: w, height, differs: d.differs, most: d.places.slice(0, 5).filter((p) => p.differs > 1).map((p) => ({ area: [r(box[0]! + (p.col * box[2]!) / GRID), r(box[1]! + (p.row * box[3]!) / GRID), r(box[2]! / GRID), r(box[3]! / GRID)], differs: p.differs })) }, note: `differs: 0 the same, 100 black against white. most: where, in px of the ${boxOf(c(), o) ? (str(o, "sheet") ? "sheet" : "view") : "picture"}.${shapes.note ? ` ${shapes.note}` : ""}` } : fail("The picture could not be made.");
+          return image ? { ok: true, value: { image, width: w, height, differs: d.differs, ...(at ? { sheet: at.on } : {}), most: d.places.slice(0, 5).filter((p) => p.differs > 1).map((p) => ({ area: [r(box[0]! + (p.col * box[2]!) / GRID), r(box[1]! + (p.row * box[3]!) / GRID), r(box[2]! / GRID), r(box[3]! / GRID)], differs: p.differs })) }, note: `differs: 0 the same, 100 black against white. most: where, in px of the ${at ? "sheet named here, for area in read.image" : "picture"}.${shapes.note ? ` ${shapes.note}` : ""}` } : fail("The picture could not be made.");
         }
         const gap = 12, height = Math.max(1, Math.min(PICTURE_MAX, Math.round((max - gap) / (a.ratio + b.ratio)))), wa = Math.max(1, Math.round(height * a.ratio)), wb = Math.max(1, Math.round(height * b.ratio));
         out.width = wa + gap + wb, out.height = height;
@@ -142,9 +142,10 @@ export function studyCommands(h: DrawHost, showsFiles: (t: ExportTarget | null) 
   ];
 }
 
-/** The place looked at in the px it was asked in: its area, or all of its sheet; null: the items' own box. */
-function boxOf(c: Drawing, o: Options): readonly number[] | null {
-  if (Array.isArray(o["area"])) return o["area"] as number[];
-  const v = str(o, "sheet") && !Array.isArray(o["ids"]) ? sheetView(c, str(o, "sheet")!) : null;
-  return v && [0, 0, v.width, v.height];
+/** Where a picture's part of the canvas is, in px of a sheet at 100%: the one asked for, else the one all the items are on, else the canvas; with which. */
+function boxOf(c: Drawing, o: Options, t: ExportTarget): { on: string; box: readonly [number, number, number, number] } | null {
+  const up = new Set((Array.isArray(o["ids"]) ? (o["ids"] as string[]) : []).map((id) => c.doc.get(id)?.parent)), one = up.size === 1 ? [...up][0] : undefined;
+  const on = str(o, "sheet") ?? one ?? CANVAS, v = sheetView(c, on);
+  if (!v || t.frame !== v.camera.f) return null;
+  return c.view.through(v.camera, () => { const a = worldToScreen(c.view.camera, c.view.viewport, t.min), b = worldToScreen(c.view.camera, c.view.viewport, t.max); return { on, box: [a.x, a.y, b.x - a.x, b.y - a.y] as const }; });
 }

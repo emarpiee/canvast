@@ -53,6 +53,8 @@ export interface CanvasActions {
   /** Make a shape, a sheet or a text in the box `b` (px of the view), as its tool makes it, selected. Whether it could. */
   make(kind: MakeKind, b: { x: number; y: number; w: number; h: number }, text: string, paint: { fill?: Paint | null; stroke?: Paint | null }, outline?: { widthPx?: number; dash?: DashChoice }, own?: MakeOwn): boolean;
   /** `fn` with px measured from this sheet's corner at 100% (and its size), instead of the view's: what it gives, or null when it is no sheet. */
+  /** The free place nearest beside an item or group, for something this big, in px of the canvas at 100%. */
+  freePlace(near: string, side: "right" | "left" | "below" | "above", gap: number, w: number, h: number): { x: number; y: number } | null;
   onSheet<T>(id: string, fn: (size: { width: number; height: number }) => T): T | null;
   /** The font a text is set in by a name: its id (null: the one built in), or what is wrong. */
   fontId(name: string): Promise<{ id: string | null } | { error: string }>;
@@ -221,7 +223,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
   const item = (id: string, group: string, title: string, hint: string, fn: () => void | Promise<void>, why: () => string | null = picked, extra: Partial<Command> = {}): Command =>
     cmd(id, group, title, hint, "edit", why, onItems(fn), { options: [IDS], ...extra });
 
-  const FROM_SHEET: OptionSpec = { name: "sheet", type: "id", doc: "measure from this sheet's corner, in its px at 100%, instead of the view" };
+  const FROM_SHEET: OptionSpec = { name: "sheet", type: "id", doc: "measure from this sheet's corner, in its px at 100%, instead of the view; or \"canvas\": the canvas itself at 100%, from a point that never moves" };
   const onSheetOf = (o: Options, fn: () => string | null): string | null => {
     if (typeof o["sheet"] !== "string") return fn();
     const r = a.onSheet(o["sheet"], () => ({ error: fn() }));
@@ -324,12 +326,20 @@ export function canvasCommands(a: CanvasActions): Command[] {
           own.assetId = f.id;
         }
       } else if (o["font"] !== undefined || o["size"] !== undefined) return { ok: false, error: "font and size are a text's." };
-      const sheet = typeof o["sheet"] === "string" ? o["sheet"] : undefined;
+      let sheet = typeof o["sheet"] === "string" ? o["sheet"] : undefined;
+      if (typeof o["near"] === "string") {
+        if (sheet !== undefined || o["x"] !== undefined || o["y"] !== undefined) return { ok: false, error: "near finds the place: leave out sheet, x and y." };
+        const near = o["near"], w = typeof o["w"] === "number" ? o["w"] : o["kind"] === "text" ? 320 : 240, h = typeof o["h"] === "number" ? o["h"] : 160;
+        const at = here(() => a.freePlace(near, (o["side"] as "right") ?? "right", typeof o["gap"] === "number" ? o["gap"] : 80, Math.abs(w), Math.abs(h)));
+        if (!at) return { ok: false, error: `No item or group "${near}" on this canvas.` };
+        o = { ...o, ...at, w, h, units: "full" };
+        sheet = "canvas";
+      }
       return here((): Result => (sheet === undefined ? makeItem(o, a.viewSize(), own) : a.onSheet(sheet, (size) => makeItem(o, size, { ...own, sheet })) ?? { ok: false, error: `"${sheet}" is not a sheet on this canvas.` }));
     }, { options: [
       { name: "kind", type: "choice", doc: "what to make", choices: MAKE_KINDS, required: true },
-      { name: "x", type: "number", doc: "its left, in px of the view, or of the sheet (default: centred)", min: -100000, max: 100000 },
-      { name: "y", type: "number", doc: "its top, in px of the view, or of the sheet (default: centred)", min: -100000, max: 100000 },
+      { name: "x", type: "number", doc: "its left, in px of the view, or of the sheet (default: centred)", min: -1e9, max: 1e9 },
+      { name: "y", type: "number", doc: "its top, in px of the view, or of the sheet (default: centred)", min: -1e9, max: 1e9 },
       { name: "w", type: "number", doc: "its width in px (default 240; a line goes from x, y to x + w, y + h)", min: -100000, max: 100000 },
       { name: "h", type: "number", doc: "its height in px (default 160)", min: -100000, max: 100000 },
       { name: "units", type: "choice", doc: "what w and h are: view (default: px as the view is zoomed now) or full (px at 100%, whatever the zoom)", choices: ["view", "full"] },
@@ -341,6 +351,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
       { name: "font", type: "text", doc: "a text's font by its family or name (read.fonts)" },
       { name: "size", type: "number", doc: "a text's letter size in px (default: the Text tool's)", min: 1, max: 2000 },
       SHEET,
+      { name: "near", type: "id", doc: "in the free room nearest beside this item, sheet or group, over nothing, in place of x and y (w and h are then px at 100%)" }, { name: "side", type: "choice", doc: "which side of it (default right)", choices: ["right", "left", "below", "above"] }, { name: "gap", type: "number", doc: "px between them at 100% (default 80)", min: 0, max: 100000 },
       { name: "name", type: "text", doc: "its layer name" },
       { name: "opacity", type: "number", doc: "0.01 to 1 (default 1)", min: 0.01, max: 1 },
     ], words: "add new draw create shape rectangle ellipse line star sheet frame text" }),
@@ -352,10 +363,10 @@ export function canvasCommands(a: CanvasActions): Command[] {
       return error ? { ok: false, error } : { ok: true };
     }, { options: [
       { name: "ids", type: "ids", doc: "the items, or groups by their ids", required: true },
-      { name: "x", type: "number", doc: "their box's left, in px of the view", min: -100000, max: 100000 },
-      { name: "y", type: "number", doc: "their box's top, in px of the view", min: -100000, max: 100000 },
-      { name: "dx", type: "number", doc: "or how far right, in px", min: -100000, max: 100000 },
-      { name: "dy", type: "number", doc: "or how far down, in px", min: -100000, max: 100000 },
+      { name: "x", type: "number", doc: "their box's left, in px of the view", min: -1e9, max: 1e9 },
+      { name: "y", type: "number", doc: "their box's top, in px of the view", min: -1e9, max: 1e9 },
+      { name: "dx", type: "number", doc: "or how far right, in px", min: -1e9, max: 1e9 },
+      { name: "dy", type: "number", doc: "or how far down, in px", min: -1e9, max: 1e9 },
       FROM_SHEET,
     ], words: "move place position put drag left top" }),
     cmd("item.size", "Edit", "Size items", "A width and a height on the view", "edit", writable(canvas), (o) => {
@@ -378,7 +389,7 @@ export function canvasCommands(a: CanvasActions): Command[] {
     cmd("read.items", "Read", "List the items", "Their id, kind, name and place on the view", "read", canvas, (o) => {
       const { rows, total } = a.items(listed(o), o), from = Number(o["offset"] ?? 0);
       return { ok: true, value: { items: o["brief"] === true ? rows.map(({ id, kind, name }) => ({ id, kind, name })) : rows, total }, ...(rows.length < total ? { note: rows.length ? `${from + 1} to ${from + rows.length} of ${total}${from + rows.length < total ? `: the next from offset ${from + rows.length}` : ""}.` : `There are only ${total}.` } : {}) };
-    }, { unlisted: true, files: (o) => a.items(listed(o), o).rows.some((r) => r.kind === "image"), options: [{ name: "all", type: "boolean", doc: `every item of the canvas, not only those on the view (at most ${ITEMS_MAX.toLocaleString()} at once)` }, { name: "sheet", type: "id", doc: "only what is on this sheet, on the sheets on it too" }, { name: "kind", type: "text", doc: "only this kind: text, stroke, path, image, sheet, rect, ellipse, line, polygon, star" }, { name: "filter", type: "text", doc: "only those with all these words in their name" }, { name: "limit", type: "number", doc: `how many at most (default ${ITEMS_MAX.toLocaleString()})`, min: 1, max: ITEMS_MAX }, { name: "offset", type: "number", doc: "from which one, for the next part of a long list (default 0)", min: 0, max: 1e7 }, { name: "brief", type: "boolean", doc: "only id, kind and name" }] }),
+    }, { unlisted: true, files: (o) => a.items(listed(o), o).rows.some((r) => r.kind === "image"), options: [{ name: "all", type: "boolean", doc: `every item of the canvas, not only those on the view (at most ${ITEMS_MAX.toLocaleString()} at once)` }, { name: "sheet", type: "id", doc: "only what is on this sheet, on the sheets on it too; \"canvas\": only what is on no sheet, each with its boxOnCanvas, in px of the canvas at 100%" }, { name: "kind", type: "text", doc: "only this kind: text, stroke, path, image, sheet, rect, ellipse, line, polygon, star" }, { name: "filter", type: "text", doc: "only those with all these words in their name" }, { name: "limit", type: "number", doc: `how many at most (default ${ITEMS_MAX.toLocaleString()})`, min: 1, max: ITEMS_MAX }, { name: "offset", type: "number", doc: "from which one, for the next part of a long list (default 0)", min: 0, max: 1e7 }, { name: "brief", type: "boolean", doc: "only id, kind and name" }] }),
     cmd("read.selection", "Read", "List selected items", "Their id, kind, name and place on the view", "read", canvas, () => {
       const { rows, total } = a.items("selection");
       return { ok: true, value: { items: rows, total } };

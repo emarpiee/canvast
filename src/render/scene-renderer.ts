@@ -232,7 +232,7 @@ export function drawObjects(
     const paintAdj = (c: CanvasRenderingContext2D): void => {
       const a = po.obj.adjust;
       const kids = groups.get(po);
-      if (kids && a) {
+      if (kids) {
         // (the box takes in what shows of the things on it: a sheet that does not cut them is adjusted as far as they go; one that covers the
         // view as far as the view goes)
         let box = po.box;
@@ -241,10 +241,10 @@ export function drawObjects(
           if (b) box = { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) };
         }
         if (po.cover) box = { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height };
-        drawAdjusted(c, { ...po, box }, a, (g) => {
+        drawAdjusted(c, { ...po, box }, a ?? {}, (g) => {
           paintOne(g, po, false);
           if (drawObjects(g, kids, assets, vp, dpr, theme, undefined, lod)) pending = true;
-        });
+        }, true, (po.obj as PathObject).container?.one ? po.obj.opacity : 1);
         return;
       }
       if (isBackdrop(po.obj)) {

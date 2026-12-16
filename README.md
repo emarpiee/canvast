@@ -3040,7 +3040,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Comic pages | Panels are convex: an L-shaped panel is two panels |
 | AI agents | In alpha: command options and answers may change between versions; many commands work only on what is selected |
 | AI agents | With no window only through the desktop app and the canvast tools; in a browser, canvast must be open |
-| AI agents | `svg.insert` as shapes leaves out the SVG's texts and pictures (as a picture it keeps them, in the library), and `<pattern>` fills; its text, and a path's, is 100,000 characters at most |
+| AI agents | `svg.insert` as shapes leaves out the SVG's texts and pictures (as a picture it keeps them, in the library), and `<pattern>` fills, arrow heads, filters other than a plain blur and the rules of a `<style>`; the answer names what was left out. Its text, and a path's, is 100,000 characters at most |
 | AI agents | `read.image` is 2,000 px on its longest side at most; a big one with photos comes as JPEG. An agent started before canvast was updated must be started again to see pictures |
 | AI agents | The canvast tools need Node.js 20 or later |
 | AI agents | On a canvas you do not have open, an agent draws, edits, reads and sees; the clipboard, exports, picture adjustments, bookmarks and comic pages are for the open one. Its undo steps there last while canvast keeps the canvas ready (the last three) |
@@ -3049,10 +3049,11 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Concealed folders | A view filter, not privacy: no password, nothing encrypted, the files stay readable on the disk. The canvas's font list and texture picker still offer their items |
 | Adjustment shapes | In an SVG, what is under one is written again through its filter; made into shapes again, it comes back as a plain path |
 | Saturation in SVG and video | An SVG and a playing video or GIF keep a colour's luminance when they take its colour away or place it on a gradient map, not how light it looks: the grey of a strong colour can differ a little from the canvas's |
-| Blur types, pixelate | An SVG writes a motion, zoom, spin or one-sided blur as a soft one (its advanced settings with it) and leaves out pixelate and the surface; a playing video or GIF shows a soft blur, no pixelate and no surface |
+| Blur types, pixelate | An SVG writes a motion, zoom, spin or one-sided blur as a soft one (its advanced settings with it) and leaves out pixelate; a surface on a shape's fill is a repeated picture; a playing video or GIF shows a soft blur, no pixelate and no surface |
 | Surface | Kept as a share of the item's size; seen from so far that one repeat is under 24 px, it is not drawn |
 | Colours along a pen's line | By command only (`colors`, `fade`); outlined or made a path, the line has one colour |
-| Gradient mesh | Made by command only: in the colour picker it shows as a gradient of its top and bottom colours, and a change there makes it one. An SVG or a PDF has that gradient in its place |
+| Gradient mesh | Made by command only: in the colour picker it shows as a gradient of its top and bottom colours, and a change there makes it one. An SVG holds a picture of it; a PDF of it is a picture |
+| Skew and perspective | Not for texts (make them shapes first), pictures and sheets; by command only |
 | Pictures by path | Only through the canvast tools, which read the file on the agent's own computer; 20 MB at most |
 | Text in a shape | While typing, the lines are straight, in a box in the shape; they take the shape's flow when you finish |
 | Text in a shape | A text moved on its own goes back into its shape; on a turned balloon the words stay upright |
@@ -3065,7 +3066,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Varied fills | Repeat after 16 to 31 cells |
 | Pattern | No rotated sheets; at most 600 shapes |
 | Auto layout | A masonry and justified rows resize the objects; a turned sheet has none; a sort rule cannot order by colour |
-| SVG import | No text, patterns or masks from inside an SVG |
+| SVG import | No text, patterns or markers from inside an SVG |
 | Adjustments and shadows | Not on a playing video or GIF; only shapes keep them in SVG |
 | Boolean groups | No per-corner radii |
 | Fill gaps | Only closed places, or slits under the closing distance |
@@ -3090,7 +3091,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Varied fills | The copies of a varied texture repeat after a block of 16 to 31 cells |
 | Pattern | A rotated sheet or shape is refused. A result is at most 600 shapes. Ungrouping a pattern, or moving one of its shapes out of its group, ends its link with the panel (the shapes stay as ordinary ones). Resizing the sheet makes the pattern again at the new size from its settings and seed, so a generator whose layout depends on the size (how many waves fit, say) can place its shapes differently |
 | Auto layout | A turned sheet cannot have one. A masonry and justified rows resize the items to their places: a pen stroke and a turned object are scaled as a whole, text only gets wider (it wraps again). A grid places spanning items row by row in order, so a hole a big item leaves is not filled by a later small one. A sort rule orders by what the canvas holds (a picture's name as placed and when its file came into the library, a text's first words, size, kind), not by colour; a picture placed before it kept its date gets it from the library when a date order is chosen. Lengths of a saved layout style are px as seen when it was saved |
-| SVG import | Text, patterns and masks inside an SVG are not imported; a dropped SVG file is placed as a picture (make a vector copy to edit it) |
+| SVG import | Text, patterns, markers and filters other than a plain blur inside an SVG are not imported; a dropped SVG file is placed as a picture (make a vector copy to edit it) |
 | Adjustments and shadows | Shadows are not shown on a video or GIF while it plays. Adjustments (and shadows) are written to an exported SVG only for shapes (not pen strokes or text), as an SVG filter that matches the canvas closely but not exactly (curves, levels and the gradient map are sampled; grain differs). A shape bigger than about 8 million pixels on screen is drawn unadjusted. Grain on a shape is fixed to the screen pixels, not to the shape |
 | Boolean groups | Per-corner radii on a boolean result are not available |
 | Fill gaps | Only places closed in on every side, or by slits narrower than the closing distance (on the screen, at the zoom you are at), are gaps; a wider opening leaves the place unfilled |
@@ -3100,7 +3101,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Adjustment shapes | SVG cannot read what lies behind a shape: an exported SVG writes what is under an adjustment shape again, through its adjustments, cut by its outline (other programs show it as on the canvas). Made into shapes again in this app, the copy is left out and the adjustment shape comes back as a plain path, which cannot be one. A blur over a large, busy area is drawn again whenever what is under it changes |
 | Adjustment shapes over much of the view | A blur or sharpen still slows panning a little (a frame about 25 to 40 ms on a test machine); grain, pixelate and the colour adjustments pan smoothly |
 | Saturation in SVG and video | A filter cannot measure OKLab lightness: an exported SVG and a playing video or GIF take saturation away (and place colours on a gradient map) by luminance in linear light, the closest a filter comes. A strong colour's grey can then differ a little from the one on the canvas, which keeps its OKLab lightness |
-| Blur types, pixelate | SVG has only a soft blur: a motion, zoom, spin or one-sided blur is written as a soft one of the same width, and pixelate and the surface are left out (the exported picture formats draw both). A playing video or GIF is adjusted by the browser's own filter, which has a soft blur only and no pixelate; its paused frame shows them |
+| Blur types, pixelate | SVG has only a soft blur: a motion, zoom, spin or one-sided blur is written as a soft one of the same width, and pixelate is left out (the exported picture formats draw both). A playing video or GIF is adjusted by the browser's own filter, which has a soft blur only and no pixelate; its paused frame shows them |
 | Clipboard | Ctrl+C keeps the real objects for pasting back only while nothing else was copied: a picture copied for other apps pastes back as the objects only if the window kept the focus and the app copied nothing else in between (otherwise it comes back as a new picture, and shapes as an SVG import or a picture). A copy of a single picture, GIF or video is one PNG (a GIF or video is its current frame); files such as audio and PDF cannot be put on the system clipboard by a web page; Cut puts text only |
 | Video | Only what the built-in browser engine plays: HEVC (H.265) video, the format of many phones, does not play in the desktop app or in most browsers (the viewer says so; *Open externally* plays it in the system's player), and shows as a card on Firefox for Android (it still plays from the player) |
 
@@ -3398,7 +3399,13 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `picture.insert` | A picture from a file (`path`), from the library (`asset`) or from its data (PNG, JPEG, WebP, GIF), `locked` and see-through if wanted, to draw over. Its file goes into the library, so canvast asks you first |
 | `picture.trace` | A picture as flat colour shapes over it: 2 to 32 colours, three levels of detail |
 | `item.setEffects` | Blur, a drop shadow and an inner shadow, for soft shading, as shares of each item's size or in px (`unit`), so a small item is as soft as a large one; `towards` makes a blur soft on one side only; `surface` gives the fill a material |
-| `item.setStrokeStyle` | The ends, corners and dashes of lines already drawn, and where an outline lies on the edge |
+| `item.setStroke` | The width, ends, corners and dashes of lines already drawn, in px of the sheet, and where an outline lies on the edge |
+| `item.transform` | Skew, or perspective by where four corners go, for shapes, paths and pen strokes: a label on a wall, a sign seen from the side |
+| `"sheet": "canvas"` | In any command that takes a sheet: px of the canvas at 100% from a point that never moves, whatever the view shows. `item.create` with `near` finds the free room beside an item |
+| `clipTo` | What is drawn or inserted shows only inside a shape, which stays as it is: folds and shadows that end at its edge |
+| `"as": "group"` | In `layer.setOpacity`, `layer.setBlend` and `item.setEffects`: the items are faded, blended or blurred as one picture, with no overlap or seam seen |
+| `"unit": "px"` | Line widths, corners and letter sizes in px of the sheet at 100%, not as seen now |
+| `command_batch` | `undo: "one"`: all of it one undo step; `all_or_nothing`: taken back when one step fails |
 | `text.setWords` | Other words in a text already there, its look kept |
 | `item.rotate` | Items turned `by` an angle, or each set `to` one |
 | `item.move` | Items (`ids`) to a place on the view (`x`, `y`) or by an amount (`dx`, `dy`), one undo step |

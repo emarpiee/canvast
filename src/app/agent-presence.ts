@@ -12,6 +12,7 @@ import { commands } from "../commands/registry";
 import { controlOf, showAgentPointer } from "../ui/agent-pointer";
 import type { Command, RunContext } from "../commands/types";
 import type { AgentCanvases, AgentPlace, AskPerson } from "./agent-canvases";
+import { onStage } from "../canvas/focus";
 import { type AgentSession, type AgentSessions, agentSaid } from "./agent-sessions";
 import { type MenuItem, openMoreMenu } from "../ui/more-menu";
 import { type GroupsOf, type Touched, answer, mountAgentLink, short } from "./agent-link";
@@ -227,18 +228,23 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
     }
     return { groups: [...groups.values()], loose };
   };
+  const lastStep = (doc: DocumentStore) => doc.lastTransaction;
   const agentCall = async (method: string, params: unknown, readOnly: boolean): Promise<unknown> => {
-    const p = (params ?? {}) as { agent?: unknown; session?: unknown; canvas?: unknown; id?: unknown; options?: Record<string, unknown> };
+    const p = (params ?? {}) as { agent?: unknown; session?: unknown; canvas?: unknown; id?: unknown; options?: Record<string, unknown>; undo?: unknown; allOrNothing?: unknown };
+    if (p.allOrNothing === true) (params as { stopOnError?: boolean }).stopOnError = true;
     // (tools older than sessions: one agent for each name)
     const named = typeof p.agent === "string" ? p.agent : "", agent = d.sessions.of(typeof p.session === "string" && p.session ? p.session : `name:${named}`, named);
     params = { ...p, agent: agent.name, session: agent.id };
     const asked = typeof p.canvas === "string" && p.canvas.trim() ? p.canvas.trim() : undefined;
     const seen = new Map<DocumentStore, () => Touched>();
+    // (a batch asked for as one: each canvas it works on, with the agent's last step there before it)
+    const whole = method === "batch" && (p.allOrNothing === true || p.undo === "one"), began = new Map<DocumentStore, { place: AgentPlace; mark: ReturnType<typeof lastStep> }>();
     let on: AgentPlace | null = null;
     const at: RunContext["at"] = async (c, _id, options) => {
       const place = await canvases.place(c, agent, asked, options);
       if (typeof place === "string") return place;
       on = place;
+      if (whole && !began.has(place.view.doc)) began.set(place.view.doc, { place, mark: onStage(place.view, () => lastStep(place.view.doc)) });
       if (!seen.has(place.view.doc)) seen.set(place.view.doc, watchItems(place.view.doc, place.view.view));
       return {
         where: place.canvas?.name,
@@ -263,6 +269,13 @@ export function mountAgentPresence(d: AgentPresenceDeps): { agentCall(method: st
     d.sessions.changed();
     try {
       result = await (method === "list" ? canvases.listed(run) : run());
+      const all = result as { ok: boolean; results?: unknown } | undefined;
+      for (const [on, { place, mark }] of began) {
+        const back = p.allOrNothing === true && !all?.ok;
+        onStage(place.view, () => (back ? on.dropSince(mark) : on.joinSince(mark, "Several changes")));
+        await place.done({ ok: true });
+        if (back) result = { ok: false, completed: 0, note: "One step failed, so what the others did on the canvas was taken back (saved styles, settings and library files are not).", ...(all?.results ? { results: all.results } : {}) };
+      }
     } catch (e) {
       agentRan(method, params, { ok: false, error: (e as Error)?.message ?? String(e) }, "", agent.name);
       throw e;

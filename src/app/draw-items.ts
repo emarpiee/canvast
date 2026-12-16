@@ -108,6 +108,12 @@ export function inStroke(c: Drawing, o: CanvasObject): { px: number; at(x: numbe
   return p && p.ppu > 0 && Number.isFinite(p.ppu) ? { px: 1 / p.ppu, at: (x, y) => ({ x: D.toNumber(D.add(p.lx, fromPx(p, x - p.cx))), y: D.toNumber(D.add(p.ly, fromPx(p, y - p.cy))) }) } : null;
 }
 
+/** An item's own numbers as px of the view, and back; null: too deep or far to say so. */
+export function inPx(c: Drawing, o: CanvasObject): { out(x: number, y: number): [number, number]; back(x: number, y: number): [number, number] } | null {
+  const p = projectionIn(c, o), back = p && inStroke(c, o);
+  return p && back ? { out: (x, y) => [exactX(p, x), exactY(p, y)], back: (x, y) => { const q = back.at(x, y); return [q.x, q.y]; } } : null;
+}
+
 /** The sheet under a point of the view (what is drawn there goes on it, as by hand). */
 export function sheetUnder(c: Drawing, x: number, y: number): ObjectId | undefined {
   const list = visibleObjects(c.doc, c.index, c.editor, c.view.frameCamera, c.view.viewport);
@@ -119,7 +125,15 @@ export function sheetUnder(c: Drawing, x: number, y: number): ObjectId | undefin
 }
 
 /** The view a sheet's own numbers are read in: its corner at (0, 0), one px for each unit of its canvas (its px at 100%), and its size. */
+/** In place of a sheet's id: the canvas itself, its px at 100% from a point of its own that never moves, whatever the view shows. */
+export const CANVAS = "canvas";
+/** The sheet a new item goes on: the one it is measured from, none on the canvas itself. */
+const onto = (sheet: ObjectId | undefined, or: () => ObjectId | undefined): ObjectId | undefined => (sheet === CANVAS ? undefined : (sheet ?? or()));
 export function sheetView(c: Drawing, id: ObjectId): { camera: FrameCamera; width: number; height: number } | null {
+  if (id === CANVAS) {
+    const { width, height } = c.view.viewport;
+    return { camera: { f: c.doc.space.world, x: D.fromNumber(width / 2), y: D.fromNumber(height / 2), z: 0, pz: 0 }, width, height };
+  }
   const o = c.doc.get(id);
   if (!isContainer(o)) return null;
   const b = geometryBounds(pathSubs(o)), at = localToWorld(o, b.minX, b.minY);
@@ -151,7 +165,7 @@ export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: Object
       frame: view.frame, anchor: screenToWorld(cam, view.viewport, { x: x0, y: y0 }), unit: -cam.zi,
       points: xy.map((v, i) => (v - (i % 2 ? y0 : x0)) / f), width: l.widthPx / f, color: l.color ?? newInk(editor.penColor), kind: l.pen, px: 1 / f,
       ...(pressure ? { pressure } : {}), ...(l.taper ? { taper: l.taper } : {}), ...(l.wobble ? { wobble: l.wobble } : {}), ...(l.seed !== undefined ? { seed: l.seed } : {}), ...(l.flat ? { flat: true as const } : {}), ...(l.ramp ? { ramp: l.ramp } : {}), ...(l.fade ? { fade: true as const } : {}),
-    }], z, sheet ?? (place.by ? place.by.parent : sheetUnder(c, x0, y0)));
+    }], z, onto(sheet, () => (place.by ? place.by.parent : sheetUnder(c, x0, y0))));
     z += made.length;
     all.push(made.map((o) => {
       const gid = o.groups?.[0];
@@ -170,12 +184,35 @@ export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: Object
 }
 
 /** Just over, or just under, this item or group. */
-export interface Near { id: string; over: boolean }
+export interface Near { id: string; over: boolean; /** Shown only inside this shape, which stays as it is. */ clipTo?: string }
 /** Where `near` is among the items: the one to go beside, or why it cannot be. Nothing asked: on top. */
 function beside(doc: DocumentStore, near: Near | undefined): { by?: CanvasObject; put(made: CanvasObject[]): CanvasObject[] } | string {
   if (!near) return { put: (made) => made };
+  if (near.clipTo !== undefined) return insideOf(doc, near.clipTo, near.id ? { id: near.id, over: near.over } : undefined);
   const all = doc.ordered(), of = all.filter((o) => o.id === near.id || o.groups?.includes(near.id)), by = near.over ? of.at(-1) : of[0];
   return by ? { by, put: (made) => placeNextTo(all, made, by, near.over) } : `No item or group "${near.id}" on this canvas to put it ${near.over ? "above" : "below"}.`;
+}
+
+/**
+ * What is made, shown only inside a shape: on a clipping mask of the shape's outline just over it, made once for it and used again, which is
+ * attached to it, so it goes where the shape goes.
+ */
+function insideOf(doc: DocumentStore, id: string, near: Near | undefined): ReturnType<typeof beside> {
+  const shape = doc.get(id);
+  if (shape?.kind !== "path" || !pathSubs(shape).some((s) => s.closed)) return `clipTo is the id of a closed shape: "${id}" is ${shape ? "none" : "not on this canvas"}.`;
+  const subs = pathSubs(shape), had = [...doc.all()].find((o): o is PathObject => isContainer(o) && !!o.container.clip && o.attachmentTargetId === id && !!o.container.mask && JSON.stringify([o.sub, o.unit]) === JSON.stringify([subs, shape.unit]));
+  const all = doc.ordered(), on = had && all.filter((o) => o.parent === had.id).at(-1), order = beside(doc, near);
+  if (typeof order === "string") return order;
+  const { rot: _r, base: _b, radius: _ra, shape: _s, params: _p, initial: _i, adjust: _a, blend: _bl, dash: _d, arrowStart: _as, arrowEnd: _ae, gen: _g, result: _re, regions: _rg, net: _n, styles: _st, profile: _pr, backdrop: _bd, mask: _m, isMask: _im, locked: _l, tags: _t, ...bare } = shape as PathObject & { tags?: unknown };
+  const holder: PathObject = had ?? { ...bare, id: newObjectId(), sub: subs, fill: null, stroke: null, opacity: 1, attachmentTargetId: id, container: { clip: true, mask: true, was: { fill: null, stroke: null } }, name: `Inside ${shape.name ?? "shape"}`.slice(0, 200) };
+  return {
+    by: shape,
+    put: (made) => {
+      const ids = new Set(made.map((o) => o.id)), inside = made.map((o) => (o.parent === undefined || !ids.has(o.parent) ? { ...o, parent: holder.id } : o));
+      if (had) return near ? order.put(inside) : placeNextTo(all, inside, on ?? had, true);
+      return placeNextTo(all, [{ ...holder, z: Math.min(...made.map((o) => o.z)) - 1 }, ...inside], shape, true);
+    },
+  };
 }
 
 export interface PathLook { fill?: Paint | null; stroke?: Paint | null; widthPx?: number; cap?: Cap | "round"; join?: Join | "round"; dash?: DashChoice; name?: string; opacity?: number; /** The saved styles its fill and outline follow. */ styles?: Record<string, string> }
@@ -192,7 +229,7 @@ export function drawPath(c: Drawing, d: string, x: number, y: number, look: Path
   if (fill === null && stroke === null) return { error: "Give it a fill or a stroke: with neither, it could not be seen." };
   const place = beside(doc, near);
   if (typeof place === "string") return { error: place };
-  const parent = sheet ?? (place.by ? place.by.parent : sheetUnder(c, at.x, at.y));
+  const parent = onto(sheet, () => (place.by ? place.by.parent : sheetUnder(c, at.x, at.y)));
   const obj: PathObject = {
     id: newObjectId(), kind: "path", ...(view.frame === doc.space.world ? {} : { frame: view.frame }), anchor: screenToWorld(cam, view.viewport, at), unit: -cam.zi,
     z: doc.topZ() + 1, opacity: look.opacity ?? 1, attachmentTargetId: null, sub: mapSubs(subs, (px, py) => [(px - b.minX) / f, (py - b.minY) / f]), fill, stroke, width: (look.widthPx ?? 2) / f,
@@ -210,14 +247,14 @@ export function drawPath(c: Drawing, d: string, x: number, y: number, look: Path
 export interface SvgPart { name: string; id: string; items: number; /** It cuts what is on it, and is not seen itself. */ clip?: true }
 /** The most named parts of an SVG its answer lists. */
 const PARTS_TOLD = 60;
-export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean }, sheet: ObjectId | undefined, name?: string, near?: Near): { ids: string[]; group?: string; parts: SvgPart[] } | { error: string } {
+export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean; left?: string[] }, sheet: ObjectId | undefined, name?: string, near?: Near): { ids: string[]; group?: string; parts: SvgPart[] } | { error: string } {
   const { doc, editor, view } = c;
   if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
   const objs = svgShapes(doc, editor, view, text, undefined, at);
   if (!objs?.length) return { error: "That is not an SVG drawing with shapes in it." };
   const place = beside(doc, near);
   if (typeof place === "string") return { error: place };
-  const parent = sheet ?? (place.by ? place.by.parent : sheetUnder(c, at.x, at.y));
+  const parent = onto(sheet, () => (place.by ? place.by.parent : sheetUnder(c, at.x, at.y)));
   const gid = objs[0]!.groups?.[0];
   const put = objs.map((o) => ({ ...o, ...(parent !== undefined && o.parent === undefined ? { parent } : {}), ...(name ? (gid ? { groupNames: { ...o.groupNames, [gid]: name } } : { name }) : {}) }) as CanvasObject);
   doc.commit(doc.transaction("Insert SVG", place.put(put)));
@@ -228,7 +265,7 @@ export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?
   for (const o of put) {
     const inner = (o.groups ?? []).filter((g) => g !== gid && o.groupNames?.[g]);
     for (const g of inner) (parts.get(g) ?? parts.set(g, { name: o.groupNames![g]!, id: g, items: 0 }).get(g)!).items++;
-    if (!inner.length && gid && o.name) parts.set(o.id, { name: o.name, id: o.id, items: 1, ...(isContainer(o) ? { clip: true } : {}) });
+    if (!inner.length && gid && o.name) parts.set(o.id, { name: o.name, id: o.id, items: 1, ...(isContainer(o) && o.container.clip ? { clip: true } : {}) });
   }
   return { ids: put.map((o) => o.id), ...(gid ? { group: gid } : {}), parts: [...parts.values()].slice(0, PARTS_TOLD) };
 }
@@ -287,7 +324,8 @@ export function detailsOf(c: Drawing, o: CanvasObject, items = false): Record<st
   const parent = o.parent !== undefined ? c.doc.get(o.parent) : undefined;
   const inside = isContainer(parent) ? sheetView(c, parent.id) : null;
   const box = boxRow(boxIn(c, o));
-  return inside ? { box, sheet: parent!.id, ...c.view.through(inside.camera, () => ({ boxOnSheet: boxRow(boxIn(c, o)), ...looksOf(c, o, items) })) } : { box, ...looksOf(c, o, items) };
+  const onCanvas = { boxOnCanvas: c.view.through(sheetView(c, CANVAS)!.camera, () => boxRow(boxIn(c, o))) };
+  return inside ? { box, ...onCanvas, sheet: parent!.id, ...c.view.through(inside.camera, () => ({ boxOnSheet: boxRow(boxIn(c, o)), ...looksOf(c, o, items) })) } : { box, ...onCanvas, ...looksOf(c, o, items) };
 }
 function looksOf(c: Drawing, o: CanvasObject, items: boolean): Record<string, unknown> {
   const on = isContainer(o) ? c.doc.ordered().filter((x) => x.parent === o.id) : [], within = on.length ? withDescendants(c.doc.all(), [o.id]).length - 1 : 0;
@@ -376,4 +414,15 @@ export function placeTrace(c: Drawing, o: CanvasObject, colours: readonly Traced
   editor.selectMade(made.map((x) => x.id));
   editor.changed();
   return { ids: made.map((x) => x.id), group: gid };
+}
+
+/** The nearest place beside a box, on a side of it, where `w` by `h` lies over none of `there`, `gap` away from each on its way out. */
+export function freeBeside(by: ScreenBox, there: readonly ScreenBox[], side: "right" | "left" | "below" | "above", gap: number, w: number, h: number): { x: number; y: number } {
+  const across = side === "right" || side === "left", back = side === "left" || side === "above";
+  let at = across ? (back ? by.minX - gap - w : by.maxX + gap) : back ? by.minY - gap - h : by.maxY + gap;
+  const start = across ? by.minY : by.minX, long = across ? w : h, wide = across ? h : w;
+  // (those in the way, nearest first: what was passed is never met again)
+  const lane = there.map((b) => (across ? { a: b.minX, z: b.maxX, p: b.minY, q: b.maxY } : { a: b.minY, z: b.maxY, p: b.minX, q: b.maxX })).filter((b) => b.p < start + wide && b.q > start).sort((m, n) => (back ? n.z - m.z : m.a - n.a));
+  for (const b of lane) if (b.a < at + long + (back ? 0 : gap) && b.z > at - (back ? gap : 0)) at = back ? b.a - gap - long : b.z + gap;
+  return across ? { x: at, y: start } : { x: start, y: at };
 }

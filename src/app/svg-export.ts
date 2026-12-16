@@ -17,12 +17,15 @@ import { eachCopy, isLaid, isTexture, isVaried, varyOf } from "../doc/texture";
 import { recoloured } from "../doc/motif-colours";
 import { svgTexture, textureUnits } from "../render/texture";
 import { svgAdjustFilter, svgAdjustReach } from "../render/adjust-filter";
-import { isNeutral } from "../doc/adjust";
+import { isNeutral, layersOf } from "../doc/adjust";
+import { type Mesh, meshPixels } from "../doc/mesh";
+import { surfacePx, surfaceTile } from "../render/surface";
+import { radiansFromAngle } from "../core/angle";
 import { regionSplit } from "../doc/network";
 import { ARROW_LEN, NODE, geometryBounds, mapSubs, miterLimitOf, paintBounds } from "../doc/path";
 import type { Arrow } from "../doc/path";
 import type { SubPath } from "../doc/path";
-import { localGradient } from "../render/gradient";
+import { boxToLocal, localGradient } from "../render/gradient";
 
 const SIZE = 1000;
 
@@ -143,6 +146,19 @@ export function angularCount(paths: readonly PathObject[]): number {
   const angular = (p: unknown): boolean => isGradient(p as Paint) && (p as Gradient).type === "angular";
   return paths.filter((o) => !o.hidden && (angular(o.fill) || angular(o.stroke))).length;
 }
+
+/** The mesh of a paint, or null. */
+const meshOf = (p: Paint | null): Mesh | null => (p && isGradient(p) && p.type === "linear" && p.mesh ? p.mesh : null);
+/** A grid of pixels as a PNG's data URL, or null without a page to make it on. */
+function pictureOf(px: Uint8ClampedArray<ArrayBuffer>, w: number, h: number): string | null {
+  if (typeof document === "undefined") return null;
+  const c = Object.assign(document.createElement("canvas"), { width: w, height: h }), g = c.getContext("2d");
+  if (!g) return null;
+  g.putImageData(new ImageData(px, w, h), 0, 0);
+  return c.toDataURL("image/png");
+}
+/** How many of these paths have a gradient mesh, which an SVG holds a picture of too. */
+export const meshCount = (paths: readonly PathObject[]): number => paths.filter((o) => !o.hidden && (meshOf(o.fill) || meshOf(o.stroke))).length;
 
 /** The longest side, in pixels, of the picture an angular gradient is written as. */
 const ANGULAR_PX = 384;
@@ -289,6 +305,24 @@ export function exportSvg(
         const cells = tex.tiles.flatMap(([tx, ty]) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => `<use xlink:href="#${id}i" x="${num(tx + i * cellW)}" y="${num(ty + j * cellH)}"/>`)));
         defs.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" width="${num(tex.cw)}" height="${num(tex.ch)}" patternTransform="matrix(${tex.matrix.map(num).join(" ")})">${under(tex.cw, tex.ch)}${img}${cells.join("")}</pattern>`);
         return ` ${which}="url(#${id})"`;
+      }
+    }
+    const mesh = meshOf(paint);
+    if (mesh && d !== undefined) {
+      // a gradient mesh: a picture of it over the shape's box, turned with it, cut to the shape or to the line
+      const b = geometryBounds(p.o.base ?? p.o.sub), r = Math.min(8, Math.max(1 / 8, (b.maxX - b.minX) / (b.maxY - b.minY) || 1)), pw = Math.round(ANGULAR_PX * Math.min(1, r)), ph = Math.round(ANGULAR_PX * Math.min(1, 1 / r)), href = pictureOf(meshPixels(mesh, pw, ph), pw, ph);
+      if (href) {
+        usesXlink = true;
+        const at = (u: number, v: number): [number, number] => { const [x, y] = p.at(...boxToLocal(p.o, u, v)); return [(x - minX) * sc, (y - minY) * sc]; }, [x0, y0] = at(0, 0), [x1, y1] = at(1, 0), [x2, y2] = at(0, 1);
+        const id = `v${defs.length}`, image = `<image xlink:href="${href}" width="${pw}" height="${ph}" preserveAspectRatio="none" transform="matrix(${[(x1 - x0) / pw, (y1 - y0) / pw, (x2 - x0) / ph, (y2 - y0) / ph, x0, y0].map(num).join(" ")})"/>`, grp = `${p.o.opacity < 1 ? ` opacity="${num(p.o.opacity)}"` : ""}${p.o.blend ? ` style="mix-blend-mode:${p.o.blend}"` : ""}`;
+        if (which === "fill") {
+          defs.push(`<clipPath id="${id}"><path d="${d}"${p.o.evenodd ? ' clip-rule="evenodd"' : ""}/></clipPath>`);
+          cover += `  <g${grp} clip-path="url(#${id})">${image}</g>\n`;
+          return ` fill="none"`;
+        }
+        lineMask(p, id, d);
+        coverLine += `  <g${grp} mask="url(#${id})">${image}</g>\n`;
+        return ` stroke="none"`;
       }
     }
     if (isGradient(paint) && paint.type === "angular" && d !== undefined) {
@@ -496,10 +530,10 @@ export function exportSvg(
     return false;
   };
   // (one group per adjusted sheet, a sheet on one inside its group, as the canvas draws them; each cut by the sheets around it, as it is there)
-  const groups: Array<{ sheet: string; start: number; filter: string; clips: string[] }> = [];
+  const groups: Array<{ sheet: string; start: number; look: string; clips: string[] }> = [];
   const closeGroup = (): void => {
     const g = groups.pop()!;
-    let out = `  <g filter="url(#${g.filter})">\n${body.splice(g.start).join("\n")}\n  </g>`;
+    let out = `  <g${g.look}>\n${body.splice(g.start).join("\n")}\n  </g>`;
     for (const c of g.clips) out = `  <g clip-path="url(#${c})">\n${out}\n  </g>`;
     body.push(out);
   };
@@ -508,13 +542,14 @@ export function exportSvg(
     const m = p.o.mask ? maskFor(p.o.mask.by, p.o.mask.mode, p.o.mask.invert === true) : null;
     let out = render(p);
     const adj = p.o.adjust;
-    if (adj && adjustsContents(p.o)) {
+    if (adjustsContents(p.o)) {
       const bb = geometryBounds(mapSubs(p.subs, (x, y) => [(x - minX) * sc, (y - minY) * sc]));
       const id = `a${defs.length}`;
       const ref = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY);
-      pad = Math.max(pad, svgAdjustReach(adj, ref));
-      defs.push(svgAdjustFilter(adj, id, ref));
-      groups.push({ sheet: p.o.id, start: body.length, filter: id, clips: lay.clips(p).map((c) => clipFor(c)) });
+      const one = p.o.container?.one ? `${p.o.opacity < 1 ? ` opacity="${num(p.o.opacity)}"` : ""}${p.o.blend ? ` style="mix-blend-mode:${p.o.blend}"` : ""}` : "", has = adj && !isNeutral(adj);
+      if (has) pad = Math.max(pad, svgAdjustReach(adj, ref));
+      if (has) defs.push(svgAdjustFilter(adj, id, ref));
+      groups.push({ sheet: p.o.id, start: body.length, look: `${has ? ` filter="url(#${id})"` : ""}${one}`, clips: lay.clips(p).map((c) => clipFor(c)) });
       // (the sheet itself goes in its group plain: the group is cut by the sheets around it)
       body.push(m ? `  <g mask="url(#${m})">\n${out}\n  </g>` : out);
       continue;
@@ -528,6 +563,15 @@ export function exportSvg(
         out = `  <g clip-path="url(#${clipFor(p)})" data-canvast-derived="backdrop"><g filter="url(#${id})">\n${body.join("\n")}\n  </g></g>\n${out}`;
       }
     } else if (adj && !isNeutral(adj)) {
+      // (a surface is a picture of its tile, repeated over what the shape covers, cut to it)
+      for (const l of layersOf(adj)) {
+        if (!l.surfaceStrength) continue;
+        const bb = geometryBounds(mapSubs(p.subs, (x, y) => [(x - minX) * sc, (y - minY) * sc])), long = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY), href = surfaceTile(l), id = `s${defs.length}`;
+        if (!href) continue;
+        usesXlink = true;
+        defs.push(`<pattern id="${id}" patternUnits="userSpaceOnUse" width="256" height="256" patternTransform="translate(${num(bb.minX)} ${num(bb.minY)}) rotate(${num((radiansFromAngle(p.o.rot ?? 0) * 180) / Math.PI)}) scale(${num(surfacePx(l.surfaceSize, long) / 256)})"><image xlink:href="${href}" width="256" height="256"/></pattern>`);
+        if (p.o.fill !== null) out += `\n  <path d="${pathData(mapSubs(p.subs, (x, y) => [(x - minX) * sc, (y - minY) * sc]))}"${p.o.evenodd ? ' fill-rule="evenodd"' : ""} fill="url(#${id})" opacity="${num(Math.min(1, l.surfaceStrength / 100) * 0.7 * p.o.opacity)}" data-canvast-derived="surface"/>`;
+      }
       // the adjustments of a shape as an SVG filter (the same one the canvas draws it through)
       const bb = geometryBounds(mapSubs(p.subs, (x, y) => [(x - minX) * sc, (y - minY) * sc]));
       const id = `a${defs.length}`;

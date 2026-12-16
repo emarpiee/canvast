@@ -75,7 +75,7 @@ import { EditorState, copyToolOptions } from "./editor-state";
 import type { LayoutCommand } from "./actions";
 import { flattenSelection, linkedCopy, seamlessTile } from "./actions";
 import { applyBalloonStyle, balloonStyle, balloonsToPaths, canConnectBalloons, connectBalloons, selectedBalloon, selectedLink, selectedShapeText, setBalloonLink, setShapeText } from "./actions";
-import { copiedPictureHashes, backdropState, setBackdrop, canSplitPaths, splitPaths, placeCardViews, placeLinesBeside, imageAt, pasteCssPaint, copiedText, setCopiedText, renderedStill, isPlaceholderText, markCopiedPicture, isCopiedPicture, forgetCopiedPicture, applyRotation, showReplaced, arrangeSelection, copySelection, cutSelection, duplicateSelection, pasteObjects, layoutSelection, clearFlag, deleteSelection, groupSelection, importImages, moveAbove, moveLayers, setStackOrder, tagObjects, resetRotation, resetProportions, resettable, resetSize, sizeResets, recolourOldInk, svgWarningOfTargets, svgWarningOfSelection, extractFrame, placePictureBeside, applyLayoutStyle, canTakeLayoutStyle, laidOutSheetOfSelection, arrangeAsLayout, pruneSelection, redo, setFlag, setMedia, setFlagOn, setOpacityOn, setBlendOn, renameLayer, ungroupSelection, undo, selectedPaint, sheetWithContents, previewPaint, commitPaint, combineSelection, canCombine, selectedOutline, commitOutline, selectedDashNumbers, commitDashNumbers, selectedArrows, commitArrows, selectedMiterAngle, commitMiterAngle, selectedShape, commitShape, selectedCorners, commitCorners, selectedSmoothing, commitSmoothing, selectionPaints, recolour, initialShapeState, setInitialShape, resetToInitialShape, groupJoinMode, addToBooleanGroup, takeOutOfBooleanGroup, convertTextToPath, simplifySelection, canSimplify, outlineStroke, setWidthProfile, canOutlineStroke, makeMask, makeClippingMask, canMakeMask, changeMask, selectTheMask, canReleaseMask, selectedMask, startBrushMask, paintMask, divide, startShapeBuilder, finishShapeBuilder, canDivide, canFillGaps, fillAllGaps, startGapFill, finishGapFill, makeNetwork, releaseNetwork, canMakeNetwork, canReleaseNetwork, strokeToPath, canStrokeToPath, setTextOnPath, canSetOnPath, canSetInShape, setTextInShape, takeTextOffPath, canTakeOffPath, canOutline, booleanSelection, releaseBoolean, flattenBoolean, canExportSvg, exportTarget, buildTarget, exportTargets, exportEachTargets, canSheetEach, sheetEach, svgOfTarget, pdfVectorOfTarget, svgOfSelection, importSvg, vectorisePictures, setSheetClip, sheetSelection, releaseSheets, selectedPin, setPin, canFitSheet, fitSheet, autoLayoutOf, autoLayoutState, setAutoLayout, autoLayoutShortcut, patchAutoLayout, setSheetLayout, selectedInLayout, setInLayout, sheetRatio, ratioOfSheet, setSheetRatio, sheetScalesContents, setSheetScale, boxOnSheet, moveOnSheet, resizeOnSheet, fitOnSheet, canFitOnSheet, canDetach, detachSelection, selectedTextStyle, setTextStyle, croppablePicture, isCropped, uncropPicture, selectedFlip, flipSelection, unflipPictures, selectedAdjust, pictureCount, applyGradientMap, paintTargetCount, selectionColours, previewAdjust, commitAdjust, copyAdjustments, pasteAdjustments, canPasteAdjustments, copyRenderedPicture, bakePicture, sizeResetBlock, matchSize, sizable } from "./actions";
+import { copiedPictureHashes, backdropState, setBackdrop, canSplitPaths, splitPaths, placeCardViews, placeLinesBeside, imageAt, pasteCssPaint, copiedText, setCopiedText, renderedStill, isPlaceholderText, markCopiedPicture, isCopiedPicture, forgetCopiedPicture, applyRotation, showReplaced, arrangeSelection, copySelection, cutSelection, duplicateSelection, pasteObjects, layoutSelection, clearFlag, deleteSelection, groupSelection, importImages, moveAbove, moveLayers, setStackOrder, tagObjects, resetRotation, resetProportions, resettable, resetSize, sizeResets, recolourOldInk, svgWarningOfTargets, svgWarningOfSelection, extractFrame, placePictureBeside, applyLayoutStyle, canTakeLayoutStyle, laidOutSheetOfSelection, arrangeAsLayout, pruneSelection, redo, setFlag, setMedia, setFlagOn, setOpacityOn, setBlendOn, setLookAsOne, renameLayer, ungroupSelection, undo, selectedPaint, sheetWithContents, previewPaint, commitPaint, combineSelection, canCombine, selectedOutline, commitOutline, setStroke, selectedDashNumbers, commitDashNumbers, selectedArrows, commitArrows, selectedMiterAngle, commitMiterAngle, selectedShape, commitShape, selectedCorners, commitCorners, selectedSmoothing, commitSmoothing, selectionPaints, recolour, initialShapeState, setInitialShape, resetToInitialShape, groupJoinMode, addToBooleanGroup, takeOutOfBooleanGroup, convertTextToPath, simplifySelection, canSimplify, outlineStroke, setWidthProfile, canOutlineStroke, makeMask, makeClippingMask, canMakeMask, changeMask, selectTheMask, canReleaseMask, selectedMask, startBrushMask, paintMask, divide, startShapeBuilder, finishShapeBuilder, canDivide, canFillGaps, fillAllGaps, startGapFill, finishGapFill, makeNetwork, releaseNetwork, canMakeNetwork, canReleaseNetwork, strokeToPath, canStrokeToPath, setTextOnPath, canSetOnPath, canSetInShape, setTextInShape, takeTextOffPath, canTakeOffPath, canOutline, booleanSelection, releaseBoolean, flattenBoolean, canExportSvg, exportTarget, buildTarget, exportTargets, exportEachTargets, canSheetEach, sheetEach, svgOfTarget, pdfVectorOfTarget, svgOfSelection, importSvg, vectorisePictures, setSheetClip, sheetSelection, releaseSheets, selectedPin, setPin, canFitSheet, fitSheet, autoLayoutOf, autoLayoutState, setAutoLayout, autoLayoutShortcut, patchAutoLayout, setSheetLayout, selectedInLayout, setInLayout, sheetRatio, ratioOfSheet, setSheetRatio, sheetScalesContents, setSheetScale, boxOnSheet, moveOnSheet, resizeOnSheet, fitOnSheet, canFitOnSheet, canDetach, detachSelection, selectedTextStyle, setTextStyle, croppablePicture, isCropped, uncropPicture, selectedFlip, flipSelection, unflipPictures, selectedAdjust, pictureCount, applyGradientMap, paintTargetCount, selectionColours, previewAdjust, commitAdjust, copyAdjustments, pasteAdjustments, canPasteAdjustments, copyRenderedPicture, bakePicture, sizeResetBlock, matchSize, sizable } from "./actions";
 import { attachNavigation } from "../interaction/navigation";
 import { attachTools, selectCopies, selectEverything } from "../interaction/tools";
 import type { MakeShape, ToolHooks } from "../interaction/tools";
@@ -127,7 +127,7 @@ import { runSaveLibraryFile } from "../ui/archive-ui";
 import { type ToolbarActions, mountToolbar, toolIcon } from "../ui/toolbar";
 import type { FontChoice } from "../ui/font-choice";
 import { initColourPopover, openColourPopover } from "../ui/colour-popover";
-import { toolCursor } from "../ui/tool-cursor";
+import { iconCursor, toolCursor } from "../ui/tool-cursor";
 import { groupLabel, labelOf, mountLayersPanel } from "../ui/layers-panel";
 import { mountMediaPlayer } from "../ui/media-player";
 import { mountBookmarksPanel } from "../ui/bookmarks-panel";
@@ -181,7 +181,7 @@ import { renderExport } from "./export-render";
 import type { Background, ExportTarget } from "./export-render";
 import { type DrawHost, drawCommands } from "./draw-commands";
 import { type FontRow, fontNamed, fontRows, noFont } from "./draw-words";
-import { type Drawing, boxIn, fillTold, sheetView } from "./draw-items";
+import { type Drawing, boxIn, fillTold, sheetView, CANVAS, boxRow, freeBeside } from "./draw-items";
 import * as D from "../core/dyadic";
 import { translate } from "../doc/edit-ops";
 import { openExportDialog, exportAgain, setExportChoices, exportedBefore, exportPresetSummary, type ExportPreset } from "../ui/export-dialog";
@@ -1044,6 +1044,8 @@ async function start(): Promise<void> {
   };
   /** Screen px per local unit of an object at this view (0 when it is not on screen). */
   // (that object alone, projected as the view does: not every object in view, which a large selection asks for on each change)
+  /** Px of a sheet at 100% (and of the canvas there) in one of an item's own units, whatever the view shows. */
+  const fullPpu = (id: string): number => { const { doc } = staged() ?? { doc: mainDoc }, o = doc.get(id); return o ? 2 ** o.unit : 0; };
   const textPpu = (id: string): number => {
     const { doc, view } = staged() ?? { doc: mainDoc, view: mainView };
     const o = doc.get(id);
@@ -1268,6 +1270,8 @@ async function start(): Promise<void> {
       off.push(attachNavigation(el, p.view, p.active));
       // the cursor of the tool in use: its own icon beside a crosshair (ui/tool-cursor.ts), made again only when the tool or its kind changes
       let cursorFor = "";
+      el.style.setProperty("--hand-cursor", iconCursor(ICONS.hand, "grab"));
+      el.style.setProperty("--grab-cursor", iconCursor(ICONS.handGrab, "grabbing"));
       const showTool = (): void => {
         el.dataset["tool"] = p.editor.tool;
         // (the Panel tool on a comic page: a drag cuts, the Actions bar's Cut icon; on a gutter it moves it, the move cursor from CSS)
@@ -1342,6 +1346,7 @@ async function start(): Promise<void> {
     setOrder: (order, label) => setStackOrder(doc, editor, order, label),
     setOpacity: (ids, opacity, final) => setOpacityOn(doc, editor, ids, opacity, final),
     setBlend: (ids, blend) => setBlendOn(doc, editor, ids, blend),
+    setLookAsOne: (ids, look) => setLookAsOne(doc, editor, ids, look),
     rename: (key, name) => renameLayer(doc, editor, key, name),
     names: assetNames,
   })));
@@ -1680,10 +1685,11 @@ async function start(): Promise<void> {
     redo: () => void pressCommand("edit.redo"),
     clearFlag: (flag) => clearFlag(doc, editor, flag),
     depth: () => depthOf(view.frameCamera),
-    setSelectedWidth: (px, final = true) => {
+    setSelectedWidth: (px, final = true, full = false) => {
       // Width in the stroke's own units: screen px / (screen px per local unit). Strokes and paths out of double range are skipped.
-      const next = visibleObjects(doc, index, null, view.frameCamera, view.viewport).flatMap((po): CanvasObject[] => {
-        const ppu = po.cover ? 0 : po.proj.ppu, pen = doc.get(po.obj.id);
+      const those = full ? [...editor.selection].map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o).map((obj) => ({ obj, ppu: fullPpu(obj.id) })) : visibleObjects(doc, index, null, view.frameCamera, view.viewport).map((po) => ({ obj: po.obj, ppu: po.cover ? 0 : po.proj.ppu }));
+      const next = those.flatMap((po): CanvasObject[] => {
+        const { ppu } = po, pen = doc.get(po.obj.id);
         // (a pen's line by itself: what is drawn of it may be the shape the pen makes)
         if (pen?.kind === "stroke") return editor.selection.has(pen.id) && !pen.locked && ppu > 0 && ppu < Infinity && px > 0 ? [{ ...pen, width: px / ppu }] : [];
         if (!((po.obj.kind === "path" || po.obj.kind === "image") && editor.selection.has(po.obj.id) && !po.obj.locked && ppu > 0 && ppu < Infinity)) return [];
@@ -1713,6 +1719,7 @@ async function start(): Promise<void> {
       return { ...o, widthPx: ppu > 0 && ppu < Infinity && wLocal !== undefined ? wLocal * ppu : null };
     },
     outlineSelected: (patch) => asChange("Outline", () => commitOutline(doc, editor, patch)),
+    strokeSelected: (patch) => { let r: string | null = null; asChange("Outline", () => void (r = setStroke(doc, editor, patch, fullPpu))); return r; },
     selectedDashNumbers: () => selectedDashNumbers(doc, editor),
     setDashNumbers: (n) => asChange("Dash pattern", () => commitDashNumbers(doc, editor, n)),
     paintMask: (ink) => paintMask(editor, ink),
@@ -1743,10 +1750,10 @@ async function start(): Promise<void> {
       return t ? plainText(t.md) : "";
     },
     selectedTextStyle: () => (textEditor.isOpen ? textEditor.look() : editor.tool === "text" ? toolLook(editor.textLook, newInk(editor.penColor)) : selectedTextStyle(doc, editor, textPpu)),
-    setTextStyle: (look, final = true) => {
+    setTextStyle: (look, final = true, full = false) => {
       if (editor.tool === "text") editor.textLook = { ...editor.textLook, ...look };
       if (textEditor.isOpen) textEditor.restyle(look);
-      else if (editor.tool !== "text") setTextStyle(doc, editor, look, textPpu, final);
+      else if (editor.tool !== "text") setTextStyle(doc, editor, look, full ? fullPpu : textPpu, final);
       else editor.changed();
     },
     setPin: (patch) => setPin(doc, editor, patch as { h?: "left"; v?: "top" }),
@@ -1820,9 +1827,10 @@ async function start(): Promise<void> {
       if (!(ppu > 0 && ppu < Infinity)) return { radiusPx: [0], nodes: o.nodes, mixed: false };
       return { radiusPx: typeof o.radius === "number" ? [o.radius * ppu] : o.radius.map((v) => v * ppu), nodes: o.nodes, mixed: o.mixed };
     },
-    cornersSelected: (px, final = true) => {
+    cornersSelected: (px, final = true, full = false) => {
       const visible = visibleObjects(doc, index, null, view.frameCamera, view.viewport);
       asChange("Corner radius", () => commitCorners(doc, editor, px, (id) => {
+        if (full) return fullPpu(id);
         const po = visible.find((p) => p.obj.id === id);
         return po && !po.cover ? po.proj.ppu : 0;
       }, final), final);
@@ -3113,7 +3121,7 @@ async function start(): Promise<void> {
       const every = which === "view" ? vis.map((po) => po.obj) : which === "selection" ? [...editor.selection].map((id) => doc.get(id)).filter((o): o is CanvasObject => !!o) : doc.ordered();
       const r = (n: number): number => Math.round(n * 10) / 10;
       const kindOf = (o: CanvasObject): string => (o.kind === "path" ? (o.container ? "sheet" : (o.shape ?? "path")) : o.kind), nameOf = (o: CanvasObject): string => labelOf(o, assetNames.map).text;
-      const within = typeof only["sheet"] === "string" ? new Set(descendantsOf(doc.all(), new Set([only["sheet"]]))) : null, kind = String(only["kind"] ?? "").trim().toLowerCase(), words = String(only["filter"] ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+      const onCanvas = only["sheet"] === CANVAS, within = onCanvas ? new Set(doc.ordered().filter((o) => o.parent === undefined).map((o) => o.id)) : typeof only["sheet"] === "string" ? new Set(descendantsOf(doc.all(), new Set([only["sheet"]]))) : null, kind = String(only["kind"] ?? "").trim().toLowerCase(), words = String(only["filter"] ?? "").toLowerCase().split(/\s+/).filter(Boolean);
       const src = within || kind || words.length ? every.filter((o) => (!within || within.has(o.id)) && (!kind || kindOf(o) === kind || o.kind === kind) && (!words.length || words.every((w) => nameOf(o).toLowerCase().includes(w)))) : every;
       const from = Math.round(Number(only["offset"] ?? 0));
       const rows = src.slice(from, from + Math.min(ITEMS_MAX, Math.round(Number(only["limit"] ?? ITEMS_MAX)))).map((o): ItemRow => {
@@ -3121,7 +3129,7 @@ async function start(): Promise<void> {
         const path = o.kind === "path" ? (o as PathObject) : null;
         return {
           id: o.id, kind: kindOf(o), name: nameOf(o),
-          box: b ? { x: r(b.minX), y: r(b.minY), w: r(b.maxX - b.minX), h: r(b.maxY - b.minY) } : null, selected: editor.selection.has(o.id),
+          box: b ? { x: r(b.minX), y: r(b.minY), w: r(b.maxX - b.minX), h: r(b.maxY - b.minY) } : null, ...(onCanvas ? { boxOnCanvas: view.through(sheetView({ doc, editor, view, index }, CANVAS)!.camera, () => boxRow(boxIn({ doc, editor, view, index }, o))) } : {}), selected: editor.selection.has(o.id),
           ...(o.hidden ? { hidden: true } : {}), ...(o.locked ? { locked: true } : {}), ...(isContainer(o.parent !== undefined ? doc.get(o.parent) : undefined) ? { sheet: o.parent! } : {}),
           ...(path ? { fill: fillTold(doc, path.fill), stroke: fillTold(doc, path.stroke) } : {}), ...stylesTold(o, session.styles),
           // (one unit of a pattern's settings on the view: its unit level against the camera's)
@@ -3160,6 +3168,17 @@ async function start(): Promise<void> {
       const v = sheetView({ doc, editor, view, index }, id);
       return v ? view.through(v.camera, () => fn({ width: v.width, height: v.height })) : null;
     },
+    freePlace: (near, side, gap, w, h) => {
+      const c = { doc, editor, view, index }, v = sheetView(c, CANVAS)!, all = doc.ordered().filter((o) => !o.hidden), of = all.filter((o) => o.id === near || o.groups?.includes(near));
+      if (!of.length) return null;
+      return view.through(v.camera, () => {
+        // (beside the sheet that holds it, when it is on one: what is on sheets takes no room of its own)
+        const top = (o: CanvasObject): CanvasObject => { let t = o; for (let n = 0; n < 32 && t.parent !== undefined; n++) t = doc.get(t.parent) ?? t; return t; };
+        const by = new Set(of.map(top)), box = (o: CanvasObject): ScreenBox | null => boxIn(c, o), own = [...by].map(box).filter((b): b is ScreenBox => !!b), there = all.filter((o) => o.parent === undefined).map(box).filter((b): b is ScreenBox => !!b);
+        if (!own.length) return null;
+        return freeBeside({ minX: Math.min(...own.map((b) => b.minX)), minY: Math.min(...own.map((b) => b.minY)), maxX: Math.max(...own.map((b) => b.maxX)), maxY: Math.max(...own.map((b) => b.maxY)) }, there, side, gap, w, h);
+      });
+    },
     sheetSize: (id) => {
       const v = sheetView({ doc, editor, view, index }, id);
       return v && { w: Math.round(v.width * 100) / 100, h: Math.round(v.height * 100) / 100 };
@@ -3177,7 +3196,7 @@ async function start(): Promise<void> {
         const { card: _card, heightPx: _h, ...plain } = was;
         editor.textLook = { ...plain, ...(typeof paint.fill === "string" ? { color: paint.fill, gradient: null } : paint.fill ? { gradient: paint.fill } : {}), ...(own.assetId !== undefined ? { assetId: own.assetId } : {}), ...(own.sizePx !== undefined ? { sizePx: own.sizePx } : {}) };
         try {
-          return addText({ doc, editor, view }, text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)), own: { ...mine, ...(own.sheet !== undefined ? { parent: own.sheet } : {}) } });
+          return addText({ doc, editor, view }, text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)), own: { ...mine, ...(own.sheet !== undefined && own.sheet !== CANVAS ? { parent: own.sheet } : {}) } });
         } finally {
           editor.textLook = was;
         }
@@ -3356,7 +3375,7 @@ async function start(): Promise<void> {
       const s = Number.isFinite(k) ? k : 1;
       const c = { doc, editor, view, index }, inside = sheet !== undefined ? sheetView(c, sheet) : null;
       const place = (): ImageObject => imageAt(record, doc, view, at.x, at.y, record.pixelW * s, record.pixelH * s, doc.topZ() + 1);
-      const o: ImageObject = { ...(inside ? view.through(inside.camera, place) : place()), ...(sheet !== undefined ? { parent: sheet } : {}), ...own };
+      const o: ImageObject = { ...(inside ? view.through(inside.camera, place) : place()), ...(sheet !== undefined && sheet !== CANVAS ? { parent: sheet } : {}), ...own };
       doc.commit(doc.transaction("Insert a picture", [o]));
       editor.selectMade([o.id]);
       return { id: o.id };
@@ -3942,7 +3961,7 @@ async function start(): Promise<void> {
       },
       { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
-        agentRun: (id, options, canvas, session) => agentCall("run", { id, options, pictures: true, ...(canvas ? { canvas } : {}), ...(session ? { session, agent: "Tester" } : {}) }, settings.get("agents.readOnly")),
+        agentRun: (id, options, canvas, session) => agentCall(id === "batch" ? "batch" : "run", { ...(id === "batch" ? options : { id, options }), pictures: true, ...(canvas ? { canvas } : {}), ...(session ? { session, agent: "Tester" } : {}) }, settings.get("agents.readOnly")),
         agentShown: (connected) => showAgentChip(connected) },
     );
   }

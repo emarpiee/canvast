@@ -59,7 +59,7 @@ export interface ToolbarActions {
   depth(): { levels: bigint; frac: number };
   clearFlag(flag: "hidden" | "locked"): void;
   /** Set the thickness (screen px at this zoom) of the selected strokes and paths: one undo step. */
-  setSelectedWidth(px: number, final?: boolean): void;
+  setSelectedWidth(px: number, final?: boolean, /** Px of the sheet at 100%, not as seen now. */ full?: boolean): void;
   /** The fill and outline of the first selected path, or null when no path is selected. */
   /** A sheet is selected with what is on it: Fill is the sheet's. */
   sheetWithContents(): boolean;
@@ -86,7 +86,7 @@ export interface ToolbarActions {
   selectedTextStyle(): ReturnType<typeof lookOf> | null;
   /** The words of the selected text, on one line ("" for none): the font list shows each font in them. */
   selectedTextWords(): string;
-  setTextStyle(look: TextLook, final?: boolean): void;
+  setTextStyle(look: TextLook, final?: boolean, full?: boolean): void;
   /** The fonts in the library a text can be set in (ADR 0127), and importing a font file into it (null: it was refused, and the person was told why). */
   fonts(): Promise<FontChoice[]>;
   /** The same, with each one's family, for a font asked for by name. */
@@ -168,7 +168,7 @@ export interface ToolbarActions {
   setSmoothing(pct: number, final?: boolean): void;
   selectedCorners(): { radiusPx: number[]; nodes: number; mixed: boolean } | null;
   /** Round the corners of the picked paths: one value, or one for every corner (four for a rectangle: top left, top right, bottom right, bottom left). */
-  cornersSelected(px: number[], final?: boolean): void;
+  cornersSelected(px: number[], final?: boolean, full?: boolean): void;
   /** Store a new corner style, end style or position on the selected paths' outlines (one undo step). */
   /** Dash length, gap and start (in widths) of the first picked dashed path; null: none. */
   selectedDashNumbers(): { len: number; gap: number; offset: number } | null;
@@ -181,6 +181,7 @@ export interface ToolbarActions {
   /** Paint the brush mask in white (shows) or black (hides), or finish it. */
   paintMask(ink: "show" | "hide" | "done"): void;
   setDashNumbers(n: { len?: number; gap?: number; offset?: number }): void;
+  strokeSelected(patch: { widthPx?: number; join?: JoinChoice; cap?: CapChoice; align?: AlignChoice; dash?: DashChoice; dashPx?: readonly [number, number] }): string | null;
   outlineSelected(patch: { join?: JoinChoice; cap?: CapChoice; align?: AlignChoice; dash?: DashChoice }): void;
 }
 
@@ -622,7 +623,9 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   };
   // (what the bar changes is the selection's, or the tool's for what it makes next: the bar's own code knows which, so no reason by default)
   const prop = (id: string, title: string, hint: string, options: readonly OptionSpec[], exec: NonNullable<Command["exec"]>, why: () => string | null = () => null): Command => ({ id, group: "Properties", kind: "selection", title, hint, risk: "edit", options, why, exec });
-  const setStyle = withPatch("style", TEXT_KEYS, (p, o) => actions.setTextStyle(p as TextLook, kept(o)));
+  const setStyle = withPatch("style", TEXT_KEYS, (p, o) => actions.setTextStyle(p as TextLook, kept(o), o["unit"] === "px"));
+  /** Lengths as seen now change with the zoom; these do not. */
+  const AT_FULL: OptionSpec = { name: "unit", type: "choice", doc: "seen (default: px as the view is zoomed now) or px (of the sheet at 100%, whatever the zoom)", choices: ["seen", "px"] };
   const UNIT: OptionSpec = { name: "unit", type: "choice", doc: "px of its sheet at 100% (default), or percent of the sheet's width and height", choices: ["px", "percent"] };
   /** Two lengths on the sheet, across and down, in percent of it. */
   const inPercent = (o: Options, across: string, down: string): [number, number] => {
@@ -700,7 +703,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       editor.changed();
       return { ok: true };
     }, () => null),
-    prop("text.setStyle", "Set text style", "The font, size, colour, alignment and more of the selected text", [{ name: "style", type: "json", doc: TEXT_STYLE_DOC, required: true }, LIVE], (o) => {
+    prop("text.setStyle", "Set text style", "The font, size, colour, alignment and more of the selected text", [{ name: "style", type: "json", doc: TEXT_STYLE_DOC, required: true }, AT_FULL, LIVE], (o) => {
       const named = (o["style"] as { font?: unknown } | null)?.font;
       if (named === undefined) return setStyle(o);
       // (a font by its name: an AI agent's way; the bar gives its id)
@@ -732,25 +735,27 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       return { ok: true };
     }, () => sel() ?? (actions.autoLayout() ? null : "Select a sheet with auto layout.")),
     prop("layout.saveStyle", "Save layout style", "Kept in Styles, for any sheet", [], () => { const al = actions.autoLayout(); if (al) actions.saveLayoutStyle(layoutTimes(al.layout, al.ppu, al.ppu)); }, () => sel() ?? (actions.autoLayout() ? null : "Select a sheet with auto layout.")),
-    prop("shape.setCorners", "Set corner radius", "One radius, or one for each corner, in px as seen now", [{ name: "radii", type: "json", doc: "a list of numbers: one, or one per corner", required: true }, LIVE], (o) => {
+    prop("shape.setCorners", "Set corner radius", "One radius, or one for each corner, in px as seen now", [{ name: "radii", type: "json", doc: "a list of numbers: one, or one per corner", required: true }, AT_FULL, LIVE], (o) => {
       const r = o["radii"];
       if (!Array.isArray(r) || !r.length || !r.every((v) => typeof v === "number" && Number.isFinite(v) && v >= 0)) return { ok: false, error: '"radii" is a list of numbers of 0 or more.' };
       if (r.length !== 1 && r.length !== actions.selectedCorners()?.nodes) return { ok: false, error: `Give one radius, or ${actions.selectedCorners()?.nodes ?? "one per corner"}.` };
-      actions.cornersSelected(r as number[], kept(o));
+      actions.cornersSelected(r as number[], kept(o), o["unit"] === "px");
       return { ok: true };
     }),
     prop("shape.set", "Set shape numbers", "A polygon's sides, a star's points and depth, a corner radius", [{ name: "shape", type: "json", doc: "what to change: sides, tips, inner, radiusPx", required: true }, LIVE], withPatch("shape", ["sides", "tips", "inner", "radiusPx"], (p, o) => actions.shapeSelected(p, kept(o)))),
     prop("path.setSmoothing", "Set the smoothing", "How smooth the selected paths' corners are", [num("value", "percent", 0, 100), LIVE], (o) => actions.setSmoothing(Number(o["value"]), kept(o))),
-    prop("item.setStrokeStyle", "Set line style", "Ends, corners, dashes, place on the edge", [
+    prop("item.setStroke", "Set line style", "Width, ends, corners, dashes, place on the edge", [
+      { name: "width", type: "number", doc: "px of the sheet at 100%, whatever the zoom", min: 0.01, max: 100000 },
       { name: "cap", type: "choice", doc: "its ends: round, butt (cut straight at the end) or square", choices: ["round", "butt", "square"] }, { name: "join", type: "choice", doc: "its corners: round, miter (sharp) or bevel", choices: ["round", "miter", "bevel"] },
-      { name: "dash", type: "choice", doc: "solid, dashed or dotted (dots have round ends)", choices: ["solid", "dashed", "dotted"] }, { name: "align", type: "choice", doc: "where it lies on a closed shape's edge", choices: ["centre", "inside", "outside"] },
+      { name: "dash", type: "json", doc: 'solid, dashed, dotted (dots have round ends), or [dash, gap] in px of the sheet at 100%' }, { name: "align", type: "choice", doc: "where it lies on a closed shape's edge", choices: ["centre", "inside", "outside"] },
     ], (o) => {
-      const patch = Object.fromEntries(["cap", "join", "dash", "align"].filter((k) => o[k] !== undefined).map((k) => [k, o[k]])) as Parameters<typeof actions.outlineSelected>[0];
-      if (!Object.keys(patch).length) return { ok: false, error: "Say what to set: cap, join, dash or align." };
-      if (!actions.selectedOutline()) return { ok: false, error: "None of those has an outline: paint.set gives one (a pen's stroke: stroke.setPen)." };
-      actions.outlineSelected(patch);
+      const { width, dash, cap, join, align } = o, lengths = Array.isArray(dash) && dash.length === 2 && dash.every((v) => typeof v === "number" && v >= 0 && v <= 1e6) && dash[0] + dash[1] > 0;
+      if ([width, dash, cap, join, align].every((v) => v === undefined)) return { ok: false, error: "Say what to set: width, cap, join, dash or align." };
+      if (dash !== undefined && !lengths && !["solid", "dashed", "dotted"].includes(String(dash))) return { ok: false, error: "dash is solid, dashed, dotted, or [dash, gap] in px." };
+      const why = actions.strokeSelected({ ...(typeof width === "number" ? { widthPx: width } : {}), ...(cap ? { cap: cap as CapChoice } : {}), ...(join ? { join: join as JoinChoice } : {}), ...(align ? { align: align as AlignChoice } : {}), ...(lengths ? { dashPx: dash as [number, number] } : dash !== undefined ? { dash: dash as DashChoice } : {}) });
+      return why ? { ok: false, error: why } : { ok: true };
     }),
-    prop("item.setStrokeWidth", "Set line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o))),
+    prop("item.setStrokeWidth", "Set line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), AT_FULL, LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o), o["unit"] === "px")),
     prop("paint.set", "Set fill/outline", "A colour, a gradient or an objects fill, on the selection or the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, a saved style it then follows ({"style": id}, of a palette {"style": id, "index": which colour from 0}), or ${GRADIENT_DOC}, or ${PATTERN_DOC}` }, LIVE], (o) => {
       const given = o["paint"] ?? null;
       // (saved colours inside a gradient or an objects fill: read first, then the rest on the same canvas and items)
@@ -1300,7 +1305,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         }
       },
       onStyle: (patch) => {
-        if (sel) pressCommand("item.setStrokeStyle", patch);
+        if (sel) pressCommand("item.setStroke", patch);
         else {
           if (patch.join) editor.shapeJoin = patch.join;
           if (patch.cap) editor.shapeCap = patch.cap;
