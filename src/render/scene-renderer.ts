@@ -1,4 +1,6 @@
-import { drawnBlend } from "../doc/model";
+import { gridOf } from "../doc/warp";
+import { worldToScreen } from "../core/camera";
+import { copiesOf, matrixOf } from "../doc/symmetry";
 import { adjustsContents, isContainer } from "../doc/containers";
 import { newInk } from "./ink";
 import { lookFromChoices } from "../doc/stroke-look";
@@ -17,9 +19,6 @@ import { drawMasked } from "./mask";
 import { addFillPath, batchable, drawCover, drawImageObject, drawLockMark, drawPath, drawStroke, strokeBatch, strokeLineWidth } from "./draw-objects";
 import type { PathObject, SheetLayout, StrokeObject } from "../doc/model";
 import { NODE, drawnSubs } from "../doc/path";
-import { gridOf } from "../doc/warp";
-import { worldToScreen } from "../core/camera";
-import { copiesOf, matrixOf } from "../doc/symmetry";
 import { shapeHandles, gradientHandles, nodesOnScreen } from "../interaction/path-edit";
 import { takeTexturePending } from "./texture";
 import { isBackdrop, rasterKey } from "../doc/model";
@@ -30,7 +29,6 @@ import { LABEL_FONT } from "./item-label";
 import type { ItemLabel } from "./item-label";
 import { cropOf, hasShadow, isNeutral } from "../doc/adjust";
 import { drawAdjusted, drawBackdrop } from "./adjust-shape";
-import type { Laid } from "./kept-effects";
 import { frameIsSmall, itemCorners, rotateHandleAt, selectionFrame } from "./selection-frame";
 
 export interface SceneTheme {
@@ -145,8 +143,6 @@ export function drawObjects(
   lod = false,
   /** The only part of the view that shows (CSS px): the letters outside it are left out (a long text reaches far past a strip of it). */
   area?: { minX: number; minY: number; maxX: number; maxY: number },
-  /** A finished effect as a picture (render/kept-effects.ts), laid in place of drawing it again; null: draw it. */
-  effect?: (po: ProjectedObject) => Laid | null,
 ): boolean {
   let pending = false;
   let run: ProjectedObject[] = [];
@@ -223,14 +219,9 @@ export function drawObjects(
       groups.set(po, kids);
     });
   }
-  // (things one after the other on the same sheet are cut once for all of them: a cut for each took as long as drawing thousands of strokes)
-  let cutBy: NonNullable<ProjectedObject["clip"]> | null = null;
-  const sameCut = (k: ProjectedObject["clip"]): boolean => (cutBy === null ? !k : !!k && k.length === cutBy.length && k.every((x, i) => x.obj === cutBy![i]!.obj && x.box.minX === cutBy![i]!.box.minX && x.box.minY === cutBy![i]!.box.minY));
-  const uncut = (): void => { if (cutBy) ctx.restore(), (cutBy = null); };
   for (const po of list) {
     if (taken.has(po)) continue;
     if (batchable(po)) {
-      uncut(); // (those are drawn together, on no sheet that cuts)
       const r = runs.get(po) ?? -1;
       if (run.length && r !== runId) flush();
       runId = r;
@@ -244,21 +235,6 @@ export function drawObjects(
     const paintAdj = (c: CanvasRenderingContext2D): void => {
       const a = po.obj.adjust;
       const kids = groups.get(po);
-      const kept = effect && !mask && (kids || (a && !isNeutral(a))) ? effect(po) : null;
-      if (kept) {
-        const t = ctx.getTransform(); // (before it is reset: how many device px one of the area's is)
-        c.save();
-        c.setTransform(1, 0, 0, 1, 0, 0);
-        if (po.obj.blend) c.globalCompositeOperation = drawnBlend(po.obj.blend);
-        c.imageSmoothingQuality = "high";
-        if (area) {
-          // (only the part that is drawn now: a strip of a large one)
-          const l = Math.max(kept.x, Math.floor(area.minX * t.a + t.e) - 2), r = Math.min(kept.x + kept.w, Math.ceil(area.maxX * t.a + t.e) + 2), u = Math.max(kept.y, Math.floor(area.minY * t.d + t.f) - 2), d = Math.min(kept.y + kept.h, Math.ceil(area.maxY * t.d + t.f) + 2), k = kept.canvas.width / kept.w;
-          if (r > l && d > u) c.drawImage(kept.canvas, (l - kept.x) * k, (u - kept.y) * k, (r - l) * k, (d - u) * k, l, u, r - l, d - u);
-        } else c.drawImage(kept.canvas, kept.x, kept.y, kept.w, kept.h);
-        c.restore();
-        return;
-      }
       if (kids) {
         // (the box takes in what shows of the things on it: a sheet that does not cut them is adjusted as far as they go; one that covers the
         // view as far as the view goes)
@@ -271,7 +247,7 @@ export function drawObjects(
         drawAdjusted(c, { ...po, box }, a ?? {}, (g) => {
           paintOne(g, po, false);
           if (drawObjects(g, kids, assets, vp, dpr, theme, undefined, lod)) pending = true;
-        }, true, (po.obj as PathObject).container?.one ? po.obj.opacity : 1, undefined, area);
+        }, true, (po.obj as PathObject).container?.one ? po.obj.opacity : 1);
         return;
       }
       if (isBackdrop(po.obj)) {
@@ -282,16 +258,16 @@ export function drawObjects(
         return;
       }
       // (a picture is adjusted in its own pixels: only its shadows are made here)
-      if (a && po.obj.kind !== "image" && !po.cover && !isNeutral(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false), true, 1, undefined, area);
-      else if (a && po.obj.kind === "image" && !po.cover && hasShadow(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false), false, 1, undefined, area);
+      if (a && po.obj.kind !== "image" && !po.cover && !isNeutral(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false));
+      else if (a && po.obj.kind === "image" && !po.cover && hasShadow(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false), false);
       else paintOne(c, po, false);
     };
-    if (!sameCut(po.clip)) { uncut(); if (po.clip) clipTo(ctx, po), (cutBy = po.clip); }
+    if (po.clip) clipTo(ctx, po);
     if (mask) drawMasked(ctx, paintAdj, (c) => { for (const m of mask) paintOne(c, m); }, po.obj.mask!.mode, po.obj.mask!.invert === true);
     else paintAdj(ctx);
+    if (po.clip) ctx.restore();
   }
   flush();
-  uncut();
   return pending;
 }
 

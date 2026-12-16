@@ -89,9 +89,9 @@ const SETTLE_MS = 120;
 /** What drawing one thing costs at first (ms), until bands measure it. */
 const FIRST_MS_PER_THING = 0.015;
 /** The most device rows in one band, and the most bands a picture is cut into (FigCraft's MAX_BANDS): each band draws again every big thing
- * that crosses it, so thin bands cost more in all than the picture drawn whole (effects are pictures of their own, cheap to lay again). */
+ * that crosses it (a sheet with adjustments, a picture), so thin bands cost more in all than the picture drawn whole. */
 const MAX_BAND_ROWS = 512;
-const MAX_BANDS = 24;
+const MAX_BANDS = 8;
 /** A preview has this many times fewer pixels each way (FigCraft's PREVIEW_FACTOR); it shows the view only (FigCraft's coarse_view). */
 const PREVIEW_FACTOR = 4;
 /** Share of the view bare (no picture kept reaches it) past which a preview is made, and given more time a frame. */
@@ -137,9 +137,9 @@ function makeShot<V>(spare: HTMLCanvasElement[], view: V, frameId: number, dpr: 
 }
 
 /**
- * The areas (CSS px of picture `s`) where the things `ids` were and are now (`now`, CSS px of the view), and the sheets that change with them
- * (`parentOf`, and as it was when drawn: one that lays its things out, or is drawn as one picture with them; FigCraft's areas of a change's
- * ancestors, retained.rs). "all": too many, or the picture is at another zoom.
+ * The areas (CSS px of picture `s`) where the things `ids` were and are now (`now`, CSS px of the view), and the sheets they were and are on,
+ * whole (FigCraft's areas of a change's ancestors, retained.rs: a sheet's auto layout moves the others when one leaves it). "all": too many,
+ * or the picture is at another zoom.
  */
 function areasOf<V>(s: Shot<V>, ids: readonly string[] | null, now: (id: string) => Rect | null, parentOf: (id: string) => string | undefined, cam: Camera, vp: Viewport): Rect[] | "all" {
   if (ids === null || ids.length > MAX_CHANGED || s.z !== cam.zi + cam.zf) return "all";
@@ -305,9 +305,9 @@ export class RetainedView<V> {
     const n = this.next;
     if (n && n.later !== "all") {
       const a = areasOf(n, list, now, parentOf, cam, vp);
-      // (so much of it: finished all the same and shown, then another is made. Begun again at each such change, the sharp picture never came
-      // while an AI agent drew, and the soft one stayed)
-      n.later = a === "all" ? "all" : joined([...n.later, ...a]);
+      const later = a === "all" ? null : joined([...n.later, ...a]);
+      if (!later) (this.next = this.drop(n)), this.stats.drops++;
+      else n.later = later;
     }
   }
 
@@ -406,8 +406,6 @@ export class RetainedView<V> {
         if (Math.abs(dx) >= s.canvas.width / 2 || Math.abs(dy) >= s.canvas.height / 2) this.dirty = "all";
         else this.shift(s, dx, dy, draw);
       }
-      // (all of it, and it takes long: made over the next frames, the one shown until then)
-      if (this.dirty === "all" && !dx && !dy && s.boxes.size && this.weigh({ minX: 0, minY: 0, maxX: s.w, maxY: s.h }, view, { vp, px: dpr }) * this.msPerThing > REST_BUDGET_MS) (this.dirty = []), (this.wanted = true);
       if (this.dirty === "all") this.whole(s, cam, vp, draw);
       else if (this.dirty.length) {
         const parts = this.dirty;
@@ -466,7 +464,6 @@ export class RetainedView<V> {
       this.shown = this.next;
       this.next = null;
       this.dirty = this.shown.later; // (what changed while it was drawn: drawn again on the next frame)
-      if (this.dirty === "all") (this.dirty = []), (this.wanted = true), (this.waiting = true);
       this.shown.later = [];
       this.stats.swaps++;
       this.made++;

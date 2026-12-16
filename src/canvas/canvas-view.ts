@@ -19,8 +19,6 @@ import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
 import { coverObject, projectObject, projectedAs } from "../render/projection";
 import { RetainedView } from "../render/retained";
-import { KeptEffects } from "../render/kept-effects";
-import { isGradient } from "../doc/paint";
 import { DragSprite, MANY } from "./drag-sprite";
 import { adjustReach } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
@@ -97,51 +95,10 @@ export function createCanvasView(d: CanvasViewDeps) {
   const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : po.obj.kind === "image" && po.obj.stroke !== undefined && !po.cover ? (po.obj.width ?? 0) * po.proj.ppu + 2 : 2) + adjustReach(po);
   /** What is being dragged, as a picture of its own over the kept one. */
   const sprite = new DragSprite(doc, index, reach, () => d.settings().get("drag.standInFrom"));
-  /** The effects in view, each a picture of its own (render/kept-effects.ts): drawn alone by a camera over the middle of it, without what cuts or blends it here. */
-  const effects = new KeptEffects((po, centre, own, px, c) => {
-    const o = po.obj, fc = view.frameCamera, at = { ...(effectsAt ?? fc), x: centre.x, y: centre.y };
-    const ids = new Set([o.id, ...(adjustsContents(o) ? descendantsOf(doc.all(), new Set([o.id])) : [])]), outer = new Set((po.clip ?? []).map((k) => k.obj.id));
-    const list = visibleObjects(doc, index, null, at, own, undefined, undefined, ids).map((k) => {
-      if (k.obj.id === o.id) { const { blend: _b, ...plain } = k.obj, p = projectedAs(k, plain as CanvasObject); p.clip = undefined; return p; }
-      if (k.clip) { const inner = k.clip.filter((x) => !outer.has(x.obj.id)); k.clip = inner.length ? inner : undefined; }
-      return k;
-    });
-    if (!list.some((k) => k.obj.id === o.id)) return null;
-    c.setTransform(px, 0, 0, px, 0, 0);
-    return drawObjects(c, list, d.assets(), own, px, d.theme(), undefined, true);
-  }, (po) => {
-    const o = po.obj, vp = view.viewport, fc = effectsAt ?? view.frameCamera;
-    if (!adjustsContents(o) || (isContainer(o) && o.container.clip)) return po.box;
-    // (what lies on a sheet that does not cut it may reach past it)
-    let box = po.box;
-    for (const id of descendantsOf(doc.all(), new Set([o.id]))) {
-      const k = doc.get(id), oc = k && !k.hidden && cameraIn(fc, k.frame ?? doc.space.world), q = oc && projectObject(k, oc, effectsVp ?? vp, { keepTiny: true });
-      if (!q) continue;
-      const e = reach(q);
-      box = { minX: Math.min(box.minX, q.box.minX - e), minY: Math.min(box.minY, q.box.minY - e), maxX: Math.max(box.maxX, q.box.maxX + e), maxY: Math.max(box.maxY, q.box.maxY + e) };
-    }
-    return box;
-  });
-  let underLive: { of: ReadonlySet<string> | null; ids: ReadonlySet<string> } = { of: null, ids: new Set() };
-  let effectsVp: typeof view.viewport | null = null;
-  /** The frame camera of what is being drawn now (a preview's, or of what is round the view). */
-  let effectsAt: typeof view.frameCamera | null = null;
-  /** The nearest sheet that looks different when a thing on it does: one that lays its things out, or is drawn as one picture with them. The others are only drawn under it: an edit draws its own area, not all of its sheet. */
-  const changesWith = (id: string): string | undefined => {
-    for (let p = doc.get(id)?.parent, n = 0; p !== undefined && n < 32; n++) { const s = doc.get(p); if (adjustsContents(s) || (isContainer(s) && s.container.layout)) return p; p = s?.parent; }
-    return undefined;
-  };
   /** The things `what` look different from now on (null: all of it). Where each is now is asked of the document, with the preview going on. */
   const dropKept = (what: Iterable<string> | null, renewed = false): void => {
     const fc = view.frameCamera, vp = view.viewport, editor = d.editor();
     const live = editor.preview.kind === "none" ? null : previewChanges(doc, editor);
-    if (what) {
-      // (a sheet drawn as one picture looks different as far as its own blur or shadow spreads)
-      const all = new Set(what);
-      if (all.size <= MANY) for (const id of [...all]) for (let p = doc.get(id)?.parent, n = 0; p !== undefined && n < 32; p = doc.get(p)?.parent, n++) if (adjustsContents(doc.get(p))) all.add(p);
-      what = all;
-    }
-    effects.changed(what, (id) => doc.get(id)?.parent);
     retained.changed(what, (id) => {
       const base = doc.get(id);
       const o = base && live?.ids.has(id) ? (live.derived.get(id) ?? editor.previewed(base)) : base;
@@ -152,7 +109,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       if (!po) return null;
       const e = reach(po);
       return { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e };
-    }, view.camera, vp, changesWith, renewed);
+    }, view.camera, vp, (id) => doc.get(id)?.parent, renewed);
   };
   /** The kept picture, for what is outside it: `enabled` off draws the view directly (the picture check of the tests). */
   const picture = {
@@ -161,7 +118,6 @@ export function createCanvasView(d: CanvasViewDeps) {
      * never hold a hidden picture), and the next frame draws it whole. */
     clear: (): void => {
       retained.clear();
-      effects.clear();
       sprite.clear();
       invalidate();
     },
@@ -169,8 +125,6 @@ export function createCanvasView(d: CanvasViewDeps) {
     changed: (ids: Iterable<string>): void => {
       // (copies right on what they were made from, about to be dragged: nothing looks different)
       if (d.editor().copying) return;
-      ids = [...ids];
-      effects.changed(ids, (id) => doc.get(id)?.parent ?? onSheet.get(id));
       // (what was dragged, let go: its own picture stays over the kept one until that holds it again, drawn over the next frames)
       const held = spriteOn ? sprite.holds : null;
       if (!held) return dropKept(ids);
@@ -181,7 +135,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       if (rest.length) dropKept(rest);
     },
     /** A picture that was not ready when drawn is now. */
-    ready: (): void => (sprite.ready(), effects.clear(), retained.refresh()),
+    ready: (): void => (sprite.ready(), retained.refresh()),
   };
   /** The preview the kept picture shows, and what it changes. */
   let keptPreview: { of: EditorState["preview"]; ids: ReadonlySet<string>; /** Those left out of it: shown by the drag's own picture. */ out: ReadonlySet<string> | null } = { of: { kind: "none" }, ids: new Set(), out: null };
@@ -271,19 +225,6 @@ export function createCanvasView(d: CanvasViewDeps) {
   /** The objects drawn on their own while an adjustment shape is in view and the view is drawn directly (ADR 0188). */
   let objectsLayer: HTMLCanvasElement | null = null;
   const blended = new Set<string>();
-  /** Whether what a thing's blend mode mixes with is all in the kept picture: on a sheet that covers what is under it, or in a group drawn as one picture. On the paper itself the picture holds the paper too. */
-  const onOpaque = (o: CanvasObject): boolean => {
-    const solid = (c: string): boolean => c.length === 7 || /ff$/i.test(c);
-    for (let p = o.parent === undefined ? undefined : doc.get(o.parent), n = 0; p && n < 32; p = p.parent === undefined ? undefined : doc.get(p.parent), n++) {
-      if (!isContainer(p)) continue;
-      if (adjustsContents(p)) return true;
-      const f = p.fill;
-      if (p.container.clip && !p.container.mask && p.opacity === 1 && !p.blend && !p.hidden && (typeof f === "string" ? solid(f) : isGradient(f) && !(f.type === "linear" && f.mesh) && f.stops.every((s) => solid(s.c)))) return true;
-    }
-    return false;
-  };
-  /** The kept picture holds the paper under the things (a blend mode in view mixes with it). */
-  let paperKept = false;
   doc.subscribe((_source, changed) => {
     if (changed === null) {
       blended.clear();
@@ -387,11 +328,10 @@ export function createCanvasView(d: CanvasViewDeps) {
     // (the view's own picture is drawn approximately where too small to see, as FigCraft's previews; a screenshot is exact, as its exports)
     const lod = !shot;
     let blendShown = false;
-    // (a blend mode mixes with what is under it: on a sheet that covers the paper that is in the kept picture too; on the paper itself the
-    // picture is drawn with the paper in it. Drawn directly instead, a view with one glow in it drew everything again on each frame. The other
-    // effects are pictures of their own, laid in the bands and strips within their reach, as FigCraft's bands overlap by what blurs read:
-    // `effectReach`, the farthest an effect in view spreads)
-    let onPaper = false, backdropShown = false, effectReach = 0, looked = 0;
+    // (a blend mode mixes with the paper under it, which the kept picture does not hold: such a view is drawn directly. Other effects, a blur,
+    // a shadow, a sheet's adjustments, are drawn in the kept picture, its bands and strips taking in what lies within their reach, as FigCraft's
+    // bands overlap by what blurs read: `effectReach`, the farthest an effect in view spreads)
+    let blendMode = false, effectReach = 0, looked = 0;
     for (const id of blended) {
       const o = doc.get(id);
       if (!o || o.hidden) continue;
@@ -400,13 +340,11 @@ export function createCanvasView(d: CanvasViewDeps) {
       const po = coarse ? null : oc && projectObject(o, oc, vp, { keepTiny: true });
       if (!coarse && !po) continue;
       blendShown = true;
-      if (isBackdrop(o)) backdropShown = true;
-      if (o.blend && !onPaper && !onOpaque(o)) onPaper = true;
+      if (o.blend) blendMode = true;
       effectReach = Math.max(effectReach, coarse || ++looked > MAX_EFFECTS_LOOKED ? MAX_EFFECT_REACH : Math.min(MAX_EFFECT_REACH, adjustReach(po!)));
-      if (onPaper && effectReach >= MAX_EFFECT_REACH) break;
+      if (blendMode || effectReach >= MAX_EFFECT_REACH) break;
     }
     effectsShown = blendShown;
-    if (onPaper !== paperKept && !shot) (paperKept = onPaper), retained.clear();
     // The kept picture (FigCraft's retained rendering): a pan draws the strips it uncovers, an edit its areas, a zoom
     // shows the picture scaled while the new one is drawn a band at a time. (`picture.enabled` off: drawn directly, as the picture check compares.)
     // (what is being moved, resized, written or coloured is drawn in it too, its areas drawn again at each step, as an edit's: the whole view
@@ -415,13 +353,13 @@ export function createCanvasView(d: CanvasViewDeps) {
     const live = editor.preview.kind === "none" ? null : previewChanges(doc, editor);
     const masked = !!live && live.ids.size <= MANY && [...masks].some((id) => live.ids.has(id) || editor.selection.has(id));
     // (what is dragged, in a picture of its own: the kept one is the view without it, whatever the effects in it)
-    const out = live && !masked && picture.enabled && !shot ? sprite.sync(editor, live, { fc, cam, vp, dpr, theme, assets, moving: !still }, blendShown) : null;
+    const out = live && !masked && !blendMode && picture.enabled && !shot ? sprite.sync(editor, live, { fc, cam, vp, dpr, theme, assets, moving: !still }, blendShown) : null;
     // (let go, or given up: the things are drawn in the kept picture again)
     if (!out && !live && spriteOn && !sprite.lingers && sprite.holds && sprite.linger()) (lingerSince = retained.made), dropKept(sprite.holds, true);
     if (!live) sprite.sync(editor, null, { fc, cam, vp, dpr, theme, assets, moving: !still }, false);
     if (sprite.lingers && retained.made !== lingerSince) sprite.end();
     spriteOn = !!out || sprite.lingers;
-    if ((!live || out || (!masked && (!backdropShown || editor.preview.kind === "edit"))) && picture.enabled && !shot) {
+    if ((!live || out || (!masked && (!blendShown || editor.preview.kind === "edit"))) && !blendMode && picture.enabled && !shot) {
       // (another canvas: nothing kept of the last one is shown, whatever its frames' numbers)
       if (keptFrame && keptFrame.space !== fc.f.space) retained.clear();
       if (out && live && out === keptPreview.out && live.ids === keptPreview.ids && out.size === live.ids.size) keptPreview.of = editor.preview; // (a step of a drag shown by its own picture: nothing else looks different)
@@ -443,27 +381,6 @@ export function createCanvasView(d: CanvasViewDeps) {
         if (lettersDrawn.min < Infinity) retained.letters(lettersDrawn.min);
         return pending;
       };
-      // (what is shown otherwise than the document has it, dragged or changed, and the sheets it is on: those are drawn as they are)
-      if (underLive.of !== (live?.ids ?? null)) {
-        const under = new Set<string>();
-        for (const id of live?.ids ?? []) for (let p: string | undefined = id, n = 0; p !== undefined && n < 32 && !under.has(p); p = doc.get(p)?.parent, n++) under.add(p);
-        underLive = { of: live?.ids ?? null, ids: under };
-      }
-      effects.live = underLive.ids;
-      /** The effects' pictures for what is drawn with camera `at`. */
-      const effectIn = (at: typeof fc, drawn: { vp: typeof vp; px: number }): Parameters<typeof drawObjects>[9] => {
-        const local = at === fc ? cam : localCamera(at), soft = at !== fc || drawn.px !== dpr;
-        return (po) => { (effectsAt = at), (effectsVp = drawn.vp); try { return effects.of(po, { cam: local, vp: drawn.vp, px: drawn.px, frame: at.f.id, soft, still: !!still }); } finally { effectsAt = effectsVp = null; } };
-      };
-      /** The paper under the things, when the picture holds it. */
-      const paper = (c: CanvasRenderingContext2D, at: typeof fc, drawn: { vp: typeof vp; px: number }): void => {
-        if (!paperKept) return;
-        c.save();
-        const b = worldBackdrop(at.f, LANDMARKS);
-        renderFrame(c, at === fc ? cam : localCamera(at), drawn.vp, drawn.px, theme, b.landmarks, b.origin, settings.get("ui.pattern"), true);
-        density.draw(c, index.views(at), index.dots(at), drawn.vp, doc.revision);
-        c.restore();
-      };
       const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
         const seen = visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true);
@@ -471,11 +388,11 @@ export function createCanvasView(d: CanvasViewDeps) {
         for (const po of list) {
           if (po.cover) retained.cover(po.obj.id);
           const e = reach(po);
-          retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e }, changesWith(po.obj.id));
+          retained.record(po.obj.id, { minX: po.box.minX - e, minY: po.box.minY - e, maxX: po.box.maxX + e, maxY: po.box.maxY + e }, po.obj.parent);
         }
         return list;
       };
-      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at, drawn) => lettered(() => (paper(c, at, drawn), drawObjects(c, listArea(area, at, drawn), assets, drawn.vp, drawn.px, theme, undefined, lod, area, effectIn(at, drawn)))), (area, at, drawn) => {
+      retained.draw(into, fc, cam, fc.f.id, vp, dpr, (c, area, at, drawn) => lettered(() => drawObjects(c, listArea(area, at, drawn), assets, drawn.vp, drawn.px, theme, undefined, lod, area)), (area, at, drawn) => {
         let n = 0;
         for (const { cam: vc, index: ix } of index.views(at)) n += ix.query(vc, drawn.vp, 8, area).candidates;
         return n;
@@ -489,12 +406,12 @@ export function createCanvasView(d: CanvasViewDeps) {
             for (let p = po.obj.parent, k = 0; p !== undefined && k < 32; p = doc.get(p)?.parent, k++) if (adjusted.has(p)) return true;
             return false;
           });
-          return { objs, runs: batchRuns(objs), onAdjusted, area, at };
+          return { objs, runs: batchRuns(objs), onAdjusted, area };
         },
-        size: (l) => (l as { objs: ProjectedObject[] }).objs.length || (paperKept ? 1 : 0), // (the paper alone is drawn too)
+        size: (l) => (l as { objs: ProjectedObject[] }).objs.length,
         draw: (c, l, from, to, drawn) => {
-          const { objs, runs, area, at } = l as { objs: ProjectedObject[]; runs: ReturnType<typeof batchRuns>; at: typeof fc; area: { minX: number; minY: number; maxX: number; maxY: number } };
-          return lettered(() => (from === 0 && paper(c, at, drawn), drawObjects(c, objs.slice(from, to), assets, drawn.vp, drawn.px, theme, runs, lod, area, effectIn(at, drawn))));
+          const { objs, runs, area } = l as { objs: ProjectedObject[]; runs: ReturnType<typeof batchRuns>; area: { minX: number; minY: number; maxX: number; maxY: number } };
+          return lettered(() => drawObjects(c, objs.slice(from, to), assets, drawn.vp, drawn.px, theme, runs, lod, area));
         },
         end: (l, at) => {
           const { onAdjusted } = l as { onAdjusted: boolean[] };
@@ -513,7 +430,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       }, (id) => (keptFrame && keptFrame.id === id && keptFrame.space === fc.f.space ? cameraIn(fc, keptFrame) : null), (id) => {
         const o = doc.get(id);
         return !!o && isCoarse(fc, o.frame ?? doc.space.world);
-      }, still && !live && !editor.draft); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
+      }, still && !live); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
       keptFrame = fc.f;
       retained.used = true;
       return { visible: null, t1, t2: t1, retained: true };
