@@ -2328,13 +2328,14 @@ test("a note's pictures are found by their files: pasted ones (the disk's name n
   // From outside the app: however the link is written, and a copy of a file the library has (an item of its own).
   mkdirSync(join(ws, "library/ext"), { recursive: true });
   writeFileSync(join(ws, "library/ext/orig (2).png"), png(90));
-  writeFileSync(join(ws, "library/ext/copy.png"), png(90));
   writeFileSync(join(ws, "library/ext/out.md"), "# Out\n\n![a](orig%20(2).png)\n\n![b](<orig (2).png>)\n\n![c](copy.png)\n\n![d](ext/copy.png)\n\n![e](library/ext/copy.png)\n");
   await expect(entry("out.md")).toBeAttached({ timeout: 15_000 });
   // (its folder comes a moment after the item, and its links are read from there)
   await expect.poll(() => page.evaluate(async () => (await window.__canvastDebug.assetListing()).entries.find((e) => e.name === "out.md")?.folderIds?.length ?? 0), { timeout: 15_000 }).toBeGreaterThan(0);
-  // (its picture may come in after it: an open note shows it when it does)
+  // (a picture that comes in after it: the open note shows it when it does)
   await entry("out.md").dblclick();
+  await expect(words.locator(".me-media.is-missing")).toHaveCount(3);
+  writeFileSync(join(ws, "library/ext/copy.png"), png(90));
   await expect.poll(shown, { timeout: 20_000 }).toEqual([true, true, true, true, true]);
   await app.close();
 });

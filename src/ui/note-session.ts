@@ -114,6 +114,8 @@ export class OpenNote {
         for (const n of open) if (n.deps.session === deps.session) void n.editor?.retryPictures().catch(() => undefined);
       });
     }
+    // (one that arrived while the note was opening)
+    if (el.querySelector(".me-media:not(:has(*))")) void note.editor?.retryPictures().catch(() => undefined);
     return note;
   }
 

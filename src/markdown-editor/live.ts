@@ -144,6 +144,8 @@ const hide = Decoration.replace({});
 
 /** The widget each drawn picture is now (a picture kept on the page as its Markdown moves reads where it is from here). */
 const drawnAs = new WeakMap<HTMLElement, MediaWidget>();
+/** What looks again for the picture of a box that has none yet (`refresh`: files may have arrived; one drawn the same is never made anew). */
+const lookAgain = new WeakMap<HTMLElement, () => void>();
 
 /**
  * A picture (or a file's name when it is not one) drawn where its Markdown is, always (its Markdown shows only while it is edited: Enter,
@@ -193,10 +195,22 @@ class MediaWidget extends WidgetType {
         view.focus();
       });
     }
-    void this.ctx.media?.(this.link, this.embed).then((got) => {
+    let looking = false, again = false;
+    const look = (): void => {
+      looking = true;
+      void this.ctx.media?.(this.link, this.embed).then((got) => {
+        looking = false;
+        // (it may have arrived while it was looked for)
+        if (!got && again) return (again = false), look();
+        show(got);
+      });
+    };
+    const show = (got: Awaited<ReturnType<NonNullable<LiveContext["media"]>>>): void => {
       if (!box.isConnected) return;
       // (a picture or file that is nowhere: a box that says so, as notes apps show it)
       if (!got) return void (box.classList.add("is-missing"), (box.textContent = this.ctx.missingLabel.replace("{name}", name)));
+      lookAgain.delete(box);
+      box.classList.remove("is-missing");
       const kind = got.type.split("/")[0];
       if (kind !== "image" && kind !== "video" && kind !== "audio") return;
       box.textContent = "";
@@ -218,7 +232,9 @@ class MediaWidget extends WidgetType {
         const small = (): void => void box.classList.toggle("is-small", el.getBoundingClientRect().width < 260);
         new ResizeObserver(small).observe(el);
       }
-    });
+    };
+    lookAgain.set(box, () => (looking ? void (again = true) : look()));
+    look();
     return box;
   }
   /** The buttons on a picture: full size, and edit its Markdown. */
@@ -1011,7 +1027,9 @@ export function livePreview(ctx: LiveContext): Extension {
         this.decorations = decorations(view, ctx);
       }
       update(u: ViewUpdate): void {
-        if (u.docChanged || u.viewportChanged || u.selectionSet || revealChanged(u) || syntaxTree(u.startState) !== syntaxTree(u.state) || u.transactions.some((t) => t.effects.some((e) => e.is(refresh)))) this.decorations = decorations(u.view, ctx);
+        const fresh = u.transactions.some((t) => t.effects.some((e) => e.is(refresh)));
+        if (fresh) for (const box of u.view.dom.querySelectorAll<HTMLElement>(".me-media")) lookAgain.get(box)?.();
+        if (u.docChanged || u.viewportChanged || u.selectionSet || revealChanged(u) || syntaxTree(u.startState) !== syntaxTree(u.state) || fresh) this.decorations = decorations(u.view, ctx);
       }
     },
     { decorations: (v) => v.decorations },

@@ -6,6 +6,7 @@
 - **Fixed:** on a canvas with many effects, parts of the view were empty, old or in the wrong place for a moment while zooming, panning or after a copy of everything: each sheet is now shown from a picture of its own, which its copies share ([Rendering](README.md#rendering))
 - **Fixed:** the grey shape of a large drag stayed for seconds once let go; what was let go over a sheet showed uncut until it was drawn ([Rendering](README.md#rendering))
 - **Fixed:** a big canvas showed in pieces as it opened; opened again, it is seen at once as it was ([Rendering](README.md#rendering))
+- **Fixed:** a picture that arrived after the note showing it was opened stayed "missing" until the note was opened again ([Pictures, links and files in a note](README.md#pictures-links-and-files-in-a-note))
 
 ### For developers
 
