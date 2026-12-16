@@ -642,6 +642,30 @@ export class RetainedView<V> {
     into.restore();
   }
 
+  /**
+   * What is kept of the things `ids`, as they lie in `rects`, laid onto `into`, a canvas of the part `box` of the view `vp` (CSS px). False, and
+   * nothing laid: they are not all in the pictures kept, or something else lies there too.
+   */
+  lay(into: CanvasRenderingContext2D, frameId: number, cam: Camera, box: Rect, vp: Viewport, dpr: number, ids: ReadonlySet<string>, rects: ReadonlyMap<string, Rect>): boolean {
+    const z = cam.zi + cam.zf, whole = this.surrounds.get(ALL);
+    const list = this.kept(frameId, z).filter((x) => (x === this.shown ? this.dirty !== "all" && !this.dirty.length && !x.later.length : x !== this.preview && !x.stale && (x === whole || !this.isSurround(x))));
+    list.sort((a, b) => this.soft(a, z, dpr) - this.soft(b, z, dpr));
+    const seen = new Set<string>(), places = [...rects.values()];
+    for (const x of list) {
+      const at = worldToScreen(cam, vp, x.origin), k = 2 ** (z - x.z);
+      for (const [id, b] of x.boxes) {
+        if (ids.has(id)) { if (rects.has(id)) seen.add(id); continue; }
+        // (half a pixel in: one that only touches it is beside it)
+        const l = at.x + b.minX * k + 2.5, t = at.y + b.minY * k + 2.5, r = at.x + b.maxX * k - 2.5, d = at.y + b.maxY * k - 2.5;
+        if (places.some((p) => l < p.maxX && r > p.minX && t < p.maxY && d > p.minY)) return false;
+      }
+    }
+    if (seen.size < rects.size) return false;
+    const part = { width: box.maxX - box.minX, height: box.maxY - box.minY };
+    this.layAll(into, list, { ...cam, center: screenToWorld(cam, vp, { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }) }, part, z, dpr, true);
+    return true;
+  }
+
   /** Draw (some of) the first picture of what is round the view that is missing, out of date, for another zoom, or short of the view. */
   private stepSurround(frameId: number, dpr: number, vp: Viewport, z: number, cam: Camera, draw: DrawArea<V>, budget: number): void {
     if (this.surroundNext && !this.surroundNext.part && this.surroundNext.level !== ALL && Math.abs(this.surroundNext.shot.z - (z - this.surroundNext.level)) > 1e-3) this.dropSurroundNext(); // (begun for another zoom)

@@ -344,10 +344,12 @@ test("on a canvas with many effects each sheet is kept as a picture of its own: 
   // (a thing on a sheet changed: that sheet's picture is not laid again until it is made anew)
   await settled();
   const all = await zoomed(0.5);
+  expect(all).toContain("part");
+  await settled();
+  await zoomed(-0.5);
   await settled();
   expect(await run("paint.set", { ids: [on[4]], which: "fill", paint: "#dd2266" })).toMatchObject({ ok: true });
-  expect(all).toContain("part");
-  expect((await zoomed(-0.5)).filter((k) => k === "part").length, "one fewer").toBe(all.filter((k) => k === "part").length - 1);
+  expect((await zoomed(0.5)).filter((k) => k === "part").length, "one fewer").toBe(all.filter((k) => k === "part").length - 1);
   await settled();
   await samePicture(app, "recoloured");
   expect(app.consoleErrors).toEqual([]);

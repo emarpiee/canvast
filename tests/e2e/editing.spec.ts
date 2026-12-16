@@ -2075,7 +2075,22 @@ test("from Grey drag from on, a drag of that many shows one grey shape of their 
   for (let i = 1; i <= 6; i++) await p.mouse.move(at.x + i * 10, at.y + i * 4);
   await expect.poll(() => p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 60, at.y + 24]), { message: "grey under the pointer while dragged" }).toEqual(GREY);
   await p.mouse.up();
-  await expect.poll(() => p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 60, at.y + 24]), { message: "the things once let go" }).not.toEqual(GREY);
+  await app.frame();
+  expect(await p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 60, at.y + 24]), "the things at once when let go").not.toEqual(GREY);
+  // (copies of them all, by an Alt-drag: seen at once too, and once drawn as they are)
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.retainedStats().busy)).toBe(false);
+  await p.keyboard.down("Alt");
+  await p.mouse.move(at.x + 60, at.y + 24);
+  await p.mouse.down();
+  for (let i = 1; i <= 6; i++) await p.mouse.move(at.x + 60 + i * 10, at.y + 24);
+  await expect.poll(() => p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 120, at.y + 24])).toEqual(GREY);
+  await p.mouse.up();
+  await app.frame();
+  expect(await p.evaluate(([x, y]) => window.__canvastDebug.pixelAt(x!, y!), [at.x + 120, at.y + 24]), "the copies at once when let go").not.toEqual(GREY);
+  await p.keyboard.up("Alt");
+  expect((await objects(app)).length).toBe(240);
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.retainedStats().busy)).toBe(false);
+  expect((await p.evaluate(() => window.__canvastDebug.shownVsDirect(24))).bad, "the copies as drawn directly").toBe(0);
   // One grey rectangle round all, gaps too; what a sheet cuts off is not in it: a rectangle on a sheet, past its right edge (x 700), is grey only inside it.
   await key(app, "Control+a");
   await key(app, "Delete");

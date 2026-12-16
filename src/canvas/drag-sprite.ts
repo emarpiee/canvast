@@ -43,6 +43,8 @@ interface Sprite {
   minZ: number; maxZ: number;
   lid: { canvas: HTMLCanvasElement; gone: Pt; ids: ReadonlySet<ObjectId> } | null;
   pending: boolean;
+  /** Shown as a grey shape: the things themselves, from the kept picture, for when they are let go. */
+  look: HTMLCanvasElement | null;
 }
 
 /** How a frame is seen. */
@@ -62,6 +64,8 @@ export const MANY = 300;
 const MAX_BOXES = 60;
 /** The grey of the shape shown for very many dragged things (B62): the same in both themes, neither of the canvas's own. */
 const STAND_IN = "#8c8c8c";
+/** Past this many things on no dragged sheet, what is seen of them once let go is not looked for. */
+const MAX_LOOK = 600;
 /** The time a frame gives a picture drawn ahead (ms). */
 const AHEAD_MS = 5;
 const least = (list: readonly number[]): number => list.reduce((a, b) => Math.min(a, b), Infinity);
@@ -84,7 +88,9 @@ export class DragSprite {
   made = 0;
 
   /** `standInFrom`: from this many dragged things, the picture is one grey shape of their boxes, not the things (B62, Settings). */
-  constructor(private readonly doc: DocumentStore, private readonly index: FrameIndex, private readonly reach: (po: ProjectedObject) => number, private readonly standInFrom: () => number = () => Infinity) {}
+  constructor(private readonly doc: DocumentStore, private readonly index: FrameIndex, private readonly reach: (po: ProjectedObject) => number, private readonly standInFrom: () => number = () => Infinity,
+    /** Lay what is kept of the things `ids`, lying in `rects`, onto a canvas of the part `box` of the view `vp`; false: it cannot be. */
+    private readonly kept: (into: CanvasRenderingContext2D, v: SpriteView, box: Box, vp: Viewport, ids: ReadonlySet<ObjectId>, rects: ReadonlyMap<ObjectId, Box>) => boolean = () => false) {}
 
   /** A picture it drew was not ready and is now, or everything looks different: made again. */
   clear(): void {
@@ -164,6 +170,8 @@ export class DragSprite {
   }
   /** The drag ended, the kept picture still without the things: it stays (true) until `end`. */
   linger(): boolean {
+    // (the grey shape was for the drag: let go, the things are seen, as the view showed them, until they are drawn)
+    if (this.now?.look) (this.now.bands = [{ canvas: this.now.look, y: 0, h: this.now.h }]), (this.now.look = null);
     return (this.ending = !!this.now);
   }
   get lingers(): boolean {
@@ -301,11 +309,22 @@ export class DragSprite {
       gesture, skip, bands: [], at: { x: x0 + ox, y: y0 + oy }, w: cw / dpr, h: ch / dpr, ref: first.id, refAt,
       origin: screenToWorld(v.cam, vp, { x: 0, y: 0 }), z: v.cam.zi + v.cam.zf, frame: fc.f.id, dpr, revision: doc.revision,
       whole: all.minX >= 0 && all.minY >= 0 && all.maxX <= wide.width && all.maxY <= wide.height,
-      clips: clipIds, boxes: (boxes.length > MAX_BOXES ? [all] : boxes).map((b) => shifted(b, ox, oy)), above, minZ, maxZ, lid: null, pending: false,
+      clips: clipIds, boxes: (boxes.length > MAX_BOXES ? [all] : boxes).map((b) => shifted(b, ox, oy)), above, minZ, maxZ, lid: null, pending: false, look: null,
     };
     // (a sheet drawn as one picture with what is on it is never cut between bands)
     const rows = list.some((po) => adjustsContents(po.obj)) ? ch : many ? BAND_ROWS * 4 : BAND_ROWS;
     const rest: (() => void)[] = [];
+    if (grey) {
+      // (copies lie exactly on what they were made from, which is what the kept picture holds)
+      const copied = editor.copiedFrom?.revision === doc.revision ? editor.copiedFrom.of : null, of = (id: ObjectId): ObjectId => copied?.get(id) ?? id;
+      const rects = new Map(list.filter((po) => po.obj.parent === undefined || !skip.has(po.obj.parent)).map((po) => [of(po.obj.id), po.box]));
+      const look = document.createElement("canvas"), c = (look.width = cw, look.height = ch, look.getContext("2d")!);
+      c.setTransform(dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr);
+      c.beginPath();
+      for (const [i, po] of list.entries()) if (rects.has(of(po.obj.id))) { const b = boxes[i]!; c.rect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY); }
+      c.clip();
+      if (rects.size <= MAX_LOOK && this.kept(c, v, { minX: x0, minY: y0, maxX: x0 + cw / dpr, maxY: y0 + ch / dpr }, wide, new Set([...skip].map(of)), rects)) s.look = look;
+    }
     for (let top = 0; top < ch; top += rows) rest.push(() => {
       const canvas = document.createElement("canvas"), tall = Math.min(rows, ch - top);
       canvas.width = cw;

@@ -80,10 +80,18 @@ export function createCanvasView(d: CanvasViewDeps) {
   void canvas;
   // The spatial index mirrors the document incrementally (changed ids only).
   const index = new FrameIndex(() => doc.space);
+  /** How many builds of the index in slices have ended: what was found in it before may be short of things. */
+  let indexed = 0;
   const indexSync = syncIndex(doc, index, {
+    budgetMs: 24, // (nothing is worth drawing until it is done: more of each frame than a still view's)
     onProgress: (done, total) => {
       const editor = d.editor();
-      if (done >= total) editor.progressDone.add("index");
+      if (done >= total) {
+        editor.progressDone.add("index");
+        // (pictures drawn from a part of the index held a part of the things, and stayed)
+        indexed++;
+        dropKept(null, true);
+      }
       editor.message = done < total ? `Indexing ${total.toLocaleString()} objects… ${Math.round((100 * done) / total)}%` : "";
       editor.changed();
       invalidate();
@@ -95,7 +103,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   // (a picture's outline lies past its box, all of it when outside the edge: a shape's is in its box)
   const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : po.obj.kind === "image" && po.obj.stroke !== undefined && !po.cover ? (po.obj.width ?? 0) * po.proj.ppu + 2 : 2) + adjustReach(po);
   /** What is being dragged, as a picture of its own over the kept one. */
-  const sprite = new DragSprite(doc, index, reach, () => d.settings().get("drag.standInFrom"));
+  const sprite = new DragSprite(doc, index, reach, () => d.settings().get("drag.standInFrom"), (into, v, box, vp, ids, rects) => retained.lay(into, v.fc.f.id, v.cam, box, vp, v.dpr, ids, rects));
   /** The things `what` look different from now on (null: all of it). Where each is now is asked of the document, with the preview going on. */
   const dropKept = (what: Iterable<string> | null, renewed = false): void => {
     const fc = view.frameCamera, vp = view.viewport, editor = d.editor();
@@ -234,7 +242,7 @@ export function createCanvasView(d: CanvasViewDeps) {
    * The canvas's sheets and loose things, each to be kept as a picture of its own (`Parts`): only on a canvas with many effects, the ones that take
    * long to draw. The bigger a thing's drawing, the sharper its picture, within a budget for them all (about 170 MB).
    */
-  const PARTS_FROM = 24, PARTS_MOST = 120, PARTS_PX = 42_000_000;
+  const PARTS_FROM = 24, PARTS_MOST = 400, PARTS_PX = 42_000_000;
   interface Placed { id: string; sig: string; min: WorldPoint; max: WorldPoint; size: { width: number; height: number } }
   let placedAt = -1, placed: Placed[] | null = null;
   const placeParts = (): Placed[] | null => {
@@ -245,7 +253,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     for (const o of all) if (!o.hidden && !o.isMask && (o.parent === undefined || !doc.get(o.parent))) tops.push(o);
     if (!tops.length || tops.length > PARTS_MOST) return null;
     for (const o of all) { let p = o; for (let k = 0; p.parent !== undefined && k < 32; k++) { const up = doc.get(p.parent); if (!up) break; p = up; } many.set(p.id, (many.get(p.id) ?? 0) + (o.adjust ? 25 : 1)); }
-    const out: Placed[] = [];
+    const boxes: { o: CanvasObject; min: WorldPoint; max: WorldPoint; w: number; h: number; long: number }[] = [];
     for (const o of tops) {
       // (one whose things reach past it, or in another frame of the canvas, has no box of its own to frame: then none are kept so)
       if ((o.frame ?? doc.space.world) !== doc.space.world || isBackdrop(o) || (isContainer(o) && !o.container?.clip)) return null;
@@ -253,12 +261,19 @@ export function createCanvasView(d: CanvasViewDeps) {
       if (!(w > 0 || h > 0) || !Number.isFinite(w) || !Number.isFinite(h)) return null;
       // (what it draws past its box: its effects, its outline)
       const side = Math.max(w, h), m = side * (0.01 + reachFraction(o.adjust, false)) + ("width" in o && typeof o.width === "number" && "stroke" in o ? Math.abs(D.toNumber(D.shift(D.fromNumber(o.width), o.unit))) : 0) + (o.kind === "stroke" ? Math.abs(D.toNumber(D.shift(D.fromNumber(o.width), o.unit))) : 0);
-      const M = D.fromNumber(m), n = many.get(o.id) ?? 1, long = n > 400 ? 2048 : n > 20 ? 1024 : 512, k = long / (side + 2 * m);
+      const M = D.fromNumber(m), n = many.get(o.id) ?? 1, long = n > 400 ? 2048 : n > 20 ? 1024 : 512;
       const min = { x: D.sub(b.min.x, M), y: D.sub(b.min.y, M) }, max = { x: D.add(b.max.x, M), y: D.add(b.max.y, M) };
-      out.push({ id: o.id, sig: [w, h, long, D.toNumber(min.x), D.toNumber(min.y)].join(), min, max, size: { width: Math.max(16, Math.ceil((w + 2 * m) * k)), height: Math.max(16, Math.ceil((h + 2 * m) * k)) } });
+      boxes.push({ o, min, max, w: w + 2 * m, h: h + 2 * m, long });
     }
-    if (out.reduce((n, p) => n + p.size.width * p.size.height, 0) > PARTS_PX) return null;
-    return (placed = out);
+    // (over the budget, as with a few copies of a full canvas: all of them half as sharp, and half again)
+    for (let less = 1; less <= 4; less *= 2) {
+      const out = boxes.map(({ o, min, max, w, h, long }): Placed => {
+        const k = long / less / Math.max(w, h);
+        return { id: o.id, sig: [w, h, long / less, D.toNumber(min.x), D.toNumber(min.y)].join(), min, max, size: { width: Math.max(16, Math.ceil(w * k)), height: Math.max(16, Math.ceil(h * k)) } };
+      });
+      if (out.reduce((n, p) => n + p.size.width * p.size.height, 0) <= PARTS_PX) return (placed = out);
+    }
+    return null;
   };
   const partsOf = (fc: typeof view.frameCamera, vp: typeof view.viewport, strips: boolean): Parts<typeof view.frameCamera> | null => {
     const list = picture.enabled ? placeParts() : null;
@@ -356,12 +371,16 @@ export function createCanvasView(d: CanvasViewDeps) {
   let frameWaiters: Array<() => void> = [];
 
   /** Draw again, the things too: anything outside the overlays may have changed (the document, the view, pictures decoded, settings…). */
+  /** Something asked for the overlays again since they were drawn (not a frame that only goes on with the kept picture); with very many things
+   * selected they are kept as a picture, or their outlines, drawn on each of those frames, took the time the picture needed. */
+  let overlaysOld = true, overlaysKept: HTMLCanvasElement | null = null;
   const invalidate = (): void => {
     baseKey = null;
     invalidateOverlays();
   };
   /** Draw the overlays again over the kept picture (the picture is drawn again only if what it shows changed: see `baseKey` in renderNow). */
   const invalidateOverlays = (): void => {
+    overlaysOld = true;
     if (scheduled) return;
     scheduled = true;
     requestAnimationFrame(draw);
@@ -372,6 +391,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   /** The selected things as last projected, and what they were projected for. */
   let groupCache: { key: string; of: (o: CanvasObject) => { id: string; name: string } | null } | null = null;
   let selCache: { key: unknown[]; list: ProjectedObject[] } | null = null;
+  /** The things whose names are shown, likewise. */
+  let nameCache: { key: unknown[]; list: ProjectedObject[] } | null = null;
   /** The frame of the canvas the kept picture was last drawn in (its pictures are carried into the next one the view moves into). */
   let keptFrame: Frame | null = null;
   /** What is dragged is laid on the frame from its own picture. */
@@ -416,7 +437,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     // Axes and landmarks are world-frame content, re-expressed in the camera frame (once per frame change).
     if (backdrop?.f !== fc.f) backdrop = { f: fc.f, ...worldBackdrop(fc.f, LANDMARKS) };
     renderFrame(into, cam, vp, dpr, theme, backdrop!.landmarks, backdrop!.origin, shot && !shot.pattern ? "none" : settings.get("ui.pattern"), !shot?.transparent);
-    density.draw(into, index.views(fc), index.dots(fc), vp, doc.revision);
+    density.draw(into, index.views(fc), index.dots(fc), vp, doc.revision + indexed * 2 ** 32);
     const t1 = performance.now();
     // (the view's own picture is drawn approximately where too small to see, as FigCraft's previews; a screenshot is exact, as its exports)
     const lod = !shot;
@@ -566,7 +587,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       }, (id) => (keptFrame && keptFrame.id === id && keptFrame.space === fc.f.space ? cameraIn(fc, keptFrame) : null), (id) => {
         const o = doc.get(id);
         return !!o && isCoarse(fc, o.frame ?? doc.space.world);
-      }, still && !live, partsOf(fc, vp, effectReach > 0)); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
+      }, still && !live && !indexSync.building(), indexSync.building() ? null : partsOf(fc, vp, effectReach > 0)); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
       keptFrame = fc.f;
       retained.used = true;
       return { visible: null, t1, t2: t1, retained: true };
@@ -634,7 +655,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       let kept = false;
       ({ visible, t1, t2, retained: kept } = drawScene(into, editor, settings, assets, theme, dpr, cam, fc, vp, shot, !moving));
       // (a new picture being drawn a band at a time: the next frame goes on with it)
-      if (kept && retained.busy) invalidate();
+      if (kept && retained.busy) { const was = overlaysOld; invalidate(); overlaysOld = was; }
     }
     // (at rest, the pointer on what is selected: the picture a drag of it would show is drawn ahead, some each frame)
     if (!shot && editor.preview.kind === "none" && !sprite.lingers) {
@@ -717,13 +738,15 @@ export function createCanvasView(d: CanvasViewDeps) {
       labels = slide.names;
       drawOverlays(ctx, [], editor, fc, vp, theme, [], labels);
     }
-    const labelList = !sliding && !moving && labelIds.size && settings.get("ui.names") !== "off" ? (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), labelledIn(editor.selection), settings.get("ui.names")))) : [];
+    const namesKey = !sliding && !moving && labelIds.size && settings.get("ui.names") !== "off" ? [fc, vp.width, vp.height, doc.revision, indexed, selectionKey(editor.selection), editor.preview, settings.get("ui.names"), visible] : null;
+    if (namesKey && !(nameCache && nameCache.key.every((v, i) => v === namesKey[i]))) nameCache = { key: namesKey, list: visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, labelCandidates(labelIds, (id) => doc.get(id), labelledIn(editor.selection), settings.get("ui.names"))) };
+    const labelList = namesKey ? nameCache!.list : [];
     if (!sliding) labels = itemLabels(labelList, editor.selection, vp, (h) => assetNames.get(h), settings.get("ui.names"), wholeGroups());
     const members = editor.entered.length ? visibleObjects(doc, index, editor, fc, vp, undefined, { entered: editor.entered, mode: "members" }) : [];
     // (the selection's outlines and handles hide while the view moves too, as the hover outline and the names)
     // (kept while the view, the canvas, the selection and the preview stay: a pointer's move over thousands selected worked out every one of
     // them again, at 20 frames a second)
-    const selKey = editor.selection.size && !moving && !sliding ? [fc, vp.width, vp.height, doc.revision, selectionKey(editor.selection), editor.preview, editor.entered, visible] : null;
+    const selKey = editor.selection.size && !moving && !sliding ? [fc, vp.width, vp.height, doc.revision, indexed, selectionKey(editor.selection), editor.preview, editor.entered, visible] : null;
     const selected = !selKey
       ? []
       : selCache && selCache.key.length === selKey.length && selCache.key.every((v, i) => v === selKey[i])
@@ -740,7 +763,19 @@ export function createCanvasView(d: CanvasViewDeps) {
       // (only with something selected and a tool that shows them: nothing more is worked out on every frame of a pan or a zoom)
       let comicPage: PathObject | null = null;
       const ch = editor.selection.size && (editor.tool === "select" || editor.tool === "panel") && editor.preview.kind === "none" && !editor.comicKnife ? (comicPage = selectedComicPage(doc, editor)) ? comicHandles(doc, editor, selected.some((po) => isComicPage(po.obj)) ? selected : (visible ?? visibleObjects(doc, index, editor, fc, vp, undefined, undefined, new Set([comicPage.id])))) : null : null; // (only the selected page is worked out: the whole view on every frame made zooming with anything selected slow)
-      drawOverlays(ctx, selected, editor, fc, vp, theme, members, labels, owner, lh && { handles: lh.handles, flow: lh.sheet.container.layout.flow }, ch?.handles);
+const over = (to: CanvasRenderingContext2D): void => drawOverlays(to, selected, editor, fc, vp, theme, members, labels, owner, lh && { handles: lh.handles, flow: lh.sheet.container.layout.flow }, ch?.handles);
+      if (shot || selected.length <= MANY) (overlaysKept = null), over(ctx);
+      else {
+        const c = (overlaysKept ??= document.createElement("canvas"));
+        if (overlaysOld || c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) {
+          (c.width = ctx.canvas.width), (c.height = ctx.canvas.height);
+          const to = c.getContext("2d")!;
+          to.setTransform(dpr, 0, 0, dpr, 0, 0);
+          over(to);
+        }
+        ctx.drawImage(c, 0, 0, c.width / dpr, c.height / dpr);
+      }
+      if (!shot) overlaysOld = false;
     }
     // What a click would pick, outlined under the pointer (a thing on a sheet: its whole outline, cut part too).
     const hoverCam = editor.hoverBox ? cameraIn(fc, editor.hoverBox.frame ?? doc.space.world) : null;
