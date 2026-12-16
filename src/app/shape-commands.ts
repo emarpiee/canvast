@@ -29,7 +29,7 @@ export function shapeCommands(h: DrawHost, placed: (o: Options, fn: (c: Drawing,
   const ids: OptionSpec = { name: "ids", type: "ids", doc: "the items, or groups by their ids", required: true };
   return [
     {
-      ...base, id: "path.offset", group: "Path", title: "Offset a path", hint: "Larger or smaller all round", words: "inset outset grow shrink border sticker hem rim contour expand contract",
+      ...base, id: "path.offset", risk: "edit", group: "Path", title: "Offset a path", hint: "Larger or smaller all round", words: "inset outset grow shrink border sticker hem rim contour expand contract",
       options: [{ ...ids, doc: "closed shapes, or texts (as the shapes of their letters), or groups by their ids" }, { name: "by", type: "number", doc: "px: over 0 larger, below 0 smaller", required: true, min: -10000, max: 10000 }, { name: "corners", type: "choice", doc: "round (default), miter (sharp) or bevel (cut)", choices: ["round", "miter", "bevel"] },
         { name: "as", type: "choice", doc: "copy (default): a new shape, under each when larger and over it when smaller; replace: the shape itself", choices: ["copy", "replace"] }, { name: "together", type: "boolean", doc: "all of them as one shape first: the border of a sticker" }, { name: "fill", type: "colour", doc: "the copy's colour, #rrggbb (default: the same as it has)" }, SHEET, { name: "name", type: "text", doc: "the copy's layer name" }],
       exec: (o) => placed(o, (c) => {
@@ -63,7 +63,7 @@ export function shapeCommands(h: DrawHost, placed: (o: Options, fn: (c: Drawing,
       }),
     },
     {
-      ...base, id: "item.recolour", group: "Edit", title: "Recolour a drawing", hint: "New main colours, shades kept", words: "recolor colours palette swap theme tint change hue",
+      ...base, id: "item.recolour", risk: "edit", group: "Edit", title: "Recolour a drawing", hint: "New main colours, shades kept", words: "recolor colours palette swap theme tint change hue",
       options: [ids, { name: "swap", type: "json", doc: 'which colour becomes which: {"#rrggbb": "#rrggbb", …}; each shade goes with the one nearest to it and stays as much lighter or darker' }, { name: "palette", type: "json", doc: 'or new colours alone, ["#rrggbb", …], or a saved palette\'s id: the lightest for the lightest main colour, and so on' }, { name: "count", type: "number", doc: "with palette: how many main colours are read from the drawing (default: as many as the palette has)", min: 1, max: 32 }],
       exec: async (o) => {
         const c = h.canvas(), { doc, editor } = c, objs = withDescendants(doc.all(), o["ids"] as string[]).map((id) => doc.get(id)).filter((x): x is CanvasObject => !!x && !x.locked), swap = o["swap"];
