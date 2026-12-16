@@ -241,7 +241,7 @@ test("an adjusted picture too big to be decoded whole is still drawn whole when 
   const pop = p.locator(".adjust-pop");
   await pop.locator('[data-adj-num="contrast"]').fill("30");
   await pop.locator('[data-adj-num="contrast"]').blur();
-  await p.mouse.click(40, 700);
+  await p.mouse.click(200, 690);
   await p.evaluate(() => window.__canvastDebug.jump(-3)); // far enough out that a reduced copy is used
   await app.frame();
   const s = await boxOf(app, pic.id);
