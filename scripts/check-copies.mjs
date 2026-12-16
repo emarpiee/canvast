@@ -51,9 +51,10 @@ try {
     await run("select.all");
     const at = await H(() => {
       const h = window.__canvastDebug, w = innerWidth, t = innerHeight;
-      for (const id of h.selection()) { const s = h.objectScreen(id), x = s && (s.box.minX + s.box.maxX) / 2, y = s && (s.box.minY + s.box.maxY) / 2; if (s && s.box.maxX - s.box.minX > 12 && x > w * 0.4 && x < w * 0.7 && y > t * 0.25 && y < t * 0.75 && document.elementFromPoint(x, y)?.id === "canvas") return { x, y }; }
+      for (const id of h.selection()) { const s = h.objectScreen(id), x = s && (s.box.minX + s.box.maxX) / 2, y = s && (s.box.minY + s.box.maxY) / 2; if (s && s.box.maxX - s.box.minX > 5 && x > 0 && x < w * 0.8 && y > 0 && y < t * 0.8 && document.elementFromPoint(x, y)?.id === "canvas") return { x, y }; }
       return null;
     });
+    if (!at) throw new Error(`nothing to hold: ${await H(() => JSON.stringify({ picked: window.__canvastDebug.selection().length, boxes: window.__canvastDebug.selection().slice(0, 400).map((id) => window.__canvastDebug.objectScreen(id)?.box).filter((b) => b && b.maxX - b.minX > 5).slice(0, 3) }))}`);
     const was = await H(() => window.__canvastDebug.objects().length);
     await page.keyboard.down("Alt");
     await page.mouse.move(at.x, at.y);
