@@ -91,11 +91,13 @@ try {
     window.__frames = [];
     window.__times = {};
     let was = 0;
+    // (what a frame was made of, told with one seen wrong)
+    const how = () => { const h = window.__canvastDebug, r = h.retainedStats(), kinds = {}; for (const x of r.laidList) kinds[x.kind] = (kinds[x.kind] ?? 0) + 1; return { kinds, soft: Math.max(0, ...r.laidList.map((x) => x.soft)), picked: h.selection().length, busy: r.busy, shown: r.zooms.shown, z: r.zooms.last }; };
     const after = new MessageChannel();
     // (after every frame callback of this frame: the camera is that of what was just drawn)
     after.port1.onmessage = () => {
       const p = window.__part, t = performance.now();
-      if (p && t - window.__last > 110) (window.__last = t), window.__frames.push({ p, t, n: window.__canvastDebug.draws(), cam: window.__canvastDebug.camera(), d: window.__small() });
+      if (p && t - window.__last > 110) (window.__last = t), window.__frames.push({ p, t, how: how(), cam: window.__canvastDebug.camera(), d: window.__small() });
     };
     const tick = (t) => {
       requestAnimationFrame(tick);
@@ -182,7 +184,14 @@ try {
           }
           if (least < 0.01) break;
         }
-        if (least >= 0.01) wrong++;
+        if (least >= 0.01) {
+          if (++wrong <= 12) console.log(`   ${await H(([f, first, w]) => {
+            const x = window.__frames[f], d = window.__small(), c = [0, 0, 0, 0, 0, 0], at = [80, 50, 0, 0];
+            let n = 0;
+            for (let y = 0; y < 50; y++) for (let u = 0; u < 80; u++) { const i = (y * 80 + u) * 4; if (Math.max(...[0, 1, 2].map((q) => Math.abs(x.d[i + q] - d[i + q]))) <= 40) continue; n++; for (let q = 0; q < 3; q++) (c[q] += x.d[i + q]), (c[q + 3] += d[i + q]); (at[0] = Math.min(at[0], u)), (at[1] = Math.min(at[1], y)), (at[2] = Math.max(at[2], u)), (at[3] = Math.max(at[3], y)); }
+            return `${Math.round(x.t - window.__frames[first].t)} ms: ${w} %, cells ${at}, colour ${c.slice(0, 3).map((v) => Math.round(v / n))} not ${c.slice(3).map((v) => Math.round(v / n))}, ${JSON.stringify(x.how)}`;
+          }, [f, all[0], Math.round(least * 100)])}`);
+        }
         worst = Math.max(worst, least);
         sum += least;
       }
