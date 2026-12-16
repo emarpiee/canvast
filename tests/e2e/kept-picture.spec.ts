@@ -348,6 +348,7 @@ test("on a canvas with many effects each sheet is kept as a picture of its own: 
   await settled();
   await zoomed(-0.5);
   await settled();
+  await p.keyboard.press("v"); // (with another tool the paint is the next shape's)
   // (changed and zoomed before another frame: made anew, it is back within a few)
   const after = await p.evaluate(async (id) => {
     const h = window.__canvastDebug, done = h.runCommand("paint.set", { ids: [id], which: "fill", paint: "#dd2266" }, "test");
