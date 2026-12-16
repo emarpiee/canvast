@@ -1930,6 +1930,7 @@ test("a note saved in the notes editor is written over its own file (same name, 
     await page.waitForTimeout(2000); // (a save a moment after the app's own writes)
     writeFileSync(join(ws, file), "---\ntags: [plans]\nowner: Ana\n---\n# Todo today\n\nAdded elsewhere.\n");
     await expect.poll(() => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => [e.name, e.tags ?? [], e.fields ?? []]))), { timeout: 15_000 }).toEqual([["todo.md", ["plans"], [{ key: "owner", value: "Ana" }]]]);
+    await expect(page.getByTestId("note-editor"), "nothing was typed here: the open note shows the other app's words").toContainText("Added elsewhere.");
     await page.getByTestId("note-editor").locator(".cm-line.me-h1").first().click();
     await page.keyboard.press("End");
     // Closing the window with changes not saved asks first; Save them saves, then the window closes.
@@ -1938,11 +1939,8 @@ test("a note saved in the notes editor is written over its own file (same name, 
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
     await expect(page.getByTestId("choose-dialog")).toContainText("has changes that are not saved");
     await page.getByTestId("choose-dialog").getByRole("button", { name: "Go on" }).click(); // (Save them is chosen first)
-    // Its words were changed in the other app since it was opened here: replacing them is asked first.
-    await expect(page.getByTestId("confirm-dialog")).toContainText("was changed outside canvast since you opened it");
-    await page.getByTestId("confirm-ok").click();
     await closed;
-    expect(readFileSync(join(ws, file), "utf8")).toMatch(/^---\ntags: \[plans\]\nowner: Ana\n---\n# Todo today and tomorrow/); // (its properties kept)
+    expect(readFileSync(join(ws, file), "utf8")).toMatch(/^---\ntags: \[plans\]\nowner: Ana\n---\n# Todo today and tomorrow\n\nAdded elsewhere\./); // (its properties kept, and the words of the other app: the open note had taken them in)
   } finally {
     await app.close().catch(() => undefined);
   }
