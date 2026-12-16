@@ -3,7 +3,7 @@ import { REASON } from "../commands/types";
 import type { ObjectId, PathObject } from "../doc/model";
 import { hexOf, stopsAt } from "../doc/paint";
 import { TAPERS, type Taper, rampAt } from "../doc/pen-line";
-import { polygonOf, shapesBetween, smoothData, strandsIn } from "../doc/strands";
+import { polygonOf, shapesBetween, smoothData, strandData, strandsIn } from "../doc/strands";
 import { PEN_KINDS, type PenKind } from "../interaction/pens";
 import type { DrawHost } from "./draw-commands";
 import { SHEET } from "./draw-words";
@@ -30,6 +30,7 @@ export function strandCommands(h: DrawHost, placed: (o: Options, fn: (c: Drawing
         { name: "curl", type: "number", doc: "0 straight to 100; near ones curl alike, in locks (default 15)", min: 0, max: 100 },
         { name: "colors", type: "json", doc: 'a range each takes one of: ["#3a2418", "#7a5233", …], 1 to 8 (default: the pen\'s)' }, { name: "width", type: "number", doc: "px (default 1.5)", min: 0.05, max: 1000 },
         { name: "pen", type: "choice", doc: "default fine", choices: PEN_KINDS }, { name: "taper", type: "choice", doc: "default end", choices: ["none", ...TAPERS] },
+        { name: "as", type: "choice", doc: "strokes (default: each strand is a pen stroke of its own), or one: all of them in a few shapes, one for each of 8 shades, in a group: thousands of strands stay light to move, list and save (path.split takes a shape apart)", choices: ["strokes", "one"] },
         { name: "inside", type: "boolean", doc: "cut where the shape ends (default false: their ends may hang over its edge)" }, { name: "seed", type: "number", doc: "which of many: the same number gives the same hair", min: 0, max: 1e6 },
         SHEET, { name: "name", type: "text", doc: "the group's layer name (default Strands)" }, { name: "opacity", type: "number", doc: "0.01 to 1 (default 1)", min: 0.01, max: 1 }, ...near.specs,
       ],
@@ -44,6 +45,19 @@ export function strandCommands(h: DrawHost, placed: (o: Options, fn: (c: Drawing
           const got = strandsIn(parts.map((p) => polygonOf(p.nodes)), { count: Math.round(num(o, "count", 200)), length: num(o, "length", 60), direction: num(o, "direction", 90), ...(flow ? { flow: flow as number[][][] } : {}), spread: num(o, "spread", 8), uneven: num(o, "uneven", 0.35), curl: num(o, "curl", 15), inside: o["inside"] === true, seed: Math.round(num(o, "seed", 1)) });
           if (!got.length) return fail("There is no room inside that shape to begin a line.");
           const list = colours as string[] | undefined, taper = o["taper"] ?? "end";
+          if (o["as"] === "one") {
+            // (each shade's strands as one shape: thousands of items weighed on the layers, on saving and on every move)
+            const width = num(o, "width", 1.5), shades = list && list.length > 1 ? 8 : 1, by = new Map<string, string[]>();
+            for (const l of got) {
+              const hex = list ? (shades > 1 ? rampAt(list, Math.floor(l.at * shades) / (shades - 1)) : list[0]!).toLowerCase() : "#1f2329";
+              (by.get(hex) ?? by.set(hex, []).get(hex)!).push(strandData(l.points, width, String(taper)));
+            }
+            const all = got.flatMap((l) => l.points.flat()), size = Math.ceil(Math.max(...all.map(Math.abs), 1) * 1.1), svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"><g>${[...by].map(([hex, d]) => `<path id="${hex.slice(1)}" d="${d.join("")}" fill="${hex.slice(0, 7)}"${hex.length === 9 ? ` fill-opacity="${(parseInt(hex.slice(7), 16) / 255).toFixed(3)}"` : ""}/>`).join("")}</g></svg>`;
+            const mark = c.doc.lastTransaction, r = drawSvg(c, svg, { x: 0, y: 0 }, sheet ?? s.parent, typeof o["name"] === "string" ? o["name"] : "Strands", near.of(o));
+            if ("error" in r) return fail(r.error);
+            if (typeof o["opacity"] === "number") c.doc.commit(c.doc.transaction("Strands", r.ids.map((id) => ({ ...c.doc.get(id)!, opacity: o["opacity"] as number })))), c.doc.joinSince(mark, "Insert SVG");
+            return { ok: true, made: r.ids, value: { strokes: got.length, shapes: r.ids.length, ...(r.group ? { group: r.group } : {}) } };
+          }
           const lines = got.map((l): PenLine => ({ points: l.points, pen: (o["pen"] as PenKind) ?? "fine", widthPx: num(o, "width", 1.5), smooth: 100, ...(taper !== "none" ? { taper: taper as Taper } : {}), ...(list ? { color: (list.length > 1 ? rampAt(list, l.at) : list[0]!).toLowerCase() } : {}) }));
           const r = drawStrokes(c, lines, sheet ?? s.parent, { name: typeof o["name"] === "string" ? o["name"] : "Strands", ...(typeof o["opacity"] === "number" ? { opacity: o["opacity"] } : {}) }, true, near.of(o));
           return typeof r === "string" ? fail(r) : { ok: true, made: r.ids, value: { strokes: lines.length, ...(r.group ? { group: r.group } : {}) } };

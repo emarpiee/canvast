@@ -51,18 +51,18 @@ test("an edit, and every step of a drag, draws only its own area again, and show
   const p = app.page;
   await dense(p, 300);
   await p.keyboard.press("p");
-  await app.drag({ x: 300, y: 300 }, { x: 420, y: 360 });
+  await app.drag({ x: 420, y: 300 }, { x: 540, y: 360 });
   await samePicture(app, "drawn");
   await p.keyboard.press("v");
-  await p.mouse.click(360, 330);
+  await p.mouse.click(480, 330);
   await rested(app);
   const before = (await stats(p)).whole;
-  await p.mouse.move(360, 330);
+  await p.mouse.move(480, 330);
   await p.mouse.down();
-  await p.mouse.move(380, 340, { steps: 3 });
+  await p.mouse.move(500, 340, { steps: 3 });
   await app.frame();
   const parts = (await stats(p)).parts;
-  for (let i = 1; i <= 6; i++) { await p.mouse.move(360 + i * 60, 330 + i * 30); await app.frame(); }
+  for (let i = 1; i <= 6; i++) { await p.mouse.move(480 + i * 60, 330 + i * 30); await app.frame(); }
   expect((await stats(p)).parts, "a step of a drag draws nothing again: its own picture is laid where it is").toBe(parts);
   await samePicture(app, "half-way through a drag");
   await p.mouse.up();
@@ -72,11 +72,11 @@ test("an edit, and every step of a drag, draws only its own area again, and show
   expect((await stats(p)).whole, "the view was never drawn again whole").toBe(before);
   // a copy dragged off with Alt, from a picture drawn ahead while the pointer rested on it: the thing stays, its copy goes along
   const n = await p.evaluate(() => window.__canvastDebug.objects().length);
-  await p.mouse.move(361, 331);
+  await p.mouse.move(481, 331);
   await p.waitForTimeout(500);
   await p.keyboard.down("Alt");
   await p.mouse.down();
-  for (let i = 1; i <= 4; i++) { await p.mouse.move(361 + i * 60, 331 + i * 30); await app.frame(); }
+  for (let i = 1; i <= 4; i++) { await p.mouse.move(481 + i * 60, 331 + i * 30); await app.frame(); }
   await samePicture(app, "half-way through a copy's drag");
   await p.mouse.up();
   await p.keyboard.up("Alt");

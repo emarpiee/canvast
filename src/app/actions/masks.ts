@@ -1,6 +1,7 @@
 import * as D from "../../core/dyadic";
 import { isLaidOut } from "../../doc/auto-layout";
 import { DEFAULT_CONSTRAINT, constraintOf } from "../../doc/constraints";
+import { isNeutral } from "../../doc/adjust";
 import { isContainer, isMaskSheet, rootsOf } from "../../doc/containers";
 import { normalizeUnit, placeAbove, unionBounds } from "../../doc/edit-ops";
 import { expressObjectIn, homeObject, newObjectId } from "../../doc/model";
@@ -241,12 +242,13 @@ export function releaseSheets(doc: DocumentStore, editor: EditorState): void {
     const groups = [...(gone.get(o.parent)!.groups ?? []), ...(o.groups ?? [])]; // (in the group its sheet was in)
     let up = gone.get(o.parent)!.parent;
     while (up !== undefined && gone.has(up)) up = gone.get(up)!.parent; // (a released sheet inside a released sheet)
-    const { parent: _p, ...rest } = o;
-    next.push({ ...rest, ...(groups.length ? { groups } : {}), ...(up !== undefined ? { parent: up } : {}) } as CanvasObject);
+    const { parent: _p, ...rest } = o, one = gone.get(o.parent)!, look = one.container.one ? { opacity: Math.max(0.01, o.opacity * one.opacity), ...(one.blend && !o.blend ? { blend: one.blend } : {}) } : {}; // (what they were faded and blended with together goes to each)
+    next.push({ ...rest, ...look, ...(groups.length ? { groups } : {}), ...(up !== undefined ? { parent: up } : {}) } as CanvasObject);
   }
   const kept = new Set(shapes.map((s) => s.id));
   doc.commit(doc.transaction(frames.length === 1 ? "Release sheet" : `Release ${frames.length} sheets`, [...next, ...shapes], [...gone.keys()].filter((id) => !kept.has(id))));
   editor.select([...next, ...shapes].map((o) => o.id));
+  if (frames.some((f) => f.container.one && !isNeutral(f.adjust))) editor.message = "The effects the group had as one picture are gone with it; its opacity and blend mode went to each item.";
   editor.changed();
 }
 

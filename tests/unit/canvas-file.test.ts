@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canvasFileHead, readCanvasFile } from "../../src/storage/canvas-file";
+import { CANVAS_FILE_VERSION, canvasFileHead, readCanvasFile } from "../../src/storage/canvas-file";
 
 const stroke = (id: string, x: number, width = 3) => ({
   id,
@@ -21,7 +21,7 @@ const file = (over: Record<string, unknown> = {}, objects: unknown[] = [stroke("
 describe("canvas file (.cvst)", () => {
   it("reads its header and objects; exact coordinates come back exact", () => {
     const r = readCanvasFile(file({}, [stroke("a".repeat(32), 100), stroke("b".repeat(32), 2 ** 60)]), "characters");
-    expect(r.head).toEqual({ format: "canvast-canvas", version: 1, id: ID, revision: 7, savedAt: "1970-01-01T00:00:00.000Z", savedBy: "device-1" });
+    expect(r.head).toEqual({ format: "canvast-canvas", version: CANVAS_FILE_VERSION, id: ID, revision: 7, savedAt: "1970-01-01T00:00:00.000Z", savedBy: "device-1" });
     expect(r.canvas.objects.map((o) => o.id)).toEqual(["a".repeat(32), "b".repeat(32)]);
     expect(r.problems).toEqual([]);
   });
@@ -37,6 +37,6 @@ describe("canvas file (.cvst)", () => {
     expect(() => readCanvasFile(JSON.stringify({ objects: [] }), "x")).toThrow(/not a canvas file/);
     expect(() => readCanvasFile(file({ id: "../evil" }), "x")).toThrow(/header .* is damaged/);
     expect(() => readCanvasFile(file({ revision: -1 }), "x")).toThrow(/header .* is damaged/);
-    expect(() => readCanvasFile(file({ version: 2 }), "x")).toThrow(/newer canvast/);
+    expect(() => readCanvasFile(file({ version: CANVAS_FILE_VERSION + 1 }), "x")).toThrow(/newer canvast/);
   });
 });

@@ -72,7 +72,7 @@ export const TOOLS = [
     name: "command_list",
     title: "List canvast's commands",
     description: "Every command of canvast with its id, title, hint, options (name, type, whether required), risk (read, edit, confirm: asks the person first, refused: never for an agent), and whether it can run now and why not. Read this first, then run a command by id.",
-    inputSchema: { type: "object", properties: { filter: { type: "string", description: "only commands whose id, title or group contain this" } }, additionalProperties: false },
+    inputSchema: { type: "object", properties: { filter: { type: "string", description: "only commands whose id, title or group contain this" }, brief: { type: "boolean", description: "only id, title, hint and risk: to find a command among many; then its options with filter and its id" } }, additionalProperties: false },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
@@ -175,7 +175,7 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
   if (method === "ping") return reply({});
   if (method.startsWith("notifications/")) return null;
   // (canvast 1.4.111 to 1.4.113 sent the list as an object of its rows)
-  const commands = async (filter) => Object.values((await app("list", { filter, ...who })) ?? []);
+  const commands = async (filter, brief = false) => Object.values((await app("list", { filter, ...(brief ? { brief } : {}), ...who })) ?? []);
   // (while canvast is connected: its command groups too; the list is sent again when it connects, `notifications/tools/list_changed`)
   if (method === "tools/list") {
     session.groups = session.connected?.() ? groupTools(await commands("").catch(() => [])) : [];
@@ -202,7 +202,7 @@ export async function handleMcp(msg, app, version = "0", session = {}) {
       const r = await app("run", { id: args.command, options: await withFile(args.command, args.options ?? {}), ...on });
       return text(r, !r?.ok);
     }
-    if (name === "command_list") return text(await commands(typeof args.filter === "string" ? args.filter : ""));
+    if (name === "command_list") return text(await commands(typeof args.filter === "string" ? args.filter : "", args.brief === true));
     if (name === "command_run") {
       if (typeof args.id !== "string") return text("command_run needs id.", true);
       const r = await app("run", { id: args.id, options: await withFile(args.id, args.options ?? {}), ...on });

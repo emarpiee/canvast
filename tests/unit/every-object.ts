@@ -39,5 +39,5 @@ const text = {
 type Missing<T, L, Known extends string = never> = Exclude<keyof T, keyof L | "frame" | Known>;
 export const complete: [Missing<PathObject, typeof path, "grain" | "along">, Missing<StrokeObject, typeof stroke>, Missing<ImageObject, typeof image>, Missing<TextObject, typeof text, "onPath" | "inShape">] extends [never, never, never, never] ? true : false = true;
 const curve = [0, 0, 0, 0, 10, 10, 50, 0, 40, 10, 50, 0], { h: _h, valign: _v, autoWidth: _a, ...loose } = text;
-const { backdrop, ...sheet } = path, { container: _c, net: _n, regions: _r, ...plain } = path; // (an adjustment shape is neither a sheet nor a network)
+const { backdrop, ...sheet } = path, { container: _c, net: _n, regions: _r, result: _re, ...plain } = path; // (an adjustment shape is neither a sheet nor a network)
 export const EVERY = [sheet, { ...plain, id: id(7), backdrop }, stroke, image, text, { ...loose, id: id(5), onPath: { n: curve, closed: false, path: id(1), start: 0.2 } }, { ...loose, id: id(6), inShape: { n: rectSubs(0, 0, 50, 50)[0]!.n, closed: true, shape: id(1), padX: 0.5 } }] as unknown as CanvasObject[];

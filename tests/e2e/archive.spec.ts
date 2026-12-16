@@ -373,7 +373,7 @@ test("away and back: a backup updates a workspace elsewhere and comes home: one 
   // Home, meanwhile: a canvas of its own changed since its backup.
   await command(p, "go.canvas");
   const drawn = (await objects(p)).length;
-  await stroke(p, 300, 300);
+  await stroke(p, 480, 300); // (clear of the pens beside the rail)
   expect((await objects(p)).length).toBe(drawn + 1);
   await importArchive(p, away.name, away.bytes, true, "update");
   const after = await shape(p);

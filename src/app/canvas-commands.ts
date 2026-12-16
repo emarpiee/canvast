@@ -3,7 +3,7 @@ import { REASON } from "../commands/types";
 import { EXPORT_WORDS } from "../ui/export-words";
 import { isPaint, type Paint } from "../doc/paint";
 import type { DashChoice } from "../doc/stroke-look";
-import { GRADIENT_DOC, PATTERN_DOC, SHEET, madeByName } from "./draw-words";
+import { PAINT_WORDS, SHEET, madeByName } from "./draw-words";
 import { keepStage } from "../canvas/focus";
 
 /**
@@ -28,7 +28,7 @@ export const MAKE_KINDS = ["rect", "ellipse", "line", "polygon", "star", "sheet"
 export type MakeKind = (typeof MAKE_KINDS)[number];
 
 /** What a made item has beside its shape and paint: the sheet it goes on, its layer name, and a text's font and size. */
-export interface MakeOwn { sheet?: string; name?: string; opacity?: number; assetId?: string | null; sizePx?: number; /** The saved styles its fill and outline follow. */ styles?: Record<string, string> }
+export interface MakeOwn { sheet?: string; name?: string; opacity?: number; assetId?: string | null; sizePx?: number; /** The saved styles its fill and outline follow. */ styles?: Record<string, string>; /** A text as wide as its words. */ autoWidth?: true }
 
 export interface CanvasActions {
   onCanvas(): boolean;
@@ -53,6 +53,8 @@ export interface CanvasActions {
   /** Make a shape, a sheet or a text in the box `b` (px of the view), as its tool makes it, selected. Whether it could. */
   make(kind: MakeKind, b: { x: number; y: number; w: number; h: number }, text: string, paint: { fill?: Paint | null; stroke?: Paint | null }, outline?: { widthPx?: number; dash?: DashChoice }, own?: MakeOwn): boolean;
   /** `fn` with px measured from this sheet's corner at 100% (and its size), instead of the view's: what it gives, or null when it is no sheet. */
+  /** Made by `make`, then put over, under or inside another item and turned: one undo step, or nothing of it when one of them cannot be. */
+  placedSo(make: () => Result, so: { above?: string; below?: string; clipTo?: string; rotation?: number }): Result;
   /** The free place nearest beside an item or group, for something this big, in px of the canvas at 100%. */
   freePlace(near: string, side: "right" | "left" | "below" | "above", gap: number, w: number, h: number): { x: number; y: number } | null;
   onSheet<T>(id: string, fn: (size: { width: number; height: number }) => T): T | null;
@@ -113,7 +115,8 @@ export interface CanvasActions {
   sheet(): void;
   autoLayout(): void;
   canReleaseSheet(): boolean;
-  releaseSheet(): void;
+  /** What was lost with it, or null. */
+  releaseSheet(): string | null;
   canFlip(): boolean;
   flip(axis: "x" | "y"): void;
   arrange(to: "front" | "back"): void;
@@ -326,6 +329,9 @@ export function canvasCommands(a: CanvasActions): Command[] {
           own.assetId = f.id;
         }
       } else if (o["font"] !== undefined || o["size"] !== undefined) return { ok: false, error: "font and size are a text's." };
+      // (a text given no width is as wide as its words: a box much wider turned about a middle far from them)
+      if (o["kind"] === "text" && o["w"] === undefined) own.autoWidth = true;
+      const after = Object.fromEntries(["above", "below", "clipTo", "rotation"].filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
       let sheet = typeof o["sheet"] === "string" ? o["sheet"] : undefined;
       if (typeof o["near"] === "string") {
         if (sheet !== undefined || o["x"] !== undefined || o["y"] !== undefined) return { ok: false, error: "near finds the place: leave out sheet, x and y." };
@@ -335,7 +341,8 @@ export function canvasCommands(a: CanvasActions): Command[] {
         o = { ...o, ...at, w, h, units: "full" };
         sheet = "canvas";
       }
-      return here((): Result => (sheet === undefined ? makeItem(o, a.viewSize(), own) : a.onSheet(sheet, (size) => makeItem(o, size, { ...own, sheet })) ?? { ok: false, error: `"${sheet}" is not a sheet on this canvas.` }));
+      const make = (): Result => (sheet === undefined ? makeItem(o, a.viewSize(), own) : a.onSheet(sheet, (size) => makeItem(o, size, { ...own, sheet: sheet! })) ?? { ok: false, error: `"${sheet}" is not a sheet on this canvas.` });
+      return here((): Result => (Object.keys(after).length ? a.placedSo(make, after as Parameters<typeof a.placedSo>[1]) : make()));
     }, { options: [
       { name: "kind", type: "choice", doc: "what to make", choices: MAKE_KINDS, required: true },
       { name: "x", type: "number", doc: "its left, in px of the view, or of the sheet (default: centred)", min: -1e9, max: 1e9 },
@@ -344,13 +351,14 @@ export function canvasCommands(a: CanvasActions): Command[] {
       { name: "h", type: "number", doc: "its height in px (default 160)", min: -100000, max: 100000 },
       { name: "units", type: "choice", doc: "what w and h are: view (default: px as the view is zoomed now) or full (px at 100%, whatever the zoom)", choices: ["view", "full"] },
       { name: "text", type: "text", doc: "a text's words (Markdown: a line break alone joins two lines, an empty line between them starts a new one)" },
-      { name: "fill", type: "json", doc: `its fill: a colour (#rrggbb), null for none, a saved style it then follows ({"style": id}), or ${GRADIENT_DOC}, or ${PATTERN_DOC} (default: the shape tool's, a sheet's white); a text's: the colour of its words` },
+      { name: "fill", type: "json", doc: `its fill: a colour (#rrggbb), null for none, a saved style it then follows ({"style": id}), or ${PAINT_WORDS} (default: the shape tool's, a sheet's white); a text's: the colour of its words` },
       { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, or null for none (default: the shape tool's; a sheet's none)" },
       { name: "width", type: "number", doc: "its outline's width in px (default: the shape tool's)", min: 0.5, max: 128 },
       { name: "dash", type: "choice", doc: "its outline solid, dashed or dotted (default: the shape tool's)", choices: ["solid", "dashed", "dotted"] },
       { name: "font", type: "text", doc: "a text's font by its family or name (read.fonts)" },
       { name: "size", type: "number", doc: "a text's letter size in px (default: the Text tool's)", min: 1, max: 2000 },
       SHEET,
+      { name: "above", type: "id", doc: "put it just over this item or group, on its sheet (default: on top of everything)" }, { name: "below", type: "id", doc: "or just under this one" }, { name: "clipTo", type: "id", doc: "shown only inside this closed shape, which stays as it is" }, { name: "rotation", type: "number", doc: "turned by this many degrees, clockwise, about its own middle", min: -360, max: 360 },
       { name: "near", type: "id", doc: "in the free room nearest beside this item, sheet or group, over nothing, in place of x and y (w and h are then px at 100%)" }, { name: "side", type: "choice", doc: "which side of it (default right)", choices: ["right", "left", "below", "above"] }, { name: "gap", type: "number", doc: "px between them at 100% (default 80)", min: 0, max: 100000 },
       { name: "name", type: "text", doc: "its layer name" },
       { name: "opacity", type: "number", doc: "0.01 to 1 (default 1)", min: 0.01, max: 1 },
@@ -399,7 +407,11 @@ export function canvasCommands(a: CanvasActions): Command[] {
     item("edit.ungroup", "Arrange", "Ungroup", "Separate them again", () => a.ungroup()),
     item("edit.sheet", "Arrange", "Put the selection on a sheet", "A frame around them", () => a.sheet(), picked, { words: "frame wrap", keys: a.keys("edit.sheet") || "Ctrl+Alt+G" }),
     item("edit.autoLayout", "Arrange", "Auto layout", "Lay them out in a row, a column or a grid", () => a.autoLayout(), picked, { words: "flow row column wrap grid hug gap padding flex" }),
-    item("edit.releaseSheet", "Arrange", "Release the sheet", "Its items stay where they are", () => a.releaseSheet(), when(canvas, a.canReleaseSheet, "No sheet is selected."), { words: "unframe" }),
+    cmd("edit.releaseSheet", "Arrange", "Release the sheet", "Its items stay where they are", "edit", when(canvas, a.canReleaseSheet, "No sheet is selected."), async (o) => {
+      let note: string | null = null;
+      const r = await onItems(() => void (note = a.releaseSheet()))(o);
+      return r.ok && note ? { ...r, note } : r;
+    }, { options: [IDS], words: "unframe ungroup" }),
     item("edit.flipH", "Arrange", "Flip horizontally", "Mirror left to right", () => a.flip("x"), when(canvas, a.canFlip, "Nothing that flips is selected."), { words: "mirror reverse" }),
     item("edit.flipV", "Arrange", "Flip vertically", "Mirror top to bottom", () => a.flip("y"), when(canvas, a.canFlip, "Nothing that flips is selected."), { words: "mirror upside down" }),
     item("edit.flatten", "Arrange", "Flatten", "Text to paths, a boolean group to one path", () => a.flatten()),

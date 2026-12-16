@@ -181,7 +181,7 @@ import { renderExport } from "./export-render";
 import type { Background, ExportTarget } from "./export-render";
 import { type DrawHost, drawCommands } from "./draw-commands";
 import { type FontRow, fontNamed, fontRows, noFont } from "./draw-words";
-import { type Drawing, boxIn, fillTold, sheetView, CANVAS, boxRow, freeBeside } from "./draw-items";
+import { type Drawing, boxIn, fillTold, sheetView, CANVAS, boxRow, freeBeside, putBeside } from "./draw-items";
 import * as D from "../core/dyadic";
 import { translate } from "../doc/edit-ops";
 import { openExportDialog, exportAgain, setExportChoices, exportedBefore, exportPresetSummary, type ExportPreset } from "../ui/export-dialog";
@@ -1719,7 +1719,7 @@ async function start(): Promise<void> {
       return { ...o, widthPx: ppu > 0 && ppu < Infinity && wLocal !== undefined ? wLocal * ppu : null };
     },
     outlineSelected: (patch) => asChange("Outline", () => commitOutline(doc, editor, patch)),
-    strokeSelected: (patch) => { let r: string | null = null; asChange("Outline", () => void (r = setStroke(doc, editor, patch, fullPpu))); return r; },
+    strokeSelected: (patch) => { let r: ReturnType<typeof setStroke> = {}; asChange("Outline", () => void (r = setStroke(doc, editor, patch, fullPpu))); return r; },
     selectedDashNumbers: () => selectedDashNumbers(doc, editor),
     setDashNumbers: (n) => asChange("Dash pattern", () => commitDashNumbers(doc, editor, n)),
     paintMask: (ink) => paintMask(editor, ink),
@@ -3168,6 +3168,17 @@ async function start(): Promise<void> {
       const v = sheetView({ doc, editor, view, index }, id);
       return v ? view.through(v.camera, () => fn({ width: v.width, height: v.height })) : null;
     },
+    placedSo: (make, so) => {
+      const mark = doc.lastTransaction, r = make();
+      if (!r.ok || !r.made?.length) return r;
+      const c = { doc, editor, view, index }, near = so.above ? { id: so.above, over: true } : so.below ? { id: so.below, over: false } : so.clipTo ? { id: "", over: true } : null;
+      const why = near && putBeside(c, r.made, { ...near, ...(so.clipTo ? { clipTo: so.clipTo } : {}) });
+      const turned = why || !so.rotation || toolsOf(editor).mover?.rotate(r.made, so.rotation, true) ? null : "It could not be turned now.";
+      if (why || turned) return doc.dropSince(mark), editor.select([]), { ok: false, error: (why || turned)! };
+      doc.joinSince(mark, "Make an item");
+      editor.selectMade(r.made);
+      return r;
+    },
     freePlace: (near, side, gap, w, h) => {
       const c = { doc, editor, view, index }, v = sheetView(c, CANVAS)!, all = doc.ordered().filter((o) => !o.hidden), of = all.filter((o) => o.id === near || o.groups?.includes(near));
       if (!of.length) return null;
@@ -3196,7 +3207,7 @@ async function start(): Promise<void> {
         const { card: _card, heightPx: _h, ...plain } = was;
         editor.textLook = { ...plain, ...(typeof paint.fill === "string" ? { color: paint.fill, gradient: null } : paint.fill ? { gradient: paint.fill } : {}), ...(own.assetId !== undefined ? { assetId: own.assetId } : {}), ...(own.sizePx !== undefined ? { sizePx: own.sizePx } : {}) };
         try {
-          return addText({ doc, editor, view }, text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)), own: { ...mine, ...(own.sheet !== undefined && own.sheet !== CANVAS ? { parent: own.sheet } : {}) } });
+          return addText({ doc, editor, view }, text, screenToWorld(view.camera, view.viewport, { x: b.x, y: b.y }), { widthPx: Math.max(40, Math.abs(b.w)), own: { ...mine, ...(own.autoWidth ? { autoWidth: true as const } : {}), ...(own.sheet !== undefined && own.sheet !== CANVAS ? { parent: own.sheet } : {}) } });
         } finally {
           editor.textLook = was;
         }
@@ -3262,7 +3273,7 @@ async function start(): Promise<void> {
     sheet: () => sheetSelection(doc, editor),
     autoLayout: () => autoLayoutShortcut(doc, editor),
     canReleaseSheet: () => [...editor.selection].some((id) => isContainer(doc.get(id))),
-    releaseSheet: () => releaseSheets(doc, editor),
+    releaseSheet: () => { editor.message = ""; releaseSheets(doc, editor); return editor.message || null; },
     canFlip: () => !!selectedFlip(doc, editor),
     flip: (axis) => flipSelection(doc, editor, axis),
     arrange: (to) => arrangeSelection(doc, editor, to),

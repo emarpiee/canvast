@@ -93,7 +93,8 @@ for (const b of builds) {
   const zoom = async (seconds = 2) => { await page.mouse.move(800, 450); const n = seconds * 60; for (let i = 0; i < n; i++) { await page.mouse.wheel(0, Math.floor((i / n) * 4) % 2 ? 40 : -40); await page.waitForTimeout(14); } };
   const items = (await run("read.items", { sheet: "canvas", limit: 1000 })).value.items, sheet = (n) => items.find((i) => i.name === n);
   const fit = async (id) => { await run("select.items", { ids: [id] }); await run("view.fitSelection"); await run("select.none"); await page.waitForTimeout(900); await settled(); };
-  const rest = async (label) => { await settled(); await page.waitForTimeout(1500); const a = await cpu(); await page.waitForTimeout(3000); const busy = Math.round(((await cpu()) - a) / 30); rows.push({ label, busy }); console.log(`${name} | ${label.padEnd(34)} | page busy ${busy}% at rest`); };
+  // (right after the view stops, and once what is round it is drawn: then it must be quiet)
+  const rest = async (label) => { await settled(); for (const wait of [500, 6000, 6000]) { const before = await H(() => window.__canvastDebug.retainedStats()), a = await cpu(); await page.waitForTimeout(wait); const busy = Math.round(((await cpu()) - a) / wait * 100), now = await H(() => window.__canvastDebug.retainedStats()); rows.push({ label, wait, busy }); console.log(`${name} | ${label.padEnd(34)} | page busy ${busy}% for ${wait} ms (surrounds ${now.surrounds - before.surrounds}, starts ${now.starts - before.starts}, whole ${now.whole - before.whole}, bands ${now.bands - before.bands})`); } };
   const only = process.env.BENCH_ONLY ? new RegExp(process.env.BENCH_ONLY) : null, want = (l) => !only || only.test(l);
   await run("view.fitAll");
   await page.waitForTimeout(900);

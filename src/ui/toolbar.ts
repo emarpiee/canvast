@@ -8,7 +8,7 @@ import { finishScrub, scrubNumbers, stepper } from "../colour-picker/scrub";
 import { RATIO_PRESETS, formatRatio, parseRatio } from "../app/export-size";
 import { esc } from "./format";
 import { FONT_LIST, fontOption, fontSample, type FontChoice } from "./font-choice";
-import { type FontRow, GRADIENT_DOC, PATTERN_DOC, fontNamed, madeByName, noFont } from "../app/draw-words";
+import { type FontRow, PAINT_WORDS, fontNamed, madeByName, noFont } from "../app/draw-words";
 import { refreshCombobox } from "./combobox";
 import { openMoreMenu } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
@@ -181,7 +181,7 @@ export interface ToolbarActions {
   /** Paint the brush mask in white (shows) or black (hides), or finish it. */
   paintMask(ink: "show" | "hide" | "done"): void;
   setDashNumbers(n: { len?: number; gap?: number; offset?: number }): void;
-  strokeSelected(patch: { widthPx?: number; join?: JoinChoice; cap?: CapChoice; align?: AlignChoice; dash?: DashChoice; dashPx?: readonly [number, number] }): string | null;
+  strokeSelected(patch: { widthPx?: number; join?: JoinChoice; cap?: CapChoice; align?: AlignChoice; dash?: DashChoice; dashPx?: readonly [number, number]; colour?: string }): { error?: string; note?: string };
   outlineSelected(patch: { join?: JoinChoice; cap?: CapChoice; align?: AlignChoice; dash?: DashChoice }): void;
 }
 
@@ -593,7 +593,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   };
   const TEXT_KEYS = ["decoration", "emphasis", "list", "trim", "assetId", "sizePx", "align", "autoWidth", "color", "gradient", "outline", "lineHeight", "tracking", "kerning", "features", "axes", "paraGap", "indent", "caps", "maxLines", "heightPx", "valign", "card", "pathOpts", "shapeOpts"] as const;
   const TEXT_STYLE_DOC = [
-    'what to change, such as {"font": "Caveat", "sizePx": 48, "align": "center"}. font: a family or name (read.fonts; or assetId: its id, null for Inter)', "sizePx: px as seen now", "color: #rrggbb", `gradient: null, or ${GRADIENT_DOC}`,
+    'what to change, such as {"font": "Caveat", "sizePx": 48, "align": "center"}. font: a family or name (read.fonts; or assetId: its id, null for Inter)', "sizePx: px as seen now", "color: #rrggbb", `gradient: null, or ${PAINT_WORDS}`,
     'outline: null or {"c": "#rrggbb", "w": em}', "align: left, center, right or justify", "valign: top, middle or bottom (with heightPx)", "lineHeight: times the size, 0.5 to 5 (1.3)", "tracking: em between letters, -0.5 to 2 (0)",
     "paraGap: em between paragraphs, 0 to 5 (0.6)", "indent: em, -20 to 20", "caps: upper, lower, title, small or null", 'emphasis: {"k": "bold", "italic" or "underline", "on": true}', "autoWidth: true for one line as wide as its words", "heightPx: px or null",
     "maxLines: a number or null", "trim, kerning: true or false", 'features: ["liga"]', 'axes: {"wght": 600}', 'card: null or {"fill": "#rrggbb", "pad": em, "radius": em}', "list, decoration, pathOpts, shapeOpts: as the text bar sets them",
@@ -747,16 +747,16 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     prop("item.setStroke", "Set line style", "Width, ends, corners, dashes, place on the edge", [
       { name: "width", type: "number", doc: "px of the sheet at 100%, whatever the zoom", min: 0.01, max: 100000 },
       { name: "cap", type: "choice", doc: "its ends: round, butt (cut straight at the end) or square", choices: ["round", "butt", "square"] }, { name: "join", type: "choice", doc: "its corners: round, miter (sharp) or bevel", choices: ["round", "miter", "bevel"] },
-      { name: "dash", type: "json", doc: 'solid, dashed, dotted (dots have round ends), or [dash, gap] in px of the sheet at 100%' }, { name: "align", type: "choice", doc: "where it lies on a closed shape's edge", choices: ["centre", "inside", "outside"] },
+      { name: "color", type: "colour", doc: "#rrggbb (left out: as it is; one with no outline gets the canvas's ink, and the answer says so)" }, { name: "dash", type: "json", doc: 'solid, dashed, dotted (dots have round ends), or [dash, gap] in px of the sheet at 100%' }, { name: "align", type: "choice", doc: "where it lies on a closed shape's edge", choices: ["centre", "inside", "outside"] },
     ], (o) => {
-      const { width, dash, cap, join, align } = o, lengths = Array.isArray(dash) && dash.length === 2 && dash.every((v) => typeof v === "number" && v >= 0 && v <= 1e6) && dash[0] + dash[1] > 0;
-      if ([width, dash, cap, join, align].every((v) => v === undefined)) return { ok: false, error: "Say what to set: width, cap, join, dash or align." };
+      const { width, dash, cap, join, align, color } = o, lengths = Array.isArray(dash) && dash.length === 2 && dash.every((v) => typeof v === "number" && v >= 0 && v <= 1e6) && dash[0] + dash[1] > 0;
+      if ([width, dash, cap, join, align, color].every((v) => v === undefined)) return { ok: false, error: "Say what to set: width, color, cap, join, dash or align." };
       if (dash !== undefined && !lengths && !["solid", "dashed", "dotted"].includes(String(dash))) return { ok: false, error: "dash is solid, dashed, dotted, or [dash, gap] in px." };
-      const why = actions.strokeSelected({ ...(typeof width === "number" ? { widthPx: width } : {}), ...(cap ? { cap: cap as CapChoice } : {}), ...(join ? { join: join as JoinChoice } : {}), ...(align ? { align: align as AlignChoice } : {}), ...(lengths ? { dashPx: dash as [number, number] } : dash !== undefined ? { dash: dash as DashChoice } : {}) });
-      return why ? { ok: false, error: why } : { ok: true };
+      const why = actions.strokeSelected({ ...(typeof color === "string" ? { colour: color.toLowerCase() } : {}), ...(typeof width === "number" ? { widthPx: width } : {}), ...(cap ? { cap: cap as CapChoice } : {}), ...(join ? { join: join as JoinChoice } : {}), ...(align ? { align: align as AlignChoice } : {}), ...(lengths ? { dashPx: dash as [number, number] } : dash !== undefined ? { dash: dash as DashChoice } : {}) });
+      return why.error ? { ok: false, error: why.error } : { ok: true, ...(why.note ? { note: why.note } : {}) };
     }),
     prop("item.setStrokeWidth", "Set line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), AT_FULL, LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o), o["unit"] === "px")),
-    prop("paint.set", "Set fill/outline", "A colour, a gradient or an objects fill, on the selection or the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, a saved style it then follows ({"style": id}, of a palette {"style": id, "index": which colour from 0}), or ${GRADIENT_DOC}, or ${PATTERN_DOC}` }, LIVE], (o) => {
+    prop("paint.set", "Set fill/outline", "A colour, a gradient or an objects fill, on the selection or the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, a saved style it then follows ({"style": id}, of a palette {"style": id, "index": which colour from 0}), or ${PAINT_WORDS}` }, LIVE], (o) => {
       const given = o["paint"] ?? null;
       // (saved colours inside a gradient or an objects fill: read first, then the rest on the same canvas and items)
       if (given && typeof given === "object" && !("style" in given) && /"style"\s*:/.test(JSON.stringify(given))) {

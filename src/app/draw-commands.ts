@@ -5,7 +5,7 @@ import type { CanvasObject, ObjectId, PathObject, StrokeObject, TextObject } fro
 import { isPaint, type Paint } from "../doc/paint";
 import type { DashChoice } from "../doc/stroke-look";
 import { GENERATORS, generatorById } from "../gen";
-import { type FontRow, GRADIENT_DOC, SHEET, madeByName } from "./draw-words";
+import { type FontRow, GRADIENT_DOC, PAINT_WORDS, PATTERN_DOC, SHEET, madeByName } from "./draw-words";
 import { be, plural } from "../doc/plural";
 import { MAX_MARKDOWN_LENGTH } from "../text/markdown";
 import { fitWidth } from "../text/text-style";
@@ -17,7 +17,7 @@ import { cleanName } from "../doc/file-names";
 import { traceColours } from "../assets/trace-colours";
 import { sourceIds, texturesOf } from "../doc/texture";
 import { rampValid } from "../doc/pen-line";
-import { type Drawing, type PathLook, type Near, type PenLine, boxIn, detailsOf, drawPath, drawStrokes, drawSvg, groupsOn, inStroke, lineData, nodesOf, pictureTarget, placeTrace, sheetView, subsFrom } from "./draw-items";
+import { type Drawing, type PathLook, type Near, type PenLine, boxIn, boxRow, detailsOf, drawPath, drawStrokes, drawSvg, groupsOn, inStroke, lineData, nodesOf, pictureTarget, placeTrace, sheetView, subsFrom } from "./draw-items";
 import type { ExportTarget } from "./export-render";
 import { keepStage } from "../canvas/focus";
 import { erased, penChanged } from "../doc/pen-edit";
@@ -242,7 +242,7 @@ export function drawCommands(h: DrawHost): Command[] {
     }), { words: "eraser cut split rub out" }),
     cmd("path.create", "Draw", "Draw a path", "From SVG path data, curves too", [
       { name: "d", type: "text", doc: 'SVG path data, such as "M0 0 C10 20 30 20 40 0 Z"', required: true }, X, Y,
-      { name: "fill", type: "json", doc: `a colour (#rrggbb), a saved style ({"style": id}), or ${GRADIENT_DOC}, or an objects fill as paint.set takes it; none by default` },
+      { name: "fill", type: "json", doc: `a colour (#rrggbb), a saved style ({"style": id}), or ${PAINT_WORDS}; none by default` },
       { name: "stroke", type: "json", doc: "its outline: a colour, a gradient, an objects fill (its motifs along the line with \"tile\": \"edge\"), or null for none (default: the canvas's ink when there is no fill)" },
       { name: "width", type: "number", doc: "its outline's width in px (default 2)", min: 0.05, max: 10000 },
       { name: "cap", type: "choice", doc: "its ends (default round)", choices: ["round", "butt", "square"] },
@@ -299,9 +299,17 @@ export function drawCommands(h: DrawHost): Command[] {
       if (!list.length || gone.length) return fail(gone.length ? `No item ${gone.slice(0, 3).map((g) => `"${g}"`).join(", ")} on this canvas.` : "ids is empty: name at least one item.");
       return h.rotate(list, num(o, "degrees")!, o["mode"] === "to") ? { ok: true, changed: list } : fail("They could not be turned now (locked, a tool is in use, or the canvas cannot be changed).");
     }, { words: "turn angle tilt degrees spin" }),
-    cmd("read.item", "Read", "Read an item", "All of it: place, sheet, look, words", [{ name: "items", type: "boolean", doc: "a sheet's items by id even when they are over 20 (else only how many)" }, { ...ids, doc: "the items: box is in px of the view; boxOnSheet, letters, lineWidth and size in px of the sheet it is on (none: of the view)" }], (o) => {
+    cmd("read.item", "Read", "Read an item", "All of it: place, sheet, look, words", [{ name: "brief", type: "boolean", doc: "only what they are together: how many, of what kinds, their box on their sheet, and the first 20 by id and name; for a group, or thousands" }, { name: "items", type: "boolean", doc: "a sheet's items by id even when they are over 20 (else only how many)" }, { ...ids, doc: "the items: box is in px of the view; boxOnSheet, letters, lineWidth and size in px of the sheet it is on (none: of the view)" }], (o) => {
       const c = h.canvas(), list = o["ids"] as string[];
-      if (!list.length || list.length > 200) return fail("ids names 1 to 200 items.");
+      if (o["brief"] === true) {
+        // (a group by its id is all its items here: what they are together, and which)
+        const objs = list.map((id) => c.doc.get(id)).filter((x): x is CanvasObject => !!x), kinds: Record<string, number> = {}, up = new Set(objs.map((x) => x.parent)), one = up.size === 1 ? [...up][0] : undefined, v = sheetView(c, one ?? "canvas");
+        for (const x of objs) kinds[x.kind] = (kinds[x.kind] ?? 0) + 1;
+        const boxes = v ? c.view.through(v.camera, () => objs.map((x) => boxIn(c, x))).filter((b) => b !== null) : [];
+        const box = boxes.length ? boxRow({ minX: Math.min(...boxes.map((b) => b.minX)), minY: Math.min(...boxes.map((b) => b.minY)), maxX: Math.max(...boxes.map((b) => b.maxX)), maxY: Math.max(...boxes.map((b) => b.maxY)) }) : null;
+        return { ok: true, value: { items: objs.length, kinds, sheet: one ?? "canvas", box, first: objs.slice(0, 20).map((x) => ({ id: x.id, kind: x.kind, ...(x.name ? { name: x.name } : {}) })) } };
+      }
+      if (!list.length || list.length > 200) return fail("ids names 1 to 200 items (brief: true for what more are together).");
       const gone = list.filter((id) => !c.doc.get(id));
       if (gone.length) return fail(`No item ${gone.slice(0, 3).map((g) => `"${g}"`).join(", ")} on this canvas.`);
       return { ok: true, value: list.map((id) => { const x = c.doc.get(id)!; return { id, kind: x.kind === "path" && x.container ? "sheet" : x.kind === "path" && x.shape ? x.shape : x.kind, ...(x.name ? { name: x.name } : {}), ...(x.hidden ? { hidden: true } : {}), ...(x.locked ? { locked: true } : {}), ...detailsOf(c, x, o["items"] === true), ...h.stylesOf(x) }; }) };
@@ -437,6 +445,7 @@ export function drawCommands(h: DrawHost): Command[] {
       editor.changed();
       return { ok: true, changed: texts.map((t) => t.id) };
     }, { words: "change edit replace words text content write" }),
+    cmd("read.paints", "Read", "List paint kinds", "How a fill or an outline is written", [], () => ({ ok: true, value: { colour: "#rrggbb or #rrggbbaa; null: none", style: '{"style": id} of read.styles: followed from then on', gradient: GRADIENT_DOC, objects: PATTERN_DOC } }), { risk: "read", why: () => null, words: "gradient mesh pattern texture fill stroke colour json format" }),
     cmd("read.fonts", "Read", "List fonts", "Those a text can be set in", [FILTER], async (o) => ({ ok: true, value: (await h.fonts()).filter((f) => matches(o, `${f.name} ${f.family} ${f.style} ${f.category ?? ""}`)), note: "Give a font by its family or its name: item.create's font, or text.setStyle's style {\"font\": \"…\"}." }), { risk: "read", why: () => null, files: () => true, words: "typeface family handwriting text style" }),
     cmd("read.patterns", "Read", "List patterns", "The generators and their settings", [{ name: "generator", type: "text", doc: "one generator's id: its settings too (without it: every generator's id and name)" }, FILTER], (o) => {
       const id = str(o, "generator");

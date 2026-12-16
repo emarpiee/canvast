@@ -1273,20 +1273,21 @@ export function commitOutline(doc: DocumentStore, editor: EditorState, patch: Ou
  * An outline's width, ends, corners, dashes and place at once, lengths in px of which `ppuOf` gives how many one of an item's units is: one
  * undo step, for the picked shapes that have an outline (or are given a width). Why not, or null.
  */
-export function setStroke(doc: DocumentStore, editor: EditorState, p: OutlinePatch & { widthPx?: number; dashPx?: readonly [number, number] }, ppuOf: (id: string) => number): string | null {
-  if (editor.blockEdit()) return "The canvas cannot be changed now.";
+export function setStroke(doc: DocumentStore, editor: EditorState, p: OutlinePatch & { widthPx?: number; dashPx?: readonly [number, number]; colour?: string }, ppuOf: (id: string) => number): { error?: string; note?: string } {
+  if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
   const paths = lined(doc, editor).filter((o) => (p.widthPx ?? 0) > 0 || (o.stroke !== null && o.stroke !== undefined));
-  if (!paths.length) return "None of those has an outline: give a width, or paint.set one (a pen's stroke: stroke.setPen).";
+  if (!paths.length) return { error: "None of those has an outline: give a width, or paint.set one (a pen's stroke: stroke.setPen)." };
+  const ink = p.colour ?? newInk("#1f2329"), bare = paths.filter((o) => o.stroke === null || o.stroke === undefined).length;
   const next = paths.map((o): PathObject | ImageObject => {
     const { join: _j, cap: _c, align: _a, dash: had, dashOffset: _o, ...rest } = o, width = p.widthPx !== undefined ? p.widthPx / ppuOf(o.id) : (o.width ?? 0);
     const dash = p.dash ?? (p.dashPx ? "dashed" : dashChoice(o as PathObject)), dots = p.dash === "dotted";
     const look = lookFromChoices(p.join ?? joinChoice(o as PathObject), dots ? "round" : p.cap ?? capChoice(o as PathObject), p.align ?? alignChoice(o as PathObject), undefined, dash);
     const own: StrokeLook = p.dashPx ? { dash: [p.dashPx[0] / ppuOf(o.id) / width, p.dashPx[1] / ppuOf(o.id) / width] } : p.dash === undefined && had ? { dash: had, ...(o.dashOffset ? { dashOffset: o.dashOffset } : {}) } : {};
-    return { ...rest, ...(p.widthPx !== undefined ? { width, stroke: o.stroke ?? newInk("#1f2329") } : {}), ...look, ...own } as PathObject | ImageObject;
+    return { ...rest, ...(p.widthPx !== undefined ? { width } : {}), ...look, ...own, stroke: p.colour ?? o.stroke ?? ink } as PathObject | ImageObject;
   });
   doc.commit(doc.transaction(paths.length === 1 ? "Line style" : `Line style of ${paths.length} lines`, next));
   editor.changed();
-  return null;
+  return bare ? { note: `${bare === 1 ? "One of them had no outline: it got one" : `${bare} of them had no outline: they got one`} in ${ink}.` } : {};
 }
 
 const paintKey = (p: Paint | null): string => JSON.stringify(p);

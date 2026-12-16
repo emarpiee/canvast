@@ -1,5 +1,6 @@
 import type { Command, OptionSpec, Options, Result } from "../commands/types";
 import { REASON } from "../commands/types";
+import { commands } from "../commands/registry";
 import { screenToWorld, worldToScreen } from "../core/camera";
 import { extractPalette } from "../assets/extract-palette";
 import { plural } from "../doc/plural";
@@ -82,7 +83,7 @@ export function studyCommands(h: DrawHost, showsFiles: (t: ExportTarget | null) 
   const canvas = (): string | null => (h.onCanvas() ? null : REASON.notOnCanvas);
   const c = (): Drawing => h.canvas();
   const files = (o: Options): boolean => {
-    const t = lookedAt(c(), { ...o, area: undefined }), other = Array.isArray(o["with"]) ? pictureTarget(c(), o["with"] as string[]) : null;
+    const t = lookedAt(c(), { ...o, area: undefined }), other = Array.isArray(o["with"]) ? pictureTarget(c(), commands.expandIds(o["with"] as string[])) : null;
     return (typeof t !== "string" && showsFiles(t)) || showsFiles(other);
   };
   const ids: OptionSpec = { name: "ids", type: "ids", doc: "only these items, such as a reference picture, whatever lies over them" }, sheet: OptionSpec = { name: "sheet", type: "id", doc: "or a sheet, with what is on it: px are then from its corner at 100%" };
@@ -114,7 +115,7 @@ export function studyCommands(h: DrawHost, showsFiles: (t: ExportTarget | null) 
       options: [{ name: "with", type: "ids", doc: "the reference: a picture, a sheet or a group", required: true }, { ...ids, doc: "the drawing: these items" }, { ...sheet, doc: "or a sheet" }, AREA, { name: "show", type: "choice", doc: "side (default): the drawing at the left and the reference at the right, as high as each other; difference: red where they differ, the reference fitted to the drawing's box", choices: ["side", "difference"] }, { name: "maxWidth", type: "number", doc: "px (default 1600)", min: 64, max: PICTURE_MAX }],
       exec: async (o) => {
         if (!str(o, "sheet") && !Array.isArray(o["ids"]) && o["area"] === undefined) return fail("Name the drawing: ids, a sheet or an area.");
-        const a = lookedAt(c(), o), b = pictureTarget(c(), o["with"] as string[]), max = num(o, "maxWidth") ?? 1600;
+        const a = lookedAt(c(), o), b = pictureTarget(c(), commands.expandIds(o["with"] as string[])), max = num(o, "maxWidth") ?? 1600;
         if (typeof a === "string") return fail(a);
         if (!b) return fail("The reference is not on this canvas, or is hidden.");
         const shape = Math.round((b.ratio / a.ratio) * 1000) / 1000, shapes = Math.abs(shape - 1) > 0.02 ? { note: `Their shapes differ: the reference is ${shape} times as wide for its height as the drawing.` } : {};

@@ -74,8 +74,8 @@ const agentOf = (p: Record<string, unknown>): { agent?: string; session?: string
 
 export async function answer(registry: CommandRegistry, method: string, params: unknown, readOnly: boolean, watch?: Watch, at?: RunContext["at"]): Promise<unknown> {
   registry.readOnlyCallers = readOnly;
-  const p = (params ?? {}) as { id?: unknown; options?: unknown; steps?: unknown; filter?: unknown; stopOnError?: unknown; details?: unknown; pictures?: unknown };
-  if (method === "list") return registry.list(typeof p.filter === "string" ? p.filter : "");
+  const p = (params ?? {}) as { id?: unknown; options?: unknown; steps?: unknown; filter?: unknown; stopOnError?: unknown; details?: unknown; pictures?: unknown; brief?: unknown };
+  if (method === "list") { const rows = registry.list(typeof p.filter === "string" ? p.filter : ""); return p.brief === true ? rows.map(({ id, title, hint, risk }) => ({ id, title, hint, risk })) : rows; }
   // (what the run did to the items, told in its answer when the command does not say it itself: the agent sees what it made)
   const told = async <R extends { ok: boolean }>(run: () => Promise<R>): Promise<R> => {
     const stop = watch?.(); // (before the run starts: its first command may be done at once)

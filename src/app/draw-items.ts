@@ -215,6 +215,15 @@ function insideOf(doc: DocumentStore, id: string, near: Near | undefined): Retur
   };
 }
 
+/** Things that are on the canvas already, put over, under or inside another; why not, or null. */
+export function putBeside(c: Drawing, ids: readonly ObjectId[], near: Near): string | null {
+  const objs = ids.map((id) => c.doc.get(id)).filter((o): o is CanvasObject => !!o), place = beside(c.doc, near);
+  if (typeof place === "string") return place;
+  const parent = place.by?.parent, moved = objs.map((o) => { if (o.parent !== undefined && ids.includes(o.parent)) return o; const { parent: _p, ...rest } = o; return (parent !== undefined ? { ...rest, parent } : rest) as CanvasObject; });
+  c.doc.commit(c.doc.transaction("Put beside", place.put(moved)));
+  return null;
+}
+
 export interface PathLook { fill?: Paint | null; stroke?: Paint | null; widthPx?: number; cap?: Cap | "round"; join?: Join | "round"; dash?: DashChoice; name?: string; opacity?: number; /** The saved styles its fill and outline follow. */ styles?: Record<string, string> }
 
 /** A path of SVG path data, its (0, 0) at (x, y): its id, or why not. */

@@ -123,3 +123,13 @@ export function smoothData(p: readonly (readonly number[])[]): string {
   }
   return `${d}Z`;
 }
+
+/** The outline of one strand as SVG path data: `width` at its widest, thin where it tapers (end, start, both, none). */
+export function strandData(points: readonly (readonly number[])[], width: number, taper: string): string {
+  const n = points.length, side = (i: number, s: number): number[] => {
+    const a = points[Math.max(0, i - 1)]!, b = points[Math.min(n - 1, i + 1)]!, x = b[0]! - a[0]!, y = b[1]! - a[1]!, l = Math.hypot(x, y) || 1, t = i / (n - 1);
+    const thin = (taper === "end" || taper === "both" ? Math.sin((Math.PI / 2) * Math.min(1, (1 - t) * 1.25)) : 1) * (taper === "start" || taper === "both" ? Math.sin((Math.PI / 2) * Math.min(1, t * 2)) : 1), w = (width / 2) * Math.max(0.04, thin) * s;
+    return [points[i]![0]! - (y / l) * w, points[i]![1]! + (x / l) * w];
+  };
+  return smoothData([...points.map((_, i) => side(i, 1)), ...points.map((_, i) => side(n - 1 - i, -1))]);
+}
