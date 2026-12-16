@@ -19,6 +19,7 @@ import { openApp } from "./lib/bench-app.mjs";
 const [target, copiesArg, svgFile] = process.argv.slice(2);
 const copies = Number(copiesArg ?? 4);
 const { page, browser, close } = await openApp(target);
+for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => void close().finally(() => process.exit(1))); // (stopped: the app it opened is closed too)
 try {
   console.log("app", await page.evaluate(() => navigator.userAgent.match(/canvast\/[\d.]+/)?.[0]));
   let cx = 0, cy = 0;
@@ -129,7 +130,9 @@ try {
     }
     await page.waitForTimeout(1500);
     await page.evaluate(() => document.activeElement?.blur());
-    if (process.env.WITHOUT) console.log("without", JSON.stringify(await page.evaluate(async (words) => {
+    const vw = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
+    console.log(`workspace ${process.env.WORKSPACE.split("/").pop()}${process.env.CANVAS ? `, canvas ${process.env.CANVAS}` : ""}: ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects, window ${vw[0]}x${vw[1]} dpr ${vw[2]}`);
+    const without = async () => { if (process.env.WITHOUT) console.log("without", JSON.stringify(await page.evaluate(async (words) => {
       const h = window.__canvastDebug, run = (id, o) => h.runCommand(id, o, "bench"), all = h.objects(), out = {};
       const each = async (name, list, id, o) => { let ok = 0; for (let i = 0; i < list.length; i += 50) { const r = await run(id, { ids: list.slice(i, i + 50).map((x) => x.id), ...o }); if (r.ok) ok += list.slice(i, i + 50).length; else out.error = r.error; } out[name] = `${ok} of ${list.length}`; };
       if (words.includes("effects")) await each("effects", all.filter((x) => x.adjust), "item.setEffects", { blur: 0, shadow: null, innerShadow: null, surface: null });
@@ -137,10 +140,20 @@ try {
       await run("select.none", {});
       out.left = { adjusted: h.objects().filter((x) => x.adjust).length, fills: h.objects().reduce((m, x) => { const t = x.fill && typeof x.fill === "object" ? x.fill.type : null; if (t) m[t] = (m[t] ?? 0) + 1; return m; }, {}) };
       return out;
-    }, process.env.WITHOUT.split(",")))), await page.waitForTimeout(1500);
-    const vw = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
-    console.log(`workspace ${process.env.WORKSPACE.split("/").pop()}${process.env.CANVAS ? `, canvas ${process.env.CANVAS}` : ""}: ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects, window ${vw[0]}x${vw[1]} dpr ${vw[2]}`);
-    await suite("workspace");
+    }, process.env.WITHOUT.split(",")))), await page.waitForTimeout(1500); };
+    // ROUNDS=<json list of { WITHOUT, TRACE, PROF }>: the phases once for each, in this one window, each with the processor time of every process.
+    const cdp = await browser.newBrowserCDPSession();
+    const times = async () => new Map((await cdp.send("SystemInfo.getProcessInfo")).processInfo.map((x) => [`${x.type} ${x.id}`, x.cpuTime]));
+    for (const round of JSON.parse(process.env.ROUNDS ?? "[{}]")) {
+      Object.assign(process.env, round);
+      if (process.env.ROUNDS) console.log("round", JSON.stringify(round));
+      await without();
+      const t0 = await times(), at = Date.now();
+      await suite("workspace");
+      const wall = (Date.now() - at) / 1000;
+      console.log(`processor, ${wall.toFixed(0)} s: ${[...await times()].map(([k, v]) => [k, (v - (t0.get(k) ?? 0)) / wall]).filter(([, v]) => v > 0.01).map(([k, v]) => `${k.split(" ")[0]} ${Math.round(v * 100)}%`).join(", ")}`);
+      for (const k of Object.keys(round)) delete process.env[k];
+    }
     await close();
     process.exit(0);
   }

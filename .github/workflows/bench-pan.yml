@@ -35,6 +35,9 @@ on:
       without:
         description: "saved: effects, fills or both apart by a comma: taken off the items first"
         default: ""
+      rounds:
+        description: "saved: the phases once for each of these in one window, a JSON list of { WITHOUT, TRACE, PROF }"
+        default: ""
       commits:
         description: "saved: the commits to measure, as a JSON list"
         default: '["v1.4.0", "37eb97cd", "HEAD"]'
@@ -87,11 +90,12 @@ jobs:
           KEY: ${{ secrets.BENCH_CANVAS_KEY }}
           PHASES: ${{ inputs.phases }}
           WITHOUT: ${{ inputs.without }}
+          ROUNDS: ${{ inputs.rounds || '[{}]' }}
         run: |
           git show origin/bench-data:canvas.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY | gunzip > /tmp/own.canvast
           mkdir -p /tmp/prof
           CANVAST_BUILD_DIR=/tmp/build WORKSPACE=/tmp/own.canvast PROF=/tmp/prof/p timeout 2000 node scripts/bench-vectors.mjs || true
-          for f in /tmp/prof/*.cpuprofile; do echo "== $f"; CANVAST_BUILD_DIR=/tmp/build node scripts/bench-profile.mjs "$f" 14 | cut -c1-170; done
+          for f in /tmp/prof/*.cpuprofile /tmp/prof/*.trace.json; do [ -f "$f" ] || continue; echo "== $f"; CANVAST_BUILD_DIR=/tmp/build node scripts/bench-profile.mjs "$f" 14 | cut -c1-170; done
   bench:
     if: inputs.scene != 'saved'
     runs-on: ubuntu-latest
