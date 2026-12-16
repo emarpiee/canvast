@@ -321,7 +321,7 @@ test("on a canvas with many effects each sheet is kept as a picture of its own: 
   const zoomed = (dz: number) => p.evaluate(async (d) => { const h = window.__canvastDebug; h.jump(d); await h.nextFrame(); return (h.retainedStats().laidList as { kind: string }[]).map((x) => x.kind); }, dz);
   for (const d of [0.4, -0.9]) {
     const kinds = await zoomed(d);
-    expect(kinds.filter((k) => k === "part").length, `mid-zoom: ${kinds}`).toBeGreaterThanOrEqual(3); // (the loose thing, small, is as sharp in the picture of all the canvas)
+    expect(kinds.filter((k) => k === "sheet").length, `mid-zoom: ${kinds}`).toBeGreaterThanOrEqual(3); // (the loose thing, small, is as sharp in the picture of all the canvas)
     expect(kinds, "nothing had to be drawn for it").not.toContain("preview");
     await settled();
     await samePicture(app, `zoomed by ${d}`);
@@ -344,7 +344,7 @@ test("on a canvas with many effects each sheet is kept as a picture of its own: 
   // (a thing on a sheet changed: that sheet's picture is not laid again until it is made anew)
   await settled();
   const all = await zoomed(0.5);
-  expect(all).toContain("part");
+  expect(all).toContain("sheet");
   await settled();
   await zoomed(-0.5);
   await settled();
@@ -359,8 +359,22 @@ test("on a canvas with many effects each sheet is kept as a picture of its own: 
     return { ok, kinds };
   }, on[4]!);
   expect(after.ok).toBe(true);
-  expect(after.kinds.filter((k) => k === "part").length, `one fewer: ${all} then ${after.kinds}`).toBe(all.filter((k) => k === "part").length - 1);
+  expect(after.kinds.filter((k) => k === "sheet").length, `one fewer: ${all} then ${after.kinds}`).toBe(all.filter((k) => k === "sheet").length - 1);
   await settled();
   await samePicture(app, "recoloured");
+  // Copies of everything show the pictures there are: none of them blank, whatever the view does next.
+  await p.keyboard.press("Control+a");
+  const copied = await p.evaluate(async () => {
+    const h = window.__canvastDebug, ok = ((await h.runCommand("edit.duplicate", {}, "test")) as { ok: boolean }).ok;
+    h.jump(-0.5);
+    await h.nextFrame();
+    return { ok, kinds: (h.retainedStats().laidList as { kind: string }[]).map((k) => k.kind), bare: h.retainedStats().bareNow as number };
+  });
+  expect(copied.ok).toBe(true);
+  expect(copied.kinds.filter((k) => k === "sheet").length, `copies too: ${copied.kinds}`).toBe(8);
+  expect(copied.bare, "nothing bare").toBe(0);
+  await p.keyboard.press("Escape");
+  await settled();
+  await samePicture(app, "copied");
   expect(app.consoleErrors).toEqual([]);
 });

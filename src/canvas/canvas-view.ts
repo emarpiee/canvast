@@ -19,6 +19,7 @@ import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
 import { coverObject, exactX, exactY, projectionFor, projectObject, projectedAs } from "../render/projection";
 import { RetainedView, type Parts } from "../render/retained";
+import { SheetPictures } from "../render/sheet-pictures";
 import { DragSprite, MANY } from "./drag-sprite";
 import { adjustReach, dropKeptLayers } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
@@ -101,6 +102,8 @@ export function createCanvasView(d: CanvasViewDeps) {
   });
   // The canvas's things are drawn into a kept picture of the view (FigCraft's retained rendering).
   const retained = new RetainedView<typeof view.frameCamera>();
+  /** On a canvas with many effects: each sheet as a picture of its own. */
+  const sheets = new SheetPictures(doc);
   /** Extra CSS px round an object's box for antialiasing, line width and adjustments. */
   // (a picture's outline lies past its box, all of it when outside the edge: a shape's is in its box)
   const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : po.obj.kind === "image" && po.obj.stroke !== undefined && !po.cover ? (po.obj.width ?? 0) * po.proj.ppu + 2 : 2) + adjustReach(po);
@@ -130,17 +133,21 @@ export function createCanvasView(d: CanvasViewDeps) {
     clear: (): void => {
       dropKeptLayers();
       retained.clear();
+      sheets.clear();
       sprite.clear();
       left.clear();
       invalidate();
     },
     /** These things do. */
-    changed: (ids: Iterable<string>): void => {
+    changed: (ids: Iterable<string>, /** Told by what they are: the sheets' pictures are matched by that. */ byDocument = false): void => {
+      if (!byDocument) sheets.changed((ids = [...ids]));
       // (copies right on what they were made from, about to be dragged: nothing looks different)
       if (d.editor().copying) return;
       // (what was dragged, let go: its own picture stays over the kept one until that holds it again, drawn over the next frames)
       const held = spriteOn ? sprite.holds : null;
       if (!held) return dropKept(ids);
+      // (shown as a grey shape: seen at once, where they were let go)
+      if (sprite.grey && sheetsReady()) return sprite.end(), (spriteOn = false), dropKept(ids);
       const all = [...ids], rest = all.filter((id) => !held.has(id));
       if (rest.length === all.length || !sprite.linger()) return dropKept(all);
       lingerSince = retained.made;
@@ -171,13 +178,15 @@ export function createCanvasView(d: CanvasViewDeps) {
     shows = null;
     holding = indexSync.building();
   });
-  const layLeft = (into: CanvasRenderingContext2D): void => {
+  /** (false: there is none) */
+  const layLeft = (into: CanvasRenderingContext2D): boolean => {
     const was = shows && left.get(shows.id);
-    if (!was || was.at !== viewKey()) return;
+    if (!was || was.at !== viewKey()) return false;
     into.save();
     into.setTransform(1, 0, 0, 1, 0, 0);
     into.drawImage(was.image, 0, 0);
     into.restore();
+    return true;
   };
   /** The preview the kept picture shows, and what it changes. */
   let keptPreview: { of: EditorState["preview"]; ids: ReadonlySet<string>; /** Those left out of it: shown by the drag's own picture. */ out: ReadonlySet<string> | null } = { of: { kind: "none" }, ids: new Set(), out: null };
@@ -245,12 +254,12 @@ export function createCanvasView(d: CanvasViewDeps) {
   };
   doc.subscribe((_source, changed) => {
     // What a sheet holds is cut by it: when a sheet changes, so does the look of everything on it (ADR 0108).
-    const sheets = changed ? [...changed].filter((id) => isContainer(doc.get(id))) : [];
+    const boards = changed ? [...changed].filter((id) => isContainer(doc.get(id))) : [];
     const more = changed ? fillUsersOf(changed) : [];
     // (only those: everything dropped, a board nudged by a click drew the whole canvas again in one frame, and a zoom just after showed bare paper)
-    if (sheets.length) more.push(...descendantsOf(doc.all(), new Set(sheets)));
-    if (changed) picture.changed(new Set([...changed, ...more]));
-    else dropKeptLayers(), retained.clear(), sprite.clear(), invalidate(); // (another canvas: what the last ones looked like is kept, `left`)
+    const onSheets = boards.length ? descendantsOf(doc.all(), new Set(boards)) : [];
+    if (changed) sheets.changed(more), picture.changed(new Set([...changed, ...onSheets, ...more]), true);
+    else sheets.leave(), dropKeptLayers(), retained.clear(), sprite.clear(), invalidate(); // (another canvas: what the last ones looked like is kept, `left`)
     if (!changed) onSheet.clear();
     for (const id of changed ?? [...doc.all()].map((o) => o.id)) {
       const parent = doc.get(id)?.parent;
@@ -270,58 +279,26 @@ export function createCanvasView(d: CanvasViewDeps) {
   };
   /** How far (CSS px) a band or strip of the kept picture looks past itself for effects that spread into it, at most; and past how many
    * objects with effects in view it stops looking and takes the most. */
-  /**
-   * The canvas's sheets and loose things, each to be kept as a picture of its own (`Parts`): only on a canvas with many effects, the ones that take
-   * long to draw. The bigger a thing's drawing, the sharper its picture, within a budget for them all (about 170 MB).
-   */
-  const PARTS_FROM = 24, PARTS_MOST = 400, PARTS_PX = 42_000_000;
-  interface Placed { id: string; sig: string; min: WorldPoint; max: WorldPoint; size: { width: number; height: number } }
-  let placedAt = -1, placed: Placed[] | null = null;
-  const placeParts = (): Placed[] | null => {
-    if (blended.size < PARTS_FROM) return null;
-    if (placedAt === doc.revision) return placed;
-    (placedAt = doc.revision), (placed = null);
-    const tops: CanvasObject[] = [], many = new Map<string, number>(), all = doc.ordered();
-    for (const o of all) if (!o.hidden && !o.isMask && (o.parent === undefined || !doc.get(o.parent))) tops.push(o);
-    if (!tops.length || tops.length > PARTS_MOST) return null;
-    for (const o of all) { let p = o; for (let k = 0; p.parent !== undefined && k < 32; k++) { const up = doc.get(p.parent); if (!up) break; p = up; } many.set(p.id, (many.get(p.id) ?? 0) + (o.adjust ? 25 : 1)); }
-    const boxes: { o: CanvasObject; min: WorldPoint; max: WorldPoint; w: number; h: number; long: number }[] = [];
-    for (const o of tops) {
-      // (one whose things reach past it, or in another frame of the canvas, has no box of its own to frame: then none are kept so)
-      if ((o.frame ?? doc.space.world) !== doc.space.world || isBackdrop(o) || (isContainer(o) && !o.container?.clip)) return null;
-      const b = worldBounds(o), w = D.toNumber(D.sub(b.max.x, b.min.x)), h = D.toNumber(D.sub(b.max.y, b.min.y));
-      if (!(w > 0 || h > 0) || !Number.isFinite(w) || !Number.isFinite(h)) return null;
-      // (what it draws past its box: its effects, its outline)
-      const side = Math.max(w, h), m = side * (0.01 + reachFraction(o.adjust, false)) + ("width" in o && typeof o.width === "number" && "stroke" in o ? Math.abs(D.toNumber(D.shift(D.fromNumber(o.width), o.unit))) : 0) + (o.kind === "stroke" ? Math.abs(D.toNumber(D.shift(D.fromNumber(o.width), o.unit))) : 0);
-      const M = D.fromNumber(m), n = many.get(o.id) ?? 1, long = n > 400 ? 2048 : n > 20 ? 1024 : 512;
-      const min = { x: D.sub(b.min.x, M), y: D.sub(b.min.y, M) }, max = { x: D.add(b.max.x, M), y: D.add(b.max.y, M) };
-      boxes.push({ o, min, max, w: w + 2 * m, h: h + 2 * m, long });
-    }
-    // (over the budget, as with a few copies of a full canvas: all of them half as sharp, and half again)
-    for (let less = 1; less <= 4; less *= 2) {
-      const out = boxes.map(({ o, min, max, w, h, long }): Placed => {
-        const k = long / less / Math.max(w, h);
-        return { id: o.id, sig: [w, h, D.toNumber(min.x), D.toNumber(min.y)].join(), min, max, size: { width: Math.max(16, Math.ceil(w * k)), height: Math.max(16, Math.ceil(h * k)) } };
-      });
-      if (out.reduce((n, p) => n + p.size.width * p.size.height, 0) <= PARTS_PX) return (placed = out);
-    }
-    return null;
-  };
+  /** From how many things with effects on a canvas each of its sheets is kept as a picture of its own (render/sheet-pictures.ts). */
+  const PARTS_FROM = 24;
   const partsOf = (fc: typeof view.frameCamera, vp: typeof view.viewport, strips: boolean): Parts<typeof view.frameCamera> | null => {
-    const list = picture.enabled ? placeParts() : null;
-    if (!list) return null;
-    const c = cameraIn(fc, doc.space.world);
+    const list = picture.enabled && blended.size >= PARTS_FROM ? sheets.list() : null, c = list && cameraIn(fc, doc.space.world);
+    if (!list || !c) return null;
     return { strips, list: list.map((p) => ({
-      id: p.id, sig: p.sig, size: p.size,
-      rect: () => { if (!c) return null; const a = worldToScreen(c, vp, p.min), b = worldToScreen(c, vp, p.max); return { minX: a.x, minY: a.y, maxX: b.x, maxY: b.y }; },
+      get ids() { return p.ids; }, size: p.size,
+      get picture() { return p.picture; },
+      rect: () => { const a = worldToScreen(c, vp, p.min), b = worldToScreen(c, vp, p.max); return { minX: a.x, minY: a.y, maxX: b.x, maxY: b.y }; },
       at: () => {
-        const fc2 = normalize(fc.f.space, fromLocal(doc.space.world, fitRect(p.min, p.max, p.size, 1, 0)));
-        if (fc2.f === fc.f) return { view: fc2, cam: localCamera(fc2) };
-        const cam2 = cameraIn(fc2, fc.f);
-        return cam2 ? { view: fc2, cam: cam2 } : null;
+        const at = fitRect(p.min, p.max, p.size, 1, 0), fc2 = normalize(fc.f.space, fromLocal(doc.space.world, at));
+        const a = worldToScreen(at, p.size, p.min), b = worldToScreen(at, p.size, p.max), long = Math.max(b.x - a.x, b.y - a.y);
+        const cam = fc2.f === fc.f ? localCamera(fc2) : cameraIn(fc2, fc.f);
+        return cam && { view: fc2, cam, long };
       },
+      made: (canvas, long, pending) => sheets.made(p, canvas, long, pending),
     })) };
   };
+  /** Whether the view can be shown from the pictures of its sheets, as the canvas is now. */
+  const sheetsReady = (): boolean => retained.complete(partsOf(view.frameCamera, view.viewport, false), view.viewport);
   /**
    * The sheets with effects drawn as one picture whose picture may be kept: nothing but plain strokes and shapes on them, all inside their box
    * (so the blur is as wide as ever: a share of that box). Looked at again only for one whose things changed. `rev`: never the same for two states.
@@ -472,7 +449,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     const id = d.canvasId?.();
     if (id && shows?.space !== doc.space) shows = { space: doc.space, id };
     if (!shot && holding && indexSync.building()) {
-      layLeft(into);
+      if (!layLeft(into)) retained.laySheets(into, partsOf(fc, vp, false), vp, dpr);
       const t = performance.now();
       return { visible: [], t1: t, t2: t, retained: false };
     }
@@ -512,7 +489,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     // (what is dragged, in a picture of its own: the kept one is the view without it, whatever the effects in it)
     const out = live && !masked && !blendMode && picture.enabled && !shot ? sprite.sync(editor, live, { fc, cam, vp, dpr, theme, assets, moving: !still }, blendShown) : null;
     // (let go, or given up: the things are drawn in the kept picture again)
-    if (!out && !live && spriteOn && !sprite.lingers && sprite.holds && sprite.linger()) (lingerSince = retained.made), dropKept(sprite.holds, true);
+    if (!out && !live && spriteOn && !sprite.lingers && sprite.holds && !(sprite.grey && sheetsReady()) && sprite.linger()) (lingerSince = retained.made), dropKept(sprite.holds, true);
     if (!live) sprite.sync(editor, null, { fc, cam, vp, dpr, theme, assets, moving: !still }, false);
     if (sprite.lingers && retained.made !== lingerSince) sprite.end();
     spriteOn = !!out || sprite.lingers;
@@ -565,9 +542,9 @@ export function createCanvasView(d: CanvasViewDeps) {
         const wide = { width: seenIn.width + 2 * off, height: seenIn.height + 2 * off }, box = { minX: b.minX + off, minY: b.minY + off, maxX: b.maxX + off, maxY: b.maxY + off };
         return { revision: info.rev, kids: () => ({ kids: visibleObjects(doc, index, null, at, wide, undefined, undefined, info.ids, box, true), vp: wide, off }) };
       };
-      const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
+      const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp; only?: ReadonlySet<string> | undefined }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
-        const listed = (skip?: (o: CanvasObject) => boolean): ProjectedObject[] => visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true, effectReach && !readsRound ? { area, whole: onAdjusted, skip } : undefined);
+        const listed = (skip?: (o: CanvasObject) => boolean): ProjectedObject[] => visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, drawn.only, near, true, effectReach && !readsRound ? { area, whole: onAdjusted, skip } : undefined);
         // (what is on a group whose picture is kept is drawn from that picture: it is not listed, only where it is recorded, as the group's place)
         const whole = wholeGroup(at, drawn.vp), kept = new Set(effectReach && !readsRound && !live ? [...keptGroups().values()].filter((g) => g.fits && g.bigAt !== at.z).map((g) => g.group.id) : []);
         let seen = listed(kept.size ? (o) => o.parent !== undefined && kept.has(o.parent) : undefined);
@@ -626,7 +603,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       }, (id) => (keptFrame && keptFrame.id === id && keptFrame.space === fc.f.space ? cameraIn(fc, keptFrame) : null), (id) => {
         const o = doc.get(id);
         return !!o && isCoarse(fc, o.frame ?? doc.space.world);
-      }, still && !live && !indexSync.building(), indexSync.building() ? null : partsOf(fc, vp, effectReach > 0), holding); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
+      }, still && !live && !indexSync.building(), live || indexSync.building() ? null : partsOf(fc, vp, effectReach > 0), holding); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
       keptFrame = fc.f;
       retained.used = true;
       if (retained.held) {
@@ -940,6 +917,7 @@ const over = (to: CanvasRenderingContext2D): void => drawOverlays(to, selected, 
   };
   return {
     follow,
+    keptMemory: () => { const a = retained.memory(), b = sheets.memory(); return { pictures: a.pictures + b.pictures, bytes: a.bytes + b.bytes }; },
     index, indexSync, picture, retained, density, objectsUsers, fillUsersOf, invalidate, renderNow, draw,
     labels: (): ItemLabel[] => labels,
     agentPointerAt: () => agentPointerAt,

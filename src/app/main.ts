@@ -2097,7 +2097,7 @@ async function start(): Promise<void> {
       void pollProcesses();
       const mem = assets.stats();
       const q = assets.decodeLoad();
-      const keptMem = engine.retained.memory();
+      const keptMem = engine.keptMemory();
       const heap = (performance as unknown as { memory?: { usedJSHeapSize: number; jsHeapSizeLimit: number } }).memory; // (Chromium and the desktop app only)
       const mib = (b: number): string => (b / 2 ** 20).toFixed(0);
       return [

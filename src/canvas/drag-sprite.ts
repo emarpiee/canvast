@@ -45,6 +45,7 @@ interface Sprite {
   pending: boolean;
   /** Shown as a grey shape: the things themselves, from the kept picture, for when they are let go. */
   look: HTMLCanvasElement | null;
+  grey: boolean;
 }
 
 /** How a frame is seen. */
@@ -167,6 +168,10 @@ export class DragSprite {
   /** The things it shows (null: it shows nothing). */
   get holds(): ReadonlySet<ObjectId> | null {
     return this.now?.skip ?? null;
+  }
+  /** It shows a grey shape, not the things. */
+  get grey(): boolean {
+    return !!this.now?.grey;
   }
   /** The drag ended, the kept picture still without the things: it stays (true) until `end`. */
   linger(): boolean {
@@ -309,7 +314,7 @@ export class DragSprite {
       gesture, skip, bands: [], at: { x: x0 + ox, y: y0 + oy }, w: cw / dpr, h: ch / dpr, ref: first.id, refAt,
       origin: screenToWorld(v.cam, vp, { x: 0, y: 0 }), z: v.cam.zi + v.cam.zf, frame: fc.f.id, dpr, revision: doc.revision,
       whole: all.minX >= 0 && all.minY >= 0 && all.maxX <= wide.width && all.maxY <= wide.height,
-      clips: clipIds, boxes: (boxes.length > MAX_BOXES ? [all] : boxes).map((b) => shifted(b, ox, oy)), above, minZ, maxZ, lid: null, pending: false, look: null,
+      clips: clipIds, boxes: (boxes.length > MAX_BOXES ? [all] : boxes).map((b) => shifted(b, ox, oy)), above, minZ, maxZ, lid: null, pending: false, look: null, grey,
     };
     // (a sheet drawn as one picture with what is on it is never cut between bands)
     const rows = list.some((po) => adjustsContents(po.obj)) ? ch : many ? BAND_ROWS * 4 : BAND_ROWS;
@@ -323,7 +328,7 @@ export class DragSprite {
       c.beginPath();
       for (const [i, po] of list.entries()) if (tops.has(po.obj.id)) { const b = boxes[i]!; c.rect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY); }
       c.clip();
-if (tops.size <= MAX_LOOK && this.kept(c, v, { minX: x0, minY: y0, maxX: x0 + cw / dpr, maxY: y0 + ch / dpr }, wide, [...tops].map(of))) s.look = look;
+      if (tops.size <= MAX_LOOK && this.kept(c, v, { minX: x0, minY: y0, maxX: x0 + cw / dpr, maxY: y0 + ch / dpr }, wide, [...tops].map(of))) s.look = look;
     }
     for (let top = 0; top < ch; top += rows) rest.push(() => {
       const canvas = document.createElement("canvas"), tall = Math.min(rows, ch - top);
