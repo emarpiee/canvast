@@ -1930,7 +1930,7 @@ test("a note saved in the notes editor is written over its own file (same name, 
     await page.waitForTimeout(2000); // (a save a moment after the app's own writes)
     writeFileSync(join(ws, file), "---\ntags: [plans]\nowner: Ana\n---\n# Todo today\n\nAdded elsewhere.\n");
     await expect.poll(() => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => [e.name, e.tags ?? [], e.fields ?? []]))), { timeout: 15_000 }).toEqual([["todo.md", ["plans"], [{ key: "owner", value: "Ana" }]]]);
-    await expect(page.getByTestId("note-editor"), "nothing was typed here: the open note shows the other app's words").toContainText("Added elsewhere.");
+    await expect(page.getByTestId("note-editor").locator(".cm-content"), "nothing was typed here: the open note shows the other app's words").toContainText("Added elsewhere.");
     await page.getByTestId("note-editor").locator(".cm-line.me-h1").first().click();
     await page.keyboard.press("End");
     // Closing the window with changes not saved asks first; Save them saves, then the window closes.
