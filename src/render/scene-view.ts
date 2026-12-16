@@ -329,12 +329,14 @@ export function visibleObjects(
     stats.candidates = candidates;
   }
   const views = index.views(fc);
-  for (const po of out) if (po.obj.adjust) po.far = farOf(doc, index, editor, fc, vp, po);
+  for (const po of out) {
+    const a = po.obj.adjust;
+    if (!a || !(hasShadow(a) || a.pixelate || layersOf(a).some((l) => l.blur))) continue;
+    let far: FarView | undefined | null = null;
+    po.far = () => (far === null ? (far = farOf(doc, index, editor, fc, vp, po.obj)) : far);
+  }
   return withMasks(doc, fc, views, vp, withClips(doc, fc, views, vp, out), (o) => (editor && previewIds.has(o.id) ? editor.previewed(o) : o));
 }
-
-/** log2 of the size on screen (CSS px) from which a thing's blur, cells and shadows are made from farther out (render/adjust-shape.ts `REF_MAX`). */
-export const FAR_FROM = 14;
 
 const onSheets = new WeakMap<DocumentStore, { revision: number; of: Map<ObjectId, ReadonlySet<ObjectId>> }>();
 /** The sheet and all that is on it (kept until the document changes: it takes going through all of it). */
@@ -346,11 +348,8 @@ function withWhatIsOn(doc: DocumentStore, id: ObjectId): ReadonlySet<ObjectId> {
   return ids;
 }
 
-/** How a thing far larger than the view looks from farther out, where its blur, cells or shadows are small enough to be made; undefined: it has none, or is not that large. */
-function farOf(doc: DocumentStore, index: FrameIndex, editor: EditorState | null, fc: FC, vp: Viewport, po: ProjectedObject): FarView | undefined {
-  const o = po.obj, b = po.box;
-  if (!po.cover && !(Math.max(b.maxX - b.minX, b.maxY - b.minY) > 2 ** FAR_FROM)) return undefined;
-  if (!hasShadow(o.adjust!) && !o.adjust!.pixelate && !layersOf(o.adjust!).some((l) => l.blur)) return undefined;
+/** How a thing looks from farther out, where its blur, cells or shadows are small enough to be made; undefined: there is no telling where the view is in it. */
+function farOf(doc: DocumentStore, index: FrameIndex, editor: EditorState | null, fc: FC, vp: Viewport, o: CanvasObject): FarView | undefined {
   const g = o.frame ?? doc.space.world;
   let cam: Pick<Camera, "center" | "zi" | "zf"> | null;
   if (isCoarse(fc, g)) {
@@ -360,7 +359,7 @@ function farOf(doc: DocumentStore, index: FrameIndex, editor: EditorState | null
   if (!cam) return undefined;
   const { center, zi, zf } = cam, lb = localBounds(o);
   const size = zi + zf + o.unit + Math.log2(Math.max(lb.maxX - lb.minX, lb.maxY - lb.minY));
-  if (!(size > FAR_FROM + 1e-6) || size === Infinity) return undefined;
+  if (!Number.isFinite(size)) return undefined;
   return {
     size,
     vp,

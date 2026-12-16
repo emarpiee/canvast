@@ -282,8 +282,8 @@ export function drawObjects(
         const seen = far ? far.po : po;
         if (seen) paintOne(g, seen, false, far?.vp);
       };
-      if (a && po.obj.kind !== "image" && (!po.cover || po.far) && !isNeutral(a)) drawAdjusted(c, po, a, own, true, 1, undefined, true);
-      else if (a && po.obj.kind === "image" && (!po.cover || po.far) && hasShadow(a)) drawAdjusted(c, po, a, own, false);
+      if (a && po.obj.kind !== "image" && (!po.cover || po.far?.()) && !isNeutral(a)) drawAdjusted(c, po, a, own, true, 1, undefined, true);
+      else if (a && po.obj.kind === "image" && (!po.cover || po.far?.()) && hasShadow(a)) drawAdjusted(c, po, a, own, false);
       else paintOne(c, po, false);
     };
     if (po.clip) clipTo(ctx, po);

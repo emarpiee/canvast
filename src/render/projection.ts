@@ -153,8 +153,8 @@ export interface ProjectedObject {
   /** The frames this object is cut by, outermost first (ADR 0108): each frame's own projection; what lies outside any of them is neither drawn nor picked. */
   // (set in place after projecting: a projected object keeps lazy parts that a copy would lose)
   clip?: readonly ProjectedObject[] | undefined;
-  /** The same thing seen from farther out, set on one with adjustments that is far larger than the view (render/adjust-shape.ts `drawDeep`). */
-  far?: FarView | undefined;
+  /** The same thing seen from farther out, for one whose blur, cells or shadows come from edges out of the view (render/adjust-shape.ts `drawDeep`). Worked out when asked for. */
+  far?: (() => FarView | undefined) | undefined;
   /** The objects of the mask that cuts this one (ADR 0144), each as projected on its own; absent when it has none or the mask is empty. */
   maskPos?: readonly ProjectedObject[] | undefined;
 }

@@ -2,14 +2,14 @@
 
 ## 1.4.144 — Adjustments at every zoom (2026-12-17)
 
-- **Fixed:** a sheet with adjustments disappeared with all that is on it when zoomed in deep, and the colours of a thing with a blur, cells or a shadow changed as one zoomed: they are the same at any zoom now, in and out (B71) ([Adjust](README.md#adjust))
+- **Fixed:** a sheet with adjustments disappeared with all that is on it when zoomed in deep, and the colours of a thing with a blur, cells or a shadow changed as one zoomed: they are the same at any zoom now, in and out. A wide inner shadow is as strong along the edge at every zoom as it was seen small; close up it used to pale (B71) ([Adjust](README.md#adjust))
 - **Fixed:** the canvas's name at the top turned see-through while its list was open (B73) ([The interface](README.md#the-interface))
 - **Fixed:** on Linux, a middle click on a note in the Notes list, or on anything else that is not a field, could paste the last selected words into the search box (B74) ([The Notes view](README.md#the-notes-view))
 - **Fixed:** a kanban in the sidebar lost its mark, and a card could go to another one, when the sidebar was drawn again while a card was held over it (B75) ([Kanban](README.md#kanban))
 
 ### For developers
 
-- A thing with a blur, cells or a shadow, larger than 2^14 px on screen, has `ProjectedObject.far`: those effects are made of it as seen from farther out and laid enlarged (`drawDeep` in `src/render/adjust-shape.ts`); below that size nothing is drawn differently. `scripts/bench-vanish.mjs` has things and sheets with each adjustment, and fails on any change of colour; `Bench pan` runs it alone with `only=vanish`
+- A thing with a blur, cells or a shadow, larger than 2^14 px on screen, or with a wide inner shadow and cut by the view, has those effects made of it as seen from farther out (`ProjectedObject.far`) and laid enlarged (`drawDeep` in `src/render/adjust-shape.ts`); an inner shadow's layer has room for what casts it. `scripts/bench-vanish.mjs` has things and sheets with each adjustment, and fails on any change of colour; `Bench pan` runs it alone with `only=vanish`
 
 ## 1.4.143 — Effects wait for the view (2026-12-17)
 

@@ -10,7 +10,7 @@ import { isGradient, type Paint } from "../doc/paint";
 import type { Adjust } from "../doc/adjust";
 import { ADJUSTMENTS, SHADOW_OFFSET, SHADOW_SOFT, hasShadow, isNeutral, layersOf, needsPixels, reachFraction, shadowOf } from "../doc/adjust";
 import { adjustsContents } from "../doc/containers";
-import { projectedWith, type ProjectedObject, type SeenFar } from "./projection";
+import { projectedWith, type FarView, type ProjectedObject, type SeenFar } from "./projection";
 import { adjustInto } from "./adjust-image";
 import { morphFilter, playingFilter } from "./adjust-filter";
 import { withClipExtra } from "./draw-objects";
@@ -139,9 +139,12 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   const t = ctx.getTransform();
   const W = ctx.canvas.width, H = ctx.canvas.height;
   if (t.b !== 0 || t.c !== 0 || t.a <= 0 || t.d <= 0) return body(ctx); // (the canvas is only ever scaled and moved here)
-  if (po.far) return drawDeep(ctx, po, a, body, colour, alpha);
+  const far = po.cover || Math.max(po.box.maxX - po.box.minX, po.box.maxY - po.box.minY) > REF_MAX * 1.001 ? po.far?.() : undefined;
+  if (far) return drawDeep(ctx, po, far, a, body, colour, alpha);
   const refCss = refSize(po, Math.max(W / t.a, H / t.d));
-  const pad = adjustReach(po, refCss) || MARGIN;
+  // (an inner shadow is cast by what lies outside the thing, as far out as it is wide: with less room it paled, differently at every zoom)
+  const inner = shadowOf(a, "inner");
+  const pad = Math.max(adjustReach(po, refCss) || MARGIN, inner ? Math.min(MAX_REACH, MARGIN + innerReach(inner) * refCss) : 0);
   // the box in device px, with room, cut to the canvas and the room
   let x0 = Math.max(Math.floor(po.box.minX * t.a + t.e - pad * t.a), Math.floor(-pad * t.a));
   let y0 = Math.max(Math.floor(po.box.minY * t.d + t.f - pad * t.d), Math.floor(-pad * t.d));
@@ -179,6 +182,11 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
       extra = Math.max(pad, -X0 / t.a, -Y0 / t.d, (X1 - W) / t.a, (Y1 - H) / t.d) + pad;
       x0 = X0, y0 = Y0, x1 = X1, y1 = Y1, fw = x1 - x0, fh = y1 - y0;
     }
+  }
+  // (cut by the edge of what is drawn, and its shadow wide: from farther out, rather than all that far past the edge)
+  if (inner && !keepAt && (inner.blur * SHADOW_SOFT * refFull > SMOOTH_PX || (fw * fh > MAX_PIXELS)) && (po.box.minX * t.a + t.e < 0 || po.box.minY * t.d + t.f < 0 || po.box.maxX * t.a + t.e > W || po.box.maxY * t.d + t.f > H)) {
+    const seen = po.far?.();
+    if (seen) return drawDeep(ctx, po, seen, a, body, colour, alpha);
   }
   const w = Math.ceil(fw / s), h = Math.ceil(fh / s);
   const refDev = refFull / s; // (the size every blur and offset is a share of, at the layer's resolution)
@@ -226,7 +234,6 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   if (typed && gpu) out = typedBlur(out, typed, (maxBlur(a) / 100) * 0.02 * refDev, a, placed);
   if (colour && a.pixelate && gpu) pixelateInto(out, pixelCell(a.pixelate, refDev), a.pixelShape === "dots", from);
   if (colour && gpu) for (const l of layersOf(a)) surfaceInto(out, l, refDev, { x: placed.x0, y: placed.y0 }, placed.turn);
-  const inner = shadowOf(a, "inner");
   if (inner) {
     const g3 = innerShade(out, inner, refDev);
     g3.globalCompositeOperation = "destination-in";
@@ -258,6 +265,8 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
 }
 
 type Shadow = NonNullable<ReturnType<typeof shadowOf>>;
+/** How far out of the thing what casts its inner shadow lies, as a share of its size. */
+const innerReach = (s: Shadow): number => Math.max(Math.abs(s.x), Math.abs(s.y)) * SHADOW_OFFSET + 3 * s.blur * SHADOW_SOFT + Math.abs(s.spread) * SHADOW_SOFT;
 
 /** The shade an inner shadow lays over `out` (a layer holding the thing), not yet cut to it: what is not under the thing, made smaller by the spread, moved by the offset, blurred. */
 function innerShade(out: HTMLCanvasElement, inner: Shadow, refDev: number): CanvasRenderingContext2D {
@@ -310,13 +319,13 @@ const textured = (l: Adjust): Adjust => ({ grain: l.grain, grainSize: l.grainSiz
 const untextured = (l: Adjust): Adjust => ({ ...noShadow(l), grain: 0, sharpen: 0, surface: undefined }) as unknown as Adjust;
 
 /**
- * A thing far larger than the view (`ProjectedObject.far`). Its blur, its cells and its shadows are shares of its size, so thousands or millions of
+ * A thing far larger than the view, or with a wide inner shadow and cut by its edge (`ProjectedObject.far`). Its blur, its cells and its shadows are shares of its size, so thousands or millions of
  * px wide here, from edges far out of the view: each is made as it is from farther out, where it is small (`SMOOTH_PX`), all round the view, and
  * laid enlarged. They are smooth, so nothing is lost, and what the view shows is the same colour at any depth. The thing itself, where it has no
  * blur, is drawn at its full size, so its edges stay sharp.
  */
-function drawDeep(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: PaintSeen, colour: boolean, alpha: number): void {
-  const far = po.far!, near = projectedWith(po, { far: undefined });
+function drawDeep(ctx: CanvasRenderingContext2D, po: ProjectedObject, far: FarView, a: Adjust, body: PaintSeen, colour: boolean, alpha: number): void {
+  const near = projectedWith(po, { far: undefined });
   const t = ctx.getTransform(), W = ctx.canvas.width, H = ctx.canvas.height;
   const spread = MARGIN + 2 ** Math.min(60, far.size) * reachFraction(a, !colour);
   const x0 = Math.max(0, Math.floor((po.box.minX - spread) * t.a + t.e)), y0 = Math.max(0, Math.floor((po.box.minY - spread) * t.d + t.f));

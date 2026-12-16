@@ -49,6 +49,8 @@ const MEDIA = {
 };
 
 const { page, close } = await openApp(target, { port: 9334, viewport: { width: 1920, height: 1080 } }); // (the places below are for a 1920 × 1080 window)
+page.on("pageerror", (e) => console.log("page error:", e.message, String(e.stack).split("\n").slice(1, 4).join(" ").slice(0, 300)));
+page.on("console", (m) => m.type() === "error" && console.log("console error:", m.text().slice(0, 300)));
 try {
   console.log("app", await page.evaluate(() => navigator.userAgent.match(/canvast\/[\d.]+/)?.[0] ?? "canvast (browser)"));
   const run = (id, o) => page.evaluate(([id, o]) => window.__canvastDebug.runCommand(id, o), [id, o]);
@@ -148,13 +150,14 @@ try {
     const ring = [];
     for (let k = 0; k < 40; k++) { const t = k / 40; ring.push(at(b.left - 4 + (b.right - b.left + 8) * t, b.top - 4), at(b.left - 4 + (b.right - b.left + 8) * t, b.bottom + 4), at(b.left - 4, b.top + (b.bottom - b.top) * t), at(b.right + 4, b.top + (b.bottom - b.top) * t)); }
     const dist = (p) => Math.min(...ring.map((q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2]))));
-    const far = (p) => dist(p) > 10;
+    const apart = (p) => dist(p) > 10;
     const cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
-    for (let R = 0; R < Math.max(b.right - b.left, b.bottom - b.top); R += 1) for (let k = 0; k < 24; k++) {
+    // (well inside one colour; a thin line has no such point, only one of its own colour)
+    for (const [far, same] of [[4, 8], [1, 30]]) for (let R = 0; R < Math.max(b.right - b.left, b.bottom - b.top); R += 1) for (let k = 0; k < 24; k++) {
       const x = cx + R * Math.cos(k * Math.PI / 12), y = cy + R * Math.sin(k * Math.PI / 12);
       if (x < b.left || x > b.right || y < b.top || y > b.bottom) continue;
-      const p = at(x, y), n = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)];
-      if (far(p) && n.every((q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])) < 30)) return { x, y, rgb: p, tol: Math.min(60, dist(p) / 2) };
+      const p = at(x, y), n = [[1, 0], [0, 1], [1, 1], [1, -1]].flatMap(([i, j]) => [at(x - i * far, y - j * far), at(x + i * far, y + j * far)]);
+      if (apart(p) && n.every((q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])) < same)) return { x, y, rgb: p, tol: Math.min(60, dist(p) / 2) };
     }
     return null;
   }, id);
@@ -183,7 +186,7 @@ try {
     await page.mouse.up({ button: "middle" }); await rest(700);
     const ref = (await centreRgb()).rgb;
     const lost = [];
-    const look = async (phase) => { const r = await centreRgb(); if (off(r.rgb, ref) > p.tol && off(r.wide, ref) > p.tol) { lost.push(`${phase}@${r.z}${r.st}:${r.rgb}`); if (shots && shot < 12) await page.screenshot({ path: join(shots, `vanish-${shot++}-${name.replace(/\W+/g, "_")}-${phase}.png`) }); } };
+    const look = async (phase) => { const r = await centreRgb(); if (off(r.rgb, ref) > p.tol && off(r.wide, ref) > p.tol) { lost.push(`${phase}@${r.z}${r.st}:${r.rgb}`); if (shots && shot < 40) await page.screenshot({ path: join(shots, `vanish-${shot++}-${name.replace(/\W+/g, "_")}-${phase}.png`) }); } };
     const vw = await page.evaluate(() => [innerWidth / 2, innerHeight / 2]);
     await page.mouse.move(vw[0], vw[1]);
     // a fast flick in (wheel notches with no wait), read while it moves; at rest only at its end

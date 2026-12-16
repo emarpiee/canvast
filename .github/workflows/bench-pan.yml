@@ -96,7 +96,14 @@ jobs:
           CANVAST_BUILD_DIR=/tmp/build timeout 3000 node scripts/check-moves.mjs /tmp/own.canvast docs/brand/canvast-brand-guidelines.canvast showcase.canvast
       - name: Do things vanish on a zoom
         if: inputs.only == '' || inputs.only == 'vanish'
-        run: CANVAST_BUILD_DIR=/tmp/build timeout 2700 node scripts/bench-vanish.mjs || ${{ inputs.only != 'vanish' }}
+        run: CANVAST_BUILD_DIR=/tmp/build timeout 2700 node scripts/bench-vanish.mjs '' /tmp/vanish || ${{ inputs.only != 'vanish' }}
+      # (pictures of things this check draws itself, none of the saved canvas)
+      - if: always() && inputs.only == 'vanish'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vanish-${{ matrix.commit }}
+          path: /tmp/vanish
+          if-no-files-found: ignore
       - name: Does it look as it did in 1.4.138
         if: (matrix.commit == 'HEAD' || inputs.only == 'look') && inputs.only != 'speed' && inputs.only != 'copies' && inputs.only != 'moves' && inputs.only != 'vanish'
         env:
