@@ -4,6 +4,10 @@
 
 - **Fixed:** on a canvas with many effects, frames dropped now and then while panning and zooming: the sharp picture is drawn once the view stops, never between two frames of a move ([Rendering](README.md#rendering))
 
+### For developers
+
+- `scripts/bench-live.mjs` records the app while a person tries it by hand; ADR 0210 says how canvases with many effects are drawn, what was tried and how to measure it
+
 ## 1.4.142 — Blurs made once for a zoom (2026-12-17)
 
 - **Fixed:** panning close to a drawing with many blurs or shadows stalled for up to a second at a time: each is made once for a zoom and laid again, not made whole for every strip ([Rendering](README.md#rendering))
