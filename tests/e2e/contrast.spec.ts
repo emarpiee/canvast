@@ -83,7 +83,7 @@ for (const theme of ["light", "dark"] as const) {
     await p.mouse.click(575, 360);
     const marked = await p.evaluate(() => {
       const out: Array<{ n: number; on: boolean }> = [];
-      for (const b of document.querySelectorAll<HTMLButtonElement>(":is(.rail, .dock, .toolbar, .ctx-bar, .hud-controls, .view-switch, .view-settings, .seg) button")) {
+      for (const b of document.querySelectorAll<HTMLButtonElement>(":is(.rail, .dock, .toolbar, .ctx-bar, .hud-controls, .view-switch, .view-settings, .nav-pill, .seg) button")) {
         const r = b.getBoundingClientRect();
         if (!r.width || !r.height || b.disabled || b.closest("[hidden]") || r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) continue;
         b.setAttribute("data-hover-audit", String(out.length));
@@ -93,12 +93,32 @@ for (const theme of ["light", "dark"] as const) {
     });
     expect(marked.filter((m) => m.on).length, "pressed or selected buttons to look at").toBeGreaterThan(1);
     const found: string[] = [];
+    // (what is drawn on the canvas never shows through a button over it: its own background and its bar's together)
+    const solid = (sel: string) => p.locator(sel).evaluate((b) => {
+      const g = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d")!;
+      let through = 1;
+      for (let e: Element | null = b; e && e !== document.body; e = e.parentElement) {
+        g.clearRect(0, 0, 1, 1);
+        g.fillStyle = getComputedStyle(e).backgroundColor;
+        g.fillRect(0, 0, 1, 1);
+        through *= 1 - g.getImageData(0, 0, 1, 1).data[3]! / 255;
+      }
+      return 1 - through;
+    });
     for (const m of marked) {
       const b = p.locator(`[data-hover-audit="${m.n}"]`);
       if (!(await b.isVisible())) continue; // (a bar that went away when another was hovered)
       await b.hover();
       for (const line of await lowContrast(p, `[data-hover-audit="${m.n}"]`)) found.push(`${m.on ? "pressed" : "plain"} button ${m.n}: ${line}`);
+      if ((await solid(`[data-hover-audit="${m.n}"]`)) < 0.9) found.push(`button ${m.n} is see-through under the pointer: ${await b.evaluate((e) => e.outerHTML.slice(0, 90))}`);
     }
+    // the canvas's name with its list open, as it is then (B73)
+    const name = ".nav-pill .nav-name-btn";
+    await p.locator(name).click();
+    await expect(p.locator(name)).toHaveAttribute("aria-expanded", "true");
+    await p.mouse.move(700, 600);
+    expect(await solid(name), "the opened button is solid").toBeGreaterThan(0.9);
+    found.push(...(await lowContrast(p, name)));
     expect(found).toEqual([]);
   });
 }

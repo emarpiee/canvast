@@ -400,18 +400,15 @@ export class BoardView {
     // (near an edge the kanban scrolls sideways, and the column's cards up and down, while something is held there)
     // (once a frame, whatever the mouse's rate: where the pointer is now is looked at, then the edges scroll)
     const follow = (): void => {
-      if (held?.moved) {
-        held.moved = false;
-        // (over another kanban in the sidebar: let go there, it moves to that kanban)
-        const over = document.elementFromPoint(held.x, held.y)?.closest<HTMLElement>("[data-board-pick]") ?? null;
-        const toBoard = over && over.dataset["boardPick"] !== this.hash ? over : null;
-        if (toBoard !== held.toBoard) {
-          held.toBoard?.classList.remove("is-drop");
-          toBoard?.classList.add("is-drop");
-          held.toBoard = toBoard;
-        }
-        place();
-      }
+      if (!held) return;
+      // (over another kanban in the sidebar: let go there, it moves to that kanban. Looked at on every frame, the pointer still or not: the
+      // sidebar drawn again under it can put another kanban there, and takes the mark off)
+      const over = document.elementFromPoint(held.x, held.y)?.closest<HTMLElement>("[data-board-pick]") ?? null;
+      const toBoard = over && over.dataset["boardPick"] !== this.hash ? over : null;
+      if (toBoard !== held.toBoard) held.toBoard?.classList.remove("is-drop");
+      toBoard?.classList.add("is-drop");
+      held.toBoard = toBoard;
+      if (held.moved) (held.moved = false), place();
     };
     const scroll = (): void => {
       if (!held) return;

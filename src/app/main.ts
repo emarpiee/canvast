@@ -3728,10 +3728,11 @@ async function start(): Promise<void> {
   window.addEventListener("pointerdown", trackPointer, true);
   /** How long after the paste keys a paste event is waited for before what was copied here is pasted without one (see the keydown below). */
   const PASTE_EVENT_WAIT_MS = 250;
-  // On Linux a middle click is also a paste, of what is selected in any app: here the middle button pans, so what it ends is no paste. (In a field it stays one.)
-  let middleUpAt = -Infinity;
+  // On Linux a middle click is also a paste, of what is selected in any app: here the middle button pans, or opens a note in a
+  // tab, so what it ends is no paste, not into the field the keys happen to be in either. (Clicked in a field it stays one.)
+  let middleUpAt = -Infinity, middleInField = false;
   // view-state: (a middle click is a pan, not the system's paste)
-  for (const type of ["pointerdown", "pointerup", "auxclick"]) window.addEventListener(type, (e) => void ((e as MouseEvent).button === 1 && (middleUpAt = performance.now())), true);
+  for (const type of ["pointerdown", "pointerup", "auxclick"]) window.addEventListener(type, (e) => void ((e as MouseEvent).button === 1 && ((middleUpAt = performance.now()), (middleInField = typing(e.target)))), true);
   let pasteKeyAt = -Infinity;
   let pasteEventAt = -Infinity;
   window.addEventListener("keydown", (e) => {
@@ -3764,9 +3765,9 @@ async function start(): Promise<void> {
     // A paste into a field, an editor (the notes editor takes a picture in itself), a dialog or a menu is theirs: nothing is imported or placed.
     // (by where the keys are: Firefox names a hidden editable box that holds a selection as the target, while the keys are on the page)
     const at = clipTarget(e);
-    if (typing(at) || (at as HTMLElement | null)?.closest?.("dialog, [popover], .note-dock") || document.querySelector("dialog:modal")) return;
     // (the system's paste of a middle click can come a good while after the button, on a busy machine; a paste key pressed since is a real paste)
-    if (performance.now() - middleUpAt < 3000 && middleUpAt > pasteKeyAt) return void e.preventDefault();
+    if (!middleInField && performance.now() - middleUpAt < 3000 && middleUpAt > pasteKeyAt) return void e.preventDefault();
+    if (typing(at) || (at as HTMLElement | null)?.closest?.("dialog, [popover], .note-dock") || document.querySelector("dialog:modal")) return;
     const files = namePasted(onePerPicture([...(e.clipboardData?.files ?? [])]), [...(e.clipboardData?.types ?? [])], settings.get("library.pasteName"), nameWords(session));
     // What canvast copied comes back as the objects, even though the clipboard also holds its picture and SVG for other apps.
     const own = e.clipboardData?.getData("text/plain") ?? "";

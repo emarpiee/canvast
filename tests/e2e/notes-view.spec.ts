@@ -86,13 +86,16 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await view(p).locator(".pl-search").fill("paper");
   await expect(view(p).locator(".pl-note")).toHaveCount(1);
   await expect(view(p).locator(".pl-note-title")).toHaveText("Shopping");
-  await view(p).locator(".pl-search").fill("");
+  // (what is selected is what a middle click pastes on Linux: none of it may land in the search, B74)
+  await view(p).locator(".pl-search").selectText();
+  await view(p).locator(".pl-search").press("Backspace");
   // Tabs and splits: a middle click (as Ctrl+click) opens a note in a new tab (the first stays open); a new note opens in a tab of its own, never in place
   // of the one open; the properties follow the focused tab; a tab dragged onto a note's right edge splits it there; its × closes it.
   const tabsOf = view(p).locator(".pl-ntab");
   const shown = view(p).locator(".pl-group.is-active .pl-tab-page:not([hidden]) .cm-content");
   await view(p).locator(".pl-note").filter({ hasText: "Shopping" }).click({ button: "middle" });
   await expect(tabsOf).toHaveCount(2);
+  await expect(view(p).locator(".pl-search"), "a middle click is no paste into the search").toHaveValue("");
   await expect(shown).toContainText("paper");
   await expect(view(p).locator(".pl-note.is-open")).toHaveCount(2);
   await expect(view(p).locator(".pl-note.is-focused")).toContainText("Shopping");
@@ -287,6 +290,9 @@ test("the Notes view: notes by tag, tasks from every note added in plain words a
   await p.mouse.down();
   await p.mouse.move(page1.x + 30, page1.y + 20, { steps: 3 });
   await p.mouse.move(dropAt.x + dropAt.width / 2, dropAt.y + dropAt.height / 2, { steps: 8 });
+  await expect(studioRow).toHaveClass(/is-drop/);
+  // (the sidebar drawn again under the still pointer: still marked, and still where it goes, B75)
+  await studioRow.evaluate((row) => row.classList.remove("is-drop"));
   await expect(studioRow).toHaveClass(/is-drop/);
   await p.mouse.up();
   await expect.poll(() => fileText(p, "Studio board.md")).toContain("- [ ] Page 1\n    Pencils **done**");

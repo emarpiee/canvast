@@ -1,6 +1,6 @@
 // Do items vanish, or turn the canvas's colour, when zoomed into? One item of each kind (a filled shape, text, dashed and dotted outlines,
 // a picture, a GIF, a video, a PDF, a 3D model, a note, a clipping mask, a boolean shape, an adjusted picture, an adjustment shape over a
-// picture, a pen stroke) loose, and the same set in an auto layout. Each is zoomed into at one of its inked points, aimed by a real
+// picture, a pen stroke) loose, the same set in an auto layout, and with an inner shadow; a shape and a sheet with a picture on it with each adjustment. Each is zoomed into at one of its inked points, aimed by a real
 // middle-drag: fast wheel flicks, then jumps hundreds of levels deep and back out, the pixel at the centre read while moving and at rest.
 // Prints ✅ or ❌ per item (with the depth, how the frame was drawn, S sharp, P still being drawn, and the colour seen) and saves a
 // screenshot of the first failures. The media are made here. Run from the repo root:
@@ -134,7 +134,7 @@ try {
   await page.mouse.click(1500, 950);
   await page.keyboard.press("Control+a"); await page.keyboard.press("f"); await rest(); await page.keyboard.press("Escape"); await page.mouse.click(1900, 1000); await rest(900);
   if (shots) await page.screenshot({ path: join(shots, "vanish-home.png") });
-  const home = await page.evaluate(() => window.__canvastDebug.camera());
+  let home = await page.evaluate(() => window.__canvastDebug.camera());
 
   // A point of the object that shows its colour: in its box, far from the colour round the box.
   const probe = (id) => page.evaluate((id) => {
@@ -171,11 +171,11 @@ try {
 
   let shot = 0;
   const results = [];
-  for (const [set, list] of [["loose", loose], ["auto layout", laid]]) for (const id of list) {
+  const check = async (set, list, named = {}) => { for (const id of list) {
     await page.evaluate((c) => window.__canvastDebug.setCamera(c), home); await rest(600);
     const p = await probe(id);
     const dashOf = await page.evaluate((id) => { const o = window.__canvastDebug.objects().find((o) => o.id === id); return o?.dash ? (o.dash[0] < 0.5 ? " dotted" : " dashed") + (o.fill ? "+fill" : "") : ""; }, id);
-    const name = `${set} ${kinds[id]}${dashOf}`;
+    const name = `${set} ${named[id] ?? kinds[id]}${dashOf}`;
     if (!p) { results.push(`${name}: no inked point found at home ❓`); continue; }
     const mid = await page.evaluate(() => [innerWidth / 2, innerHeight / 2]);
     await page.mouse.move(p.x, p.y); await page.mouse.down({ button: "middle" });
@@ -183,19 +183,55 @@ try {
     await page.mouse.up({ button: "middle" }); await rest(700);
     const ref = (await centreRgb()).rgb;
     const lost = [];
-    const check = async (phase) => { const r = await centreRgb(); if (off(r.rgb, ref) > p.tol && off(r.wide, ref) > p.tol) { lost.push(`${phase}@${r.z}${r.st}:${r.rgb}`); if (shots && shot < 12) await page.screenshot({ path: join(shots, `vanish-${shot++}-${name.replace(/\W+/g, "_")}-${phase}.png`) }); } };
+    const look = async (phase) => { const r = await centreRgb(); if (off(r.rgb, ref) > p.tol && off(r.wide, ref) > p.tol) { lost.push(`${phase}@${r.z}${r.st}:${r.rgb}`); if (shots && shot < 12) await page.screenshot({ path: join(shots, `vanish-${shot++}-${name.replace(/\W+/g, "_")}-${phase}.png`) }); } };
     const vw = await page.evaluate(() => [innerWidth / 2, innerHeight / 2]);
     await page.mouse.move(vw[0], vw[1]);
     // a fast flick in (wheel notches with no wait), read while it moves; at rest only at its end
-    for (let b = 0; b < 6; b++) { for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -360); await check("wheel-moving"); }
-    await rest(350); await check("wheel-rest");
-    for (const k of [2, 2, 4, 8, 16, 32, 64, 128, 256]) { await page.evaluate((k) => window.__canvastDebug.jump(k), k); await nextFrame(); await check("jump-moving"); if (k >= 64) { await rest(300); await check("jump-rest"); } }
-    for (let b = 0; b < 6; b++) { for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 360); await check("wheelout-moving"); }
-    for (const k of [-256, -128, -64, -32, -16]) { await page.evaluate((k) => window.__canvastDebug.jump(k), k); await nextFrame(); await check("out-moving"); }
-    await rest(300); await check("out-rest");
+    for (let b = 0; b < 6; b++) { for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -360); await look("wheel-moving"); }
+    await rest(350); await look("wheel-rest");
+    for (const k of [2, 2, 4, 8, 16, 32, 64, 128, 256]) { await page.evaluate((k) => window.__canvastDebug.jump(k), k); await nextFrame(); await look("jump-moving"); if (k >= 64) { await rest(300); await look("jump-rest"); } }
+    for (let b = 0; b < 6; b++) { for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 360); await look("wheelout-moving"); }
+    for (const k of [-256, -128, -64, -32, -16]) { await page.evaluate((k) => window.__canvastDebug.jump(k), k); await nextFrame(); await look("out-moving"); }
+    await rest(300); await look("out-rest");
     results.push(`${name} ref ${ref}: ${lost.length ? "❌ " + lost.join(" ") : "✅"}`);
+  } };
+  await check("loose", loose);
+  await check("auto layout", laid);
+
+  // Adjustments (B71): a shape with each one, a sheet with each one and a picture on it, every kind of item with an inner shadow; none may
+  // vanish or change colour at any depth, in or out. (Grain and surfaces are left out: they are fine marks that go as one zooms in.)
+  const SHADE = { innerOpacity: 100, innerBlur: 100, innerColor: "#ffffff" };
+  const ADJUSTED = [{ exposure: 60 }, { saturation: -100 }, { contrast: 80 }, { blur: 100 }, { blur: 60, blurType: "motion" }, { pixelate: 60 }, SHADE, { ...SHADE, pixelate: 60 }, { ...SHADE, innerX: 60, innerBlur: 40 },
+    { ...SHADE, innerSpread: 40 }, { dropOpacity: 100, dropX: 50, dropBlur: 40 }, { ...SHADE, saturation: -60, blur: 40 }];
+  const clear = async () => { await page.keyboard.press("Control+a"); await page.keyboard.press("Delete"); await rest(300); };
+  const adjust = async (id, values) => { await select([id]); const a = await run("picture.setAdjust", { values }); if (!a.ok) console.log("adjust", JSON.stringify(values), JSON.stringify(a)); };
+  for (const on of ["shape", "sheet"]) {
+    await page.evaluate((c) => window.__canvastDebug.setCamera(c), home); await clear();
+    const list = [], named = {};
+    for (let i = 0; i < ADJUSTED.length; i++) {
+      const x = 460 + (i % 6) * 200, y = 120 + Math.floor(i / 6) * 320;
+      let [id] = await made({ kind: "rect", x, y, w: 150, h: 150, fill: "#2040c0", stroke: null });
+      if (on === "sheet") {
+        const pic = await importAt("pic.png", "image/png", x + 20, y + 20, `s${i}`, 110), before = new Set(await ids());
+        await select([id, pic]); await run("edit.sheet", {});
+        id = (await ids()).find((k) => !before.has(k)) ?? id;
+      }
+      await adjust(id, ADJUSTED[i]);
+      list.push(id); named[id] = JSON.stringify(ADJUSTED[i]).replaceAll('"', "");
+    }
+    await run("select.none", {}); await page.mouse.move(1890, 1000); await rest(900);
+    if (shots) await page.screenshot({ path: join(shots, `vanish-${on}.png`) });
+    home = await page.evaluate(() => window.__canvastDebug.camera());
+    await check(`${on} with`, list, named);
   }
+  await page.evaluate((c) => window.__canvastDebug.setCamera(c), home); await clear();
+  const every = await makeSet(420, 50, "c"), kindsNow = await kindOf();
+  for (const id of every) await adjust(id, SHADE);
+  await run("select.none", {}); await rest(900);
+  home = await page.evaluate(() => window.__canvastDebug.camera());
+  await check("inner shadow on", every, kindsNow);
   console.log(results.join("\n"));
+  if (results.some((r) => r.includes("❌"))) process.exitCode = 1;
 } finally {
   await close();
 }

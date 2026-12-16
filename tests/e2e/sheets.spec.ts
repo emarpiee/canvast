@@ -143,6 +143,43 @@ test("a sheet's adjustments are made on it and what is on it, as a frame's: its 
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("zoomed in deep and out again, a shape with a wide inner shadow and a sheet with one over what is on it keep the colour of the point zoomed at, all over the view (B71)", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown>) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>), [id, o] as const) as Promise<{ ok: boolean; made?: string[] }>;
+  const vp = p.viewportSize()!, cx = Math.round(vp.width / 2), cy = Math.round(vp.height / 2);
+  const shade = { innerOpacity: 100, innerBlur: 100, innerColor: "#ffffff" };
+  // (the middle of the view is just inside the left edge of each, where the shadow is neither whole nor gone)
+  const make = async (fill: string): Promise<string> => (await run("item.create", { kind: "rect", x: cx - 10, y: cy - 100, w: 300, h: 300, fill, stroke: null })).made![0]!;
+  const home = await p.evaluate(() => window.__canvastDebug.camera());
+  const near = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
+  for (const kind of ["shape", "sheet", "pixelate"]) {
+    const id = await make("#2040c0");
+    await run("select.items", { ids: [id] });
+    if (kind !== "shape") expect((await run("edit.sheet", {})).ok).toBe(true);
+    expect((await run("picture.setAdjust", { values: kind === "pixelate" ? { pixelate: 60, ...shade } : shade })).ok).toBe(true);
+    await run("select.none", {});
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.pictureSettled())).toBe(true);
+    await app.frame();
+    const ref = await px(app, cx, cy);
+    expect(ref[0], `${kind}: shaded there`).toBeGreaterThan(50);
+    expect(ref[0], `${kind}: not all white`).toBeLessThan(240);
+    const wrong: string[] = [];
+    for (const dz of [4, 6, 8, 12, 20, 28, 36, 37, 45, 80, 45, 37, 20, 8, 5]) {
+      await p.evaluate(([c, dz]) => window.__canvastDebug.setCamera({ ...c, zi: c.zi + dz, pz: c.zi + dz }), [home, dz] as const);
+      await expect.poll(() => p.evaluate(() => window.__canvastDebug.pictureSettled())).toBe(true);
+      await app.frame();
+      const at = await px(app, cx, cy), corner = await px(app, cx - 250, cy + 200);
+      if (near(at, ref) > 12) wrong.push(`${dz}: ${at}`);
+      if (dz >= 8 && near(corner, at) > 8) wrong.push(`${dz}: ${corner} away from the middle, ${at} in it`);
+    }
+    expect(wrong, `${kind}: ${ref} at home`).toEqual([]);
+    await p.evaluate((c) => window.__canvastDebug.setCamera(c), home);
+    await key(app, "Control+a");
+    await key(app, "Delete");
+  }
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("moving onto and off a sheet changes what holds it; Ctrl+Alt+G puts picked objects on a new sheet and Release takes it away; a sheet moves with what is on it", async ({ app }) => {
   const p = app.page;
   await key(app, "c");

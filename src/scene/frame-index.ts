@@ -67,7 +67,7 @@ export interface CoarseCamera {
   readonly query: Camera;
 }
 
-function coarseCameraIn(fc: FrameCamera, g: Frame): CoarseCamera | null {
+export function coarseCameraIn(fc: FrameCamera, g: Frame): CoarseCamera | null {
   const L = levelsBetween(g, fc.f);
   const center = expressIn(fc.f.space, fc.f, { x: fc.x, y: fc.y }, g, COARSE_ROUND_BITS);
   if (!center) return null;

@@ -8,8 +8,9 @@
 import { drawnBlend, type CanvasObject } from "../doc/model";
 import { isGradient, type Paint } from "../doc/paint";
 import type { Adjust } from "../doc/adjust";
-import { ADJUSTMENTS, SHADOW_OFFSET, SHADOW_SOFT, hasShadow, layersOf, needsPixels, reachFraction, shadowOf } from "../doc/adjust";
-import type { ProjectedObject } from "./projection";
+import { ADJUSTMENTS, SHADOW_OFFSET, SHADOW_SOFT, hasShadow, isNeutral, layersOf, needsPixels, reachFraction, shadowOf } from "../doc/adjust";
+import { adjustsContents } from "../doc/containers";
+import { projectedWith, type ProjectedObject, type SeenFar } from "./projection";
 import { adjustInto } from "./adjust-image";
 import { morphFilter, playingFilter } from "./adjust-filter";
 import { withClipExtra } from "./draw-objects";
@@ -128,13 +129,17 @@ const rgba = (hex: string, a: number): string => `rgba(${parseInt(hex.slice(1, 3
  * A blur wider than SMOOTH_PX px (deep in, where it is as wide as the view) or a layer bigger than MAX_PIXELS is made at half, quarter ... the
  * resolution and drawn scaled up: what is blurred has no detail to lose, and the cost stays the same at any zoom.
  */
+/** Paints the thing as it is seen now or, when given, as seen from farther out. */
+type PaintSeen = (c: CanvasRenderingContext2D, far?: SeenFar) => void;
+
 /** `at`: the place on `ctx` (device px) grain and pixel cells start from, so that a part made apart lines up with the rest (B30); none: the layer's corner. */
-export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: (c: CanvasRenderingContext2D) => void, colour = true, alpha = 1, at?: { x: number; y: number },
+export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: PaintSeen, colour = true, alpha = 1, at?: { x: number; y: number },
   /** `body` draws `po`'s own object and nothing else: its layer may be kept. A number: the object and all that is on it, wholly, as of this revision of the canvas. */
   own: boolean | number = false): void {
   const t = ctx.getTransform();
   const W = ctx.canvas.width, H = ctx.canvas.height;
   if (t.b !== 0 || t.c !== 0 || t.a <= 0 || t.d <= 0) return body(ctx); // (the canvas is only ever scaled and moved here)
+  if (po.far) return drawDeep(ctx, po, a, body, colour, alpha);
   const refCss = refSize(po, Math.max(W / t.a, H / t.d));
   const pad = adjustReach(po, refCss) || MARGIN;
   // the box in device px, with room, cut to the canvas and the room
@@ -223,24 +228,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   if (colour && gpu) for (const l of layersOf(a)) surfaceInto(out, l, refDev, { x: placed.x0, y: placed.y0 }, placed.turn);
   const inner = shadowOf(a, "inner");
   if (inner) {
-    // the inside of the edge: what is not under the object (made smaller by the spread) moved by the offset, blurred, kept where the object is
-    let hole = out;
-    if (inner.spread) {
-      const e = layer(4, w, h);
-      e.filter = morphFilter(inner.spread > 0 ? "erode" : "dilate", Math.abs(inner.spread) * SHADOW_SOFT * refDev); // (less than nothing: the inner shadow drawn in from further out)
-      e.drawImage(out, 0, 0);
-      e.filter = "none";
-      hole = e.canvas;
-    }
-    const g2 = layer(2, w, h);
-    g2.fillStyle = rgba(inner.colour, 1);
-    g2.fillRect(0, 0, w, h);
-    g2.globalCompositeOperation = "destination-out";
-    g2.drawImage(hole, inner.x * SHADOW_OFFSET * refDev, inner.y * SHADOW_OFFSET * refDev);
-    const g3 = layer(3, w, h);
-    if (inner.blur) g3.filter = `blur(${(inner.blur * SHADOW_SOFT * refDev).toFixed(2)}px)`;
-    g3.drawImage(g2.canvas, 0, 0);
-    g3.filter = "none";
+    const g3 = innerShade(out, inner, refDev);
     g3.globalCompositeOperation = "destination-in";
     g3.drawImage(out, 0, 0);
     const base = out.getContext("2d")!;
@@ -254,18 +242,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   let shown = out;
   if (drop) {
     // behind it: its shape (grown by the spread) in the shadow colour, moved, blurred, then the object over it
-    const sh = layer(4, w, h);
-    if (drop.spread) sh.filter = morphFilter(drop.spread > 0 ? "dilate" : "erode", Math.abs(drop.spread) * SHADOW_SOFT * refDev); // (less than nothing: the shadow shrunk)
-    sh.drawImage(out, 0, 0);
-    sh.filter = "none";
-    sh.globalCompositeOperation = "source-in";
-    sh.fillStyle = rgba(drop.colour, 1);
-    sh.fillRect(0, 0, w, h);
-    const fin = layer(5, w, h);
-    if (drop.blur) fin.filter = `blur(${(drop.blur * SHADOW_SOFT * refDev).toFixed(2)}px)`;
-    fin.globalAlpha = drop.opacity;
-    fin.drawImage(sh.canvas, drop.x * SHADOW_OFFSET * refDev, drop.y * SHADOW_OFFSET * refDev);
-    fin.filter = "none";
+    const fin = castShadow(out, drop, refDev);
     fin.globalAlpha = 1;
     fin.drawImage(out, 0, 0);
     shown = fin.canvas;
@@ -278,6 +255,145 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
     delete layers[i];
     keep({ ...keepAt, canvas: shown });
   }
+}
+
+type Shadow = NonNullable<ReturnType<typeof shadowOf>>;
+
+/** The shade an inner shadow lays over `out` (a layer holding the thing), not yet cut to it: what is not under the thing, made smaller by the spread, moved by the offset, blurred. */
+function innerShade(out: HTMLCanvasElement, inner: Shadow, refDev: number): CanvasRenderingContext2D {
+  const w = out.width, h = out.height;
+  let hole = out;
+  if (inner.spread) {
+    const e = layer(4, w, h);
+    e.filter = morphFilter(inner.spread > 0 ? "erode" : "dilate", Math.abs(inner.spread) * SHADOW_SOFT * refDev); // (less than nothing: the inner shadow drawn in from further out)
+    e.drawImage(out, 0, 0);
+    e.filter = "none";
+    hole = e.canvas;
+  }
+  const g2 = layer(2, w, h);
+  g2.fillStyle = rgba(inner.colour, 1);
+  g2.fillRect(0, 0, w, h);
+  g2.globalCompositeOperation = "destination-out";
+  g2.drawImage(hole, inner.x * SHADOW_OFFSET * refDev, inner.y * SHADOW_OFFSET * refDev);
+  const g3 = layer(3, w, h);
+  if (inner.blur) g3.filter = `blur(${(inner.blur * SHADOW_SOFT * refDev).toFixed(2)}px)`;
+  g3.drawImage(g2.canvas, 0, 0);
+  g3.filter = "none";
+  return g3;
+}
+
+/** The drop shadow of what `out` holds, on a layer of its own: its shape (grown by the spread) in the shadow's colour, moved, blurred. */
+function castShadow(out: HTMLCanvasElement, drop: Shadow, refDev: number): CanvasRenderingContext2D {
+  const w = out.width, h = out.height;
+  const sh = layer(4, w, h);
+  if (drop.spread) sh.filter = morphFilter(drop.spread > 0 ? "dilate" : "erode", Math.abs(drop.spread) * SHADOW_SOFT * refDev); // (less than nothing: the shadow shrunk)
+  sh.drawImage(out, 0, 0);
+  sh.filter = "none";
+  sh.globalCompositeOperation = "source-in";
+  sh.fillStyle = rgba(drop.colour, 1);
+  sh.fillRect(0, 0, w, h);
+  const fin = layer(5, w, h);
+  if (drop.blur) fin.filter = `blur(${(drop.blur * SHADOW_SOFT * refDev).toFixed(2)}px)`;
+  fin.globalAlpha = drop.opacity;
+  fin.drawImage(sh.canvas, drop.x * SHADOW_OFFSET * refDev, drop.y * SHADOW_OFFSET * refDev);
+  fin.filter = "none";
+  return fin;
+}
+
+/** The most device px a cell of pixelate has in a picture made from farther out. */
+const CELL_PX = 32;
+/** The most such a picture is enlarged: past it the view lies within a quarter of one of its px, one colour, whatever more it would be. */
+const MAX_ENLARGED = 4096;
+const eachLayer = (a: Adjust, f: (l: Adjust) => Adjust): Adjust => ({ ...f(a), ...(a.next ? { next: eachLayer(a.next, f) } : {}) });
+const noShadow = (l: Adjust): Adjust => ({ ...l, dropOpacity: 0, innerOpacity: 0 });
+const textured = (l: Adjust): Adjust => ({ grain: l.grain, grainSize: l.grainSize, grainColour: l.grainColour, surface: l.surface, surfaceStrength: l.surfaceStrength, surfaceSize: l.surfaceSize, surfaceSeed: l.surfaceSeed }) as Adjust;
+const untextured = (l: Adjust): Adjust => ({ ...noShadow(l), grain: 0, sharpen: 0, surface: undefined }) as unknown as Adjust;
+
+/**
+ * A thing far larger than the view (`ProjectedObject.far`). Its blur, its cells and its shadows are shares of its size, so thousands or millions of
+ * px wide here, from edges far out of the view: each is made as it is from farther out, where it is small (`SMOOTH_PX`), all round the view, and
+ * laid enlarged. They are smooth, so nothing is lost, and what the view shows is the same colour at any depth. The thing itself, where it has no
+ * blur, is drawn at its full size, so its edges stay sharp.
+ */
+function drawDeep(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, body: PaintSeen, colour: boolean, alpha: number): void {
+  const far = po.far!, near = projectedWith(po, { far: undefined });
+  const t = ctx.getTransform(), W = ctx.canvas.width, H = ctx.canvas.height;
+  const spread = MARGIN + 2 ** Math.min(60, far.size) * reachFraction(a, !colour);
+  const x0 = Math.max(0, Math.floor((po.box.minX - spread) * t.a + t.e)), y0 = Math.max(0, Math.floor((po.box.minY - spread) * t.d + t.f));
+  const x1 = Math.min(W, Math.ceil((po.box.maxX + spread) * t.a + t.e)), y1 = Math.min(H, Math.ceil((po.box.maxY + spread) * t.d + t.f));
+  const w = x1 - x0, h = y1 - y0;
+  if (!(w > 0 && h > 0)) return;
+  const size = far.size + Math.log2(t.a); // (log2 of its device px)
+  const blur = colour ? (maxBlur(a) / 100) * 0.02 : 0, cell = colour ? pixelCell(a.pixelate ?? 0, 1) : 0; // (shares of its size, as are all below)
+  const flat = eachLayer(a, untextured);
+  const was = base;
+  /** Lay on `g` what `make` makes of the thing seen from where the softest of it is small. */
+  const fromFar = (g: CanvasRenderingContext2D, e: { blur: number; spread: number; x: number; y: number }, make: (out: HTMLCanvasElement, ref: number) => HTMLCanvasElement): void => {
+    const u = Math.max(blur / SMOOTH_PX, cell / CELL_PX, e.blur / SMOOTH_PX, e.spread / MAX_SPREAD_PX);
+    // shortcut: a shadow with no blur is drawn sharp to 2^40 px, and one grown or shrunk with no blur is soft from REF_MAX on; place their edges exactly if that is ever seen
+    const out = Math.max(0, Math.ceil(size + Math.log2(Math.max(u, 1 / (u ? REF_MAX * t.a : 2 ** 40))))), k = 2 ** out, ref = 2 ** (size - out);
+    const pad = Math.ceil((6 * blur + cell + 3 * e.blur + e.spread) * ref) + MARGIN;
+    const cw = Math.ceil(w / k) + 2 * pad, ch = Math.ceil(h / k) + 2 * pad;
+    const seen = far.at(out, cw / t.a, ch / t.d, ((x0 + w / 2 - t.e) / t.a - far.vp.width / 2) / k - (e.x * ref) / t.a, ((y0 + h / 2 - t.f) / t.d - far.vp.height / 2) / k - (e.y * ref) / t.d);
+    base += NESTED;
+    try {
+      const f = layer(0, cw, ch);
+      f.setTransform(t.a, 0, 0, t.d, 0, 0);
+      base += NESTED;
+      if (!colour) body(f, seen);
+      else if (seen.po || seen.kids.length) {
+        // (the sheet itself may lie out of this view, and only what is on it in it)
+        const all = seen.po ?? projectedWith(near, { box: { minX: 0, minY: 0, maxX: Math.max(cw, ref) / t.a, maxY: Math.max(ch, ref) / t.d } });
+        drawAdjusted(f, projectedWith(all, { far: undefined }), flat, (c) => body(c, seen), true, 1, seen.po ? { x: seen.po.box.minX * t.a, y: seen.po.box.minY * t.d } : undefined);
+      }
+      const made = make(f.canvas, ref), z = Math.min(k, MAX_ENLARGED);
+      g.imageSmoothingQuality = "high";
+      g.imageSmoothingEnabled = !(cell && !blur && made === f.canvas); // (cells keep their edges)
+      g.drawImage(made, w / 2 - (cw / 2) * z, h / 2 - (ch / 2) * z, cw * z, ch * z);
+      g.imageSmoothingEnabled = true;
+    } finally {
+      base = was;
+    }
+  };
+  const own = layer(0, w, h);
+  /** Drawn at its own size on `g`, where it lies. */
+  const here = (g: CanvasRenderingContext2D, adj: Adjust | null, paint: PaintSeen): void => {
+    g.setTransform(t.a, 0, 0, t.d, t.e - x0, t.f - y0);
+    base += NESTED;
+    try {
+      if (adj) drawAdjusted(g, near, adj, paint);
+      else paint(g);
+    } finally {
+      base = was;
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  };
+  let shown = own;
+  if (blur || cell) {
+    fromFar(own, { blur: 0, spread: 0, x: 0, y: 0 }, (out) => out);
+    const texture = eachLayer(a, textured);
+    if (!po.cover && !isNeutral(texture)) {
+      shown = layer(1, w, h);
+      here(shown, texture, (c) => c.drawImage(own.canvas, (x0 - t.e) / t.a, (y0 - t.f) / t.d, w / t.a, h / t.d));
+    }
+  } else here(own, !colour || (po.cover && !adjustsContents(po.obj)) ? null : po.cover ? flat : eachLayer(a, noShadow), body); // (a colour over the whole view is adjusted as it is painted)
+  const share = (s: Shadow): { blur: number; spread: number; x: number; y: number } => ({ blur: s.blur * SHADOW_SOFT, spread: Math.abs(s.spread) * SHADOW_SOFT, x: s.x * SHADOW_OFFSET, y: s.y * SHADOW_OFFSET });
+  const inner = shadowOf(a, "inner"), drop = shadowOf(a, "drop");
+  if (inner) {
+    shown.globalCompositeOperation = "source-atop";
+    shown.globalAlpha = inner.opacity;
+    fromFar(shown, share(inner), (out, ref) => innerShade(out, { ...inner, x: 0, y: 0 }, ref).canvas);
+    shown.globalAlpha = 1;
+    shown.globalCompositeOperation = "source-over";
+  }
+  if (drop) {
+    const under = layer(2, w, h);
+    fromFar(under, share(drop), (out, ref) => castShadow(out, { ...drop, x: 0, y: 0 }, ref).canvas);
+    under.drawImage(shown.canvas, 0, 0);
+    shown = under;
+  }
+  layerStats.made++;
+  lay(ctx, po, shown.canvas, x0, y0, 1, alpha);
 }
 
 /** Put a finished layer, made `s` times smaller, on the canvas at (x0, y0) (device px). */
@@ -324,7 +440,7 @@ export function drawBackdrop(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   adj.setTransform(t.a, 0, 0, t.d, t.e - x0, t.f - y0);
   // (grain and pixel cells start from the shape's corner, as it lies on the canvas: a strip made apart lines up with the rest)
   const corner = Number.isFinite(po.box.minX) && Number.isFinite(po.box.minY) ? { x: po.box.minX * t.a + t.e - x0, y: po.box.minY * t.d + t.f - y0 } : undefined;
-  drawAdjusted(adj, po, plain, (g) => g.drawImage(snap.canvas, (x0 - t.e) / t.a, (y0 - t.f) / t.d, w / t.a, h / t.d), true, 1, corner);
+  drawAdjusted(adj, projectedWith(po, { far: undefined }), plain, (g) => g.drawImage(snap.canvas, (x0 - t.e) / t.a, (y0 - t.f) / t.d, w / t.a, h / t.d), true, 1, corner);
   adj.setTransform(1, 0, 0, 1, 0, 0);
   let inside: CanvasRenderingContext2D = adj;
   if (strength < 1) {

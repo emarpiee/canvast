@@ -1276,7 +1276,7 @@ input[type="radio"]:checked::before { content: ""; width: var(--sp-3); height: v
 .nav-pill { gap: 0; } /* (∞ and the canvas's name are one pill) */
 .nav-pill .nav-name-btn, .nav-pill .nav-name-btn svg { color: var(--hud-accent-text); text-shadow: none; } /* (in the pill, as the other view buttons: no glow over the canvas, its arrow its colour) */
 .nav-pill .nav-name-btn { box-sizing: border-box; height: var(--bar-h); margin-left: 0; border: var(--line-w) solid var(--view-edge); border-left: 0; border-radius: 0 var(--ctl-r) var(--ctl-r) 0; box-shadow: var(--hud-lift); }
-.nav-pill .nav-name-btn[aria-expanded="true"] { background: var(--hud-hover); box-shadow: inset 0 0 0 var(--line-w) var(--hud-accent), var(--hud-lift); } /* (held down while its list is open, as every chooser: the pill's own look came after that rule) */
+.nav-pill .nav-name-btn[aria-expanded="true"] { background: var(--view-tint-hover); box-shadow: inset 0 0 0 var(--line-w) var(--hud-accent), var(--hud-lift); } /* (held down while its list is open, as every chooser: the pill's own look came after that rule) */
 .pc-switch button[data-view] { border-right: var(--line-w) solid var(--view-edge); border-radius: var(--ctl-r); }
 .pc-switch.has-close button[data-view] { border-right: 0; border-radius: var(--ctl-r) 0 0 var(--ctl-r); }
 .pc-switch .view-close { border-right: var(--line-w) solid var(--view-edge); border-radius: 0 var(--ctl-r) var(--ctl-r) 0; }

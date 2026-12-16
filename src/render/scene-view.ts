@@ -1,5 +1,6 @@
 import { followed, parentOf, shownShape, textsInShapes } from "../doc/text-in-shape";
-import type { Viewport } from "../core/camera";
+import type { Camera, Viewport } from "../core/camera";
+import { lookAt, panBy } from "../core/camera";
 import type { FrameCamera } from "../core/frames";
 import type { DocumentStore } from "../doc/document-store";
 import type { EditorState } from "../app/editor-state";
@@ -8,14 +9,17 @@ import { boolGroupsOf, isBoolMember, isResult, operandOf, operandsOf, previewRes
 import { isLaidOut, previewLayout } from "../doc/auto-layout";
 import * as D from "../core/dyadic";
 import type { Frame } from "../core/frames";
+import { fromLocal, normalize } from "../core/frames";
+import { hasShadow, layersOf } from "../doc/adjust";
+import { localBounds } from "../doc/model";
 import type { WorldPoint } from "../core/camera";
 import { worldBounds } from "../doc/edit-ops";
 import type { FrameIndex, FrameView } from "../scene/frame-index";
-import { cameraIn } from "../scene/frame-index";
-import type { ProjectedObject, ScreenRect } from "./projection";
+import { cameraIn, coarseCameraIn, isCoarse } from "../scene/frame-index";
+import type { FarView, ProjectedObject, ScreenRect } from "./projection";
 import { cellFramer, coverObject, projectEntry, projectObject } from "./projection";
 import { approxCoarse, classifyCoarse } from "./coarse";
-import { ancestorsOf } from "../doc/containers";
+import { adjustsContents, ancestorsOf, descendantsOf } from "../doc/containers";
 import { maskMembers } from "../doc/masks";
 import type { FrameCamera as FC } from "../core/frames";
 
@@ -325,7 +329,48 @@ export function visibleObjects(
     stats.candidates = candidates;
   }
   const views = index.views(fc);
+  for (const po of out) if (po.obj.adjust) po.far = farOf(doc, index, editor, fc, vp, po);
   return withMasks(doc, fc, views, vp, withClips(doc, fc, views, vp, out), (o) => (editor && previewIds.has(o.id) ? editor.previewed(o) : o));
+}
+
+/** log2 of the size on screen (CSS px) from which a thing's blur, cells and shadows are made from farther out (render/adjust-shape.ts `REF_MAX`). */
+export const FAR_FROM = 14;
+
+const onSheets = new WeakMap<DocumentStore, { revision: number; of: Map<ObjectId, ReadonlySet<ObjectId>> }>();
+/** The sheet and all that is on it (kept until the document changes: it takes going through all of it). */
+function withWhatIsOn(doc: DocumentStore, id: ObjectId): ReadonlySet<ObjectId> {
+  let c = onSheets.get(doc);
+  if (!c || c.revision !== doc.revision) onSheets.set(doc, (c = { revision: doc.revision, of: new Map() }));
+  let ids = c.of.get(id);
+  if (!ids) c.of.set(id, (ids = new Set([id, ...descendantsOf(doc.all(), new Set([id]))])));
+  return ids;
+}
+
+/** How a thing far larger than the view looks from farther out, where its blur, cells or shadows are small enough to be made; undefined: it has none, or is not that large. */
+function farOf(doc: DocumentStore, index: FrameIndex, editor: EditorState | null, fc: FC, vp: Viewport, po: ProjectedObject): FarView | undefined {
+  const o = po.obj, b = po.box;
+  if (!po.cover && !(Math.max(b.maxX - b.minX, b.maxY - b.minY) > 2 ** FAR_FROM)) return undefined;
+  if (!hasShadow(o.adjust!) && !o.adjust!.pixelate && !layersOf(o.adjust!).some((l) => l.blur)) return undefined;
+  const g = o.frame ?? doc.space.world;
+  let cam: Pick<Camera, "center" | "zi" | "zf"> | null;
+  if (isCoarse(fc, g)) {
+    const c = coarseCameraIn(fc, g);
+    cam = c && { center: c.center, zi: Math.floor(c.info.zTrue), zf: c.info.zTrue - Math.floor(c.info.zTrue) };
+  } else cam = cameraIn(fc, g);
+  if (!cam) return undefined;
+  const { center, zi, zf } = cam, lb = localBounds(o);
+  const size = zi + zf + o.unit + Math.log2(Math.max(lb.maxX - lb.minX, lb.maxY - lb.minY));
+  if (!(size > FAR_FROM + 1e-6) || size === Infinity) return undefined;
+  return {
+    size,
+    vp,
+    at: (out, w, h, x, y) => {
+      const c = panBy(lookAt(center, zi - out, zf), -x, -y), v = { width: w, height: h };
+      if (!adjustsContents(o)) return { po: projectObject(o, c, v, { keepTiny: true }), kids: [], vp: v };
+      const all = visibleObjects(doc, index, editor, normalize(doc.space, fromLocal(g, c)), v, undefined, undefined, withWhatIsOn(doc, o.id));
+      return { po: all.find((k) => k.obj.id === o.id) ?? null, kids: all.filter((k) => k.obj.id !== o.id), vp: v };
+    },
+  };
 }
 
 /**

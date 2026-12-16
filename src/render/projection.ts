@@ -153,8 +153,21 @@ export interface ProjectedObject {
   /** The frames this object is cut by, outermost first (ADR 0108): each frame's own projection; what lies outside any of them is neither drawn nor picked. */
   // (set in place after projecting: a projected object keeps lazy parts that a copy would lose)
   clip?: readonly ProjectedObject[] | undefined;
+  /** The same thing seen from farther out, set on one with adjustments that is far larger than the view (render/adjust-shape.ts `drawDeep`). */
+  far?: FarView | undefined;
   /** The objects of the mask that cuts this one (ADR 0144), each as projected on its own; absent when it has none or the mask is empty. */
   maskPos?: readonly ProjectedObject[] | undefined;
+}
+
+/** A thing and all that is on it, in a view of its own. */
+export interface SeenFar { readonly po: ProjectedObject | null; readonly kids: readonly ProjectedObject[]; readonly vp: Viewport }
+export interface FarView {
+  /** log2 of its longer side on screen (CSS px), however large. */
+  readonly size: number;
+  /** The view it is seen in now. */
+  readonly vp: Viewport;
+  /** Seen `out` levels farther out, in a view `w` × `h` whose centre lies (x, y) px of that view from this view's centre. */
+  readonly at: (out: number, w: number, h: number, x: number, y: number) => SeenFar;
 }
 
 /** What shows of an object on screen: its box cut by the sheets that clip it (null when none of it shows). */
@@ -176,10 +189,12 @@ export interface RotatedView {
   readonly cy: number;
 }
 
-/** `po` with another object in it, its lazy parts (its projection, a path's points) kept: a plain copy loses them, and drawing it fails. */
-export function projectedAs(po: ProjectedObject, obj: CanvasObject): ProjectedObject {
-  return Object.create(Object.getPrototypeOf(po) as object, { ...Object.getOwnPropertyDescriptors(po), obj: { value: obj, enumerable: true, configurable: true, writable: true } }) as ProjectedObject;
+/** `po` with something else in it, its lazy parts (its projection, a path's points) kept: a plain copy loses them or, of a thing that covers the view, fails. */
+export function projectedWith(po: ProjectedObject, other: Partial<Pick<ProjectedObject, "obj" | "box" | "far">>): ProjectedObject {
+  const set = Object.fromEntries(Object.entries(other).map(([k, value]) => [k, { value, enumerable: true, configurable: true, writable: true }]));
+  return Object.create(Object.getPrototypeOf(po) as object, { ...Object.getOwnPropertyDescriptors(po), ...set }) as ProjectedObject;
 }
+export const projectedAs = (po: ProjectedObject, obj: CanvasObject): ProjectedObject => projectedWith(po, { obj });
 
 class Projected implements ProjectedObject {
   private p: Projection | null;

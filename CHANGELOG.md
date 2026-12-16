@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.144 — Adjustments at every zoom (2026-12-17)
+
+- **Fixed:** a sheet with adjustments disappeared with all that is on it when zoomed in deep, and the colours of a thing with a blur, cells or a shadow changed as one zoomed: they are the same at any zoom now, in and out (B71) ([Adjust](README.md#adjust))
+- **Fixed:** the canvas's name at the top turned see-through while its list was open (B73) ([The interface](README.md#the-interface))
+- **Fixed:** on Linux, a middle click on a note in the Notes list, or on anything else that is not a field, could paste the last selected words into the search box (B74) ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a kanban in the sidebar lost its mark, and a card could go to another one, when the sidebar was drawn again while a card was held over it (B75) ([Kanban](README.md#kanban))
+
+### For developers
+
+- A thing with a blur, cells or a shadow, larger than 2^14 px on screen, has `ProjectedObject.far`: those effects are made of it as seen from farther out and laid enlarged (`drawDeep` in `src/render/adjust-shape.ts`); below that size nothing is drawn differently. `scripts/bench-vanish.mjs` has things and sheets with each adjustment, and fails on any change of colour; `Bench pan` runs it alone with `only=vanish`
+
 ## 1.4.143 — Effects wait for the view (2026-12-17)
 
 - **Fixed:** on a canvas with many effects, frames dropped now and then while panning and zooming: the sharp picture is drawn once the view stops, never between two frames of a move ([Rendering](README.md#rendering))

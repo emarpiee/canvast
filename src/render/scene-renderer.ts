@@ -12,8 +12,8 @@ import type { AssetLibrary } from "../assets/asset-library";
 import type { LayoutHandle } from "../interaction/layout-handles";
 import { handleLies } from "../interaction/layout-handles";
 import type { ComicHandle } from "../interaction/comic-handles";
-import type { ProjectedObject, ScreenBox } from "./projection";
-import { projectObject, projectionFor, shownBox } from "./projection";
+import type { ProjectedObject, ScreenBox, SeenFar } from "./projection";
+import { projectObject, projectedAs, projectedWith, projectionFor, shownBox } from "./projection";
 import type { RasterSource } from "./draw-objects";
 import { drawMasked } from "./mask";
 import { addFillPath, batchable, drawCover, drawImageObject, drawLockMark, drawPath, drawStroke, strokeBatch, strokeLineWidth } from "./draw-objects";
@@ -133,6 +133,9 @@ const shownEdge = (po: ProjectedObject): number => {
 /** What is on a sheet, all of it, seen in a view `off` px wider on every side (`vp`), as of a revision of the canvas. */
 export interface WholeGroup { readonly revision: number; readonly kids: () => { kids: readonly ProjectedObject[]; vp: Viewport; off: number } }
 
+/** A sheet that covers the view, without its adjustments: `drawCover` makes them on its colour, and they are made on it with all that is on it. */
+const unadjusted = (po: ProjectedObject): ProjectedObject => (po.cover && po.obj.adjust ? projectedAs(po, { ...po.obj, adjust: undefined } as unknown as ProjectedObject["obj"]) : po);
+
 export function drawObjects(
   ctx: CanvasRenderingContext2D,
   list: readonly ProjectedObject[],
@@ -149,6 +152,7 @@ export function drawObjects(
   /** All that is on a sheet drawn as one picture, past the edges of the view too, so that the picture can be kept; null: it cannot. */
   wholeGroup?: (po: ProjectedObject) => WholeGroup | null,
 ): boolean {
+  const view = vp;
   let pending = false;
   let run: ProjectedObject[] = [];
   let runId = -1;
@@ -166,7 +170,7 @@ export function drawObjects(
     }
   };
   /** One object as it is drawn; `cut`: cut by its sheets here (false: the caller cuts it, after what spreads past it: a blur, a shadow). */
-  const paintOne = (c: CanvasRenderingContext2D, po: ProjectedObject, cut = true): void => {
+  const paintOne = (c: CanvasRenderingContext2D, po: ProjectedObject, cut = true, vp: Viewport = view): void => {
     const clipped = cut && !!po.clip;
     if (clipped) clipTo(c, po);
     if (po.rotated) {
@@ -251,16 +255,17 @@ export function drawObjects(
         if (po.cover) box = { minX: 0, minY: 0, maxX: vp.width, maxY: vp.height };
         const all = po.cover ? null : wholeGroup?.(po);
         if (all) {
-          drawAdjusted(c, { ...po, box: po.box }, a ?? {}, (g) => {
+          drawAdjusted(c, po, a ?? {}, (g) => {
             const { kids: every, vp: wide, off } = all.kids();
             g.translate(-off, -off);
             drawObjects(g, every, assets, wide, dpr, theme, undefined, lod);
           }, true, (po.obj as PathObject).container?.one ? po.obj.opacity : 1, undefined, all.revision);
           return;
         }
-        drawAdjusted(c, { ...po, box }, a ?? {}, (g) => {
-          paintOne(g, po, false);
-          if (drawObjects(g, kids, assets, vp, dpr, theme, undefined, lod)) pending = true;
+        drawAdjusted(c, projectedWith(po, { box }), a ?? {}, (g, far) => {
+          const own = far ? far.po : unadjusted(po);
+          if (own) paintOne(g, own, false, far?.vp);
+          if (drawObjects(g, far?.kids ?? kids, assets, far?.vp ?? vp, dpr, theme, undefined, lod)) pending = true;
         }, true, (po.obj as PathObject).container?.one ? po.obj.opacity : 1);
         return;
       }
@@ -272,8 +277,13 @@ export function drawObjects(
         return;
       }
       // (a picture is adjusted in its own pixels: only its shadows are made here)
-      if (a && po.obj.kind !== "image" && !po.cover && !isNeutral(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false), true, 1, undefined, true);
-      else if (a && po.obj.kind === "image" && !po.cover && hasShadow(a)) drawAdjusted(c, po, a, (g) => paintOne(g, po, false), false);
+      // (one that covers the view: only where it is known how it looks from farther out, else its colour alone)
+      const own = (g: CanvasRenderingContext2D, far?: SeenFar): void => {
+        const seen = far ? far.po : po;
+        if (seen) paintOne(g, seen, false, far?.vp);
+      };
+      if (a && po.obj.kind !== "image" && (!po.cover || po.far) && !isNeutral(a)) drawAdjusted(c, po, a, own, true, 1, undefined, true);
+      else if (a && po.obj.kind === "image" && (!po.cover || po.far) && hasShadow(a)) drawAdjusted(c, po, a, own, false);
       else paintOne(c, po, false);
     };
     if (po.clip) clipTo(ctx, po);
