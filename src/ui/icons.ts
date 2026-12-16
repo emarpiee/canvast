@@ -166,6 +166,10 @@ import lassoSelectSvg from "lucide-static/icons/lasso-select.svg";
 import reshapeSvg from "lucide-static/icons/tangent.svg";
 import pushSvg from "lucide-static/icons/move-3d.svg";
 import smudgeSvg from "lucide-static/icons/brush.svg";
+import iterationCwSvg from "lucide-static/icons/iteration-cw.svg";
+import iterationCcwSvg from "lucide-static/icons/iteration-ccw.svg";
+import mirrorViewSvg from "lucide-static/icons/flip-horizontal.svg";
+import turnViewSvg from "lucide-static/icons/scan-line.svg";
 import torusSvg from "lucide-static/icons/torus.svg";
 import scanEyeSvg from "lucide-static/icons/scan-eye.svg";
 import circleSlashSvg from "lucide-static/icons/circle-slash.svg";
@@ -517,6 +521,10 @@ export const ICONS = {
   lineSquiggle: clean(lineSquiggleSvg),
   lassoSelect: clean(lassoSelectSvg),
   torus: clean(torusSvg),
+  iterationCw: clean(iterationCwSvg),
+  iterationCcw: clean(iterationCcwSvg),
+  mirrorView: clean(mirrorViewSvg),
+  straighten: clean(turnViewSvg),
   warpGrid: clean('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5c6 3 12-3 18 0"/><path d="M3 12c6 3 12-3 18 0"/><path d="M3 19c6 3 12-3 18 0"/><path d="M3 5c2 5-2 9 0 14"/><path d="M12 5c2 5-2 9 0 14"/><path d="M21 5c2 5-2 9 0 14"/></svg>'),
   bendUp: clean('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6c5 8 15 8 20 0l-3 6c-4 6-10 6-14 0z"/></svg>'),
   bendDown: clean('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18c5-8 15-8 20 0l-3-6c-4-6-10-6-14 0z"/></svg>'),

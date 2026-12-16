@@ -16,8 +16,7 @@ it("one thing in a picture is a smooth closed outline of few nodes, found by a p
     expect(more).toEqual([]);
     expect(s!.closed).toBe(true);
     for (const r of radii(s!.n)) expect(Math.abs(r - 30)).toBeLessThan(2.5);
-    expect(s!.n.length / 6).toBeGreaterThan(3);
-    expect(s!.n.length / 6).toBeLessThanOrEqual(12);
+    expect(s!.n.length / 6).toBeLessThanOrEqual(6);
   }
   expect(outlineOf(thingAt(picture, W, H, 40, 50, 15), W, H, 1.5, true)).toHaveLength(2); // (its hole too)
 });

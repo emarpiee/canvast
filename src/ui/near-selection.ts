@@ -9,11 +9,11 @@ export const uiScale = (): number => parseFloat(getComputedStyle(document.docume
 export interface ScreenBox { left: number; top: number; right: number; bottom: number; roomW: number; roomH: number }
 
 export function selectionBoxIn(host: HTMLElement, editor: EditorState): ScreenBox | null {
-  const box = editor.selectionBoxOnScreen;
-  if (!box) return null;
+  const corners = editor.selectionCorners();
+  if (!corners) return null;
   const k = uiScale();
-  const xs = box.frame.corners.map((c) => c[0] / k);
-  const ys = box.frame.corners.map((c) => c[1] / k);
+  const xs = corners.map((c) => c[0] / k);
+  const ys = corners.map((c) => c[1] / k);
   const home = host.getBoundingClientRect();
   return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys), roomW: home.width / k, roomH: home.height / k };
 }

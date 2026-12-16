@@ -169,7 +169,7 @@ export interface ContextMenuHooks {
   /** Whether the menu may open now (the canvas is the view, no text is being edited). */
   active(): boolean;
   /** Pick what is at the point (canvas px) if it is not picked already; whether there is something there. */
-  pickAt(x: number, y: number): boolean;
+  pickAt(clientX: number, clientY: number): boolean;
   /** Only the rows with these titles (a Pins window's short menu). */
   only?: ReadonlySet<string>;
 }
@@ -183,10 +183,7 @@ export function mountContextMenu(canvas: HTMLElement, registry: CommandRegistry,
     label: "Canvas actions",
     longTouch: false,
     active: hooks.active,
-    build: ({ clientX, clientY }) => {
-      const r = canvas.getBoundingClientRect();
-      return canvasItems(registry, hooks.pickAt(clientX - r.left, clientY - r.top), hooks.only);
-    },
+    build: ({ clientX, clientY }) => canvasItems(registry, hooks.pickAt(clientX, clientY), hooks.only),
   });
 }
 

@@ -47,6 +47,20 @@ export function traceColours(rgba: Uint8ClampedArray, w: number, h: number, coun
   });
 }
 
+/** Points each the mean of those up to `SOFT` before and after: the stairs of px along a slope give a curve its true way, so it needs few nodes. An open line's ends stay. */
+const SOFT = 4;
+export function unstepped(p: readonly number[], closed: boolean): number[] {
+  const N = p.length / 2, out: number[] = [];
+  for (let k = 0; k < N; k++) {
+    const r = closed ? Math.min(SOFT, (N - 1) >> 1) : Math.min(SOFT, k, N - 1 - k);
+    let x = 0, y = 0;
+    for (let j = -r; j <= r; j++) { const i = ((k + j + N) % N) * 2; (x += p[i]!), (y += p[i + 1]!); }
+    out.push(x / (2 * r + 1), y / (2 * r + 1));
+  }
+  return out;
+}
+export const nodesAt = (p: readonly number[]): number[] => Array.from({ length: p.length / 2 }, (_, k) => [p[2 * k]!, p[2 * k + 1]!]).flatMap((v) => [...v, ...v, ...v]);
+
 /** Straight for this many px on both sides of a turn: a corner of the drawing, not a step of a slope. */
 const CORNER_RUN = 4;
 
@@ -56,14 +70,14 @@ function smoothed(at: readonly number[], dirs: readonly number[], tol: number): 
   const mid = (k: number): [number, number] => [at[2 * k]! + [0.5, 0, -0.5, 0][dirs[k]!]!, at[2 * k + 1]! + [0, 0.5, 0, -0.5][dirs[k]!]!]; // (the middle of an edge: a stair becomes a slope)
   const straight = (k: number, step: 1 | -1): boolean => Array.from({ length: CORNER_RUN }, (_, j) => dirs[i(k + j * step)]!).every((d) => d === dirs[i(k)]);
   const corners = dirs.flatMap((d, k) => (d !== dirs[i(k - 1)] && straight(k, 1) && straight(i(k - 1), -1) ? [k] : []));
-  if (!corners.length) return simplifySub({ n: dirs.flatMap((_, k) => [...mid(k), ...mid(k), ...mid(k)]), closed: true }, tol);
+  if (!corners.length) return simplifySub({ n: nodesAt(unstepped(dirs.flatMap((_, k) => mid(k)), true)), closed: true }, tol);
   // (from corner to corner, each stretch fitted on its own: its ends stay where they are)
   return fitStretches(corners.map((from, c) => {
     const to = corners[(c + 1) % corners.length]!, count = i(to - from) || N;
     const pts = [at[2 * from]!, at[2 * from + 1]!];
     if (!Array.from({ length: count }, (_, j) => dirs[i(from + j)]).every((d) => d === dirs[from])) for (let j = 0; j < count; j++) pts.push(...mid(i(from + j)));
     pts.push(at[2 * to]!, at[2 * to + 1]!);
-    return pts;
+    return unstepped(pts, false);
   }), tol);
 }
 

@@ -472,7 +472,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
     const clipBox = document.createElement("div");
     clipBox.className = "media-clip";
     clipBox.append(eng.el);
-    host.append(clipBox);
+    (host.querySelector(".canvas-stage") ?? host).append(clipBox);
     eng.onTick = () => p === sel && refresh();
     // The canvas draws a paused video from a decode of the file; what the player really showed is better: keep that picture instead.
     eng.onSettled = () => {

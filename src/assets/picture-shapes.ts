@@ -1,7 +1,7 @@
 import { simplifySub } from "../doc/fit-curve";
 import { NODE, type SubPath } from "../doc/path";
 import { extractPalette } from "./extract-palette";
-import { outlines } from "./trace-colours";
+import { nodesAt, outlines, unstepped } from "./trace-colours";
 
 /** Shapes and lines read from a picture's px: one thing in it as a closed outline, and its contours as open lines. Pure. */
 
@@ -133,7 +133,7 @@ export function contoursOf(d: Uint8ClampedArray, w: number, h: number, detail: n
     const back = line.length > 1 ? line[0]! - line[1]! : 0;
     if (back) walk(i, back, (j) => void line.unshift(j));
     if (line.length < least) continue;
-    out.push(simplifySub({ closed: false, n: line.flatMap((j) => { const x = (j % w) + 0.5, y = Math.floor(j / w) + 0.5; return [x, y, x, y, x, y]; }) }, tol));
+    out.push(simplifySub({ closed: false, n: nodesAt(unstepped(line.flatMap((j) => [(j % w) + 0.5, Math.floor(j / w) + 0.5]), false)) }, tol));
   }
   return out;
 }

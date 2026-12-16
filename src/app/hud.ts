@@ -3,7 +3,7 @@ import { readOnlyWhy } from "../storage/guest-page";
 import { LOG10_2 } from "../core/dyadic";
 import { approxIn, depthOf } from "../core/frames";
 import type { ViewState } from "./view-state";
-import { MAX_JUMP_LEVELS, goHome, parseZoomLevel, viewLevel, zoomByStep, zoomTo } from "../interaction/navigation";
+import { MAX_JUMP_LEVELS, TURN_STEP, goHome, parseZoomLevel, viewLevel, zoomByStep, zoomTo } from "../interaction/navigation";
 import type { FrameStats } from "./frame-stats";
 import { FpsMeter } from "./fps-meter";
 import { ICONS } from "../ui/icons";
@@ -13,6 +13,7 @@ import { hexOfCss } from "../ui/text-editor";
 import { commands, pressCommand, runCommand } from "../commands/registry";
 import { markCommands } from "../commands/from-bars";
 import type { Command } from "../commands/types";
+import { type MenuItem, commandRows, openMoreMenu } from "../ui/more-menu";
 import { classWhen } from "../ui/class-when";
 import { plural } from "../doc/plural";
 
@@ -135,6 +136,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
       <button type="button" data-action="background" aria-haspopup="dialog" aria-label="Canvas background colour" title="Canvas background colour. Hold to go back to the app's own.">${ICONS.paintBucket}</button>
       <button type="button" data-action="info" aria-label="Information shown" title="Information shown"></button>
       <button type="button" data-action="names" aria-label="Object names" title="Object names"></button>
+      <button type="button" data-action="turn" data-view-state aria-haspopup="menu" aria-expanded="false" aria-pressed="false" aria-label="Turn and mirror" title="Turn, mirror or grey the view">${ICONS.iterationCw}</button>
       <button type="button" data-action="zen" aria-pressed="false" aria-label="Zen mode" title="Zen mode (Z)">${ICONS.leaf}</button>
       <span class="hud-sep" role="separator"></span>
       <button type="button" data-action="zoom-out" aria-label="Zoom out" title="Zoom out (−)">${ICONS.minus}</button>
@@ -198,7 +200,14 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
     options: [{ name, type: "choice", doc: choices.join(", "), required: true, choices }],
     exec: (o) => exec(String(o[name])),
   });
+  const turned = (): string | null => (view.turn.deg || view.turn.mirror ? null : "The view is straight.");
   commands.setProvider("view-controls", () => [
+    // (the person's own view alone: how the paper lies on the desk, nothing of the canvas)
+    { id: "view.turnLeft", group: "View", kind: "view", title: "Turn left", hint: "The view alone, 15 degrees", icon: ICONS.iterationCcw, words: "rotate view canvas", risk: "edit", why: () => null, exec: () => view.setTurn(view.turn.deg - TURN_STEP) },
+    { id: "view.turnRight", group: "View", kind: "view", title: "Turn right", hint: "The view alone, 15 degrees", icon: ICONS.iterationCw, words: "rotate view canvas", risk: "edit", why: () => null, options: [{ name: "degrees", type: "number", doc: "how far, clockwise (default 15)", min: -360, max: 360 }], exec: (o) => view.setTurn(view.turn.deg + (o["degrees"] === undefined ? TURN_STEP : Number(o["degrees"]))) },
+    { id: "view.mirror", group: "View", kind: "view", title: "Mirror the view", hint: "To check a drawing; nothing changes", icon: ICONS.mirrorView, words: "flip horizontal check proportions", risk: "edit", why: () => null, exec: () => view.setTurn(-view.turn.deg, !view.turn.mirror) },
+    { id: "view.straighten", group: "View", kind: "view", title: "Straighten the view", hint: "Not turned, not mirrored", icon: ICONS.straighten, words: "reset rotation upright", risk: "edit", why: turned, exec: () => view.setTurn(0, false) },
+    { id: "view.greys", group: "View", kind: "view", title: "View in greys", hint: "To judge light and dark", icon: ICONS.contrast, words: "value study black white grayscale luminance", risk: "edit", why: () => null, exec: () => { view.greys = !view.greys; view.onTurn?.(); } },
     { id: "view.zoomTo", group: "View", kind: "view", title: "Zoom to level", hint: "3000, 2^-500 or 10^900", risk: "edit", why: () => null,
       options: [{ name: "level", type: "text", doc: "the zoom level: a number, 2^n or 10^n", required: true }],
       exec: (o) => {
@@ -225,6 +234,11 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
   root.querySelector(".hud-controls")!.addEventListener("click", (e) => {
     const action = (e.target as HTMLElement).closest("button")?.dataset["action"] ?? "";
     if (HUD_COMMAND[action]) pressCommand(HUD_COMMAND[action]!);
+    else if (action === "turn") {
+      // view-state: (opens the list of them; each row is a command)
+      const rows = (): MenuItem[] => commandRows(["view.turnLeft", "view.turnRight", ["view.mirror", { checked: view.turn.mirror }], ["view.greys", { checked: view.greys }], "view.straighten"]);
+      openMoreMenu((e.target as HTMLElement).closest("button")!, rows(), "Turn and mirror", { keepOpen: true, refresh: rows });
+    }
     else if (action === "pattern") pressCommand("canvas.setPattern", { pattern: PATTERNS[(PATTERNS.indexOf(status.pattern()) + 1) % PATTERNS.length]! });
     else if (action === "names") pressCommand("view.setNames", { names: NAMES[(NAMES.indexOf(status.itemNames()) + 1) % NAMES.length]! });
     else if (action === "info") pressCommand("view.setInfo", { mode: MODES[(MODES.indexOf(status.infoMode()) + 1) % MODES.length]! });
@@ -400,8 +414,10 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
   // view-state: (the zoom field closes; Enter runs view.zoomTo)
   zoomInput.addEventListener("blur", closeInput);
 
+  const turnButton = root.querySelector<HTMLElement>('[data-action="turn"]')!;
   const update = (): void => {
     const cam = view.camera;
+    turnButton.setAttribute("aria-pressed", String(!!view.turn.deg || view.turn.mirror || view.greys));
     const fc = view.frameCamera;
     const d = depthOf(fc);
     // Depth is a BigInt (unbounded); a double shows it exactly up to 2^53 levels.

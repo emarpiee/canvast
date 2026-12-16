@@ -528,7 +528,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
         const k = uiScale();
         const home = host.getBoundingClientRect();
         const room = home.height / k;
-        const playerTop = mediaBarTop(Math.max(...box.frame.corners.map((c) => c[1] / k)), playerEl.offsetHeight, room);
+        const playerTop = mediaBarTop(Math.max(...editor.selectionCorners()!.map((c) => c[1] / k)), playerEl.offsetHeight, room);
         const mine = bar.getBoundingClientRect();
         const [top, bottom] = [(mine.top - home.top) / k, (mine.bottom - home.top) / k];
         if (bottom > playerTop - MENU_GAP && top < playerTop + playerEl.offsetHeight + MENU_GAP) wrap.style.bottom = `${Math.round(room - playerTop + MENU_GAP)}px`;

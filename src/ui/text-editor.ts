@@ -177,7 +177,8 @@ export function mountTextEditor(
   const colourChip = bar.querySelector<HTMLElement>('[data-cmd="colour"] [data-paint-chip]')!;
   bar.querySelector('[aria-label="Text"] [data-format-menu="size"]')!.after(sizeLabel);
   scrubNumbers(bar, sizeLabel.title); // (dragged as every number is: shown on the words at once, set as one change on release)
-  host.append(box, bar);
+  (host.querySelector(".canvas-stage") ?? host).append(box);
+  host.append(bar);
 
   let target: TextObject | null = null;
   let isNew = false;

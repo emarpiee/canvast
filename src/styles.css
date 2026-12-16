@@ -387,6 +387,7 @@ input, textarea, [contenteditable="true"], pre, code, .asset-more dd, [data-sele
 dialog:focus-visible { outline: none; }
 input[type="range"], .media-scrub, .tb-count[data-scrub] input, input[data-scrub-input] { touch-action: none; } /* (a number field takes a finger that drags it; its name does not, so a bar that scrolls sideways scrolls from the name) */
 
+.canvas-stage { position: absolute; inset: 0; }
 .canvas-surface {
   display: block;
   width: 100%;

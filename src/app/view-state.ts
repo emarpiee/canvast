@@ -134,6 +134,47 @@ export class ViewState {
     this.local = localCamera(this.fc);
   }
 
+  /**
+   * The view turned (degrees, clockwise) and mirrored, as a sheet of paper on a desk: the canvas is drawn as ever, on a surface large enough,
+   * and that surface is turned. Nothing on the canvas changes. `window`: the room the surface is seen in, CSS px.
+   */
+  private turned = { deg: 0, mirror: false };
+  private room: Viewport = { width: 1, height: 1 };
+  onTurn: (() => void) | null = null;
+  /** Shown in greys, to judge light and dark: the look of the surface alone. */
+  greys = false;
+  get turn(): { readonly deg: number; readonly mirror: boolean } { return this.turned; }
+  setTurn(deg: number, mirror = this.turned.mirror): void {
+    const d = ((Math.round(deg * 100) / 100) % 360 + 540) % 360 - 180;
+    if (d === this.turned.deg && mirror === this.turned.mirror) return;
+    this.turned = { deg: d, mirror };
+    this.onTurn?.();
+  }
+  /** The surface that covers a window of this size, turned as the view is. */
+  surfaceFor(window: Viewport): Viewport {
+    this.room = window;
+    const a = (this.turned.deg * Math.PI) / 180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+    return this.turned.deg ? { width: Math.ceil(window.width * c + window.height * s - 1e-6), height: Math.ceil(window.width * s + window.height * c - 1e-6) } : window;
+  }
+  /** A point of the window as a point of the surface, and back. */
+  toSurface(x: number, y: number): { x: number; y: number } {
+    const { deg, mirror } = this.turned;
+    if (!deg && !mirror) return { x, y };
+    const a = (-deg * Math.PI) / 180, u = x - this.room.width / 2, v = y - this.room.height / 2, p = u * Math.cos(a) - v * Math.sin(a);
+    return { x: (mirror ? -p : p) + this.vp.width / 2, y: u * Math.sin(a) + v * Math.cos(a) + this.vp.height / 2 };
+  }
+  toWindow(x: number, y: number): { x: number; y: number } {
+    const { deg, mirror } = this.turned;
+    if (!deg && !mirror) return { x, y };
+    const a = (deg * Math.PI) / 180, u = (x - this.vp.width / 2) * (mirror ? -1 : 1), v = y - this.vp.height / 2;
+    return { x: u * Math.cos(a) - v * Math.sin(a) + this.room.width / 2, y: u * Math.sin(a) + v * Math.cos(a) + this.room.height / 2 };
+  }
+  /** Where a pointer is on the surface `el` is (its box turned with it: its middle is the window's). */
+  pointOn(el: Element, e: { clientX: number; clientY: number }): { x: number; y: number } {
+    const r = el.getBoundingClientRect();
+    return this.turned.deg || this.turned.mirror ? this.toSurface(e.clientX - (r.left + r.width / 2) + this.room.width / 2, e.clientY - (r.top + r.height / 2) + this.room.height / 2) : { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
   get frameCamera(): FrameCamera {
     this.adopt();
     return this.fc;

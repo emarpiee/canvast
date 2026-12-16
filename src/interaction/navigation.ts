@@ -1,6 +1,6 @@
 import { canvasShortcutsActive } from "./shortcut-scope";
 import { pressCommand } from "../commands/registry";
-import { panBy, zoomAt } from "../core/camera";
+import { panBy, screenToWorld, worldToScreen, zoomAt } from "../core/camera";
 import { MAX_FRAME_JUMP, depthOf } from "../core/frames";
 import type { ScreenPoint } from "../core/camera";
 import type { ViewState } from "../app/view-state";
@@ -68,8 +68,7 @@ export function goHome(view: ViewState): void {
 
 export function attachNavigation(el: HTMLElement, view: ViewState, /** This view is the one in use (several views of canvases): its keys only then. */ active: () => boolean = () => true): () => void {
   const local = (e: { clientX: number; clientY: number }): ScreenPoint => {
-    const r = el.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    return view.pointOn(el, e);
   };
 
   const onWheel = (e: WheelEvent): void => {
@@ -140,6 +139,9 @@ export function attachNavigation(el: HTMLElement, view: ViewState, /** This view
   };
 }
 
+/** How far the view turns at a time (degrees): by a key, and by two fingers. */
+export const TURN_STEP = 15;
+
 /**
  * Pan with one pointer, pan + pinch-zoom with two or more. The gesture keeps
  * the centroid of all its pointers under the fingers.
@@ -159,6 +161,7 @@ export class PanGesture {
   }
 
   add(id: number, p: ScreenPoint): void {
+    this.from = null;
     this.pointers.set(id, p);
     this.last = this.measure();
   }
@@ -166,6 +169,7 @@ export class PanGesture {
   move(id: number, p: ScreenPoint): void {
     if (!this.pointers.has(id) || !this.last) return;
     this.pointers.set(id, p);
+    if (this.pointers.size === 2 && this.twist()) return;
     const next = this.measure();
     let cam = this.view.camera;
     if (this.pointers.size >= 2 && this.last.spread > 0 && next.spread > 0) {
@@ -180,6 +184,25 @@ export class PanGesture {
     if (!this.pointers.delete(id)) return;
     this.last = this.pointers.size ? this.measure() : null;
   }
+
+  /** Two fingers turned against each other turn the view, a step at a time; whether they did just now. */
+  private twist(): boolean {
+    const [p, q] = [...this.pointers.values()] as [ScreenPoint, ScreenPoint], now = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
+    if (this.from === null || Math.hypot(q.x - p.x, q.y - p.y) < 60) { this.from = now; return false; }
+    const by = ((now - this.from + 540) % 360) - 180;
+    if (Math.abs(by) < TURN_STEP) return false;
+    // (the fingers stay where they are in the window: where that is on the surface is another place now)
+    const { view } = this, at = [...this.pointers].map(([id, s]) => [id, view.toWindow(s.x, s.y)] as const), mid = (l: ReadonlyArray<ScreenPoint>): ScreenPoint => ({ x: (l[0]!.x + l[1]!.x) / 2, y: (l[0]!.y + l[1]!.y) / 2 });
+    const was = mid([p, q]), held = screenToWorld(view.camera, view.viewport, was);
+    view.setTurn(view.turn.deg + (view.turn.mirror ? -1 : 1) * Math.sign(by) * TURN_STEP);
+    for (const [id, s] of at) this.pointers.set(id, view.toSurface(s.x, s.y));
+    const there = mid([...this.pointers.values()]), old = worldToScreen(view.camera, view.viewport, held);
+    view.setCamera(panBy(view.camera, there.x - old.x, there.y - old.y));
+    this.last = this.measure();
+    this.from = null;
+    return true;
+  }
+  private from: number | null = null;
 
   private measure(): { centroid: ScreenPoint; spread: number } {
     let x = 0;
@@ -200,6 +223,8 @@ export class PanGesture {
 export function panStep(view: ViewState, dir: "left" | "right" | "up" | "down", far = false): void {
   const vp = view.viewport;
   const step = (far ? 0.5 : 0.125) * Math.min(vp.width, vp.height);
-  const [dx, dy] = dir === "left" ? [step, 0] : dir === "right" ? [-step, 0] : dir === "up" ? [0, step] : [0, -step];
+  const [wx, wy] = dir === "left" ? [step, 0] : dir === "right" ? [-step, 0] : dir === "up" ? [0, step] : [0, -step];
+  // (left is the window's left, however the view is turned)
+  const a = view.toSurface(0, 0), b = view.toSurface(wx!, wy!), dx = b.x - a.x, dy = b.y - a.y;
   view.setCamera(panBy(view.camera, dx, dy));
 }

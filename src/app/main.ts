@@ -290,6 +290,11 @@ async function start(): Promise<void> {
   installTooltips(() => settings.get("ui.hints") === "all"); // (every title shows as the app's own tip, whole inside the window: ui/tooltip.ts, B45)
   const host = document.getElementById("canvas-host")!;
   const canvas = document.getElementById("canvas") as HTMLCanvasElement;
+  // (the canvas and what lies on it, the words being typed and the videos: turned and mirrored as one, view.turn)
+  const stage = document.createElement("div");
+  stage.className = "canvas-stage";
+  canvas.replaceWith(stage);
+  stage.append(canvas);
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) {
     host.textContent = "canvast could not create a 2D drawing surface in this browser.";
@@ -935,14 +940,18 @@ async function start(): Promise<void> {
   };
 
   const resize = (): void => {
-    const r = host.getBoundingClientRect();
+    const room = host.getBoundingClientRect(), r = view.surfaceFor({ width: room.width, height: room.height }), { deg, mirror } = view.turn;
     dpr = effectiveDpr();
     canvas.width = Math.max(1, Math.round(r.width * dpr));
     canvas.height = Math.max(1, Math.round(r.height * dpr));
+    stage.style.cssText = deg || mirror ? `inset:auto;width:${r.width}px;height:${r.height}px;left:${(room.width - r.width) / 2}px;top:${(room.height - r.height) / 2}px;transform:rotate(${deg}deg) scaleX(${mirror ? -1 : 1})` : "";
+    stage.style.filter = view.greys ? "grayscale(1)" : "";
     view.setViewport({ width: r.width, height: r.height });
     invalidate();
   };
   new ResizeObserver(resize).observe(host);
+  view.onTurn = () => { resize(); editor.changed(); };
+  editor.toWindow = (x, y) => view.toWindow(x, y);
   // view-state: (the system's light or dark)
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
     theme = readTheme(document.documentElement);
@@ -1163,9 +1172,9 @@ async function start(): Promise<void> {
       // (Ctrl+click on something that can be picked picks it at once, as ever: the list is for where nothing pickable is under the pointer)
       if (!rows.length || (opts.onlyIfChoice && rows.some((r) => r.from === "here" && !r.why))) return false;
       opts.onOpen();
-      const box = canvas.getBoundingClientRect();
+      const box = host.getBoundingClientRect(), on = view.toWindow(at.x, at.y);
       const anchor = document.createElement("div");
-      anchor.style.cssText = `position:fixed;left:${box.left + at.x}px;top:${box.top + at.y}px;width:0;height:0;pointer-events:none`;
+      anchor.style.cssText = `position:fixed;left:${box.left + on.x}px;top:${box.top + on.y}px;width:0;height:0;pointer-events:none`;
       document.body.appendChild(anchor);
       let add = opts.add ?? false;
       const HINT: Record<RevealWhy, string> = { hidden: "Hidden: click to show it", locked: "Locked: click to unlock it", mask: "Part of a mask" };
@@ -1240,9 +1249,10 @@ async function start(): Promise<void> {
   function wireCanvasView(el: HTMLCanvasElement, now: () => ViewParts | null, main: boolean, own: Partial<ToolHooks> = {}): (p: ViewParts) => () => void {
     el.classList.add("canvas-surface");
     const only = main ? undefined : PINS_MENU_ROWS;
-    const pickAt = (x: number, y: number): boolean => {
+    const pickAt = (clientX: number, clientY: number): boolean => {
       const p = now();
       if (!p) return false;
+      const { x, y } = p.view.pointOn(el, { clientX, clientY });
       const hit = pickAll(visibleObjects(p.doc, p.index, null, p.view.frameCamera, p.view.viewport).filter((po) => !po.obj.hidden && !po.obj.locked), x, y)[0]?.obj;
       if (hit && !p.editor.selection.has(hit.id)) p.editor.select([hit.id]);
       return !!hit; // (empty canvas: the menu of the canvas, whatever is picked)
@@ -1258,7 +1268,7 @@ async function start(): Promise<void> {
     if (!main) own = { ...own, revealList: (at, _pick, o) => {
       if (!o.touch) return false;
       const r = el.getBoundingClientRect();
-      showContextMenu(r.left + at.x, r.top + at.y, canvasItems(commands, pickAt(at.x, at.y), only), "Canvas actions");
+      showContextMenu(r.left + at.x, r.top + at.y, canvasItems(commands, pickAt(r.left + at.x, r.top + at.y), only), "Canvas actions");
       o.onOpen();
       return true;
     } };
@@ -2186,13 +2196,13 @@ async function start(): Promise<void> {
     // (while words are typed, they are what a menu of the format bar must not cover: the change it makes is seen there)
     const typed = textEditor.isOpen && appView === "canvas" ? document.querySelector<HTMLElement>(".text-editor:not([hidden])") : null;
     if (typed) {
-      const [r, c] = [typed.getBoundingClientRect(), canvas.getBoundingClientRect()];
+      const [r, c] = [typed.getBoundingClientRect(), host.getBoundingClientRect()];
       return { left: r.left - c.left, top: r.top - c.top, right: r.right - c.left, bottom: r.bottom - c.top };
     }
-    const b = editor.selectionBoxOnScreen;
+    const b = editor.selectionCorners();
     if (!b || editor.selection.size === 0 || appView !== "canvas") return null; // (the canvas's selection is not on the screen in another view)
-    const xs = b.frame.corners.map((c) => c[0]);
-    const ys = b.frame.corners.map((c) => c[1]);
+    const xs = b.map((c) => c[0]);
+    const ys = b.map((c) => c[1]);
     return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
   });
   hintLine.current = mountHintLine(editor, doc, () => settings.get("ui.hints"));
@@ -3542,16 +3552,16 @@ async function start(): Promise<void> {
   const placeIn = async (t: { doc: DocumentStore; view: ViewState; editor: EditorState; el: HTMLElement }, hashes: readonly string[], at?: { x: number; y: number }): Promise<number> => {
     if (t.editor.blockEdit()) return 0;
     const { doc, view, editor } = t;
-    const r = t.el.getBoundingClientRect();
+    const on = at && view.pointOn(t.el, { clientX: at.x, clientY: at.y });
     let n = 0;
     for (const h of hashes) {
       const id = await session.placeAsset(h, false, undefined, doc === session.doc ? undefined : { doc, view });
       const o = id ? doc.get(id) : undefined;
       if (!o) continue;
-      if (at) {
+      if (on) {
         // (placed in the middle of the view: moved to where it was let go, in the same frame)
         const cam = view.camera, vp = view.viewport;
-        const from = screenToWorld(cam, vp, { x: vp.width / 2, y: vp.height / 2 }), to = screenToWorld(cam, vp, { x: at.x - r.left + n * 24, y: at.y - r.top + n * 24 });
+        const from = screenToWorld(cam, vp, { x: vp.width / 2, y: vp.height / 2 }), to = screenToWorld(cam, vp, { x: on.x + n * 24, y: on.y + n * 24 });
         doc.commit(doc.transaction("Place item", [translate(o, D.sub(to.x, from.x), D.sub(to.y, from.y))]));
       }
       n++;
@@ -3682,10 +3692,8 @@ async function start(): Promise<void> {
   // Where the pointer last was over the view: what is pasted lands under it, whatever floats over the canvas there, and after the pointer has left the
   // window (the middle of the view only before it has been over the view at all).
   const trackPointer = (e: PointerEvent): void => {
-    const r = canvas.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
-    if (x >= 0 && y >= 0 && x <= r.width && y <= r.height) editor.pointerAt = { x, y };
+    const r = host.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientY >= r.top && e.clientX <= r.right && e.clientY <= r.bottom) editor.pointerAt = view.pointOn(canvas, e);
   };
   window.addEventListener("pointermove", trackPointer, true);
   // view-state: (where the pointer is, for what is pasted or dropped there)

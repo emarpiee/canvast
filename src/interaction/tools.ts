@@ -335,8 +335,7 @@ export function attachTools(
   /** Where the pointer was last (canvas px): where a move lets go, to find the frame it lands in. */
   let pointer: ScreenPoint = { x: 0, y: 0 };
   const local = (e: { clientX: number; clientY: number }): ScreenPoint => {
-    const r = el.getBoundingClientRect();
-    return (pointer = { x: e.clientX - r.left, y: e.clientY - r.top });
+    return (pointer = view.pointOn(el, e));
   };
   /** A screen point in the coordinates of the camera's frame (`view.frame`). */
   const world = (s: ScreenPoint): WorldPoint => screenToWorld(view.camera, view.viewport, s);
@@ -3397,6 +3396,8 @@ export function attachTools(
       press(key === "h" ? "edit.flipH" : "edit.flipV");
     } else if (!mod && e.shiftKey && !e.altKey && key === "i" && g.kind === "none") {
       press("view.isolate");
+    } else if (!mod && !e.altKey && g.kind === "none" && (e.key === "<" || e.key === ">" || (e.shiftKey && (key === "m" || key === "n")))) {
+      press(e.key === "<" ? "view.turnLeft" : e.key === ">" ? "view.turnRight" : key === "m" ? "view.mirror" : "view.straighten");
     } else if (mod && key === "g") {
       press(e.shiftKey ? "edit.ungroup" : "edit.group");
     } else if (mod && key === "e") {

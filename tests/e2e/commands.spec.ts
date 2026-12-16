@@ -427,6 +427,34 @@ test("read from a picture and bent: its subject's outline, its lines, a mesh fro
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("the view turned and mirrored: what is seen is what is clicked and drawn on, nothing of the canvas changes, and it goes back straight (GG17)", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; error?: string }>;
+  const { width, height } = p.viewportSize()!, c = { x: width / 2, y: height / 2 }, picked = () => p.evaluate(() => window.__canvastDebug.selection());
+  const id = (await run("item.create", { kind: "rect", x: c.x + 130, y: c.y - 20, w: 60, h: 40, fill: "#cc2222" })).made![0]!;
+  await run("select.none");
+  const before = JSON.stringify(await p.evaluate(() => window.__canvastDebug.objects()));
+  const clicked = async (x: number, y: number): Promise<string[]> => { await p.keyboard.press("v"); await p.mouse.click(c.x, c.y - 60); await p.mouse.click(x, y); return picked(); };
+  await p.keyboard.press("Shift+M");
+  expect(await clicked(c.x - 160, c.y), "mirrored: it is at the left").toEqual([id]);
+  expect(await clicked(c.x + 160, c.y)).toEqual([]);
+  await p.keyboard.press("Shift+N");
+  expect(await clicked(c.x + 160, c.y)).toEqual([id]);
+  await run("view.turnRight", { degrees: 90 });
+  expect(await clicked(c.x, c.y + 160), "turned a quarter: it is below").toEqual([id]);
+  // What is drawn lies where it was drawn, and the chips stand by the selection in the window.
+  await run("select.none");
+  await p.keyboard.press("p");
+  await app.drag({ x: c.x - 100, y: c.y + 100 }, { x: c.x - 60, y: c.y + 100 });
+  const line = await p.evaluate(() => window.__canvastDebug.objects().at(-1) as unknown as { id: string; kind: string });
+  expect(line.kind).toBe("stroke");
+  expect(await clicked(c.x - 80, c.y + 100)).toEqual([line.id]);
+  await p.keyboard.press("Control+z");
+  await run("view.straighten");
+  expect(JSON.stringify(await p.evaluate(() => window.__canvastDebug.objects())), "nothing on the canvas changed").toBe(before);
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("a pattern of the canvas's own items, as an AI agent makes it: a group is one motif, a wrong value is named, its background fills the gaps, and it outlives its source", async ({ app }) => {
   const p = app.page;
   const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; error?: string; note?: string }>;

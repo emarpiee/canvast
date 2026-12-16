@@ -380,3 +380,6 @@ One icon per function: two buttons that do different things never share an icon,
 | `brush` | Smudge colours (the Reshape tool) |
 | `warpGrid` (own) | The warp grid (the Reshape tool) |
 | `bendUp`, `bendDown` (own) | Bend the selected up or down (Actions bar, Path tools) |
+| `iteration-cw`, `iteration-ccw` | Turn the view right or left (the view controls) |
+| `flip-horizontal` | Mirror the view (the view controls) |
+| `scan-line` | Straighten the view (the view controls) |

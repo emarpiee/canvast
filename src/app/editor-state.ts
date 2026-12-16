@@ -191,6 +191,12 @@ export class EditorState {
   /** While the eraser is active: the brush position, and the boxes of what the swipe has touched so far. */
   eraser: { at: { x: number; y: number } | null; boxes: Array<{ minX: number; minY: number; maxX: number; maxY: number }> } | null = null;
   /** The selection box and rotate handle as last drawn (for the pointer hover; null when nothing is selected). */
+  /** A point of the drawing surface as one of the window (the main view may be turned or mirrored). */
+  toWindow: (x: number, y: number) => { x: number; y: number } = (x, y) => ({ x, y });
+  /** The corners of the selection's box in the window, for what stands by it. */
+  selectionCorners(): Array<readonly [number, number]> | null {
+    return this.selectionBoxOnScreen && this.selectionBoxOnScreen.frame.corners.map((c) => { const p = this.toWindow(c[0], c[1]); return [p.x, p.y] as const; });
+  }
   selectionBoxOnScreen: { frame: SelectionFrame; handle: readonly [number, number]; rotatable: boolean } | null = null;
   /** The selection box stays axis-aligned even when the selected objects are turned (otherwise it turns with them). */
   alignBox = false;
