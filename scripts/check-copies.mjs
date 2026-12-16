@@ -8,6 +8,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms)), H = (f, x) => page.e
 const run = (id, o = {}) => H(([i, o]) => window.__canvastDebug.runCommand(i, o, "test"), [id, o]);
 const settled = async (most = 120000) => { const t = Date.now(); while (Date.now() - t < most && !(await H(() => window.__canvastDebug.pictureSettled() && !window.__canvastDebug.retainedStats().busy))) await wait(50); return Date.now() - t; };
 let failed = 0;
+const names = [];
 const say = (ok, what) => { if (!ok) failed++; console.log(ok ? "✅" : "❌", what); };
 try {
   for (const file of [process.env.OTHER ?? "docs/brand/canvast-brand-guidelines.canvast", process.env.WORKSPACE]) {
@@ -18,6 +19,7 @@ try {
     await page.getByTestId("toast").filter({ hasText: /Imported/ }).last().waitFor({ timeout: 180000 });
     await page.keyboard.press("Escape");
     await wait(4000);
+    names.push((await page.locator(".nav-name-btn").first().innerText()).split("›").at(-1).trim());
   }
   // What each frame shows, at most every 60 ms: a small copy of the canvas, and how much of it is the drag's grey.
   await H(() => {
@@ -45,7 +47,8 @@ try {
   for (let i = 0; i < 2; i++) {
     // (right after a zoom out, as a person makes room for the copy: its sharp picture may not be there yet)
     await page.mouse.move(mid.x, mid.y);
-    for (let k = 0; k < 4; k++) await page.mouse.wheel(0, 120);
+    if (i) await run("view.fitAll");
+    for (let k = 0; k < 2; k++) await page.mouse.wheel(0, 120);
     await wait(500);
     await page.keyboard.press("v");
     await page.keyboard.press("Control+a");
@@ -68,18 +71,18 @@ try {
     await page.mouse.up();
     await page.keyboard.up("Alt");
     const sharp = await settled();
-    const { grey, frames } = await H(() => { window.__look = false; const t0 = window.__seen[0]?.t ?? 0, g = window.__seen.filter((s) => s.grey > 0.03); return { grey: g.length ? Math.round(g.at(-1).t - t0) : 0, frames: window.__seen.length }; });
+    const { grey, frames } = await H(() => { window.__look = false; const t0 = window.__seen[0]?.t ?? 0, g = window.__seen.filter((s) => s.grey > 0.01); return { grey: g.length ? Math.round(g.at(-1).t - t0) : 0, frames: window.__seen.length }; });
     const n = await H(() => window.__canvastDebug.objects().length);
     console.log(`copy ${i + 1}: ${was} things, now ${n}; ${Math.round(during * 100)} % of the view grey in the drag, sharp ${sharp + dragged} ms after`);
-    say(n > was * 1.9 && during > 0.03 && grey <= 250, `grey for ${grey} ms once let go (${frames} frames seen)`);
+    say(n > was * 1.9 && during > 0.01 && grey <= 250, `grey for ${grey} ms once let go (${frames} frames seen)`);
     await page.keyboard.press("Escape");
     await wait(i ? 4000 : 1500);
   }
   await settled();
   const { bad, blocks } = await H(() => { const { bad, blocks } = window.__canvastDebug.shownVsDirect(24); return { bad, blocks }; });
   say(bad === 0, `the copies as drawn directly: ${bad} of ${blocks} blocks differ`);
-  const go = async (n) => { await page.locator(".nav-name-btn").first().click(); await page.getByTestId("workspace-menu").getByText(n, { exact: true }).last().click(); };
-  const here = (await page.locator(".nav-name-btn").first().innerText()).trim(), there = process.env.OTHER_NAME ?? "Logo and guidelines";
+  const go = async (n) => { await page.locator(".nav-name-btn").first().click(); await page.getByPlaceholder("Find a board or canvas").fill(n); await wait(400); await page.getByTestId("workspace-menu").getByText(n, { exact: true }).last().click({ timeout: 5000 }); };
+  const here = names[1], there = names[0];
   await H(() => { window.__final = window.__small(); });
   await go(there);
   await wait(3000);
