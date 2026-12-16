@@ -315,26 +315,24 @@ test("on a canvas with many effects each sheet is kept as a picture of its own: 
   await made({ kind: "ellipse", x: 480, y: 520, w: 90, h: 60, fill: "#aa3355" }); // (a loose thing has its picture too)
   await run("select.none");
   await rested(app);
-  const laid = async () => ((await stats(p)).laidList as { kind: string }[]).map((x) => x.kind);
-  for (const d of [-200, 500]) {
-    await app.wheel(600, 380, d);
-    await app.frame();
-    const kinds = await laid();
+  // (the first frame after a zoom step, read before the view can come to rest)
+  const zoomed = (dz: number) => p.evaluate(async (d) => { const h = window.__canvastDebug; h.jump(d); await h.nextFrame(); return (h.retainedStats().laidList as { kind: string }[]).map((x) => x.kind); }, dz);
+  for (const d of [0.4, -0.9]) {
+    const kinds = await zoomed(d);
     expect(kinds.filter((k) => k === "part").length, `mid-zoom: ${kinds}`).toBeGreaterThanOrEqual(4);
     expect(kinds, "nothing had to be drawn for it").not.toContain("preview");
     await rested(app);
-    await samePicture(app, `wheel ${d}`);
+    await samePicture(app, `zoomed by ${d}`);
   }
   await p.keyboard.press("h");
   await app.drag({ x: 600, y: 400 }, { x: 470, y: 330 });
   await samePicture(app, "panned");
   // (a thing on a sheet changed: that sheet's picture is not laid again until it is made anew)
   await rested(app);
-  const all = await p.evaluate(() => { window.__canvastDebug.jump(-0.5); return window.__canvastDebug.nextFrame(); }).then(laid);
+  const all = await zoomed(-0.5);
   await rested(app);
   expect(await run("paint.set", { ids: [on[4]], which: "fill", paint: "#dd2266" })).toMatchObject({ ok: true });
-  await p.evaluate(() => { window.__canvastDebug.jump(0.5); return window.__canvastDebug.nextFrame(); });
-  expect((await laid()).filter((k) => k === "part").length, "one fewer").toBe(all.filter((k) => k === "part").length - 1);
+  expect((await zoomed(0.5)).filter((k) => k === "part").length, "one fewer").toBe(all.filter((k) => k === "part").length - 1);
   await rested(app);
   await samePicture(app, "recoloured");
   expect(app.consoleErrors).toEqual([]);
