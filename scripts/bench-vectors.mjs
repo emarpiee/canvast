@@ -9,6 +9,7 @@
 // jump by the zoom field). PHASES=<comma words>: only the phases whose names have one of them ("out-in", "deep in", "pinch").
 // WORKSPACE=<file.canvast> (CANVAS=<name>: which canvas of it): a whole workspace imported as a person would, then zoomed, flicked, panned and
 // zoomed deep (`npm run bench:zoom-pan` uses the repo's own docs/brand/canvast-brand-guidelines.canvast, its logo and guidelines).
+// WITHOUT=<effects,fills>: those taken off the workspace's items first, to see what they cost.
 // PROF=<prefix>: CPU profiles per phase (read them with `npm run bench:profile -- <file>`); TRACE=<phase words>: a trace of that phase; SHOT=<png>: what shows right after duplicating.
 // Run from the repo root: node scripts/bench-vectors.mjs [canvast-x.AppImage] [copies] [drawing.svg]
 // (an AppImage opens on a throwaway workspace and profile, never the person's; without one: the build in Chromium, CANVAST_BUILD_DIR or dist)
@@ -128,6 +129,15 @@ try {
     }
     await page.waitForTimeout(1500);
     await page.evaluate(() => document.activeElement?.blur());
+    if (process.env.WITHOUT) console.log("without", JSON.stringify(await page.evaluate(async (words) => {
+      const h = window.__canvastDebug, run = (id, o) => h.runCommand(id, o, "bench"), all = h.objects(), out = {};
+      const each = async (name, list, id, o) => { let ok = 0; for (let i = 0; i < list.length; i += 50) { const r = await run(id, { ids: list.slice(i, i + 50).map((x) => x.id), ...o }); if (r.ok) ok += list.slice(i, i + 50).length; else out.error = r.error; } out[name] = `${ok} of ${list.length}`; };
+      if (words.includes("effects")) await each("effects", all.filter((x) => x.adjust), "item.setEffects", { blur: 0, shadow: null, innerShadow: null, surface: null });
+      if (words.includes("fills")) await each("fills", all.filter((x) => x.fill && typeof x.fill === "object" && !["linear", "radial", "conic"].includes(x.fill.type)), "paint.set", { which: "fill", paint: "#808080" });
+      await run("select.none", {});
+      out.left = { adjusted: h.objects().filter((x) => x.adjust).length, fills: h.objects().reduce((m, x) => { const t = x.fill && typeof x.fill === "object" ? x.fill.type : null; if (t) m[t] = (m[t] ?? 0) + 1; return m; }, {}) };
+      return out;
+    }, process.env.WITHOUT.split(",")))), await page.waitForTimeout(1500);
     const vw = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]);
     console.log(`workspace ${process.env.WORKSPACE.split("/").pop()}${process.env.CANVAS ? `, canvas ${process.env.CANVAS}` : ""}: ${await page.evaluate(() => window.__canvastDebug.objects().length)} objects, window ${vw[0]}x${vw[1]} dpr ${vw[2]}`);
     await suite("workspace");
