@@ -246,13 +246,14 @@ export function drawObjects(
       const kids = groups.get(po);
       const kept = effect && !mask && (kids || (a && !isNeutral(a))) ? effect(po) : null;
       if (kept) {
+        const t = ctx.getTransform(); // (before it is reset: how many device px one of the area's is)
         c.save();
         c.setTransform(1, 0, 0, 1, 0, 0);
         if (po.obj.blend) c.globalCompositeOperation = drawnBlend(po.obj.blend);
         c.imageSmoothingQuality = "high";
         if (area) {
           // (only the part that is drawn now: a strip of a large one)
-          const t = ctx.getTransform(), l = Math.max(kept.x, Math.floor(area.minX * t.a + t.e) - 2), r = Math.min(kept.x + kept.w, Math.ceil(area.maxX * t.a + t.e) + 2), u = Math.max(kept.y, Math.floor(area.minY * t.d + t.f) - 2), d = Math.min(kept.y + kept.h, Math.ceil(area.maxY * t.d + t.f) + 2), k = kept.canvas.width / kept.w;
+          const l = Math.max(kept.x, Math.floor(area.minX * t.a + t.e) - 2), r = Math.min(kept.x + kept.w, Math.ceil(area.maxX * t.a + t.e) + 2), u = Math.max(kept.y, Math.floor(area.minY * t.d + t.f) - 2), d = Math.min(kept.y + kept.h, Math.ceil(area.maxY * t.d + t.f) + 2), k = kept.canvas.width / kept.w;
           if (r > l && d > u) c.drawImage(kept.canvas, (l - kept.x) * k, (u - kept.y) * k, (r - l) * k, (d - u) * k, l, u, r - l, d - u);
         } else c.drawImage(kept.canvas, kept.x, kept.y, kept.w, kept.h);
         c.restore();
