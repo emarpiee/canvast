@@ -773,11 +773,11 @@ test("looking closely and shading, as an AI agent does: an area, colours and a c
   // Hair: one group, under what it is told; cut where the shape ends.
   const hair = await run("strokes.inShape", { id: red, sheet: on, count: 50, length: 30, colors: ["#222222", "#aaaaaa"], inside: true, below: blue });
   // As one: the same strands in a few shapes; an item made under another, turned, inside a shape; a text as wide as its words; a group read in brief.
-  const light = await run("strokes.inShape", { id: red, sheet: on, count: 400, length: 30, colors: ["#222222", "#aaaaaa"], as: "one", name: "Light hair" });
-  expect(light.made!.length).toBeLessThanOrEqual(8);
-  expect(light.value.strokes).toBeGreaterThan(200);
-  expect((await run("read.item", { ids: light.made, brief: true })).value[0] ?? (await run("read.item", { ids: light.made, brief: true })).value).toMatchObject({ items: light.made!.length, sheet: on });
-  await run("edit.delete", { ids: light.made });
+  const oneHair = await run("strokes.inShape", { id: red, sheet: on, count: 400, length: 30, colors: ["#222222", "#aaaaaa"], as: "one", name: "Light hair" });
+  expect(oneHair.made!.length).toBeLessThanOrEqual(8);
+  expect(oneHair.value.strokes).toBeGreaterThan(200);
+  expect((await run("read.item", { ids: oneHair.made, brief: true })).value[0] ?? (await run("read.item", { ids: oneHair.made, brief: true })).value).toMatchObject({ items: oneHair.made!.length, sheet: on });
+  await run("edit.delete", { ids: oneHair.made });
   const turned = await run("item.create", { kind: "rect", x: 10, y: 10, w: 30, h: 10, sheet: on, below: red, rotation: 45, fill: "#123456" });
   expect(turned, turned.error).toMatchObject({ ok: true });
   expect((await run("read.item", { ids: turned.made })).value[0].boxOnSheet.h).toBeGreaterThan(20);
