@@ -68,7 +68,7 @@ const NEAR = 1 / 128;
 /** Whether its look comes from itself alone, at this zoom: plain colours and gradients, no picture still to come, nothing of other objects in it. */
 function keepable(po: ProjectedObject): boolean {
   const o = po.obj, plain = (p: Paint | null | undefined): boolean => p === null || p === undefined || typeof p === "string" || isGradient(p);
-  if (po.exact || po.cover || po.rotated || po.synth || po.regionFills || po.fillPath || po.strokePolys || o.adjust?.blurType) return false;
+  if (po.exact || po.cover || po.rotated || po.synth || po.regionFills || po.fillPath || po.strokePolys || layersOf(o.adjust).some((l) => l.blurType || l.grain || l.surfaceStrength || l.pixelate || l.sharpen)) return false; // (a texture starts at its layer's corner: made whole, it would lie a little differently)
   return o.kind === "stroke" || (o.kind === "path" && !o.container && !o.along && !o.grain && !o.net && plain(o.fill) && plain(o.stroke));
 }
 /**
