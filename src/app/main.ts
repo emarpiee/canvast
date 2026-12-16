@@ -965,6 +965,9 @@ async function start(): Promise<void> {
   // document and the camera, drop every cached raster (they are canvases of their own and may be lost with it), and redraw.
   canvas.addEventListener("contextlost", (e) => {
     e.preventDefault(); // allows the browser to restore the context
+    // (a lost surface is drawn black, and the view seemed to blink: the paper shows until it is drawn again)
+    stage.style.backgroundColor = canvasHex();
+    canvas.style.opacity = "0";
     editor.message = "The browser reset the drawing surface; redrawing.";
     editor.changed();
   });
@@ -973,6 +976,7 @@ async function start(): Promise<void> {
     editor.message = "";
     editor.changed();
     invalidate();
+    requestAnimationFrame(() => requestAnimationFrame(() => void ((canvas.style.opacity = ""), (stage.style.backgroundColor = ""))));
   });
 
   const importFiles = (files: File[]): Promise<unknown> => importImages(files, assets, doc, view, editor);

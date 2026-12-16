@@ -23,7 +23,8 @@ export function markCommands(root: ParentNode, table: ReadonlyArray<readonly [se
   // (one look for all of them, and each control named once: the bars ask at every change, and a look for each of 150 took a third of a pen's line)
   let t = marked.get(table);
   if (!t) marked.set(table, (t = { all: table.map(([sel]) => sel).join(","), seen: new WeakSet() }));
-  for (const el of root.querySelectorAll<HTMLElement>(t.all)) {
+  const own = root instanceof HTMLElement && root.matches(t.all) ? [root] : [];
+  for (const el of [...own, ...root.querySelectorAll<HTMLElement>(t.all)]) {
     if (t.seen.has(el)) continue;
     t.seen.add(el);
     for (const [sel, id] of table) if (el.matches(sel) && el.dataset["command"] !== id) el.dataset["command"] = id;

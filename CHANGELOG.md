@@ -3,6 +3,7 @@
 ## 1.4.139 — Smooth heavy canvases, and drawing tools (2026-12-16)
 
 - **Fixed:** panning, zooming and editing a canvas with thousands of items, glows, blurs and blend modes lagged to a few frames a second, and stays smooth now ([Scale and precision](README.md#scale-and-precision))
+- **Fixed:** when the graphics chip drops the view under a heavy load, the paper shows for that moment and not a black screen ([Scale and precision](README.md#scale-and-precision))
 - **Fixed:** the soft picture shown while zooming could stay after a large change, until the next move ([Limitations](README.md#limitations))
 - **Changed:** a heavy canvas in a workspace folder is written to the disk less often while it is being changed, so the computer stays quieter ([Saving](README.md#saving))
 - **Fixed:** an item made by a newer canvast was left out when its file was opened in an older one: from this version on it is kept, without the part that is not known, and canvast says so ([Importing a backup](README.md#importing-a-backup))
