@@ -15,10 +15,10 @@ for (const dir of process.argv.slice(2, 4)) {
   await page.getByTestId("choose-ok").click({ timeout: 3000 }).catch(() => {});
   await page.getByTestId("confirm-ok").click();
   await page.getByTestId("toast").filter({ hasText: /Imported/ }).waitFor({ timeout: 180000 });
-  const most = (await run("read.canvases")).value.flatMap((b) => b.canvases).sort((a, b) => b.items - a.items)[0];
-  await run("canvas.openId", { id: most.id, show: true });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => window.__canvastDebug.objects().length > 100, null, { timeout: 120000 }); // (an imported canvas is opened)
   await page.waitForTimeout(3000);
-  const sheets = await page.evaluate(() => window.__canvastDebug.objects().filter((o) => o.container?.clip && !o.parent).map((o) => ({ id: o.id, name: o.name }))), own = new Map();
+  const sheets = await page.evaluate(() => window.__canvastDebug.objects().filter((o) => o.container && !o.container.mask && !o.parent).map((o) => ({ id: o.id, name: o.name }))), own = new Map();
   for (const s of sheets) {
     let r = await run("read.image", { sheet: s.id, maxWidth: 1200, background: "white" });
     await page.waitForTimeout(150);
@@ -46,4 +46,5 @@ for (const [id, a] of shots[0]) {
   console.log(`${ok ? "✅" : "❌"} ${a.name}: mean ${d.mean.toFixed(3)}, most ${d.most} of 255, ${d.over.toFixed(3)}% by more than 8`);
 }
 console.log(`${shots[0].size} sheets, ${bad} look different`);
+if (!shots[0].size) process.exitCode = 1; // (nothing compared is no pass)
 await browser.close();

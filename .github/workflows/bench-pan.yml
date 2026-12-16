@@ -23,7 +23,7 @@ on:
         description: "canvas: the commit to compare with (empty: this one alone)"
         default: ""
       only:
-        description: "canvas: only the runs whose name matches this"
+        description: "canvas: only the runs whose name matches this; saved: look, only whether it looks as in 1.4.138"
         default: ""
       profile:
         description: "canvas: 1, also where the time went"
@@ -68,6 +68,7 @@ jobs:
           npm run build -- --readable && cp -r dist /tmp/build
           git checkout -q "$GITHUB_SHA" -- .
       - name: Do things vanish on a zoom
+        if: inputs.only != 'look'
         run: CANVAST_BUILD_DIR=/tmp/build timeout 1200 node scripts/bench-vanish.mjs || true
       - name: Does it look as it did in 1.4.138
         if: matrix.commit == 'HEAD'
@@ -78,6 +79,7 @@ jobs:
           git checkout -q 37eb97cd -- src package.json && npm run build -- --readable && cp -r dist /tmp/was && git checkout -q "$GITHUB_SHA" -- .
           WORKSPACE=/tmp/own.canvast timeout 900 node scripts/look-same.mjs /tmp/was /tmp/build || true
       - name: Zoom and pan the canvas
+        if: inputs.only != 'look'
         env:
           KEY: ${{ secrets.BENCH_CANVAS_KEY }}
           PHASES: ${{ inputs.phases }}
