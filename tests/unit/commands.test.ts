@@ -243,6 +243,20 @@ describe("the command contract (ADR 0205)", () => {
 });
 
 describe("the link to AI agents, the app's side (ADR 0205)", () => {
+  it("a batch runs on while its agent asks how far it is, and stops when told to (GG23)", async () => {
+    const r = new CommandRegistry();
+    r.setProvider("t", () => [{ id: "a.edit", group: "T", title: "Edit", hint: "", risk: "edit", why: () => null, exec: async () => { await Promise.resolve(); return { ok: true }; } }]);
+    const steps = Array.from({ length: 5 }, () => ({ id: "a.edit" })), later = (o: Record<string, unknown>) => batchLater(o, (j) => answer(r, "batch", { steps }, false, undefined, undefined, j)) as Record<string, unknown>;
+    const long = later({ later: true, steps });
+    expect(long).toMatchObject({ running: true, done: 0, of: 5 });
+    await vi.waitFor(() => expect(later({ of: long["batch"] })).toMatchObject({ running: false, done: 5, ok: true, completed: 5 }));
+    const cut = later({ later: true, steps });
+    later({ of: cut["batch"], stop: true });
+    await vi.waitFor(() => expect(later({ of: cut["batch"] })).toMatchObject({ running: false, stopped: true }));
+    expect(later({ of: cut["batch"] })["done"]).toBeLessThan(5);
+    expect(() => later({ of: "none" })).toThrow(/no such batch/);
+  });
+
   it("answers list, run and batch as the agent's runs; read-only refuses all but reads; an unknown method says so", async () => {
     const r = new CommandRegistry();
     const log: string[] = [];
@@ -275,16 +289,6 @@ describe("the link to AI agents, the app's side (ADR 0205)", () => {
     expect(await answer(r, "run", { id: "a.shot", options: {}, pictures: true }, false)).toMatchObject({ ok: true, value: { image: { data: "QUJD" } } });
     expect(await answer(r, "run", { id: "a.shot" }, false)).toMatchObject({ ok: false });
     expect(await answer(r, "batch", { steps: [{ id: "a.edit" }, { id: "a.edit" }] }, false)).toEqual({ ok: true, completed: 2 });
-    // (one that runs on while its agent asks how far it is, and one stopped on the way: GG23)
-    const steps = Array.from({ length: 5 }, () => ({ id: "a.edit" })), later = (o: Record<string, unknown>) => batchLater(o, (j) => answer(r, "batch", { steps }, false, undefined, undefined, j)) as Record<string, unknown>;
-    const long = later({ later: true, steps });
-    expect(long).toMatchObject({ running: true, done: 0, of: 5 });
-    await vi.waitFor(() => expect(later({ of: long["batch"] })).toMatchObject({ running: false, done: 5, ok: true, completed: 5 }));
-    const cut = later({ later: true, steps });
-    later({ of: cut["batch"], stop: true });
-    await vi.waitFor(() => expect(later({ of: cut["batch"] })).toMatchObject({ running: false, stopped: true }));
-    expect(later({ of: cut["batch"] })["done"]).toBeLessThan(5);
-    expect(() => later({ of: "none" })).toThrow(/no such batch/);
     // (short by default: only the steps that read something or failed, by their number; details: every step)
     expect(await answer(r, "batch", { steps: [{ id: "a.edit" }, { id: "a.read" }] }, false)).toEqual({ ok: true, completed: 2, results: [{ step: 1, ok: true, value: 1 }] });
     expect(((await answer(r, "batch", { steps: [{ id: "a.edit" }], details: true }, false)) as { results: unknown[] }).results).toEqual([{ ok: true }]);

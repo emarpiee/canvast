@@ -358,7 +358,7 @@ Give prints a soft drop shadow so they read as paper laid on a table.
 | Ranges | Past 100 where a stronger change means something: exposure, temperature, tint and the three primaries from -200 to 200, contrast, saturation and vibrance up to 200, blur up to 1600 (its slider goes to 400, its number on: near the end all of the object fades out, a glow or a haze), sharpen and grain up to 200, a shadow's blur and spread up to 400 and its offset to ±300 |
 | Saturation and gradient map | Change how colourful a colour is, never how light it looks (measured in OKLab): at *Saturation* -100 a yellow and a blue of one lightness become one grey, as light as they look. The **Gradient map** places each colour by that lightness too, so a grey keeps its place |
 | Blur types and pixelate | The blur's *Type*: **Soft**, **Motion** (with its *Angle*), **Zoom**, **Spin** or **To one side** (sharp at one side and softer towards the other, along its *Angle*; *Sharp side* is how soft the sharp one is), as wide as a soft blur of the same number. **Pixelate** makes square cells, a tenth of the object at 100 |
-| Surface | The surface of a material over an item's own colours, turned with it: **Noise**, **Paper**, **Canvas**, **Wool**, **Denim** or **Leather**, with its *Size* (how wide one repeat is, 100 the whole item; 0 is the usual) and *Variation* under its arrow. Smooth gradients no longer look like plastic |
+| Surface | The surface of a material over an item's own colours, turned with it: **Noise**, **Paper**, **Canvas**, **Wool**, **Denim**, **Leather**, **Woven straw**, **Wood**, **Brick**, **Concrete**, **Brushed metal**, **Rust**, **Marble**, **Water** or **Skin**, with its *Size* (how wide one repeat is, 100 the whole item; 0 is the usual) and *Variation* under its arrow. Smooth gradients no longer look like plastic |
 | Advanced controls | The arrow before Blur, Sharpen, Grain and Pixelate folds out their own settings (open ones stay open on this device). **Blur**: its type; for Motion the *Angle* and *Offset* (the streak behind or ahead instead of on both sides), for Zoom and Spin the *Centre across* and *down*; *Quality* (fewer or more copies). **Sharpen**: *Radius*, one to ten pixels. **Grain**: *Size* and *Colour* (grey to coloured). **Pixelate**: *Shape*, squares or round dots. Each starts where the adjustment was before, so nothing already made changes |
 | Shadows | A new shadow starts soft and a little below. Offset and blur are shares of the object's own size (an offset of 100 is a tenth of it), so a shadow looks the same at any zoom. A picture's pixels are not touched; its shadow is drawn beside it. A playing video shows no shadow (its paused frame does) |
 | On shapes, strokes and text | Applied to the object as drawn (fill, outline, gradient and texture together). A blur is a share of the object's size, so it does not change with zoom (far inside an object it stays at most about 330 px wide) |
@@ -606,7 +606,11 @@ Everything you draw is vector, so it stays sharp at every magnification.
 | [Pattern and guides](#pattern-and-guides) | 38 pattern generators and 55 composition guides |
 | [The colour picker](#the-colour-picker) | One picker for every colour |
 | [Styles](#styles) | Saved colours, gradients, palettes and looks that objects stay linked to |
-| [More vector tools](#more-vector-tools) | Vector networks, initial state, the eraser, SVG |
+| [Own brushes and symmetry](#own-brushes-and-symmetry) | Draw with your own items, and in several places at once |
+| [Bend, warp and smudge](#bend-warp-and-smudge) | The Reshape tool, arcs, perspective |
+| [From a picture to a drawing](#from-a-picture-to-a-drawing) | Colour shapes, contour lines, the outline of the subject, a mesh in its colours |
+| [Light and print looks](#light-and-print-looks) | One lamp for a drawing; halftone, hatching, film |
+| [More vector tools](#more-vector-tools) | Offset, recolour, line widths, vector networks, initial state, the eraser, SVG |
 
 ### Pen
 
@@ -859,6 +863,56 @@ Take the colours of a reference as a palette to paint with.
 | Paste | CSS (a colour in any notation, or a gradient) with the pointer over the panel or nothing selected: saved as a new style |
 | Gradients | *Randomize*, and a **gradient map** for pictures |
 
+### Own brushes and symmetry
+
+Paint a hedge with one leaf, a wall with one brick, a hem with one stitch; or draw a mandala one line at a time.
+
+| | |
+| --- | --- |
+| Make a brush | Select its items (up to 60 shapes, strokes, texts or pictures) and choose **Make a brush** in the Path tools of the Actions bar. It is kept in [Styles](#styles), under Brushes |
+| Draw with it | Click it in Styles, then draw with the Pen: it is set along your line, ten times as large as the pen's size, smaller where you press lightly. Choose a pen to go back |
+| Its options | In the Pen's options while it is in use: the spacing, how far it scatters, turns by chance, how much sizes and opacities differ, and whether it turns with the line |
+| How light it is | A brush of one plain shape makes one item for each colour, however long the line; others make a group of copies |
+| **Symmetry** | In the options of the Pen, the Shapes and the Path: a mirror, two to twelve turns, or both. What you draw is there in every place at once, one undo step; the lines show its middle, where the middle of the view was when you turned it on |
+
+### Bend, warp and smudge
+
+Wrap a label round a cup, push a fold into a sleeve, soften the edge of a shadow. The **Reshape** tool (`R`) works by hand:
+
+| Reshape by | What a drag does |
+| --- | --- |
+| **Push** | Moves the part of the shapes under its round brush; with something selected, only that |
+| **Warp grid** | Drags one of the points of a grid over the selection; what is between them follows smoothly |
+| **Smudge** | Pulls the colours along, as a finger in wet paint |
+| **Soften** | Blurs what the brush goes over |
+
+| In the Path tools | What it does |
+| --- | --- |
+| **Bend down**, **Bend up** | The selected as one arc |
+| **Bend along** | With one open line among the selected: the others are laid along it |
+| **Perspective** | Onto a wall, a floor or a ceiling that goes away from you |
+
+Shapes and strokes stay shapes. A text becomes the shapes of its letters. A picture becomes a new one, and the one it was is kept hidden under it. A smudge is a picture over what it was made from, which stays as it is.
+
+### From a picture to a drawing
+
+Start from a photo: block in its colours, take its contours as a sketch, or cut out its subject. Select a picture and choose **Trace** in the Actions bar.
+
+| | |
+| --- | --- |
+| **Colour shapes** | Flat shapes, one for each main colour |
+| **Contour lines** | Its edges as one line drawing |
+| **Subject outline** | What stands in the middle of it, as a closed path of few nodes, to fill or to mask with |
+| **Mesh from below** | In the Path tools, for a shape over a picture: filled with a soft mesh of the colours under it |
+
+### Light and print looks
+
+| In the Path tools | What it does |
+| --- | --- |
+| **Light the drawing** | A lamp at the upper left of the selected, which get shadows away from it. Move the item named *Light* and run it again: the shadows follow |
+| **Print look** | Halftone dots, hatching, film grain or inks a little apart, as a picture over the selected |
+| **Blink an item** | The selected comes and goes, to compare a drawing with the reference over it; choose it again to stop |
+
 ### More vector tools
 
 Set a title along a curve for a cover.
@@ -867,6 +921,9 @@ Set a title along a curve for a cover.
 
 | Tool | What it does |
 | --- | --- |
+| **Offset a path** | A copy larger or smaller all round, by px: a border, a hem, a sticker's rim |
+| **Recolour a drawing** | In the colours of a saved palette, its shades and gradients kept lighter and darker as they were |
+| **Set line widths** | Wider and thinner along a line; the line becomes a shape |
 | **Vector networks** | Paths that meet at vertices, with the regions between them filled. Edges are split where they cross. With the network selected, a click inside a region picks it, and **Fill** then colours that region alone |
 | **Initial state** | *Set*, *Update* and *Reset to initial* remember a shape's geometry (and, by default, its fill and outline) so you can experiment and go back. *Apply rotation* makes a shape's current turn its new zero |
 | **Eraser** (`E`) | Removes whole objects (optionally whole groups), or trims strokes in scissors mode |
@@ -1883,6 +1940,7 @@ Copy to other apps, export a page, a picture or selected shapes and get what you
 | --- | --- |
 | [Copying to other apps](#copying-to-other-apps) | The system clipboard, pasting back |
 | [Export…](#export) | PNG, WebP, JPEG, SVG and PDF at any size |
+| [For the printer, and as a film](#for-the-printer-and-as-a-film) | A PDF with bleed and crop marks; how a sheet is built up, as a video |
 | [What you export is what you see](#what-you-export-is-what-you-see) | Colours, inks, the one SVG exception |
 | [Sharing on the local network](#sharing-on-the-local-network) | Guests in a browser or the desktop app, a folder for file managers |
 
@@ -1946,6 +2004,15 @@ Export several pictures at once: leave some out, name the files by a pattern, an
 | Name formats | *Formats…* beside the name: built-in patterns, yours, and *Save it as a name format…*. They are saved styles, managed in the Styles panel, and go with the workspace's backups. Settings > Saving to the library sets the pattern and the size rule a new export starts with |
 | Also | Extra versions of each file: *@2x* and *@3x* (twice and three times as big, named `…@2x.png`), and *SVG* beside each picture when it is vectors |
 | Vectors | Plain shapes are true vectors in PDF and SVG; masks are SVG masks; picture and pattern fills are embedded pictures clipped to the shape |
+
+### For the printer, and as a film
+
+Send a poster to a print shop, or show how a drawing came together. Select one sheet, then **Export** in the Actions bar; both files go into the library.
+
+| | |
+| --- | --- |
+| **Export for print** | A PDF page 210 mm wide at 300 dpi, with 3 mm of bleed (the sheet's own edge, mirrored) and crop marks at its corners. It says which main colours will print duller than on the screen |
+| **Film a drawing** | A video of about twelve seconds (WebM): the sheet empty, then its items laid one after another from the back to the front |
 
 ### What you export is what you see
 
@@ -2098,6 +2165,7 @@ Go anywhere on one canvas: the showcase's Solar System at home.
 | A clean picture while it moves | While the view pans or zooms, the hover outline, the object names, the selection's outlines and handles, the selection's chips and its Actions bar step aside, at the top or docked at the bottom too, with a chip's options closed; they come back as soon as it rests. The selection itself stays |
 | Pan while dragging objects | With the pointer near an edge of the view the view pans too, the nearer the edge the faster, and keeps panning while the pointer rests there; what you drag follows the pointer. **Pan while dragging** (Settings > Navigation) turns this off, and **Drag pan speed** sets how fast |
 | Go back to the start | `0`, `Home` or the house button |
+| Turn, mirror, greys | `<` and `>` turn the view by 15°, `Shift+M` mirrors it to check a drawing, `Shift+N` sets it straight; two fingers turn it too. **View in greys** shows the lights and darks alone. All of them are in the **Turn and mirror** button of the view controls, and nothing on the canvas changes |
 | Walk back and forth | *Previous view* and *Next view* (`Alt+Shift+←`, `Alt+Shift+→`) go through where you have been; the dice button takes you to a random empty place |
 | Jump to a level | Click the zoom in the info bar and type it (`3000`, `2^-500`, `10^900`). One jump can travel up to 2^50 levels |
 | Know where you are | A hierarchical grid, the axes and the position in the info bar show it, even very deep |
@@ -2115,6 +2183,7 @@ Keep a project's boards and canvases in one place and jump between them.
 | Finding one | It and *Place on…* have a search field, *Find a board or canvas* |
 | Many boards | With more than four, each is folded to its name except the open one (click a name to unfold it) |
 | The workspace | Its row at the top (Workspace > Board > Canvas): its name, **Rename**, and its ⋯: **Back up workspace**, **Export as ZIP**, **Import .canvast/ZIP…**, and in the desktop app **Switch workspace…** |
+| Points in time | **Keep a point** in a canvas's ⋯ keeps it as it is now, on a board of its own (*Points in time*), named by the canvas and the time. **Go back to** there makes a canvas of it again; the one you were on stays |
 | Commands | New, rename, duplicate, move or delete a board or a canvas, **Export as .canvast** or **Export as ZIP**, from their ⋯ menus |
 
 ### Bookmarks and tours
@@ -2977,7 +3046,8 @@ Change any shortcut, with a warning when two clash.
 | Zoom at centre | `+` / `−` (`Shift` = 4× step) |
 | Pan | Middle-drag · `Space`+drag · Hand tool · two fingers · `Shift`+wheel · arrow keys |
 | Return to origin | `0` · `Home` |
-| Tools | `V` select · `K` scale · `P` pen · `L` lasso · `H` hand · `T` text · `M` note · `U` shape · `Q` speech balloon · `J` comic panels · `B` path · `N` nodes · `C` sheet · `E` eraser |
+| Turn the view · mirror it · straight again | `<` `>` · `Shift+M` · `Shift+N` |
+| Tools | `V` select · `K` scale · `P` pen · `L` lasso · `H` hand · `T` text · `M` note · `U` shape · `Q` speech balloon · `J` comic panels · `B` path · `N` nodes · `C` sheet · `E` eraser · `R` reshape |
 | Pins (a canvas or the library's pictures in a window above every view) | `Shift+R` |
 | Undo · redo | `Ctrl/⌘+Z` · `Ctrl/⌘+Shift+Z` or `Ctrl+Y` |
 | Copy · cut · paste · duplicate | `Ctrl/⌘+C` · `X` · `V` · `D` |
@@ -3031,6 +3101,13 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Text | Letter spacing, case, OpenType features, outline, gradient and the paragraph options are the whole text's, never a few selected words' |
 | Text | Trim space takes the side space of each line's first letter only on left-aligned and justified lines (the last letter's on right-aligned ones); centred lines and texts on a path or in a shape are not trimmed |
 | Text | Letters filled with objects show a plain colour while they are typed |
+| Turned view | While the view is turned by other than a quarter, the picture is a little softer, **Fit all** can leave corners out of the window, and the pointer's resize arrows do not turn with it |
+| Own brushes, symmetry | A brush is at most 60 items, one line at most 2,000 of them; pictures are not repeated by Symmetry; both are for the open canvas, not a pinned one |
+| Reshape | A video, a GIF, a sheet and a live boolean group are not bent; a smudge, a soften and a print look are pictures and do not follow what is under them when it changes, and each keeps a file in the library |
+| Light | Its shadows are set when it is run, not as you move things |
+| Trace | The subject is told by its colours: one like its background needs a point on it (AI agents), or a mask by hand |
+| Export for print | The PDF is RGB; which colours will print duller is an estimate |
+| Film | It follows the layers from back to front, not the order things were drawn in |
 | Objects fill | A picture of the library fills shapes only, not an outline or letters; a pen stroke and the line round letters are one colour |
 | Text | While a text with a gradient on a card is typed, its words show the gradient's first colour; a text's line limit shows all its lines while typed |
 | Partial backups | ⚠️ An Advanced export can only be added, never used to update a workspace. Links in notes to items left out find nothing until those items are there |
@@ -3040,7 +3117,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Comic pages | Panels are convex: an L-shaped panel is two panels |
 | AI agents | In alpha: command options and answers may change between versions; many commands work only on what is selected |
 | AI agents | With no window only through the desktop app and the canvast tools; in a browser, canvast must be open |
-| AI agents | `svg.insert` as shapes leaves out the SVG's texts and pictures (as a picture it keeps them, in the library), and `<pattern>` fills, arrow heads, filters other than a plain blur and the rules of a `<style>`; the answer names what was left out. Its text, and a path's, is 100,000 characters at most |
+| AI agents | `svg.insert` as shapes leaves out the SVG's pictures (as a picture it keeps them, in the library), and `<pattern>` fills, arrow heads, filters other than a plain blur and the rules of a `<style>`; the answer names what was left out. Its text, and a path's, is 100,000 characters at most |
 | AI agents | `read.image` is 2,000 px on its longest side at most; a big one with photos comes as JPEG. An agent started before canvast was updated must be started again to see pictures |
 | AI agents | The canvast tools need Node.js 20 or later |
 | AI agents | On a canvas you do not have open, an agent draws, edits, reads and sees; the clipboard, exports, picture adjustments, bookmarks and comic pages are for the open one. Its undo steps there last while canvast keeps the canvas ready (the last three) |
@@ -3256,6 +3333,7 @@ Rendering is CPU-first **Canvas 2D**.
 | Level of detail | Content far below a pixel is skipped or summarized; identical opaque strokes are drawn in one call. On the canvas (never in an export or a screenshot), words smaller than 4 screen pixels are drawn as one faint bar per line, and a plain filled shape smaller than 2 pixels each way as its colour over its box |
 | Kept layouts and a near lookup | Each text is laid out once and kept until it, or the fonts, change. What is under the pointer is looked up only in the index cells under it, so moving the pointer over a full canvas costs next to nothing |
 | Kept picture of the view | The canvas's things are drawn once into a picture of the view, kept on the graphics card. A pan moves it by whole pixels and draws only the strips it uncovers; an edit draws again only where the changed things were and are; a zoom shows it scaled, with quick soft previews of the view drawn meanwhile (ahead of a fast zoom out, and none while a kept picture is as sharp), until the zoom holds still for 0.12 s; then the new picture is drawn in bands sized by how many things they hold (a crowded band over several frames), and swapped in whole. While the view rests, what is round it is drawn two, four, six and eight levels out, and all of the canvas once (while part of the view has nothing but a very soft picture, its preview has a still view's time a frame), and the sharp picture is drawn with up to 24 ms a frame (8 ms while the view moves). During a zoom the sharpest picture is laid first and each softer one only where the sharper do not reach; the pictures are carried on when the view moves into another frame of the canvas. A change while a picture is being drawn is drawn again once it is whole. What is being moved, resized, written or coloured is drawn in it too, its areas drawn again at each step. Pictures let go are drawn into again, and the bands take less of each frame while the graphics card is behind. Blurs, shadows and a sheet's adjustments are drawn in it too, each band taking in what lies within their reach; only a view with a blend mode is drawn directly. A pan by part of a pixel, or a picture not ready when drawn, is made exact once the view rests |
+| Kept pictures of effects | What is blurred, shadowed or has a surface, and a group drawn as one picture, is kept as a picture of its own once made (a wide blur at fewer pixels, as it has no detail to lose), so a pan, a zoom or an edit beside it lays it down again and makes nothing |
 | Overlays over it | The hover outline, the selection's outlines and handles and the names are drawn over the kept picture each frame: hovering, selecting or showing handles never draws the things again |
 | What is dragged | A picture of its own, drawn once and laid where it is at each step (drawn ahead while the pointer rests on the selection), over the kept picture made without it; its outlines and names too when many are dragged. Of more than 300 things it is laid over everything until they are let go |
 | Shared outlines | A path's curves are flattened once per octave of zoom (each doubling) and shared by every path with the same points: copies of a drawing, and a path moved, flatten nothing again; the last three octaves of each shape are kept. A zoom always uses its own octave, so the same view draws the same pixels whatever was zoomed to before. |
@@ -3386,7 +3464,7 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `stroke.create`, `strokes.create` | A line drawn with any pen through points, as wide as `width` says, each point with its pressure if wanted; `smooth` curves it through them, `taper` thins its ends, `wobble` shakes it; `colors` change along it from start to end, see-through ones too, and `fade` makes it as see-through as it is pressed lightly; `above` and `below` put it beside an item. `objects` lays your own items along it instead. Several lines are one undo step and one named group |
 | `stroke.setPen`, `stroke.erase` | Another pen, width, taper or shake for strokes already drawn, or their lines smoothed; a part of strokes erased along a line |
 | A gradient mesh | In any fill or outline: `{"type": "mesh", "colours": [[…], […]]}`, a grid of colours over the shape, smooth between them every way, its points moved if wanted. For skin, folds and curved metal |
-| `strokes.inShape` | Hair, fur, grass or threads: up to 2,000 fine lines that begin inside a shape, in one group. Their direction (or lines they follow), length, curl, range of colours and a seed |
+| `strokes.inShape` | Hair, fur, grass or threads: up to 2,000 fine lines that begin inside a shape, in one group, or (`as: "one"`) as a few light shapes. Their direction (or lines they follow), length, curl, range of colours and a seed |
 | `path.blend` | Shapes between two shapes, from the outline and colour of one to the other's: with enough steps no edge is seen |
 | `paint.set` | The fill or outline: a colour, a gradient, or an **objects fill** of the canvas's own items, live: each item, group or sheet is one motif. An outline takes one too, and a text's letters |
 | `edit.linkedCopy`, `fill.makeTile` | A copy that follows its original; one seamless tile of a shape's objects fill, in free room or at `x`, `y` (on a `sheet`), repeating after as many motifs as `cells` says |
@@ -3394,30 +3472,41 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `path.create` | A path from SVG path data (`d`), curves too |
 | `style.setMode`, `sheet.setMode` | A style's value in a mode, and the mode a sheet shows its styles in |
 | `read.styles`, `style.select`, `style.detach`, `style.merge` | The saved styles with their values and how many items follow each; the items that follow one; items taken off theirs; two made one. `style.apply` and `style.applyColour` take `ids`, and a paint can be a style: `{"style": id}`, as can a stop of a gradient and the background and colours of an objects fill |
-| `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn; `above` and `below` put it beside an item in the layers. The answer lists its named parts with their ids. Gradients, opacity and clip paths are kept; what would run or reach outside it (scripts, links) is taken out |
+| `svg.insert` | SVG text as shapes to edit, in a named group, or as one picture. Its page (viewBox, or width and height) is what is fitted, so several line up; `fit: content` fits what is drawn; `above` and `below` put it beside an item in the layers. The answer lists its named parts with their ids. Gradients, opacity and clip paths are kept, and texts come in as texts; what would run or reach outside it (scripts, links) is taken out |
 | `path.getNodes`, `path.setNodes` | A path's points and curve handles, read and set |
 | `picture.insert` | A picture from a file (`path`), from the library (`asset`) or from its data (PNG, JPEG, WebP, GIF), `locked` and see-through if wanted, to draw over. Its file goes into the library, so canvast asks you first |
-| `picture.trace` | A picture as flat colour shapes over it: 2 to 32 colours, three levels of detail |
+| `picture.trace` | A picture, or an `area` of it, as flat colour shapes over it (2 to 32 colours, three levels of detail), or as its contour `lines` |
+| `picture.outline` | One thing in a picture as a closed path: found by a point on it, or by standing out in the middle |
+| `paint.meshFrom` | Shapes filled with a mesh in the colours under them |
 | `item.setEffects` | Blur, a drop shadow and an inner shadow, for soft shading, as shares of each item's size or in px (`unit`), so a small item is as soft as a large one; `towards` makes a blur soft on one side only; `surface` gives the fill a material |
 | `item.setStroke` | The width, ends, corners and dashes of lines already drawn, in px of the sheet, and where an outline lies on the edge |
-| `item.transform` | Skew, or perspective by where four corners go, for shapes, paths and pen strokes: a label on a wall, a sign seen from the side |
+| `item.transform` | Skew, perspective by where four corners go, or a `plane` that goes away to a vanishing point: a label on a wall, a floor |
+| `item.warp`, `picture.smudge` | Items bent into an arc, laid `along` a line, moved by a `grid` of points or a `push`; colours pulled or softened along a line |
+| `brush.save`, `brush.paint` | An own brush from items, and a line painted with it (or with items, nothing saved) |
+| `item.symmetry` | Copies turned and mirrored about a place |
+| `path.offset`, `path.setWidths` | A path larger or smaller all round, also several as one border; widths along a line |
+| `item.recolour` | A drawing in new main colours (`swap`, or a `palette`), shades, gradients and meshes with them |
+| `light.set`, `picture.printLook` | One light with matching shadows; halftone, hatching, film or a colour shift |
+| `export.print`, `export.film` | A sheet as a PDF in mm with bleed and crop marks; a short video of how it is built up |
+| `canvas.keepPoint`, `canvas.goBack`, `canvas.comparePoint` | A point in time of a canvas kept, made a canvas again, or what changed since |
 | `"sheet": "canvas"` | In any command that takes a sheet: px of the canvas at 100% from a point that never moves, whatever the view shows. `item.create` with `near` finds the free room beside an item |
 | `clipTo` | What is drawn or inserted shows only inside a shape, which stays as it is: folds and shadows that end at its edge |
 | `"as": "group"` | In `layer.setOpacity`, `layer.setBlend` and `item.setEffects`: the items are faded, blended or blurred as one picture, with no overlap or seam seen |
 | `"unit": "px"` | Line widths, corners and letter sizes in px of the sheet at 100%, not as seen now |
-| `command_batch` | `undo: "one"`: all of it one undo step; `all_or_nothing`: taken back when one step fails |
+| `brief` | In `command_list` and `read.item`: short answers, to find a command or to see what thousands of items are together. How a paint is written is in `read.paints` |
+| `command_batch` | `later`: it answers at once and runs on; ask how far it is, or `stop` it, by its `batch` id. `undo: "one"`: all of it one undo step; `all_or_nothing`: taken back when one step fails |
 | `text.setWords` | Other words in a text already there, its look kept |
 | `item.rotate` | Items turned `by` an angle, or each set `to` one |
 | `item.move` | Items (`ids`) to a place on the view (`x`, `y`) or by an amount (`dx`, `dy`), one undo step |
 | `item.size` | Items to a width and height; one of the two alone keeps the proportions |
-| `picture.setAdjust` | The selected pictures' or shapes' adjustments by number (`{"saturation": -100}`); the others stay |
+| `picture.setAdjust` | Adjustments of pictures or shapes by number, by `ids` or of what is selected (`{"saturation": -100}`); the others stay |
 
 What is on the canvas is read without changing anything:
 
 | Command | What it gives |
 | --- | --- |
 | `read.colour` | The colours at points, or an area's average and main colours |
-| `read.compare` | A drawing and its reference side by side at one height, or a picture of where they differ and by how much |
+| `read.compare` | A drawing and its reference side by side at one height, a picture of where they differ, or a `grid` of numbers: how much lighter or darker the drawing is in each place, and how far its colour is |
 | `read.image` | A picture of the view, of a `sheet`, of some items or of one `area`, as an MCP image. It is saved nowhere; hidden items are left out |
 | `read.item` | Items in full: their place (on their sheet too), order, rotation, opacity, look, a text's words, style and where its letters are. Sizes are the px of the sheet it is on, or of the view |
 | `read.groups` | The groups: name, how many items, sheet and place |

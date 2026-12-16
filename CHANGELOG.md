@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.4.139 — Smooth heavy canvases, and drawing tools (2026-12-16)
+
+- **Fixed:** panning, zooming and editing a canvas with thousands of items, glows, blurs and blend modes lagged to a few frames a second, and stays smooth now ([Scale and precision](README.md#scale-and-precision))
+- **Fixed:** the soft picture shown while zooming could stay after a large change, until the next move ([Limitations](README.md#limitations))
+- **Changed:** a heavy canvas in a workspace folder is written to the disk less often while it is being changed, so the computer stays quieter ([Saving](README.md#saving))
+- **Fixed:** an item made by a newer canvast was left out when its file was opened in an older one: from this version on it is kept, without the part that is not known, and canvast says so ([Importing a backup](README.md#importing-a-backup))
+- **Changed:** a canvas or a board exported as .canvast carries only the saved styles its items use ([Backups](README.md#backups))
+- **Added:** own brushes: make a brush of your own items and paint with it ([Own brushes and symmetry](README.md#own-brushes-and-symmetry))
+- **Added:** drawing with symmetry, mirrored or turned up to twelve times ([Own brushes and symmetry](README.md#own-brushes-and-symmetry))
+- **Added:** the Reshape tool (`R`): push, a warp grid, smudge and soften; and bending into an arc or along a line, walls and floors in perspective ([Bend, warp and smudge](README.md#bend-warp-and-smudge))
+- **Added:** colour shapes, contour lines and the outline of the subject from a picture, and a mesh in the colours under a shape ([From a picture to a drawing](README.md#from-a-picture-to-a-drawing))
+- **Added:** one light for a drawing with matching shadows, print looks (halftone, hatching, film, colour shift), and an item that blinks to compare ([Light and print looks](README.md#light-and-print-looks))
+- **Added:** offset a path, recolour a drawing with a palette, widths along a line ([More vector tools](README.md#more-vector-tools))
+- **Added:** turn and mirror the view, and see it in greys ([Moving around](README.md#moving-around))
+- **Added:** points in time of a canvas: keep one, and go back to it ([Boards and canvases](README.md#boards-and-canvases))
+- **Added:** a sheet as a PDF for the printer with bleed and crop marks, and a film of how it is built up ([For the printer, and as a film](README.md#for-the-printer-and-as-a-film))
+- **Added:** nine more surfaces: woven straw, wood, brick, concrete, brushed metal, rust, marble, water and skin ([Adjust](README.md#adjust))
+- **Added:** five more blend modes: hue, saturation, color, luminosity and plus lighter ([Layers](README.md#layers))
+- **Added:** for AI agents: all of these as commands; a group releases its opacity to its items; strands as a few shapes; texts of an SVG as texts; items made over, under or inside others and turned; short lists; a batch that runs on while the agent looks ([Commands](README.md#commands))
+
+### For developers
+
+- `src/render/kept-effects.ts`: each finished effect kept as a picture of its own; a blend mode in view no longer draws everything anew each frame; an edit draws its own area; what is drawn far in is cut to what reaches it. `scripts/bench-canvas.mjs` measures two builds on one drawn canvas of about 14,000 items (*Bench pan*, scene `canvas`)
+- `.canvast` archive version 8, `.cvst` version 2: an older canvast refuses them and says why (`src/doc/salvage.ts` for what is read from a newer one)
+- New modules: `src/app/picture-commands.ts`, `transform-commands.ts`, `reshape.ts`, `brush-commands.ts`, `shape-commands.ts`, `finish-commands.ts`; pure ones `src/doc/warp.ts`, `brush.ts`, `symmetry.ts`, `recolour.ts`, `src/assets/picture-shapes.ts`, `smudge.ts`, `print-look.ts`
+- `batchLater` (`later`, `of`, `stop` of an agent's batch); `ViewState.setTurn`, `pointOn` and `toWindow` for a turned view
+
 ## 1.4.138 — A mesh back from its SVG (2026-12-16)
 
 - **Changed:** an SVG written by canvast gives its gradient mesh back when it is made into shapes again ([Limitations](README.md#limitations))

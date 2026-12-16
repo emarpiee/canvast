@@ -1,5 +1,7 @@
 import type { Command, OptionSpec, Options, Result } from "../commands/types";
 import { REASON } from "../commands/types";
+import { type Adjust, validAdjust } from "../doc/adjust";
+import { commitAdjust, selectedAdjust } from "./actions";
 import { withDescendants } from "../doc/containers";
 import { booleanOp } from "../doc/boolean";
 import { placeNextTo, normalizeUnit } from "../doc/edit-ops";
@@ -64,6 +66,16 @@ export function shapeCommands(h: DrawHost, placed: (o: Options, fn: (c: Drawing,
         return { ok: true, ...(made.length ? { made } : { changed: put.map((x) => x.id) }), ...(gone.length ? { removed: gone } : {}) };
       }),
     },
+    // (the Adjust panel's numbers, on any canvas an agent works on: not the panel's own command, which is for the screen)
+    { id: "picture.setAdjust", risk: "edit", group: "Adjust", kind: "adjust", onItems: true, title: "Set adjustments", hint: "Exposure, blur and more, by number", words: "effects blur shadow grain sharpen colour levels",
+      why: () => why() ?? (selectedAdjust(h.canvas().doc, h.canvas().editor) ? null : "Select a picture or a shape to adjust."),
+      options: [{ name: "values", type: "json", doc: "the numbers to set, as the Adjust panel names them (exposure, contrast, saturation, blur, dropOpacity…); the others stay, each item its own", required: true }],
+      exec: (o) => {
+        const v = o["values"], { doc, editor } = h.canvas();
+        if (!v || typeof v !== "object" || Array.isArray(v) || !validAdjust(v)) return fail('values is an object of adjustments in range, such as {"saturation": -100}.');
+        try { commitAdjust(doc, editor, (was) => ({ ...was, ...(v as Adjust) }), "Adjust"); } catch (e) { return fail(`Those adjustments could not be set: ${(e as Error).message}`); }
+        return { ok: true };
+      } },
     {
       ...base, id: "item.symmetry", risk: "edit", group: "Edit", title: "Repeat around", hint: "Turned copies, mirrored ones too", words: "symmetry mandala kaleidoscope radial mirror rotate copies snowflake",
       options: [{ ...ids, doc: "shapes, strokes or texts (copied as the shapes of their letters), or groups by their ids" }, { name: "at", type: "json", doc: "the middle: [x, y] in px of the sheet (no sheet: of the view)", required: true }, { name: "parts", type: "number", doc: "how many times round, them among it (default 1: only mirrored)", min: 1, max: SYMMETRY_MOST }, { name: "mirror", type: "boolean", doc: "each mirrored too, the first line upright through the middle (default true with 1 part)" }, SHEET],

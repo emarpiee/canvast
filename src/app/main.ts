@@ -1569,7 +1569,6 @@ async function start(): Promise<void> {
     selectedAdjust: () => selectedAdjust(docInUse, editorInUse),
     previewAdjust: (a) => previewAdjust(docInUse, editorInUse, a),
     commitAdjust: (a, label) => asChange(label ?? "Adjust", () => commitAdjust(docInUse, editorInUse, a, label)),
-    mergeAdjust: (a) => asChange("Adjust", () => commitAdjust(docInUse, editorInUse, (was) => ({ ...was, ...a }), "Adjust")),
     adjustStyles: adjustStylesApi,
     backdropState: () => backdropState(docInUse, editorInUse),
     setBackdrop: (on) => setBackdrop(docInUse, editorInUse, on),
