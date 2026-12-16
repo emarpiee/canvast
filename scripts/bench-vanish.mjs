@@ -153,7 +153,7 @@ try {
     const apart = (p) => dist(p) > 10;
     const cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
     // (well inside one colour; a thin line has no such point, only one of its own colour)
-    for (const [far, same] of [[4, 8], [1, 30]]) for (let R = 0; R < Math.max(b.right - b.left, b.bottom - b.top); R += 1) for (let k = 0; k < 24; k++) {
+    for (const [far, same] of [[4, 8], [2, 8], [1, 30]]) for (let R = 0; R < Math.max(b.right - b.left, b.bottom - b.top); R += 1) for (let k = 0; k < 24; k++) {
       const x = cx + R * Math.cos(k * Math.PI / 12), y = cy + R * Math.sin(k * Math.PI / 12);
       if (x < b.left || x > b.right || y < b.top || y > b.bottom) continue;
       const p = at(x, y), n = [[1, 0], [0, 1], [1, 1], [1, -1]].flatMap(([i, j]) => [at(x - i * far, y - j * far), at(x + i * far, y + j * far)]);
@@ -177,7 +177,7 @@ try {
   const settled = async () => { const t = Date.now(); while (Date.now() - t < 8000 && !(await page.evaluate(() => window.__canvastDebug.pictureSettled()))) await rest(50); longest = Math.max(longest, Date.now() - t); await nextFrame(); };
   let shot = 0;
   const results = [];
-  const check = async (set, list, named = {}) => { for (const id of list) {
+  const check = async (set, list, named = {}) => { if (process.env.SETS && !new RegExp(process.env.SETS).test(set)) return; for (const id of list) {
     await page.evaluate((c) => window.__canvastDebug.setCamera(c), home); await rest(600);
     const p = await probe(id);
     const dashOf = await page.evaluate((id) => { const o = window.__canvastDebug.objects().find((o) => o.id === id); return o?.dash ? (o.dash[0] < 0.5 ? " dotted" : " dashed") + (o.fill ? "+fill" : "") : ""; }, id);
@@ -199,6 +199,15 @@ try {
     for (let b = 0; b < 6; b++) { for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 360); await look("wheelout-moving"); }
     for (const k of [-256, -128, -64, -32, -16]) { await page.evaluate((k) => window.__canvastDebug.jump(k), k); await nextFrame(); await look("out-moving"); }
     await settled(); await look("out-rest");
+    // (how long its picture takes to be whole again far inside it, and what that went on: SETS only)
+    if (process.env.SETS) {
+      const stats = () => page.evaluate(() => { const { layers, stats: _s, zooms, laidList, ...r } = window.__canvastDebug.retainedStats(); return { ...r, made: layers.made, zooms, laidList }; });
+      for (const k of [240, -200, 200]) {
+        const a = await stats(), t = Date.now(); await page.evaluate((k) => window.__canvastDebug.jump(k), k); await nextFrame();
+        const b = await stats(); await settled(); const c = await stats();
+        console.log(`${name} jump ${k}: whole after ${Date.now() - t} ms, bands ${c.bands - a.bands}, drawing ${Math.round(c.drawMs - a.drawMs)} ms, listing ${Math.round(c.listMs - a.listMs)} ms, layers ${c.made - a.made}, previews ${c.previews - a.previews}, longest frame ${Math.round(c.longestDrawMs)} ms; two frames in: ${JSON.stringify(b.zooms)} ${JSON.stringify(b.laidList)}`);
+      }
+    }
     results.push(`${name} ref ${ref}: ${lost.length ? "❌ " + lost.join(" ") : "✅"}`);
   } };
   await check("loose", loose);

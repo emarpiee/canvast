@@ -190,7 +190,10 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   }
   const w = Math.ceil(fw / s), h = Math.ceil(fh / s);
   const refDev = refFull / s; // (the size every blur and offset is a share of, at the layer's resolution)
-  const from = at && { x: (x0 - at.x) / s, y: (y0 - at.y) / s }; // (the layer's first pixel, from where the cells start, at its resolution)
+  // (the layer's first pixel, from where the cells start, at its resolution. Pixel cells start from the thing's own corner: from the layer's, which the
+  // view cuts, they moved over the thing as the view panned or zoomed, and its colours with them)
+  const corner = at ?? (a.pixelate ? { x: po.box.minX * t.a + t.e, y: po.box.minY * t.d + t.f } : undefined);
+  const from = corner && { x: (x0 - corner.x) / s, y: (y0 - corner.y) / s };
   const draw = (g: CanvasRenderingContext2D): void => {
     g.setTransform(t.a / s, 0, 0, t.d / s, (t.e - x0) / s, (t.f - y0) / s);
     base += NESTED;
