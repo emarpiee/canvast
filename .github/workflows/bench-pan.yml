@@ -69,6 +69,14 @@ jobs:
           git checkout -q "$GITHUB_SHA" -- .
       - name: Do things vanish on a zoom
         run: CANVAST_BUILD_DIR=/tmp/build timeout 1200 node scripts/bench-vanish.mjs || true
+      - name: Does it look as it did in 1.4.138
+        if: matrix.commit == 'HEAD'
+        env:
+          KEY: ${{ secrets.BENCH_CANVAS_KEY }}
+        run: |
+          git show origin/bench-data:canvas.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY | gunzip > /tmp/own.canvast
+          git checkout -q 37eb97cd -- src package.json && npm run build -- --readable && cp -r dist /tmp/was && git checkout -q "$GITHUB_SHA" -- .
+          WORKSPACE=/tmp/own.canvast timeout 900 node scripts/look-same.mjs /tmp/was /tmp/build || true
       - name: Zoom and pan the canvas
         env:
           KEY: ${{ secrets.BENCH_CANVAS_KEY }}

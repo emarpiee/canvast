@@ -380,6 +380,12 @@ test("an SVG's radial gradient on an ellipse fades out oval, at every edge; its 
   expect(green[0]!, "red in the middle").toBeLessThan(20);
   expect(Math.min(green[1]!, green[2]!), "gone at the long side and at the short one").toBeGreaterThan(230);
   expect(Math.abs(green[3]! - green[4]!), "half way, the same both ways").toBeLessThan(20);
+  // Drawn again, it is filled with a gradient and never with a picture of the view (88 of them made one each at every frame: 2 fps).
+  await p.evaluate(() => { const w = window as unknown as { __pats: number }, q = CanvasRenderingContext2D.prototype, was = q.createPattern; w.__pats = 0; q.createPattern = function (...a) { w.__pats++; return was.apply(this, a); }; });
+  await p.evaluate(() => window.__canvastDebug.jump(1));
+  await app.frame();
+  expect(await p.evaluate(() => (window as unknown as { __pats: number }).__pats)).toBe(0);
+  await p.evaluate(() => window.__canvastDebug.jump(-1));
   const cut = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><clipPath id="window"><circle cx="50" cy="50" r="40"/></clipPath><g clip-path="url(#window)"><rect width="100" height="100" fill="#00f"/><rect width="50" height="50" fill="#0f0"/></g></svg>', x: 400, y: 120, below: glow.made![0] });
   expect(cut.value.parts).toContainEqual(expect.objectContaining({ name: "window", clip: true }));
   const order = (await objs(app)).map((o) => o.id);

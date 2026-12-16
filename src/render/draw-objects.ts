@@ -9,7 +9,7 @@ import type { Rect } from "./geometry2d";
 import { clipPolygon, clipSegment } from "./geometry2d";
 import { ARROW_LEN, miterLimitOf } from "../doc/path";
 import type { Arrow, FlatPath } from "../doc/path";
-import { canvasPaint, pictureBox } from "./gradient";
+import { canvasPaint, fillUnder, pictureBox } from "./gradient";
 import { drawGrainCore, grainPaint } from "./grain";
 import { drawAlong } from "./along";
 import { exactStrokeCoverage } from "./stroke-coverage";
@@ -452,12 +452,13 @@ export function drawPath(ctx: CanvasRenderingContext2D, po: ProjectedObject, vp:
     }
     const rf = po.regionFills;
     if (o.fill !== null) {
-      c.fillStyle = o.grain ? grainPaint(c, o, po.proj) : canvasPaint(c, o, o.fill, po.proj, vp);
+      let oval: DOMMatrix | null = null;
+      c.fillStyle = o.grain ? grainPaint(c, o, po.proj) : canvasPaint(c, o, o.fill, po.proj, vp, rf?.base ? undefined : (m) => void (oval = m));
       if (rf?.base) {
         c.beginPath();
         addFillPath(c, po, vp, rf.base);
         c.fill(o.evenodd ? "evenodd" : "nonzero");
-      } else c.fill(pathFor(c, po, vp, "fill"), o.evenodd ? "evenodd" : "nonzero");
+      } else fillUnder(c, pathFor(c, po, vp, "fill"), o.evenodd ? "evenodd" : "nonzero", oval);
       if (o.grain) drawGrainCore(c, o, po.proj);
     }
     for (const r of rf?.own ?? []) {

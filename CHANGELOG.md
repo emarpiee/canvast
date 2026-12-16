@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.140 — Oval gradients without a picture each (2026-12-16)
+
+- **Fixed before release:** a canvas with many oval gradients (a glow wider than it is high) lagged to 2 frames a second and asked for hundreds of MB at each frame ([Rendering](README.md#rendering))
+- **Fixed before release:** things that went missing at some zooms in 1.4.139: the drawing of 1.4.138 is back ([Rendering](README.md#rendering))
+
+### For developers
+
+- `canvasPaint` gives an oval radial gradient back round, with its map (`fillUnder`), where it had drawn each as a picture of the view; an oval on an outline or in letters still is one. `kept-effects.ts` and the other drawing changes of 1.4.139 are taken out. `scripts/look-same.mjs` compares the sheets of a canvas in two builds; *Bench pan*, scene `saved`, runs the zoom and pan test on a heavy canvas
+
 ## 1.4.139 — Smooth heavy canvases, and drawing tools (2026-12-16)
 
 - **Fixed:** panning, zooming and editing a canvas with thousands of items, glows, blurs and blend modes lagged to a few frames a second, and stays smooth now ([Scale and precision](README.md#scale-and-precision))

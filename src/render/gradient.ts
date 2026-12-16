@@ -134,13 +134,24 @@ function meshFill(ctx: CanvasRenderingContext2D, o: PathObject, m: Mesh, p: Proj
   return pat;
 }
 
+/** Fill a path with what `canvasPaint` gave for it: under the map of an oval gradient, the path itself staying where it is. */
+export function fillUnder(ctx: CanvasRenderingContext2D, path: Path2D, rule: CanvasFillRule, map: DOMMatrix | null): void {
+  if (!map) return ctx.fill(path, rule);
+  const own = new Path2D();
+  own.addPath(path, map.inverse());
+  ctx.save();
+  ctx.transform(map.a, map.b, map.c, map.d, map.e, map.f);
+  ctx.fill(own, rule);
+  ctx.restore();
+}
+
 /** The colour a paint has at a local point (a solid colour is itself). */
 export function paintAt(o: PathObject, paint: Paint, x: number, y: number): string {
   return isTexture(paint) ? textureColourAt(o, paint, x, y) : isGradient(paint) && paint.type === "linear" && paint.mesh ? meshColour(o, paint.mesh, x, y) : isGradient(paint) ? hexOf(stopsAt(paint.stops, offsetAt(localGradient(o, paint), x, y))) : solidOf(paint);
 }
 
 /** What to set as `fillStyle` or `strokeStyle` for a paint, in the view described by `p` and `vp` (see the head of this file). */
-export function canvasPaint(ctx: CanvasRenderingContext2D, o: PathObject, paint: Paint, p: Projection, vp: Viewport): string | CanvasGradient | CanvasPattern {
+export function canvasPaint(ctx: CanvasRenderingContext2D, o: PathObject, paint: Paint, p: Projection, vp: Viewport, /** An oval gradient is given back round, with the map that makes it oval, to fill under (`fillUnder`). Without this it is drawn as a picture of the view, at every call. */ oval?: (map: DOMMatrix) => void): string | CanvasGradient | CanvasPattern {
   if (isTexture(paint)) return texturePaint(ctx, o, paint, p, vp);
   if (!isGradient(paint)) return paint;
   if (paint.type === "linear" && paint.mesh) return meshFill(ctx, o, paint.mesh, p, vp);
@@ -181,6 +192,11 @@ export function canvasPaint(ctx: CanvasRenderingContext2D, o: PathObject, paint:
     const { R2, a } = l.oval, c = Math.cos(a), s = Math.sin(a), [u, v] = inOval(l, l.oval, cx, cy), t = Math.hypot(u, v);
     if (Number.isFinite(ppu) && d <= 20 * hv) {
       const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1, gx = sx + (l.cx - cx) * ppu, gy = sy + (l.cy - cy) * ppu;
+      if (oval) {
+        const far = t + hv / Math.min(l.R, R2), most = Math.max(l.R, R2);
+        oval(new DOMMatrix([c * (l.R / most), s * (l.R / most), -s * (R2 / most), c * (R2 / most), gx, gy]));
+        return make(ctx.createRadialGradient(0, 0, 0, 0, 0, far * most * ppu), sliceStops(paint.stops, 0, far));
+      }
       const key = `${JSON.stringify(paint)}|${gx}|${gy}|${l.R * ppu}|${R2 * ppu}|${a}|${vp.width}x${vp.height}|${dpr}`;
       if (ovalLast?.key !== key) {
         const canvas = document.createElement("canvas"), w = Math.ceil(vp.width * dpr), h = Math.ceil(vp.height * dpr);
