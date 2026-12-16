@@ -87,6 +87,8 @@ const BAND_BUDGET_MS = 8;
 const REST_BUDGET_MS = 24;
 /** ... and for a picture a drag waits for: most of a frame that has little else to draw. */
 const HURRY_BUDGET_MS = 12;
+/** The same for the first picture of a canvas, while nothing of it is shown. */
+const HOLD_BUDGET_MS = 60;
 /** A zoom's new picture is begun once the zoom has held still this long (FigCraft's SETTLE_MS): one begun between wheel steps held the zoom up. */
 const SETTLE_MS = 120;
 /** What drawing one thing costs at first (ms), until bands measure it. */
@@ -259,6 +261,18 @@ export class RetainedView<V> {
     return { pictures: held.length, bytes: [...held, ...this.spare].reduce((n, c) => n + c.width * c.height * 4, 0) };
   }
 
+  /** A picture as it is, with `k` times the pixels. */
+  private shrink(s: Shot<V>, k: number): void {
+    const canvas = document.createElement("canvas"), was = s.canvas;
+    canvas.width = Math.max(1, Math.round(was.width * k));
+    canvas.height = Math.max(1, Math.round(was.height * k));
+    const ctx = canvas.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(was, 0, 0, canvas.width, canvas.height);
+    was.width = was.height = 0;
+    Object.assign(s, { canvas, ctx, px: s.px * k });
+  }
+
   /** Pictures let go, to be drawn into again. */
   private spare: HTMLCanvasElement[] = [];
   /** Let a picture go (null, for the place it was in). */
@@ -308,7 +322,7 @@ export class RetainedView<V> {
     if (ids === null) this.dropSurrounds();
     this.dropSurroundNext();
     const list = ids === null ? null : [...ids];
-    if (list) this.soften(list, now, cam, vp);
+    if (list) this.soften(list, now, cam, vp, parentOf);
     if (renewed) {
       this.next = this.drop(this.next); // (it was drawn from what was)
       this.wanted = true;
@@ -331,8 +345,14 @@ export class RetainedView<V> {
   }
 
   /** What is round the view, out of date: drawn again at rest, and where the things were and are before it is laid again (a thing moved showed where it had been). */
-  private soften(ids: readonly string[], now: (id: string) => Rect | null, cam: Camera, vp: Viewport): void {
+  private soften(ids: readonly string[], now: (id: string) => Rect | null, cam: Camera, vp: Viewport, parentOf: (id: string) => string | undefined): void {
     const z = cam.zi + cam.zf, places = new Map<string, Rect | null>();
+    // (very many: where they are now is told by what they are on, so the pictures of the sheets a copy of everything was made from stay)
+    let many: (Rect | null)[] | null = null;
+    if (ids.length > MAX_CHANGED) {
+      const tops = new Set(ids.map((id) => { for (let up = parentOf(id), n = 0; up !== undefined && n < 32; up = parentOf(id), n++) id = up; return id; }));
+      if (tops.size <= MAX_CHANGED) many = [...tops].map(now);
+    }
     for (const r of [...this.surrounds.values(), ...[...this.partShots.values()].map((p) => p.shot)]) {
       const part = !this.isSurround(r);
       if (!part) r.stale = true;
@@ -349,7 +369,8 @@ export class RetainedView<V> {
       }
       if (part) {
         // (a part's picture is out of date only when something in it changed, or may have: then it is not laid until it is made again)
-        if (!at || ids.length > MAX_CHANGED || areas.some((a) => a.maxX > 0 && a.maxY > 0 && a.minX < r.w && a.minY < r.h)) r.stale = true;
+        if (many && at) areas.push(...many.flatMap((is) => (is ? [{ minX: (is.minX - at.x) * k, minY: (is.minY - at.y) * k, maxX: (is.maxX - at.x) * k, maxY: (is.maxY - at.y) * k }] : [])));
+        if (!at || (ids.length > MAX_CHANGED && !many) || areas.some((a) => a.maxX > 0 && a.maxY > 0 && a.minX < r.w && a.minY < r.h)) r.stale = true;
       } else if (r.later !== "all") r.later = joined([...r.later, ...areas]);
     }
   }
@@ -382,7 +403,8 @@ export class RetainedView<V> {
    * The things of the view onto `into` (any transform), from the kept picture. `draw` draws an area; `still`: the view has rested, so a
    * pan by part of a pixel or a picture that was not ready is made exact now.
    */
-  draw(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, weigh: WeighArea<V>, chunks: Chunks<V, unknown>, viewAt: ViewAt<V>, camIn: (id: number) => Camera | null, coarseNow: (id: string) => boolean, still: boolean, parts: Parts<V> | null = null): void {
+  draw(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, weigh: WeighArea<V>, chunks: Chunks<V, unknown>, viewAt: ViewAt<V>, camIn: (id: number) => Camera | null, coarseNow: (id: string) => boolean, still: boolean, parts: Parts<V> | null = null, /** With nothing to show, the first picture is drawn over some frames, nothing of it laid until it is whole (`held`). */ hold = false): void {
+    this.held = false;
     const t0 = performance.now();
     if (this.wasBusy) {
       const behind = t0 - this.drawnAt - this.drawnMs;
@@ -396,13 +418,18 @@ export class RetainedView<V> {
     this.parts = parts;
     if (parts) for (const l of SURROUND_LEVELS) if (this.surrounds.has(l)) this.drop(this.surrounds.get(l)!), this.surrounds.delete(l); // (not made with the parts kept)
     if (this.partShots.size) for (const [id, p] of [...this.partShots]) if (parts?.list.find((x) => x.id === id)?.sig !== p.sig) this.drop(p.shot), this.partShots.delete(id);
+    // (more things share the room now: one kept larger than its share is made smaller, not drawn again)
+    if (parts) for (const p of parts.list) { const own = this.partShots.get(p.id)?.shot; if (own && own.canvas.width > p.size.width * 1.5) this.shrink(own, p.size.width / own.canvas.width); }
     this.viewAt = viewAt;
-    this.drawIn(into, view, cam, frameId, vp, dpr, draw, still);
+    this.drawIn(into, view, cam, frameId, vp, dpr, draw, still, hold);
     this.drawnAt = t0;
     this.drawnMs = performance.now() - t0;
     this.wasBusy = this.busy;
     this.stats.longestDrawMs = Math.max(this.stats.longestDrawMs, this.drawnMs);
   }
+
+  /** The last frame laid nothing: its first picture is still being drawn. */
+  held = false;
 
   /** When the last frame was drawn, how long it took here, whether it drew some of a picture; and the share of their time the bands get. */
   private drawnAt = 0;
@@ -414,7 +441,7 @@ export class RetainedView<V> {
   private viewAt: ViewAt<V> = () => null;
   private chunks: Chunks<V, unknown> | null = null;
 
-  private drawIn(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, still: boolean): void {
+  private drawIn(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, still: boolean, hold: boolean): void {
     const z = cam.zi + cam.zf;
     const now = performance.now();
     if (this.shown && frameId !== this.lastFrame) this.rebase(frameId, cam, vp, z);
@@ -465,6 +492,18 @@ export class RetainedView<V> {
         for (let l = lead; l < -0.05 && !at; l /= 2) at = this.viewAt(l);
         this.previewNext = at ? makeShot(this.spare, at.view, frameId, dpr, vp, at.cam, true) : makeShot(this.spare, view, frameId, dpr, vp, cam, true);
       }
+    } else if (hold) {
+      const n = this.next;
+      if (!n || n.z !== z || n.frameId !== frameId || n.dpr !== dpr || n.w !== vp.width || n.h !== vp.height) this.clear(), (this.next = makeShot(this.spare, view, frameId, dpr, vp, cam));
+      if (!this.stepShot(this.next!, draw, HOLD_BUDGET_MS)) return void (this.held = true);
+      this.shown = s = this.next!;
+      this.next = null;
+      this.dirty = s.later;
+      s.later = [];
+      this.wanted = this.hurry = false; // (this is the new one)
+      this.made++;
+      this.follow(s, cam, vp, dpr, draw, still);
+      if ((this.dirty as Rect[] | "all") === "all") this.whole(s, cam, vp, draw);
     } else {
       // Nothing to show scaled (the first frame, another frame of the canvas, a jump of many levels): drawn whole at once.
       this.clear();
@@ -643,24 +682,12 @@ export class RetainedView<V> {
   }
 
   /**
-   * What is kept of the things `ids`, as they lie in `rects`, laid onto `into`, a canvas of the part `box` of the view `vp` (CSS px). False, and
-   * nothing laid: they are not all in the pictures kept, or something else lies there too.
+   * What the pictures kept show of the part `box` of the view `vp` (CSS px), laid onto `into`, a canvas of that size. False, and nothing laid,
+   * when none of the things `ids` is in them.
    */
-  lay(into: CanvasRenderingContext2D, frameId: number, cam: Camera, box: Rect, vp: Viewport, dpr: number, ids: ReadonlySet<string>, rects: ReadonlyMap<string, Rect>): boolean {
-    const z = cam.zi + cam.zf, whole = this.surrounds.get(ALL);
-    const list = this.kept(frameId, z).filter((x) => (x === this.shown ? this.dirty !== "all" && !this.dirty.length && !x.later.length : x !== this.preview && !x.stale && (x === whole || !this.isSurround(x))));
-    list.sort((a, b) => this.soft(a, z, dpr) - this.soft(b, z, dpr));
-    const seen = new Set<string>(), places = [...rects.values()];
-    for (const x of list) {
-      const at = worldToScreen(cam, vp, x.origin), k = 2 ** (z - x.z);
-      for (const [id, b] of x.boxes) {
-        if (ids.has(id)) { if (rects.has(id)) seen.add(id); continue; }
-        // (half a pixel in: one that only touches it is beside it)
-        const l = at.x + b.minX * k + 2.5, t = at.y + b.minY * k + 2.5, r = at.x + b.maxX * k - 2.5, d = at.y + b.maxY * k - 2.5;
-        if (places.some((p) => l < p.maxX && r > p.minX && t < p.maxY && d > p.minY)) return false;
-      }
-    }
-    if (seen.size < rects.size) return false;
+  lay(into: CanvasRenderingContext2D, frameId: number, cam: Camera, box: Rect, vp: Viewport, dpr: number, ids: Iterable<string>): boolean {
+    const z = cam.zi + cam.zf, list = this.kept(frameId, z).filter((x) => !x.stale && !(x === this.shown && this.dirty === "all")).sort((a, b) => this.soft(a, z, dpr) - this.soft(b, z, dpr));
+    if (![...ids].some((id) => list.some((x) => x.boxes.has(id)))) return false;
     const part = { width: box.maxX - box.minX, height: box.maxY - box.minY };
     this.layAll(into, list, { ...cam, center: screenToWorld(cam, vp, { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }) }, part, z, dpr, true);
     return true;

@@ -89,8 +89,8 @@ export class DragSprite {
 
   /** `standInFrom`: from this many dragged things, the picture is one grey shape of their boxes, not the things (B62, Settings). */
   constructor(private readonly doc: DocumentStore, private readonly index: FrameIndex, private readonly reach: (po: ProjectedObject) => number, private readonly standInFrom: () => number = () => Infinity,
-    /** Lay what is kept of the things `ids`, lying in `rects`, onto a canvas of the part `box` of the view `vp`; false: it cannot be. */
-    private readonly kept: (into: CanvasRenderingContext2D, v: SpriteView, box: Box, vp: Viewport, ids: ReadonlySet<ObjectId>, rects: ReadonlyMap<ObjectId, Box>) => boolean = () => false) {}
+    /** Lay what the kept pictures show of the part `box` of the view `vp` onto a canvas of that size; false: none of `ids` is in them. */
+    private readonly kept: (into: CanvasRenderingContext2D, v: SpriteView, box: Box, vp: Viewport, ids: Iterable<ObjectId>) => boolean = () => false) {}
 
   /** A picture it drew was not ready and is now, or everything looks different: made again. */
   clear(): void {
@@ -317,13 +317,13 @@ export class DragSprite {
     if (grey) {
       // (copies lie exactly on what they were made from, which is what the kept picture holds)
       const copied = editor.copiedFrom?.revision === doc.revision ? editor.copiedFrom.of : null, of = (id: ObjectId): ObjectId => copied?.get(id) ?? id;
-      const rects = new Map(list.filter((po) => po.obj.parent === undefined || !skip.has(po.obj.parent)).map((po) => [of(po.obj.id), po.box]));
+      const tops = new Set(list.filter((po) => po.obj.parent === undefined || !skip.has(po.obj.parent)).map((po) => po.obj.id));
       const look = document.createElement("canvas"), c = (look.width = cw, look.height = ch, look.getContext("2d")!);
       c.setTransform(dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr);
       c.beginPath();
-      for (const [i, po] of list.entries()) if (rects.has(of(po.obj.id))) { const b = boxes[i]!; c.rect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY); }
+      for (const [i, po] of list.entries()) if (tops.has(po.obj.id)) { const b = boxes[i]!; c.rect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY); }
       c.clip();
-      if (rects.size <= MAX_LOOK && this.kept(c, v, { minX: x0, minY: y0, maxX: x0 + cw / dpr, maxY: y0 + ch / dpr }, wide, new Set([...skip].map(of)), rects)) s.look = look;
+if (tops.size <= MAX_LOOK && this.kept(c, v, { minX: x0, minY: y0, maxX: x0 + cw / dpr, maxY: y0 + ch / dpr }, wide, [...tops].map(of))) s.look = look;
     }
     for (let top = 0; top < ch; top += rows) rest.push(() => {
       const canvas = document.createElement("canvas"), tall = Math.min(rows, ch - top);

@@ -1396,9 +1396,9 @@ test("a big document is indexed in slices and ends up with every object (ADR 002
   expect(load.objects).toBe(60_000);
   expect((await p.evaluate(() => window.__canvastDebug.indexStats())).objects, "every object is in the index when the build is done").toBe(60_000);
   await app.frame();
-  expect(await p.evaluate(() => window.__canvastDebug.inkedPixels(2)), "and it draws").toBeGreaterThan(100);
-  // (a picture begun while the index was part built held a part of the things, and stayed until something moved)
+  // (nothing of it is shown until its picture is whole; one begun while the index was part built held a part of the things, and stayed)
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.retainedStats().busy), { timeout: 30_000 }).toBe(false);
+  expect(await p.evaluate(() => window.__canvastDebug.inkedPixels(2)), "and it draws").toBeGreaterThan(100);
   expect((await p.evaluate(() => window.__canvastDebug.shownVsDirect(24))).bad, "all of it, with nothing touched").toBe(0);
   expect(await p.evaluate(() => document.querySelector(".hud-readout:not(.assets-readout)")?.textContent ?? ""), "the progress message is gone").not.toContain("Indexing");
 });

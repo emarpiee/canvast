@@ -23,7 +23,7 @@ on:
         description: "canvas, saved: the commit to compare with (empty: this one alone; saved: 1.4.138)"
         default: ""
       only:
-        description: "canvas: only the runs whose name matches this; saved: look or speed, only that part"
+        description: "canvas: only the runs whose name matches this; saved: look, speed or copies, only that part"
         default: ""
       profile:
         description: "canvas: 1, also where the time went"
@@ -76,11 +76,18 @@ jobs:
           [ "$COMMIT" = HEAD ] || git checkout -q "$COMMIT" -- src package.json
           npm run build -- --readable && cp -r dist /tmp/build
           git checkout -q "$GITHUB_SHA" -- .
+      - name: Copies of everything, and the canvas opened again
+        if: inputs.only == 'copies'
+        env:
+          KEY: ${{ secrets.BENCH_CANVAS_KEY }}
+        run: |
+          git show origin/bench-data:canvas.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY | gunzip > /tmp/own.canvast
+          CANVAST_BUILD_DIR=/tmp/build WORKSPACE=/tmp/own.canvast timeout 1500 node scripts/check-copies.mjs
       - name: Do things vanish on a zoom
         if: inputs.only == ''
         run: CANVAST_BUILD_DIR=/tmp/build timeout 1200 node scripts/bench-vanish.mjs || true
       - name: Does it look as it did in 1.4.138
-        if: (matrix.commit == 'HEAD' || inputs.only == 'look') && inputs.only != 'speed'
+        if: (matrix.commit == 'HEAD' || inputs.only == 'look') && inputs.only != 'speed' && inputs.only != 'copies'
         env:
           KEY: ${{ secrets.BENCH_CANVAS_KEY }}
           BEFORE: ${{ inputs.before || '37eb97cd' }}
@@ -89,7 +96,7 @@ jobs:
           git checkout -q "$BEFORE" -- src package.json && npm run build -- --readable && cp -r dist /tmp/was && git checkout -q "$GITHUB_SHA" -- .
           for f in /tmp/own.canvast showcase.canvast docs/brand/canvast-brand-guidelines.canvast; do echo "=== look: $(basename $f)"; WORKSPACE=$f timeout 1000 node scripts/look-same.mjs /tmp/was /tmp/build || true; done
       - name: Zoom and pan the canvas
-        if: inputs.only != 'look'
+        if: inputs.only != 'look' && inputs.only != 'copies'
         env:
           KEY: ${{ secrets.BENCH_CANVAS_KEY }}
           PHASES: ${{ inputs.phases }}

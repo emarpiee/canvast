@@ -308,11 +308,13 @@ async function start(): Promise<void> {
   /** A startup mark (read by the startup benchmark, `startupMarks` in the debug hook): defined first, the frame loop may run before the canvas is loaded. */
   const mark = (name: string): void => void performance.mark(`canvast:${name}`);
   // The canvas engine (src/canvas/canvas-view.ts): the index, the kept picture, the drawing and its frame loop, made once for each view of a canvas.
+  let openCanvasId = (): string | null => null; // (the session comes later than the first frame may)
   const engine = createCanvasView({
     canvas, ctx, doc, view, stats,
     editor: () => editor, settings: () => settings, assets: () => assets, assetNames: () => assetNames, theme: () => theme, dpr: () => dpr,
     choicesAt: (at) => choicesAt(at), hintRefresh: () => hintLine.current?.refresh(),
     shown: () => appView === "canvas",
+    canvasId: () => openCanvasId(),
     drawn: (ms) => {
       if (!performance.getEntriesByName("canvast:first-frame").length) mark("first-frame");
       stats.record(ms);
@@ -781,6 +783,7 @@ async function start(): Promise<void> {
   const drawCount = (): number => engine.draws();
 
   const session = new Session(storage, doc, view, editor, assets);
+  openCanvasId = () => session.current?.canvasId ?? null;
   session.settingsHook = { snapshot: (withPrivacy) => Object.fromEntries(Object.entries(settings.snapshot()).filter(([k]) => (withPrivacy || !PRIVACY_KEYS.includes(k)))), privacySet: () => PRIVACY_KEYS.some((k) => settings.isSet(k as never)), restore: (s) => settings.restore(s), restorable: (s) => settings.restorable(s), getAuto: () => settings.get("storage.autoIndex"), setAuto: (on) => void settings.set("storage.autoIndex", on), workspace: () => settings.workspaceValues(), adopt: (from) => void settings.adoptWorkspace(from), localAt: () => settings.workspaceAt() };
   // A workspace setting changed here (not one just taken from the workspace) is kept in the workspace: once for many at a time (an import).
   let wsSettingsDue = false;

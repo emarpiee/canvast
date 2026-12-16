@@ -5,7 +5,7 @@ import { isComicPage, selectedComicPage } from "../app/comic";
 import { ViewState } from "../app/view-state";
 import { isBackdrop, localBounds, rasterKey } from "../doc/model";
 import type { CanvasObject, ImageObject, ObjectId, TextObject } from "../doc/model";
-import { fitRect, worldToScreen, type ScreenPoint, type WorldPoint } from "../core/camera";
+import { serializeCamera, fitRect, worldToScreen, type ScreenPoint, type WorldPoint } from "../core/camera";
 import { drawAgentPointer } from "../render/agent-mark";
 import type { PathObject } from "../doc/model";
 import { FrameStats } from "../app/frame-stats";
@@ -73,6 +73,8 @@ export interface CanvasViewDeps {
   shown(): boolean;
   /** A frame was drawn, in this many ms. */
   drawn(ms: number): void;
+  /** Which canvas it shows. */
+  canvasId?(): string | null;
 }
 
 export function createCanvasView(d: CanvasViewDeps) {
@@ -103,7 +105,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   // (a picture's outline lies past its box, all of it when outside the edge: a shape's is in its box)
   const reach = (po: ProjectedObject): number => (po.obj.kind === "stroke" ? strokeLineWidth(po) / 2 + 2 : po.obj.kind === "image" && po.obj.stroke !== undefined && !po.cover ? (po.obj.width ?? 0) * po.proj.ppu + 2 : 2) + adjustReach(po);
   /** What is being dragged, as a picture of its own over the kept one. */
-  const sprite = new DragSprite(doc, index, reach, () => d.settings().get("drag.standInFrom"), (into, v, box, vp, ids, rects) => retained.lay(into, v.fc.f.id, v.cam, box, vp, v.dpr, ids, rects));
+  const sprite = new DragSprite(doc, index, reach, () => d.settings().get("drag.standInFrom"), (into, v, box, vp, ids) => retained.lay(into, v.fc.f.id, v.cam, box, vp, v.dpr, ids));
   /** The things `what` look different from now on (null: all of it). Where each is now is asked of the document, with the preview going on. */
   const dropKept = (what: Iterable<string> | null, renewed = false): void => {
     const fc = view.frameCamera, vp = view.viewport, editor = d.editor();
@@ -129,6 +131,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       dropKeptLayers();
       retained.clear();
       sprite.clear();
+      left.clear();
       invalidate();
     },
     /** These things do. */
@@ -146,6 +149,35 @@ export function createCanvasView(d: CanvasViewDeps) {
     },
     /** A picture that was not ready when drawn is now. */
     ready: (): void => (sprite.ready(), retained.refresh()),
+  };
+  /**
+   * A big canvas just opened (its index built in slices): nothing of it is shown until its first picture is whole, or it was seen in pieces.
+   * Until then, the canvas as it was when last left, if it opens on the same view (the last few canvases left); else the paper.
+   */
+  let holding = false, shows: { space: unknown; id: string } | null = null;
+  const left = new Map<string, { image: HTMLCanvasElement; at: string }>(), LEFT_MOST = 3;
+  const viewKey = (): string => JSON.stringify([serializeCamera(view.worldCamera()), view.viewport.width, view.viewport.height, d.dpr()]);
+  doc.subscribe((_source, changed) => {
+    if (changed) return;
+    // (the view and its picture are still those of the canvas left; a small one is drawn at once when opened)
+    if (shows && !holding && retained.used && retained.count > 2000) {
+      const image = document.createElement("canvas");
+      (image.width = base.width), (image.height = base.height);
+      image.getContext("2d")!.drawImage(base, 0, 0);
+      left.delete(shows.id);
+      left.set(shows.id, { image, at: viewKey() });
+      if (left.size > LEFT_MOST) left.delete(left.keys().next().value!);
+    }
+    shows = null;
+    holding = indexSync.building();
+  });
+  const layLeft = (into: CanvasRenderingContext2D): void => {
+    const was = shows && left.get(shows.id);
+    if (!was || was.at !== viewKey()) return;
+    into.save();
+    into.setTransform(1, 0, 0, 1, 0, 0);
+    into.drawImage(was.image, 0, 0);
+    into.restore();
   };
   /** The preview the kept picture shows, and what it changes. */
   let keptPreview: { of: EditorState["preview"]; ids: ReadonlySet<string>; /** Those left out of it: shown by the drag's own picture. */ out: ReadonlySet<string> | null } = { of: { kind: "none" }, ids: new Set(), out: null };
@@ -218,7 +250,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     // (only those: everything dropped, a board nudged by a click drew the whole canvas again in one frame, and a zoom just after showed bare paper)
     if (sheets.length) more.push(...descendantsOf(doc.all(), new Set(sheets)));
     if (changed) picture.changed(new Set([...changed, ...more]));
-    else picture.clear();
+    else dropKeptLayers(), retained.clear(), sprite.clear(), invalidate(); // (another canvas: what the last ones looked like is kept, `left`)
     if (!changed) onSheet.clear();
     for (const id of changed ?? [...doc.all()].map((o) => o.id)) {
       const parent = doc.get(id)?.parent;
@@ -269,7 +301,7 @@ export function createCanvasView(d: CanvasViewDeps) {
     for (let less = 1; less <= 4; less *= 2) {
       const out = boxes.map(({ o, min, max, w, h, long }): Placed => {
         const k = long / less / Math.max(w, h);
-        return { id: o.id, sig: [w, h, long / less, D.toNumber(min.x), D.toNumber(min.y)].join(), min, max, size: { width: Math.max(16, Math.ceil(w * k)), height: Math.max(16, Math.ceil(h * k)) } };
+        return { id: o.id, sig: [w, h, D.toNumber(min.x), D.toNumber(min.y)].join(), min, max, size: { width: Math.max(16, Math.ceil(w * k)), height: Math.max(16, Math.ceil(h * k)) } };
       });
       if (out.reduce((n, p) => n + p.size.width * p.size.height, 0) <= PARTS_PX) return (placed = out);
     }
@@ -437,6 +469,13 @@ export function createCanvasView(d: CanvasViewDeps) {
     // Axes and landmarks are world-frame content, re-expressed in the camera frame (once per frame change).
     if (backdrop?.f !== fc.f) backdrop = { f: fc.f, ...worldBackdrop(fc.f, LANDMARKS) };
     renderFrame(into, cam, vp, dpr, theme, backdrop!.landmarks, backdrop!.origin, shot && !shot.pattern ? "none" : settings.get("ui.pattern"), !shot?.transparent);
+    const id = d.canvasId?.();
+    if (id && shows?.space !== doc.space) shows = { space: doc.space, id };
+    if (!shot && holding && indexSync.building()) {
+      layLeft(into);
+      const t = performance.now();
+      return { visible: [], t1: t, t2: t, retained: false };
+    }
     density.draw(into, index.views(fc), index.dots(fc), vp, doc.revision + indexed * 2 ** 32);
     const t1 = performance.now();
     // (the view's own picture is drawn approximately where too small to see, as FigCraft's previews; a screenshot is exact, as its exports)
@@ -587,12 +626,17 @@ export function createCanvasView(d: CanvasViewDeps) {
       }, (id) => (keptFrame && keptFrame.id === id && keptFrame.space === fc.f.space ? cameraIn(fc, keptFrame) : null), (id) => {
         const o = doc.get(id);
         return !!o && isCoarse(fc, o.frame ?? doc.space.world);
-      }, still && !live && !indexSync.building(), indexSync.building() ? null : partsOf(fc, vp, effectReach > 0)); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
+      }, still && !live && !indexSync.building(), indexSync.building() ? null : partsOf(fc, vp, effectReach > 0), holding); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
       keptFrame = fc.f;
       retained.used = true;
+      if (retained.held) {
+        layLeft(into);
+        return { visible: [], t1, t2: t1, retained: true };
+      }
+      holding = false;
       return { visible: null, t1, t2: t1, retained: true };
     }
-    if (!shot) retained.used = false;
+    if (!shot) retained.used = holding = false;
     if (!shot && sprite.lingers) sprite.end(), (spriteOn = false); // (drawn directly: the things are there)
     const visible = visibleObjects(doc, index, editor, fc, vp);
     const t2 = performance.now();
