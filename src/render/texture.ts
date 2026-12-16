@@ -13,7 +13,7 @@ import type { PathObject } from "../doc/model";
 import { geometryBounds, mapSubs } from "../doc/path";
 import { alignOf } from "../doc/model";
 import { type Place, placesAlong } from "../doc/edge-places";
-import type { Layout, PlacedCopy, Sizes, TexturePaint, TextureVary } from "../doc/texture";
+import type { Layout, MotifIds, PlacedCopy, Sizes, TexturePaint, TextureVary } from "../doc/texture";
 import { MAX_ROUND, TILE_SHARE, cellsOver, eachCopy, isVaried, layoutOf, nearOrigin, noVary, repeats, smallestRepeat, turnOf, varyOf, varyPeriod } from "../doc/texture";
 import { boxToLocal } from "./gradient";
 import type { Projection } from "./projection";
@@ -26,7 +26,7 @@ export interface TextureHost {
   /** How big these are on the canvas, beside each other: the longer side, as a power of two. */
   longSide(ids: readonly string[]): number;
   /** What each motif of these objects is: a group or a sheet with all of its own is one, whatever else is alone one each. */
-  units(ids: readonly string[], parts?: boolean): ReadonlyArray<readonly string[]>;
+  units(of: MotifIds): ReadonlyArray<readonly string[]>;
   /** The objects drawn on a transparent canvas whose longer side is `px` pixels, or null. `version` changes when the drawing would. */
   objects(ids: readonly string[], px: number, /** In this colour (doc/motif-colours.ts). */ colour?: string): { readonly canvas: CanvasImageSource; readonly version: string } | null;
   /**
@@ -38,7 +38,7 @@ export interface TextureHost {
 
 let host: TextureHost | null = null;
 /** The motifs of a pattern of objects (see TextureHost.units). */
-export const textureUnits = (ids: readonly string[], parts = false): ReadonlyArray<readonly string[]> => host?.units(ids, parts) ?? ids.map((id) => [id]);
+export const textureUnits = (of: MotifIds): ReadonlyArray<readonly string[]> => host?.units(of) ?? of.ids.map((id) => [id]);
 export const setTextureHost = (h: TextureHost | null): void => {
   host = h;
   cells.clear();
@@ -454,14 +454,14 @@ function piecesOf(o: PathObject, t: TexturePaint, px: number): Pieces | null {
   };
   drawing.push(o.id);
   try {
-    const small = t.filler ? host.units(t.filler.ids, t.filler.parts) : [];
+    const small = t.filler ? host.units(t.filler) : [];
     if (t.src.kind === "asset") {
       const pic = host.picture(t.src.hash, px);
       if (!pic) return null;
       main.push({ img: pic.source, aspect: pic.w / pic.h });
       versions.push(t.src.hash);
     } else {
-      const groups = v.each ? host.units(t.src.ids, t.src.parts) : [t.src.ids], paints = t.vary?.colours?.length ? t.vary.colours : [undefined];
+      const groups = v.each ? host.units(t.src) : [t.src.ids], paints = t.vary?.colours?.length ? t.vary.colours : [undefined];
       colours = paints.length;
       const size = Math.max(16, Math.min(px, Math.floor(Math.sqrt(PIECES_PX / (groups.length * colours + small.length)))));
       for (const ids of groups) {
@@ -653,7 +653,7 @@ function variedLayout(o: PathObject, t: TexturePaint): { v: TextureVary; n: numb
   const bw = box.maxX - box.minX, bh = box.maxY - box.minY;
   if (!host || !hasRoom(o, t, bw, bh)) return null;
   // each object in a square cell of its own; else the cell has the shape of the arrangement (or picture), as without Vary
-  const units = t.src.kind === "objects" && v.each ? host.units(t.src.ids, t.src.parts) : null, n = turnOf(units?.length ?? 1, units && v.weights ? units.map((u) => v.weights![u.find((id) => id in v.weights!) ?? ""] ?? 1) : undefined).length;
+  const units = t.src.kind === "objects" && v.each ? host.units(t.src) : null, n = turnOf(units?.length ?? 1, units && v.weights ? units.map((u) => v.weights![u.find((id) => id in v.weights!) ?? ""] ?? 1) : undefined).length;
   const pic = t.src.kind === "asset" ? host.picture(t.src.hash, 64) : null;
   const aspect = t.src.kind === "asset" ? (pic ? pic.w / pic.h : null) : v.each ? 1 : host.aspect(t.src.ids);
   if (aspect === null) return null;
@@ -664,7 +664,7 @@ function variedLayout(o: PathObject, t: TexturePaint): { v: TextureVary; n: numb
     const side = alignOf(o), inset = (line === undefined ? l.th / 2 : side ? (side === "inside" ? line : -line) / 2 : 0) + t.offset[1] * bh;
     return { v, n, lay0: { ...l, places: placesOf(o, t, l.cw, inset, t.offset[0] * bw, box.minX, box.minY) }, period: 1, mx, my, theta: turned };
   }
-  return { v, n, lay0: l, period: varyPeriod(v, n, t.tile, v.order === "shuffle" || !t.filler ? 0 : host.units(t.filler.ids, t.filler.parts).length), mx, my, theta: turned + (t.rotation * Math.PI) / 180 };
+  return { v, n, lay0: l, period: varyPeriod(v, n, t.tile, v.order === "shuffle" || !t.filler ? 0 : host.units(t.filler).length), mx, my, theta: turned + (t.rotation * Math.PI) / 180 };
 }
 
 /**

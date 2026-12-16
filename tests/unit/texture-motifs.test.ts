@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { motifsOf, shapesOf } from "../../src/app/texture-host";
 import type { CanvasObject } from "../../src/doc/model";
-import { LOOKS, type PlacedCopy, type TexturePaint, type TileType, cellsOver, copyAt, eachCopy, isTextureValid, layoutOf, newTexture, noVary, showsItself, smallestRepeat, textureFrom, turnOf, varyOf, varyPeriod, withLook } from "../../src/doc/texture";
+import { LOOKS, type MotifIds, type PlacedCopy, type TexturePaint, type TileType, cellsOver, copyAt, eachCopy, isTextureValid, layoutOf, newTexture, noVary, showsItself, smallestRepeat, textureFrom, turnOf, varyOf, varyPeriod, withLook } from "../../src/doc/texture";
 import { mainColour, recoloured } from "../../src/doc/motif-colours";
 import { rgbToOklch, parseHex } from "../../src/colour-picker/colour";
 import { placesAlong } from "../../src/doc/edge-places";
@@ -19,11 +19,25 @@ const base = newTexture({ kind: "objects", ids: ["a"] });
 describe("patterns of whole motifs", () => {
   it("a group, or a sheet with what is on it, is one motif; loose items are one each; a single group of groups is its groups", () => {
     const doc = of([{ id: "a", groups: ["cat"] }, { id: "b", groups: ["cat"] }, { id: "c" }, { id: "s" }, { id: "d", parent: "s" }]);
-    expect(motifsOf(doc, ["a", "b", "c", "s", "d"])).toEqual([["a", "b"], ["c"], ["s", "d"]]);
-    expect(motifsOf(doc, ["a", "b"])).toEqual([["a", "b"]]);
-    expect(motifsOf(of([{ id: "a", groups: ["all", "cat"] }, { id: "b", groups: ["all", "cat"] }, { id: "c", groups: ["all", "fish"] }]), ["a", "b", "c"])).toEqual([["a", "b"], ["c"]]);
+    expect(motifsOf(doc, { ids: ["a", "b", "c", "s", "d"] })).toEqual([["a", "b"], ["c"], ["s", "d"]]);
+    expect(motifsOf(doc, { ids: ["a", "b"] })).toEqual([["a", "b"]]);
+    expect(motifsOf(of([{ id: "a", groups: ["all", "cat"] }, { id: "b", groups: ["all", "cat"] }, { id: "c", groups: ["all", "fish"] }]), { ids: ["a", "b", "c"] })).toEqual([["a", "b"], ["c"]]);
     // loose items beside a group, all in one group round them: each is still one, never joined into a row of dots (CC1)
-    expect(motifsOf(of([{ id: "star", groups: ["all"] }, { id: "p1", groups: ["all", "paw"] }, { id: "p2", groups: ["all", "paw"] }, { id: "ring", groups: ["all"] }]), ["star", "p1", "p2", "ring"])).toEqual([["star"], ["p1", "p2"], ["ring"]]);
+    expect(motifsOf(of([{ id: "star", groups: ["all"] }, { id: "p1", groups: ["all", "paw"] }, { id: "p2", groups: ["all", "paw"] }, { id: "ring", groups: ["all"] }]), { ids: ["star", "p1", "p2", "ring"] })).toEqual([["star"], ["p1", "p2"], ["ring"]]);
+  });
+
+  it("each id that is asked for is one motif, whatever groups it is in and however deep, as a source and as a filler (CC1)", () => {
+    // (two groups round all of them; "cat" is made of groups itself, and holds "eye", asked for beside it)
+    const groups: Record<string, string[]> = { cat: ["c1", "c2", "e1"], eye: ["e1"], fish: ["f1", "f2"], star: ["star"], ring: ["ring"] };
+    const doc = of([{ id: "c1", groups: ["block", "animals", "cat", "head"] }, { id: "c2", groups: ["block", "animals", "cat"] }, { id: "e1", groups: ["block", "animals", "cat", "eye"] }, { id: "f1", groups: ["block", "animals", "fish"] }, { id: "f2", groups: ["block", "animals", "fish"] }, { id: "star", groups: ["block", "animals"] }, { id: "ring", groups: ["block", "animals"] }]);
+    const t = textureFrom({ type: "texture", src: { kind: "objects", ids: ["cat", "fish"] }, filler: { ids: ["star", "fish", "ring"] }, vary: { cells: [["cat", "fish"]] } }, (ids) => ids.flatMap((i) => groups[i]!), () => "#123456");
+    if (typeof t === "string") throw new Error(t);
+    expect(isTextureValid(t)).toBe(true);
+    expect(motifsOf(doc, t.src as MotifIds)).toEqual([["c1", "c2", "e1"], ["f1", "f2"]]);
+    expect(motifsOf(doc, t.filler!)).toEqual([["star"], ["f1", "f2"], ["ring"]]);
+    const inside = textureFrom({ type: "texture", src: { kind: "objects", ids: ["eye", "cat"] } }, (ids) => ids.flatMap((i) => groups[i]!), () => "#123456");
+    expect(motifsOf(doc, (inside as TexturePaint).src as MotifIds), "an item of two is the first one's").toEqual([["e1"], ["c1", "c2"]]);
+    expect(isTextureValid({ ...t, src: { ...t.src, motifs: [1] } })).toBe(false);
   });
 
   it("cells name the motif of each place, in rows and columns as they are seen, and repeat as a block; an empty one stays empty", () => {

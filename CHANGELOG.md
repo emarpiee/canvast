@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.136 — Motifs in nested groups, line ends (2026-12-16)
+
+- **Fixed:** an SVG's lines that name no ends or corners came in with round ones, so its dashes grew together: they are straight and sharp, as SVG says ([What an agent can draw](README.md#ai-agents))
+- **Added:** for AI agents: the ends, corners and dashes of lines already drawn ([What an agent can draw](README.md#ai-agents))
+- **Fixed before release:** a pattern's motifs that sit in groups inside other groups were joined into one ([Pattern](README.md#pattern-and-guides))
+
+### For developers
+
+- `TextureSource.motifs` and `Filler.motifs`: how many items each motif has, kept when a command says what each is; `item.setStrokeStyle`
+
 ## 1.4.135 — Gradient mesh (2026-12-16)
 
 - **Added:** for AI agents: a gradient mesh, a grid of colours over a shape, smooth between them every way, for skin, folds and curved metal ([What an agent can draw](README.md#ai-agents))

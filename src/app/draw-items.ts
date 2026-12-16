@@ -27,7 +27,7 @@ import { type ScreenBox, exactX, exactY, fromPx, projectionFor } from "../render
 import { visibleObjects } from "../render/scene-view";
 import { type FrameIndex, cameraIn } from "../scene/frame-index";
 import { textOutline } from "../text/outline";
-import { isTexture } from "../doc/texture";
+import { type MotifIds, isTexture } from "../doc/texture";
 import { motifsOf } from "./texture-host";
 import { buildTarget, svgShapes } from "./actions";
 import type { EditorState } from "./editor-state";
@@ -316,7 +316,7 @@ function looksOf(c: Drawing, o: CanvasObject, items: boolean): Record<string, un
 /** A paint as an agent reads it: the items of an objects fill by their groups and sheets, as it was asked for, not one by one. */
 export function fillTold(doc: DocumentStore, fill: PathObject["fill"]): PathObject["fill"] {
   if (!isTexture(fill)) return fill;
-  const told = (ids: readonly string[]): string[] => motifsOf(doc, ids).flatMap((m) => {
+  const told = <T extends MotifIds>({ motifs, ...of }: T): Omit<T, "motifs"> => ({ ...of, ids: motifsOf(doc, { ids: of.ids, ...(motifs ? { motifs } : {}) }).flatMap((m) => {
     if (m.length === 1) return m;
     const objs = m.map((id) => doc.get(id)), top = objs.find((o) => isContainer(o) && (o.parent === undefined || !m.includes(o.parent)));
     // (the outermost group that holds these and nothing else: the one they were asked for with may be inside another)
@@ -324,8 +324,8 @@ export function fillTold(doc: DocumentStore, fill: PathObject["fill"]): PathObje
     if (mine.size) for (const o of doc.all()) if (!all.has(o.id)) for (const id of o.groups ?? []) mine.delete(id);
     if (mine.size) return [[...mine][0]!];
     return top && objs.every((o) => o === top || o?.parent !== undefined) ? [top.id] : m;
-  });
-  return { ...fill, ...(fill.src.kind === "objects" ? { src: { ...fill.src, ids: told(fill.src.ids) } } : {}), ...(fill.filler ? { filler: { ...fill.filler, ids: told(fill.filler.ids) } } : {}) };
+  }) });
+  return { ...fill, ...(fill.src.kind === "objects" ? { src: told(fill.src) } : {}), ...(fill.filler ? { filler: told(fill.filler) } : {}) };
 }
 
 /** The part of the canvas a picture is taken of: these items (one sheet: its own box), or the view; null when there is nothing. */

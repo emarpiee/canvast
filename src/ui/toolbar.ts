@@ -741,6 +741,15 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     }),
     prop("shape.set", "Set shape numbers", "A polygon's sides, a star's points and depth, a corner radius", [{ name: "shape", type: "json", doc: "what to change: sides, tips, inner, radiusPx", required: true }, LIVE], withPatch("shape", ["sides", "tips", "inner", "radiusPx"], (p, o) => actions.shapeSelected(p, kept(o)))),
     prop("path.setSmoothing", "Set the smoothing", "How smooth the selected paths' corners are", [num("value", "percent", 0, 100), LIVE], (o) => actions.setSmoothing(Number(o["value"]), kept(o))),
+    prop("item.setStrokeStyle", "Set line style", "Ends, corners, dashes, place on the edge", [
+      { name: "cap", type: "choice", doc: "its ends: round, butt (cut straight at the end) or square", choices: ["round", "butt", "square"] }, { name: "join", type: "choice", doc: "its corners: round, miter (sharp) or bevel", choices: ["round", "miter", "bevel"] },
+      { name: "dash", type: "choice", doc: "solid, dashed or dotted (dots have round ends)", choices: ["solid", "dashed", "dotted"] }, { name: "align", type: "choice", doc: "where it lies on a closed shape's edge", choices: ["centre", "inside", "outside"] },
+    ], (o) => {
+      const patch = Object.fromEntries(["cap", "join", "dash", "align"].filter((k) => o[k] !== undefined).map((k) => [k, o[k]])) as Parameters<typeof actions.outlineSelected>[0];
+      if (!Object.keys(patch).length) return { ok: false, error: "Say what to set: cap, join, dash or align." };
+      if (!actions.selectedOutline()) return { ok: false, error: "None of those has an outline: paint.set gives one (a pen's stroke: stroke.setPen)." };
+      actions.outlineSelected(patch);
+    }),
     prop("item.setStrokeWidth", "Set line width", "The selected lines' width, in px as seen now", [num("px", "width", 0, 100000), LIVE], (o) => actions.setSelectedWidth(Number(o["px"]), kept(o))),
     prop("paint.set", "Set fill/outline", "A colour, a gradient or an objects fill, on the selection or the next shape", [{ name: "which", type: "choice", doc: "fill or outline", required: true, choices: ["fill", "stroke"] }, { name: "paint", type: "json", doc: `a colour (#rrggbb), null for none, a saved style it then follows ({"style": id}, of a palette {"style": id, "index": which colour from 0}), or ${GRADIENT_DOC}, or ${PATTERN_DOC}` }, LIVE], (o) => {
       const given = o["paint"] ?? null;
@@ -1291,7 +1300,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         }
       },
       onStyle: (patch) => {
-        if (sel) actions.outlineSelected(patch);
+        if (sel) pressCommand("item.setStrokeStyle", patch);
         else {
           if (patch.join) editor.shapeJoin = patch.join;
           if (patch.cap) editor.shapeCap = patch.cap;

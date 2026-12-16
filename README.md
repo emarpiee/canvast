@@ -3398,6 +3398,7 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `picture.insert` | A picture from a file (`path`), from the library (`asset`) or from its data (PNG, JPEG, WebP, GIF), `locked` and see-through if wanted, to draw over. Its file goes into the library, so canvast asks you first |
 | `picture.trace` | A picture as flat colour shapes over it: 2 to 32 colours, three levels of detail |
 | `item.setEffects` | Blur, a drop shadow and an inner shadow, for soft shading, as shares of each item's size or in px (`unit`), so a small item is as soft as a large one; `towards` makes a blur soft on one side only; `surface` gives the fill a material |
+| `item.setStrokeStyle` | The ends, corners and dashes of lines already drawn, and where an outline lies on the edge |
 | `text.setWords` | Other words in a text already there, its look kept |
 | `item.rotate` | Items turned `by` an angle, or each set `to` one |
 | `item.move` | Items (`ids`) to a place on the view (`x`, `y`) or by an amount (`dx`, `dy`), one undo step |

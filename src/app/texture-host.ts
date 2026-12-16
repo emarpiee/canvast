@@ -2,6 +2,7 @@
  * Where a texture fill (ADR 0154) gets its pictures and objects: the app's asset library for a picture, and Export's own drawing
  * (`paintExport`) for objects, so a tile of objects is drawn by the same code as everything else. Told to `render/texture.ts` once.
  */
+import type { MotifIds } from "../doc/texture";
 import { isContainer, withDescendants } from "../doc/containers";
 import { isBoolMember } from "../doc/boolean-group";
 import type { AssetLibrary } from "../assets/asset-library";
@@ -22,10 +23,11 @@ const KEEP = 16;
 const KEEP_PX = 32_000_000;
 
 /**
- * The motifs of a pattern's objects: what is on a sheet that is one of them goes with the sheet, and what is grouped together is one; a
+ * The motifs of a pattern's objects: as it was said what each is, else as they are put together: what is on a sheet that is one of them goes with the sheet, and what is grouped together is one; a
  * group that holds nothing but the whole source is looked into, when it is made of groups itself.
  */
-export function motifsOf(doc: Pick<DocumentStore, "get">, ids: readonly string[]): ReadonlyArray<readonly string[]> {
+export function motifsOf(doc: Pick<DocumentStore, "get">, { ids, motifs }: MotifIds): ReadonlyArray<readonly string[]> {
+  if (motifs) { let at = 0; return motifs.map((n) => ids.slice(at, (at += n))); }
   const set = new Set(ids);
   const root = (o: CanvasObject): CanvasObject => {
     let r = o;
@@ -103,11 +105,11 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
       const k = src.scale ?? 1;
       return { source: src.source, w: s.width ?? src.pixelW * k, h: s.height ?? src.pixelH * k };
     },
-    units(ids, parts = false) {
+    units(of) {
       fresh();
-      const key = `${parts ? "each:" : ""}${ids.join(",")}`;
+      const key = `${of.parts ? "each:" : ""}${of.ids.join(",")}|${of.motifs ?? ""}`;
       let u = units.get(key);
-      if (!u) units.set(key, (u = parts ? shapesOf(deps.doc, ids).map((id) => [id]) : motifsOf(deps.doc, ids)));
+      if (!u) units.set(key, (u = of.parts ? shapesOf(deps.doc, of.ids).map((id) => [id]) : motifsOf(deps.doc, of)));
       return u;
     },
     longSide(ids) {

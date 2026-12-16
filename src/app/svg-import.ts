@@ -194,7 +194,8 @@ interface Style {
   strokeOpacity: number;
   adjust?: Adjust;
 }
-const BASE_STYLE: Style = { fill: "black", stroke: "none", strokeWidth: 1, dash: [], evenodd: false, opacity: 1, fillOpacity: 1, strokeOpacity: 1 };
+/** What SVG says where a file says nothing: ends cut straight, corners sharp. (Round ones, this app's own usual, are absent.) */
+const BASE_STYLE: Style = { fill: "black", stroke: "none", strokeWidth: 1, cap: "butt", join: "miter", dash: [], evenodd: false, opacity: 1, fillOpacity: 1, strokeOpacity: 1 };
 
 function readStyle(el: Element, parent: Style): Style {
   const s: Style = { ...parent, opacity: 1 }; // (opacity is not inherited; it is multiplied on the way down by the caller)
@@ -373,7 +374,7 @@ export function parseSvg(text: string): SvgImport | null {
       ...(within.length ? { within: [...within] } : {}),
       sub, fill, stroke, width, evenodd: st.evenodd, opacity: Math.min(1, Math.max(0.01, alpha)),
       ...(activeClip !== undefined ? { clip: activeClip } : {}), ...(st.adjust ? { adjust: st.adjust } : {}),
-      ...(st.join ? { join: st.join } : {}), ...(st.cap ? { cap: st.cap } : {}), ...(dash ? { dash } : {}), ...(id ? { name: id.slice(0, 80) } : {}),
+      ...(stroke !== null && st.join ? { join: st.join } : {}), ...(stroke !== null && st.cap ? { cap: st.cap } : {}), ...(dash ? { dash } : {}), ...(id ? { name: id.slice(0, 80) } : {}),
     });
   };
   // <use href="#id">: the referenced shape (or group, or the children of a symbol) drawn again where the use is, moved by its x and y.

@@ -717,6 +717,19 @@ test("looking closely and shading, as an AI agent does: an area, colours and a c
   const svg = (ref: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><clipPath id="Face outline"><rect width="20" height="20"/></clipPath><g clip-path="url(#${ref})"><rect width="40" height="40" fill="#0a0"/></g></svg>`;
   expect((await run("svg.insert", { svg: svg("Gone"), sheet: on })).note).toContain('"Gone" was not found');
   expect((await run("svg.insert", { svg: svg("Face outline"), sheet: on })).note).toBeUndefined();
+  // Lines of an SVG that names neither ends nor corners have SVG's own; then changed by command.
+  const lines = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 20"><path d="M0 10H100" stroke="#000" stroke-width="10" stroke-dasharray="10 10"/></svg>', sheet: on, x: 480, y: 340 }), rung = lines.made![0]!;
+  expect(await object(rung)).toMatchObject({ cap: "butt", join: "miter" });
+  expect(await colours([[485, 350], [495, 350]], { ids: [rung] })).toEqual(["#000000", null]);
+  expect(await run("item.setStrokeStyle", { ids: [rung], cap: "square", join: "bevel" })).toMatchObject({ ok: true });
+  expect(await object(rung)).toMatchObject({ cap: "square", join: "bevel", dash: [1, 1] });
+  expect(await run("item.setStrokeStyle", { ids: [red], cap: "butt" })).toMatchObject({ ok: false });
+  // Motifs two groups deep: each id is one, in the cell that names it (CC1).
+  const inner = await run("svg.insert", { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 20"><g id="Animals"><g id="A"><rect width="5" height="20" fill="#f00"/><rect x="5" width="15" height="20" fill="#f00"/></g><g id="B"><rect x="40" width="5" height="20" fill="#00f"/><rect x="45" width="15" height="20" fill="#00f"/></g></g></svg>', sheet: on, x: 20, y: 360 });
+  const [ga, gb] = ["A", "B"].map((n) => (inner.value.parts as Array<{ name: string; id: string }>).find((x) => x.name === n)!.id);
+  const wall = (await run("item.create", { kind: "rect", sheet: on, x: 220, y: 200, w: 80, h: 80, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [ga, gb] }, scale: 2, align: "start", vary: { cells: [[ga, gb]] } } })).made![0]!;
+  await expect.poll(() => colours([[240, 220], [280, 220], [240, 260], [280, 260]], { ids: [wall] })).toEqual(["#ff0000", "#0000ff", "#ff0000", "#0000ff"]);
+  expect((await run("read.item", { ids: [wall] })).value[0].fill.src.ids).toEqual([ga, gb]);
   // A picture of the library by its hash; a path without the tools says so.
   const first = await run("picture.insert", { data: await p.evaluate(() => { const c = Object.assign(document.createElement("canvas"), { width: 8, height: 8 }); c.getContext("2d")!.fillRect(0, 0, 8, 8); return c.toDataURL("image/png"); }), sheet: on });
   const again = await run("picture.insert", { asset: (await object(first.made![0]!)).assetId, sheet: on, x: 500, y: 20, w: 40, locked: true });

@@ -224,8 +224,8 @@ export function exportSvg(
       /** The colour under the tiles, over this much. */
       const under = (w: number, h: number): string => (paint.background && paint.mode === "tile" ? `<rect width="${num(w)}" height="${num(h)}" fill="${paint.background}"/>` : "");
       const varied = isVaried(paint) ? varyOf(paint) : null, colours = varied?.colours?.length ? varied.colours : [undefined];
-      const pieces = paint.src.kind !== "objects" ? null : (varied?.each ? textureUnits(paint.src.ids, paint.src.parts) : [paint.src.ids]).flatMap((ids) => colours.map((c) => vector(ids, c)));
-      const fillers = varied && paint.filler ? textureUnits(paint.filler.ids, paint.filler.parts).map((ids) => vector(ids)) : [];
+      const pieces = paint.src.kind !== "objects" ? null : (varied?.each ? textureUnits(paint.src) : [paint.src.ids]).flatMap((ids) => colours.map((c) => vector(ids, c)));
+      const fillers = varied && paint.filler ? textureUnits(paint.filler).map((ids) => vector(ids)) : [];
       const allVector = !!pieces?.length && pieces.every((x) => x !== null) && fillers.every((x) => x !== null);
       const inner = !varied && allVector ? pieces![0]!.svg : null;
       const box = inner ? ([inner, String(pieces![0]!.w), String(pieces![0]!.h)] as const) : null;
