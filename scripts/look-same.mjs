@@ -18,7 +18,7 @@ for (const dir of process.argv.slice(2, 4)) {
   const most = (await run("read.canvases")).value.flatMap((b) => b.canvases).sort((a, b) => b.items - a.items)[0];
   await run("canvas.openId", { id: most.id, show: true });
   await page.waitForTimeout(3000);
-  const sheets = (await run("read.items", { sheet: "canvas", kind: "sheet", limit: 1000 })).value.items, own = new Map();
+  const sheets = await page.evaluate(() => window.__canvastDebug.objects().filter((o) => o.container?.clip && !o.parent).map((o) => ({ id: o.id, name: o.name }))), own = new Map();
   for (const s of sheets) {
     let r = await run("read.image", { sheet: s.id, maxWidth: 1200, background: "white" });
     await page.waitForTimeout(150);

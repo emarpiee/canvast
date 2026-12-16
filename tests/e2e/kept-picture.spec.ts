@@ -240,3 +240,30 @@ test("every kind of thing on one canvas: panned, zoomed slow and fast, dragged, 
   });
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("a blend mode on a solid sheet is in the kept picture: a pan draws its strips, not the view again at each frame, and it looks the same panned, zoomed, edited and dragged", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; error?: string }>;
+  const made = async (o: Record<string, unknown>): Promise<string> => { const r = await run("item.create", o); expect(r.error ?? "").toBe(""); return r.made![0]!; };
+  const sheet = await made({ kind: "sheet", x: 420, y: 150, w: 500, h: 400, fill: "#203040" });
+  for (let i = 0; i < 12; i++) await made({ kind: "rect", sheet, x: 20 + (i % 4) * 120, y: 20 + Math.floor(i / 4) * 125, w: 100, h: 100, fill: i % 2 ? "#cc8844" : "#4488cc" });
+  const glow = await made({ kind: "ellipse", sheet, x: 60, y: 60, w: 380, h: 260, fill: { type: "radial", cx: 0.5, cy: 0.5, r: 0.5, ry: 0.4, stops: [{ o: 0, c: "#ffcc66" }, { o: 1, c: "#ffcc6600" }] } });
+  expect(await run("layer.setBlend", { ids: [glow], blend: "screen" })).toMatchObject({ ok: true });
+  await run("select.none");
+  await rested(app);
+  await samePicture(app, "at first");
+  const before = await stats(p);
+  await p.keyboard.press("h");
+  await app.drag({ x: 600, y: 600 }, { x: 700, y: 640 });
+  await samePicture(app, "panned");
+  expect((await stats(p)).parts, "strips were drawn").toBeGreaterThan(before.parts);
+  await p.keyboard.press("v");
+  for (const d of [-400, 700]) { for (let i = 0; i < 3; i++) await app.wheel(600, 350, d); await rested(app); await samePicture(app, `wheel ${d}`); }
+  await run("view.fitAll");
+  await rested(app);
+  await run("paint.set", { ids: [glow], which: "fill", paint: "#336699" });
+  await samePicture(app, "another colour");
+  await run("item.move", { ids: [glow], dx: 40, dy: 20 });
+  await samePicture(app, "moved");
+  expect(app.consoleErrors).toEqual([]);
+});

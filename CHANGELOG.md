@@ -3,6 +3,7 @@
 ## 1.4.140 — Oval gradients without a picture each (2026-12-16)
 
 - **Fixed before release:** a canvas with many oval gradients (a glow wider than it is high) lagged to 2 frames a second and asked for hundreds of MB at each frame ([Rendering](README.md#rendering))
+- **Fixed:** with a blend mode in view everything was drawn again at each frame; on a sheet with a solid fill a pan draws only what comes into view, as without one ([Rendering](README.md#rendering))
 - **Fixed before release:** things that went missing at some zooms in 1.4.139: the drawing of 1.4.138 is back ([Rendering](README.md#rendering))
 
 ### For developers

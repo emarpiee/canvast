@@ -219,6 +219,13 @@ export function createCanvasView(d: CanvasViewDeps) {
   // Objects whose look needs what lies round or under them: a blend mode (ADR 0047), which draws the view directly, as the kept picture holds
   // paint without its backdrop; a blur, sharpen, grain or shadow, whose reach a strip or band takes in.
   const needsDirect = (o: CanvasObject | undefined): boolean => !!o && (!!o.blend || (o.kind !== "image" && needsNeighbours(o.adjust)) || hasShadow(o.adjust));
+  /** Whether all that a thing's blend mode mixes with is on a sheet it is cut by, which hides the paper wholly. */
+  const onSolidSheet = (o: CanvasObject): boolean => {
+    for (let p = o.parent === undefined ? undefined : doc.get(o.parent), n = 0; p && n < 32; p = p.parent === undefined ? undefined : doc.get(p.parent), n++) {
+      if (isContainer(p) && p.container.clip && !p.container.mask && p.opacity === 1 && !p.blend && !p.mask && typeof p.fill === "string" && /^#[0-9a-f]{6}(ff)?$/i.test(p.fill)) return true;
+    }
+    return false;
+  };
   /** How far (CSS px) a band or strip of the kept picture looks past itself for effects that spread into it, at most; and past how many
    * objects with effects in view it stops looking and takes the most. */
   const MAX_EFFECT_REACH = 256, MAX_EFFECTS_LOOKED = 64;
@@ -328,7 +335,8 @@ export function createCanvasView(d: CanvasViewDeps) {
     // (the view's own picture is drawn approximately where too small to see, as FigCraft's previews; a screenshot is exact, as its exports)
     const lod = !shot;
     let blendShown = false;
-    // (a blend mode mixes with the paper under it, which the kept picture does not hold: such a view is drawn directly. Other effects, a blur,
+    // (a blend mode mixes with the paper under it, which the kept picture does not hold: such a view is drawn directly, unless it lies on a sheet
+    // that covers the paper, which is in the picture with it: `onSolidSheet`. Other effects, a blur,
     // a shadow, a sheet's adjustments, are drawn in the kept picture, its bands and strips taking in what lies within their reach, as FigCraft's
     // bands overlap by what blurs read: `effectReach`, the farthest an effect in view spreads)
     let blendMode = false, effectReach = 0, looked = 0;
@@ -340,7 +348,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       const po = coarse ? null : oc && projectObject(o, oc, vp, { keepTiny: true });
       if (!coarse && !po) continue;
       blendShown = true;
-      if (o.blend) blendMode = true;
+      if (o.blend && !onSolidSheet(o)) blendMode = true;
       effectReach = Math.max(effectReach, coarse || ++looked > MAX_EFFECTS_LOOKED ? MAX_EFFECT_REACH : Math.min(MAX_EFFECT_REACH, adjustReach(po!)));
       if (blendMode || effectReach >= MAX_EFFECT_REACH) break;
     }
