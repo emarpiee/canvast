@@ -394,6 +394,7 @@ export class RetainedView<V> {
     this.weigh = weigh;
     this.chunks = chunks;
     this.parts = parts;
+    if (parts) for (const l of SURROUND_LEVELS) if (this.surrounds.has(l)) this.drop(this.surrounds.get(l)!), this.surrounds.delete(l); // (not made with the parts kept)
     if (this.partShots.size) for (const [id, p] of [...this.partShots]) if (parts?.list.find((x) => x.id === id)?.sig !== p.sig) this.drop(p.shot), this.partShots.delete(id);
     this.viewAt = viewAt;
     this.drawIn(into, view, cam, frameId, vp, dpr, draw, still);
@@ -428,17 +429,7 @@ export class RetainedView<V> {
     let s = this.shown;
     if (s && s.frameId === frameId && s.dpr === dpr && s.w === vp.width && s.h === vp.height && s.z === z) {
       s.view = view; // (its strips and areas are drawn for the view as it is: a part of a pixel off until the view rests)
-      // A pan: the picture moves by whole device pixels and the strips it uncovers are drawn; what is left of a pixel is made exact at rest.
-      const at = worldToScreen(cam, vp, s.origin);
-      const dx = Math.round(at.x * dpr), dy = Math.round(at.y * dpr);
-      if (dx || dy) {
-        if (Math.abs(dx) >= s.canvas.width / 2 || Math.abs(dy) >= s.canvas.height / 2) this.dirty = "all";
-        else {
-          const from = !still && this.parts?.strips ? this.partsOver(vp, z, dpr) : null;
-          if (from) this.shift(s, dx, dy, draw, from), (s.near = true);
-          else if (whileMoving(() => this.shift(s!, dx, dy, draw))) s.near = true;
-        }
-      }
+      this.follow(s, cam, vp, dpr, draw, still);
       if (this.dirty === "all") this.whole(s, cam, vp, draw);
       else if (this.dirty.length) {
         const parts = this.dirty;
@@ -501,6 +492,8 @@ export class RetainedView<V> {
       this.stats.swaps++;
       this.made++;
       this.hurry = false;
+      // (the view may have moved on since it was begun: laid where that was, it left the view's edge empty for a frame)
+      if (this.shown.z === z && this.shown.dpr === dpr) this.follow(this.shown, cam, vp, dpr, draw, still), (this.dirty as Rect[] | "all") === "all" && this.whole(this.shown, cam, vp, draw);
     }
     s = this.shown!;
     if (s.z === z && s.dpr === dpr) {
@@ -613,20 +606,22 @@ export class RetainedView<V> {
   }
 
   /** Lay pictures down in order, each only where the ones before it do not reach. */
-  private layAll(into: CanvasRenderingContext2D, list: Shot<V>[], cam: Camera, vp: Viewport, z: number, dpr: number): void {
+  private layAll(into: CanvasRenderingContext2D, list: Shot<V>[], cam: Camera, vp: Viewport, z: number, dpr: number, /** Into a strip, not the view: nothing noted of it. */ strip = false): void {
     into.save();
     into.setTransform(1, 0, 0, 1, 0, 0);
     const W = into.canvas.width, H = into.canvas.height;
     // (how much of the view no picture reaches, on a 16 by 16 grid: the empty edges of a fast zoom, for the debug panel and tests)
     const rects = this.rectsOf(list, cam, vp, z);
-    const bare = this.bareShare(list, cam, vp, z);
-    this.stats.bare = Math.max(this.stats.bare, bare);
-    if (bare > 5 / 256) this.stats.bareFrames++;
-    this.stats.bareSum += bare;
-    this.stats.bareNow = bare;
-    // (which pictures were laid, in order, where (CSS px) and how soft: for tests reading a frame that looks wrong)
-    this.laidNow = list.map((x, i) => ({ kind: x === this.shown ? "shown" : x === this.preview ? "preview" : this.isSurround(x) ? "surround" : "part", rect: rects[i]!.map((v) => Math.round(v)), soft: +this.soft(x, z, dpr).toFixed(2), flat: x.flat.size }));
-    this.stats.laid++;
+    if (!strip) {
+      const bare = this.bareShare(list, cam, vp, z);
+      this.stats.bare = Math.max(this.stats.bare, bare);
+      if (bare > 5 / 256) this.stats.bareFrames++;
+      this.stats.bareSum += bare;
+      this.stats.bareNow = bare;
+      // (which pictures were laid, in order, where (CSS px) and how soft: for tests reading a frame that looks wrong)
+      this.laidNow = list.map((x, i) => ({ kind: x === this.shown ? "shown" : x === this.preview ? "preview" : this.isSurround(x) ? "surround" : "part", rect: rects[i]!.map((v) => Math.round(v)), soft: +this.soft(x, z, dpr).toFixed(2), flat: x.flat.size }));
+      this.stats.laid++;
+    }
     for (const [i, s] of list.entries()) {
       const at = worldToScreen(cam, vp, s.origin), k = 2 ** (z - s.z);
       const px = at.x * dpr, py = at.y * dpr, w = s.w * dpr * k, h = s.h * dpr * k;
@@ -692,6 +687,17 @@ export class RetainedView<V> {
     }
   }
 
+  /** A pan: the picture moves by whole device pixels to where the view is and the strips it uncovers are drawn; what is left of a pixel is made exact at rest. */
+  private follow(s: Shot<V>, cam: Camera, vp: Viewport, dpr: number, draw: DrawArea<V>, still: boolean): void {
+    const at = worldToScreen(cam, vp, s.origin);
+    const dx = Math.round(at.x * dpr), dy = Math.round(at.y * dpr);
+    if (!dx && !dy) return;
+    const from = !still && this.parts?.strips ? this.partsOver(vp, s.z, dpr) : null;
+    if (from && Math.abs(dx) < s.canvas.width && Math.abs(dy) < s.canvas.height) this.shift(s, dx, dy, draw, from), (s.near = true);
+    else if (Math.abs(dx) >= s.canvas.width / 2 || Math.abs(dy) >= s.canvas.height / 2) this.dirty = "all";
+    else if (whileMoving(() => this.shift(s, dx, dy, draw))) s.near = true;
+  }
+
   /** Move the picture by (dx, dy) device px and draw the strips it uncovered. */
   private shift(s: Shot<V>, dx: number, dy: number, draw: DrawArea<V>, /** Laid in the strips instead of drawing them. */ from?: Shot<V>[]): void {
     const c = s.ctx;
@@ -714,7 +720,7 @@ export class RetainedView<V> {
       if (dy) c.rect(dx > 0 ? dx : 0, dy > 0 ? 0 : s.canvas.height + dy, s.canvas.width - Math.abs(dx), Math.abs(dy));
       c.clip();
       c.clearRect(0, 0, s.canvas.width, s.canvas.height);
-      this.layAll(c, from, s.cam, vp, s.z, s.dpr);
+      this.layAll(c, from, s.cam, vp, s.z, s.dpr, true);
       c.restore();
       this.stats.parts++;
       return;
