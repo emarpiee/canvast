@@ -1197,6 +1197,8 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .rail-tools { display: contents; }
 /* What a tool with kinds offers while it is the tool (Shape, Pen): a small bar beside its button, in place of a row in the Properties bar. */
 .rail-fly { position: absolute; left: calc(100% + var(--near)); display: flex; gap: var(--s-2); padding: var(--pad); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); box-shadow: var(--hud-lift); backdrop-filter: blur(8px); }
+/* (the pens in rows of five: one row of all of them lay over the canvas where a line is begun) */
+.rail-fly[data-fly="pen"] { display: grid; grid-template-columns: repeat(5, auto); }
 .rail-fly[hidden] { display: none; }
 .rail-sep { align-self: stretch; flex: none; height: 1px; margin: var(--s-1) var(--s-2); background: var(--hud-border); }
 .rail button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; color: var(--hud-fg); background: transparent; border: 0; border-radius: var(--r-lg); cursor: pointer; }

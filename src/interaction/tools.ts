@@ -3442,7 +3442,7 @@ export function attachTools(
       }
     } else if (hooks.navForKey(key)) press(`nav.${hooks.navForKey(key)!}`);
     else if (key === "k") press(editor.scaling ? "tool.select" : "tool.scale"); // (pressed again: off)
-    else if (hooks.toolForKey(key)) press(TOOL_COMMAND[hooks.toolForKey(key)!]);
+    else if (!e.shiftKey && hooks.toolForKey(key)) press(TOOL_COMMAND[hooks.toolForKey(key)!]);
     else if (e.key === "Enter" && editor.pathDraft) {
       commitPath(false);
     } else if (e.key === "Enter" && e.shiftKey && editor.tool === "select" && g.kind === "none" && outOfSheet()) {
