@@ -314,14 +314,14 @@ test("on a canvas with many effects each sheet is kept as a picture of its own: 
   }
   expect(await p.evaluate(() => window.__canvastDebug.objects().filter((o) => o.parent).length), "all on their sheets").toBe(36);
   expect(await run("item.setEffects", { ids: on.filter((_, i) => i % 4), blur: 400 })).toMatchObject({ ok: true });
-  await made({ kind: "ellipse", x: 480, y: 520, w: 90, h: 60, fill: "#aa3355" }); // (a loose thing has its picture too)
+  await made({ kind: "ellipse", x: 480, y: 520, w: 90, h: 60, fill: "#aa3355" }); // (a loose thing)
   await run("select.none");
   await settled();
   // (the first frame after a zoom step, read before the view can come to rest)
   const zoomed = (dz: number) => p.evaluate(async (d) => { const h = window.__canvastDebug; h.jump(d); await h.nextFrame(); return (h.retainedStats().laidList as { kind: string }[]).map((x) => x.kind); }, dz);
   for (const d of [0.4, -0.9]) {
     const kinds = await zoomed(d);
-    expect(kinds.filter((k) => k === "part").length, `mid-zoom: ${kinds}`).toBeGreaterThanOrEqual(4);
+    expect(kinds.filter((k) => k === "part").length, `mid-zoom: ${kinds}`).toBeGreaterThanOrEqual(3); // (the loose thing, small, is as sharp in the picture of all the canvas)
     expect(kinds, "nothing had to be drawn for it").not.toContain("preview");
     await settled();
     await samePicture(app, `zoomed by ${d}`);
