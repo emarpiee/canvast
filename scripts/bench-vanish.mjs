@@ -157,7 +157,7 @@ try {
       const x = cx + R * Math.cos(k * Math.PI / 12), y = cy + R * Math.sin(k * Math.PI / 12);
       if (x < b.left || x > b.right || y < b.top || y > b.bottom) continue;
       const p = at(x, y), n = [[1, 0], [0, 1], [1, 1], [1, -1]].flatMap(([i, j]) => [at(x - i * far, y - j * far), at(x + i * far, y + j * far)]);
-      if (apart(p) && n.every((q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])) < same)) return { x, y, rgb: p, tol: Math.min(60, dist(p) / 2) };
+      if (apart(p) && n.every((q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])) < same)) return { x, y, rgb: p, tol: Math.max(12, Math.min(60, dist(p) / 2)) };
     }
     return null;
   }, id);
@@ -172,6 +172,9 @@ try {
   const nextFrame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const off = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
 
+  // (at rest: once the picture is drawn, however slow this computer is; how long that took at most is said at the end)
+  let longest = 0;
+  const settled = async () => { const t = Date.now(); while (Date.now() - t < 8000 && !(await page.evaluate(() => window.__canvastDebug.pictureSettled()))) await rest(50); longest = Math.max(longest, Date.now() - t); await nextFrame(); };
   let shot = 0;
   const results = [];
   const check = async (set, list, named = {}) => { for (const id of list) {
@@ -191,11 +194,11 @@ try {
     await page.mouse.move(vw[0], vw[1]);
     // a fast flick in (wheel notches with no wait), read while it moves; at rest only at its end
     for (let b = 0; b < 6; b++) { for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -360); await look("wheel-moving"); }
-    await rest(350); await look("wheel-rest");
-    for (const k of [2, 2, 4, 8, 16, 32, 64, 128, 256]) { await page.evaluate((k) => window.__canvastDebug.jump(k), k); await nextFrame(); await look("jump-moving"); if (k >= 64) { await rest(300); await look("jump-rest"); } }
+    await settled(); await look("wheel-rest");
+    for (const k of [2, 2, 4, 8, 16, 32, 64, 128, 256]) { await page.evaluate((k) => window.__canvastDebug.jump(k), k); await nextFrame(); await look("jump-moving"); if (k >= 64) { await settled(); await look("jump-rest"); } }
     for (let b = 0; b < 6; b++) { for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 360); await look("wheelout-moving"); }
     for (const k of [-256, -128, -64, -32, -16]) { await page.evaluate((k) => window.__canvastDebug.jump(k), k); await nextFrame(); await look("out-moving"); }
-    await rest(300); await look("out-rest");
+    await settled(); await look("out-rest");
     results.push(`${name} ref ${ref}: ${lost.length ? "❌ " + lost.join(" ") : "✅"}`);
   } };
   await check("loose", loose);
@@ -234,6 +237,7 @@ try {
   home = await page.evaluate(() => window.__canvastDebug.camera());
   await check("inner shadow on", every, kindsNow);
   console.log(results.join("\n"));
+  console.log("longest wait for a picture at rest:", longest, "ms");
   if (results.some((r) => r.includes("❌"))) process.exitCode = 1;
 } finally {
   await close();

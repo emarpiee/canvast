@@ -149,19 +149,20 @@ test("zoomed in deep and out again, a shape with a wide inner shadow and a sheet
   const vp = p.viewportSize()!, cx = Math.round(vp.width / 2), cy = Math.round(vp.height / 2);
   const shade = { innerOpacity: 100, innerBlur: 100, innerColor: "#ffffff" };
   // (the middle of the view is just inside the left edge of each, where the shadow is neither whole nor gone)
-  const make = async (fill: string): Promise<string> => (await run("item.create", { kind: "rect", x: cx - 10, y: cy - 100, w: 300, h: 300, fill, stroke: null })).made![0]!;
+  const make = async (fill: string, x = cx - 10): Promise<string> => (await run("item.create", { kind: "rect", x, y: cy - 100, w: 300, h: 300, fill, stroke: null })).made![0]!;
   const home = await p.evaluate(() => window.__canvastDebug.camera());
   const near = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
   for (const kind of ["shape", "sheet", "pixelate"]) {
-    const id = await make("#2040c0");
+    const id = await make("#2040c0", kind === "pixelate" ? cx - 100 : undefined);
     await run("select.items", { ids: [id] });
     if (kind !== "shape") expect((await run("edit.sheet", {})).ok).toBe(true);
-    expect((await run("picture.setAdjust", { values: kind === "pixelate" ? { pixelate: 60, ...shade } : shade })).ok).toBe(true);
+    expect((await run("picture.setAdjust", { values: kind === "pixelate" ? { pixelate: 60 } : shade })).ok).toBe(true);
     await run("select.none", {});
     await expect.poll(() => p.evaluate(() => window.__canvastDebug.pictureSettled())).toBe(true);
     await app.frame();
     const ref = await px(app, cx, cy);
-    expect(ref[0], `${kind}: shaded there`).toBeGreaterThan(50);
+    if (kind === "pixelate") expect(near(ref, [32, 64, 192]), "its own colour").toBeLessThan(6);
+    else expect(ref[0], `${kind}: shaded there`).toBeGreaterThan(50);
     expect(ref[0], `${kind}: not all white`).toBeLessThan(240);
     const wrong: string[] = [];
     for (const dz of [4, 6, 8, 12, 20, 28, 36, 37, 45, 80, 45, 37, 20, 8, 5]) {

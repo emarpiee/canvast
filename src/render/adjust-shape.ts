@@ -405,6 +405,35 @@ function drawDeep(ctx: CanvasRenderingContext2D, po: ProjectedObject, far: FarVi
   lay(ctx, po, shown.canvas, x0, y0, 1, alpha);
 }
 
+/** log2 of a thing's size on screen from which its shadows and blurs change by less than one shade of colour across a view. */
+const ONE_SHADE = 22;
+/**
+ * A thing (with all that is on it) that covers the view in one colour, adjusted: made on a few px and laid over all of it, instead of every filter
+ * run over the whole view for one colour. False: its shadows or blur may still show a slope across the view.
+ */
+export function drawOneColour(ctx: CanvasRenderingContext2D, po: ProjectedObject, a: Adjust, paint: (c: CanvasRenderingContext2D, a: Adjust) => void): boolean {
+  const t = ctx.getTransform();
+  if (t.b !== 0 || t.c !== 0) return false;
+  if (hasShadow(a) || maxBlur(a)) {
+    const far = po.far?.();
+    if (!far || far.size < ONE_SHADE) return false;
+  }
+  const n = 16, g = layer(9, n, n); // (9: none of the layers the drawing in it uses)
+  g.setTransform(t.a, 0, 0, t.d, 0, 0);
+  base += NESTED;
+  try {
+    paint(g, eachLayer(a, (l) => ({ ...l, grain: 0, sharpen: 0, surface: undefined }) as unknown as Adjust));
+  } finally {
+    base -= NESTED;
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (po.obj.blend) ctx.globalCompositeOperation = drawnBlend(po.obj.blend);
+  ctx.drawImage(g.canvas, n / 4, n / 4, n / 2, n / 2, 0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.restore();
+  return true;
+}
+
 /** Put a finished layer, made `s` times smaller, on the canvas at (x0, y0) (device px). */
 function lay(ctx: CanvasRenderingContext2D, po: ProjectedObject, shown: HTMLCanvasElement, x0: number, y0: number, s: number, alpha: number): void {
   const w = shown.width, h = shown.height;

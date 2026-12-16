@@ -28,7 +28,7 @@ import { drawnBy, tapered } from "../interaction/pen-strokes";
 import { LABEL_FONT } from "./item-label";
 import type { ItemLabel } from "./item-label";
 import { cropOf, hasShadow, isNeutral } from "../doc/adjust";
-import { drawAdjusted, drawBackdrop } from "./adjust-shape";
+import { drawAdjusted, drawBackdrop, drawOneColour } from "./adjust-shape";
 import { frameIsSmall, itemCorners, rotateHandleAt, selectionFrame } from "./selection-frame";
 
 export interface SceneTheme {
@@ -136,6 +136,12 @@ export interface WholeGroup { readonly revision: number; readonly kids: () => { 
 /** A sheet that covers the view, without its adjustments: `drawCover` makes them on its colour, and they are made on it with all that is on it. */
 const unadjusted = (po: ProjectedObject): ProjectedObject => (po.cover && po.obj.adjust ? projectedAs(po, { ...po.obj, adjust: undefined } as unknown as ProjectedObject["obj"]) : po);
 
+/** Whether it covers the whole view in one colour: all of it inside a shape, or inside one pixel of a picture. */
+const oneColour = (po: ProjectedObject, vp: Viewport): boolean => {
+  const r = po.cover?.rects, one = r?.length === 1 ? r[0]! : null;
+  return !!po.cover && !po.obj.mask && !po.clip?.length && (r ? !!one && one.x0 <= 0 && one.y0 <= 0 && one.x1 >= vp.width && one.y1 >= vp.height : true);
+};
+
 export function drawObjects(
   ctx: CanvasRenderingContext2D,
   list: readonly ProjectedObject[],
@@ -241,9 +247,9 @@ export function drawObjects(
     const mask = po.obj.mask && po.maskPos?.length ? po.maskPos : null;
     // (a shape, stroke or text with adjustments is drawn on a scratch layer and adjusted there; a picture is adjusted in its pixels)
     // (what a blur or a shadow spreads past the object is cut by its sheets too: the cut goes round the whole of it, adjusted and masked)
-    const paintAdj = (c: CanvasRenderingContext2D): void => {
-      const a = po.obj.adjust;
+    const paintAdj = (c: CanvasRenderingContext2D, a = po.obj.adjust, whole = false): void => {
       const kids = groups.get(po);
+      if (!whole && a && oneColour(po, vp) && !isBackdrop(po.obj) && (kids ?? []).every((k) => oneColour(k, vp)) && drawOneColour(c, po, a, (g, flat) => paintAdj(g, flat, true))) return;
       if (kids) {
         // (the box takes in what shows of the things on it: a sheet that does not cut them is adjusted as far as they go; one that covers the
         // view as far as the view goes)
@@ -287,7 +293,7 @@ export function drawObjects(
       else paintOne(c, po, false);
     };
     if (po.clip) clipTo(ctx, po);
-    if (mask) drawMasked(ctx, paintAdj, (c) => { for (const m of mask) paintOne(c, m); }, po.obj.mask!.mode, po.obj.mask!.invert === true);
+    if (mask) drawMasked(ctx, (c) => paintAdj(c), (c) => { for (const m of mask) paintOne(c, m); }, po.obj.mask!.mode, po.obj.mask!.invert === true);
     else paintAdj(ctx);
     if (po.clip) ctx.restore();
   }
