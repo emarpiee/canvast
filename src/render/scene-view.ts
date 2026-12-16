@@ -247,6 +247,8 @@ export function visibleObjects(
   within?: ScreenRect,
   /** Only the cells that reach `within` are asked for (picking under the pointer: what an adjustment spreads past its box is not picked). */
   cellsWithin = false,
+  /** The part really drawn, when `within` is wider for what effects read: only what reaches it, and what `whole` says is needed whole. */
+  drawn?: { area: ScreenRect; whole: (o: CanvasObject) => boolean },
 ): ProjectedObject[] {
   const { ids: previewIds, derived } = editor ? previewChanges(doc, editor) : NO_PREVIEW;
   const out: ProjectedObject[] = [];
@@ -290,7 +292,7 @@ export function visibleObjects(
           if (po) out.push(po);
           continue;
         }
-        const po = projectEntry(e, cf!, cam, vp, within); // (with `within`: only what may reach that part of the view: under the pointer, or the area being drawn)
+        const po = projectEntry(e, cf!, cam, vp, drawn && !drawn.whole(e.obj) ? drawn.area : within); // (with `within`: only what may reach that part of the view: under the pointer, or the area being drawn)
         if (po) out.push(po);
       }
     }

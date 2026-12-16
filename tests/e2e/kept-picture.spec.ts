@@ -267,3 +267,27 @@ test("a blend mode on a solid sheet is in the kept picture: a pan draws its stri
   await samePicture(app, "moved");
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("with blurs, shadows and a blurred sheet in view a pan's strips look as drawn directly: effects from past the edge are whole", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; error?: string }>;
+  const made = async (o: Record<string, unknown>): Promise<string> => { const r = await run("item.create", o); expect(r.error ?? "").toBe(""); return r.made![0]!; };
+  const ids: string[] = [];
+  for (let i = 0; i < 60; i++) ids.push(await made({ kind: "rect", x: 100 + (i % 10) * 110, y: 60 + Math.floor(i / 10) * 110, w: 80, h: 80, fill: ["#cc8844", "#4488cc", "#66aa55"][i % 3] }));
+  expect(await run("item.setEffects", { ids: ids.filter((_, i) => i % 7 === 0), blur: 600 })).toMatchObject({ ok: true });
+  expect(await run("item.setEffects", { ids: ids.filter((_, i) => i % 7 === 3), shadow: { x: 120, y: 160, blur: 120, spread: 40, opacity: 80, color: "#000000" } })).toMatchObject({ ok: true });
+  expect(await run("item.setEffects", { ids: ids.slice(24, 27), blur: 300, as: "group" })).toMatchObject({ ok: true });
+  await run("select.none");
+  await rested(app);
+  await samePicture(app, "at first");
+  await p.keyboard.press("h");
+  const before = await stats(p);
+  for (const [dx, dy] of [[-160, 0], [150, 0], [0, -120], [0, 130], [-90, 70]] as const) {
+    await app.drag({ x: 700, y: 400 }, { x: 700 + dx, y: 400 + dy });
+    await samePicture(app, `panned by ${dx}, ${dy}`);
+  }
+  expect((await stats(p)).parts, "strips were drawn").toBeGreaterThan(before.parts);
+  await p.keyboard.press("v");
+  for (const d of [-500, 900]) { for (let i = 0; i < 3; i++) await app.wheel(650, 380, d); await rested(app); await samePicture(app, `wheel ${d}`); }
+  expect(app.consoleErrors).toEqual([]);
+});

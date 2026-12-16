@@ -353,6 +353,9 @@ export function createCanvasView(d: CanvasViewDeps) {
       if (blendMode || effectReach >= MAX_EFFECT_REACH) break;
     }
     effectsShown = blendShown;
+    // (an adjustment shape makes again what lies round it: then all of that is drawn)
+    let readsRound = false;
+    if (effectReach) for (const id of blended) { const o = doc.get(id); if (o && !o.hidden && isBackdrop(o)) { readsRound = true; break; } }
     // The kept picture (FigCraft's retained rendering): a pan draws the strips it uncovers, an edit its areas, a zoom
     // shows the picture scaled while the new one is drawn a band at a time. (`picture.enabled` off: drawn directly, as the picture check compares.)
     // (what is being moved, resized, written or coloured is drawn in it too, its areas drawn again at each step, as an edit's: the whole view
@@ -389,10 +392,29 @@ export function createCanvasView(d: CanvasViewDeps) {
         if (lettersDrawn.min < Infinity) retained.letters(lettersDrawn.min);
         return pending;
       };
+      /** Whether it is on a sheet drawn as one picture with its effects: all of it makes that picture, wherever it lies. */
+      const adjustedSheet = new Map<string, boolean>();
+      const onAdjusted = (o: CanvasObject): boolean => {
+        if (o.parent === undefined) return false;
+        let yes = adjustedSheet.get(o.parent);
+        if (yes === undefined) {
+          const p = doc.get(o.parent);
+          adjustedSheet.set(o.parent, false); // (a loop in a hand-edited file ends here)
+          adjustedSheet.set(o.parent, (yes = !!p && (adjustsContents(p) || onAdjusted(p))));
+        }
+        return yes;
+      };
+      /** Whether what a thing's effects spread comes into `area`: its layer ends at its reach (`drawAdjusted`), so past that it draws nothing. */
+      const reaches = (po: ProjectedObject, area: { minX: number; minY: number; maxX: number; maxY: number }): boolean => {
+        if (!po.obj.adjust || po.cover || po.rotated || adjustsContents(po.obj) || onAdjusted(po.obj)) return true;
+        const r = reach(po) + 8, b = po.box;
+        return !(b.minX - r > area.maxX || b.maxX + r < area.minX || b.minY - r > area.maxY || b.maxY + r < area.minY);
+      };
       const listArea = (area: { minX: number; minY: number; maxX: number; maxY: number }, at: typeof fc, drawn: { vp: typeof vp }): ProjectedObject[] => {
         const near = effectReach ? { minX: area.minX - effectReach, minY: area.minY - effectReach, maxX: area.maxX + effectReach, maxY: area.maxY + effectReach } : area;
-        const seen = visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true);
-        const list = out ? seen.filter((po) => !out.has(po.obj.id)) : seen;
+        const seen = visibleObjects(doc, index, live && !(out && out.size === live.ids.size) ? editor : null, at, drawn.vp, undefined, undefined, undefined, near, true, effectReach && !readsRound ? { area, whole: onAdjusted } : undefined);
+        const shows = effectReach && !readsRound ? seen.filter((po) => reaches(po, area)) : seen;
+        const list = out ? shows.filter((po) => !out.has(po.obj.id)) : shows;
         for (const po of list) {
           if (po.cover) retained.cover(po.obj.id);
           const e = reach(po);
