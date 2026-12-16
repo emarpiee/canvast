@@ -48,7 +48,8 @@ try {
     for (let k = 0; k < 4; k++) await page.mouse.wheel(0, 120);
     await wait(500);
     await page.keyboard.press("v");
-    await run("select.all");
+    await page.keyboard.press("Control+a");
+    await wait(800);
     const at = await H(() => {
       const h = window.__canvastDebug, w = innerWidth, t = innerHeight;
       for (const id of h.selection()) { const s = h.objectScreen(id), x = s && (s.box.minX + s.box.maxX) / 2, y = s && (s.box.minY + s.box.maxY) / 2; if (s && s.box.maxX - s.box.minX > 5 && x > 0 && x < w * 0.8 && y > 0 && y < t * 0.8 && document.elementFromPoint(x, y)?.id === "canvas") return { x, y }; }
@@ -71,7 +72,7 @@ try {
     const n = await H(() => window.__canvastDebug.objects().length);
     console.log(`copy ${i + 1}: ${was} things, now ${n}; ${Math.round(during * 100)} % of the view grey in the drag, sharp ${sharp + dragged} ms after`);
     say(n > was * 1.9 && during > 0.03 && grey <= 250, `grey for ${grey} ms once let go (${frames} frames seen)`);
-    await run("select.none");
+    await page.keyboard.press("Escape");
     await wait(i ? 4000 : 1500);
   }
   await settled();
