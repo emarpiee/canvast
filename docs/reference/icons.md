@@ -383,3 +383,5 @@ One icon per function: two buttons that do different things never share an icon,
 | `iteration-cw`, `iteration-ccw` | Turn the view right or left (the view controls) |
 | `flip-horizontal` | Mirror the view (the view controls) |
 | `scan-line` | Straighten the view (the view controls) |
+| `spray-can` | An own brush (Styles, the Pen) |
+| `squircle-dashed` | Offset a path (Actions bar, Path tools) |

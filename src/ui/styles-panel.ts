@@ -58,6 +58,8 @@ export interface StylesDeps {
   /** Pattern styles: putting one into the Pattern panel (and making it on what is picked). */
   balloon: { can(): boolean; apply(look: BalloonLook): void };
   /** Saved pens: given to the selected strokes, which follow it, or to the Pen tool; `current`: the tool's, or the first selected stroke's. */
+  /** Draw with it. */
+  brush(item: StyleItem): void;
   pen: { can(): boolean; current(): PenStyle | null; apply(item: StyleItem): void };
   /** Comic page styles (ADR 0206): a comic page selected to lay out. */
   comic: { can(): boolean; apply(style: ComicStyle): void };
@@ -117,7 +119,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
   fileInput.dataset["testid"] = "styles-import";
   panel.appendChild(fileInput);
 
-  const canApply = (kind: string): boolean => (kind === "export" ? true : kind === "ratio" ? deps.ratio.current() !== null : kind === "pattern" ? true : kind === "pen" ? deps.pen.can() : kind === "balloon" ? deps.balloon.can() : kind === "comic" ? deps.comic.can() : kind === "lines3d" ? deps.lines3d.can() : kind === "layout" ? deps.layout.can() : kind === "adjustment" ? deps.adjustment.can() : kind === "text" ? deps.text.count() > 0 : deps.paint.count() > 0 || (kind === "gradient" && deps.map.count() > 0));
+  const canApply = (kind: string): boolean => (kind === "export" ? true : kind === "ratio" ? deps.ratio.current() !== null : kind === "pattern" || kind === "brush" ? true : kind === "pen" ? deps.pen.can() : kind === "balloon" ? deps.balloon.can() : kind === "comic" ? deps.comic.can() : kind === "lines3d" ? deps.lines3d.can() : kind === "layout" ? deps.layout.can() : kind === "adjustment" ? deps.adjustment.can() : kind === "text" ? deps.text.count() > 0 : deps.paint.count() > 0 || (kind === "gradient" && deps.map.count() > 0));
   const kindsShown = STYLE_KINDS;
 
   /** The small pictures of pattern styles, made once for each (the data of a style does not change; an update gets a new key). */
@@ -183,15 +185,16 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
       .map((c, i) => `<div class="pal-row"><button type="button" class="pal-swatch" data-edit-colour="${i}" style="background:${esc(c.c)}" title="Change this colour" aria-label="Change the colour ${esc(c.name || c.c.toUpperCase())}"></button><input class="pal-name" data-colour-name="${i}" value="${esc(c.name ?? "")}" placeholder="${esc(c.c.toUpperCase())}" maxlength="${MAX_NAME}" aria-label="Name of colour ${i + 1}"><button type="button" class="layer-btn" data-remove-colour="${i}" aria-label="Remove ${esc(c.name || c.c.toUpperCase())}" title="Remove"${pal.colours.length < 2 ? " disabled" : ""}>${ICONS.x}</button></div>`)
       .join("")}<div class="pal-actions"><button type="button" class="pal-add" data-add-colour="${esc(item.id)}"${pal.colours.length >= MAX_PALETTE ? " disabled" : ""}>Add colour</button><button type="button" class="pal-done" data-done>Done</button></div></div>`;
 
-  const TAB_ICON: Record<string, string> = { adjustment: ICONS.slidersHorizontal, gradient: ICONS.blend, colour: ICONS.droplet, palette: ICONS.palette, text: ICONS.textStyle, pen: ICONS.penTaper, pattern: ICONS.mountainSnow, balloon: ICONS.speechBalloon, comic: ICONS.comicPanel, lines3d: ICONS.draftingCompass, layout: ICONS.layoutStyles, ratio: ICONS.proportions, export: ICONS.fileCog, exportname: ICONS.fileSignature };
+  const TAB_ICON: Record<string, string> = { adjustment: ICONS.slidersHorizontal, gradient: ICONS.blend, colour: ICONS.droplet, palette: ICONS.palette, text: ICONS.textStyle, pen: ICONS.penTaper, brush: ICONS.ownBrush, pattern: ICONS.mountainSnow, balloon: ICONS.speechBalloon, comic: ICONS.comicPanel, lines3d: ICONS.draftingCompass, layout: ICONS.layoutStyles, ratio: ICONS.proportions, export: ICONS.fileCog, exportname: ICONS.fileSignature };
   /** The short line under each kind in the list of kinds. */
-  const KIND_HINT: Record<string, string> = { adjustment: "From the Adjust panel", gradient: "Blends of colours", colour: "Single colours", palette: "Sets of colours", text: "Size, spacing, colour", pen: "A pen, its size and look", pattern: "A generator and its seed", balloon: "Speech balloon looks", comic: "Pages of comic panels", lines3d: "Line art of 3D views", layout: "Auto layouts of sheets", ratio: "Shapes of sheets and shapes", export: "Choices of Export…", exportname: "File names for Export…" };
+  const KIND_HINT: Record<string, string> = { adjustment: "From the Adjust panel", gradient: "Blends of colours", colour: "Single colours", palette: "Sets of colours", text: "Size, spacing, colour", brush: "Your own items along a line", pen: "A pen, its size and look", pattern: "A generator and its seed", balloon: "Speech balloon looks", comic: "Pages of comic panels", lines3d: "Line art of 3D views", layout: "Auto layouts of sheets", ratio: "Shapes of sheets and shapes", export: "Choices of Export…", exportname: "File names for Export…" };
   const GUIDE: Record<string, string> = {
     adjustment: "Save an adjustment from the Adjust panel of a picture, then click it here to give other pictures the same look.",
     gradient: "A gradient is a blend of colours. Save one from the fill or outline picker, make a new one here, or import a GIMP .ggr file.",
     colour: "Keep the colours you use. Add one here, or save one from any colour picker.",
     palette: "A palette is a set of colours you reuse together, like a brand's.",
     pen: "A pen style is a pen with its size, colour, taper and hand-drawn shake. Take the Pen and set it as you like, save it here, then click it to draw with it again, or to give it to the selected strokes: they follow it when it changes.",
+    brush: "A brush is made of your own items: a leaf, a brick, a stitch. Select them on the canvas, choose Make a brush in the Path tools, then click it here and draw: they are set along your line.",
     pattern: "A pattern style is a generator with its settings and seed. Save one from the Pattern panel, then click it to make the same pattern on the selected sheet or shape.",
     export: "An export preset keeps the Export dialog's choices: format, quality, background, padding, resolution and size. Choose one in the dialog's Preset list.",
     exportname: "A name format names exported files: words and tokens such as {name}, {n} for the number, {w} and {h} for the size. Save one from the Export dialog; it is offered there next time, and goes with the workspace's backups.",
@@ -395,6 +398,7 @@ export function mountStylesPanel(host: HTMLElement, editor: EditorState, styles:
     if (to && (item.kind === "colour" || item.kind === "gradient")) return void deps.paint.apply(item.data as Paint, item.name, to, false, item.id);
     if (item.kind === "adjustment") deps.adjustment.apply(item);
     else if (item.kind === "pen") deps.pen.apply(item);
+    else if (item.kind === "brush") deps.brush(item);
     else if (item.kind === "text") deps.text.apply(item.data as TextLook, item.name);
     else if (item.kind === "pattern") deps.pattern.apply(item.data as PatternData, item.name);
     else if (item.kind === "balloon") deps.balloon.apply(item.data as BalloonLook);

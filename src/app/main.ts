@@ -214,6 +214,7 @@ import { formatRatio, parseRatio } from "./export-size";
 import { setColourStyles } from "../ui/colour-popover";
 import { setTextureHooks, textureHooks } from "../ui/texture-editor";
 import { createTextureHooks } from "./texture-actions";
+import type { Brush } from "../doc/brush";
 import type { Adjust } from "../doc/adjust";
 import { downloadSelection, pickedFiles } from "./download";
 import { mountCommandPalette } from "../ui/command-palette";
@@ -1469,6 +1470,13 @@ async function start(): Promise<void> {
           asChange("Apply a style", () => commitPaint(doc, editor, where === "both" ? { fill: paint, stroke: paint } : where === "stroke" ? { stroke: paint } : { fill: paint }, link));
         })(),
     },
+    brush: (item) => {
+      const { parts: _p, colours: _c, ...set } = item.data as Brush, { editor } = partsInUse();
+      editor.ownBrush = { id: item.id, name: item.name, set };
+      if (editor.tool !== "pen") editor.setTool("pen");
+      editor.message = `Drawing with “${item.name}”. Choose a pen to go back.`;
+      editor.changed();
+    },
     pen: {
       can: () => { const { doc, editor } = partsInUse(); return editor.tool === "pen" || [...editor.selection].some((id) => doc.get(id)?.kind === "stroke"); },
       current: () => {
@@ -1480,6 +1488,7 @@ async function start(): Promise<void> {
       apply: (item) => {
         const { doc, editor } = partsInUse(), s = item.data as PenStyle;
         if (editor.tool === "pen") {
+          editor.ownBrush = null;
           (editor.penKind = s.kind), (editor.penTaper = s.taper ?? null), (editor.penWobble = s.wobble ?? 0), (editor.penWidthPx = Math.min(128, Math.max(0.5, s.widthPx / HAND_WIDTH[s.kind])));
           if (s.color) editor.penColor = s.color;
           return editor.changed();
@@ -2304,6 +2313,7 @@ async function start(): Promise<void> {
       bake: () => bakePicture(doc, editor, filesAssets, (shot) => storeFrame(assets, session, settings, shot)),
       photoCraft: PHOTOCRAFT_FEATURES.entry.canvasPictures && photoCraft.available ? { run: (anchor, how) => photoCraft.editSelection(anchor, how), offered: () => photoCraft.offered() } : null,
       svgPicture: () => svgPictures().length > 0,
+      palettes: () => session.styles.of("palette").map((x) => ({ id: x.id, name: x.name })),
       vectorise: async () => {
         const pics = svgPictures(), texts = new Map<string, string>();
         for (const hash of new Set(pics.map((o) => o.assetId))) {
@@ -3391,6 +3401,11 @@ async function start(): Promise<void> {
     styledPaints,
     stylesOf: (o) => stylesTold(o, session.styles),
     picture: (t, w, h, bg) => renderExport({ doc, index, assets: filesAssets, theme, ...(within ? { within } : {}) }, t, w, h, bg === "canvas" ? (theme.background as Background) : bg),
+    palette: (id) => { const p = session.styles.items.find((x) => x.id === id && x.kind === "palette"); return p ? (p.data as { colours: Array<{ c: string }> }).colours.map((x) => x.c) : null; },
+    brushes: {
+      of: (id) => session.styles.of("brush").find((x) => x.id === id) ?? null,
+      save: async (name, b) => (session.readOnly ? null : saveStyle("brush", name, b)),
+    },
     placePicture: async (file, at, sheet, own) => {
       if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
       const at0 = session.current?.canvasId;

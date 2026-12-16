@@ -608,3 +608,48 @@ export function parseSvg(text: string): SvgImport | null {
   return { shapes, holders, masks, left: [...left], box };
 }
 
+/** A line of words in an SVG: where its baseline starts (or its middle or end, `anchor`), in the units its shapes are in. */
+export interface SvgText { words: string; x: number; y: number; size: number; colour: string; opacity: number; /** Radians. */ turn: number; anchor: "start" | "middle" | "end"; family: string; bold: boolean; italic: boolean; name?: string }
+/** The texts of an SVG, line by line (a `<tspan>` with a place of its own starts one); those in a symbol, a pattern or a mask are not. */
+export function svgTexts(text: string): SvgText[] {
+  const root = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+  if (!root || root.localName !== "svg") return [];
+  const own = (el: Element, k: string): string => (new RegExp(`(?:^|;)\\s*${k}\\s*:\\s*([^;]+)`).exec(el.getAttribute("style") ?? "")?.[1] ?? el.getAttribute(k) ?? "").trim();
+  const said = (el: Element | null, k: string): string => { for (let e = el; e; e = e.parentElement) { const v = own(e, k); if (v && v !== "inherit") return v; } return ""; };
+  const out: SvgText[] = [];
+  for (const el of root.querySelectorAll("text")) {
+    if (el.closest("defs, symbol, pattern, mask, clipPath, marker") || out.length >= 500) continue;
+    let m = IDENTITY, opacity = 1, hidden = false;
+    const up: Element[] = [];
+    for (let e: Element | null = el; e && e !== root; e = e.parentElement) up.unshift(e);
+    for (const e of up) (m = mul(m, parseTransform(e.getAttribute("transform")))), (opacity *= Math.min(1, Math.max(0, parseFloat(own(e, "opacity") || "1")))), (hidden ||= own(e, "display") === "none");
+    if (hidden) continue;
+    let x = len(el.getAttribute("x")), y = len(el.getAttribute("y")), words = "", from: Element = el;
+    const size = (e: Element): number => { const v = said(e, "font-size"), n = parseFloat(v); return n > 0 ? (/r?em$/.test(v) ? n * 16 : n) : 16; };
+    const end = (): void => {
+      const w = words.replace(/\s+/g, " ").trim();
+      words = "";
+      if (!w) return;
+      const fill = said(from, "fill"), raw = fill === "none" ? said(from, "stroke") : fill, c = cssColour(raw || "black") ?? "#000000", a = parseFloat(said(from, "fill-opacity") || "1"), at = said(from, "text-anchor"), weight = said(from, "font-weight"), name = (el.id || el.closest("g[id]")?.id) ?? "";
+      out.push({ words: w, x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5], size: size(from) * Math.hypot(m[2], m[3]), colour: fade(c, Number.isFinite(a) ? a : 1), opacity: opacity || 0.01, turn: Math.atan2(m[1], m[0]), anchor: at === "middle" || at === "end" ? at : "start", family: said(from, "font-family").split(",")[0]!.replace(/['"]/g, "").trim(), bold: weight === "bold" || parseInt(weight, 10) >= 600, italic: /italic|oblique/.test(said(from, "font-style")), ...(name ? { name } : {}) });
+    };
+    const walk = (e: Element): void => {
+      for (const n of e.childNodes) {
+        if (n.nodeType === 3) { if (!words.trim()) from = e; words += n.textContent ?? ""; continue; }
+        if (!(n instanceof Element) || n.localName !== "tspan") continue;
+        if (n.hasAttribute("x") || n.hasAttribute("y") || n.hasAttribute("dy")) { end(); if (n.hasAttribute("x")) x = len(n.getAttribute("x")); if (n.hasAttribute("y")) y = len(n.getAttribute("y")); const dy = n.getAttribute("dy"); if (dy) y += /em$/.test(dy) ? parseFloat(dy) * size(n) : len(dy); }
+        walk(n);
+      }
+    };
+    walk(el);
+    end();
+  }
+  return out;
+}
+/** The page an SVG is drawn on: its viewBox, or its width and height; null: it says none. */
+export function svgPage(text: string): { x: number; y: number; w: number; h: number } | null {
+  const root = new DOMParser().parseFromString(text, "image/svg+xml").documentElement, vb = (root?.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
+  if (vb.length === 4 && vb.every(Number.isFinite) && vb[2]! > 0 && vb[3]! > 0) return { x: vb[0]!, y: vb[1]!, w: vb[2]!, h: vb[3]! };
+  const [w, h] = ["width", "height"].map((k) => parseFloat(root?.getAttribute(k) ?? "")) as [number, number];
+  return w > 0 && h > 0 ? { x: 0, y: 0, w, h } : null;
+}

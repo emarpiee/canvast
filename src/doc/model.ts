@@ -203,7 +203,9 @@ const validGen = (g: unknown): g is GenInfo => {
 };
 
 /** Blend modes offered (the canvas's `globalCompositeOperation` names); absent on an object = normal. */
-export const BLEND_MODES = ["multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion"] as const;
+export const BLEND_MODES = ["multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "plus-lighter"] as const;
+/** A blend mode as a 2D drawing surface names it. */
+export const drawnBlend = (b: BlendMode): GlobalCompositeOperation => (b === "plus-lighter" ? "lighter" : b);
 export type BlendMode = (typeof BLEND_MODES)[number];
 
 /** Most in-canvas tags on one object, and the longest one. */

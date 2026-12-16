@@ -4,6 +4,7 @@
  * To add a kind (a colour palette, a stroke, a text style...) add one object there and offer a way to save and apply it; the storage, the
  * sidebar card of the Assets view (rows, rename, delete) and the unknown-kind safety need nothing more.
  */
+import { type Brush, cleanBrush } from "../doc/brush";
 import { PEN_KINDS, type PenKind, TAPERS, type Taper } from "../doc/pen-line";
 import { BODIES, validLook, type BalloonLook } from "../doc/balloon-geometry";
 import { validComicStyle, type ComicStyle } from "../doc/comic";
@@ -225,6 +226,18 @@ export const PEN_STYLE_KIND: StyleKind = {
   look: (d) => ({ swatches: (d as PenStyle).color ? [(d as PenStyle).color!] : [] }),
 };
 
+/** An own brush: items kept small, set again and again along a line (doc/brush.ts). */
+export const BRUSH_KIND: StyleKind = {
+  id: "brush",
+  label: "Brush",
+  plural: "Brushes",
+  empty: "None yet. Select what it is made of, then Path tools > Make a brush.",
+  howTo: "Click one to draw with it.",
+  validate: (d) => cleanBrush(d),
+  summary: (d) => { const b = d as Brush; return [plural(b.parts.length, "item"), b.scatter ? "scattered" : "", b.turn ? "turned" : "", b.vary ? "sizes differ" : ""].filter(Boolean).join(" · "); },
+  look: (d) => ({ swatches: [...new Set([...((d as Brush).colours ?? []), ...(d as Brush).parts.flatMap((p) => ("sub" in p ? [p.look["fill"], p.look["stroke"]] : []))].filter((c): c is string => typeof c === "string" && c.startsWith("#")))].slice(0, 6) }),
+};
+
 /** An export preset: the format, quality, background, unit, resolution, padding and size of the Export dialog, to choose there again. */
 export const EXPORT_KIND: StyleKind = {
   id: "export",
@@ -286,7 +299,7 @@ export const COMIC_KIND: StyleKind = {
   summary: (d) => `${plural((d as ComicStyle).panels.length, "panel")} · ${formatRatio((d as ComicStyle).ratio)}`,
 };
 
-export const STYLE_KINDS: readonly StyleKind[] = [ADJUSTMENT_KIND, GRADIENT_KIND, COLOUR_KIND, PALETTE_KIND, TEXT_KIND, PATTERN_KIND, BALLOON_KIND, COMIC_KIND, LINE_STYLE_KIND, PEN_STYLE_KIND, LAYOUT_STYLE_KIND, RATIO_KIND, EXPORT_KIND, EXPORT_NAME_KIND];
+export const STYLE_KINDS: readonly StyleKind[] = [ADJUSTMENT_KIND, GRADIENT_KIND, COLOUR_KIND, PALETTE_KIND, TEXT_KIND, PATTERN_KIND, BALLOON_KIND, COMIC_KIND, LINE_STYLE_KIND, PEN_STYLE_KIND, BRUSH_KIND, LAYOUT_STYLE_KIND, RATIO_KIND, EXPORT_KIND, EXPORT_NAME_KIND];
 
 export const kindById = (id: string): StyleKind | undefined => STYLE_KINDS.find((k) => k.id === id);
 

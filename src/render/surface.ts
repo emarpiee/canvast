@@ -1,5 +1,5 @@
 /**
- * The surface of a material over what an object is filled with (noise, paper, canvas, wool, denim, leather): a tile of lights and darks made
+ * The surface of a material over what an object is filled with (noise, paper, canvas, wool, leather, straw, wood, brick and more): a tile of lights and darks made
  * once from a seed, laid over the object's own pixels and turned with it. A share of the object's size, so it grows with it at any zoom.
  */
 import type { Adjust, SurfaceKind } from "../doc/adjust";
@@ -64,9 +64,44 @@ export function surfaceHeights(kind: SurfaceKind, seed: number): Float32Array {
       }
     }
     each((x, y) => out[y * TILE + x]! * 0.75 + clump(x, y) * 0.05 + fuzz(x, y) * 0.3);
+  } else if (kind === "straw") {
+    // flat strands, three side by side, over and under three others
+    const N = 8, S = 3, grainA = bumps(rnd, 6, 170), grainB = bumps(rnd, 170, 6), lone = Float32Array.from({ length: N * N * S }, () => rnd() - 0.5);
+    each((x, y) => {
+      const i = Math.floor((x / TILE) * N), j = Math.floor((y / TILE) * N), over = (i + j) % 2 === 0, u = ((x / TILE) * N) % 1, v = ((y / TILE) * N) % 1, across = over ? v : u, along = over ? u : v, k = Math.min(S - 1, Math.floor(across * S)), s = (across * S) % 1;
+      return (0.35 + 0.65 * Math.sin(s * Math.PI) ** 0.5) * (0.35 + 0.65 * Math.sin(along * Math.PI) ** 0.6) * 1.5 - 0.95 + lone[(j * N + i) * S + k]! * 0.35 + (over ? grainA(x, y) : grainB(x, y)) * 0.22;
+    });
+  } else if (kind === "wood") {
+    // long grain, drawn out and waved, with pores along it
+    const wave = bumps(rnd, 3, 5), slow = bumps(rnd, 2, 9), pores = bumps(rnd, 14, 200), fine = bumps(rnd, 8, 128);
+    each((x, y) => Math.sin(((y / TILE) * 9 + wave(x, y) * 0.55 + slow(x, y) * 0.5) * 2 * Math.PI) * 0.42 + fine(x, y) * 0.35 - Math.max(0, pores(x, y) - 0.45) * 1.1);
+  } else if (kind === "brick") {
+    // rows of bricks, each its own tone, the joints low
+    const R = 8, C = 4, tone = Float32Array.from({ length: R * C }, () => rnd() - 0.5), rough = bumps(rnd, 90, 90), edge = bumps(rnd, 40, 40);
+    each((x, y) => {
+      const v = (y / TILE) * R, j = Math.floor(v), u = (x / TILE) * C + (j % 2) / 2, i = Math.floor(u) % C, dx = Math.min(u % 1, 1 - (u % 1)) / C, dy = Math.min(v % 1, 1 - (v % 1)) / R, d = Math.min(dx, dy) * TILE + edge(x, y) * 0.9;
+      return d < 1.6 ? -0.85 + rough(x, y) * 0.15 : Math.min(1, (d - 1.6) / 2) * (0.15 + tone[j * C + i]! * 0.7) + rough(x, y) * 0.3;
+    });
+  } else if (kind === "concrete") {
+    const a = bumps(rnd, 5, 5), b = bumps(rnd, 18, 18), c = bumps(rnd, 170, 170), holes = bumps(rnd, 44, 44);
+    each((x, y) => a(x, y) * 0.25 + b(x, y) * 0.22 + c(x, y) * 0.25 - Math.max(0, holes(x, y) - 0.62) * 3);
+  } else if (kind === "metal") {
+    const long = bumps(rnd, 3, 256), short = bumps(rnd, 12, 200), sheen = bumps(rnd, 1, 4);
+    each((x, y) => long(x, y) * 0.5 + short(x, y) * 0.3 + sheen(x, y) * 0.3);
+  } else if (kind === "rust") {
+    const a = bumps(rnd, 6, 6), b = bumps(rnd, 16, 16), c = bumps(rnd, 50, 50), d = bumps(rnd, 180, 180);
+    each((x, y) => { const t = a(x, y) * 0.6 + b(x, y) * 0.5 + c(x, y) * 0.3; return (t > 0 ? -0.55 - t * 0.3 : 0.15) + c(x, y) * 0.35 + d(x, y) * 0.35; });
+  } else if (kind === "marble") {
+    // thin dark veins where a folded wave crosses nothing
+    const a = bumps(rnd, 3, 3), b = bumps(rnd, 7, 7), c = bumps(rnd, 18, 18), soft = bumps(rnd, 4, 4);
+    each((x, y) => { const t = Math.abs(Math.sin(((x + y) / TILE + a(x, y) * 0.8 + b(x, y) * 0.35 + c(x, y) * 0.1) * 2 * Math.PI)); return 0.22 + soft(x, y) * 0.2 - Math.max(0, 1 - t * 5) * 0.95 - Math.max(0, 1 - t * 1.6) * 0.25; });
+  } else if (kind === "water") {
+    // light drawn together in a net of bright lines
+    const a = bumps(rnd, 5, 7), b = bumps(rnd, 9, 12), c = bumps(rnd, 6, 9);
+    each((x, y) => { const t = 1 - Math.abs(a(x, y) * 0.7 + b(x, y) * 0.5), u = 1 - Math.abs(c(x, y) * 0.8 - b(x, y) * 0.4); return t ** 9 * 0.8 + u ** 12 * 0.5 - 0.35; });
   } else {
-    // leather: small raised cells with creases between them
-    const N = 22, px: number[] = [], py: number[] = [], fine = bumps(rnd, 120, 120), broad = bumps(rnd, 8, 8);
+    // leather: small raised cells with creases between them; skin: far finer and softer ones, with pores
+    const N = kind === "skin" ? 44 : 22, px: number[] = [], py: number[] = [], fine = bumps(rnd, 120, 120), broad = bumps(rnd, 8, 8);
     for (let i = 0; i < N * N; i++) px.push((i % N) + 0.15 + rnd() * 0.7), py.push(Math.floor(i / N) + 0.15 + rnd() * 0.7);
     each((x, y) => {
       const u = (x / TILE) * N, v = (y / TILE) * N, ci = Math.floor(u), cj = Math.floor(v);
@@ -77,9 +112,12 @@ export function surfaceHeights(kind: SurfaceKind, seed: number): Float32Array {
         else if (d < b) b = d;
       }
       const edge = Math.min(1, (b - a) / 0.3);
+      if (kind === "skin") return edge * 0.22 - (1 - edge) * 0.3 - Math.max(0, 0.16 - a) * 2.4 * (px[cj * N + ci]! % 1 > 0.5 ? 1 : 0) + fine(x, y) * 0.1 + broad(x, y) * 0.12;
       return edge * (0.5 - a * 0.35) - (1 - edge) * 0.95 + fine(x, y) * 0.12 + broad(x, y) * 0.15;
     });
   }
+  // (neither lighter nor darker in all; the first ones are as they were)
+  if (!["noise", "paper", "canvas", "wool", "denim", "leather"].includes(kind)) { const mean = out.reduce((p, q) => p + q, 0) / out.length; for (let i = 0; i < out.length; i++) out[i]! -= mean; }
   return out;
 }
 

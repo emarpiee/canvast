@@ -5,6 +5,7 @@
  * graphics card (the pixels are never read back, so zooming stays smooth); where the canvas has no `filter` they are made on the pixels. Blur and
  * shadows are shares of the object's whole size on screen, so zooming does not change how they look.
  */
+import { drawnBlend } from "../doc/model";
 import type { Adjust } from "../doc/adjust";
 import { SHADOW_OFFSET, SHADOW_SOFT, hasShadow, layersOf, needsPixels, reachFraction, shadowOf } from "../doc/adjust";
 import type { ProjectedObject } from "./projection";
@@ -188,7 +189,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = alpha;
-  if (po.obj.blend) ctx.globalCompositeOperation = po.obj.blend;
+  if (po.obj.blend) ctx.globalCompositeOperation = drawnBlend(po.obj.blend);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(shown, 0, 0, w, h, x0, y0, w * s, h * s);

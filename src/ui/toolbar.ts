@@ -43,6 +43,7 @@ import type { LayoutCommand } from "../app/actions";
 import type { AlignKey, SortKey } from "../doc/arrange";
 import type { PenKind } from "../interaction/pens";
 import { ICONS } from "./icons";
+import { brushOptions } from "../doc/brush";
 import { TOOL_COMMAND, TOOL_ORDER } from "../settings/shortcuts";
 import { newInk, swatchBackground } from "../render/ink";
 import { penFromSlider, sliderFromPen } from "../interaction/pen-width";
@@ -201,6 +202,8 @@ const TOOLS: Array<{ tool: Tool; icon: string; label: string; key: string }> = [
   { tool: "reshape", icon: ICONS.reshape, label: "Reshape", key: "R" },
 ];
 
+/** An own brush's choices: how far apart, off the line, turned, and how the sizes and opacities differ. */
+const BRUSH_SLIDERS = [["spacing", "Brush spacing", 400], ["scatter", "Scatter", 300], ["turn", "Random turn", 180], ["vary", "Sizes differ", 95], ["fade", "Opacities differ", 95]] as const;
 const PEN_MENU: Array<{ id: PenKind; label: string; title: string; icon: string }> = [
   { id: "fine", label: "Fine pen", title: "Fine pen: a clean line of one width", icon: ICONS.penTool },
   { id: "pencil", label: "Pencil", title: "Pencil: grainy, darker where pressed", icon: ICONS.pencilLine },
@@ -304,7 +307,7 @@ const BAR_COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ...TOOL_ORDER.map((t) => [`[data-tool="${t}"]`, TOOL_COMMAND[t]] as const),
   ["[data-scale-tool]", "tool.scale"], ["[data-scale-by]", "item.scale"],
   ["[data-bookmarks]", "panel.bookmarks"], ["[data-styles]", "panel.styles"], ["[data-tags]", "panel.tags"], ["[data-layers]", "panel.layers"], ["[data-pattern-panel]", "panel.pattern"], ["[data-adjust-panel]", "panel.adjust"],
-  ["[data-size]", "tools.set"], ["[data-shape-width]", "tools.set"], ["[data-sides]", "tools.set"], ["[data-comic-opt]", "comic.setOption"], ["[data-comic-save]", "comic.saveStyle"], ["[data-tips]", "tools.set"], ["[data-width]", "tools.set"], ["[data-eraser-size]", "tools.set"], ["[data-reshape-size]", "tools.set"], ["[data-reshape-strength]", "tools.set"], ["[data-reshape]", "tools.choose"], ["[data-strength]", "tools.set"],
+  ["[data-size]", "tools.set"], ["[data-shape-width]", "tools.set"], ["[data-sides]", "tools.set"], ["[data-comic-opt]", "comic.setOption"], ["[data-comic-save]", "comic.saveStyle"], ["[data-tips]", "tools.set"], ["[data-width]", "tools.set"], ["[data-eraser-size]", "tools.set"], ["[data-reshape-size]", "tools.set"], ["[data-brush]", "tools.set"], ["[data-brush-follow]", "tools.toggle"], ["[data-reshape-strength]", "tools.set"], ["[data-reshape]", "tools.choose"], ["[data-strength]", "tools.set"],
   ["[data-stab]", "tools.toggle"], ["[data-pen-taper]", "tools.choose"], ["[data-pen-wobble-on]", "tools.set"], ["[data-pen-wobble]", "tools.set"], ["[data-erase-parts]", "tools.toggle"], ["[data-erase-groups]", "tools.toggle"], ["[data-box-axis]", "tools.toggle"], ["[data-ignore-fill]", "tools.toggle"], ["[data-snap]", "tools.toggle"], ["[data-follow]", "tools.toggle"], ["[data-lock-radius]", "tools.toggle"], ["[data-lock]", "tools.toggle"],
   ["[data-pen-kind]", "tools.choose"], ["[data-shape-kind]", "tools.choose"], ["[data-color]", "tools.choose"], ["[data-colour-open]", "tools.choose"], ["[data-filter]", "tools.choose"],
   ["[data-mask-ink=show]", "mask.paintWhite"], ["[data-mask-ink=hide]", "mask.paintBlack"], ["[data-mask-ink=done]", "mask.paintDone"],
@@ -467,6 +470,10 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         <button type="button" class="stab" data-pen-wobble-on aria-pressed="false" aria-label="Hand-drawn" title="Hand-drawn: the line shakes a little">${ICONS.penWobble}</button>
         <input type="range" class="size" data-pen-wobble min="1" max="100" step="1" aria-label="Hand-drawn strength" title="How much it shakes" hidden>
       </div>
+      <div class="tb-group tb-options" data-for="pen" data-own-brush role="group" aria-label="Brush">
+        ${BRUSH_SLIDERS.map(([k, label, max]) => `<input type="range" class="size" data-brush="${k}" min="${k === "spacing" ? 5 : 0}" max="${max}" step="1" aria-label="${label}" title="${label}">`).join("")}
+        <button type="button" class="stab" data-brush-follow aria-pressed="true" aria-label="Follow the line" title="Turned with the line">${ICONS.route}</button>
+      </div>
       <div class="tb-group tb-options" data-for="pen" role="group" aria-label="Smooth">
         <button type="button" class="stab" data-stab aria-pressed="false" aria-label="Stabilizer" title="Stabilizer: smooths wobble">${ICONS.waves}</button>
         <input type="range" class="size" data-strength min="1" max="100" step="1" aria-label="Stabilizer strength" title="Stabilizer strength (rope length)" hidden>
@@ -559,6 +566,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     ['.tb-group[aria-label="Size"][data-for="pen select"], .tb-group[aria-label="Line"][data-for="pen"], .tb-group[aria-label="Smooth"], .tb-group[aria-label="Keep size"]', "brush"],
     ['.tb-group[data-for="eraser"]', "eraser"],
     ['.tb-group[data-for="reshape"]', "reshape"],
+    ["[data-own-brush]", "ownbrush"],
     ['.tb-group[data-for="lasso"]', "lasso"],
   ]);
   // The colours of a selection are a second bar of their own, just under this one (the same bar component, ADR 0128).
@@ -612,8 +620,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     "maxLines: a number or null", "trim, kerning: true or false", 'features: ["liga"]', 'axes: {"wght": 600}', 'card: null or {"fill": "#rrggbb", "pad": em, "radius": em}', "list, decoration, pathOpts, shapeOpts: as the text bar sets them",
   ].join("; ");
   const LAYOUT_KEYS = ["flow", "gap", "pad", "align", "justify", "hug", "columns", "cols", "rows", "columnsBy", "rowHeight", "sort"] as const;
-  const TOOL_OPTIONS = ["penWidth", "penWobble", "shapeWidth", "sides", "tips", "eraser", "reshapeSize", "reshapeStrength", "stabilizer"] as const;
-  const TOGGLES = ["stabilizer", "eraseParts", "eraseGroups", "alignBox", "ignoreFill", "snap", "followZoom", "lockRadius", "lockWidth"] as const;
+  const TOOL_OPTIONS = ["penWidth", "penWobble", "shapeWidth", "sides", "tips", "eraser", "reshapeSize", "reshapeStrength", "brushSpacing", "brushScatter", "brushTurn", "brushVary", "brushFade", "stabilizer"] as const;
+  const TOGGLES = ["stabilizer", "eraseParts", "eraseGroups", "alignBox", "ignoreFill", "snap", "followZoom", "lockRadius", "lockWidth", "brushFollow"] as const;
   const setToolOption = (name: (typeof TOOL_OPTIONS)[number], v: number, keep: boolean): void => {
     if (name === "penWidth") {
       editor.penWidthPx = v;
@@ -631,6 +639,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       if (name === "sides") editor.shapeSides = Math.round(v);
       else editor.shapeTips = Math.round(v);
     } else if (name === "eraser") editor.eraserPx = v;
+    else if (name.startsWith("brush")) { if (editor.ownBrush) editor.ownBrush = { ...editor.ownBrush, set: brushOptions({ ...editor.ownBrush.set, [name.slice(5).toLowerCase()]: v }) }; }
     else if (name === "reshapeSize") editor.reshapePx = Math.min(1000, Math.max(4, v));
     else if (name === "reshapeStrength") editor.reshapeStrength = Math.min(100, Math.max(1, v));
     else editor.stabilizer = { ...editor.stabilizer, strength: v };
@@ -683,6 +692,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       const n = o["name"] as (typeof TOGGLES)[number];
       if (n === "stabilizer") editor.stabilizer = { ...editor.stabilizer, on: !editor.stabilizer.on };
       else if (n === "lockWidth") editor.lock = editor.lock ? null : { ...actions.depth(), px: editor.penWidthPx }; // (a new size is the new reference)
+      else if (n === "brushFollow") { if (editor.ownBrush) editor.ownBrush = { ...editor.ownBrush, set: { ...editor.ownBrush.set, follow: !editor.ownBrush.set.follow } }; }
       else if (n === "eraseGroups") editor.eraseWholeGroups = !editor.eraseWholeGroups;
       else if (n === "ignoreFill") editor.ignoreFilling = !editor.ignoreFilling;
       else editor[n] = !editor[n];
@@ -699,6 +709,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       if (o["name"] === "penKind") {
         if (!PEN_MENU.some((k) => k.id === v)) return { ok: false, error: `"value" is one of ${PEN_MENU.map((k) => k.id).join(", ")}.` };
         editor.penKind = v as PenKind;
+        editor.ownBrush = null;
       } else if (o["name"] === "penTaper") {
         if (!TAPER_NAMES.some(([k]) => k === v)) return { ok: false, error: `"value" is one of ${TAPER_NAMES.map(([k]) => k).join(", ")}.` };
         editor.penTaper = v === "none" ? null : (v as typeof editor.penTaper);
@@ -1339,6 +1350,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     });
   };
 
+  for (const [k] of BRUSH_SLIDERS) q<HTMLInputElement>(`[data-brush="${k}"]`)!.addEventListener("input", (e) => void pressCommand("tools.set", { name: `brush${k[0]!.toUpperCase()}${k.slice(1)}`, value: Number((e.target as HTMLInputElement).value) }));
   for (const [sel, name] of [["[data-reshape-size]", "reshapeSize"], ["[data-reshape-strength]", "reshapeStrength"]] as const) q<HTMLInputElement>(sel)!.addEventListener("input", (e) => void pressCommand("tools.set", { name, value: Number((e.target as HTMLInputElement).value) }));
   q<HTMLInputElement>("[data-eraser-size]")!.addEventListener("input", (e) => void pressCommand("tools.set", { name: "eraser", value: Number((e.target as HTMLInputElement).value) }));
   q<HTMLSelectElement>("[data-pen-taper]")!.addEventListener("change", (e) => void pressCommand("tools.choose", { name: "penTaper", value: (e.target as HTMLSelectElement).value }));
@@ -1425,6 +1437,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       pressCommand("tools.toggle", { name: "lockWidth" });
     } else if (d["filter"]) {
       pressCommand("tools.choose", { name: "lassoFilter", value: d["filter"] });
+    } else if (d["brushFollow"] !== undefined) {
+      pressCommand("tools.toggle", { name: "brushFollow" });
     } else if (d["reshape"]) {
       pressCommand("tools.choose", { name: "reshape", value: d["reshape"] });
     } else if (d["action"] === "import") pressCommand("canvas.importFiles");
@@ -1467,8 +1481,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       }
     };
     flyAt("shape", "shape", editor.tool === "shape" || editor.tool === "path", editor.tool === "path" ? ICONS.pathTool : (SHAPE_MENU.find((k) => k.id === editor.shapeKind)?.icon ?? ICONS.shapeTool));
-    flyAt("pen", "pen", editor.tool === "pen", PEN_MENU.find((k) => k.id === editor.penKind)?.icon ?? ICONS.pencil);
-    for (const b of qa<HTMLElement>("[data-pen-kind]")) b.setAttribute("aria-checked", String(b.dataset["penKind"] === editor.penKind));
+    flyAt("pen", "pen", editor.tool === "pen", editor.ownBrush ? ICONS.ownBrush : PEN_MENU.find((k) => k.id === editor.penKind)?.icon ?? ICONS.pencil);
+    for (const b of qa<HTMLElement>("[data-pen-kind]")) b.setAttribute("aria-checked", String(!editor.ownBrush && b.dataset["penKind"] === editor.penKind));
     q<HTMLElement>("[data-colour-chip]")!.style.background = newInk(editor.penColor);
     for (const b of qa<HTMLElement>("[data-shape-kind]")) b.setAttribute("aria-checked", String(editor.tool === "shape" && b.dataset["shapeKind"] === editor.shapeKind));
     const sides = q<HTMLInputElement>("[data-sides]")!;
@@ -1690,6 +1704,12 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     const es = q<HTMLInputElement>("[data-eraser-size]")!;
     if (free(es)) es.value = String(editor.eraserPx);
     q<HTMLElement>("[data-eraser-out]")!.textContent = `${editor.eraserPx} px`;
+    const brush = editor.ownBrush;
+    q<HTMLElement>("[data-own-brush]")!.toggleAttribute("data-off", editor.tool === "pen" && !brush);
+    if (brush) {
+      for (const [k] of BRUSH_SLIDERS) { const r = q<HTMLInputElement>(`[data-brush="${k}"]`)!; if (free(r)) r.value = String(brush.set[k]); }
+      q<HTMLElement>("[data-brush-follow]")!.setAttribute("aria-pressed", String(brush.set.follow));
+    }
     const rs = q<HTMLInputElement>("[data-reshape-size]")!, rk = q<HTMLInputElement>("[data-reshape-strength]")!;
     if (free(rs)) rs.value = String(editor.reshapePx);
     if (free(rk)) rk.value = String(editor.reshapeStrength);

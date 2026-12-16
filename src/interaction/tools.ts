@@ -883,6 +883,8 @@ export function attachTools(
 
   /** Where the last stroke ended (its frame and world point): a Shift-press of the pen draws a straight line on from it. */
   let penEnd: { frame: Frame; at: WorldPoint } | null = null;
+  /** An own brush is so many times as large as the pen's size. */
+  const BRUSH_SIZE = 10;
   const commitPen = (): void => {
     const pieces = [...editor.draftDone, ...(editor.draft ? [editor.draft] : [])];
     editor.draft = null;
@@ -890,6 +892,13 @@ export function attachTools(
     if (!pieces.length || pieces[pieces.length - 1]!.points.length < 2) return;
     const last = pieces[pieces.length - 1]!, n = last.points.length;
     penEnd = { frame: last.frame, at: { x: D.add(last.anchor.x, D.shift(D.fromNumber(last.points[n - 2]!), last.unit)), y: D.add(last.anchor.y, D.shift(D.fromNumber(last.points[n - 1]!), last.unit)) } };
+    if (editor.ownBrush && !editor.maskEdit && !hooks.noDoubleClick) {
+      // (an own brush: its items along the line, made by the command an agent has too)
+      const line = pieces.flatMap((d) => { const o: number[][] = []; for (let i = 0; i < d.points.length; i += 2) { const cam = cameraIn(view.frameCamera, d.frame); if (!cam) continue; const p = worldToScreen(cam, view.viewport, { x: D.add(d.anchor.x, D.shift(D.fromNumber(d.points[i]!), d.unit)), y: D.add(d.anchor.y, D.shift(D.fromNumber(d.points[i + 1]!), d.unit)) }), press = d.pressure?.[i / 2] ?? 0; o.push(press ? [p.x, p.y, press] : [p.x, p.y]); } return o; });
+      if (!line.length) return;
+      const sheet = sheetStart ?? CANVAS, { push, radius } = inSheet(sheet, { push: line, radius: editor.penWidthPx * BRUSH_SIZE });
+      return void pressCommand("brush.paint", { brush: editor.ownBrush.id, points: (push as number[][]).map((p, i) => (line[i]!.length > 2 ? [p[0], p[1], line[i]![2]] : p)), size: radius, ...editor.ownBrush.set, sheet });
+    }
     const z = doc.topZ();
     const grouped = penObjects(doc, pieces, z, sheetStart);
     if (!grouped.length) return;

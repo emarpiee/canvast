@@ -455,6 +455,58 @@ test("the view turned and mirrored: what is seen is what is clicked and drawn on
   expect(app.consoleErrors).toEqual([]);
 });
 
+test("an own brush: items kept as a style, painted along a line by command and by the Pen, light when it is one shape (GG8)", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; error?: string }>;
+  const count = () => p.evaluate(() => window.__canvastDebug.objects().length);
+  const leaf = (await run("item.create", { kind: "ellipse", x: 420, y: 120, w: 40, h: 16, fill: "#2e7d32" })).made![0]!, vein = (await run("item.create", { kind: "rect", x: 424, y: 127, w: 32, h: 2, fill: "#a5d6a7" })).made![0]!;
+  const one = await run("brush.save", { ids: [leaf], name: "Leaf", spacing: 50 }), two = await run("brush.save", { ids: [leaf, vein], name: "Veined" });
+  expect([one.value.parts, two.value.parts]).toEqual([1, 2]);
+  const light = await run("brush.paint", { brush: one.value.brush, points: [[420, 300], [820, 300]], size: 40, seed: 3 });
+  expect(light.value).toMatchObject({ stamps: 21, items: 1 });
+  const box = (await run("read.item", { ids: light.made })).value[0].box;
+  for (const [k, v] of Object.entries({ x: 400, y: 292, w: 440, h: 16 })) expect(Math.abs(box[k] - v), k).toBeLessThan(2);
+  expect((await run("brush.paint", { brush: two.value.brush, points: [[420, 360], [620, 360]], size: 40, colors: ["#ff0000"], scatter: 50, turn: 90 })).value).toMatchObject({ stamps: 6, items: 12 });
+  expect(await run("brush.paint", { brush: "no such brush", points: [[0, 0], [9, 9]] })).toMatchObject({ ok: false });
+  // By hand: chosen in Styles, the Pen sets it along the line; one undo step.
+  await run("style.apply", { style: one.value.brush });
+  const before = await count();
+  await app.drag({ x: 450, y: 450 }, { x: 750, y: 450 });
+  await expect.poll(count).toBe(before + 1);
+  expect(await p.evaluate(() => window.__canvastDebug.objects().at(-1)!.kind)).toBe("path");
+  await p.keyboard.press("Control+z");
+  expect(await count()).toBe(before);
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("an SVG's texts come in as texts where they are; a sticker's border; a drawing in other colours (FF10, GG12, GG13)", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; note?: string; error?: string }>;
+  const object = (id: string) => p.evaluate((i) => window.__canvastDebug.objects().find((o) => o.id === i), id) as Promise<any>;
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><rect x="0" y="0" width="100" height="40" fill="#cc2222"/><rect x="20" y="10" width="60" height="20" fill="#7a1010"/><text x="200" y="100" font-size="40" fill="#cc2222" text-anchor="middle">Mid <tspan font-weight="bold">dle</tspan></text><g transform="translate(40 190) rotate(-90)"><text font-size="20">Up</text></g><text x="10" y="80" font-size="16">one<tspan x="10" dy="20">two</tspan></text></svg>';
+  const r = await run("svg.insert", { svg, x: 420, y: 150 });
+  expect(r.error ?? r.note ?? "").toBe("");
+  const all = await Promise.all(r.made!.map(object)), texts = all.filter((o) => o.kind === "text");
+  expect(texts.map((t) => t.md)).toEqual(["Mid dle", "Up", "one", "two"]);
+  const letters = async (id: string) => (await run("read.item", { ids: [id] })).value[0].letters as { x: number; y: number; w: number; h: number };
+  const mid = await letters(texts[0].id);
+  expect(Math.abs(mid.x + mid.w / 2 - 620), "centred on its place").toBeLessThan(4);
+  expect(Math.abs(mid.y + mid.h - 250), "on its baseline").toBeLessThan(3);
+  expect(texts[0].color).toBe("#cc2222");
+  expect(texts[1].rot).toBeTruthy();
+  const [big, small] = all.filter((o) => o.kind === "path");
+  const border = await run("path.offset", { ids: [big.id, small.id], by: 12, together: true, fill: "#ffffff" });
+  expect(border.made, border.error).toHaveLength(1);
+  const b = (await run("read.item", { ids: border.made })).value[0].box;
+  for (const [k, v] of Object.entries({ x: 408, y: 138, w: 124, h: 64 })) expect(Math.abs(b[k] - v), k).toBeLessThan(2);
+  expect((await object(border.made![0]!)).z).toBeLessThan((await object(big.id)).z);
+  expect(await run("item.recolour", { ids: r.made, swap: { "#cc2222": "#2244cc" } })).toMatchObject({ ok: true });
+  expect((await object(big.id)).fill).toBe("#2244cc");
+  const dark = (await object(small.id)).fill as string;
+  expect(parseInt(dark.slice(5, 7), 16)).toBeGreaterThan(parseInt(dark.slice(1, 3), 16));
+  expect(app.consoleErrors).toEqual([]);
+});
+
 test("a pattern of the canvas's own items, as an AI agent makes it: a group is one motif, a wrong value is named, its background fills the gaps, and it outlives its source", async ({ app }) => {
   const p = app.page;
   const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; value?: any; error?: string; note?: string }>;

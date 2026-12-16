@@ -1,3 +1,4 @@
+import { promptDialog } from "./confirm";
 import { MANY_SELECTED, calmly } from "./redraw";
 import type { EditorState } from "../app/editor-state";
 import { desktopBridge } from "../storage/desktop-bridge";
@@ -95,6 +96,8 @@ export interface ContextActions {
   /** An SVG picture is selected: its shapes can be made into vectors, in its place (each one, when several are). */
   svgPicture(): boolean;
   vectorise(): Promise<void> | void;
+  /** The saved palettes, to recolour a drawing with. */
+  palettes(): ReadonlyArray<{ id: string; name: string }>;
   /** Picked paths can be saved as an SVG file. */
   canExportSvg(): boolean;
   saveSvgToLibrary(): void;
@@ -269,6 +272,10 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     return lines.length === 1 ? { ids: [...editor.selection].filter((id) => id !== lines[0]), along: lines[0]! } : null;
   };
   const bendRow = (label: string, hint: string, icon: string, o: Record<string, unknown>): readonly [string, Partial<MenuItem>] => ["item.warp", { label, hint, icon, command: "item.warp", id: `item.warp:${label}`, run: () => void pressCommand("item.warp", { ids: [...editor.selection], ...o }) }];
+  const askOffset = async (): Promise<void> => {
+    const ids = [...editor.selection], v = await promptDialog({ title: "Offset by how many px", lines: ["Over 0: larger, under it. Below 0: smaller, over it."], value: "10", confirmLabel: "Offset" }), by = parseFloat(v ?? "");
+    if (by) pressCommand("path.offset", { ids, by });
+  };
   /** Only shapes and paths are selected, none a sheet (a mesh from what is under them). */
   const shapesOnly = (): boolean => { const s = [...editor.selection].map((id) => doc.get(id)); return s.length > 0 && s.every((o) => o?.kind === "path" && !isContainer(o) && o.shape !== "line" && o.sub.every((p) => p.closed)); };
 
@@ -481,7 +488,10 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
         const free = (): boolean => editor.builder === null && editor.gapFill === null; // (while the Shape builder or Fill a gap is on, Done and Cancel are on the bar)
         menu(b, "Path tools", () => commandRows([
           ...(bendable() ? [bendRow("Bend down", "An arch, its ends lower", ICONS.bendDown, { bend: 60 }), bendRow("Bend up", "A bowl, its ends higher", ICONS.bendUp, { bend: -60 })] : []),
+          ...(bendable() ? [["brush.save", { hint: "Draw with these along a line; kept in Styles", icon: ICONS.ownBrush, run: () => { void pressCommand("brush.save", { ids: [...editor.selection] }); editor.stylesTab = "brush"; editor.stylesOpen = true; editor.changed(); } }] as const] : []),
           ...(alongLine() ? [bendRow("Bend along", "The others follow the open line", ICONS.route, alongLine()!)] : []),
+          ...(shapesOnly() ? [["path.offset", { hint: "A larger or smaller copy, by px", icon: ICONS.offsetPath, run: () => void askOffset() }] as const] : []),
+          ...(bendable() && actions.palettes().length ? [["item.recolour", { hint: "In the colours of a saved palette", icon: ICONS.swatchBook, sub: actions.palettes().map((p): MenuItem => ({ label: p.name, hint: "Its shades kept", icon: ICONS.palette, command: "item.recolour", id: `item.recolour:${p.id}`, run: () => void pressCommand("item.recolour", { ids: [...editor.selection], palette: p.id }) })) }] as const] : []),
           ...(shapesOnly() ? [["paint.meshFrom", { icon: ICONS.torus, run: () => void pressCommand("paint.meshFrom", { ids: [...editor.selection] }) }] as const] : []),
           ...(actions.canSplitPaths() ? ["path.split"] : []),
           ...(actions.canSimplify() ? ["path.simplify"] : []),

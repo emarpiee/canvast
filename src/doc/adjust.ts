@@ -112,8 +112,8 @@ export interface Adjust {
 export type AdjustKey = Exclude<keyof Adjust, "map" | "levels" | "curves" | "next" | "dropColor" | "innerColor" | "blurType" | "pixelShape" | "surface">;
 
 /** The materials a surface can be of. */
-export type SurfaceKind = "noise" | "paper" | "canvas" | "wool" | "denim" | "leather";
-export const SURFACES: ReadonlyArray<readonly [SurfaceKind, string]> = [["noise", "Noise"], ["paper", "Paper"], ["canvas", "Canvas"], ["wool", "Wool"], ["denim", "Denim"], ["leather", "Leather"]];
+export type SurfaceKind = "noise" | "paper" | "canvas" | "wool" | "denim" | "leather" | "straw" | "wood" | "brick" | "concrete" | "metal" | "rust" | "marble" | "water" | "skin";
+export const SURFACES: ReadonlyArray<readonly [SurfaceKind, string]> = [["noise", "Noise"], ["paper", "Paper"], ["canvas", "Canvas"], ["wool", "Wool"], ["denim", "Denim"], ["leather", "Leather"], ["straw", "Woven straw"], ["wood", "Wood"], ["brick", "Brick"], ["concrete", "Concrete"], ["metal", "Brushed metal"], ["rust", "Rust"], ["marble", "Marble"], ["water", "Water"], ["skin", "Skin"]];
 
 /** The kinds of blur besides the usual one (ADR 0189). */
 export type BlurType = "motion" | "zoom" | "spin" | "side";

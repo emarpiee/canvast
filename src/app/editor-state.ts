@@ -1,3 +1,4 @@
+import type { BrushOptions } from "../doc/brush";
 import { COMIC_DEFAULTS } from "./comic";
 import type { ComicOptions } from "./comic";
 import type { ComicStyle } from "../doc/comic";
@@ -125,7 +126,7 @@ export const PEN_WIDTHS = [1.5, 3, 8] as const;
  * its handles, a draft): a pinned view (Pins) takes the main view's, so the toolbar and the Properties bar set the tools of every view.
  */
 export const TOOL_OPTIONS = [
-  "tool", "scaling", "lassoFilter", "penColor", "textLook", "penWidthPx", "penKind", "penTaper", "penWobble", "lock", "eraserPx", "eraseWholeGroups", "eraseParts", "reshapeMode", "reshapePx", "reshapeStrength", "snap", "gridStep",
+  "tool", "scaling", "lassoFilter", "penColor", "textLook", "penWidthPx", "penKind", "penTaper", "penWobble", "ownBrush", "lock", "eraserPx", "eraseWholeGroups", "eraseParts", "reshapeMode", "reshapePx", "reshapeStrength", "snap", "gridStep",
   "shapeKind", "shapeFill", "shapeStroke", "otherPaint", "shapeWidthPx", "lockRadius", "shapeJoin", "shapeCap", "shapeAlign", "shapeDash", "shapeSides", "comic", "comicStyle", "shapeTips", "attachMode",
 ] as const;
 
@@ -154,6 +155,8 @@ export class EditorState {
   penWidthPx: number = PEN_WIDTHS[1];
   /** Which pen draws (interaction/pens.ts). */
   penKind: PenKind = "fine";
+  /** The Pen draws with an own brush (a saved style), these choices over its own. */
+  ownBrush: { readonly id: string; readonly name: string; readonly set: BrushOptions } | null = null;
   /** Thin ends, and a hand that shakes (0: steady), with any pen. */
   penTaper: Taper | null = null;
   penWobble = 0;

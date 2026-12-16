@@ -4,12 +4,12 @@
  * they are the same functions run through that sheet's own view (`sheetView`, `ViewState.through`).
  */
 import * as D from "../core/dyadic";
-import { radiansFromAngle } from "../core/angle";
+import { angleFromRadians, radiansFromAngle } from "../core/angle";
 import { screenToWorld } from "../core/camera";
 import type { FrameCamera } from "../core/frames";
 import type { DocumentStore } from "../doc/document-store";
 import { ancestorsOf, isContainer, withDescendants } from "../doc/containers";
-import { localToWorld, normalizeUnit, placeNextTo, worldBounds } from "../doc/edit-ops";
+import { localToWorld, normalizeUnit, placeNextTo, rotateAbout, worldBounds } from "../doc/edit-ops";
 import type { CanvasObject, ObjectId, PathObject, TextObject } from "../doc/model";
 import type { TracedColour } from "../assets/trace-colours";
 import { groupObjects } from "../doc/groups";
@@ -27,6 +27,9 @@ import { type ScreenBox, exactX, exactY, fromPx, projectionFor } from "../render
 import { visibleObjects } from "../render/scene-view";
 import { type FrameIndex, cameraIn } from "../scene/frame-index";
 import { textOutline } from "../text/outline";
+import { layoutOf } from "../text/layout";
+import { fitWidth } from "../text/text-style";
+import { type SvgText, parseSvg, svgPage } from "./svg-import";
 import { type MotifIds, isTexture } from "../doc/texture";
 import { motifsOf } from "./texture-host";
 import { buildTarget, svgShapes } from "./actions";
@@ -147,7 +150,7 @@ export function sheetView(c: Drawing, id: ObjectId): { camera: FrameCamera; widt
 const named = <T extends CanvasObject>(o: T, own: { name?: string; opacity?: number }): T => ({ ...o, ...(own.name ? { name: own.name } : {}), ...(own.opacity !== undefined ? { opacity: own.opacity } : {}) });
 
 /** `objs` in one new group of this name, around the groups they have. */
-const inGroup = (objs: readonly CanvasObject[], id: string, name: string | undefined): CanvasObject[] => groupObjects(objs, 0, id).map((o) => (name ? ({ ...o, groupNames: { ...o.groupNames, [id]: name } } as CanvasObject) : o));
+export const inGroup = (objs: readonly CanvasObject[], id: string, name: string | undefined): CanvasObject[] => groupObjects(objs, 0, id).map((o) => (name ? ({ ...o, groupNames: { ...o.groupNames, [id]: name } } as CanvasObject) : o));
 
 /** Lines drawn with a pen, as strokes drawn by hand are, several in one group (`together`), all one undo step: what was made, or why not. */
 export function drawStrokes(c: Drawing, lines: readonly PenLine[], sheet: ObjectId | undefined, own: { name?: string; opacity?: number }, together = true, near?: Near): { ids: string[]; group?: string } | string {
@@ -256,11 +259,12 @@ export function drawPath(c: Drawing, d: string, x: number, y: number, look: Path
 export interface SvgPart { name: string; id: string; items: number; /** It cuts what is on it, and is not seen itself. */ clip?: true }
 /** The most named parts of an SVG its answer lists. */
 const PARTS_TOLD = 60;
-export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean; left?: string[] }, sheet: ObjectId | undefined, name?: string, near?: Near): { ids: string[]; group?: string; parts: SvgPart[] } | { error: string } {
+export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean; left?: string[]; /** Its texts, and the library font of each family that has one. */ texts?: readonly SvgText[]; fonts?: ReadonlyMap<string, string> }, sheet: ObjectId | undefined, name?: string, near?: Near): { ids: string[]; group?: string; parts: SvgPart[] } | { error: string } {
   const { doc, editor, view } = c;
   if (editor.blockEdit()) return { error: "The canvas cannot be changed now." };
-  const objs = svgShapes(doc, editor, view, text, undefined, at);
-  if (!objs?.length) return { error: "That is not an SVG drawing with shapes in it." };
+  const shapes = svgShapes(doc, editor, view, text, undefined, at) ?? [], words = svgWords(c, text, at, shapes);
+  const gid0 = shapes[0]?.groups?.[0], objs: CanvasObject[] = gid0 ? [...shapes, ...words.map((w) => ({ ...w, groups: [gid0] }))] : shapes.length + words.length > 1 ? inGroup([...shapes, ...words], newObjectId(), name) : [...shapes, ...words];
+  if (!objs.length) return { error: "That is not an SVG drawing with shapes in it." };
   const place = beside(doc, near);
   if (typeof place === "string") return { error: place };
   const parent = onto(sheet, () => (place.by ? place.by.parent : sheetUnder(c, at.x, at.y)));
@@ -277,6 +281,22 @@ export function drawSvg(c: Drawing, text: string, at: { x: number; y: number; w?
     if (!inner.length && gid && o.name) parts.set(o.id, { name: o.name, id: o.id, items: 1, ...(isContainer(o) && o.container.clip ? { clip: true } : {}) });
   }
   return { ids: put.map((o) => o.id), ...(gid ? { group: gid } : {}), parts: [...parts.values()].slice(0, PARTS_TOLD) };
+}
+
+/** The texts of an SVG as texts: each line with its baseline, size, colour and turn where the SVG has them, over its shapes. */
+function svgWords(c: Drawing, svg: string, at: { x: number; y: number; w?: number; h?: number; content?: boolean; texts?: readonly SvgText[]; fonts?: ReadonlyMap<string, string> }, shapes: readonly CanvasObject[]): CanvasObject[] {
+  if (!at.texts?.length) return [];
+  const { doc, view } = c, cam = view.camera, f = 2 ** cam.zf, read = parseSvg(svg), page = svgPage(svg);
+  const drawn = read && geometryBounds(read.shapes.flatMap((s) => s.sub)), box = at.content && drawn && shapes.length ? { x: drawn.minX, y: drawn.minY, w: Math.max(drawn.maxX - drawn.minX, 1e-9), h: Math.max(drawn.maxY - drawn.minY, 1e-9) } : (page ?? read?.box ?? { x: 0, y: 0, w: 100, h: 100 });
+  const fit = Math.min(at.w !== undefined ? at.w / box.w : Infinity, at.h !== undefined ? at.h / box.h : Infinity), k = Number.isFinite(fit) ? fit : 1, z0 = Math.max(doc.topZ(), ...shapes.map((s) => s.z));
+  return at.texts.map((t, i): CanvasObject => {
+    const x = at.x + (t.x - box.x) * k, y = at.y + (t.y - box.y) * k, size = (t.size * k) / f, safe = t.words.replace(/([\\*_`#[\]<>~=|])/g, "\\$1"), md = t.bold && t.italic ? `***${safe}***` : t.bold ? `**${safe}**` : t.italic ? `*${safe}*` : safe, font = at.fonts?.get(t.family);
+    const o = fitWidth({ id: newObjectId(), kind: "text", ...(view.frame === doc.space.world ? {} : { frame: view.frame }), anchor: screenToWorld(cam, view.viewport, { x, y }), unit: -cam.zi, z: z0 + i + 1, opacity: t.opacity, attachmentTargetId: null, md, w: size, size, color: t.colour, autoWidth: true, ...(font ? { assetId: font } : {}), ...(t.name ? { name: t.name } : {}) } as TextObject);
+    // (its box starts above its baseline, and before the place its words are centred on or end at)
+    const up = (layoutOf(o).lines[0]?.baseline ?? 1) * o.size * f, back = t.anchor === "start" ? 0 : (o.w * f) / (t.anchor === "middle" ? 2 : 1);
+    const laid = { ...o, anchor: screenToWorld(cam, view.viewport, { x: x - back, y: y - up }) };
+    return homeObject(normalizeUnit(Math.abs(t.turn) > 1e-4 ? rotateAbout(laid, screenToWorld(cam, view.viewport, { x, y }), angleFromRadians(t.turn)) : laid), doc.space);
+  });
 }
 
 const projectionIn = (c: Drawing, o: CanvasObject) => {

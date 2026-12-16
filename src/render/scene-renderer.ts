@@ -1,3 +1,4 @@
+import { drawnBlend } from "../doc/model";
 import { adjustsContents, isContainer } from "../doc/containers";
 import { newInk } from "./ink";
 import { lookFromChoices } from "../doc/stroke-look";
@@ -245,7 +246,7 @@ export function drawObjects(
       if (kept) {
         c.save();
         c.setTransform(1, 0, 0, 1, 0, 0);
-        if (po.obj.blend) c.globalCompositeOperation = po.obj.blend;
+        if (po.obj.blend) c.globalCompositeOperation = drawnBlend(po.obj.blend);
         c.imageSmoothingQuality = "high";
         if (area) {
           // (only the part that is drawn now: a strip of a large one)

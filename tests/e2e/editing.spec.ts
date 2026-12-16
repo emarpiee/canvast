@@ -1824,8 +1824,8 @@ test("every tool of the rail has the cursor of what it does: the arrow, the hand
     await p.evaluate((x) => window.__canvastDebug.setTool(x as never), t);
     await app.frame();
     const c = await cursor();
-    if (own[t]) { if (c !== own[t]) wrong.push(`${t}: ${c.slice(0, 40)}, not ${own[t]}`); }
-    else if (t !== "shape" && t !== "pen") drawn(t, c);
+    if (t === "hand" ? !c.startsWith("url(") || !c.endsWith("grab") : own[t] && c !== own[t]) wrong.push(`${t}: ${c.slice(0, 40)}, not ${own[t]}`);
+    else if (!own[t] && t !== "shape" && t !== "pen") drawn(t, c);
   }
   // each kind of shape and of pen: its own icon
   for (const [k, attr] of [["u", "shape-kind"], ["p", "pen-kind"]] as const) {

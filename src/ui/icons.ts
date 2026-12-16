@@ -170,6 +170,8 @@ import iterationCwSvg from "lucide-static/icons/iteration-cw.svg";
 import iterationCcwSvg from "lucide-static/icons/iteration-ccw.svg";
 import mirrorViewSvg from "lucide-static/icons/flip-horizontal.svg";
 import turnViewSvg from "lucide-static/icons/scan-line.svg";
+import ownBrushSvg from "lucide-static/icons/spray-can.svg";
+import offsetPathSvg from "lucide-static/icons/squircle-dashed.svg";
 import torusSvg from "lucide-static/icons/torus.svg";
 import scanEyeSvg from "lucide-static/icons/scan-eye.svg";
 import circleSlashSvg from "lucide-static/icons/circle-slash.svg";
@@ -521,6 +523,8 @@ export const ICONS = {
   lineSquiggle: clean(lineSquiggleSvg),
   lassoSelect: clean(lassoSelectSvg),
   torus: clean(torusSvg),
+  offsetPath: clean(offsetPathSvg),
+  ownBrush: clean(ownBrushSvg),
   iterationCw: clean(iterationCwSvg),
   iterationCcw: clean(iterationCcwSvg),
   mirrorView: clean(mirrorViewSvg),

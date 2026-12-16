@@ -98,8 +98,10 @@ export function pictureCommands(h: DrawHost): Command[] {
           const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), wide = Math.max(...xs) - x0, high = Math.max(...ys) - y0;
           if (!(wide > 0 && high > 0)) return fail("A shape has no width or no height.");
           const from = Array.isArray(o["from"]) ? (o["from"] as string[]) : all.slice(0, all.findIndex((y) => y.id === x.id)).filter((y) => !y.hidden).map((y) => y.id);
-          const t = from.length ? lookedAt(c, { ids: from, sheet, area: [x0, y0, wide, high] }) : "Nothing is under it.";
-          if (typeof t === "string") return fail(t);
+          const seen = from.length ? lookedAt(c, { ids: from, sheet, area: [x0, y0, wide, high] }) : "Nothing is under it.";
+          if (typeof seen === "string") return fail(seen);
+          // (a sheet named brings all that is on it, this shape and what lies over it too: not those)
+          const under = new Set(from), t = { ...seen, ids: new Set([...seen.ids].filter((i) => i !== x.id && (Array.isArray(o["from"]) || under.has(i)))) };
           const k = 360 / Math.max(wide, high), w = Math.max(rows, cols, Math.round(wide * k)), height = Math.max(rows, cols, Math.round(high * k)), d = await pixels(t, w, height);
           // (each point the average of what is round it, a third of the way to the next: one px of a photo is noise)
           const rx = Math.max(1, Math.round(w / cols / 3)), ry = Math.max(1, Math.round(height / rows / 3));

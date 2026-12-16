@@ -1,3 +1,4 @@
+import { drawnBlend } from "../doc/model";
 import type { Viewport } from "../core/camera";
 import type { CanvasObject, ImageObject, PathObject, StrokeObject } from "../doc/model";
 import { alignOf } from "../doc/model";
@@ -68,7 +69,7 @@ export function paint(ctx: CanvasRenderingContext2D, o: CanvasObject, body: () =
   const prevAlpha = ctx.globalAlpha;
   const prevOp = ctx.globalCompositeOperation;
   ctx.globalAlpha = prevAlpha * o.opacity;
-  if (o.blend) ctx.globalCompositeOperation = o.blend;
+  if (o.blend) ctx.globalCompositeOperation = drawnBlend(o.blend);
   try {
     body();
   } finally {

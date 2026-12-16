@@ -110,7 +110,10 @@ export function cutTo(s: SubPath, most: number, near: Box | null = null): SubPat
   const m = s.n.length / NODE, ends = s.closed ? m : m - 1, out: SubPath[] = [];
   let cut = false;
   for (let i = 0; i < ends; i++) {
-    const at = (j: number): number[] => Array.from(s.n.slice((j % m) * NODE, (j % m) * NODE + NODE)), a = at(i), b = at(i + 1), xs = [a[0]!, a[4]!, b[2]!, b[0]!], ys = [a[1]!, a[5]!, b[3]!, b[1]!];
+    const at = (j: number): number[] => Array.from(s.n.slice((j % m) * NODE, (j % m) * NODE + NODE)), a = at(i), b = at(i + 1);
+    // (a straight side with no handles: its pieces as long as each other)
+    if (a[4] === a[0] && a[5] === a[1] && b[2] === b[0] && b[3] === b[1]) { const dx = (b[0]! - a[0]!) / 3, dy = (b[1]! - a[1]!) / 3; (a[4] = a[0]! + dx), (a[5] = a[1]! + dy), (b[2] = b[0]! - dx), (b[3] = b[1]! - dy); }
+    const xs = [a[0]!, a[4]!, b[2]!, b[0]!], ys = [a[1]!, a[5]!, b[3]!, b[1]!];
     const long = Math.hypot(xs[1]! - xs[0]!, ys[1]! - ys[0]!) + Math.hypot(xs[2]! - xs[1]!, ys[2]! - ys[1]!) + Math.hypot(xs[3]! - xs[2]!, ys[3]! - ys[2]!);
     const apart = near && (Math.max(...xs) < near.minX || Math.min(...xs) > near.maxX || Math.max(...ys) < near.minY || Math.min(...ys) > near.maxY), n = apart ? 1 : Math.min(64, Math.max(1, Math.ceil(long / most - 1e-6)));
     cut ||= n > 1;

@@ -27,7 +27,7 @@ export interface PdfVector {
 const num = (v: number): string => String(Math.round(v * 1000) / 1000);
 const BLENDS: Record<string, string> = {
   multiply: "Multiply", screen: "Screen", overlay: "Overlay", darken: "Darken", lighten: "Lighten", "color-dodge": "ColorDodge",
-  "color-burn": "ColorBurn", "hard-light": "HardLight", "soft-light": "SoftLight", difference: "Difference", exclusion: "Exclusion",
+  "color-burn": "ColorBurn", "hard-light": "HardLight", "soft-light": "SoftLight", difference: "Difference", exclusion: "Exclusion", hue: "Hue", saturation: "Saturation", color: "Color", luminosity: "Luminosity",
 };
 
 const rgbOf = (c: string): { rg: string; a: number } => ({

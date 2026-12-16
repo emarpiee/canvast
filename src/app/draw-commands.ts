@@ -5,11 +5,14 @@ import type { CanvasObject, ObjectId, PathObject, StrokeObject, TextObject } fro
 import { isPaint, type Paint } from "../doc/paint";
 import type { DashChoice } from "../doc/stroke-look";
 import { GENERATORS, generatorById } from "../gen";
-import { type FontRow, GRADIENT_DOC, PAINT_WORDS, PATTERN_DOC, SHEET, madeByName } from "./draw-words";
+import { type FontRow, fontNamed, GRADIENT_DOC, PAINT_WORDS, PATTERN_DOC, SHEET, madeByName } from "./draw-words";
 import { be, plural } from "../doc/plural";
 import { MAX_MARKDOWN_LENGTH } from "../text/markdown";
 import { fitWidth } from "../text/text-style";
+import { svgTexts } from "./svg-import";
+import { shapeCommands } from "./shape-commands";
 import { AREA, PICTURE_MAX, lookedAt, pictureValue, studyCommands } from "./study-commands";
+import { type BrushStyles, brushCommands } from "./brush-commands";
 import { pictureCommands } from "./picture-commands";
 import { transformCommands } from "./transform-commands";
 import { strandCommands } from "./strand-commands";
@@ -36,6 +39,10 @@ export interface DrawHost {
   readOnly(): boolean;
   /** The canvas in use. */
   canvas(): Drawing;
+  /** The colours of a saved palette (null: there is none of that id). */
+  palette(id: string): string[] | null;
+  /** The own brushes kept in Styles. */
+  brushes: BrushStyles;
   rotate(ids: readonly ObjectId[], degrees: number, to: boolean): boolean;
   setNodes(id: ObjectId, sub: PathObject["sub"]): boolean;
   fonts(): Promise<FontRow[]>;
@@ -260,11 +267,11 @@ export function drawCommands(h: DrawHost): Command[] {
       { name: "svg", type: "text", doc: "the SVG's text (at most 100,000 characters)", required: true }, X, Y,
       { name: "w", type: "number", doc: "the width it is fitted in, in px (default: its own size)", min: 1, max: 1e6 },
       { name: "h", type: "number", doc: "the height it is fitted in", min: 1, max: 1e6 },
-      { name: "as", type: "choice", doc: "shapes (default: each can be edited, in one group, each <use> and each named <g> a group in it; gradients, opacity, blend modes, plain blurs, masks, clip paths and <use> are kept, its texts and pictures left out; the answer says what else was) or picture (one item, its file in the library)", choices: ["shapes", "picture"] },
+      { name: "as", type: "choice", doc: "shapes (default: each can be edited, in one group, each <use> and each named <g> a group in it; gradients, opacity, blend modes, plain blurs, masks, clip paths and <use> are kept, its texts are texts, its pictures left out; the answer says what else was) or picture (one item, its file in the library)", choices: ["shapes", "picture"] },
       { name: "fit", type: "choice", doc: "what x, y, w and h place: page (default: the SVG's viewBox, or its width and height, so several line up) or content (the box of what is drawn)", choices: ["page", "content"] },
       SHEET, NAME, ...NEAR,
     ], async (o) => {
-      const svg = cleanSvg(String(o["svg"]));
+      const svg = cleanSvg(String(o["svg"])), here = h.canvas();
       if (!svg) return fail("That is not SVG text this app can read.");
       const at = { x: num(o, "x") ?? 0, y: num(o, "y") ?? 0, ...(num(o, "w") !== undefined ? { w: num(o, "w")! } : {}), ...(num(o, "h") !== undefined ? { h: num(o, "h")! } : {}), ...(o["fit"] === "content" ? { content: true } : {}) };
       if (o["as"] === "picture") {
@@ -273,11 +280,14 @@ export function drawCommands(h: DrawHost): Command[] {
         const r = await h.placePicture(new File([svg], fileName(name, "svg"), { type: "image/svg+xml" }), at, str(o, "sheet"), { name });
         return "id" in r ? { ok: true, made: [r.id] } : fail(r.error);
       }
-      const left = [/<(\w+:)?text[\s>]/i.test(svg) ? "its texts" : "", /<(\w+:)?image[\s>]/i.test(svg) ? "its pictures" : "", /<(\w+:)?pattern[\s>]/i.test(svg) ? "its <pattern> fills" : ""].filter(Boolean).join(" and ");
+      const texts = svgTexts(svg), fonts = new Map<string, string>(), none: string[] = [];
+      if (texts.length) { const all = await h.fonts(); for (const family of new Set(texts.map((t) => t.family))) { const font = fontNamed(all, family); if (font?.id) fonts.set(family, font.id); else if (family && !font && !/^(sans-serif|serif|monospace|system-ui|inter)$/i.test(family)) none.push(family); } }
+      if (h.canvas().doc !== here.doc) return fail("The person opened another canvas meanwhile: run it again with your canvas.");
+      const left = [/<(\w+:)?image[\s>]/i.test(svg) ? "its pictures" : "", /<(\w+:)?pattern[\s>]/i.test(svg) ? "its <pattern> fills" : ""].filter(Boolean).join(" and ");
       return placed(o, (c, sheet) => {
-        const lost: string[] = [], r = drawSvg(c, svg, { ...at, left: lost }, sheet, str(o, "name"), nearOf(o));
+        const lost: string[] = [], r = drawSvg(c, svg, { ...at, left: lost, texts, fonts }, sheet, str(o, "name"), nearOf(o));
         if ("error" in r && /<(\w+:)?pattern[\s>]/i.test(svg)) return fail("This app does not read SVG <pattern> fills, and nothing else is drawn in it. Insert the pattern's shapes, then paint with them: an objects fill (paint.set).");
-        const all = [left, ...lost].filter(Boolean), said = [all.length ? `Left out: ${all.join(", ")}. ${left ? "Texts are made with item.create; i" : "I"}nserted as a picture, all of it is kept.` : "", MISSING_CLIP(svg)].filter(Boolean).join(" ");
+        const all = [left, ...lost].filter(Boolean), said = [all.length ? `Left out: ${all.join(", ")}. Inserted as a picture, all of it is kept.` : "", none.length ? `No font ${none.slice(0, 3).map((n) => `"${n}"`).join(", ")} here: Inter in its place (read.fonts).` : "", MISSING_CLIP(svg)].filter(Boolean).join(" ");
         return !("error" in r) ? { ok: true, made: r.ids, value: { ...(r.group ? { group: r.group } : {}), ...(r.parts.length ? { parts: r.parts } : {}) }, ...(said ? { note: said } : {}) } : fail(r.error);
       });
     }, { words: "vector import paste markup drawing", files: (o) => o["as"] === "picture" }),
@@ -417,6 +427,8 @@ export function drawCommands(h: DrawHost): Command[] {
     ...studyCommands(h, showsFiles),
     ...pictureCommands(h),
     ...transformCommands(h, placed),
+    ...shapeCommands(h, placed),
+    ...brushCommands(h, h.brushes, placed, { specs: NEAR, of: nearOf }),
     ...strandCommands(h, placed, { specs: NEAR, of: nearOf }),
     cmd("text.setWords", "Text", "Set the words", "Of texts already there, look kept", [{ ...ids, doc: "the texts" }, { name: "text", type: "text", doc: "the new words (Markdown: a line break alone joins two lines, an empty line between them starts a new one)", required: true }], (o) => {
       const { doc, editor } = h.canvas(), list = o["ids"] as string[], md = String(o["text"]).trim(), texts = list.map((id) => doc.get(id)).filter((x): x is TextObject => x?.kind === "text" && !x.locked);
