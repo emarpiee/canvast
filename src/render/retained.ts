@@ -10,6 +10,7 @@
 import type { Camera, Viewport, WorldPoint } from "../core/camera";
 import { screenToWorld, worldToScreen } from "../core/camera";
 import { GREEK_PX } from "./draw-text";
+import { whileMoving } from "./adjust-shape";
 
 export interface Rect { minX: number; minY: number; maxX: number; maxY: number }
 
@@ -55,6 +56,8 @@ interface Shot<V> {
   parents: Map<string, string>;
   /** A picture in it was not ready when drawn: it is drawn again once the view rests. */
   pending: boolean;
+  /** Some kept blur was laid to the nearest pixel in a strip: made exactly at rest. */
+  near?: boolean;
   /** The first row (device px) not drawn yet, while it is being drawn a band at a time; the band begun (its rows, its things and how many
    * are drawn) when it is drawn over several frames. */
   row: number;
@@ -404,7 +407,7 @@ export class RetainedView<V> {
       const dx = Math.round(at.x * dpr), dy = Math.round(at.y * dpr);
       if (dx || dy) {
         if (Math.abs(dx) >= s.canvas.width / 2 || Math.abs(dy) >= s.canvas.height / 2) this.dirty = "all";
-        else this.shift(s, dx, dy, draw);
+        else if (whileMoving(() => this.shift(s!, dx, dy, draw))) s.near = true;
       }
       if (this.dirty === "all") this.whole(s, cam, vp, draw);
       else if (this.dirty.length) {
@@ -415,7 +418,7 @@ export class RetainedView<V> {
       }
       if (this.wanted) (this.next = this.drop(this.next)), (this.next = makeShot(this.spare, view, frameId, dpr, vp, cam)), this.stats.starts++;
       const rest = worldToScreen(cam, vp, s.origin);
-      if (still && !this.next && (s.pending || Math.abs(rest.x) > 1e-3 || Math.abs(rest.y) > 1e-3)) (this.next = makeShot(this.spare, view, frameId, dpr, vp, cam)), this.stats.starts++;
+      if (still && !this.next && (s.pending || s.near || Math.abs(rest.x) > 1e-3 || Math.abs(rest.y) > 1e-3)) (this.next = makeShot(this.spare, view, frameId, dpr, vp, cam)), this.stats.starts++;
     } else if (s && s.frameId === frameId) {
       // Another zoom or size: the kept picture scaled (soft, as FigCraft's zoom preview, at any distance) until the zoom holds still, then the
       // new one is drawn a band at a time. A picture begun for another zoom is dropped: the newest view wins, as FigCraft's newest request.

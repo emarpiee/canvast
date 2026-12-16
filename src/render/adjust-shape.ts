@@ -77,6 +77,20 @@ function keepable(po: ProjectedObject): boolean {
  */
 const SOFT_PX = 2.5;
 const soft = (a: Adjust, sigma: number): boolean => sigma >= SOFT_PX && Object.entries(a).every(([k, v]) => !v || k === "blur" || (ADJUSTMENTS as ReadonlyArray<{ key: string; pointwise: boolean }>).some((x) => x.key === k && x.pointwise));
+/**
+ * While a pan draws its strips, every kept layer may be laid to the nearest whole pixel: the strips are a part of a pixel off as it is, and the
+ * picture is made exactly once the view rests. True when one was: the picture is then made again at rest.
+ */
+let moving = false, laidNear = false;
+export function whileMoving(draw: () => void): boolean {
+  (moving = true), (laidNear = false);
+  try {
+    draw();
+  } finally {
+    moving = false;
+  }
+  return laidNear;
+}
 function keep(e: KeptLayer): void {
   const list = kept.get(e.obj) ?? [];
   kept.delete(e.obj); // (the last used are last)
@@ -147,13 +161,15 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
     const X0 = Math.floor(bx - pad * t.a), Y0 = Math.floor(by - pad * t.d), X1 = Math.ceil(bx + bw + pad * t.a), Y1 = Math.ceil(by + bh + pad * t.d);
     const lw = (X1 - X0) / s, lh = (Y1 - Y0) / s;
     if (lw <= KEPT_SIDE && lh <= KEPT_SIDE && lw * lh <= KEPT_ONE_PX) {
-      const fx = bx - Math.floor(bx), fy = by - Math.floor(by), had = kept.get(po.obj), any = soft(a, sigma);
+      const fx = bx - Math.floor(bx), fy = by - Math.floor(by), had = kept.get(po.obj), any = soft(a, sigma) || moving;
       const e = had?.find((k) => k.a === t.a && k.d === t.d && k.s === s && Math.abs(k.bw - bw) < NEAR && Math.abs(k.bh - bh) < NEAR && (any || (Math.abs(k.fx - fx) < NEAR && Math.abs(k.fy - fy) < NEAR)));
       if (e) {
         kept.delete(po.obj), kept.set(po.obj, had!); // (used last)
         layerStats.laid++;
         // (its corner lies as far from the object's as when it was made)
-        const at = any ? { x: bx - e.ox, y: by - e.oy } : { x: X0, y: Y0 };
+        const whole = Math.abs(e.fx - fx) < NEAR && Math.abs(e.fy - fy) < NEAR, blurred = soft(a, sigma);
+        if (!whole && !blurred) laidNear = true;
+        const at = whole ? { x: X0, y: Y0 } : blurred ? { x: bx - e.ox, y: by - e.oy } : { x: Math.round(bx - e.ox), y: Math.round(by - e.oy) };
         return lay(ctx, po, e.canvas, at.x, at.y, s, alpha);
       }
       count(!had ? "none kept (new, or thrown out)" : !had.some((k) => Math.abs(k.a / t.a - 1) < 1e-9) ? "another zoom" : !had.some((k) => k.a === t.a && k.s === s) ? "another scale" : !had.some((k) => Math.abs(k.fx - fx) < NEAR && Math.abs(k.fy - fy) < NEAR) ? "part of a pixel off" : "size");
