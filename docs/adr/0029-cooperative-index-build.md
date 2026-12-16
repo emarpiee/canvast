@@ -19,8 +19,8 @@ Hashing and decoding are already asynchronous in the browser (`crypto.subtle`, `
 
 Build it cooperatively, not in a worker.
 
-- Past 20,000 objects, `syncIndex` clears the index and inserts the objects in slices of 8 ms (`fillCooperatively`), yielding to the event loop between slices (a `MessageChannel` message: no timer clamping). The page keeps drawing and taking input while it goes on.
-- What is indexed so far is drawn; the rest appears as the build proceeds. The HUD message shows "Indexing N objects… x%" and is cleared at the end.
+- Past 20,000 objects, `syncIndex` clears the index and inserts the objects in slices (`fillCooperatively`), yielding to the event loop between slices (a `MessageChannel` message: no timer clamping). The page keeps drawing and taking input while it goes on.
+- Nothing is shown in pieces: until the index is complete, the canvas as it was when last left is shown (or the pictures of its sheets, or the paper), and then its first whole picture. A slice is 24 ms. The HUD message shows "Indexing N objects… x%" and is cleared at the end.
 - A newer build (another canvas opened, a document replaced) stops the older one at its next slice. Edits made while it runs go through the normal incremental path, and inserting an object twice is harmless (an insert first removes).
 - `syncIndex(...).ready()` resolves when the index is complete; the benchmark hook waits for it so measured loads and frames always see a full index.
 

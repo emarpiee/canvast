@@ -41,6 +41,9 @@ on:
       rounds:
         description: "saved: the phases once for each of these in one window, a JSON list of { WITHOUT, TRACE, PROF }"
         default: ""
+      seed:
+        description: "saved, moves: another number, other moves"
+        default: ""
       commits:
         description: "saved: the commits to measure, as a JSON list"
         default: '["v1.4.0", "37eb97cd", "HEAD"]'
@@ -86,6 +89,7 @@ jobs:
       - name: Zooms, pans, copies and other canvases by chance
         if: inputs.only == 'moves'
         env:
+          SEED: ${{ inputs.seed }}
           KEY: ${{ secrets.BENCH_CANVAS_KEY }}
         run: |
           git show origin/bench-data:canvas.enc | openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY | gunzip > /tmp/own.canvast

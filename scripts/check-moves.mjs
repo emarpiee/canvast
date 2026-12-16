@@ -6,7 +6,7 @@
 import { openApp } from "./lib/bench-app.mjs";
 
 const files = process.argv.slice(2), COPIES = Number(process.env.COPIES ?? 2), MOVES = Number(process.env.MOVES ?? 14), SAMPLES = Number(process.env.SAMPLES ?? 45);
-let seed = Number(process.env.SEED ?? 7);
+let seed = Number(process.env.SEED || 7);
 const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff), between = (a, b) => a + rnd() * (b - a);
 const { page, close } = await openApp();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), H = (f, x) => page.evaluate(f, x);

@@ -3,9 +3,13 @@
 ## 1.4.142 — Blurs made once for a zoom (2026-12-17)
 
 - **Fixed:** panning close to a drawing with many blurs or shadows stalled for up to a second at a time: each is made once for a zoom and laid again, not made whole for every strip ([Rendering](README.md#rendering))
+- **Fixed:** on a canvas with many effects, parts of the view were empty, old or in the wrong place for a moment while zooming, panning or after a copy of everything: each sheet is now shown from a picture of its own, which its copies share ([Rendering](README.md#rendering))
+- **Fixed:** the grey shape of a large drag stayed for seconds once let go; what was let go over a sheet showed uncut until it was drawn ([Rendering](README.md#rendering))
+- **Fixed:** a big canvas showed in pieces as it opened; opened again, it is seen at once as it was ([Rendering](README.md#rendering))
 
 ### For developers
 
+- `SheetPictures` (`src/render/sheet-pictures.ts`): on a canvas with 24 or more things with effects, each top-level sheet or loose thing has a picture of its own things only, in halves too, matched by what it shows (`sameLook`), laid back to front while the view moves or nothing sharp is ready; those of the canvas left are kept. It takes the place of the pictures round the view there. `scripts/check-moves.mjs` (*Bench pan*, `only=moves`) zooms, pans, copies and switches by chance and compares the frames seen with the view drawn directly; `check-copies.mjs` repeats the copies.
 - `drawAdjusted` keeps the finished layer of a shape or stroke whose look comes from itself alone (`keepable`), whole and uncut, for its zoom: about 100 MB at most, the least used going first. `retainedStats().layers` counts those made and laid.
 
 ## 1.4.141 — Smoother canvases with many effects (2026-12-16)

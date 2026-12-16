@@ -257,7 +257,7 @@ export interface DebugHook {
   shownVsDirect(limit: number): { blocks: number; bad: number; sharp: number; shown?: string; direct?: string };
   /** What the kept picture of the view has drawn: whole views, strips and areas, bands of a new picture, and new pictures swapped in. */
   /** Things in view that the kept picture's bands would miss: the view asked whole, and as `bands` horizontal bands of the area query. */
-  retainedStats(): { layers: { made: number; laid: number; why: Record<string, number> }; whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number; previews: number; surrounds: number; bare: number; bareFrames: number; bareSum: number; laid: number; bareNow: number; listMs: number; drawMs: number; drawnThings: number; busy: boolean; zooms: unknown; laidList: unknown };
+  retainedStats(): { layers: { made: number; laid: number }; whole: number; parts: number; bands: number; swaps: number; longestBandMs: number; longestDrawMs: number; longestWholeMs: number; starts: number; drops: number; waits: number; previews: number; surrounds: number; bare: number; bareFrames: number; bareSum: number; laid: number; bareNow: number; listMs: number; drawMs: number; drawnThings: number; busy: boolean; zooms: unknown; laidList: unknown };
   /** The canvas shows its things sharp, with nothing of the view left to draw. */
   pictureSettled(): boolean;
   /** Decoded images held (count, bytes, budget), and set the budget in bytes (ADR 0027). */
@@ -760,7 +760,7 @@ export function installDebugHook(
       return bad || sharp < 0.8 ? { blocks, bad, sharp, shown: shown.toDataURL("image/jpeg", 0.7), direct: direct.toDataURL("image/jpeg", 0.7) } : { blocks, bad, sharp };
     },
     pictureSettled: () => !deps.picture.enabled || deps.retained.settled,
-    retainedStats: () => ({ ...deps.retained.stats, layers: { ...layerStats, why: { ...layerStats.why } }, busy: deps.retained.busy, zooms: deps.retained.zooms, laidList: deps.retained.laidNow }),
+    retainedStats: () => ({ ...deps.retained.stats, layers: { ...layerStats }, busy: deps.retained.busy, zooms: deps.retained.zooms, laidList: deps.retained.laidNow }),
     benchRun: (frames, mode = "panzoom") => {
       const total: number[] = [];
       const frame: number[] = [];
