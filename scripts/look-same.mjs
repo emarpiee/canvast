@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const browser = await chromium.launch(), shots = [];
+let wrong = 0, seen = 0;
 for (const dir of process.argv.slice(2, 4)) {
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   await page.goto(pathToFileURL(resolve(dir, "canvast.html")).href + "#debug");
@@ -27,6 +28,24 @@ for (const dir of process.argv.slice(2, 4)) {
     else console.log(`${s.name}: ${r.error}`);
   }
   shots.push(own);
+  // In the second build, the view as shown after zooms and pans against the same view drawn anew: nothing missing, old or soft on it.
+  if (shots.length === 2) {
+    const settled = async () => { for (let i = 0; i < 600 && !(await page.evaluate(() => window.__canvastDebug.pictureSettled())); i++) await page.waitForTimeout(50); await page.waitForTimeout(500); };
+    const check = async (label) => { await settled(); const r = await page.evaluate(() => { const { blocks, bad, sharp } = window.__canvastDebug.shownVsDirect(24); return { blocks, bad, sharp }; }); if (r.bad) wrong++; seen++; console.log(`${r.bad ? "❌" : "✅"} shown, ${label}: ${r.bad} of ${r.blocks} blocks differ`); };
+    const wheel = async (n, d) => { await page.mouse.move(800, 500); for (let i = 0; i < n; i++) { await page.mouse.wheel(0, d); await page.waitForTimeout(10); } };
+    const pan = async () => { await run("tool.hand"); await page.mouse.move(800, 500); await page.mouse.down(); for (let i = 0; i < 12; i++) { await page.mouse.move(800 + i * 23, 500 - i * 11); await page.waitForTimeout(12); } await page.mouse.up(); await run("tool.select"); };
+    await run("view.fitAll");
+    await check("all in view");
+    await pan();
+    await check("all in view, panned");
+    for (const s of sheets.filter((x) => /^(F-D1|F-D2|F-CHK|P2-D4|P2-D3|P1-08|P2-06b)/.test(x.name ?? ""))) {
+      await run("select.items", { ids: [s.id] });
+      await run("view.fitSelection");
+      await run("select.none");
+      await check(s.name);
+      for (const [n, d] of [[6, -120], [8, -120], [10, 200], [5, -160]]) { await wheel(n, d); await check(`${s.name}, wheel ${n} × ${d}`); await pan(); await check(`${s.name}, then panned`); }
+    }
+  }
   await page.close();
 }
 const page = await browser.newPage();
@@ -46,5 +65,6 @@ for (const [id, a] of shots[0]) {
   console.log(`${ok ? "✅" : "❌"} ${a.name}: mean ${d.mean.toFixed(3)}, most ${d.most} of 255, ${d.over.toFixed(3)}% by more than 8`);
 }
 console.log(`${shots[0].size} sheets, ${bad} look different`);
+console.log(`${seen} views, ${wrong} shown wrong`);
 if (!shots[0].size) process.exitCode = 1; // (nothing compared is no pass)
 await browser.close();
