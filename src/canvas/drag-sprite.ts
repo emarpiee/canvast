@@ -4,7 +4,7 @@
 import type { DocumentStore } from "../doc/document-store";
 import type { EditorState } from "../app/editor-state";
 import type { AssetLibrary } from "../assets/asset-library";
-import { adjustsContents } from "../doc/containers";
+import { adjustsContents, isContainer } from "../doc/containers";
 import { isBackdrop } from "../doc/model";
 import type { CanvasObject, ObjectId } from "../doc/model";
 import { screenToWorld, worldToScreen, type Camera, type Viewport, type WorldPoint } from "../core/camera";
@@ -35,7 +35,7 @@ interface Sprite {
   z: number; frame: number; dpr: number; revision: number;
   /** All of the things are in it, none cut off far outside the view. */
   whole: boolean;
-  /** The sheets that cut it, which are not dragged. */
+  /** The sheets that cut it, which are not dragged (let go: those it was put on). */
   clips: readonly ObjectId[];
   boxes: readonly Box[];
   /** What is drawn above it (its place then): where it meets one, that is laid over it again (`lid`); one among the dragged things: not a sprite. */
@@ -177,7 +177,16 @@ export class DragSprite {
   linger(): boolean {
     // (the grey shape was for the drag: let go, the things are seen, as the view showed them, until they are drawn)
     if (this.now?.look) (this.now.bands = [{ canvas: this.now.look, y: 0, h: this.now.h }]), (this.now.look = null);
+    if (this.now) this.now.clips = this.cutBy(this.now.skip) ?? this.now.clips;
     return (this.ending = !!this.now);
+  }
+  /** The sheets that cut all of these things, as they are now (null: not all the same). */
+  private cutBy(skip: ReadonlySet<ObjectId>): ObjectId[] | null {
+    const on = new Set<ObjectId | undefined>(), out: ObjectId[] = [];
+    for (const id of skip) { const up = this.doc.get(id)?.parent; if (up === undefined || !skip.has(up)) on.add(up); }
+    if (on.size !== 1) return null;
+    for (let o = this.doc.get([...on][0] ?? ""), n = 0; o && n < 32; o = this.doc.get(o.parent ?? ""), n++) if (isContainer(o) && o.container?.clip) out.push(o.id);
+    return out;
   }
   get lingers(): boolean {
     return this.ending;
