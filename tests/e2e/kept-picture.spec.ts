@@ -300,3 +300,42 @@ test("with blurs, shadows and a blurred sheet in view a pan's strips look as dra
   for (const d of [-500, 900]) { for (let i = 0; i < 3; i++) await app.wheel(650, 380, d); await rested(app); await samePicture(app, `wheel ${d}`); }
   expect(app.consoleErrors).toEqual([]);
 });
+
+test("on a canvas with many effects each sheet is kept as a picture of its own: laid while the view moves, never an old one, exact at rest", async ({ app }) => {
+  const p = app.page;
+  const run = (id: string, o: Record<string, unknown> = {}) => p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, o] as const) as Promise<{ ok: boolean; made?: string[]; error?: string }>;
+  const made = async (o: Record<string, unknown>): Promise<string> => { const r = await run("item.create", o); expect(r.error ?? "").toBe(""); return r.made![0]!; };
+  const on: string[] = [];
+  for (let s = 0; s < 3; s++) {
+    const sheet = await made({ kind: "sheet", x: 100 + s * 320, y: 80, w: 280, h: 400, fill: "#f4efe4" });
+    for (let i = 0; i < 12; i++) on.push(await made({ kind: "rect", sheet, x: 10 + (i % 3) * 90, y: 10 + Math.floor(i / 3) * 95, w: 70, h: 70, fill: ["#cc8844", "#4488cc", "#66aa55"][i % 3] }));
+  }
+  expect(await p.evaluate(() => window.__canvastDebug.objects().filter((o) => o.parent).length), "all on their sheets").toBe(36);
+  expect(await run("item.setEffects", { ids: on.filter((_, i) => i % 4), blur: 400 })).toMatchObject({ ok: true });
+  await made({ kind: "ellipse", x: 480, y: 520, w: 90, h: 60, fill: "#aa3355" }); // (a loose thing has its picture too)
+  await run("select.none");
+  await rested(app);
+  const laid = async () => ((await stats(p)).laidList as { kind: string }[]).map((x) => x.kind);
+  for (const d of [-200, 500]) {
+    await app.wheel(600, 380, d);
+    await app.frame();
+    const kinds = await laid();
+    expect(kinds.filter((k) => k === "part").length, `mid-zoom: ${kinds}`).toBeGreaterThanOrEqual(4);
+    expect(kinds, "nothing had to be drawn for it").not.toContain("preview");
+    await rested(app);
+    await samePicture(app, `wheel ${d}`);
+  }
+  await p.keyboard.press("h");
+  await app.drag({ x: 600, y: 400 }, { x: 470, y: 330 });
+  await samePicture(app, "panned");
+  // (a thing on a sheet changed: that sheet's picture is not laid again until it is made anew)
+  await rested(app);
+  const all = await p.evaluate(() => { window.__canvastDebug.jump(-0.5); return window.__canvastDebug.nextFrame(); }).then(laid);
+  await rested(app);
+  expect(await run("paint.set", { ids: [on[4]], which: "fill", paint: "#dd2266" })).toMatchObject({ ok: true });
+  await p.evaluate(() => { window.__canvastDebug.jump(0.5); return window.__canvastDebug.nextFrame(); });
+  expect((await laid()).filter((k) => k === "part").length, "one fewer").toBe(all.filter((k) => k === "part").length - 1);
+  await rested(app);
+  await samePicture(app, "recoloured");
+  expect(app.consoleErrors).toEqual([]);
+});

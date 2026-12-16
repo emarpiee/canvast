@@ -121,6 +121,17 @@ const SLOW_MS = 40, FAST_MS = 22, MIN_PACE = 0.25;
 /** The view and its camera `dz` levels from the view as it is, or of the whole canvas (-Infinity); null: too far off to show with it. */
 export type ViewAt<V> = (dz: number) => { view: V; cam: Camera } | null;
 
+/**
+ * One of the sheets (or loose things) of a canvas with many effects, as a picture of its own: the canvas where it lies, all of it, however many
+ * things and blurs are there. Made at rest, laid while the view moves instead of drawing them; at rest the view is drawn exactly. `sig`: another
+ * once it lies elsewhere. `rect`: where it is now (CSS px of the view; null: too far off to say). `at`: the view that shows it, of `size` CSS px.
+ */
+export interface Part<V> { readonly id: string; readonly sig: string; readonly size: Viewport; rect(): Rect | null; at(): { view: V; cam: Camera } | null }
+/** What is kept of a canvas so (null: not such a canvas), and whether its effects are in view, so that a pan's strips are laid from it too. */
+export interface Parts<V> { readonly list: readonly Part<V>[]; readonly strips: boolean }
+/** A part's picture shrunk more than this (levels) is not laid: without steps between it shimmers, and the picture of all the canvas is as sharp. */
+const PART_SHRINK = 2.2;
+
 const area = (r: Rect): number => Math.max(0, r.maxX - r.minX) * Math.max(0, r.maxY - r.minY);
 const moved = (b: Rect, x: number, y: number): Rect => ({ minX: b.minX + x, minY: b.minY + y, maxX: b.maxX + x, maxY: b.maxY + y });
 
@@ -178,7 +189,10 @@ export class RetainedView<V> {
   private previewNext: Shot<V> | null = null;
   /** What is round the view, by level out, and the one being drawn. */
   private surrounds = new Map<number, Shot<V>>();
-  private surroundNext: { level: number; shot: Shot<V> } | null = null;
+  private surroundNext: { level: number; shot: Shot<V>; part?: Part<V> } | null = null;
+  /** The parts' own pictures (`Parts`), with what each was made of. */
+  private partShots = new Map<string, { sig: string; shot: Shot<V> }>();
+  private parts: Parts<V> | null = null;
   /** The picture being drawn into now (`record` notes its things' boxes). */
   private target: Shot<V> | null = null;
   /** Areas (CSS px of the shown picture) to draw again, or everything. */
@@ -241,7 +255,7 @@ export class RetainedView<V> {
 
   /** What is held now: how many pictures, and their bytes (those let go and kept to draw into, too). */
   memory(): { pictures: number; bytes: number } {
-    const held = [this.shown, this.next, this.preview, this.previewNext, ...this.surrounds.values(), this.surroundNext?.shot].flatMap((s) => (s ? [s.canvas] : []));
+    const held = [this.shown, this.next, this.preview, this.previewNext, ...this.surrounds.values(), ...[...this.partShots.values()].map((p) => p.shot), this.surroundNext?.shot].flatMap((s) => (s ? [s.canvas] : []));
     return { pictures: held.length, bytes: [...held, ...this.spare].reduce((n, c) => n + c.width * c.height * 4, 0) };
   }
 
@@ -257,6 +271,8 @@ export class RetainedView<V> {
   private dropSurrounds(): void {
     for (const s of this.surrounds.values()) this.drop(s);
     this.surrounds.clear();
+    for (const p of this.partShots.values()) this.drop(p.shot);
+    this.partShots.clear();
     this.dropSurroundNext();
   }
   private dropSurroundNext(): void {
@@ -317,8 +333,9 @@ export class RetainedView<V> {
   /** What is round the view, out of date: drawn again at rest, and where the things were and are before it is laid again (a thing moved showed where it had been). */
   private soften(ids: readonly string[], now: (id: string) => Rect | null, cam: Camera, vp: Viewport): void {
     const z = cam.zi + cam.zf, places = new Map<string, Rect | null>();
-    for (const r of this.surrounds.values()) {
-      r.stale = true;
+    for (const r of [...this.surrounds.values(), ...[...this.partShots.values()].map((p) => p.shot)]) {
+      const part = !this.isSurround(r);
+      if (!part) r.stale = true;
       const at = r.frameId === this.lastFrame ? worldToScreen(cam, vp, r.origin) : null, k = 2 ** (r.z - z);
       const areas: Rect[] = [];
       for (const id of ids) {
@@ -330,8 +347,15 @@ export class RetainedView<V> {
         const is = places.get(id);
         if (is) areas.push({ minX: (is.minX - at.x) * k, minY: (is.minY - at.y) * k, maxX: (is.maxX - at.x) * k, maxY: (is.maxY - at.y) * k });
       }
-      if (r.later !== "all") r.later = joined([...r.later, ...areas]);
+      if (part) {
+        // (a part's picture is out of date only when something in it changed, or may have: then it is not laid until it is made again)
+        if (!at || ids.length > MAX_CHANGED || areas.some((a) => a.maxX > 0 && a.maxY > 0 && a.minX < r.w && a.minY < r.h)) r.stale = true;
+      } else if (r.later !== "all") r.later = joined([...r.later, ...areas]);
     }
+  }
+  private isSurround(s: Shot<V>): boolean {
+    for (const r of this.surrounds.values()) if (r === s) return true;
+    return false;
   }
 
   /** Pictures that were not ready are now: a picture that showed one is drawn again, a band at a time, over the one shown. */
@@ -358,7 +382,7 @@ export class RetainedView<V> {
    * The things of the view onto `into` (any transform), from the kept picture. `draw` draws an area; `still`: the view has rested, so a
    * pan by part of a pixel or a picture that was not ready is made exact now.
    */
-  draw(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, weigh: WeighArea<V>, chunks: Chunks<V, unknown>, viewAt: ViewAt<V>, camIn: (id: number) => Camera | null, coarseNow: (id: string) => boolean, still: boolean): void {
+  draw(into: CanvasRenderingContext2D, view: V, cam: Camera, frameId: number, vp: Viewport, dpr: number, draw: DrawArea<V>, weigh: WeighArea<V>, chunks: Chunks<V, unknown>, viewAt: ViewAt<V>, camIn: (id: number) => Camera | null, coarseNow: (id: string) => boolean, still: boolean, parts: Parts<V> | null = null): void {
     const t0 = performance.now();
     if (this.wasBusy) {
       const behind = t0 - this.drawnAt - this.drawnMs;
@@ -369,6 +393,8 @@ export class RetainedView<V> {
     this.coarseNow = coarseNow;
     this.weigh = weigh;
     this.chunks = chunks;
+    this.parts = parts;
+    if (this.partShots.size) for (const [id, p] of [...this.partShots]) if (parts?.list.find((x) => x.id === id)?.sig !== p.sig) this.drop(p.shot), this.partShots.delete(id);
     this.viewAt = viewAt;
     this.drawIn(into, view, cam, frameId, vp, dpr, draw, still);
     this.drawnAt = t0;
@@ -407,7 +433,11 @@ export class RetainedView<V> {
       const dx = Math.round(at.x * dpr), dy = Math.round(at.y * dpr);
       if (dx || dy) {
         if (Math.abs(dx) >= s.canvas.width / 2 || Math.abs(dy) >= s.canvas.height / 2) this.dirty = "all";
-        else if (whileMoving(() => this.shift(s!, dx, dy, draw))) s.near = true;
+        else {
+          const from = !still && this.parts?.strips ? this.partsOver(vp, z, dpr) : null;
+          if (from) this.shift(s, dx, dy, draw, from), (s.near = true);
+          else if (whileMoving(() => this.shift(s!, dx, dy, draw))) s.near = true;
+        }
       }
       if (this.dirty === "all") this.whole(s, cam, vp, draw);
       else if (this.dirty.length) {
@@ -431,7 +461,7 @@ export class RetainedView<V> {
       // (while it moves, a preview of the view as it is now; one begun is finished first, so one always comes: the newest view is the next one's)
       // (FigCraft's kept_image_is_as_sharp_as_a_preview: none while a picture kept covers the view no softer than a preview would be)
       const kept = this.kept(frameId, z);
-      const covered = kept.some((x) => this.soft(x, z, dpr) <= PREVIEW_FACTOR && this.covers(x, cam, vp, z, 0));
+      const covered = kept.some((x) => this.soft(x, z, dpr) <= PREVIEW_FACTOR && this.covers(x, cam, vp, z, 0)) || this.partsOver(vp, z, dpr) !== null;
       // (once the zoom stops, the sharp picture has the frames: a preview costs as much a thing, and drawn first it held the sharp one up.
       // Unless part of the view is bare: then a preview of it, whole at once, before the sharp one's bands)
       const bare = !covered && this.roughShare(frameId, cam, vp, z, dpr) > BARE_FINISH;
@@ -519,13 +549,30 @@ export class RetainedView<V> {
     this.shown = carry(this.shown);
     this.preview = carry(this.preview);
     for (const [l, r] of [...this.surrounds]) if (!carry(r)) this.surrounds.delete(l);
+    for (const [id, p] of [...this.partShots]) if (!carry(p.shot)) this.partShots.delete(id);
     this.dirty = this.shown && this.shown.z === z ? "all" : [];
     if (!this.shown) this.clear();
   }
 
   /** The whole pictures of frame `frameId` worth showing at zoom `z`: the one shown, the preview, what is round the view. */
   private kept(frameId: number, z: number): Shot<V>[] {
-    return [this.shown, this.preview, ...this.surrounds.values()].filter((x): x is Shot<V> => !!x && x.frameId === frameId && (x === this.shown || 2 ** (z - x.z) <= MAX_ENLARGE));
+    const own = [...this.partShots.values()].map((p) => p.shot).filter((x) => !x.stale && z - x.z >= -PART_SHRINK);
+    return [this.shown, this.preview, ...own, ...this.surrounds.values()].filter((x): x is Shot<V> => !!x && x.frameId === frameId && (x === this.shown || 2 ** (z - x.z) <= MAX_ENLARGE));
+  }
+
+  /** The parts' pictures in view, when every part in view has one that is sharp enough (as a preview is): then nothing needs drawing to show the view. */
+  private partsOver(vp: Viewport, z: number, dpr: number): Shot<V>[] | null {
+    if (!this.parts) return null;
+    const out: Shot<V>[] = [], whole = this.surrounds.get(ALL);
+    for (const p of this.parts.list) {
+      const r = p.rect();
+      if (!r) return null;
+      if (r.maxX <= 0 || r.maxY <= 0 || r.minX >= vp.width || r.minY >= vp.height) continue;
+      const own = this.partShots.get(p.id)?.shot, s = own && !own.stale && z - own.z >= -PART_SHRINK ? own : whole && !whole.stale ? whole : null;
+      if (!s || s.frameId !== this.lastFrame || this.soft(s, z, dpr) > PREVIEW_FACTOR) return null;
+      if (!out.includes(s)) out.push(s);
+    }
+    return out.sort((a, b) => this.soft(a, z, dpr) - this.soft(b, z, dpr));
   }
 
   /** How much of the view has nothing better than a very soft picture. */
@@ -535,8 +582,11 @@ export class RetainedView<V> {
 
   /** How soft `x` looks laid at zoom `z` (1: sharp). One shrunk, with a thing drawn flat there that is no longer that coarse, is laid last, only where nothing else reaches: that thing is a flat box in it. */
   private soft(x: Shot<V>, z: number, dpr: number): number {
-    const flat = z < x.z - 1e-6 && ([...x.flat].some((id) => !this.coarseNow(id)) || x.letters * 2 ** (z - x.z) * dpr < GREEK_PX);
-    return (dpr / x.px) * Math.max(1, 2 ** (z - x.z)) * (flat ? 1e6 : 1);
+    const shrunk = z < x.z - 1e-6, flat = shrunk && [...x.flat].some((id) => !this.coarseNow(id));
+    // (one with letters where the view has bars counts as soft as a preview: behind every picture, one enlarged hundreds of times, a smear of
+    // colour over the view, was laid over the picture of all the canvas)
+    const letters = shrunk && x.letters * 2 ** (z - x.z) * dpr < GREEK_PX;
+    return (dpr / x.px) * Math.max(1, 2 ** (z - x.z)) * (flat ? 1e6 : letters ? PREVIEW_FACTOR : 1);
   }
 
   /** Whether `x` laid at zoom `z` covers the view and `m` of its size past each side. */
@@ -575,7 +625,7 @@ export class RetainedView<V> {
     this.stats.bareSum += bare;
     this.stats.bareNow = bare;
     // (which pictures were laid, in order, where (CSS px) and how soft: for tests reading a frame that looks wrong)
-    this.laidNow = list.map((x, i) => ({ kind: x === this.shown ? "shown" : x === this.preview ? "preview" : "surround", rect: rects[i]!.map((v) => Math.round(v)), soft: +this.soft(x, z, dpr).toFixed(2), flat: x.flat.size }));
+    this.laidNow = list.map((x, i) => ({ kind: x === this.shown ? "shown" : x === this.preview ? "preview" : this.isSurround(x) ? "surround" : "part", rect: rects[i]!.map((v) => Math.round(v)), soft: +this.soft(x, z, dpr).toFixed(2), flat: x.flat.size }));
     this.stats.laid++;
     for (const [i, s] of list.entries()) {
       const at = worldToScreen(cam, vp, s.origin), k = 2 ** (z - s.z);
@@ -599,16 +649,24 @@ export class RetainedView<V> {
 
   /** Draw (some of) the first picture of what is round the view that is missing, out of date, for another zoom, or short of the view. */
   private stepSurround(frameId: number, dpr: number, vp: Viewport, z: number, cam: Camera, draw: DrawArea<V>, budget: number): void {
-    if (this.surroundNext && this.surroundNext.level !== ALL && Math.abs(this.surroundNext.shot.z - (z - this.surroundNext.level)) > 1e-3) this.dropSurroundNext(); // (begun for another zoom)
+    if (this.surroundNext && !this.surroundNext.part && this.surroundNext.level !== ALL && Math.abs(this.surroundNext.shot.z - (z - this.surroundNext.level)) > 1e-3) this.dropSurroundNext(); // (begun for another zoom)
     if (!this.surroundNext) {
       // (FigCraft's `reaches`: drawn again once a pan takes the view within a third of a view of its edge; a zoom a hair off, as the camera
       // rounds it, is the same zoom)
-      const level = [ALL, ...SURROUND_LEVELS].find((l) => {
+      // (with the parts kept, all of the canvas and each of them: no need of what is round the view at each level, made anew at every stop)
+      const level = (this.parts ? [ALL] : [ALL, ...SURROUND_LEVELS]).find((l) => {
         const r = this.surrounds.get(l);
         if (!r || r.stale || r.frameId !== frameId || r.dpr !== dpr || r.w !== vp.width || r.h !== vp.height) return this.viewAt(-l) !== null;
         return l !== ALL && this.viewAt(-l) !== null && (Math.abs(r.z - (z - l)) > 1e-3 || !this.covers(r, cam, vp, z, 1 / 3));
       });
-      if (level === undefined) return;
+      if (level === undefined) {
+        const part = this.parts?.list.find((p) => { const own = this.partShots.get(p.id); return !own || own.shot.stale || own.shot.frameId !== frameId; });
+        if (!part) return;
+        if (budget < 1) return void (this.waiting = true);
+        const at = part.at();
+        if (at) this.surroundNext = { level: NaN, part, shot: makeShot(this.spare, at.view, frameId, 1, part.size, at.cam) };
+        return void (this.waiting = true);
+      }
       // (no time left in this frame: another is asked for. Returning quietly here, when the sharp picture had just taken the frame, left
       // nothing to ask for one, and what is round the view was never drawn)
       if (budget < 1) return void (this.waiting = true);
@@ -619,6 +677,13 @@ export class RetainedView<V> {
     const n = this.surroundNext;
     if (budget < 1) return;
     if (this.stepShot(n.shot, draw, budget)) {
+      if (n.part) {
+        this.drop(this.partShots.get(n.part.id)?.shot ?? null);
+        this.partShots.set(n.part.id, { sig: n.part.sig, shot: n.shot });
+        this.surroundNext = null;
+        this.waiting = true;
+        return;
+      }
       this.drop(this.surrounds.get(n.level) ?? null);
       this.surrounds.set(n.level, n.shot);
       this.surroundNext = null;
@@ -628,7 +693,7 @@ export class RetainedView<V> {
   }
 
   /** Move the picture by (dx, dy) device px and draw the strips it uncovered. */
-  private shift(s: Shot<V>, dx: number, dy: number, draw: DrawArea<V>): void {
+  private shift(s: Shot<V>, dx: number, dy: number, draw: DrawArea<V>, /** Laid in the strips instead of drawing them. */ from?: Shot<V>[]): void {
     const c = s.ctx;
     c.save();
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -640,6 +705,20 @@ export class RetainedView<V> {
     s.cam = { ...s.cam, center: screenToWorld(s.cam, vp, { x: s.w / 2 - ox, y: s.h / 2 - oy }) };
     for (const [id, b] of s.boxes) s.boxes.set(id, moved(b, ox, oy)); // (what each is on stays as it was)
     if (this.dirty !== "all") this.dirty = this.dirty.map((b) => moved(b, ox, oy));
+    if (from) {
+      // (cut to what the moved picture does not reach)
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.beginPath();
+      if (dx) c.rect(dx > 0 ? 0 : s.canvas.width + dx, 0, Math.abs(dx), s.canvas.height);
+      if (dy) c.rect(dx > 0 ? dx : 0, dy > 0 ? 0 : s.canvas.height + dy, s.canvas.width - Math.abs(dx), Math.abs(dy));
+      c.clip();
+      c.clearRect(0, 0, s.canvas.width, s.canvas.height);
+      this.layAll(c, from, s.cam, vp, s.z, s.dpr);
+      c.restore();
+      this.stats.parts++;
+      return;
+    }
     // (the strips, a pixel wider so their edges join the moved part)
     if (ox > 0) this.paint(s, { minX: 0, minY: 0, maxX: ox + 1, maxY: s.h }, draw);
     if (ox < 0) this.paint(s, { minX: s.w + ox - 1, minY: 0, maxX: s.w, maxY: s.h }, draw);

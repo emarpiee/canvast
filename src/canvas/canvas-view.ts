@@ -18,7 +18,7 @@ import { lettersDrawn } from "../render/draw-text";
 import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
 import { coverObject, exactX, exactY, projectionFor, projectObject, projectedAs } from "../render/projection";
-import { RetainedView } from "../render/retained";
+import { RetainedView, type Parts } from "../render/retained";
 import { DragSprite, MANY } from "./drag-sprite";
 import { adjustReach, dropKeptLayers } from "../render/adjust-shape";
 import { DensityLayer } from "../render/density";
@@ -32,6 +32,7 @@ import { syncIndex } from "../scene/spatial-index";
 import { FrameIndex, cameraIn, isCoarse, worldBackdrop } from "../scene/frame-index";
 import type { Frame } from "../core/frames";
 import { fromLocal, localCamera, normalize } from "../core/frames";
+import * as D from "../core/dyadic";
 import { cmp, ZERO, type Dyadic } from "../core/dyadic";
 import { worldBounds } from "../doc/edit-ops";
 import { AssetLibrary } from "../assets/asset-library";
@@ -40,7 +41,7 @@ import { labelOf } from "../ui/layers-panel";
 import { layoutHandles } from "../interaction/layout-handles";
 import { adjustsContents, descendantsOf, isContainer } from "../doc/containers";
 import { isInside } from "../doc/groups";
-import { hasShadow, needsNeighbours } from "../doc/adjust";
+import { hasShadow, needsNeighbours, reachFraction } from "../doc/adjust";
 import { AssetNames } from "../app/asset-names";
 import { isLabelled, itemLabels, labelCandidates } from "../render/item-label";
 import { drawReveal, drawRevealBox, drawRevealOutlines, revealWords } from "../render/reveal";
@@ -229,6 +230,51 @@ export function createCanvasView(d: CanvasViewDeps) {
   };
   /** How far (CSS px) a band or strip of the kept picture looks past itself for effects that spread into it, at most; and past how many
    * objects with effects in view it stops looking and takes the most. */
+  /**
+   * The canvas's sheets and loose things, each to be kept as a picture of its own (`Parts`): only on a canvas with many effects, the ones that take
+   * long to draw. The bigger a thing's drawing, the sharper its picture, within a budget for them all (about 170 MB).
+   */
+  const PARTS_FROM = 24, PARTS_MOST = 120, PARTS_PX = 42_000_000;
+  interface Placed { id: string; sig: string; min: WorldPoint; max: WorldPoint; size: { width: number; height: number } }
+  let placedAt = -1, placed: Placed[] | null = null;
+  const placeParts = (): Placed[] | null => {
+    if (blended.size < PARTS_FROM) return null;
+    if (placedAt === doc.revision) return placed;
+    (placedAt = doc.revision), (placed = null);
+    const tops: CanvasObject[] = [], many = new Map<string, number>(), all = doc.ordered();
+    for (const o of all) if (!o.hidden && !o.isMask && (o.parent === undefined || !doc.get(o.parent))) tops.push(o);
+    if (!tops.length || tops.length > PARTS_MOST) return null;
+    for (const o of all) { let p = o; for (let k = 0; p.parent !== undefined && k < 32; k++) { const up = doc.get(p.parent); if (!up) break; p = up; } many.set(p.id, (many.get(p.id) ?? 0) + (o.adjust ? 25 : 1)); }
+    const out: Placed[] = [];
+    for (const o of tops) {
+      // (one whose things reach past it, or in another frame of the canvas, has no box of its own to frame: then none are kept so)
+      if ((o.frame ?? doc.space.world) !== doc.space.world || isBackdrop(o) || (isContainer(o) && !o.container?.clip)) return null;
+      const b = worldBounds(o), w = D.toNumber(D.sub(b.max.x, b.min.x)), h = D.toNumber(D.sub(b.max.y, b.min.y));
+      if (!(w > 0 || h > 0) || !Number.isFinite(w) || !Number.isFinite(h)) return null;
+      // (what it draws past its box: its effects, its outline)
+      const side = Math.max(w, h), m = side * (0.01 + reachFraction(o.adjust, false)) + ("width" in o && typeof o.width === "number" && "stroke" in o ? Math.abs(D.toNumber(D.shift(D.fromNumber(o.width), o.unit))) : 0) + (o.kind === "stroke" ? Math.abs(D.toNumber(D.shift(D.fromNumber(o.width), o.unit))) : 0);
+      const M = D.fromNumber(m), n = many.get(o.id) ?? 1, long = n > 400 ? 2048 : n > 20 ? 1024 : 512, k = long / (side + 2 * m);
+      const min = { x: D.sub(b.min.x, M), y: D.sub(b.min.y, M) }, max = { x: D.add(b.max.x, M), y: D.add(b.max.y, M) };
+      out.push({ id: o.id, sig: [w, h, long, D.toNumber(min.x), D.toNumber(min.y)].join(), min, max, size: { width: Math.max(16, Math.ceil((w + 2 * m) * k)), height: Math.max(16, Math.ceil((h + 2 * m) * k)) } });
+    }
+    if (out.reduce((n, p) => n + p.size.width * p.size.height, 0) > PARTS_PX) return null;
+    return (placed = out);
+  };
+  const partsOf = (fc: typeof view.frameCamera, vp: typeof view.viewport, strips: boolean): Parts<typeof view.frameCamera> | null => {
+    const list = picture.enabled ? placeParts() : null;
+    if (!list) return null;
+    const c = cameraIn(fc, doc.space.world);
+    return { strips, list: list.map((p) => ({
+      id: p.id, sig: p.sig, size: p.size,
+      rect: () => { if (!c) return null; const a = worldToScreen(c, vp, p.min), b = worldToScreen(c, vp, p.max); return { minX: a.x, minY: a.y, maxX: b.x, maxY: b.y }; },
+      at: () => {
+        const fc2 = normalize(fc.f.space, fromLocal(doc.space.world, fitRect(p.min, p.max, p.size, 1, 0)));
+        if (fc2.f === fc.f) return { view: fc2, cam: localCamera(fc2) };
+        const cam2 = cameraIn(fc2, fc.f);
+        return cam2 ? { view: fc2, cam: cam2 } : null;
+      },
+    })) };
+  };
   /**
    * The sheets with effects drawn as one picture whose picture may be kept: nothing but plain strokes and shapes on them, all inside their box
    * (so the blur is as wide as ever: a share of that box). Looked at again only for one whose things changed. `rev`: never the same for two states.
@@ -520,7 +566,7 @@ export function createCanvasView(d: CanvasViewDeps) {
       }, (id) => (keptFrame && keptFrame.id === id && keptFrame.space === fc.f.space ? cameraIn(fc, keptFrame) : null), (id) => {
         const o = doc.get(id);
         return !!o && isCoarse(fc, o.frame ?? doc.space.world);
-      }, still && !live); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
+      }, still && !live, partsOf(fc, vp, effectReach > 0)); // (while something is changed, nothing round the view is drawn: it took a third of a drag, and was old at the next step)
       keptFrame = fc.f;
       retained.used = true;
       return { visible: null, t1, t2: t1, retained: true };
