@@ -379,6 +379,7 @@ One icon per function: two buttons that do different things never share an icon,
 | `move-3d` | Push shapes (the Reshape tool) |
 | `brush` | Smudge colours (the Reshape tool) |
 | `warpGrid` (own) | The warp grid (the Reshape tool) |
+| `move-diagonal-2` | Perspective (the Reshape tool; Actions bar, Path tools) |
 | `bendUp`, `bendDown` (own) | Bend the selected up or down (Actions bar, Path tools) |
 | `iteration-cw`, `iteration-ccw` | Turn the view right or left (the view controls) |
 | `flip-horizontal` | Mirror the view (the view controls) |

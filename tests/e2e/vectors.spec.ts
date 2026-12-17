@@ -1,5 +1,6 @@
 import { stateWith, alignWith, boolWith, expect, exportWith, maskWith, outlineShapes, pathWith, test, saveSettings, settingsTaken, command } from "./harness";
 import type { App } from "./harness";
+import { makePng } from "./png";
 
 /**
  * Vector shapes and paths (ADR 0099): the Shape, Path and Edit nodes tools, selecting and transforming them, their colours, saving, and
@@ -4139,5 +4140,65 @@ test("a large vector drawing of tens of thousands of curves (text made of outlin
   const direct = await run();
   await p.evaluate(() => window.__canvastDebug.setKeptPicture(true));
   console.log(`B55 drawing of ${n} paths: frame p50/p95 ${ms(tiled)} ms from the kept picture (pan ${ms(pan)}, zoom ${ms(zoom)}), ${ms(hovering)} ms hovering, ${ms(direct)} ms drawn directly`);
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("perspective by hand: corners and a vanishing point are dragged with nothing stored until Enter, Ctrl+Z takes a drag back, Escape leaves it, a picture goes too, and lines go to a guide's point", async ({ app }) => {
+  const p = app.page, objects = async () => (await p.evaluate(() => window.__canvastDebug.objects())) as unknown as Array<{ id: string; kind: string; hidden?: boolean; sub?: Array<{ n: number[] }> }>;
+  const run = async (id: string, o: Record<string, unknown> = {}) => (await p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>), [id, o] as const)) as unknown as { ok: boolean; made?: string[]; value?: { guides: Array<{ kind: string; points: number[][] }> } };
+  const px = async (x: number, y: number) => { await app.frame(); return (await p.evaluate(([a, b]) => window.__canvastDebug.pixelAt(a!, b!), [x, y])).join(); };
+  const red = "204,0,0", made = (await run("item.create", { kind: "rect", x: 400, y: 300, w: 200, h: 200, fill: "#cc0000", stroke: null })).made![0]!;
+  await command(p, "select.items", { ids: [made] });
+  const paper = await px(300, 200), before = JSON.stringify(await objects());
+  await command(p, "item.perspective");
+  await expect(p.locator('[data-perspective="apply"]')).toBeVisible();
+  await app.drag({ x: 600, y: 300 }, { x: 600, y: 360 }, 6);
+  expect([await px(580, 320), await px(580, 400)], "shown as it goes").toEqual([paper, red]);
+  // Its top now goes down to where the bottom lies, 667 px to the right of its left side: that point is dragged up and nearer.
+  await app.drag({ x: 1067, y: 500 }, { x: 900, y: 400 }, 6);
+  expect([await px(580, 350), await px(580, 400), await px(405, 330)], "the near side stays, the far one follows the point").toEqual([paper, red, red]);
+  expect(JSON.stringify(await objects()), "nothing is stored").toBe(before);
+  await p.keyboard.press("Control+z");
+  expect(await px(580, 480), "the last drag taken back").toBe(red);
+  await p.keyboard.press("Enter");
+  expect([await px(580, 320), await px(580, 480)]).toEqual([paper, red]);
+  expect(await p.evaluate(() => window.__canvastDebug.selection())).toEqual([made]);
+  expect(JSON.stringify(await objects())).not.toBe(before);
+  await p.keyboard.press("Control+z");
+  expect(await px(580, 320), "one undo step").toBe(red);
+  // Begun as a floor and left.
+  await command(p, "item.perspective", { near: "bottom" });
+  expect(await px(405, 305)).toBe(paper);
+  await p.keyboard.press("Escape");
+  expect(await px(405, 305)).toBe(red);
+  expect(JSON.stringify(await objects())).toBe(before);
+  await command(p, "edit.delete");
+
+  await p.getByTestId("import-input").setInputFiles({ name: "p.png", mimeType: "image/png", buffer: makePng(200, 200, () => [0, 160, 0, 255]) });
+  await expect.poll(async () => (await objects()).filter((o) => o.kind === "image").length).toBe(1);
+  const picture = (await objects()).find((o) => o.kind === "image")!.id;
+  await command(p, "select.items", { ids: [picture] });
+  await command(p, "item.perspective", { near: "left" });
+  await p.keyboard.press("Enter");
+  await expect.poll(async () => (await objects()).filter((o) => o.kind === "image").map((o) => !!o.hidden), { message: "a new picture, the old one hidden under it" }).toEqual([true, false]);
+  const bent = (await objects()).find((o) => o.kind === "image" && !o.hidden)!.id;
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.selection())).toEqual([bent]);
+  await command(p, "edit.delete");
+
+  await command(p, "pattern.choose", { generator: "perspective" });
+  await command(p, "pattern.make");
+  await command(p, "pattern.done");
+  await command(p, "select.none");
+  const guide = (await run("read.vanishing")).value!.guides;
+  expect(guide).toMatchObject([{ kind: "perspective" }]);
+  const [vx, vy] = guide[0]!.points[0] as [number, number];
+  await command(p, "tools.choose", { name: "shapeKind", value: "line" });
+  await command(p, "tool.shape");
+  await p.keyboard.down("Shift");
+  await app.drag({ x: vx + 100, y: vy + 40 }, { x: vx + 300, y: vy + 135 }, 6);
+  await p.keyboard.up("Shift");
+  const n = (await objects()).at(-1)!.sub![0]!.n;
+  const turn = (Math.atan2(n[7]! - n[1]!, n[6]! - n[0]!) * 180) / Math.PI;
+  expect(Math.abs(turn - 21.8), `away from the point, not at a step of 45 degrees: ${turn}`).toBeLessThan(5); // (its start may land on a line of the guide)
   expect(app.consoleErrors).toEqual([]);
 });

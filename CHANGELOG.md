@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.145 — Perspective by hand (2026-12-17)
+
+- **Added:** Perspective by hand, in the Reshape tool and the Path tools: drag the corners, sides and vanishing points of shapes, texts and pictures, and see them go as you drag; Enter applies it as one undo step, Esc leaves it. Wall, Floor and Ceiling are now where it begins ([Perspective](README.md#perspective))
+- **Added:** the corners snap to the vanishing points of a Perspective or Ground Plane guide, and a line or a path drawn with Shift goes to them ([Perspective](README.md#perspective))
+
+### For developers
+
+- `item.perspective` (with `near`), `item.perspectiveApply`, `item.perspectiveCancel`; `read.vanishing` gives an outside caller the vanishing points of the guides, for the `plane` of `item.transform`
+- The maths is in `src/doc/vanish.ts`, the session in `src/app/perspective.ts` (the corners are kept as places on the canvas, the items always worked out from what is stored, so trying corners adds no nodes), what is drawn over it in `src/render/perspective-overlay.ts`
+
 ## 1.4.144 — Adjustments at every zoom (2026-12-17)
 
 - **Fixed:** a sheet with adjustments disappeared with all that is on it when zoomed in deep, and the colours of a thing with a blur, cells or a shadow changed as one zoomed: they are the same at any zoom now, in and out. A wide inner shadow is as strong along the edge at every zoom as it was seen small; close up it used to pale (B71) ([Adjust](README.md#adjust))

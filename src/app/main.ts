@@ -1228,7 +1228,7 @@ async function start(): Promise<void> {
     e.stopImmediatePropagation();
   }, { capture: true, passive: false });
   // The tools' hooks for a view of a canvas (its document, editor, camera, focus key and names): the main view's, and a pinned one's (Pins)
-  const toolHooksFor = (doc: DocumentStore, editor: EditorState, view: ViewState, focusCycle: { tap(): void }, labels: () => ItemLabel[]): ToolHooks => ({ autoLayout: () => autoLayoutShortcut(doc, editor), listAutoScroll: () => settings.get("select.listAutoScroll"), edgePanSpeed: () => (settings.get("nav.edgePanOn") ? settings.get("nav.edgePan") / 100 : 0), editText: (t, at, box) => textEditor.open(t, at, box), openItem: (h, id) => {
+  const toolHooksFor = (doc: DocumentStore, editor: EditorState, view: ViewState, focusCycle: { tap(): void }, labels: () => ItemLabel[], index: FrameIndex): ToolHooks => ({ autoLayout: () => autoLayoutShortcut(doc, editor), listAutoScroll: () => settings.get("select.listAutoScroll"), edgePanSpeed: () => (settings.get("nav.edgePanOn") ? settings.get("nav.edgePan") / 100 : 0), editText: (t, at, box) => textEditor.open(t, at, box), openItem: (h, id) => {
         const o = doc.get(id);
         void notePanel.open(h, o?.kind === "image" ? cardActions(o) : undefined);
       }, newNote: (at, w) => void pressCommand("canvas.newNoteAt", { x: at.x, y: at.y, ...(w === undefined ? {} : { width: w }) }), toolForKey: (k) => toolForKey(k), navForKey: (k) => navForKey(k),
@@ -1240,6 +1240,7 @@ async function start(): Promise<void> {
       }),
     focusSelection: () => focusCycle.tap(),
     labels: () => engine.labels(),
+    picture: (t, w, h) => renderExport({ doc, index, assets: filesAssets, theme }, t, w, h, "transparent"),
     openSearch: (prefix) => canvasSearch.open(prefix),
     // The list to choose from (ADR 0151), one for a long press and Ctrl+click: what is under the pointer (hidden and locked objects too, which a
     // press shows or unlocks), then, inside the selection's box, what the selection holds (a group's items, or each selected thing). A row
@@ -1284,7 +1285,7 @@ async function start(): Promise<void> {
     takeDrops(el, () => { const p = now(); return p && { doc: p.doc, view: p.view, editor: p.editor, el }; }, !main);
     return (p) => {
       const off: Array<() => void> = [];
-      off.push(attachTools(el, p.view, p.doc, p.index, p.editor, { ...toolHooksFor(p.doc, p.editor, p.view, p.focus, p.labels), setMaker: (fn) => void (toolsOf(p.editor).make = fn), setMover: (m) => void (toolsOf(p.editor).mover = m), active: p.active, ...own }));
+      off.push(attachTools(el, p.view, p.doc, p.index, p.editor, { ...toolHooksFor(p.doc, p.editor, p.view, p.focus, p.labels, p.index), setMaker: (fn) => void (toolsOf(p.editor).make = fn), setMover: (m) => void (toolsOf(p.editor).mover = m), active: p.active, ...own }));
       off.push(attachNavigation(el, p.view, p.active));
       // the cursor of the tool in use: its own icon beside a crosshair (ui/tool-cursor.ts), made again only when the tool or its kind changes
       let cursorFor = "";
@@ -3257,7 +3258,7 @@ async function start(): Promise<void> {
     },
     keys: keysOf,
     tools: [...TOOL_ORDER.map((t) => ({ id: TOOL_COMMAND[t], title: TOOL_NAME[t], use: () => editor.setTool(t) })), { id: "tool.scale", title: "Scale", use: () => { editor.setTool("select"); editor.scaling = true; editor.changed(); } }],
-    canUndo: () => doc.canUndo,
+    canUndo: () => doc.canUndo || !!editor.perspective?.past.length,
     canRedo: () => doc.canRedo,
     undo: () => undo(doc, editor),
     redo: () => redo(doc, editor),
@@ -3321,6 +3322,12 @@ async function start(): Promise<void> {
     clippingMask: () => makeClippingMask(doc, editor),
     mask: (kind) => makeMask(doc, editor, kind),
     maskEditing: () => editor.maskEdit !== null,
+    perspective: (near) => { editor.reshapeMode = "perspective"; editor.perspectiveNear = near ?? null; editor.setTool("reshape"); },
+    inPerspective: () => editor.perspective !== null,
+    perspectiveEnd: (apply) => {
+      if (!apply && editor.perspective) (editor.perspective = null), (editor.preview = { kind: "none" });
+      editor.setTool("select"); // (leaving the tool applies what is in hand)
+    },
     startPaintedMask: (showAll) => startBrushMask(doc, editor, showAll),
     paintMask: (mode) => paintMask(editor, mode),
     canReleaseMask: () => canReleaseMask(doc, editor),
@@ -3457,7 +3464,7 @@ async function start(): Promise<void> {
       // (on the canvas that is open, its index is there already)
       const shared = doc === mainDoc, index = shared ? mainIndex : new FrameIndex(() => doc.space), offIndex = shared ? () => undefined : syncIndex(doc, index), focus = createFocusCycle(doc, view, editor, () => true);
       const tools = toolsOf(editor);
-      const offTools = attachTools(document.createElement("div"), view, doc, index, editor, { ...toolHooksFor(doc, editor, view, focus, () => []), active: () => false, setMaker: (fn) => void (tools.make = fn), setMover: (m) => void (tools.mover = m) });
+      const offTools = attachTools(document.createElement("div"), view, doc, index, editor, { ...toolHooksFor(doc, editor, view, focus, () => [], index), active: () => false, setMaker: (fn) => void (tools.make = fn), setMover: (m) => void (tools.mover = m) });
       const it: CanvasView = {
         id, by, doc, editor, view, index, actions: canvasActionsFor(doc, editor, view, index, focus), bar: barActionsFor(doc, editor, view),
         draw: drawHostFor(doc, editor, view, index, (fn) => onStage(it, fn)), texture: createTextureHost({ doc, index, assets: filesAssets, theme: () => theme, editor }),

@@ -62,6 +62,9 @@ import type { Seg, SnapTargets } from "./snap-points";
 import { MAX_SNAP_POINTS, MAX_SNAP_SHAPES, snapTargets } from "./snap-points";
 import { CANVAS, type Drawing, sheetUnder, sheetView } from "../app/draw-items";
 import { mapped, type Parts, partsOf } from "../app/reshape";
+import { endPerspective, keyOf, markStep, quadNow, setQuad, show as showPerspective, startPerspective, vanishingPoints } from "../app/perspective";
+import type { ExportTarget } from "../app/export-render";
+import { cornerTowards, dragQuad, handleAt as holdAt, type Pt, type Quad, towards, vanishing } from "../doc/vanish";
 import { warpMap } from "../app/transform-commands";
 import { remadePatterns } from "../app/pattern";
 import { canRotate, selectedFrame } from "../render/scene-renderer";
@@ -102,6 +105,7 @@ type Gesture =
   | { kind: "pen"; pointerId: number; last: ScreenPoint; tip: ScreenPoint; depth: { levels: bigint; frac: number }; px: number; at: number }
   | { kind: "lasso"; pointerId: number }
   /** The Reshape tool: the line of its brush, or a point of its grid (`handle`) dragged; the items as they were, in px. */
+  | { kind: "perspective"; pointerId: number; start: ScreenPoint; quad: Quad; handle: number; parts: Parts; aims: Pt[]; moved: boolean }
   | { kind: "reshape"; pointerId: number; line: ScreenPoint[]; ids: ObjectId[]; parts: Parts | null; handle: number }
   | { kind: "erase"; pointerId: number; last: ScreenPoint; picked: Set<ObjectId>; trail: ScreenPoint[] }
   /** Cropping the picked picture (ADR 0118): a side or corner of its box moves its window of the source. */
@@ -177,6 +181,9 @@ const MIN_TEXT_BOX_PX = 24;
 
 /** The way to make a shape or a sheet from corner `a` to corner `b` without a drag; `own`: the sheet it goes on, and what it has of its own. */
 export type MakeShape = (tool: "shape" | "sheet", kind: Exclude<ShapeKind, "balloon">, a: ScreenPoint, b: ScreenPoint, own?: { sheet?: ObjectId; look?: Partial<PathObject> }) => boolean;
+/** With Shift, how far (radians) a line may point away from a vanishing point and still go to it. */
+const SHIFT_REACH = (8 * Math.PI) / 180;
+
 export interface ToolHooks {
   /** A view that only arranges (a pinned canvas): a double-click there does nothing, whatever is under it (editing is the main canvas's). */
   noDoubleClick?: boolean;
@@ -216,6 +223,8 @@ export interface ToolHooks {
   setMover?(mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean; scaleAll(ids: readonly ObjectId[], fixed: ScreenPoint, k: number): boolean; rotate(ids: readonly ObjectId[], degrees: number, to: boolean): boolean; nodes(id: ObjectId, sub: readonly SubPath[]): boolean }): void;
   /** Objects dragged off the canvas and let go over something that takes them (a reference window's board, ADR 0207): whether it took them (then they do not move). */
   droppedOff?(ids: readonly ObjectId[], clientX: number, clientY: number): boolean;
+  /** How the canvas looks in a box, as a picture: the Reshape tool's preview of a picture in perspective. */
+  picture?(t: ExportTarget, w: number, h: number): Promise<HTMLCanvasElement>;
   /** This view is the one in use (several views of canvases: the main one, a pinned one): the keys are its own only then. Default: always. */
   active?(): boolean;
 }
@@ -809,10 +818,66 @@ export function attachTools(
   const inSheet = (sheet: ObjectId, o: Record<string, unknown>): Record<string, unknown> => {
     const v = sheetView(here(), sheet)!, far = (at: readonly number[]): number[] => { const w = worldIn({ x: at[0]!, y: at[1]! }, v.camera.f), p = worldToScreen({ center: { x: v.camera.x, y: v.camera.y }, zi: 0, zf: 0 } as Parameters<typeof worldToScreen>[0], view.viewport, w); return [p.x, p.y]; };
     const deep = (p: unknown): unknown => (Array.isArray(p) ? (typeof p[0] === "number" ? far(p as number[]) : p.map(deep)) : p), a = far([0, 0]), b = far([1000, 0]);
-    return { ...o, sheet, ...(o["push"] ? { push: deep(o["push"]), radius: (Number(o["radius"]) * Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!)) / 1000 } : {}), ...(o["grid"] ? { grid: deep(o["grid"]) } : {}) };
+    return { ...o, sheet, ...(o["push"] ? { push: deep(o["push"]), radius: (Number(o["radius"]) * Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!)) / 1000 } : {}), ...(o["grid"] ? { grid: deep(o["grid"]) } : {}), ...(o["corners"] ? { corners: deep(o["corners"]) } : {}) };
+  };
+
+  // ---- perspective by hand (src/app/perspective.ts) ---------------------------------------------------------
+  /** The vanishing points of the guides on the canvas, in px of the view (none with the magnet off or Ctrl held). */
+  const aimsNow = (e: { ctrlKey: boolean; metaKey: boolean }): Pt[] => (editor.snap && !e.ctrlKey && !e.metaKey ? vanishingPoints(here()).flatMap((v) => v.points) : []);
+  const endWork = (apply: boolean): void => endPerspective(here(), apply, commit, (ids, corners) => {
+    const key = keyOf(editor);
+    // (a picture becomes a new one, its file made: the command's own work; it is then what is selected, as the one it was of is hidden)
+    void Promise.resolve(pressCommand("item.transform", { ids, ...inSheet(CANVAS, { corners: corners.map((p) => [...p]) }) })).then(() => {
+      if (keyOf(editor) !== key) return;
+      const now = [...editor.selection].flatMap((id) => { const o = doc.get(id); return o && !o.hidden ? [id] : []; });
+      if (now.length !== editor.selection.size) editor.select(now);
+    });
+  });
+  let refused = "";
+  /** What is selected is in hand while the Reshape tool is in perspective: taken up when it is picked, applied when it is left. */
+  const syncPerspective = (): void => {
+    if (g.kind === "perspective") return;
+    const on = editor.tool === "reshape" && editor.reshapeMode === "perspective", w = editor.perspective, near = on ? editor.perspectiveNear : null;
+    if (!on && !w) return;
+    const key = keyOf(editor);
+    if (w && (!on || w.key !== key)) return endWork(true); // (it says so: this runs again)
+    if (w && (near || (!w.past.length && w.revision !== doc.revision))) endWork(false);
+    if (editor.perspective) { if (editor.perspective.past.length && editor.preview.kind === "none" && g.kind === "none") showPerspective(here()); return; }
+    const of = `${key} ${doc.revision}`;
+    if (!on || !editor.selection.size || of === refused) return;
+    editor.perspectiveNear = null;
+    const wrong = editor.blockEdit() ? "" : startPerspective(here(), near ?? undefined, hooks.noDoubleClick ? undefined : hooks.picture);
+    refused = wrong === null ? "" : of;
+    if (wrong) editor.message = wrong;
+    editor.changed();
+  };
+  const startPlane = (e: PointerEvent, s: ScreenPoint): void => {
+    const w = editor.perspective, quad = quadNow(here()), at = quad ? holdAt(quad, [s.x, s.y], e.pointerType === "touch" ? 2 * COMIC_HANDLE_REACH_PX : COMIC_HANDLE_REACH_PX) : -1;
+    if (!w || !quad || at < 0) {
+      // (a press elsewhere applies it and chooses what is next)
+      const hit = pickAll(unlocked(visible(s)).filter((po) => !isContainer(po.obj)), s.x, s.y)[0];
+      return editor.select(hit ? expandToUnits(doc.ordered(), [hit.obj], []) : []);
+    }
+    const parts = partsOf(here(), w.ids);
+    if (typeof parts === "string") { editor.message = parts; return endWork(false); }
+    g = { kind: "perspective", pointerId: e.pointerId, start: s, quad, handle: at, parts, aims: aimsNow(e), moved: false };
+  };
+  const movePlane = (gs: Extract<Gesture, { kind: "perspective" }>, s: ScreenPoint, e: PointerEvent): void => {
+    if (!gs.moved && Math.hypot(s.x - gs.start.x, s.y - gs.start.y) < DRAG_THRESHOLD_PX) return;
+    if (!gs.moved) (gs.moved = true), markStep(here());
+    const from: Pt = [gs.start.x, gs.start.y], even = keys(e).shift, free = e.ctrlKey || e.metaKey;
+    let to: Pt = [s.x, s.y], q = dragQuad(gs.quad, gs.handle, from, to, even);
+    if (gs.aims.length && !free && !even) {
+      const grab = (p: Pt): Pt => [p[0] + from[0] - held[0], p[1] + from[1] - held[1]]; // (the press is beside the middle of what it holds: that is what lands)
+      const held = gs.handle < 4 ? gs.quad[gs.handle]! : (vanishing(gs.quad)[gs.handle - 8] ?? from);
+      const on = gs.handle < 4 ? cornerTowards(q, gs.handle, gs.aims) : gs.handle === 8 || gs.handle === 9 ? (gs.aims.find((p) => { const now = vanishing(q)[gs.handle - 8]; return now && Math.hypot(now[0] - p[0], now[1] - p[1]) <= 2 * COMIC_HANDLE_REACH_PX; }) ?? null) : null;
+      if (on) (to = grab(on)), (q = dragQuad(gs.quad, gs.handle, from, to));
+    }
+    setQuad(here(), q, gs.parts);
   };
 
   const cancelGesture = (): void => {
+    if (g.kind === "perspective" && g.moved) editor.perspective?.back();
     editor.eraser = null;
     editor.reshape = null;
     editor.preview = { kind: "none" };
@@ -989,8 +1054,10 @@ export function attachTools(
     // (a text or note box being dragged out snaps as a shape does: its outline shows where it will be)
     const sn = (g.kind === "shape" || g.kind === "text") && !(e.ctrlKey || e.metaKey) && !keys(e).shift && !keys(e).alt ? g.snap : null;
     const s = snapPoint(s0, sn);
-    const l = localIn(d.frame, d.anchor, d.unit, s);
-    const box = shapeBox(d.kind, l.x, l.y, keys(e).shift, keys(e).alt);
+    // (a line with Shift goes to the vanishing point of a guide it nearly points at, else at a step of 45 degrees)
+    const aim = d.kind === "line" && keys(e).shift && g.kind === "shape" ? towards([g.start.x, g.start.y], [s.x, s.y], aimsNow(e), SHIFT_REACH) : null;
+    const l = localIn(d.frame, d.anchor, d.unit, aim ? ({ x: aim[0], y: aim[1] } as ScreenPoint) : s);
+    const box = shapeBox(d.kind, l.x, l.y, keys(e).shift && !aim, keys(e).alt);
     // (a page made from a saved comic page style keeps its shape: as wide as dragged)
     const ratio = editor.tool === "panel" ? editor.comicStyle?.ratio : undefined;
     if (ratio && box.bw !== 0) {
@@ -1177,7 +1244,8 @@ export function attachTools(
     const l = localIn(d.frame, d.anchor, d.unit, s);
     if (!shift || d.n.length < NODE) return l;
     const b = d.n.length - NODE;
-    const [x, y] = snapAngle([d.n[b]!, d.n[b + 1]!], [l.x, l.y], Math.PI / 4);
+    const from: Pt = [d.n[b]!, d.n[b + 1]!], aims = aimsNow({ ctrlKey: false, metaKey: false }).map(([ax, ay]): Pt => { const p = localIn(d.frame, d.anchor, d.unit, { x: ax, y: ay } as ScreenPoint); return [p.x, p.y]; });
+    const [x, y] = towards(from, [l.x, l.y], aims, SHIFT_REACH) ?? snapAngle(from, [l.x, l.y], Math.PI / 4);
     return { x, y };
   };
   const startPathNode = (s: ScreenPoint, e: PointerEvent): void => {
@@ -2609,7 +2677,7 @@ export function attachTools(
         break;
       }
       case "reshape":
-        if (!editor.blockEdit()) startReshape(e, s);
+        if (!editor.blockEdit()) (editor.reshapeMode === "perspective" ? startPlane : startReshape)(e, s);
         break;
       case "select":
         startSelectPress(e, s);
@@ -2747,7 +2815,7 @@ export function attachTools(
     if (g.kind === "none" && effectiveTool() === "select" && !e.buttons) hoverHandleLabel(local(e), boxLabel);
     if (effectiveTool() !== "node" || g.kind !== "none" || e.buttons) el.classList.remove("is-add", "is-node");
     else hoverNode(local(e));
-    if (g.kind === "none" && effectiveTool() === "reshape") {
+    if (g.kind === "none" && effectiveTool() === "reshape" && editor.reshapeMode !== "perspective") {
       const grid = editor.reshapeMode === "grid";
       editor.reshape = { at: grid ? null : local(e), grid: grid ? (editor.reshape?.grid ?? evenGrid()) : null };
       editor.changed();
@@ -2792,6 +2860,10 @@ export function attachTools(
         }
         break;
       }
+      case "perspective":
+        movePlane(g, local(e), e);
+        editor.redraw();
+        break;
       case "reshape":
         moveReshape(g, local(e));
         editor.changed();
@@ -3004,6 +3076,9 @@ export function attachTools(
     const s = local(e);
     if (g.kind === "scale" || g.kind === "rotate") editor.handleLabel = null; // (the number beside the pointer goes with the drag)
     switch (g.kind) {
+      case "perspective":
+        if (cancelled && g.moved) editor.perspective?.back();
+        break;
       case "reshape":
         if (cancelled) { editor.preview = { kind: "none" }; editor.reshape = null; } else endReshape(g, s);
         break;
@@ -3397,6 +3472,11 @@ export function attachTools(
       e.preventDefault();
       return;
     }
+    if (editor.perspective && g.kind === "none" && (e.key === "Enter" || e.key === "Escape")) {
+      pressCommand(e.key === "Enter" ? "item.perspectiveApply" : "item.perspectiveCancel", {}, "key");
+      e.preventDefault();
+      return;
+    }
     // (each key runs its command, ADR 0205: the same action as its button, its menu row and an outside caller's)
     const press = (id: string): boolean => pressCommand(id, {}, "key");
     if (mod && key === "z") {
@@ -3540,6 +3620,7 @@ export function attachTools(
   // Leaving the Path tool ends the path being drawn (open).
   let hadSelection = false;
   const unsubscribe = editor.subscribe(() => {
+    syncPerspective();
     if (editor.pathDraft && editor.tool !== "path") commitPath(false);
     const has = editor.selection.size > 0;
     if (g.kind === "none") {
@@ -3562,6 +3643,7 @@ export function attachTools(
   window.addEventListener("focus", releaseSpace);
   document.addEventListener("visibilitychange", releaseSpace);
   return () => {
+    if (editor.perspective) (editor.perspective = null), (editor.preview = { kind: "none" }); // (the canvas is left: what was not applied is not kept)
     gestureDocs.delete(gestureKey);
     el.removeEventListener("pointerdown", onDown);
     edgePan.stop();

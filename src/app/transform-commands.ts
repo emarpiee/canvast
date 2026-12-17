@@ -12,14 +12,13 @@ import { alongOf, bendOf, cutTo, finer, gridOf, perspectiveOf, planeCorners, typ
 import type { DrawHost } from "./draw-commands";
 import { SHEET } from "./draw-words";
 import { CANVAS, type Drawing, pictureTarget, putBeside, sheetView } from "./draw-items";
+import { FINE, vanishingPoints } from "./perspective";
 import { bentPicture, mapped, type Parts, partsOf } from "./reshape";
 import { lookedAt } from "./study-commands";
 
 /** Skew, perspective, bends, a warp grid, a push and a smudge of what is drawn already (ADR 0205): a label on a cup, a sign seen from the side, folds of cloth, a softened edge. */
 const fail = (error: string): Result => ({ ok: false, error });
 const num = (o: Options, k: string): number | undefined => (typeof o[k] === "number" ? (o[k] as number) : undefined);
-/** How finely a curve is cut before it goes into perspective, where it is no longer the same kind of curve. */
-const FINE = 4;
 const points = (v: unknown, least: number): v is number[][] => Array.isArray(v) && v.length >= least && v.length <= 2000 && v.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= 1e9));
 const fileOf = async (picture: HTMLCanvasElement, name: string): Promise<File | null> => { const b = await new Promise<Blob | null>((r) => picture.toBlob(r, "image/png")); return b && new File([b], `${name}.png`, { type: "image/png" }); };
 
@@ -92,7 +91,7 @@ export function transformCommands(h: DrawHost, placed: (o: Options, fn: (c: Draw
     {
       ...base, id: "item.transform", title: "Skew or perspective", hint: "Of shapes, texts and pictures, as one", words: "distort shear slant lean warp corners wall sign label tilt 3d",
       options: [ids, { name: "skewX", type: "number", doc: "leaning sideways, in degrees, about its middle: the bottom to the right, the top to the left (below 0: the other way)", min: -85, max: 85 }, { name: "skewY", type: "number", doc: "leaning up or down, in degrees: the right side down, the left side up", min: -85, max: 85 },
-        { name: "plane", type: "json", doc: 'or onto a plane that goes away to a vanishing point: {"to": [x, y], "near": "left", "right" (a wall: that edge stays as it is), "bottom" or "top" (a floor, a ceiling), "depth": 0.1 to 3 how far it goes, a share of its own length (default 0.7)}' },
+        { name: "plane", type: "json", doc: 'or onto a plane that goes away to a vanishing point: {"to": [x, y], "near": "left", "right" (a wall: that edge stays as it is), "bottom" or "top" (a floor, a ceiling), "depth": 0.1 to 3 how far it goes, a share of its own length (default 0.7)}; read.vanishing gives the vanishing points of the perspective guides there are' },
         { name: "corners", type: "json", doc: "or perspective: where the corners of their box go, [[x, y] top left, top right, bottom right, bottom left], in px of the sheet (no sheet: of the view)" }, SHEET],
       exec: (o) => {
         const q = o["corners"], ax = num(o, "skewX") ?? 0, ay = num(o, "skewY") ?? 0;
@@ -110,6 +109,12 @@ export function transformCommands(h: DrawHost, placed: (o: Options, fn: (c: Draw
           return to ? { to, cut: (s) => (q ? finer(s, FINE) : s), title: q ? "Perspective" : "Skew" } : "Those corners are no view of a flat thing: they cross, or three are in one line.";
         });
       },
+    },
+    {
+      ...base, id: "read.vanishing", group: "Read", risk: "read", title: "Vanishing points", hint: "Of the perspective guides", words: "perspective guide ground plane horizon wall floor",
+      options: [SHEET],
+      why: () => (h.onCanvas() ? null : REASON.notOnCanvas),
+      exec: (o) => placed(o, (c) => { const guides = vanishingPoints(c).map((v) => ({ ...v, points: v.points.map((p) => p.map((n) => Math.round(n * 100) / 100)) })); return { ok: true, value: { guides }, note: guides.length ? "In px of the sheet (no sheet: of the view). item.transform: one as the plane's \"to\" puts items on that plane." : "No Perspective or Ground Plane guide is shown on this canvas: make one with the Pattern generator." }; }),
     },
     {
       ...base, id: "item.warp", title: "Warp items", hint: "Bent, pushed or by a grid, as one", words: "bend curve arch push liquify grid mesh envelope distort cloth label cup wave",

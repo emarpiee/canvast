@@ -312,7 +312,7 @@ const BAR_COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ...TOOL_ORDER.map((t) => [`[data-tool="${t}"]`, TOOL_COMMAND[t]] as const),
   ["[data-scale-tool]", "tool.scale"], ["[data-scale-by]", "item.scale"],
   ["[data-bookmarks]", "panel.bookmarks"], ["[data-styles]", "panel.styles"], ["[data-tags]", "panel.tags"], ["[data-layers]", "panel.layers"], ["[data-pattern-panel]", "panel.pattern"], ["[data-adjust-panel]", "panel.adjust"],
-  ["[data-size]", "tools.set"], ["[data-shape-width]", "tools.set"], ["[data-sides]", "tools.set"], ["[data-comic-opt]", "comic.setOption"], ["[data-comic-save]", "comic.saveStyle"], ["[data-tips]", "tools.set"], ["[data-width]", "tools.set"], ["[data-eraser-size]", "tools.set"], ["[data-reshape-size]", "tools.set"], ["[data-brush]", "tools.set"], ["[data-brush-follow]", "tools.toggle"], ["[data-reshape-strength]", "tools.set"], ["[data-reshape]", "tools.choose"], ["[data-strength]", "tools.set"],
+  ["[data-size]", "tools.set"], ["[data-shape-width]", "tools.set"], ["[data-sides]", "tools.set"], ["[data-comic-opt]", "comic.setOption"], ["[data-comic-save]", "comic.saveStyle"], ["[data-tips]", "tools.set"], ["[data-width]", "tools.set"], ["[data-eraser-size]", "tools.set"], ["[data-reshape-size]", "tools.set"], ["[data-brush]", "tools.set"], ["[data-brush-follow]", "tools.toggle"], ["[data-reshape-strength]", "tools.set"], ["[data-reshape]", "tools.choose"], ["[data-perspective=apply]", "item.perspectiveApply"], ["[data-perspective=cancel]", "item.perspectiveCancel"], ["[data-strength]", "tools.set"],
   ["[data-stab]", "tools.toggle"], ["[data-pen-taper]", "tools.choose"], ["[data-pen-wobble-on]", "tools.set"], ["[data-pen-wobble]", "tools.set"], ["[data-erase-parts]", "tools.toggle"], ["[data-erase-groups]", "tools.toggle"], ["[data-box-axis]", "tools.toggle"], ["[data-ignore-fill]", "tools.toggle"], ["[data-snap]", "tools.toggle"], ["[data-follow]", "tools.toggle"], ["[data-lock-radius]", "tools.toggle"], ["[data-lock]", "tools.toggle"],
   ["[data-pen-kind]", "tools.choose"], ["[data-shape-kind]", "tools.choose"], ["[data-color]", "tools.choose"], ["[data-colour-open]", "tools.choose"], ["[data-filter]", "tools.choose"],
   ["[data-mask-ink=show]", "mask.paintWhite"], ["[data-mask-ink=hide]", "mask.paintBlack"], ["[data-mask-ink=done]", "mask.paintDone"],
@@ -507,8 +507,13 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       <div class="tb-group tb-options" data-for="reshape" role="radiogroup" aria-label="Reshape by">
         <button type="button" role="radio" data-reshape="push" aria-label="Push" title="Push: drag shapes out of shape">${ICONS.push}</button>
         <button type="button" role="radio" data-reshape="grid" aria-label="Warp grid" title="Warp grid: drag its points over the selection">${ICONS.warpGrid}</button>
+        <button type="button" role="radio" data-reshape="perspective" aria-label="Perspective" title="Perspective: drag its corners, sides, vanishing points">${ICONS.perspective}</button>
         <button type="button" role="radio" data-reshape="smudge" aria-label="Smudge" title="Smudge: pull the colours along">${ICONS.smudge}</button>
         <button type="button" role="radio" data-reshape="soften" aria-label="Soften" title="Soften: blur what the brush goes over">${ICONS.droplets}</button>
+      </div>
+      <div class="tb-group tb-options" data-for="reshape" data-perspective-end role="group" aria-label="Finish">
+        <button type="button" data-perspective="apply" aria-label="Apply perspective" title="Apply perspective (Enter)">${ICONS.check}</button>
+        <button type="button" data-perspective="cancel" aria-label="Cancel perspective" title="Cancel perspective (Esc)">${ICONS.x}</button>
       </div>
       <div class="tb-group tb-options" data-for="reshape" data-reshape-brush role="group" aria-label="Brush">
         <input type="range" class="size" data-reshape-size min="8" max="400" step="2" aria-label="Brush size" title="Brush size (screen px)">
@@ -740,7 +745,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
         editor.made.clear(); // (another kind: the next shape is being prepared, its options are the tool's: ADR 0198)
         if (editor.tool === "path") editor.setTool("shape");
       } else if (o["name"] === "reshape") {
-        if (v !== "push" && v !== "grid" && v !== "smudge" && v !== "soften") return { ok: false, error: '"value" is push, grid, smudge or soften.' };
+        if (v !== "push" && v !== "grid" && v !== "perspective" && v !== "smudge" && v !== "soften") return { ok: false, error: '"value" is push, grid, perspective, smudge or soften.' };
         editor.reshapeMode = v;
         editor.reshape = null;
       } else {
@@ -1462,6 +1467,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
       openMoreMenu(b, rows(), "Symmetry", { keepOpen: true, refresh: rows });
     } else if (d["brushFollow"] !== undefined) {
       pressCommand("tools.toggle", { name: "brushFollow" });
+    } else if (d["perspective"]) {
+      pressCommand(d["perspective"] === "apply" ? "item.perspectiveApply" : "item.perspectiveCancel");
     } else if (d["reshape"]) {
       pressCommand("tools.choose", { name: "reshape", value: d["reshape"] });
     } else if (d["action"] === "import") pressCommand("canvas.importFiles");
@@ -1763,7 +1770,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     for (const b of qa<HTMLElement>("[data-filter]")) {
       b.setAttribute("aria-checked", String(b.dataset["filter"] === editor.lassoFilter));
     }
-    q<HTMLButtonElement>('[data-action="undo"]')!.disabled = !doc.canUndo;
+    q<HTMLButtonElement>('[data-action="undo"]')!.disabled = !doc.canUndo && !editor.perspective?.past.length;
     q<HTMLButtonElement>('[data-action="redo"]')!.disabled = !doc.canRedo;
     // On Select the pen-size slider sets the thickness of selected strokes: with only shapes (or pictures, text) picked it is not theirs to set
     // (a shape's width is in Outline options), so it is not offered.
@@ -1807,7 +1814,7 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
     } else for (const el of [...qa<HTMLElement>(".toolbar [data-off]"), ...pickGroup.querySelectorAll<HTMLElement>("[data-off]")]) el.removeAttribute("data-off");
     // (an own brush's choices only while one is in use; the warp grid has no brush)
     if (editor.tool === "pen") q<HTMLElement>("[data-own-brush]")!.toggleAttribute("data-off", !editor.ownBrush);
-    if (editor.tool === "reshape") q<HTMLElement>("[data-reshape-brush]")!.toggleAttribute("data-off", editor.reshapeMode === "grid");
+    if (editor.tool === "reshape") q<HTMLElement>("[data-reshape-brush]")!.toggleAttribute("data-off", editor.reshapeMode === "grid" || editor.reshapeMode === "perspective"), q<HTMLElement>("[data-perspective-end]")!.toggleAttribute("data-off", !editor.perspective);
     // The bar shows what the current tool offers and is gone when there is nothing to show.
     const row = barRow;
     q<HTMLElement>("[data-mask-paint]")!.dataset["for"] = editor.maskEdit ? "pen" : ""; // (only while a brush mask is painted)

@@ -53,10 +53,8 @@ export function mapped(c: Drawing, p: Parts, to: PointMap, cut: (s: SubPath) => 
   });
 }
 
-/** How many squares a picture is cut into each way to be bent. */
-const CELLS = 40;
 /** A picture (the part of the canvas in `box`) with every point where `to` puts it, and where that lies; its px as many as it has now. */
-export function bentPicture(from: HTMLCanvasElement, box: Box, to: PointMap): { picture: HTMLCanvasElement; at: { x: number; y: number; w: number; h: number } } | null {
+export function bentPicture(from: HTMLCanvasElement, box: Box, to: PointMap, /** Into how many pieces each way. */ CELLS = 40): { picture: HTMLCanvasElement; at: { x: number; y: number; w: number; h: number } } | null {
   const N = CELLS + 1, bw = box.maxX - box.minX, bh = box.maxY - box.minY, pts = Array.from({ length: N * N }, (_, i) => to(box.minX + (bw * (i % N)) / CELLS, box.minY + (bh * Math.floor(i / N)) / CELLS));
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
   if (!(w > 0 && h > 0) || !Number.isFinite(w + h)) return null;

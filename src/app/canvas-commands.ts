@@ -138,6 +138,10 @@ export interface CanvasActions {
   clippingMask(): void;
   mask(kind: "alpha" | "luminance"): void;
   maskEditing(): boolean;
+  /** Perspective by hand: taken up, in hand now, applied or left. */
+  perspective(near?: "left" | "right" | "top" | "bottom"): void;
+  inPerspective(): boolean;
+  perspectiveEnd(apply: boolean): void;
   startPaintedMask(showAll: boolean): void;
   paintMask(mode: "show" | "hide" | "done"): void;
   canReleaseMask(): boolean;
@@ -434,6 +438,9 @@ export function canvasCommands(a: CanvasActions): Command[] {
     cmd("mask.paintWhite", "Mask", "Paint mask white", "Paint to show", "edit", when(canvas, a.maskEditing, "No mask is being painted."), () => a.paintMask("show"), { words: "show reveal" }),
     cmd("mask.paintBlack", "Mask", "Paint mask black", "Paint to hide", "edit", when(canvas, a.maskEditing, "No mask is being painted."), () => a.paintMask("hide"), { words: "hide" }),
     cmd("mask.paintDone", "Mask", "Finish mask", "Keep the painted mask", "edit", when(canvas, a.maskEditing, "No mask is being painted."), () => a.paintMask("done"), { words: "finish stop" }),
+    cmd("item.perspective", "Edit", "Perspective", "Drag its corners, sides and vanishing points", "edit", picked, (o) => a.perspective(o["near"] as "left" | undefined), { options: [{ name: "near", type: "choice", doc: "begin as a wall whose left or right side is near, a floor (bottom) or a ceiling (top); none: as it is", choices: ["left", "right", "bottom", "top"] }], words: "distort corners wall floor ceiling plane vanishing point tilt 3d free transform" }),
+    cmd("item.perspectiveApply", "Edit", "Apply perspective", "One undo step", "edit", when(canvas, a.inPerspective, "Nothing is being put in perspective."), () => a.perspectiveEnd(true), { words: "finish done keep" }),
+    cmd("item.perspectiveCancel", "Edit", "Cancel perspective", "Back to how it was", "edit", when(canvas, a.inPerspective, "Nothing is being put in perspective."), () => a.perspectiveEnd(false), { words: "leave stop discard" }),
     item("mask.select", "Mask", "Select the mask", "To move or edit it", () => a.selectMask(), when(canvas, a.canReleaseMask, "No masked item is selected."), { words: "select edit move"}),
     item("mask.invert", "Mask", "Invert the mask", "Swap what shows and what hides", () => a.invertMask(), when(canvas, a.canReleaseMask, "No masked item is selected."), { words: "swap show hide" }),
     item("mask.release", "Mask", "Release the mask", "Everything shows again", () => a.releaseMask(), when(canvas, a.canReleaseMask, "No masked item is selected."), { words: "remove unmask" }),

@@ -87,6 +87,7 @@ export * from "./actions/gaps";
 
 export function undo(doc: DocumentStore, editor: EditorState): void {
   if (editor.blockEdit()) return;
+  if (editor.perspective?.past.length) return editor.perspective.back(); // (nothing of it is stored yet: its own drags are taken back first)
   const tx = doc.undo();
   // Undoing a delete brings the items back selected (every kind), so they can be moved or deleted again at once.
   const back = tx ? [...tx.after].flatMap(([id, o]) => (o === null && tx.before.get(id) && doc.get(id) ? [id] : [])) : [];

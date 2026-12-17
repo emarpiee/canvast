@@ -1,3 +1,4 @@
+import { drawPerspective } from "./perspective-overlay";
 import { gridOf } from "../doc/warp";
 import { worldToScreen } from "../core/camera";
 import { copiesOf, matrixOf } from "../doc/symmetry";
@@ -390,6 +391,7 @@ export function drawOverlays(
     }
     ctx.restore();
   }
+  if (editor.tool === "reshape" && editor.perspective) drawPerspective(ctx, editor.perspective, fc, vp, theme.selection, theme.handleFill);
   // The Reshape tool: its brush, or the grid over the selection with its points to drag.
   if (editor.tool === "reshape" && editor.reshape) {
     const { at, grid } = editor.reshape;

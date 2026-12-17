@@ -19,6 +19,22 @@ import { roundCorners } from "../doc/rounding";
 import type { Paint } from "../doc/paint";
 import type { AlignChoice, CapChoice, DashChoice, JoinChoice } from "../doc/stroke-look";
 
+/** The selection in hand to be put in perspective: its corners on the canvas, where they were before each drag, and its pictures for the preview. */
+export interface PerspectiveWork {
+  readonly ids: readonly ObjectId[];
+  /** The selection it is of, and the document as it was. */
+  readonly key: string;
+  readonly revision: number;
+  /** Undo while it is in hand: the corners as they were before the last drag. */
+  readonly back: () => void;
+  frame: Frame;
+  corners: WorldPoint[];
+  readonly past: WorldPoint[][];
+  readonly shots: Map<ObjectId, HTMLCanvasElement>;
+  /** The pictures bent as they are in hand, and where they lie. */
+  bent: Array<{ picture: HTMLCanvasElement; min: WorldPoint; max: WorldPoint }>;
+}
+
 export type Tool = "select" | "pen" | "lasso" | "hand" | "text" | "note" | "eraser" | "reshape" | "shape" | "balloon" | "panel" | "path" | "node" | "sheet";
 
 const EMPTY: ReadonlySet<ObjectId> = new Set();
@@ -187,13 +203,17 @@ export class EditorState {
   /** The eraser cuts parts out of strokes instead of taking whole objects (ADR 0111). */
   eraseParts = false;
   /** The Reshape tool: what a drag does, its brush (CSS px) and how strongly (1 to 100). */
-  reshapeMode: "push" | "smudge" | "soften" | "grid" = "push";
+  reshapeMode: "push" | "smudge" | "soften" | "grid" | "perspective" = "push";
   reshapePx = 80;
   reshapeStrength = 70;
   /** Drawing with symmetry about a place (null: off). */
   symmetry: (Symmetry & { readonly frame: Frame; readonly at: WorldPoint }) | null = null;
   /** While it is in use: where its brush is, and the warp grid round the selection (its points in CSS px, row by row). */
   reshape: { at: { x: number; y: number } | null; grid: { cols: number; points: number[][] } | null } | null = null;
+  /** What is in hand to be put in perspective (src/app/perspective.ts): nothing of it is stored until it is applied. */
+  perspective: PerspectiveWork | null = null;
+  /** The plane the next one begins as (a menu's Wall, Floor, Ceiling). */
+  perspectiveNear: "left" | "right" | "top" | "bottom" | null = null;
   /** While the eraser is active: the brush position, and the boxes of what the swipe has touched so far. */
   eraser: { at: { x: number; y: number } | null; boxes: Array<{ minX: number; minY: number; maxX: number; maxY: number }> } | null = null;
   /** The selection box and rotate handle as last drawn (for the pointer hover; null when nothing is selected). */

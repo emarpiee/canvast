@@ -884,6 +884,7 @@ Wrap a label round a cup, push a fold into a sleeve, soften the edge of a shadow
 | --- | --- |
 | **Push** | Moves the part of the shapes under its round brush; with something selected, only that |
 | **Warp grid** | Drags one of the points of a grid over the selection; what is between them follows smoothly |
+| **Perspective** | Drags the corners, the sides or the vanishing points of the selection: [Perspective](#perspective) |
 | **Smudge** | Pulls the colours along, as a finger in wet paint |
 | **Soften** | Blurs what the brush goes over |
 
@@ -891,9 +892,28 @@ Wrap a label round a cup, push a fold into a sleeve, soften the edge of a shadow
 | --- | --- |
 | **Bend down**, **Bend up** | The selected as one arc |
 | **Bend along** | With one open line among the selected: the others are laid along it |
-| **Perspective** | Onto a wall, a floor or a ceiling that goes away from you |
+| **Perspective** | By hand, or begun as a wall, a floor or a ceiling that goes away from you: [Perspective](#perspective) |
 
 Shapes and strokes stay shapes. A text becomes the shapes of its letters. A picture becomes a new one, and the one it was is kept hidden under it. A smudge is a picture over what it was made from, which stays as it is.
+
+#### Perspective
+
+Lay a sign, a window or a poster on a wall you have drawn. A grid over the selection shows the plane, and the items follow as you drag.
+
+| Drag | What it does |
+| --- | --- |
+| A corner | Puts it where you want it. `Shift`: the corner beside it goes the other way, so the plane stays even |
+| The middle of a side | Moves the whole side |
+| A vanishing point | The round mark where two dashed lines meet: the near side stays, the far one follows, so both sides point at it |
+| Inside | Moves all of it |
+
+| | |
+| --- | --- |
+| Apply | `Enter`, the tick in the bar, a click elsewhere or another tool: one undo step |
+| Leave it | `Esc`, or the cross in the bar |
+| `Ctrl+Z` while you drag | Takes back the last drag |
+| With a perspective guide | The sides and points snap to the vanishing points of a **Perspective** or **Ground Plane** [guide](#pattern-and-guides) on the canvas. `Ctrl`, or the magnet off: no snapping |
+| Lines to a guide's point | Draw a line or a Path with `Shift` towards a vanishing point of the guide, or away from it, and it goes exactly there |
 
 ### From a picture to a drawing
 
@@ -3131,7 +3151,8 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Surface | Kept as a share of the item's size; seen from so far that one repeat is under 24 px, it is not drawn |
 | Colours along a pen's line | By command only (`colors`, `fade`); outlined or made a path, the line has one colour |
 | Gradient mesh | Made by command only: in the colour picker it shows as a gradient of its top and bottom colours, and a change there makes it one. An SVG holds a picture of it; a PDF of it is a picture |
-| Skew and perspective | Not for texts (make them shapes first), pictures and sheets; by command only |
+| Skew and perspective | Not for a sheet, a video or a GIF. Curves get more nodes; an outline keeps one width, near and far. A skew is by command only |
+| Perspective by hand | What is not applied yet is gone when you open another canvas. While you drag, a picture shows softer and over everything. Not for pictures in a Pins window. Only the Perspective and Ground Plane guides have points to snap to |
 | Pictures by path | Only through the canvast tools, which read the file on the agent's own computer; 20 MB at most |
 | Text in a shape | While typing, the lines are straight, in a box in the shape; they take the shape's flow when you finish |
 | Text in a shape | A text moved on its own goes back into its shape; on a turned balloon the words stay upright |
@@ -3481,6 +3502,7 @@ Canvas items can be placed and set by their numbers too, without a drag:
 | `item.setEffects` | Blur, a drop shadow and an inner shadow, for soft shading, as shares of each item's size or in px (`unit`), so a small item is as soft as a large one; `towards` makes a blur soft on one side only; `surface` gives the fill a material |
 | `item.setStroke` | The width, ends, corners and dashes of lines already drawn, in px of the sheet, and where an outline lies on the edge |
 | `item.transform` | Skew, perspective by where four corners go, or a `plane` that goes away to a vanishing point: a label on a wall, a floor |
+| `read.vanishing` | The vanishing points of the perspective guides on the canvas, to draw lines to or to give to `item.transform` as a `plane` |
 | `item.warp`, `picture.smudge` | Items bent into an arc, laid `along` a line, moved by a `grid` of points or a `push`; colours pulled or softened along a line |
 | `brush.save`, `brush.paint` | An own brush from items, and a line painted with it (or with items, nothing saved) |
 | `item.symmetry` | Copies turned and mirrored about a place |
