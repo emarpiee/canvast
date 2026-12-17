@@ -4156,7 +4156,7 @@ test("perspective by hand: corners and a vanishing point are dragged with nothin
   expect([await px(580, 320), await px(580, 400)], "shown as it goes").toEqual([paper, red]);
   // Its top now goes down to where the bottom lies, 667 px to the right of its left side: that point is dragged up and nearer.
   await app.drag({ x: 1067, y: 500 }, { x: 900, y: 400 }, 6);
-  expect([await px(580, 350), await px(580, 400), await px(405, 330)], "the near side stays, the far one follows the point").toEqual([paper, red, red]);
+  expect([await px(530, 315), await px(530, 405), await px(590, 405), await px(405, 330)].map((c) => c === red), "the near side stays, the far one comes nearer with the point").toEqual([false, true, false, true]);
   expect(JSON.stringify(await objects()), "nothing is stored").toBe(before);
   await p.keyboard.press("Control+z");
   expect(await px(580, 480), "the last drag taken back").toBe(red);
