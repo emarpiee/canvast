@@ -150,16 +150,24 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   let y0 = Math.max(Math.floor(po.box.minY * t.d + t.f - pad * t.d), Math.floor(-pad * t.d));
   let x1 = Math.min(Math.ceil(po.box.maxX * t.a + t.e + pad * t.a), Math.ceil(W + pad * t.a));
   let y1 = Math.min(Math.ceil(po.box.maxY * t.d + t.f + pad * t.d), Math.ceil(H + pad * t.d));
-  let fw = x1 - x0, fh = y1 - y0;
-  if (!(fw > 0 && fh > 0)) return;
+  if (!(x1 > x0 && y1 > y0)) return;
   const refFull = refCss * t.a;
+  // (Pixel cells start from the thing's own corner: from the layer's, which the view cuts, they moved over the thing as the view panned or zoomed, and its
+  // colours with them. And what the view cuts holds whole cells: one cut in two was mixed with the nothing past the cut, and let through what is behind)
+  const bx0 = po.box.minX * t.a + t.e, by0 = po.box.minY * t.d + t.f, corner = at ?? (a.pixelate ? { x: bx0, y: by0 } : undefined);
+  const cellFull = colour ? pixelCell(a.pixelate ?? 0, refFull) : 0;
+  if (corner && cellFull >= 2) {
+    const before = (v: number, from: number): number => Math.floor(from + Math.floor((v - from) / cellFull) * cellFull), after = (v: number, from: number): number => Math.ceil(from + Math.ceil((v - from) / cellFull) * cellFull);
+    (x0 = before(x0, corner.x)), (y0 = before(y0, corner.y)), (x1 = after(x1, corner.x)), (y1 = after(y1, corner.y));
+  }
+  let fw = x1 - x0, fh = y1 - y0;
   // how many times smaller the layer is made
   const sigma = colour ? (maxBlur(a) / 100) * 0.02 * refFull : 0;
   const spreadFull = Math.max(0, shadowOf(a, "drop")?.spread ?? 0, Math.abs(shadowOf(a, "inner")?.spread ?? 0)) * SHADOW_SOFT * refFull;
   let s = 1;
   while ((sigma / s > SMOOTH_PX || spreadFull / s > MAX_SPREAD_PX || (fw / s) * (fh / s) > MAX_PIXELS) && s < 1024) s *= 2;
   // The whole of it, past the edge of the view too, when that is no large layer: then it is kept, and laid again as it is.
-  let extra = pad, keepAt: Omit<KeptLayer, "canvas"> | null = null;
+  let extra = pad + (cellFull >= 2 ? cellFull / t.a : 0), keepAt: Omit<KeptLayer, "canvas"> | null = null;
   const may = typeof own === "number" || (own && keepable(po)), rev = typeof own === "number" ? own : -1;
   if (may && !drawnOnce.has(po.obj)) drawnOnce.add(po.obj);
   else if (may) {
@@ -190,9 +198,7 @@ export function drawAdjusted(ctx: CanvasRenderingContext2D, po: ProjectedObject,
   }
   const w = Math.ceil(fw / s), h = Math.ceil(fh / s);
   const refDev = refFull / s; // (the size every blur and offset is a share of, at the layer's resolution)
-  // (the layer's first pixel, from where the cells start, at its resolution. Pixel cells start from the thing's own corner: from the layer's, which the
-  // view cuts, they moved over the thing as the view panned or zoomed, and its colours with them)
-  const corner = at ?? (a.pixelate ? { x: po.box.minX * t.a + t.e, y: po.box.minY * t.d + t.f } : undefined);
+  // (the layer's first pixel, from where the cells start, at its resolution)
   const from = corner && { x: (x0 - corner.x) / s, y: (y0 - corner.y) / s };
   const draw = (g: CanvasRenderingContext2D): void => {
     g.setTransform(t.a / s, 0, 0, t.d / s, (t.e - x0) / s, (t.f - y0) / s);
