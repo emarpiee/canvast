@@ -97,7 +97,7 @@ jobs:
       - name: Do things vanish on a zoom
         if: inputs.only == '' || inputs.only == 'vanish'
         env:
-          SETS: ${{ inputs.only == 'vanish' && inputs.phases || '' }}
+          SETS: ${{ startsWith(inputs.phases, '^') && inputs.phases || '' }}
         run: CANVAST_BUILD_DIR=/tmp/build timeout 2700 node scripts/bench-vanish.mjs '' /tmp/vanish || ${{ inputs.only != 'vanish' }}
       # (pictures of things this check draws itself, none of the saved canvas)
       - if: always() && inputs.only == 'vanish'

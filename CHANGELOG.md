@@ -7,10 +7,12 @@
 - **Fixed:** on Linux, a middle click on a note in the Notes list, or on anything else that is not a field, could paste the last selected words into the search box (B74) ([The Notes view](README.md#the-notes-view))
 - **Fixed:** a kanban in the sidebar lost its mark, and a card could go to another one, when the sidebar was drawn again while a card was held over it (B75) ([Kanban](README.md#kanban))
 - **Fixed:** with the last adjustment of a thing put back to 0, the field clicked into next in the Adjust panel lost what was typed in it ([Adjust](README.md#adjust))
+- **Fixed:** inside or far out from a sheet with adjustments, a fast zoom showed bare paper for a moment, and the cells of Pixelate moved over a thing as the view did (B71) ([Adjust](README.md#adjust))
 
 ### For developers
 
 - A thing with a blur, cells or a shadow, larger than 2^14 px on screen, or with a wide inner shadow and cut by the view, has those effects made of it as seen from farther out (`ProjectedObject.far`) and laid enlarged (`drawDeep` in `src/render/adjust-shape.ts`); an inner shadow's layer has room for what casts it. `scripts/bench-vanish.mjs` has things and sheets with each adjustment, and fails on any change of colour; `Bench pan` runs it alone with `only=vanish`
+- The kept picture no longer draws thinner strips where a thinner one holds as many things (`stepShot` in `src/render/retained.ts`); `SETS` of `scripts/bench-vanish.mjs` checks one set and says how long its picture takes
 
 ## 1.4.143 — Effects wait for the view (2026-12-17)
 

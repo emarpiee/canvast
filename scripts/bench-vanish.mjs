@@ -157,7 +157,7 @@ try {
       const x = cx + R * Math.cos(k * Math.PI / 12), y = cy + R * Math.sin(k * Math.PI / 12);
       if (x < b.left || x > b.right || y < b.top || y > b.bottom) continue;
       const p = at(x, y), n = [[1, 0], [0, 1], [1, 1], [1, -1]].flatMap(([i, j]) => [at(x - i * far, y - j * far), at(x + i * far, y + j * far)]);
-      if (apart(p) && n.every((q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])) < same)) return { x, y, rgb: p, tol: Math.max(12, Math.min(60, dist(p) / 2)) };
+      if (apart(p) && n.every((q) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])) < same)) return { x, y, rgb: p, tol: Math.max(12, Math.min(60, dist(p) / 2)), room: same === 8 ? far : 0 };
     }
     return null;
   }, id);
@@ -208,7 +208,7 @@ try {
         console.log(`${name} jump ${k}: whole after ${Date.now() - t} ms, bands ${c.bands - a.bands}, drawing ${Math.round(c.drawMs - a.drawMs)} ms, listing ${Math.round(c.listMs - a.listMs)} ms, layers ${c.made - a.made}, previews ${c.previews - a.previews}, longest frame ${Math.round(c.longestDrawMs)} ms; two frames in: ${JSON.stringify(b.zooms)} ${JSON.stringify(b.laidList)}`);
       }
     }
-    results.push(`${name} ref ${ref}: ${lost.length ? "❌ " + lost.join(" ") : "✅"}`);
+    results.push(`${name} ref ${ref}${p.room < 4 ? ` (only ${p.room} px from another colour)` : ""}: ${lost.length ? "❌ " + lost.join(" ") : "✅"}`);
   } };
   await check("loose", loose);
   await check("auto layout", laid);

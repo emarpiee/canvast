@@ -845,7 +845,13 @@ export class RetainedView<V> {
         const fewest = Math.min(n.canvas.height - n.row, n.px !== n.dpr ? PREVIEW_MIN_ROWS : Math.ceil(n.canvas.height / MAX_BANDS));
         let rows = Math.min(Math.max(MAX_BAND_ROWS, fewest), n.canvas.height - n.row);
         let things = this.weigh(band(rows), n.view, at);
-        while (rows > fewest && things * this.msPerThing > BAND_BUDGET_MS / 3) things = this.weigh(band((rows = Math.max(fewest, rows >> 1))), n.view, at);
+        while (rows > fewest && things * this.msPerThing > BAND_BUDGET_MS / 3) {
+          // (a thinner one with as many things in it saves nothing: inside one sheet with adjustments every strip made all of them again, hundreds
+          // of times a picture, and a fast zoom out showed bare paper meanwhile)
+          const half = Math.max(fewest, rows >> 1), fewer = this.weigh(band(half), n.view, at);
+          if (fewer >= things) break;
+          (rows = half), (things = fewer);
+        }
         if (!k) {
           const b0 = performance.now();
           this.paint(n, band(rows), draw);
