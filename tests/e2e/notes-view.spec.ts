@@ -377,7 +377,7 @@ test("hidden notes beside the others while the hidden items are open: a part of 
   // Hidden mode, kept on outside the library: the Notes view lists both, and its sidebar has the other kind's part.
   await command(p, "go.library");
   await p.getByTestId("assets-search").fill("hidden:");
-  await expect(p.getByTestId("hidden-mode-bar").or(p.getByTestId("prompt-input"))).toBeVisible(); // (the password may be asked for a moment later)
+  await expect.poll(async () => (await p.getByTestId("hidden-mode-bar").isVisible()) || (await p.getByTestId("prompt-input").isVisible())).toBe(true); // (the password may be asked for a moment later)
   if (await p.getByTestId("prompt-input").isVisible()) (await p.getByTestId("prompt-input").fill("secret"), await p.getByTestId("prompt-ok").click());
   await expect(p.getByTestId("hidden-mode-bar")).toBeVisible();
   await p.getByTestId("hidden-mode-stay").click();
