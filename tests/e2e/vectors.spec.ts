@@ -4168,9 +4168,9 @@ test("perspective by hand: corners and a vanishing point are dragged with nothin
   expect(await px(580, 320), "one undo step").toBe(red);
   // Begun as a floor and left.
   await command(p, "item.perspective", { near: "bottom" });
-  expect(await px(405, 305)).toBe(paper);
+  expect(await px(425, 325)).toBe(paper);
   await p.keyboard.press("Escape");
-  expect(await px(405, 305)).toBe(red);
+  expect(await px(425, 325)).toBe(red); // (off the selection's own corner)
   expect(JSON.stringify(await objects())).toBe(before);
   await command(p, "edit.delete");
 

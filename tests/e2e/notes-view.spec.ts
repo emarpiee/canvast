@@ -394,6 +394,7 @@ test("hidden notes beside the others while the hidden items are open: a part of 
   await view(p).locator("[data-new-note]").first().click();
   await expect(notes).toHaveCount(2);
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.plannerRows().filter((r) => r.name.startsWith("Untitled")).map((r) => !!r.hidden))).toEqual([false]);
+  await expect(view(p).getByRole("button", { name: /^Close Untitled/ })).toBeVisible(); // (it opens once made, in this view: gone to the Library sooner, it would come back)
   // Out of hidden mode, the hidden items locked: the part is gone, and so is the hidden note.
   await command(p, "go.library");
   await p.getByTestId("hidden-mode-exit").click();
