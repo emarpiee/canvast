@@ -21,7 +21,7 @@ export interface Planner {
   view(): Promise<PlannerView>;
   /** The view if it is made already (so leaving it is at once, before the next view shows), else null. */
   made(): PlannerView | null;
-  show(tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere }): Promise<void>;
+  show(tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere; write?: boolean }): Promise<void>;
   /** The hidden items shown or not any more: the lists follow, and a hidden note open is closed once they are locked. */
   hiddenChanged(on: boolean): Promise<void>;
 }
@@ -57,7 +57,7 @@ export function installPlanner(o: InstallOptions): Planner {
             o.notices.push({ kind: "error", text: `The Notes view could not open: ${e instanceof Error ? e.message : String(e)}` });
             throw e;
           }));
-  const show = async (tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere }): Promise<void> => {
+  const show = async (tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere; write?: boolean }): Promise<void> => {
     o.enter();
     const v = await getView();
     if (o.inView()) await v.show(tab, open);
@@ -83,6 +83,8 @@ export function installPlanner(o: InstallOptions): Planner {
     await store.refresh();
     o.library.hiddenShown();
   };
+  // (a note deleted anywhere else closes in the Notes view's tabs too: Session.beforeDelete)
+  o.session.beforeDelete.add((hashes) => (view ? view.letGo(hashes) : Promise.resolve(null)));
   current = { store, clock: () => clock, view: getView, made: () => view, show, hiddenChanged };
   return current;
 }

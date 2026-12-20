@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.146 — Notes deleted and made in the Notes view (2026-12-20)
+
+- **Fixed:** a note deleted while it was open in the Notes view stayed open in its tab, and saving it then gave a conflict: its tabs close now, wherever it is deleted (the Notes view's list, the Library, a canvas, a command). Words not saved in it are never lost unseen: the list asks about them first, and from anywhere else it is not deleted until they are saved or let go (B79) ([Tabs and splits](README.md#tabs-and-splits))
+- **Fixed:** a note made with the Notes view's **+ Note** did not have the focus: it is ready to type in at once, the caret after its heading (B80) ([Tabs and splits](README.md#tabs-and-splits))
+
+### For developers
+
+- `Session.beforeDelete`: asked before `deleteAsset`, `deleteAssets` and `deleteAssetsEverywhere`, it may give a reason not to (said as *Not deleted: …*); the Notes view closes its tabs of the items there (`PlannerView.letGo`), and keeps them all when one holds words not saved. `PlannerStore.letGo` closes them first for a delete made in the view (asking, as a tab's ×), and a note saved meanwhile is deleted by its name
+- `OpenView.dirty` and `OpenView.readyToType` (the caret at the end of a note's words: `NoteEditor.readyToType`); `NoteTabs.open(…, write)` calls it once the new tab's note is open, for `planner.newNote`
+- `tests/e2e/notes-view.spec.ts`: the new note's words have the focus and take what is typed; a new test deletes notes open in tabs from the list and from the Library, with and without words not saved
+
 ## 1.4.145 — Perspective by hand (2026-12-17)
 
 - **Added:** Perspective by hand, in the Reshape tool and the Path tools: drag the corners, sides and vanishing points of shapes, texts and pictures, and see them go as you drag; Enter applies it as one undo step, Esc leaves it. Wall, Floor and Ceiling are now where it begins ([Perspective](README.md#perspective))

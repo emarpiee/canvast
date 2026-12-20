@@ -87,6 +87,8 @@ export interface NoteEditor {
   text(): string;
   /** Go to the first place `text` is written in the note (a footnote from the details' outline). */
   reveal(text: string): boolean;
+  /** The caret at the end of its words and the focus in them: ready to type in (a new note). */
+  readyToType(): void;
   /** The editor's content now (given to `saved`, for what was saved). */
   current(): string;
   /** The note was saved (`as` this content, else as it is now): what was typed since stays a change. */
@@ -575,6 +577,11 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     },
     text: () => editor.value,
     reveal: (t) => editor.reveal(t),
+    readyToType() {
+      // (a selection only: no change of the words, nothing written)
+      if (editor.mode !== "preview") editor.view.dispatch({ selection: { anchor: editor.view.state.doc.length }, scrollIntoView: true });
+      editor.focus();
+    },
     pastedProps() {
       // (undone or deleted, all of what came with them: they went too. Nothing but properties was pasted: nothing to tell by, they stay.)
       const now = bare(editor.value);

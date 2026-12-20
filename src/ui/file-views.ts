@@ -47,6 +47,10 @@ export interface OpenView {
   readonly ownsKeys?: boolean;
   /** Being saved: its item's old hash going is no deletion. */
   readonly busy?: boolean;
+  /** Holds changes not saved (a note's words). */
+  readonly dirty?: boolean;
+  /** Ready to type in: the focus in its words, the caret at their end (a new note). */
+  readyToType?(): void;
   /** Zooms itself; without it, the place zooms a note's words. */
   zoom?(dir: 1 | -1 | 0): void;
   /** A key while it is on show: true when it took it. */

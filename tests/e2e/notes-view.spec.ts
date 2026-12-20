@@ -395,6 +395,11 @@ test("hidden notes beside the others while the hidden items are open: a part of 
   await expect(notes).toHaveCount(2);
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.plannerRows().filter((r) => r.name.startsWith("Untitled")).map((r) => !!r.hidden))).toEqual([false]);
   await expect(view(p).getByRole("button", { name: /^Close Untitled/ })).toBeVisible(); // (it opens once made, in this view: gone to the Library sooner, it would come back)
+  // Ready to type in at once (B80): the focus in its words, the caret after its heading.
+  await expect(view(p).locator(".pl-group.is-active .pl-tab-page:not([hidden]) .cm-content")).toBeFocused();
+  await p.keyboard.type("First line");
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.notesAsText().find((n) => n.name.startsWith("Untitled"))?.text)).toMatch(/^# Untitled\n+First line\s*$/);
+  await command(p, "notes.save");
   // Out of hidden mode, the hidden items locked: the part is gone, and so is the hidden note.
   await command(p, "go.library");
   await p.getByTestId("hidden-mode-exit").click();
@@ -457,5 +462,64 @@ test("several cards and several kanbans selected: cards moved, dragged and delet
   await command(p, "planner.undo");
   await expect.poll(names).toEqual(["Chapter one", "Chapter three", "Chapter two"]);
   await expect.poll(() => fileText(p, "Chapter one")).toContain("- [ ] Page 4");
+  expect(app.consoleErrors).toEqual([]);
+});
+
+test("a note deleted closes in its tabs, from the Notes view or the Library; words not saved are asked about first, or keep it (B79)", async ({ app }) => {
+  const p = app.page;
+  await command(p, "go.library");
+  await p.getByTestId("assets-import-input").setInputFiles([
+    { name: "sketch.md", mimeType: "text/markdown", buffer: Buffer.from("# Sketch\n\nLoose lines.\n") },
+    { name: "palette.md", mimeType: "text/markdown", buffer: Buffer.from("# Palette\n\nWarm ochre.\n") },
+  ]);
+  await command(p, "go.notes");
+  const notes = view(p).locator(".pl-note[data-note]");
+  const closeTab = (name: string) => view(p).getByRole("button", { name: new RegExp(`^Close ${name}`, "i") });
+  const words = view(p).locator(".pl-group.is-active .pl-tab-page:not([hidden]) .cm-content");
+  const deleteInList = async (name: string) => {
+    await notes.filter({ hasText: name }).click({ button: "right" });
+    await p.locator(".pop-menu").getByText("Delete", { exact: true }).click();
+    await p.getByTestId("confirm-ok").click();
+  };
+  // From the Notes view's list: its tab closes with it.
+  await notes.filter({ hasText: "Sketch" }).click();
+  await expect(closeTab("Sketch")).toBeVisible();
+  await deleteInList("Sketch");
+  await expect(notes).toHaveCount(1);
+  await expect(closeTab("Sketch")).toHaveCount(0);
+  // From the Library, with words typed and not saved: not deleted, said why; the tab and its words stay.
+  await notes.filter({ hasText: "Palette" }).click();
+  await words.click();
+  await p.keyboard.press("ControlOrMeta+End");
+  await p.keyboard.type(" Cool shadows.");
+  await command(p, "go.library");
+  const card = p.locator('[data-testid="asset-card"]', { hasText: /palette/i });
+  await card.click();
+  await p.getByTestId("asset-delete").click();
+  await p.getByTestId("confirm-ok").click();
+  await expect(p.getByTestId("assets-status")).toContainText("open in the Notes view with changes not saved");
+  await expect(card).toHaveCount(1);
+  await command(p, "go.notes");
+  await expect(closeTab("Palette")).toBeVisible();
+  await expect(words).toContainText("Cool shadows.");
+  // From the Notes view: they are asked about first; saved, the note goes with them, and undo brings it back with them.
+  await deleteInList("Palette");
+  await expect(p.getByTestId("choose-dialog")).toContainText("has changes that are not saved");
+  await p.getByTestId("choose-dialog").getByLabel("Save them").check();
+  await p.getByTestId("choose-dialog").getByRole("button", { name: "Go on" }).click();
+  await expect(notes).toHaveCount(0);
+  await expect(closeTab("Palette")).toHaveCount(0);
+  await command(p, "planner.undo");
+  await expect.poll(() => fileText(p, "palette.md")).toContain("Cool shadows.");
+  // Saved and open, deleted from the Library: its tab closes too.
+  await notes.filter({ hasText: "Palette" }).click();
+  await expect(closeTab("Palette")).toBeVisible();
+  await command(p, "go.library");
+  await card.click();
+  await p.getByTestId("asset-delete").click();
+  await p.getByTestId("confirm-ok").click();
+  await expect(card).toHaveCount(0);
+  await command(p, "go.notes");
+  await expect(closeTab("Palette")).toHaveCount(0);
   expect(app.consoleErrors).toEqual([]);
 });

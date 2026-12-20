@@ -255,12 +255,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     void showDetails(on && f ? (store.named(f.name)?.hash ?? null) : null);
   };
   /** A note opened: in the focused tab (or gone to, open already), a new tab, or split right or down (NoteTabs). A calendar shows on its page. */
-  async function openNote(hash: string, where: OpenWhere = "here", asText = false): Promise<void> {
+  async function openNote(hash: string, where: OpenWhere = "here", asText = false, write = false): Promise<void> {
     const r = store.row(hash);
     if (!r) return;
     root.classList.remove("show-list");
     if (r.kind === "calendar") return show("calendar", { hash });
-    await tabs!.open(hash, where, asText);
+    await tabs!.open(hash, where, asText, undefined, write);
   }
 
   // (made once what it calls is: showDetails, openNote)
@@ -274,6 +274,12 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     changed: () => tabsChanged(),
   }, settings.get("planner.tabs"));
   tabsChanged();
+  // A note deleted here closes its tabs first (words not saved asked about, as its ×); kept open, it is not deleted.
+  store.letGo = async (names) => {
+    for (const n of names) await tabs!.closeNamed(n);
+    const open = tabs!.names();
+    return !names.some((n) => open.has(n));
+  };
 
   /** The sidebars' long lists (task tags, alarms, tasks with no day, kanbans) shown whole: their keys. */
   const openLists = new Set<string>();
@@ -589,7 +595,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   const stopFollow = store.subscribe(() => (tabs!.refresh(), render()));
   void stopFollow;
 
-  async function show(t?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere }): Promise<void> {
+  async function show(t?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere; write?: boolean }): Promise<void> {
     const was = shown;
     shown = true;
     root.hidden = false;
@@ -616,7 +622,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         if (tab === "boards" && r.kind === "board") boardName = r.name;
         else {
           tab = "notes";
-          await openNote(r.hash, open.where);
+          await openNote(r.hash, open.where, false, open.write);
         }
       }
       headActions();
@@ -1085,6 +1091,20 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     /** A note's tabs closed (its hidden items locked): asked first about what is not saved, as its ×. */
     closeNote(name: string): Promise<void> {
       return tabs ? tabs.closeNamed(name) : Promise.resolve();
+    },
+    /**
+     * Library items about to be deleted elsewhere (the Library, a canvas, a command): their tabs close. One with words not saved is not
+     * closed and nothing is deleted: the reason why, else null.
+     */
+    async letGo(hashes: readonly string[]): Promise<string | null> {
+      const open = tabs?.names();
+      if (!tabs || !open?.size) return null;
+      const byHash = new Map(store.rows.map((r) => [r.hash, r]));
+      const rows = hashes.flatMap((x) => { const r = byHash.get(x); return r && open.has(r.name) ? [r] : []; });
+      const dirty = rows.find((r) => tabs!.dirty(r.name));
+      if (dirty) return `“${store.titleOf(dirty)}” is open in the Notes view with changes not saved. Save or close it first.`;
+      for (const r of rows) await tabs.closeNamed(r.name);
+      return null;
     },
     pin(name: string, on: boolean): boolean {
       return tabs!.pin(name, on);

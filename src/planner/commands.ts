@@ -18,7 +18,7 @@ import { askNotifications } from "./alarms";
 export interface PlannerHost {
   store: PlannerStore;
   clock(): AlarmClock | null;
-  show(tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere }): Promise<void>;
+  show(tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere; write?: boolean }): Promise<void>;
   /** A note's tab in the Notes view pinned or unpinned: whether it is open there. */
   pin(name: string, on: boolean): Promise<boolean>;
 }
@@ -156,7 +156,7 @@ export function plannerCommands(h: PlannerHost): Command[] {
         const name = freeName(store, base, ".md");
         const hash = await store.create(name, `# ${name.slice(0, -3)}\n\n`, str(o, "folder") || null, true, o["hidden"] === true);
         if (!hash) return fail("The note could not be made.");
-        await h.show("notes", { hash, where: "tab" });
+        await h.show("notes", { hash, where: "tab", write: true }); // (ready to type in at once)
         return { ok: true, made: [hash] };
       },
     },

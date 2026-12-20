@@ -129,6 +129,11 @@ export class OpenNote {
     return !!this.editor?.dirty;
   }
 
+  /** Ready to type in: the caret at the end of its words (OpenView.readyToType). */
+  readyToType(): void {
+    this.editor?.readyToType();
+  }
+
   /** Being saved: its item's old hash going is no deletion. */
   get busy(): boolean {
     return this.saving;

@@ -1855,7 +1855,8 @@ Keep a script beside its thumbnails, or a reference list above a draft: notes op
 | --- | --- |
 | Click a note in the list | Opens it in the focused tab, or goes to it when it is open already |
 | **Ctrl+click** (⌘ on a Mac) or a **middle click** | Opens it in a new tab; **Ctrl+Alt+click** opens it split to the right |
-| A new note, a new kanban, Today's note | Each opens in a new tab: the notes open stay open |
+| A new note, a new kanban, Today's note | Each opens in a new tab: the notes open stay open. A new note is ready to type in at once, the caret after its heading |
+| A note deleted | Its tabs close, wherever it is deleted (the list, the Library, a canvas, a command). Words not saved in it: the list asks about them first (*Save them*, *Don't save*, or Cancel, which keeps the note); from anywhere else it is not deleted until they are saved or let go |
 | A tab | The one worked in has the accent colour (as its note in the list); each other group's shown tab is lightly filled. A click shows it; its × or a middle click closes it (asking first about changes not saved); a right click or the bar's **⋯**: **Split right**, **Split down**, **Place on canvas**, **Show in Library**. On a touch screen every tab shows its × |
 | Keys | **Ctrl+W** closes the tab shown; **Ctrl+Tab** and **Ctrl+Shift+Tab** (or **Ctrl+Page Down** and **Page Up**, where the browser keeps the others) go to the next tab and the one before |
 | **Pin tab** (a tab's right click or **⋯**) | The tab keeps its note: a note opened from the list or a link goes to a new tab, its × becomes a pin (a click unpins it), Ctrl+W and a middle click leave it, and it stands before the others |

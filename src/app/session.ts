@@ -413,7 +413,7 @@ export class Session {
    * undo history that could re-create an instance is gone.
    */
   async deleteAsset(hash: string): Promise<{ erased: boolean } | null> {
-    if (!this.guardWrite() || !this.catalog) return null;
+    if (!this.guardWrite() || !this.catalog || !(await this.mayDelete([hash]))) return null;
     await this.persistence.flush();
     try {
       await this.catalog.markDeleted(hash);
@@ -428,6 +428,21 @@ export class Session {
     this.post({ kind: "assets" });
     this.emitAssets();
     return { erased };
+  }
+
+  /**
+   * Asked before library items are deleted, whatever deletes them (the Library, a canvas, the Notes view, a command): a reason not to
+   * (a note open with words not saved, say), or null. The Notes view closes its tabs of them here.
+   */
+  readonly beforeDelete = new Set<(hashes: readonly string[]) => Promise<string | null>>();
+  private async mayDelete(hashes: readonly string[]): Promise<boolean> {
+    for (const fn of this.beforeDelete) {
+      const no = await fn(hashes);
+      if (!no) continue;
+      this.tell(`Not deleted: ${no}`);
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -1154,7 +1169,7 @@ export class Session {
   }
 
   async deleteAssetsEverywhere(hashes: readonly string[]): Promise<number> {
-    if (!this.guardWrite() || !this.catalog || !this.repo) return 0;
+    if (!this.guardWrite() || !this.catalog || !this.repo || !(await this.mayDelete(hashes))) return 0;
     const set = new Set(hashes);
     await this.persistence.flush();
     const here = [...this.doc.all()].filter((o) => {
@@ -1256,7 +1271,7 @@ export class Session {
    * soon as nothing can need them. One summary is shown. Returns how many were deleted.
    */
   async deleteAssets(hashes: readonly string[]): Promise<number> {
-    if (!this.guardWrite() || !this.catalog) return 0;
+    if (!this.guardWrite() || !this.catalog || !(await this.mayDelete(hashes))) return 0;
     await this.persistence.flush();
     let gone: string[] = [];
     let inUse = 0;

@@ -493,6 +493,11 @@ export class PlannerStore {
   }
   /** Several files deleted, gone from the lists together and taken back by one undo: how many were. */
   async removeAll(hashes: readonly string[], record = true): Promise<number> {
+    // (their tabs in the Notes view closed first, words not saved asked about: one kept open keeps them all; one saved meanwhile is a new
+    // version, deleted by its name)
+    const names = [...new Set(hashes.flatMap((h) => this.row(h)?.name ?? []))];
+    if (this.letGo && names.length && !(await this.letGo(names))) return 0;
+    hashes = names.flatMap((n) => this.named(n)?.hash ?? []);
     const work = this.removeNow(hashes, record);
     // (they are gone from the lists before they are deleted: an undo asked for meanwhile waits, or it would miss the ones still to go)
     const mine = Promise.all([this.removing, work]).then(() => undefined, () => undefined);
@@ -503,6 +508,8 @@ export class PlannerStore {
     return done.length;
   }
   private removing: Promise<void> = Promise.resolve();
+  /** Asked before notes are deleted here (the Notes view's tabs of them closed): whether to go on. */
+  letGo: ((names: readonly string[]) => Promise<boolean>) | null = null;
   /** The versions deleted. */
   private async removeNow(hashes: readonly string[], record: boolean): Promise<string[]> {
     const going: Array<{ row: Row; text: string | null }> = [];

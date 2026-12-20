@@ -29,6 +29,8 @@ interface Tab {
   view: OpenView | null;
   board: BoardView | null;
   opened: boolean;
+  /** Its words get the focus once it is open (a new note). */
+  write?: boolean;
 }
 interface Group {
   kind: "group";
@@ -91,8 +93,11 @@ export class NoteTabs {
   names(): Set<string> {
     return new Set(this.groups().flatMap((g) => g.tabs.map((t) => t.name)));
   }
-  /** A note opened (see the class); a note open already in a tab with the same look is gone to instead. */
-  async open(hash: string, where: OpenWhere = "here", asText = false, into: Group = this.focus): Promise<void> {
+  /**
+   * A note opened (see the class); a note open already in a tab with the same look is gone to instead. `write`: the caret goes to the end
+   * of its words once it is open, ready to type in (a new note).
+   */
+  async open(hash: string, where: OpenWhere = "here", asText = false, into: Group = this.focus, write = false): Promise<void> {
     const r = this.host.store.row(hash);
     if (!r || r.kind === "calendar") return;
     const there = this.find((t) => t.name === r.name && t.asText === asText);
@@ -103,6 +108,7 @@ export class NoteTabs {
       if (!this.groups().includes(into)) into = this.focus; // (its group held only it, and is gone)
     }
     const tab = this.tab(r.name, asText);
+    tab.write = write;
     if (where === "here" && into.tabs[into.active]?.pinned) where = "tab"; // (a pinned tab keeps its note)
     if (where === "here" && into.tabs[into.active]) {
       const was = into.tabs[into.active]!;
@@ -151,6 +157,10 @@ export class NoteTabs {
   /** Every tab of this note closed (it is gone from the library). */
   async closeNamed(name: string): Promise<void> {
     for (const t of this.groups().flatMap((g) => g.tabs.filter((x) => x.name === name))) await this.close(t);
+  }
+  /** Whether a tab of this note holds words not saved. */
+  dirty(name: string): boolean {
+    return !!this.find((t) => t.name === name && !!t.view?.dirty);
   }
   /** The focused kanban shown as its text, or as a kanban again. */
   async toggleText(): Promise<void> {
@@ -289,6 +299,10 @@ export class NoteTabs {
         }),
       });
       if (this.focus.tabs[this.focus.active] === t) this.host.changed(); // (its properties' place is there now)
+      if (t.write) {
+        t.write = false;
+        t.view.readyToType?.(); // (a new note: ready to type in)
+      }
     } catch (err) {
       this.host.say(`This note could not be opened (“${r.name}”): ${(err as Error).message}.`);
     }
