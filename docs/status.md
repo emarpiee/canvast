@@ -38,13 +38,13 @@ Unverified / Committed / Next bounded task**.
 | 5 | Creative editing, including **arrange selected items in a grid (A–Z, Z–A, by date, size, type), align and distribute** | **done** ([ADR 0036](adr/0036-arrange-align-distribute.md)) |
 | WF | Workspace folder and the desktop app ([ADR 0177](adr/0177-workspace-folder-desktop-app.md)): Electron shell, the workspace as a folder of files, encrypted hidden items, outside changes; Linux packages (AppImage with updates, `.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) | **done** (v0.49.0; packages v0.50.33 to 0.50.35) |
 
-## v1.4.161: PhotoCraft 0.24.6 keeps the theme chosen (B66, branch fix/photocraft-0.24 into fix/duet, 2026-12-20)
+## v1.4.162: PhotoCraft 0.24.6 keeps the theme chosen (B66, branch fix/photocraft-0.24 into fix/duet, 2026-12-20)
 
-- **Implemented:** release.json on 0.24.6; the theme chosen given back at each start by an action of canvast's own (`prefs.set`, played by F13), taken out of what is kept; its paired actions record (actions and their keys) read and kept; its database opened at its own version; files handed to its File › Open by spare key F14 (0.24.6 opens or places a dropped file twice), the drop kept as fallback; keys pressed in it let go two frames later; the app starts once the page is read (the PhotoCraft tab could be missing on a slow load); a paste opens a document (B121 to place again once PhotoCraft's fix is released).
+- **Implemented:** release.json on 0.24.6; the theme chosen given back at each start by an action of canvast's own (`prefs.set`, played by F13), taken out of what is kept; its paired actions record (actions and their keys) read and kept; its database opened at its own version; files handed to its File › Open by spare key F14 (0.24.6 opens or places a dropped file twice), the drop kept as fallback; keys pressed in it let go two frames later; the app starts once the page is read (the PhotoCraft tab could be missing on a slow load); a paste opens a document (B123 to place again once PhotoCraft's fix is released).
 - **Tested:** unit tests here; `photocraft.spec.ts` on GitHub (a light theme, a shortcut and the toolbar after closing and after a restart, the frame's brightness; Pro stays Pro; its spare key opens its File › Open, a pasted picture goes through it).
 - **Known failures:** none known.
 - **Unverified:** the action's playback with a document open and a dialog up (it is pressed right after the start, before any document); a theme from a library other than the suite's own.
-- **Committed:** v1.4.161.
+- **Committed:** v1.4.162.
 - **Next bounded task:** retake the PhotoCraft pictures (its version shows in Settings).
 
 ## v1.4.157: README pictures and animation remade (B81, B107, B108, B109, B118, branch docs/readme-shots into fix/duet, 2026-12-20)
