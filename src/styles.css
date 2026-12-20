@@ -4207,7 +4207,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-pie-tile { position: absolute; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-pill); background: var(--pie-bg); border: var(--pie-border, 2px) solid var(--pie-line); color: var(--pie-fg); }
 .pt-pie-tile.is-current { box-shadow: inset 0 0 0 calc(var(--pie-border, 2px) * 2) var(--pie-active); }
 .pt-pie-tile > svg { width: 55%; height: 55%; }
-.pt-pie-pic { width: 100%; height: 100%; border-radius: var(--r-pill); }
+.pt-pie-pic { width: 100%; height: 100%; border-radius: var(--r-pill); background: var(--white); } /* (a brush shows as its stroke on paper, as a preset's picture does) */
 .pt-pie-swatch { width: 72%; height: 72%; border-radius: var(--r-pill); background: var(--pt-swatch); }
 .pt-pie-text { font-size: var(--text-xs); font-weight: var(--weight-semibold); }
 .pt-pie-gear, .pt-pie-accept { position: absolute; display: grid; place-items: center; padding: 0; border-radius: var(--r-pill); border: var(--pie-border, 2px) solid var(--pie-line); background: color-mix(in oklch, var(--pie-bg) calc(var(--pie-opacity, 0.75) * 100%), transparent); color: var(--pie-fg); cursor: pointer; pointer-events: auto; }
