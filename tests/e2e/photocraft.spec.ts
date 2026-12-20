@@ -91,6 +91,19 @@ test("PhotoCraft opens a selected picture; its File > Open asks the library, and
   await expect(p.locator(".lib-pick .lib-item")).toHaveCount(0);
   await p.keyboard.press("Escape");
   await expect(p.locator(".lib-pick")).toBeHidden();
+  // its spare keys (how canvast hands it files) open its File › Open and Place Embedded, which ask the library here
+  p.on("console", (m) => console.log(`[frame console] ${m.type()}: ${m.text()}`));
+  for (const key of ["F14", "F15"]) {
+    await p.evaluate((k) => {
+      const w = document.querySelector<HTMLIFrameElement>(".photocraft-frame")!.contentWindow! as Window & typeof globalThis;
+      const c = w.document.getElementById("photocraft_canvas")!;
+      c.focus();
+      for (const type of ["keydown", "keyup"]) c.dispatchEvent(new w.KeyboardEvent(type, { key: k, code: k, bubbles: true, cancelable: true }));
+    }, key);
+    await expect(p.locator(".lib-pick"), `${key} opens its picker`).toBeVisible({ timeout: 10_000 });
+    await p.keyboard.press("Escape");
+    await expect(p.locator(".lib-pick")).toBeHidden();
+  }
   // a picture pasted in it (its page takes only words from a paste) goes through its File › Place Embedded, as a person would choose it:
   // placed on the document open, once (dropped on its page, 0.24.6 took a file twice)
   const pasted = await p.evaluate(async (bytes) => {
