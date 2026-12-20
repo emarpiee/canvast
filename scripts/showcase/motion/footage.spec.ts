@@ -160,11 +160,11 @@ async function endText(s: Scene): Promise<void> {
   await s.settle();
 }
 
-// ---------- 1. a reference board: three masters land, then a title and a note under each are written ----------
+// ---------- 1. a reference board: three studies land, then a title and a note under each are written ----------
 test("refs", async ({ scene: s }) => {
   await s.fonts();
-  const art = await s.art("delacroix", "bonheur", "degheyn");
-  await s.canvas("Horses");
+  const art = await s.art("grey-sphere_on_cube", "grey-still_life_shapes", "grey-three_pears");
+  await s.canvas("Light on form");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.6, [0.5, 0.53]);
   const boxes = await Promise.all(ids.map(async (id) => (await s.box([id]))!));
@@ -179,10 +179,10 @@ test("refs", async ({ scene: s }) => {
   const all = (await s.box(ids))!;
   await startText(s, all.minX, all.minY - 64, { size: 40, font: "cormorant garamond semibold", colour: "#efe6d2" });
   r.ptr = [all.minX, all.minY - 50];
-  await r.type("Horses: three masters", 1);
+  await r.type("Light on form: three studies", 1);
   await endText(s);
   await r.snap();
-  const notes = ["Delacroix: one horse, mass in wash", "Bonheur: a herd in motion", "de Gheyn: saddle and rider, two views"];
+  const notes = ["one light, one cast shadow", "the big shapes before the apple", "a dark ground, bright edges"];
   for (const [i, b] of boxes.entries()) {
     await startText(s, b.minX, b.maxY + 18, { size: 22, font: "caveat", colour: "#e8c27a" });
     r.ptr = [b.minX, b.maxY + 30];
@@ -191,13 +191,13 @@ test("refs", async ({ scene: s }) => {
   }
   r.ptr = null;
   await r.hold(3);
-  r.save({ boxes, files: artFiles("delacroix", "bonheur", "degheyn") });
+  r.save({ boxes, files: artFiles("grey-sphere_on_cube", "grey-still_life_shapes", "grey-three_pears") });
 });
 
 // ---------- 2. a value study: a copy turned grey, contrast raised, flipped ----------
 test("values", async ({ scene: s }) => {
   await s.fonts();
-  const [h] = await s.art("vangogh");
+  const [h] = await s.art("colour-yellow_pears");
   await s.canvas("Value study");
   const ids = await s.placeRow([h!, h!]);
   await s.fit(ids, 0.56, [0.42, 0.5]);
@@ -228,10 +228,10 @@ test("values", async ({ scene: s }) => {
   r.save({ boxes: [a, b] });
 });
 
-// ---------- 3. gesture lines over three dancers ----------
+// ---------- 3. gesture lines over three standing figures ----------
 test("draw", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 20 });
-  const art = await s.art("degas-dancer_with", "degas-dancer_onstage", "degas-dancer_adjusting");
+  const art = await s.art("pencil-clipboard_sketch", "pencil-reader_with_book", "pencil-scribble_figure");
   await s.canvas("Gesture");
   const ids = await s.place(art);
   await s.select(ids);
@@ -297,7 +297,7 @@ test("pattern", async ({ scene: s }) => {
 });
 
 test("guides", async ({ scene: s }) => {
-  const [h] = await s.art("hokusai-under");
+  const [h] = await s.art("grey-three_pears");
   await s.canvas("Composition");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.66, [0.42, 0.5]);
@@ -376,7 +376,7 @@ async function balloon(s: Scene, b: Balloon, r?: Rec): Promise<string> {
 }
 
 async function comicPage(s: Scene): Promise<{ page: string; panels: string[] }> {
-  const art = await s.art("hokusai-seaside", "leprince", "verhaecht", "hokusai-under");
+  const art = await s.art("colour-november_room", "pencil-reader_with_book", "mspaint-beanie_smoker", "pencil-scribble_figure");
   const panels = await s.placeRow(art, 30);
   await s.select(panels);
   await chooseInMenu(s.p, "arrangemenu", "grid:stack");
@@ -395,17 +395,17 @@ test("comic", async ({ scene: s }) => {
   const { page: pg, panels } = await comicPage(s);
   const on = async (i: number): Promise<Box> => { await s.fit([pg], 0.88); return (await s.box([panels[i]!]))!; };
   let b = await on(0);
-  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.5, 0.2)] as Balloon["box"], words: "WINTER. THE VILLAGE WAITS FOR THE BOATS.", kind: "caption", fill: "#f3e3a6", size: 15 });
+  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.5, 0.2)] as Balloon["box"], words: "NOVEMBER. THE ROOM STAYS WARM.", kind: "caption", fill: "#f3e3a6", size: 15 });
   b = await on(1);
-  await balloon(s, { box: [...inside(b, 0.5, 0.05), ...inside(b, 0.96, 0.33)] as Balloon["box"], words: "THE FORD IS HIGH THIS YEAR.", kind: "speech", tip: inside(b, 0.55, 0.62), size: 15 });
+  await balloon(s, { box: [...inside(b, 0.5, 0.05), ...inside(b, 0.96, 0.33)] as Balloon["box"], words: "ONE MORE CHAPTER.", kind: "speech", tip: inside(b, 0.55, 0.4), size: 15 });
   b = await on(2);
-  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.45, 0.18)] as Balloon["box"], words: "THREE DAYS OVER THE PASS.", kind: "caption", fill: "#f3e3a6", size: 15 });
+  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.45, 0.18)] as Balloon["box"], words: "OUTSIDE, THE FIRST SNOW.", kind: "caption", fill: "#f3e3a6", size: 15 });
   b = await on(3);
   const r = new Rec(s, "comic");
   await r.quiet();
   await r.move(1200, 800);
   await r.hold(2);
-  await balloon(s, { box: [...inside(b, 0.55, 0.04), ...inside(b, 0.95, 0.36)] as Balloon["box"], words: "HOLD ON!", kind: "shout", tip: inside(b, 0.42, 0.7), font: "bangers", size: 30 }, r);
+  await balloon(s, { box: [...inside(b, 0.5, 0.03), ...inside(b, 0.97, 0.42)] as Balloon["box"], words: "HOLD ON!", kind: "shout", tip: inside(b, 0.42, 0.7), font: "bangers", size: 30 }, r);
   r.ptr = null;
   await s.fit([pg], 0.88);
   await r.hold(3);
@@ -414,11 +414,10 @@ test("comic", async ({ scene: s }) => {
 
 // ---------- 6. the Library: the collection in folders, searched as it is typed, then a card's info ----------
 const FOLDERS: Array<[string, string, string[]]> = [
-  ["f-prints", "Japanese prints", ["hokusai"]],
-  ["f-horses", "Horses", ["delacroix", "bonheur", "degheyn"]],
-  ["f-dance", "Dancers", ["degas"]],
-  ["f-land", "Landscapes", ["waterloo", "verhaecht", "leprince", "vangogh"]],
-  ["f-plants", "Botanical", ["delany", "anonymous-botanical"]],
+  ["f-pencil", "Pencil", ["pencil"]],
+  ["f-paint", "MS Paint", ["mspaint"]],
+  ["f-greys", "Digital greys", ["grey"]],
+  ["f-colour", "Digital colour", ["colour"]],
 ];
 test("library", async ({ scene: s }) => {
   const p = s.p;
@@ -438,58 +437,58 @@ test("library", async ({ scene: s }) => {
   await r.at('[data-testid="assets-search"]');
   await q.click();
   r.down = true; await r.snap(); r.down = false;
-  await r.type("horse", 1);
+  await r.type("pears", 1);
   await q.press("Enter");
   await s.settle(400);
   await r.hold(2);
-  const card = p.locator(`[data-testid="asset-card"][data-hash="${hashes[artFiles("bonheur")[0]!]}"]`);
-  await r.at(`[data-testid="asset-card"][data-hash="${hashes[artFiles("bonheur")[0]!]}"]`);
+  const card = p.locator(`[data-testid="asset-card"][data-hash="${hashes[artFiles("colour-yellow_pears")[0]!]}"]`);
+  await r.at(`[data-testid="asset-card"][data-hash="${hashes[artFiles("colour-yellow_pears")[0]!]}"]`);
   await card.click();
   r.down = true; await r.snap({}, 200); r.down = false;
   await r.hold(3);
   r.save();
 });
 
-// ---------- 7. notes: a study note with properties, an embedded print and a [[link]] ----------
-const WAVE = artFiles("hokusai-under")[0]!;
-const VILLAGE = artFiles("hokusai-seaside")[0]!;
+// ---------- 7. notes: a study note with properties, an embedded study and a [[link]] ----------
+const WAVE = artFiles("colour-yellow_pears")[0]!;
+const VILLAGE = artFiles("grey-three_pears")[0]!;
 const md = (name: string, text: string) => ({ name, mimeType: "text/markdown", buffer: Buffer.from(text) });
-const STUDY = md("The Great Wave - study notes.md", `---
-artist: Katsushika Hokusai
-date: ca. 1830–32
-medium: Woodblock print
+const STUDY = md("Yellow pears - study notes.md", `---
+artist: "@emarpiee"
+date: 2024-07-03
+medium: Digital colour study
 status: studying
-tags: [study, composition]
+tags: [study, colour]
 ---
-# The Great Wave: study notes
+# Yellow pears: study notes
 
-From the series *Thirty-six Views of Mount Fuji*, a woodblock print of about 1830–32.
+A colour study from life, *two pears on a table*, painted on 3 July 2024.
 
 ![[${WAVE}]]
 
 ## What to look at
 
-- [x] The crest breaking into claws over the boats
-- [ ] Mount Fuji, small and low, framed by the trough of the wave
-- [ ] The three boats, their rowers bent low
+- [x] One light from the left, warm on the pears
+- [ ] The cast shadow, cooler and softer as it goes
+- [ ] The light bounced back into the shadow side
 
 > [!tip] Read the values first
-> The trough of the wave is as dark as the boats: squint before drawing.
+> The shadow side of the pears is close to the wall behind: squint before painting.
 
-> Compare the snow and sea of [[Seaside Village in Winter - notes]].
+> Compare the greys of [[Three pears - notes]].
 `);
-const VILLAGE_NOTE = md("Seaside Village in Winter - notes.md", `---
-artist: Katsushika Hokusai
-date: 1814
+const VILLAGE_NOTE = md("Three pears - notes.md", `---
+artist: "@emarpiee"
+date: 2023-10-14
 ---
-# Seaside Village in Winter
+# Three pears
 
-An earlier Hokusai, from his *Album of Realistic Pictures* (1814): a quiet shore under snow.
+The same subject a year earlier, in greys only: *three pears in a hard light* on a dark ground.
 `);
 test("notes", async ({ scene: s }) => {
   const jpg = (f: string) => ({ name: f, mimeType: "image/jpeg", buffer: readFileSync(resolve("scripts/showcase/art", f)) });
   const h = await s.library([jpg(WAVE), jpg(VILLAGE), STUDY, VILLAGE_NOTE]);
-  await s.canvas("Wave study");
+  await s.canvas("Pears study");
   const ids = await s.placeRow([h[WAVE]!, h[STUDY.name]!]);
   await s.fit(ids, 0.62, [0.36, 0.5]);
   const b = (await s.box([ids[1]!]))!;
@@ -506,7 +505,7 @@ test("notes", async ({ scene: s }) => {
   r.down = true; await r.snap({}, 400); r.down = false;
   await r.hold(3);
   // canvast's own editor, live: down to the checklist, and a new task written (Enter on a task starts the next; the Markdown drawn as typed)
-  const last = panel.locator(".cm-line", { hasText: "The three boats" });
+  const last = panel.locator(".cm-line", { hasText: "The light bounced back" });
   await r.scrollEnd(last, 6);
   const lb = (await last.boundingBox())!;
   await r.glide([lb.x + Math.min(lb.width, 420), lb.y + lb.height / 2], 5);
@@ -515,7 +514,7 @@ test("notes", async ({ scene: s }) => {
   await s.p.keyboard.press("End");
   await s.p.keyboard.press("Enter");
   await r.snap();
-  await r.type("The foam: small claws of white", 2);
+  await r.type("The table edge: sharp in front, lost behind", 2);
   await r.hold(4);
   // the same note to read (Ctrl+E): the picture, the tasks, the callout and the link as a page
   await r.glide([lb.x + lb.width + 60, lb.y + 140], 3);
@@ -531,7 +530,7 @@ test("notes", async ({ scene: s }) => {
 // ---------- Activity: what was done, folded and run again ----------
 test("activity", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 220 });
-  const art = await s.art("hokusai-under", "hokusai-seaside", "vangogh");
+  const art = await s.art("colour-yellow_pears", "colour-cowboy", "grey-sphere_on_cube");
   await s.canvas("Moodboard");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.5, [0.36, 0.55]);
@@ -541,7 +540,7 @@ test("activity", async ({ scene: s }) => {
   await r.quiet();
   await r.move(760, 760);
   await r.hold(2);
-  // a print flipped, then copied three times by a key, for value studies
+  // a study flipped, then copied three times by a key, for value studies
   await s.p.keyboard.press("Shift+H");
   await r.snap({ pop: 1 }, 200);
   await r.hold(2);
@@ -570,24 +569,24 @@ test("activity", async ({ scene: s }) => {
   r.save();
 });
 
-// ---------- 8. the whole project on one canvas, and a print hidden 24 levels down: recorded zooming out from it ----------
+// ---------- 8. the whole project on one canvas, and a study hidden 24 levels down: recorded zooming out from it ----------
 test("endless", async ({ scene: s }) => {
   test.setTimeout(900_000);
   await s.fonts();
   const p = s.p;
-  const horses = await s.art("delacroix", "bonheur", "degheyn");
-  const dancers = await s.art("degas-dancer_with", "degas-dancer_onstage", "degas-dancer_adjusting");
-  const [bird] = await s.art("hokusai-mystical");
-  const [plants1, plants2] = await s.art("delany", "anonymous-botanical");
+  const horses = await s.art("grey-sphere_on_cube", "grey-still_life_shapes", "grey-three_pears");
+  const dancers = await s.art("pencil-clipboard_sketch", "pencil-reader_with_book", "pencil-scribble_figure");
+  const [bird] = await s.art("pencil-pumpkin_reaper");
+  const [plants1, plants2] = await s.art("colour-figure_sheet", "colour-heads_sheet");
   await s.canvas("The project");
   const cam0 = await p.evaluate(() => window.__canvastDebug.camera());
   const from = async (dx: number, dy: number): Promise<void> => { await p.evaluate((c) => window.__canvastDebug.setCamera(c), cam0); await s.pan(dx, dy); };
-  // four corners round an empty middle: horses, dancers with gesture lines, a comic page, botanical studies
+  // four corners round an empty middle: studies of light, figures with gesture lines, a comic page, colour sketches
   await from(-1500, -900);
   const hIds = await s.placeRow(horses);
   await s.fit(hIds, 0.6);
   const hb = (await s.box(hIds))!;
-  await s.text(hb.minX, hb.minY - 64, "Horses: three masters", { size: 40, font: "cormorant garamond semibold", colour: "#efe6d2" });
+  await s.text(hb.minX, hb.minY - 64, "Light on form: three studies", { size: 40, font: "cormorant garamond semibold", colour: "#efe6d2" });
   await from(1500, -900);
   const dIds = await s.placeRow(dancers);
   await s.fit(dIds, 0.7);
@@ -607,7 +606,7 @@ test("endless", async ({ scene: s }) => {
   const pIds = await s.placeRow([plants1!, plants2!]);
   await s.fit(pIds, 0.6);
   const pb = (await s.box(pIds))!;
-  await s.text(pb.minX, pb.maxY + 20, "leaf shapes: cut paper vs. pencil", { size: 26, font: "caveat", colour: "#e8c27a" });
+  await s.text(pb.minX, pb.maxY + 20, "colour sketches: figures and heads", { size: 26, font: "caveat", colour: "#e8c27a" });
   // the overview, then 24 levels down into its empty middle, where the bird is placed
   await s.fit(undefined, 0.84);
   const overview = await p.evaluate(() => window.__canvastDebug.camera());
@@ -615,7 +614,7 @@ test("endless", async ({ scene: s }) => {
   const DEEP = 24;
   await p.evaluate(([c, x, y]) => window.__canvastDebug.setCamera({ ...(c as object), cx: x, cy: y } as never), [overview, centre.x, centre.y] as const);
   // a picture every 6 levels, each in the middle of the one above it: the dive passes through them
-  const [horse, dancer] = await s.art("degheyn", "degas-dancer_adjusting");
+  const [horse, dancer] = await s.art("grey-three_pears", "pencil-reader_with_book");
   const nested = [plants1!, horse!, dancer!];
   for (const [k, h] of nested.entries()) {
     for (let i = 0; i < 6; i += 3) { await p.evaluate(() => window.__canvastDebug.jump(3)); await s.settle(60); }
@@ -630,7 +629,7 @@ test("endless", async ({ scene: s }) => {
   const [bId] = await s.place([bird!]);
   await s.fit([bId!], 0.62, [0.5, 0.47]);
   const bb = (await s.box([bId!]))!;
-  await s.text(bb.minX, bb.maxY + 18, "Hokusai, Mystical Bird: 24 levels below the board", { size: 24, font: "caveat", colour: "#e8c27a" });
+  await s.text(bb.minX, bb.maxY + 18, "a pumpkin-head reaper: 24 levels below the board", { size: 24, font: "caveat", colour: "#e8c27a" });
   await s.select([]);
   // camera on the bird's centre: every zoom step keeps it in the middle
   const r = new Rec(s, "endless");
@@ -653,7 +652,7 @@ test("endless", async ({ scene: s }) => {
 // ---------- crop: the right edge pulled in, live ----------
 test("crop", async ({ scene: s }) => {
   await look(s, { theme: "light", hue: 25 });
-  const [h] = await s.art("bonheur");
+  const [h] = await s.art("grey-four_heads");
   await s.canvas("Crop");
   const [id] = await s.place([h!]);
   await s.fit([id!], 0.62);
@@ -670,10 +669,10 @@ test("crop", async ({ scene: s }) => {
   r.save();
 });
 
-// ---------- auto layout: a pile of six becomes a grid ----------
+// ---------- auto layout: a pile of eight becomes a grid ----------
 test("autolayout", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 210 });
-  const art = await s.art("delacroix", "bonheur", "degheyn", "degas-dancer_with", "degas-dancer_onstage", "degas-dancer_adjusting", "hokusai-under", "vangogh");
+  const art = await s.art("grey-sphere_on_cube", "grey-still_life_shapes", "grey-three_pears", "pencil-clipboard_sketch", "pencil-reader_with_book", "pencil-scribble_figure", "colour-yellow_pears", "colour-cowboy");
   await s.canvas("Studies");
   const ids = await s.place(art);
   await s.fit(ids, 0.42);
@@ -714,7 +713,7 @@ test("autolayout", async ({ scene: s }) => {
 // ---------- adjustment shapes: a shape with no fill pixelates and blurs what is under it ----------
 test("adjust", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 300 });
-  const [art] = await s.art("hokusai-under");
+  const [art] = await s.art("colour-cowboy");
   await s.canvas("Adjust");
   const ids = await s.place([art!]);
   await s.fit(ids, 0.66);
@@ -776,11 +775,11 @@ test("shapes", async ({ scene: s }) => {
   r.save();
 });
 
-// ---------- a mask: an oval drawn over a botanical print, then used as its mask ----------
+// ---------- a mask: an oval drawn over a study, then used as its mask ----------
 test("mask", async ({ scene: s }) => {
   await look(s, { theme: "light", hue: 95 });
-  const [h] = await s.art("delany");
-  await s.canvas("Botanical print");
+  const [h] = await s.art("colour-yellow_pears");
+  await s.canvas("Pears");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.66);
   const b = (await s.box([pic!]))!;
@@ -828,10 +827,10 @@ test("gradient", async ({ scene: s }) => {
   r.save();
 });
 
-// ---------- the colour picker: a swatch matched to the wave, colour by colour ----------
+// ---------- the colour picker: a swatch matched to the pears, colour by colour ----------
 test("picker", async ({ scene: s }) => {
   await look(s, { theme: "light", hue: 220 });
-  const [h] = await s.art("hokusai-under");
+  const [h] = await s.art("colour-yellow_pears");
   await s.canvas("Matching");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.5, [0.35, 0.5]);
@@ -848,7 +847,7 @@ test("picker", async ({ scene: s }) => {
   await r.quiet();
   await r.hold(1);
   const field = s.p.locator(".colour-pop [data-hex]").filter({ visible: true }).first();
-  for (const c of ["d8cfb8", "9fb1c4", "5d7fa3", "2f5379", "1f3a5f", "142844"]) {
+  for (const c of ["efe6cf", "e8cf7a", "d9ab32", "a87a1f", "6b4c1a", "3a2c18"]) {
     await r.at(".colour-pop [data-hex]");
     await field.fill(c);
     await field.press("Enter");
@@ -862,31 +861,31 @@ test("picker", async ({ scene: s }) => {
 test("title", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 220 });
   await s.fonts();
-  const [h] = await s.art("hokusai-under");
+  const [h] = await s.art("mspaint-beanie_smoker");
   await s.canvas("Cover");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.6, [0.5, 0.58]);
   const b = (await s.box([pic!]))!;
-  await s.text(b.minX, b.minY - 46, "a story told in four prints", { size: 26, font: "cormorant garamond semibold italic", colour: "#e9dfc8" });
+  await s.text(b.minX, b.minY - 46, "a story told in four pictures", { size: 26, font: "cormorant garamond semibold italic", colour: "#e9dfc8" });
   await startText(s, b.minX, b.minY - 140, { size: 72, font: "bangers", colour: "#f4efe6" });
   const r = new Rec(s, "title");
   await r.quiet();
   r.ptr = [b.minX, b.minY - 120];
   await r.hold(1);
-  await r.type("THE CROSSING", 1);
+  await r.type("FIRST SNOW", 1);
   await endText(s);
   r.ptr = null;
   await r.hold(3);
   r.save();
 });
 
-// ---------- the Library's viewer: a print opened, then seen in grey ----------
+// ---------- the Library's viewer: a study opened, then seen in grey ----------
 test("viewer", async ({ scene: s }) => {
   const p = s.p;
   const hashes = await s.library(ART.map((a) => resolve("scripts/showcase/art", a.file)));
   await p.getByTestId("view-assets").click();
   await s.settle(600);
-  const sel = `[data-testid="asset-card"][data-hash="${hashes[artFiles("hokusai-under")[0]!]}"]`;
+  const sel = `[data-testid="asset-card"][data-hash="${hashes[artFiles("colour-yellow_pears")[0]!]}"]`;
   const r = new Rec(s, "viewer");
   await r.quiet();
   await r.move(1000, 700);
@@ -931,9 +930,18 @@ function pdf(pages: Array<{ title: string; text: string[][]; figure: string; col
   return Buffer.from(out, "latin1");
 }
 const HANDOUT = pdf([
-  { title: "Reading a woodblock print", colour: "0.84 0.78 0.66", figure: "The key block carries the outlines; each colour has a block of its own.", text: [["A Japanese woodblock print is made from several carved blocks.", "The key block holds the black outlines; every colour is printed", "from a block of its own, one after another, by hand."], ["Look for where the colours meet the lines: a slight shift", "shows two blocks that did not quite register."]] },
-  { title: "Prussian blue", colour: "0.12 0.23 0.37", figure: "A swatch close to the deep blue of the wave.", text: [["The Great Wave is printed in a deep, lasting blue that was new", "to Japanese printmakers in the 1820s and 1830s: Prussian blue."], ["Mixing it, start darker than you think. Thinned, it turns", "cold and clear; at full strength it is almost black."]] },
-  { title: "Composition", colour: "0.70 0.74 0.78", figure: "Mount Fuji, small and low, framed by the trough of the wave.", text: [["Mount Fuji is the smallest thing in the picture and sits low,", "framed by the trough of the wave. The eye goes to it last."], ["Copy it with the Pen in one stroke: the big curve of the wave", "first, then the boats as three simple masses."]] },
+  { title: "Reading values", colour: "0.55 0.55 0.55", figure: "A middle grey: most of a lit object sits close to it.", text: [
+    ["Squint at the set-up until the colours drop away. What is left", "is a few big masses of light and dark: paint those first."],
+    ["Keep the shadow side in one value. Detail in the dark", "reads as noise from across the room."],
+  ] },
+  { title: "Warm light, cool shadow", colour: "0.85 0.65 0.18", figure: "A swatch of a pear's lit side, warm and bright.", text: [
+    ["Under one warm lamp, the lit side of an object turns warmer", "and the shadow side cooler, with no colour added to either."],
+    ["Mixing the shadow, cool the lit colour and darken it a little,", "rather than adding black."],
+  ] },
+  { title: "Edges", colour: "0.36 0.34 0.30", figure: "A dark ground where a soft edge can disappear.", text: [
+    ["Hard edges pull the eye; soft ones let a shape sit back.", "Keep the hardest edge where you want the eye to land."],
+    ["Draw the first pass with the Pen in long strokes:", "the big shapes first, then the edges between them."],
+  ] },
 ]);
 function vase(n = 72): Buffer {
   const profile: Array<[number, number]> = [[0.0, 0], [0.42, 0], [0.48, 0.08], [0.62, 0.35], [0.66, 0.6], [0.55, 0.9], [0.32, 1.15], [0.24, 1.35], [0.3, 1.5], [0.36, 1.55]];
@@ -949,12 +957,12 @@ function vase(n = 72): Buffer {
   return Buffer.from(`solid vase\n${f.join("\n")}\nendsolid vase\n`);
 }
 async function viewFiles(s: Scene): Promise<void> {
-  await s.library([{ name: "reading_a_woodblock_print.pdf", mimeType: "application/pdf", buffer: HANDOUT }, { name: "vase_for_light_study.stl", mimeType: "application/octet-stream", buffer: vase() }]);
+  await s.library([{ name: "notes_on_light_and_value.pdf", mimeType: "application/pdf", buffer: HANDOUT }, { name: "vase_for_light_study.stl", mimeType: "application/octet-stream", buffer: vase() }]);
   await s.p.getByTestId("view-assets").click();
 }
 test("pdf", async ({ scene: s }) => {
   await viewFiles(s);
-  await s.p.locator('[data-testid="asset-card"][title="reading_a_woodblock_print.pdf"]').dblclick();
+  await s.p.locator('[data-testid="asset-card"][title="notes_on_light_and_value.pdf"]').dblclick();
   await s.p.locator('[data-testid="pdf-view"] .pdf-page[data-page="1"][data-drawn]').waitFor();
   await s.settle(800);
   const r = new Rec(s, "pdf");
@@ -988,10 +996,10 @@ test("model", async ({ scene: s }) => {
   r.save();
 });
 
-// ---------- export: a page of four prints, the Export dialog ----------
+// ---------- export: a page of four pictures, the Export dialog ----------
 test("export", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 220 });
-  const art = await s.art("hokusai-seaside", "leprince", "verhaecht", "hokusai-under");
+  const art = await s.art("colour-november_room", "pencil-reader_with_book", "mspaint-beanie_smoker", "pencil-scribble_figure");
   await s.canvas("Page 1");
   const ids = await s.place(art);
   await s.fit(ids, 0.6);
@@ -1025,15 +1033,15 @@ test("export", async ({ scene: s }) => {
 // ---------- privacy: drawings hidden from the Library one by one, then the workspace locked and opened with its password ----------
 test("hide", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 300 });
-  const hs = await s.art("degas", "delacroix", "bonheur", "hokusai-under", "hokusai-seaside", "waterloo");
-  const files = artFiles("degas", "delacroix", "bonheur", "hokusai-under", "hokusai-seaside", "waterloo");
+  const hs = await s.art("mspaint", "colour-yellow_pears", "colour-cowboy", "grey-three_pears", "pencil-reader_with_book", "grey-sphere_on_cube");
+  const files = artFiles("mspaint", "colour-yellow_pears", "colour-cowboy", "grey-three_pears", "pencil-reader_with_book", "grey-sphere_on_cube");
   await s.p.getByTestId("view-assets").click();
   await s.settle(600);
   const r = new Rec(s, "hide");
   await r.quiet();
   await r.move(1100, 700);
   await r.hold(1);
-  for (const f of artFiles("degas")) {
+  for (const f of artFiles("mspaint")) {
     const card = s.p.locator(`[data-testid="asset-card"][data-hash="${hs[files.indexOf(f)]}"]`);
     await r.at(`[data-testid="asset-card"][data-hash="${hs[files.indexOf(f)]}"]`);
     await card.click();
@@ -1073,12 +1081,12 @@ test("lock", async ({ scene: s }) => {
 // ---------- make it yours: the same board through the theme colours, dark and light ----------
 test("themes", async ({ scene: s }) => {
   await s.fonts();
-  const art = await s.art("delacroix", "bonheur", "degheyn");
-  await s.canvas("Horses");
+  const art = await s.art("grey-sphere_on_cube", "grey-still_life_shapes", "grey-three_pears");
+  await s.canvas("Light on form");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.6, [0.5, 0.53]);
   const all = (await s.box(ids))!;
-  await s.text(all.minX, all.minY - 64, "Horses: three masters", { size: 40, font: "cormorant garamond semibold", colour: "#c9b27a" });
+  await s.text(all.minX, all.minY - 64, "Light on form: three studies", { size: 40, font: "cormorant garamond semibold", colour: "#c9b27a" });
   await s.select([ids[1]!]);
   const r = new Rec(s, "themes");
   await r.quiet();
@@ -1100,7 +1108,7 @@ test.describe(() => {
   test("photocraft", async ({ scene: s }) => {
     test.setTimeout(480_000);
     await look(s, { theme: "dark", hue: 30 });
-    const [horse] = await s.art("delacroix");
+    const [horse] = await s.art("colour-yellow_pears");
     await s.canvas("Studies");
     const [id] = await s.place([horse!]);
     await s.fit([id!], 0.62);
@@ -1121,14 +1129,15 @@ test.describe(() => {
     for (let i = 0; i < 120 && !(await started()); i++) { if (i % 3 === 0) await r.snap({}, 500); else await s.p.waitForTimeout(500); }
     await s.p.waitForTimeout(2500); // (the study opened and drawn in it)
     await r.hold(5);
-    // A gesture study over the master's drawing, as an artist studies a pose: thin construction lines, the line of action from the ear
-    // along the neck and back, the barrel of the body, the line of the front leg.
+    // Construction lines over the colour study, as a painter checks a set-up: the left pear's contour, the right pear's mass as one
+    // oval, the line of its cast shadow.
     const area = (await s.p.locator(".photocraft-frame").boundingBox())!;
     await s.p.mouse.click(area.x + area.width * 0.5, area.y + area.height - 12); // (its status line: the focus, nothing drawn)
     await s.p.keyboard.press("Control+0"); // (the study fitted to its window)
     await s.p.waitForTimeout(1500);
     await r.hold(3);
-    // (where the study is in it, found on screen: the warm paper and wash, left of its panels)
+    // (where the study is in it, found on screen: its warm colours, left of its panels; the top tenth of the study, a dark wall, is not
+    // counted as warm, so the found box starts about 0.09 of the way down)
     const png = (await s.p.screenshot({ clip: area })).toString("base64");
     const found = await s.p.evaluate(async (b64) => {
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -1144,18 +1153,19 @@ test.describe(() => {
       return { x0: x0 / w, x1: x1 / w, y0: col[0]! / h, y1: col[col.length - 1]! / h };
     }, png);
     const L = area.x + found.x0 * area.width, R = area.x + found.x1 * area.width, T = area.y + found.y0 * area.height, B = area.y + found.y1 * area.height;
-    const img = (x: number, y: number): Pt => [L + (x / 599) * (R - L), T + (y / 469) * (B - T)];
+    const TOP = 0.088;
+    const img = (x: number, y: number): Pt => [L + x * (R - L), T + ((y - TOP) / (1 - TOP)) * (B - T)];
     await s.p.keyboard.press("b");
     for (let i = 0; i < 5; i++) await s.p.keyboard.press("[");
     await r.hold(2);
     const sweep = (pts: Pt[]): Pt[] => curve(pts, 10);
-    await r.line(sweep([img(112, 32), img(150, 62), img(205, 92), img(280, 106), img(345, 150)]), 3);
+    await r.line(sweep([img(0.37, 0.24), img(0.3, 0.32), img(0.18, 0.46), img(0.17, 0.58), img(0.3, 0.66), img(0.45, 0.62), img(0.48, 0.5), img(0.4, 0.34), img(0.37, 0.24)]), 3);
     await r.hold(2);
-    const barrel: Pt[] = [];
-    for (let k = 0; k <= 28; k++) { const a = -Math.PI * 0.9 + (k / 28) * Math.PI * 2.05; barrel.push(img(262 + 92 * Math.cos(a), 168 + 58 * Math.sin(a))); }
-    await r.line(barrel, 3);
+    const oval: Pt[] = [];
+    for (let k = 0; k <= 28; k++) { const a = -Math.PI * 0.9 + (k / 28) * Math.PI * 2.05; oval.push(img(0.68 + 0.17 * Math.cos(a), 0.52 + 0.14 * Math.sin(a))); }
+    await r.line(oval, 3);
     await r.hold(2);
-    await r.line(sweep([img(170, 200), img(178, 270), img(172, 330), img(178, 380)]), 3);
+    await r.line(sweep([img(0.55, 0.72), img(0.7, 0.71), img(0.83, 0.68), img(0.95, 0.66)]), 3);
     await r.hold(5);
     // Save: into the study's own file, in its own kind (a new version of it in the Library and on the canvas)
     await s.p.keyboard.press("Control+s");
@@ -1167,4 +1177,215 @@ test.describe(() => {
     await r.hold(10);
     r.save();
   });
+});
+
+// ======================= clips added for what came after 1.4.0 =======================
+
+/** A command as the palette or an agent runs it. */
+async function cmd(s: Scene, id: string, options: Record<string, unknown> = {}): Promise<string[]> {
+  const r = (await s.p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [id, options] as const)) as { ok: boolean; error?: string; made?: string[] };
+  expect(r, `the command ${id}: ${r.error ?? ""}`).toMatchObject({ ok: true });
+  await s.settle(200);
+  return r.made ?? [];
+}
+const wave = (x0: number, x1: number, y: number, amp = 16, n = 24): Pt[] =>
+  Array.from({ length: n + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / n, y + Math.sin((i / n) * Math.PI * 2.2) * amp] as Pt);
+
+// ---------- pens: the same stroke with five of the pens, one under another ----------
+test("pens", async ({ scene: s }) => {
+  await look(s, { theme: "light", hue: 30, pattern: "dots" });
+  await s.fonts();
+  await s.canvas("Pens");
+  await s.tool("pen");
+  await setPenColour(s.p, "#3b3428");
+  const kinds: Array<[string, string]> = [["pencil", "Pencil"], ["ink", "Ink pen"], ["brush", "Brush"], ["crayon", "Crayon"], ["watercolour", "Watercolour"]];
+  for (const [i, [, name]] of kinds.entries()) await s.text(330, 210 + i * 110, name, { size: 30, font: "caveat", colour: "#3b3428" });
+  await s.tool("pen");
+  const r = new Rec(s, "pens");
+  await r.quiet();
+  await r.move(520, 160);
+  await r.hold(2);
+  for (const [i, [k]] of kinds.entries()) {
+    await s.tool("pen");
+    await (await s.control(`[data-pen-kind="${k}"]`)).click();
+    await s.p.keyboard.press("Escape");
+    await r.line(wave(540, 1080, 230 + i * 110), 2);
+  }
+  r.ptr = null;
+  await r.hold(4);
+  r.save();
+});
+
+// ---------- fills made of drawings: a leaf and a flower, then a sheet of wallpaper repeating them ----------
+const LEAF = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 100"><path d="M30 2 C 58 30, 52 78, 30 98 C 8 78, 2 30, 30 2 Z" fill="#4f8a3c"/><path d="M30 10 L 30 92" stroke="#2f5a24" stroke-width="3" fill="none"/></svg>`;
+const FLOWER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="#e8a33d"><circle cx="50" cy="22" r="18"/><circle cx="78" cy="50" r="18"/><circle cx="50" cy="78" r="18"/><circle cx="22" cy="50" r="18"/></g><circle cx="50" cy="50" r="14" fill="#7a3b1e"/></svg>`;
+test("objfill", async ({ scene: s }) => {
+  await look(s, { theme: "light", hue: 95 });
+  await s.canvas("Wallpaper");
+  const [leaf] = await s.svg(LEAF, [260, 330], true);
+  const [flower] = await s.svg(FLOWER, [260, 560], true);
+  await s.select([]);
+  const r = new Rec(s, "objfill");
+  await r.quiet();
+  await r.hold(3);
+  for (const [i, look] of (["wallpaper", "garden"] as const).entries()) {
+    if (i) await cmd(s, "edit.delete");
+    await cmd(s, "item.create", { kind: "rect", x: 460, y: 170, w: 640, h: 560, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [leaf!, flower!] }, look, background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
+    await s.select([]);
+    await r.snap({ pop: 1 }, 400);
+    await r.hold(5);
+    const made = (await s.ids()).filter((x) => x !== leaf && x !== flower);
+    await s.select(made);
+  }
+  await s.select([]);
+  await r.hold(2);
+  r.save();
+});
+
+// ---------- perspective by hand: a study laid onto a wall going away ----------
+test("persp", async ({ scene: s }) => {
+  await look(s, { theme: "dark", hue: 200 });
+  await s.canvas("Street");
+  await s.svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520"><path d="M60 20 L 700 150 L 700 400 L 60 510 Z" fill="#7a6a5a" stroke="#3b3028" stroke-width="3"/><path d="M60 510 L 700 400 L 900 420 L 900 520 L 0 520 Z" fill="#4a4038"/></svg>`, [720, 450], true);
+  const [h] = await s.art("mspaint-beanie_smoker");
+  const [pic] = await s.place([h!]);
+  await s.fit([pic!], 0.4, [0.4, 0.47]);
+  await s.select([pic!]);
+  const r = new Rec(s, "persp");
+  await r.quiet();
+  await r.hold(2);
+  await cmd(s, "item.perspective");
+  await s.p.locator('[data-perspective="apply"]').filter({ visible: true }).first().waitFor();
+  await r.snap({ pop: 1 }, 200);
+  const b = (await s.box([pic!]))!;
+  const hgt = b.maxY - b.minY;
+  await r.drag([b.maxX, b.minY], [b.maxX, b.minY + hgt * 0.2], 10, 2);
+  await r.drag([b.maxX, b.maxY], [b.maxX, b.maxY - hgt * 0.16], 10, 2);
+  await r.hold(2);
+  await s.p.keyboard.press("Enter");
+  await s.select([]);
+  r.ptr = null;
+  await r.snap({ pop: 1 }, 300);
+  await r.hold(4);
+  r.save();
+});
+
+// ---------- the Notes view: tasks typed in plain words, a kanban card moved to Done, the calendar ----------
+const pmd = (name: string, text: string) => ({ name, mimeType: "text/markdown", buffer: Buffer.from(text) });
+const dayOf = (offset: number): string => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+function planFiles() {
+  const ics = (d: string) => d.replace(/-/g, "");
+  const plan = pmd("Picture book plan.md", `---
+tags: [picture-book, planning]
+---
+# Picture book plan
+
+## This week
+
+- [x] Thumbnails of every page ✅ ${dayOf(-1)}
+- [ ] Ink page 4 ⏫ 📅 ${dayOf(0)}
+- [ ] Letter the cover 📅 ${dayOf(1)}
+- [ ] Scan the pencils of pages 5 to 8 📅 ${dayOf(4)}
+`);
+  const board = pmd("Picture book pages.md", `---
+
+kanban-plugin: board
+
+---
+
+## Sketch
+
+- [ ] Page 9 #thumbnail
+- [ ] Page 10
+
+## Pencils
+
+- [ ] Page 6 #snow
+- [ ] Page 7
+
+## Ink
+
+- [ ] Page 4 #cover-spread
+- [ ] Page 5
+
+## Done
+
+**Complete**
+- [x] Page 1
+- [x] Page 2
+- [x] Page 3
+`);
+  const cal = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//canvast footage//EN\r\nX-WR-CALNAME:Classes\r\n` +
+    ([["life", 0, "180000", "200000", "Life drawing", "RRULE:FREQ=WEEKLY;COUNT=6\r\n"], ["colour", 2, "100000", "120000", "Colour class", ""], ["editor", 6, "090000", "093000", "Pages to the editor", ""], ["print", 9, "140000", "150000", "Proofs at the print shop", ""]] as const)
+      .map(([uid, off, st, en, what, rule]) => `BEGIN:VEVENT\r\nUID:${uid}@footage\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:${ics(dayOf(off))}T${st}\r\nDTEND:${ics(dayOf(off))}T${en}\r\nSUMMARY:${what}\r\n${rule}END:VEVENT\r\n`).join("") + "END:VCALENDAR\r\n";
+  return [plan, board, { name: "Classes.ics", mimeType: "text/calendar", buffer: Buffer.from(cal) }];
+}
+async function planner(s: Scene, tab: string): Promise<ReturnType<Scene["p"]["locator"]>> {
+  await s.library(planFiles());
+  await s.p.getByTestId("view-notes").click();
+  await expect(s.p.locator("body")).toHaveAttribute("data-view", "notes");
+  const v = s.p.locator("#notes-view");
+  await v.locator(`[data-tab="${tab}"]`).click();
+  await s.settle(600);
+  return v;
+}
+test("tasks", async ({ scene: s }) => {
+  await look(s, { theme: "light", hue: 150 });
+  const v = await planner(s, "tasks");
+  await expect(v.locator(".pl-task").filter({ hasText: "Ink page 4" })).toHaveCount(1);
+  const r = new Rec(s, "tasks");
+  await r.quiet();
+  await r.move(900, 700);
+  await r.hold(2);
+  const q = v.locator("[data-quick]");
+  await r.at("#notes-view [data-quick]");
+  await q.click();
+  r.down = true; await r.snap(); r.down = false;
+  await r.type("Ink page 5 fri 9am !high every week", 2);
+  await r.hold(3);
+  await q.press("Enter");
+  await expect(v.locator(".pl-task").filter({ hasText: "Ink page 5" })).toHaveCount(1);
+  await r.snap({ pop: 1 }, 300);
+  r.ptr = null;
+  await r.hold(4);
+  r.save();
+});
+test("kanban", async ({ scene: s }) => {
+  await look(s, { theme: "dark", hue: 30 });
+  const v = await planner(s, "boards");
+  await v.locator("[data-board-pick]").filter({ hasText: "Picture book pages" }).click();
+  const card = v.locator(".pl-card").filter({ hasText: "Page 4" });
+  await expect(card).toHaveCount(1);
+  await s.settle(600);
+  const r = new Rec(s, "kanban");
+  await r.quiet();
+  await r.move(700, 760);
+  await r.hold(2);
+  const from = (await card.boundingBox())!, to = (await v.locator('[data-cards="3"]').boundingBox())!;
+  await r.glide([from.x + 30, from.y + 14], 5);
+  await s.p.mouse.down();
+  r.down = true; await r.snap();
+  for (let i = 1; i <= 10; i++) { const t = i / 10, e = t * t * (3 - 2 * t); await r.move(from.x + 30 + (to.x + to.width / 2 - from.x - 30) * e, from.y + 14 + (to.y + 14 - from.y - 14) * e); await r.snap(); }
+  await s.p.mouse.up();
+  r.down = false;
+  await r.snap({ pop: 1 }, 300);
+  r.ptr = null;
+  await r.hold(4);
+  r.save();
+});
+test("calendar", async ({ scene: s }) => {
+  await look(s, { theme: "dark", hue: 200 });
+  const v = await planner(s, "tasks");
+  const r = new Rec(s, "calendar");
+  await r.quiet();
+  await r.move(800, 600);
+  await r.hold(2);
+  await r.at('#notes-view [data-tab="calendar"]');
+  await r.hold(1);
+  await v.locator('[data-tab="calendar"]').click();
+  await expect(v.locator(".pl-ev").filter({ hasText: "Colour class" }).first()).toBeVisible();
+  r.down = true; await r.snap({ pop: 1 }, 400); r.down = false;
+  r.ptr = null;
+  await r.hold(4);
+  r.save();
 });

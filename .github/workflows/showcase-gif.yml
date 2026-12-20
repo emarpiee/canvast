@@ -27,12 +27,12 @@ jobs:
       - name: Render the video
         run: xvfb-run -a node scripts/showcase/motion/render.mjs docs/media/canvast-60s.mp4
       - name: The GIF
-        # (720 px wide, 12 frames a second, its own 128-colour palette from what changes between frames, then gifsicle: as the README says)
+        # (640 px wide, 10 frames a second, its own 96-colour palette from what changes between frames, then gifsicle: as the README says)
         run: |
           mkdir -p out
-          ffmpeg -y -loglevel error -i docs/media/canvast-60s.mp4 -vf "fps=12,scale=720:-1:flags=lanczos,palettegen=max_colors=128:stats_mode=diff" out/palette.png
-          ffmpeg -y -loglevel error -i docs/media/canvast-60s.mp4 -i out/palette.png -lavfi "fps=12,scale=720:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:diff_mode=rectangle" out/raw.gif
-          gifsicle -O3 --lossy=120 out/raw.gif -o out/canvast-60s.gif
+          ffmpeg -y -loglevel error -i docs/media/canvast-60s.mp4 -vf "fps=10,scale=640:-1:flags=lanczos,palettegen=max_colors=96:stats_mode=diff" out/palette.png
+          ffmpeg -y -loglevel error -i docs/media/canvast-60s.mp4 -i out/palette.png -lavfi "fps=10,scale=640:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:diff_mode=rectangle" out/raw.gif
+          gifsicle -O3 --lossy=150 out/raw.gif -o out/canvast-60s.gif
           cp docs/media/canvast-60s.mp4 out/
           ls -la out
       - uses: actions/upload-artifact@v4
