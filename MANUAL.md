@@ -29,7 +29,7 @@
 | **One file, or a desktop app** | Copy `canvast.html` anywhere (a folder, a USB stick) and open it, or install the desktop app on Linux. [Installation](#installation) |
 | **No edges** | Pan in any direction and zoom in or out without ever reaching a border or a limit. [The endless canvas](#the-endless-canvas) |
 
-The pictures in this README show a selection of the developer's own studies, chosen for this showcase, some of them fan studies of real people and characters, and work made in the app by the tests that take them; [CREDITS.md](docs/screenshots/CREDITS.md) lists every one.
+The pictures in this manual show a selection of the developer's own studies, chosen for this showcase, some of them fan studies of real people and characters, and work made in the app by the tests that take them; [CREDITS.md](docs/screenshots/CREDITS.md) lists every one.
 
 ## Notes from the developer
 
@@ -3784,7 +3784,8 @@ The build is deterministic: the same source produces the same `canvast.html`, an
 | `npm run check:storage` | Fail if code outside the storage implementation uses IndexedDB instead of the storage interfaces |
 | `npm run check:names` | Fail if certain other products' names appear in the app's source or the built file |
 | `npm run check:groups` | Fail if an end-to-end spec is in no test group |
-| `npm run check:shots` | Fail if the README shows a picture no shot declares, or a declared shot is not shown (`tests/shots/manifest.ts`) |
+| `npm run check:shots` | Fail if the manual (`MANUAL.md`) shows a picture no shot declares, or a declared shot is not shown (`tests/shots/manifest.ts`) |
+| `npm run check:site` | Build the website into `dist-site/` and fail if a word of the manual is missing from it, a link inside it goes nowhere or a picture is missing (`npm run site` builds it to look at: open `dist-site/index.html`) |
 | `npm run check:repro` | Build twice in different folders, time zones and locales and compare (see [Reproducible build](#reproducible-build)) |
 
 **How the tests work**
@@ -3846,9 +3847,9 @@ The budget is never loosened to let a change pass. A time over it once is run ag
 | Title and summary | The release's section: its title, and one to three sentences under it (a release without them stops) |
 | ✨ Highlights | Its `### Highlights`: three to six lines |
 | ⚠️ Before you update | Every `### Before you update` since the last release: something renamed, removed, or a change to your data |
-| 👩‍🎨 For users | The plain bullets, as 🆕 New (`**Added:**`), 🔧 Improved (`**Changed:**`, `**Removed:**`) and 🐛 Fixed (`**Fixed:**`), each with a link to its README section (a line without one is named) |
+| 👩‍🎨 For users | The plain bullets, as 🆕 New (`**Added:**`), 🔧 Improved (`**Changed:**`, `**Removed:**`) and 🐛 Fixed (`**Fixed:**`), each with a link to its section of the manual (a line without one is named) |
 | 🛠️ For developers | Every `### For developers`: tests, CI, scripts, build, file formats, the API |
-| Left out | `**Fixed before release:**` (a fix to something not released yet) and `**Docs:**` (the README or its pictures, with no change of the app) |
+| Left out | `**Fixed before release:**` (a fix to something not released yet) and `**Docs:**` (the README, the manual or their pictures, with no change of the app) |
 | ⬇️ Download, full list | The files and their SHA-256, and links to the whole CHANGELOG and to the code's changes |
 
 **Issues close on release**, not on commit: a patch is not something people can download, a release is.
@@ -3862,7 +3863,7 @@ Only `issue #N` (or `issues #N`) counts, never a bare `#N`, which could be a col
 
 ### The showcase and the screenshots
 
-Every picture in this README is made by code: each one is a Playwright test in `tests/shots/`, written like the end-to-end tests, that builds a real piece of work in the app and takes the picture of the feature in use.
+Every picture in this manual is made by code: each one is a Playwright test in `tests/shots/`, written like the end-to-end tests, that builds a real piece of work in the app and takes the picture of the feature in use.
 
 | Part | How it is made |
 | --- | --- |
@@ -3870,7 +3871,7 @@ Every picture in this README is made by code: each one is a Playwright test in `
 | The studies | `scripts/showcase/art/`: a showcase selection of the developer's own studies (by @emarpiee), at most 900 px on their longest side and with no metadata, kept under the owner's own file names, with `art.json` giving each one's title (the words of its file name, nothing invented), date and credit and, for a fan study, whom or what it is of. [CREDITS.md](docs/screenshots/CREDITS.md) lists them. Everything else in the pictures (shapes, patterns, SVG, text, balloons, notes) is made in the app by the shot itself |
 | The fonts | `scripts/showcase/fonts/`: Comic Neue (lettering), Bangers (shouts and titles), Caveat (handwritten notes), Cormorant Garamond (labels and titles) and Space Grotesk, all under the SIL Open Font License, each with its licence |
 | A picture | A test in `tests/shots/<area>.shot.ts` on the end-to-end harness (a fresh page of the built app, input that must land where it says, waits on the app's own state) with the helpers of `tests/shots/scene.ts`: the art and fonts into the library, SVG pasted, text set in a font, the camera fitted, the theme and theme colour chosen, and the picture cropped round the feature |
-| Its words | `tests/shots/manifest.ts` gives each picture its section, the use it shows and its alt text; `npm run check:shots` fails when the README and the manifest disagree |
+| Its words | `tests/shots/manifest.ts` gives each picture its section, the use it shows and its alt text; `npm run check:shots` fails when the manual and the manifest disagree |
 | On GitHub | The `Screenshots` workflow (*Run workflow*; *grep* picks pictures by name) takes them all in parallel and gives them as WebP (`cwebp -q 78`, at most 1280 px wide); a picture that fails leaves its trace and its last screen in a second artifact; with *push* ticked it also commits the pictures it took into `docs/screenshots` on that branch (never `main`) |
 | For app stores | A shot marked `store` in the manifest (a canvas in use, the Library) is also kept whole as PNG in `docs/screenshots/store/` (the workflow's *store-shots*): the screenshots of `desktop/canvast.metainfo.xml`, the AppStream description the AppImage carries for catalogs and software centres |
 | The desktop app | `tests/shots/desktop.shot.ts` starts the desktop build (`npm run build:desktop`) in Electron on a new workspace folder: the folder with Switch workspace, its Trash and Sharing |
@@ -3896,7 +3897,7 @@ node scripts/showcase/build.mjs showcase.canvast        # the showcase, for the 
 CANVAST_BUILD_DIR=dist npx playwright test -c playwright.shots.config.ts -g flip   # pictures by name, into shots/
 ```
 
-A new picture is a test in the area's file and an entry in `manifest.ts`; its name is the file the README links.
+A new picture is a test in the area's file and an entry in `manifest.ts`; its name is the file the manual links.
 
 The `File managers` workflow (`scripts/file-manager-paste.mjs`, every week and by hand) pastes a **Copy file** in five Linux file managers on a virtual screen and compares the file.
 
@@ -3957,7 +3958,7 @@ The colour picker in `src/colour-picker/` is also published on its own and keeps
 | PhotoCraft (its released web build, unchanged), in the built file | MIT or Apache-2.0 |
 | Electron and Chromium, in the desktop packages | MIT and Chromium's licences (inside the packaged app) |
 | Space Grotesk, two library files in `showcase.canvast` | SIL Open Font License 1.1, copyright 2020 The Space Grotesk Project Authors ([OFL.txt](scripts/showcase/fonts/OFL.txt)) |
-| The studies in `scripts/showcase/art/`, shown in the README's pictures | By @emarpiee, shown with the artist's permission, all rights reserved; not under canvast's licence; see [CREDITS.md](docs/screenshots/CREDITS.md) |
+| The studies in `scripts/showcase/art/`, shown in the manual's and the website's pictures | By @emarpiee, shown with the artist's permission, all rights reserved; not under canvast's licence; see [CREDITS.md](docs/screenshots/CREDITS.md) |
 
 The notices of what the built file bundles are embedded at its top, with canvast's own licence, and listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Development-only tools, which are not shipped: TypeScript, esbuild, Vitest, Playwright and electron-builder.
 
