@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.4.155 — The painting tool (2026-12-20)
+## 1.4.156 — The painting tool (2026-12-20)
 
-- **Added:** a painting tool, in a Painting view of its own beside Library and Notes: pixel painting with twelve brushes that follow pen pressure through a curve you can bend, paint that mixes (wet paint, smear, blend) and a blur brush, an eraser mode for any brush, a stabilizer, and colours picked from the painting ([Painting](README.md#painting))
+- **Added:** a painting tool, in a Painting view of its own beside Library and Notes: pixel painting with twelve brushes that follow pen pressure through a curve you can bend, paint that mixes (wet paint, smear, blend) and a blur brush, an eraser mode for any brush, a stabilizer, and colours picked from the painting (B109) ([Painting](README.md#painting))
 - **Added:** paint layers and groups with sixteen blend modes, opacity, locks and lock transparency, merge down, duplicate and peek ([Painting layers](README.md#painting-layers))
 - **Added:** selections in the Painting view: rectangle, ellipse and freehand, Select opaque from a layer, and adding, taking away and intersecting with Shift and Alt; painting, fill and clear stay inside ([Painting selections](README.md#painting-selections))
 - **Added:** quick controls at the pen: a pop-up palette on right-click, a brush pie (hold Q), a panel pie that opens a panel under the pointer (hold W), keys held for a moment, size by Shift and drag, the view turned and mirrored with 4, 6, 5 and M ([Quick controls](README.md#quick-controls))

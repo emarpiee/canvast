@@ -336,6 +336,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         id: `painting.${a}`, title: s.title, group: "Painting", kind: "painting", hint: s.hint, icon: (ICONS as Record<string, string>)[s.icon] ?? ICONS.painting, risk,
         ...("keys" in s && s.keys ? { keys: s.keys } : {}),
         ...(optionsOf(a).length ? { options: optionsOf(a) } : {}),
+        // (outside the Painting view they are found only with @painting: the canvas's own Undo, Fill or Ungroup come first)
+        ...(d.inView() ? {} : { quiet: true }),
         // (a stroke's points are many: no macro records them; the view's own runs are the person's)
         ...(a === "stroke" ? { record: false, unlisted: true } : {}),
         ...(a === "layerPick" || a === "layerSet" || a === "checkpointBack" || a === "checkpointDelete" || a === "pickColour" ? { unlisted: true } : {}),
@@ -347,7 +349,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   commands.setProvider("painting-view", (): Command[] => (!on() ? [] : [
     { id: "go.painting", group: "Navigate", kind: "navigate", title: "Painting view", hint: "Paint with pixels, brushes and layers", icon: ICONS.painting, risk: "edit", why: () => null, exec: () => (d.enterView(), { ok: true }) },
     {
-      id: "painting.showPanel", group: "Painting", kind: "painting", title: "Painting panel", hint: "Show or hide a panel of the Painting view", icon: ICONS.panelRight, risk: "edit", why: () => null,
+      id: "painting.showPanel", group: "Painting", kind: "painting", title: "Painting panel", hint: "Show or hide a panel of the Painting view", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
       options: [{ name: "panel", type: "choice", doc: "brushes, colour, layers, versions or recorder", choices: ["brushes", "colour", "layers", "versions", "recorder"], required: true }, { name: "on", type: "boolean", doc: "shown (default: the other)" }],
       exec: async (o) => {
         await ensure();
