@@ -1237,6 +1237,8 @@ test("objfill", async ({ scene: s }) => {
   await s.canvas("Wallpaper");
   const small = async (svg: string, x: number, y: number): Promise<string[]> => {
     const ids = await s.svg(svg, [720, 450]);
+    await s.select(ids);
+    await cmd(s, "edit.group");
     await cmd(s, "item.size", { ids, h: 170 });
     await cmd(s, "item.move", { ids, x, y });
     return ids;

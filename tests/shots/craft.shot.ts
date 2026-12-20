@@ -23,6 +23,8 @@ async function made(s: Scene, before: Set<string>): Promise<string[]> {
 /** A motif drawn small (pasted as one group, then sized and moved as one): its items (a group is one motif of an objects fill). */
 async function motif(s: Scene, svg: string, x: number, y: number, h = 150): Promise<string[]> {
   const ids = await s.svg(svg, [720, 450]);
+  await s.select(ids);
+  await run(s, "edit.group");
   await run(s, "item.size", { ids, h });
   await run(s, "item.move", { ids, x, y });
   return ids;
@@ -206,6 +208,8 @@ test("linked-copies", async ({ scene: s }) => {
   await s.canvas("Character");
   // the cat's head drawn as one group (its outline, eyes and mouth), then two linked copies of it
   const cat = await s.svg(CAT, [380, 420]);
+  await s.select(cat);
+  await run(s, "edit.group");
   await s.select(cat);
   const c1 = await run(s, "edit.linkedCopy");
   await s.select(cat);
