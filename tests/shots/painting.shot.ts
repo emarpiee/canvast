@@ -2,17 +2,7 @@
 // pop-up palette at the pen; a selection from a layer's opaque part; checkpoints; the timelapse; its Settings page. Every stroke is the
 // command painting.stroke with made-up pen pressure (the shots run in a test setup, where strokes may be sent this way).
 import type { Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { test, expect, OUT } from "./scene";
-
-// (for a look at the pictures where the run's files cannot be fetched: each printed in the log, in parts) TEMPORARY
-const print = (...names: string[]): void => {
-  for (const n of names) {
-    const b = readFileSync(resolve(OUT, `${n}.png`)).toString("base64");
-    for (let i = 0; i < b.length; i += 60000) console.log(`SHOT-B64 ${n} ${i / 60000} ${b.slice(i, i + 60000)}`);
-  }
-};
+import { test, expect } from "./scene";
 
 const run = async (p: Page, id: string, options: Record<string, unknown> = {}): Promise<void> => {
   const r = await p.evaluate(([i, o]) => window.__canvastDebug.runCommand(i as string, o as Record<string, unknown>, "test"), [`painting.${id}`, options] as const);
@@ -97,7 +87,6 @@ test("painting", async ({ scene: s }) => {
   await s.settle(300);
   await s.shot("painting-versions", await s.around({ els: ['[data-testid="painting-panel-versions"]'], pad: 8 }));
   await s.shot("painting-timelapse", await s.around({ els: ['[data-testid="painting-panel-recorder"]'], pad: 8 }));
-  print("painting", "painting-brushes", "painting-palette", "painting-selection", "painting-versions", "painting-timelapse");
 });
 
 test("painting-settings", async ({ scene: s }) => {
@@ -106,5 +95,4 @@ test("painting-settings", async ({ scene: s }) => {
   await s.p.locator('[data-tab="painting"]').first().click();
   await s.settle(400);
   await s.shot("painting-settings");
-  print("painting-settings");
 });
