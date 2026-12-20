@@ -394,7 +394,7 @@ test.describe("the Painting view", () => {
     const look = async (): Promise<string> => {
       const s = await state(p);
       const px: Array<number[] | null> = [];
-      for (const [x, y] of [[50, 50], [150, 120], [300, 300], [400, 300], [500, 420], [650, 500], [760, 580]]) px.push(await pixel(p, x!, y!));
+      for (const [x, y] of [[50, 50], [150, 120], [300, 300], [400, 300], [500, 420], [650, 500], [760, 580]]) px.push(await pixel(p, x!, y!), s.active ? await pixel(p, x!, y!, s.active) : null);
       return JSON.stringify({ layers: s.layers, active: s.active, sel: s.selection ? Math.round((await selected(p)) * 1000) : -1, px });
     };
     const undoable = async (name: string, change: () => Promise<void>): Promise<void> => {
