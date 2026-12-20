@@ -1,6 +1,6 @@
 {
   "name": "canvast",
-  "version": "1.4.150",
+  "version": "1.4.153",
   "private": true,
   "description": "canvast — an offline-first endless canvas that ships as a single HTML file",
   "type": "module",
@@ -46,6 +46,8 @@
     "check:picker": "node scripts/check-picker.mjs",
     "check:markdown-editor": "node scripts/check-markdown-editor.mjs",
     "check:patterns": "node scripts/check-patterns.mjs",
+    "check:site": "node scripts/pages/build-site.mjs --check --out dist-site",
+    "site": "node scripts/pages/build-site.mjs",
     "build:picker": "node scripts/build-picker.mjs",
     "build:patterns": "node scripts/build-patterns.mjs",
     "bench:picker": "node scripts/bench-picker.mjs",
