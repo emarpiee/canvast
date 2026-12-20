@@ -19,11 +19,12 @@ function slot(p: Painting): { list: LayerMeta[]; index: number } {
   return f ? { list: f.list, index: f.index + 1 } : { list: p.nodes, index: p.nodes.length };
 }
 
-export function addLayer(p: Painting, name?: string): Done {
+export function addLayer(p: Painting, name?: string, blend: BlendMode = "normal"): Done {
   const id = p.change("New layer", () => {
     const { list, index } = slot(p);
     const tmp: LayerMeta[] = [];
     const n = p.addPaintNode(name?.trim() || nextName(p, "Layer"), tmp);
+    n.blend = blend;
     list.splice(index, 0, n);
     p.active = n.id;
     return n.id;

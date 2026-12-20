@@ -1654,8 +1654,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         else if (a === "layerBlendNew") {
           const m = str(o["blend"]) as BlendMode | undefined;
           if (!m || !BLEND_MODES.includes(m)) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
-          r = ops.addLayer(p!, BLEND_NAMES[m]);
-          if (r.ok && m !== "normal") r = ops.setLayer(p!, p!.active, { blend: m });
+          r = ops.addLayer(p!, BLEND_NAMES[m], m); // (one undo step: the layer comes in its mode)
         } else if (a === "layerUngroup") r = ops.ungroup(p!, p!.find(id)?.node.kind === "group" ? id : (p!.find(id)?.parent?.id ?? id));
         else if (a === "layerDuplicate") r = ops.duplicateLayer(p!, id);
         else if (a === "layerMerge") r = ops.mergeDown(p!, id);
