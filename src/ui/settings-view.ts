@@ -178,7 +178,7 @@ function cardsOf(rows: readonly Row[]): Array<{ title: string; rows: Row[] }> {
 const TAB_ICON: Record<string, keyof typeof ICONS> = { drawing: "tabDrawing", navigation: "tabNavigation", shortcuts: "tabShortcuts", media: "tabMedia", library: "tabLibrary", notes: "tabNotes", saving: "tabSaving", screenshot: "camera", appearance: "tabAppearance", panels: "tabPanels", performance: "tabPerformance", storage: "tabStorage", sharing: "tabSharing", privacy: "tabPrivacy", agents: "tabAgents", about: "tabAbout", develop: "tabDevelop", photocraft: "photoCraft", painting: "painting" };
 
 const TAB_GROUPS: ReadonlyArray<readonly [title: string, ids: readonly string[]]> = [
-  ["Working", ["drawing", "painting", "navigation", "shortcuts"]],
+  ["Working", ["drawing", "navigation", "shortcuts", "painting"]],
   ["Library", ["notes", "saving"]],
   ["Media", ["media", "screenshot"]],
   ["Interface", ["appearance", "performance"]],

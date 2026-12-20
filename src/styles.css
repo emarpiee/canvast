@@ -3351,6 +3351,7 @@ dialog.export-dlg.is-multi[open] { display: flex; flex-direction: column; height
 /* Phones: the gear sits in the top-right corner, so the tabs and the workspace menu stop short of it. */
 @media (max-width: 640px) {
   #nav { right: calc(var(--edge) + var(--gear-w) + var(--near)); }
+  .view-switch button[data-view="painting"]:not([aria-selected="true"]) { display: none; } /* (no room for its tab on a phone: the palette's Painting, or a painting in the library, opens it) */
 }
 /* Small screens, Settings: the tabs are one row that scrolls sideways (the same cue as the bars); a group's title becomes a thin line between its tabs. */
 @media (max-width: 720px) {
@@ -4194,22 +4195,24 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-side.is-left { left: var(--near); align-items: flex-start; }
 .pt-side.is-right { right: var(--near); align-items: flex-end; }
 .pt-side > * { pointer-events: auto; }
-.pt-side > .dock-item { border: 0; background: none; box-shadow: none; backdrop-filter: none; border-radius: 0; }
+.pt-side > .dock-item { border: 0; background: none; box-shadow: none; backdrop-filter: none; border-radius: 0; flex: 0 1 auto; min-height: calc(var(--ctl) * 3); display: flex; flex-direction: column; }
+.pt-side > .dock-item > .layers-panel { flex: 0 1 auto; min-height: 0; max-height: none; } /* (the stack's panels share its height: each scrolls inside) */
 #painting-dock-float { position: fixed; inset: 0; pointer-events: none; z-index: var(--z-float); }
 #painting-dock-float > .dock-item { position: absolute; }
 #painting-dock-top { position: fixed; inset: 0; pointer-events: none; z-index: var(--z-reference); }
 #painting-dock-top > .dock-item { position: absolute; }
 .pt-dock-panel { border-radius: var(--r-lg); border: var(--line-w) solid var(--hud-border); background: var(--hud-bg); box-shadow: var(--hud-lift); backdrop-filter: blur(8px); }
-.pt-dock-panel .panel-body { overflow-y: auto; }
-.pt-panel { display: grid; gap: var(--s-4); padding: var(--s-4); }
+.pt-dock-panel .panel-body { overflow-y: auto; overflow-x: hidden; min-height: 0; }
+.pt-panel { display: grid; gap: var(--s-4); padding: var(--s-4); min-width: 0; }
+.pt-panel > * { min-width: 0; }
 .pt-rows { display: grid; gap: var(--s-2); }
-.pt-row { display: grid; grid-template-columns: 6em 1fr auto; align-items: center; gap: var(--s-4); }
-.pt-row output { min-width: 4em; text-align: right; font-variant-numeric: tabular-nums; color: var(--hud-muted); }
+.pt-row { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; align-items: center; gap: var(--s-4); }
+.pt-row output { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--hud-muted); }
 .pt-row input[type="range"], .pt-row select { width: 100%; min-width: 0; }
 .pt-empty { margin: 0; color: var(--hud-muted); }
 /* the brushes: a grid of each brush's own stroke */
 .pt-brush-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
-.pt-brush { display: grid; gap: var(--s-1); padding: var(--s-2); border: var(--line-w) solid transparent; border-radius: var(--r-sm); background: var(--paper, var(--white)); color: var(--ink-on-light); cursor: pointer; text-align: left; }
+.pt-brush { display: grid; gap: var(--s-1); padding: var(--s-2); border: var(--line-w) solid transparent; border-radius: var(--r-sm); background: var(--white); color: var(--ink-on-light); cursor: pointer; text-align: left; }
 .pt-brush:hover { border-color: var(--hud-border); }
 .pt-brush[aria-selected="true"] { border-color: var(--hud-accent); box-shadow: 0 0 0 var(--ring-w) var(--hud-accent); }
 .pt-brush-pic canvas { display: block; width: 100%; height: auto; }
@@ -4251,14 +4254,19 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-film canvas { width: 100%; height: auto; border-radius: var(--r-sm); background: var(--hud-hover); }
 .pt-film-line { margin: 0; color: var(--hud-muted); }
 /* the pop-up palette and the pies: a ring at the pen */
-.pt-ring { position: absolute; z-index: var(--z-pop); width: calc(var(--ctl) * 10); height: calc(var(--ctl) * 10); transform: translate(-50%, -50%); pointer-events: none; }
+.pt-ring { position: absolute; z-index: var(--z-pop); width: calc(var(--ctl) * 10.5); height: calc(var(--ctl) * 10.5); transform: translate(-50%, -50%); pointer-events: none; }
 .pt-ring > * { pointer-events: auto; }
 .pt-ring[hidden] { display: none; }
 .pt-ring-centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(var(--ctl) * 3.2); min-height: calc(var(--ctl) * 3.2); display: grid; place-items: center; padding: var(--s-4); border-radius: var(--r-lg); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); color: var(--hud-muted); text-align: center; }
 .pt-ring[data-kind="brushes"] .pt-ring-centre, .pt-ring[data-kind="panels"] .pt-ring-centre { width: calc(var(--ctl) * 1.2); min-height: calc(var(--ctl) * 1.2); border-radius: var(--r-pill); }
-.pt-ring-colours { justify-content: center; max-width: calc(var(--ctl) * 3); }
+.pt-ring-colours { justify-content: center; align-items: center; max-width: calc(var(--ctl) * 3.4); }
 .pt-slice { position: absolute; left: calc(50% + var(--pt-x)); top: calc(50% + var(--pt-y)); transform: translate(-50%, -50%); display: grid; justify-items: center; gap: var(--s-1); min-width: calc(var(--ctl) * 2); padding: var(--s-2); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); background: var(--hud-bg); color: var(--hud-fg); box-shadow: var(--hud-lift); cursor: pointer; font-size: var(--text-xs); }
-.pt-slice canvas { display: block; border-radius: var(--r-xs); background: var(--paper, var(--white)); }
+.pt-slice canvas { display: block; border-radius: var(--r-xs); background: var(--white); }
+.pt-slice.is-bare { min-width: 0; padding: var(--s-1); border-radius: var(--r-pill); }
+.pt-slice.is-bare canvas { border-radius: var(--r-pill); }
+.pt-slice.is-current { border-color: var(--hud-accent); box-shadow: 0 0 0 var(--ring-w) var(--hud-accent); }
+.pt-ring-view { display: flex; justify-content: center; gap: var(--s-1); margin-top: var(--s-2); }
+.pt-ring[data-kind="palette"] .pt-ring-centre { width: calc(var(--ctl) * 4.8); min-height: calc(var(--ctl) * 4.8); border-radius: var(--r-pill); }
 .pt-slice svg { width: var(--icon-md); height: var(--icon-md); }
 .pt-slice:hover, .pt-slice.is-chosen { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pt-under { position: fixed; z-index: var(--z-pop); width: min(300px, calc(100vw - var(--sp-8))); max-height: 70vh; overflow: auto; }

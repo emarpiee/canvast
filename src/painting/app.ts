@@ -609,6 +609,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let cursor: { x: number; y: number } | null = null;
   let shape: { kind: Tool; pts: Array<[number, number]> } | null = null;
   let outside: Canvas | null = null;
+  let outsideW = 0;
   const redraw = (): void => {
     if (frame || !shown) return;
     frame = requestAnimationFrame(() => {
@@ -654,13 +655,28 @@ export function createPainting(host: PaintingHost): PaintingApp {
     drawChecks(p);
     sx.drawImage(p.comp, 0, 0);
     if (p.selection) {
-      if (!outside) {
-        outside = makeCanvas(p.width, p.height);
-        const ox = ctxOf(outside);
+      // the edge: a white line and a dark one about a screen pixel each, whatever the zoom (made again when the zoom halves or doubles)
+      const w = clamp(2 ** Math.round(Math.log2(1.2 / pose.zoom)), 1, 64);
+      if (!outside || outsideW !== w) {
+        outsideW = w;
+        outside ??= makeCanvas(p.width, p.height);
+        const ox = ctxOf(outside), band = makeCanvas(p.width, p.height), bx = ctxOf(band);
+        ox.globalCompositeOperation = "source-over";
+        ox.clearRect(0, 0, p.width, p.height);
         ox.fillStyle = "rgba(20, 24, 40, 0.42)";
         ox.fillRect(0, 0, p.width, p.height);
+        for (const [r, colour] of [[2 * w, "#1b1b1f"], [w, "#ffffff"]] as const) {
+          bx.globalCompositeOperation = "source-over";
+          bx.clearRect(0, 0, p.width, p.height);
+          for (let i = 0; i < 8; i++) bx.drawImage(p.selection, Math.round(Math.cos((i * Math.PI) / 4) * r), Math.round(Math.sin((i * Math.PI) / 4) * r));
+          bx.globalCompositeOperation = "source-in";
+          bx.fillStyle = colour;
+          bx.fillRect(0, 0, p.width, p.height);
+          ox.drawImage(band, 0, 0);
+        }
         ox.globalCompositeOperation = "destination-out";
         ox.drawImage(p.selection, 0, 0);
+        band.width = band.height = 0;
       }
       sx.drawImage(outside, 0, 0);
     }
@@ -724,8 +740,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const r = stage.getBoundingClientRect();
     if (r.width < 8 || r.height < 8) return; // (not on the screen yet: fitted when it is)
     fitted = true;
-    const k = Math.min((r.width - 48) / p.width, (r.height - 48) / p.height);
+    // the room the panels leave: the painting is fitted between the side stacks (not under them)
+    let left = r.left, right = r.right;
+    for (const el of stage.querySelectorAll<HTMLElement>(".pt-side > *")) {
+      const b = el.getBoundingClientRect();
+      if (b.width < 1 || b.height < 1) continue;
+      if (el.parentElement!.classList.contains("is-left")) left = Math.max(left, b.right);
+      else right = Math.min(right, b.left);
+    }
+    if (right - left < r.width * 0.4) [left, right] = [r.left, r.right]; // (a small screen's panels are a sheet over the stage)
+    const k = Math.min((right - left - 48) / p.width, (r.height - 48) / p.height);
     pose = { ...pose, cx: p.width / 2, cy: p.height / 2, zoom: clamp(Number.isFinite(k) && k > 0 ? k : 1, 0.02, 32) };
+    const d = (left + right) / 2 - (r.left + r.width / 2);
+    if (Math.abs(d) > 1) [pose.cx, pose.cy] = toPainting(r.left + r.width / 2 - d, r.top + r.height / 2);
     redraw();
   }
   const zoomAt = (k: number, clientX?: number, clientY?: number): void => {
@@ -1006,7 +1033,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   ring.hidden = true;
   ring.dataset["testid"] = "painting-ring";
   root.append(ring);
-  type Slice = { label: string; icon?: string; pic?: Canvas; swatch?: string; run: () => void; command: string };
+  type Slice = { label: string; icon?: string; pic?: Canvas; swatch?: string; bare?: boolean; run: () => void; command: string };
   let slices: Slice[] = [];
   let pieAt = { x: 0, y: 0 };
   let pieKind = "";
@@ -1016,13 +1043,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     pieKind = kind;
     chosen = -1;
     const r = root.getBoundingClientRect();
-    pieAt = { x: clamp(x, r.left + 130, r.right - 130), y: clamp(y, r.top + 130, r.bottom - 130) };
+    pieAt = { x: clamp(x, r.left + 165, r.right - 165), y: clamp(y, r.top + 165, r.bottom - 165) };
+    const radius = kind === "palette" ? 122 : Math.max(100, list.length * 14);
     ring.style.left = `${pieAt.x - r.left}px`;
     ring.style.top = `${pieAt.y - r.top}px`;
     ring.dataset["kind"] = kind;
     ring.innerHTML = `<div class="pt-ring-centre">${centre}</div>${list.map((s, i) => {
       const a = (i / list.length) * Math.PI * 2 - Math.PI / 2;
-      return `<button type="button" class="pt-slice" data-slice="${i}" style="--pt-x:${(Math.cos(a) * 96).toFixed(1)}px;--pt-y:${(Math.sin(a) * 96).toFixed(1)}px${s.swatch ? `;--pt-swatch:${s.swatch}` : ""}" aria-label="${esc(s.label)}" title="${esc(s.label)}">${s.icon ? I(s.icon) : ""}<span>${esc(s.label)}</span></button>`;
+      return `<button type="button" class="pt-slice${s.bare ? " is-bare" : ""}" data-slice="${i}" style="--pt-x:${(Math.cos(a) * radius).toFixed(1)}px;--pt-y:${(Math.sin(a) * radius).toFixed(1)}px${s.swatch ? `;--pt-swatch:${s.swatch}` : ""}" aria-label="${esc(s.label)}" title="${esc(s.label)}">${s.icon ? I(s.icon) : ""}${s.bare ? "" : `<span>${esc(s.label)}</span>`}</button>`;
     }).join("")}`;
     list.forEach((s, i) => s.pic && ring.querySelector(`[data-slice="${i}"]`)?.prepend(s.pic));
     ring.hidden = false;
@@ -1044,19 +1072,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
     openRing(kind, x, y, kind === "brushes" ? brushSlices() : panelSlices(), touch ? "Slide and lift" : "");
   }
   function openPalette(x: number, y: number): void {
-    const view: Slice[] = [
-      { label: "Turn left", icon: "rotateCcw", run: () => host.runCommand("rotateLeft"), command: "painting.rotateLeft" },
-      { label: "Mirror", icon: "mirrorView", run: () => host.runCommand("mirror"), command: "painting.mirror" },
-      { label: "Turn right", icon: "rotateCwSquare", run: () => host.runCommand("rotateRight"), command: "painting.rotateRight" },
-      { label: "Fit", icon: "maximize", run: () => host.runCommand("fit"), command: "painting.fit" },
-    ];
-    const list = [...brushSlices(), ...view];
-    const recent = prefs.recent.slice(0, 10);
-    openRing("palette", x, y, list, `<div class="pt-ring-colours"><span class="pt-swatch is-main" style="--pt-swatch:${prefs.colour}"></span>${recent.map((c) => `<button type="button" class="pt-chip" data-ring-hex="${c}" style="--pt-swatch:${c}" aria-label="${c}" title="${c}"></button>`).join("")}</div>`);
+    const list = STARTER_BRUSHES.map((b) => ({ label: b.name, pic: brushPreview(b, 56, 22), bare: true, run: () => host.runCommand("brush", { id: b.id }), command: "painting.brush" }));
+    const recent = prefs.recent.slice(0, 8);
+    const view = ([["rotateLeft", "rotateCcw", "Turn left"], ["mirror", "mirrorView", "Mirror"], ["rotateRight", "rotateCwSquare", "Turn right"], ["fit", "maximize", "Fit"]] as const)
+      .map(([act, icon, label]) => `<button type="button" class="pt-btn" data-ring-act="${act}" aria-label="${label}" title="${label}">${I(icon)}</button>`).join("");
+    openRing("palette", x, y, list, `<div class="pt-ring-colours"><span class="pt-swatch is-main" style="--pt-swatch:${prefs.colour}"></span>${recent.map((c) => `<button type="button" class="pt-chip" data-ring-hex="${c}" style="--pt-swatch:${c}" aria-label="${c}" title="${c}"></button>`).join("")}</div><div class="pt-ring-view">${view}</div>`);
+    ring.querySelector(`[data-slice="${STARTER_BRUSHES.findIndex((b) => b.id === prefs.brush)}"]`)?.classList.add("is-current");
   }
   // commands: the chosen slice's command, painting.colour (a colour of the palette)
   ring.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    const act = t.closest<HTMLElement>("[data-ring-act]")?.dataset["ringAct"];
+    if (act) {
+      host.runCommand(act as PaintingAction);
+      return closeRing();
+    }
     const hex = t.closest<HTMLElement>("[data-ring-hex]")?.dataset["ringHex"];
     if (hex) {
       host.runCommand("colour", { hex });

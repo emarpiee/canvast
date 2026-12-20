@@ -116,7 +116,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         box.querySelector(".panel-body")!.append(made.panels[p.id]);
         // commands: painting.showPanel (its × hides the panel; Panels on the bar or W shows it again)
         box.querySelector("[data-close]")?.addEventListener("click", () => void commands.press("painting.showPanel", { panel: p.id, on: false }));
-        dock.add(box, { id: `painting-${p.id}`, title: p.title, side: p.side, ...(p.id === "colour" ? { width: 268 } : {}) });
+        dock.add(box, { id: `painting-${p.id}`, title: p.title, side: p.side, width: 268 });
         boxes.set(p.id, box);
       }
       addPanelsButton(made);
@@ -329,9 +329,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   }
   commands.setProvider("painting", (): Command[] => {
     if (!on()) return [];
-    return ACTION_IDS.map((a): Command => {
+    return ACTION_IDS.filter((a) => a !== "photocraft" || !!d.photoCraft).map((a): Command => {
       const s = PAINTING_ACTIONS[a];
-      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" ? "confirm" : RISK[s.kind];
+      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" ? "confirm" : RISK[s.kind];
       return {
         id: `painting.${a}`, title: s.title, group: "Painting", kind: "painting", hint: s.hint, icon: (ICONS as Record<string, string>)[s.icon] ?? ICONS.painting, risk,
         ...("keys" in s && s.keys ? { keys: s.keys } : {}),

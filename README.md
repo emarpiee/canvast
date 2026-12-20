@@ -985,7 +985,7 @@ Paint a study with pixels, your references beside it in a Pins window.
 | Move and zoom | `Space` and drag, or the middle button; the wheel zooms where the pointer is. On a touch screen two fingers move, pinch and turn it, and a quick tap with two fingers undoes |
 | Turn and mirror | `4` and `6` turn the view 15°, `5` puts it upright, `M` mirrors it, `Shift`+`Space` and drag turns it freely (`Ctrl` steps by 15°): the painting itself is not changed. `0` fits it in the window, `1` shows it at 100 % |
 | Panels | Brushes, Colour, Layers, Versions and Timelapse are panels of a dock, as on the canvas: drag one by its title to another side or to float it, press its title to fold it. The view remembers where they are |
-| Small screens | Below 640 px wide the panels are one stack at the bottom, and a touch bar under the painting holds Undo, Redo, hold to erase, size, opacity and the pop-up palette |
+| Small screens | Below 640 px wide the panels are one stack at the bottom, and a touch bar under the painting holds Undo, Redo, hold to erase, size, opacity and the pop-up palette. There the top row has no room for the Painting tab: open it with **Painting** in the command palette, or open a painting from the Library |
 | A pen | A pen paints while a palm on the screen is left out |
 | Undo | `Ctrl`+`Z` and `Ctrl`+`Shift`+`Z`; every stroke is one step, the last 80 are kept |
 
