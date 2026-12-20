@@ -1232,10 +1232,6 @@ Turn a simple 3D object under a light, as the start of a still-life lighting stu
 
 ![A turned vase in the 3D view, lit from one side, its camera and surface settings beside it under the View tab](docs/screenshots/model-view.webp)
 
-Look at a scene made in Blender without opening Blender, here a still life set up for a lighting study.
-
-![A Blender file of a still life, a bottle, a block and a ball on a low base, open in the 3D view in plain grey, lit from one side](docs/screenshots/model-blend.webp)
-
 | | PDF | 3D model (GLB, glTF, STL, OBJ, PLY, Blender `.blend`) |
 | --- | --- | --- |
 | In the library and details | Its first page | Its first view |
