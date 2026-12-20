@@ -1,5 +1,5 @@
 // README pictures of "Painting": a landscape study painted by the shot itself in the Painting view, with its panels; the brushes; the
-// pop-up palette at the pen; a selection from a layer's opaque part; checkpoints; the timelapse; its Settings page. Every stroke is the
+// brush pie under the pointer; a selection from a layer's opaque part; checkpoints; the timelapse; its Settings page. Every stroke is the
 // command painting.stroke with made-up pen pressure (the shots run in a test setup, where strokes may be sent this way).
 import type { Page } from "@playwright/test";
 import { test, expect } from "./scene";
@@ -67,13 +67,17 @@ test("painting", async ({ scene: s }) => {
   await s.settle(600);
   await s.shot("painting");
   await s.shot("painting-brushes", await s.around({ els: ['[data-testid="painting-panel-brushes"]'], pad: 8 }));
-  // the pop-up palette at the pen
+  // the brush pie under the pointer: Q held, the pointer moved toward a brush
   const stage = (await p.locator(".pt-stage").boundingBox())!;
-  await p.mouse.click(stage.x + stage.width * 0.55, stage.y + stage.height * 0.5, { button: "right" });
-  await expect(p.getByTestId("painting-ring")).toBeVisible();
-  await s.shot("painting-palette", await s.around({ els: ['[data-testid="painting-ring"]'], pad: 12 }));
+  await p.mouse.move(stage.x + stage.width * 0.55, stage.y + stage.height * 0.5);
+  await p.keyboard.down("q");
+  await expect(p.getByTestId("painting-pie")).toBeVisible();
+  await p.mouse.move(stage.x + stage.width * 0.55 + 40, stage.y + stage.height * 0.5 - 90, { steps: 4 });
+  await s.settle(300);
+  await s.shot("painting-pie", await s.around({ els: ['[data-testid="painting-pie"]'], pad: 12 }));
   await p.keyboard.press("Escape");
-  await expect(p.getByTestId("painting-ring")).toBeHidden();
+  await p.keyboard.up("q");
+  await expect(p.getByTestId("painting-pie")).toBeHidden();
   // the tree's paint as the selection: Ctrl+click on its layer's picture
   const tree = await p.evaluate(() => (window.__canvastDebug.painting() as { layers: Array<{ id: string; name: string }> }).layers.find((l) => l.name === "Tree")!.id);
   await p.locator(`.pt-layer[data-layer="${tree}"] .pt-thumb`).click({ modifiers: ["Control"] });

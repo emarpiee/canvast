@@ -965,11 +965,11 @@ Paint with pixels in a view of its own, with brushes that follow the pen and pai
 | [Painting brushes](#painting-brushes) | Twelve brushes, size, opacity, the eraser on any brush, the stabilizer and the pressure curve |
 | [Painting layers](#painting-layers) | Paint layers and groups, blend modes, opacity, locks, merging |
 | [Painting selections](#painting-selections) | Rectangle, ellipse and freehand selections, Select opaque, adding and taking away; painting stays inside |
-| [Quick controls](#quick-controls) | The pop-up palette, the brush and panel pies, keys held for a moment, size by dragging |
+| [Quick keys](#quick-keys) | Pies under the pointer, keys that cycle, keys held for a moment, keys that change a value as the pointer moves, the rotation dial, panels under the pointer |
 | [Checkpoints](#checkpoints) | A layer kept as it is, to go back to |
 | [Timelapse](#timelapse) | A small picture every few strokes, played back, as a GIF or a video |
 | [Saving paintings](#saving-paintings) | OpenRaster files in the Library, on a canvas, in PhotoCraft |
-| [Painting settings](#painting-settings) | Its folder, a new painting's size and paper, how often it saves |
+| [Painting settings](#painting-settings) | General, Cursor, Tablet, Canvas input, Display, Colour and Quick keys; all kept with the workspace |
 
 ### The Painting view
 
@@ -985,9 +985,10 @@ Paint a study with pixels, your references beside it in a Pins window.
 | Move and zoom | `Space` and drag, or the middle button; the wheel zooms where the pointer is. On a touch screen two fingers move, pinch and turn it, and a quick tap with two fingers undoes |
 | Turn and mirror | `4` and `6` turn the view 15°, `5` puts it upright, `M` mirrors it, `Shift`+`Space` and drag turns it freely (`Ctrl` steps by 15°): the painting itself is not changed. `0` fits it in the window, `1` shows it at 100 % |
 | Panels | Brushes, Colour, Layers, Versions and Timelapse are panels of a dock, as on the canvas: drag one by its title to another side or to float it, press its title to fold it. The view remembers where they are |
-| Small screens | Below 640 px wide the panels are one stack at the bottom, and a touch bar under the painting holds Undo, Redo, hold to erase, size, opacity and the pop-up palette. There the top row has no room for the Painting tab: open it with **Painting** in the command palette, or open a painting from the Library |
+| Small screens | Below 640 px wide the panels are one stack at the bottom, and a touch bar under the painting holds Undo, Redo, hold to erase, size, opacity and the brush pie (press, slide to a brush, lift). There the top row has no room for the Painting tab: open it with **Painting** in the command palette, or open a painting from the Library |
 | A pen | A pen paints while a palm on the screen is left out |
-| Undo | `Ctrl`+`Z` and `Ctrl`+`Shift`+`Z`; every stroke is one step, the last 80 are kept |
+| Undo | `Ctrl`+`Z` and `Ctrl`+`Shift`+`Z`; every stroke and change is one step, the last 200 are kept (Settings › Painting) |
+| Keys | Every key of the view is in Settings › Shortcuts, in the Painting groups, and can be changed there; the defaults are those painters know from other painting apps. Changes are kept with the workspace |
 
 ### Painting brushes
 
@@ -998,11 +999,13 @@ Choose a brush by the stroke it makes, and set how pressure changes it.
 | | |
 | --- | --- |
 | The brushes | Hard round, Soft round, Pencil, Ink pen, Airbrush, Marker, Flat brush (it turns with the stroke) and Chalk paint; Wet paint mixes your colour into the paint under it, Smear pushes paint along, Blend softens it into the colours around, Blur softens edges |
-| Size and opacity | On the bar and the panel; `[` and `]`, or `Shift` and drag sideways on the painting; `O` steps the opacity through 100, 70, 50 and 30 %, held it goes back to 100 %. Each brush keeps its own |
-| Eraser | `E` makes any brush erase with its tip; held, it erases only while held |
-| Colour | The Colour panel: the colour picker, a second colour (`X` swaps them) and the colours used lately. `Alt`+click takes a colour from the painting |
+| Size and opacity | On the bar and the panel; `[` and `]`, or `Shift` and drag sideways on the painting (the outline grows where the drag began); `O` and `I` add and take away 10 % opacity. Each brush keeps its own |
+| Blending | How a brush mixes with the layer: `Alt`+`Shift` and a letter picks one (`N` Normal, `M` Multiply, `S` Screen, `O` Overlay, `K` Darken, `G` Lighten, `W` Linear dodge, `C` Colour…), `Alt`+`+` and `Alt`+`_` step through them. Each brush keeps its own |
+| Eraser | `E` makes any brush erase with its tip |
+| Next brush | `,` and `.` step through the brushes of the brush pie, `/` goes back to the brush before |
+| Colour | The Colour panel: the colour picker, a second colour (`X` swaps them, `D` makes them black and white) and the colours used lately. `K` and `L` make the colour darker and lighter. `Alt`+click, or the Colour sampler (`P`), takes a colour from the painting |
 | Stabilizer | The line follows the pen on a string, so a shaky hand draws a calm line and corners stay sharp |
-| Pressure curve | How pressure becomes size and paint: drag a point, press the line to add one (up to eight), the button above it resets it. The first curve keeps light touches light |
+| Pressure curve | How pressure becomes size and paint, for every brush: Straight, Soft or Firm in Settings › Painting, or drawn in the panel (drag a point, press the line to add one, up to eight), which makes it Custom |
 | Opacity | A stroke never covers more than its opacity, however often it crosses itself |
 
 ### Painting layers
@@ -1014,8 +1017,7 @@ Keep the sketch, the colours and the light apart, and change one without spoilin
 | The list | The top layer first, each with a small picture. A press picks the layer to paint on; a double-click on its name renames it |
 | On each | Show or hide (the eye), lock, and lock its transparency (paint only where it has paint, for shading inside a shape) |
 | Blend and opacity | Normal, Multiply, Screen, Overlay, Darken, Lighten, Colour dodge and burn, Hard and Soft light, Difference, Exclusion, Hue, Saturation, Colour and Luminosity |
-| Buttons | New layer (`Ctrl`+`Shift`+`N`), Group (`Ctrl`+`G`, again to ungroup), Duplicate (`Ctrl`+`J`), Merge down (`Ctrl`+`E`), up and down (`Ctrl`+`]` and `[`: past a group's edge it goes in or out), Select opaque, Delete |
-| Peek | Hold `H`: the painting without the active layer, until you let go |
+| Keys | New paint layer (`Insert`), Group (`Ctrl`+`G`), Ungroup (`Ctrl`+`Alt`+`G`), Duplicate (`Ctrl`+`J`), Merge down (`Ctrl`+`E`), Flatten image (`Ctrl`+`Shift`+`E`), Remove (`Shift`+`Delete`), up and down (`Ctrl`+`Page Up` and `Page Down`: past a group's edge it goes in or out), the layer above or below (`Page Up`, `Page Down`), the one active before (`;`). Copy or cut the selection to a new layer: `Ctrl`+`Alt`+`J`, `Ctrl`+`Shift`+`J` |
 
 ### Painting selections
 
@@ -1025,26 +1027,32 @@ Paint only inside a shape: what is outside the selection is dimmed and no brush,
 
 | | |
 | --- | --- |
-| Tools | Rectangle select (`R`), Ellipse select (`J`), Freehand select (`L`); the brush is `B` |
+| Tools | Rectangular selection (`Ctrl`+`R`), Elliptical selection (`J`), Freehand selection (no key until you give it one); the brush is `B`, the Colour sampler `P` |
 | Add and take away | Hold `Shift` as you start to add, `Alt` to take away, both for only where they overlap; a click with no drag deselects |
 | Select opaque | Where a layer has paint, partly where it is partly clear: its button in Layers, or `Ctrl`+click on a layer's picture (with `Shift` to add, `Alt` to take away, both to intersect). A group gives the paint of every layer in it |
-| Select all, none, invert | `Ctrl`+`A`, `Ctrl`+`Shift`+`A`, `Ctrl`+`I` |
-| Fill and clear | Fill (`Shift`+`Backspace`) paints the selection, or the whole layer, in the colour; Clear (`Delete`) empties it |
+| Select all, none, again, invert | `Ctrl`+`A`, `Ctrl`+`Shift`+`A`, `Ctrl`+`Shift`+`D` (the selection let go last), `Ctrl`+`Shift`+`I` |
+| Fill and clear | Fill paints the selection, or the whole layer: `Shift`+`Backspace` in the colour, `Backspace` in the second colour; Clear (`Delete`) empties it |
 | Undo | Every change of the selection is an undo step |
 
-### Quick controls
+### Quick keys
 
-Keep your eyes and your hand on the painting: change brush, colour or view at the pen.
+Keep your eyes and your hand on the painting: change brush, colour, a value or the view at the pen, with one key.
 
-![The pop-up palette open over the landscape study: eight brushes round it, the colour and the colours used lately in its middle, turn, mirror and fit buttons](docs/screenshots/painting-palette.webp)
+![The brush pie open over the landscape study: eight brushes on a dark ring, the one the pointer moves toward lit in blue, a settings button at its bottom right](docs/screenshots/painting-pie.webp)
 
 | | |
 | --- | --- |
-| Pop-up palette | A right-click: brushes round it, the colours used lately in the middle, turn, mirror and fit. `Escape` or a press outside closes it |
-| Brush pie | Hold `Q`, move toward a brush and let go. On a touch screen, a long press with one finger: slide and lift |
-| Panel pie | Hold `W`, move toward a panel and let go: it opens under the pointer and goes back when the pointer leaves it |
-| Held for a moment | `E` erases while held, `H` peeks without the layer, `Space` moves the view |
-| Every choice a command | Each slice, key and button runs a command, so they are in the command palette (`/`) and in macros too |
+| Pies | Hold a pie's key: a ring of values opens under the pointer. Move toward one (its part of the ring lights up) and let go of the key: it is picked. Let go in the middle: nothing, the top value, or the value picked before, as the pie is set |
+| The pies | Brush presets (two), Tools, Painting blending modes, New layer with a blending mode, Actions (red, green and blue: view, selection and layer actions), Foreground colour, Opacity and Brush size. `Q` holds the brush pie and `W` the tools; the right button opens the pie Settings › Painting names (the brush pie at first); on a touch screen, a long press with one finger opens it, slide and lift |
+| Edit a pie | While its key is held, press the settings button at its bottom right: the pie stays open with a list beside it. Drag values round the ring, out of it to take them away, or in from the list (it has a search); **Preferences** sets its size, its icons' size and what the middle does. The tick in its middle keeps the changes |
+| Pies of your own | **New pie** in a pie's Preferences makes a copy to change and rename (up to 24); give it a key in Settings › Shortcuts |
+| Cycling keys | Each press takes the next value; a long press goes back to the first: opacity (70, 50, 30, 100 %), the selection tools, three brushes |
+| Held keys | The eraser or Preserve alpha while held (a short press switches it); the painting without the active layer, or without the layers above it, while held |
+| Drag to change | Hold the key and move the pointer: brush size (left and right) and opacity (up and down); canvas turn and zoom; the undo history (left undoes, right redoes); the layers (up and down, the active one alone while held) |
+| Rotation dial | Hold its key and point: inside the ring the canvas, or the brush's tip, turns in steps of 15°, outside it exactly where you point |
+| Panels under the pointer | Each panel can have a key: it opens at the pointer, works as it does in its place, and goes back when the pointer leaves it or the key is pressed again |
+| Keys | Only `Q` and `W` have a key at first: give the others theirs in Settings › Shortcuts, in the groups Painting: pies, quick keys and panels under the pointer |
+| Every choice a command | Each pie value, key and button runs a command, so they are in the command palette (`/`) and in macros too |
 
 ### Checkpoints
 
@@ -1089,11 +1097,17 @@ Share how a painting grew: a small picture every few strokes, not a video of the
 
 ![Settings, Painting page: the paintings folder, a new painting's size and paper colour, and how often it saves](docs/screenshots/painting-settings.webp)
 
+Everything the Painting view keeps is the workspace's: on every device that opens it, and in its backups. That is its settings here, its brushes, colours and pressure curve, its pies, its keys and where its panels are.
+
 | | |
 | --- | --- |
-| Paintings folder | Where new paintings and timelapses are filed in the Library |
-| New painting | Its width and height (0: the screen's), and the paper colour of its bottom layer |
-| Save every | Minutes between saves while a painting has changes; 0 saves only when you save, leave or close |
+| General | The paintings folder, a new painting's width and height (0: the screen's) and paper colour, how often it saves (0: only when you save, leave or close), how many undo steps it keeps |
+| Cursor | The cursor's shape (none, arrow, small circle, crosshair, triangles, a black or white pixel) and colour; the brush outline (the tip's own shape, a circle, or none), and whether it shows while painting |
+| Tablet | The pressure curve every brush goes through: Straight, Soft, Firm, or Custom (drawn in the Brushes panel) |
+| Canvas input | What the mouse wheel does (zoom or move), how far `4` and `6` turn the canvas, which pie the right button opens |
+| Display | The pixel grid when zoomed far in, and from which zoom; the size of the checkers where a painting is see-through; the colour around the painting |
+| Colour | How many colours the colour history keeps |
+| Quick keys | The long press time, how fast the drag-to-change keys change a value and how far the pointer moves before they start; the pies' size, icon size, middle size, fade-in, opacity, highlight and colour |
 
 ## Comics and storyboards
 
