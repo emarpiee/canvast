@@ -1050,9 +1050,9 @@ Pages and panels are [sheets](#sheets) with real ratios, laid out by [auto layou
 
 ### A page of panels
 
-Lay out a comic page of four panels and letter it.
+Lay out a comic page of four panels and letter it, all made in canvast.
 
-![A comic page of four drawn panels, Midnight walk: rooftops at night with the caption The rain stopped at midnight.; a child in a yellow raincoat under a street lamp, a balloon saying Milo? Where are you?; a black cat on a fence with the caption On the fence, two eyes.; and the child's face in close-up with a burst, There you are!](docs/screenshots/comic.webp)
+![A comic page of four panels, In the garden, made in canvast: a red cat among flowers with the caption Sunday in the garden.; a blue bird on a branch saying Tweet! Tweet!; the cat close up thinking Lunch...?; and a yellow dog running in with a burst, Not today, cat!](docs/screenshots/comic.webp)
 
 | Step | How |
 | --- | --- |
@@ -1064,9 +1064,9 @@ Lay out a comic page of four panels and letter it.
 
 ### Comic pages
 
-Plan a page by cutting it into panels at any angle, as you would with a knife, and adjust each gutter by hand.
+Lay a page out in panels with the Panel tool, then adjust each gutter by hand, or cut a panel at any angle as you would with a knife.
 
-![A comic page drawn with the Panel tool, its panels cut by a slanted gutter, the page selected with the handles of its gutters](docs/screenshots/comic-panels.webp)
+![The comic page In the garden, made with the Panel tool, selected with it: the handles of its gutters between its four panels](docs/screenshots/comic-panels.webp)
 
 | | |
 | --- | --- |
@@ -1084,11 +1084,11 @@ Press `Q`, drag to draw a balloon, and double-click it to type its words. A ball
 
 Pick the balloon that fits the line: speech, thought, a shout or a caption box.
 
-![Four lettered balloons: a speech balloon, a thought cloud with bubbles, a burst shouting Look out! and a yellow caption box, the Preset in the selected balloon's Balloon chip](docs/screenshots/balloon-kinds.webp)
+![Four lettered balloons beside the cat, the bird and the dog of Flowers and pets: a yellow caption box, Meanwhile, in the garden., a speech balloon from the bird, a thought cloud from the cat and a burst from the dog shouting Woof!, the Preset in the selected balloon's Balloon chip](docs/screenshots/balloon-kinds.webp)
 
 Point a balloon's tail at the speaker.
 
-![A speech balloon in a drawn panel of a child in a yellow raincoat under a street lamp, saying Milo? Where are you?, its tail pointing at the child, selected with its handles, its Tail chip's options open](docs/screenshots/balloons.webp)
+![A speech balloon in a one-panel page, saying Tweet! Tweet!, its tail pointing at a blue bird on a branch among flowers, selected with its handles, its Tail chip's options open](docs/screenshots/balloons.webp)
 
 | Part | What you can do |
 | --- | --- |

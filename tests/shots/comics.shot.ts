@@ -1,11 +1,13 @@
-// README pictures of "Comics and storyboards": "Midnight walk", a short comic drawn by the scripts (comic-art.ts: no one's artwork), its
-// page laid out and lettered as comics are (white balloons with a black outline, capitals in a comic hand, tails to the speaker, caption
-// boxes), the balloon kinds and the cover's type (manifest.ts).
+// README pictures of "Comics and storyboards": "In the garden", a short comic made only with canvast's own tools (garden-comic.ts: a page
+// drawn with the Panel tool, shapes made with the Shape tool's kinds, characters and flowers from the owner's Flowers and pets canvas,
+// made in canvast), lettered as comics are (white balloons with a black outline, capitals in a comic hand, short tails to the speaker,
+// caption boxes with no tail); the balloon kinds; and the cover's type (manifest.ts).
 import { test, expect, type Scene, type Box } from "./scene";
-import { COVER, PANEL_LAMP, comicPage, drawing } from "./comic-art";
+import { COVER, drawing } from "./comic-art";
+import { garden, panelPage, part, at, SKY, GRASS, SUN, WARM, type Garden } from "./garden-comic";
 
 type Kind = "" | "speech" | "thought" | "shout" | "caption" | "soft";
-interface Balloon { box: [number, number, number, number]; words: string; kind?: Kind; tip?: [number, number]; fill?: string; size?: number; font?: string }
+interface Balloon { box: [number, number, number, number]; words: string; kind?: Kind; tip?: [number, number]; noTail?: boolean; fill?: string; size?: number; font?: string }
 
 /** One balloon: drawn, given its kind and its tail, its words written, then painted as comics are (a white body with a black
  * outline) and its words set in a comic hand. The camera is put back after writing (writing brings the view to the balloon). Its id. */
@@ -22,6 +24,10 @@ async function balloon(s: Scene, b: Balloon): Promise<string> {
   if (b.kind) {
     await (await s.control("[data-bln='preset']")).selectOption(b.kind); // (the balloon's Balloon chip)
     await p.keyboard.press("Escape"); // (its options closed: the words are typed next)
+  }
+  if (b.noTail) { // (a caption box has none: the Tail chip's Remove tail)
+    await (await s.control('[data-bl="deltail"]')).click();
+    await p.keyboard.press("Escape");
   }
   // its words first (a double-click in the body, where it was drawn), then its tail to the speaker
   await p.mouse.dblclick((x0 + x1) / 2, (y0 + y1) / 2);
@@ -58,39 +64,70 @@ async function balloon(s: Scene, b: Balloon): Promise<string> {
   await s.settle();
   return id;
 }
-const inside = (b: Box, x: number, y: number): [number, number] => [b.minX + (b.maxX - b.minX) * x, b.minY + (b.maxY - b.minY) * y];
 
+
+/** The story's page: four panels drawn with the Panel tool, the sky and the ground as shapes, the cat, the bird and the dog of Flowers
+ * and pets among its flowers. The page, its panels, and each panel's box on the screen. */
+async function story(s: Scene): Promise<{ page: string; panels: string[]; box: Box[]; g: Garden }> {
+  const g = await garden(s);
+  const { page, panels } = await panelPage(s, "four", [300, 112], [1140, 792]);
+  const box = await Promise.all(panels.map(async (id) => (await s.box([id]))!));
+  for (const [i, id] of panels.entries()) await s.paint(id, "fill", i === 2 ? WARM : SKY);
+  const sun = (b: Box, x: number, y: number, r: number): [number, number, number, number] => { const [cx, cy] = at(b, x, y), k = r * (b.maxX - b.minX); return [cx - k, cy - k, cx + k, cy + k]; };
+  // 1. Sunday in the garden: the sun, the grass, three flowers and the cat
+  let b = box[0]!;
+  await g.shape("ellipse", sun(b, 0.85, 0.2, 0.07), SUN);
+  await g.shape("rect", part(b, -0.02, 0.74, 1.02, 1.03), GRASS);
+  await g.motif("Tulip", part(b, 0.5, 0.46, 0.63, 0.8));
+  await g.motif("Lavender", part(b, 0.65, 0.42, 0.78, 0.8));
+  await g.motif("Tulip", part(b, 0.8, 0.5, 0.93, 0.8));
+  await g.motif("A1 cat red", part(b, 0.06, 0.28, 0.44, 0.92));
+  // 2. the bird on its branch, turned to the cat's side
+  b = box[1]!;
+  await g.shape("rect", part(b, -0.02, 0.86, 1.02, 1.03), GRASS);
+  await g.motif("Rose", part(b, 0.7, 0.64, 0.9, 0.9));
+  await g.motif("D1 bird blue", part(b, 0.06, 0.3, 0.56, 0.86), true);
+  // 3. the cat, close up
+  b = box[2]!;
+  await g.motif("A1 cat red", part(b, 0.06, 0.14, 0.6, 1.12));
+  // 4. the dog runs in; the cat at the side
+  b = box[3]!;
+  await g.shape("rect", part(b, -0.02, 0.8, 1.02, 1.03), GRASS);
+  await g.motif("Lavender", part(b, 0.88, 0.5, 0.98, 0.84));
+  await g.motif("A1 cat red", part(b, 0.62, 0.48, 0.86, 0.9));
+  await g.motif("C2 dog yellow", part(b, 0.03, 0.42, 0.52, 0.9));
+  await s.select([]);
+  return { page, panels, box, g };
+}
 
 test("comic", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 210 });
   await s.fonts();
-  await s.canvas("Page 1");
-  const { page: pg, panels } = await comicPage(s);
-  // (writing in a balloon brings the view to it: the page is framed again before each)
-  const on = async (i: number): Promise<Box> => { await s.fit([pg], 0.86); return (await s.box(panels[i]!))!; };
-  type Rect = [number, number, number, number];
-  let b = await on(0);
-  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.5, 0.2)] as Rect, words: "THE RAIN STOPPED AT MIDNIGHT.", kind: "caption", fill: "#f3e3a6", size: 15 });
-  b = await on(1);
-  await balloon(s, { box: [...inside(b, 0.66, 0.05), ...inside(b, 0.97, 0.36)] as Rect, words: "MILO? WHERE ARE YOU?", kind: "speech", tip: inside(b, 0.47, 0.44), size: 15 });
-  b = await on(2);
-  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.44, 0.2)] as Rect, words: "ON THE FENCE, TWO EYES.", kind: "caption", fill: "#f3e3a6", size: 15 });
-  b = await on(3);
-  await balloon(s, { box: [...inside(b, 0.58, 0.04), ...inside(b, 0.97, 0.46)] as Rect, words: "THERE YOU ARE!", kind: "shout", tip: inside(b, 0.42, 0.68), font: "bangers", size: 30 });
-  await s.fit([pg], 0.66);
-  await s.shot("comic", await s.around({ objects: [pg], pad: 20 }));
+  const { page, box } = await story(s);
+  await balloon(s, { box: part(box[0]!, 0.03, 0.04, 0.7, 0.18), words: "SUNDAY IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 16 });
+  await balloon(s, { box: part(box[1]!, 0.56, 0.06, 0.97, 0.32), words: "TWEET! TWEET!", kind: "speech", tip: at(box[1]!, 0.5, 0.44), size: 18 });
+  await balloon(s, { box: part(box[2]!, 0.56, 0.06, 0.96, 0.36), words: "LUNCH...?", kind: "thought", tip: at(box[2]!, 0.44, 0.3), size: 18 });
+  await balloon(s, { box: part(box[3]!, 0.46, 0.03, 0.98, 0.42), words: "NOT TODAY, CAT!", kind: "shout", tip: at(box[3]!, 0.47, 0.48), font: "bangers", size: 24 });
+  await s.select([]);
+  await s.shot("comic", await s.around({ objects: [page], pad: 20 }));
 });
 
 test("balloon-kinds", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 30, pattern: "dots" });
   await s.fonts();
-  await s.canvas("Lettering");
-  const made: string[] = [];
-  made.push(await balloon(s, { box: [220, 260, 520, 420], words: "WE'LL BE HOME BY DARK.", kind: "speech", tip: [300, 520] }));
-  made.push(await balloon(s, { box: [580, 250, 860, 420], words: "IF THE RIVER LETS US...", kind: "thought", tip: [640, 540] }));
-  made.push(await balloon(s, { box: [910, 240, 1220, 440], words: "LOOK OUT!", kind: "shout", tip: [1000, 540], font: "bangers", size: 34 }));
-  made.push(await balloon(s, { box: [300, 600, 700, 670], words: "LATER THAT NIGHT.", kind: "caption", fill: "#f3e3a6" }));
-  await s.select([made[2]!]);
+  const g = await garden(s);
+  // (each kind with the one who says it: the bird speaks, the cat thinks, the dog shouts; the caption box tells when)
+  const made: string[] = [
+    ...(await g.motif("D1 bird blue", [110, 520, 330, 720], true)),
+    ...(await g.motif("A1 cat red", [440, 470, 630, 720])),
+    ...(await g.motif("C2 dog yellow", [720, 540, 1020, 720])),
+  ];
+  made.push(await balloon(s, { box: [120, 110, 560, 170], words: "MEANWHILE, IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 18 }));
+  made.push(await balloon(s, { box: [120, 250, 370, 400], words: "TWEET! TWEET!", kind: "speech", tip: [270, 540], size: 20 }));
+  made.push(await balloon(s, { box: [420, 220, 690, 380], words: "LUNCH...?", kind: "thought", tip: [535, 470], size: 20 }));
+  made.push(await balloon(s, { box: [760, 210, 1040, 440], words: "WOOF!", kind: "shout", tip: [985, 560], font: "bangers", size: 36 }));
+  const shout = made.at(-1)!;
+  await s.select([shout]);
   await s.settle();
   await s.control("[data-bln='preset']"); // (the Balloon chip's options open: its Preset)
   await s.shot("balloon-kinds", await s.around({ objects: made, els: ["[data-bln='preset']", ...(await s.chipEls())], pad: 30 }));
@@ -99,16 +136,22 @@ test("balloon-kinds", async ({ scene: s }) => {
 test("balloons", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 30 });
   await s.fonts();
-  await s.canvas("Panel");
-  const pic = await drawing(s, PANEL_LAMP, 600);
-  await s.fit(pic, 0.62, [0.4, 0.5]);
-  const b = (await s.box(pic))!;
-  const id = await balloon(s, { box: [...inside(b, 0.64, 0.05), ...inside(b, 0.97, 0.36)] as [number, number, number, number], words: "MILO? WHERE ARE YOU?", kind: "speech", tip: inside(b, 0.47, 0.44), size: 16 });
-  await s.fit(pic, 0.62, [0.4, 0.5]);
+  const g = await garden(s);
+  const { page, panels } = await panelPage(s, "one", [250, 130], [970, 690]);
+  const b = (await s.box([panels[0]!]))!;
+  await s.paint(panels[0]!, "fill", SKY);
+  const [cx, cy] = at(b, 0.1, 0.16), r = 0.06 * (b.maxX - b.minX);
+  await g.shape("ellipse", [cx - r, cy - r, cx + r, cy + r], SUN);
+  await g.shape("rect", part(b, -0.02, 0.84, 1.02, 1.03), GRASS);
+  await g.motif("Tulip", part(b, 0.66, 0.58, 0.76, 0.86));
+  await g.motif("Rose", part(b, 0.76, 0.68, 0.9, 0.9));
+  await g.motif("Lavender", part(b, 0.9, 0.56, 0.98, 0.86));
+  await g.motif("D1 bird blue", part(b, 0.12, 0.3, 0.6, 0.9), true);
+  const id = await balloon(s, { box: part(b, 0.6, 0.06, 0.95, 0.34), words: "TWEET! TWEET!", kind: "speech", tip: at(b, 0.52, 0.48), size: 22 });
   await s.select([id]);
   await s.settle();
-  await s.control("[data-bln='tail']"); // (the Tail chip's options open: where the tail points is the picture's point)
-  await s.shot("balloons", await s.around({ objects: pic, els: ["[data-bln='tail']", ...(await s.chipEls())], pad: 24 }));
+  await s.control("[data-bln='tail']"); // (the Tail chip's options open: where the tail points is the speaker)
+  await s.shot("balloons", await s.around({ objects: [page], els: ["[data-bln='tail']", ...(await s.chipEls())], pad: 24 }));
 });
 
 test("text", async ({ scene: s }) => {
@@ -139,18 +182,10 @@ test("text", async ({ scene: s }) => {
 
 test("comic-panels", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 30 });
-  await s.canvas("Page 2");
-  // a page drawn with the Panel tool, then one of its panels cut at an angle with the knife
+  // the story's page, made with the Panel tool, selected with it: the handles of its gutters and the page's options
+  const { page } = await story(s);
   await s.tool("panel");
-  await s.app.drag({ x: 420, y: 120 }, { x: 860, y: 740 }, 6);
-  await expect.poll(async () => (await s.objects()).filter((o) => o.container).length).toBeGreaterThan(2);
-  const pg = (await s.objects()).find((o) => o.container && !o.parent)!.id;
-  const b = (await s.box([pg]))!;
-  const at = (x: number, y: number): { x: number; y: number } => ({ x: b.minX + (b.maxX - b.minX) * x, y: b.minY + (b.maxY - b.minY) * y });
-  await s.app.drag(at(0.015, 0.25), at(0.985, 0.13), 8); // (from its margin to its margin, across the top row: a slanted gutter; a drag off the page would draw another)
-  await s.fit([pg], 0.72); // (fitting leaves the selection empty: the page is selected after, so its handles show)
-  await s.tool("panel");
-  await s.select([pg]);
+  await s.select([page]);
   await s.settle(500);
-  await s.shot("comic-panels", await s.around({ objects: [pg], pad: 24 }));
+  await s.shot("comic-panels", await s.around({ objects: [page], pad: 24 }));
 });
