@@ -1,5 +1,6 @@
 import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
 import { STARTER_BRUSHES, brushById, type Brush } from "./brushes";
+import { edgePath, outline } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, movePoint, type Curve } from "./curve";
 import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession } from "./engine";
 import * as ops from "./ops";
@@ -40,6 +41,8 @@ export interface PaintingHost {
 
 /** The view's own choices, kept with the host's settings. */
 interface Prefs {
+  /** 2: the stabilizer off and the curve straight by default (the first version's were 15 % and a bent curve). */
+  v: number;
   brush: string;
   sizes: Record<string, number>;
   opacities: Record<string, number>;
@@ -50,22 +53,24 @@ interface Prefs {
   stabilizer: number;
   every: number;
 }
-const DEFAULT_PREFS: Prefs = { brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0.15, every: 4 };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4 };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 function readPrefs(raw: string): Prefs {
   try {
     const o = JSON.parse(raw || "{}") as Partial<Prefs>;
     const nums = (r: unknown, lo: number, hi: number): Record<string, number> => Object.fromEntries(Object.entries(typeof r === "object" && r ? r : {}).filter(([k, v]) => brushById(k) && typeof v === "number" && v >= lo && v <= hi)) as Record<string, number>;
+    const old = o.v !== 2; // (kept by the first version: its stabilizer and curve made short strokes late and light ones thin)
     return {
+      v: 2,
       brush: typeof o.brush === "string" && brushById(o.brush) ? o.brush : DEFAULT_PREFS.brush,
       sizes: nums(o.sizes, 1, 1000),
       opacities: nums(o.opacities, 0.01, 1),
       colour: typeof o.colour === "string" && HEX.test(o.colour) ? o.colour : DEFAULT_PREFS.colour,
       second: typeof o.second === "string" && HEX.test(o.second) ? o.second : DEFAULT_PREFS.second,
       recent: Array.isArray(o.recent) ? o.recent.filter((c): c is string => typeof c === "string" && HEX.test(c)).slice(0, 12) : [],
-      curve: cleanCurve(o.curve) ?? DEFAULT_CURVE,
-      stabilizer: typeof o.stabilizer === "number" && o.stabilizer >= 0 && o.stabilizer <= 1 ? o.stabilizer : DEFAULT_PREFS.stabilizer,
+      curve: (old ? null : cleanCurve(o.curve)) ?? DEFAULT_CURVE,
+      stabilizer: !old && typeof o.stabilizer === "number" && o.stabilizer >= 0 && o.stabilizer <= 1 ? o.stabilizer : DEFAULT_PREFS.stabilizer,
       every: typeof o.every === "number" && o.every >= 1 && o.every <= 64 ? Math.round(o.every) : DEFAULT_PREFS.every,
     };
   } catch {
@@ -615,8 +620,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let frame = 0;
   let cursor: { x: number; y: number } | null = null;
   let shape: { kind: Tool; pts: Array<[number, number]> } | null = null;
-  let outside: Canvas | null = null;
-  let outsideW = 0;
+  let ants: { of: Uint8Array; path: Path2D } | null = null;
   const redraw = (): void => {
     if (frame || !shown) return;
     frame = requestAnimationFrame(() => {
@@ -650,7 +654,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!p) return;
     const m = matrix();
     sx.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(m));
-    sx.imageSmoothingEnabled = pose.zoom < 2;
+    sx.imageSmoothingEnabled = pose.zoom < 6; // (smooth as Krita's high-quality view; past 600 % each pixel shows as a square)
     sx.imageSmoothingQuality = "high";
     sx.save();
     sx.shadowColor = "rgba(0,0,0,.35)";
@@ -662,30 +666,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
     drawChecks(p);
     sx.drawImage(p.comp, 0, 0);
     if (p.selection) {
-      // the edge: a white line and a dark one about a screen pixel each, whatever the zoom (made again when the zoom halves or doubles)
-      const w = clamp(2 ** Math.round(Math.log2(1.2 / pose.zoom)), 1, 64);
-      if (!outside || outsideW !== w) {
-        outsideW = w;
-        outside ??= makeCanvas(p.width, p.height);
-        const ox = ctxOf(outside), band = makeCanvas(p.width, p.height), bx = ctxOf(band);
-        ox.globalCompositeOperation = "source-over";
-        ox.clearRect(0, 0, p.width, p.height);
-        ox.fillStyle = "rgba(20, 24, 40, 0.42)";
-        ox.fillRect(0, 0, p.width, p.height);
-        for (const [r, colour] of [[2 * w, "#1b1b1f"], [w, "#ffffff"]] as const) {
-          bx.globalCompositeOperation = "source-over";
-          bx.clearRect(0, 0, p.width, p.height);
-          for (let i = 0; i < 8; i++) bx.drawImage(p.selection, Math.round(Math.cos((i * Math.PI) / 4) * r), Math.round(Math.sin((i * Math.PI) / 4) * r));
-          bx.globalCompositeOperation = "source-in";
-          bx.fillStyle = colour;
-          bx.fillRect(0, 0, p.width, p.height);
-          ox.drawImage(band, 0, 0);
-        }
-        ox.globalCompositeOperation = "destination-out";
-        ox.drawImage(p.selection, 0, 0);
-        band.width = band.height = 0;
-      }
-      sx.drawImage(outside, 0, 0);
+      // the edge as marching ants, a screen pixel wide at any zoom (Krita's selection outline), made again when the selection changes
+      const a = p.selectionAlpha()!;
+      if (!ants || ants.of !== a) ants = { of: a, path: edgePath(outline(a, p.width, p.height)) };
+      const z = pose.zoom, phase = (performance.now() / 120) % 8;
+      sx.save();
+      sx.lineWidth = 1 / z;
+      sx.setLineDash([4 / z, 4 / z]);
+      sx.strokeStyle = "#1b1b1f";
+      sx.lineDashOffset = -phase / z;
+      sx.stroke(ants.path);
+      sx.strokeStyle = "#ffffff";
+      sx.lineDashOffset = (4 - phase) / z;
+      sx.stroke(ants.path);
+      sx.restore();
     }
     if (shape && shape.pts.length) {
       sx.save();
@@ -773,6 +767,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     redraw();
   };
   new ResizeObserver(() => (fitted ? redraw() : fit())).observe(stage);
+  // view-state: (the marching ants march while there is a selection, as long as nothing is being drawn)
+  window.setInterval(() => shown && painting?.selection && !live && redraw(), 125);
 
   // ---- painting with the pen
   let live: { s: StrokeSession; stab: Stabilizer; token: string; pointer: number; last: StrokePoint } | null = null;
@@ -1133,7 +1129,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** Whether a key is the view's: while it is shown, wherever the focus is but in a field, a dialog or a menu of the page's. */
   const ours = (e: KeyboardEvent): boolean => {
     const t = e.target as HTMLElement | null;
-    return shown && !!t && !t.closest?.("input, select, textarea, [contenteditable], dialog, .pop-menu, .lib-pick") && (root.contains(t) || t === document.body || !t.closest?.("#nav, .layers-panel, #notices, [role=dialog]"));
+    if (!shown || !t) return false;
+    // (a field typed in keeps its keys; a slider or a list keeps its arrows and letters, but Ctrl+Z and the other Ctrl keys are the view's,
+    // as in Krita: undo works whatever was touched last)
+    if (t.closest?.('textarea, [contenteditable]:not([contenteditable="false"]), input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=color])')) return false;
+    if (!(e.ctrlKey || e.metaKey) && t.closest?.("select, input, button")) return false;
+    if (t.closest?.("dialog, .pop-menu, .lib-pick")) return false;
+    return root.contains(t) || t === document.body || !t.closest?.("#nav, .layers-panel, #notices, [role=dialog]");
   };
   // commands: painting.<action> (each key runs its action), the pies' commands when their key is let go
   document.addEventListener("keydown", (e) => {
@@ -1220,7 +1222,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- drawing the parts when the painting changes
   let thumbTimer = 0;
   function onPainting(box: Box | null): void {
-    if (box === null) outside = null;
+    if (box === null) ants = null;
     redraw();
     clearTimeout(thumbTimer);
     thumbTimer = window.setTimeout(drawThumbs, 250);
@@ -1571,7 +1573,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       name = n;
       unsaved = false;
       thumbs.clear();
-      outside = null;
+      ants = null;
       p.onChange = onPainting;
       fitted = false;
       recorder.reset(p);

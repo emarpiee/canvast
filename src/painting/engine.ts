@@ -2,6 +2,7 @@ import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles
 import { type Brush, dabFlow, dabSize } from "./brushes";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, dabBox, placeDabs } from "./stroke";
+import { Coverage, rgbOf } from "./raster";
 
 /**
  * A painting: layers of pixels, a selection, and the history of what was done. Pixels are drawn with the browser's 2D canvas, which the
@@ -126,6 +127,21 @@ export class Painting {
   private readonly dirty = new Map<string, Set<string>>();
   private groupPool: Canvas[] = [];
   private scratchPair: [Canvas, Canvas] | null = null;
+  private selAlphaCache: { canvas: Canvas; version: number | null; data: Uint8Array } | null = null;
+  /** The selection's alpha, a byte a pixel (null: no selection), read from its sheet once for each selection. */
+  selectionAlpha(): Uint8Array | null {
+    const s = this.selection;
+    if (!s) return null;
+    const c = this.selAlphaCache;
+    if (c && c.canvas === s && c.version === this.selVersion) return c.data;
+    const data = new Uint8Array(this.width * this.height), x = ctxOf(s);
+    for (let y0 = 0; y0 < this.height; y0 += 256) {
+      const h = Math.min(256, this.height - y0), px = x.getImageData(0, y0, this.width, h).data;
+      for (let i = 3, j = y0 * this.width; i < px.length; i += 4, j++) data[j] = px[i]!;
+    }
+    this.selAlphaCache = { canvas: s, version: this.selVersion, data };
+    return data;
+  }
   /** Two sheets of the painting's size a stroke paints on (made once, cleared where a stroke used them). */
   scratch(): [Canvas, Canvas] {
     return (this.scratchPair ??= [makeCanvas(this.width, this.height), makeCanvas(this.width, this.height)]);
@@ -561,64 +577,21 @@ const clampBox = (b: Box, w: number, h: number): Box | null => {
 
 // ---- dabs
 
-/** A brush tip: white where it paints (alpha is how much), `d` px across, cached by its look. */
+/** A brush tip for smudge and blur dabs: white where it reaches (alpha is how much), `d` px across, the same mask as paint dabs. */
 const tips = new Map<string, Canvas>();
 function tip(d: number, hardness: number, roundness: number, grain: number): Canvas {
   const size = d < 48 ? Math.max(1, Math.round(d)) : Math.round(d / 4) * 4;
   const key = `${size}|${hardness.toFixed(2)}|${roundness.toFixed(2)}|${grain.toFixed(2)}`;
   const had = tips.get(key);
   if (had) return had;
-  const c = makeCanvas(size, size), x = ctxOf(c), r = size / 2;
-  x.translate(r, r);
-  x.scale(1, roundness);
-  const g = x.createRadialGradient(0, 0, 0, 0, 0, r);
-  const h = Math.min(0.99, Math.max(0, hardness));
-  // (a soft tip falls off smoothly: more stops along a curve than a straight ramp, so soft brushes build up without a visible ring)
-  g.addColorStop(0, "rgba(255,255,255,1)");
-  if (h > 0) g.addColorStop(h, "rgba(255,255,255,1)");
-  for (let i = 1; i <= 4; i++) {
-    const t = i / 5, at = h + (1 - h) * t;
-    g.addColorStop(at, `rgba(255,255,255,${((1 - t) ** 2 * (1 + 2 * t)).toFixed(3)})`);
-  }
-  g.addColorStop(1, "rgba(255,255,255,0)");
-  x.fillStyle = g;
-  x.beginPath();
-  x.arc(0, 0, r, 0, Math.PI * 2);
-  x.fill();
-  x.setTransform(1, 0, 0, 1, 0, 0);
-  if (grain > 0 && size > 2) {
-    const img = x.getImageData(0, 0, size, size), a = img.data;
-    let seed = size * 9301 + 49297;
-    for (let i = 3; i < a.length; i += 4) {
-      seed = (seed * 9301 + 49297) % 233280;
-      const n = seed / 233280;
-      a[i] = Math.round(a[i]! * (1 - grain * 0.85 * n * n));
-    }
-    x.putImageData(img, 0, 0);
-  }
+  const cov = new Coverage(size, size);
+  cov.dab(size / 2, size / 2, { size, hardness, roundness, angle: 0 }, 1, grain);
+  const c = makeCanvas(size, size);
+  ctxOf(c).putImageData(cov.pixels({ x0: 0, y0: 0, x1: size, y1: size }, [255, 255, 255], null), 0, 0);
   if (tips.size > 96) tips.delete(tips.keys().next().value!);
   tips.set(key, c);
   return c;
 }
-
-/** The tip in a colour. */
-const tinted = new Map<string, Canvas>();
-function tintedTip(t: Canvas, colour: string): Canvas {
-  const key = `${t.width}|${colour}|${tipsKeyOf(t)}`;
-  const had = tinted.get(key);
-  if (had) return had;
-  const c = makeCanvas(t.width, t.height), x = ctxOf(c);
-  x.drawImage(t, 0, 0);
-  x.globalCompositeOperation = "source-in";
-  x.fillStyle = colour;
-  x.fillRect(0, 0, c.width, c.height);
-  if (tinted.size > 64) tinted.delete(tinted.keys().next().value!);
-  tinted.set(key, c);
-  return c;
-}
-const tipIds = new WeakMap<Canvas, number>();
-let tipCount = 0;
-const tipsKeyOf = (t: Canvas): number => tipIds.get(t) ?? (tipIds.set(t, ++tipCount), tipCount);
 
 let blurWorks: boolean | null = null;
 /** Whether the 2D canvas blurs with `filter` here (else blur is made by scaling down and up). */
@@ -686,36 +659,23 @@ export class StrokeSession {
     return box;
   }
 
+  /**
+   * Paint dabs: each one's coverage added up exactly (`Coverage`), then the box drawn on the stroke's sheet as 8-bit pixels, inside the
+   * selection where there is one, and shown over the layer.
+   */
   private paintDabs(dabs: readonly Dab[], box: Box): void {
     const { brush, colour, erase, curve } = this.style;
-    const x = ctxOf(this.buf!);
+    const cov = (this.cover ??= new Coverage(this.p.width, this.p.height));
     for (const d of dabs) {
       const pr = curveAt(curve, d.p), size = dabSize(brush, this.style.size, pr);
-      const flow = dabFlow(brush, pr) * Math.min(1, size * size);
-      if (flow <= 0) continue;
-      const t = tintedTip(tip(Math.max(1, size), brush.hardness, brush.roundness, brush.grain), erase ? "#000000" : colour);
-      const s = Math.max(1, size);
-      x.globalAlpha = flow;
-      if (brush.roundness < 1) {
-        x.save();
-        x.translate(d.x, d.y);
-        x.rotate(d.angle + Math.PI / 2);
-        x.drawImage(t, -s / 2, -s / 2, s, s);
-        x.restore();
-      } else x.drawImage(t, d.x - s / 2, d.y - s / 2, s, s);
+      const flow = dabFlow(brush, pr);
+      if (flow <= 0 || size <= 0) continue;
+      cov.dab(d.x, d.y, { size, hardness: brush.hardness, roundness: brush.roundness, angle: d.angle + Math.PI / 2 }, flow, brush.grain);
     }
-    x.globalAlpha = 1;
-    if (this.p.selection) this.mask(x, box);
+    ctxOf(this.buf!).putImageData(cov.pixels(box, rgbOf(erase ? "#000000" : colour), this.p.selectionAlpha()), box.x0, box.y0);
     this.showOver(box);
   }
-
-  /** Keep only what is inside the selection, in the box. */
-  private mask(x: Ctx, b: Box): void {
-    x.save();
-    x.globalCompositeOperation = "destination-in";
-    x.drawImage(this.p.selection!, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    x.restore();
-  }
+  private cover: Coverage | null = null;
 
   /** The layer with the stroke on it, in the box (what is shown, and what the layer becomes). */
   private showOver(b: Box): void {
@@ -843,6 +803,7 @@ export class StrokeSession {
   }
   /** The stroke's sheets cleared where it used them, for the next stroke. */
   private wipe(): void {
+    this.cover?.clear();
     const b = this.box;
     if (!b) return;
     for (const c of [this.buf, this.shown]) if (c) ctxOf(c).clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);

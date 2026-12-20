@@ -8,6 +8,7 @@ import { STARTER_BRUSHES, dabSize } from "../../src/painting/brushes";
 import { PAINTING_ACTIONS, ACTION_IDS } from "../../src/painting/actions";
 import { ICONS } from "../../src/ui/icons";
 import type { LayerMeta } from "../../src/painting/engine";
+import { Coverage, outline, profile } from "../../src/painting/raster";
 
 describe("pressure curves", () => {
   test("the default curve starts at 0, ends at 1 and grows", () => {
@@ -230,6 +231,52 @@ describe("brushes and actions", () => {
       expect(s.title.split(" ").length, a).toBeLessThanOrEqual(3);
       expect(s.hint.length, a).toBeGreaterThan(0);
       expect((ICONS as Record<string, string>)[s.icon], `${a}: ${s.icon}`).toBeTruthy();
+    }
+  });
+});
+
+describe("the brush mask (Krita's gaussian mask) and a stroke's coverage", () => {
+  test("full at the centre, nothing at the edge, falling smoothly between, for every hardness and size", () => {
+    for (const hardness of [0, 0.3, 0.7, 0.92, 1])
+      for (const r of [0.75, 1.5, 3, 10, 50, 150]) {
+        const lut = profile(r, hardness);
+        expect(lut[0]!, `${hardness} ${r}`).toBeGreaterThan(hardness > 0.5 ? 0.98 : 0.6);
+        expect(lut[lut.length - 1]!).toBe(0);
+        for (let i = 1; i < lut.length; i++) expect(lut[i]!, `${hardness} ${r} at ${i}`).toBeLessThanOrEqual(lut[i - 1]! + 1e-6);
+        // (no step: neighbouring samples, a quarter pixel apart, never differ by more than the last pixel's fade allows)
+        for (let i = 1; i < lut.length; i++) expect(lut[i - 1]! - lut[i]!).toBeLessThanOrEqual(0.34);
+      }
+  });
+  test("a dab lands where it is put, to the part of a pixel, and dabs build up to full but never past it", () => {
+    const c = new Coverage(64, 64);
+    c.dab(20.5, 20.5, { size: 6, hardness: 0.9, roundness: 1, angle: 0 }, 1, 0);
+    expect(c.at(20, 20)).toBeGreaterThan(0.95);
+    expect(c.at(20, 20)).toBeCloseTo(c.at(20, 20), 6);
+    // (symmetric about its centre: the pixels left and right of it are alike)
+    expect(c.at(18, 20)).toBeCloseTo(c.at(22, 20), 5);
+    expect(c.at(30, 20)).toBe(0);
+    const d = new Coverage(64, 64);
+    d.dab(10.25, 10.5, { size: 4, hardness: 0.9, roundness: 1, angle: 0 }, 1, 0);
+    // (a quarter pixel left of the middle of pixel 10: more on pixel 9 than on pixel 11)
+    expect(d.at(9, 10)).toBeGreaterThan(d.at(11, 10));
+    const e = new Coverage(64, 64);
+    for (let i = 0; i < 50; i++) e.dab(32, 32, { size: 20, hardness: 0, roundness: 1, angle: 0 }, 0.3, 0);
+    expect(e.at(32, 32)).toBeLessThanOrEqual(1);
+    expect(e.at(32, 32)).toBeGreaterThan(0.99);
+  });
+  test("a dab smaller than a pixel keeps a little coverage instead of vanishing", () => {
+    const c = new Coverage(8, 8);
+    c.dab(4, 4, { size: 0.5, hardness: 1, roundness: 1, angle: 0 }, 1, 0);
+    expect(c.at(3, 3) + c.at(4, 4)).toBeGreaterThan(0);
+  });
+  test("the selection's edge: a closed loop round a square, half a pixel out of its pixels", () => {
+    const w = 10, h = 10, a = new Uint8Array(w * h);
+    for (let y = 3; y < 7; y++) for (let x = 3; x < 7; x++) a[y * w + x] = 255;
+    const seg = outline(a, w, h);
+    expect(seg.length / 4).toBe(16);
+    for (let i = 0; i < seg.length; i += 2) {
+      expect(seg[i]!).toBeGreaterThanOrEqual(3);
+      expect(seg[i]!).toBeLessThanOrEqual(7);
     }
   });
 });
