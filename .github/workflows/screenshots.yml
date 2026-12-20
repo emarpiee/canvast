@@ -68,7 +68,7 @@ jobs:
           git add docs/screenshots
           git diff --cached --quiet && { echo "no picture changed"; exit 0; }
           git commit -m "docs(screenshots): the pictures of Screenshots run ${{ github.run_id }}"
-          for i in 1 2 3; do git pull --rebase origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && break; sleep 5; done
+          for i in 1 2 3; do git pull --rebase --autostash origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && break; sleep 5; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
