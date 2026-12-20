@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.156 — Shorter links on the website (2026-12-20)
+
+- **Fixed before release:** on the website's features, front and help pages, each section's heading is its link, with a short "Manual →" (or "More →") under it, in place of a long underlined line such as "Drawing and vector editing in the manual" ([Trying it online](README.md#trying-it-online))
+
 ## 1.4.155 — A simpler Export dialog, Blender files and outside changes (2026-12-20)
 
 - **Changed:** the Export dialog shows first what most exports need: a large preview, the format, the size, the background and the name, with the file it makes under it. Everything else (saved settings, the size of each, print resolution, padding, name patterns, the ZIP's name, extra copies) is under **More options**, whose button names what is set there. The title counts what goes ("Export 1 of 2 objects", as the count under the pictures), a picture left out turns grey and says *Left out*, a few pictures are shown big, one file is never put in a ZIP, *SVG* is no longer offered twice, the words are plain ("Print resolution", "Saved settings", name parts as *Name*, *Number*, *Width* in place of `{name}`, `###`, `{w}`), and a greyed *Copy* says why beside it (B101) ([Export…](README.md#export))
