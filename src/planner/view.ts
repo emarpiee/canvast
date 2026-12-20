@@ -451,7 +451,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
     if (pageBoard?.hash !== row.hash || !page.contains(page.querySelector(".pl-board-title"))) {
       pageBoard?.destroy();
-      page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title"></h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button><button type="button" class="assets-btn" data-board-import data-command="planner.importBoard" title="A kanban file's columns and cards, added to this one">${ICONS.arrowDownToLine}Import</button><button type="button" class="assets-btn" data-board-export data-command="planner.exportBoard" aria-haspopup="menu" title="This kanban, as a .json or its note (.md)">${ICONS.download}Export</button></div><div class="pl-board-wrap"></div>`;
+      page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title"></h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button><button type="button" class="assets-btn" data-board-import data-command="planner.importBoard" title="Import a kanban file's cards into this one">${ICONS.arrowDownToLine}Import</button><button type="button" class="assets-btn" data-board-export data-command="planner.exportBoard" aria-haspopup="menu" title="This kanban, as a .json or its note (.md)">${ICONS.download}Export</button></div><div class="pl-board-wrap"></div>`;
       pageBoard = new BoardView(page.querySelector(".pl-board-wrap")!, store, row.hash);
       if (query) pageBoard.search(query.toLowerCase());
       pageBoard.onState = (st) => void (tab === "boards" && boardStatus(st));
