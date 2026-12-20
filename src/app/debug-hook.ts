@@ -298,6 +298,11 @@ export interface DebugHook {
   notify(text: string, done?: string): void;
   /** The visible top-level view. */
   appView(): AppView;
+  /** The painting tool's state (null until its view opened once). */
+  painting(): Record<string, unknown> | null;
+  /** A pixel of a painting's layer (or of its whole picture) as RGBA, and how much of it is selected (0 to 1). */
+  paintingPixel(x: number, y: number, layer?: string): number[] | null;
+  paintingSelected(): number;
   setView(v: AppView): void;
   /** The asset library as Assets view lists it (after flushing saves). */
   assetListing(): Promise<CatalogListing>;
@@ -373,6 +378,7 @@ export interface DebugDeps {
   /** Whether the canvas draws this original as locked (a hidden item's encrypted file while the Hidden items are locked). */
   pictureLocked: (hash: string) => boolean;
   appView: () => AppView;
+  painting?: { state(): Record<string, unknown> | null; pixel(x: number, y: number, layer?: string): number[] | null; selected(): number };
   /** Write a setting of this device by key (tests: travel and tour settings). */
   setSetting: (key: string, value: unknown) => void;
   getSetting: (key: string) => unknown;
@@ -820,6 +826,9 @@ export function installDebugHook(
       deps.editor.changed();
     },
     appView: deps.appView,
+    painting: () => deps.painting?.state() ?? null,
+    paintingPixel: (x, y, layer) => deps.painting?.pixel(x, y, layer) ?? null,
+    paintingSelected: () => deps.painting?.selected() ?? 0,
     setView: deps.setView,
     assetListing: async () => {
       await writer.flush();

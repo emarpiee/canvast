@@ -108,6 +108,7 @@ import pencil from "lucide-static/icons/pencil.svg";
 import lasso from "lucide-static/icons/lasso.svg";
 import imagePlus from "lucide-static/icons/image-plus.svg";
 import paintbrushSvg from "lucide-static/icons/paintbrush.svg";
+import paintingSvg from "lucide-static/icons/brush.svg";
 import undo from "lucide-static/icons/undo-2.svg";
 import redo from "lucide-static/icons/redo-2.svg";
 import trash from "lucide-static/icons/trash-2.svg";
@@ -454,6 +455,7 @@ export const ICONS = {
   imagePlus: clean(imagePlus),
   /** PhotoCraft (ArtCraft's photo editor): Edit in PhotoCraft, its Settings tab. */
   photoCraft: clean(paintbrushSvg),
+  painting: clean(paintingSvg),
   undo: clean(undo),
   redo: clean(redo),
   trash: clean(trash),

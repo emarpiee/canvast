@@ -116,7 +116,7 @@ export const SETTINGS = {
   "library.hiddenNamesOff": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "storage.autoIndex": { scope: "device", default: true, validate: (v: unknown) => (typeof v === "boolean" ? v : undefined), effect: "immediate" } as Def<boolean>,
   "ui.patternTab": { scope: "device", default: "patterns", validate: oneOf("patterns", "guides"), effect: "immediate" } as Def<"patterns" | "guides">,
-  "ui.view": { scope: "device", default: "canvas", validate: oneOf("canvas", "assets", "notes"), effect: "restart" } as Def<"canvas" | "assets" | "notes">,
+  "ui.view": { scope: "device", default: "canvas", validate: oneOf("canvas", "assets", "notes", "painting"), effect: "restart" } as Def<"canvas" | "assets" | "notes" | "painting">,
   "pen.color": { scope: "device", default: "#1f2329", validate: colour, effect: "immediate" } as Def<string>,
   // The colour picker (ADR 0098): which colour model and layout it opens in, and the colours picked lately.
   "colour.model": { scope: "device", default: "okhsv", validate: (v: unknown) => (v === "okhcl" ? "oklch" : oneOf("okhsl", "okhsv", "oklch")(v)), effect: "immediate" } as Def<"okhsl" | "okhsv" | "oklch">,
@@ -181,6 +181,21 @@ export const SETTINGS = {
   "panel.autoFold": { scope: "device", default: "off", validate: oneOf("off", "all", "latest"), effect: "immediate" } as Def<"off" | "all" | "latest">,
   "panel.keep": { scope: "device", default: 2, validate: range(1, DOCK_PANEL_IDS.length), effect: "immediate" } as Def<number>,
   "ui.dock": { scope: "device", default: "", validate: (v: unknown) => (typeof v === "string" && v.length <= 8000 ? v : undefined), effect: "immediate" } as Def<string>,
+  // The painting tool (src/painting/, its link src/ui/painting-host.ts): switched on or off as a whole; off, nothing of it shows or runs.
+  "painting.enabled": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** The Painting view's brushes, colours, pressure curve and stabilizer (the package's own JSON). */
+  "painting.prefs": { scope: "device", default: "", validate: text(20_000), effect: "immediate" } as Def<string>,
+  /** Where its panels are (the dock's layout of the Painting view). */
+  "painting.dock": { scope: "device", default: "", validate: (v: unknown) => (typeof v === "string" && v.length <= 8000 ? v : undefined), effect: "immediate" } as Def<string>,
+  "painting.folder": { scope: "workspace", default: "Paintings", validate: text(60), effect: "immediate" } as Def<string>,
+  /** A new painting's size in px; 0: the screen's. */
+  "painting.width": { scope: "workspace", default: 0, validate: (v: unknown) => (v === 0 ? 0 : range(16, 8192)(v)), effect: "immediate" } as Def<number>,
+  "painting.height": { scope: "workspace", default: 0, validate: (v: unknown) => (v === 0 ? 0 : range(16, 8192)(v)), effect: "immediate" } as Def<number>,
+  "painting.paper": { scope: "workspace", default: "#ffffff", validate: (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined), effect: "immediate" } as Def<string>,
+  /** Minutes between saves while a painting has changes (0: only when you save, close or leave). */
+  "painting.autosave": { scope: "device", default: 5, validate: range(0, 60), effect: "immediate" } as Def<number>,
+  /** The painting open last (its library item), opened again when the view is. */
+  "painting.last": { scope: "device", default: "", validate: text(200), effect: "immediate" } as Def<string>,
   "ui.stylesOpen": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "ui.tagsOpen": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "ui.bookmarksOpen": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,

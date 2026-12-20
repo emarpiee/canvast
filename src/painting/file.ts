@@ -1,0 +1,58 @@
+import { Painting, ctxOf, makeCanvas, type Canvas, type LayerMeta } from "./engine";
+import { ORA_MIME, layerFile, readStack, stackXml } from "./ora";
+
+/**
+ * A painting to and from an OpenRaster file's parts. The host zips and unzips (it has a ZIP writer of its own); here are only the
+ * parts: `mimetype`, `stack.xml`, a PNG per layer, the merged picture, a thumbnail, and canvast's extras.
+ */
+export interface Part {
+  name: string;
+  data: Blob;
+}
+
+const png = (c: Canvas): Promise<Blob> => new Promise((ok, bad) => c.toBlob((b) => (b ? ok(b) : bad(new Error("The picture could not be made."))), "image/png"));
+
+/** The parts of the painting's file, in the order a ZIP of it needs (`mimetype` first). `extras` are added at the end. */
+export async function oraParts(p: Painting, extras: readonly Part[] = []): Promise<Part[]> {
+  const parts: Part[] = [{ name: "mimetype", data: new Blob([ORA_MIME]) }, { name: "stack.xml", data: new Blob([stackXml(p.width, p.height, p.nodes, p.active)], { type: "text/xml" }) }];
+  for (const n of p.all()) {
+    const c = n.kind === "paint" ? p.canvases.get(n.id) : undefined;
+    if (c) parts.push({ name: layerFile(n.id), data: await png(c) });
+  }
+  parts.push({ name: "mergedimage.png", data: await png(p.comp) });
+  parts.push({ name: "Thumbnails/thumbnail.png", data: await png(p.picture(256)) });
+  return [...parts, ...extras];
+}
+
+/** A painting from its file's parts (`get` reads one by name), or why it cannot be read. */
+export async function fromOra(get: (name: string) => Promise<Blob | null>): Promise<Painting | string> {
+  const xml = await get("stack.xml");
+  if (!xml) return "It has no list of layers (stack.xml): it is not an OpenRaster file.";
+  const st = readStack(await xml.text());
+  if (!st) return "Its list of layers could not be read.";
+  if (st.w > 8192 || st.h > 8192) return `It is ${st.w} × ${st.h} px; paintings here are at most 8192 px a side.`;
+  const pics = new Map<string, ImageBitmap>();
+  for (const [id, f] of st.files) {
+    const b = await get(f.src);
+    if (!b) continue;
+    try {
+      pics.set(id, await createImageBitmap(b));
+    } catch {
+      // (a layer whose picture cannot be read stays empty)
+    }
+  }
+  const all: LayerMeta[] = [];
+  const walk = (ns: readonly LayerMeta[]): void => ns.forEach((n) => (all.push(n), n.children && walk(n.children)));
+  walk(st.nodes);
+  if (!all.some((n) => n.kind === "paint")) return "It has no layers of pixels.";
+  return new Painting(st.w, st.h, (p) => {
+    p.nodes = st.nodes;
+    for (const n of all) {
+      if (n.kind !== "paint") continue;
+      const c = makeCanvas(st.w, st.h), b = pics.get(n.id), f = st.files.get(n.id)!;
+      if (b) ctxOf(c).drawImage(b, f.x, f.y);
+      p.canvases.set(n.id, c);
+    }
+    p.active = st.active || [...all].reverse().find((n) => n.kind === "paint")!.id;
+  });
+}

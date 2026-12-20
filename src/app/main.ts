@@ -199,6 +199,7 @@ import { FontLoader, whyNotFont } from "./font-loader";
 import { fontFor, onFontsChange } from "../text/fonts";
 import { isArtFile } from "../assets/art-preview";
 import { PHOTOCRAFT_FEATURES, createPhotoCraft } from "../artcraft/photocraft/app";
+import { mountPaintingHost } from "../ui/painting-host";
 import { describeFile } from "../assets/file-kind";
 import { styleOf, toolLook } from "../text/text-style";
 import { installTextFont } from "../text/inter";
@@ -2535,18 +2536,42 @@ async function start(): Promise<void> {
     if (v !== "notes") away("the Notes view", () => planner()?.made()?.hide());
     if (was === "photocraft") photoCraft.hide();
     else if (v === "photocraft") viewBeforePhotoCraft = was;
+    if (was === "painting") away("the Painting view", () => painting.hide());
     if (v === "assets") assetsView.show();
     else if (v === "settings") settingsView.show();
     else if (v === "notes") void planner()?.view().then((p) => (appView === "notes" ? p.show() : undefined), () => undefined); // (a failure is said by the planner) // (made after a switch away: not shown over that view)
     else if (v === "photocraft") photoCraft.show();
+    else if (v === "painting") painting.show();
     else {
       invalidate();
       canvas.focus();
     }
     // The Settings view is not remembered: a reload opens the canvas or the Assets view.
-    if (v === "canvas" || v === "assets" || v === "notes") setSetting("ui.view", v);
+    if (v === "canvas" || v === "assets" || v === "notes" || v === "painting") setSetting("ui.view", v);
   };
   const markTab = mountViewSwitch(document.getElementById("view-switch")!, setView, PHOTOCRAFT_FEATURES.entry.view && photoCraft.available);
+  // The painting tool (src/painting/, Settings > Painting): a view of its own beside Library and Notes; switched off, none of it shows.
+  const painting = mountPaintingHost({
+    settings,
+    session,
+    assets,
+    say: (text) => {
+      editor.message = text;
+      editor.changed();
+    },
+    enterView: () => setView("painting"),
+    toCanvas: () => setView("canvas"),
+    inView: () => appView === "painting",
+    ...(PHOTOCRAFT_FEATURES.entry.libraryItems && photoCraft.available ? { photoCraft: (hash: string) => void photoCraft.editItem(hash) } : {}),
+  });
+  const paintingTab = (): void => {
+    const tab = document.querySelector<HTMLElement>('[data-testid="view-painting"]');
+    if (tab) tab.hidden = !painting.enabled();
+  };
+  paintingTab();
+  settings.subscribe((k) => k === "painting.enabled" && paintingTab());
+  // (a painting with changes is saved when the page goes: the browser waits for nothing, so the save is started at once)
+  window.addEventListener("pagehide", () => void painting.saveIfChanged());
   void followFrameSetting(settings);
   followScrolling();
   markTab("canvas");
@@ -4024,7 +4049,7 @@ async function start(): Promise<void> {
         invalidate();
         return engine.nextFrame();
       },
-      { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
+      { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, painting, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
         agentRun: (id, options, canvas, session) => agentCall(id === "batch" ? "batch" : "run", { ...(id === "batch" ? options : { id, options }), pictures: true, ...(canvas ? { canvas } : {}), ...(session ? { session, agent: "Tester" } : {}) }, settings.get("agents.readOnly")),
         agentShown: (connected) => showAgentChip(connected) },
@@ -4035,6 +4060,7 @@ async function start(): Promise<void> {
   editor.changed();
   if (settings.get("ui.view") === "assets") setView("assets");
   else if (settings.get("ui.view") === "notes" && planner()) setView("notes");
+  else if (settings.get("ui.view") === "painting" && painting.enabled()) setView("painting");
 }
 
 startErrorLog();

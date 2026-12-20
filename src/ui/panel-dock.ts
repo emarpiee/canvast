@@ -70,6 +70,8 @@ export interface DockOptions {
   narrow(): boolean;
   /** Fold the panels of a stack that are not among the latest used (setting `panel.autoFold`): "off", "all" (keep only the active one) or "latest" (keep `keep`). */
   autoFold(): { mode: "off" | "all" | "latest"; keep: number };
+  /** The ids of its free layer and its layer above every view (a second dock, of a view of its own: the Painting view's). */
+  ids?: { float: string; top: string };
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
@@ -94,10 +96,10 @@ export class PanelDock {
     this.left = left;
     this.right = right;
     this.layer = document.createElement("div");
-    this.layer.id = "dock-float";
+    this.layer.id = opts.ids?.float ?? "dock-float";
     left.parentElement!.appendChild(this.layer);
     this.top = document.createElement("div");
-    this.top.id = "dock-top";
+    this.top.id = opts.ids?.top ?? "dock-top";
     document.body.appendChild(this.top);
     this.zones = [document.createElement("div"), document.createElement("div")];
     this.zones[0].className = "dock-zone is-left";

@@ -167,6 +167,7 @@ One icon per function: two buttons that do different things never share an icon,
 | `highlighter` | Highlighter |
 | `penMarker` | Marker |
 | `penBrush` | Brush |
+| `brush` (`painting`) | Painting view, its tab and its Settings tab |
 | `penCrayon` | Crayon |
 | `penWatercolour` | Watercolour |
 | `penDashed` | Dashed pen |

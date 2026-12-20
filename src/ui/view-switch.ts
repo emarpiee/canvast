@@ -1,7 +1,7 @@
 import { ICONS } from "./icons";
 import { classWhen } from "./class-when";
 
-export type AppView = "canvas" | "assets" | "notes" | "settings" | "photocraft";
+export type AppView = "canvas" | "assets" | "notes" | "settings" | "photocraft" | "painting";
 
 /**
  * The top-level switch to the Assets view, and the way into the Settings view: the Assets tab here, and the Settings button at the far end of
@@ -13,6 +13,7 @@ export function mountViewSwitch(root: HTMLElement, onSelect: (v: AppView) => voi
     <div class="view-switch" data-cmd-group="Navigate" role="tablist" aria-label="View" data-view-state>
       <button type="button" role="tab" data-view="assets" data-command="go.library" data-testid="view-assets" title="Library">${ICONS.images}<span>Library</span></button>
       <button type="button" role="tab" data-view="notes" data-command="go.notes" data-testid="view-notes" title="Notes: notes, tasks, kanban, calendars">${ICONS.notebookPen}<span>Notes</span></button>
+      <button type="button" role="tab" data-view="painting" data-command="go.painting" data-testid="view-painting" title="Painting: pixels, brushes and layers" hidden>${ICONS.painting}<span>Painting</span></button>
     </div>
     <div class="view-settings" data-cmd-group="Navigate" data-view-state><button type="button" class="agent-chip" data-command="agents.activity" data-testid="agent-chip" data-state="waiting" hidden aria-label="AI agent: waiting for one" title="AI agent: waiting for one">${ICONS.tabAgents}</button><button type="button" data-command="activity.show" data-testid="activity-open" aria-label="Activity" title="Activity: what you and AI agents did">${ICONS.history}</button><button type="button" data-command="pins.open" data-testid="reference-open" aria-label="Pins" title="Pins: the canvas in a window above every view (Shift+R)">${ICONS.pin}</button><button type="button" data-view="settings" data-testid="view-settings" aria-pressed="false" aria-label="Settings" title="Settings">${ICONS.settings}</button></div>`;
   // PhotoCraft's set, after the canvas's (#photocraft-switch): its tab, and its × while it runs
@@ -38,6 +39,7 @@ export function mountViewSwitch(root: HTMLElement, onSelect: (v: AppView) => voi
     if (gear && slot && gear.parentElement !== slot) slot.append(gear);
     for (const b of document.querySelectorAll<HTMLElement>('[data-view="settings"]')) b.setAttribute("aria-pressed", String(v === "settings"));
     for (const t of tabs) {
+      if (t.hidden) continue;
       const on = t.dataset["view"] === v;
       t.setAttribute("aria-selected", String(on));
       t.tabIndex = on || (v === "canvas" && t.dataset["view"] === "assets") ? 0 : -1;
@@ -55,9 +57,10 @@ export function mountViewSwitch(root: HTMLElement, onSelect: (v: AppView) => voi
   // view-state: (the tabs' arrow keys: which view shows, as the clicks above)
   root.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    const i = tabs.findIndex((t) => t === document.activeElement);
+    const shown = tabs.filter((t) => !t.hidden);
+    const i = shown.findIndex((t) => t === document.activeElement);
     if (i < 0) return;
-    const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]!;
+    const next = shown[(i + (e.key === "ArrowRight" ? 1 : shown.length - 1)) % shown.length]!;
     next.focus();
     onSelect(next.dataset["view"] as AppView);
     next.focus(); // the view that opens may take focus; the arrow keys stay on the tab list, as in any tab list

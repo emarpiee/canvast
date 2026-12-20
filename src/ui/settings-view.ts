@@ -175,10 +175,10 @@ function cardsOf(rows: readonly Row[]): Array<{ title: string; rows: Row[] }> {
 
 /** The tabs in the sidebar, in groups. */
 /** The icon of each tab (Screenshot shares the camera of the Screenshot button). */
-const TAB_ICON: Record<string, keyof typeof ICONS> = { drawing: "tabDrawing", navigation: "tabNavigation", shortcuts: "tabShortcuts", media: "tabMedia", library: "tabLibrary", notes: "tabNotes", saving: "tabSaving", screenshot: "camera", appearance: "tabAppearance", panels: "tabPanels", performance: "tabPerformance", storage: "tabStorage", sharing: "tabSharing", privacy: "tabPrivacy", agents: "tabAgents", about: "tabAbout", develop: "tabDevelop", photocraft: "photoCraft" };
+const TAB_ICON: Record<string, keyof typeof ICONS> = { drawing: "tabDrawing", navigation: "tabNavigation", shortcuts: "tabShortcuts", media: "tabMedia", library: "tabLibrary", notes: "tabNotes", saving: "tabSaving", screenshot: "camera", appearance: "tabAppearance", panels: "tabPanels", performance: "tabPerformance", storage: "tabStorage", sharing: "tabSharing", privacy: "tabPrivacy", agents: "tabAgents", about: "tabAbout", develop: "tabDevelop", photocraft: "photoCraft", painting: "painting" };
 
 const TAB_GROUPS: ReadonlyArray<readonly [title: string, ids: readonly string[]]> = [
-  ["Working", ["drawing", "navigation", "shortcuts"]],
+  ["Working", ["drawing", "painting", "navigation", "shortcuts"]],
   ["Library", ["notes", "saving"]],
   ["Media", ["media", "screenshot"]],
   ["Interface", ["appearance", "performance"]],
@@ -221,6 +221,18 @@ const ALL_TABS: readonly Tab[] = [
       { key: "colour.model", label: "Colour picker model", help: "All three are even to the eye; they differ in how they reach a screen's limits.", more: "OKHSL and OKHSV keep every slider inside the colours a screen can show; OKLCH is OKLab's own lightness, chroma and hue, as CSS oklch() writes them, and stops chroma where a screen cannot show more. All three are even to the eye: the same step looks like the same change of colour.", control: { kind: "select", options: [["okhsv", "OKHSV (hue, saturation, value)"], ["okhsl", "OKHSL (hue, saturation, lightness)"], ["oklch", "OKLCH (hue, chroma, lightness)"]] } },
       { key: "colour.view", label: "Colour picker layout", help: "A wheel with a square or triangle, a disc, a square and hue bar, or sliders. The Sliders button adds sliders to any.", control: { kind: "select", options: VIEWS.map((v) => [v, VIEW_LABELS[v]] as [string, string]) } },
       { key: "colour.format", label: "Colour picker text", help: "How the colour is written in the picker's text field. Any of them can be typed or pasted.", control: { kind: "select", options: [["hex", "Hex (#2563eb)"], ["rgb", "RGB (rgb(37 99 235))"], ["oklch", "OKLCH (oklch(0.55 0.19 262))"]] } },
+    ],
+  },
+  {
+    id: "painting",
+    label: "Painting",
+    rows: [
+      { key: "painting.enabled", label: "Painting tool", help: "Its view beside Library and Notes. Off: none of it shows or runs; paintings stay in the library.", more: "The painting tool paints with pixels, in a view of its own, with brushes that follow pen pressure, layers, selections, checkpoints and a timelapse. Off, its tab, view, panels and commands are gone and its code is never loaded. Paintings stay in the library and on canvases as pictures, and PhotoCraft still opens them.", control: { kind: "toggle" } },
+      { key: "painting.folder", offWhen: { key: "painting.enabled", is: false, why: "The painting tool is off" }, label: "Paintings folder", help: "Where new paintings and timelapses are filed. Empty: in no folder.", control: { kind: "text", max: 60, placeholder: "Paintings", folders: true } },
+      { key: "painting.width", offWhen: { key: "painting.enabled", is: false, why: "The painting tool is off" }, label: "New painting width", help: "In px. 0: as wide as the screen.", control: { kind: "range", min: 0, max: 8192, step: 16, unit: "px" } },
+      { key: "painting.height", offWhen: { key: "painting.enabled", is: false, why: "The painting tool is off" }, label: "New painting height", help: "In px. 0: as tall as the screen.", control: { kind: "range", min: 0, max: 8192, step: 16, unit: "px" } },
+      { key: "painting.paper", offWhen: { key: "painting.enabled", is: false, why: "The painting tool is off" }, label: "Paper colour", help: "The bottom layer of a new painting.", control: { kind: "colour" } },
+      { key: "painting.autosave", offWhen: { key: "painting.enabled", is: false, why: "The painting tool is off" }, label: "Save every", help: "Minutes between saves while a painting has changes. 0: when you save, leave or close.", control: { kind: "range", min: 0, max: 60, step: 1, unit: "min" } },
     ],
   },
   {
