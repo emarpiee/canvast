@@ -1291,7 +1291,17 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
   settings.subscribe((key) => {
     if (key === "dev.tools") root.querySelector<HTMLElement>("[data-dev-note]")!.hidden = false;
   });
-  settings.subscribe(refresh);
+  // (once for many changes made together: a backup's settings restored, or the workspace's taken, tell every setting in a row, and
+  // drawing the whole page each time made an import wait for seconds once the Painting view's shortcuts were listed)
+  let refreshing = false;
+  settings.subscribe(() => {
+    if (refreshing) return;
+    refreshing = true;
+    queueMicrotask(() => {
+      refreshing = false;
+      refresh();
+    });
+  });
   select(current);
   refresh();
   const tabRow = root.querySelector<HTMLElement>(".set-tabs")!;
