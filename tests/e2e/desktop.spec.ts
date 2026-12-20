@@ -1511,15 +1511,20 @@ test("hidden items and sync tools: a conflict copy of hidden.json is joined, a l
   }
 });
 
-test("a library folder deleted outside the app stays deleted, while it runs and after a restart; one never seen on disk is made", async () => {
+test("a library folder deleted outside the app stays deleted, while it runs and after a restart; one never seen on disk is made; its items' missing files are not moved again at each change", async () => {
   const ws = tempDir("cv-folders-");
   let { app, page } = await launch(ws);
   const names = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.folders.map((f) => f.name).sort()));
   try {
     await page.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f1", "Going"));
     await page.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f2", "Staying"));
+    // (an item filed in the folder: its file goes with it, and it shows as missing)
+    await page.getByTestId("import-input").setInputFiles({ name: "Gone With It.png", mimeType: "image/png", buffer: makePng(3, 2, () => [200, 120, 40, 255]) });
+    await expect.poll(() => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.length))).toBe(1);
+    const goneHash = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries[0]!.hash));
+    await page.evaluate((h) => window.__canvastDebug.libraryOp("file", h, "f1"), goneHash);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    await expect.poll(() => existsSync(join(ws, "library/going")), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => (existsSync(join(ws, "library/going")) ? readdirSync(join(ws, "library/going")) : []), { timeout: 20_000 }).toEqual(["gone_with_it.png"]);
     await page.waitForTimeout(500);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
     // (a save just before: the app made no folder in it, so the deletion is seen as someone else's)
@@ -1533,6 +1538,14 @@ test("a library folder deleted outside the app stays deleted, while it runs and 
       const state = await page.evaluate(() => window.__canvastDebug.libraryState());
       throw new Error(`${(e as Error).message}\nkept: ${JSON.stringify(state)}\nlibrary/: ${JSON.stringify(readdirSync(join(ws, "library")))}`);
     }
+    // A change of the library after: the missing item's file is not moved again (each change tried it, and a notice of a long write came back each time).
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    const written = await page.evaluate(() => window.__canvastDebug.folderFilesWritten());
+    for (const tag of ["one", "two"]) {
+      await page.evaluate(([h, t]) => window.__canvastDebug.libraryOp("tag", h!, t!), [goneHash, tag]);
+      await page.evaluate(() => window.__canvastDebug.flushStorage());
+    }
+    expect(await page.evaluate(() => window.__canvastDebug.folderFilesWritten())).toBe(written);
     await page.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f3", "Another"));
     await page.evaluate(() => window.__canvastDebug.flushStorage());
     await expect.poll(() => existsSync(join(ws, "library/another")), { timeout: 20_000 }).toBe(true);

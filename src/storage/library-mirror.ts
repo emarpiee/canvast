@@ -674,7 +674,7 @@ export class LibraryMirror {
     const folderOk = new Set(folders.map((f) => f.id));
     // Places kept: every file of an item that is not moved (deleted items stay where they are until they are erased).
     const taken = new Set<string>();
-    const moves: Array<{ hash: string; from: string | null; dir: string; base: string; ext: string }> = [];
+    let moves: Array<{ hash: string; from: string | null; dir: string; base: string; ext: string }> = [];
     const active = entries.filter((e) => e.state === "active").sort((a, b) => a.importedAt - b.importedAt || (a.hash < b.hash ? -1 : 1));
     const activeHashes = new Set(active.map((e) => e.hash));
     for (const r of recs.values()) if (r.ext && r.file && !activeHashes.has(r.hash)) taken.add(r.file.toLowerCase());
@@ -735,6 +735,17 @@ export class LibraryMirror {
       } else moves.push({ hash: e.hash, from: rec.ext ? rec.file! : null, dir, base, ext });
     }
     await this.namesFollowFiles(toName);
+    // An item whose file is not on disk (missing: deleted or moved outside the app) has nothing to move: it is left as it is, and not counted
+    // as a file to write. Its move was tried at every change of the library and failed quietly, and the notice of a long write came back each
+    // time (with the same count, a tag added or a 3D view closed). Its file is found again by its content if it comes back.
+    const froms = moves.filter((m) => m.from);
+    const absent = new Set<string>();
+    for (let at = 0; at < froms.length; at += 500) {
+      const batch = froms.slice(at, at + 500);
+      const sizes = await this.bridge.sizes(batch.map((m) => m.from!));
+      batch.forEach((m, k) => void (sizes[k] === null && absent.add(m.hash)));
+    }
+    if (absent.size) moves = moves.filter((m) => !absent.has(m.hash));
     // A file that moves keeps its old place until it has moved, so no two items ever pass through one name.
     for (const m of moves) if (m.from) taken.add(m.from.toLowerCase());
     const emptied = new Set<string>();

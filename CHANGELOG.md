@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.161 — The folder-writing notice stops coming back (2026-12-20)
+
+- **Fix:** the desktop app's notice *Writing to the workspace folder: N of M files* no longer comes back again and again while you work (panning, using the 3D view, adding a tag). Library items whose file is missing from the workspace folder (deleted or moved outside the app, listed under Missing) were moved again to their place at every change of the library: the move failed quietly each time, and the notice counted them each time. A missing item's file is now left as it is and not counted; it is still found again by its content if it comes back (B121)
+
+### For developers
+
+- `LibraryMirror.write` asks the disk for the sizes of the files it would move, in batches of 500, and leaves out those that are not there before counting and moving
+- `desktop.spec.ts`: the test of a library folder deleted outside the app files an item in that folder and checks that two later changes of the library move no file; `__canvastDebug.folderFilesWritten()` counts the files the folder writes have had to move or write
+
 ## 1.4.160 — Two pictures taken again (2026-12-20)
 
 - **Docs:** the picture of the ZIP view shows two studies of the sample pack picked, by their file names, where it showed made-up names from before the samples changed ([ZIPs and comic books](MANUAL.md#zips-and-comic-books))
