@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { command, setPenColour } from "../e2e/harness";
 import { test, expect, artFiles, type Scene } from "./scene";
-import { demoFilm, letteredPage } from "./comic-demo";
+import { demoFilm, letteredPage, scrubTo } from "./comic-demo";
 import { FLOWERS_SHEET, PETS_SHEET, flowersAndPets, petsAway } from "./patterns";
 
 /** A command as the palette or an agent runs it; what it made. */
@@ -412,9 +412,7 @@ test("film", async ({ scene: s }) => {
   const b = (await s.box([film!]))!;
   await s.tool("select");
   await s.p.mouse.click((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2);
-  const scrub = s.p.locator(".media-scrub").filter({ visible: true }).first();
-  await expect(scrub).toBeVisible();
-  await scrub.fill("0.85");
+  await scrubTo(s, 0.85);
   await s.settle(1000);
   await s.shot("film", await s.around({ objects: [sheet, film!], els: [".media-scrub"], pad: 30 }));
 });
@@ -469,8 +467,7 @@ test("media-copy-frame", async ({ scene: s }) => {
   await s.tool("select");
   await s.p.mouse.click((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2);
   // (the film near its end: the page whole, not half built)
-  const scrub = s.p.locator(".media-scrub").filter({ visible: true }).first();
-  await scrub.fill("0.97");
+  await scrubTo(s, 0.97);
   await s.settle(800);
   const copy = s.p.getByRole("button", { name: /^Copy this frame/ }).first();
   await expect(copy).toBeVisible();

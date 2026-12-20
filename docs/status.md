@@ -38,9 +38,9 @@ Unverified / Committed / Next bounded task**.
 | 5 | Creative editing, including **arrange selected items in a grid (A–Z, Z–A, by date, size, type), align and distribute** | **done** ([ADR 0036](adr/0036-arrange-align-distribute.md)) |
 | WF | Workspace folder and the desktop app ([ADR 0177](adr/0177-workspace-folder-desktop-app.md)): Electron shell, the workspace as a folder of files, encrypted hidden items, outside changes; Linux packages (AppImage with updates, `.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) | **done** (v0.49.0; packages v0.50.33 to 0.50.35) |
 
-## v1.4.157: README pictures and animation remade (B81, B107, B108, B109, branch docs/readme-shots into fix/duet, 2026-12-20)
+## v1.4.157: README pictures and animation remade (B81, B107, B108, B109, B118, branch docs/readme-shots into fix/duet, 2026-12-20)
 
-- **Implemented:** the owner's 30 studies in `scripts/showcase/art/` (credits in `docs/screenshots/CREDITS.md`, `art.json`); every shot of `tests/shots/` rewritten for them, 33 new shots (`planner.shot.ts`, `craft.shot.ts`, and in `library` and `workspace`); the motion piece on the studies with six new clips (74 s) and a lighter GIF; *push* inputs on the `Screenshots` and `Showcase GIF` workflows; `media.control` `seek` for the player's position slider (B109).
+- **Implemented:** the owner's 30 studies in `scripts/showcase/art/` (credits in `docs/screenshots/CREDITS.md`, `art.json`); every shot of `tests/shots/` rewritten for them, 33 new shots (`planner.shot.ts`, `craft.shot.ts`, and in `library` and `workspace`); the motion piece on the studies with six new clips (74 s) and a lighter GIF; *push* inputs on the `Screenshots` and `Showcase GIF` workflows; `media.control` `seek` for the player's position slider (B109); the rotate handle's line starts at the bottom edge when the handle is below the box (`rotateStemFrom`, B118).
 - **Tested:** CI and the full Tests workflow on GitHub (1,903 passed); every picture taken by the `Screenshots` workflow and looked at; `npm run check:shots` (160 and 160).
 - **Known failures:** none known.
 - **Unverified:** how the GIF reads on a phone; the smudge picture shows the result faintly.

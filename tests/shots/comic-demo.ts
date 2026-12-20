@@ -168,3 +168,14 @@ export async function poster(s: Scene, x: number, y: number): Promise<string[]> 
   await run(s, "item.create", { kind: "text", x: x + 22, y: y + 40, w: 180, text: "FIRST SNOW", font: "Bangers", size: 42, fill: "#2a2420" });
   return (await s.ids()).filter((i) => !before.has(i));
 }
+
+/** Moves the visible player's slider to `f` (0 to 1) once the clip has loaded (a seek before its length is known stays at 0:00), and waits until the time shows the clip moved. */
+export async function scrubTo(s: Scene, f: number): Promise<void> {
+  const time = s.p.locator(".media-time").filter({ visible: true }).first();
+  await expect(time).not.toHaveText(/\/ 0:00$/, { timeout: 30_000 });
+  const scrub = s.p.locator(".media-scrub").filter({ visible: true }).first();
+  await expect(async () => {
+    await scrub.fill(String(f));
+    await expect(time).not.toHaveText(/^0:00 \//, { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+}

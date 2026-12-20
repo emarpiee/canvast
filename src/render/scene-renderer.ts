@@ -30,7 +30,7 @@ import { LABEL_FONT } from "./item-label";
 import type { ItemLabel } from "./item-label";
 import { cropOf, hasShadow, isNeutral } from "../doc/adjust";
 import { drawAdjusted, drawBackdrop, drawOneColour } from "./adjust-shape";
-import { frameIsSmall, itemCorners, rotateHandleAt, selectionFrame } from "./selection-frame";
+import { frameIsSmall, itemCorners, rotateHandleAt, rotateStemFrom, selectionFrame } from "./selection-frame";
 
 export interface SceneTheme {
   selection: string;
@@ -1057,10 +1057,10 @@ function drawSelection(
         ctx.strokeRect(x - h / 2, y - h / 2, h, h);
       }
     if (turnable) {
-      const top: Pt = [(frame.corners[0][0] + frame.corners[1][0]) / 2, (frame.corners[0][1] + frame.corners[1][1]) / 2];
+      const from = rotateStemFrom(frame, handle);
       ctx.beginPath();
       ctx.moveTo(handle[0], handle[1]);
-      ctx.lineTo(top[0], top[1]);
+      ctx.lineTo(from[0], from[1]);
       ctx.stroke();
       ctx.beginPath();
       dot(ctx, theme, handle[0], handle[1], HANDLE_SIZE_PX / 2 + 1);
