@@ -412,7 +412,7 @@ test("film", async ({ scene: s }) => {
   const b = (await s.box([film!]))!;
   await s.tool("select");
   await s.p.mouse.click((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2);
-  await scrubTo(s, 0.85);
+  await scrubTo(s, 0.99); // (the last frame: the page whole, every balloon on it)
   await s.settle(1000);
   await s.shot("film", await s.around({ objects: [sheet, film!], els: [".media-scrub"], pad: 30 }));
 });
