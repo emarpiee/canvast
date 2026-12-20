@@ -214,7 +214,7 @@ test("path-tools", async ({ scene: s }) => {
   await s.canvas("Cover");
   // (a vector curve to set the words on: a path, not a pen stroke)
   const [path] = await s.svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200"><path d="M10 170 C 160 20, 440 20, 590 150" fill="none" stroke="#8fb3ff" stroke-width="3"/></svg>`, [720, 420], true);
-  const t = await s.text(470, 600, "Midnight walk", { size: 34, font: "cormorant garamond semibold", colour: "#f2efe8" });
+  const t = await s.text(470, 600, "Text along a curve", { size: 34, font: "cormorant garamond semibold", colour: "#f2efe8" });
   await s.select([path!, t]);
   await pathWith(s.p, "onpath");
   await s.select([t]);

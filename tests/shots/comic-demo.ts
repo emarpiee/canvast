@@ -122,7 +122,7 @@ export async function demoPage(s: Scene, layout: string, from: [number, number],
   const box = await Promise.all(panels.map(async (id) => (await s.box([id]))!));
   if (o.numbers) for (const [i, b] of box.entries()) {
     const [cx, cy] = at(b, 0.5, 0.5);
-    await s.text(cx - 14, cy - 30, String(i + 1), { size: 44, colour: "#8c96a3" });
+    await s.text(cx - 14, cy - 30, String(i + 1), { size: 44, colour: "#8c96a3", font: "comic neue" });
   }
   await s.select([]);
   return { page, panels, box };

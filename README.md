@@ -1016,9 +1016,9 @@ Light a drawing from one lamp, and give a picture the look of print.
 
 ### More vector tools
 
-Set a title along a curve for a cover.
+Set words along a curve.
 
-![The words Midnight walk set along a curved line, the Path tools menu open](docs/screenshots/path-tools.webp)
+![The words Text along a curve set along a curved line, the Path tools menu open](docs/screenshots/path-tools.webp)
 
 Recolour a drawing from a palette, and offset a path for a sticker's edge.
 

@@ -49,7 +49,7 @@ export const SHOTS: Record<string, ShotSpec> = {
   "palette": { section: "#styles", use: "Take the colours of a reference as a palette to paint with.", alt: "Take me back to November, NFT and, in the Styles panel, a palette of its main colours made from the picture" },
   "colour-picker": { section: "#the-colour-picker", use: "Match a colour by eye: mix a swatch until it sits beside a colour of the picture.", alt: "Random sketch, color study, a teal swatch beside it, and the colour picker open on the swatch's fill" },
   "text-on-path": { section: "#text", use: "Set a title along an arch over a picture, and slide it into place with its handles.", alt: "VALUE STUDY in Bangers set along an arch over Value study, its diamond handle on the arch named Start at, two arrows above the letters", pointer: true },
-  "path-tools": { section: "#more-vector-tools", use: "Set a title along a curve for a cover.", alt: "The words Midnight walk set along a curved line, the Path tools menu open" },
+  "path-tools": { section: "#more-vector-tools", use: "Set words along a curve.", alt: "The words Text along a curve set along a curved line, the Path tools menu open" },
 
   // Comics and storyboards
   "comic": { section: "#a-page-of-panels", use: "Lay out a comic page in panels and letter it with every kind of balloon.", alt: "A comic page made with the Panel tool, a wide panel over four, in plain tints, lettered with a caption box across the top, a speech balloon, a thought cloud, a burst shouting Shout! and a soft balloon, each tail pointing into its panel" },
