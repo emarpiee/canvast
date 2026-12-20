@@ -114,8 +114,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         box.dataset["testid"] = `painting-panel-${p.id}`;
         box.innerHTML = panelHtml({ title: p.title, body: "" });
         box.querySelector(".panel-body")!.append(made.panels[p.id]);
-        // view-state: (its × hides the panel; Panels on the bar or W shows it again)
-        box.querySelector("[data-close]")?.addEventListener("click", () => (box.hidden = true));
+        // commands: painting.showPanel (its × hides the panel; Panels on the bar or W shows it again)
+        box.querySelector("[data-close]")?.addEventListener("click", () => void commands.press("painting.showPanel", { panel: p.id, on: false }));
         dock.add(box, { id: `painting-${p.id}`, title: p.title, side: p.side, ...(p.id === "colour" ? { width: 268 } : {}) });
         boxes.set(p.id, box);
       }
@@ -140,7 +140,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     b.addEventListener("click", (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-panels]");
       if (!btn) return;
-      openMoreMenu(btn, [...boxes].map(([id, box]) => ({ label: box.querySelector("h2")?.textContent ?? id, icon: ICONS.panelRight, hint: box.hidden ? "Show it" : "Hide it", checked: !box.hidden, command: "painting.panel", run: () => void (box.hidden = !box.hidden) })), "Panels", { keepOpen: true });
+      openMoreMenu(btn, [...boxes].map(([id, box]) => ({ label: box.querySelector("h2")?.textContent ?? id, icon: ICONS.panelRight, hint: box.hidden ? "Show it" : "Hide it", checked: !box.hidden, command: "painting.showPanel", run: () => void commands.press("painting.showPanel", { panel: id }) })), "Panels", { keepOpen: true });
     });
   }
 
@@ -346,6 +346,17 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   });
   commands.setProvider("painting-view", (): Command[] => (!on() ? [] : [
     { id: "go.painting", group: "Navigate", kind: "navigate", title: "Painting view", hint: "Paint with pixels, brushes and layers", icon: ICONS.painting, risk: "edit", why: () => null, exec: () => (d.enterView(), { ok: true }) },
+    {
+      id: "painting.showPanel", group: "Painting", kind: "painting", title: "Painting panel", hint: "Show or hide a panel of the Painting view", icon: ICONS.panelRight, risk: "edit", why: () => null,
+      options: [{ name: "panel", type: "choice", doc: "brushes, colour, layers, versions or recorder", choices: ["brushes", "colour", "layers", "versions", "recorder"], required: true }, { name: "on", type: "boolean", doc: "shown (default: the other)" }],
+      exec: async (o) => {
+        await ensure();
+        const box = boxes.get(o["panel"] as PanelId);
+        if (!box) return { ok: false, error: '"panel" is brushes, colour, layers, versions or recorder.' };
+        box.hidden = typeof o["on"] === "boolean" ? !o["on"] : !box.hidden;
+        return { ok: true, what: box.hidden ? "hidden" : "shown" };
+      },
+    },
   ]));
 
   // ---- switched off: what was shown goes

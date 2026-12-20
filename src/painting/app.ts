@@ -717,10 +717,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       sx.closePath();
     }
   }
+  let fitted = false;
   function fit(): void {
     const p = painting;
     if (!p) return;
     const r = stage.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) return; // (not on the screen yet: fitted when it is)
+    fitted = true;
     const k = Math.min((r.width - 48) / p.width, (r.height - 48) / p.height);
     pose = { ...pose, cx: p.width / 2, cy: p.height / 2, zoom: clamp(Number.isFinite(k) && k > 0 ? k : 1, 0.02, 32) };
     redraw();
@@ -735,7 +738,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     pose.cy += by - ay;
     redraw();
   };
-  new ResizeObserver(() => redraw()).observe(stage);
+  new ResizeObserver(() => (fitted ? redraw() : fit())).observe(stage);
 
   // ---- painting with the pen
   let live: { s: StrokeSession; stab: Stabilizer; token: string; pointer: number; last: StrokePoint } | null = null;
@@ -1509,6 +1512,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       thumbs.clear();
       outside = null;
       p.onChange = onPainting;
+      fitted = false;
       recorder.reset(p);
       drawBrushes();
       drawRecorder();
@@ -1526,6 +1530,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         cancelStroke();
         closeRing();
       } else {
+        if (!fitted) requestAnimationFrame(fit);
         redraw();
         surface.focus({ preventScroll: true });
       }

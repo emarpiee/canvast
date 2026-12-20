@@ -50,7 +50,10 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
     for (const n of all) {
       if (n.kind !== "paint") continue;
       const c = makeCanvas(st.w, st.h), b = pics.get(n.id), f = st.files.get(n.id)!;
-      if (b) ctxOf(c).drawImage(b, f.x, f.y);
+      if (b) {
+        ctxOf(c).drawImage(b, f.x, f.y);
+        p.touched(n.id, { x0: f.x, y0: f.y, x1: f.x + b.width, y1: f.y + b.height });
+      }
       p.canvases.set(n.id, c);
     }
     p.active = st.active || [...all].reverse().find((n) => n.kind === "paint")!.id;

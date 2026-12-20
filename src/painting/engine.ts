@@ -125,6 +125,11 @@ export class Painting {
   peek: ReadonlySet<string> = new Set();
   private readonly dirty = new Map<string, Set<string>>();
   private groupPool: Canvas[] = [];
+  private scratchPair: [Canvas, Canvas] | null = null;
+  /** Two sheets of the painting's size a stroke paints on (made once, cleared where a stroke used them). */
+  scratch(): [Canvas, Canvas] {
+    return (this.scratchPair ??= [makeCanvas(this.width, this.height), makeCanvas(this.width, this.height)]);
+  }
 
   constructor(width: number, height: number, init?: (p: Painting) => void) {
     this.width = Math.max(1, Math.min(MAX_SIDE, Math.round(width)));
@@ -132,7 +137,8 @@ export class Painting {
     this.comp = makeCanvas(this.width, this.height);
     init?.(this);
     if (!this.active) this.active = [...walk(this.nodes)].reverse().find((n) => n.kind === "paint")?.id ?? "";
-    for (const n of walk(this.nodes)) if (n.kind === "paint") this.commitTiles(n, true);
+    // (only the squares that have paint are kept: an empty layer costs nothing but its canvas)
+    for (const n of walk(this.nodes)) if (n.kind === "paint" && this.dirty.has(n.id)) this.commitTiles(n);
     this.head = this.snapshot();
     this.recompose(null);
   }
@@ -144,6 +150,7 @@ export class Painting {
       const c = ctxOf(p.canvases.get(bg.id)!);
       c.fillStyle = paper;
       c.fillRect(0, 0, p.width, p.height);
+      p.touched(bg.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
       p.active = p.addPaintNode("Layer 1").id;
     });
   }
@@ -214,11 +221,11 @@ export class Painting {
     this.dirty.set(id, set);
   }
 
-  /** The layer's touched squares (or all when `all`) kept as new versions in its tile map. */
-  private commitTiles(n: LayerMeta, all = false): void {
+  /** The layer's touched squares kept as new versions in its tile map. */
+  private commitTiles(n: LayerMeta): void {
     const c = this.canvases.get(n.id);
     if (!c || !n.tiles) return;
-    const keys = all ? tilesIn(0, 0, this.width, this.height, this.width, this.height) : [...(this.dirty.get(n.id) ?? [])];
+    const keys = [...(this.dirty.get(n.id) ?? [])];
     for (const k of keys) {
       const [tx, ty] = tileOf(k);
       const w = Math.min(TILE, this.width - tx * TILE), h = Math.min(TILE, this.height - ty * TILE);
@@ -503,6 +510,7 @@ export class Painting {
     this.selBank.release(this.selVersion ?? undefined);
     this.canvases.clear();
     this.groupPool = [];
+    this.scratchPair = null;
   }
 
   /** How many versions of squares are kept (for the tests and the memory figure). */
@@ -619,8 +627,9 @@ export class StrokeSession {
 
   constructor(private readonly p: Painting, private readonly layer: LayerMeta, private readonly canvas: Canvas, private readonly style: StrokeStyle) {
     this.onLayer = style.brush.kind !== "paint" && !style.erase;
-    this.buf = this.onLayer ? null : makeCanvas(p.width, p.height);
-    this.shown = this.onLayer ? null : makeCanvas(p.width, p.height);
+    const [buf, shown] = this.onLayer ? [null, null] : p.scratch();
+    this.buf = buf;
+    this.shown = shown;
     this.tmp = makeCanvas(4, 4);
     if (this.shown) p.standIn({ id: layer.id, canvas: this.shown });
   }
@@ -801,12 +810,20 @@ export class StrokeSession {
   end(): Box | null {
     if (this.buf && this.box) this.putStroke(ctxOf(this.canvas), this.box);
     this.p.standIn(null);
+    this.wipe();
     return this.box;
+  }
+  /** The stroke's sheets cleared where it used them, for the next stroke. */
+  private wipe(): void {
+    const b = this.box;
+    if (!b) return;
+    for (const c of [this.buf, this.shown]) if (c) ctxOf(c).clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
   }
 
   /** Throw the stroke away: the layer as it was. */
   cancel(): void {
     this.p.standIn(null);
+    this.wipe();
     this.p.revert(this.layer.id);
   }
 
