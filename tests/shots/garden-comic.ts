@@ -99,3 +99,37 @@ export const at = (b: Box, x: number, y: number): [number, number] => [b.minX + 
 export const part = (b: Box, x0: number, y0: number, x1: number, y1: number): Rect => [...at(b, x0, y0), ...at(b, x1, y1)] as Rect;
 
 export const SKY = "#cfe8f3", GRASS = "#9ccc8a", SUN = "#f6d55c", WARM = "#f7e2b0";
+
+/** The story's page: four panels drawn with the Panel tool, the sky and the ground as shapes, the cat, the bird and the dog of Flowers
+ * and pets among its flowers. The page, its panels, and each panel's box on the screen. */
+export async function story(s: Scene): Promise<{ page: string; panels: string[]; box: Box[]; g: Garden }> {
+  const g = await garden(s);
+  const { page, panels } = await panelPage(s, "four", [300, 112], [1140, 792]);
+  const box = await Promise.all(panels.map(async (id) => (await s.box([id]))!));
+  for (const [i, id] of panels.entries()) await s.paint(id, "fill", i === 2 ? WARM : SKY);
+  const sun = (b: Box, x: number, y: number, r: number): [number, number, number, number] => { const [cx, cy] = at(b, x, y), k = r * (b.maxX - b.minX); return [cx - k, cy - k, cx + k, cy + k]; };
+  // 1. Sunday in the garden: the sun, the grass, three flowers and the cat
+  let b = box[0]!;
+  await g.shape("ellipse", sun(b, 0.85, 0.2, 0.07), SUN);
+  await g.shape("rect", part(b, -0.02, 0.74, 1.02, 1.03), GRASS);
+  await g.motif("Tulip", part(b, 0.5, 0.46, 0.63, 0.8));
+  await g.motif("Lavender", part(b, 0.65, 0.42, 0.78, 0.8));
+  await g.motif("Tulip", part(b, 0.8, 0.5, 0.93, 0.8));
+  await g.motif("A1 cat red", part(b, 0.06, 0.28, 0.44, 0.92));
+  // 2. the bird on its branch, turned to the cat's side
+  b = box[1]!;
+  await g.shape("rect", part(b, -0.02, 0.86, 1.02, 1.03), GRASS);
+  await g.motif("Rose", part(b, 0.7, 0.64, 0.9, 0.9));
+  await g.motif("D1 bird blue", part(b, 0.06, 0.3, 0.56, 0.86), true);
+  // 3. the cat, close up
+  b = box[2]!;
+  await g.motif("A1 cat red", part(b, 0.06, 0.14, 0.6, 1.12));
+  // 4. the dog runs in; the cat at the side
+  b = box[3]!;
+  await g.shape("rect", part(b, -0.02, 0.8, 1.02, 1.03), GRASS);
+  await g.motif("Lavender", part(b, 0.88, 0.5, 0.98, 0.84));
+  await g.motif("A1 cat red", part(b, 0.62, 0.48, 0.86, 0.9));
+  await g.motif("C2 dog yellow", part(b, 0.03, 0.42, 0.52, 0.9));
+  await s.select([]);
+  return { page, panels, box, g };
+}

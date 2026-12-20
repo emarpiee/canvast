@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { boolWith, chooseInMenu, maskWith, setPenColour } from "../../../tests/e2e/harness";
 import { test, expect, ART, artFiles, type Scene, type Box } from "../../../tests/shots/scene";
 import { COVER, comicPage, drawing } from "../../../tests/shots/comic-art";
+import { story, part, at } from "../../../tests/shots/garden-comic";
 import { FLOWERS_SHEET, PETS_SHEET, flowersAndPets, petsAway } from "../../../tests/shots/patterns";
 
 const OUT = resolve(process.env["MOTION_OUT"] ?? "docs/media/footage");
@@ -338,9 +339,9 @@ test("guides", async ({ scene: s }) => {
   r.save({ box: b });
 });
 
-// ---------- 5. the drawn comic's page (comic-art.ts): three balloons already lettered, the fourth drawn, written and pointed live ----------
+// ---------- 5. "In the garden", the comic made only with canvast's tools (garden-comic.ts): three balloons already lettered, the fourth drawn, written and pointed live ----------
 type Kind = "" | "speech" | "thought" | "shout" | "caption";
-interface Balloon { box: [number, number, number, number]; words: string; kind?: Kind; tip?: Pt; fill?: string; size?: number; font?: string }
+interface Balloon { box: [number, number, number, number]; words: string; kind?: Kind; tip?: Pt; noTail?: boolean; fill?: string; size?: number; font?: string }
 async function balloon(s: Scene, b: Balloon, r?: Rec): Promise<string> {
   const p = s.p;
   const cam = await p.evaluate(() => window.__canvastDebug.camera());
@@ -358,6 +359,10 @@ async function balloon(s: Scene, b: Balloon, r?: Rec): Promise<string> {
     await (await s.control("[data-bln='preset']")).selectOption(b.kind);
     if (r) await r.snap();
     await p.keyboard.press("Escape"); // (its options closed: the words are typed next)
+  }
+  if (b.noTail) { // (a caption box has none: the Tail chip's Remove tail)
+    await (await s.control('[data-bl="deltail"]')).click();
+    await p.keyboard.press("Escape");
   }
   await p.mouse.dblclick((x0 + x1) / 2, (y0 + y1) / 2);
   await p.waitForFunction(() => document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable);
@@ -395,27 +400,22 @@ async function balloon(s: Scene, b: Balloon, r?: Rec): Promise<string> {
 
 
 test("comic", async ({ scene: s }) => {
+  test.setTimeout(420_000); // (Flowers and pets imported, then each piece copied, sized and placed)
   await look(s, { theme: "dark", hue: 210 });
   await s.fonts();
-  await s.canvas("Page 1");
-  const { page: pg, panels } = await comicPage(s);
-  const on = async (i: number): Promise<Box> => { await s.fit([pg], 0.88); return (await s.box(panels[i]!))!; };
-  let b = await on(0);
-  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.5, 0.2)] as Balloon["box"], words: "THE RAIN STOPPED AT MIDNIGHT.", kind: "caption", fill: "#f3e3a6", size: 15 });
-  b = await on(1);
-  await balloon(s, { box: [...inside(b, 0.66, 0.05), ...inside(b, 0.97, 0.36)] as Balloon["box"], words: "MILO? WHERE ARE YOU?", kind: "speech", tip: inside(b, 0.47, 0.44), size: 15 });
-  b = await on(2);
-  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.44, 0.2)] as Balloon["box"], words: "ON THE FENCE, TWO EYES.", kind: "caption", fill: "#f3e3a6", size: 15 });
-  b = await on(3);
+  const { page: pg, panels, box } = await story(s);
+  await balloon(s, { box: part(box[0]!, 0.03, 0.04, 0.7, 0.18), words: "SUNDAY IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 16 });
+  await balloon(s, { box: part(box[1]!, 0.56, 0.06, 0.97, 0.32), words: "TWEET! TWEET!", kind: "speech", tip: at(box[1]!, 0.5, 0.44), size: 18 });
+  await balloon(s, { box: part(box[2]!, 0.56, 0.06, 0.96, 0.36), words: "LUNCH...?", kind: "thought", tip: at(box[2]!, 0.44, 0.3), size: 18 });
+  const b = box[3]!;
   const r = new Rec(s, "comic");
   await r.quiet();
   await r.move(1200, 800);
   await r.hold(2);
-  await balloon(s, { box: [...inside(b, 0.58, 0.04), ...inside(b, 0.97, 0.46)] as Balloon["box"], words: "HOLD ON!", kind: "shout", tip: inside(b, 0.42, 0.68), font: "bangers", size: 30 }, r);
+  await balloon(s, { box: part(b, 0.46, 0.03, 0.98, 0.42), words: "NOT TODAY!", kind: "shout", tip: at(b, 0.47, 0.48), font: "bangers", size: 26 }, r);
   r.ptr = null;
-  await s.fit([pg], 0.88);
   await r.hold(3);
-  r.save({ page: await s.box([pg]), panel: await s.box(panels[3]!) });
+  r.save({ page: await s.box([pg]), panel: await s.box([panels[3]!]) });
 });
 
 // ---------- 6. the Library: the collection in folders, searched as it is typed, then a card's info ----------
