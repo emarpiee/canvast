@@ -440,6 +440,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.selectNone");
     await undoable("a layer in a blending mode", () => command(p, "painting.layerBlendNew", { blend: "screen" }));
     await undoable("delete", () => command(p, "painting.layerDelete"));
+    await command(p, "painting.layerPick", { layer: (await state(p)).layers.find((l) => l.kind === "paint" && l.name !== "Paper")!.id });
     await command(p, "painting.checkpoint", { name: "a" });
     await stroke(p, [[100, 400, 1], [400, 100, 1]], { colour: "#00ffff" });
     const cp = (await state(p)).checkpoints[0]!.id;
