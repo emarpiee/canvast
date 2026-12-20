@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { command, setPenColour } from "../e2e/harness";
 import { test, expect, artFiles, type Scene } from "./scene";
+import { CLIP, comicPage, coverClip } from "./comic-art";
 
 /** A command as the palette or an agent runs it; what it made. */
 async function run(s: Scene, id: string, options: Record<string, unknown> = {}): Promise<string[]> {
@@ -383,17 +384,12 @@ test("view-turn", async ({ scene: s }) => {
 
 /** A finished sheet: a study and its title on it. */
 async function finished(s: Scene): Promise<string> {
+  // (the comic's page, drawn by the scripts: a page sheet with four panels; comic-art.ts)
   await s.fonts();
-  const [h] = await s.art("colour-november_room");
-  await s.canvas("Poster");
-  const [pic] = await s.place([h!]);
-  await s.fit([pic!], 0.5);
-  const b = (await s.box([pic!]))!;
-  const title = await s.text(b.minX, b.maxY + 20, "TAKE ME BACK TO NOVEMBER", { size: 30, font: "bangers", colour: "#2a2420" });
-  await s.select([pic!, title]);
-  await s.command("Put the selection on a sheet");
-  await expect.poll(async () => (await s.objects()).some((o) => o.container)).toBe(true);
-  return (await s.objects()).find((o) => o.container)!.id;
+  await s.canvas("Page 1");
+  const { page } = await comicPage(s);
+  await s.fit([page], 0.6);
+  return page;
 }
 
 test("print-export", async ({ scene: s }) => {
@@ -466,12 +462,10 @@ test("layers-follow", async ({ scene: s }) => {
 
 test("media-copy-frame", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 50 });
-  const dir = mkdtempSync(join(tmpdir(), "cv-clip-"));
-  const clip = join(dir, "november_room_push_in.webm");
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("colour-november_room")[0]!), "-vf", "scale=-2:1300,pad=1920:1440:(ow-iw)/2:(oh-ih)/2:color=0x16130f,zoompan=z='1+on*0.0006':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
+  const clip = await coverClip(s.p);
   const h = await s.library([clip]);
   await s.canvas("Animatic");
-  const [id] = await s.place([h["november_room_push_in.webm"]!]);
+  const [id] = await s.place([h[CLIP]!]);
   await s.fit([id!], 0.5);
   const b = (await s.box([id!]))!;
   await s.tool("select");

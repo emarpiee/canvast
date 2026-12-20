@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { boolWith, chooseInMenu, maskWith, setPenColour } from "../../../tests/e2e/harness";
 import { test, expect, ART, artFiles, type Scene, type Box } from "../../../tests/shots/scene";
+import { COVER, comicPage, drawing } from "../../../tests/shots/comic-art";
 
 const OUT = resolve(process.env["MOTION_OUT"] ?? "docs/media/footage");
 type Pt = [number, number];
@@ -335,7 +336,7 @@ test("guides", async ({ scene: s }) => {
   r.save({ box: b });
 });
 
-// ---------- 5. a comic page: three balloons already lettered, the fourth drawn, written and pointed live ----------
+// ---------- 5. the drawn comic's page (comic-art.ts): three balloons already lettered, the fourth drawn, written and pointed live ----------
 type Kind = "" | "speech" | "thought" | "shout" | "caption";
 interface Balloon { box: [number, number, number, number]; words: string; kind?: Kind; tip?: Pt; fill?: string; size?: number; font?: string }
 async function balloon(s: Scene, b: Balloon, r?: Rec): Promise<string> {
@@ -390,41 +391,29 @@ async function balloon(s: Scene, b: Balloon, r?: Rec): Promise<string> {
   return id;
 }
 
-async function comicPage(s: Scene): Promise<{ page: string; panels: string[] }> {
-  const art = await s.art("colour-november_room", "pencil-reader_with_book", "mspaint-beanie_smoker", "pencil-scribble_figure");
-  const panels = await s.placeRow(art, 30);
-  await s.select(panels);
-  await chooseInMenu(s.p, "arrangemenu", "grid:stack");
-  await chooseInMenu(s.p, "sheetmenu", "puton");
-  await expect.poll(async () => (await s.objects()).some((o) => o.container)).toBe(true);
-  const pg = (await s.objects()).find((o) => o.container)!.id;
-  await s.paint(pg, "fill", "#fbf8f1");
-  await s.select([]);
-  return { page: pg, panels };
-}
 
 test("comic", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 210 });
   await s.fonts();
   await s.canvas("Page 1");
   const { page: pg, panels } = await comicPage(s);
-  const on = async (i: number): Promise<Box> => { await s.fit([pg], 0.88); return (await s.box([panels[i]!]))!; };
+  const on = async (i: number): Promise<Box> => { await s.fit([pg], 0.88); return (await s.box(panels[i]!))!; };
   let b = await on(0);
-  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.5, 0.2)] as Balloon["box"], words: "NOVEMBER. THE ROOM STAYS WARM.", kind: "caption", fill: "#f3e3a6", size: 15 });
+  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.5, 0.2)] as Balloon["box"], words: "THE RAIN STOPPED AT MIDNIGHT.", kind: "caption", fill: "#f3e3a6", size: 15 });
   b = await on(1);
-  await balloon(s, { box: [...inside(b, 0.5, 0.05), ...inside(b, 0.96, 0.33)] as Balloon["box"], words: "ONE MORE CHAPTER.", kind: "speech", tip: inside(b, 0.55, 0.4), size: 15 });
+  await balloon(s, { box: [...inside(b, 0.66, 0.05), ...inside(b, 0.97, 0.36)] as Balloon["box"], words: "MILO? WHERE ARE YOU?", kind: "speech", tip: inside(b, 0.47, 0.44), size: 15 });
   b = await on(2);
-  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.45, 0.18)] as Balloon["box"], words: "OUTSIDE, THE FIRST SNOW.", kind: "caption", fill: "#f3e3a6", size: 15 });
+  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.44, 0.2)] as Balloon["box"], words: "ON THE FENCE, TWO EYES.", kind: "caption", fill: "#f3e3a6", size: 15 });
   b = await on(3);
   const r = new Rec(s, "comic");
   await r.quiet();
   await r.move(1200, 800);
   await r.hold(2);
-  await balloon(s, { box: [...inside(b, 0.5, 0.03), ...inside(b, 0.97, 0.42)] as Balloon["box"], words: "HOLD ON!", kind: "shout", tip: inside(b, 0.42, 0.7), font: "bangers", size: 30 }, r);
+  await balloon(s, { box: [...inside(b, 0.58, 0.04), ...inside(b, 0.97, 0.46)] as Balloon["box"], words: "HOLD ON!", kind: "shout", tip: inside(b, 0.42, 0.68), font: "bangers", size: 30 }, r);
   r.ptr = null;
   await s.fit([pg], 0.88);
   await r.hold(3);
-  r.save({ page: await s.box([pg]), panel: await s.box([panels[3]!]) });
+  r.save({ page: await s.box([pg]), panel: await s.box(panels[3]!) });
 });
 
 // ---------- 6. the Library: the collection in folders, searched as it is typed, then a card's info ----------
@@ -874,18 +863,17 @@ test("picker", async ({ scene: s }) => {
 test("title", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 220 });
   await s.fonts();
-  const [h] = await s.art("mspaint-beanie_smoker");
   await s.canvas("Cover");
-  const [pic] = await s.place([h!]);
-  await s.fit([pic!], 0.6, [0.5, 0.58]);
-  const b = (await s.box([pic!]))!;
-  await s.text(b.minX, b.minY - 46, "a story told in four pictures", { size: 26, font: "cormorant garamond semibold italic", colour: "#e9dfc8" });
+  const pic = await drawing(s, COVER, 400);
+  await s.fit(pic, 0.6, [0.5, 0.58]);
+  const b = (await s.box(pic))!;
+  await s.text(b.minX, b.minY - 46, "a short story in pictures", { size: 26, font: "cormorant garamond semibold italic", colour: "#e9dfc8" });
   await startText(s, b.minX, b.minY - 140, { size: 72, font: "bangers", colour: "#f4efe6" });
   const r = new Rec(s, "title");
   await r.quiet();
   r.ptr = [b.minX, b.minY - 120];
   await r.hold(1);
-  await r.type("FIRST SNOW", 1);
+  await r.type("MIDNIGHT WALK", 1);
   await endText(s);
   r.ptr = null;
   await r.hold(3);
@@ -1012,20 +1000,8 @@ test("model", async ({ scene: s }) => {
 // ---------- export: a page of four pictures, the Export dialog ----------
 test("export", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 220 });
-  const art = await s.art("colour-november_room", "pencil-reader_with_book", "mspaint-beanie_smoker", "pencil-scribble_figure");
   await s.canvas("Page 1");
-  const ids = await s.place(art);
-  await s.fit(ids, 0.6);
-  await s.select(ids);
-  await s.p.keyboard.press("Shift+A");
-  await expect.poll(async () => (await s.objects()).some((o) => o.container)).toBe(true);
-  const pg = (await s.objects()).find((o) => o.container)!.id;
-  await s.select([pg]);
-  await (await s.control('[data-layout-flow="grid"]')).click();
-  const cols = await s.control("[data-layout-columns]");
-  await cols.fill("2");
-  await cols.press("Enter");
-  await s.p.keyboard.press("Escape");
+  const { page: pg } = await comicPage(s);
   await s.fit([pg], 0.6);
   await s.select([pg]);
   const r = new Rec(s, "export");
@@ -1262,21 +1238,20 @@ test("objfill", async ({ scene: s }) => {
   r.save();
 });
 
-// ---------- perspective by hand: a study laid onto a wall going away ----------
+// ---------- perspective by hand: the comic's cover laid onto a wall going away, as a poster ----------
 test("persp", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 200 });
   await s.canvas("Street");
   await s.svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520"><path d="M60 20 L 700 150 L 700 400 L 60 510 Z" fill="#7a6a5a" stroke="#3b3028" stroke-width="3"/><path d="M60 510 L 700 400 L 900 420 L 900 520 L 0 520 Z" fill="#4a4038"/></svg>`, [720, 450], true);
-  const [h] = await s.art("mspaint-beanie_smoker");
-  const [pic] = await s.place([h!]);
-  await s.fit([pic!], 0.4, [0.4, 0.47]);
-  await s.select([pic!]);
+  const pic = await drawing(s, COVER, 300); // (the comic's cover, drawn by the scripts, as a poster)
+  await s.fit(pic, 0.4, [0.4, 0.47]);
+  await s.select(pic);
   const r = new Rec(s, "persp");
   await r.quiet();
   await r.hold(2);
   await cmd(s, "item.perspective");
   await r.snap({ pop: 1 }, 400);
-  const b = (await s.box([pic!]))!;
+  const b = (await s.box(pic))!;
   const hgt = b.maxY - b.minY;
   await r.drag([b.maxX, b.minY], [b.maxX, b.minY + hgt * 0.2], 10, 2);
   await r.drag([b.maxX, b.maxY], [b.maxX, b.maxY - hgt * 0.16], 10, 2);

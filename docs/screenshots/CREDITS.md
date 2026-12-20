@@ -44,9 +44,10 @@ Every study is **by @emarpiee**, the developer of canvast: personal studies from
 | What | Where it comes from |
 | --- | --- |
 | Drawings, shapes, patterns, guides, lettered balloons, text and comic pages | Made by the tests through the app, as a person would |
+| *Midnight walk*, the comic in the comic, balloon, cover, print and film pictures and the animation (its four panels and its cover) | Drawn as SVG by `tests/shots/comic-art.ts` and pasted into the app; no one's artwork. The studies are never used as comic panels |
 | Notes, names, folders, tags and boards (study notes on a colour study of pears, a made-up picture book) | Written by the tests; facts about a study come from `art.json`; they describe no real person or project |
 | The deep-zoom showcase | `showcase.canvast`, built by `scripts/showcase/build.mjs` |
-| The PDF handout and the 3D vase in the viewer shots, the camera pan clip | Generated in code by `tests/shots/views.shot.ts` and `tests/shots/boards.shot.ts` (the clip with ffmpeg, from a study above) |
+| The PDF handout and the 3D vase in the viewer shots, the camera clip | Generated in code by `tests/shots/views.shot.ts` and `tests/shots/comic-art.ts` (the clip with ffmpeg, from the drawn cover) |
 | The art files (`.ora`, `.kra`) and the smaller copy for *Similar pictures* | Made from the studies above |
 
 ## Fonts

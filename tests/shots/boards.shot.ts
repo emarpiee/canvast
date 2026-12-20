@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { alignWith, arrangeWith, chooseInMenu, setPenColour } from "../e2e/harness";
 import { test, expect, artFiles, type Scene } from "./scene";
+import { CLIP, coverClip } from "./comic-art";
 
 /** A freehand line through these screen points (the Pen must be on). */
 async function line(s: Scene, pts: Array<[number, number]>): Promise<void> {
@@ -371,13 +372,11 @@ test("canvas-tags", async ({ scene: s }) => {
 
 test("media", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 50 });
-  // (a camera move planned for an animatic: a slow pan across the illustration, made here with ffmpeg)
-  const dir = mkdtempSync(join(tmpdir(), "cv-clip-"));
-  const clip = join(dir, "november_room_push_in.webm");
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("colour-november_room")[0]!), "-vf", "scale=-2:1300,pad=1920:1440:(ow-iw)/2:(oh-ih)/2:color=0x16130f,zoompan=z='1+on*0.0006':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
+  // (a camera move planned for an animatic: a slow push in on the drawn cover, made here with ffmpeg)
+  const clip = await coverClip(s.p);
   const h = await s.library([clip]);
   await s.canvas("Animatic");
-  const [id] = await s.place([h["november_room_push_in.webm"]!]);
+  const [id] = await s.place([h[CLIP]!]);
   await s.fit([id!], 0.5);
   const b = (await s.box([id!]))!;
   await s.tool("select");
@@ -391,12 +390,10 @@ test("media", async ({ scene: s }) => {
 
 test("extract-frame", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 50 });
-  const dir = mkdtempSync(join(tmpdir(), "cv-clip-"));
-  const clip = join(dir, "november_room_push_in.webm");
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("colour-november_room")[0]!), "-vf", "scale=-2:1300,pad=1920:1440:(ow-iw)/2:(oh-ih)/2:color=0x16130f,zoompan=z='1+on*0.0006':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
+  const clip = await coverClip(s.p);
   const h = await s.library([clip]);
   await s.canvas("Animatic");
-  const [id] = await s.place([h["november_room_push_in.webm"]!]);
+  const [id] = await s.place([h[CLIP]!]);
   await s.fit([id!], 0.42, [0.36, 0.5]);
   const b = (await s.box([id!]))!;
   await s.tool("select");

@@ -380,17 +380,17 @@ Give a flat colour a surface: wood, brick or paper.
 
 Videos, audio and animated GIFs play on the canvas, with a player right under the object.
 
-Plan a camera move for an animatic: a slow push in on an illustration, the whole picture in view, played on the board.
+Plan a camera move for an animatic: a slow push in on a drawn scene, the whole picture in view, played on the board.
 
-![A clip of a slow camera push in on an illustration of a room playing on the canvas, its player bar below it](docs/screenshots/media.webp)
+![A clip of a slow camera push in on a drawn night scene of a child and a cat under a big moon playing on the canvas, its player bar below it](docs/screenshots/media.webp)
 
 Keep a key frame of a clip as a still picture, to draw from or to place in a storyboard.
 
-![A camera push in on an illustration of a room as a clip on the canvas, and beside it the frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
+![A camera push in on a drawn night scene of a child and a cat under a big moon as a clip on the canvas, and beside it the frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
 
 Copy the frame you see to paste it into another app.
 
-![A clip of a camera push in on an illustration of a room on the canvas, the pointer on the Copy this frame button of its player](docs/screenshots/media-copy-frame.webp)
+![A clip of a camera push in on a drawn night scene of a child and a cat under a big moon on the canvas, the pointer on the Copy this frame button of its player](docs/screenshots/media-copy-frame.webp)
 
 | Player control | What it does |
 | --- | --- |
@@ -1050,9 +1050,9 @@ Pages and panels are [sheets](#sheets) with real ratios, laid out by [auto layou
 
 ### A page of panels
 
-Lay out a comic page from four pictures and letter it.
+Lay out a comic page of four panels and letter it.
 
-![A comic page of four panels from four studies: a room with the caption November. The room stays warm.; a man reading with a balloon saying One more chapter.; a man in a beanie in the snow with the caption Outside, the first snow.; and a figure with a shout, Wait for me!](docs/screenshots/comic.webp)
+![A comic page of four drawn panels, Midnight walk: rooftops at night with the caption The rain stopped at midnight.; a child in a yellow raincoat under a street lamp, a balloon saying Milo? Where are you?; a black cat on a fence with the caption On the fence, two eyes.; and the child's face in close-up with a burst, There you are!](docs/screenshots/comic.webp)
 
 | Step | How |
 | --- | --- |
@@ -1088,7 +1088,7 @@ Pick the balloon that fits the line: speech, thought, a shout or a caption box.
 
 Point a balloon's tail at the speaker.
 
-![A speech balloon over a colour study of an old man in a cowboy hat, saying Rain by sundown., its tail pointing at him, selected with its handles, its Tail chip's options open](docs/screenshots/balloons.webp)
+![A speech balloon in a drawn panel of a child in a yellow raincoat under a street lamp, saying Milo? Where are you?, its tail pointing at the child, selected with its handles, its Tail chip's options open](docs/screenshots/balloons.webp)
 
 | Part | What you can do |
 | --- | --- |
@@ -1113,7 +1113,7 @@ Press `T`, click and type. Text is stored as Markdown, and you can zoom into a l
 
 Set a cover's type: a title and a subtitle in fonts of your own.
 
-![An illustration of a room with the title NOVEMBER being set in Bangers above it and a subtitle in Cormorant Garamond italic under it, the title's format bar between them](docs/screenshots/text.webp)
+![A drawn cover of a child and a cat on a wall under a big moon, with the title MIDNIGHT WALK being set in Bangers above it and a subtitle in Cormorant Garamond italic under it, the title's format bar between them](docs/screenshots/text.webp)
 
 | Making text | |
 | --- | --- |
@@ -2144,13 +2144,13 @@ Export several pictures at once: leave some out, name the files by a pattern, an
 
 Send a poster to a print shop, or show how a drawing came together. Select one sheet, then **Export** in the Actions bar; both files go into the library.
 
-Send a poster to a print shop: one sheet exported as a PDF with bleed and crop marks.
+Send a comic page to a print shop: one sheet exported as a PDF with bleed and crop marks.
 
-![A poster on a sheet, an illustration of a room titled TAKE ME BACK TO NOVEMBER, selected with the Export menu open on Export for print and Film a drawing](docs/screenshots/print-export.webp)
+![A comic page of four drawn panels on its sheet, selected with the Export menu open on Export for print and Film a drawing](docs/screenshots/print-export.webp)
 
-Show how a drawing came together: the sheet filmed as it is built up.
+Show how a page came together: the sheet filmed as it is built up, panel by panel.
 
-![A poster's sheet and, beside it, the film made of it: the video placed on the canvas, its player half way through](docs/screenshots/film.webp)
+![A comic page's sheet and, beside it, the film made of it: the video placed on the canvas, its player half way through, part of the page built so far](docs/screenshots/film.webp)
 
 | | |
 | --- | --- |
