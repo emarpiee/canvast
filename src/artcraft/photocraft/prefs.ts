@@ -15,6 +15,13 @@ export function applySwitches(hidden: readonly string[], switches: Readonly<Reco
   return out;
 }
 
+/**
+ * Keys no keyboard of a person sends, given to its File › Open and File › Place Embedded as extra keys (its own keys stay) for a start:
+ * canvast presses them to hand it files (frame.ts), as a person choosing them in its file picker would. A file dropped on its page opens
+ * twice in 0.24 (its issue #24251), so files go this way. Taken out of what is kept (state.ts).
+ */
+export const FILE_KEYS = [{ command: "file.open", key: "F14" }, { command: "file.placeEmbedded", key: "F15" }] as const;
+
 /** The preferences text PhotoCraft finds when it starts, from what it saved last (null or unreadable: none yet). */
 export function preparePrefs(saved: string | null, menus: Readonly<Record<string, boolean>>, tools: Readonly<Record<string, boolean>>, keys: ReadonlyArray<{ command: string; key: string }> = []): string {
   let p: Json = {};
@@ -26,6 +33,7 @@ export function preparePrefs(saved: string | null, menus: Readonly<Record<string
   const m = obj(p["menus"]);
   const t = obj(p["toolbar"]);
   const files = obj(p["fileHandling"]);
+  const alternates = obj(p["alternateShortcuts"]);
   return JSON.stringify({
     ...p,
     // (a file of its first version has an older default for one key: a new file is written as its current version)
@@ -34,6 +42,7 @@ export function preparePrefs(saved: string | null, menus: Readonly<Record<string
     toolbar: { ...t, hidden: applySwitches(strings(t["hidden"]), tools) },
     fileHandling: { ...files, recentFiles: [] },
     ...(keys.length ? { shortcuts: { ...obj(p["shortcuts"]), ...Object.fromEntries(keys.map((k) => [k.command, k.key])) } } : {}),
+    alternateShortcuts: { ...alternates, ...Object.fromEntries(FILE_KEYS.map((k) => [k.command, [...strings(alternates[k.command]).filter((x) => x !== k.key), k.key]])) },
   });
 }
 

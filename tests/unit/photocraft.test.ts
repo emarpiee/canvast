@@ -81,6 +81,15 @@ describe("PhotoCraft's preferences as canvast leaves them", () => {
     expect(p.fileHandling).toEqual({ recentFiles: [], recentFileCount: 10 });
     expect(JSON.parse(preparePrefs("not json", {}, {})).version).toBe(2);
   });
+
+  it("gives its File › Open and Place Embedded a spare key each while it runs (how canvast hands it files), and keeps none of them", () => {
+    const saved = JSON.stringify({ version: 2, alternateShortcuts: { "file.open": ["Ctrl+Shift+O"] } });
+    const p = JSON.parse(preparePrefs(saved, {}, {}));
+    expect(p.alternateShortcuts).toEqual({ "file.open": ["Ctrl+Shift+O", "F14"], "file.placeEmbedded": ["F15"] });
+    expect(JSON.parse(preparePrefs(JSON.stringify(p), {}, {})).alternateShortcuts["file.open"]).toEqual(["Ctrl+Shift+O", "F14"]);
+    const kept = JSON.parse(withoutHelperKeys(JSON.stringify(p), {}));
+    expect(kept.alternateShortcuts).toEqual({ "file.open": ["Ctrl+Shift+O"] });
+  });
 });
 
 describe("PhotoCraft's released code as one inline module", () => {

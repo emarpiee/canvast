@@ -4,7 +4,7 @@ import type { SettingsStore } from "../../settings/settings";
 import type { Session } from "../../app/session";
 import { fileInLibrary } from "../../app/library-filing";
 import { readZip, writeZip } from "../../storage/zip";
-import { PREFS_KEY, THEME_ACTION, themeAction, themeKeys, withThemeAction } from "./prefs";
+import { FILE_KEYS, PREFS_KEY, THEME_ACTION, themeAction, themeKeys, withThemeAction } from "./prefs";
 import { readPresets, writePresets } from "./presets";
 import type { ActionKeys, PresetFile } from "./presets";
 
@@ -54,8 +54,14 @@ export function withoutHelperKeys(text: string, helper: Readonly<Record<string, 
     const p = JSON.parse(text) as { shortcuts?: Record<string, string>; alternateShortcuts?: Record<string, unknown> };
     if (!p.shortcuts && !p.alternateShortcuts) return text;
     const out = { ...p };
-    if (p.shortcuts) out.shortcuts = Object.fromEntries(Object.entries(p.shortcuts).filter(([id, key]) => helper[id] !== key && id !== THEME_PLAY));
-    if (p.alternateShortcuts) out.alternateShortcuts = Object.fromEntries(Object.entries(p.alternateShortcuts).filter(([id]) => id !== THEME_PLAY));
+    const fileKey = (id: string): string | undefined => FILE_KEYS.find((k) => k.command === id)?.key;
+    if (p.shortcuts) out.shortcuts = Object.fromEntries(Object.entries(p.shortcuts).filter(([id, key]) => helper[id] !== key && id !== THEME_PLAY && fileKey(id) !== key));
+    if (p.alternateShortcuts)
+      out.alternateShortcuts = Object.fromEntries(Object.entries(p.alternateShortcuts).filter(([id]) => id !== THEME_PLAY).flatMap(([id, keys]): Array<[string, unknown]> => {
+        if (!fileKey(id) || !Array.isArray(keys)) return [[id, keys]];
+        const left = keys.filter((k) => k !== fileKey(id));
+        return left.length ? [[id, left]] : [];
+      }));
     return JSON.stringify(out);
   } catch {
     return text;

@@ -1,7 +1,7 @@
 import { PHOTOCRAFT_FEATURES } from "./features";
 import type { PhotoCraftFeatures } from "./features";
 import { photoCraftPayload, photoCraftWasm } from "./payload";
-import { PREFS_KEY, preparePrefs, themeIs, themeKeys, themeWanted } from "./prefs";
+import { FILE_KEYS, PREFS_KEY, preparePrefs, themeIs, themeKeys, themeWanted } from "./prefs";
 
 /**
  * PhotoCraft running in a frame of its own (same origin, no address: the page's security policy holds in it too, so it can reach no
@@ -120,32 +120,44 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   };
   win.open = (): null => null;
 
-  // ---- its file picker: the library chooser instead
-  if (features.bridge.openFromLibrary) {
-    const handled = new WeakSet<HTMLInputElement>();
-    const pickFor = (input: HTMLInputElement): void => {
-      if (handled.has(input)) return;
+  // ---- its file picker: the files canvast hands it (`handOver`), else the library chooser
+  /** Files to give its next file picker (File › Open or Place, pressed by canvast), and what to do once it took them. */
+  let handing: { files: readonly File[]; took: () => void } | null = null;
+  const handled = new WeakSet<HTMLInputElement>();
+  const answer = async (input: HTMLInputElement, files: readonly File[] | null): Promise<void> => {
+    if (destroyed) return;
+    if (!files?.length) return void input.dispatchEvent(new win.Event("cancel"));
+    const dt = new win.DataTransfer();
+    for (const f of files) dt.items.add(new win.File([new win.Uint8Array(await f.arrayBuffer())], f.name, { type: f.type, lastModified: f.lastModified }));
+    input.files = dt.files;
+    input.dispatchEvent(new win.Event("change"));
+  };
+  /** Whether canvast answers this picker: files it hands over, or the library's chooser. */
+  const pickFor = (input: HTMLInputElement): boolean => {
+    if (handled.has(input)) return true;
+    if (handing) {
+      const h = handing;
+      handing = null;
       handled.add(input);
-      void host.pick(input.accept, input.multiple).then(async (files) => {
-        if (destroyed) return;
-        if (!files?.length) return void input.dispatchEvent(new win.Event("cancel"));
-        const dt = new win.DataTransfer();
-        for (const f of files) dt.items.add(new win.File([new win.Uint8Array(await f.arrayBuffer())], f.name, { type: f.type, lastModified: f.lastModified }));
-        input.files = dt.files;
-        input.dispatchEvent(new win.Event("change"));
-      }, () => input.dispatchEvent(new win.Event("cancel")));
-    };
-    const inputClick = win.HTMLInputElement.prototype.click;
-    win.HTMLInputElement.prototype.click = function (this: HTMLInputElement): void {
-      if (this.type === "file") return pickFor(this);
-      inputClick.call(this);
-    };
-    // (without a press just before, it shows its card and waits for its Ok instead of clicking the input)
-    new win.MutationObserver(() => {
-      const input = doc.querySelector<HTMLInputElement>("#rfd-overlay input[type=file]");
-      if (input) pickFor(input);
-    }).observe(doc.body, { childList: true });
-  }
+      h.took();
+      void answer(input, h.files);
+      return true;
+    }
+    if (!features.bridge.openFromLibrary) return false;
+    handled.add(input);
+    void host.pick(input.accept, input.multiple).then((files) => answer(input, files), () => input.dispatchEvent(new win.Event("cancel")));
+    return true;
+  };
+  const inputClick = win.HTMLInputElement.prototype.click;
+  win.HTMLInputElement.prototype.click = function (this: HTMLInputElement): void {
+    if (this.type === "file" && pickFor(this)) return;
+    inputClick.call(this);
+  };
+  // (without a press just before, it shows its card and waits for its Ok instead of clicking the input)
+  new win.MutationObserver(() => {
+    const input = doc.querySelector<HTMLInputElement>("#rfd-overlay input[type=file]");
+    if (input) pickFor(input);
+  }).observe(doc.body, { childList: true });
 
   // ---- fonts: the library's, as files next to its page
   let fontList: Awaited<ReturnType<PhotoCraftHost["fonts"]>> = [];
@@ -177,7 +189,7 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
     if (!pictures.length) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    void dropOn(pictures, win.innerWidth / 2, win.innerHeight / 2);
+    void handOver(pictures, "place");
   }, true);
 
   // ---- strokes as smooth as on a desktop: it draws from every pointer move it is given, and a browser gives one a frame. The moves
@@ -248,6 +260,27 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   }, (e: unknown) => notStarted(new Error(`Its files could not be unpacked: ${String(e)}`)));
 
   const canvas = (): HTMLCanvasElement | null => doc.getElementById("photocraft_canvas") as HTMLCanvasElement | null;
+  /**
+   * Files given to it as a person would choose them in its own File › Open (`open`: each a document) or File › Place Embedded (`place`: a
+   * layer of the document open): its command is pressed by its key (prefs.ts `FILE_KEYS`) and its file picker answered with them. When its
+   * picker does not come (Place with no document open, a dialog of its up), they are dropped on its page instead, as before.
+   */
+  async function handOver(files: readonly File[], as: "open" | "place"): Promise<void> {
+    if (!files.length || destroyed) return;
+    let took = false;
+    handing = { files, took: () => void (took = true) };
+    const key = FILE_KEYS.find((k) => k.command === (as === "open" ? "file.open" : "file.placeEmbedded"))!.key;
+    const target = canvas();
+    iframe.focus();
+    target?.focus();
+    pressing = true;
+    for (const type of ["keydown", "keyup"]) (target ?? doc).dispatchEvent(new win.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }));
+    pressing = false;
+    for (let i = 0; i < 30 && !took && !destroyed; i++) await new Promise((ok) => setTimeout(ok, 100));
+    if (took || destroyed) return;
+    handing = null;
+    await (as === "open" ? dropOn(files, 1, 1) : dropOn(files, win.innerWidth / 2, win.innerHeight / 2));
+  }
   /** Files dropped on it at (x, y) of its page, as if dragged there: on a document's canvas placed as layers, elsewhere opened. */
   async function dropOn(files: readonly File[], x: number, y: number): Promise<void> {
     const target = canvas();
@@ -262,8 +295,8 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
     ready,
     async open(files) {
       await ready;
-      // (dropped away from a document's canvas, a file opens in a tab of its own; on it, it would be placed as a layer)
-      await dropOn(files, 1, 1);
+      // (each in a tab of its own, through its File › Open)
+      await handOver(files, "open");
     },
     touched: () => lastInput > 0,
     paste(data) {

@@ -5,12 +5,14 @@
 - **Changed:** PhotoCraft inside canvast is version 0.24.6 (was 0.23.1). The full edition grows to about 55 MB; Lite is unchanged (B66) ([PhotoCraft](MANUAL.md#photocraft))
 - **Fixed:** the theme chosen in PhotoCraft, Pro or any other, light or dark, comes back each time it opens, also after a restart: PhotoCraft switches to Pro as it starts and saves that over your choice, so canvast puts your choice back with a small action of its own (*Your theme (canvast)*, set *canvast*, never kept) (B66) ([PhotoCraft](MANUAL.md#photocraft))
 - **Fixed:** with PhotoCraft 0.24, its actions and the keys that play them would have been lost between starts (it keeps them in a new way), and canvast could not open its presets once it had moved them on: both are kept with the workspace now (B66) ([PhotoCraft](MANUAL.md#photocraft))
+- **Fixed:** with PhotoCraft 0.24.6, a picture sent to it, or pasted in it, would have opened twice (it takes a file dropped on its page twice): canvast hands pictures to its own *File › Open* and *Place Embedded* instead, so each opens once (B66) ([PhotoCraft](MANUAL.md#photocraft))
 
 ### For developers
 
 - `prefs.ts`: `themeValues`, `themeAction` and `withThemeAction` (the action played by `actions.play:<name>` on F13, its step `prefs.set`); `state.ts` puts it in before a start and takes it and its key out of what is kept, and keeps a newer PhotoCraft's action keys (`withActionKeys`); `presets.ts` opens its database at whatever version it is and reads its paired actions record (`[revision, actions.json, keys]`)
+- `frame.ts` `handOver`: files go to its `file.open` or `file.placeEmbedded` by a spare key (`FILE_KEYS`, F14 and F15, added to its alternate shortcuts in `preparePrefs` and taken out of what is kept), and its file picker is answered with them; when no picker comes within 3 s (a dialog of its up) they are dropped on its page as before. PhotoCraft's own fix of the double drop (after 0.24.6) makes the drop safe again
 - `scripts/artcraft/photocraft/check.mjs` checks that a release still plays an action by a key (`actions.play:`), keeps `actions.json` and has `prefs.set`, and notes when its web build stops setting Pro at each start
-- `photocraft.spec.ts`: a light theme, a shortcut and the toolbar kept when closed and opened again and after a restart (the frame looks light), and Pro chosen stays Pro; unit tests of the theme action and the action keys
+- `photocraft.spec.ts`: a light theme, a shortcut and the toolbar kept when closed and opened again and after a restart (the frame looks light), and Pro chosen stays Pro; a picture pasted goes through its Place Embedded; unit tests of the theme action, the action keys and the spare file keys
 
 ## 1.4.160 — Two pictures taken again (2026-12-20)
 

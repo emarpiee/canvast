@@ -91,18 +91,28 @@ test("PhotoCraft opens a selected picture; its File > Open asks the library, and
   await expect(p.locator(".lib-pick .lib-item")).toHaveCount(0);
   await p.keyboard.press("Escape");
   await expect(p.locator(".lib-pick")).toBeHidden();
-  // a picture pasted in it (its page takes only words from a paste) is dropped on it, as a file dragged in: placed on the document open
+  // a picture pasted in it (its page takes only words from a paste) goes through its File › Place Embedded, as a person would choose it:
+  // placed on the document open, once (dropped on its page, 0.24.6 took a file twice)
   const pasted = await p.evaluate(async (bytes) => {
     const w = document.querySelector<HTMLIFrameElement>(".photocraft-frame")!.contentWindow! as Window & typeof globalThis;
     const canvas = w.document.getElementById("photocraft_canvas")!;
-    const dropped = new Promise<string>((ok) => canvas.addEventListener("drop", (e) => ok((e as DragEvent).dataTransfer?.files[0]?.name ?? ""), { once: true }));
+    const send = w.EventTarget.prototype.dispatchEvent;
+    const given = new Promise<string>((ok) => {
+      canvas.addEventListener("drop", (e) => ok(`dropped ${(e as DragEvent).dataTransfer?.files[0]?.name ?? ""}`), { once: true });
+      w.EventTarget.prototype.dispatchEvent = function (this: EventTarget, e: Event): boolean {
+        if (e.type === "change" && this instanceof w.HTMLInputElement && this.type === "file") ok(`chosen ${this.files?.[0]?.name ?? ""}`);
+        return send.call(this, e);
+      };
+    });
     const dt = new w.DataTransfer();
     dt.items.add(new w.File([new w.Uint8Array(bytes)], "image.png", { type: "image/png" }));
     const e = new w.ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
     w.document.body.dispatchEvent(e);
-    return { taken: e.defaultPrevented, dropped: await dropped };
+    const how = await given;
+    w.EventTarget.prototype.dispatchEvent = send;
+    return { taken: e.defaultPrevented, how };
   }, [...makePng(20, 20, () => [10, 200, 10, 255])]);
-  expect(pasted).toEqual({ taken: true, dropped: "image.png" });
+  expect(pasted).toEqual({ taken: true, how: "chosen image.png" });
   // a stroke gets every move the browser kept between two frames (its coalesced pointer moves), as on a desktop
   const moves = await p.evaluate(() => {
     const w = document.querySelector<HTMLIFrameElement>(".photocraft-frame")!.contentWindow! as Window & typeof globalThis;
@@ -231,6 +241,7 @@ test("PhotoCraft keeps the settings chosen in it, its theme too (its web build s
   await choose((now) => ({ ...now, interface: { ...now.interface, appearanceMode: "light", lightTheme: "craft.pro-light-gray" }, shortcuts: { ...now.shortcuts, "file.new": "Cmd+Alt+Shift+N" }, toolbar: { ...now.toolbar, hidden: [...(now.toolbar?.hidden ?? []), "Sponge"] } }));
   await expect.poll(async () => (await kept()).interface?.["lightTheme"]).toBe("craft.pro-light-gray");
   await close();
+  expect((await kept()).interface?.["appearanceMode"], "kept as chosen when it closed").toBe("light");
   // closed and opened again, then after a restart: the theme chosen, shown, and the rest as it was
   for (const again of ["opened again", "after a restart"]) {
     if (again === "after a restart") {
@@ -250,17 +261,18 @@ test("PhotoCraft keeps the settings chosen in it, its theme too (its web build s
   const after = await kept();
   expect(Object.keys(after.shortcuts ?? {})).not.toContain("actions.play:Your theme (canvast)");
   expect(Object.values(after.shortcuts ?? {})).not.toContain("F13");
-  // Pro chosen: it opens in Pro, with no action needed
-  await open();
-  await choose((now) => ({ ...now, interface: { ...now.interface, appearanceMode: "dark", darkTheme: "craft.pro" } }));
-  await expect.poll(async () => (await kept()).interface?.["appearanceMode"]).toBe("dark");
-  await close();
+  // Pro chosen (what the workspace keeps once Pro is picked in it): it opens in Pro after a restart, with no action needed. (Chosen here in the
+  // workspace while it is closed: a change written behind its back while it runs would be saved over by what it holds.)
+  await p.evaluate((t) => window.__canvastDebug.setSetting("photocraft.prefs", t), JSON.stringify({ ...after, interface: { ...after.interface, appearanceMode: "dark", darkTheme: "craft.pro" } }));
+  await p.evaluate(() => window.__canvastDebug.flushSave());
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await open();
-  await expect.poll(async () => (await held()).interface?.["appearanceMode"], { timeout: 20_000 }).toBe("dark");
+  await expect.poll(brightness, { timeout: 20_000 }).toBeLessThan(dark + 20);
+  await p.waitForTimeout(3000); // (no action comes to change it a moment later)
+  expect((await held()).interface?.["appearanceMode"]).toBe("dark");
   expect((await held()).interface?.["darkTheme"]).toBe("craft.pro");
-  await expect.poll(brightness, { timeout: 10_000 }).toBeLessThan(dark + 20);
+  expect(await brightness()).toBeLessThan(dark + 20);
 });
 
 test("a file of any kind saved in PhotoCraft goes back into that file, session after session: never a copy, never -edited", async ({ app }) => {

@@ -2227,11 +2227,11 @@ Paint over a study in a full photo editor without leaving the board: the picture
 | | |
 | --- | --- |
 | Open it | Its tab at the top left, **Edit in PhotoCraft** on the Actions bar (selected pictures, or a sheet), **Edit in PhotoCraft** on a Library item, or *Open PhotoCraft* in the command palette |
-| What it opens | Pictures and art files of any kind it reads: PSD, PSB, Krita, OpenRaster, GIMP, Paint.NET, camera raw, Affinity, TIFF, OpenEXR and more |
+| What it opens | Pictures and art files of any kind it reads: PSD, PSB, Krita, OpenRaster, GIMP, Paint.NET, camera raw, Affinity, TIFF, OpenEXR and more. Each opens once, in a tab of its own: canvast hands them to its own *File › Open*, as you would choose them, with a spare key it gives that command while it runs (`F14`; `F15` for *Place Embedded*), never kept |
 | A view of its own | It keeps running with its documents while you are on the canvas or in the Library. The **×** beside its tab closes it, and asks first when something was done since its last save |
 | Its File › Open and Place | Choose from the Library, or import from this device |
 | Its keys | Its shortcuts stay in it (`Ctrl+=` zooms its document, not the page) |
-| Pasting | A picture copied on a canvas, in the Library or in another program and pasted in it (`Ctrl+V`) becomes a smart object layer of the open document (a copy kept inside it, not a link), or a document of its own |
+| Pasting | A picture copied on a canvas, in the Library or in another program and pasted in it (`Ctrl+V`) becomes a smart object layer of the open document (a copy kept inside it, not a link), through its *File › Place Embedded*; with no document open, a document of its own |
 | Drawing | Strokes get every move of the pointer, as smooth as in its desktop app |
 | Offline | It makes no network request: its help links and update check are hidden |
 
