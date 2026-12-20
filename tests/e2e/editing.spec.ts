@@ -820,6 +820,9 @@ test("Alt held as a drag starts carries a copy; the original stays; F still focu
   const cy = Math.round((box0.minY + box0.maxY) / 2);
   const cursor = () => p.evaluate(() => getComputedStyle(document.querySelector(".canvas-surface")!).cursor);
   await p.keyboard.down("Alt");
+  // (a move to where the pointer already is sends no pointer event: it moves once with Alt held, as a hand does, so the cursor is told
+  // of Alt even where the key alone does not reach the page, as in Firefox on GitHub's machines now and then: B103)
+  await p.mouse.move(cx + 1, cy);
   await p.mouse.move(cx, cy);
   await expect.poll(cursor, { message: "Alt over the selection: the copy cursor, as a drag there makes a copy" }).toBe("copy");
   await p.mouse.down();
