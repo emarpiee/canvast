@@ -127,7 +127,9 @@ const slug = (s: string): string => cleanName(s, "clean", "export");
 const UNIT_LABEL: Record<Unit, string> = { px: "px", in: "in", cm: "cm", mm: "mm" };
 const decimals = (u: Unit): number => (u === "px" ? 0 : u === "in" ? 2 : 1);
 const shown = (v: number, u: Unit): string => String(Number(v.toFixed(decimals(u))));
-const PREVIEW_PX = 320;
+const PREVIEW_PX = 480;
+/** What each format is for, in a few words (the format buttons' tips). */
+const FORMAT_TIP: Record<Format, string> = { png: "Sharp, keeps see-through parts", webp: "Small files for the web", jpeg: "Small photos, no see-through parts", svg: "Shapes that stay sharp at any size", pdf: "A page at its true size, for print" };
 /** A small picture of several, shown large (double-clicked). */
 const BIG_PX = 640;
 
@@ -224,7 +226,7 @@ function openDialog(deps: ExportDeps, again = false): void {
     titleId: "ex-title",
     html: `
     <header class="ex-head">
-      <h2 id="ex-title">Export <span class="ex-what">${multi ? `${ts.length} ${noun}` : esc(t.name)}</span></h2>
+      <h2 id="ex-title">Export <span class="ex-what" data-ex-what>${multi ? `${ts.length} ${noun}` : esc(t.name)}</span></h2>
       <button type="button" class="layer-btn" data-ex="close" aria-label="Close" title="Close">${ICONS.x}</button>
     </header>
     <div class="ex-body">
@@ -235,57 +237,61 @@ function openDialog(deps: ExportDeps, again = false): void {
           <span class="ex-dim ex-dim-h" data-ex-dim-h></span>
         </div>`}
         ${multi ? `<div class="ex-pick" data-ex-pick><span data-ex-count data-testid="export-count"></span><button type="button" class="adj-map-edit" data-ex="all">All</button><button type="button" class="adj-map-edit" data-ex="none">None</button></div>` : ""}
-        <p class="ex-shape" data-testid="export-shape">${multi ? `<strong>${ts.length} ${noun}</strong> <span>· ${ownSizes() ? "each at its own pixels, until you set a width" : "each at this width, its own shape"}</span>` : `Shape <strong>${esc(formatRatio(t.ratio))}</strong>${preset ? ` <span>· ${esc(preset.short)}</span>` : ""}`}</p>
+        <p class="ex-shape" data-testid="export-shape">${multi ? `<span>${ownSizes() ? "Each at its own pixels, until you set a width" : "Each at this width, in its own shape"}</span>` : `Shape <strong>${esc(formatRatio(t.ratio))}</strong>${preset ? ` <span>· ${esc(preset.short)}</span>` : ""}`}</p>
       </div>
       <div class="ex-panel">
-        ${deps.presets ? `<label class="ex-field ex-preset">Preset <select data-ex="preset" aria-label="Export preset: saved choices, or save these"></select></label>` : ""}
+        ${multi || asOne ? `<div class="ex-row"><span class="ex-label" id="ex-out-l">Output</span><div class="seg" role="radiogroup" aria-labelledby="ex-out-l" data-ex-outputs><button type="button" role="radio" data-output="files" title="Each a file of its own (several go together in a ZIP)" data-testid="export-each">Separate files</button><button type="button" role="radio" data-output="pdf" title="One PDF, a page for each">PDF pages</button>${canOne ? `<button type="button" role="radio" data-output="one" title="All of them as one picture" data-testid="export-together">One picture</button>` : ""}</div></div>` : ""}
+        <div class="ex-row" data-ex-formatrow>
+          <div class="seg" role="radiogroup" aria-label="Format" data-ex-formats>${(["png", "webp", "jpeg"] as const).map((f) => `<button type="button" role="radio" data-format="${f}" aria-checked="${f === prefs.format}" title="${FORMAT_TIP[f]}">${f === "jpeg" ? "JPEG" : f.toUpperCase()}</button>`).join("")}${allVectors ? `<button type="button" role="radio" data-format="svg" aria-checked="${prefs.format === "svg"}" title="${FORMAT_TIP.svg}">SVG</button>` : ""}${multi ? "" : `<button type="button" role="radio" data-format="pdf" aria-checked="${prefs.format === "pdf"}" title="${FORMAT_TIP.pdf}">PDF</button>`}</div>
+          <label class="ex-field ex-quality" data-ex-quality>Quality <input type="range" data-ex="q" min="10" max="100" step="1" value="${prefs.quality}" aria-label="Quality"> <output data-ex-qout>${prefs.quality}%</output></label>
+        </div>
         <section class="ex-sec" aria-label="Size">
-          ${multi ? `<div class="ex-row"><div class="seg" role="radiogroup" aria-label="Size of each" data-ex-rules>${SIZE_RULES.map(([r, label, tip]) => `<button type="button" role="radio" data-rule="${r}" aria-checked="${r === prefs.sizeRule}" title="${esc(tip)}">${label}</button>`).join("")}</div></div>` : ""}
           <div class="ex-row">
             <label class="ex-field"><span data-ex-wlabel>${multi ? "Width of each" : "Width"}</span> <input type="number" data-ex="w" min="0" step="any" inputmode="decimal" aria-label="Width"></label>
             <span class="ex-times"${multi ? " hidden" : ""} title="The shape stays: change one side and the other follows" aria-hidden="true">×</span>
             <label class="ex-field"${multi ? " hidden" : ""}>Height <input type="number" data-ex="h" min="0" step="any" inputmode="decimal" aria-label="Height"></label>
             <div class="seg" role="radiogroup" aria-label="Unit" data-ex-units>${UNITS.map((u) => `<button type="button" role="radio" data-unit="${u}" aria-checked="${u === prefs.unit}">${UNIT_LABEL[u]}</button>`).join("")}</div>
-          </div>
-          <div class="ex-row ex-row-dpi">
-            <label class="ex-field" data-ex-dpirow>Resolution <select data-ex="dpi" aria-label="Resolution, pixels per inch">${DPIS.map((d) => `<option value="${d}"${d === prefs.dpi ? " selected" : ""}>${d} ppi${d === 72 ? " · screen" : d === 96 ? " · CSS" : d === 300 ? " · print" : ""}</option>`).join("")}</select></label>
             <p class="ex-readout" data-ex-readout aria-live="polite"></p>
           </div>
-          <p class="ex-hint" data-ex-dpi-hint hidden>Resolution counts for sizes in in, cm or mm and for PDF; a file in px only records it.</p>
+          <div class="ex-chips" role="group" aria-label="Sizes for this shape" data-ex-chips></div>
+        </section>
+        <div class="ex-row" data-ex-bgrow>
+          <span class="ex-label" id="ex-bg-l">Background</span>
+          <div class="seg" role="radiogroup" aria-labelledby="ex-bg-l" data-ex-bgs>${(["transparent", "white", "black"] as const).map((b) => `<button type="button" role="radio" data-bg="${b}" aria-checked="${b === prefs.bg}">${b[0]!.toUpperCase()}${b.slice(1)}</button>`).join("")}${deps.canvasColour ? `<button type="button" role="radio" data-bg="canvas" aria-checked="false" title="The canvas's own background colour">Canvas</button>` : ""}${deps.pickColour ? `<button type="button" role="radio" data-bg="pick" aria-checked="false" aria-haspopup="dialog" title="Any colour">Colour<span class="ex-swatch" data-ex-swatch></span></button>` : ""}</div>
+        </div>
+        <div class="ex-row ex-namerow">
+          <label class="ex-field ex-name"><span data-ex-namelabel>Name</span> <input type="text" data-ex="name" spellcheck="false" autocomplete="off" maxlength="120" aria-label="File name: words and tokens"><span data-ex-ext class="ex-ext"></span></label>
+        </div>
+        <p class="ex-names" data-ex-names data-testid="export-names" aria-live="polite"></p>
+        <button type="button" class="ex-more" data-ex-more data-view-state aria-expanded="false" aria-controls="ex-more-box">${ICONS.chevronDown}<span>More options</span><span class="ex-more-sum" data-ex-more-sum></span></button>
+        <div class="ex-more-box" id="ex-more-box" data-ex-more-box hidden>
+          ${deps.presets ? `<label class="ex-field ex-preset">Saved settings <select data-ex="preset" aria-label="Saved settings: use them, or save these" title="Choices saved to use again"></select></label>` : ""}
+          ${multi ? `<div class="ex-row"><span class="ex-label" id="ex-rule-l">Size of each</span><div class="seg" role="radiogroup" aria-labelledby="ex-rule-l" data-ex-rules>${SIZE_RULES.map(([r, label, tip]) => `<button type="button" role="radio" data-rule="${r}" aria-checked="${r === prefs.sizeRule}" title="${esc(tip)}">${label}</button>`).join("")}</div></div>` : ""}
+          <div class="ex-row ex-row-dpi">
+            <label class="ex-field" data-ex-dpirow>Print resolution <select data-ex="dpi" aria-label="Print resolution, pixels per inch">${DPIS.map((d) => `<option value="${d}"${d === prefs.dpi ? " selected" : ""}>${d} ppi${d === 72 ? " · screen" : d === 96 ? " · web" : d === 300 ? " · print" : ""}</option>`).join("")}</select></label>
+            <p class="ex-hint" data-ex-dpi-hint hidden>Only matters for sizes in inches, cm or mm, and for PDF.</p>
+          </div>
           <div class="ex-row">
             <label class="ex-field">Padding <input type="number" data-ex="pad" min="0" max="1000" step="any" inputmode="decimal" value="${prefs.pad}" aria-label="Padding around it"></label>
             <div class="seg" role="radiogroup" aria-label="Padding unit" data-ex-padunits>${(["px", "%"] as const).map((u) => `<button type="button" role="radio" data-padunit="${u}" aria-checked="${u === prefs.padUnit}">${u}</button>`).join("")}</div>
           </div>
-          <div class="ex-chips" role="group" aria-label="Sizes for this shape" data-ex-chips></div>
-        </section>
-        <section class="ex-sec" aria-label="File">
-          ${multi || asOne ? `<div class="ex-row"><span class="ex-label" id="ex-out-l">Output</span><div class="seg" role="radiogroup" aria-labelledby="ex-out-l" data-ex-outputs><button type="button" role="radio" data-output="files" title="Each a file of its own, together in a ZIP" data-testid="export-each">Separate files</button><button type="button" role="radio" data-output="pdf" title="One PDF, a page for each">PDF pages</button>${canOne ? `<button type="button" role="radio" data-output="one" title="All of them as one picture" data-testid="export-together">One picture</button>` : ""}</div></div>` : ""}
-          <div class="ex-row" data-ex-formatrow>
-            <div class="seg" role="radiogroup" aria-label="Format" data-ex-formats>${(["png", "webp", "jpeg"] as const).map((f) => `<button type="button" role="radio" data-format="${f}" aria-checked="${f === prefs.format}">${f === "jpeg" ? "JPEG" : f.toUpperCase()}</button>`).join("")}${allVectors ? `<button type="button" role="radio" data-format="svg" aria-checked="${prefs.format === "svg"}" title="Stays sharp at any size">SVG</button>` : ""}${multi ? "" : `<button type="button" role="radio" data-format="pdf" aria-checked="${prefs.format === "pdf"}" title="A page per picture, true size">PDF</button>`}</div>
-            <label class="ex-field ex-quality" data-ex-quality>Quality <input type="range" data-ex="q" min="10" max="100" step="1" value="${prefs.quality}" aria-label="Quality"> <output data-ex-qout>${prefs.quality}%</output></label>
-          </div>
-          <div class="ex-row" data-ex-bgrow>
-            <span class="ex-label" id="ex-bg-l">Background</span>
-            <div class="seg" role="radiogroup" aria-labelledby="ex-bg-l" data-ex-bgs>${(["transparent", "white", "black"] as const).map((b) => `<button type="button" role="radio" data-bg="${b}" aria-checked="${b === prefs.bg}">${b[0]!.toUpperCase()}${b.slice(1)}</button>`).join("")}${deps.canvasColour ? `<button type="button" role="radio" data-bg="canvas" aria-checked="false" title="The canvas's own background colour">Canvas</button>` : ""}${deps.pickColour ? `<button type="button" role="radio" data-bg="pick" aria-checked="false" aria-haspopup="dialog" title="Any colour">Colour<span class="ex-swatch" data-ex-swatch></span></button>` : ""}</div>
-          </div>
-          <div class="ex-row ex-namerow">
-            <label class="ex-field ex-name"><span data-ex-namelabel>Name</span> <input type="text" data-ex="name" spellcheck="false" autocomplete="off" maxlength="120" aria-label="File name: words and tokens"><span data-ex-ext class="ex-ext"></span></label>
-            <select data-ex="namefmt" aria-label="Name formats: built-in and saved, or save this one" title="Name formats"></select>
+          <div class="ex-row" data-ex-namefmtrow>
+            <label class="ex-field ex-preset">Name pattern <select data-ex="namefmt" aria-label="Name patterns: built-in and saved, or save this one"></select></label>
           </div>
           ${patternChipsHtml(EXPORT_TOKENS)}
           <div class="ex-row" data-ex-startrow><label class="ex-field">Starting with <input type="number" data-ex="start" min="0" max="1000000000" step="1" value="${prefs.start}" aria-label="The first number (#)"></label></div>
           ${dateRowHtml(dateChoice)}
-          <p class="ex-names" data-ex-names data-testid="export-names" aria-live="polite"></p>
           <label class="ex-field ex-name" data-ex-packrow hidden><span data-ex-packlabel>ZIP name</span> <input type="text" data-ex="pack" spellcheck="false" autocomplete="off" maxlength="120" aria-label="Name of the ZIP or PDF"><span data-ex-packext class="ex-ext"></span></label>
-          <div class="ex-row" data-ex-varrow><span class="ex-label" id="ex-var-l">Also</span><div class="seg" role="group" aria-labelledby="ex-var-l" data-ex-variants>${VARIANTS.filter(([v]) => v !== "svg" || allVectors).map(([v, label, tip]) => `<button type="button" role="checkbox" data-variant="${v}" aria-checked="${prefs.variants.includes(v)}" title="${esc(tip)}">${label}</button>`).join("")}</div></div>
-        </section>
+          <div class="ex-row" data-ex-varrow><span class="ex-label" id="ex-var-l">Also save</span><div class="seg" role="group" aria-labelledby="ex-var-l" data-ex-variants>${VARIANTS.filter(([v]) => v !== "svg" || allVectors).map(([v, label, tip]) => `<button type="button" role="checkbox" data-variant="${v}" aria-checked="${prefs.variants.includes(v)}" title="${esc(tip)}">${v === "svg" ? "SVG copy" : label}</button>`).join("")}</div></div>
+        </div>
       </div>
     </div>
     <p class="ex-note" data-ex-note role="status" aria-live="polite"></p>
     <p class="ex-warn" data-ex-warn role="note" hidden></p>
     <footer class="ex-foot confirm-actions">
+      <p class="ex-why" data-ex-copywhy id="ex-copywhy" hidden></p>
       <button type="button" data-ex="library" title="Keep it in the library of this workspace">${ICONS.save}<span>Save to library</span></button>
-      <button type="button" data-ex="copy" title="Copy the picture to the clipboard (as PNG)">${ICONS.clipboardPlain}<span>Copy</span></button>
+      <button type="button" data-ex="copy" title="Copy the picture to the clipboard (as PNG)" aria-describedby="ex-copywhy">${ICONS.clipboardPlain}<span>Copy</span></button>
       <button type="button" class="is-primary" data-ex="download">${ICONS.download}<span>Download</span></button>
     </footer>`,
   });
@@ -310,8 +316,8 @@ function openDialog(deps: ExportDeps, again = false): void {
       f.querySelector<HTMLInputElement>("[data-tick]")!.checked = !off;
       f.querySelector<HTMLElement>("[data-ex-page]")!.textContent = off ? "–" : String(++n);
     }
-    const shape = dlg.querySelector<HTMLElement>('[data-testid="export-shape"] strong');
-    if (shape && multi) shape.textContent = plural(n, noun.slice(0, -1));
+    // (the title and the count say the same: what goes, of how many)
+    if (multi) q("[data-ex-what]").textContent = n === raw.length ? `${n} ${noun}` : `${n} of ${raw.length} ${noun}`;
     const count = dlg.querySelector<HTMLElement>("[data-ex-count]");
     if (count) count.textContent = n === raw.length ? `All ${plural(n, "object")}` : `${n} of ${raw.length} ${raw.length === 1 ? "object" : "objects"}`;
   };
@@ -322,7 +328,9 @@ function openDialog(deps: ExportDeps, again = false): void {
       thumbs = [...dlg.querySelectorAll<HTMLCanvasElement>("[data-ex-thumb]")];
       return;
     }
-    box.innerHTML = ts.map((x, i) => `<figure class="ex-mini${out.has(raw[i]!) ? " is-out" : ""}" data-mini="${i}" tabindex="0" draggable="true" title="Click to include; drag to reorder"><div class="ex-frame" data-ex-frame style="--shape:${Math.min(Math.max(x.ratio, 0.2), 5)}"><canvas class="ex-thumb" data-ex-thumb aria-label="Preview of ${esc(itemName(i))}"></canvas><b class="ex-page" data-ex-page></b><input type="checkbox" class="ex-tick" data-tick tabindex="-1"${out.has(raw[i]!) ? "" : " checked"} aria-label="Include ${esc(itemName(i))}"></div><figcaption><button type="button" class="ex-move" data-move="-1" aria-label="Move ${esc(itemName(i))} earlier" ${i === 0 ? "disabled" : ""}>${ICONS.chevronLeft}</button><button type="button" class="ex-caption" data-rename title="Rename this file: ${esc(itemName(i))}">${esc(itemName(i))}</button><button type="button" class="ex-move" data-move="1" aria-label="Move ${esc(itemName(i))} later" ${i === ts.length - 1 ? "disabled" : ""}>${ICONS.chevronRight}</button></figcaption></figure>`).join("");
+    // (few pictures are shown big: the room is theirs)
+    box.style.setProperty("--mini-k", String(ts.length <= 2 ? 3.4 : ts.length <= 4 ? 2.6 : ts.length <= 9 ? 1.9 : 1.4));
+    box.innerHTML = ts.map((x, i) => `<figure class="ex-mini${out.has(raw[i]!) ? " is-out" : ""}" data-mini="${i}" tabindex="0" draggable="true" title="Click to include; drag to reorder"><div class="ex-frame" data-ex-frame style="--shape:${Math.min(Math.max(x.ratio, 0.2), 5)}"><canvas class="ex-thumb" data-ex-thumb aria-label="Preview of ${esc(itemName(i))}"></canvas><b class="ex-page" data-ex-page></b><span class="ex-out-tag" aria-hidden="true">Left out</span><input type="checkbox" class="ex-tick" data-tick tabindex="-1"${out.has(raw[i]!) ? "" : " checked"} aria-label="Include ${esc(itemName(i))}"></div><figcaption><button type="button" class="ex-move" data-move="-1" aria-label="Move ${esc(itemName(i))} earlier" ${i === 0 ? "disabled" : ""}>${ICONS.chevronLeft}</button><button type="button" class="ex-caption" data-rename title="Rename this file: ${esc(itemName(i))}">${esc(itemName(i))}</button><button type="button" class="ex-move" data-move="1" aria-label="Move ${esc(itemName(i))} later" ${i === ts.length - 1 ? "disabled" : ""}>${ICONS.chevronRight}</button></figcaption></figure>`).join("");
     renumber();
     thumbs = [...box.querySelectorAll<HTMLCanvasElement>("[data-ex-thumb]")];
   };
@@ -359,29 +367,32 @@ function openDialog(deps: ExportDeps, again = false): void {
     const unique = uniqueNames(raw0);
     return new Map(list.map((i, k) => [i, unique[k]!]));
   };
+  /** The extra versions this export makes: none for a PDF or an SVG (an SVG is already the vectors, at any size). */
+  const shownVariants = (): Variant[] => (prefs.format === "pdf" || prefs.format === "svg" ? [] : prefs.variants.filter((v) => v !== "svg" || allVectors));
   /** Every file this export makes, by name: each picture and its extra versions (a PDF of several is one file). */
   const fileNames = (): string[] => {
     if (multi && !asFiles()) return [`${packName()}.pdf`];
     const out: string[] = [];
     for (const stem of stems().values()) {
       out.push(`${stem}.${ext()}`);
-      if (prefs.format !== "pdf") for (const v of prefs.variants) if (v !== "svg" || allVectors) out.push(variantName(stem, v, ext()));
+      for (const v of shownVariants()) out.push(variantName(stem, v, ext()));
     }
     return uniqueNames(out);
   };
   /** The ZIP's or the PDF's own name (several files, or one PDF of several). */
-  const packName = (): string => replaceInvalid(packIn.value).trim() || `${slug(withoutExtension(itemName(chosen()[0] ?? 0)))}-and-${Math.max(0, chosen().length - 1)}-more`;
+  const packName = (): string => replaceInvalid(packIn.value).trim() || (chosen().length > 1 ? `${slug(withoutExtension(itemName(chosen()[0]!)))}-and-${chosen().length - 1}-more` : slug(withoutExtension(itemName(chosen()[0] ?? 0))));
   const refreshName = (): void => {
     if (document.activeElement !== nameIn) nameIn.value = prefs.pattern || DEFAULT_PATTERN;
     const names = fileNames();
-    const pack = multi || names.length > 1;
+    // (one file is never put in a ZIP: a ZIP only when there are several, a PDF of several is one file with its own name)
+    const pack = names.length > 1 || (multi && !asFiles());
     const packExt = multi && !asFiles() ? "pdf" : "zip";
     q("[data-ex-ext]").textContent = multi && !asFiles() ? "" : `.${ext()}`;
     q("[data-ex-namelabel]").textContent = multi ? "File names" : "Name";
     q<HTMLElement>("[data-ex-packrow]").hidden = !pack;
     q("[data-ex-packlabel]").textContent = packExt === "pdf" ? "PDF name" : "ZIP name";
     q("[data-ex-packext]").textContent = `.${packExt}`;
-    if (!packTouched) packIn.value = multi ? `${slug(withoutExtension(itemName(chosen()[0] ?? 0)))}-and-${Math.max(0, chosen().length - 1)}-more` : (stems().get(0) ?? "export");
+    if (!packTouched) packIn.value = multi && chosen().length > 1 ? `${slug(withoutExtension(itemName(chosen()[0]!)))}-and-${chosen().length - 1}-more` : (multi ? stems().get(chosen()[0] ?? 0) : stems().get(0)) ?? "export";
     // (the name pattern names the files inside; a PDF of several is one file, named by its own field)
     const patternShown = !(multi && !asFiles());
     q<HTMLElement>(".ex-namerow").hidden = !patternShown;
@@ -389,8 +400,8 @@ function openDialog(deps: ExportDeps, again = false): void {
     q<HTMLElement>("[data-ex-startrow]").hidden = !patternShown || !/#|\{n\}/.test(prefs.pattern || DEFAULT_PATTERN);
     showDate(patternShown ? prefs.pattern || DEFAULT_PATTERN : "");
     const shownNames = names.slice(0, 3).map(esc).join(", ");
-    q("[data-ex-names]").innerHTML = names.length ? `${pack ? `In <b>${esc(packName())}.${packExt}</b>: ` : ""}${shownNames}${names.length > 3 ? ` and ${names.length - 3} more` : ""}` : "Nothing is ticked.";
-    q<HTMLElement>("[data-ex-varrow]").hidden = prefs.format === "pdf";
+    q("[data-ex-names]").innerHTML = !names.length ? "Nothing is ticked." : names.length === 1 ? `Saves as <b>${esc(names[0]!)}</b>` : `${names.length} files in <b>${esc(packName())}.${packExt}</b>: ${shownNames}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`;
+    q<HTMLElement>("[data-ex-varrow]").hidden = prefs.format === "pdf" || prefs.format === "svg";
     for (const b of radios("[data-variant]")) b.setAttribute("aria-checked", String(prefs.variants.includes(b.dataset["variant"] as Variant)));
   };
   let packTouched = !!last?.name;
@@ -406,7 +417,7 @@ function openDialog(deps: ExportDeps, again = false): void {
   const paintThumb = async (i: number, token: number): Promise<void> => {
     const x = ts[i]!, th = thumbs[i]!;
     const bg = previewBg();
-    const edge = multi ? (ts.length > 8 ? 96 : 140) : PREVIEW_PX;
+    const edge = multi ? (ts.length > 9 ? 96 : ts.length > 4 ? 140 : 240) : PREVIEW_PX;
     const w = Math.max(8, Math.round(x.ratio >= 1 ? edge : edge * x.ratio)), h = Math.max(8, Math.round(w / x.ratio));
     try {
       let c = cache.get(x);
@@ -597,6 +608,41 @@ function openDialog(deps: ExportDeps, again = false): void {
     dlg.querySelector<HTMLButtonElement>(`[data-mini="${to}"] [data-move="${b.dataset["move"]}"]`)?.focus();
   });
 
+  /** Why Copy cannot run now, in plain words (shown beside it), or null. */
+  const copyWhy = (): string | null => (multi && !asFiles() || prefs.format === "pdf" ? "A PDF cannot be copied: download it" : multi && chosen().length !== 1 ? "Copy takes one picture: tick only one" : null);
+  // More options: the less used choices, folded; the button says which of them are set, so nothing folded is a surprise.
+  const MORE_KEY = "canvast.export.more";
+  const moreBtn = q<HTMLButtonElement>("[data-ex-more]"), moreBox = q<HTMLElement>("[data-ex-more-box]");
+  const setMore = (open: boolean): void => {
+    moreBtn.setAttribute("aria-expanded", String(open));
+    moreBox.hidden = !open;
+  };
+  const showMoreSummary = (): void => {
+    const set: string[] = [];
+    const preset = presetId ? deps.presets?.list().find((p) => p.id === presetId) : undefined;
+    if (preset) set.push(preset.name);
+    if (multi && prefs.sizeRule !== "width") set.push(SIZE_RULES.find(([r]) => r === prefs.sizeRule)![1].toLowerCase());
+    if (prefs.unit !== "px" || prefs.format === "pdf") set.push(`${prefs.dpi} ppi`);
+    if (prefs.pad > 0) set.push(`padding ${prefs.pad} ${prefs.padUnit}`);
+    for (const v of shownVariants()) set.push(v === "svg" ? "SVG copy" : `@${v}`);
+    q("[data-ex-more-sum]").textContent = set.length ? set.join(", ") : "";
+  };
+  try {
+    setMore(localStorage.getItem(MORE_KEY) === "1");
+  } catch {
+    setMore(false);
+  }
+  // view-state: (folds the less used choices away; remembered on this device)
+  moreBtn.addEventListener("click", () => {
+    const open = moreBtn.getAttribute("aria-expanded") !== "true";
+    setMore(open);
+    try {
+      localStorage.setItem(MORE_KEY, open ? "1" : "0");
+    } catch {
+      // a browser that keeps nothing: it stays as it is for this dialog
+    }
+  });
+
   /** Everything that follows from the width and the choices: the fields, the readout, the chips, the file name. */
   const refresh = (opts: { fields?: boolean } = {}): void => {
     const shapeWas = t.ratio;
@@ -659,9 +705,13 @@ function openDialog(deps: ExportDeps, again = false): void {
     }
     for (const b of radios("[data-unit]")) b.setAttribute("aria-checked", String(b.dataset["unit"] === u));
     for (const b of radios("[data-format]")) b.setAttribute("aria-checked", String(b.dataset["format"] === prefs.format));
-    q<HTMLButtonElement>('[data-ex="copy"]').disabled = busy || multi || prefs.format === "pdf";
-    q<HTMLButtonElement>('[data-ex="copy"]').title = multi || prefs.format === "pdf" ? "Copy works for one picture (PNG)" : "Copy the picture to the clipboard (as PNG)";
+    const why = copyWhy();
+    q<HTMLButtonElement>('[data-ex="copy"]').disabled = busy || !!why;
+    q<HTMLButtonElement>('[data-ex="copy"]').title = why ?? "Copy the picture to the clipboard (as PNG)";
+    q<HTMLElement>("[data-ex-copywhy]").hidden = !why;
+    q("[data-ex-copywhy]").textContent = why ?? "";
     refreshName();
+    showMoreSummary();
   };
 
   // The two sides move together: the shape stays.
@@ -767,7 +817,7 @@ function openDialog(deps: ExportDeps, again = false): void {
     if (!presetSel || !deps.presets) return;
     const list = deps.presets.list();
     const chosen = list.find((p) => p.id === presetId);
-    presetSel.innerHTML = `<option value="">${chosen ? esc(chosen.name) : "Choose…"}</option>${list.length ? `<optgroup label="Presets">${list.map((p) => `<option value="p:${p.id}">${esc(p.name)} · ${esc(exportPresetSummary(p.data))}</option>`).join("")}</optgroup>` : ""}<optgroup label="Presets of these choices"><option value="save">Save these as a preset…</option>${chosen ? `<option value="update">Update “${esc(chosen.name)}”</option>` : ""}${list.length ? `<option value="manage">Manage presets…</option>` : ""}</optgroup>`;
+    presetSel.innerHTML = `<option value="">${chosen ? esc(chosen.name) : list.length ? "Use saved settings…" : "None saved yet"}</option>${list.length ? `<optgroup label="Saved">${list.map((p) => `<option value="p:${p.id}">${esc(p.name)} · ${esc(exportPresetSummary(p.data))}</option>`).join("")}</optgroup>` : ""}<optgroup label="These choices"><option value="save">Save these settings…</option>${chosen ? `<option value="update">Update “${esc(chosen.name)}”</option>` : ""}${list.length ? `<option value="manage">Manage saved settings…</option>` : ""}</optgroup>`;
     presetSel.value = "";
   };
   const usePreset = (p: ExportPreset): void => {
@@ -850,7 +900,7 @@ function openDialog(deps: ExportDeps, again = false): void {
   const fmtSel = q<HTMLSelectElement>('[data-ex="namefmt"]');
   const showFormats = (): void => {
     const saved = deps.names?.list() ?? [];
-    fmtSel.innerHTML = `<option value="">Formats…</option><optgroup label="Built in">${BUILT_IN_PATTERNS.map((pt) => `<option value="b:${esc(pt)}">${esc(pt)}</option>`).join("")}</optgroup>${saved.length ? `<optgroup label="Saved">${saved.map((s) => `<option value="b:${esc(s.pattern)}">${esc(s.name)} · ${esc(s.pattern)}</option>`).join("")}</optgroup>` : ""}${deps.names ? `<optgroup label="This format"><option value="save">Save it as a name format…</option>${saved.length ? `<option value="manage">Manage name formats…</option>` : ""}</optgroup>` : ""}`;
+    fmtSel.innerHTML = `<option value="">Pick a pattern…</option><optgroup label="Built in">${BUILT_IN_PATTERNS.map((pt) => `<option value="b:${esc(pt)}">${esc(pt)}</option>`).join("")}</optgroup>${saved.length ? `<optgroup label="Saved">${saved.map((s) => `<option value="b:${esc(s.pattern)}">${esc(s.name)} · ${esc(s.pattern)}</option>`).join("")}</optgroup>` : ""}${deps.names ? `<optgroup label="This pattern"><option value="save">Save this pattern…</option>${saved.length ? `<option value="manage">Manage patterns…</option>` : ""}</optgroup>` : ""}`;
     fmtSel.value = "";
   };
   // view-state: (a choice of the export: the dialog's own, used when it runs export.dialogRun)
@@ -1077,7 +1127,7 @@ function openDialog(deps: ExportDeps, again = false): void {
     dlg.classList.add("is-busy");
     note.textContent = "Making the picture…";
     try {
-      const s = px();
+      const s = multi ? sizeOf(chosen()[0] ?? 0) : px();
       if (what === "copy") {
         const [made] = await make("png");
         if ((await writeSystemClipboard({ image: made!.blob })) !== "image") throw new Error("the clipboard refused");
@@ -1137,7 +1187,7 @@ function openDialog(deps: ExportDeps, again = false): void {
       e.preventDefault();
       if (el === wIn || el === hIn) fromField(el === wIn ? "w" : "h");
       refresh();
-      const action = prefs.action === "copy" && (multi || prefs.format === "pdf") ? "download" : prefs.action;
+      const action = prefs.action === "copy" && copyWhy() ? "download" : prefs.action;
       pressCommand("export.dialogRun", { action }, "key");
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && !e.shiftKey && !e.altKey) {
       const field = el as HTMLInputElement;
@@ -1151,7 +1201,7 @@ function openDialog(deps: ExportDeps, again = false): void {
   refresh();
   if (again) {
     // Export again: as last time, with no dialog to see; what happened is said as a notice.
-    const action = prefs.action === "copy" && (multi || prefs.format === "pdf") ? "download" : prefs.action;
+    const action = prefs.action === "copy" && copyWhy() ? "download" : prefs.action;
     void run(action).then(() => {
       deps.say(note.textContent || "Exported again.");
       dlg.remove();

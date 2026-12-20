@@ -89,6 +89,10 @@ export async function noteFaceKey(hash: string): Promise<string> {
 
 /** The last pages made (a card is measured, then drawn: its pictures are read and packed once). */
 const made = new Map<string, Promise<string>>();
+/** A picture a note shows changed: the pages made hold its old look, so they are made again. */
+export function forgetNotePages(): void {
+  made.clear();
+}
 async function pageHtml(name: string, text: string, hash?: string): Promise<string> {
   const kind = noteKindOf(name);
   const own = shownProps.length && hash && itemMeta ? await itemMeta(hash).catch(() => null) : null;

@@ -60,7 +60,7 @@ const bridge: DesktopBridge = {
     byFile: (file) => ipcRenderer.invoke("canvast:lib", "byFile", file),
     meta: (key) => ipcRenderer.invoke("canvast:lib", "meta", key),
     apply: (ops) => ipcRenderer.invoke("canvast:lib", "apply", ops),
-    sync: (keys, extra, deletions, all) => ipcRenderer.invoke("canvast:lib", "sync", keys, extra, deletions, all === true),
+    sync: (keys, extra, deletions, all, copies) => ipcRenderer.invoke("canvast:lib", "sync", keys, extra, deletions, all === true, copies ?? []),
     parts: () => ipcRenderer.invoke("canvast:lib", "parts"),
     pending: () => ipcRenderer.invoke("canvast:lib", "pending"),
     orphans: () => ipcRenderer.invoke("canvast:lib", "orphans"),

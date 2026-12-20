@@ -1,11 +1,14 @@
 # Changelog
 
-## 1.4.156 — The painting tool (2026-12-20)
+## 1.4.157 — The painting tool (2026-12-20)
 
 - **Added:** a painting tool, in a Painting view of its own beside Library and Notes: pixel painting with twelve brushes that follow pen pressure through a curve you can bend, paint that mixes (wet paint, smear, blend) and a blur brush, an eraser mode for any brush, a stabilizer, and colours picked from the painting (B109) ([Painting](README.md#painting))
 - **Added:** paint layers and groups with sixteen blend modes, opacity, locks and lock transparency, merge down, duplicate and peek ([Painting layers](README.md#painting-layers))
 - **Added:** selections in the Painting view: rectangle, ellipse and freehand, Select opaque from a layer, and adding, taking away and intersecting with Shift and Alt; painting, fill and clear stay inside ([Painting selections](README.md#painting-selections))
-- **Added:** quick controls at the pen: a pop-up palette on right-click, a brush pie (hold Q), a panel pie that opens a panel under the pointer (hold W), keys held for a moment, size by Shift and drag, the view turned and mirrored with 4, 6, 5 and M ([Quick controls](README.md#quick-controls))
+- **Added:** quick keys at the pen: pies held on a key (brushes on Q, tools on W, others on keys you set in Settings › Shortcuts), picked by letting the key go; pies you can rearrange and make yourself; keys that cycle opacity, selection tools or brushes, keys held for a moment (eraser, lock transparency), keys held and dragged (undo, size and opacity, zoom and turn), wheels to turn the view or the brush, and a panel that opens under the pointer and goes when the pointer leaves it. The right button opens a pie too ([Quick keys](README.md#quick-keys))
+- **Added:** the Painting view's keys follow the usual painting defaults ([ and ] size, I and O opacity, E eraser, D and X colours, Insert new layer, Ctrl+J, Ctrl+G and more) and are listed and changed in Settings › Shortcuts; they are kept with the workspace (B111)
+- **Added:** Settings › Painting, in groups (General, Cursor, Tablet, Canvas input, Display, Colour, Quick keys); every painting setting, the panels' places and the pies are kept with the workspace ([Painting settings](README.md#painting-settings))
+- **Added:** 200 undo steps, and every kind of change (strokes, layers, blend, selections, checkpoints) undone and redone in one step each
 - **Added:** checkpoints of a layer to go back to, and a timelapse that keeps a small picture every few strokes, played back, as a GIF or a video ([Checkpoints](README.md#checkpoints), [Timelapse](README.md#timelapse))
 - **Added:** paintings are saved in the Library as OpenRaster files and go on a canvas as pictures that follow the file ([Saving paintings](README.md#saving-paintings))
 
@@ -16,6 +19,34 @@
 - `PanelDock` takes its layers' ids (`ids`), for a dock of another view; `zipEntry` of `assets/art-preview.ts` and `pickerPrefs` of `ui/colour-popover.ts` are shared
 - The debug hook's `painting()`, `paintingPixel()` and `paintingSelected()`; `tests/e2e/painting.spec.ts` in a new test group, `painting`; `tests/unit/painting.test.ts`; `tests/shots/painting.shot.ts` for the README's pictures
 
+## 1.4.156 — Shorter links on the website (2026-12-20)
+
+- **Fixed before release:** on the website's features, front and help pages, each section's heading is its link, with a short "Manual →" (or "More →") under it, in place of a long underlined line such as "Drawing and vector editing in the manual" ([Trying it online](README.md#trying-it-online))
+
+## 1.4.155 — A simpler Export dialog, Blender files and outside changes (2026-12-20)
+
+- **Changed:** the Export dialog shows first what most exports need: a large preview, the format, the size, the background and the name, with the file it makes under it. Everything else (saved settings, the size of each, print resolution, padding, name patterns, the ZIP's name, extra copies) is under **More options**, whose button names what is set there. The title counts what goes ("Export 1 of 2 objects", as the count under the pictures), a picture left out turns grey and says *Left out*, a few pictures are shown big, one file is never put in a ZIP, *SVG* is no longer offered twice, the words are plain ("Print resolution", "Saved settings", name parts as *Name*, *Number*, *Width* in place of `{name}`, `###`, `{w}`), and a greyed *Copy* says why beside it (B101) ([Export…](README.md#export))
+- **Added:** Copy in the Export dialog works for one picture ticked among several (B101) ([Export…](README.md#export))
+- **Changed:** turning *Keep file names* off (Settings > Saving to the library) renames the files and folders already in the workspace folder at once, so it asks first: how many files and folders, two of them by old and new name, and that links in notes follow. *Cancel* leaves it on; with nothing to rename it asks nothing (B102) ([Names on disk](README.md#names-on-disk))
+- **Added:** Blender files (`.blend`, compressed or not; tested with files of Blender 4.2 and 5.3) show and open in the 3D view as the other 3D models do, with a picture in the Library, the lit view and the line art: their mesh objects where the scene places them, read without Blender (B88) ([PDFs and 3D models](README.md#pdfs-and-3d-models))
+- **Fixed:** a snoozed alarm rang again after its task was ticked done; it is cancelled now, and a notice says so (B82) ([Alarms](README.md#alarms))
+- **Fixed:** panning with a tablet pen sometimes zoomed: while a pen or mouse pans, nothing zooms, and a turn of the wheel stays a pan or a zoom until it pauses. Two fingers on a touch screen still pan and zoom together (B72) ([Moving around](README.md#moving-around))
+- **Fixed:** a video set to play at another speed while it was still loading went on at normal speed (B77) ([Video, audio and GIFs](README.md#video-audio-and-gifs))
+- **Fixed:** a library file saved under a new name by its program (the old file gone and the new one there at once) became a new item, the old one shown as missing; it stays the same item now, its tags and places kept (B91) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** a canvas file (`.cvst`) copied into a board's folder from another workspace was left alone; it becomes a canvas of that board (B92) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** with *Write note properties* off, a tag taken out of a note's file outside the app stayed in the library (B93) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** the same library item changed on two devices before they synced kept only one device's change; tags and fields are combined now (B94) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** a note's picture in the Library kept the old look of a picture it shows after that picture changed outside the app (B95) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** workspace settings changed on two devices before they synced kept only the newer device's, a different setting changed on each included; each keeps its own change now (B96) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+
+### For developers
+
+- `src/assets/blend.ts` reads a `.blend` (its DNA, the older and newer mesh layouts, object matrices with parents) and `src/assets/zstd.ts` is a Zstandard decoder (RFC 8878) for compressed ones; the model worker turns the meshes into parts. `tests/e2e/blend.ts` writes small `.blend` files for tests
+- `LibraryMirror.tidyPreview()` (through `WorkspaceMirror` and the storage hook `tidyPreview`) says what turning Keep file names off would rename; `settingsCore` and `settingCommands` take an `ask` that confirms a change before `settings.set` or a toggle writes it
+- `mergeItems` (`library-mirror.ts`) and `mergeSettings` (`workspace-mirror.ts`) combine two devices' changes from the version both started from: the library keeps a `base` table (`desktop/library-db.ts`), the workspace `settingsBase`; `LibraryCalls.sync` takes the copies to merge
+- `WorkspaceMirror.takeForeignCanvases`, `LibraryMirror.savedUnderNewName`, `Session.adoptNoteProps(hash, was)`, the alarms' `settleDone`
+- PhotoCraft stays 0.23.1: 0.24.6 and its main branch set the Pro theme at each start and offer no command a key can run to set it again (B66); the update issue the workflow opened is closed
+- Tests: `desktop.spec.ts` (renamed saves, a copied-in canvas, note tags, the ask before tidy names), `file-views.spec.ts` (a compressed `.blend`), `navigation.spec.ts` (a pen's pan never zooms), `sheets.spec.ts` (the Export dialog's counts, Copy, More options); unit tests of the `.blend` reader, Zstandard, the merges and snoozed alarms
 ## 1.4.154 — Faster test runs on GitHub (2026-12-20)
 
 ### For developers

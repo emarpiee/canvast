@@ -4,7 +4,8 @@ import { asksMissing, folderScope, pickedKeys, scopeFolders, toggleFolder, toggl
 import { LibraryIndex } from "../../desktop/library-index";
 import { DesktopLibrary } from "../../src/storage/desktop-library";
 import type { LibraryCalls } from "../../src/storage/desktop-bridge";
-import { leanLine, libraryPartText, readItem } from "../../src/storage/library-mirror";
+import { leanLine, libraryPartText, mergeItems, readItem } from "../../src/storage/library-mirror";
+import { mergeSettings } from "../../src/storage/workspace-mirror";
 import type { LibraryItem } from "../../src/storage/library-mirror";
 
 const item = (n: number, over: Partial<LibraryItem> = {}): LibraryItem => ({
@@ -67,6 +68,23 @@ describe("library database (desktop)", () => {
     const g = folder([item(2)]);
     lib.sync(g.keys, g.read, [], false);
     expect(lib.entry(item(1).hash)!.state).toBe("active");
+  });
+
+  it("the same item changed on two devices before they sync: the changes are combined, whether the sync tool keeps one file or a copy too (B94)", () => {
+    const lib = new Library(openLibraryDb(":memory:"));
+    const f = folder([item(1, { tags: ["sky", "old"] }), item(2, { tags: ["a"] })]);
+    lib.sync(f.keys, f.read, [], true);
+    // Here: a tag added to item 1, its note written; there (the file the sync tool kept): another tag added, one taken out, a favourite.
+    lib.apply([{ t: "entry", hash: item(1).hash, v: { ...lib.entry(item(1).hash)!, tags: ["sky", "old", "mine"], note: "here" } }]);
+    const there = folder([item(1, { tags: ["sky", "theirs"], favorite: true }), item(2, { tags: ["a"] })]);
+    expect(lib.sync(there.keys, there.read, [], true).took).toBe(true);
+    const one = lib.entry(item(1).hash)!;
+    expect([one.tags, one.note, one.favorite]).toEqual([["sky", "mine", "theirs"], "here", true]);
+    expect(lib.pending(), "the combined item is written to the folder with the next save").toContain(item(1).hash);
+    // A sync tool's copy holding the other device's version of item 2 (both wrote at once): combined too.
+    lib.apply([{ t: "entry", hash: item(2).hash, v: { ...lib.entry(item(2).hash)!, tags: ["a", "b"] } }]);
+    expect(lib.sync([], () => null, [], false, undefined, false, undefined, [item(2, { tags: ["a", "c"] })]).took).toBe(true);
+    expect(lib.entry(item(2).hash)!.tags).toEqual(["a", "b", "c"]);
   });
 
   it("writes the parts from here: only changed ones, then the index; what it wrote reads back as nothing new", async () => {
@@ -194,6 +212,21 @@ describe("files of library/ no record names (a look through the folder)", () => 
       on("library/Y/d.png"),
       on("library/Keep/E.png"),
     ]);
+  });
+});
+
+describe("what two devices changed before they synced, combined", () => {
+  it("an item: tags and fields from both sides, a name or note from the side that changed it, this device's when both did (B94)", () => {
+    const base = item(5, { tags: ["a", "b"], fields: [{ key: "by", value: "Ana" }], note: "n" });
+    const mine = { ...base, tags: ["a", "b", "mine"], name: "here.png", fields: [{ key: "by", value: "Ana" }, { key: "year", value: "2026" }] };
+    const theirs = { ...base, tags: ["b", "theirs"], note: "there", name: "there.png", fields: [] };
+    const m = mergeItems(base, mine, theirs);
+    expect([m.tags, m.note, m.name, m.fields]).toEqual([["b", "mine", "theirs"], "there", "here.png", [{ key: "year", value: "2026" }]]);
+  });
+  it("the workspace's settings: each from the side that changed it, the newer side's when both did (B96)", () => {
+    const base = { grid: 1, theme: "dark", lang: "en", "@at": 10 };
+    expect(mergeSettings(base, { ...base, grid: 2, "@at": 20 }, { ...base, theme: "light", "@at": 15 })).toEqual({ grid: 2, theme: "light", lang: "en", "@at": 20 });
+    expect(mergeSettings(base, { ...base, lang: "fr", "@at": 20 }, { ...base, lang: "de", "@at": 30 }).lang).toBe("de");
   });
 });
 

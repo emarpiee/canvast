@@ -40,7 +40,8 @@ export interface LibraryCalls {
    * Take the changes of the part files `keys` (`extra`: items given here, the sealed index's or an older `library.json`'s; `deletions`:
    * erased items are marked deleted; `all`: every item not given or in a part read counts, as for a whole `library.json`).
    */
-  sync(keys: readonly string[], extra: readonly unknown[], deletions: boolean, all?: boolean): Promise<{ took: boolean; whole: boolean; read: number }>;
+  /** `copies`: items of a sync tool's copy of a part this device knows: each is combined with this device's version when both changed it. */
+  sync(keys: readonly string[], extra: readonly unknown[], deletions: boolean, all?: boolean, copies?: readonly unknown[]): Promise<{ took: boolean; whole: boolean; read: number }>;
   /**
    * Write the part files (of `only`'s items, or all), `index.json` and, small enough, `library.json`, in the main process. The hidden
    * items among them whose files are sealed (for the sealed index), and `library.json`'s text ("-": none, the library is too big).

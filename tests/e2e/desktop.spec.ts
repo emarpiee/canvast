@@ -1781,7 +1781,7 @@ test("library files changed outside the app: a renamed or moved file is found by
   }
 });
 
-test("moves outside the app made of a copy and a delete, or of letter case only, are moves: nothing shows as missing, no copy is left, no file moves", async () => {
+test("moves outside the app made of a copy and a delete, or of letter case only, or a save under a new name, are moves: nothing shows as missing, no copy is left, no file moves", async () => {
   const ws = tempDir("cv-moves-");
   const L = join(ws, "library");
   mkdirSync(join(L, "refs"), { recursive: true });
@@ -1813,6 +1813,13 @@ test("moves outside the app made of a copy and a delete, or of letter case only,
     // A folder renamed by letter case only.
     renameSync(join(L, "Moved"), join(L, "moved"));
     await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["moved"], items: items("moved") });
+    // Saved under a new name by its program (renamed and changed in one step): the same item, on its new file and content (B91).
+    const before = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.length));
+    writeFileSync(join(L, "moved", "p2-v2.png"), makePng(5, 4, () => [0, 200, 0, 255]));
+    rmSync(join(L, "moved", "p2.png"));
+    await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["moved"], items: ["p0.png moved", "p1.png moved", "p2-v2.png moved"] });
+    expect(await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.length))).toBe(before);
+    await expect.poll(() => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === "p2-v2.png")?.pixelW))).toBe(5);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
   } finally {
     await app.close();
@@ -1820,9 +1827,9 @@ test("moves outside the app made of a copy and a delete, or of letter case only,
   // After a restart: the same, and no folder made again under an old spelling.
   ({ app, page } = await launch(ws, "userdata", true));
   try {
-    await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["moved"], items: items("moved") });
+    await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["moved"], items: ["p0.png moved", "p1.png moved", "p2-v2.png moved"] });
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    expect(onDisk()).toEqual(["library/moved/p0.png", "library/moved/p1.png", "library/moved/p2.png"]);
+    expect(onDisk()).toEqual(["library/moved/p0.png", "library/moved/p1.png", "library/moved/p2-v2.png"]);
   } finally {
     await app.close();
   }
@@ -1999,6 +2006,11 @@ test("a note saved in the notes editor is written over its own file (same name, 
     writeFileSync(join(ws, file), "---\ntags: [plans]\nowner: Ana\n---\n# Todo today\n\nAdded elsewhere.\n");
     await expect.poll(() => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => [e.name, e.tags ?? [], e.fields ?? []]))), { timeout: 15_000 }).toEqual([["todo.md", ["plans"], [{ key: "owner", value: "Ana" }]]]);
     await expect(page.getByTestId("note-editor").locator(".cm-content"), "nothing was typed here: the open note shows the other app's words").toContainText("Added elsewhere.");
+    // A tag taken out of the file there (Write note properties off, the default): it leaves the library too; one given only here stays (B93).
+    await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => window.__canvastDebug.libraryOp("tag", l.entries[0]!.hash, "mine")));
+    await page.waitForTimeout(2000);
+    writeFileSync(join(ws, file), "---\nowner: Ana\n---\n# Todo today\n\nAdded elsewhere.\n");
+    await expect.poll(() => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => [e.name, e.tags ?? [], e.fields ?? []]))), { timeout: 15_000 }).toEqual([["todo.md", ["mine"], [{ key: "owner", value: "Ana" }]]]);
     await page.getByTestId("note-editor").locator(".cm-line.me-h1").first().click();
     await page.keyboard.press("End");
     // Closing the window with changes not saved asks first; Save them saves, then the window closes.
@@ -2008,13 +2020,13 @@ test("a note saved in the notes editor is written over its own file (same name, 
     await expect(page.getByTestId("choose-dialog")).toContainText("has changes that are not saved");
     await page.getByTestId("choose-dialog").getByRole("button", { name: "Go on" }).click(); // (Save them is chosen first)
     await closed;
-    expect(readFileSync(join(ws, file), "utf8")).toMatch(/^---\ntags: \[plans\]\nowner: Ana\n---\n# Todo today and tomorrow\n\nAdded elsewhere\./); // (its properties kept, and the words of the other app: the open note had taken them in)
+    expect(readFileSync(join(ws, file), "utf8")).toMatch(/^---\nowner: Ana\n---\n# Todo today and tomorrow\n\nAdded elsewhere\./); // (its properties kept, and the words of the other app: the open note had taken them in)
   } finally {
     await app.close().catch(() => undefined);
   }
 });
 
-test("while the app runs it follows the folder: a canvas file renamed by hand, a file dropped into library/, another device's edits (loaded again) and both sides' edits (a conflict copy)", async () => {
+test("while the app runs it follows the folder: a canvas file renamed by hand, a file dropped into library/, another device's edits (loaded again), both sides' edits (a conflict copy) and a canvas copied in from another workspace", async () => {
   const ws = tempDir("canvast-ws-");
   const a = await launch(ws, "device-a");
   let b: Awaited<ReturnType<typeof launch>> | null = null;
@@ -2074,6 +2086,13 @@ test("while the app runs it follows the folder: a canvas file renamed by hand, a
     expect(files(ws).filter((f) => f.startsWith(".trash/") && f.endsWith(".cvst"))).toHaveLength(2);
     const synced = files(ws).find((f) => /sketches\/heroes-conflict_from_sync.*\.cvst$/.test(f))!;
     expect((JSON.parse(readFileSync(join(ws, synced), "utf8")) as { objects: unknown[] }).objects).toHaveLength(3); // (device B's version: 3 objects)
+
+    // A canvas file copied in from another workspace (an id this one never had): a canvas of its own, named after its file (B92).
+    const own = readFileSync(join(ws, synced), "utf8");
+    const id = /"id":"([0-9a-f]{32})"/.exec(own)![1]!;
+    writeFileSync(join(ws, `${B}sketches/From the studio.cvst`), own.split(id).join("0123456789abcdef0123456789abcdef"));
+    for (const p of [b.page, a.page]) await expect.poll(() => names(p), { timeout: 15_000 }).toEqual(["Heroes", "Heroes (conflict)", "Heroes (sync)", "From the studio"]);
+    await expect.poll(() => files(ws).filter((f) => f.startsWith(`${B}sketches/`) && f.toLowerCase().includes("studio")).length, { timeout: 10_000 }).toBe(1);
   } finally {
     await b?.app.close();
     await a.app.close();
@@ -2393,6 +2412,16 @@ test("a note's pictures are found by their files: pasted ones (the disk's name n
   await page.locator('[data-testid="asset-card"][data-name="note.md"]').first().dblclick();
   await expect.poll(shown).toEqual([true, true, true, true]);
   await page.getByTestId("slide-view").locator('[data-act="close"]').click();
+  // One of its pictures changed outside the app: the note's thumbnail in the Library is made again with it (B95).
+  const noteThumb = () => page.evaluate(async () => {
+    const h = (await window.__canvastDebug.assetListing()).entries.find((e) => e.name === "note.md")!.hash;
+    return (await window.__canvastDebug.thumbRecords()).find((t) => t.hash === h)?.bytes ?? 0;
+  });
+  await expect.poll(noteThumb, { timeout: 15_000 }).toBeGreaterThan(0);
+  const thumbBefore = await noteThumb();
+  await page.waitForTimeout(2000); // (a save a moment after the app's own writes)
+  writeFileSync(join(ws, "library/images/my_cat.png"), makePng(300, 200, (x, y) => [(x * 7) % 256, (y * 5) % 256, (x * y) % 256, 255]));
+  await expect.poll(noteThumb, { timeout: 20_000 }).not.toBe(thumbBefore);
   // From outside the app: however the link is written, and a copy of a file the library has (an item of its own).
   mkdirSync(join(ws, "library/ext"), { recursive: true });
   writeFileSync(join(ws, "library/ext/orig (2).png"), png(90));
@@ -3027,7 +3056,22 @@ test("Keep file names (the default) with Sort by kind off: names, places and fol
   await expect.poll(() => readFileSync(join(lib, "notes/plain.md"), "utf8"), { timeout: 15_000 }).toContain("images/Root%20Pic.PNG");
   // Names off, sorting off: tidied where it lies, and a new file by its kind.
   await page.locator('[data-set="library.sortFiles"]').click({ force: true });
-  await page.locator('[data-set="library.keepFileNames"]').click({ force: true });
+  // Turning Keep file names off asks first: how many files and folders it renames, two of them by name; Cancel leaves it on and renames nothing.
+  const before = files(lib);
+  const toggle = page.locator('[data-set="library.keepFileNames"]');
+  await toggle.click({ force: true });
+  const ask = page.getByTestId("confirm-dialog");
+  await expect(ask.locator("h2")).toHaveText(/^Rename \d+ files and 2 folders\?$/);
+  await expect(ask).toContainText("becomes");
+  await expect(ask).toContainText("Links in your notes follow the new names");
+  await ask.getByTestId("confirm-cancel").click();
+  await expect(toggle).toBeChecked();
+  await page.waitForTimeout(800);
+  expect(files(lib)).toEqual(before);
+  expect(await page.evaluate(() => window.__canvastDebug.getSetting("library.keepFileNames"))).toBe(true);
+  await toggle.click({ force: true });
+  await ask.getByTestId("confirm-ok").click();
+  await expect(toggle).not.toBeChecked();
   await expect.poll(() => files(lib), { timeout: 15_000 }).toContain("my_refs/red-dress_sky_blue.png");
   expect(files(lib)).toContain("images/root_pic.png");
   // the note's link follows a file whose folder was tidied too, not only one renamed in its folder
