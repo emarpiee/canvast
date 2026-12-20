@@ -26,12 +26,11 @@ test("balloon-kinds", async ({ scene: s }) => {
   made.push(await balloon(s, { box: box(1, 0), words: "THOUGHT...", kind: "thought", tip: [cols[1]! + 120, top[0]! + 235], size: 24 }));
   made.push(await balloon(s, { box: box(2, 0, 280, 170), words: "SHOUT!", kind: "shout", tip: [cols[2]!, top[0]! + 260], font: "bangers", size: 38 }));
   made.push(await balloon(s, { box: box(0, 1, 300, 70), words: "A CAPTION BOX", kind: "caption", noTail: true, fill: "#f3e3a6", size: 22 }));
-  made.push(await balloon(s, { box: box(1, 1), words: "a soft voice", kind: "soft", tip: [cols[1]! - 200, top[1]! + 40], size: 24 }));
+  made.push(await balloon(s, { box: box(1, 1), words: "a soft voice", kind: "soft", tip: [cols[1]! - 100, top[1]! + 225], size: 24 }));
   made.push(await balloon(s, { box: box(2, 1), words: "TWO SPEAKERS", kind: "speech", tips: [[cols[2]! - 120, top[1]! + 230], [cols[2]! + 120, top[1]! + 230]], size: 22 }));
-  await s.select([made[2]!]);
+  await s.select([]);
   await s.settle();
-  await s.control("[data-bln='preset']"); // (the Balloon chip's options open: its Preset)
-  await s.shot("balloon-kinds", await s.around({ objects: made, els: ["[data-bln='preset']", ...(await s.chipEls())], pad: 30 }));
+  await s.shot("balloon-kinds", await s.around({ objects: made, pad: 40 }));
 });
 
 test("balloons", async ({ scene: s }) => {

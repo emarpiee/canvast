@@ -55,6 +55,8 @@ export async function balloon(s: Scene, b: Balloon): Promise<string> {
     await s.select([id]);
     if (i > 0) { // (another speaker: the Tail chip's Add tail)
       await (await s.control('[data-bl="addtail"]')).click();
+      // (its base follows its tip round the body, so it leaves the body on the side it points to)
+      await (await s.control("[data-bln='base']")).selectOption("follows");
       await p.keyboard.press("Escape");
       await s.select([id]);
     }

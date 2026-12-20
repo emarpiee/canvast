@@ -1084,7 +1084,7 @@ Press `Q`, drag to draw a balloon, and double-click it to type its words. A ball
 
 Pick the balloon that fits the line: speech, thought, a shout, a caption box, a soft voice, or one with a tail for each speaker.
 
-![Six lettered balloons side by side, each tail pointing another way: a speech balloon, a thought cloud with bubbles, a burst shouting Shout!, a yellow caption box, a soft balloon with a curved tail and a speech balloon with two tails, the Preset in the selected burst's Balloon chip](docs/screenshots/balloon-kinds.webp)
+![Six lettered balloons side by side, each tail pointing another way: a speech balloon, a thought cloud with bubbles, a burst shouting Shout!, a yellow caption box with no tail, a soft balloon with a curved tail and a speech balloon with two tails](docs/screenshots/balloon-kinds.webp)
 
 Point a balloon's tail where you want it: drag its tip, and set its kind and widths.
 
