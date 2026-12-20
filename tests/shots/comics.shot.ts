@@ -90,14 +90,14 @@ test("balloon-kinds", async ({ scene: s }) => {
   await s.fonts();
   const g = await garden(s);
   // (each kind with the one who says it: the bird speaks, the cat thinks, the dog shouts; the caption box tells when)
-  const bird = await g.motif("D1 bird blue", [110, 540, 330, 740], true);
-  const cat = await g.motif("A1 cat red", [440, 490, 630, 740]);
-  const dog = await g.motif("C2 dog yellow", [720, 560, 1020, 740]);
+  const bird = await g.motif("D1 bird blue", [110, 470, 330, 670], true);
+  const cat = await g.motif("A1 cat red", [440, 420, 630, 670]);
+  const dog = await g.motif("C2 dog yellow", [720, 490, 1020, 670]);
   const [bb, cb, db] = [(await s.box(bird))!, (await s.box(cat))!, (await s.box(dog))!];
   // (each balloon above its speaker, its tail to the speaker's head: a box of `w` by `h` px, `dx` from the speaker's left, `up` px over it)
   const over = (b: Box, dx: number, w: number, h: number, up: number): [number, number, number, number] => [b.minX + dx, b.minY - up - h, b.minX + dx + w, b.minY - up];
   const made: string[] = [...bird, ...cat, ...dog];
-  made.push(await balloon(s, { box: [120, 110, 560, 170], words: "MEANWHILE, IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 18 }));
+  made.push(await balloon(s, { box: [120, 120, 560, 180], words: "MEANWHILE, IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 18 }));
   made.push(await balloon(s, { box: over(bb, 0, 240, 130, 70), words: "TWEET! TWEET!", kind: "speech", tip: at(bb, 0.72, 0.22), size: 20 }));
   made.push(await balloon(s, { box: over(cb, -20, 250, 140, 60), words: "LUNCH...?", kind: "thought", tip: at(cb, 0.3, 0.06), size: 20 }));
   made.push(await balloon(s, { box: over(db, 40, 250, 190, 50), words: "WOOF!", kind: "shout", tip: at(db, 0.86, 0.18), font: "bangers", size: 36 }));
