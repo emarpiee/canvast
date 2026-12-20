@@ -1,6 +1,6 @@
 name: Try it online
 
-# canvast's website on GitHub Pages (https://emarpiee.github.io/canvast/): the website (website/ and the manual made from README.md, by
+# canvast's website on GitHub Pages (https://emarpiee.github.io/canvast/): the website (website/ and the manual made from MANUAL.md, by
 # scripts/pages/build-site.mjs), and the online copy of the app: the files of the latest release (canvast Lite and the full edition) at
 # the top, as before, behind a page at try/ that asks which to open (scripts/pages/index.html), so anyone can try canvast without
 # downloading it. The app is the released file itself (checked against its SHA-256), never a new build. Runs after the Release packages workflow (which every published release starts), and by hand with "Run workflow" to publish

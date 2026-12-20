@@ -55,6 +55,15 @@ Unverified / Committed / Next bounded task**.
 - **Unverified:** a `.blend` older than 2.8 (its mesh layout is read but no file of it was tried); B91 only while the app runs.
 - **Committed:** v1.4.155.
 - **Next bounded task:** the open items at the owner's priority (B68, B69 first).
+## v1.4.158: a short README, the full manual in MANUAL.md (branch docs/manual into fix/duet, 2026-12-20)
+
+- **Implemented:** `README.md` moved to `MANUAL.md` (git history kept), with "README" changed to "manual" where it meant itself and a `check:site` row added; a new short `README.md` (banner, animation, what you get, the manual's contents, five pictures, the Linux packages and the browser version, links); the site, `check:shots`, `write-captions` and the release notes read the manual
+- **Tested:** `check:site` (the manual's words all on the site; every README link to a file, a manual heading or its own heading resolves: three broken links made on purpose were each named), `check:shots`, `write-captions --check`, the release-notes and test-groups unit tests; CI on the branch
+- **Known failures:** none known.
+- **Unverified:** how GitHub shows the new README (checked by its links only).
+- **Committed:** v1.4.158.
+- **Next bounded task:** none for the website until the owner's look.
+
 ## v1.4.151: canvast's website (branch docs/site into fix/duet, 2026-12-20)
 
 - **Implemented:** `website/` (layout, front page, features, gallery, help, CSS in the app's dark theme, a little JavaScript for the phone menu and the gallery's full view) and `scripts/pages/build-site.mjs`, which adds the manual: `README.md` split at each `##` into 23 pages, drawn by `src/markdown-editor/render.ts`, with GitHub's heading anchors, links between pages, the repository's files linked on GitHub, and the whole manual on one page. Pictures and credits from `docs/screenshots/captions.json`, placeholders without it. The Pages workflow builds and checks it, and the edition page moves to `try/`

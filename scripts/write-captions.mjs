@@ -8,11 +8,11 @@ export function captions() {
   const manifest = readFileSync("tests/shots/manifest.ts", "utf8");
   const pictures = [...manifest.matchAll(/^\s*"([a-z0-9-]+)": \{ section: "((?:[^"\\]|\\.)*)", use: "((?:[^"\\]|\\.)*)", alt: "((?:[^"\\]|\\.)*)"/gm)]
     .map(([, name, section, use, alt]) => ({ file: `${name}.webp`, section: unq(section), use: unq(use), alt: unq(alt) }));
-  const readme = readFileSync("README.md", "utf8");
+  const readme = readFileSync("MANUAL.md", "utf8");
   const gif = /!\[((?:[^\]\\]|\\.)*)\]\(docs\/screenshots\/canvast-60s\.gif\)/.exec(readme);
   const art = JSON.parse(readFileSync("scripts/showcase/art/art.json", "utf8"));
   return {
-    note: "Written by scripts/write-captions.mjs from tests/shots/manifest.ts, README.md and scripts/showcase/art/art.json: do not edit by hand.",
+    note: "Written by scripts/write-captions.mjs from tests/shots/manifest.ts, MANUAL.md and scripts/showcase/art/art.json: do not edit by hand.",
     pictures,
     animation: { file: "canvast-60s.gif", alt: gif ? gif[1] : "" },
     studies: art.map((a) => ({ ...a, file: `../../scripts/showcase/art/${a.file}` })),

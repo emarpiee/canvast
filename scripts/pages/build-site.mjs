@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // canvast's website, for GitHub Pages (.github/workflows/pages.yml): the hand-made pages of website/ (front page, features, gallery,
-// help) and the manual, which is README.md itself split into one page per `##` area, drawn by the app's own Markdown renderer
-// (src/markdown-editor/render.ts). Nothing of the README is written twice, so the site always holds all of it.
+// help) and the manual, which is MANUAL.md (the full manual; README.md is its short front) split into one page per `##` area, drawn by the app's own Markdown renderer
+// (src/markdown-editor/render.ts). Nothing of the manual is written twice, so the site always holds all of it.
 //
 //   node scripts/pages/build-site.mjs              build into dist-site/ (open dist-site/index.html in a browser)
 //   node scripts/pages/build-site.mjs --check      build, then fail if anything of the README is missing from the manual,
@@ -44,7 +44,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const slugOf = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/ /g, "-");
 
 // ---- The README, split at each `##` (outside code) ----
-const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+const readme = readFileSync(join(ROOT, "MANUAL.md"), "utf8");
 const lines = readme.split("\n");
 const parts = []; // { title, slug, group, md }
 let fence = null, cur = { title: "About canvast", slug: "index", group: null, lines: [] }, group = null, pendingIntro = [];
@@ -66,7 +66,7 @@ for (const line of lines) {
   cur.lines.push(line);
 }
 parts.push(cur);
-if (parts.reduce((n, p) => n + p.lines.length, 0) !== lines.length) problems.push("Not every line of README.md went into a page.");
+if (parts.reduce((n, p) => n + p.lines.length, 0) !== lines.length) problems.push("Not every line of MANUAL.md went into a page.");
 
 // Heading anchors over the whole README, in order (GitHub numbers a repeated heading: `properties-1`), and which page has each.
 const seen = new Map();
@@ -267,6 +267,18 @@ if (CHECK) {
     let i = 0;
     while (i < whole.length && whole[i] === pages[i]) i++;
     problems.push(`The manual's words differ from the README's from here:\n  README: …${whole.slice(Math.max(0, i - 60), i + 80)}\n  site:   …${pages.slice(Math.max(0, i - 60), i + 80)}`);
+  }
+  // README.md, the manual's short front on GitHub: every file it links is there, and every MANUAL.md#heading or #heading it links is one.
+  {
+    const front = readFileSync(join(ROOT, "README.md"), "utf8");
+    const own = new Set([...render(front).matchAll(/<h[1-6]>([\s\S]*?)<\/h[1-6]>/g)].map((m) => slugOf(textOf(m[1]))));
+    for (const [, url] of front.matchAll(/\]\(([^)\s]+)\)|(?:href|src|srcset)="([^"]+)"/g).map((m) => [m[0], m[1] ?? m[2]])) {
+      if (/^(https?:|mailto:)/.test(url)) continue;
+      const [path, hash] = url.split("#");
+      if (path && !existsSync(join(ROOT, path))) problems.push(`README.md: ${url} leads to no file.`);
+      if (hash && path === "MANUAL.md" && !anchorPage.has(hash)) problems.push(`README.md: ${url} leads to no heading of the manual.`);
+      if (hash && !path && !own.has(hash)) problems.push(`README.md: ${url} leads to no heading of the README.`);
+    }
   }
   // Every link between the site's own pages leads to a page and, with a #, to a heading on it.
   const files = [];
