@@ -6,8 +6,8 @@ import { test, expect, artFiles, OUT, type Scene } from "./scene";
 
 /** A small collection with three drawings to hide; the Library open. */
 async function setup(s: Scene): Promise<{ card: (f: string) => ReturnType<Scene["p"]["locator"]>; h: (f: string) => string }> {
-  const hs = await s.art("degas", "delacroix", "bonheur", "hokusai-under", "hokusai-seaside", "waterloo");
-  const files = artFiles("degas", "delacroix", "bonheur", "hokusai-under", "hokusai-seaside", "waterloo");
+  const hs = await s.art("grey-b", "grey-two", "grey-four", "pencil-reader", "colour-yellow", "colour-november");
+  const files = artFiles("grey-b", "grey-two", "grey-four", "pencil-reader", "colour-yellow", "colour-november");
   const h = (f: string): string => hs[files.indexOf(f)]!;
   await s.p.getByTestId("view-assets").click();
   return { card: (f: string) => s.p.locator(`[data-testid="asset-card"][data-hash="${h(f)}"]`), h };
@@ -20,7 +20,7 @@ async function hide(s: Scene, card: ReturnType<Scene["p"]["locator"]>): Promise<
 
 test("context-menu", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 178 });
-  const [h] = await s.art("hokusai-under");
+  const [h] = await s.art("colour-november_room");
   await s.canvas("Refs");
   const [id] = await s.place([h!]);
   await s.fit([id!], 0.55, [0.4, 0.5]);
@@ -34,7 +34,7 @@ test("context-menu", async ({ scene: s }) => {
 test("library-hide", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 20 });
   const { card } = await setup(s);
-  await card(artFiles("degas-dancer_onstage")[0]!).click();
+  await card(artFiles("grey-bearded_figure")[0]!).click();
   await s.p.getByTestId("asset-hide").hover();
   await s.shot("library-hide");
 });
@@ -42,7 +42,7 @@ test("library-hide", async ({ scene: s }) => {
 test("hidden-list", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 300 });
   const { card } = await setup(s);
-  for (const f of artFiles("degas")) await hide(s, card(f));
+  for (const f of artFiles("grey-b", "grey-two", "grey-four")) await hide(s, card(f));
   await s.p.getByTestId("assets-search").fill("hidden:");
   await expect(s.p.getByTestId("asset-card").first()).toBeVisible();
   await s.blur();
@@ -55,11 +55,11 @@ test("padlock", async ({ scene: s }) => {
   const { h, card } = await setup(s);
   await s.p.getByTestId("view-canvas").click();
   await s.canvas("Commission");
-  const ids = await s.placeRow([h(artFiles("degas-dancer_onstage")[0]!), h(artFiles("hokusai-under")[0]!)]);
+  const ids = await s.placeRow([h(artFiles("grey-bearded_figure")[0]!), h(artFiles("colour-november_room")[0]!)]);
   await s.p.getByTestId("view-assets").click();
-  await hide(s, card(artFiles("degas-dancer_onstage")[0]!));
+  await hide(s, card(artFiles("grey-bearded_figure")[0]!));
   await s.p.getByTestId("view-canvas").click();
-  await expect.poll(() => s.p.evaluate((x) => window.__canvastDebug.pictureLocked(x), h(artFiles("degas-dancer_onstage")[0]!))).toBe(true);
+  await expect.poll(() => s.p.evaluate((x) => window.__canvastDebug.pictureLocked(x), h(artFiles("grey-bearded_figure")[0]!))).toBe(true);
   await s.fit(ids, 0.6);
   await s.shot("padlock", await s.around({ objects: ids, pad: 40 }));
 });
@@ -67,7 +67,7 @@ test("padlock", async ({ scene: s }) => {
 test("export-hidden", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 210 });
   const { card } = await setup(s);
-  await hide(s, card(artFiles("degas-dancer_onstage")[0]!));
+  await hide(s, card(artFiles("grey-bearded_figure")[0]!));
   await s.p.getByTestId("view-canvas").click();
   await s.p.getByTestId("save-status").click();
   await s.p.getByTestId("set-export-full").click();

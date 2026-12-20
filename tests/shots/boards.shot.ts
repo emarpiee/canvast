@@ -23,14 +23,14 @@ const oval = (cx: number, cy: number, rx: number, ry: number, turn = 0): Array<[
 
 test("board", async ({ scene: s }) => {
   await s.fonts();
-  const art = await s.art("delacroix", "bonheur", "degheyn");
-  await s.canvas("Horses");
+  const art = await s.art("pencil-portrait_scarf", "pencil-portrait_chin", "pencil-portrait_beard");
+  await s.canvas("Portraits");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.62, [0.5, 0.52]);
   const boxes = await Promise.all(ids.map((id) => s.box([id])));
   const all = (await s.box(ids))!;
-  const title = await s.text(all.minX, all.minY - 70, "Horses: three masters", { size: 40, font: "cormorant garamond semibold", colour: "#efe6d2" });
-  const notes = ["Delacroix: one horse, mass in wash", "Bonheur: a herd in motion", "de Gheyn: saddle and rider, two views"];
+  const title = await s.text(all.minX, all.minY - 70, "Pencil portraits: three value studies", { size: 40, font: "cormorant garamond semibold", colour: "#efe6d2" });
+  const notes = ["soft edges: the scarf in mid-greys", "a hand under the chin", "the beard as one dark mass"];
   const made = [title];
   for (const [i, b] of boxes.entries()) made.push(await s.text(b!.minX, b!.maxY + 18, notes[i]!, { size: 22, font: "caveat", colour: "#e8c27a" }));
   await s.shot("board", await s.around({ objects: [...ids, ...made], pad: 40 }));
@@ -38,7 +38,7 @@ test("board", async ({ scene: s }) => {
 
 test("auto-layout", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 210 });
-  const art = await s.art("delacroix", "bonheur", "degheyn", "degas-dancer_with", "degas-dancer_onstage", "degas-dancer_adjusting");
+  const art = await s.art("pencil-reader_with_book", "pencil-curly_profile", "pencil-two_heads", "pencil-portrait_scarf", "pencil-portrait_chin", "pencil-portrait_beard");
   await s.canvas("Studies");
   const ids = await s.place(art);
   await s.fit(ids, 0.6);
@@ -82,7 +82,7 @@ async function laidOut(s: Scene, art: string[], flow: string, fields: ReadonlyAr
 test("layout-masonry", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 30 });
   await s.canvas("References");
-  const art = await s.art(...artFiles("hokusai", "degas", "delany", "anonymous", "vangogh"));
+  const art = await s.art(...artFiles("colour", "grey-three_pears", "grey-sphere", "grey-still", "grey-portrait"));
   const sheet = await laidOut(s, art, "masonry", [["[data-layout-columns]", "4"], ['[data-layout-gap="0"]', "18"], ['[data-layout-gap="1"]', "18"], ['[data-layout-pad="h"]', "24"], ['[data-layout-pad="v"]', "24"]]);
   await s.fit([sheet], 0.62, [0.5, 0.47]);
   await s.select([sheet]);
@@ -92,8 +92,8 @@ test("layout-masonry", async ({ scene: s }) => {
 
 test("layout-justified", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 200 });
-  await s.canvas("Landscapes");
-  const art = await s.art(...artFiles("waterloo", "verhaecht", "leprince", "vangogh", "hokusai-under", "hokusai-seaside", "degas-dancer_onstage", "bonheur"));
+  await s.canvas("Still lifes and scenes");
+  const art = await s.art(...artFiles("grey-three_pears", "grey-still_life_shapes", "pencil-two_figures_meeting", "colour-yellow_pears", "colour-november_room", "grey-sphere", "colour-cowboy", "mspaint-sunglasses"));
   const sheet = await laidOut(s, art, "justified", [['[data-layout-gap="0"]', "14"], ['[data-layout-gap="1"]', "14"], ['[data-layout-pad="h"]', "20"], ['[data-layout-pad="v"]', "20"]]);
   // (rows about a quarter of the sheet's width tall, and the sheet as tall as its rows)
   const w = (await s.box([sheet]))!;
@@ -111,9 +111,9 @@ test("layout-justified", async ({ scene: s }) => {
 test("layout-tracks", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 270 });
   await s.canvas("Page 1");
-  const art = await s.art("bonheur", "degas-dancer_with", "degas-dancer_onstage", "delacroix", "degheyn");
+  const art = await s.art("grey-three_pears", "pencil-portrait_scarf", "colour-cowboy", "pencil-curly_profile", "grey-bearded_figure");
   const sheet = await laidOut(s, art, "grid", [["[data-layout-columns]", "3"], ['[data-layout-gap="0"]', "20"], ['[data-layout-gap="1"]', "20"], ['[data-layout-pad="h"]', "32"], ['[data-layout-pad="v"]', "32"]]);
-  // (the front picture, Bonheur's wide horse fair, spans all three columns: a wide establishing panel)
+  // (the front picture, the wide study of three pears, spans all three columns: a wide establishing panel)
   const first = (await s.objects()).filter((o) => o.kind === "image").map((o) => o.id).at(-1)!;
   await s.select([first]);
   await (await s.control('[data-in-span="0"]')).fill("3");
@@ -133,7 +133,7 @@ test("layout-tracks", async ({ scene: s }) => {
 });
 
 test("import-menu", async ({ scene: s }) => {
-  await s.art("hokusai-under", "hokusai-seaside", "waterloo", "verhaecht");
+  await s.art("colour-november_room", "grey-three_pears", "pencil-reader_with_book", "colour-yellow_pears");
   await s.p.getByTestId("view-assets").click();
   await s.p.locator('[data-action="import-menu"]').click();
   await expect(s.p.locator(".pop-menu")).toBeVisible();
@@ -142,7 +142,7 @@ test("import-menu", async ({ scene: s }) => {
 
 test("crop", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 25 });
-  const [h] = await s.art("bonheur");
+  const [h] = await s.art("grey-four_heads");
   await s.canvas("Crop");
   const [id] = await s.place([h!]);
   await s.fit([id!], 0.6);
@@ -157,7 +157,7 @@ test("crop", async ({ scene: s }) => {
 test("flip", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 300 });
   await s.fonts();
-  const [h] = await s.art("degheyn");
+  const [h] = await s.art("pencil-reader_with_book");
   await s.canvas("Flip");
   const ids = await s.placeRow([h!, h!]);
   await s.fit(ids, 0.6);
@@ -177,7 +177,7 @@ test("flip", async ({ scene: s }) => {
 
 test("corners", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 330, pattern: "dots" });
-  const [h] = await s.art("hokusai-mystical");
+  const [h] = await s.art("colour-cowboy");
   await s.canvas("Card");
   const [id] = await s.place([h!]);
   await s.fit([id!], 0.55);
@@ -195,7 +195,7 @@ test("corners", async ({ scene: s }) => {
 
 test("adjust-values", async ({ scene: s }) => {
   await s.fonts();
-  const [h] = await s.art("vangogh");
+  const [h] = await s.art("colour-november_room");
   await s.canvas("Value study");
   const ids = await s.placeRow([h!, h!]);
   await s.fit(ids, 0.55, [0.42, 0.5]);
@@ -217,7 +217,7 @@ test("adjust-values", async ({ scene: s }) => {
 });
 
 test("adjust-shadow", async ({ scene: s }) => {
-  const art = await s.art("hokusai-basket", "hokusai-still", "hokusai-rooster");
+  const art = await s.art("colour-cowboy", "colour-yellow_pears", "colour-moustache_portrait");
   await s.canvas("Prints");
   await s.look({ theme: "light", hue: 40, pattern: "none" });
   const ids = await s.placeRow(art);
@@ -238,12 +238,12 @@ test("adjust-shadow", async ({ scene: s }) => {
 test("sheets", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 95 });
   await s.fonts();
-  const [h] = await s.art("delany");
+  const [h] = await s.art("colour-yellow_pears");
   await s.canvas("Print");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.45, [0.5, 0.45]);
   const b = (await s.box([pic!]))!;
-  const label = await s.text(b.minX, b.maxY + 30, "Mary Delany, Botanical Study, ca. 1772–82", { size: 22, font: "cormorant garamond semibold italic", colour: "#3b3428" });
+  const label = await s.text(b.minX, b.maxY + 30, "Two Yellow Pears, a colour study, 2024", { size: 22, font: "cormorant garamond semibold italic", colour: "#3b3428" });
   // (a print and its label put on a sheet: the sheet holds them and cuts what goes past its edges)
   await s.select([pic!, label]);
   await chooseInMenu(s.p, "sheetmenu", "puton");
@@ -263,8 +263,8 @@ test("sheets", async ({ scene: s }) => {
 
 test("arrange", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 260 });
-  const art = await s.art("degas");
-  await s.canvas("Dancers");
+  const art = await s.art("pencil-portrait_scarf", "pencil-portrait_chin", "pencil-portrait_beard", "pencil-curly_profile");
+  await s.canvas("Portraits");
   const ids = await s.place(art);
   // (a loose pile: each a little off the last)
   for (const [i, id] of ids.entries()) {
@@ -280,7 +280,7 @@ test("arrange", async ({ scene: s }) => {
 });
 
 test("align", async ({ scene: s }) => {
-  const art = await s.art("degas-dancer_with", "degas-dancer_onstage", "degas-dancer_adjusting");
+  const art = await s.art("mspaint-horned_figure", "mspaint-sunglasses", "mspaint-beanie_smoker");
   await s.canvas("Line up");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.6, [0.42, 0.5]);
@@ -298,8 +298,8 @@ test("align", async ({ scene: s }) => {
 
 test("layers", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 20 });
-  const [h] = await s.art("delacroix");
-  await s.canvas("Master study");
+  const [h] = await s.art("pencil-scribble_figure");
+  await s.canvas("Figure study");
   const [ref] = await s.place([h!]);
   await s.fit([ref!], 0.62, [0.4, 0.5]);
   const b = (await s.box([ref!]))!;
@@ -308,13 +308,13 @@ test("layers", async ({ scene: s }) => {
   await s.tool("pen");
   await setPenColour(s.p, "#e05a47");
   const before = new Set(await s.ids());
-  // construction: the chest, the barrel and the hindquarters as ovals, the head as a wedge
-  for (const [x, y, rx, ry] of [[0.36, 0.42, 0.09, 0.15], [0.52, 0.44, 0.14, 0.13], [0.68, 0.43, 0.1, 0.14]] as const) await line(s, oval(...at(x, y), W * rx, Hh * ry));
-  await line(s, [at(0.3, 0.12), at(0.24, 0.3), at(0.33, 0.27), at(0.3, 0.12)]);
+  // construction: the head, the ribcage and the pelvis as ovals, the legs as a wedge
+  for (const [x, y, rx, ry] of [[0.5, 0.12, 0.07, 0.06], [0.5, 0.33, 0.15, 0.13], [0.5, 0.52, 0.12, 0.07]] as const) await line(s, oval(...at(x, y), W * rx, Hh * ry));
+  await line(s, [at(0.42, 0.58), at(0.4, 0.95), at(0.6, 0.95), at(0.58, 0.58)]);
   const construction = (await s.ids()).filter((i) => !before.has(i));
   await setPenColour(s.p, "#2fb7a8");
   const before2 = new Set(await s.ids());
-  await line(s, [at(0.27, 0.14), at(0.36, 0.34), at(0.5, 0.46), at(0.66, 0.4), at(0.74, 0.62), at(0.72, 0.9)]); // (the line of action)
+  await line(s, [at(0.52, 0.06), at(0.49, 0.2), at(0.52, 0.36), at(0.5, 0.52), at(0.46, 0.74), at(0.44, 0.96)]); // (the line of action)
   const action = (await s.ids()).filter((i) => !before2.has(i));
   await s.tool("select");
   await s.select(construction);
@@ -331,7 +331,7 @@ test("layers", async ({ scene: s }) => {
 });
 
 test("reveal", async ({ scene: s }) => {
-  const art = await s.art("hokusai");
+  const art = await s.art("colour-figure_sheet", "colour-heads_sheet", "colour-yellow_pears", "colour-cowboy", "colour-moustache_portrait", "colour-bucket_hat");
   await s.canvas("Pile");
   const ids = await s.place(art);
   for (const [i, id] of ids.entries()) {
@@ -353,12 +353,12 @@ test("reveal", async ({ scene: s }) => {
 
 test("canvas-tags", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 140 });
-  const art = await s.art("degas-dancer_with", "degas-dancer_onstage", "delacroix", "bonheur");
+  const art = await s.art("colour-figure_sheet", "grey-beanie_figures", "pencil-portrait_chin", "pencil-portrait_beard");
   await s.canvas("Studies");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.6, [0.62, 0.5]);
   await s.p.getByRole("button", { name: "Tags panel", exact: true }).click();
-  for (const [sel, tags] of [[ids.slice(0, 2), "gesture, figure"], [ids.slice(2), "anatomy, horse"]] as const) {
+  for (const [sel, tags] of [[ids.slice(0, 2), "gesture, figure"], [ids.slice(2), "portrait, values"]] as const) {
     await s.select([...sel]);
     await s.p.getByLabel("Add a tag to the selection").fill(tags);
     await s.p.keyboard.press("Enter");
@@ -371,13 +371,13 @@ test("canvas-tags", async ({ scene: s }) => {
 
 test("media", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 50 });
-  // (a camera move planned for an animatic: a slow pan across the painting, made here with ffmpeg)
+  // (a camera move planned for an animatic: a slow pan across the illustration, made here with ffmpeg)
   const dir = mkdtempSync(join(tmpdir(), "cv-clip-"));
-  const clip = join(dir, "wheat_field_camera_pan.webm");
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("vangogh")[0]!), "-vf", "scale=1600:-2,zoompan=z='1.15':x='iw/2-(iw/zoom/2)+on*1.2':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
+  const clip = join(dir, "november_room_camera_pan.webm");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("colour-november_room")[0]!), "-vf", "scale=1600:-2,zoompan=z='1.15':x='iw/2-(iw/zoom/2)+on*1.2':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
   const h = await s.library([clip]);
   await s.canvas("Animatic");
-  const [id] = await s.place([h["wheat_field_camera_pan.webm"]!]);
+  const [id] = await s.place([h["november_room_camera_pan.webm"]!]);
   await s.fit([id!], 0.5);
   const b = (await s.box([id!]))!;
   await s.tool("select");
@@ -392,11 +392,11 @@ test("media", async ({ scene: s }) => {
 test("extract-frame", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 50 });
   const dir = mkdtempSync(join(tmpdir(), "cv-clip-"));
-  const clip = join(dir, "wheat_field_camera_pan.webm");
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("vangogh")[0]!), "-vf", "scale=1600:-2,zoompan=z='1.15':x='iw/2-(iw/zoom/2)+on*1.2':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
+  const clip = join(dir, "november_room_camera_pan.webm");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("colour-november_room")[0]!), "-vf", "scale=1600:-2,zoompan=z='1.15':x='iw/2-(iw/zoom/2)+on*1.2':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
   const h = await s.library([clip]);
   await s.canvas("Animatic");
-  const [id] = await s.place([h["wheat_field_camera_pan.webm"]!]);
+  const [id] = await s.place([h["november_room_camera_pan.webm"]!]);
   await s.fit([id!], 0.42, [0.36, 0.5]);
   const b = (await s.box([id!]))!;
   await s.tool("select");

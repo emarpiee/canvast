@@ -29,7 +29,7 @@
 | **One file, or a desktop app** | Copy `canvast.html` anywhere (a folder, a USB stick) and open it, or install the desktop app on Linux. [Installation](#installation) |
 | **No edges** | Pan in any direction and zoom in or out without ever reaching a border or a limit. [The endless canvas](#the-endless-canvas) |
 
-The pictures in this README show public-domain artworks (The Met Open Access) and work made in the app by the tests that take them; [CREDITS.md](docs/screenshots/CREDITS.md) lists every one.
+The pictures in this README show the developer's own studies, some of them fan studies of real people and characters, and work made in the app by the tests that take them; [CREDITS.md](docs/screenshots/CREDITS.md) lists every one.
 
 ## Notes from the developer
 
@@ -75,9 +75,9 @@ Everything you need to install canvast, use it and keep your work safe.
 
 ## What you can do
 
-Collect drawings by different masters on one board to compare how each handles the same subject.
+Collect studies on one board to compare how each handles the same thing.
 
-![A board titled Horses: three masters, with Delacroix's Study of a Horse, Rosa Bonheur's study for The Horse Fair and de Gheyn's two studies of a saddled horse, a handwritten note under each](docs/screenshots/board.webp)
+![A board titled Pencil portraits: three value studies, three pencil portraits side by side, a handwritten note under each](docs/screenshots/board.webp)
 
 | Area | What you get |
 | --- | --- |
@@ -294,7 +294,7 @@ Drag files onto the page, paste them, use the **Import** button of the tool rail
 
 Bring a whole folder of references in at once.
 
-![The Library's Import button open on its two choices: files, or a whole folder](docs/screenshots/import-menu.webp)
+![The Library's Import button open on its choices: files, a whole folder or a new note](docs/screenshots/import-menu.webp)
 
 | | |
 | --- | --- |
@@ -311,15 +311,15 @@ Pictures are placed one source pixel to one screen pixel. Zooming in shows real 
 
 Crop a study down to the part you are learning from, without changing the file.
 
-![Rosa Bonheur's study for The Horse Fair being cropped to the group of horses on the left, the cut part dimmed](docs/screenshots/crop.webp)
+![A sheet of four painted heads being cropped to the two on the left, the cut part dimmed](docs/screenshots/crop.webp)
 
 Mirror a drawing to see its proportions with fresh eyes.
 
-![De Gheyn's two studies of a saddled horse beside a mirrored copy, labelled original and flipped under them, Flip horizontally on in the Flip chip's options above the copy](docs/screenshots/flip.webp)
+![A pencil drawing of a man reading beside a mirrored copy, labelled original and flipped under them, Flip horizontally on in the Flip chip's options above the copy](docs/screenshots/flip.webp)
 
-Give a print rounded corners and a thin outline, as a card on a mood board.
+Give a study rounded corners and a thin outline, as a card on a mood board.
 
-![Hokusai's Mystical Bird with rounded corners and a cream outline, the corner radius in the Shape chip's options above it](docs/screenshots/corners.webp)
+![A colour study of an old man in a cowboy hat with rounded corners and a brown outline, the corner radius in the Shape chip's options above it](docs/screenshots/corners.webp)
 
 | Feature | What it does |
 | --- | --- |
@@ -336,13 +336,13 @@ Give a print rounded corners and a thin outline, as a card on a mood board.
 
 The **Adjust** panel changes how a picture, video, GIF, shape, pen stroke or text looks, in stacks you can reorder, hide and copy. The file itself is never changed. It opens from the **Adjust** group of the Actions bar, which also resets, copies and pastes the adjustments of what is selected.
 
-Make a value study: the same painting in grey with more contrast, to read its light and dark masses.
+Make a value study: the same illustration in grey with more contrast, to read its light and dark masses.
 
-![Van Gogh's Wheat Field with Cypresses beside a greyscale copy with high contrast, labelled colour and values, the Adjust panel open](docs/screenshots/adjust-values.webp)
+![A colourful illustration of a room in November beside a greyscale copy with high contrast, labelled colour and values, the Adjust panel open](docs/screenshots/adjust-values.webp)
 
-Give prints a soft drop shadow so they read as paper laid on a table.
+Give studies a soft drop shadow so they read as prints laid on a table.
 
-![Three Hokusai prints with a soft drop shadow, the shadow settings of the Adjust panel open](docs/screenshots/adjust-shadow.webp)
+![Three colour studies with a soft drop shadow, the shadow settings of the Adjust panel open](docs/screenshots/adjust-shadow.webp)
 
 | Group | Adjustments |
 | --- | --- |
@@ -372,13 +372,13 @@ Give prints a soft drop shadow so they read as paper laid on a table.
 
 Videos, audio and animated GIFs play on the canvas, with a player right under the object.
 
-Plan a camera move for an animatic: a slow pan across a painting, played on the board.
+Plan a camera move for an animatic: a slow pan across an illustration, played on the board.
 
-![A clip of a slow camera pan across Van Gogh's Wheat Field with Cypresses playing on the canvas, its player bar below it](docs/screenshots/media.webp)
+![A clip of a slow camera pan across an illustration of a room playing on the canvas, its player bar below it](docs/screenshots/media.webp)
 
 Keep a key frame of a clip as a still picture, to draw from or to place in a storyboard.
 
-![A camera pan across Van Gogh's Wheat Field with Cypresses as a clip on the canvas, and beside it the frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
+![A camera pan across an illustration of a room as a clip on the canvas, and beside it the frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
 
 | Player control | What it does |
 | --- | --- |
@@ -400,9 +400,9 @@ Keep a key frame of a clip as a still picture, to draw from or to place in a sto
 
 A sheet (`C`) is an area that holds other objects and cuts them at its edge: a board within the board, a page, a panel, the unit you export. It has a ratio rather than a size (see [Shapes, sheets and masks](docs/reference/shapes-sheets-masks.md)).
 
-Put a print and its label on a sheet: the sheet holds them, moves them as one and cuts what goes past its edges.
+Put a study and its label on a sheet: the sheet holds them, moves them as one and cuts what goes past its edges.
 
-![Mary Delany's Botanical Study and its label on a cream sheet, the sheet selected with its ratio in the Size chip's options above it](docs/screenshots/sheets.webp)
+![A colour study of two yellow pears and its label on a cream sheet, the sheet selected with its ratio in the Size chip's options above it](docs/screenshots/sheets.webp)
 
 | Feature | What it does |
 | --- | --- |
@@ -423,7 +423,7 @@ Auto layout places what is on a sheet by rules, so a board, a page of panels or 
 
 Let a sheet lay its pictures out in a grid that stays tidy as you add more.
 
-![The horse board's sheet selected, its pictures in a three-column grid, the gap and padding handles on it, the Layout chip's options open above it](docs/screenshots/auto-layout.webp)
+![A sheet of six pencil studies selected, in a three-column grid, the gap and padding handles on it, the Layout chip's options open above it](docs/screenshots/auto-layout.webp)
 
 | Turn it on | |
 | --- | --- |
@@ -458,15 +458,15 @@ Let a sheet lay its pictures out in a grid that stays tidy as you add more.
 
 Pack references of every shape into tidy columns with no holes.
 
-![Hokusai prints, Degas dancers and botanical studies in four masonry columns of one width on a light sheet](docs/screenshots/layout-masonry.webp)
+![Colour studies, still lifes and a grey portrait in four masonry columns of one width on a light sheet](docs/screenshots/layout-masonry.webp)
 
-Lay a row of landscapes out as a gallery, each row one height and as wide as the board.
+Lay studies of every shape out as a gallery, each row one height and as wide as the board.
 
-![Landscapes, Hokusai prints and a Degas dancer in justified rows on a dark sheet, each row one height](docs/screenshots/layout-justified.webp)
+![Still lifes, a room, a portrait and a two-figure drawing in justified rows on a dark sheet, each row one height](docs/screenshots/layout-justified.webp)
 
 Plan a page: a wide panel across all the columns, the columns sized by rule.
 
-![A grid of dancer and horse studies, a wide horse study by Rosa Bonheur spanning all three columns, with the Columns and rows popover open: the middle column set to a share of the room](docs/screenshots/layout-tracks.webp)
+![A grid of portraits and figure studies, a wide study of three pears spanning all three columns, with the Columns and rows popover open: the middle column set to a share of the room](docs/screenshots/layout-tracks.webp)
 
 | On an object on such a sheet | What it does |
 | --- | --- |
@@ -486,11 +486,11 @@ Plan a page: a wide panel across all the columns, the columns sized by rule.
 
 Put a loose pile of studies into a grid in one step.
 
-![Four Degas dancer drawings scattered, with the Arrange menu open on its grid choices](docs/screenshots/arrange.webp)
+![Four pencil portraits scattered, with the Arrange menu open on its grid choices](docs/screenshots/arrange.webp)
 
 Line studies up along their bottom edges.
 
-![Three Degas dancers aligned on their bottom edges, the Align menu open](docs/screenshots/align.webp)
+![Three drawings made in MS Paint aligned on their bottom edges, the Align menu open](docs/screenshots/align.webp)
 
 | Feature | What it does |
 | --- | --- |
@@ -529,9 +529,9 @@ Line studies up along their bottom edges.
 
 The **Layers** panel lists everything on the canvas, front first, by name.
 
-Keep a master study in groups: the reference locked, the construction and the line of action on their own.
+Keep a figure study in groups: the reference locked, the construction and the line of action on their own.
 
-![A study over Delacroix's horse: construction ovals and a line of action drawn on it, the Layers panel listing the groups, the reference locked](docs/screenshots/layers.webp)
+![A study over a standing figure: construction ovals and a line of action drawn on it, the Layers panel listing the groups, the reference locked](docs/screenshots/layers.webp)
 
 | Feature | What it does |
 | --- | --- |
@@ -548,9 +548,9 @@ Keep a master study in groups: the reference locked, the construction and the li
 
 Find and pick what lies under other objects, without moving anything.
 
-Find and pick a print buried under others in a pile.
+Find and pick a study buried under others in a pile.
 
-![A pile of Hokusai prints with Ctrl held: the list of what lies under the pointer, one print outlined](docs/screenshots/reveal.webp)
+![A pile of colour studies with Ctrl held: the list of what lies under the pointer, one study outlined](docs/screenshots/reveal.webp)
 
 | Do | What happens |
 | --- | --- |
@@ -568,7 +568,7 @@ Tags label the objects on a canvas, to find them with search (`#`) and in the **
 
 Tag the studies on a canvas by what they teach, and find them again.
 
-![Studies tagged gesture and anatomy, the Tags panel listing the tags with their counts](docs/screenshots/canvas-tags.webp)
+![Studies tagged figure, gesture, portrait and values, the Tags panel listing the tags with their counts](docs/screenshots/canvas-tags.webp)
 
 ---
 
@@ -576,7 +576,7 @@ Tag the studies on a canvas by what they teach, and find them again.
 
 Keep your references in sight while you work: a canvas of studies, or a folder of the library, in a simple window that floats above every view (the Library, PhotoCraft too). It is for looking and arranging; writing, editing text and searching are the main canvas's.
 
-![A canvas of Degas's gesture study pinned in a window over a canvas where Delacroix's Study of a Horse is being worked on](docs/screenshots/pins.webp)
+![A canvas of figure sketches pinned in a window over a canvas where an illustration of a room is being worked on](docs/screenshots/pins.webp)
 
 | | |
 | --- | --- |
@@ -587,9 +587,9 @@ Keep your references in sight while you work: a canvas of studies, or a folder o
 | Bringing pictures over | Drag a gallery's card, or a Library card, onto a canvas or a pinned one; drag a picture off the canvas onto a pinned canvas (it stays where it was); drop files from another app onto a pinned canvas, or paste a picture copied there (it goes into the library and in the middle of the window) |
 | The window | Move it by its title, size it from its bottom corner, press its title to fold it. **More** (⋯): **Opacity…** (a slider), **Let clicks through** (to what is under it; its title still takes them) and, in the desktop app, **Always on top** (a live picture of it in a window above every app, view only) |
 
-A folder of prints beside the canvas you draw on, as the library's own grid and viewer.
+A folder of studies beside the canvas you draw on, as the library's own grid and viewer.
 
-![A Pins window on the whole library: the library's Hokusai prints as its grid of cards, beside a canvas with The Great Wave](docs/screenshots/pins-gallery.webp)
+![A Pins window on the whole library: the colour studies as its grid of cards, beside a canvas with the yellow pears](docs/screenshots/pins-gallery.webp)
 
 ## Drawing and vector editing
 
@@ -619,11 +619,11 @@ The **Pen** (`P`) draws strokes with pressure, tilt and a stabilizer, made at th
 
 Find the gesture: draw a line of action over each figure, from the head through the weight to the foot that carries it.
 
-![Three Degas dancers with a red line of action drawn over each with the Pen, the Pen's kinds in the Pen chip's options](docs/screenshots/pen.webp)
+![Three figure drawings with a red line of action drawn over each with the Pen, the Pen's kinds in the Pen chip's options](docs/screenshots/pen.webp)
 
 Draw a long, calm contour: the stabilizer smooths the wobble of the hand.
 
-![Delacroix's Study of a Horse beside a long ink line of a horse's back drawn with the Pen, the Stabilizer on in the Pen chip's options](docs/screenshots/pen-stabilizer.webp)
+![A pencil portrait beside a long ink line drawn with the Pen, the Stabilizer on in the Pen chip's options](docs/screenshots/pen-stabilizer.webp)
 
 | Setting | What it does |
 | --- | --- |
@@ -701,9 +701,9 @@ Build an icon from simple shapes: a wave crest is a circle and a block joined, w
 
 The **Masks** menu of the Actions bar: the top object selected cuts or shows the others.
 
-Frame a reference in an oval, as on a botanical print, without cutting the file.
+Frame a study in an oval, as a cameo, without cutting the file.
 
-![Mary Delany's cut-paper Botanical Study inside an oval clipping mask, with a label set in Cormorant Garamond, the Masks menu open](docs/screenshots/mask.webp)
+![A pencil drawing of a curly-haired man in profile inside an oval clipping mask, with a label set in Cormorant Garamond, the Masks menu open](docs/screenshots/mask.webp)
 
 | Mask | What it does |
 | --- | --- |
@@ -777,9 +777,9 @@ Make an endpaper for a book: a scale pattern made as vectors on a sheet.
 
 ![A sheet filled with a scale pattern, the Pattern panel open on the Scales generator](docs/screenshots/pattern.webp)
 
-Read a composition: lay a golden spiral over the print to see where the eye travels.
+Read a composition: lay a golden spiral over a study to see where the eye travels.
 
-![Hokusai's Great Wave with a golden spiral guide over it, the Pattern panel on its Guides tab](docs/screenshots/guides.webp)
+![A study of three pears with a golden spiral guide over it, the Pattern panel on its Guides tab](docs/screenshots/guides.webp)
 
 | Patterns (38, in six families) | |
 | --- | --- |
@@ -813,9 +813,9 @@ The **55 guides** start with no background so they sit over your work, on a shee
 
 One colour picker for every colour: fills, outlines, pen strokes, text, gradients' stops.
 
-Match a colour by eye: mix a swatch until it sits beside the Prussian blue of the print.
+Match a colour by eye: mix a swatch until it sits beside the teal of the background.
 
-![Hokusai's Great Wave, a blue swatch beside it, and the colour picker open on the swatch's fill](docs/screenshots/colour-picker.webp)
+![A colour study of an old man in a cowboy hat, a teal swatch beside it, and the colour picker open on the swatch's fill](docs/screenshots/colour-picker.webp)
 
 | Feature | What it does |
 | --- | --- |
@@ -837,7 +837,7 @@ The **Styles** panel keeps saved looks that objects stay linked to: change the s
 
 Take the colours of a reference as a palette to paint with.
 
-![Hokusai's Great Wave and, in the Styles panel, a palette of its main colours made from the picture](docs/screenshots/palette.webp)
+![An illustration of a room in November and, in the Styles panel, a palette of its main colours made from the picture](docs/screenshots/palette.webp)
 
 | Kind | What it keeps |
 | --- | --- |
@@ -938,7 +938,7 @@ Start from a photo: block in its colours, take its contours as a sketch, or cut 
 
 Set a title along a curve for a cover.
 
-![The words Under the wave off Kanagawa set along a curved line, the Path tools menu open](docs/screenshots/path-tools.webp)
+![The words Take me back to November set along a curved line, the Path tools menu open](docs/screenshots/path-tools.webp)
 
 | Tool | What it does |
 | --- | --- |
@@ -968,7 +968,7 @@ Pages and panels are [sheets](#sheets) with real ratios, laid out by [auto layou
 
 Lay out a comic page from four pictures and letter it.
 
-![A comic page of four panels: Hokusai's Seaside Village in Winter with the caption Winter. The village waits for the boats.; Le Prince's Landscape with Peasants Fording a Stream with a balloon saying The ford is high this year.; Verhaecht's Mountainous Landscape with the caption Three days over the pass.; and Hokusai's Great Wave with a burst shouting Hold on! over the boats](docs/screenshots/comic.webp)
+![A comic page of four panels from four studies: a room with the caption November. The room stays warm.; a man reading with a balloon saying One more chapter.; a man in a beanie in the snow with the caption Outside, the first snow.; and a figure with a shout, Wait for me!](docs/screenshots/comic.webp)
 
 | Step | How |
 | --- | --- |
@@ -1004,7 +1004,7 @@ Pick the balloon that fits the line: speech, thought, a shout or a caption box.
 
 Point a balloon's tail at the speaker.
 
-![A speech balloon over Le Prince's peasants fording a stream, its tail pointing at them, selected with its handles, its Tail chip's options open](docs/screenshots/balloons.webp)
+![A speech balloon over a colour study of an old man in a cowboy hat, saying Rain by sundown., its tail pointing at him, selected with its handles, its Tail chip's options open](docs/screenshots/balloons.webp)
 
 | Part | What you can do |
 | --- | --- |
@@ -1029,7 +1029,7 @@ Press `T`, click and type. Text is stored as Markdown, and you can zoom into a l
 
 Set a cover's type: a title and a subtitle in fonts of your own.
 
-![Hokusai's Great Wave with the title THE CROSSING being set in Bangers above it and a subtitle in Cormorant Garamond italic under it, the title's format bar between them](docs/screenshots/text.webp)
+![An illustration of a room with the title NOVEMBER being set in Bangers above it and a subtitle in Cormorant Garamond italic under it, the title's format bar between them](docs/screenshots/text.webp)
 
 | Making text | |
 | --- | --- |
@@ -1052,9 +1052,9 @@ Set a cover's type: a title and a subtitle in fonts of your own.
 | **Text to path** | `Ctrl/⌘+E` turns letters into editable outlines |
 | **Off its path or shape** | *Free the text* sets them straight again |
 
-Set a title along an arch over a print, and slide it into place with its handles.
+Set a title along an arch over a picture, and slide it into place with its handles.
 
-![THE GREAT WAVE in Bangers set along an arch over Hokusai's Under the Wave off Kanagawa, its diamond handle on the arch named Start at, two arrows above the letters](docs/screenshots/text-on-path.webp)
+![THREE PEARS in Bangers set along an arch over a study of three pears, its diamond handle on the arch named Start at, two arrows above the letters](docs/screenshots/text-on-path.webp)
 
 **Text in a shape**, in detail:
 
@@ -1073,9 +1073,9 @@ Set a title along an arch over a print, and slide it into place with its handles
 
 Every file you import, kept once, with folders, tags and search: your collection of references, art files, documents, models, fonts and notes. Switch between **Canvas** and **Library** at the top left. The canvas keeps its view, selection and undo history while you are away; the pictures it had ready are let go meanwhile (drawn again when you are back), so the two do not add up in memory.
 
-Keep every reference once, in folders by subject, and see a print's details beside the grid.
+Keep every reference once, in folders, and see a study's details beside the grid.
 
-![The Library in the light theme: folders Japanese prints, Horses, Dancers, Landscapes and Botanical in the sidebar, the gallery of prints and drawings, Hokusai's Great Wave selected with its tags and folder in the details](docs/screenshots/library.webp)
+![The Library in the light theme: folders Pencil, MS Paint, Digital greys and Digital colour in the sidebar, the gallery of studies, an illustration of a room selected with its tags and folder in the details](docs/screenshots/library.webp)
 
 | Section | What is in it |
 | --- | --- |
@@ -1099,7 +1099,7 @@ Every file with its size, type and usage (*4 uses · 3 canvases*). A click selec
 
 Read a collection as a list, with each file's size, pixels and tags.
 
-![The Library as a list: name, pixels, type, size and tags of each drawing and print, Rosa Bonheur's study selected](docs/screenshots/library-list.webp)
+![The Library as a list: name, pixels, type, size and tags of each study, a pencil drawing of a man reading selected](docs/screenshots/library-list.webp)
 
 | Feature | What it does |
 | --- | --- |
@@ -1116,9 +1116,9 @@ Read a collection as a list, with each file's size, pixels and tags.
 
 The search box over the gallery finds items by name, words, tags and what the files are.
 
-Find the figure drawings in a tall format with one search.
+Find the pencil figure drawings in a tall format with one search.
 
-![The search #drawing #figure orientation:portrait finding Degas's dancer drawings, with the chip of what is filtered](docs/screenshots/search.webp)
+![The search #pencil #figure orientation:portrait finding the pencil figure drawings, with the chip of what is filtered](docs/screenshots/search.webp)
 
 Look up the search words while typing.
 
@@ -1156,7 +1156,7 @@ An item is in one folder and can have many tags. Both show as trees in the sideb
 
 Pin the folder you work from most, nest tags by subject and keep the searches you repeat.
 
-![The Library's sidebar: Japanese prints pinned first among the folders, tags nested as animal/horse, animal/bird and figure/dance, and two saved searches](docs/screenshots/sidebar.webp)
+![The Library's sidebar: Pencil pinned first among the folders, tags nested as study/colour and study/value, and two saved searches](docs/screenshots/sidebar.webp)
 
 | Sidebar list | What it holds |
 | --- | --- |
@@ -1189,23 +1189,23 @@ Pin the folder you work from most, nest tags by subject and keep the searches yo
 
 File a reference and tag it in one dialog.
 
-![The Organize dialog for Mary Delany's Botanical Study: the folders as a tree with Botanical chosen, and the Tags tab](docs/screenshots/organize.webp)
+![The Organize dialog for the colour study of two yellow pears: the folders as a tree with Digital colour chosen, and the Tags tab](docs/screenshots/organize.webp)
 
 #### Move a folder
 
 **Move to…** in a folder's ⋯ menu puts it, with its subfolders and items, inside another folder or at the **Top level**, in the Organize dialog. Dragging the folder onto another, or onto the Folders heading, does the same.
 
-Gather the horse studies under a folder of animals as the collection grows.
+Gather the MS Paint drawings under a folder of all digital work as the collection grows.
 
-![Move folder Horses: the folder list with Top level first, Animals chosen, and Horses itself not offered](docs/screenshots/folder-move.webp)
+![Move folder MS Paint: the folder list with Top level first, Digital chosen, and MS Paint itself not offered](docs/screenshots/folder-move.webp)
 
 ### The viewer
 
 Double-click a card to see it large, with a filmstrip, zoom, pan, a slideshow and the details panel.
 
-Check a print's values: see it in greyscale in the viewer.
+Check a study's values: see it in greyscale in the viewer.
 
-![Hokusai's Great Wave in the viewer, shown in greyscale, the strip of the folder's other prints below](docs/screenshots/viewer-grey.webp)
+![An illustration of a room in the viewer, shown in greyscale, the strip of the folder's other studies below](docs/screenshots/viewer-grey.webp)
 
 | Feature | How |
 | --- | --- |
@@ -1226,7 +1226,7 @@ A PDF or a 3D model shows as its picture in the library and opens in a view of i
 
 Read a study handout beside your pictures, without another app.
 
-![A PDF handout, Reading a woodblock print, open in the Library's PDF view: its first page, the page box, and its thumbnails](docs/screenshots/pdf-view.webp)
+![A PDF handout, Notes on light and value, open in the Library's PDF view: its first page, the page box, and its thumbnails](docs/screenshots/pdf-view.webp)
 
 Turn a simple 3D object under a light, as the start of a still-life lighting study.
 
@@ -1304,9 +1304,9 @@ Check a figure's pose on a phone: the model above, its settings below.
 
 A ZIP or a comic book (`.cbz`) opens in a view of its own, in the viewer and in the panel on a canvas, without unzipping it first: look through a downloaded reference pack, take only the pictures you want, or read a comic page by page.
 
-Look through a reference pack you downloaded, and take only the studies you want into the library.
+Look through a pack of studies someone sent you, and take only the ones you want into the library.
 
-![A ZIP of Degas's dancer studies open in the Library's ZIP view: its files listed, two of the studies selected, and Import in the bar](docs/screenshots/zip-view.webp)
+![A ZIP of pencil portrait studies open in the Library's ZIP view: its files listed, two of the studies selected, and Import in the bar](docs/screenshots/zip-view.webp)
 
 | | |
 | --- | --- |
@@ -1324,7 +1324,7 @@ Look through a reference pack you downloaded, and take only the studies you want
 
 Keep paintings in progress from other apps beside their references: their picture shows without opening them.
 
-![A Krita file and an OpenRaster file in the Library, each showing the picture it keeps, the Krita painting-over of a Degas dancer selected](docs/screenshots/art-files.webp)
+![A Krita file and an OpenRaster file in the Library, each showing the picture it keeps, the Krita painting-over of a bearded figure selected](docs/screenshots/art-files.webp)
 
 | | |
 | --- | --- |
@@ -1359,9 +1359,9 @@ Keep the fonts of a project with its pictures and see each one set.
 
 **Similar pictures** in the sidebar groups duplicates and near-duplicates found by their pixels: a scan and its crop, a picture saved twice at two sizes.
 
-Find a second scan of the same print hiding in the collection.
+Find a second export of the same study hiding in the collection.
 
-![Similar pictures: Hokusai's Great Wave beside a smaller, warmer second scan of it](docs/screenshots/similar.webp)
+![Similar pictures: a study of three pears beside a smaller, warmer second export of it](docs/screenshots/similar.webp)
 
 ### Selecting and details
 
@@ -1369,7 +1369,7 @@ Click to select, `Ctrl`+click to add, `Shift`+click for a range. The details pan
 
 Tag or file several drawings at once.
 
-![Four Degas dancer drawings selected, the details panel listing their tags with how many have each, their folder, and what can be done to all four](docs/screenshots/bulk.webp)
+![Three pencil portraits selected, the details panel listing their tags with how many have each, their folder, and what can be done to all three](docs/screenshots/bulk.webp)
 
 | Selecting | |
 | --- | --- |
@@ -1390,9 +1390,9 @@ Tag or file several drawings at once.
 
 Every kind of file has properties, in the details panel of one item. A markdown note's are its YAML (see [Properties](#properties-1) under Notes); every other file's stay in the library, and the file itself never changes.
 
-Catalogue a reference with what the museum says of it: artist, date, medium, source.
+Catalogue a study with what it is: artist, date, medium and purpose.
 
-![Hokusai's Great Wave selected, its details listing the properties artist Katsushika Hokusai, date ca. 1830–32, medium Woodblock print and source The Met Open Access](docs/screenshots/properties.webp)
+![The colour study of two yellow pears selected, its details listing the properties artist @emarpiee, date 2024-07-03, medium Digital colour study and purpose Colour study](docs/screenshots/properties.webp)
 
 | Part | What it does |
 | --- | --- |
@@ -1408,7 +1408,7 @@ The picture button beside ★ and Hide in the details panel (**Thumbnail…** fo
 
 Choose the picture a card shows: a detail that tells two studies apart.
 
-![The thumbnail choice for de Gheyn's two studies of a saddled horse: upload a picture, choose one from the library, or keep the original](docs/screenshots/thumbnail.webp)
+![The thumbnail choice for a pencil sketch of two heads: upload a picture, choose one from the library, or keep the original](docs/screenshots/thumbnail.webp)
 
 | Choice | What it is |
 | --- | --- |
@@ -1425,7 +1425,7 @@ Rename one item or many at once, with a preview: number them, replace text, add 
 
 Give a reference a name you will search for.
 
-![The Rename dialog for the anonymous Botanical Studies drawing, its name ready to change](docs/screenshots/rename.webp)
+![The Rename dialog for a pencil sketch on a clipboard, its name ready to change](docs/screenshots/rename.webp)
 
 Numbering several items (*Enumerate*) uses a name pattern, the same as Export's file names:
 
@@ -1436,9 +1436,9 @@ Numbering several items (*Enumerate*) uses a name pattern, the same as Export's 
 | `{date}`, `{date:FORMAT}` | A date, 2026-11-11, or in a format of `YYYY` `YY` `MM` `DD` `HH` `mm` `ss`: `{date:YYYYMMDD}` → 20261111, `{date:DD.MM.YY}` → 11.11.26; any other character stays as written |
 | Which date | *Today*, *This date* (a day you set), or *Date added* (each item's own). The Date row shows while the pattern holds a date |
 
-Number the studies of one life class with the day they were drawn:
+Number the studies of one series with the day they were filed:
 
-![Rename 4 items for four Degas dancer drawings: Enumerate with the pattern dancers-{date:YYYYMMDD}-###, the token chips, the Date row set to This date, 2 November 2026, and the preview from dancers-20261102-001](docs/screenshots/rename-many.webp)
+![Rename 3 items for three pencil portraits: Enumerate with the pattern portraits-{date:YYYYMMDD}-###, the token chips, the Date row set to This date, 2 November 2026, and the preview from portraits-20261102-001](docs/screenshots/rename-many.webp)
 
 #### Undo in the library
 
@@ -1450,7 +1450,7 @@ Take items to other apps, as a picture, as words, or as real files.
 
 Take a reference out of the app: download it or export it.
 
-![The right-click menu of Van Gogh's Wheat Field with Cypresses in the Library: its download, export and other commands](docs/screenshots/take-out.webp)
+![The right-click menu of a sheet of painted heads in the Library: its download, export and other commands](docs/screenshots/take-out.webp)
 
 | To | Do this | What arrives |
 | --- | --- | --- |
@@ -1515,9 +1515,9 @@ Browser version, Chromium only: keep the library's files on your disk instead of
 
 Markdown and plain text notes, written in canvast's own Markdown editor, in the library and beside the canvas. Each note is a real file, so study plans, scripts and project notes live next to the references they talk about, and what is saved is exactly what was typed.
 
-Keep study notes on a reference: its facts as properties, the print embedded, a checklist of what to look at and a copy plan.
+Keep study notes on a reference: its facts as properties, the study embedded, a checklist of what to look at and a plan for the next one.
 
-![A markdown note, The Great Wave: study notes, open in the notes editor: the print embedded, a checklist of the crest, Mount Fuji and the three boats, and a table of the copy plan](docs/screenshots/notes-editor.webp)
+![A markdown note, Yellow pears: study notes, open in the notes editor: the study embedded, a checklist of the light, the cast shadow and the bounced light, and a table of the next study](docs/screenshots/notes-editor.webp)
 
 | Section | What is in it |
 | --- | --- |
@@ -1548,7 +1548,7 @@ Keep study notes on a reference: its facts as properties, the print embedded, a 
 
 Format selected words, or turn their block into a list or a heading, from the bar over them.
 
-![In a note of the Great Wave's palette, the words for a study in paint and for the board's swatches selected, the selection bar over them: Turn into, bold, italic, strikethrough, highlight, code, link and Clear formatting](docs/screenshots/notes-selection-bar.webp)
+![In a note of the yellow pears' palette, the words for the next painting and for the board's swatches selected, the selection bar over them: Turn into, bold, italic, strikethrough, highlight, code, link and Clear formatting](docs/screenshots/notes-selection-bar.webp)
 
 | The editor | |
 | --- | --- |
@@ -1586,7 +1586,7 @@ Format selected words, or turn their block into a list or a heading, from the ba
 
 Find your way in long study notes by their headings.
 
-![The study notes of The Great Wave open in the Library, the outline of their headings floating at the right of the note](docs/screenshots/notes-outline.webp)
+![The study notes of the yellow pears open in the Library, the outline of their headings floating at the right of the note](docs/screenshots/notes-outline.webp)
 
 Make a note's headings easy to scan: each level in its own colour of a rainbow.
 
@@ -1614,7 +1614,7 @@ A note opens in Preview, to read; **Notes open in** (Settings > Notes) sets Live
 
 Switch a checklist between writing it and reading it: the mode list, each mode in its colour.
 
-![A note of the passes of a Great Wave copy in Preview, its toolbar's mode list open on Live in green, Source in amber and Preview in blue](docs/screenshots/notes-modes.webp)
+![A note of the passes of a pears study in Preview, its toolbar's mode list open on Live in green, Source in amber and Preview in blue](docs/screenshots/notes-modes.webp)
 
 | Mode | What it shows |
 | --- | --- |
@@ -1634,7 +1634,7 @@ Switch a checklist between writing it and reading it: the mode list, each mode i
 
 Write a critique as callouts: what works, what to watch, a question for the class, a quote.
 
-![A critique of a Great Wave copy in Preview as four callouts, each with its icon and colour: a teal tip What works, an orange warning Watch the values, a question and a grey quote of Hokusai](docs/screenshots/notes-callouts.webp)
+![A critique of a pears study in Preview as four callouts, each with its icon and colour: a teal tip What works, an orange warning Watch the values, a question and a grey quote, Note to self](docs/screenshots/notes-callouts.webp)
 
 | Callouts | |
 | --- | --- |
@@ -1642,9 +1642,9 @@ Write a critique as callouts: what works, what to watch, a question for the clas
 | Types | note, abstract, info, todo, tip, success, question, warning, failure, danger, bug, example and quote (and the names that mean them, such as `faq` or `caution`), each with its icon and colour; a type of one's own looks as a note. The title keeps its words' formats, and `[!type|meta]` is kept |
 | Folding | `> [!faq]-` starts folded and `+` open; the arrow after its title folds and opens it, in Live and in Preview. Folded, it is a whole card showing its title |
 
-Track the passes of a master copy with task states: done, in progress, important, a question, a star.
+Track the passes of a study with task states: done, in progress, important, a question, a star.
 
-![The passes of a Great Wave copy as tasks, each state with its icon and colour, the list of task states open in two columns under them](docs/screenshots/notes-task-states.webp)
+![The passes of a pears study as tasks, each state with its icon and colour, the list of task states open in two columns under them](docs/screenshots/notes-task-states.webp)
 
 | Tasks | |
 | --- | --- |
@@ -1659,9 +1659,9 @@ Track the passes of a master copy with task states: done, in progress, important
 
 ### Code, math and diagrams
 
-Keep a print's colours as code beside the study, to copy into another app.
+Keep a study's colours as code beside it, to copy into another app.
 
-![A note in Preview with the Great Wave's palette as a CSS code block, its lines numbered, its language css and the Copy button in its corner](docs/screenshots/notes-code.webp)
+![A note in Preview with the yellow pears' palette as a CSS code block, its lines numbered, its language css and the Copy button in its corner](docs/screenshots/notes-code.webp)
 
 | Code | |
 | --- | --- |
@@ -1669,9 +1669,9 @@ Keep a print's colours as code beside the study, to copy into another app.
 | Colours | A block with a language is coloured, in every mode; one that names none is coloured as a guess, its label saying so (never written into the note). **Code colours** (Settings > Notes) turns it off. Nothing in the note changes |
 | Line numbers | The button in a block's corner numbers the lines of every code block in every note, in Live and Preview; kept as **Code line numbers** (Settings > Notes) |
 
-Plan the order of a master copy as a diagram, and read it full size.
+Plan the order of a study as a diagram, and read it full size.
 
-![A flowchart of the copy process from Thumbnail through Big shapes, Values in grey and Colour to Edges and details, open full size with its zoom buttons](docs/screenshots/notes-diagram.webp)
+![A flowchart of a study's passes from Thumbnail through Big shapes, Values in grey and Colour to Edges and details, open full size with its zoom buttons](docs/screenshots/notes-diagram.webp)
 
 | Math and diagrams | |
 | --- | --- |
@@ -1683,9 +1683,9 @@ Plan the order of a master copy as a diagram, and read it full size.
 
 Pictures, video, sound and files come from the library: Insert > Picture, Video, Audio or File opens the library chooser, and a file pasted, dropped or chosen is put in the library first, on a line of its own in the note.
 
-Paste a museum's address under the palette and choose whether it is a link or plain words.
+Paste a reference's address under the palette and choose whether it is a link or plain words.
 
-![A web address of the museum's page just pasted at the end of a note, the small Pasted address menu under it offering Link and Keep as text](docs/screenshots/notes-paste-link.webp)
+![A web address of a reference photo just pasted at the end of a note, the small Pasted address menu under it offering Link and Keep as text](docs/screenshots/notes-paste-link.webp)
 
 | Feature | What it does |
 | --- | --- |
@@ -1702,7 +1702,7 @@ Double-click a note's card (or **Edit note** in its Actions bar) and it opens in
 
 Keep the notes beside the picture they are about, and edit them there.
 
-![The Great Wave on a canvas beside the card of its study notes, the note open in the Note panel](docs/screenshots/notes-panel.webp)
+![The yellow pears study on a canvas beside the card of its study notes, the note open in the Note panel](docs/screenshots/notes-panel.webp)
 
 | Feature | How |
 | --- | --- |
@@ -1752,13 +1752,13 @@ Link notes to each other and see what links to a note.
 
 Read a linked note without leaving the one you are writing.
 
-![The pointer on the link to Seaside Village in Winter in the Great Wave study notes, that note open in a small popover over it](docs/screenshots/notes-link-popover.webp)
+![The pointer on the link to Three pears in the yellow pears' study notes, that note open in a small popover over it](docs/screenshots/notes-link-popover.webp)
 
 Mend the links of notes whose pictures were renamed outside the app, in one press.
 
 ![Settings, Notes: the Links in notes card, with Repair note links and what it wrote again](docs/screenshots/notes-repair.webp)
 
-![The note Seaside Village in Winter selected in the Library, its details listing the study notes of The Great Wave under Linked from](docs/screenshots/notes-links.webp)
+![The note Three pears selected in the Library, its details listing the study notes of the yellow pears under Linked from](docs/screenshots/notes-links.webp)
 
 | Write | What it does |
 | --- | --- |
@@ -1788,13 +1788,13 @@ Mend the links of notes whose pictures were renamed outside the app, in one pres
 
 A markdown note's YAML block is its tags, description and properties, and each property has a type, as in Obsidian.
 
-Keep a work's facts (artist, date, medium, series) as properties you can search.
+Keep a study's facts (artist, date, medium, subject) as properties you can search.
 
-![The details of The Great Wave's study notes: properties artist Katsushika Hokusai, date ca. 1830–32, medium Woodblock print, series and status, and its tags](docs/screenshots/note-properties.webp)
+![The details of the yellow pears' study notes: properties artist @emarpiee, date 2024-07-03, medium Digital colour study, subject and status, and its tags](docs/screenshots/note-properties.webp)
 
 See and edit a study's facts at the top of the note while you write.
 
-![The Great Wave study notes with their properties (artist, date, medium, series, status) shown at the top of the note, above its title](docs/screenshots/notes-props-in-note.webp)
+![The yellow pears' study notes with their properties (artist, date, medium, subject, status) shown at the top of the note, above its title](docs/screenshots/notes-props-in-note.webp)
 
 | Part | What it does |
 | --- | --- |
@@ -2003,11 +2003,11 @@ Copy to other apps, export a page, a picture or selected shapes and get what you
 
 Export a comic page at print size, as PNG, WebP, JPEG or PDF.
 
-![The Export dialog for a page of four prints: its preview, the size presets in pixels and inches at 300 ppi, the formats and the background](docs/screenshots/export.webp)
+![The Export dialog for a page of four drawings: its preview, the size presets in pixels and inches at 300 ppi, the formats and the background](docs/screenshots/export.webp)
 
 Export several pictures at once: leave some out, name the files by a pattern, and add a 2× copy of each.
 
-![Export with four prints selected: three ticked and one left out (faded), the file names made from the pattern ###-{name} (001-, 002-…) listed under it with their @2x copies, and the Output choice of separate files, PDF pages or one picture](docs/screenshots/export-each.webp)
+![Export with four colour studies selected: three ticked and one left out (faded), the file names made from the pattern ###-{name} (001-, 002-…) listed under it with their @2x copies, and the Output choice of separate files](docs/screenshots/export-each.webp)
 
 | Choice | What it does |
 | --- | --- |
@@ -2095,7 +2095,7 @@ Tools of other open-source projects inside canvast, working on its library and i
 
 Paint over a study in a full photo editor without leaving the board: the picture opens in PhotoCraft, and Save puts the edit back into its file.
 
-![PhotoCraft open in canvast on Delacroix's Study of a Horse: its menus, tools, layers and colour panels around the drawing, the PhotoCraft tab and its close button at the top left](docs/screenshots/photocraft.webp)
+![PhotoCraft open in canvast on a portrait painted in greys: its menus, tools, layers and colour panels around the painting, the PhotoCraft tab and its close button at the top left](docs/screenshots/photocraft.webp)
 
 | | |
 | --- | --- |
@@ -2110,7 +2110,7 @@ Paint over a study in a full photo editor without leaving the board: the picture
 
 Open a picture of the board in PhotoCraft from the Actions bar.
 
-![Delacroix's Study of a Horse selected on a canvas, the Edit in PhotoCraft button in the Files group of the Actions bar below it](docs/screenshots/photocraft-edit.webp)
+![A portrait painted in greys selected on a canvas, the Edit in PhotoCraft button in the Files group of the Actions bar below it](docs/screenshots/photocraft-edit.webp)
 
 #### Saving
 
@@ -2139,7 +2139,7 @@ Choose what a new document becomes at its first save: a layered PSD, or one pict
 
 Take two studies into PhotoCraft as layers of one document, placed as they are on the canvas.
 
-![Degas's Dancer Adjusting Her Slipper and Dancer with a Fan selected side by side, the Edit in PhotoCraft menu open on Separate documents and As layers](docs/screenshots/photocraft-layers.webp)
+![A digital sketch of a bearded figure and a sheet of a figure in a beanie selected side by side, the Edit in PhotoCraft menu open on Separate documents and As layers](docs/screenshots/photocraft-layers.webp)
 
 Choose how big the layered document is, as Export chooses a picture's size.
 
@@ -2199,7 +2199,7 @@ The board and canvas menu (the name at the top left) switches between them, and 
 
 Keep a project's boards and canvases in one place and jump between them.
 
-![The board and canvas menu: the workspace at the top with Rename and its ⋯, then a Picture book board with Cover, Spread 1 and Spread 2, and a References board with Horses and Landscapes](docs/screenshots/switcher.webp)
+![The board and canvas menu: the workspace at the top with Rename and its ⋯, then a Picture book board with Cover, Spread 1 and Spread 2, and a References board with Portraits and Still lifes](docs/screenshots/switcher.webp)
 
 | | |
 | --- | --- |
@@ -2219,7 +2219,7 @@ Play a canvas's bookmarks as a tour, for a talk or a review.
 
 Bookmark each study on a long reference canvas to go back to it in one click.
 
-![The Bookmarks panel listing four bookmarks of a canvas of horse drawings and a print, each with its picture](docs/screenshots/bookmarks.webp)
+![The Bookmarks panel listing four bookmarks of a canvas of studies, each named for what to look at there and with its picture](docs/screenshots/bookmarks.webp)
 
 | Feature | How |
 | --- | --- |
@@ -2234,7 +2234,7 @@ Bookmark each study on a long reference canvas to go back to it in one click.
 
 Find the studies tagged #gesture on a busy canvas.
 
-![Search on the canvas for #gesture, the tagged dancer drawings found](docs/screenshots/canvas-search.webp)
+![Search on the canvas for #gesture, the tagged figure studies found](docs/screenshots/canvas-search.webp)
 
 | Write | Finds |
 | --- | --- |
@@ -2358,9 +2358,9 @@ A backup is one `.canvast` file: a standard, uncompressed ZIP you can open with 
 
 #### Advanced export
 
-Back up only part of a collection: three prints, ticked.
+Back up only part of a collection: three studies, ticked.
 
-![Advanced export: a search field, three Hokusai prints ticked among the items, and the size of what is chosen](docs/screenshots/advanced-export.webp)
+![Advanced export: a search field, three colour studies ticked among the items, and the size of what is chosen](docs/screenshots/advanced-export.webp)
 
 | | |
 | --- | --- |
@@ -2428,7 +2428,7 @@ In the desktop app your workspace is a **folder of ordinary files** that you cho
 
 Keep a project as a plain folder that any sync or backup tool can carry, and switch between projects.
 
-![The desktop app on a workspace folder named Picture book: its References canvas of four prints, and the board and canvas menu with Switch workspace open](docs/screenshots/desktop.webp)
+![The desktop app on a workspace folder named Picture book: its References canvas of four studies, and the board and canvas menu with Switch workspace open](docs/screenshots/desktop.webp)
 
 The same workspace on disk, as a file manager shows it:
 
@@ -2437,15 +2437,15 @@ Illustration studio/
   .canvast/
     boards/
       picture_book/cover.cvst, spread_1.cvst
-      references/landscapes.cvst
+      references/still_lifes.cvst
     devices/<device id>.json
     folder.json
     library/index.json, items-00.json … items-ff.json
     library.json
     workspace.json
   library/
-    Japanese prints/hokusai-under_the_wave_off_kanagawa.jpg
-    Landscapes/waterloo-wooded_landscape.jpg
+    Digital colour/colour-yellow_pears.jpg
+    Pencil/pencil-reader_with_book.jpg
     fonts/space_grotesk.ttf
     notes/study_plan.md
 ```
@@ -2688,13 +2688,13 @@ For a workspace that is shown in a public place, an item of the Library can be *
 
 Hide a drawing you must not show (work under NDA, say) before sharing the screen.
 
-![Degas's Dancer Onstage selected in the Library, the pointer on the Hide button beside the star in its details](docs/screenshots/library-hide.webp)
+![A digital sketch of a bearded figure selected in the Library, the pointer on the Hide button beside the star in its details](docs/screenshots/library-hide.webp)
 
 #### Hiding
 
 A hidden drawing already placed on a canvas shows a padlock, not its picture.
 
-![A canvas with Hokusai's Great Wave and, beside it, the hidden Degas drawing drawn as a padlock](docs/screenshots/padlock.webp)
+![A canvas with an illustration of a room and, beside it, the hidden sketch drawn as a padlock](docs/screenshots/padlock.webp)
 
 | | |
 | --- | --- |
@@ -2709,7 +2709,7 @@ A hidden drawing already placed on a canvas shows a padlock, not its picture.
 
 Work on the hidden drawings in hidden mode: the Library lists only them.
 
-![Hidden mode: the Library listing only the four hidden Degas drawings, the Hidden mode chip with its pin, Exit and Lock at the start of the status bar](docs/screenshots/hidden-list.webp)
+![Hidden mode: the Library listing only the four hidden digital sketches, the Hidden mode chip with its pin, Exit and Lock at the start of the status bar](docs/screenshots/hidden-list.webp)
 
 Set the opening word, remembering, and the two passwords.
 
@@ -2852,13 +2852,13 @@ node scripts/hidden-items.mjs encrypt ~/Art/my-workspace ~/decrypted/sketch.png
 
 ### The interface
 
-Go between the Library, the canvas and PhotoCraft from the top left.
+Go between the Library, the Notes, the canvas and PhotoCraft from the top left.
 
-![The view buttons at the top left: Library; the canvas, its icon and its name Studies in one pill; PhotoCraft's icon and its close button](docs/screenshots/view-buttons.webp)
+![The view buttons at the top left: Library, Notes, the canvas with its name Studies, and PhotoCraft's icon with its close button](docs/screenshots/view-buttons.webp)
 
 Open the panels from the right edge: they dock beside the column of their buttons.
 
-![The panels' buttons in a column on the right edge under the Settings button, the Layers panel docked beside them listing three Hokusai prints](docs/screenshots/panel-buttons.webp)
+![The panels' buttons in a column on the right edge under the Settings button, the Layers panel docked beside them listing three colour studies](docs/screenshots/panel-buttons.webp)
 
 | Part | Where | What it does |
 | --- | --- | --- |
@@ -2887,15 +2887,15 @@ Open the panels from the right edge: they dock beside the column of their button
 
 `/` runs any command by name (each action once; what is only for AI agents and tests is left out), anywhere in the app but while typing in a field, takes a value where one is needed (`@kind` narrows the list), and runs [macros](#macros).
 
-Run any command by name: typing flip finds the flip commands for the selected print.
+Run any command by name: typing flip finds the flip commands for the selected picture.
 
-![The command palette with flip typed, listing the flip commands, Hokusai's Great Wave selected behind it](docs/screenshots/command-palette.webp)
+![The command palette with flip typed, listing the flip commands, an illustration of a room selected behind it](docs/screenshots/command-palette.webp)
 
 ### Macros
 
 Keep a series of actions as a named list, to do it again in one step or to give it to an AI agent to repeat: a study set-up, an export routine, what an agent did well.
 
-![Macros: Mirror check and Tidy references, two steps each with what they do, each with Run, Edit, Rename and Delete, under New macro… and Save actions done lately…](docs/screenshots/macros.webp)
+![Macros: Mirror check and Tidy references, two steps each with what they do, each with Run, Edit, Rename and Delete, under New macro… and Save recent actions…](docs/screenshots/macros.webp)
 
 | | |
 | --- | --- |
@@ -2913,7 +2913,7 @@ A right click, the menu key, or a long press on a touch screen opens a menu at t
 
 Reach what fits the object under the pointer with a right click.
 
-![The context menu of a print on the canvas: its commands in groups, each with an icon and a short description](docs/screenshots/context-menu.webp)
+![The context menu of an illustration on the canvas: its commands in groups, each with an icon and a short description](docs/screenshots/context-menu.webp)
 
 | Where | What it offers |
 | --- | --- |
@@ -3005,7 +3005,7 @@ Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Cod
 
 > **Alpha.** AI agents are new and still changing. Every action is a command, and an agent uses canvast open, or the desktop app with no window through the [canvast tools](#canvast-with-no-window). Options and answers may change between versions; a command that is renamed keeps answering to its old name.
 
-![Settings, AI agents: Allow AI agents turned on, a pairing code typed, Agents read-only off, and Activity keeps until canvast closes](docs/screenshots/ai-agents.webp)
+![Settings, AI agents: Allow AI agents turned on, a pairing code typed, Agents read-only off, Canvases agents use, and Activity keeps until canvast closes](docs/screenshots/ai-agents.webp)
 
 | | |
 | --- | --- |
@@ -3027,7 +3027,7 @@ Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Cod
 
 Watch an agent work as you would watch someone at your desk: where it is, what it just did, and what it did before.
 
-![Two paintings on a dark canvas and, under them, a note an AI agent has just written, outlined, with the agent's pointer on it labelled AI agent: Make an item](docs/screenshots/agent-pointer.webp)
+![Two colour studies on a dark canvas and, under them, a note an AI agent has just written, outlined, with the agent's pointer on it labelled AI agent: Make an item](docs/screenshots/agent-pointer.webp)
 
 ![The AI agent's pointer on the Pen button of the tools at the left, labelled with what it ran: the Pen tool](docs/screenshots/agent-control.webp)
 
@@ -3717,7 +3717,7 @@ Every picture in this README is made by code: each one is a Playwright test in `
 | Part | How it is made |
 | --- | --- |
 | The showcase | `scripts/showcase/build.mjs` draws it by driving the app like a person: it pastes SVG, combines shapes, draws with the Pen, writes the labels and adds the bookmarks. The labels are in **Space Grotesk** (SIL Open Font License 1.1, in `scripts/showcase/fonts/`), imported into the library and chosen in the Text tool, so the two font files travel inside `showcase.canvast`. On the bright scenes (the island, the tree, the cells, DNA, the proton) the text sits on a dark plate; the script measures every label's contrast against the pixels behind it (WCAG 2: 4.5 : 1 under 24 px, 3 : 1 from 24 px), and the last build had none below (the tightest is 4.69 : 1) |
-| The artworks | `scripts/showcase/art/`: public-domain works from The Met Open Access (CC0), about 600 px wide (the size The Met gives for the web), with `art.json` giving each one's artist, title, date, source and licence. [CREDITS.md](docs/screenshots/CREDITS.md) lists them, and which picture shows which |
+| The studies | `scripts/showcase/art/`: the developer's own studies (by @emarpiee), at most 900 px on their longest side and with no metadata, with `art.json` giving each one's title, date, medium and, for a fan study, whom or what it studies. [CREDITS.md](docs/screenshots/CREDITS.md) lists them. Everything else in the pictures (shapes, patterns, SVG, text, balloons, notes) is made in the app by the shot itself |
 | The fonts | `scripts/showcase/fonts/`: Comic Neue (lettering), Bangers (shouts and titles), Caveat (handwritten notes), Cormorant Garamond (labels and titles) and Space Grotesk, all under the SIL Open Font License, each with its licence |
 | A picture | A test in `tests/shots/<area>.shot.ts` on the end-to-end harness (a fresh page of the built app, input that must land where it says, waits on the app's own state) with the helpers of `tests/shots/scene.ts`: the art and fonts into the library, SVG pasted, text set in a font, the camera fitted, the theme and theme colour chosen, and the picture cropped round the feature |
 | Its words | `tests/shots/manifest.ts` gives each picture its section, the use it shows and its alt text; `npm run check:shots` fails when the README and the manifest disagree |
@@ -3807,7 +3807,7 @@ The colour picker in `src/colour-picker/` is also published on its own and keeps
 | PhotoCraft (its released web build, unchanged), in the built file | MIT or Apache-2.0 |
 | Electron and Chromium, in the desktop packages | MIT and Chromium's licences (inside the packaged app) |
 | Space Grotesk, two library files in `showcase.canvast` | SIL Open Font License 1.1, copyright 2020 The Space Grotesk Project Authors ([OFL.txt](scripts/showcase/fonts/OFL.txt)) |
-| The artworks in `scripts/showcase/art/`, shown in the README's pictures | Public domain (The Met Open Access, CC0); see [CREDITS.md](docs/screenshots/CREDITS.md) |
+| The studies in `scripts/showcase/art/`, shown in the README's pictures | By @emarpiee, shown with the artist's permission, all rights reserved; not under canvast's licence; see [CREDITS.md](docs/screenshots/CREDITS.md) |
 
 The notices of what the built file bundles are embedded at its top, with canvast's own licence, and listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Development-only tools, which are not shipped: TypeScript, esbuild, Vitest, Playwright and electron-builder.
 

@@ -1,4 +1,4 @@
-// README pictures of "Comics and storyboards": a page laid out from four prints, lettered as comics are (white balloons with a black
+// README pictures of "Comics and storyboards": a page laid out from four of the owner's studies, lettered as comics are (white balloons with a black
 // outline, capitals in a comic hand, tails to the speaker, caption boxes), the balloon kinds and the cover's type (manifest.ts).
 import { chooseInMenu } from "../e2e/harness";
 import { test, expect, type Scene, type Box } from "./scene";
@@ -59,10 +59,10 @@ async function balloon(s: Scene, b: Balloon): Promise<string> {
 }
 const inside = (b: Box, x: number, y: number): [number, number] => [b.minX + (b.maxX - b.minX) * x, b.minY + (b.maxY - b.minY) * y];
 
-/** A comic page: the four prints as panels on a page sheet with auto layout, two columns. The page's id and the panels'. */
+/** A comic page: four studies as panels on a page sheet with auto layout, two columns. The page's id and the panels'. */
 async function page(s: Scene): Promise<{ page: string; panels: string[] }> {
   // (placed in story order: the grid "in stacking order" keeps that order)
-  const art = await s.art("hokusai-seaside", "leprince", "verhaecht", "hokusai-under");
+  const art = await s.art("colour-november_room", "pencil-reader_with_book", "mspaint-beanie_smoker", "pencil-scribble_figure");
   await s.canvas("Page 1");
   const panels = await s.placeRow(art, 30);
   await s.select(panels);
@@ -82,13 +82,13 @@ test("comic", async ({ scene: s }) => {
   // (writing in a balloon brings the view to it: the page is framed again before each)
   const on = async (i: number): Promise<Box> => { await s.fit([pg], 0.86); return (await s.box([panels[i]!]))!; };
   let b = await on(0);
-  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.5, 0.2)] as [number, number, number, number], words: "WINTER. THE VILLAGE WAITS FOR THE BOATS.", kind: "caption", fill: "#f3e3a6", size: 15 });
+  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.5, 0.2)] as [number, number, number, number], words: "NOVEMBER. THE ROOM STAYS WARM.", kind: "caption", fill: "#f3e3a6", size: 15 });
   b = await on(1);
-  await balloon(s, { box: [...inside(b, 0.5, 0.05), ...inside(b, 0.96, 0.33)] as [number, number, number, number], words: "THE FORD IS HIGH THIS YEAR.", kind: "speech", tip: inside(b, 0.55, 0.62), size: 15 });
+  await balloon(s, { box: [...inside(b, 0.5, 0.05), ...inside(b, 0.96, 0.33)] as [number, number, number, number], words: "ONE MORE CHAPTER.", kind: "speech", tip: inside(b, 0.55, 0.4), size: 15 });
   b = await on(2);
-  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.5, 0.22)] as [number, number, number, number], words: "THREE DAYS OVER THE PASS.", kind: "caption", fill: "#f3e3a6", size: 15 });
+  await balloon(s, { box: [...inside(b, 0.03, 0.04), ...inside(b, 0.5, 0.22)] as [number, number, number, number], words: "OUTSIDE, THE FIRST SNOW.", kind: "caption", fill: "#f3e3a6", size: 15 });
   b = await on(3);
-  await balloon(s, { box: [...inside(b, 0.5, 0.03), ...inside(b, 0.97, 0.45)] as [number, number, number, number], words: "HOLD ON!", kind: "shout", tip: inside(b, 0.42, 0.7), font: "bangers", size: 30 });
+  await balloon(s, { box: [...inside(b, 0.5, 0.03), ...inside(b, 0.97, 0.45)] as [number, number, number, number], words: "WAIT FOR ME!", kind: "shout", tip: inside(b, 0.42, 0.7), font: "bangers", size: 30 });
   await s.fit([pg], 0.66);
   await s.shot("comic", await s.around({ objects: [pg], pad: 20 }));
 });
@@ -111,12 +111,12 @@ test("balloon-kinds", async ({ scene: s }) => {
 test("balloons", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 30 });
   await s.fonts();
-  const [h] = await s.art("leprince");
+  const [h] = await s.art("colour-cowboy");
   await s.canvas("Panel");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.62, [0.4, 0.5]);
   const b = (await s.box([pic!]))!;
-  const id = await balloon(s, { box: [...inside(b, 0.5, 0.05), ...inside(b, 0.95, 0.33)] as [number, number, number, number], words: "THE FORD IS HIGH THIS YEAR.", kind: "speech", tip: inside(b, 0.55, 0.62), size: 16 });
+  const id = await balloon(s, { box: [...inside(b, 0.5, 0.05), ...inside(b, 0.95, 0.33)] as [number, number, number, number], words: "RAIN BY SUNDOWN.", kind: "speech", tip: inside(b, 0.55, 0.62), size: 16 });
   await s.fit([pic!], 0.62, [0.4, 0.5]);
   await s.select([id]);
   await s.settle();
@@ -127,13 +127,13 @@ test("balloons", async ({ scene: s }) => {
 test("text", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 220 });
   await s.fonts();
-  const [h] = await s.art("hokusai-under");
+  const [h] = await s.art("colour-november_room");
   await s.canvas("Cover");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.52, [0.5, 0.52]); // (room above for the title, below for the subtitle, clear of the Actions bar)
   const b = (await s.box([pic!]))!;
-  // (the subtitle under the print: the title's format bar stands between them, over nothing)
-  const sub = await s.text(b.minX, b.maxY + 24, "a story told in four prints", { size: 26, font: "cormorant garamond semibold italic", colour: "#e9dfc8" });
+  // (the subtitle under the picture: the title's format bar stands between them, over nothing)
+  const sub = await s.text(b.minX, b.maxY + 24, "a short story in pictures", { size: 26, font: "cormorant garamond semibold italic", colour: "#e9dfc8" });
   // the title, left being edited: its formatting bar shows
   await s.tool("text");
   await s.font("bangers");
@@ -144,7 +144,7 @@ test("text", async ({ scene: s }) => {
   await s.hex("#f4efe6");
   await s.p.mouse.click(b.minX, b.minY - 130);
   await s.p.waitForFunction(() => document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable);
-  await s.p.keyboard.type("THE CROSSING");
+  await s.p.keyboard.type("NOVEMBER");
   await s.p.keyboard.press("Control+a");
   await s.settle();
   // (no chip's options open: the formatting bar over the title is the picture)

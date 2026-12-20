@@ -1,5 +1,5 @@
-// README pictures of "The Library": one collection of the artworks, organized as an artist would (folders by subject, tags by medium
-// and subject, true to art.json), and a picture of each Library feature in use (manifest.ts).
+// README pictures of "The Library": one collection of the owner's studies, organized as an artist would (folders by medium, tags by
+// medium and subject, true to art.json), and a picture of each Library feature in use (manifest.ts).
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,22 +7,20 @@ import { join, resolve } from "node:path";
 import { test, expect, ART, artFiles, type Scene } from "./scene";
 
 const FOLDERS: Array<[string, string, string[]]> = [
-  ["f-prints", "Japanese prints", ["hokusai"]],
-  ["f-horses", "Horses", ["delacroix", "bonheur", "degheyn"]],
-  ["f-dance", "Dancers", ["degas"]],
-  ["f-land", "Landscapes", ["waterloo", "verhaecht", "leprince", "vangogh"]],
-  ["f-plants", "Botanical", ["delany", "anonymous-botanical"]],
+  ["f-pencil", "Pencil", ["pencil"]],
+  ["f-paint", "MS Paint", ["mspaint"]],
+  ["f-greys", "Digital greys", ["grey"]],
+  ["f-colour", "Digital colour", ["colour"]],
 ];
-// (tags by what each work is: its medium as art.json gives it, and its subject)
+// (tags by what each study is, true to art.json: its medium and its subject)
 const TAGS: Array<[string[], string[]]> = [
-  [["hokusai"], ["print", "japan"]],
-  [["delacroix", "bonheur", "degheyn"], ["drawing", "animal/horse"]],
-  [["degas"], ["drawing", "figure/dance"]],
-  [["waterloo", "verhaecht", "leprince"], ["drawing", "landscape"]],
-  [["vangogh"], ["painting", "landscape"]],
-  [["delany"], ["cut-paper", "botanical"]],
-  [["anonymous-botanical"], ["drawing", "botanical"]],
-  [["hokusai-rooster", "hokusai-mystical"], ["animal/bird"]],
+  [["pencil"], ["pencil"]],
+  [["mspaint"], ["mspaint"]],
+  [["pencil-portrait", "pencil-curly", "pencil-two_heads", "grey-portrait", "grey-four", "grey-two", "mspaint", "colour-moustache", "colour-bucket", "colour-cowboy", "colour-heads"], ["portrait"]],
+  [["pencil-reader", "pencil-scribble", "pencil-pumpkin", "pencil-girl", "pencil-two_figures", "pencil-clipboard", "grey-bearded", "grey-beanie", "colour-figure", "colour-november"], ["figure"]],
+  [["grey-three", "grey-sphere", "grey-still", "colour-yellow"], ["still-life"]],
+  [["pencil-portrait", "grey-three_pears"], ["study/value"]],
+  [["colour-yellow", "colour-cowboy", "colour-moustache", "colour-bucket"], ["study/colour"]],
 ];
 
 interface Collection { h: (file: string) => string; card: (file: string) => ReturnType<Scene["p"]["locator"]> }
@@ -55,10 +53,10 @@ async function collection(s: Scene, extra: string[] = []): Promise<Collection> {
   return { h, card };
 }
 
-/** Two art files that keep a picture inside (an OpenRaster and a Krita file), made from a print, as a painter's studies. */
+/** Two art files that keep a picture inside (an OpenRaster and a Krita file), made from two studies, as a painter's work in progress. */
 function artFilesMade(): string[] {
   const work = mkdtempSync(join(tmpdir(), "cv-art-"));
-  return [["wave_colour_study.ora", "hokusai-under"], ["dancer_paintover.kra", "degas-dancer_with"]].map(([name, from], i) => {
+  return [["pears_colour_study.ora", "colour-yellow_pears"], ["figure_paintover.kra", "grey-bearded_figure"]].map(([name, from], i) => {
     const dir = join(work, `a${i}`);
     mkdirSync(join(dir, "Thumbnails"), { recursive: true });
     execFileSync("convert", [resolve("scripts/showcase/art", artFiles(from!)[0]!), "-resize", "800x800>", join(dir, "mergedimage.png")]);
@@ -74,7 +72,7 @@ function artFilesMade(): string[] {
 test("library", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 30 });
   const c = await collection(s);
-  await c.card(artFiles("hokusai-under")[0]!).click();
+  await c.card(artFiles("colour-november_room")[0]!).click();
   await s.settle();
   await s.shot("library");
 });
@@ -83,7 +81,7 @@ test("library-list", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 250 });
   const c = await collection(s);
   await s.p.locator('[data-layout="list"]').click();
-  await c.card(artFiles("bonheur")[0]!).click();
+  await c.card(artFiles("pencil-reader_with_book")[0]!).click();
   await s.settle();
   await s.shot("library-list");
 });
@@ -91,8 +89,8 @@ test("library-list", async ({ scene: s }) => {
 test("sidebar", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 30 });
   await collection(s);
-  await s.p.getByRole("button", { name: "Pin folder Japanese prints", exact: true }).click();
-  for (const q of ["#drawing #animal/horse", "kind:picture orientation:portrait"]) {
+  await s.p.getByRole("button", { name: "Pin folder Pencil", exact: true }).click();
+  for (const q of ["#pencil #portrait", "kind:picture orientation:portrait"]) {
     await s.p.getByTestId("assets-search").fill(q);
     await s.p.getByRole("button", { name: "Save this search" }).filter({ visible: true }).click();
   }
@@ -105,8 +103,8 @@ test("sidebar", async ({ scene: s }) => {
 test("search", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 200 });
   await collection(s);
-  // (the figure drawings in a tall format: a search by medium, subject and shape)
-  await s.p.getByTestId("assets-search").fill("#drawing #figure orientation:portrait");
+  // (the figure drawings in pencil, in a tall format: a search by medium, subject and shape)
+  await s.p.getByTestId("assets-search").fill("#pencil #figure orientation:portrait");
   await s.p.getByTestId("assets-search").press("Enter");
   await expect(s.p.getByTestId("asset-card").first()).toBeVisible();
   await s.p.mouse.click(1000, 700); // (out of the search box: its suggestions close)
@@ -125,7 +123,7 @@ test("search-help", async ({ scene: s }) => {
 test("viewer-grey", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 200 });
   const c = await collection(s);
-  await c.card(artFiles("hokusai-under")[0]!).dblclick();
+  await c.card(artFiles("colour-november_room")[0]!).dblclick();
   await s.p.getByTestId("viewer-grey").click();
   await expect(s.p.getByTestId("viewer-grey")).toHaveAttribute("aria-pressed", "true");
   await s.settle(800);
@@ -135,7 +133,7 @@ test("viewer-grey", async ({ scene: s }) => {
 test("organize", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 95 });
   const c = await collection(s);
-  await c.card(artFiles("delany")[0]!).click();
+  await c.card(artFiles("colour-yellow_pears")[0]!).click();
   await s.p.getByTestId("asset-organize").click();
   await s.p.getByTestId("tree-chooser").waitFor();
   await s.settle();
@@ -145,12 +143,12 @@ test("organize", async ({ scene: s }) => {
 test("folder-move", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 150 });
   await collection(s);
-  // (the collection grows: the horse studies go under a folder of animals)
-  await s.p.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f-animals", "Animals", ""));
-  await s.p.getByRole("button", { name: "More actions for folder Horses", exact: true }).click();
-  await s.p.getByRole("menuitem", { name: "Move folder Horses", exact: true }).click();
+  // (the collection grows: the MS Paint drawings go under a folder of all digital work)
+  await s.p.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f-digital", "Digital", ""));
+  await s.p.getByRole("button", { name: "More actions for folder MS Paint", exact: true }).click();
+  await s.p.getByRole("menuitem", { name: "Move folder MS Paint", exact: true }).click();
   const chooser = s.p.getByTestId("tree-chooser");
-  await chooser.getByRole("radio", { name: "Animals", exact: true }).check();
+  await chooser.getByRole("radio", { name: "Digital", exact: true }).check();
   await s.settle();
   await s.shot("folder-move", await s.around({ els: ['[data-testid="tree-chooser"]'], pad: 30 }));
 });
@@ -158,7 +156,7 @@ test("folder-move", async ({ scene: s }) => {
 test("bulk", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 300 });
   const c = await collection(s);
-  const fs = artFiles("degas");
+  const fs = artFiles("pencil-portrait");
   await c.card(fs[0]!).click();
   for (const f of fs.slice(1)) await c.card(f).click({ modifiers: ["Control"] });
   await s.settle();
@@ -167,10 +165,10 @@ test("bulk", async ({ scene: s }) => {
 
 test("similar", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 210 });
-  // (a second scan of the same print, smaller and warmer, as a collection gathers: Similar pictures finds the pair)
+  // (a second export of the same study, smaller and warmer, as a collection gathers: Similar pictures finds the pair)
   const work = mkdtempSync(join(tmpdir(), "cv-sim-"));
-  const scan = join(work, "great_wave_second_scan.jpg");
-  execFileSync("convert", [resolve("scripts/showcase/art", artFiles("hokusai-under")[0]!), "-resize", "70%", "-modulate", "100,108,98", scan]);
+  const scan = join(work, "three_pears_second_export.jpg");
+  execFileSync("convert", [resolve("scripts/showcase/art", artFiles("grey-three_pears")[0]!), "-resize", "70%", "-modulate", "100,108,98", scan]);
   await collection(s, [scan]);
   await s.p.locator('[data-scope="similar"]').click();
   await expect(s.p.getByTestId("asset-card").first()).toBeVisible();
@@ -183,7 +181,7 @@ test("art-files", async ({ scene: s }) => {
   await collection(s, artFilesMade());
   await s.p.getByTestId("assets-search").fill(".ora OR .kra");
   await s.p.getByTestId("assets-search").press("Enter");
-  await s.p.locator('[data-testid="asset-card"][data-name="dancer_paintover.kra"]').click();
+  await s.p.locator('[data-testid="asset-card"][data-name="figure_paintover.kra"]').click();
   await s.settle();
   await s.shot("art-files");
 });
@@ -203,10 +201,10 @@ test("font", async ({ scene: s }) => {
 test("properties", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 210 });
   const c = await collection(s);
-  const wave = ART.find((a) => a.file.startsWith("hokusai-under"))!;
-  await c.card(wave.file).click();
-  // (a reference catalogued with what the museum says of it)
-  for (const [k, v] of [["artist", wave.artist], ["date", wave.date], ["medium", "Woodblock print"], ["source", "The Met Open Access"]] as const) {
+  const pears = ART.find((a) => a.file.startsWith("colour-yellow_pears"))! as { file: string; artist: string; date: string; medium?: string };
+  await c.card(pears.file).click();
+  // (a study catalogued with what it is: who made it, when, in what, and why)
+  for (const [k, v] of [["artist", pears.artist], ["date", pears.date], ["medium", pears.medium ?? ""], ["purpose", "Colour study"]] as const) {
     await s.p.getByTestId("asset-field-add").click();
     await s.p.locator(".field-key").last().fill(k);
     await s.p.locator(".field-value").last().fill(v);
@@ -219,7 +217,7 @@ test("properties", async ({ scene: s }) => {
 test("rename", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 120 });
   const c = await collection(s);
-  await c.card(artFiles("anonymous-botanical")[0]!).click();
+  await c.card(artFiles("pencil-clipboard_sketch")[0]!).click();
   await s.p.getByTestId("asset-rename").click();
   await s.settle();
   await s.shot("rename");
@@ -228,17 +226,17 @@ test("rename", async ({ scene: s }) => {
 test("rename-many", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 30 });
   const c = await collection(s);
-  const fs = artFiles("degas");
+  const fs = artFiles("pencil-portrait");
   await c.card(fs[0]!).click();
   for (const f of fs.slice(1)) await c.card(f).click({ modifiers: ["Control"] });
   await s.p.getByTestId("bulk-rename").click();
-  // (the studies of one life class: numbered, with the day they were drawn)
+  // (the portrait studies of one series: numbered, with the day they were filed)
   const dlg = s.p.getByTestId("rename-dialog");
   await dlg.locator('[data-rn="mode"]').selectOption("enumerate");
-  await dlg.locator('[data-rn="pattern"]').fill("dancers-{date:YYYYMMDD}-###");
+  await dlg.locator('[data-rn="pattern"]').fill("portraits-{date:YYYYMMDD}-###");
   await dlg.locator('[data-np-date="fixed"]').click();
   await dlg.locator("[data-np-day]").fill("2026-11-02");
-  await expect(s.p.getByTestId("rename-preview")).toContainText("dancers-20261102-001");
+  await expect(s.p.getByTestId("rename-preview")).toContainText("portraits-20261102-001");
   await dlg.locator("[data-np-day]").blur();
   await s.settle();
   await s.shot("rename-many", await s.around({ els: ['[data-testid="rename-dialog"]'], pad: 0 }));
@@ -247,7 +245,7 @@ test("rename-many", async ({ scene: s }) => {
 test("thumbnail", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 300 });
   const c = await collection(s);
-  await c.card(artFiles("degheyn")[0]!).click();
+  await c.card(artFiles("pencil-two_heads")[0]!).click();
   await s.p.getByTestId("asset-thumb").click();
   await s.settle();
   await s.shot("thumbnail");
@@ -256,7 +254,7 @@ test("thumbnail", async ({ scene: s }) => {
 test("take-out", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 30 });
   const c = await collection(s);
-  const card = c.card(artFiles("vangogh")[0]!);
+  const card = c.card(artFiles("colour-heads_sheet")[0]!);
   await card.click();
   await card.click({ button: "right" });
   await expect(s.p.locator(".pop-menu")).toBeVisible();

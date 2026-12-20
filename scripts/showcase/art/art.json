@@ -1,192 +1,264 @@
 [
   {
-    "file": "hokusai-under_the_wave_off_kanagawa.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei)",
-    "date": "ca. 1830–32",
-    "medium": "Woodblock print",
-    "source": "https://www.metmuseum.org/art/collection/search/45434",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 45434
+    "file": "colour-bucket_hat.jpg",
+    "artist": "@emarpiee",
+    "title": "Man in a bucket hat and goggles",
+    "date": "2024-07-10",
+    "medium": "Digital colour study",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "Johnny Depp",
+    "note": "A fan study of Johnny Depp; not endorsed by or connected to them"
   },
   {
-    "file": "hokusai-seaside_village_in_winter_from.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Seaside Village in Winter, from Hokusai’s Album of Realistic Pictures (Hokusai shashin gafu)",
-    "date": "1814",
-    "medium": "Print",
-    "source": "https://www.metmuseum.org/art/collection/search/37193",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 37193
+    "file": "colour-cowboy.jpg",
+    "artist": "@emarpiee",
+    "title": "Old man in a cowboy hat",
+    "date": "2024-07-07",
+    "medium": "Digital colour study",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "hokusai-basket_of_flowers_with_bamboo.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Basket of Flowers with Bamboo Blind",
-    "date": "ca. 1799–1810",
-    "medium": "Woodblock print",
-    "source": "https://www.metmuseum.org/art/collection/search/54303",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 54303
+    "file": "colour-festive_poro.jpg",
+    "artist": "@emarpiee",
+    "title": "Festive poro",
+    "date": "2024-12-20",
+    "medium": "Digital painting",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "the poro (a creature of League of Legends: Wild Rift), for its Paint Your Poro event",
+    "note": "A fan study of the poro (a creature of League of Legends: Wild Rift), for its Paint Your Poro event; the character belongs to its owners, who don’t endorse this"
   },
   {
-    "file": "hokusai-still_life_double_cherry_blossom.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Still Life: Double Cherry-Blossom Branch, Telescope, Sweet Fish, and Tissue Case",
-    "date": "ca. 1804–13",
-    "medium": "Woodblock print",
-    "source": "https://www.metmuseum.org/art/collection/search/54435",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 54435
+    "file": "colour-figure_sheet.jpg",
+    "artist": "@emarpiee",
+    "title": "Figure sheet in yellow and magenta",
+    "date": "2025-02-20",
+    "medium": "Digital sketch",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "hokusai-mystical_bird.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Mystical Bird (Karyōbinga)",
-    "date": "1820–33",
-    "medium": "Print",
-    "source": "https://www.metmuseum.org/art/collection/search/54433",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 54433
+    "file": "colour-heads_sheet.jpg",
+    "artist": "@emarpiee",
+    "title": "Sheet of heads in teal and red",
+    "date": "2025-05-25",
+    "medium": "Digital sketch",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "hokusai-rooster_hen_and_chicken_with.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Rooster, Hen and Chicken with Spiderwort",
-    "date": "ca. 1832",
-    "medium": "Print",
-    "source": "https://www.metmuseum.org/art/collection/search/54305",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 54305
+    "file": "colour-moustache_portrait.jpg",
+    "artist": "@emarpiee",
+    "title": "Portrait with a moustache",
+    "date": "2024-10-21",
+    "medium": "Digital colour study",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "Jurko Bohun",
+    "note": "A fan study of Jurko Bohun; not endorsed by or connected to them"
   },
   {
-    "file": "degas-dancer_with_a_fan.jpg",
-    "artist": "Edgar Degas",
-    "title": "Dancer with a Fan",
-    "date": "ca. 1880",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/436135",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 436135
+    "file": "colour-november_room.jpg",
+    "artist": "@emarpiee",
+    "title": "Take me back to November",
+    "date": "2021-11-01",
+    "medium": "Digital illustration",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "two small poros (League of Legends: Wild Rift) on the bed",
+    "note": "An original illustration with two small poros (League of Legends: Wild Rift) on the bed; the characters belong to their owners, who don’t endorse this"
   },
   {
-    "file": "degas-dancer_onstage.jpg",
-    "artist": "Edgar Degas",
-    "title": "Dancer Onstage",
-    "date": "ca. 1877",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/436134",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 436134
+    "file": "colour-yellow_pears.jpg",
+    "artist": "@emarpiee",
+    "title": "Two yellow pears",
+    "date": "2024-07-03",
+    "medium": "Digital colour study",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "degas-dancer.jpg",
-    "artist": "Edgar Degas",
-    "title": "Dancer",
-    "date": "1880–85",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/438518",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 438518
+    "file": "grey-beanie_figures.jpg",
+    "artist": "@emarpiee",
+    "title": "Figure in a beanie, three views",
+    "date": "2026-11-07",
+    "medium": "Digital sketch",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "Austin Abrams (in Resident Evil)",
+    "note": "A fan study of Austin Abrams (in Resident Evil); not endorsed by or connected to them"
   },
   {
-    "file": "degas-dancer_adjusting_her_slipper.jpg",
-    "artist": "Edgar Degas",
-    "title": "Dancer Adjusting Her Slipper",
-    "date": "1873",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/333942",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 333942
+    "file": "grey-bearded_figure.jpg",
+    "artist": "@emarpiee",
+    "title": "Bearded figure, blocked in",
+    "date": "2025-02-18",
+    "medium": "Digital sketch",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "delacroix-study_of_a_horse.jpg",
-    "artist": "Eugène Delacroix",
-    "title": "Study of a Horse",
-    "date": "ca. 1824–29",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/747563",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 747563
+    "file": "grey-four_heads.jpg",
+    "artist": "@emarpiee",
+    "title": "Four heads",
+    "date": "2024-12-12",
+    "medium": "Digital sketch",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "bonheur-study_for_the_horse_fair.jpg",
-    "artist": "Rosa Bonheur",
-    "title": "Study for \"The Horse Fair\"",
-    "date": "19th century",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/334339",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 334339
+    "file": "grey-portrait.jpg",
+    "artist": "@emarpiee",
+    "title": "Portrait in greys",
+    "date": "2024-10-17",
+    "medium": "Digital painting",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "Kit Harington",
+    "note": "A fan study of Kit Harington; not endorsed by or connected to them"
   },
   {
-    "file": "degheyn-two_studies_of_a_saddled_horse.jpg",
-    "artist": "Jacques de Gheyn II",
-    "title": "Two studies of a saddled horse and of a horse with a boy astride; verso: Study of a bean plant",
-    "date": "ca. 1602",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/382823",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 382823
+    "file": "grey-sphere_on_cube.jpg",
+    "artist": "@emarpiee",
+    "title": "Sphere on a cube",
+    "date": "2024-06-08",
+    "medium": "Digital texture study",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "waterloo-wooded_landscape.jpg",
-    "artist": "Anthonie Waterloo",
-    "title": "Wooded Landscape",
-    "date": "1630–90",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/459335",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 459335
+    "file": "grey-still_life_shapes.jpg",
+    "artist": "@emarpiee",
+    "title": "Sphere, cube, cone and apple on cloth",
+    "date": "2024-06-08",
+    "medium": "Digital texture study",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "verhaecht-mountainous_landscape.jpg",
-    "artist": "Tobias Verhaecht",
-    "title": "Mountainous Landscape",
-    "date": "1576–1631",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/343694",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 343694
+    "file": "grey-three_pears.jpg",
+    "artist": "@emarpiee",
+    "title": "Three pears",
+    "date": "2023-10-14",
+    "medium": "Digital value study",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "leprince-landscape_with_peasants_fording.jpg",
-    "artist": "Jean-Baptiste Le Prince",
-    "title": "Landscape with Peasants Fording a Stream",
-    "date": "1756",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/368419",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 368419
+    "file": "grey-two_elders.jpg",
+    "artist": "@emarpiee",
+    "title": "Two elders",
+    "date": "2024-12-13",
+    "medium": "Digital sketch",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "delany-botanical_study.jpg",
-    "artist": "Mary Delany",
-    "title": "Botanical Study",
-    "date": "ca. 1772–82",
-    "medium": "Cut paper",
-    "source": "https://www.metmuseum.org/art/collection/search/360446",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 360446
+    "file": "mspaint-beanie_smoker.jpg",
+    "artist": "@emarpiee",
+    "title": "Man in a beanie, in the snow",
+    "date": "2023-06-13",
+    "medium": "Drawn in Microsoft Paint",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "anonymous-botanical_studies.jpg",
-    "artist": "Anonymous, French, 19th century",
-    "title": "Botanical Studies (recto); Botanical Studies (verso)",
-    "date": "ca. 1820",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/362545",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 362545
+    "file": "mspaint-horned_figure.jpg",
+    "artist": "@emarpiee",
+    "title": "Horned figure in sunglasses",
+    "date": "2023-06-09",
+    "medium": "Drawn in Microsoft Paint",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "vangogh-wheat_field_with_cypresses.jpg",
-    "artist": "Vincent van Gogh",
-    "title": "Wheat Field with Cypresses",
-    "date": "1889",
-    "medium": "Painting",
-    "source": "https://www.metmuseum.org/art/collection/search/436535",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 436535
+    "file": "mspaint-sunglasses.jpg",
+    "artist": "@emarpiee",
+    "title": "Man in round sunglasses",
+    "date": "2023-06-08",
+    "medium": "Drawn in Microsoft Paint",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "pencil-clipboard_sketch.jpg",
+    "artist": "@emarpiee",
+    "title": "Fisherman sketch on a clipboard",
+    "date": "2024-02-26",
+    "medium": "Pencil on paper",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "pencil-curly_profile.jpg",
+    "artist": "@emarpiee",
+    "title": "Curly-haired man in profile",
+    "date": "2022-09-30",
+    "medium": "Pencil on toned paper",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "pencil-girl_with_umbrella.jpg",
+    "artist": "@emarpiee",
+    "title": "Girl with an umbrella and a hand",
+    "date": "2022-12-14",
+    "medium": "Pencil in a sketchbook",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "Wednesday Addams and Thing (characters of The Addams Family)",
+    "note": "A fan study of Wednesday Addams and Thing (characters of The Addams Family); the character belongs to its owners, who don’t endorse this"
+  },
+  {
+    "file": "pencil-portrait_beard.jpg",
+    "artist": "@emarpiee",
+    "title": "Value study: bearded man",
+    "date": "2022-05-11",
+    "medium": "Pencil on paper",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "Oscar Isaac",
+    "note": "A fan study of Oscar Isaac; not endorsed by or connected to them"
+  },
+  {
+    "file": "pencil-portrait_chin.jpg",
+    "artist": "@emarpiee",
+    "title": "Value study: man resting his chin",
+    "date": "2022-05-07",
+    "medium": "Pencil on paper",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "Andrew Licout",
+    "note": "A fan study of Andrew Licout; not endorsed by or connected to them"
+  },
+  {
+    "file": "pencil-portrait_scarf.jpg",
+    "artist": "@emarpiee",
+    "title": "Value study: young man in a scarf",
+    "date": "2022-03-17",
+    "medium": "Pencil on paper",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "Timofei Rudenko",
+    "note": "A fan study of Timofei Rudenko; not endorsed by or connected to them"
+  },
+  {
+    "file": "pencil-pumpkin_reaper.jpg",
+    "artist": "@emarpiee",
+    "title": "Pumpkin-head reaper, for Halloween",
+    "date": "2022-11-01",
+    "medium": "Pencil in a sketchbook",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "pencil-reader_with_book.jpg",
+    "artist": "@emarpiee",
+    "title": "Man reading a book",
+    "date": "2022-08-19",
+    "medium": "Pencil on paper",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "pencil-scribble_figure.jpg",
+    "artist": "@emarpiee",
+    "title": "Standing figure in scribbled lines",
+    "date": "2023-04-24",
+    "medium": "Pen lines on black",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "pencil-two_figures_meeting.jpg",
+    "artist": "@emarpiee",
+    "title": "Two figures meeting, with a written title",
+    "date": "2022-12-10",
+    "medium": "Pencil on toned paper",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist",
+    "fanStudyOf": "Call Me by Your Name (the film's two characters and its title)",
+    "note": "A fan study of Call Me by Your Name (the film's two characters and its title); the character belongs to its owners, who don’t endorse this"
+  },
+  {
+    "file": "pencil-two_heads.jpg",
+    "artist": "@emarpiee",
+    "title": "Two heads on a sketch page",
+    "date": "2022-09-25",
+    "medium": "Pencil on paper",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   }
 ]

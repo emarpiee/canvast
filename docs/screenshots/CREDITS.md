@@ -1,42 +1,53 @@
 # Credits for the README's pictures
 
-The screenshots in this folder are made by code: the tests in `tests/shots/` (the desktop app's in Electron), run by the `Screenshots` workflow on GitHub. Everything in them is one of the artworks below, or made by those tests in the app.
+The screenshots in this folder are made by code: the tests in `tests/shots/` (the desktop app's in Electron), run by the `Screenshots` workflow on GitHub. Everything in them is one of the studies below, or made by those tests in the app.
 
-## Artworks
+## Studies
 
-Public-domain works from [The Met's Open Access](https://www.metmuseum.org/about-the-met/policies-and-procedures/image-resources) programme, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The files in `scripts/showcase/art/` are smaller copies (about 600 px wide, the size The Met gives for the web). The Met does not endorse canvast; the works are shown only as examples of reference pictures. `scripts/showcase/art/art.json` holds the same list.
+Every study is **by @emarpiee**, the developer of canvast: personal studies from past years, shown here with the artist's permission. They are not under canvast's licence: all rights are reserved by the artist. Some are fan studies of real people or of characters; each says so below, and none is endorsed by or connected to the people or the owners of the characters. The files in `scripts/showcase/art/` are smaller copies (at most 900 px on their longest side) with no metadata; `scripts/showcase/art/art.json` holds the same list.
 
-| Artist | Title | Date | Medium | Source | File |
-| --- | --- | --- | --- | --- | --- |
-| Katsushika Hokusai | Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei) | ca. 1830–32 | Woodblock print | [The Met, 45434](https://www.metmuseum.org/art/collection/search/45434) | `hokusai-under_the_wave_off_kanagawa.jpg` |
-| Katsushika Hokusai | Seaside Village in Winter, from Hokusai’s Album of Realistic Pictures (Hokusai shashin gafu) | 1814 | Print | [The Met, 37193](https://www.metmuseum.org/art/collection/search/37193) | `hokusai-seaside_village_in_winter_from.jpg` |
-| Katsushika Hokusai | Basket of Flowers with Bamboo Blind | ca. 1799–1810 | Woodblock print | [The Met, 54303](https://www.metmuseum.org/art/collection/search/54303) | `hokusai-basket_of_flowers_with_bamboo.jpg` |
-| Katsushika Hokusai | Still Life: Double Cherry-Blossom Branch, Telescope, Sweet Fish, and Tissue Case | ca. 1804–13 | Woodblock print | [The Met, 54435](https://www.metmuseum.org/art/collection/search/54435) | `hokusai-still_life_double_cherry_blossom.jpg` |
-| Katsushika Hokusai | Mystical Bird (Karyōbinga) | 1820–33 | Print | [The Met, 54433](https://www.metmuseum.org/art/collection/search/54433) | `hokusai-mystical_bird.jpg` |
-| Katsushika Hokusai | Rooster, Hen and Chicken with Spiderwort | ca. 1832 | Print | [The Met, 54305](https://www.metmuseum.org/art/collection/search/54305) | `hokusai-rooster_hen_and_chicken_with.jpg` |
-| Edgar Degas | Dancer with a Fan | ca. 1880 | Drawing | [The Met, 436135](https://www.metmuseum.org/art/collection/search/436135) | `degas-dancer_with_a_fan.jpg` |
-| Edgar Degas | Dancer Onstage | ca. 1877 | Drawing | [The Met, 436134](https://www.metmuseum.org/art/collection/search/436134) | `degas-dancer_onstage.jpg` |
-| Edgar Degas | Dancer | 1880–85 | Drawing | [The Met, 438518](https://www.metmuseum.org/art/collection/search/438518) | `degas-dancer.jpg` |
-| Edgar Degas | Dancer Adjusting Her Slipper | 1873 | Drawing | [The Met, 333942](https://www.metmuseum.org/art/collection/search/333942) | `degas-dancer_adjusting_her_slipper.jpg` |
-| Eugène Delacroix | Study of a Horse | ca. 1824–29 | Drawing | [The Met, 747563](https://www.metmuseum.org/art/collection/search/747563) | `delacroix-study_of_a_horse.jpg` |
-| Rosa Bonheur | Study for "The Horse Fair" | 19th century | Drawing | [The Met, 334339](https://www.metmuseum.org/art/collection/search/334339) | `bonheur-study_for_the_horse_fair.jpg` |
-| Jacques de Gheyn II | Two studies of a saddled horse and of a horse with a boy astride; verso: Study of a bean plant | ca. 1602 | Drawing | [The Met, 382823](https://www.metmuseum.org/art/collection/search/382823) | `degheyn-two_studies_of_a_saddled_horse.jpg` |
-| Anthonie Waterloo | Wooded Landscape | 1630–90 | Drawing | [The Met, 459335](https://www.metmuseum.org/art/collection/search/459335) | `waterloo-wooded_landscape.jpg` |
-| Tobias Verhaecht | Mountainous Landscape | 1576–1631 | Drawing | [The Met, 343694](https://www.metmuseum.org/art/collection/search/343694) | `verhaecht-mountainous_landscape.jpg` |
-| Jean-Baptiste Le Prince | Landscape with Peasants Fording a Stream | 1756 | Drawing | [The Met, 368419](https://www.metmuseum.org/art/collection/search/368419) | `leprince-landscape_with_peasants_fording.jpg` |
-| Mary Delany | Botanical Study | ca. 1772–82 | Cut paper | [The Met, 360446](https://www.metmuseum.org/art/collection/search/360446) | `delany-botanical_study.jpg` |
-| Anonymous, French, 19th century | Botanical Studies (recto); Botanical Studies (verso) | ca. 1820 | Drawing | [The Met, 362545](https://www.metmuseum.org/art/collection/search/362545) | `anonymous-botanical_studies.jpg` |
-| Vincent van Gogh | Wheat Field with Cypresses | 1889 | Painting | [The Met, 436535](https://www.metmuseum.org/art/collection/search/436535) | `vangogh-wheat_field_with_cypresses.jpg` |
+| Title | Year | Medium | About it | File |
+| --- | --- | --- | --- | --- |
+| Man in a bucket hat and goggles | 2024 | Digital colour study | A fan study of Johnny Depp; not endorsed by or connected to them | `colour-bucket_hat.jpg` |
+| Old man in a cowboy hat | 2024 | Digital colour study | A personal study | `colour-cowboy.jpg` |
+| Festive poro | 2024 | Digital painting | A fan study of the poro (a creature of League of Legends: Wild Rift), for its Paint Your Poro event; the character belongs to its owners, who don’t endorse this | `colour-festive_poro.jpg` |
+| Figure sheet in yellow and magenta | 2025 | Digital sketch | A personal study | `colour-figure_sheet.jpg` |
+| Sheet of heads in teal and red | 2025 | Digital sketch | A personal study | `colour-heads_sheet.jpg` |
+| Portrait with a moustache | 2024 | Digital colour study | A fan study of Jurko Bohun; not endorsed by or connected to them | `colour-moustache_portrait.jpg` |
+| Take me back to November | 2021 | Digital illustration | An original illustration with two small poros (League of Legends: Wild Rift) on the bed; the characters belong to their owners, who don’t endorse this | `colour-november_room.jpg` |
+| Two yellow pears | 2024 | Digital colour study | A personal study | `colour-yellow_pears.jpg` |
+| Figure in a beanie, three views | 2026 | Digital sketch | A fan study of Austin Abrams (in Resident Evil); not endorsed by or connected to them | `grey-beanie_figures.jpg` |
+| Bearded figure, blocked in | 2025 | Digital sketch | A personal study | `grey-bearded_figure.jpg` |
+| Four heads | 2024 | Digital sketch | A personal study | `grey-four_heads.jpg` |
+| Portrait in greys | 2024 | Digital painting | A fan study of Kit Harington; not endorsed by or connected to them | `grey-portrait.jpg` |
+| Sphere on a cube | 2024 | Digital texture study | A personal study | `grey-sphere_on_cube.jpg` |
+| Sphere, cube, cone and apple on cloth | 2024 | Digital texture study | A personal study | `grey-still_life_shapes.jpg` |
+| Three pears | 2023 | Digital value study | A personal study | `grey-three_pears.jpg` |
+| Two elders | 2024 | Digital sketch | A personal study | `grey-two_elders.jpg` |
+| Man in a beanie, in the snow | 2023 | Drawn in Microsoft Paint | A personal study | `mspaint-beanie_smoker.jpg` |
+| Horned figure in sunglasses | 2023 | Drawn in Microsoft Paint | A personal study | `mspaint-horned_figure.jpg` |
+| Man in round sunglasses | 2023 | Drawn in Microsoft Paint | A personal study | `mspaint-sunglasses.jpg` |
+| Fisherman sketch on a clipboard | 2024 | Pencil on paper | A personal study | `pencil-clipboard_sketch.jpg` |
+| Curly-haired man in profile | 2022 | Pencil on toned paper | A personal study | `pencil-curly_profile.jpg` |
+| Girl with an umbrella and a hand | 2022 | Pencil in a sketchbook | A fan study of Wednesday Addams and Thing (characters of The Addams Family); the character belongs to its owners, who don’t endorse this | `pencil-girl_with_umbrella.jpg` |
+| Value study: bearded man | 2022 | Pencil on paper | A fan study of Oscar Isaac; not endorsed by or connected to them | `pencil-portrait_beard.jpg` |
+| Value study: man resting his chin | 2022 | Pencil on paper | A fan study of Andrew Licout; not endorsed by or connected to them | `pencil-portrait_chin.jpg` |
+| Value study: young man in a scarf | 2022 | Pencil on paper | A fan study of Timofei Rudenko; not endorsed by or connected to them | `pencil-portrait_scarf.jpg` |
+| Pumpkin-head reaper, for Halloween | 2022 | Pencil in a sketchbook | A personal study | `pencil-pumpkin_reaper.jpg` |
+| Man reading a book | 2022 | Pencil on paper | A personal study | `pencil-reader_with_book.jpg` |
+| Standing figure in scribbled lines | 2023 | Pen lines on black | A personal study | `pencil-scribble_figure.jpg` |
+| Two figures meeting, with a written title | 2022 | Pencil on toned paper | A fan study of Call Me by Your Name (the film's two characters and its title); the character belongs to its owners, who don’t endorse this | `pencil-two_figures_meeting.jpg` |
+| Two heads on a sketch page | 2022 | Pencil on paper | A personal study | `pencil-two_heads.jpg` |
 
 ## Made by the scripts
 
 | What | Where it comes from |
 | --- | --- |
 | Drawings, shapes, patterns, guides, lettered balloons, text and comic pages | Made by the tests through the app, as a person would |
-| Notes, names, folders, tags and boards (study notes on The Great Wave, a made-up picture book) | Written by the tests; facts about an artwork come from its museum record (`art.json`); they describe no real person or project |
+| Notes, names, folders, tags and boards (study notes on a colour study of pears, a made-up picture book) | Written by the tests; facts about a study come from `art.json`; they describe no real person or project |
 | The deep-zoom showcase | `showcase.canvast`, built by `scripts/showcase/build.mjs` |
-| The PDF handout and the 3D vase in the viewer shots, the camera pan clip | Generated in code by `tests/shots/views.shot.ts` and `tests/shots/boards.shot.ts` (the clip with ffmpeg) |
-| The art files (`.ora`, `.kra`) and the smaller copy for *Similar pictures* | Made from the artworks above |
+| The PDF handout and the 3D vase in the viewer shots, the camera pan clip | Generated in code by `tests/shots/views.shot.ts` and `tests/shots/boards.shot.ts` (the clip with ffmpeg, from a study above) |
+| The art files (`.ora`, `.kra`) and the smaller copy for *Similar pictures* | Made from the studies above |
 
 ## Fonts
 

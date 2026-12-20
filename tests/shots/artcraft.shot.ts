@@ -28,9 +28,9 @@ const saveInPhotoCraft = (p: Page, name: string, bytes: Buffer, type: string): P
 
 test("photocraft", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 30 });
-  const [horse] = await s.art("delacroix");
+  const [study] = await s.art("grey-portrait");
   await s.canvas("Studies");
-  const [id] = await s.place([horse!]);
+  const [id] = await s.place([study!]);
   await s.fit([id!], 0.6);
   await s.p.evaluate((i) => window.__canvastDebug.select([i]), id!);
   await s.settle();
@@ -44,8 +44,8 @@ test("photocraft", async ({ scene: s }) => {
 
 test("photocraft-layers", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 300 });
-  const art = await s.art("degas-dancer_adjusting", "degas-dancer_with");
-  await s.canvas("Dancers");
+  const art = await s.art("grey-bearded_figure", "grey-beanie_figures");
+  await s.canvas("Figures");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.62);
   await s.p.evaluate((i) => window.__canvastDebug.select(i), ids);
@@ -78,8 +78,8 @@ test("photocraft-settings", async ({ scene: s }) => {
 
 test("panel-buttons", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 178 });
-  const art = await s.art("hokusai-under", "hokusai-mystical", "hokusai-seaside");
-  await s.canvas("Prints");
+  const art = await s.art("colour-cowboy", "colour-moustache_portrait", "colour-bucket_hat");
+  await s.canvas("Colour studies");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.5, [0.38, 0.5]);
   await s.p.getByRole("button", { name: "Layers panel" }).click();
