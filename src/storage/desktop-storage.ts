@@ -113,6 +113,7 @@ export async function openDesktopStorage(raw: DesktopBridge, opts: OpenHooks): P
   mirror.sortFiles = () => !!opts.sortFiles?.();
   mirror.noteFileKeep = () => opts.noteFileKeep?.() ?? null;
   opts.onFileRules?.(() => mirror.library()); // (a changed rule applies to every file now, not at the next change)
+  opts.tidyPreview?.(() => mirror.tidyPreview());
   // Hidden originals are sealed files: read through the key, in memory (none while locked); their thumbnails are stored encrypted.
   externalFolder.unseal = {
     open: async (blob) => {

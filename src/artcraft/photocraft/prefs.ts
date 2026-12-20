@@ -37,32 +37,11 @@ export function preparePrefs(saved: string | null, menus: Readonly<Record<string
   });
 }
 
-/** Older theme names and the theme id and mode each became (its `theme_ids.rs`): `[id, dark]`. */
-const THEME_NAMES: Record<string, [string, boolean]> = Object.fromEntries(([
-  ["craft.pro", true, "pro prodark photoshop dark"], ["craft.artcraft", true, "promedium promediumgray medium mediumgray"],
-  ["craft.pro-light-gray", false, "prolightgray lightgray mediumlight"], ["craft.pro", false, "prolight prolightest lightest light"],
-  ["craft.studio", true, "studio studiodark"], ["craft.studio", false, "studiolight"], ["craft.classic", false, "classic win2000 retro"],
-  ["craft.adwaita", false, "adwaita adwaitalight gnome gnomelight"], ["craft.adwaita", true, "adwaitadark gnomedark"],
-  ["craft.solarized-dark", true, "solarizeddark solarized"], ["craft.breeze", false, "breezelight breeze kde kdelight plasma plasmalight"],
-  ["craft.breeze", true, "breezedark kdedark plasmadark"], ["craft.soft", true, "softdark"], ["craft.soft", false, "softlight"],
-] as const).flatMap(([id, dark, names]) => names.split(" ").map((n) => [n, [id, dark] as [string, boolean]])));
-
-/** A theme's id, and its mode when its name says one, from what its preferences hold: an older file's name (`solarizedDark`) reads as the id it became. */
-export function themeOf(value: string): { id: string; dark?: boolean } {
-  const named = THEME_NAMES[value.toLowerCase().replace(/[ _\-()]/g, "")];
-  return named ? { id: named[0], dark: named[1] } : { id: value };
-}
-export const themeId = (value: string): string => themeOf(value).id;
-
-/** The key of a binding to its Appearance command (`app.theme`) with `params`, as it writes one: its keys in order, no spaces. */
-const themeCommand = (params: Record<string, string | boolean>): string =>
-  `app.theme ${JSON.stringify(Object.fromEntries(Object.keys(params).sort().map((k) => [k, params[k]])))}`;
-
 /**
  * Its web build starts in its Pro theme each time, over the theme chosen (its `apps/photocraft-web/src/web.rs`). The theme chosen is
- * then applied by its own Appearance commands (`app.theme`, a theme in a mode, or the system's mode), as a click on them would: each is
- * given a key no keyboard of a person sends (F13…), pressed once it runs (frame.ts), and taken out of what is kept (state.ts). In the
- * order to press: a mode that follows the system sets both its themes, then the mode.
+ * then applied by its own Window › Theme commands, as a click on them would: each is given a key no keyboard of a person sends (F13…),
+ * pressed once it runs (frame.ts), and taken out of what is kept (state.ts). In the order to press: a mode that follows the system sets
+ * both its themes, then the mode.
  */
 export function themeKeys(saved: string | null): Array<{ command: string; key: string }> {
   let i: Json = {};
@@ -71,16 +50,11 @@ export function themeKeys(saved: string | null): Array<{ command: string; key: s
   } catch {
     return [];
   }
-  const id = (k: string): string | null => (typeof i[k] === "string" && /^[a-zA-Z0-9._-]+$/.test(i[k] as string) ? themeId(i[k] as string) : null);
   const mode = typeof i["appearanceMode"] === "string" ? i["appearanceMode"] : null;
-  const dark = id("darkTheme"), light = id("lightTheme");
-  const legacy = typeof i["theme"] === "string" && /^[a-zA-Z0-9._-]+$/.test(i["theme"]) ? themeOf(i["theme"]) : null;
-  const commands: Array<string | null> =
-    mode === "light" ? [light && themeCommand({ theme: light, dark: false })]
-    : mode === "dark" ? [dark && themeCommand({ theme: dark, dark: true })]
-    : mode === "auto" ? [dark && themeCommand({ theme: dark, dark: true }), light && themeCommand({ theme: light, dark: false }), themeCommand({ mode: "system" })]
-    : [legacy && themeCommand({ theme: legacy.id, dark: legacy.dark ?? true })];
-  return commands.filter((c): c is string => !!c).map((command, n) => ({ command, key: `F${13 + n}` }));
+  const dark = typeof i["darkTheme"] === "string" ? i["darkTheme"] : null;
+  const light = typeof i["lightTheme"] === "string" ? i["lightTheme"] : null;
+  const commands = mode === "light" ? [light] : mode === "dark" ? [dark] : mode === "auto" ? [dark, light, "system"] : [typeof i["theme"] === "string" ? i["theme"] : null];
+  return commands.filter((c): c is string => !!c && /^[a-zA-Z]+$/.test(c)).map((c, n) => ({ command: `window.theme.${c}`, key: `F${13 + n}` }));
 }
 
 /** The theme fields of the preferences kept (its mode and its dark and light themes), to see when it shows them again. */
@@ -89,8 +63,7 @@ export function themeWanted(saved: string | null): { mode?: string; dark?: strin
     const i = obj(obj(saved ? JSON.parse(saved) : {})["interface"]);
     const str = (k: string): string | undefined => (typeof i[k] === "string" ? (i[k] as string) : undefined);
     const mode = str("appearanceMode"), dark = str("darkTheme"), light = str("lightTheme");
-    // (an older file's theme names read as the ids it saves now)
-    return { ...(mode ? { mode } : {}), ...(dark ? { dark: themeId(dark) } : {}), ...(light ? { light: themeId(light) } : {}) };
+    return { ...(mode ? { mode } : {}), ...(dark ? { dark } : {}), ...(light ? { light } : {}) };
   } catch {
     return {};
   }

@@ -33,7 +33,7 @@ export const MAX_MODEL_BYTES = 2 ** 30;
 const HEAVY_TRIANGLES = 2_000_000;
 
 /** The look a model starts with: an STL is usually made with Z up, the rest with Y up. */
-export const firstLook = (name: string): ModelLook => (extOf(name) === "STL" ? { up: "z" } : {});
+export const firstLook = (name: string): ModelLook => (extOf(name) === "STL" || extOf(name) === "BLEND" ? { up: "z" } : {});
 
 /** The file's text decoded as `data:` addresses are: a glTF's buffers inside it (connect-src is closed, so nothing can be fetched, even that). */
 function dataUrlBytes(url: string): ArrayBuffer | null {
@@ -93,7 +93,7 @@ export async function linesInWorker(input: TraceInput): Promise<LinesResult> {
 export async function readModel(bytes: Uint8Array, name: string): Promise<ReadModel> {
   const T = await three();
   const ext = extOf(name);
-  if (ext === "STL" || ext === "PLY" || ext === "OBJ") {
+  if (ext === "STL" || ext === "PLY" || ext === "OBJ" || ext === "BLEND") {
     const parts = await readInWorker(bytes, ext);
     const root = new T.Group();
     for (const p of parts) {

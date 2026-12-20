@@ -6,9 +6,9 @@
 import { PATTERN_TOKENS, hasDate, type DateSource } from "../doc/name-pattern";
 import { esc } from "./format";
 
-/** Token chips: the shared ones, then a dialog's own (Export's `{w}` …), each with what it stands for. */
-export function patternChipsHtml(extra: ReadonlyArray<{ token: string; what: string }> = []): string {
-  return `<div class="np-tokens" role="group" aria-label="Put in a token" data-np-tokens>${[...PATTERN_TOKENS, ...extra].map((t) => `<button type="button" class="tag-chip is-suggest" data-token="${esc(t.token)}" title="${esc(t.what)}">${esc(t.token)}</button>`).join("")}</div>`;
+/** Token chips: the shared ones, then a dialog's own (Export's `{w}` …), each named in plain words; its tip shows what it puts in. */
+export function patternChipsHtml(extra: ReadonlyArray<{ token: string; label: string; what: string }> = []): string {
+  return `<div class="np-tokens" role="group" aria-labelledby="np-tokens-l" data-np-tokens><span class="np-label" id="np-tokens-l">Add to name</span>${[...PATTERN_TOKENS, ...extra].map((t) => `<button type="button" class="tag-chip is-suggest" data-token="${esc(t.token)}" title="Puts in ${esc(t.token)}: ${esc(t.what)}">${esc(t.label)}</button>`).join("")}</div>`;
 }
 
 /** A press on a chip puts its token in the field where the cursor is (the field's input event follows). */

@@ -71,8 +71,16 @@ export function attachNavigation(el: HTMLElement, view: ViewState, /** This view
     return view.pointOn(el, e);
   };
 
+  /** The wheel's current run of events (none for a moment: over), and whether it began as a pan or a zoom: it stays that (B72). */
+  let wheelRun: { kind: "pan" | "zoom"; at: number } | null = null;
   const onWheel = (e: WheelEvent): void => {
     e.preventDefault();
+    const kind = e.shiftKey && !e.ctrlKey ? "pan" : "zoom";
+    const now = performance.now();
+    if (!wheelRun || now - wheelRun.at > WHEEL_RUN_GAP_MS) wheelRun = { kind, at: now };
+    wheelRun.at = now;
+    // (a pan by a hand, a pen or the middle button never zooms until it is lifted; a run of the wheel keeps to what it began as)
+    if (kind !== wheelRun.kind || (kind === "zoom" && panning.size > 0)) return;
     const unit =
       e.deltaMode === WheelEvent.DOM_DELTA_LINE
         ? LINE_HEIGHT_PX
@@ -141,13 +149,20 @@ export function attachNavigation(el: HTMLElement, view: ViewState, /** This view
 
 /** How far the view turns at a time (degrees): by a key, and by two fingers. */
 export const TURN_STEP = 15;
+/** A pause of the wheel this long ends its run: what comes after may be the other of pan and zoom. */
+const WHEEL_RUN_GAP_MS = 250;
+/** The pan gestures under way (a pointer down): the wheel does not zoom meanwhile. */
+const panning = new Set<PanGesture>();
 
 /**
- * Pan with one pointer, pan + pinch-zoom with two or more. The gesture keeps
- * the centroid of all its pointers under the fingers.
+ * Pan with one pointer, pan + pinch-zoom with two or more fingers. The gesture keeps
+ * the centroid of all its pointers under the fingers. A pan with a pen or a mouse only
+ * ever pans (B72): a second pointer that comes while it is held (a pen's driver can send
+ * one) is followed by no zoom or turn; only fingers on a touch screen pinch.
  */
 export class PanGesture {
   private readonly pointers = new Map<number, ScreenPoint>();
+  private readonly fingers = new Set<number>();
   private last: { centroid: ScreenPoint; spread: number } | null = null;
 
   constructor(private readonly view: ViewState) {}
@@ -160,15 +175,31 @@ export class PanGesture {
     return this.pointers.has(id);
   }
 
-  add(id: number, p: ScreenPoint): void {
+  /** `finger`: a touch on a touch screen (only fingers together pinch and turn). */
+  add(id: number, p: ScreenPoint, finger = false): void {
     this.from = null;
+    if (finger) this.fingers.add(id);
     this.pointers.set(id, p);
-    this.last = this.measure();
+    panning.add(this);
+    this.last = this.together ? this.measure() : this.measureOne(this.pointers.keys().next().value!);
+  }
+
+  /** Whether the pointers move the view together (pinch, turn): fingers only. */
+  private get together(): boolean {
+    return this.pointers.size >= 2 && [...this.pointers.keys()].every((id) => this.fingers.has(id));
   }
 
   move(id: number, p: ScreenPoint): void {
     if (!this.pointers.has(id) || !this.last) return;
+    // (with a pen or a mouse in it, only the first pointer pans: no other one can make a pinch of it)
+    if (!this.together && this.pointers.size > 1 && id !== this.pointers.keys().next().value) return;
     this.pointers.set(id, p);
+    if (!this.together) {
+      const next = this.measureOne(id);
+      this.view.setCamera(panBy(this.view.camera, next.centroid.x - this.last.centroid.x, next.centroid.y - this.last.centroid.y));
+      this.last = next;
+      return;
+    }
     if (this.pointers.size === 2 && this.twist()) return;
     const next = this.measure();
     let cam = this.view.camera;
@@ -182,7 +213,12 @@ export class PanGesture {
 
   remove(id: number): void {
     if (!this.pointers.delete(id)) return;
-    this.last = this.pointers.size ? this.measure() : null;
+    this.fingers.delete(id);
+    if (!this.pointers.size) panning.delete(this);
+    this.last = this.pointers.size ? (this.together ? this.measure() : this.measureOne(this.pointers.keys().next().value!)) : null;
+  }
+  private measureOne(id: number): { centroid: ScreenPoint; spread: number } {
+    return { centroid: { ...this.pointers.get(id)! }, spread: 0 };
   }
 
   /** Two fingers turned against each other turn the view, a step at a time; whether they did just now. */

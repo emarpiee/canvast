@@ -276,6 +276,45 @@ test("touch pinch zooms about a fractional finger centroid and returns", async (
   expect(distance(after, before)).toBeLessThan(LIMITS.roundTripPx);
 });
 
+test("a pan with a pen never zooms: a mouse pressed while it is held and the wheel meanwhile change no zoom; a run of the wheel keeps to what it began as (B72)", async ({ app, browserName }) => {
+  test.skip(browserName !== "chromium", "a pen is sent with Chromium's input protocol");
+  const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.runCommand("tool.hand", {}, "test"));
+  const cdp = await p.context().newCDPSession(p);
+  const pen = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number): Promise<unknown> =>
+    cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "pen", force: 0.5 });
+  const z = async (): Promise<number> => ((c) => c.zi + c.zf)(await app.camera());
+  const zoom0 = await z();
+  const before = await app.worldAt(600, 400);
+  await pen("mousePressed", 600, 400);
+  // (a second pointer while the pen pans: a mouse pressed and moved away, as a pen's driver can send one; no pinch of the two)
+  await p.mouse.move(650, 420);
+  await p.mouse.down();
+  for (let i = 1; i <= 6; i++) {
+    await p.mouse.move(650 + i * 40, 420);
+    await pen("mouseMoved", 600 - i * 10, 400);
+  }
+  // the wheel while the pen is held: no zoom
+  await p.mouse.wheel(0, -300);
+  await app.frame();
+  expect(await z(), "no zoom while the pen pans").toBeCloseTo(zoom0, 6);
+  await p.mouse.up();
+  await pen("mouseReleased", 540, 400);
+  expect(Math.round((await app.screenOf(before)).x), "it panned with the pen").toBe(540);
+  // A run of the wheel that began as a pan (Shift) does not zoom when Shift is let go in it.
+  await p.mouse.move(700, 450);
+  await p.keyboard.down("Shift");
+  await p.mouse.wheel(0, 100);
+  await p.keyboard.up("Shift");
+  await p.mouse.wheel(0, -200);
+  await app.frame();
+  expect(await z()).toBeCloseTo(zoom0, 6);
+  // After a pause, the wheel zooms again.
+  await p.waitForTimeout(400);
+  await p.mouse.wheel(0, -200);
+  await expect.poll(z).toBeGreaterThan(zoom0 + 0.1);
+});
+
 test("previous view and next view: Alt+Shift+Left and Alt+Shift+Right go back to where the camera rested, gliding when it is on; a new move forgets what was ahead (ADR 0116)", async ({ app }) => {
   const p = app.page;
   const zoom = async () => {

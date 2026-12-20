@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { zstdCompressSync } from "node:zlib";
+import { makeBlend } from "./blend";
 import { readFileSync, writeFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test, command } from "./harness";
@@ -351,7 +353,7 @@ test("a 3D model: a picture in the library, a view that turns, is lit and keeps 
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("a .glb with its picture inside opens without a fetch, a broken file stays a card and says so", async ({ app }) => {
+test("a .glb with its picture inside opens without a fetch, a broken file stays a card and says so; a Blender file opens too", async ({ app }) => {
   const p = app.page;
   test.skip(!(await hasGl(p)), "no 3D graphics in this browser here");
   const c = await importModel(p, "one.glb", makeGlb());
@@ -363,6 +365,13 @@ test("a .glb with its picture inside opens without a fetch, a broken file stays 
   const bad = await importModel(p, "bad.glb", Buffer.from("this is no model"));
   await bad.dblclick();
   await expect(p.locator('[data-testid="slide-view"] figcaption')).toContainText("could not be opened");
+  await p.keyboard.press("Escape");
+  // A Blender file, saved compressed (zstd, as Blender does): its picture in the Library, and it opens in the 3D view (B88).
+  const blend = await importModel(p, "scene.blend", zstdCompressSync(makeBlend({ turnZ: 0.5 })));
+  await expect.poll(() => blend.locator(".asset-thumb img").evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 15_000 }).toBeGreaterThan(0);
+  await blend.dblclick();
+  await expect(modelView(p)).toBeVisible();
+  await expect.poll(() => painted(p)).toBeGreaterThan(0.01);
   expect(app.consoleErrors).toEqual([]);
 });
 

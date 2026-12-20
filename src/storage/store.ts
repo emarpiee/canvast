@@ -229,8 +229,17 @@ export interface OpenHooks {
   noteFileKeep?: () => boolean | null;
   /** The desktop build: tells who places the files when one of those two rules changes. */
   onFileRules?: (changed: () => void) => void;
+  /** The desktop build: given how to see what turning Keep file names off would rename on disk (Settings asks before it does). */
+  tidyPreview?: (preview: () => Promise<TidyPreview>) => void;
   /** The desktop build: days after which what is in the folder's `.trash/` is erased at start-up (0: never). */
   trashDays?: () => number;
+}
+
+/** What turning Keep file names off would rename: how many files and folders, and up to two of them (old name, new name). */
+export interface TidyPreview {
+  files: number;
+  folders: number;
+  examples: Array<{ from: string; to: string }>;
 }
 
 /** Whether the hidden items' key exists and is in memory: "none" (no Hidden password in this workspace folder yet), "locked", "open". */
