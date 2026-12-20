@@ -38,6 +38,8 @@ export async function flowersAndPets(s: Scene): Promise<{ sheet: (name: string) 
   if (await p.getByTestId("workspace-menu").isVisible()) await p.keyboard.press("Escape");
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.session().current?.canvasId)).toBe(id);
   await s.blur();
+  if ((await p.locator("body").getAttribute("data-view")) !== "canvas") await p.getByTestId("view-canvas").click(); // (from the Library, where fonts are added)
+  await expect(p.locator("body")).toHaveAttribute("data-view", "canvas");
   await expect.poll(async () => (await s.objects()).length).toBeGreaterThan(200);
   await s.settle(600);
   const all = async (): Promise<Item[]> => (await s.objects()) as unknown as Item[];
