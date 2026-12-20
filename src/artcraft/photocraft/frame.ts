@@ -123,6 +123,8 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   // ---- its file picker: the files canvast hands it (`handOver`), else the library chooser
   /** Files to give its next file picker (File › Open or Place, pressed by canvast), and what to do once it took them. */
   let handing: { files: readonly File[]; took: () => void } | null = null;
+  /** Until when a picker that comes late, after the files were dropped instead, is closed unanswered (they are in already). */
+  let lateUntil = 0;
   const handled = new WeakSet<HTMLInputElement>();
   const answer = async (input: HTMLInputElement, files: readonly File[] | null): Promise<void> => {
     if (destroyed) return;
@@ -141,6 +143,11 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
       handled.add(input);
       h.took();
       void answer(input, h.files);
+      return true;
+    }
+    if (performance.now() < lateUntil) {
+      handled.add(input);
+      input.dispatchEvent(new win.Event("cancel"));
       return true;
     }
     if (!features.bridge.openFromLibrary) return false;
@@ -263,8 +270,8 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   const canvas = (): HTMLCanvasElement | null => doc.getElementById("photocraft_canvas") as HTMLCanvasElement | null;
   /**
    * Files given to it as a person would choose them in its own File › Open, each a document of its own: its command is pressed by its key
-   * (prefs.ts `FILE_KEYS`) and its file picker answered with them. When its picker does not come (a dialog of its up), they are dropped on
-   * its page instead, away from the document, as before.
+   * (prefs.ts `FILE_KEYS`) and its file picker answered with them. When its picker does not come within 10 s (a dialog of its up), they are
+   * dropped on its page instead, away from the document, as before, and a picker that comes after is closed.
    */
   async function handOver(files: readonly File[]): Promise<void> {
     if (!files.length || destroyed) return;
@@ -277,9 +284,10 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
     pressing = true;
     for (const type of ["keydown", "keyup"]) (target ?? doc).dispatchEvent(new win.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }));
     pressing = false;
-    for (let i = 0; i < 30 && !took && !destroyed; i++) await new Promise((ok) => setTimeout(ok, 100));
+    for (let i = 0; i < 100 && !took && !destroyed; i++) await new Promise((ok) => setTimeout(ok, 100));
     if (took || destroyed) return;
     handing = null;
+    lateUntil = performance.now() + 15_000;
     await dropOn(files, 1, 1);
   }
   /** Files dropped on it at (x, y) of its page, as if dragged there: on a document's canvas placed as layers, elsewhere opened. */

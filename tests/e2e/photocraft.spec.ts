@@ -364,6 +364,19 @@ test.describe("on a screen scaled to 200%", () => {
     await editInPhotoCraft(app, (await objs(app))[0]!);
     const fb = (await p.locator(".photocraft-frame").boundingBox())!;
     const cx = fb.x + fb.width / 2, cy = fb.y + fb.height / 2;
+    // (the white picture is open in it: its document drawn where the stroke goes)
+    await expect.poll(async () => {
+      const px = await p.screenshot({ clip: { x: cx - 2, y: cy - 42, width: 4, height: 4 } });
+      return p.evaluate(async (b64) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const c = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
+        c.drawImage(img, 0, 0);
+        const d = c.getImageData(0, 0, 1, 1).data;
+        return d[0]! + d[1]! + d[2]! > 700 ? "open" : `rgb ${d[0]} ${d[1]} ${d[2]}`;
+      }, px.toString("base64"));
+    }, { message: "the white picture open in PhotoCraft", timeout: 30_000 }).toBe("open");
     await p.mouse.click(cx, cy + 200); // (its frame takes the keys)
     await p.keyboard.press("b");
     const shot = async (): Promise<string> => (await p.screenshot({ clip: fb })).toString("base64");
