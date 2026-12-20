@@ -63,10 +63,11 @@ ${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<path d="M${10 + i * 76} 450 L${10 + i * 
 <rect x="3" y="3" width="594" height="444" fill="none" stroke="#111" stroke-width="6"/>
 </svg>`;
 
-/** 4. The child sees the cat: a close-up with speed lines. (The shout goes top right, its tail to the mouth.) */
+/** 4. The child sees the cat: a close-up with speed lines, which stop at the panel's edge (a pasted drawing is not cut to its frame).
+ * (The shout goes top right, its tail to the mouth.) */
 export const PANEL_FACE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450">
 <rect width="600" height="450" fill="#f2c14e"/>
-<g stroke="#e8a33d" stroke-width="10">${Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return `<line x1="${(220 + Math.cos(a) * 170).toFixed(0)}" y1="${(260 + Math.sin(a) * 170).toFixed(0)}" x2="${(220 + Math.cos(a) * 420).toFixed(0)}" y2="${(260 + Math.sin(a) * 420).toFixed(0)}"/>`; }).join("")}</g>
+<g stroke="#e8a33d" stroke-width="10">${Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2, [c, n] = [Math.cos(a), Math.sin(a)]; const r = Math.min(c > 0 ? (590 - 220) / c : c < 0 ? (10 - 220) / c : 1e9, n > 0 ? (440 - 260) / n : n < 0 ? (10 - 260) / n : 1e9); return r <= 170 ? "" : `<line x1="${(220 + c * 170).toFixed(0)}" y1="${(260 + n * 170).toFixed(0)}" x2="${(220 + c * r).toFixed(0)}" y2="${(260 + n * r).toFixed(0)}"/>`; }).join("")}</g>
 <path d="M60 450 Q60 240 220 230 Q380 240 380 450 Z" fill="#e8b33a"/>
 <circle cx="220" cy="250" r="118" fill="#f1c7a3"/>
 <path d="M98 240 Q220 70 342 240 L342 190 Q220 40 98 190 Z" fill="#e8b33a"/>
