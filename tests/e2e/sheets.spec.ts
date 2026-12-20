@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { alignWith, exportWith, expect, openAdjust, sheetWith, test } from "./harness";
 import type { App } from "./harness";
+import type { Locator } from "@playwright/test";
 
 /**
  * Sheets (ADR 0108): fixed areas of the canvas that hold what is drawn or moved onto them and cut it at their edge. Real mouse and
@@ -24,6 +25,12 @@ const pickSheet = async (app: App) => {
   await click(app, 410, 291);
 };
 const selection = (app: App) => app.page.evaluate(() => window.__canvastDebug.selection());
+
+/** Opens the Export dialog's More options, unless it is open (it stays as it was left, on this device). */
+async function openMore(dlg: Locator): Promise<void> {
+  const b = dlg.locator("[data-ex-more]");
+  if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
+}
 
 test("a sheet drawn over objects takes the ones wholly inside it (above it, in one undo step), and not the ones it only crosses", async ({ app }) => {
   await key(app, "u");
@@ -844,6 +851,7 @@ test("Export…: a sheet's shape becomes a size here (px, in, cm, mm at a resolu
   await expect(dlg.locator("[data-ex-readout]")).toContainText("1500 × 1000 px");
   await expect(dlg.locator("[data-ex-readout]")).toContainText("5 × 3.33 in at 300 ppi"); // (the print size only in the unit chosen)
   // a resolution change keeps 5 in and changes the pixels
+  await openMore(dlg); // (the resolution is among the less used choices, folded)
   await dlg.locator('[data-ex="dpi"]').selectOption("150");
   await expect(dlg.locator("[data-ex-readout]")).toContainText("750 × 500 px");
   // a size chip takes its pixels (and its resolution)
@@ -886,6 +894,7 @@ test("Export…: a sheet's shape becomes a size here (px, in, cm, mm at a resolu
   await dlg.locator('[data-unit="px"]').click(); // (it opened in inches, as last time)
   await expect(w).toHaveValue("1080");
   await expect(dlg.locator("[data-chip]", { hasText: "1×" })).toHaveCount(1);
+  await openMore(dlg);
   await expect(dlg.locator("[data-ex-dpi-hint]")).toBeVisible(); // (in px the resolution is only recorded)
   await expect(dlg.locator("[data-ex-readout]")).not.toContainText(" in ");
   await dlg.locator('[data-ex="pad"]').fill("10");
@@ -1040,6 +1049,7 @@ test("Export… of several sheets: each at the width chosen with its own shape, 
   // the files' names by a pattern of tokens, shown before they are made; an extra @2x version shows in them too
   await dlg.locator('[data-ex="name"]').fill("{n}-{name}-{w}x{h}");
   await expect(dlg.getByTestId("export-names")).toContainText("01-Sheet");
+  await openMore(dlg);
   await dlg.locator('[data-variant="2x"]').click();
   await expect(dlg.getByTestId("export-names")).toContainText("@2x.png");
   await dlg.locator('[data-variant="2x"]').click();
@@ -1053,6 +1063,12 @@ test("Export… of several sheets: each at the width chosen with its own shape, 
   await dlg.locator('[data-mini="1"] .ex-frame').click(); // (anywhere on the picture, not only its box)
   await expect(dlg.getByTestId("export-count")).toHaveText("1 of 2 objects");
   await expect(dlg.locator('[data-mini="1"] [data-tick]')).not.toBeChecked();
+  // the title says the same as the count, one file is no ZIP, and Copy works for the one picture
+  await expect(dlg.locator(".ex-what")).toHaveText("1 of 2 sheets");
+  await expect(dlg.getByTestId("export-names")).toHaveText(/^Saves as 01-Sheet \d+-600x\d+\.png$/);
+  await expect(dlg.locator('[data-ex="copy"]')).toBeEnabled();
+  await expect(dlg.locator('[data-mini="1"] .ex-out-tag')).toBeVisible(); // (it says so on the picture)
+  await expect(dlg.locator('[data-mini="0"] .ex-out-tag')).toBeHidden();
   const [alone] = await Promise.all([p.waitForEvent("download"), dlg.locator('[data-ex="download"]').click()]);
   expect(alone.suggestedFilename()).toMatch(/^01-Sheet \d+-600x\d+\.png$/);
   // Shift+click sets a run like the last one clicked: the first left out too, then All brings them back
@@ -1061,6 +1077,10 @@ test("Export… of several sheets: each at the width chosen with its own shape, 
   await expect(dlg.getByTestId("export-count")).toHaveText("0 of 2 objects");
   await dlg.locator('[data-ex="all"]').click();
   await expect(dlg.getByTestId("export-count")).toHaveText("All 2 objects");
+  await expect(dlg.locator(".ex-what")).toHaveText("2 sheets");
+  // Copy takes one picture: greyed, and it says why beside it
+  await expect(dlg.locator('[data-ex="copy"]')).toBeDisabled();
+  await expect(dlg.locator("[data-ex-copywhy]")).toHaveText("Copy takes one picture: tick only one");
   // a double-click shows one large, with its file's size; Escape goes back to the list, the dialog still open (and the double-click left both in)
   await dlg.locator('[data-mini="1"] .ex-frame').dblclick();
   await expect(dlg.getByTestId("export-big")).toContainText("× 1200 px");

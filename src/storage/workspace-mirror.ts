@@ -764,6 +764,10 @@ export class WorkspaceMirror {
     this.running = this.running.then(() => this.lib.setPartSplit(split)).then(() => this.library());
     return this.running;
   }
+  /** What turning Keep file names off would rename, nothing changed (see LibraryMirror.tidyPreview); after the writes waiting. */
+  tidyPreview(): ReturnType<LibraryMirror["tidyPreview"]> {
+    return this.running.catch(() => undefined).then(() => this.lib.tidyPreview());
+  }
   /** The workspace's trash (see FolderSync.trashList). A restore or an erase waits its turn on the write queue, and what it brings back is looked at next. */
   trashList(hidden: boolean): ReturnType<LibraryMirror["trashList"]> {
     return this.lib.trashList(hidden);

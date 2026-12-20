@@ -96,7 +96,7 @@ Collect drawings by different masters on one board to compare how each handles t
 
 ## Installation
 
-canvast comes in two forms. Both are the same app; they differ in where your work is kept. In the browser, pick **[canvast Lite](#canvast-lite-the-lightest)**, the lightest: everything but the built-in apps of other projects, in a file a fifth of the size.
+canvast comes in two forms. Both are the same app; they differ in where your work is kept. In the browser, pick **[canvast Lite](#canvast-lite-the-lightest)**, the lightest: everything but the built-in apps of other projects, in a file a third of the size.
 
 | | Browser version | Desktop app (Linux) |
 | --- | --- | --- |
@@ -111,11 +111,11 @@ To look around first, [try it in your browser](https://emarpiee.github.io/canvas
 
 ### canvast Lite: the lightest
 
-> **Start with [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html).** It is the whole of canvast in one small file, without the apps of other projects built into the full edition. It is about a fifth of the size, opens faster, and is the one to choose unless you want PhotoCraft inside canvast.
+> **Start with [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html).** It is the whole of canvast in one small file, without the apps of other projects built into the full edition. It is about a third of the size, opens faster, and is the one to choose unless you want PhotoCraft inside canvast.
 
 | | **canvast Lite** (`canvast-lite.html`) | Full edition (`canvast.html`) |
 | --- | --- | --- |
-| Size | **About 10 MB** | About 55 MB |
+| Size | **About 9 MB** | About 30 MB |
 | Boards, drawing, comics, the Library, notes, exporting, sharing, the endless canvas, backups, hidden items | **All of it** | All of it |
 | [Integration](#integration) (PhotoCraft, the photo editor) | Not in it | In it |
 | Your work | **The same workspace and backups**: open one in the other | The same |
@@ -1232,7 +1232,7 @@ Turn a simple 3D object under a light, as the start of a still-life lighting stu
 
 ![A turned vase in the 3D view, lit from one side, its camera and surface settings beside it under the View tab](docs/screenshots/model-view.webp)
 
-| | PDF | 3D model (GLB, glTF, STL, OBJ, PLY) |
+| | PDF | 3D model (GLB, glTF, STL, OBJ, PLY, Blender `.blend`) |
 | --- | --- | --- |
 | In the library and details | Its first page | Its first view |
 | Moving around | Page buttons, a page number, Page Up and Down, Home, End; zoom with its buttons, Ctrl+wheel or Ctrl and + or - | Drag to turn, Shift or right drag to slide, wheel to zoom, double-click for the first view; on a touch screen, two fingers pinch to zoom and move together to slide |
@@ -1243,6 +1243,7 @@ Turn a simple 3D object under a light, as the start of a still-life lighting stu
 | Placed from the view (**Place**) | The page in sight | The view in sight |
 | Several cards at once | **Place pages**: a card for each page typed, such as `1-4, 9` | **Place a turnaround**: eight cards, from all around |
 | Finding | Ctrl+F in it; the library's search finds its words too | |
+| Blender files | | Read without Blender, compressed or not: the mesh objects where the scene places them, as last edited (see [Limitations](#limitations)) |
 | As a picture file | **Extract this page**: the page in sight as a picture in the library, at 150, 300 or 600 dots an inch, named and tagged as an [extracted frame](#video-audio-and-gifs) is (`book-p03.png`) and filed in the PDF's own folder (Settings > Saving to the library: *Extracted pages folder*); from a card on a canvas it is placed beside the card | The view's lines: **Save the lines as SVG** |
 
 Copy a diagram out of a handout to draw over it, as a picture of its own.
@@ -2012,21 +2013,22 @@ Export several pictures at once: leave some out, name the files by a pattern, an
 
 | Choice | What it does |
 | --- | --- |
-| Size | From the shape: a width or height in px, in, cm or mm at 72–600 ppi, a preset (A4, Full HD, a story, the picture's own pixels), or 1× to 4× its size on screen. The resolution counts for in, cm, mm and PDF; a file in px only records it |
+| Two parts | First what most exports need: a large preview, the format, the size, the background and the name, with the file it makes listed under it. **More options** holds the rest (saved settings, the size of each, print resolution, padding, name patterns, the ZIP's name, extra copies); its button names those that are set, and it stays open or closed as you left it |
+| Size | From the shape: a width or height in px, in, cm or mm, a size it is made for (A4, Full HD, a story, the picture's own pixels), or 1× to 4× its size on screen. **Print resolution** (72–600 ppi, in More options) matters only for sizes in inches, cm or mm and for PDF; a file in px only records it |
 | Padding | Room around it, in px of the file or % of its longer side, in every format |
 | Formats | PNG, WebP, JPEG, SVG and PDF. What is on a sheet that clips is cut to the sheet in every format. PNG, JPEG and WebP carry their resolution |
 | Background | Transparent, white, black, the canvas colour, or any colour |
-| Presets | *Save these as a preset…* keeps the choices (format, quality, background, padding, resolution, size, name pattern, size rule, extra versions) as a saved style; choose one from *Preset*, update it there, or manage them in the Styles panel |
+| Saved settings | *Save these settings…* keeps the choices (format, quality, background, padding, resolution, size, name pattern, size rule, extra copies) as a saved style; choose one from *Saved settings*, update it there, or manage them in the Styles panel |
 | Again | It opens as you last exported that sheet or selection on this device; *Export again* in the Export menu does it with no dialog. `Enter` exports as last time, `Ctrl+C` copies |
-| Result | Download it, copy it, or keep it in the library |
+| Result | Download it, copy it, or keep it in the library. One file downloads as itself, several as one ZIP. Copy takes one picture: when it cannot, it is greyed and says why beside it |
 | Several objects | Selected sheets, or with *Separate files* any selected objects (pictures at their own pixels). A balloon and its text are one object, and a connector is none. Otherwise a selection is one picture |
-| What goes | Each item has a tick: click an item anywhere to leave it out (it fades and loses its number) or bring it back; `Ctrl`+click (`⌘` on a Mac) several, `Shift`+click to set a whole run like the last one clicked, or use *All* and *None*. `Space` on an item ticks or unticks it, `Delete` leaves it out. Reorder them with the arrows or by dragging |
+| What goes | Each item has a tick: click an item anywhere to leave it out (it fades to grey, loses its number and says *Left out*; the title counts only what goes, "Export 3 of 4 objects") or bring it back; `Ctrl`+click (`⌘` on a Mac) several, `Shift`+click to set a whole run like the last one clicked, or use *All* and *None*. `Space` on an item ticks or unticks it, `Delete` leaves it out. Reorder them with the arrows or by dragging |
 | Large preview | For several items, a double-click on one shows it large with its file's size; a click or `Esc` goes back to the list |
 | Output | For several items: *Separate files* (one ZIP), *PDF pages* (one PDF, a page for each, in the order shown) or *One picture* (all of them together) |
 | Size of each | For several objects: *Same width*, *Same height*, *Longest side*, or *Scale* (1× to 4× each one's size on the canvas, so big objects stay bigger) |
 | Names | A name pattern, the same as the Library's Rename: `###` (the number, as many digits as `#`, from *Starting with*; `{n}` is `##`), `{name}` (without its file's extension; click an item's name to give it another), `{date}` or `{date:YYYYMMDD}` (today or a day you set, see [Rename](#rename)), and Export's own `{w}` `{h}` (pixels), `{canvas}`, `{format}`. The files it makes are listed under it before you export; two alike get `-2`. The ZIP or PDF has its own name |
-| Name formats | *Formats…* beside the name: built-in patterns, yours, and *Save it as a name format…*. They are saved styles, managed in the Styles panel, and go with the workspace's backups. Settings > Saving to the library sets the pattern and the size rule a new export starts with |
-| Also | Extra versions of each file: *@2x* and *@3x* (twice and three times as big, named `…@2x.png`), and *SVG* beside each picture when it is vectors |
+| Name patterns | *Name pattern* in More options: built-in patterns, yours, and *Save this pattern…*; the buttons under it (*Name*, *Number*, *Date*, *Width* …) put a part in where the cursor is. They are saved styles, managed in the Styles panel, and go with the workspace's backups. Settings > Saving to the library sets the pattern and the size rule a new export starts with |
+| Also save | Extra copies of each file: *@2x* and *@3x* (twice and three times as big, named `…@2x.png`), and *SVG copy* beside each picture when it is vectors (not offered when the format is SVG or PDF) |
 | Vectors | Plain shapes are true vectors in PDF and SVG; masks are SVG masks; picture and pattern fills are embedded pictures clipped to the shape |
 
 ### For the printer, and as a film
@@ -2186,6 +2188,7 @@ Go anywhere on one canvas: the showcase's Solar System at home.
 | --- | --- |
 | Zoom | The wheel, a trackpad pinch, `+` and `−` (`Shift` for a 4× step), or the on-screen buttons. The point under the pointer (or between your fingers) stays where it is |
 | Pan | The middle button, `Space`+drag, the Hand tool (`H`), two fingers, `Shift`+wheel or the arrow keys |
+| Pan or zoom, not both | A pan with a pen or a mouse only pans until it is lifted: the wheel, or a second pen or mouse pointer, zooms nothing meanwhile. A turn of the wheel stays what it began as (a pan with `Shift`, or a zoom) until it pauses. Two fingers on a touch screen still pan and zoom together |
 | A clean picture while it moves | While the view pans or zooms, the hover outline, the object names, the selection's outlines and handles, the selection's chips and its Actions bar step aside, at the top or docked at the bottom too, with a chip's options closed; they come back as soon as it rests. The selection itself stays |
 | Pan while dragging objects | With the pointer near an edge of the view the view pans too, the nearer the edge the faster, and keeps panning while the pointer rests there; what you drag follows the pointer. **Pan while dragging** (Settings > Navigation) turns this off, and **Drag pan speed** sets how fast |
 | Go back to the start | `0`, `Home` or the house button |
@@ -2538,6 +2541,7 @@ A file with the same content as an item, put in `library/` by you or another pro
 | --- | --- |
 | **Keep file names** on (the default; Settings > Saving to the library) | A file keeps its item's name and its folders keep theirs; only characters a system forbids (`<>:"/\|?*`, control characters, dots and spaces at the ends) become `-` or go, a name Windows reserves (`CON`) gets `_file`, and characters no one sees (right-to-left marks, zero-width spaces) go. A note's name also holds none of `# ^ [ ]`, which a link cannot |
 | Off | Names on disk are safe versions of the names given: lowercase, `_` between words, `-` between parts, `-2` on a clash. `Hand Study (Side).png` becomes `library/images/hand_study-side.png`, and the same file is stored once |
+| Turning it off | The files and folders already there are renamed at once, so it asks first: how many files and folders, two of them by their old and new names, and that links in notes follow. **Rename them** goes ahead; **Cancel** leaves it on. With nothing to rename it asks nothing. Turning it on again renames nothing back |
 
 Either way the library lists each file by its name on disk, one to one: with Keep file names off an item takes its tidy name, and two items given one name are `image.png` and `image-2.png` in the library as on the disk, so each is found by the name you see. A file renamed outside the app takes its new name in the library too. A hidden item keeps its own name, since its file's name on disk is sealed.
 
@@ -3121,7 +3125,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Area | Limitation |
 | --- | --- |
 | PDF | Forms are shown but not filled; links to the web are not opened; a password is asked each time and a card shows no picture of such a PDF; a font a PDF does not carry comes from the system, and East Asian text that needs one may not show |
-| 3D | GLB, glTF, STL, OBJ and PLY only, one file each: what lies in another file (an OBJ's materials, a glTF's textures) and compressed glTF are not read; a model over 1 GB does not open, and over 512 MB has a plain card |
+| 3D | GLB, glTF, STL, OBJ, PLY and Blender files only, one file each: what lies in another file (an OBJ's materials, a glTF's textures) and compressed glTF are not read; a model over 1 GB does not open, and over 512 MB has a plain card. A Blender file shows its mesh objects as last edited, in plain grey: modifiers, geometry nodes, curves, text, materials and textures are drawn only in Blender (tested with files of Blender 4.2 and 5.3) |
 | 3D line art | On a model of millions of triangles, lines from its edges come a moment after the view; placed lines are paths only, without the model's surface |
 | Place in a file | A PDF's page, a comic's page or a model's view is kept when its view closes, not at each turn |
 | ZIPs | A text inside is shown up to 2 MB (a bigger one is imported to be read); one import takes at most 5,000 files; comic books as `.cbr` or `.cb7` are not read (a card says to open them in a comic reader) |
@@ -3186,7 +3190,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Area | Limitation |
 | --- | --- |
 | PDF | Forms are shown but not filled, and links to the web are not opened (links inside a PDF are followed). A PDF's password is asked each time it opens and kept nowhere, and its card shows no picture. A font a PDF does not carry comes from the system, and East Asian text that needs one may not show. The library's search reads PDFs up to 128 MB and 2000 pages |
-| 3D | Only GLB, glTF, STL, OBJ and PLY are read, one file each: an OBJ's materials, a glTF's textures in other files and compressed glTF are not. A model over 1 GB does not open, and one over 512 MB has a plain card. Without 3D graphics in the browser or machine a model stays a card |
+| 3D | Only GLB, glTF, STL, OBJ, PLY and Blender files are read, one file each: an OBJ's materials, a glTF's textures in other files and compressed glTF are not. A Blender file shows its mesh objects as last edited, in plain grey (no modifiers, geometry nodes, curves, text, materials or textures). A model over 1 GB does not open, and one over 512 MB has a plain card. Without 3D graphics in the browser or machine a model stays a card |
 | 3D line art | Lines from a model's edges are worked out off the page, a view at a time: on a model of millions of triangles they come a moment after the view, and coarser while it turns (*The picture* keeps up with any model). Placed lines are paths only: the model's own surface is not placed, and an SVG holds it as a picture only when the lines are over the model. Hidden edges, shading and hand-drawn lines come only from the model's edges |
 | Place in a file | The page or view a file was left at is written to the library when its view closes, not at each page turned: each write is a change of the library, and in the desktop app a write of its files, which made turning pages lag. Bookmarks are written at once |
 | Text | Complex scripts that need Indic shaping are not supported; OpenType positioning goes no further than kerning. Characters missing from the interface font fall back to a system font: their width then comes from the browser, so such text can wrap differently on another computer and pixelates at extreme depth |
@@ -3265,7 +3269,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | Needs | WebGPU or WebGL2: a browser without either cannot start it |
 | Browsers | Tested in Chromium only: the test machines' Firefox has neither WebGPU nor WebGL2, so its tests are skipped there |
 | Memory | It keeps running in other views, its open documents in memory and on the graphics card: close it with **×** to free them |
-| Size | It adds about 45 MB to `canvast.html` |
+| Size | It adds about 20 MB to `canvast.html` |
 
 ### The browser version
 
@@ -3427,7 +3431,7 @@ tests/           unit (Vitest) and end-to-end (Playwright)
 docs/            reference notes, test logs, status
 ```
 
-**Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (the full edition every one, Lite none); the build writes that list into the app, and leaves out what an integration brings (PhotoCraft's 45 MB build). Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
+**Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (the full edition every one, Lite none); the build writes that list into the app, and leaves out what an integration brings (PhotoCraft's 21 MB build). Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
 
 The colour picker can be built alone with `npm run build:picker`, and the pattern generators with `npm run build:patterns` (a script with the global `CanvastPatterns`, an ES module, TypeScript declarations and a demo page in `dist-patterns/`; see [src/gen/README.md](src/gen/README.md) for the API). Both are made to be published as packages of their own.
 

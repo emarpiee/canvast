@@ -7,11 +7,11 @@ import { cleanName, freeNameIn } from "../doc/file-names";
 import { fillPattern } from "../doc/name-pattern";
 
 /** Export's own tokens, beside the shared ones of every name pattern. */
-export const EXPORT_TOKENS: ReadonlyArray<{ token: string; what: string }> = [
-  { token: "{w}", what: "its width in px" },
-  { token: "{h}", what: "its height in px" },
-  { token: "{canvas}", what: "the canvas's name" },
-  { token: "{format}", what: "png, pdf …" },
+export const EXPORT_TOKENS: ReadonlyArray<{ token: string; label: string; what: string }> = [
+  { token: "{w}", label: "Width", what: "its width in px" },
+  { token: "{h}", label: "Height", what: "its height in px" },
+  { token: "{canvas}", label: "Canvas name", what: "the canvas's name" },
+  { token: "{format}", label: "File type", what: "png, pdf …" },
 ];
 /** What a name pattern is when none is chosen. */
 export const DEFAULT_PATTERN = "{name}";

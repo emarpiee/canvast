@@ -626,6 +626,39 @@ export class LibraryMirror {
   }
 
   /**
+   * What turning Keep file names off would rename on disk, before it is done (Settings asks first): how many files and folders move to their tidy
+   * names, and a few of them as examples (old name and new). Nothing is changed. Hidden items and notes that keep their own naming are left out,
+   * as the write leaves them.
+   */
+  async tidyPreview(): Promise<{ files: number; folders: number; examples: Array<{ from: string; to: string }> }> {
+    const { entries, recs, folders } = await this.read();
+    const folderOk = new Set(folders.map((f) => f.id));
+    let files = 0;
+    const movedDirs = new Map<string, string>();
+    const fileExamples: Array<{ from: string; to: string }> = [];
+    for (const e of entries) {
+      if (e.state !== "active" || meta(e).hidden) continue;
+      const rec = recs.get(e.hash);
+      if (!rec?.ext || !rec.file || isHiddenFile(rec.file)) continue;
+      if ((noteKindOf(e.name) ? this.noteFileKeep() : null) ?? false) continue; // (a note named by its own rule keeps it)
+      const id = meta(e).folderIds[0];
+      const names = id && folderOk.has(id) ? folderPath(folders, id) : [];
+      const dir = libraryDir(names, e.type, e.name);
+      const tidy = tidyName(e.name, rec.file, e.type, !!noteKindOf(e.name));
+      const places = names.length || this.sortFiles() ? [dir] : [dir, "library"];
+      if (places.some((d) => fitsPlace(rec.file!, d, tidy.base, tidy.ext))) continue;
+      files++;
+      const fromName = rec.file.slice(rec.file.lastIndexOf("/") + 1), toName = `${tidy.base}${tidy.ext}`;
+      if (fromName !== toName && fileExamples.length < 3) fileExamples.push({ from: fromName, to: toName });
+      // (each folder of its old place that has another name in the new one is renamed too)
+      const from = parentOf(rec.file).split("/"), to = dir.split("/");
+      if (from.length === to.length) for (let i = 1; i < from.length; i++) if (from[i] !== to[i]) movedDirs.set(from.slice(0, i + 1).join("/"), to[i]!);
+    }
+    const folderExamples = [...movedDirs].slice(0, 1).map(([from, to]) => ({ from: from.slice(from.lastIndexOf("/") + 1), to }));
+    return { files, folders: movedDirs.size, examples: [...folderExamples, ...fileExamples].slice(0, 2) };
+  }
+
+  /**
    * Put each original where its folder and name say, write the ones only the app's storage holds, then `library.json`.
    * False when a file could not be moved or written (it is tried again with the next change).
    */

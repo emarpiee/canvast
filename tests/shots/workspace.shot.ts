@@ -338,6 +338,7 @@ test("export-each", async ({ scene: s }) => {
   // (one print left out, the files named by a pattern, and a 2× copy of each for screens that need it)
   await s.p.locator('[data-mini="3"] .ex-frame').click();
   await s.p.locator('[data-ex="name"]').fill("###-{name}");
+  if ((await s.p.locator("[data-ex-more]").getAttribute("aria-expanded")) !== "true") await s.p.locator("[data-ex-more]").click();
   await s.p.locator('[data-variant="2x"]').click();
   await s.settle(1000);
   await s.shot("export-each");

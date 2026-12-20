@@ -25,7 +25,7 @@ interface Tab {
  * a switch is toggled, each choice of a menu is one command ("Theme: Dark", left out when it is the one now), and every row can be opened
  * in the Settings view. Setting and tab names are words that find them.
  */
-export function settingCommands(tabs: readonly Tab[], store: Store, openTab: (tab: string) => void, refused: (key: string) => boolean = () => false): Command[] {
+export function settingCommands(tabs: readonly Tab[], store: Store, openTab: (tab: string) => void, refused: (key: string) => boolean = () => false, ask: Ask = () => null): Command[] {
   // (ids: settings.toggle:<key>, settings.set:<key>=<value>, settings.open:<key>; one generic settings.set takes any key and value)
   const get = (k: string): unknown => store.get(k as never);
   const set = (k: string, v: unknown): void => void store.set(k as never, v as never);
@@ -35,7 +35,12 @@ export function settingCommands(tabs: readonly Tab[], store: Store, openTab: (ta
       const words = `${t.label} ${r.help ?? ""} preferences options setting`;
       const open = (): void => openTab(t.id);
       const hint = r.help ? r.help.split(/(?<=[.:;])\s/)[0]!.slice(0, 80) : `In Settings > ${t.label}`;
-      if (r.control.kind === "toggle") out.push({ id: `settings.toggle:${r.key}`, group: "Setting", kind: "settings", title: `Toggle ${r.label.toLowerCase()}`, hint: `Turn it on or off (Settings > ${t.label})`, risk: refused(r.key) ? "refused" : "edit", words, exec: () => set(r.key, !get(r.key)) });
+      if (r.control.kind === "toggle") out.push({ id: `settings.toggle:${r.key}`, group: "Setting", kind: "settings", title: `Toggle ${r.label.toLowerCase()}`, hint: `Turn it on or off (Settings > ${t.label})`, risk: refused(r.key) ? "refused" : "edit", words, exec: () => {
+        const to = !get(r.key);
+        const asking = ask(r.key, to);
+        if (asking) return asking.then((yes) => void (yes && set(r.key, to)));
+        set(r.key, to);
+      } });
       else if (r.control.kind === "select")
         for (const [value, label] of r.control.options ?? []) {
           const to = (): void => set(r.key, typeof get(r.key) === "number" ? Number(value) : value);
@@ -47,6 +52,9 @@ export function settingCommands(tabs: readonly Tab[], store: Store, openTab: (ta
   return out;
 }
 
+/** A change asked about first (a confirm), or null: none to ask. */
+type Ask = (key: string, value: unknown) => Promise<boolean> | null;
+
 /** The store the generic commands change (set by `settingsCore`, as the app starts). */
 let core: Required<Store> | null = null;
 
@@ -54,7 +62,7 @@ let core: Required<Store> | null = null;
  * Change any setting by its key (`settings.set`, `settings.reset`): there from the start, before any view is made, so every part of the app
  * writes a setting through them (`setSetting`). `isKey` says whether a key is a setting; `refused`, which an outside caller may not change.
  */
-export function settingsCore(store: Required<Store>, isKey: (key: string) => boolean, refused: (key: string) => boolean): Command[] {
+export function settingsCore(store: Required<Store>, isKey: (key: string) => boolean, refused: (key: string) => boolean, ask: Ask = () => null): Command[] {
   core = store;
   return [
     { id: "settings.set", group: "Settings", kind: "settings", title: "Change a setting", hint: "Any setting, by its key", risk: "edit", asksFor: (o) => isKey(String(o["key"])) && !refused(String(o["key"])), why: () => null, // (the person's own: an AI agent asks)
@@ -63,7 +71,9 @@ export function settingsCore(store: Required<Store>, isKey: (key: string) => boo
         const key = String(o["key"]);
         if (!isKey(key)) return { ok: false, error: `There is no setting "${key}".` };
         if (ctx.caller === "agent" && refused(key)) return { ok: false, error: `"${key}" can only be changed by the person, in Settings.` };
-        return store.set(key as never, o["value"] as never) ? { ok: true } : { ok: false, error: `That is not a value for "${key}".` };
+        const put = (): { ok: true } | { ok: false; error: string } => (store.set(key as never, o["value"] as never) ? { ok: true } : { ok: false, error: `That is not a value for "${key}".` });
+        const asking = ask(key, o["value"]);
+        return asking ? asking.then((yes) => (yes ? put() : { ok: false, error: "Not changed: it was cancelled." })) : put();
       } },
     { id: "settings.reset", group: "Settings", kind: "settings", title: "Reset a setting", hint: "Back to its usual value", risk: "edit", why: () => null,
       options: [{ name: "key", type: "text", doc: "the setting's key", required: true }],

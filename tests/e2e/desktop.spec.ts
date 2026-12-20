@@ -3056,7 +3056,22 @@ test("Keep file names (the default) with Sort by kind off: names, places and fol
   await expect.poll(() => readFileSync(join(lib, "notes/plain.md"), "utf8"), { timeout: 15_000 }).toContain("images/Root%20Pic.PNG");
   // Names off, sorting off: tidied where it lies, and a new file by its kind.
   await page.locator('[data-set="library.sortFiles"]').click({ force: true });
-  await page.locator('[data-set="library.keepFileNames"]').click({ force: true });
+  // Turning Keep file names off asks first: how many files and folders it renames, two of them by name; Cancel leaves it on and renames nothing.
+  const before = files(lib);
+  const toggle = page.locator('[data-set="library.keepFileNames"]');
+  await toggle.click({ force: true });
+  const ask = page.getByTestId("confirm-dialog");
+  await expect(ask.locator("h2")).toHaveText(/^Rename \d+ files and 2 folders\?$/);
+  await expect(ask).toContainText("becomes");
+  await expect(ask).toContainText("Links in your notes follow the new names");
+  await ask.getByTestId("confirm-cancel").click();
+  await expect(toggle).toBeChecked();
+  await page.waitForTimeout(800);
+  expect(files(lib)).toEqual(before);
+  expect(await page.evaluate(() => window.__canvastDebug.getSetting("library.keepFileNames"))).toBe(true);
+  await toggle.click({ force: true });
+  await ask.getByTestId("confirm-ok").click();
+  await expect(toggle).not.toBeChecked();
   await expect.poll(() => files(lib), { timeout: 15_000 }).toContain("my_refs/red-dress_sky_blue.png");
   expect(files(lib)).toContain("images/root_pic.png");
   // the note's link follows a file whose folder was tidied too, not only one renamed in its folder

@@ -27,11 +27,11 @@ export interface PatternParts {
 }
 
 /** The tokens a pattern can hold, with what each stands for and an example: the chips of a dialog and its help come from here. */
-export const PATTERN_TOKENS: ReadonlyArray<{ readonly token: string; readonly what: string }> = [
-  { token: "{name}", what: "its name" },
-  { token: "###", what: "a number, as many digits as #: 001, 002 …" },
-  { token: "{date}", what: "a date: 2026-11-11" },
-  { token: "{date:YYYYMMDD}", what: "a date in your own format: YYYY YY MM DD HH mm ss, anything else stays" },
+export const PATTERN_TOKENS: ReadonlyArray<{ readonly token: string; readonly label: string; readonly what: string }> = [
+  { token: "{name}", label: "Name", what: "its name" },
+  { token: "###", label: "Number", what: "a number, as many digits as #: 001, 002 …" },
+  { token: "{date}", label: "Date", what: "a date: 2026-11-11" },
+  { token: "{date:YYYYMMDD}", label: "Custom date", what: "a date in your own format: YYYY YY MM DD HH mm ss, anything else stays" },
 ];
 
 const pad = (v: number, n: number): string => String(v).padStart(n, "0");

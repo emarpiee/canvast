@@ -22,14 +22,13 @@ describe("PhotoCraft's preferences as canvast leaves them", () => {
     expect(withThemeOf(started, "{}")).toBe(started);
   });
 
-  it("its theme is given back by its own Appearance command, each choice on a key no keyboard sends: a mode that follows the system sets both themes, then the mode; older names read as the ids they became", () => {
+  it("its theme is given back by its own Window › Theme commands, each on a key no keyboard sends: a mode that follows the system sets both themes, then the mode", () => {
     const t = (i: Record<string, string>) => themeKeys(JSON.stringify({ interface: i }));
-    expect(t({ appearanceMode: "dark", darkTheme: "solarizedDark", lightTheme: "classic" })).toEqual([{ command: 'app.theme {"dark":true,"theme":"craft.solarized-dark"}', key: "F13" }]);
-    expect(t({ appearanceMode: "light", darkTheme: "craft.pro", lightTheme: "craft.classic" })).toEqual([{ command: 'app.theme {"dark":false,"theme":"craft.classic"}', key: "F13" }]);
-    expect(t({ appearanceMode: "auto", darkTheme: "craft.studio", lightTheme: "craft.adwaita" }).map((k) => k.command)).toEqual(['app.theme {"dark":true,"theme":"craft.studio"}', 'app.theme {"dark":false,"theme":"craft.adwaita"}', 'app.theme {"mode":"system"}']);
-    expect(t({ theme: "studioLight" }).map((k) => k.command)).toEqual(['app.theme {"dark":false,"theme":"craft.studio"}']);
+    expect(t({ appearanceMode: "dark", darkTheme: "solarizedDark", lightTheme: "classic" })).toEqual([{ command: "window.theme.solarizedDark", key: "F13" }]);
+    expect(t({ appearanceMode: "light", darkTheme: "pro", lightTheme: "classic" })).toEqual([{ command: "window.theme.classic", key: "F13" }]);
+    expect(t({ appearanceMode: "auto", darkTheme: "studio", lightTheme: "adwaita" }).map((k) => k.command)).toEqual(["window.theme.studio", "window.theme.adwaita", "window.theme.system"]);
     expect(themeKeys(null)).toEqual([]);
-    expect(JSON.parse(preparePrefs(null, {}, {}, t({ appearanceMode: "dark", darkTheme: "craft.studio" }))).shortcuts).toEqual({ 'app.theme {"dark":true,"theme":"craft.studio"}': "F13" });
+    expect(JSON.parse(preparePrefs(null, {}, {}, t({ appearanceMode: "dark", darkTheme: "studio" }))).shortcuts).toEqual({ "window.theme.studio": "F13" });
   });
 
   it("knows when its theme is the one chosen again: its mode and that mode's theme (its forced start keeps the light theme but switches to dark)", () => {
@@ -40,8 +39,6 @@ describe("PhotoCraft's preferences as canvast leaves them", () => {
     const wantDark = themeWanted(j({ appearanceMode: "dark", darkTheme: "solarizedDark" }));
     expect(themeIs(j({ appearanceMode: "dark", darkTheme: "pro" }), wantDark)).toBe(false);
     expect(themeIs(j({ appearanceMode: "dark", darkTheme: "solarizedDark" }), wantDark)).toBe(true);
-    // (what it saves now is the theme's id: a name kept from an older version is the same theme)
-    expect(themeIs(j({ appearanceMode: "dark", darkTheme: "craft.solarized-dark" }), wantDark)).toBe(true);
   });
 
   it("keeps everything else, empties the recent files, and starts a new file at its current version", () => {
