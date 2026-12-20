@@ -38,6 +38,15 @@ Unverified / Committed / Next bounded task**.
 | 5 | Creative editing, including **arrange selected items in a grid (A–Z, Z–A, by date, size, type), align and distribute** | **done** ([ADR 0036](adr/0036-arrange-align-distribute.md)) |
 | WF | Workspace folder and the desktop app ([ADR 0177](adr/0177-workspace-folder-desktop-app.md)): Electron shell, the workspace as a folder of files, encrypted hidden items, outside changes; Linux packages (AppImage with updates, `.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) | **done** (v0.49.0; packages v0.50.33 to 0.50.35) |
 
+## v1.4.152: Export dialog, Blender files, outside changes (B72, B77, B82, B88, B91–B98, branch fix/backlog-pass into fix/duet, 2026-12-20)
+
+- **Implemented:** the Export dialog's simple view and More options (B97); the ask before Keep file names goes off (`LibraryMirror.tidyPreview`, an `ask` in `settings.set` and the toggles, B98); `.blend` reading with a Zstandard decoder (B88); a snoozed alarm of a done task settled (B82); a pen's pan never zooms (B72); a video's speed set while loading kept (B77); renamed saves (B91), copied-in canvases (B92), note tags with *Write note properties* off (B93), three-way merges of items and settings (B94, B96), a note's picture after its embed changes (B95). B66 stays: PhotoCraft 0.24.6 and its main branch still force the Pro theme.
+- **Tested:** unit tests here (all pass); `.blend` checked against files made by Blender 4.2 and 5.3 (every rotation mode, parents with an inverse: under 2e-6 off); the end-to-end suite on GitHub (see the runs of the branch).
+- **Known failures:** none known.
+- **Unverified:** a `.blend` older than 2.8 (its mesh layout is read but no file of it was tried); B91 only while the app runs.
+- **Committed:** v1.4.152.
+- **Next bounded task:** the open items at the owner's priority (B68, B69 first).
+
 ## v1.4.150: moves made outside the app (B89, B90, branch fix/outside-changes into fix/duet, 2026-12-20)
 
 - **Implemented:** `Library.unnamed` compares with case and matches a renamed or moved file to its record (`was`: other letter cases, or the only one of that name and size); `LibraryMirror.scanFiles` relinks those first and `verifyRelinked` reads them after; `takeOverCopies` (a gone item takes its untouched copy's file); `dropFoldersDeletedOutside` keeps and renames a library folder found in a folder of its name in other cases; `watchTree` looks at folders refused for the watch limit every 30 s and says so once (`canvast:watchLimit`).
