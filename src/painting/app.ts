@@ -189,7 +189,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- panels
   const panel = (id: PanelId): HTMLElement => {
     const el = document.createElement("div");
-    el.className = `pt-panel pt-${id}`;
+    el.className = `pt-panel pt-panel-${id}`;
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
