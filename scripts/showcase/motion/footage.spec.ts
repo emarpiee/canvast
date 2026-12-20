@@ -105,19 +105,34 @@ class Rec {
     this.ptr = [b.x + b.width / 2, b.y + b.height / 2];
     return this.ptr;
   }
-  /** A control of the Properties bar: where it shows, else its chip pressed on camera first (the chips stand by the selection, ADR 0198). Its middle. */
-  async ctl(sel: string): Promise<Pt> {
+  /** A control of the Properties bar, as the harness's barControl finds it: where it shows; else the chip's part that stands for it (a
+   * section of a few buttons shows them at once); else its chip pressed on camera first (the chips stand by the selection, ADR 0198).
+   * The pointer at its middle; the control to press or fill. */
+  async ctl(sel: string): Promise<ReturnType<Scene["p"]["locator"]>> {
     const p = this.s.p;
+    let el = p.locator(sel).filter({ visible: true }).first();
     if (!(await p.locator(sel).filter({ visible: true }).count())) {
-      const section = await p.locator(sel).first().evaluate((el) => (el.closest("[data-section]") as HTMLElement | null)?.dataset["section"] ?? null);
-      const chip = `.props-near:not([hidden]) [data-vchip="${section}"], .props-chips:not([hidden]) [data-vchip="${section}"]`;
-      await this.at(chip);
-      await this.hold(2);
-      await p.locator(chip).first().click();
-      this.down = true; await this.snap(); this.down = false;
-      await this.hold(2);
+      const key = await p.locator(sel).first().getAttribute("data-part-key");
+      const [vchip, part] = (key ?? "/").split("/");
+      const shownPart = p.locator(`.props-near:not([hidden]) [data-vchip="${vchip}"][data-part="${part}"], .props-chips:not([hidden]) [data-vchip="${vchip}"][data-part="${part}"]`).filter({ visible: true });
+      if (key && (await shownPart.count())) el = shownPart.first();
+      else {
+        const section = await p.locator(sel).first().evaluate((e) => (e.closest("[data-section]") as HTMLElement | null)?.dataset["section"] ?? null);
+        const chip = `.props-near:not([hidden]) [data-vchip="${section}"], .props-chips:not([hidden]) [data-vchip="${section}"]`;
+        if ((await p.locator(chip).first().getAttribute("aria-expanded")) !== "true") {
+          await this.at(chip);
+          await this.hold(2);
+          await p.locator(chip).first().click();
+          this.down = true; await this.snap(); this.down = false;
+          await this.hold(2);
+        }
+        el = p.locator(`.vchip-pop ${sel}`).filter({ visible: true }).first();
+        await el.waitFor();
+      }
     }
-    return this.at(sel);
+    const b = (await el.boundingBox())!;
+    this.ptr = [b.x + b.width / 2, b.y + b.height / 2];
+    return el;
   }
   save(extra: Record<string, unknown> = {}): void {
     writeFileSync(`${this.dir}/meta.json`, JSON.stringify({ count: this.n, frames: this.frames, ...extra }));
@@ -220,9 +235,9 @@ test("values", async ({ scene: s }) => {
   for (let i = 1; i <= 10; i++) await set("saturation", -100 * (i / 10) ** 0.8);
   for (let i = 1; i <= 6; i++) await set("contrast", 45 * i / 6);
   await s.blur();
-  await r.ctl('[data-flip="x"]');
+  const flip = await r.ctl('[data-flip="x"]');
   await r.hold(2);
-  await s.p.locator('[data-flip="x"]').filter({ visible: true }).first().click();
+  await flip.click();
   r.down = true; await r.snap(); r.down = false;
   await r.hold(4);
   r.save({ boxes: [a, b] });
@@ -686,15 +701,13 @@ test("autolayout", async ({ scene: s }) => {
   await s.select([sheet]);
   await r.snap({ key: 1 });
   const field = async (sel: string, v: string): Promise<void> => {
-    await r.ctl(sel);
-    const f = s.p.locator(sel).filter({ visible: true }).first();
+    const f = await r.ctl(sel);
     await f.fill(v);
     await f.press("Enter");
     await r.snap({ key: 1 });
   };
   const flow = async (f: string): Promise<void> => {
-    await r.ctl(`[data-layout-flow="${f}"]`);
-    await s.p.locator(`[data-layout-flow="${f}"]`).filter({ visible: true }).first().click();
+    await (await r.ctl(`[data-layout-flow="${f}"]`)).click();
     r.down = true; await r.snap({ pop: 1 }); r.down = false;
     await r.hold(2);
   };
@@ -816,9 +829,9 @@ test("gradient", async ({ scene: s }) => {
   await s.select([id]);
   const r = new Rec(s, "gradient");
   await r.quiet();
-  await r.ctl('[data-paint="fill"]');
+  const fill = await r.ctl('[data-paint="fill"]');
   await r.snap();
-  await s.p.locator('[data-paint="fill"]').filter({ visible: true }).first().click();
+  await fill.click();
   r.down = true; await r.snap(); r.down = false;
   await r.at('.colour-pop [data-mode="linear"]');
   await s.p.locator('.colour-pop [data-mode="linear"]').click();
