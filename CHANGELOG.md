@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.160 — Two pictures taken again (2026-12-20)
+
+- **Docs:** the picture of the ZIP view shows two studies of the sample pack picked, by their file names, where it showed made-up names from before the samples changed ([ZIPs and comic books](MANUAL.md#zips-and-comic-books))
+
+### For developers
+
+- `zip-view` (`tests/shots/views.shot.ts`) picks two studies that are in the pack it makes; `pen-kinds` (`tests/shots/craft.shot.ts`) has 4 min, as the other pictures drawn item by item: about a minute alone, it went past its 2 min beside the film pictures in a run of every picture. Both taken again and in `docs/screenshots/shots.json` (B120)
+
 ## 1.4.159 — Picture runs take only what changed (2026-12-20)
 
 ### For developers
