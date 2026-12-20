@@ -283,6 +283,25 @@ describe("alarms", () => {
     const ticked = readTasks(changeTask(NOTE, tasks[2]!, { status: "x" }, "2026-12-16")!);
     expect(alarmsBetween({ tasks: [{ hash: "n1", name: "Page 4.md", tasks: ticked }], calendars: [] }, from, to).map((x) => x.title)).toEqual(["Colours"]);
   });
+
+  it("a snoozed alarm whose task is done since never rings again, and a notice says so once (B82)", async () => {
+    (globalThis as { document?: unknown }).document ??= { title: "", hidden: false, addEventListener() {}, removeEventListener() {} };
+    const { AlarmClock } = await import("../../src/planner/alarms");
+    let tasks = readTasks(NOTE);
+    const thumbs = alarmsBetween({ tasks: [{ hash: "n1", name: "Page 4.md", tasks }], calendars: [] }, 0, Infinity).find((x) => x.title === "Thumbnails")!;
+    const said: string[] = [];
+    const store = { ready: true, deps: { settings: { get: (k: string) => (k === "planner.alarms" ? "1" : k === "planner.alarmState" ? JSON.stringify({ last: Date.now(), rung: {}, snoozed: { [thumbs.id]: { until: Date.now() + 600_000, alarm: thumbs } } }) : "") } }, rows: [{ hash: "n1", name: "Page 4.md", kind: "note" }], tasksOf: () => tasks, calendars: () => [] };
+    const clock = new AlarmClock(store as never, { push: (n: { text: string }) => void said.push(n.text), close() {} } as never);
+    clock.look();
+    expect(clock.upcoming(1).map((x) => x.title), "snoozed, its task still to do: it rings later").toContain("Thumbnails");
+    expect(said).toEqual([]);
+    tasks = readTasks(changeTask(NOTE, tasks.find((t) => t.text === "Thumbnails")!, { status: "x" }, "2026-12-16")!);
+    clock.look();
+    expect(clock.upcoming(1).map((x) => x.title)).not.toContain("Thumbnails");
+    expect(said).toEqual(["Snoozed alarm cancelled: Thumbnails"]);
+    clock.look();
+    expect(said, "said once").toHaveLength(1);
+  });
 });
 
 describe("day notes", () => {

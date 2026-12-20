@@ -207,7 +207,7 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   let notStarted!: (e: Error) => void;
   const ready = new Promise<void>((ok, no) => { started = ok; notStarted = no; });
   ready.catch(() => undefined);
-  // The theme chosen, by its own Window › Theme commands, once it runs (prefs.ts `themeKeys`). Its runtime takes keys only while its canvas
+  // The theme chosen, by its own Appearance commands, once it runs (prefs.ts `themeKeys`). Its runtime takes keys only while its canvas
   // has the focus, which the page around it may still hold: the frame and its canvas are given it, the keys pressed, and pressed again
   // until what it saves says the theme is the one chosen (every half second, for 15 seconds at most).
   const wanted = themeWanted(savedPrefs);

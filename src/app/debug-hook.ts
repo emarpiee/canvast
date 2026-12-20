@@ -228,7 +228,7 @@ export interface DebugHook {
   backupKeyOpens(keyText: string, password: string): Promise<boolean | string>;
   /** The desktop library mirror's kept state (its folders, the folders seen on disk), for a failing test to say. */
   libraryState(): Promise<unknown>;
-  libraryOp(op: "createFolder" | "file" | "rename" | "note" | "renameFolder" | "hide" | "hideFolder" | "showFolder" | "undo" | "redo", ...args: string[]): Promise<void>;
+  libraryOp(op: "createFolder" | "file" | "rename" | "note" | "tag" | "renameFolder" | "hide" | "hideFolder" | "showFolder" | "undo" | "redo", ...args: string[]): Promise<void>;
   /** The Hidden password as Settings and the Hidden list use it: set (or remove, with no password), check (which opens the desktop build's key), lock; the result, and the key's state after. */
   hiddenOp(op: "set" | "check" | "lock", password?: string, current?: string): Promise<{ ok: boolean; state: string }>;
   /** The bytes of a stored original as the app reads it (a hidden one opened with the key), or null when it cannot be read. */
@@ -632,6 +632,7 @@ export function installDebugHook(
       else if (op === "file") await session.organize((cat) => cat.updateMeta(a, b ? { addFolders: [b] } : { clearFolder: true }));
       else if (op === "rename") await session.renameAssets([{ hash: a, name: b }]);
       else if (op === "note") await session.organize((cat) => cat.updateMeta(a, { note: b }));
+      else if (op === "tag") await session.organize((cat) => cat.updateMeta(a, { addTags: [b] }));
       else if (op === "renameFolder") await session.organize((cat) => cat.renameFolder(a, b));
       else if (op === "hide") await session.organize((cat) => cat.updateMeta(a, { hidden: b === "1" }));
       else if (op === "hideFolder") await session.organize((cat) => cat.hideFolder(a));

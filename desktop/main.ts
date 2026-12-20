@@ -1206,7 +1206,8 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
             return null;
           }
         };
-        return l.sync(keys, read, extra, args[2] === true, (done, total) => !win.webContents.isDestroyed() && win.webContents.send("canvast:libProgress", done, total), args[3] === true, (file) => isSafeRelativePath(file) && existsSync(join(root, file)));
+        const copies = Array.isArray(args[4]) ? args[4].map(readItem).filter((i): i is LibraryItem => i !== null) : [];
+        return l.sync(keys, read, extra, args[2] === true, (done, total) => !win.webContents.isDestroyed() && win.webContents.send("canvast:libProgress", done, total), args[3] === true, (file) => isSafeRelativePath(file) && existsSync(join(root, file)), copies);
       }
       case "write": {
         const only = args[0] === null ? null : hashes(args[0]);
