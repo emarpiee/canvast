@@ -3448,3 +3448,11 @@ the next lever if needed.
   with the camera serialization?
 - Projecting objects through spatial-index cells: what cell size and how
   many scale bands (Phase 0C)?
+## v1.4.161: the folder-writing notice stops coming back (B121, branch fix/folder-write-loop into fix/duet, 2026-12-20)
+
+- **Implemented:** `LibraryMirror.write` leaves out the moves of items whose file is not on disk (missing): asked once per write, in batches of 500, before counting and moving. Before, each change of the library tried every such move again, failed it quietly (ENOENT) and counted it, so the notice came back with the same count.
+- **Tested:** reproduced with the desktop app on a workspace of 72 files (a folder of 30 deleted outside the app, then four tags: the notice's write of 16 files came back at each tag; after the fix, none). The extended `desktop.spec.ts` test fails without the fix (3 writes counted where 1) and passes with it; 11 desktop tests of the library and outside changes pass here. Idle and panning start no library write; a sync tool's own files (`.stfolder`, `.stversions`, `.syncthing.*.tmp`, files saved again with the same content) start none either.
+- **Known failures:** none known.
+- **Unverified:** the owner's own workspace (its 72 missing items) until they try the build.
+- **Committed:** v1.4.161.
+- **Next bounded task:** none.
