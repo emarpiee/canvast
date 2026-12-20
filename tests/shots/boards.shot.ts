@@ -172,7 +172,7 @@ test("flip", async ({ scene: s }) => {
   await s.select([ids[1]!]);
   await s.settle();
   await s.control('[data-flip="x"]'); // (its chip's options open, framed with what they edit)
-  await s.shot("flip", await s.around({ objects: [...ids, t1, t2], els: ['[data-flip="x"]', ...(await s.chipEls())], pad: 36 }));
+  await s.shot("flip", await s.around({ objects: [...ids, t1, t2], els: await s.chipEls(), pad: 36 }));
 });
 
 test("corners", async ({ scene: s }) => {

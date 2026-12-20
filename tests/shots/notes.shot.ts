@@ -103,7 +103,7 @@ test("notes-repair", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 150 });
   // Settings > Notes: links to pictures that find nothing (a file renamed or moved by another program) written again, once pressed
   await s.p.getByTestId("view-settings").click();
-  await s.p.getByRole("tab", { name: /Notes/ }).click();
+  await s.p.locator("#set-tab-notes").click();
   const row = s.p.getByTestId("repair-note-links");
   await expect(row).toBeVisible();
   await row.click();
@@ -305,7 +305,7 @@ test("notes-styles", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 300 });
   await s.p.evaluate(() => { const set = window.__canvastDebug.setSetting; set("notes.style.headingColours", "rainbow"); });
   await s.p.getByTestId("view-settings").click();
-  await s.p.getByRole("tab", { name: /Notes/ }).click();
+  await s.p.locator("#set-tab-notes").click();
   const sample = s.p.getByTestId("note-style-sample");
   await s.p.locator(".set-card:has([data-reset-styles]) .set-card-head").evaluate((el) => el.scrollIntoView({ block: "start" }));
   await expect(sample).toBeVisible();

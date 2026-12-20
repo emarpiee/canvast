@@ -187,7 +187,8 @@ test("agent-activity", async ({ scene: s }) => {
   await s.p.evaluate(() => window.__canvastDebug.agentShown(true));
   await s.settle(300);
   await s.shot("agent-button", await s.around({ els: [".view-settings"], pad: 16 }));
-  await s.p.getByTestId("agent-chip").click();
+  // (the chip opens a menu when an agent is connected: its "What they did", the agents.activity command, opens Activity on their tab)
+  await s.p.evaluate(() => window.__canvastDebug.runCommand("agents.activity", {}, "ui"));
   await expect(s.p.getByTestId("activity")).toBeVisible();
   await s.p.locator('[data-testid="activity"] [data-tab="agents"]').click();
   await s.settle();
