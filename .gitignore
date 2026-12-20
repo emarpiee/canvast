@@ -11,6 +11,7 @@ dist-desktop/
 dist-package/
 dist-tools/
 dist-preview/
+dist-site/
 test-builds/
 
 # Rendered video and its recorded footage (made again by the Showcase GIF workflow)
