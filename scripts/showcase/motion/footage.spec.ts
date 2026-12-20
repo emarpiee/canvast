@@ -1275,8 +1275,7 @@ test("persp", async ({ scene: s }) => {
   await r.quiet();
   await r.hold(2);
   await cmd(s, "item.perspective");
-  await s.p.locator('[data-perspective="apply"]').filter({ visible: true }).first().waitFor();
-  await r.snap({ pop: 1 }, 200);
+  await r.snap({ pop: 1 }, 400);
   const b = (await s.box([pic!]))!;
   const hgt = b.maxY - b.minY;
   await r.drag([b.maxX, b.minY], [b.maxX, b.minY + hgt * 0.2], 10, 2);
@@ -1361,7 +1360,7 @@ test("tasks", async ({ scene: s }) => {
   await r.at("#notes-view [data-quick]");
   await q.click();
   r.down = true; await r.snap(); r.down = false;
-  await r.type("Ink page 5 fri 9am !high every week", 2);
+  await r.type("Ink page 5 today 6pm !high every week", 2);
   await r.hold(3);
   await q.press("Enter");
   await expect(v.locator(".pl-task").filter({ hasText: "Ink page 5" })).toHaveCount(1);
