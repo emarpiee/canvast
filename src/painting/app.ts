@@ -1020,8 +1020,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ring.hidden = false;
   }
   const closeRing = (): void => {
+    const had = ring.contains(document.activeElement);
     ring.hidden = true;
     pieKind = "";
+    if (had && shown) surface.focus({ preventScroll: true });
   };
   function pieHover(x: number, y: number): void {
     const dx = x - pieAt.x, dy = y - pieAt.y;
@@ -1079,9 +1081,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let eDown = 0;
   let oDown = 0;
   const KEY_ACTS: Record<string, PaintingAction> = { "4": "rotateLeft", "6": "rotateRight", "5": "rotateReset", m: "mirror", "0": "fit", "1": "actualSize", "+": "zoomIn", "=": "zoomIn", "-": "zoomOut", x: "swap", delete: "clear", backspace: "clear" };
+  /** Whether a key is the view's: while it is shown, wherever the focus is but in a field, a dialog or a menu of the page's. */
+  const ours = (e: KeyboardEvent): boolean => {
+    const t = e.target as HTMLElement | null;
+    return shown && !!t && !t.closest?.("input, select, textarea, [contenteditable], dialog, .pop-menu, .lib-pick") && (root.contains(t) || t === document.body || !t.closest?.("#nav, .layers-panel, #notices, [role=dialog]"));
+  };
   // commands: painting.<action> (each key runs its action), the pies' commands when their key is let go
-  root.addEventListener("keydown", (e) => {
-    if ((e.target as HTMLElement).closest("input, select, textarea, [contenteditable]")) return;
+  document.addEventListener("keydown", (e) => {
+    if (!ours(e)) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     e.stopPropagation();
     if (k === " ") {
@@ -1133,7 +1140,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     e.preventDefault();
   });
   // commands: painting.eraser (E held: back when let go), painting.opacityCycle (O tapped), the pie's slice (its key let go)
-  root.addEventListener("keyup", (e) => {
+  document.addEventListener("keyup", (e) => {
+    if (!shown) return;
     const k = e.key.toLowerCase();
     if (k === " ") space = false;
     if (k === "e" && eDown && Date.now() - eDown > 300) host.runCommand("eraser", {});
