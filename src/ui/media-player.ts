@@ -577,9 +577,9 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
     sel.eng.seek(Number(scrub.value) * sel.eng.len());
     refresh();
   });
-  // view-state: (playing a video or a sound: what it shows)
+  // commands: media.control (seek: the place let go of, kept while paused)
   scrub.addEventListener("change", () => {
-    if (sel && !sel.eng.playing()) actions.setMedia(sel.o.id, { t: sel.eng.pos() }, "Seek media");
+    if (sel) void pressCommand("media.control", { action: "seek", at: sel.eng.pos() });
   });
   // Volume is the selected player's own (0 to 100; the device setting is only where a new player starts); sliding it to 0 mutes, anything above unmutes.
   // view-state: (playing a video or a sound: what it shows)
@@ -606,11 +606,16 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
     const cmd = (e.target as HTMLElement).closest<HTMLElement>("[data-cmd]")?.dataset["cmd"];
     if (cmd) void pressCommand("media.control", { action: cmd });
   });
-  /** A button of the player's bar, on the selected player: its work (Extract frame's), or why it cannot. */
-  const control = (cmd: string, speed?: number): Promise<unknown> | string | void => {
+  /** A button of the player's bar, on the selected player (value: the speed, or the place to seek to): its work (Extract frame's), or why it cannot. */
+  const control = (cmd: string, value?: number): Promise<unknown> | string | void => {
     if (!sel) return "Select a video, a sound or a GIF.";
     const { eng, o } = sel;
-    if (cmd === "speed") return void actions.setMedia(o.id, { speed: speed ?? 1 }, "Playing speed");
+    if (cmd === "speed") return void actions.setMedia(o.id, { speed: value ?? 1 }, "Playing speed");
+    if (cmd === "seek") {
+      if (value !== undefined) eng.seek(Math.max(0, Math.min(eng.len(), value)));
+      if (!eng.playing()) actions.setMedia(o.id, { t: eng.pos() }, "Seek media");
+      return void refresh();
+    }
     if (cmd === "play") {
       if (!eng.playing()) {
         // A few at once: starting one more stops the one that has played longest.
@@ -661,13 +666,14 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
     }
     refresh();
   };
-  const MEDIA_ACTIONS = ["play", "back", "fwd", "rin", "rout", "rclear", "repeat", "download", "mute", "settings", "extract", "copy", "speed"] as const;
+  const MEDIA_ACTIONS = ["play", "back", "fwd", "rin", "rout", "rclear", "repeat", "download", "mute", "settings", "extract", "copy", "speed", "seek"] as const;
   commands.setProvider("media", () => [
     { id: "media.control", group: "Media", kind: "selection", title: "Media player", hint: "Play, step, range, repeat, speed, a frame", risk: "edit", words: "play pause step video audio gif frame speed range repeat",
-      options: [{ name: "action", type: "choice", required: true, doc: "play (or pause), back, fwd, rin (start here), rout (end here), rclear (the whole file), repeat, download, mute, settings, extract (a frame), copy (the frame, to the clipboard), speed", choices: [...MEDIA_ACTIONS] }, { name: "speed", type: "number", doc: "for speed: 0.25 to 4", min: 0.25, max: 4 }],
+      options: [{ name: "action", type: "choice", required: true, doc: "play (or pause), back, fwd, rin (start here), rout (end here), rclear (the whole file), repeat, download, mute, settings, extract (a frame), copy (the frame, to the clipboard), speed, seek (to at)", choices: [...MEDIA_ACTIONS] }, { name: "speed", type: "number", doc: "for speed: 0.25 to 4", min: 0.25, max: 4 }, { name: "at", type: "number", doc: "for seek: the place in seconds (left out: where it is now)", min: 0 }],
       why: () => (sel ? null : "Select a video, a sound or a GIF."),
       exec: (o) => {
-        const r = control(String(o["action"]), o["speed"] === undefined ? undefined : Number(o["speed"]));
+        const action = String(o["action"]), n = action === "seek" ? o["at"] : o["speed"];
+        const r = control(action, n === undefined ? undefined : Number(n));
         return typeof r === "string" ? { ok: false, error: r } : r ? r.then(() => ({ ok: true })) : { ok: true };
       } },
   ]);
