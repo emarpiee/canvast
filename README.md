@@ -748,9 +748,9 @@ Make wallpaper of your own drawings: a leaf and a flower repeated as a pattern, 
 
 ![A rectangle filled with a wallpaper of a green leaf and an orange flower drawn beside it, each copy turned and sized a little differently, the fill picker open](docs/screenshots/fill-objects.webp)
 
-Fill a word with your own motifs, and run a garland along a line.
+Run a garland of your own motifs along a line, and fill a word with them.
 
-![The word SPRING in Bangers, its letters filled with small leaves and flowers drawn beside it, under a curved green garland line](docs/screenshots/fill-along-edge.webp)
+![A curved line whose outline is a garland of a leaf and a flower drawn beside it, one after another along it, and under it the word SPRING in Bangers, its letters filled with the same motifs](docs/screenshots/fill-along-edge.webp)
 
 | Fill | What it is |
 | --- | --- |
@@ -885,7 +885,7 @@ Take the colours of a reference as a palette to paint with.
 
 Keep one drawing in day and night: a saved colour with a value of its own in a mode, and a sheet set to that mode.
 
-![A still life on a sheet drawn with saved colours, and the Styles panel with the colours and their modes](docs/screenshots/styles-modes.webp)
+![The same street on two sheets drawn with four saved colours, labelled Day and Night, the second sheet set to the Night mode, where each colour shows its night value; the Styles panel on its Colours](docs/screenshots/styles-modes.webp)
 
 See what follows a style before you change it: each card says how many items use it, and where.
 
@@ -922,7 +922,7 @@ Paint a hedge with one leaf, a wall with one brick, a hem with one stitch; or dr
 
 Paint a hedge with one leaf: a leaf drawn once, made into a brush and painted along a line.
 
-![A green leaf drawn once and, beside it, a hedge of turned and varied leaves painted along one line with the brush made from it, the Styles panel open](docs/screenshots/own-brush.webp)
+![A green leaf drawn once and, beside it, a hedge of turned and varied leaves painted along one line with the brush made from it](docs/screenshots/own-brush.webp)
 
 Draw a mandala one line at a time: one petal repeated eight times round its middle, mirrored too.
 
@@ -970,7 +970,7 @@ Lay a sign, a window or a poster on a wall you have drawn. A grid over the selec
 
 Lay a poster on a wall you have drawn: the grid shows the plane, and the poster follows its corners.
 
-![A wall drawn going away to the right and a yellow poster, FIRST SNOW, selected for Perspective: the grid over it, its corners, sides and vanishing points to drag, and Apply](docs/screenshots/perspective.webp)
+![A wall drawn going away to the right and a yellow poster, FIRST SNOW, laid onto it with Perspective begun as a wall: the grid over it, its corners, sides and vanishing points to drag, and Apply](docs/screenshots/perspective.webp)
 
 | Drag | What it does |
 | --- | --- |
@@ -2150,7 +2150,7 @@ Send a poster to a print shop: one sheet exported as a PDF with bleed and crop m
 
 Show how a drawing came together: the sheet filmed as it is built up.
 
-![Film a drawing: the poster's sheet being filmed as it is built up, step by step](docs/screenshots/film.webp)
+![A poster's sheet and, beside it, the film made of it: the video placed on the canvas, its player half way through](docs/screenshots/film.webp)
 
 | | |
 | --- | --- |

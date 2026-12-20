@@ -20,6 +20,22 @@ async function run(s: Scene, id: string, options: Record<string, unknown> = {}):
 async function made(s: Scene, before: Set<string>): Promise<string[]> {
   return (await s.ids()).filter((i) => !before.has(i));
 }
+/** A motif drawn small (pasted as one group, then sized and moved): its id. */
+async function motif(s: Scene, svg: string, x: number, y: number, h = 150): Promise<string> {
+  const [id] = await s.svg(svg, [720, 450]);
+  await run(s, "item.size", { ids: [id], h });
+  await run(s, "item.move", { ids: [id], x, y });
+  return id!;
+}
+/** Items set in a row, left to right, their tops lined up with the first's. */
+async function row(s: Scene, ids: string[], gap = 60): Promise<void> {
+  const first = (await s.box([ids[0]!]))!;
+  let x = first.maxX + gap;
+  for (const id of ids.slice(1)) {
+    await run(s, "item.move", { ids: [id], x, y: first.minY });
+    x = (await s.box([id]))!.maxX + gap;
+  }
+}
 async function line(s: Scene, pts: Array<[number, number]>): Promise<void> {
   await s.p.mouse.move(pts[0]![0], pts[0]![1]);
   await s.p.mouse.down();
@@ -66,9 +82,9 @@ test("own-brush", async ({ scene: s }) => {
   expect(r.ok).toBe(true);
   const pts = wave(420, 1180, 470, 60, 60).map(([x, y], i) => [x, y + (i % 3) * 8, 0.6 + (i % 5) * 0.08]);
   await run(s, "brush.paint", { brush: r.value!.brush, points: pts, size: 54, seed: 7 });
-  await s.p.getByRole("button", { name: "Styles panel", exact: true }).click();
-  await s.settle(600);
-  await s.shot("own-brush", await s.around({ objects: await s.ids(), els: [".styles-panel, [data-panel='styles']"], pad: 24 }));
+  await s.select([]);
+  await s.settle(400);
+  await s.shot("own-brush", await s.around({ objects: await s.ids(), pad: 24 }));
 });
 
 test("symmetry", async ({ scene: s }) => {
@@ -136,7 +152,7 @@ test("perspective", async ({ scene: s }) => {
   const poster = await made(s, before);
   await s.select(poster);
   // by hand: the grid over the selection shows the plane, its corners and vanishing points to drag
-  await command(s.p, "item.perspective");
+  await command(s.p, "item.perspective", { near: "left" });
   await s.settle(500);
   const grip = s.p.locator('[data-perspective="apply"]').filter({ visible: true });
   await s.shot("perspective", await s.around({ objects: await s.ids(), els: (await grip.count()) ? ['[data-perspective="apply"]'] : [], pad: 24 }));
@@ -188,19 +204,20 @@ test("linked-copies", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 30, pattern: "dots" });
   await s.fonts();
   await s.canvas("Character");
-  const [cat] = await s.svg(CAT, [380, 420], true);
-  // two linked copies, then the original's colour changed: the copies follow
+  // the cat's head drawn as one group (its outline, eyes and mouth), then two linked copies of it
+  const [cat] = await s.svg(CAT, [380, 420]);
   await s.select([cat!]);
   const c1 = await run(s, "edit.linkedCopy");
   await s.select([cat!]);
   const c2 = await run(s, "edit.linkedCopy");
-  const all = [cat!, ...c1, ...c2];
+  const copies = [...c1, ...c2];
+  expect(copies.length).toBeGreaterThanOrEqual(2);
   await s.select([]);
-  await s.p.evaluate(() => window.__canvastDebug.runCommand("select.none"));
-  await s.fit(all, 0.6);
+  await row(s, [cat!, ...copies]);
+  await s.fit([cat!, ...copies], 0.6);
   const ob = (await s.box([cat!]))!;
   await s.text(ob.minX, ob.maxY + 20, "original", { size: 28, font: "caveat", colour: "#5b4636" });
-  const cb = (await s.box([...c1, ...c2]))!;
+  const cb = (await s.box(copies))!;
   await s.text(cb.minX, cb.maxY + 20, "linked copies: they follow it", { size: 28, font: "caveat", colour: "#5b4636" });
   await s.select([cat!]);
   await s.settle(400);
@@ -210,10 +227,10 @@ test("linked-copies", async ({ scene: s }) => {
 test("fill-objects", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 95 });
   await s.canvas("Wallpaper");
-  const [leaf] = await s.svg(LEAF, [200, 260], true);
-  const [flower] = await s.svg(FLOWER, [200, 420], true);
+  const leaf = await motif(s, LEAF, 200, 200);
+  const flower = await motif(s, FLOWER, 180, 420);
   // a sheet of wallpaper: the leaf and the flower repeated by the Wallpaper look, each copy varied
-  await run(s, "item.create", { kind: "rect", x: 420, y: 160, w: 600, h: 520, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [leaf!, flower!] }, look: "wallpaper", background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
+  await run(s, "item.create", { kind: "rect", x: 420, y: 160, w: 600, h: 520, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [leaf, flower] }, look: "wallpaper", background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
   const rect = (await s.ids()).filter((i) => i !== leaf && i !== flower).at(-1)!;
   await s.select([rect]);
   await (await s.control('[data-paint="fill"]')).click();
@@ -225,15 +242,12 @@ test("fill-along-edge", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 120 });
   await s.fonts();
   await s.canvas("Garland");
-  const [leaf] = await s.svg(LEAF, [160, 220], true);
-  const [flower] = await s.svg(FLOWER, [160, 360], true);
-  // a garland along a curved line, and a word whose letters are filled with the same motifs
-  const [path] = await s.svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 200"><path d="M10 40 C 200 200, 600 200, 790 40" fill="none" stroke="#7aa35a" stroke-width="40"/></svg>`, [760, 260], true);
-  await s.select([path!]);
-  await (await s.control('[data-paint="stroke"]')).click().catch(() => undefined);
-  await s.p.keyboard.press("Escape");
-  await s.p.evaluate(([p, ids]) => window.__canvastDebug.runCommand("item.setEffects", { ids: [p] }, "test"), [path!, [leaf!, flower!]] as const).catch(() => undefined);
-  await run(s, "item.create", { kind: "text", x: 420, y: 420, w: 700, text: "SPRING", font: "Bangers", size: 200, fill: { type: "texture", src: { kind: "objects", ids: [leaf!, flower!] }, look: "garden", scale: 0.25 } });
+  const leaf = await motif(s, LEAF, 90, 160);
+  const flower = await motif(s, FLOWER, 70, 380);
+  const motifs = { type: "texture", src: { kind: "objects", ids: [leaf, flower] } };
+  // a garland: a curved line whose outline is the leaf and the flower, one after another along it; under it a word filled with them
+  await run(s, "path.create", { d: "M300 150 C 520 330, 900 330, 1120 150", stroke: { ...motifs, tile: "edge", vary: { each: true, order: "sequence" } }, width: 60 });
+  await run(s, "item.create", { kind: "text", x: 420, y: 420, w: 700, text: "SPRING", font: "Bangers", size: 200, fill: { ...motifs, look: "garden", scale: 0.25 } });
   await s.select([]);
   await s.fit(await s.ids(), 0.8);
   await s.shot("fill-along-edge", await s.around({ objects: await s.ids(), pad: 24 }));
@@ -241,18 +255,36 @@ test("fill-along-edge", async ({ scene: s }) => {
 
 test("styles-modes", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 230 });
+  await s.fonts();
   await s.canvas("Day and night");
-  // one street, drawn with saved colours; a copy of its sheet set to the Night mode, where the same colours hold their night values
-  const sky = await run(s, "style.save", { kind: "colour", name: "Sky", value: "#9fc7e8" }).catch(() => []);
-  expect(sky).toBeDefined();
-  await s.tool("sheet");
-  await s.app.drag({ x: 260, y: 220 }, { x: 680, y: 620 }, 6);
-  const sheet = (await s.objects()).find((o) => o.container)!.id;
-  await s.svg(STILL, [470, 470], true);
-  await s.select([sheet]);
+  // four saved colours, each with a value of its own in the Night mode
+  const save = async (name: string, day: string, night: string): Promise<string> => {
+    const r = (await s.p.evaluate(([n, v]) => window.__canvastDebug.runCommand("style.save", { kind: "colour", name: n, value: v }, "test"), [name, day] as const)) as { ok: boolean; error?: string; value?: { id: string } };
+    expect(r, `style.save: ${r.error ?? ""}`).toMatchObject({ ok: true });
+    await run(s, "style.setMode", { style: r.value!.id, mode: "Night", value: night });
+    return r.value!.id;
+  };
+  const sky = await save("Sky", "#9fc7e8", "#1c2846"), wall = await save("Wall", "#e8c27a", "#4a3f5c"), win = await save("Window", "#5d7fa3", "#f2c14e"), ground = await save("Ground", "#8fae6b", "#26331f");
+  // one street on a sheet, then the same street on a second sheet set to the Night mode
+  const sheets: string[] = [];
+  for (const [x, label] of [[180, "Day"], [720, "Night"]] as const) {
+    const [sheet] = await run(s, "item.create", { kind: "sheet", x, y: 180, w: 480, h: 360 });
+    sheets.push(sheet!);
+    await run(s, "item.create", { kind: "rect", sheet, x: 0, y: 0, w: 480, h: 260, fill: { style: sky }, stroke: null });
+    await run(s, "item.create", { kind: "rect", sheet, x: 0, y: 260, w: 480, h: 100, fill: { style: ground }, stroke: null });
+    await run(s, "item.create", { kind: "rect", sheet, x: 150, y: 110, w: 180, h: 170, fill: { style: wall }, stroke: null });
+    await run(s, "item.create", { kind: "rect", sheet, x: 200, y: 150, w: 80, h: 70, fill: { style: win }, stroke: null });
+    if (label === "Night") { await s.select([sheet!]); await run(s, "sheet.setMode", { mode: "Night" }); }
+    await s.text(x, 560, label, { size: 30, font: "caveat", colour: "#e8e1cf" });
+  }
+  await s.select([]);
+  // the Styles panel on its Colours
   await s.p.getByRole("button", { name: "Styles panel", exact: true }).click();
+  await s.p.locator("[data-kind-pick]").click();
+  await s.p.locator('.pop-menu [data-id="kind:colour"]').click();
+  await expect(s.p.locator("[data-kind-pick]")).toContainText("Colours");
   await s.settle(600);
-  await s.shot("styles-modes", await s.around({ objects: await s.ids(), els: [".styles-panel, [data-panel='styles']"], pad: 24 }));
+  await s.shot("styles-modes", await s.around({ objects: await s.ids(), els: ["[data-kind-pick]"], pad: 24 }));
 });
 
 test("styles-usage", async ({ scene: s }) => {
@@ -294,9 +326,9 @@ test("eyedropper", async ({ scene: s }) => {
   const [h] = await s.art("colour-cowboy");
   await s.canvas("Pick a colour");
   const [pic] = await s.place([h!]);
-  await s.fit([pic!], 0.6, [0.38, 0.5]);
+  await s.fit([pic!], 0.55, [0.25, 0.5]);
   const b = (await s.box([pic!]))!;
-  await run(s, "item.create", { kind: "rect", x: b.maxX + 40, y: b.minY, w: 140, h: 140, fill: "#888888" });
+  await run(s, "item.create", { kind: "rect", x: b.maxX + 420, y: b.minY, w: 140, h: 140, fill: "#888888" });
   const sw = (await s.ids()).at(-1)!;
   await s.select([sw]);
   await (await s.control('[data-paint="fill"]')).click();
@@ -370,10 +402,20 @@ test("print-export", async ({ scene: s }) => {
 test("film", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 30 });
   const sheet = await finished(s);
-  await s.select([sheet]);
-  await s.p.evaluate((id) => void window.__canvastDebug.runCommand("export.film", { sheet: id }, "ui"), sheet);
-  await s.settle(1200);
-  await s.shot("film");
+  // the sheet filmed (its film kept in the library), then the film beside it, its player half way through
+  const r = (await s.p.evaluate((id) => window.__canvastDebug.runCommand("export.film", { sheet: id, seconds: 6 }, "test"), sheet)) as { ok: boolean; error?: string; value?: { file: string } };
+  expect(r, `export.film: ${r.error ?? ""}`).toMatchObject({ ok: true });
+  const [film] = await s.place([r.value!.file]);
+  await row(s, [sheet, film!]);
+  await s.fit([sheet, film!], 0.75);
+  const b = (await s.box([film!]))!;
+  await s.tool("select");
+  await s.p.mouse.click((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2);
+  const scrub = s.p.locator(".media-scrub").filter({ visible: true }).first();
+  await expect(scrub).toBeVisible();
+  await scrub.fill("0.5");
+  await s.settle(1000);
+  await s.shot("film", await s.around({ objects: [sheet, film!], els: [".media-scrub"], pad: 30 }));
 });
 
 test("isolate", async ({ scene: s }) => {
