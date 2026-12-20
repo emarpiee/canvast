@@ -4,11 +4,9 @@
  * from 8-bit rounding. Only when the stroke is shown does it become 8-bit pixels, with a little ordered noise so even a long, faint
  * gradient shows no bands.
  *
- * The brush mask is adapted from Krita's `KisGaussCircleMaskGenerator` and `KisAntialiasingFadeMaker1D`
- * (libs/image/kis_gauss_circle_mask_generator.cpp, libs/image/kis_antialiasing_fade_maker.h;
- * SPDX-FileCopyrightText: 2010 Lukáš Tvrdý, 2011 Geoffry Song; SPDX-License-Identifier: GPL-2.0-or-later), see THIRD_PARTY_NOTICES.md:
- * one formula for every hardness, the difference of two error functions, and the last pixel of the edge faded to nothing so the edge is
- * smooth at any size. A dab smaller than a pixel keeps its coverage by being spread over one, as Krita's supersampling does.
+ * The brush mask: a disc whose edge is blurred, a solid core of `hardness` × the radius and a falloff shaped like a bell's side over
+ * the rest (the normal curve's cumulative), reaching nothing at the radius; the last pixel of the edge fades out so a hard brush is
+ * smooth too. A dab smaller than a pixel keeps its coverage by being spread over one.
  */
 import { TILE } from "./tiles";
 
@@ -22,16 +20,19 @@ export interface MaskSpec {
   angle: number;
 }
 
-/** The error function (Abramowitz and Stegun 7.1.26, within 1.5e-7). */
+/** The error function (a rational approximation, within 1.5e-7). */
 function erf(x: number): number {
-  const s = x < 0 ? -1 : 1, a = Math.abs(x), t = 1 / (1 + 0.3275911 * a);
+  const sign = x < 0 ? -1 : 1, a = Math.abs(x), t = 1 / (1 + 0.3275911 * a);
   const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a);
-  return s * y;
+  return sign * y;
 }
+/** The normal curve's cumulative: 0 far left, 0.5 at 0, 1 far right. */
+const cdf = (z: number): number => 0.5 * (1 + erf(z / Math.SQRT2));
 
 /**
- * The coverage of a dab by distance from its centre: `lut[i]` at distance `i / STEPS` px, up to the radius (0 beyond). Krita's gaussian
- * mask: fade = 1 − hardness, the curve's centre and scale from it, then the antialiasing fade over the last pixel.
+ * The coverage of a dab by distance from its centre: `lut[i]` at distance `i / STEPS` px, up to the radius (0 beyond). The core,
+ * `hardness` × the radius, is solid; the falloff from it is the bell's side, scaled so that it is all but nothing at the radius
+ * (2.5 widths out); the last pixel fades linearly to 0.
  */
 const STEPS = 4;
 const luts = new Map<string, Float32Array>();
@@ -39,17 +40,15 @@ export function profile(radius: number, hardness: number): Float32Array {
   const key = `${radius.toFixed(2)}|${hardness.toFixed(3)}`;
   const had = luts.get(key);
   if (had) return had;
-  let fade = 1 - Math.max(0, Math.min(1, hardness));
-  fade = Math.min(1 - 1e-6, Math.max(0.02, fade)); // (Krita keeps it off 0 and 1, where the formula has no value)
-  const centre = (2.5 * (6761 * fade - 10000)) / (Math.SQRT2 * 6761 * fade);
-  const norm = 1 / (2 * erf(centre));
-  const distFactor = (Math.SQRT2 * 12500) / (6761 * fade * radius);
-  const value = (d: number): number => Math.max(0, Math.min(1, norm * (erf(d * distFactor + centre) - erf(d * distFactor - centre))));
+  const h = Math.max(0, Math.min(1, hardness));
+  const core = h * radius, width = Math.max(0.35, ((radius - core) / 2.5));
+  const top = cdf(core / width);
+  const value = (d: number): number => Math.max(0, Math.min(1, cdf((core - d) / width) / top));
   const n = Math.ceil(radius * STEPS) + 2, lut = new Float32Array(n);
-  const aaStart = Math.max(0, radius - 1), aaValue = value(aaStart);
+  const edge = Math.max(0, radius - 1), edgeValue = value(edge);
   for (let i = 0; i < n; i++) {
     const d = i / STEPS;
-    lut[i] = d >= radius ? 0 : d > aaStart ? aaValue * ((radius - d) / (radius - aaStart)) : value(d);
+    lut[i] = d >= radius ? 0 : d > edge ? edgeValue * ((radius - d) / (radius - edge)) : value(d);
   }
   if (luts.size > 256) luts.delete(luts.keys().next().value!);
   luts.set(key, lut);
@@ -207,7 +206,7 @@ export const rgbOf = (hex: string): [number, number, number] => {
 /**
  * The selection's edge as lines (x1, y1, x2, y2 …, in painting px): marching squares over the alpha at half coverage, each crossing
  * placed between the two pixels by their alpha, so an antialiased selection gets a smooth edge. Drawn as marching ants at the screen's
- * own sharpness at any zoom, as Krita draws its selection outline.
+ * own sharpness at any zoom.
  */
 export function outline(a: Uint8Array, w: number, h: number): Float32Array {
   const out: number[] = [];

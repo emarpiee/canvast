@@ -1,7 +1,7 @@
 import { BLEND_MODES, type BlendMode, type LayerMeta } from "./engine";
 
 /**
- * OpenRaster (.ora), the open layered format Krita, GIMP, MyPaint and PhotoCraft read: a ZIP with `mimetype` first, `stack.xml` (the
+ * OpenRaster (.ora), the open layered format that painting apps and PhotoCraft read: a ZIP with `mimetype` first, `stack.xml` (the
  * layers, the top one first), a PNG per layer, the merged picture and a thumbnail. canvast keeps its own extras beside them under
  * `canvast/` (the timelapse's pictures, checkpoints), which other programs skip. This file only reads and writes `stack.xml`; the host
  * zips and unzips.
@@ -20,7 +20,7 @@ export const layerFile = (id: string): string => `data/${id}.png`;
 /** stack.xml for these layers (the lowest first, as a painting keeps them). */
 export function stackXml(w: number, h: number, nodes: readonly LayerMeta[], active: string): string {
   const one = (n: LayerMeta, pad: string): string => {
-    const common = `name="${esc(n.name)}" opacity="${n.opacity.toFixed(3)}" visibility="${n.visible ? "visible" : "hidden"}" composite-op="${OPS[n.blend]}"${n.locked ? ' edit-locked="true"' : ""}${n.id === active ? ' selected="true"' : ""}`;
+    const common = `name="${esc(n.name)}" opacity="${n.opacity.toFixed(3)}" visibility="${n.visible ? "visible" : "hidden"}" composite-op="${OPS[n.blend]}"${n.locked ? ' edit-locked="true"' : ""}${n.id === active ? ' selected="true"' : ""}${n.label ? ` canvast-label="${n.label}"` : ""}${n.inherit ? ' canvast-inherit-alpha="true"' : ""}`;
     if (n.kind === "group") return `${pad}<stack ${common} isolation="${n.blend === "normal" && n.opacity === 1 ? "auto" : "isolate"}">\n${[...(n.children ?? [])].reverse().map((c) => one(c, `${pad} `)).join("")}${pad}</stack>\n`;
     return `${pad}<layer ${common}${n.alphaLock ? ' alpha-preserve="true"' : ""} src="${layerFile(n.id)}" x="0" y="0"/>\n`;
   };
@@ -92,6 +92,8 @@ export function readStack(xml: string): OraStack | null {
       alphaLock: a["alpha-preserve"] === "true",
       opacity: Math.max(0, Math.min(1, num(a["opacity"], 1))),
       blend: opOf(a["composite-op"]),
+      ...(Number(a["canvast-label"]) >= 1 && Number(a["canvast-label"]) <= 8 ? { label: Math.round(Number(a["canvast-label"])) } : {}),
+      ...(a["canvast-inherit-alpha"] === "true" ? { inherit: true } : {}),
     };
     let node: LayerMeta;
     if (t.name === "stack") {

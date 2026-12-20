@@ -33,6 +33,10 @@ export interface LayerMeta {
   locked: boolean;
   /** Paint only where the layer has paint already. */
   alphaLock: boolean;
+  /** Shown only where the layers under it (in its group) have paint: a clipping layer. */
+  inherit?: boolean;
+  /** A colour label, 1 to 8 (none: 0 or absent), to find layers by. */
+  label?: number;
   opacity: number;
   blend: BlendMode;
   /** A paint layer's squares (their versions). */
@@ -127,6 +131,8 @@ export class Painting {
   private readonly dirty = new Map<string, Set<string>>();
   private groupPool: Canvas[] = [];
   private scratchPair: [Canvas, Canvas] | null = null;
+  /** The selection before the last Select none, for Reselect (Ctrl+Shift+D). */
+  lastSel: Canvas | null = null;
   private selAlphaCache: { canvas: Canvas; version: number | null; data: Uint8Array } | null = null;
   /** The selection's alpha, a byte a pixel (null: no selection), read from its sheet once for each selection. */
   selectionAlpha(): Uint8Array | null {
@@ -375,6 +381,10 @@ export class Painting {
   /** The selection as it is now, kept as a version (call inside `change` after changing `selection`). The painting holds its version
    * as a layer holds its squares; a snapshot holds it again. */
   keepSelection(): void {
+    if (!this.selection && this.selVersion !== null) {
+      // (the selection that went, for Reselect)
+      this.lastSel = this.copyOf(this.selBank.get(this.selVersion)!);
+    }
     this.selBank.release(this.selVersion ?? undefined);
     this.selVersion = this.selection ? this.selBank.add(this.copyOf(this.selection)) : null;
   }
@@ -489,7 +499,24 @@ export class Painting {
       x.globalCompositeOperation = gco(n.blend);
       if (n.kind === "paint") {
         const c = this.stand?.id === n.id ? this.stand.canvas : this.canvases.get(n.id);
-        if (c) x.drawImage(c, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+        const w = b.x1 - b.x0, h = b.y1 - b.y0;
+        if (c && n.inherit) {
+          // (inherit alpha: only where what is under it has paint, then blended as the layer says)
+          if (n.blend === "normal") {
+            x.globalCompositeOperation = "source-atop";
+            x.drawImage(c, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          } else {
+            const g = this.groupPool.pop() ?? makeCanvas(this.width, this.height), gx = ctxOf(g);
+            gx.globalCompositeOperation = "copy";
+            gx.globalAlpha = 1;
+            gx.drawImage(c, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+            gx.globalCompositeOperation = "destination-in";
+            gx.drawImage(x.canvas as CanvasImageSource, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+            gx.globalCompositeOperation = "source-over";
+            x.drawImage(g, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+            this.groupPool.push(g);
+          }
+        } else if (c) x.drawImage(c, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
       } else if (n.children) {
         if (n.blend === "normal" && n.opacity === 1) {
           this.drawStack(x, n.children, b); // (passes through: the group adds nothing of its own)

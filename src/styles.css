@@ -4190,6 +4190,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-value output { min-width: 4.5em; color: var(--hud-fg); font-variant-numeric: tabular-nums; }
 .pt-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--canvas-bg); }
 .pt-surface { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; outline: none; }
+.pt-surface.is-sizing { cursor: none; }
 .pt-mode { position: absolute; left: 50%; bottom: var(--s-6); transform: translateX(-50%); padding: var(--s-2) var(--s-6); border-radius: var(--r-pill); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); pointer-events: none; white-space: nowrap; }
 .pt-side { position: absolute; top: var(--near); bottom: var(--near); display: flex; flex-direction: column; gap: var(--near); overflow-y: auto; pointer-events: none; z-index: var(--z-edge); }
 .pt-side.is-left { left: var(--near); align-items: flex-start; }

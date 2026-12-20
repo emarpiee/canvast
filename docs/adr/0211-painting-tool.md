@@ -5,13 +5,12 @@
 
 ## Context
 
-canvast's drawing is all vector. The owner asked for a painting tool of its own, mainly Krita's way of painting and not a copy of a photo
-editor: a dedicated tool like the colour picker or the notes editor, easy to switch off if it causes problems, that integrates well and
-respects the commands-first approach; panels first, small screens, a view of its own, a light recorder and layer versions; Krita's
-Shortcut Composer and Docker Under Cursor built in. The Painting view of October failed on how it looked and worked, and on asking the
-owner decision after decision; this one starts from good defaults and asks nothing technical. AI agents may paint strokes only in a test
-setup. Concept Brute (seelnon/concept-brute) has no licence: its ideas are used, none of its code. Later the owner asked for selections
-with Select opaque and its boolean modes, as Krita has, in the first version.
+canvast's drawing is all vector. The owner asked for a painting tool of its own, made for painters and not a copy of a photo editor: a
+dedicated tool like the colour picker or the notes editor, easy to switch off in the code if it causes problems, that integrates well and
+respects the commands-first approach; panels first, small screens, a view of its own, a light recorder and layer versions; quick
+controls at the pen (pies held on a key, a panel shown under the pointer). The Painting view of October failed on how it looked and
+worked, and on asking the owner decision after decision; this one starts from good defaults and asks nothing technical. AI agents may
+paint strokes only in a test setup. Selections with Select opaque and its boolean modes are in the first version.
 
 ## Decision
 

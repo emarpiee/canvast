@@ -1077,7 +1077,7 @@ Share how a painting grew: a small picture every few strokes, not a video of the
 
 | | |
 | --- | --- |
-| The file | OpenRaster (`.ora`), the open layered format Krita, GIMP, MyPaint and PhotoCraft read: every layer with its name, blend, opacity and locks, the groups, the whole picture and a thumbnail |
+| The file | OpenRaster (`.ora`), the open layered format that painting apps and PhotoCraft read: every layer with its name, blend, opacity and locks, the groups, the whole picture and a thumbnail |
 | Where | The Library, in the Paintings folder (Settings › Painting), tagged `painting`. Saved again, it is a new version in its place everywhere, the older one in the trash |
 | When | **Save** (`Ctrl`+`S`), when you leave the view, before a new painting or another one is opened, when the app closes, and every 5 minutes while it has changes (Settings › Painting) |
 | Open | **Open painting** lists the Library's OpenRaster files, those made elsewhere too; the last one is opened again with the view |

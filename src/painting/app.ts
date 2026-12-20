@@ -654,7 +654,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!p) return;
     const m = matrix();
     sx.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(m));
-    sx.imageSmoothingEnabled = pose.zoom < 6; // (smooth as Krita's high-quality view; past 600 % each pixel shows as a square)
+    sx.imageSmoothingEnabled = pose.zoom < 6; // (smooth when zoomed in; past 600 % each pixel shows as a square, to work on single pixels)
     sx.imageSmoothingQuality = "high";
     sx.save();
     sx.shadowColor = "rgba(0,0,0,.35)";
@@ -666,7 +666,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     drawChecks(p);
     sx.drawImage(p.comp, 0, 0);
     if (p.selection) {
-      // the edge as marching ants, a screen pixel wide at any zoom (Krita's selection outline), made again when the selection changes
+      // the edge as marching ants, a screen pixel wide at any zoom, made again when the selection changes
       const a = p.selectionAlpha()!;
       if (!ants || ants.of !== a) ants = { of: a, path: edgePath(outline(a, p.width, p.height)) };
       const z = pose.zoom, phase = (performance.now() / 120) % 8;
@@ -877,6 +877,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tool === "brush" && e.shiftKey) {
       sizing = { x: e.clientX, size: sizeOf(brush()) };
+      surface.classList.add("is-sizing");
       return;
     }
     if (tool === "brush") return startStroke(e);
@@ -898,7 +899,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   surface.addEventListener("pointermove", (e) => {
     const r = stage.getBoundingClientRect();
-    cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
+    // (while Shift and a drag change the size, the brush outline stays where the drag began and grows or shrinks there)
+    if (!sizing) cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
     if (e.pointerType === "touch" && touches.has(e.pointerId)) {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch) return movePinch();
@@ -954,6 +956,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (sizing) {
       sizing = null;
+      surface.classList.remove("is-sizing");
       host.runCommand("size", { px: sizeOf(brush()) });
       return;
     }
@@ -978,6 +981,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     pinch = null;
     pan = null;
     sizing = null;
+    surface.classList.remove("is-sizing");
     shape = null;
     cancelStroke();
   });
@@ -1131,7 +1135,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const t = e.target as HTMLElement | null;
     if (!shown || !t) return false;
     // (a field typed in keeps its keys; a slider or a list keeps its arrows and letters, but Ctrl+Z and the other Ctrl keys are the view's,
-    // as in Krita: undo works whatever was touched last)
+    // so undo works whatever was touched last)
     if (t.closest?.('textarea, [contenteditable]:not([contenteditable="false"]), input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=color])')) return false;
     if (!(e.ctrlKey || e.metaKey) && t.closest?.("select, input, button")) return false;
     if (t.closest?.("dialog, .pop-menu, .lib-pick")) return false;

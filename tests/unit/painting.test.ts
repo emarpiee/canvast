@@ -235,7 +235,7 @@ describe("brushes and actions", () => {
   });
 });
 
-describe("the brush mask (Krita's gaussian mask) and a stroke's coverage", () => {
+describe("the brush mask and a stroke's coverage", () => {
   test("full at the centre, nothing at the edge, falling smoothly between, for every hardness and size", () => {
     for (const hardness of [0, 0.3, 0.7, 0.92, 1])
       for (const r of [0.75, 1.5, 3, 10, 50, 150]) {

@@ -7,7 +7,7 @@ export type CurvePoint = readonly [x: number, y: number];
 export type Curve = readonly CurvePoint[];
 
 /** A soft start: a light touch gives a thin, pale line, a firm one the whole size. */
-export const DEFAULT_CURVE: Curve = [[0, 0], [1 / 3, 1 / 3], [2 / 3, 2 / 3], [1, 1]]; // (straight, as Krita's: the pen's own pressure; bend it to taste)
+export const DEFAULT_CURVE: Curve = [[0, 0], [1 / 3, 1 / 3], [2 / 3, 2 / 3], [1, 1]]; // (straight: the pen's own pressure; bend it to taste)
 /** As pressed (a straight line). */
 export const LINEAR: Curve = [[0, 0], [1, 1]];
 
