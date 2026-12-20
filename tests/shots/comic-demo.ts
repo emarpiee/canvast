@@ -148,8 +148,10 @@ export async function letteredPage(s: Scene, from: [number, number] = [380, 112]
  * small page of four panels and two balloons in the middle of the view, filmed, then taken away. The film's library hash. */
 export async function demoFilm(s: Scene): Promise<string> {
   await s.fonts(); // (the balloons' comic hands)
-  const { page, box } = await demoPage(s, "four", [560, 250], [880, 650], { numbers: true });
+  const { page, box } = await demoPage(s, "four", [560, 250], [880, 650]);
   await balloon(s, { box: part(box[0]!, 0.08, 0.08, 0.92, 0.5), words: "SPEECH", kind: "speech", tip: at(box[0]!, 0.3, 0.85), size: 16 });
+  await balloon(s, { box: part(box[1]!, 0.08, 0.08, 0.92, 0.5), words: "THOUGHT...", kind: "thought", tip: at(box[1]!, 0.7, 0.88), size: 14 });
+  await balloon(s, { box: part(box[2]!, 0.06, 0.08, 0.94, 0.3), words: "A CAPTION", kind: "caption", noTail: true, fill: "#f3e3a6", size: 14 });
   await balloon(s, { box: part(box[3]!, 0.08, 0.08, 0.92, 0.55), words: "SHOUT!", kind: "shout", tip: at(box[3]!, 0.5, 0.92), font: "bangers", size: 20 });
   const r = (await s.p.evaluate((id) => window.__canvastDebug.runCommand("export.film", { sheet: id, seconds: 5 }, "test"), page)) as { ok: boolean; error?: string; value?: { file: string } };
   expect(r, `export.film: ${r.error ?? ""}`).toMatchObject({ ok: true });

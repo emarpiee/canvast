@@ -220,8 +220,8 @@
   {
    "file": "balloon-kinds.webp",
    "section": "#speech-balloons",
-   "use": "Pick the balloon that fits the line: speech, thought, a shout, a caption box, a soft voice, or one with a tail for each speaker.",
-   "alt": "Six lettered balloons side by side, each tail pointing another way: a speech balloon, a thought cloud with bubbles, a burst shouting Shout!, a yellow caption box with no tail, a soft balloon with a curved tail and a speech balloon with two tails"
+   "use": "Pick the balloon that fits the line: speech, thought, a shout, a caption box or a soft voice.",
+   "alt": "Five lettered balloons side by side, each tail pointing another way: a speech balloon, a thought cloud with bubbles, a burst shouting Shout!, a yellow caption box with no tail and a soft balloon with a curved tail"
   },
   {
    "file": "balloons.webp",

@@ -18,16 +18,15 @@ test("balloon-kinds", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 30, pattern: "none" });
   await s.fonts();
   await s.canvas("Lettering");
-  // every kind side by side, its tail pointing another way each time; the last with two tails, for two speakers
-  const cols = [330, 720, 1110], top = [170, 480];
+  // every kind side by side, its tail pointing another way each time
+  const cols = [330, 720, 1110, 525, 915], top = [170, 480];
   const made: string[] = [];
   const box = (c: number, r: number, w = 280, h = 140): [number, number, number, number] => [cols[c]! - w / 2, top[r]!, cols[c]! + w / 2, top[r]! + h];
   made.push(await balloon(s, { box: box(0, 0), words: "SPEECH", kind: "speech", tip: [cols[0]! - 120, top[0]! + 230], size: 24 }));
   made.push(await balloon(s, { box: box(1, 0), words: "THOUGHT...", kind: "thought", tip: [cols[1]! + 120, top[0]! + 235], size: 24 }));
   made.push(await balloon(s, { box: box(2, 0, 280, 170), words: "SHOUT!", kind: "shout", tip: [cols[2]!, top[0]! + 260], font: "bangers", size: 38 }));
-  made.push(await balloon(s, { box: box(0, 1, 300, 70), words: "A CAPTION BOX", kind: "caption", noTail: true, fill: "#f3e3a6", size: 22 }));
-  made.push(await balloon(s, { box: box(1, 1), words: "a soft voice", kind: "soft", tip: [cols[1]! - 100, top[1]! + 225], size: 24 }));
-  made.push(await balloon(s, { box: box(2, 1), words: "TWO SPEAKERS", kind: "speech", tips: [[cols[2]! - 120, top[1]! + 230], [cols[2]! + 120, top[1]! + 230]], size: 22 }));
+  made.push(await balloon(s, { box: [cols[3]! - 150, top[1]! + 35, cols[3]! + 150, top[1]! + 105], words: "A CAPTION BOX", kind: "caption", noTail: true, fill: "#f3e3a6", size: 22 }));
+  made.push(await balloon(s, { box: box(4, 1), words: "a soft voice", kind: "soft", tip: [cols[4]! - 100, top[1]! + 225], size: 24 }));
   await s.select([]);
   await s.settle();
   await s.shot("balloon-kinds", await s.around({ objects: made, pad: 40 }));
