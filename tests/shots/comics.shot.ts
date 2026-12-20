@@ -101,6 +101,7 @@ async function story(s: Scene): Promise<{ page: string; panels: string[]; box: B
 }
 
 test("comic", async ({ scene: s }) => {
+  test.setTimeout(360_000); // (Flowers and pets imported, then each piece copied, sized and placed)
   await s.look({ theme: "dark", hue: 210 });
   await s.fonts();
   const { page, box } = await story(s);
@@ -113,6 +114,7 @@ test("comic", async ({ scene: s }) => {
 });
 
 test("balloon-kinds", async ({ scene: s }) => {
+  test.setTimeout(360_000); // (Flowers and pets imported, then each piece copied, sized and placed)
   await s.look({ theme: "light", hue: 30, pattern: "dots" });
   await s.fonts();
   const g = await garden(s);
@@ -122,10 +124,10 @@ test("balloon-kinds", async ({ scene: s }) => {
     ...(await g.motif("A1 cat red", [440, 470, 630, 720])),
     ...(await g.motif("C2 dog yellow", [720, 540, 1020, 720])),
   ];
-  made.push(await balloon(s, { box: [120, 110, 560, 170], words: "MEANWHILE, IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 18 }));
-  made.push(await balloon(s, { box: [120, 250, 370, 400], words: "TWEET! TWEET!", kind: "speech", tip: [270, 540], size: 20 }));
-  made.push(await balloon(s, { box: [420, 220, 690, 380], words: "LUNCH...?", kind: "thought", tip: [535, 470], size: 20 }));
-  made.push(await balloon(s, { box: [760, 210, 1040, 440], words: "WOOF!", kind: "shout", tip: [985, 560], font: "bangers", size: 36 }));
+  made.push(await balloon(s, { box: [120, 150, 560, 210], words: "MEANWHILE, IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 18 }));
+  made.push(await balloon(s, { box: [90, 300, 330, 430], words: "TWEET! TWEET!", kind: "speech", tip: [215, 478], size: 20 }));
+  made.push(await balloon(s, { box: [400, 250, 660, 400], words: "LUNCH...?", kind: "thought", tip: [520, 462], size: 20 }));
+  made.push(await balloon(s, { box: [690, 250, 950, 450], words: "WOOF!", kind: "shout", tip: [868, 492], font: "bangers", size: 36 }));
   const shout = made.at(-1)!;
   await s.select([shout]);
   await s.settle();
@@ -134,6 +136,7 @@ test("balloon-kinds", async ({ scene: s }) => {
 });
 
 test("balloons", async ({ scene: s }) => {
+  test.setTimeout(360_000); // (Flowers and pets imported, then each piece copied, sized and placed)
   await s.look({ theme: "dark", hue: 30 });
   await s.fonts();
   const g = await garden(s);
@@ -181,6 +184,7 @@ test("text", async ({ scene: s }) => {
 });
 
 test("comic-panels", async ({ scene: s }) => {
+  test.setTimeout(360_000); // (Flowers and pets imported, then each piece copied, sized and placed)
   await s.look({ theme: "dark", hue: 30 });
   // the story's page, made with the Panel tool, selected with it: the handles of its gutters and the page's options
   const { page } = await story(s);
