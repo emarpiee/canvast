@@ -63,9 +63,10 @@ export interface QuickHost {
   flag(f: "eraser" | "alphaLock"): boolean;
   setFlag(f: "eraser" | "alphaLock", on: boolean): void;
   preview(what: "active" | "above", on: boolean): void;
-  /** A panel shown under the pointer (at x, y, client px), or put back. */
-  panelUnder(id: string, x: number, y: number): HTMLElement | null;
+  /** A panel floating in a box of its own (placed here, client px), put back where it was, and whether it shows in its place. */
+  panelUnder(id: string): HTMLElement | null;
   panelBack(id: string): void;
+  panelShown(id: string): boolean;
   stored(): string;
   keep(json: string): void;
   /** The pies the person made changed: their keys are listed again. */
@@ -582,20 +583,102 @@ export function createQuick(h: QuickHost, brushes: readonly string[]): Quick {
     drawDial();
   }
 
-  // ---- docker under the cursor
-  let under: { id: string; entered: boolean } | null = null;
-  const awayUnder = (): void => {
-    if (!under) return;
-    h.panelBack(under.id);
-    under = null;
+  // ---- panels under the pointer
+  // Each panel's key floats it at the pointer: a hidden panel is shown there, a docked one taken out of its place. The same key again
+  // puts it back as it was (hidden, or docked). Held for longer than a moment, letting go of the key puts it back too. A pinned panel
+  // (the pin key, the pointer over it) stays where it is: its key brings it to the pointer and takes it back to its pinned place.
+  // Three settings: the pointer's place in the panel remembered for the next time; the panel kept inside the window; the panel put
+  // back (or back to its pinned place) when the pointer leaves it.
+  interface Floating { id: string; el: HTMLElement; pinned: boolean; away: boolean; pinAt: { x: number; y: number } | null }
+  const floats = new Map<string, Floating>();
+  /** The pointer's place in each panel, when it is remembered. */
+  const offsets = new Map<string, { x: number; y: number }>();
+  /** The panel key held now, and since when (a hold longer than HOLD_MS puts the panel back when the key is let go). */
+  let dockHeld: { id: string; at: number } | null = null;
+  const HOLD_MS = 300;
+  const on = (n: string): boolean => h.setting(n) === true;
+  const live = (id: string): Floating | undefined => {
+    const f = floats.get(id);
+    if (f && !f.el.isConnected) floats.delete(id); // (put back some other way: its × or the Panels menu; a pin ends with it)
+    return floats.get(id);
   };
-  function showUnder(panel: string, x: number, y: number): void {
-    const el = h.panelUnder(panel, x, y);
+  const inside = (f: Floating, x: number, y: number): boolean => {
+    const r = f.el.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  };
+  const place = (f: Floating, left: number, top: number): void => {
+    if (on("panelKeepInside")) {
+      const r = f.el.getBoundingClientRect();
+      left = Math.max(0, Math.min(innerWidth - r.width, left));
+      top = Math.max(0, Math.min(innerHeight - r.height, top));
+    }
+    f.el.style.left = `${Math.round(left)}px`;
+    f.el.style.top = `${Math.round(top)}px`;
+  };
+  const toPointer = (f: Floating, x: number, y: number): void => {
+    const off = offsets.get(f.id);
+    const r = f.el.getBoundingClientRect();
+    place(f, off ? x - off.x : x - r.width / 2, off ? y - off.y : y - r.height / 2);
+  };
+  const remember = (f: Floating, x: number, y: number): void => {
+    if (!on("panelRemember")) return;
+    if (inside(f, x, y)) {
+      const r = f.el.getBoundingClientRect();
+      offsets.set(f.id, { x: x - r.left, y: y - r.top });
+    } else if (!on("panelPutBack")) offsets.delete(f.id);
+  };
+  const marks = (f: Floating): void => {
+    if (f.pinned) f.el.dataset["pin"] = f.away ? "away" : "on";
+    else delete f.el.dataset["pin"];
+  };
+  function putBack(f: Floating, x: number, y: number): void {
+    remember(f, x, y);
+    floats.delete(f.id);
+    h.panelBack(f.id);
+  }
+  /** A pinned panel to the pointer, or back to its pinned place. */
+  function swapPinned(f: Floating, x: number, y: number): void {
+    if (f.away) {
+      remember(f, x, y);
+      if (f.pinAt) place(f, f.pinAt.x, f.pinAt.y);
+      f.away = false;
+    } else {
+      const r = f.el.getBoundingClientRect();
+      f.pinAt = { x: r.left, y: r.top };
+      f.away = true;
+      toPointer(f, x, y);
+    }
+    marks(f);
+  }
+  function toggleUnder(id: string, x: number, y: number): void {
+    const f = live(id);
+    if (f) return f.pinned ? swapPinned(f, x, y) : putBack(f, x, y);
+    const el = h.panelUnder(id);
     if (!el) return;
-    under = { id: panel, entered: false };
-    // view-state: (the panel goes back when the pointer leaves it, once it has been in it)
-    el.addEventListener("pointerenter", () => under && under.id === panel && (under.entered = true));
-    el.addEventListener("pointerleave", () => under?.id === panel && under.entered && awayUnder());
+    const g: Floating = { id, el, pinned: false, away: false, pinAt: null };
+    floats.set(id, g);
+    toPointer(g, x, y);
+    // view-state: (with the setting on, the panel goes back once the pointer leaves it, but not while a button is held: a drag)
+    el.addEventListener("pointerleave", (e) => {
+      const now = live(id);
+      if (!now || now.el !== el || !on("panelPutBack") || e.buttons !== 0 || inside(now, e.clientX, e.clientY)) return;
+      if (!now.pinned) putBack(now, e.clientX, e.clientY);
+      else if (now.away) swapPinned(now, e.clientX, e.clientY);
+    });
+  }
+  /** The pin key: the floating panel under the pointer pinned where it is, or unpinned. */
+  function pinUnder(x: number, y: number): void {
+    for (const id of [...floats.keys()]) {
+      const f = live(id);
+      if (!f || !inside(f, x, y)) continue;
+      if (f.pinned) Object.assign(f, { pinned: false, away: false, pinAt: null });
+      else {
+        const r = f.el.getBoundingClientRect();
+        Object.assign(f, { pinned: true, away: false, pinAt: { x: r.left, y: r.top } });
+      }
+      marks(f);
+      return;
+    }
   }
 
   // ---- held keys
@@ -627,13 +710,20 @@ export function createQuick(h: QuickHost, brushes: readonly string[]): Quick {
       }
       return true;
     }
+    if (id === "dock.pin") {
+      if (down) pinUnder(x, y);
+      return true;
+    }
     if (id.startsWith("dock.")) {
       const panel = id.slice(5);
-      if (!down) return true;
-      if (under?.id === panel) awayUnder();
-      else {
-        awayUnder();
-        showUnder(panel, x, y);
+      if (down) {
+        if (dockHeld) return true; // (the key repeating while held, or another panel's key during the hold)
+        dockHeld = { id, at: Date.now() };
+        toggleUnder(panel, x, y);
+      } else if (dockHeld?.id === id) {
+        const long = Date.now() - dockHeld.at > HOLD_MS;
+        dockHeld = null;
+        if (long) toggleUnder(panel, x, y);
       }
       return true;
     }
@@ -713,21 +803,21 @@ export function createQuick(h: QuickHost, brushes: readonly string[]): Quick {
       openPieAt(id, x, y);
     },
     release() {
+      dockHeld = null;
       if (held) {
         held = null;
         pickNow();
       }
     },
     showing() {
-      return open ? open.pie.id : dial ? "rotation" : tracking ? "tracker" : under ? under.id : "";
+      return open ? open.pie.id : dial ? "rotation" : tracking ? "tracker" : [...floats.keys()].filter((id) => live(id)).join(" ");
     },
     close() {
       if (open?.edit) accept();
-      closeAll();
-      awayUnder();
+      closeAll(); // (floating panels stay: only their keys put them back)
     },
     state() {
-      return open ? { pie: open.pie.id, values: open.pie.values.slice(), hover: open.hover, edit: open.edit } : { pie: "", under: under?.id ?? "", dial: dial ? Math.round(dial.value) : null };
+      return open ? { pie: open.pie.id, values: open.pie.values.slice(), hover: open.hover, edit: open.edit } : { pie: "", under: [...floats.keys()].filter((id) => live(id)).join(" "), pinned: [...floats.values()].filter((f) => f.pinned).map((f) => `${f.id}${f.away ? "*" : ""}`).join(" "), dial: dial ? Math.round(dial.value) : null };
     },
   };
 }

@@ -26,8 +26,12 @@ export interface PaintingHost {
   /** The colour picker, in `el`, showing `value`; `pick` is told the colour chosen. Gives back a way to show another colour in it. */
   colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void): (hex: string) => void;
   /** A panel shown under the pointer (client px) until it is put back; gives back what holds it. */
-  panelHere(id: PanelId, x: number, y: number): HTMLElement | null;
-  putBack(): void;
+  /** A panel floating in a box of its own (appended to the page, placed by the caller), or null. */
+  panelHere(id: PanelId): HTMLElement | null;
+  /** A floating panel put back where it was (all of them: no id). */
+  putBack(id?: PanelId): void;
+  /** Whether a panel shows in its place (not hidden, not floating). */
+  panelShown(id: PanelId): boolean;
   /** A setting of the tool kept by the host (`pieScale`, `quickPress`, `wheel`… without "painting."), and being told when one changes. */
   setting(name: string): unknown;
   onSetting(fn: (name: string) => void): void;
@@ -1157,8 +1161,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // view-state: (the right button opens a pie instead of the browser's menu)
   surface.addEventListener("contextmenu", (e) => e.preventDefault());
   let lastPointer = { x: 0, y: 0 };
-  // view-state: (where the pointer is, for what opens at it)
-  root.addEventListener("pointermove", (e) => (lastPointer = { x: e.clientX, y: e.clientY }));
+  // view-state: (where the pointer is, for what opens at it: over the view or over a panel floating at the pointer, which is outside it)
+  root.ownerDocument.addEventListener("pointermove", (e) => (lastPointer = { x: e.clientX, y: e.clientY }), { passive: true });
 
   // ---- the touch bar's hold-to-erase
   const holdErase = root.querySelector<HTMLElement>("[data-hold-erase]")!;
@@ -1279,8 +1283,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       p.recompose(null);
     },
-    panelUnder: (id, x, y) => host.panelHere(id as PanelId, x, y),
-    panelBack: () => host.putBack(),
+    panelUnder: (id) => host.panelHere(id as PanelId),
+    panelBack: (id) => host.putBack(id as PanelId),
+    panelShown: (id) => host.panelShown(id as PanelId),
     stored: () => host.setting("quick") as string,
     keep: (json) => host.keepQuick(json),
     piesChanged: () => host.keysChanged(),
@@ -1737,7 +1742,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "quick": {
         const id = str(o["id"]) ?? "";
         const at = lastPointer.x || lastPointer.y ? lastPointer : stageMid();
-        const known = quick.pies.some((q) => q.id === id) || quick.fixed.some((q) => q.id === id) || (id.startsWith("dock.") && id.slice(5) in panels);
+        const known = quick.pies.some((q) => q.id === id) || quick.fixed.some((q) => q.id === id) || (id.startsWith("dock.") && (id === "dock.pin" || id.slice(5) in panels));
         if (!known) return fail(`There is no quick key "${id}".`);
         if (o["down"] !== false) quick.key(id, true, at.x, at.y);
         if (o["down"] !== true) quick.key(id, false, at.x, at.y);

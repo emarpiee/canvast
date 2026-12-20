@@ -103,8 +103,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           el.append(p.el);
           return (hex) => p.setValue(hex);
         },
-        panelHere: (id, x, y) => panelHere(id, x, y),
-        putBack: () => putBack(),
+        panelHere: (id) => panelHere(id),
+        putBack: (id) => putBack(id),
+        panelShown: (id) => panelShown(id),
         setting: (n) => settings.get(`painting.${n}` as never),
         onSetting: (fn) => void settings.subscribe((k) => String(k).startsWith("painting.") && fn(String(k).slice(9))),
         keysChanged: () => listKeys(),
@@ -159,34 +160,66 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     });
   }
 
-  /** A panel shown at the pointer (its quick key): it goes back where it was when the pointer leaves it or the key is pressed again. */
-  let peeked: { box: HTMLElement; parent: ParentNode; next: Node | null; hidden: boolean } | null = null;
-  function panelHere(id: PanelId, x: number, y: number): HTMLElement | null {
+  /**
+   * The panels shown at the pointer (their quick keys), each floating in a box of its own with its title, until it is put back where it
+   * was (docked, or hidden as it was). Several can float at once. Where each goes, and when it goes back, the package decides.
+   */
+  const floating = new Map<PanelId, { box: HTMLElement; pop: HTMLElement; parent: ParentNode; next: Node | null; hidden: boolean }>();
+  function panelHere(id: PanelId): HTMLElement | null {
     const box = boxes.get(id);
     if (!box || !app) return null;
-    putBack();
+    putBack(id);
     const parent = box.parentNode;
     if (!parent) return null;
-    peeked = { box, parent, next: box.nextSibling, hidden: box.hidden === true };
     const pop = document.createElement("div");
     pop.className = "pt-under";
     pop.dataset["testid"] = "painting-under";
-    pop.style.left = `${Math.max(8, Math.min(innerWidth - 300, x - 140))}px`;
-    pop.style.top = `${Math.max(8, Math.min(innerHeight - 200, y - 24))}px`;
+    pop.dataset["panel"] = id;
+    // (its own title bar moves it, as a floating window's does)
+    const title = box.querySelector<HTMLElement>(".panel-head");
+    floating.set(id, { box, pop, parent, next: box.nextSibling, hidden: box.hidden === true });
     box.hidden = false;
     pop.append(box);
     document.body.append(pop);
+    if (title && !title.dataset["moves"]) {
+      title.dataset["moves"] = "1";
+      // view-state: (a floating panel is moved by its title, as a window is)
+      title.addEventListener("pointerdown", (e) => {
+        const pop = floating.get(id)?.pop;
+        if (e.button !== 0 || (e.target as HTMLElement).closest("button") || !pop) return;
+        const r = pop.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+        title.setPointerCapture(e.pointerId);
+        const move = (m: PointerEvent): void => {
+          pop.style.left = `${m.clientX - dx}px`;
+          pop.style.top = `${m.clientY - dy}px`;
+        };
+        const up = (): void => {
+          title.removeEventListener("pointermove", move);
+          title.removeEventListener("pointerup", up);
+          title.removeEventListener("pointercancel", up);
+        };
+        title.addEventListener("pointermove", move);
+        // view-state: (the move ends)
+        title.addEventListener("pointerup", up);
+        // view-state: (the move ends)
+        title.addEventListener("pointercancel", up);
+        e.preventDefault();
+      });
+    }
     return pop;
   }
-  function putBack(): void {
-    if (!peeked) return;
-    const { box, parent, next, hidden } = peeked;
-    const pop = box.parentElement;
-    parent.insertBefore(box, next);
-    box.hidden = hidden;
-    if (pop?.classList.contains("pt-under")) pop.remove();
-    peeked = null;
+  /** A floating panel back where it was (every one: no id). */
+  function putBack(id?: PanelId): void {
+    for (const [k, f] of [...floating]) {
+      if (id && k !== id) continue;
+      f.parent.insertBefore(f.box, f.next);
+      f.box.hidden = f.hidden;
+      f.pop.remove();
+      floating.delete(k);
+    }
   }
+  /** Whether a panel shows in its place (not hidden, not floating). */
+  const panelShown = (id: PanelId): boolean => !floating.has(id) && boxes.get(id)?.hidden === false;
 
   // ---- files
   const stamp = (): string => {
@@ -369,6 +402,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         await ensure();
         const box = boxes.get(o["panel"] as PanelId);
         if (!box) return { ok: false, error: '"panel" is brushes, colour, layers, versions or recorder.' };
+        putBack(o["panel"] as PanelId); // (one floating at the pointer goes back first)
         box.hidden = typeof o["on"] === "boolean" ? !o["on"] : !box.hidden;
         return { ok: true, what: box.hidden ? "hidden" : "shown" };
       },

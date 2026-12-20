@@ -340,12 +340,95 @@ test.describe("the Painting view", () => {
     await q("rot.canvas", false);
     await expect(p.getByTestId("painting-dial")).toBeHidden();
     expect((await state(p)).pose.angle).toBe(90);
-    // the Layers panel under the pointer, and away on the same key
+  });
+
+  test("panels under the pointer: a panel's key floats it at the pointer and puts it back; a long press puts it back on letting go; pinned with Ctrl+`, its key moves it between the pointer and its pinned place; the three settings", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    await p.mouse.move(mid.x, mid.y);
+    const q = (id: string, down?: boolean): Promise<void> => command(p, "painting.quick", down === undefined ? { id } : { id, down });
+    const pop = p.locator('[data-testid="painting-under"][data-panel="layers"]');
+    const box = async (): Promise<{ x: number; y: number; w: number; h: number }> => {
+      const b = (await pop.boundingBox())!;
+      return { x: Math.round(b.x), y: Math.round(b.y), w: b.width, h: b.height };
+    };
+    const docked = (): Promise<boolean> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { panels: Record<string, boolean> }).panels["layers"] === true);
+    const wasDocked = await docked();
+    // a press: centred on the pointer; the same key: back where it was
+    await q("dock.layers");
+    await expect(pop).toBeVisible();
+    await expect(pop.getByTestId("painting-panel-layers")).toBeVisible();
+    let b = await box();
+    expect(Math.abs(b.x + b.w / 2 - mid.x)).toBeLessThan(2);
+    expect(Math.abs(b.y + b.h / 2 - mid.y)).toBeLessThan(2);
+    await p.keyboard.press("Escape"); // (only its key puts it back)
+    await expect(pop).toBeVisible();
+    await q("dock.layers");
+    await expect(pop).toBeHidden();
+    expect(await docked()).toBe(wasDocked);
+    // held for longer than a moment: back on letting go
     await q("dock.layers", true);
-    await expect(p.getByTestId("painting-under")).toBeVisible();
-    await expect(p.getByTestId("painting-under").getByTestId("painting-panel-layers")).toBeVisible();
-    await q("dock.layers", true);
-    await expect(p.getByTestId("painting-under")).toBeHidden();
+    await expect(pop).toBeVisible();
+    await p.waitForTimeout(450);
+    await q("dock.layers", false);
+    await expect(pop).toBeHidden();
+    // two at once
+    await q("dock.layers");
+    await q("dock.colour");
+    await expect(p.getByTestId("painting-under")).toHaveCount(2);
+    await q("dock.colour");
+    await expect(p.getByTestId("painting-under")).toHaveCount(1);
+    // pinned: the pointer over it and Ctrl+` (its default key)
+    b = await box();
+    await p.mouse.move(b.x + b.w / 2, b.y + 12);
+    await p.keyboard.press("Control+Backquote");
+    await expect(pop).toHaveAttribute("data-pin", "on");
+    const pinned = await box();
+    // its key now brings it to the pointer and takes it back to where it is pinned
+    const far = await screenOf(p, 150, 120);
+    await p.mouse.move(far.x, far.y);
+    await q("dock.layers");
+    await expect(pop).toHaveAttribute("data-pin", "away");
+    b = await box();
+    expect(Math.abs(b.x + b.w / 2 - far.x)).toBeLessThan(2);
+    await q("dock.layers");
+    await expect(pop).toHaveAttribute("data-pin", "on");
+    expect(await box()).toEqual(pinned);
+    // unpinned: the same key over it; its key then puts it back
+    await p.mouse.move(pinned.x + pinned.w / 2, pinned.y + 12);
+    await q("dock.pin");
+    await expect(pop).not.toHaveAttribute("data-pin", /./);
+    await q("dock.layers");
+    await expect(pop).toBeHidden();
+    // Return on leave: once the pointer leaves it, it goes back
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.panelPutBack", true));
+    await p.mouse.move(mid.x, mid.y);
+    await q("dock.layers");
+    b = await box();
+    await p.mouse.move(b.x + b.w / 2, b.y + b.h / 2, { steps: 3 });
+    await p.mouse.move(b.x - 40, b.y + b.h / 2, { steps: 3 });
+    await expect(pop).toBeHidden();
+    // Remember pointer place: it comes back with the pointer where it was in it
+    await p.evaluate(() => (window.__canvastDebug.setSetting("painting.panelPutBack", false), window.__canvastDebug.setSetting("painting.panelRemember", true)));
+    await p.mouse.move(mid.x, mid.y);
+    await q("dock.layers");
+    b = await box();
+    await p.mouse.move(b.x + 30, b.y + 20);
+    await q("dock.layers");
+    await p.mouse.move(mid.x, mid.y);
+    await q("dock.layers");
+    b = await box();
+    expect([Math.round(mid.x - b.x), Math.round(mid.y - b.y)]).toEqual([30, 20]);
+    await q("dock.layers");
+    // Keep inside window: at the window's corner it stays inside
+    await p.evaluate(() => (window.__canvastDebug.setSetting("painting.panelRemember", false), window.__canvastDebug.setSetting("painting.panelKeepInside", true)));
+    await p.mouse.move(2, 2);
+    await q("dock.layers");
+    b = await box();
+    expect([b.x, b.y]).toEqual([0, 0]);
+    await q("dock.layers");
+    await expect(pop).toBeHidden();
   });
 
   test("keys: the original's defaults (6, 4, 5, M, [ ], O, I, D, X, Ctrl+Shift+I); a key given in Settings > Shortcuts works and is kept with the workspace", async ({ app }) => {

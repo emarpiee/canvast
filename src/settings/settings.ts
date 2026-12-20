@@ -239,6 +239,13 @@ export const SETTINGS = {
   "painting.pieActive": { scope: "workspace", default: "#6496e6", validate: colour, effect: "immediate" } as Def<string>,
   /** The pies' colour; empty: the theme's. */
   "painting.pieBackground": { scope: "workspace", default: "", validate: (v: unknown) => (v === "" ? "" : colour(v)), effect: "immediate" } as Def<string>,
+  // panels under the pointer
+  /** The pointer's place in a panel kept for the next time it floats (off: the panel is centred on the pointer). */
+  "painting.panelRemember": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** A floating panel kept inside the window. */
+  "painting.panelKeepInside": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** A floating panel put back (a pinned one back to its place) when the pointer leaves it. */
+  "painting.panelPutBack": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "ui.stylesOpen": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "ui.tagsOpen": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "ui.bookmarksOpen": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,

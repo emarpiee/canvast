@@ -131,6 +131,7 @@ const CARD_STARTS: Partial<Record<SettingKey, string>> = {
   "painting.curvePreset": "Tablet",
   "painting.wheel": "Canvas input",
   "painting.pixelGrid": "Display",
+  "painting.panelRemember": "Panels at pointer",
   "painting.historySize": "Colour",
   "painting.quickPress": "Quick keys",
   "pen.kind": "Drawing",
@@ -267,6 +268,9 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.pieOpacity", label: "Pie opacity", control: { kind: "range", min: 10, max: 100, step: 1, unit: "%" } },
       { key: "painting.pieActive", label: "Pie highlight", help: "The colour of the part of a pie the pointer is on.", control: { kind: "colour" } },
       { key: "painting.pieBackground", label: "Pie colour", help: "Empty: the theme's.", control: { kind: "colour" } },
+      { key: "painting.panelRemember", label: "Remember pointer place", help: "A panel at the pointer comes back with the pointer where it was in it last time. Off: centred on the pointer.", control: { kind: "toggle" } },
+      { key: "painting.panelKeepInside", label: "Keep inside window", help: "A panel at the pointer stays inside the window.", control: { kind: "toggle" } },
+      { key: "painting.panelPutBack", label: "Return on leave", help: "A panel at the pointer goes back when the pointer leaves it; a pinned one goes back to where it is pinned.", control: { kind: "toggle" } },
     ],
   },
   {

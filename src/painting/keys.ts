@@ -134,6 +134,7 @@ export function keyList(stored: string): PaintKey[] {
   for (const pie of pies) list.push(quickKey(pie.id, pie.name, KEY_GROUPS.pies, own[pie.id] ?? left[i++]!, !own[pie.id]));
   for (const f of FIXED) list.push(quickKey(f.id, f.name, KEY_GROUPS.quick, left[i++]!, true));
   for (const p of PANELS) list.push(quickKey(`dock.${p.id}`, `${p.title} under the pointer`, KEY_GROUPS.under, left[i++]!, true));
+  list.push(quickKey("dock.pin", "Pin or unpin the panel under the pointer", KEY_GROUPS.under, "Ctrl+`", false));
   return list;
 }
 

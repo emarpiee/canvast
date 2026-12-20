@@ -4310,6 +4310,10 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-film-line { margin: 0; color: var(--hud-muted); }
 /* the pop-up palette and the pies: a ring at the pen */
 .pt-under { position: fixed; z-index: var(--z-pop); width: min(300px, calc(100vw - var(--sp-8))); max-height: 70vh; overflow: auto; }
+.pt-under .panel-head { cursor: move; }
+/* a pinned floating panel says so in its title, and "*" while it is away from where it is pinned */
+.pt-under[data-pin="on"] .panel-head h2::after { content: "(pin)"; }
+.pt-under[data-pin="away"] .panel-head h2::after { content: "(pin)*"; }
 /* the touch bar: on small screens and touch screens, under the stage */
 .pt-touch { display: none; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); border-top: var(--line-w) solid var(--hud-border); background: var(--hud-bg); overflow-x: auto; }
 .pt-touch .pt-value input[type="range"] { width: calc(var(--size-slider-w) * 0.8); }

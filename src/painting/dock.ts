@@ -70,7 +70,6 @@ export class Dock {
   private readonly holder = document.createElement("div");
   private readonly floatLayer = document.createElement("div");
   private readonly drop = document.createElement("div");
-  private peeked: { id: string; pop: HTMLElement } | null = null;
 
   constructor(private readonly o: DockOptions, json: string) {
     for (const p of o.panels) this.byId.set(p.id, p);
@@ -533,35 +532,5 @@ export class Dock {
     this.render();
     for (const id of ids) this.o.shown?.(id);
     this.changed();
-  }
-
-  // ---- a panel under the pointer for a moment (the panel pie)
-
-  /** Show a panel at the pointer until the pointer leaves it; it then goes back to its place (or stays hidden, as it was). */
-  peek(id: string, x: number, y: number): void {
-    const p = this.byId.get(id);
-    if (!p) return;
-    this.unpeek();
-    const pop = document.createElement("div");
-    pop.className = "pt-under";
-    pop.dataset["testid"] = "painting-under";
-    const root = this.o.root.getBoundingClientRect();
-    pop.style.left = `${clamp(x - root.left - 140, 8, root.width - 300)}px`;
-    pop.style.top = `${clamp(y - root.top - 24, 8, root.height - 200)}px`;
-    const title = document.createElement("div");
-    title.className = "pt-under-title";
-    title.textContent = p.title;
-    pop.append(title, p.el);
-    this.o.root.append(pop);
-    this.peeked = { id, pop };
-    this.o.shown?.(id);
-    // view-state: (the panel goes back to its place once the pointer leaves it)
-    pop.addEventListener("pointerleave", () => this.unpeek());
-  }
-  unpeek(): void {
-    if (!this.peeked) return;
-    this.peeked.pop.remove();
-    this.peeked = null;
-    this.render();
   }
 }
