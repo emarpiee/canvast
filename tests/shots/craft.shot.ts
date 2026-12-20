@@ -46,6 +46,7 @@ const CAT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path
 const STILL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 340"><rect x="0" y="250" width="600" height="90" fill="#c9b9a0"/><circle cx="190" cy="185" r="70" fill="#d9a62e"/><rect x="320" y="120" width="140" height="140" fill="#9aa7b4"/></svg>`;
 
 test("pen-kinds", async ({ scene: s }) => {
+  test.setTimeout(240_000); // (nine strokes and nine labels drawn one by one: about a minute alone, past two beside the film pictures in a run of all)
   await s.look({ theme: "light", hue: 30, pattern: "dots" });
   await s.fonts();
   await s.canvas("Pens");

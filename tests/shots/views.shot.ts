@@ -234,8 +234,8 @@ test("zip-view", async ({ scene: s }) => {
   if ((await row.count()) === 1) await row.first().dblclick(); // (its folder: opened)
   await expect(row).toHaveCount(5);
   // (the two studies wanted, picked: Import takes them)
-  await row.filter({ hasText: "portrait_scarf" }).first().click();
-  await row.filter({ hasText: "curly_profile" }).first().click({ modifiers: ["Control"] });
+  await row.filter({ hasText: "timofei_rudenko" }).first().click();
+  await row.filter({ hasText: "oscar_isaac" }).first().click({ modifiers: ["Control"] });
   await expect(s.p.locator('[data-testid="archive-row"][aria-selected="true"]')).toHaveCount(2);
   await s.settle(800);
   // (the view's bar, its path and the files: what the picture is about; the details beside it are the Library's)
