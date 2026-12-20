@@ -26,6 +26,15 @@ async function place(app: App, name: string): Promise<Pic> {
 const itemNames = async (p: Page): Promise<string[]> => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.map((e) => e.name).filter((n) => n !== "photocraft-presets.zip").sort();
 
 /** Whether this browser can draw PhotoCraft (it needs WebGPU or WebGL2: a test machine's headless Firefox has neither). */
+// DEBUG (temporary): what the page showed when a test failed, printed for a reader of the log
+test.afterEach(async ({ app }, info) => {
+  if (info.status === info.expectedStatus) return;
+  const p = app.page;
+  const shot = await p.screenshot({ type: "jpeg", quality: 40 }).catch(() => null);
+  if (shot) console.log(`DEBUGSHOT ${info.title.slice(0, 30)} ${shot.toString("base64")}`);
+  console.log(`DEBUGTEXT ${JSON.stringify((await p.evaluate(() => document.body.innerText.slice(0, 600)).catch(() => "")))}`);
+});
+
 const canDraw = (p: Page): Promise<boolean> => p.evaluate(() => !!(navigator as Navigator & { gpu?: unknown }).gpu || !!document.createElement("canvas").getContext("webgl2"));
 
 /**
