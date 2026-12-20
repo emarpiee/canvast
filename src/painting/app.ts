@@ -7,6 +7,8 @@ import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { Stabilizer, cleanPoints, type StrokePoint } from "./stroke";
 import { type Done } from "./ops";
+import { createQuick, type QuickItem } from "./quick";
+import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
 
 /**
  * The painting tool's view and panels. It knows nothing of the app around it: what it needs of its host is in `PaintingHost` (icons,
@@ -14,14 +16,7 @@ import { type Done } from "./ops";
  * the host (`runCommand`), which runs it as the command `painting.<action>` and calls `act` back: so what the person does and what a
  * macro or an outside caller does is the same thing.
  */
-export type PanelId = "brushes" | "colour" | "layers" | "versions" | "recorder";
-export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right" }> = [
-  { id: "brushes", title: "Brushes", side: "left" },
-  { id: "colour", title: "Colour", side: "left" },
-  { id: "layers", title: "Layers", side: "right" },
-  { id: "versions", title: "Versions", side: "right" },
-  { id: "recorder", title: "Timelapse", side: "right" },
-];
+export { PANELS, type PanelId } from "./keys";
 
 export interface PaintingHost {
   /** Run an action as its command (`painting.<action>`); it comes back to `act`. */
@@ -30,8 +25,18 @@ export interface PaintingHost {
   icon(name: string): string;
   /** The colour picker, in `el`, showing `value`; `pick` is told the colour chosen. Gives back a way to show another colour in it. */
   colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void): (hex: string) => void;
-  /** A panel shown under the pointer for a moment (from the panel pie). */
-  panelHere(id: PanelId, x: number, y: number): void;
+  /** A panel shown under the pointer (client px) until it is put back; gives back what holds it. */
+  panelHere(id: PanelId, x: number, y: number): HTMLElement | null;
+  putBack(): void;
+  /** A setting of the tool kept by the host (`pieScale`, `quickPress`, `wheel`… without "painting."), and being told when one changes. */
+  setting(name: string): unknown;
+  onSetting(fn: (name: string) => void): void;
+  /** The tool's keys changed (a pie was made or deleted): the host lists them again. */
+  keysChanged(): void;
+  /** Keep the quick keys as edited (the pies). */
+  keepQuick(json: string): void;
+  /** Change one of the tool's settings (the pressure curve becomes Custom when it is drawn). */
+  keepSetting(name: string, value: unknown): void;
   /** What the tool keeps between sessions (its brushes, colours, curve), and keeping it. */
   prefs(): string;
   keepPrefs(json: string): void;
@@ -52,8 +57,19 @@ interface Prefs {
   curve: Curve;
   stabilizer: number;
   every: number;
+  /** Each brush's blending mode and tip turn, when not the default. */
+  blends: Record<string, BlendMode>;
+  angles: Record<string, number>;
+  /** The brush chosen before this one (/ goes back to it). */
+  last: string;
 }
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4 };
+/** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
+const CURVES: Record<string, Curve> = {
+  linear: DEFAULT_CURVE,
+  soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
+  firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
+};
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft" };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 function readPrefs(raw: string): Prefs {
@@ -68,26 +84,52 @@ function readPrefs(raw: string): Prefs {
       opacities: nums(o.opacities, 0.01, 1),
       colour: typeof o.colour === "string" && HEX.test(o.colour) ? o.colour : DEFAULT_PREFS.colour,
       second: typeof o.second === "string" && HEX.test(o.second) ? o.second : DEFAULT_PREFS.second,
-      recent: Array.isArray(o.recent) ? o.recent.filter((c): c is string => typeof c === "string" && HEX.test(c)).slice(0, 12) : [],
+      recent: Array.isArray(o.recent) ? o.recent.filter((c): c is string => typeof c === "string" && HEX.test(c)).slice(0, 40) : [],
       curve: (old ? null : cleanCurve(o.curve)) ?? DEFAULT_CURVE,
       stabilizer: !old && typeof o.stabilizer === "number" && o.stabilizer >= 0 && o.stabilizer <= 1 ? o.stabilizer : DEFAULT_PREFS.stabilizer,
       every: typeof o.every === "number" && o.every >= 1 && o.every <= 64 ? Math.round(o.every) : DEFAULT_PREFS.every,
+      blends: Object.fromEntries(Object.entries(typeof o.blends === "object" && o.blends ? o.blends : {}).filter(([k, v]) => brushById(k) && (BLEND_MODES as readonly string[]).includes(v as string))) as Record<string, BlendMode>,
+      angles: nums(o.angles, 0, 360),
+      last: typeof o.last === "string" && brushById(o.last) ? o.last : DEFAULT_PREFS.last,
     };
   } catch {
     return { ...DEFAULT_PREFS };
   }
 }
 
-export type Tool = "brush" | "rect" | "ellipse" | "lasso";
+export type Tool = "brush" | "picker" | "pan" | "rect" | "ellipse" | "lasso";
 const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string }> = [
-  { id: "brush", name: "Brush", icon: "penBrush", key: "B" },
-  { id: "rect", name: "Rectangle select", icon: "boxSelect", key: "R" },
-  { id: "ellipse", name: "Ellipse select", icon: "circleDashed", key: "J" },
-  { id: "lasso", name: "Freehand select", icon: "lassoSelect", key: "L" },
+  { id: "brush", name: "Freehand brush", icon: "penBrush", key: "B" },
+  { id: "picker", name: "Colour sampler", icon: "pipette", key: "P" },
+  { id: "pan", name: "Pan", icon: "hand", key: "Space" },
+  { id: "rect", name: "Rectangular selection", icon: "boxSelect", key: "Ctrl+R" },
+  { id: "ellipse", name: "Elliptical selection", icon: "circleDashed", key: "J" },
+  { id: "lasso", name: "Freehand selection", icon: "lassoSelect", key: "" },
 ];
-/** The brushes on the brush pie, the first eight. */
-const PIE_BRUSHES = ["round-hard", "round-soft", "pencil", "ink", "airbrush", "wet", "smear", "blur"];
-const OPACITY_STEPS = [1, 0.7, 0.5, 0.3];
+/** The actions a pie of actions can hold: what each is called, its icon, and what it runs. */
+const PIE_ACTIONS: ReadonlyArray<{ id: string; name: string; icon: string; does: [PaintingAction, Record<string, unknown>?] | "alphaLock" | "layerVisible" | "layerInherit" | "layerLock" }> = [
+  { id: "mirror", name: "Mirror view", icon: "mirrorView", does: ["mirror"] },
+  { id: "eraser", name: "Eraser mode", icon: "eraser", does: ["eraser"] },
+  { id: "alphaLock", name: "Preserve alpha", icon: "lock", does: "alphaLock" },
+  { id: "rotateReset", name: "Reset rotation", icon: "straighten", does: ["rotateReset"] },
+  { id: "fit", name: "Fit to window", icon: "maximize", does: ["fit"] },
+  { id: "actualSize", name: "Zoom to 100%", icon: "imageUpscale", does: ["actualSize"] },
+  { id: "checkpoint", name: "Save checkpoint", icon: "bookmarkPlus", does: ["checkpoint"] },
+  { id: "record", name: "Timelapse", icon: "film", does: ["record"] },
+  { id: "save", name: "Save painting", icon: "save", does: ["save"] },
+  { id: "selectAll", name: "Select all", icon: "selectAll", does: ["selectAll"] },
+  { id: "selectNone", name: "Deselect", icon: "circleSlash", does: ["selectNone"] },
+  { id: "selectInvert", name: "Invert selection", icon: "arrowLeftRight", does: ["selectInvert"] },
+  { id: "layerNew", name: "Add paint layer", icon: "squarePlus", does: ["layerNew"] },
+  { id: "layerDuplicate", name: "Duplicate layer", icon: "copyPlus", does: ["layerDuplicate"] },
+  { id: "layerMerge", name: "Merge down", icon: "merge", does: ["layerMerge"] },
+  { id: "layerVisible", name: "Toggle layer visibility", icon: "eye", does: "layerVisible" },
+  { id: "layerInherit", name: "Toggle inherit alpha", icon: "layers", does: "layerInherit" },
+  { id: "layerLock", name: "Toggle layer lock", icon: "lock", does: "layerLock" },
+  { id: "swap", name: "Swap colours", icon: "arrowLeftRight", does: ["swap"] },
+  { id: "clear", name: "Clear", icon: "eraser", does: ["clear"] },
+  { id: "fill", name: "Fill", icon: "paintBucket", does: ["fill"] },
+];
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
@@ -188,7 +230,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <button type="button" class="pt-btn" data-hold-erase aria-label="Hold to erase" title="Hold to erase">${I("eraser")}</button>
       <label class="pt-value"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"></label>
       <label class="pt-value"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"></label>
-      ${actBtn("palette")}
+      <button type="button" class="pt-btn" data-touch-pie aria-label="Brush pie" title="Brush pie: slide to a brush and lift">${I("penBrush")}</button>
     </div>`;
   const surface = root.querySelector<HTMLCanvasElement>("[data-surface]")!;
   const stage = root.querySelector<HTMLElement>("[data-stage]")!;
@@ -364,7 +406,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     panels.colour.querySelector<HTMLElement>("[data-recent]")!.innerHTML = prefs.recent.map((c) => `<button type="button" class="pt-chip" data-hex="${c}" style="--pt-swatch:${c}" aria-label="${c}" title="${c}"></button>`).join("");
   }
   const used = (hex: string): void => {
-    prefs.recent = [hex, ...prefs.recent.filter((c) => c !== hex)].slice(0, 12);
+    prefs.recent = [hex, ...prefs.recent.filter((c) => c !== hex)].slice(0, Number(host.setting("historySize") ?? 20) || 20);
   };
 
   // layers
@@ -847,7 +889,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let strokeCount = 0;
   let penSeen = 0;
   const pressureOf = (e: PointerEvent): number => (e.pointerType === "pen" ? clamp(e.pressure, 0, 1) : 1);
-  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, erase: eraser, curve: prefs.curve });
+  const curveNow = (): Curve => CURVES[String(host.setting("curvePreset") ?? "linear")] ?? prefs.curve;
+  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, erase: eraser, curve: curveNow(), blend: blendOf(brush()), angle: angleOf(brush()) });
 
   function startStroke(e: PointerEvent): void {
     const p = painting;
@@ -923,16 +966,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return;
       }
       if (touches.size > 2) return;
-      // a long press with one finger: the brush pie
+      // a long press with one finger: the brush pie (lifting the finger picks)
       hold = window.setTimeout(() => {
         if (live && live.s.points.length < 4) {
           cancelStroke();
-          openPie("brushes", e.clientX, e.clientY, true);
+          quick.openPie("pie.brushes", e.clientX, e.clientY);
         }
       }, 550);
     }
-    if (e.button === 2) return;
-    if (e.button === 1 || space) {
+    if (e.button === 2) {
+      // the right button: the pie Settings > Painting names, at the pointer; letting go of the button picks
+      const id = String(host.setting("rightClick") ?? "pie.brushes");
+      if (id !== "none") quick.openPie(id, e.clientX, e.clientY);
+      capture(e.pointerId);
+      return;
+    }
+    if (e.button === 1 || space || (tool === "pan" && e.button === 0)) {
       const r = space && e.shiftKey ? { a0: Math.atan2(e.clientY - stageMid().y, e.clientX - stageMid().x), start: pose.angle } : undefined;
       pan = { x: e.clientX, y: e.clientY, cx: pose.cx, cy: pose.cy, ...(r ? { rotate: r } : {}) };
       capture(e.pointerId);
@@ -941,7 +990,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (e.button !== 0) return;
     capture(e.pointerId);
-    if (tool === "brush" && e.altKey && !e.shiftKey) {
+    if (tool === "picker" || (tool === "brush" && e.altKey && !e.shiftKey)) {
       const [x, y] = toPainting(e.clientX, e.clientY);
       host.runCommand("pickColour", { x, y });
       return;
@@ -953,6 +1002,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tool === "brush") return startStroke(e);
     selectMode = e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace";
+    if (tool !== "rect" && tool !== "ellipse" && tool !== "lasso") return;
     shape = { kind: tool, pts: [toPainting(e.clientX, e.clientY)] };
     syncValues();
   });
@@ -1009,6 +1059,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   const up = (e: PointerEvent): void => {
     clearTimeout(hold);
+    if (e.button === 2 || (e.pointerType === "touch" && quick.showing().startsWith("pie."))) {
+      // (the right button or the finger let go over a pie: it picks)
+      quick.release();
+      if (e.button === 2) return;
+    }
     if (e.pointerType === "touch") {
       const wasPinch = pinch;
       touches.delete(e.pointerId);
@@ -1083,21 +1138,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
     pose.cy += py - qy;
     redraw();
   }
-  // view-state: (the wheel zooms the view at the pointer; Shift turns it)
+  // view-state: (the wheel zooms the view at the pointer, or moves it (Settings > Painting); Ctrl+wheel zooms; Shift turns it)
   surface.addEventListener("wheel", (e) => {
     e.preventDefault();
     if (e.shiftKey && !e.ctrlKey) {
       pose.angle = (((pose.angle + Math.sign(e.deltaY || e.deltaX) * 5) % 360) + 360) % 360;
       return redraw();
     }
+    if (host.setting("wheel") === "pan" && !e.ctrlKey) {
+      const k = new DOMMatrix().rotate(pose.angle).scale(pose.zoom * (pose.mirror ? -1 : 1), pose.zoom).inverse();
+      const d = k.transformPoint(new DOMPoint(e.deltaX, e.deltaY)), o = k.transformPoint(new DOMPoint(0, 0));
+      pose.cx += d.x - o.x;
+      pose.cy += d.y - o.y;
+      return redraw();
+    }
     zoomAt(Math.exp(-clamp(e.deltaY, -120, 120) * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX, e.clientY);
   }, { passive: false });
-  // commands: painting.palette (right-click opens the pop-up palette at the pen)
-  surface.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    lastPointer = { x: e.clientX, y: e.clientY };
-    host.runCommand("palette");
-  });
+  // view-state: (the right button opens a pie instead of the browser's menu)
+  surface.addEventListener("contextmenu", (e) => e.preventDefault());
   let lastPointer = { x: 0, y: 0 };
   // view-state: (where the pointer is, for what opens at it)
   root.addEventListener("pointermove", (e) => (lastPointer = { x: e.clientX, y: e.clientY }));
@@ -1109,98 +1167,148 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // commands: painting.eraser (off when let go)
   holdErase.addEventListener("pointerup", () => host.runCommand("eraser", { on: false }));
 
-  // ---- pies and the pop-up palette
-  const ring = document.createElement("div");
-  ring.className = "pt-ring";
-  ring.hidden = true;
-  ring.dataset["testid"] = "painting-ring";
-  root.append(ring);
-  type Slice = { label: string; icon?: string; pic?: Canvas; swatch?: string; bare?: boolean; run: () => void; command: string };
-  let slices: Slice[] = [];
-  let pieAt = { x: 0, y: 0 };
-  let pieKind = "";
-  let chosen = -1;
-  function openRing(kind: string, x: number, y: number, list: Slice[], centre = ""): void {
-    slices = list;
-    pieKind = kind;
-    chosen = -1;
-    const r = root.getBoundingClientRect();
-    pieAt = { x: clamp(x, r.left + 165, r.right - 165), y: clamp(y, r.top + 165, r.bottom - 165) };
-    const radius = kind === "palette" ? 122 : Math.max(100, list.length * 14);
-    ring.style.left = `${pieAt.x - r.left}px`;
-    ring.style.top = `${pieAt.y - r.top}px`;
-    ring.dataset["kind"] = kind;
-    ring.innerHTML = `<div class="pt-ring-centre">${centre}</div>${list.map((s, i) => {
-      const a = (i / list.length) * Math.PI * 2 - Math.PI / 2;
-      return `<button type="button" class="pt-slice${s.bare ? " is-bare" : ""}" data-slice="${i}" style="--pt-x:${(Math.cos(a) * radius).toFixed(1)}px;--pt-y:${(Math.sin(a) * radius).toFixed(1)}px${s.swatch ? `;--pt-swatch:${s.swatch}` : ""}" aria-label="${esc(s.label)}" title="${esc(s.label)}">${s.icon ? I(s.icon) : ""}${s.bare ? "" : `<span>${esc(s.label)}</span>`}</button>`;
-    }).join("")}`;
-    list.forEach((s, i) => s.pic && ring.querySelector(`[data-slice="${i}"]`)?.prepend(s.pic));
-    ring.hidden = false;
+  // ---- quick keys: the pies, cycling keys, trackers, held keys, the rotation dial and the panels under the pointer
+  const blendOf = (b: Brush): BlendMode => prefs.blends[b.id] ?? "normal";
+  const angleOf = (b: Brush): number => prefs.angles[b.id] ?? 0;
+  const activeNode = (): LayerMeta | undefined => painting?.all().find((n) => n.id === painting?.active);
+  const quick = createQuick({
+    root,
+    icon: I,
+    setting: (n) => host.setting(n),
+    catalogue: (kind): QuickItem[] => {
+      switch (kind) {
+        case "brush":
+          return STARTER_BRUSHES.map((b) => ({ value: b.id, label: b.name, pic: () => brushPreview(b, 64, 64) }));
+        case "tool":
+          return TOOLS.map((t) => ({ value: t.id, label: t.name, icon: t.icon }));
+        case "blend":
+        case "layerBlend":
+          return BLEND_MODES.filter((m) => kind === "layerBlend" || m !== "erase").map((m) => ({ value: m, label: BLEND_NAMES[m], text: BLEND_NAMES[m] }));
+        case "action":
+          return PIE_ACTIONS.map((x) => ({ value: x.id, label: x.name, icon: x.icon }));
+        case "colour":
+          return [...new Set([...prefs.recent, prefs.colour, prefs.second, "#000000", "#ffffff"])].map((c) => ({ value: c, label: c, swatch: c }));
+        case "opacity":
+          return [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 5].map((v) => ({ value: String(v), label: `${v}%`, text: `${v}%` }));
+        case "size":
+          return [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 120, 160, 200, 300, 500, 1000].map((v) => ({ value: String(v), label: `${v} px`, text: String(v) }));
+      }
+    },
+    current: (kind) => {
+      switch (kind) {
+        case "brush":
+          return prefs.brush;
+        case "tool":
+          return tool;
+        case "blend":
+          return blendOf(brush());
+        case "colour":
+          return prefs.colour;
+        case "opacity":
+          return String(Math.round(opacityOf(brush()) * 100));
+        case "size":
+          return String(Math.round(sizeOf(brush())));
+        default:
+          return "";
+      }
+    },
+    pick: (kind, v) => {
+      if (kind === "brush") host.runCommand("brush", { id: v });
+      else if (kind === "tool") host.runCommand("tool", { tool: v });
+      else if (kind === "blend") host.runCommand("blend", { mode: v });
+      else if (kind === "layerBlend") host.runCommand("layerBlendNew", { mode: v });
+      else if (kind === "colour") host.runCommand("colour", { hex: v });
+      else if (kind === "opacity") host.runCommand("opacity", { value: Number(v) / 100 });
+      else if (kind === "size") host.runCommand("size", { px: Number(v) });
+      else if (kind === "action") {
+        const x = PIE_ACTIONS.find((q) => q.id === v);
+        const n = activeNode();
+        if (!x) return;
+        if (x.does === "alphaLock") n && host.runCommand("layerSet", { alphaLock: !n.alphaLock });
+        else if (x.does === "layerVisible") n && host.runCommand("layerSet", { visible: !n.visible });
+        else if (x.does === "layerInherit") n && host.runCommand("layerSet", { inherit: !n.inherit });
+        else if (x.does === "layerLock") n && host.runCommand("layerSet", { locked: !n.locked });
+        else host.runCommand(x.does[0], x.does[1] ?? {});
+      }
+    },
+    get: (n) => (n === "size" ? sizeOf(brush()) : n === "opacity" ? opacityOf(brush()) : n === "zoom" ? pose.zoom : n === "angle" ? pose.angle : angleOf(brush())),
+    set: (n, v, done) => {
+      if (n === "size") {
+        if (done) host.runCommand("size", { px: v });
+        else {
+          prefs.sizes[prefs.brush] = clamp(Math.round(v * 10) / 10, 1, 1000);
+          syncValues();
+          redrawOver();
+        }
+      } else if (n === "opacity") {
+        if (done) host.runCommand("opacity", { value: v });
+        else {
+          prefs.opacities[prefs.brush] = clamp(v, 0.01, 1);
+          syncValues();
+        }
+      } else if (n === "zoom") zoomAt(v / pose.zoom, lastPointer.x, lastPointer.y);
+      else if (n === "angle") {
+        pose.angle = ((v % 360) + 360) % 360;
+        redraw();
+      } else if (done) host.runCommand("brushAngle", { degrees: v });
+      else prefs.angles[prefs.brush] = v;
+    },
+    undo: (steps) => {
+      for (let i = 0; i < Math.abs(steps); i++) host.runCommand(steps > 0 ? "undo" : "redo");
+    },
+    layers: () => painting?.all().filter((n) => n.kind === "paint").map((n) => n.id) ?? [],
+    activeLayer: () => painting?.active ?? "",
+    pickLayer: (id) => host.runCommand("layerPick", { layer: id }),
+    isolate: (on) => {
+      const p = painting;
+      if (!p) return;
+      p.peek = on ? new Set(p.all().filter((n) => n.kind === "paint" && n.id !== p.active).map((n) => n.id)) : new Set();
+      p.recompose(null);
+    },
+    flag: (f) => (f === "eraser" ? eraser : !!activeNode()?.alphaLock),
+    setFlag: (f, on) => (f === "eraser" ? host.runCommand("eraser", { on }) : host.runCommand("layerSet", { alphaLock: on })),
+    preview: (what, on) => {
+      const p = painting;
+      if (!p) return;
+      if (!on) p.peek = new Set();
+      else if (what === "active") p.peek = new Set([p.active]);
+      else {
+        // the layers above the active one hidden: what is under it shows (painting still works)
+        const order = p.all().filter((n) => n.kind === "paint").map((n) => n.id), i = order.indexOf(p.active);
+        p.peek = new Set(order.slice(0, Math.max(0, i)));
+      }
+      p.recompose(null);
+    },
+    panelUnder: (id, x, y) => host.panelHere(id as PanelId, x, y),
+    panelBack: () => host.putBack(),
+    stored: () => host.setting("quick") as string,
+    keep: (json) => host.keepQuick(json),
+    piesChanged: () => host.keysChanged(),
+    say: (t) => host.say(t),
+  }, STARTER_BRUSHES.map((b) => b.id));
+
+  /** Every key of the tool: the fixed ones, then one for each quick key (pies, the person's pies too), as the host lists them. */
+  function allKeys(): PaintKey[] {
+    return keyList(String(host.setting("quick") ?? ""));
   }
-  const closeRing = (): void => {
-    const had = ring.contains(document.activeElement);
-    ring.hidden = true;
-    pieKind = "";
-    if (had && shown) surface.focus({ preventScroll: true });
+  let keyTable = new Map<string, PaintKey>();
+  const tableKeys = (): void => void (keyTable = new Map(allKeys().map((k) => [k.key, k] as const)));
+  tableKeys();
+  host.onSetting((n) => n === "quick" && tableKeys());
+  /** A key event as the keymap writes it ("Ctrl+Shift+A", "PageUp", "+"), so that a key it sends on is found in the table. */
+  const comboOf = (e: KeyboardEvent): string => {
+    const k = e.key;
+    if (["Control", "Shift", "Alt", "Meta", "AltGraph"].includes(k)) return "";
+    let key = k === " " ? "Space" : k.length === 1 ? k.toUpperCase() : k;
+    if (e.altKey && /^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+    else if (e.altKey && /^Digit[0-9]$/.test(e.code)) key = e.code.slice(5);
+    const shiftable = /^[A-Z0-9]$/.test(key) || key.length > 1;
+    return [e.ctrlKey || e.metaKey ? "Ctrl" : "", e.altKey ? "Alt" : "", e.shiftKey && shiftable ? "Shift" : "", key].filter(Boolean).join("+");
   };
-  function pieHover(x: number, y: number): void {
-    const dx = x - pieAt.x, dy = y - pieAt.y;
-    chosen = Math.hypot(dx, dy) < 30 ? -1 : Math.round((((Math.atan2(dy, dx) + Math.PI / 2) / (Math.PI * 2)) * slices.length + slices.length) % slices.length) % slices.length;
-    for (const b of ring.querySelectorAll<HTMLElement>("[data-slice]")) b.classList.toggle("is-chosen", Number(b.dataset["slice"]) === chosen);
-  }
-  const brushSlices = (): Slice[] => PIE_BRUSHES.map((id) => brushById(id)!).map((b) => ({ label: b.name, pic: brushPreview(b, 72, 24), run: () => host.runCommand("brush", { id: b.id }), command: "painting.brush" }));
-  const panelSlices = (): Slice[] => PANELS.map((p) => ({ label: p.title, icon: ({ brushes: "penBrush", colour: "palette", layers: "layers", versions: "history", recorder: "film" } as const)[p.id], run: () => host.runCommand("panel", { panel: p.id }), command: "painting.panel" }));
-  function openPie(kind: "brushes" | "panels", x: number, y: number, touch = false): void {
-    openRing(kind, x, y, kind === "brushes" ? brushSlices() : panelSlices(), touch ? "Slide and lift" : "");
-  }
-  function openPalette(x: number, y: number): void {
-    const list = STARTER_BRUSHES.map((b) => ({ label: b.name, pic: brushPreview(b, 56, 22), bare: true, run: () => host.runCommand("brush", { id: b.id }), command: "painting.brush" }));
-    const recent = prefs.recent.slice(0, 8);
-    const view = ([["rotateLeft", "rotateCcw", "Turn left"], ["mirror", "mirrorView", "Mirror"], ["rotateRight", "rotateCwSquare", "Turn right"], ["fit", "maximize", "Fit"]] as const)
-      .map(([act, icon, label]) => `<button type="button" class="pt-btn" data-ring-act="${act}" aria-label="${label}" title="${label}">${I(icon)}</button>`).join("");
-    openRing("palette", x, y, list, `<div class="pt-ring-colours"><span class="pt-swatch is-main" style="--pt-swatch:${prefs.colour}"></span>${recent.map((c) => `<button type="button" class="pt-chip" data-ring-hex="${c}" style="--pt-swatch:${c}" aria-label="${c}" title="${c}"></button>`).join("")}</div><div class="pt-ring-view">${view}</div>`);
-    ring.querySelector(`[data-slice="${STARTER_BRUSHES.findIndex((b) => b.id === prefs.brush)}"]`)?.classList.add("is-current");
-  }
-  // commands: the chosen slice's command, painting.colour (a colour of the palette)
-  ring.addEventListener("click", (e) => {
-    const t = e.target as HTMLElement;
-    const act = t.closest<HTMLElement>("[data-ring-act]")?.dataset["ringAct"];
-    if (act) {
-      host.runCommand(act as PaintingAction);
-      return closeRing();
-    }
-    const hex = t.closest<HTMLElement>("[data-ring-hex]")?.dataset["ringHex"];
-    if (hex) {
-      host.runCommand("colour", { hex });
-      return closeRing();
-    }
-    const i = t.closest<HTMLElement>("[data-slice]")?.dataset["slice"];
-    if (i === undefined) return;
-    const s = slices[Number(i)];
-    closeRing();
-    s?.run();
-  });
-  // view-state: (a press outside the palette closes it)
-  document.addEventListener("pointerdown", (e) => {
-    if (!ring.hidden && !ring.contains(e.target as Node) && pieKind === "palette") closeRing();
-  }, true);
-  // view-state: (a slice is chosen by moving toward it while the key or the finger is held)
-  document.addEventListener("pointermove", (e) => {
-    if (!ring.hidden && pieKind !== "palette") pieHover(e.clientX, e.clientY);
-  });
-  // commands: the slice moved to, when the finger is lifted (a long press's pie)
-  document.addEventListener("pointerup", () => {
-    if (ring.hidden || pieKind === "palette" || heldKey) return;
-    const s = slices[chosen];
-    closeRing();
-    s?.run();
-  });
+  /** Keys that repeat while held (a size, a zoom, a turn); the rest act once. */
+  const REPEATS = new Set(["sizeStep", "opacityStep", "shade", "zoomIn", "zoomOut", "rotateLeft", "rotateRight", "layerStep"]);
 
   // ---- keys
-  let heldKey = "";
-  let eDown = 0;
-  let oDown = 0;
-  const KEY_ACTS: Record<string, PaintingAction> = { "4": "rotateLeft", "6": "rotateRight", "5": "rotateReset", m: "mirror", "0": "fit", "1": "actualSize", "+": "zoomIn", "=": "zoomIn", "-": "zoomOut", x: "swap", delete: "clear", backspace: "clear" };
   /** Whether a key is the view's: while it is shown, wherever the focus is but in a field, a dialog or a menu of the page's. */
   const ours = (e: KeyboardEvent): boolean => {
     const t = e.target as HTMLElement | null;
@@ -1212,86 +1320,73 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (t.closest?.("dialog, .pop-menu, .lib-pick")) return false;
     return root.contains(t) || t === document.body || !t.closest?.("#nav, .layers-panel, #notices, [role=dialog]");
   };
-  // commands: painting.<action> (each key runs its action), the pies' commands when their key is let go
+  // commands: painting.<action> (each key runs its action, as Settings > Shortcuts binds it), painting.quick (a quick key pressed)
   document.addEventListener("keydown", (e) => {
     if (!ours(e)) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     e.stopPropagation();
-    if (k === " ") {
+    if (k === " " && !mod) {
       space = true;
       e.preventDefault();
       return;
     }
     if (k === "escape") {
-      // view-state: (Escape closes the palette or a pie, and drops a selection being drawn)
-      if (!ring.hidden) closeRing();
+      // view-state: (Escape closes a pie or a panel under the pointer, and drops a selection being drawn)
+      quick.close();
       if (shape) {
         shape = null;
-        redraw();
+        redrawOver();
       }
       return;
     }
+    // (undo, redo and saving keep their keys: the app's own)
     if (mod && k === "z") host.runCommand(e.shiftKey ? "redo" : "undo");
     else if (mod && k === "y") host.runCommand("redo");
     else if (mod && k === "s") host.runCommand(e.altKey ? "checkpoint" : "save");
-    else if (mod && k === "a") host.runCommand(e.shiftKey ? "selectNone" : "selectAll");
-    else if (mod && k === "i") host.runCommand("selectInvert");
-    else if (mod && k === "j") host.runCommand("layerDuplicate");
-    else if (mod && k === "e") host.runCommand("layerMerge");
-    else if (mod && k === "g") host.runCommand("layerGroup");
-    else if (mod && e.shiftKey && k === "n") host.runCommand("layerNew");
-    else if (mod && k === "]") host.runCommand("layerUp");
-    else if (mod && k === "[") host.runCommand("layerDown");
-    else if (mod) return;
-    else if (e.repeat) {
-      /* held keys act once */
-    } else if (k === "e") {
-      eDown = Date.now();
-      host.runCommand("eraser", {});
-    } else if (k === "o") oDown = Date.now();
-    else if (k === "q" || k === "w") {
-      heldKey = k;
-      openPie(k === "q" ? "brushes" : "panels", lastPointer.x, lastPointer.y);
-    } else if (k === "h") {
-      // Peek: the painting without the active layer while held
-      if (painting) {
-        painting.peek = new Set([painting.active]);
-        painting.recompose(null);
+    else {
+      const pk = keyTable.get(comboOf(e));
+      if (!pk) return;
+      if (e.repeat && !(pk.action && REPEATS.has(pk.action))) return void e.preventDefault();
+      if (pk.action) host.runCommand(pk.action, { ...(pk.options ?? {}) });
+      else {
+        held.add(pk.id);
+        host.runCommand("quick", { id: pk.id, down: true });
       }
-    } else if (k === "[" || k === "]") host.runCommand("size", { px: clamp(Math.round(sizeOf(brush()) * (k === "]" ? 1.15 : 1 / 1.15) * 10) / 10, 1, 1000) });
-    else if (k === "b" || k === "r" || k === "j" || k === "l") host.runCommand("tool", { tool: { b: "brush", r: "rect", j: "ellipse", l: "lasso" }[k] });
-    else if (k === "backspace" && e.shiftKey) host.runCommand("fill");
-    else if (KEY_ACTS[k]) host.runCommand(KEY_ACTS[k]!);
-    else return;
+    }
     e.preventDefault();
   });
-  // commands: painting.eraser (E held: back when let go), painting.opacityCycle (O tapped), the pie's slice (its key let go)
+  // commands: painting.quick (a quick key let go: a pie picks, a held key lets go)
   document.addEventListener("keyup", (e) => {
     if (!shown) return;
-    const k = e.key.toLowerCase();
-    if (k === " ") space = false;
-    if (k === "e" && eDown && Date.now() - eDown > 300) host.runCommand("eraser", {});
-    if (k === "e") eDown = 0;
-    if (k === "o" && oDown) {
-      host.runCommand("opacityCycle", Date.now() - oDown > 500 ? { first: true } : {});
-      oDown = 0;
-    }
-    if (k === "h" && painting?.peek.size) {
-      painting.peek = new Set();
-      painting.recompose(null);
-    }
-    if (heldKey === k) {
-      heldKey = "";
-      const s = slices[chosen];
-      closeRing();
-      s?.run();
+    if (e.key === " ") space = false;
+    // (a key let go is found by its key alone: the modifiers may have come up first)
+    const c = comboOf(e);
+    const pk = keyTable.get(c) ?? [...keyTable.values()].find((x) => !x.action && x.key.split("+").pop() === c.split("+").pop() && (quick.showing() !== "" || held.has(x.id)));
+    if (pk && !pk.action && held.has(pk.id)) {
+      held.delete(pk.id);
+      host.runCommand("quick", { id: pk.id, down: false });
     }
   });
+  /** The quick keys down now (a key let go after the modifiers still finds its own). */
+  const held = new Set<string>();
   // view-state: (keys held when the window loses focus are let go)
   window.addEventListener("blur", () => {
     space = false;
-    heldKey = "";
-    if (!ring.hidden && pieKind !== "palette") closeRing();
+    held.clear();
+  });
+
+  // ---- the touch bar's brush pie: pressed, slid to a brush, lifted
+  const touchPie = root.querySelector<HTMLElement>("[data-touch-pie]")!;
+  // commands: painting.brush (the brush slid to, when the finger is lifted)
+  touchPie.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    quick.openPie("pie.brushes", e.clientX, e.clientY);
+    const lift = (): void => {
+      document.removeEventListener("pointerup", lift, true);
+      quick.release();
+    };
+    // commands: painting.brush (the finger lifted picks the brush slid to)
+    document.addEventListener("pointerup", lift, true);
   });
 
   // ---- drawing the parts when the painting changes
@@ -1315,6 +1410,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- actions
   const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
   const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  /** The layer active before this one (; goes back to it). */
+  let lastActive = "";
   const layerArg = (o: Record<string, unknown>): string => str(o["layer"]) ?? painting?.active ?? "";
   const changed = (): void => {
     unsaved = true;
@@ -1343,7 +1440,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (!b) return fail(`There is no brush “${str(o["brush"])}”. The brushes: ${STARTER_BRUSHES.map((x) => x.id).join(", ")}.`);
           const colour = str(o["colour"]);
           if (colour !== undefined && !HEX.test(colour)) return fail('"colour" is #rrggbb.');
-          const s = p!.begin({ brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: prefs.curve });
+          const s = p!.begin({ brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow() });
           if (typeof s === "string") return fail(s);
           p!.change("Stroke", () => (s.add(pts), s.end()), 1);
         }
@@ -1404,13 +1501,64 @@ export function createPainting(host: PaintingHost): PaintingApp {
         syncValues();
         return ok;
       }
-      case "opacityCycle": {
-        const now = opacityOf(brush());
-        const i = OPACITY_STEPS.findIndex((v) => Math.abs(v - now) < 0.02);
-        prefs.opacities[prefs.brush] = o["first"] === true ? 1 : OPACITY_STEPS[(i + 1) % OPACITY_STEPS.length]!;
+      case "sizeStep": {
+        const by = num(o["by"]) ?? 1, now = sizeOf(brush());
+        // (steps that suit the size: about 10 % at a time, at least a pixel)
+        const next = by > 0 ? Math.max(now + 1, now * 1.1) : Math.min(now - 1, now / 1.1);
+        prefs.sizes[prefs.brush] = clamp(Math.round(next * 10) / 10, 1, 1000);
         keep();
         syncValues();
-        host.say(`Opacity ${Math.round(opacityOf(brush()) * 100)} %`);
+        redrawOver();
+        return ok;
+      }
+      case "opacityStep": {
+        const by = num(o["by"]) ?? 1;
+        prefs.opacities[prefs.brush] = clamp(Math.round((opacityOf(brush()) + (by > 0 ? 0.1 : -0.1)) * 100) / 100, 0.01, 1);
+        keep();
+        syncValues();
+        return ok;
+      }
+      case "blend": {
+        const m = str(o["mode"]) as BlendMode | undefined;
+        if (!m || !BLEND_MODES.includes(m)) return fail(`"mode" is one of ${BLEND_MODES.join(", ")}.`);
+        if (m === "normal") delete prefs.blends[prefs.brush];
+        else prefs.blends[prefs.brush] = m;
+        keep();
+        syncValues();
+        host.say(`Blending: ${BLEND_NAMES[m]}`);
+        return ok;
+      }
+      case "blendStep": {
+        const list: BlendMode[] = BLEND_MODES.filter((m) => m !== "erase"), i = list.indexOf(blendOf(brush()));
+        return act("blend", { mode: list[(i + ((num(o["by"]) ?? 1) > 0 ? 1 : list.length - 1)) % list.length] }, allowPaint);
+      }
+      case "brushAngle": {
+        const d = num(o["degrees"]);
+        if (d === undefined) return fail('"degrees" is a number from 0 to 360.');
+        const v = ((d % 360) + 360) % 360;
+        if (v === 0) delete prefs.angles[prefs.brush];
+        else prefs.angles[prefs.brush] = v;
+        keep();
+        return ok;
+      }
+      case "presetStep": {
+        const by = num(o["by"]) ?? 1, ids = quick.pies.find((q) => q.id === "pie.brushes")?.values ?? STARTER_BRUSHES.map((b) => b.id);
+        if (by === 0) return act("brush", { id: prefs.last }, allowPaint);
+        const i = ids.indexOf(prefs.brush), next = ids[(i + (by > 0 ? 1 : ids.length - 1) + ids.length) % ids.length] ?? ids[0];
+        return next ? act("brush", { id: next }, allowPaint) : fail("There are no favourite brushes.");
+      }
+      case "shade": {
+        const by = num(o["by"]) ?? 1;
+        const [r, g, b] = [1, 3, 5].map((i) => parseInt(prefs.colour.slice(i, i + 2), 16));
+        const k = by > 0 ? 0.1 : -0.1, f = (c: number): number => Math.round(clamp(k > 0 ? c + (255 - c) * k : c * (1 + k), 0, 255));
+        return act("colour", { hex: `#${[r!, g!, b!].map((c) => f(c).toString(16).padStart(2, "0")).join("")}` }, allowPaint);
+      }
+      case "resetColours": {
+        prefs.colour = "#000000";
+        prefs.second = "#ffffff";
+        showPicked(prefs.colour);
+        keep();
+        drawColours();
         return ok;
       }
       case "colour": {
@@ -1454,6 +1602,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const c = Array.isArray(raw) && raw.length === 0 ? DEFAULT_CURVE : cleanCurve(raw);
         if (!c) return fail('"points" is a list of 2 to 8 [pressure, value] pairs from 0 to 1.');
         prefs.curve = c;
+        if (host.setting("curvePreset") !== "custom") host.keepSetting("curvePreset", "custom");
         keep();
         drawCurve();
         return ok;
@@ -1487,16 +1636,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "selectOpaque":
       case "selectAll":
       case "selectNone":
-      case "selectInvert": {
+      case "selectInvert":
+      case "reselect":
+      case "flatten":
+      case "layerFromSelection":
+      case "layerBlendNew": {
         const n = needs();
         if (n) return n;
         const id = layerArg(o), mode = (str(o["mode"]) ?? "replace") as SelectMode;
         if (!["replace", "add", "subtract", "intersect"].includes(mode)) return fail('"mode" is replace, add, subtract or intersect.');
         let r: Done;
         if (a === "layerNew") r = ops.addLayer(p!, str(o["name"]));
-        else if (a === "layerGroup") {
-          const f = p!.find(id);
-          r = f?.node.kind === "group" ? ops.ungroup(p!, id) : ops.groupLayer(p!, id);
+        else if (a === "layerGroup") r = ops.groupLayer(p!, id);
+        else if (a === "reselect") r = ops.reselect(p!);
+        else if (a === "flatten") r = ops.flatten(p!);
+        else if (a === "layerFromSelection") r = ops.selectionToLayer(p!, o["cut"] === true);
+        else if (a === "layerBlendNew") {
+          const m = str(o["mode"]) as BlendMode | undefined;
+          if (!m || !BLEND_MODES.includes(m)) return fail(`"mode" is one of ${BLEND_MODES.join(", ")}.`);
+          r = ops.addLayer(p!, BLEND_NAMES[m]);
+          if (r.ok && m !== "normal") r = ops.setLayer(p!, p!.active, { blend: m });
         } else if (a === "layerUngroup") r = ops.ungroup(p!, p!.find(id)?.node.kind === "group" ? id : (p!.find(id)?.parent?.id ?? id));
         else if (a === "layerDuplicate") r = ops.duplicateLayer(p!, id);
         else if (a === "layerMerge") r = ops.mergeDown(p!, id);
@@ -1509,6 +1668,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(typeof o["visible"] === "boolean" ? { visible: o["visible"] } : {}),
             ...(typeof o["locked"] === "boolean" ? { locked: o["locked"] } : {}),
             ...(typeof o["alphaLock"] === "boolean" ? { alphaLock: o["alphaLock"] } : {}),
+            ...(typeof o["inherit"] === "boolean" ? { inherit: o["inherit"] } : {}),
             ...(num(o["opacity"]) !== undefined ? { opacity: num(o["opacity"])! } : {}),
             ...(blend !== undefined ? { blend: blend as BlendMode } : {}),
           });
@@ -1533,10 +1693,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         return r;
       }
+      case "layerStep": {
+        const n = needs();
+        if (n) return n;
+        const by = num(o["by"]) ?? 1, list = p!.all().map((x) => x.id), i = list.indexOf(p!.active);
+        // (the list is from the bottom up: the next layer is the one above)
+        const to = by === 0 ? lastActive : list[clamp(i + (by > 0 ? 1 : -1), 0, list.length - 1)];
+        if (!to || !list.includes(to) || to === p!.active) return ok;
+        return act("layerPick", { layer: to }, allowPaint);
+      }
       case "layerPick": {
         const n = needs();
         if (n) return n;
+        const before = p!.active;
         const r = ops.pick(p!, layerArg(o));
+        if (r.ok && p!.active !== before) lastActive = before;
         if (r.ok) refresh();
         return r;
       }
@@ -1564,13 +1735,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "zoomOut":
         zoomAt(a === "zoomIn" ? 1.25 : 0.8);
         return ok;
-      case "palette":
-        openPalette(lastPointer.x || stageMid().x, lastPointer.y || stageMid().y);
-        return ok;
-      case "panel": {
-        const id = str(o["panel"]) as PanelId | undefined;
-        if (!id || !(id in panels)) return fail('"panel" is brushes, colour, layers, versions or recorder.');
-        host.panelHere(id, lastPointer.x || stageMid().x, lastPointer.y || stageMid().y);
+      case "quick": {
+        const id = str(o["id"]) ?? "";
+        const at = lastPointer.x || lastPointer.y ? lastPointer : stageMid();
+        const known = quick.pies.some((q) => q.id === id) || quick.fixed.some((q) => q.id === id) || (id.startsWith("dock.") && id.slice(5) in panels);
+        if (!known) return fail(`There is no quick key "${id}".`);
+        if (o["down"] !== false) quick.key(id, true, at.x, at.y);
+        if (o["down"] !== true) quick.key(id, false, at.x, at.y);
         return ok;
       }
       case "checkpoint": {
@@ -1652,6 +1823,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       thumbs.clear();
       ants = null;
       p.onChange = onPainting;
+      p.undoKept = Number(host.setting("undoSteps") ?? 200) || 200;
       fitted = false;
       recorder.reset(p);
       drawBrushes();
@@ -1668,7 +1840,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       shown = on;
       if (!on) {
         cancelStroke();
-        closeRing();
+        quick.close();
       } else {
         if (!fitted) requestAnimationFrame(fit);
         redraw();
@@ -1721,7 +1893,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         checkpoints: p ? (p.checkpoints.get(p.active) ?? []).map((c) => ({ id: c.id, name: c.name })) : [],
         kept: p?.kept ?? 0,
         drawn: { ...drawn },
-        ring: ring.hidden ? "" : pieKind,
+        quick: { showing: quick.showing(), ...quick.state() },
       };
     },
   };

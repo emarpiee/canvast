@@ -8,7 +8,7 @@ import type { App } from "./harness";
  * test (a mouse presses at 1), so strokes with pressure are sent as the stroke command's points.
  */
 
-type State = { open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Array<{ id: string; name: string; kind: string; visible: boolean; opacity: number; blend: string; alphaLock: boolean }>; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; ring: string; hash: string | null; panels: Record<string, boolean> };
+type State = { open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Array<{ id: string; name: string; kind: string; visible: boolean; opacity: number; blend: string; alphaLock: boolean }>; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean> };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
@@ -230,37 +230,161 @@ test.describe("the Painting view", () => {
     expect(gif).toBeTruthy();
   });
 
-  test("the pop-up palette (right-click) and the brush pie (Q) choose brushes; the view turns and mirrors (4, 6, 5, M)", async ({ app }) => {
+  test("pies: the right button and Q open the brush pie under the pointer; a move toward a value and letting go picks it; the middle picks the one before", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
     const mid = await screenOf(p, 400, 300);
-    await p.mouse.click(mid.x, mid.y, { button: "right" });
-    await expect(p.getByTestId("painting-ring")).toBeVisible();
-    expect((await state(p)).ring).toBe("palette");
-    await p.getByTestId("painting-ring").getByRole("button", { name: "Pencil" }).click();
-    await expect(p.getByTestId("painting-ring")).toBeHidden();
+    const pie = p.getByTestId("painting-pie");
+    // the right button held: the pie; moved toward Pencil and let go: Pencil
+    await p.mouse.move(mid.x, mid.y);
+    await p.mouse.down({ button: "right" });
+    await expect(pie).toBeVisible();
+    expect(await pie.getAttribute("data-pie")).toBe("pie.brushes");
+    const pencil = (await pie.locator('[data-pie-i][aria-label="Pencil"]').boundingBox())!;
+    await p.mouse.move(pencil.x + pencil.width / 2, pencil.y + pencil.height / 2, { steps: 5 });
+    await expect(pie.locator(".pt-pie-on")).toBeVisible();
+    await p.mouse.up({ button: "right" });
+    await expect(pie).toBeHidden();
     expect((await state(p)).brush).toBe("pencil");
-    // the pie: held Q, a move toward a slice, Q let go
+    // Q held, toward Ink pen, Q let go
     await p.mouse.move(mid.x, mid.y);
     await p.keyboard.down("q");
-    await expect(p.getByTestId("painting-ring")).toBeVisible();
-    const box = (await p.getByTestId("painting-ring").getByRole("button", { name: "Ink pen" }).boundingBox())!;
-    await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+    await expect(pie).toBeVisible();
+    await expect(pie.locator('[data-pie-i][aria-label="Pencil"]')).toHaveClass(/is-current/);
+    const ink = (await pie.locator('[data-pie-i][aria-label="Ink pen"]').boundingBox())!;
+    await p.mouse.move(ink.x + ink.width / 2, ink.y + ink.height / 2, { steps: 5 });
     await p.keyboard.up("q");
-    await expect(p.getByTestId("painting-ring")).toBeHidden();
+    await expect(pie).toBeHidden();
     expect((await state(p)).brush).toBe("ink");
+    // let go in the middle: the brush picked before (Pencil)
+    await p.mouse.move(mid.x + 200, mid.y);
+    await p.keyboard.down("q");
+    await expect(pie).toBeVisible();
+    await p.keyboard.up("q");
+    expect((await state(p)).brush).toBe("pencil");
+  });
+
+  test("pie edit mode: the settings button keeps the pie open; a value dragged out goes, one dragged in from the list comes, the tick keeps it with the workspace", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    const pie = p.getByTestId("painting-pie");
+    await p.mouse.move(mid.x, mid.y);
+    await p.keyboard.down("q");
+    await expect(pie).toBeVisible();
+    await pie.getByRole("button", { name: "Edit the pie" }).click();
+    await p.keyboard.up("q");
+    await expect(pie).toBeVisible();
+    await expect(p.getByTestId("painting-pie-settings")).toBeVisible();
+    const before = ((await state(p)) as unknown as { quick: { values: string[] } }).quick.values.length;
+    // Pencil dragged far out of the pie: taken away
+    const pencil = (await pie.locator('[data-pie-i][aria-label="Pencil"]').boundingBox())!;
+    await p.mouse.move(pencil.x + pencil.width / 2, pencil.y + pencil.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(mid.x - 600, mid.y - 300, { steps: 8 });
+    await p.mouse.up();
+    expect(((await state(p)) as unknown as { quick: { values: string[] } }).quick.values.length).toBe(before - 1);
+    // a value from the list dragged into the pie
+    const add = p.getByTestId("painting-pie-settings").locator("[data-pie-add]:not(.is-used)").first();
+    const ab = (await add.boundingBox())!;
+    const wheel = (await pie.boundingBox())!;
+    await p.mouse.move(ab.x + ab.width / 2, ab.y + ab.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(wheel.x + wheel.width / 2, wheel.y + 20, { steps: 8 });
+    await p.mouse.up();
+    expect(((await state(p)) as unknown as { quick: { values: string[] } }).quick.values.length).toBe(before);
+    await pie.getByRole("button", { name: "Keep the changes" }).click();
+    await expect(pie).toBeHidden();
+    const kept = await p.evaluate(() => JSON.parse(window.__canvastDebug.getSetting("painting.quick") as string) as { pies: Array<{ id: string; values: string[] }> });
+    expect(kept.pies.find((x) => x.id === "pie.brushes")!.values.length).toBe(before);
+  });
+
+  test("quick keys: a cycling key steps through opacities and a long press goes back; a held eraser; the size tracker; the rotation dial; a panel under the pointer", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mid = await screenOf(p, 400, 300);
+    await p.mouse.move(mid.x, mid.y);
+    const q = (id: string, down: boolean): Promise<void> => command(p, "painting.quick", { id, down });
+    const op = async (): Promise<number> => Math.round(((await state(p)) as unknown as { opacity: number }).opacity * 100);
+    await q("cycle.opacity", true);
+    await q("cycle.opacity", false);
+    expect(await op()).toBe(70);
+    await q("cycle.opacity", true);
+    await q("cycle.opacity", false);
+    expect(await op()).toBe(50);
+    await q("cycle.opacity", true);
+    await p.waitForTimeout(450);
+    await q("cycle.opacity", false);
+    expect(await op()).toBe(100);
+    // the temporary eraser: on while held long, a short press switches it
+    await q("temp.eraser", true);
+    expect((await state(p)).eraser).toBe(true);
+    await p.waitForTimeout(450);
+    await q("temp.eraser", false);
+    expect((await state(p)).eraser).toBe(false);
+    await q("temp.eraser", true);
+    await q("temp.eraser", false);
+    expect((await state(p)).eraser).toBe(true);
+    await command(p, "painting.eraser", { on: false });
+    // the size tracker: held, the pointer moved right, the size grows; let go, it stays
+    const s0 = (await state(p)).size;
+    await q("track.sizeOpacity", true);
+    await p.mouse.move(mid.x + 120, mid.y, { steps: 6 });
+    await q("track.sizeOpacity", false);
+    expect((await state(p)).size).toBeGreaterThan(s0 * 1.5);
+    // the rotation dial: steps of 15 degrees inside its ring
+    await p.mouse.move(mid.x, mid.y);
+    await q("rot.canvas", true);
+    await expect(p.getByTestId("painting-dial")).toBeVisible();
+    await p.mouse.move(mid.x + 45, mid.y + 1, { steps: 4 });
+    await q("rot.canvas", false);
+    await expect(p.getByTestId("painting-dial")).toBeHidden();
+    expect((await state(p)).pose.angle).toBe(90);
+    // the Layers panel under the pointer, and away on the same key
+    await q("dock.layers", true);
+    await expect(p.getByTestId("painting-under")).toBeVisible();
+    await expect(p.getByTestId("painting-under").getByTestId("painting-panel-layers")).toBeVisible();
+    await q("dock.layers", true);
+    await expect(p.getByTestId("painting-under")).toBeHidden();
+  });
+
+  test("keys: the original's defaults (6, 4, 5, M, [ ], O, I, D, X, Ctrl+Shift+I); a key given in Settings > Shortcuts works and is kept with the workspace", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await p.locator(".pt-surface").focus();
     await p.keyboard.press("6");
     expect((await state(p)).pose.angle).toBe(15);
-    await p.keyboard.press("m");
-    expect((await state(p)).pose.mirror).toBe(true);
+    await p.keyboard.press("4");
+    await p.keyboard.press("4");
+    expect((await state(p)).pose.angle).toBe(345);
     await p.keyboard.press("5");
     expect((await state(p)).pose.angle).toBe(0);
-    // E held: the eraser while held, back when let go
-    await p.keyboard.down("e");
-    expect((await state(p)).eraser).toBe(true);
-    await p.waitForTimeout(350);
-    await p.keyboard.up("e");
-    expect((await state(p)).eraser).toBe(false);
+    await p.keyboard.press("m");
+    expect((await state(p)).pose.mirror).toBe(true);
+    await p.keyboard.press("m");
+    const s0 = (await state(p)).size;
+    await p.keyboard.press("]");
+    expect((await state(p)).size).toBeGreaterThan(s0);
+    await p.keyboard.press("i");
+    expect(Math.round(((await state(p)) as unknown as { opacity: number }).opacity * 100)).toBe(90);
+    await p.keyboard.press("o");
+    expect(Math.round(((await state(p)) as unknown as { opacity: number }).opacity * 100)).toBe(100);
+    await p.keyboard.press("d");
+    expect((await state(p)).colour).toBe("#000000");
+    await p.keyboard.press("x");
+    expect((await state(p)).colour).toBe("#ffffff");
+    await command(p, "painting.selectAll");
+    await p.keyboard.press("Control+Shift+I");
+    expect((await state(p)).selection).toBe(true);
+    expect(await selected(p)).toBeLessThan(0.01);
+    // Y given to Mirror view: Y mirrors, M no longer does; the binding is the workspace's (painting.keys), not this device's
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.keys", JSON.stringify({ "painting.mirror": ["Y"] })));
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("m");
+    expect((await state(p)).pose.mirror).toBe(false);
+    await p.keyboard.press("y");
+    expect((await state(p)).pose.mirror).toBe(true);
+    expect(await p.evaluate(() => window.__canvastDebug.getSetting("keys.custom"))).not.toContain("painting.");
   });
 
   test("an AI agent may paint in a test setup (in everyday use strokes are refused to it)", async ({ app }) => {
@@ -342,6 +466,29 @@ test("load: how hard the computer works with the painting open, idle, hovering a
       }
     }
     const share = (await busy()) - b0, wall = (Date.now() - t0) / 1000;
+    if (phase === "idle" || phase === "hover") {
+      // what took the time: the functions with the most time of their own, from a short profile
+      await cdp.send("Profiler.enable");
+      await cdp.send("Profiler.start");
+      const t1 = Date.now();
+      let j = 0;
+      while (Date.now() - t1 < 1500) {
+        if (phase === "idle") await p.waitForTimeout(50);
+        else {
+          j++;
+          await p.mouse.move(box.x + box.width * (0.2 + 0.6 * ((j % 90) / 90)), box.y + box.height * 0.5);
+          await p.waitForTimeout(16);
+        }
+      }
+      const { profile } = (await cdp.send("Profiler.stop")) as { profile: { nodes: Array<{ id: number; callFrame: { functionName: string; url: string; lineNumber: number } }>; samples: number[]; timeDeltas: number[] } };
+      const byId = new Map(profile.nodes.map((n) => [n.id, n] as const)), self = new Map<string, number>();
+      profile.samples.forEach((id, i) => {
+        const c = byId.get(id)!.callFrame, name = `${c.functionName || "(anonymous)"}:${c.lineNumber}`;
+        self.set(name, (self.get(name) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000);
+      });
+      const top = [...self].filter(([n]) => !n.startsWith("(idle)") && !n.startsWith("(program)")).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, ms]) => `${n} ${Math.round(ms)}ms`);
+      console.log(`PAINTING-PROFILE ${phase} ${JSON.stringify(top)}`);
+    }
     if (phase === "paint") await p.mouse.up();
     out[`${phase}: % of one processor core busy`] = Math.round((share / wall) * 1000) / 10;
   }

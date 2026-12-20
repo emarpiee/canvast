@@ -85,7 +85,8 @@ export interface StrokeStyle {
   angle?: number;
 }
 
-const UNDO_KEPT = 80;
+/** How many undo steps a painting keeps unless told otherwise (`undoKept`). */
+const UNDO_KEPT = 200;
 
 export const makeCanvas = (w: number, h: number): Canvas => {
   const c = document.createElement("canvas");
@@ -128,6 +129,8 @@ export class Painting {
   strokes = 0;
   /** Called after every change with the box that changed (null: all of it). */
   onChange: (box: Box | null) => void = () => undefined;
+  /** How many undo steps are kept (Settings > Painting). */
+  undoKept = UNDO_KEPT;
   /** A layer shown in place of a layer's own pixels while a stroke is painted. */
   private stand: { id: string; canvas: Canvas } | null = null;
   /** Layers hidden for a moment (Peek). */
@@ -280,7 +283,7 @@ export class Painting {
     this.drop(this.head);
     this.head = after;
     for (const s of this.redoSteps.splice(0)) this.dropStep(s);
-    while (this.undoSteps.length > UNDO_KEPT) this.dropStep(this.undoSteps.shift()!);
+    while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
     this.strokes += strokes;
     // (only pixels changed: only their squares are composed again; a layer's look or the selection changed: all of it)
     if (this.look() !== was) this.recompose(null);

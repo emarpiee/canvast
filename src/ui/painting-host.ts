@@ -17,7 +17,8 @@ import { openMoreMenu } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
 import { pickerPrefs } from "./colour-popover";
 import { createColourPicker } from "../colour-picker";
-import { PAINTING_ACTIONS, ACTION_IDS, type PaintingAction, type PaintingApp, type PanelId } from "../painting";
+import { PAINTING_ACTIONS, ACTION_IDS, keyList, type PaintingAction, type PaintingApp, type PanelId } from "../painting";
+import { keyCommand, registerKeyCommands } from "../settings/keymap";
 
 /**
  * The painting tool in canvast (src/painting/, a package that knows nothing of the app): this file is its one link. It gives the package
@@ -73,6 +74,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   let section: HTMLElement | null = null;
   let autoTimer = 0;
 
+  /** The tool's keys in Settings > Shortcuts (kept with the workspace): listed now, and again when the person makes or deletes a pie. */
+  const listKeys = (): void => {
+    if (!on()) return registerKeyCommands("painting.", []);
+    registerKeyCommands("painting.", keyList(settings.get("painting.quick")).map((k) => keyCommand(`painting.${k.id}`, k.name, k.group, k.key, k.none ? [] : k.key, "painting")));
+  };
+  listKeys();
+
   /** The view, made the first time it is needed: the package is read then. */
   function ensure(): Promise<PaintingApp> {
     if (app) return Promise.resolve(app);
@@ -96,6 +104,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           return (hex) => p.setValue(hex);
         },
         panelHere: (id, x, y) => panelHere(id, x, y),
+        putBack: () => putBack(),
+        setting: (n) => settings.get(`painting.${n}` as never),
+        onSetting: (fn) => void settings.subscribe((k) => String(k).startsWith("painting.") && fn(String(k).slice(9))),
+        keysChanged: () => listKeys(),
+        keepQuick: (json) => setSetting("painting.quick", json),
+        keepSetting: (n, v) => setSetting(`painting.${n}` as never, v as never),
         prefs: () => settings.get("painting.prefs"),
         keepPrefs: (json) => setSetting("painting.prefs", json),
         say: d.say,
@@ -145,14 +159,14 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     });
   }
 
-  /** A panel shown at the pointer for a moment (the panel pie, W): it goes back where it was when the pointer leaves it. */
+  /** A panel shown at the pointer (its quick key): it goes back where it was when the pointer leaves it or the key is pressed again. */
   let peeked: { box: HTMLElement; parent: ParentNode; next: Node | null; hidden: boolean } | null = null;
-  function panelHere(id: PanelId, x: number, y: number): void {
+  function panelHere(id: PanelId, x: number, y: number): HTMLElement | null {
     const box = boxes.get(id);
-    if (!box || !app) return;
+    if (!box || !app) return null;
     putBack();
     const parent = box.parentNode;
-    if (!parent) return;
+    if (!parent) return null;
     peeked = { box, parent, next: box.nextSibling, hidden: box.hidden === true };
     const pop = document.createElement("div");
     pop.className = "pt-under";
@@ -162,8 +176,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     box.hidden = false;
     pop.append(box);
     document.body.append(pop);
-    // view-state: (the panel goes back to its place once the pointer leaves it)
-    pop.addEventListener("pointerleave", () => putBack());
+    return pop;
   }
   function putBack(): void {
     if (!peeked) return;

@@ -372,10 +372,11 @@ export class Keymap {
     // (a note's keys only in a note; there the app's global keys too; the canvas's everywhere on the canvas but in a note)
     // (the Painting view's keys only there, with the global ones)
     const allowed = (c: KeyCommand): boolean => (scope === "note" ? c.scope === "note" || c.scope === "global" : scope === "painting" ? c.scope === "painting" || c.scope === "global" : c.scope !== "note" && c.scope !== "painting" && (scope === "canvas" || (scope === "global" && c.scope === "global")));
-    const owner = KEY_COMMANDS.find((c) => allowed(c) && this.bindings(c.id).includes(combo));
+    // (a view's own key comes before a global one: in the Painting view "/" is its own)
+    const owner = KEY_COMMANDS.find((c) => c.scope === scope && this.bindings(c.id).includes(combo)) ?? KEY_COMMANDS.find((c) => allowed(c) && this.bindings(c.id).includes(combo));
     if (owner) return owner.internal.includes(combo) ? { kind: "pass", owned: true } : { kind: "to", combo: owner.internal[0]! };
     // an internal key of a command that has been given other keys no longer works
-    const lost = KEY_COMMANDS.find((c) => allowed(c) && c.internal.includes(combo));
+    const lost = KEY_COMMANDS.find((c) => allowed(c) && c.internal.includes(combo) && !(scope === "painting" && c.scope === "global" && KEY_COMMANDS.some((o) => o.scope === "painting" && o.internal.includes(combo))));
     return lost ? { kind: "swallow" } : { kind: "pass" };
   }
 
