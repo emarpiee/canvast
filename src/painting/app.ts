@@ -101,11 +101,12 @@ function readPrefs(raw: string): Prefs {
   }
 }
 
-export type Tool = "brush" | "picker" | "pan" | "rect" | "ellipse" | "lasso";
+export type Tool = "brush" | "picker" | "pan" | "move" | "rect" | "ellipse" | "lasso";
 const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string }> = [
   { id: "brush", name: "Freehand brush", icon: "penBrush", key: "B" },
   { id: "picker", name: "Colour sampler", icon: "pipette", key: "P" },
   { id: "pan", name: "Pan", icon: "hand", key: "Space" },
+  { id: "move", name: "Move", icon: "move", key: "T" },
   { id: "rect", name: "Rectangular selection", icon: "boxSelect", key: "Ctrl+R" },
   { id: "ellipse", name: "Elliptical selection", icon: "circleDashed", key: "J" },
   { id: "lasso", name: "Freehand selection", icon: "lassoSelect", key: "" },
@@ -156,6 +157,8 @@ export interface PaintingApp {
   readonly recorder: Recorder;
   /** Whether it has changes not saved. */
   readonly unsaved: boolean;
+  /** The pies' values kept with this painting (its own pies: pie id → values). */
+  localPies: Record<string, string[]>;
   /** Run an action (the command's `exec`). File actions are the host's: this answers false for them. */
   act(action: PaintingAction, options: Record<string, unknown>, allowPaint: boolean): Done;
   /** Show this painting (it takes the place of the one shown, which is let go). */
@@ -191,6 +194,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let painting: Painting | null = null;
   let name = "";
   let unsaved = false;
+  /** The pies whose values are kept with this painting (pie id → values): read from its file, written with it. */
+  let localPies: Record<string, string[]> = {};
   let tool: Tool = "brush";
   let eraser = false;
   let selectMode: SelectMode = "replace";
@@ -1005,11 +1010,61 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     if (tool === "brush") return startStroke(e);
+    if (tool === "move") return startMove(e);
     selectMode = e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace";
     if (tool !== "rect" && tool !== "ellipse" && tool !== "lasso") return;
     shape = { kind: tool, pts: [toPainting(e.clientX, e.clientY)] };
     syncValues();
   });
+  // ---- the move tool: the active layer's pixels (or the selected ones) follow the drag; let go, it is one step to undo
+  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas> } | null = null;
+  function startMove(e: PointerEvent): void {
+    const p = painting;
+    const f = p?.find(p.active);
+    if (!p || !f) return;
+    const ids: string[] = [];
+    const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
+    add(f.node);
+    if (!ids.length) return host.say(`“${f.node.name}” is locked.`);
+    const copies = new Map<string, Canvas>();
+    for (const id of ids) {
+      const c = makeCanvas(p.width, p.height);
+      ctxOf(c).drawImage(p.canvases.get(id)!, 0, 0);
+      copies.set(id, c);
+    }
+    const [x0, y0] = toPainting(e.clientX, e.clientY);
+    moving = { x0, y0, dx: 0, dy: 0, copies };
+  }
+  function dragMove(e: PointerEvent): void {
+    const p = painting, m = moving;
+    if (!p || !m) return;
+    const [x, y] = toPainting(e.clientX, e.clientY);
+    const dx = Math.round(x - m.x0), dy = Math.round(y - m.y0);
+    if (dx === m.dx && dy === m.dy) return;
+    m.dx = dx;
+    m.dy = dy;
+    for (const [id, copy] of m.copies) {
+      const c = p.canvases.get(id)!, cx = ctxOf(c);
+      cx.clearRect(0, 0, p.width, p.height);
+      cx.drawImage(copy, 0, 0);
+      ops.shiftPixels(c, p.selection, dx, dy);
+    }
+    p.recompose(null);
+    redraw();
+  }
+  function endMove(): void {
+    const p = painting, m = moving;
+    moving = null;
+    if (!p || !m) return;
+    // (the layers as they were, then the move as one change)
+    for (const [id, copy] of m.copies) {
+      const cx = ctxOf(p.canvases.get(id)!);
+      cx.clearRect(0, 0, p.width, p.height);
+      cx.drawImage(copy, 0, 0);
+    }
+    if (m.dx || m.dy) host.runCommand("layerShift", { dx: m.dx, dy: m.dy });
+    else p.recompose(null);
+  }
   /** Keep the pointer's moves while it is down (a pointer the browser does not know, as a test's, is followed without). */
   const capture = (id: number): void => {
     try {
@@ -1046,6 +1101,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       return redraw();
     }
+    if (moving) return dragMove(e);
     if (sizing) {
       const px = clamp(Math.round((sizing.size + (e.clientX - sizing.x) / Math.max(0.05, pose.zoom)) * 10) / 10, 1, 1000);
       prefs.sizes[prefs.brush] = px; // (shown as it is dragged; kept by painting.size when let go)
@@ -1068,6 +1124,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       quick.release();
       if (e.button === 2) return;
     }
+    if (moving) return endMove();
     if (e.pointerType === "touch") {
       const wasPinch = pinch;
       touches.delete(e.pointerId);
@@ -1113,6 +1170,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     sizing = null;
     surface.classList.remove("is-sizing");
     shape = null;
+    if (moving) {
+      moving.dx = moving.dy = 0; // (taken away: nothing moves)
+      endMove();
+    }
     cancelStroke();
   });
   surface.addEventListener("pointerleave", () => {
@@ -1182,7 +1243,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     catalogue: (kind): QuickItem[] => {
       switch (kind) {
         case "brush":
-          return STARTER_BRUSHES.map((b) => ({ value: b.id, label: b.name, pic: () => brushPreview(b, 64, 64) }));
+          return STARTER_BRUSHES.map((b) => ({ value: b.id, label: b.name, tags: b.tags, pic: () => brushPreview(b, 64, 64) }));
         case "tool":
           return TOOLS.map((t) => ({ value: t.id, label: t.name, icon: t.icon }));
         case "blend":
@@ -1260,7 +1321,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
     undo: (steps) => {
       for (let i = 0; i < Math.abs(steps); i++) host.runCommand(steps > 0 ? "undo" : "redo");
     },
-    layers: () => painting?.all().filter((n) => n.kind === "paint").map((n) => n.id) ?? [],
+    // (every layer and group, bottom first, but not those inside a folded group)
+    layers: () => {
+      const out: string[] = [];
+      const go = (list: readonly LayerMeta[]): void => {
+        for (const n of list) {
+          out.push(n.id);
+          if (n.children && (open.has(n.id) || n.children.some((c) => c.id === painting?.active))) go(n.children);
+        }
+      };
+      if (painting) go(painting.nodes);
+      return out;
+    },
     activeLayer: () => painting?.active ?? "",
     pickLayer: (id) => host.runCommand("layerPick", { layer: id }),
     isolate: (on) => {
@@ -1290,7 +1362,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     keep: (json) => host.keepQuick(json),
     piesChanged: () => host.keysChanged(),
     say: (t) => host.say(t),
-  }, STARTER_BRUSHES.map((b) => b.id));
+    localValues: () => localPies,
+    keepLocal: (m) => {
+      localPies = m;
+      unsaved = true;
+      syncValues();
+    },
+  });
 
   /** Every key of the tool: the fixed ones, then one for each quick key (pies, the person's pies too), as the host lists them. */
   function allKeys(): PaintKey[] {
@@ -1645,6 +1723,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "reselect":
       case "flatten":
       case "layerFromSelection":
+      case "layerShift":
       case "layerBlendNew": {
         const n = needs();
         if (n) return n;
@@ -1655,6 +1734,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         else if (a === "layerGroup") r = ops.groupLayer(p!, id);
         else if (a === "reselect") r = ops.reselect(p!);
         else if (a === "flatten") r = ops.flatten(p!);
+        else if (a === "layerShift") {
+          const dx = num(o["dx"]), dy = num(o["dy"]);
+          if (dx === undefined || dy === undefined) return fail('"dx" and "dy" are numbers of px.');
+          r = ops.shiftLayer(p!, id, dx, dy);
+        }
         else if (a === "layerFromSelection") r = ops.selectionToLayer(p!, o["cut"] === true);
         else if (a === "layerBlendNew") {
           const m = str(o["blend"]) as BlendMode | undefined;
@@ -1814,6 +1898,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     get unsaved() {
       return unsaved;
     },
+    get localPies() {
+      return localPies;
+    },
+    set localPies(m: Record<string, string[]>) {
+      localPies = m;
+    },
     get name() {
       return name;
     },
@@ -1824,6 +1914,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       painting = p;
       name = n;
       unsaved = false;
+      localPies = {};
       thumbs.clear();
       ants = null;
       p.onChange = onPainting;
@@ -1838,6 +1929,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     saved(n) {
       name = n;
       unsaved = false;
+      localPies = {};
       syncValues();
     },
     visible(on) {
@@ -1876,6 +1968,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         open: !!p,
         name,
         unsaved,
+        localPies,
         width: p?.width ?? 0,
         height: p?.height ?? 0,
         layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend })) ?? [],

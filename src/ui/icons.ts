@@ -1,5 +1,6 @@
 // Lucide icons (ISC license, see THIRD_PARTY_NOTICES.md), inlined at build time.
 import tabDrawingSvg from "lucide-static/icons/square-pen.svg";
+import moveSvg from "lucide-static/icons/move.svg";
 import proportionsSvg from "lucide-static/icons/proportions.svg";
 import fileCogSvg from "lucide-static/icons/file-cog.svg";
 import repeat2Svg from "lucide-static/icons/repeat-2.svg";
@@ -556,6 +557,8 @@ export const ICONS = {
   squareStack: clean(squareStackIcon),
   blocks: clean(blocksIcon),
   moveDiagonal: clean(moveDiagonalIcon),
+  /** The move tool (four arrows). */
+  move: clean(moveSvg),
   panelLeft: clean(panelLeftIcon),
   /** A note's properties shown at the top of the note (the details' Properties card). */
   panelTop: clean(panelTopIcon),

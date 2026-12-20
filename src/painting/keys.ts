@@ -4,7 +4,6 @@
  * other keys, the host's keymap sends them on as this one. Keys with no key of their own (`none`) listen for one nobody presses.
  */
 import type { PaintingAction } from "./actions";
-import { STARTER_BRUSHES } from "./brushes";
 import { FIXED, defaultPies, readPies } from "./quick";
 
 export type PanelId = "brushes" | "colour" | "layers" | "versions" | "recorder";
@@ -57,6 +56,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("tool.brush", "Freehand brush tool", G.tools, "B", "tool", { tool: "brush" }),
   k("tool.picker", "Colour sampler tool", G.tools, "P", "tool", { tool: "picker" }),
   k("tool.pan", "Pan tool", G.tools, null, "tool", { tool: "pan" }),
+  k("tool.move", "Move tool", G.tools, "T", "tool", { tool: "move" }),
   k("tool.rect", "Rectangular selection tool", G.tools, "Ctrl+R", "tool", { tool: "rect" }),
   k("tool.ellipse", "Elliptical selection tool", G.tools, "J", "tool", { tool: "ellipse" }),
   k("tool.lasso", "Freehand selection tool", G.tools, null, "tool", { tool: "lasso" }),
@@ -127,11 +127,11 @@ export const PAINT_KEYS: readonly PaintKey[] = [
  *  and the panels under the pointer, in that order (so each has the same spare key whenever the list is made from the same pies). */
 export function keyList(stored: string): PaintKey[] {
   const list: PaintKey[] = [...PAINT_KEYS];
-  const pies = readPies(stored, defaultPies(STARTER_BRUSHES.map((b) => b.id)));
-  const own: Record<string, string> = { "pie.brushes": "Q", "pie.tools": "W" };
+  // (no quick key has a key of its own until the person gives it one)
+  const pies = readPies(stored, defaultPies());
   const left = spareKeys();
   let i = 0;
-  for (const pie of pies) list.push(quickKey(pie.id, pie.name, KEY_GROUPS.pies, own[pie.id] ?? left[i++]!, !own[pie.id]));
+  for (const pie of pies) list.push(quickKey(pie.id, pie.name, KEY_GROUPS.pies, left[i++]!, true));
   for (const f of FIXED) list.push(quickKey(f.id, f.name, KEY_GROUPS.quick, left[i++]!, true));
   for (const p of PANELS) list.push(quickKey(`dock.${p.id}`, `${p.title} under the pointer`, KEY_GROUPS.under, left[i++]!, true));
   list.push(quickKey("dock.pin", "Pin or unpin the panel under the pointer", KEY_GROUPS.under, "Ctrl+`", false));

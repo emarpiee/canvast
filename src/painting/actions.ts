@@ -75,7 +75,7 @@ export const PAINTING_ACTIONS = {
   eraser: { title: "Eraser mode", hint: "Any brush erases with its tip", kind: "view", icon: "eraser", keys: "E (held: while held)", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }] },
   curve: { title: "Pressure curve", hint: "How pressure becomes size and paint", kind: "view", icon: "chartSpline", options: [{ name: "points", type: "json", doc: "[[pressure, value], …], 2 to 8 points, 0 to 1 (empty: the default)" }] },
   stabilizer: { title: "Stabilizer", hint: "Calm lines: the line follows on a string", kind: "view", icon: "lineSquiggle", options: [{ name: "value", type: "number", doc: "0 (off) to 1", min: 0, max: 1, required: true }] },
-  tool: { title: "Painting tool", hint: "Brush, sampler, pan or a selection", kind: "view", icon: "penBrush", options: [{ name: "tool", type: "choice", doc: "brush, picker, pan, rect, ellipse or lasso", choices: ["brush", "picker", "pan", "rect", "ellipse", "lasso"], required: true }] },
+  tool: { title: "Painting tool", hint: "Brush, sampler, pan, move or a selection", kind: "view", icon: "penBrush", options: [{ name: "tool", type: "choice", doc: "brush, picker, pan, move, rect, ellipse or lasso", choices: ["brush", "picker", "pan", "move", "rect", "ellipse", "lasso"], required: true }] },
   // layers
   layerNew: { title: "New layer", hint: "Above the active one", kind: "edit", icon: "squarePlus", keys: "Ctrl+Shift+N", options: [{ name: "name", type: "text", doc: "its name" }] },
   layerGroup: { title: "Group layer", hint: "The layer in a new group", kind: "edit", icon: "group", keys: "Ctrl+G", options: [LAYER] },
@@ -89,6 +89,7 @@ export const PAINTING_ACTIONS = {
   layerFromSelection: { title: "Selection to layer", hint: "Copied or cut to a new layer", kind: "edit", icon: "copyPlus", keys: "Ctrl+Alt+J, Ctrl+Shift+J", options: [{ name: "cut", type: "boolean", doc: "cut (default: copy)" }] },
   flatten: { title: "Flatten image", hint: "All layers into one", kind: "edit", icon: "layers", keys: "Ctrl+Shift+E" },
   layerBlendNew: { title: "Layer with blending", hint: "A new layer in a mode", kind: "edit", icon: "squarePlus", options: [{ name: "blend", type: "text", doc: "normal, multiply, erase…", required: true }] },
+  layerShift: { title: "Move layer", hint: "Its pixels, or the selected ones", kind: "edit", icon: "move", keys: "T, then drag", options: [LAYER, { name: "dx", type: "number", doc: "px to the right", required: true }, { name: "dy", type: "number", doc: "px down", required: true }] },
   layerPick: { title: "Pick layer", hint: "The layer to paint on", kind: "view", icon: "layers", options: [{ ...LAYER, required: true }] },
   layerSet: {
     title: "Layer settings", hint: "Name, shown, locks, opacity, blend", kind: "edit", icon: "slidersHorizontal",

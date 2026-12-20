@@ -1,4 +1,4 @@
-import { type BlendMode, BLEND_MODES, type Box, type LayerMeta, type Painting, type SelectMode, ctxOf, gco, makeCanvas, newId } from "./engine";
+import { type BlendMode, BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, ctxOf, gco, makeCanvas, newId } from "./engine";
 
 /**
  * What can be done to a painting besides painting strokes: layers, the selection, fill and clear. Each is one undo step and answers
@@ -545,6 +545,49 @@ export function turnLayer(p: Painting, id: string, turn: Turn): Done {
     }
   });
   return { ok: true };
+}
+
+/**
+ * The layer's pixels moved by (dx, dy) px (a group's: each of its unlocked paint layers'), one step to undo. With a selection, only the
+ * selected pixels move, and the selection with them. What goes past the edge is cut off.
+ */
+export function shiftLayer(p: Painting, id: string, dx: number, dy: number): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  dx = Math.round(dx);
+  dy = Math.round(dy);
+  if (!dx && !dy) return { ok: true };
+  const ids: string[] = [];
+  const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
+  add(f.node);
+  if (!ids.length) return no(`“${f.node.name}” is locked.`);
+  p.change("Move", () => {
+    const sel = p.selection;
+    for (const i of ids) shiftPixels(p.canvases.get(i)!, sel, dx, dy);
+    if (sel) {
+      const moved = makeCanvas(p.width, p.height);
+      ctxOf(moved).drawImage(sel, dx, dy);
+      p.selection = moved;
+      p.keepSelection();
+    }
+    for (const i of ids) p.touched(i, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+  });
+  return { ok: true };
+}
+
+/** A canvas's pixels (those of the selection, when there is one) moved by (dx, dy). Also used to show a move as it is dragged. */
+export function shiftPixels(c: Canvas, sel: Canvas | null, dx: number, dy: number): void {
+  const w = c.width, hh = c.height, copy = makeCanvas(w, hh), cx = ctxOf(copy);
+  cx.drawImage(c, 0, 0);
+  const x = ctxOf(c);
+  if (sel) {
+    cx.globalCompositeOperation = "destination-in";
+    cx.drawImage(sel, 0, 0);
+    x.globalCompositeOperation = "destination-out";
+    x.drawImage(sel, 0, 0);
+    x.globalCompositeOperation = "source-over";
+  } else x.clearRect(0, 0, w, hh);
+  x.drawImage(copy, dx, dy);
 }
 
 // ---- the selection made bigger, smaller or softer

@@ -267,6 +267,14 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     } catch {
       // (a timelapse that cannot be read is left out; the painting opens)
     }
+    // its own pies' values (local pies), kept beside its layers
+    try {
+      const pies = await zipEntry(rec.blob, ["canvast/pies.json"]);
+      const m = pies ? (JSON.parse(await pies.text()) as unknown) : null;
+      if (m && typeof m === "object" && !Array.isArray(m)) a.localPies = Object.fromEntries(Object.entries(m as Record<string, unknown>).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k.slice(0, 40), (v as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 24)]));
+    } catch {
+      // (left out when it cannot be read)
+    }
     setSetting("painting.last", h);
     return true;
   }
@@ -283,7 +291,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const pkg = await import("../painting");
     await a.recorder.pack();
     const frames = a.recorder.frames.map((data, i) => ({ name: `canvast/timelapse/${String(i).padStart(5, "0")}.webp`, data }));
-    const extras = [...frames, { name: "canvast/timelapse.json", data: new Blob([JSON.stringify({ frames: frames.length, every: a.recorder.every, on: a.recorder.on })], { type: "application/json" }) }];
+    const extras = [
+      ...frames,
+      { name: "canvast/timelapse.json", data: new Blob([JSON.stringify({ frames: frames.length, every: a.recorder.every, on: a.recorder.on })], { type: "application/json" }) },
+      ...(Object.keys(a.localPies).length ? [{ name: "canvast/pies.json", data: new Blob([JSON.stringify(a.localPies)], { type: "application/json" }) }] : []),
+    ];
     const parts = await pkg.oraParts(p, extras);
     const blob = await writeZip(parts.map((x) => ({ name: x.name, data: x.data })));
     const file = new File([blob], a.name, { type: pkg.ORA_MIME });

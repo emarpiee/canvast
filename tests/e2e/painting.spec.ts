@@ -230,60 +230,73 @@ test.describe("the Painting view", () => {
     expect(gif).toBeTruthy();
   });
 
-  test("pies: the right button and Q open the brush pie under the pointer; a move toward a value and letting go picks it; the middle picks the one before", async ({ app }) => {
+  test("pies: no key of their own until one is given; the right button opens the red brush pie, which shows the brushes with its tag; a move toward a value and letting go picks it; the middle picks the one before", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
     const mid = await screenOf(p, 400, 300);
     const pie = p.getByTestId("painting-pie");
-    // the right button held: the pie; moved toward Pencil and let go: Pencil
+    // no pie has a key until one is given
     await p.mouse.move(mid.x, mid.y);
+    await p.keyboard.down("q");
+    await p.keyboard.up("q");
+    await expect(pie).toBeHidden();
+    // the right button held: the red brush pie, its tag's brushes; moved toward Airbrush and let go: Airbrush
     await p.mouse.down({ button: "right" });
     await expect(pie).toBeVisible();
     expect(await pie.getAttribute("data-pie")).toBe("pie.brushes");
-    const pencil = (await pie.locator('[data-pie-i][aria-label="Pencil"]').boundingBox())!;
-    await p.mouse.move(pencil.x + pencil.width / 2, pencil.y + pencil.height / 2, { steps: 5 });
+    await expect(pie.locator("[data-pie-i]")).toHaveCount(7);
+    await expect(pie.locator('[data-pie-i][aria-label="Pencil"]')).toHaveCount(0);
+    const air = (await pie.locator('[data-pie-i][aria-label="Airbrush"]').boundingBox())!;
+    await p.mouse.move(air.x + air.width / 2, air.y + air.height / 2, { steps: 5 });
     await expect(pie.locator(".pt-pie-on")).toBeVisible();
     await p.mouse.up({ button: "right" });
     await expect(pie).toBeHidden();
-    expect((await state(p)).brush).toBe("pencil");
-    // Q held, toward Ink pen, Q let go
+    expect((await state(p)).brush).toBe("airbrush");
+    // the green pie given Q (as in Settings > Shortcuts): held, toward Ink pen, let go
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.keys", JSON.stringify({ "painting.pie.brushes2": ["Q"] })));
     await p.mouse.move(mid.x, mid.y);
     await p.keyboard.down("q");
     await expect(pie).toBeVisible();
-    await expect(pie.locator('[data-pie-i][aria-label="Pencil"]')).toHaveClass(/is-current/);
+    expect(await pie.getAttribute("data-pie")).toBe("pie.brushes2");
     const ink = (await pie.locator('[data-pie-i][aria-label="Ink pen"]').boundingBox())!;
     await p.mouse.move(ink.x + ink.width / 2, ink.y + ink.height / 2, { steps: 5 });
     await p.keyboard.up("q");
     await expect(pie).toBeHidden();
     expect((await state(p)).brush).toBe("ink");
-    // let go in the middle: the brush picked before (Pencil)
+    // let go in the middle: the brush picked before (Airbrush)
     await p.mouse.move(mid.x + 200, mid.y);
     await p.keyboard.down("q");
     await expect(pie).toBeVisible();
     await p.keyboard.up("q");
-    expect((await state(p)).brush).toBe("pencil");
+    expect((await state(p)).brush).toBe("airbrush");
+    // the blending modes pie: names cut to three letters, as it is set
+    await command(p, "painting.quick", { id: "pie.blends", down: true });
+    await expect(pie.locator('[data-pie-i][aria-label="Multiply"] .pt-pie-text')).toHaveText("Mul");
+    await command(p, "painting.quick", { id: "pie.blends", down: false });
   });
 
-  test("pie edit mode: the settings button keeps the pie open; a value dragged out goes, one dragged in from the list comes, the tick keeps it with the workspace", async ({ app }) => {
+  test("pie edit mode: the settings button keeps the pie open; a value dragged out goes, one dragged in from the list comes, the tick keeps it with the workspace; a tag pie's brushes only change places; a local pie's values go with the painting", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
     const mid = await screenOf(p, 400, 300);
     const pie = p.getByTestId("painting-pie");
+    const values = async (): Promise<string[]> => ((await state(p)) as unknown as { quick: { values: string[] } }).quick.values;
     await p.mouse.move(mid.x, mid.y);
-    await p.keyboard.down("q");
+    await command(p, "painting.quick", { id: "pie.blends", down: true });
     await expect(pie).toBeVisible();
     await pie.getByRole("button", { name: "Edit the pie" }).click();
-    await p.keyboard.up("q");
+    await command(p, "painting.quick", { id: "pie.blends", down: false });
     await expect(pie).toBeVisible();
     await expect(p.getByTestId("painting-pie-settings")).toBeVisible();
-    const before = ((await state(p)) as unknown as { quick: { values: string[] } }).quick.values.length;
-    // Pencil dragged far out of the pie: taken away
-    const pencil = (await pie.locator('[data-pie-i][aria-label="Pencil"]').boundingBox())!;
-    await p.mouse.move(pencil.x + pencil.width / 2, pencil.y + pencil.height / 2);
+    await expect(p.getByTestId("painting-pie-settings").getByRole("tab")).toHaveText(["Action values", "Preferences", "Save location"]);
+    const before = (await values()).length;
+    // Overlay dragged far out of the pie: taken away
+    const ov = (await pie.locator('[data-pie-i][aria-label="Overlay"]').boundingBox())!;
+    await p.mouse.move(ov.x + ov.width / 2, ov.y + ov.height / 2);
     await p.mouse.down();
     await p.mouse.move(mid.x - 600, mid.y - 300, { steps: 8 });
     await p.mouse.up();
-    expect(((await state(p)) as unknown as { quick: { values: string[] } }).quick.values.length).toBe(before - 1);
+    expect((await values()).length).toBe(before - 1);
     // a value from the list dragged into the pie
     const add = p.getByTestId("painting-pie-settings").locator("[data-pie-add]:not(.is-used)").first();
     const ab = (await add.boundingBox())!;
@@ -292,11 +305,39 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(wheel.x + wheel.width / 2, wheel.y + 20, { steps: 8 });
     await p.mouse.up();
-    expect(((await state(p)) as unknown as { quick: { values: string[] } }).quick.values.length).toBe(before);
+    expect((await values()).length).toBe(before);
     await pie.getByRole("button", { name: "Keep the changes" }).click();
     await expect(pie).toBeHidden();
     const kept = await p.evaluate(() => JSON.parse(window.__canvastDebug.getSetting("painting.quick") as string) as { pies: Array<{ id: string; values: string[] }> });
-    expect(kept.pies.find((x) => x.id === "pie.brushes")!.values.length).toBe(before);
+    expect(kept.pies.find((x) => x.id === "pie.blends")!.values).not.toContain("overlay");
+    // a tag pie: a brush dragged out stays (its brushes come from the tag)
+    await command(p, "painting.quick", { id: "pie.brushes", down: true });
+    await pie.getByRole("button", { name: "Edit the pie" }).click();
+    await command(p, "painting.quick", { id: "pie.brushes", down: false });
+    const n = (await values()).length;
+    const air = (await pie.locator('[data-pie-i][aria-label="Airbrush"]').boundingBox())!;
+    await p.mouse.move(air.x + air.width / 2, air.y + air.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(mid.x - 600, mid.y - 300, { steps: 8 });
+    await p.mouse.up();
+    expect((await values()).length).toBe(n);
+    await pie.getByRole("button", { name: "Keep the changes" }).click();
+    // the colour pie is kept with the painting: a colour dragged in, then the painting has it, the workspace does not
+    await command(p, "painting.quick", { id: "pie.colours", down: true });
+    await pie.getByRole("button", { name: "Edit the pie" }).click();
+    await command(p, "painting.quick", { id: "pie.colours", down: false });
+    const c = p.getByTestId("painting-pie-settings").locator("[data-pie-add]").first();
+    const cb = (await c.boundingBox())!;
+    const w2 = (await pie.boundingBox())!;
+    await p.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(w2.x + w2.width / 2, w2.y + 20, { steps: 8 });
+    await p.mouse.up();
+    await pie.getByRole("button", { name: "Keep the changes" }).click();
+    const local = await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { localPies: Record<string, string[]> }).localPies);
+    expect(local["pie.colours"]?.length).toBe(1);
+    const ws = await p.evaluate(() => JSON.parse(window.__canvastDebug.getSetting("painting.quick") as string) as { pies: Array<{ id: string; values: string[] }> });
+    expect(ws.pies.find((x) => x.id === "pie.colours")!.values).toEqual([]);
   });
 
   test("quick keys: a cycling key steps through opacities and a long press goes back; a held eraser; the size tracker; the rotation dial; a panel under the pointer", async ({ app }) => {
@@ -340,6 +381,64 @@ test.describe("the Painting view", () => {
     await q("rot.canvas", false);
     await expect(p.getByTestId("painting-dial")).toBeHidden();
     expect((await state(p)).pose.angle).toBe(90);
+    await command(p, "painting.rotateReset");
+    // the opacity tracker: up is more, 5 px a percent, the axis picked by the first move past 25 px
+    await command(p, "painting.opacity", { value: 0.5 });
+    await p.mouse.move(mid.x, mid.y);
+    await q("track.sizeOpacity", true);
+    await p.mouse.move(mid.x + 2, mid.y - 30);
+    await p.mouse.move(mid.x + 2, mid.y - 31);
+    await p.mouse.move(mid.x + 40, mid.y - 81); // (the other axis does nothing now)
+    await q("track.sizeOpacity", false);
+    expect(await op()).toBe(60);
+    // a cycling key held a moment: its settings button shows; pressed, its values open as a pie to edit, with its long-press value
+    await q("cycle.opacity", true);
+    await expect(p.getByTestId("painting-cycle-settings")).toBeVisible();
+    await p.getByTestId("painting-cycle-settings").click();
+    await q("cycle.opacity", false);
+    const set = p.getByTestId("painting-pie-settings");
+    await expect(set).toBeVisible();
+    await set.locator("[data-cycle-first]").selectOption("50");
+    await p.getByTestId("painting-pie").getByRole("button", { name: "Keep the changes" }).click();
+    await q("cycle.opacity", true);
+    await p.waitForTimeout(450);
+    await q("cycle.opacity", false);
+    expect(await op()).toBe(50);
+    // the temporary move tool: a short press keeps it, the next goes back to the brush
+    await q("temp.move", true);
+    await q("temp.move", false);
+    expect((await state(p)).tool).toBe("move");
+    await q("temp.move", true);
+    await q("temp.move", false);
+    expect((await state(p)).tool).toBe("brush");
+  });
+
+  test("the move tool: the layer's pixels follow the drag, one step to undo; with a selection only the selected pixels move, and the selection with them", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await command(p, "painting.layerNew", {});
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 40, h: 40 } });
+    await command(p, "painting.fill", {});
+    await command(p, "painting.selectNone", {});
+    const alpha = async (x: number, y: number): Promise<number> => ((await pixel(p, x, y, (await state(p)).active as string)) ?? [0, 0, 0, 0])[3]!;
+    expect(await alpha(120, 120)).toBe(255);
+    await command(p, "painting.tool", { tool: "move" });
+    const a = await screenOf(p, 120, 120), b = await screenOf(p, 180, 120);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 6 });
+    await p.mouse.up();
+    expect(await alpha(120, 120)).toBe(0);
+    expect(await alpha(180, 120)).toBe(255);
+    await command(p, "painting.undo");
+    expect(await alpha(120, 120)).toBe(255);
+    expect(await alpha(180, 120)).toBe(0);
+    // only the selected half moves
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 20, h: 40 } });
+    await command(p, "painting.layerShift", { dx: 0, dy: 60 });
+    expect(await alpha(110, 170)).toBe(255);
+    expect(await alpha(110, 120)).toBe(0);
+    expect(await alpha(130, 120)).toBe(255);
   });
 
   test("panels under the pointer: a panel's key floats it at the pointer and puts it back; a long press puts it back on letting go; pinned with Ctrl+`, its key moves it between the pointer and its pinned place; the three settings", async ({ app }) => {

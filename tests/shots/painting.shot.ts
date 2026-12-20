@@ -67,16 +67,16 @@ test("painting", async ({ scene: s }) => {
   await s.settle(600);
   await s.shot("painting");
   await s.shot("painting-brushes", await s.around({ els: ['[data-testid="painting-panel-brushes"]'], pad: 8 }));
-  // the brush pie under the pointer: Q held, the pointer moved toward a brush
+  // the brush pie under the pointer: the right button held, the pointer moved toward a brush
   const stage = (await p.locator(".pt-stage").boundingBox())!;
   await p.mouse.move(stage.x + stage.width * 0.55, stage.y + stage.height * 0.5);
-  await p.keyboard.down("q");
+  await p.mouse.down({ button: "right" });
   await expect(p.getByTestId("painting-pie")).toBeVisible();
   await p.mouse.move(stage.x + stage.width * 0.55 + 40, stage.y + stage.height * 0.5 - 90, { steps: 4 });
   await s.settle(300);
   await s.shot("painting-pie", await s.around({ els: ['[data-testid="painting-pie"]'], pad: 12 }));
   await p.keyboard.press("Escape");
-  await p.keyboard.up("q");
+  await p.mouse.up({ button: "right" });
   await expect(p.getByTestId("painting-pie")).toBeHidden();
   // the tree's paint as the selection: Ctrl+click on its layer's picture
   const tree = await p.evaluate(() => (window.__canvastDebug.painting() as { layers: Array<{ id: string; name: string }> }).layers.find((l) => l.name === "Tree")!.id);
