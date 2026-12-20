@@ -4268,6 +4268,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-row { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; align-items: center; gap: var(--s-4); }
 .pt-row output { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--hud-muted); }
 .pt-row input[type="range"], .pt-row select { width: 100%; min-width: 0; }
+/* a brush's pressure switch: the switch, its name, and the part left at the lightest pressure */
+.pt-press { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s-2); }
+.pt-press .pt-btn[aria-pressed="false"] { opacity: var(--mark-opacity, 0.5); }
 .pt-empty { margin: 0; color: var(--hud-muted); }
 /* the brushes: a grid of each brush's own stroke */
 .pt-brush-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }

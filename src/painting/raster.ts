@@ -100,9 +100,10 @@ export class Coverage {
 
   /**
    * One dab, `flow` (0 to 1) at full coverage: each pixel it reaches gets `flow × mask` more of what is left (paint over paint builds
-   * up to full, never past it). `grain` takes paper texture out of it (0 none, 1 rough). Returns false when it reaches no pixel.
+   * up to full, never past it). `grain` takes paper texture out of it (0 none, 1 rough). `cap`: the most it builds up to (its opacity,
+   * lower with light pressure where the brush says so). Returns false when it reaches no pixel.
    */
-  dab(cx: number, cy: number, m: MaskSpec, flow: number, grain: number): boolean {
+  dab(cx: number, cy: number, m: MaskSpec, flow: number, grain: number, cap = 1): boolean {
     let r = m.size / 2, scale = flow;
     if (r < 0.75) {
       // (smaller than a pixel: spread over one, its coverage kept)
@@ -139,7 +140,7 @@ export class Coverage {
               a *= 1 - grain * 0.9 * n * n;
             }
             const k = row + x, was = t[k]!;
-            t[k] = was + (1 - was) * a * scale;
+            if (was < cap) t[k] = was + (cap - was) * a * scale;
           }
         }
       }

@@ -14,6 +14,8 @@ type State = { open: boolean; name: string; unsaved: boolean; width: number; hei
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
 const selected = (p: Page): Promise<number> => p.evaluate(() => window.__canvastDebug.paintingSelected());
+/** The accessible names of what a locator finds, in order. */
+const namesOf = (l: import("@playwright/test").Locator): Promise<string[]> => l.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim() ?? ""));
 const stroke = (p: Page, points: number[][], o: Record<string, unknown> = {}): Promise<void> => command(p, "painting.stroke", { points, ...o });
 
 /** The Painting view, by its tab, with a new painting of 800 × 600 in view. */
@@ -123,12 +125,12 @@ test.describe("the Painting view", () => {
     const panel = p.getByTestId("painting-layers");
     // the bottom bar: Add (with its menu), Duplicate, Up, Down, Properties (with its menu), Remove, and the panel's settings
     const bar = panel.getByRole("group", { name: "Layer actions" });
-    await expect(bar.getByRole("button")).toHaveAccessibleName(["Add paint layer", "Add a layer or mask of a kind", "Duplicate layer or mask", "Move layer or mask up", "Move layer or mask down", "Layer properties", "What can be done to the layer", "Remove layer", "Panel settings"]);
+    await expect.poll(() => namesOf(bar.getByRole("button"))).toEqual(["Add paint layer", "Add a layer or mask of a kind", "Duplicate layer or mask", "Move layer or mask up", "Move layer or mask down", "Layer properties", "What can be done to the layer", "Remove layer", "Panel settings"]);
     await bar.getByRole("button", { name: "Add paint layer" }).click();
     await expect.poll(async () => (await state(p)).layers.length).toBe(3);
     await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
     const add = p.getByRole("menu", { name: "Add" });
-    await expect(add.getByRole("menuitem")).toHaveAccessibleName(["Paint layer", "Group layer", "Clone layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colour overlay mask", "Transform mask", "Local selection"]);
+    await expect.poll(() => namesOf(add.getByRole("menuitem"))).toEqual(["Paint layer", "Group layer", "Clone layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colour overlay mask", "Transform mask", "Local selection"]);
     await expect(add.getByRole("menuitem", { name: "Local selection" })).toBeDisabled(); // (only with a selection)
     // a fill layer opens its properties; OK keeps it, and it covers what is under it in its colour
     await add.getByRole("menuitem", { name: "Fill layer…" }).click();
@@ -178,7 +180,7 @@ test.describe("the Painting view", () => {
     // the right-click menu, as in the original
     await panel.locator(`[data-layer="${src}"] .pt-layer-name`).click({ button: "right" });
     const op = p.getByRole("menu", { name: "Layer" });
-    await expect(op.getByRole("menuitem")).toHaveAccessibleName(["Properties…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Split alpha", "Isolate active layer", "Isolate active group", "Select opaque"]);
+    await expect.poll(() => namesOf(op.getByRole("menuitem"))).toEqual(["Properties…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Split alpha", "Isolate active layer", "Isolate active group", "Select opaque"]);
     await p.keyboard.press("Escape");
     // several picked: Ctrl+click picks one more, the quick group holds both, Remove takes both away
     const names = (await state(p)).layers.map((l) => l.name);
@@ -277,6 +279,42 @@ test.describe("the Painting view", () => {
     await expect.poll(() => selected(p)).toBeGreaterThan(0.25);
     await command(p, "painting.selectInvert");
     expect(await selected(p)).toBeLessThan(0.75);
+  });
+
+  test("pressure for size and for opacity: each brush's own switches in Tool options, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const tools = p.getByTestId("painting-brushes");
+    const sizeSw = tools.getByRole("button", { name: "Pressure for size" }), opSw = tools.getByRole("button", { name: "Pressure for opacity" });
+    await expect(sizeSw).toHaveAttribute("aria-pressed", "true"); // (the hard round's own: size follows pressure, opacity not)
+    await expect(opSw).toHaveAttribute("aria-pressed", "false");
+    await expect(tools.getByRole("slider", { name: /Lightest opacity/ })).toBeDisabled();
+    // light pressure with the switches as they are: thin, but full colour
+    await stroke(p, [[100, 100, 0.1], [300, 100, 0.1]]);
+    expect((await pixel(p, 200, 100))!.slice(0, 4)).toEqual([255, 0, 0, 255]);
+    expect((await pixel(p, 200, 108))![1]).toBe(255); // (thin: 8 px off the line is still paper)
+    // size off, opacity on at 20 %: as wide as the brush at any pressure, and light where it was pressed lightly
+    await sizeSw.click();
+    await opSw.click();
+    await expect(opSw).toHaveAttribute("aria-pressed", "true");
+    const min = tools.getByRole("slider", { name: /Lightest opacity/ });
+    await min.fill("20");
+    await min.dispatchEvent("change");
+    await stroke(p, [[100, 300, 0.1], [300, 300, 0.1]]);
+    const light = (await pixel(p, 200, 300))!;
+    expect(light[1]).toBeGreaterThan(150); // (mostly paper showing through)
+    expect(light[1]).toBeLessThan(250);
+    expect((await pixel(p, 200, 308))![1]).toBeLessThan(250); // (the full 20 px wide)
+    await stroke(p, [[100, 400, 1], [300, 400, 1]]);
+    expect((await pixel(p, 200, 400))!.slice(0, 3)).toEqual([255, 0, 0]);
+    // kept per brush: another brush has its own; back on the hard round, its switches are as set
+    await command(p, "painting.brush", { id: "marker" });
+    await expect(sizeSw).toHaveAttribute("aria-pressed", "false");
+    await expect(opSw).toHaveAttribute("aria-pressed", "false");
+    await command(p, "painting.brush", { id: "round-hard" });
+    await expect(sizeSw).toHaveAttribute("aria-pressed", "false");
+    await expect(opSw).toHaveAttribute("aria-pressed", "true");
+    await expect(tools.getByRole("slider", { name: /Lightest opacity/ })).toHaveValue("20");
   });
 
   test("smudge pushes paint along and blur softens its edge", async ({ app }) => {
@@ -418,7 +456,7 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     expect((await values()).length).toBe(before - 1);
     // a value from the list dragged into the pie
-    const add = p.getByTestId("painting-pie-settings").locator("[data-pie-add]:not(.is-used)").first();
+    const add = p.getByTestId("painting-pie-settings").locator("[data-pie-add]:not(.is-used):not([data-pie-add=\"overlay\"])").first();
     const ab = (await add.boundingBox())!;
     const wheel = (await pie.boundingBox())!;
     await p.mouse.move(ab.x + ab.width / 2, ab.y + ab.height / 2);

@@ -25,6 +25,8 @@ export interface Brush {
   sizePressure: number | null;
   /** Pressure changes how much paint goes down. */
   flowPressure: boolean;
+  /** Pressure changes the opacity; at no pressure it is this part of it (null: pressure leaves the opacity as it is). */
+  opacityPressure: number | null;
   /** Round (1) or flat (down to 0.2): a flat tip turns with the stroke. */
   roundness: number;
   /** Grain in the tip (0 none, 1 rough), as pencil or chalk on paper. */
@@ -35,7 +37,7 @@ export interface Brush {
 }
 
 const B = (b: Partial<Brush> & Pick<Brush, "id" | "name">): Brush => ({
-  kind: "paint", size: 24, hardness: 0.8, spacing: 0.12, flow: 1, opacity: 1, sizePressure: 0.15, flowPressure: false, roundness: 1, grain: 0, strength: 0.6, tags: [], ...b,
+  kind: "paint", size: 24, hardness: 0.8, spacing: 0.12, flow: 1, opacity: 1, sizePressure: 0.15, flowPressure: false, opacityPressure: null, roundness: 1, grain: 0, strength: 0.6, tags: [], ...b,
 });
 
 export const STARTER_BRUSHES: readonly Brush[] = [
@@ -59,6 +61,12 @@ export const brushById = (id: string): Brush | undefined => STARTER_BRUSHES.find
 export function dabSize(b: Brush, size: number, p: number): number {
   if (b.sizePressure === null) return size;
   return size * (b.sizePressure + (1 - b.sizePressure) * p);
+}
+
+/** The most a dab may cover at pressure `p` (after the curve), 0 to 1: its opacity. */
+export function dabOpacity(b: Brush, p: number): number {
+  if (b.opacityPressure === null) return 1;
+  return b.opacityPressure + (1 - b.opacityPressure) * p;
 }
 
 /** How much a dab puts down at pressure `p` (after the curve), 0 to 1. */

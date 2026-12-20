@@ -4,7 +4,7 @@ import { Stabilizer, cleanPoints, dabBox, placeDabs } from "../../src/painting/s
 import { TileBank, tileDiff, tilesIn, TILE } from "../../src/painting/tiles";
 import { encodeGif, makePalette } from "../../src/painting/gif";
 import { readStack, stackXml, parseXml } from "../../src/painting/ora";
-import { STARTER_BRUSHES, dabSize } from "../../src/painting/brushes";
+import { STARTER_BRUSHES, brushById, dabOpacity, dabSize } from "../../src/painting/brushes";
 import { PAINTING_ACTIONS, ACTION_IDS } from "../../src/painting/actions";
 import { ICONS } from "../../src/ui/icons";
 import type { LayerMeta } from "../../src/painting/engine";
@@ -241,6 +241,19 @@ describe("brushes and actions", () => {
     expect(STARTER_BRUSHES.length).toBeGreaterThanOrEqual(12);
     for (const b of STARTER_BRUSHES) for (const p of [0, 0.5, 1]) expect(dabSize(b, b.size, p)).toBeGreaterThan(0);
     expect(new Set(STARTER_BRUSHES.map((b) => b.id)).size).toBe(STARTER_BRUSHES.length);
+  });
+  test("pressure for size and for opacity, each on or off per brush, with the part left at the lightest pressure", () => {
+    const b = brushById("round-hard")!;
+    expect(dabOpacity(b, 0.2)).toBe(1); // (off: pressure leaves the opacity)
+    const on = { ...b, opacityPressure: 0.25 };
+    expect(dabOpacity(on, 0)).toBeCloseTo(0.25);
+    expect(dabOpacity(on, 1)).toBe(1);
+    expect(dabSize({ ...b, sizePressure: null }, 40, 0.1)).toBe(40);
+    expect(dabSize({ ...b, sizePressure: 0.5 }, 40, 0)).toBe(20);
+    // a dab with a lower opacity builds up to it, never past it, however often it passes
+    const c = new Coverage(16, 16);
+    for (let i = 0; i < 40; i++) c.dab(8, 8, { size: 8, hardness: 1, roundness: 1, angle: 0 }, 1, 0, 0.4);
+    expect(c.at(8, 8)).toBeCloseTo(0.4, 3);
   });
   test("every action has a name of three words at most, a hint, and an icon the app has", () => {
     for (const a of ACTION_IDS) {

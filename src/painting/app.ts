@@ -75,6 +75,8 @@ interface Prefs {
   angles: Record<string, number>;
   /** The brush chosen before this one (/ goes back to it). */
   last: string;
+  /** Each brush's pressure switches, when changed: at no pressure, the part of the size or opacity left (null: off). */
+  pressure: Record<string, { size?: number | null; opacity?: number | null }>;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -82,7 +84,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft" };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {} };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 function readPrefs(raw: string): Prefs {
@@ -104,6 +106,15 @@ function readPrefs(raw: string): Prefs {
       blends: Object.fromEntries(Object.entries(typeof o.blends === "object" && o.blends ? o.blends : {}).filter(([k, v]) => brushById(k) && (BLEND_MODES as readonly string[]).includes(v as string))) as Record<string, BlendMode>,
       angles: nums(o.angles, 0, 360),
       last: typeof o.last === "string" && brushById(o.last) ? o.last : DEFAULT_PREFS.last,
+      pressure: Object.fromEntries(
+        Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
+          .filter(([k, v]) => brushById(k) && typeof v === "object" && v)
+          .map(([k, v]) => {
+            const part = (x: unknown): number | null | undefined => (x === null ? null : typeof x === "number" && x >= 0 && x <= 1 ? x : undefined);
+            const s = part((v as Record<string, unknown>)["size"]), op = part((v as Record<string, unknown>)["opacity"]);
+            return [k, { ...(s !== undefined ? { size: s } : {}), ...(op !== undefined ? { opacity: op } : {}) }];
+          }),
+      ),
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -211,7 +222,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let pose: ViewPose = { cx: 0, cy: 0, zoom: 1, angle: 0, mirror: false };
   let shown = false;
 
-  const brush = (): Brush => brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
+  /** The brush, with its pressure switches as they were set (Tool options). */
+  const brush = (): Brush => {
+    const b = brushById(prefs.brush) ?? STARTER_BRUSHES[0]!, pr = prefs.pressure[b.id];
+    return pr ? { ...b, ...(pr.size !== undefined ? { sizePressure: pr.size } : {}), ...(pr.opacity !== undefined ? { opacityPressure: pr.opacity } : {}) } : b;
+  };
   const sizeOf = (b: Brush): number => prefs.sizes[b.id] ?? b.size;
   const opacityOf = (b: Brush): number => prefs.opacities[b.id] ?? b.opacity;
 
@@ -310,6 +325,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <div class="pt-rows">
         <label class="pt-row"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
         <label class="pt-row"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
+        ${(["size", "opacity"] as const).map((w) => {
+          const part = w === "size" ? b.sizePressure : b.opacityPressure, on = part !== null, name = w === "size" ? "size" : "opacity";
+          return `<div class="pt-row pt-press"><button type="button" class="pt-btn" data-press="${w}" aria-pressed="${on}" aria-label="Pressure for ${name}" title="Pressure for ${name}: pen pressure changes the ${name}">${I(w === "size" ? "rulerDimension" : "windowOpacity")}</button><span>Pressure for ${name}</span><input type="range" data-press-min="${w}" min="0" max="100" step="1" value="${Math.round((part ?? 0) * 100)}" aria-label="${w === "size" ? "Smallest size" : "Lightest opacity"}, at the lightest pressure"${on ? "" : " disabled"}><output>${Math.round((part ?? 0) * 100)} %</output></div>`;
+        }).join("")}
         <label class="pt-row"><span>Stabilizer</span><input type="range" data-stab min="0" max="100" step="1" aria-label="Stabilizer" value="${Math.round(prefs.stabilizer * 100)}"><output>${Math.round(prefs.stabilizer * 100)} %</output></label>
       </div>
       <div class="pt-curve-box"><div class="pt-curve-head"><span>Pressure</span><button type="button" class="pt-btn" data-curve-reset aria-label="Reset the pressure curve" title="Reset the pressure curve">${I("rotateCcw")}</button></div>
@@ -399,11 +418,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     liveCurve = null;
     if (c) host.runCommand("curve", { points: c });
   });
-  // commands: painting.brush, painting.curve (a brush picked, the curve reset)
+  // commands: painting.brush, painting.curve, painting.brushPressure (a brush picked, the curve reset, a pressure switch)
   panels.brushes.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const b = t.closest<HTMLElement>("[data-brush]");
     if (b) host.runCommand("brush", { id: b.dataset["brush"] });
+    const press = t.closest<HTMLElement>("[data-press]");
+    if (press) host.runCommand("brushPressure", { what: press.dataset["press"], on: press.getAttribute("aria-pressed") !== "true" });
     if (t.closest("[data-curve-reset]")) host.runCommand("curve", { points: [] });
   });
 
@@ -609,7 +630,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.runCommand(act, act === "selectOpaque" ? { mode: modeOf(e) } : {});
     });
   }
-  const valueInputs = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity]"), ...panels.brushes.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity], [data-stab]")];
+  const valueInputs = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity]"), ...panels.brushes.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity], [data-stab], [data-press-min]")];
   const onValueInput = (e: Event): void => {
     const t = e.target as HTMLInputElement;
     const out = t.parentElement?.querySelector("output");
@@ -621,6 +642,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (t.matches("[data-size]")) host.runCommand("size", { px: fromSlider(Number(t.value)) });
     else if (t.matches("[data-opacity]")) host.runCommand("opacity", { value: Number(t.value) / 100 });
     else if (t.matches("[data-stab]")) host.runCommand("stabilizer", { value: Number(t.value) / 100 });
+    else if (t.matches("[data-press-min]")) host.runCommand("brushPressure", { what: t.dataset["pressMin"], on: true, min: Number(t.value) / 100 });
   };
   for (const box of [root, panels.brushes]) {
     // view-state: (a value shown as it is dragged; it is kept on change)
@@ -1670,6 +1692,25 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (host.setting("curvePreset") !== "custom") host.keepSetting("curvePreset", "custom");
         keep();
         drawCurve();
+        return ok;
+      }
+      case "brushPressure": {
+        const what = str(o["what"]);
+        if (what !== "size" && what !== "opacity") return fail('"what" is size or opacity.');
+        const b = brush(), now = what === "size" ? b.sizePressure : b.opacityPressure;
+        const on = typeof o["on"] === "boolean" ? o["on"] : now === null;
+        const min = num(o["min"]);
+        const def = what === "size" ? (brushById(b.id)!.sizePressure ?? 0.15) : (brushById(b.id)!.opacityPressure ?? 0);
+        const part = on ? clamp(min ?? now ?? def, 0, 1) : null;
+        const kept = { ...(prefs.pressure[b.id] ?? {}), [what]: part };
+        const base = brushById(b.id)!;
+        // (back to the brush's own: nothing kept)
+        if (kept.size === base.sizePressure) delete kept.size;
+        if (kept.opacity === base.opacityPressure) delete kept.opacity;
+        if (Object.keys(kept).length) prefs.pressure[b.id] = kept;
+        else delete prefs.pressure[b.id];
+        keep();
+        drawBrushes();
         return ok;
       }
       case "stabilizer": {

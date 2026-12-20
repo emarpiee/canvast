@@ -1,5 +1,5 @@
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
-import { type Brush, dabFlow, dabSize } from "./brushes";
+import { type Brush, dabFlow, dabOpacity, dabSize } from "./brushes";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, dabBox, placeDabs } from "./stroke";
 import { Coverage, rgbOf } from "./raster";
@@ -901,7 +901,7 @@ export class StrokeSession {
       const pr = curveAt(curve, d.p), size = dabSize(brush, this.style.size, pr);
       const flow = dabFlow(brush, pr);
       if (flow <= 0 || size <= 0) continue;
-      cov.dab(d.x, d.y, { size, hardness: brush.hardness, roundness: brush.roundness, angle: d.angle + Math.PI / 2 - ((this.style.angle ?? 0) * Math.PI) / 180 }, flow, brush.grain);
+      cov.dab(d.x, d.y, { size, hardness: brush.hardness, roundness: brush.roundness, angle: d.angle + Math.PI / 2 - ((this.style.angle ?? 0) * Math.PI) / 180 }, flow, brush.grain, dabOpacity(brush, pr));
     }
     ctxOf(this.buf!).putImageData(cov.pixels(box, rgbOf(erase ? "#000000" : colour), this.p.selectionAlpha()), box.x0, box.y0);
     this.showOver(box);
@@ -948,7 +948,7 @@ export class StrokeSession {
     for (const d of dabs) {
       const pr = curveAt(curve, d.p), size = Math.max(2, dabSize(brush, this.style.size, pr));
       const s = Math.ceil(size), x0 = d.x - size / 2, y0 = d.y - size / 2;
-      const strength = brush.strength * (brush.flowPressure ? pr : 1) * this.style.opacity;
+      const strength = brush.strength * (brush.flowPressure ? pr : 1) * dabOpacity(brush, pr) * this.style.opacity;
       const shape = tip(size, brush.hardness, brush.roundness, brush.grain);
       if (this.tmp.width !== s) {
         this.tmp.width = s;
