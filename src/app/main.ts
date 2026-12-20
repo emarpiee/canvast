@@ -111,7 +111,7 @@ import { startLocalCopy } from "../settings/local-copy";
 import { openDesktopStorage } from "../storage/desktop-storage";
 import { desktopBridge } from "../storage/desktop-bridge";
 import { folderPath, meta, visibleFolders } from "../assets/asset-catalog";
-import type { OpenHooks, Storage } from "../storage/store";
+import type { FolderFile, OpenHooks, Storage } from "../storage/store";
 import type { SaveState } from "../storage/canvas-persistence";
 import { Session } from "./session";
 import { mountNavigator } from "../ui/navigator";
@@ -665,6 +665,43 @@ async function start(): Promise<void> {
   // (a single file saved again says its result only: a bar is for a batch)
   const OUTSIDE_BATCH = 10;
   let lookingAt: Progress | null = null;
+  /** Files added or saved again in the workspace folder outside the app, taken into the library where they lie. */
+  const takeInFiles = async (files: FolderFile[]): Promise<void> => {
+    let n = 0;
+    const followed: string[] = [];
+    const adding = files.length >= OUTSIDE_BATCH ? beginProgress(editor, "outside-add", "Adding new files to the library") : null;
+    for (const [i, f] of files.entries()) {
+      adding?.update(i / files.length, `${i} of ${files.length}`);
+      try {
+        // Too big to read into the page: taken in from its hash alone, as a card.
+        const hash = f.size !== undefined && f.size > MAX_IMPORT_BYTES && f.hash ? await f.hash() : null;
+        const blob = hash ? null : await f.read();
+        if (!hash && !blob) continue;
+        const { record } = hash ? await assets.importLargeFound(f.name, typeOfName(f.name), f.size!, hash, f.path) : await assets.importFileDetailed(new File([blob!], f.name, { type: typeOfName(f.name) }), false, f.path);
+        if (f.folderId) await storage!.catalog.updateMeta(record.hash, { addFolders: [f.folderId] });
+        if (f.hidden) await storage!.catalog.updateMeta(record.hash, { hidden: true });
+        if (f.meta) await storage!.catalog.updateMeta(record.hash, { addTags: f.meta.tags, favorite: f.meta.favorite, note: f.meta.note, fields: f.meta.fields });
+        // (an item's file saved again by the program it is worked on in: what was placed of it follows the new version)
+        if (!f.follows && noteKindOf(f.name)) await session.adoptNoteProps(record.hash); // (a note's YAML: its tags, note and fields)
+        if (f.follows) {
+          await session.followAsset(f.follows, record.hash, { w: record.pixelW, h: record.pixelH });
+          if (!f.savedInApp) followed.push(f.name);
+          continue;
+        }
+        n++;
+      } catch (e) {
+        console.warn(`canvast: ${f.path} could not be taken into the library: ${(e as Error).message}`); // (left where it is)
+      }
+    }
+    adding?.done();
+    if (followed.length) {
+      editor.message = followed.length === 1 ? `“${followed[0]}” was changed outside the app: the library and the canvases show the new version.` : `${plural(followed.length, "file")} were changed outside the app: the library and the canvases show the new versions.`;
+      editor.changed();
+    }
+    if (!n) return;
+    editor.message = `${n === 1 ? "A new file" : `${n} new files`} in the workspace folder ${n === 1 ? "was" : "were"} added to the library.`;
+    editor.changed();
+  };
   storage?.folderSync?.start({
     looking: (done, total) => {
       if (total < OUTSIDE_BATCH) return;
@@ -674,42 +711,8 @@ async function start(): Promise<void> {
       lookingAt.done();
       lookingAt = null;
     },
-    importFiles: async (files) => {
-      let n = 0;
-      const followed: string[] = [];
-      const adding = files.length >= OUTSIDE_BATCH ? beginProgress(editor, "outside-add", "Adding new files to the library") : null;
-      for (const [i, f] of files.entries()) {
-        adding?.update(i / files.length, `${i} of ${files.length}`);
-        try {
-          // Too big to read into the page: taken in from its hash alone, as a card.
-          const hash = f.size !== undefined && f.size > MAX_IMPORT_BYTES && f.hash ? await f.hash() : null;
-          const blob = hash ? null : await f.read();
-          if (!hash && !blob) continue;
-          const { record } = hash ? await assets.importLargeFound(f.name, typeOfName(f.name), f.size!, hash, f.path) : await assets.importFileDetailed(new File([blob!], f.name, { type: typeOfName(f.name) }), false, f.path);
-          if (f.folderId) await storage.catalog.updateMeta(record.hash, { addFolders: [f.folderId] });
-          if (f.hidden) await storage.catalog.updateMeta(record.hash, { hidden: true });
-          if (f.meta) await storage.catalog.updateMeta(record.hash, { addTags: f.meta.tags, favorite: f.meta.favorite, note: f.meta.note, fields: f.meta.fields });
-          // (an item's file saved again by the program it is worked on in: what was placed of it follows the new version)
-          if (!f.follows && noteKindOf(f.name)) await session.adoptNoteProps(record.hash); // (a note's YAML: its tags, note and fields)
-          if (f.follows) {
-            await session.followAsset(f.follows, record.hash, { w: record.pixelW, h: record.pixelH });
-            if (!f.savedInApp) followed.push(f.name);
-            continue;
-          }
-          n++;
-        } catch (e) {
-          console.warn(`canvast: ${f.path} could not be taken into the library: ${(e as Error).message}`); // (left where it is)
-        }
-      }
-      adding?.done();
-      if (followed.length) {
-        editor.message = followed.length === 1 ? `“${followed[0]}” was changed outside the app: the library and the canvases show the new version.` : `${plural(followed.length, "file")} were changed outside the app: the library and the canvases show the new versions.`;
-        editor.changed();
-      }
-      if (!n) return;
-      editor.message = `${n === 1 ? "A new file" : `${n} new files`} in the workspace folder ${n === 1 ? "was" : "were"} added to the library.`;
-      editor.changed();
-    },
+    // (the app taking in what changed in the folder outside it: its own work, never a command of the person's, ADR 0205)
+    importFiles: (files) => internal("files added or changed in the workspace folder outside the app", () => takeInFiles(files)),
     libraryChanged: () => {
       assets.retryAll(); // (a relinked file: its pictures are read again)
       session.libraryChanged();
@@ -719,14 +722,14 @@ async function start(): Promise<void> {
         missingTimer = setTimeout(() => void internal("missing items removed by the setting", () => session.removeMissing(true)).catch(() => undefined), 2000);
       }
     },
-    itemMoved: (m) => session.movedOutside(m),
+    itemMoved: (m) => internal("a file moved in the workspace folder outside the app", () => session.movedOutside(m)),
     beforeCheck: () => session.persistence.flush(),
     // A readable file put in .hidden/ while the hidden items are locked: their password is asked at once, and the file is encrypted then.
     hiddenNeedsKey: (names) => {
       if (document.querySelector("dialog[open]")) return; // (another question is open: the next change asks)
       void askHiddenPassword(session, `${names.length === 1 ? `“${names[0]}” was` : `${names.length} files were`} put in the hidden folder (.hidden/) and ${names.length === 1 ? "is" : "are"} still readable there. Enter the password of the Hidden items to encrypt ${names.length === 1 ? "it" : "them"} now.`);
     },
-    canvasesChanged: (ids) => session.outsideChanged(ids),
+    canvasesChanged: (ids) => internal("canvases changed in the workspace folder outside the app", () => session.outsideChanged(ids)),
   });
   assets.setBudget(Number(settings.get("cache.decodedMb")) * 2 ** 20);
   /** The library for what makes a file or a copy: hidden items always a padlock there (see `syncReveal`). */

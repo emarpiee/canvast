@@ -578,6 +578,9 @@ export async function mountNoteEditor(el: HTMLElement, opts: { kind: Exclude<Not
     text: () => editor.value,
     reveal: (t) => editor.reveal(t),
     readyToType() {
+      // (a new note is for writing in: opened to read (Settings > Notes, Notes open in: Preview), it opens to write in, live, or as text
+      // for a text file, which has no live mode; the setting holds for the notes opened after)
+      if (editor.mode === "preview") editor.setMode(editor.el.classList.contains("me-plain") ? "source" : "live");
       // (a selection only: no change of the words, nothing written)
       if (editor.mode !== "preview") editor.view.dispatch({ selection: { anchor: editor.view.state.doc.length }, scrollIntoView: true });
       editor.focus();

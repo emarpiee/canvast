@@ -70,7 +70,8 @@ export interface PlannerDeps {
 
 /** A note bigger than this is listed, never read for tasks (a log, a data file). */
 const READ_MAX = 2 * 1024 * 1024;
-const READ_AT_ONCE = 8;
+/** Notes read at a time while the app opens: each is a few calls to the desktop app's main process, so 8 at a time took 6 s for 2,500 notes (B86). */
+const READ_AT_ONCE = 64;
 /** A moment the app is idle (a frame at most later where the browser has no idle time to tell). */
 const idle = (): Promise<void> => new Promise((r) => ("requestIdleCallback" in window ? requestIdleCallback(() => r(), { timeout: 100 }) : setTimeout(r, 0)));
 /** How long a file saved here is shown as saved while the library does not list it yet. */
@@ -124,6 +125,8 @@ export class PlannerStore {
   folders: AssetFolder[] = [];
   /** Read once: its first full read has ended. */
   ready = false;
+  /** Listed: the files are known (names, folders, tags), their words maybe not read yet (`ready`). */
+  listed = false;
   /** What was read of each file (its text is not kept: a library of many notes stays small in memory). */
   private readonly read = new Map<string, Facts>();
   private readonly listeners = new Set<() => void>();
@@ -186,6 +189,14 @@ export class PlannerStore {
       const cal = isCalendarName(e.name);
       if (!cal && !noteKindOf(e.name)) continue;
       rows.push({ hash: e.hash, name: e.name, title: titleOf(e.name), kind: cal ? "calendar" : "note", folderId: m.folderIds[0] ?? null, tags: m.tags, fields: m.fields, at: e.importedAt, size: e.size, favorite: m.favorite, ...(m.hidden ? { hidden: true } : {}) });
+    }
+    // (the first time, the notes are listed before their words are read: the Notes view's list shows at once, B86; tasks, kanbans and
+    // the calendar wait for the words, which they are made of)
+    if (!this.ready && !this.listed) {
+      this.rows = [...rows].sort((a, b) => b.at - a.at);
+      this.folders = listing.folders;
+      this.listed = true;
+      for (const fn of [...this.listeners]) fn();
     }
     // read what is new (a few at a time), let go of what is gone; a calendar whatever its size (its events are the page)
     const wanted = rows.filter((r) => (r.size <= READ_MAX || r.kind === "calendar") && !this.read.has(r.hash));
@@ -295,6 +306,7 @@ export class PlannerStore {
     if (kept !== undefined) return kept;
     const rec = await this.deps.assets.record(hash).catch(() => undefined);
     const text = rec ? await rec.blob.text().catch(() => null) : null;
+    if (rec && text !== null) this.deps.session.noteWordsRead(hash, rec.name, text); // (read once: the links' index takes them from here, B86)
     if (text !== null && text.length <= READ_MAX) {
       this.texts.set(hash, text);
       if (this.texts.size > TEXTS_KEPT) this.texts.delete(this.texts.keys().next().value!);

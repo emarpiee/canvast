@@ -391,7 +391,8 @@ test("hidden notes beside the others while the hidden items are open: a part of 
   await view(p).locator('[data-scope="other:all"]').click();
   await expect(notes).toHaveCount(1);
   await expect(notes).toContainText("Plain");
-  // A note made there is of that kind: not hidden.
+  // A note made there is of that kind: not hidden. (Notes open to read, as the app's default: a new one opens to write in all the same, B80)
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.editorMode", "preview"));
   await view(p).locator("[data-new-note]").first().click();
   await expect(notes).toHaveCount(2);
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.plannerRows().filter((r) => r.name.startsWith("Untitled")).map((r) => !!r.hidden))).toEqual([false]);

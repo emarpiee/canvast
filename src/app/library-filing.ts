@@ -1,5 +1,6 @@
 import type { Session } from "./session";
 import { newObjectId } from "../doc/model";
+import { listedFolders } from "../assets/asset-catalog";
 
 /**
  * File a new library picture (a screenshot, an extracted frame) in a library folder by name (made the first time, at the top level) and put
@@ -13,8 +14,8 @@ export async function fileInLibrary(session: Session, hash: string, folderName: 
     if (tags.length) await session.organize((c) => c.updateMeta(hash, { addTags: tags }));
     return "the library";
   }
-  const listing = await catalog.list();
-  const have = listing.folders.find((f) => f.parentId === null && f.name.toLowerCase() === name.toLowerCase());
+  // (the folders alone: the whole listing went through every item placed on every canvas, B85)
+  const have = listedFolders(await catalog.allFolders()).folders.find((f) => f.parentId === null && f.name.toLowerCase() === name.toLowerCase());
   const id = have?.id ?? newObjectId();
   if (!have) await session.organize((c) => c.createFolder(name, null, id));
   await session.organize((c) => c.updateMeta(hash, { addFolders: [id], ...(tags.length ? { addTags: tags } : {}) }));

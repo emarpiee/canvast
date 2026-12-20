@@ -29,8 +29,20 @@ async function launch(workspace: string, device = "userdata", /** Most of these 
   await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined", null, { timeout: 30_000 });
   await page.evaluate(() => (window.__canvastDebug.setSetting("ui.properties", "bar"), window.__canvastDebug.setSetting("ui.groupNames", "bottom"), window.__canvastDebug.setSetting("notes.editorMode", "live"))); // (as every spec: harness.ts)
   if (!keepFiles) await page.evaluate(() => (window.__canvastDebug.setSetting("library.keepFileNames", false), window.__canvastDebug.setSetting("library.sortFiles", true)));
+  // Every change of the person's data is a command's (ADR 0205), as the harness checks in the browser: what the app wrote outside one
+  // while this window ran is read as it closes, and fails the test.
+  const close = app.close.bind(app);
+  app.close = async () => {
+    outsideEdits.push(...(await page.evaluate(() => window.__canvastDebug.editsOutsideCommands()).catch(() => [])));
+    return close();
+  };
   return { app, page, requests };
 }
+const outsideEdits: string[] = [];
+test.afterEach(() => {
+  const found = outsideEdits.splice(0);
+  expect(found, "an edit outside a command (ADR 0205)").toEqual([]);
+});
 
 /** A hidden item's file: in its encrypted folders, named by its encrypted name (or a random `.bin` one of before, until it is placed). */
 const SEALED_FILE = /^\.hidden\/(?:0?[a-z2-7]{26,}\/)*(?:0?[a-z2-7]{26,}|[0-9a-f]{32}\.bin)$/;
@@ -207,6 +219,13 @@ test("library files are readable files under library/: the same bytes once, -2 o
       await page.getByTestId("import-input").setInputFiles({ name: "Hand Study (Loomis).PNG", mimeType: "image/png", buffer });
       await expect.poll(() => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.reduce((n, e) => n + e.instances, 0)))).toBe(before + 1);
     }
+    // Where each is placed follows the canvas at once: kept between asks, it is read again after a change of a canvas (B85).
+    const placed = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.reduce((n, e) => n + e.instances, 0)));
+    await command(page, "edit.selectAll");
+    await command(page, "edit.delete");
+    await expect.poll(placed).toBe(0);
+    await command(page, "edit.undo");
+    await expect.poll(placed).toBe(3);
     expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/images/hand_study-loomis-2.png", "library/images/hand_study-loomis.png"]);
     expect(readFileSync(join(ws, "library/images/hand_study-loomis.png")).equals(red)).toBe(true);
     expect(readFileSync(join(ws, "library/images/hand_study-loomis-2.png")).equals(blue)).toBe(true);

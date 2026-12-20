@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.148 — Quicker notes and Library in a big workspace (2026-12-20)
+
+- **Fixed:** in a large workspace, making a note took 1.3 to 1.6 s, and opening the Library, adding a tag or saving a note paused too: the app went through every picture placed on every canvas, several times for one click, to answer small questions such as which folders there are. It does that once now, and again only after a canvas changes: a new note shows in about 0.25 s (20,000 placed pictures, 2,500 notes), the Library in under 0.1 s (B85) ([The workspace folder](README.md#the-workspace-folder-desktop-app))
+- **Fixed:** right after the app started, the Notes view showed *Reading your notes…* until every note had been read (6.2 s for 2,500 notes); the first note opened then read them all a second time, for its links. The list shows at once (0.1 s), the notes are read faster and only once; Tasks, Kanban and Calendar wait for them as before (B86) ([The Notes view](README.md#the-notes-view))
+- **Fixed:** a note just made opened in Preview when *Notes open in* is Preview (the app's default), so it could not be written in at once: it opens to write in now, Live or Source for a text file (B80) ([Live, Source and Preview](README.md#live-source-and-preview))
+- **Fixed:** a file added or saved again in the workspace folder outside the app (another program, a sync tool) was taken into the library by writes no command made, which the app's own check of its rules reported (B87) ([The workspace folder](README.md#the-workspace-folder-desktop-app))
+
+### For developers
+
+- `writesOf(db, store)` (`src/storage/idb.ts`) counts a connection's write transactions of a store; `DesktopCatalog.usage()` keeps the placed items' usage until the `objects` store is written (null while a write is open: never kept then). `fileInLibrary` reads `allFolders()`, not the whole listing
+- `PlannerStore.listed`: the rows are listed (and the Notes page drawn) before the first read of their words, 64 at a time (was 8); `Session.noteWordsRead` keeps each note's links from that read, so `linkIndexNow` reads none again
+- The desktop app's handlers of outside changes (`importFiles`, `itemMoved`, `canvasesChanged` of `folderSync.start`) run in `internal()`; `desktop.spec.ts` fails a test whose window wrote outside a command (as the browser harness does), and checks that usage follows a delete and an undo on the canvas
+- `scripts/bench-click.mjs` (with `scripts/lib/bench-big-workspace.mjs`): a large workspace folder (pictures, notes, big files) opened in the desktop build, real clicks timed until they show, with the page's long tasks, the main process held, each slow call to it, and optionally disk syncs (`--strace`, which slows the app: counts only) and CPU profiles (`--profile`)
+
 ## 1.4.147 — Kanban tags, import into a kanban (2026-12-20)
 
 - **Fixed:** a `#` followed by digits only in a card's title (`Comic Strip #01`) was read as a tag: listed above the columns, taken out of the title and written back at its end. It stays in the title now, as in notes; the same holds for a task's words on the Tasks page (B83) ([Kanban](README.md#kanban))

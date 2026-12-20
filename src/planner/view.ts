@@ -153,7 +153,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
   };
   /** The Library's own sidebar, in this page while it shows. */
   // (the first read's count, on the page that waits for it)
-  store.progressFns.add(() => void (shown && !store.ready && render()));
+  store.progressFns.add(() => void (shown && !store.ready && !(tab === "notes" && store.listed) && render()));
   const renderNotesSide = (): void => {
     const host = notesSide;
     if (!host.querySelector(".assets-side")) h.library.lendSide(host);
@@ -579,7 +579,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     for (const b of root.querySelectorAll<HTMLElement>("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset["tab"] === tab));
     for (const p of root.querySelectorAll<HTMLElement>("[data-page]")) p.hidden = p.dataset["page"] !== tab;
     root.classList.toggle("on-notes", tab === "notes");
-    if (!store.ready) {
+    // (the notes' list as soon as they are known; the rest is made of their words)
+    if (!store.ready && !(tab === "notes" && store.listed)) {
       const page = $(`[data-page="${tab}"]`), p = store.progress;
       page.dataset["loading"] = p && p.total > READING_TOLD ? `Reading your notes… ${p.done} of ${p.total}` : "Reading your notes…";
       return;

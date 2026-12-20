@@ -99,6 +99,39 @@ export function openDb(name = DB_NAME, opts: OpenOptions = {}): Promise<IDBDatab
   });
 }
 
+/**
+ * The writes of a store of one connection, counted (B85): what is worked out from the store (where each item is placed, from every
+ * canvas's objects) is kept while the count stays the same, instead of reading the whole store again for each ask. Null while a write
+ * of it is under way: nothing worked out meanwhile is kept. The count goes up when a write starts and when it ends, so a reading begun
+ * before a write and ended after it never matches. Only this connection's writes are counted: for a page that is the only writer of its
+ * database (the desktop app's window: one per workspace).
+ */
+export function writesOf(db: IDBDatabase, store: string): () => number | null {
+  let tracked = counted.get(db);
+  if (!tracked) {
+    const t = new Map<string, { n: number; open: number }>();
+    counted.set(db, (tracked = t));
+    const transaction = db.transaction.bind(db) as (names: string | string[], mode?: IDBTransactionMode, o?: IDBTransactionOptions) => IDBTransaction;
+    db.transaction = ((names: string | string[], mode?: IDBTransactionMode, o?: IDBTransactionOptions) => {
+      const tx = transaction(names, mode, o);
+      if (mode !== "readwrite") return tx;
+      for (const name of typeof names === "string" ? [names] : names) {
+        const c = t.get(name);
+        if (!c) continue;
+        c.n++;
+        c.open++;
+        const done = (): void => void (c.n++, c.open--);
+        tx.addEventListener("complete", done);
+        tx.addEventListener("abort", done);
+      }
+      return tx;
+    }) as IDBDatabase["transaction"];
+  }
+  const c = tracked.get(store) ?? tracked.set(store, { n: 0, open: 0 }).get(store)!;
+  return () => (c.open ? null : c.n);
+}
+const counted = new WeakMap<IDBDatabase, Map<string, { n: number; open: number }>>();
+
 export function idbGet<T>(db: IDBDatabase, store: string, key: IDBValidKey): Promise<T | undefined> {
   return new Promise((resolve, reject) => {
     const req = db.transaction(store, "readonly").objectStore(store).get(key);

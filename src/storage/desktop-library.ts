@@ -17,7 +17,7 @@ import type { LibraryCalls, LibraryOp } from "./desktop-bridge";
 import { externalFolder } from "./external-folder";
 import { desktopBridge } from "./desktop-bridge";
 import { isSafeRelativePath } from "./workspace-names";
-import { done, idbGet, req } from "./idb";
+import { done, idbGet, req, writesOf } from "./idb";
 import type { CatalogStore, LibraryPages, OriginalStore } from "./store";
 
 /** The library calls, with every change made one after another (a read, then its write, never interleaved with another's). */
@@ -159,7 +159,12 @@ export class DesktopCatalog implements CatalogStore {
   constructor(
     readonly db: IDBDatabase,
     readonly lib: DesktopLibrary,
-  ) {}
+  ) {
+    this.objectWrites = writesOf(db, "objects");
+  }
+  /** The canvases' objects' writes, counted: where each item is placed is read again only after one (B85). */
+  private readonly objectWrites: () => number | null;
+  private placed: { at: number; usage: Map<string, { instances: number; canvases: Set<string> }> } | null = null;
 
   async healStubs(): Promise<void> {
     // (records here never held bytes)
@@ -315,8 +320,19 @@ export class DesktopCatalog implements CatalogStore {
     usage: () => this.usage(),
   };
 
-  /** How many stored instances use each item, and on which canvases (keys only). */
+  /**
+   * How many stored instances use each item, and on which canvases (keys only). Every placed item of every canvas is gone through, which
+   * took 0.3 to 0.6 s for 20,000 placed pictures and was asked for many times a click (B85): kept until a canvas's objects are written.
+   * The answer is shared, so never changed by its callers.
+   */
   private async usage(): Promise<Map<string, { instances: number; canvases: Set<string> }>> {
+    const at = this.objectWrites();
+    if (at !== null && this.placed?.at === at) return this.placed.usage;
+    const usage = await this.readUsage();
+    if (at !== null && this.objectWrites() === at) this.placed = { at, usage };
+    return usage;
+  }
+  private async readUsage(): Promise<Map<string, { instances: number; canvases: Set<string> }>> {
     const usage = new Map<string, { instances: number; canvases: Set<string> }>();
     const tx = this.db.transaction("objects", "readonly");
     await new Promise<void>((resolve, reject) => {

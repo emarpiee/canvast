@@ -1610,7 +1610,7 @@ Make a note's headings easy to scan: each level in its own colour of a rainbow.
 
 ### Live, Source and Preview
 
-A note opens in Preview, to read; **Notes open in** (Settings > Notes) sets Live, Source or Preview, and each note's toolbar switches between them.
+A note opens in Preview, to read; **Notes open in** (Settings > Notes) sets Live, Source or Preview, and each note's toolbar switches between them. A note you have just made opens to write in (Live, or Source for a text file) whatever that setting says.
 
 Switch a checklist between writing it and reading it: the mode list, each mode in its colour.
 
@@ -1842,7 +1842,7 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 | Undo and redo | **Undo** and **Redo** at the top, or **Ctrl+Z** and **Ctrl+Shift+Z** (**Ctrl+Y**): the last change to a task, a card, a column or an event (up to 100), a kanban's title, and a note, kanban or calendar made or deleted in the view; a file renamed elsewhere is followed. While nothing is typed (a note's editor and a card's words keep their own). The modified date a save stamps in is not a change; a file whose words changed since (in its editor, on another device) is left as it is, and that is said |
 | Right click | A note of the list: **Open**, **Open in tab**, **Open beside**, **Show in Library**, **Delete** (Undo brings it back). An event: **Edit**, **Delete**. A day: **New event**, **Day note**. A task: its **⋯** menu |
 | A note open while it changes elsewhere | A task ticked on Tasks, Kanban or Calendar, or the file changed in another app: the open note shows it at once while nothing is typed in it; with words typed, saving asks first |
-| The first time | The view reads every note once, in quiet moments, saying how many are read |
+| The first time | The Notes list shows at once; the view reads every note once as the app opens, in quiet moments, and Tasks, Kanban and Calendar wait for it, saying how many are read |
 | **Focus mode** (the status bar's button) | The note alone: the sidebar and the notes list are hidden, and stay hidden the next time, until it is pressed again |
 | Hidden and other notes together | While the hidden items are open (their password given, or in hidden mode), each card of the sidebar lists the other kind too, under a line of its own named **Hidden** (in hidden mode, **Not hidden**), as the folders with no note have theirs: its **All notes** among the views, its folders under the folders, its tags under the tags, each working as the others (a click folds the line). Exporting one of its folders, and dragging its folders, is done in the Library. The list shows both kinds, a hidden note marked by a closed eye; a note made while that part is chosen is of its kind. Locking the hidden items closes their notes and takes the part away. What is done to a hidden folder (rename, move, delete) is done in the Library |
 | **Today** | Opens today's note (`YYYY-MM-DD.md`, made when there is none): a journal page with a Tasks heading |

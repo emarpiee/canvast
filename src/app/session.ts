@@ -602,6 +602,15 @@ export class Session {
     }
     return l;
   }
+  /**
+   * A note's words read elsewhere (the Notes view reads every note once as the app opens): what it links to is kept from them, so the
+   * links' index does not read every note again from the disk (B86).
+   */
+  noteWordsRead(hash: string, name: string, text: string): void {
+    const kind = noteKindOf(name);
+    if (!kind || kind === "txt" || this.noteLinkCache.has(hash)) return;
+    this.noteLinkCache.set(hash, noteLinks(kind, text));
+  }
   /** The name a `[[link]]` names an item by: a markdown note without `.md`, any other file by its whole name (lower case). */
   private static wikiKey = wikiKeyOf;
 
