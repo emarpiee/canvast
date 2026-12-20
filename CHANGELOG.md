@@ -10,6 +10,7 @@
 
 ### For developers
 
+- `docs/screenshots/captions.json`: every picture's file, section, use and alt text, the animation's, and the studies' credits in one list (written by `scripts/write-captions.mjs`, checked by `check:shots`); the owner's *Flowers and pets* canvas in `scripts/showcase/canvases/` (`tests/shots/patterns.ts` imports it); the drawn comic in `tests/shots/comic-art.ts`
 - `media.control` has a `seek` action (`at`: seconds); the player's position slider runs it when it is let go of; `assets.spec.ts` drags it
 - The `Screenshots` and `Showcase GIF` workflows take a *push* input: ticked, they commit what they made into `docs/screenshots` on their branch (never `main`)
 - `tests/shots/planner.shot.ts` and `tests/shots/craft.shot.ts` (new); `scripts/showcase/motion/`: clips `pens`, `objfill`, `persp`, `tasks`, `kanban`, `calendar`, two rows more in `comp.html` (74 s), and `Rec.ctl` finds a Properties control as the harness's `barControl` does
