@@ -120,6 +120,8 @@ for (const project of projects) {
     });
   });
 }
+// Longest first: when machines are short, the jobs that decide the run's end start first.
+jobs.sort((a, b) => b.minutes - a.minutes);
 // Every listed test is in exactly one job.
 const placed = jobs.reduce((a, j) => a + j.tests.split(" ").length, 0);
 const longest = Math.max(...jobs.map((j) => j.minutes));

@@ -37,8 +37,9 @@ on:
         type: boolean
         default: false
 
+# (a newer run of the same branch stops the older one; a run of only some tests (`spec`) is a group of its own, so it never stops the suite)
 concurrency:
-  group: tests-${{ github.ref }}-${{ github.event_name }}
+  group: tests-${{ github.ref }}-${{ github.event_name }}-${{ inputs.spec || 'suite' }}
   cancel-in-progress: true
 
 permissions:
