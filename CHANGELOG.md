@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.151 — New README pictures and animation (2026-12-20)
+
+- **Docs:** the README's pictures and its animation show the developer's own studies (pencil, MS Paint and digital, some of them fan studies of real people and characters), credited by @emarpiee in [CREDITS.md](docs/screenshots/CREDITS.md), shown whole and with no file metadata; everything else in them (shapes, patterns, notes, balloons, clips) is made in canvast by the shots. The old masters' prints are gone (B81) ([the README](README.md))
+- **Docs:** 33 new pictures for what came after 1.4.0: the Notes view and its tabs, tasks, kanban, calendar and alarms, the pens, own brushes and symmetry, bending, smudging and perspective, tracing, light and print looks, linked copies, fills made of drawings, styles with modes, the picker's layouts and eyedropper, a turned view, printing and filming a sheet, isolating, surfaces, saved searches, the first minutes and an AI agent drawing (160 pictures in all) (B97)
+- **Docs:** the animation at the top shows the pens, fills made of drawings, perspective, tasks, kanban and the calendar too, and is much lighter: 640 px wide at 10 frames a second with 96 colours (B98)
+
+### For developers
+
+- The `Screenshots` and `Showcase GIF` workflows take a *push* input: ticked, they commit what they made into `docs/screenshots` on their branch (never `main`)
+- `tests/shots/planner.shot.ts` and `tests/shots/craft.shot.ts` (new); `scripts/showcase/motion/`: clips `pens`, `objfill`, `persp`, `tasks`, `kanban`, `calendar`, two rows more in `comp.html` (74 s), and `Rec.ctl` finds a Properties control as the harness's `barControl` does
+- `scripts/showcase/art/`: the 30 studies, at most 900 px, stripped of metadata; `art.json` keeps each one's title, date, medium and, for a fan study, whom it is of
+
 ## 1.4.150 — Moves made outside the app (2026-12-20)
 
 - **Fixed:** a folder copied and then deleted outside the app (how some sync and backup tools move, and how a move to another drive works) left every item of it shown as missing, for good, and a second item of each file: the items now take the copies' files, keeping their tags, notes and places on canvases (B89) ([Changes made outside the app](README.md#changes-made-outside-the-app))
