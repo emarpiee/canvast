@@ -1,42 +1,55 @@
 # Credits for the README's pictures
 
-The screenshots in this folder are made by code: the tests in `tests/shots/` (the desktop app's in Electron), run by the `Screenshots` workflow on GitHub. Everything in them is one of the artworks below, or made by those tests in the app.
+The screenshots in this folder are made by code: the tests in `tests/shots/` (the desktop app's in Electron), run by the `Screenshots` workflow on GitHub. Everything in them is one of the studies below, or made by those tests in the app.
 
-## Artworks
+## Studies
 
-Public-domain works from [The Met's Open Access](https://www.metmuseum.org/about-the-met/policies-and-procedures/image-resources) programme, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The files in `scripts/showcase/art/` are smaller copies (about 600 px wide, the size The Met gives for the web). The Met does not endorse canvast; the works are shown only as examples of reference pictures. `scripts/showcase/art/art.json` holds the same list.
+Every study is **by @emarpiee**, the developer of canvast: a selection of personal studies from past years, chosen for this showcase (not all of the artist's studies), shown here with the artist's permission. They are not under canvast's licence: all rights are reserved by the artist. Each title is the one in the study's file name, in plain words. Some are fan studies of real people, characters or games, or were made for a game; each says so below, and none is endorsed by or connected to them or their owners. The files in `scripts/showcase/art/` are smaller copies (at most 900 px on their longest side) with no metadata; `scripts/showcase/art/art.json` holds the same list.
 
-| Artist | Title | Date | Medium | Source | File |
-| --- | --- | --- | --- | --- | --- |
-| Katsushika Hokusai | Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei) | ca. 1830–32 | Woodblock print | [The Met, 45434](https://www.metmuseum.org/art/collection/search/45434) | `hokusai-under_the_wave_off_kanagawa.jpg` |
-| Katsushika Hokusai | Seaside Village in Winter, from Hokusai’s Album of Realistic Pictures (Hokusai shashin gafu) | 1814 | Print | [The Met, 37193](https://www.metmuseum.org/art/collection/search/37193) | `hokusai-seaside_village_in_winter_from.jpg` |
-| Katsushika Hokusai | Basket of Flowers with Bamboo Blind | ca. 1799–1810 | Woodblock print | [The Met, 54303](https://www.metmuseum.org/art/collection/search/54303) | `hokusai-basket_of_flowers_with_bamboo.jpg` |
-| Katsushika Hokusai | Still Life: Double Cherry-Blossom Branch, Telescope, Sweet Fish, and Tissue Case | ca. 1804–13 | Woodblock print | [The Met, 54435](https://www.metmuseum.org/art/collection/search/54435) | `hokusai-still_life_double_cherry_blossom.jpg` |
-| Katsushika Hokusai | Mystical Bird (Karyōbinga) | 1820–33 | Print | [The Met, 54433](https://www.metmuseum.org/art/collection/search/54433) | `hokusai-mystical_bird.jpg` |
-| Katsushika Hokusai | Rooster, Hen and Chicken with Spiderwort | ca. 1832 | Print | [The Met, 54305](https://www.metmuseum.org/art/collection/search/54305) | `hokusai-rooster_hen_and_chicken_with.jpg` |
-| Edgar Degas | Dancer with a Fan | ca. 1880 | Drawing | [The Met, 436135](https://www.metmuseum.org/art/collection/search/436135) | `degas-dancer_with_a_fan.jpg` |
-| Edgar Degas | Dancer Onstage | ca. 1877 | Drawing | [The Met, 436134](https://www.metmuseum.org/art/collection/search/436134) | `degas-dancer_onstage.jpg` |
-| Edgar Degas | Dancer | 1880–85 | Drawing | [The Met, 438518](https://www.metmuseum.org/art/collection/search/438518) | `degas-dancer.jpg` |
-| Edgar Degas | Dancer Adjusting Her Slipper | 1873 | Drawing | [The Met, 333942](https://www.metmuseum.org/art/collection/search/333942) | `degas-dancer_adjusting_her_slipper.jpg` |
-| Eugène Delacroix | Study of a Horse | ca. 1824–29 | Drawing | [The Met, 747563](https://www.metmuseum.org/art/collection/search/747563) | `delacroix-study_of_a_horse.jpg` |
-| Rosa Bonheur | Study for "The Horse Fair" | 19th century | Drawing | [The Met, 334339](https://www.metmuseum.org/art/collection/search/334339) | `bonheur-study_for_the_horse_fair.jpg` |
-| Jacques de Gheyn II | Two studies of a saddled horse and of a horse with a boy astride; verso: Study of a bean plant | ca. 1602 | Drawing | [The Met, 382823](https://www.metmuseum.org/art/collection/search/382823) | `degheyn-two_studies_of_a_saddled_horse.jpg` |
-| Anthonie Waterloo | Wooded Landscape | 1630–90 | Drawing | [The Met, 459335](https://www.metmuseum.org/art/collection/search/459335) | `waterloo-wooded_landscape.jpg` |
-| Tobias Verhaecht | Mountainous Landscape | 1576–1631 | Drawing | [The Met, 343694](https://www.metmuseum.org/art/collection/search/343694) | `verhaecht-mountainous_landscape.jpg` |
-| Jean-Baptiste Le Prince | Landscape with Peasants Fording a Stream | 1756 | Drawing | [The Met, 368419](https://www.metmuseum.org/art/collection/search/368419) | `leprince-landscape_with_peasants_fording.jpg` |
-| Mary Delany | Botanical Study | ca. 1772–82 | Cut paper | [The Met, 360446](https://www.metmuseum.org/art/collection/search/360446) | `delany-botanical_study.jpg` |
-| Anonymous, French, 19th century | Botanical Studies (recto); Botanical Studies (verso) | ca. 1820 | Drawing | [The Met, 362545](https://www.metmuseum.org/art/collection/search/362545) | `anonymous-botanical_studies.jpg` |
-| Vincent van Gogh | Wheat Field with Cypresses | 1889 | Painting | [The Met, 436535](https://www.metmuseum.org/art/collection/search/436535) | `vangogh-wheat_field_with_cypresses.jpg` |
+| Title | Credit | File |
+| --- | --- | --- |
+| Andrew Licout, value study | By @emarpiee, 2022, a personal study. A fan study of Andrew Licout, who is not connected to it and does not endorse it. | `andrew_licout-value_study-20220507.jpg` |
+| Austin Abrams, Resident Evil | By @emarpiee, 2026, a personal study. A fan study of Austin Abrams and Resident Evil; neither is connected to it or endorses it. | `austin_abrams-resident_evil-20261107.jpg` |
+| Call Me by Your Name, signed | By @emarpiee, 2022, a personal study. A fan study of Call Me by Your Name; it belongs to its owners, who are not connected to it and do not endorse it. | `call_me_by_your_name-signed-20221210.jpg` |
+| Halloween art | By @emarpiee, 2022, a personal study. | `holloween_art-20221101.jpg` |
+| Johnny Depp, color study | By @emarpiee, 2024, a personal study. A fan study of Johnny Depp, who is not connected to it and does not endorse it. | `johnny_depp-color_study-20240710.jpg` |
+| Jurko Bohun, color study | By @emarpiee, 2024, a personal study. A fan study of Jurko Bohun, who is not connected to it and does not endorse it. | `jurko_bohun-color_study-20241021.jpg` |
+| Kit Harington | By @emarpiee, 2024, a personal study. A fan study of Kit Harington, who is not connected to it and does not endorse it. | `kit_harington-20241017.jpg` |
+| MS Paint sketch 3 | By @emarpiee, 2023, a personal study. | `ms_paint_sketch_3-20230608.jpg` |
+| MS Paint sketch 4 | By @emarpiee, 2023, a personal study. | `ms_paint_sketch_4-20230609.jpg` |
+| MS Paint sketch 5 | By @emarpiee, 2023, a personal study. | `ms_paint_sketch_5-20230613.jpg` |
+| Oscar Isaac, value study | By @emarpiee, 2022, a personal study. A fan study of Oscar Isaac, who is not connected to it and does not endorse it. | `oscar_isaac-value_study-20220511.jpg` |
+| Random sketch | By @emarpiee, 2022, a personal study. | `random_sketch-20220819.jpg` |
+| Random sketch | By @emarpiee, 2022, a personal study. | `random_sketch-20220925.jpg` |
+| Random sketch | By @emarpiee, 2022, a personal study. | `random_sketch-20220930.jpg` |
+| Random sketch | By @emarpiee, 2024, a personal study. | `random_sketch-20240226.jpg` |
+| Random sketch | By @emarpiee, 2024, a personal study. | `random_sketch-20241212.jpg` |
+| Random sketch | By @emarpiee, 2024, a personal study. | `random_sketch-20241213-0001.jpg` |
+| Random sketch, color study | By @emarpiee, 2024, a personal study. | `random_sketch-color_study-20240707.jpg` |
+| Sketch | By @emarpiee, 2025, a personal study. | `sketch-20250218-0001.jpg` |
+| Sketch | By @emarpiee, 2025, a personal study. | `sketch-20250220.jpg` |
+| Sketch | By @emarpiee, 2025, a personal study. | `sketch-20250525.jpg` |
+| Take me back to November, NFT | By @emarpiee, 2021, NFT art for Axie Infinity. Axie Infinity and its Axies belong to their owners, who are not connected to this showcase and do not endorse it. | `take-me-back-to-november-nft-20211101.jpg` |
+| Texture study | By @emarpiee, 2024, a personal study. | `textire_study_20240608.jpg` |
+| Texture study | By @emarpiee, 2024, a personal study. | `texture_study-20240608.jpg` |
+| Timofei Rudenko, value study | By @emarpiee, 2022, a personal study. A fan study of Timofei Rudenko, who is not connected to it and does not endorse it. | `timofei_rudenko-value_study-20220317.jpg` |
+| Uncharted ocean | By @emarpiee, 2023, a personal study. | `uncharted_ocean-20230424.jpg` |
+| Value study | By @emarpiee, 2023, a personal study. | `value_study-20231014.jpg` |
+| Wednesday Addams and the Thing | By @emarpiee, 2022, a personal study. A fan study of Wednesday Addams and the Thing; it belongs to its owners, who are not connected to it and do not endorse it. | `wednesday_addams-and-the_thing-20221214.jpg` |
+| Wild Rift, Paint Your Poro event | By @emarpiee, 2024, for Wild Rift’s Paint Your Poro event. Wild Rift and its characters belong to their owners, who are not connected to this showcase and do not endorse it. | `wild_rift-paint_your_poro-event-20241220.jpg` |
+| Yellow fruit, color study | By @emarpiee, 2024, a personal study. | `yellow_fruit-color_study-20240703.jpg` |
 
 ## Made by the scripts
 
 | What | Where it comes from |
 | --- | --- |
 | Drawings, shapes, patterns, guides, lettered balloons, text and comic pages | Made by the tests through the app, as a person would |
-| Notes, names, folders, tags and boards (study notes on The Great Wave, a made-up picture book) | Written by the tests; facts about an artwork come from its museum record (`art.json`); they describe no real person or project |
+| *Flowers and pets*, two sheets of flat vector motifs (flowers; cats, dogs, birds and fish) in the brush, fill and garland pictures and the animation | Made in canvast by @emarpiee (with Claude Code driving the app); kept in `scripts/showcase/canvases/flowers-and-pets.canvast` and imported by the shots (`tests/shots/patterns.ts`) |
+| Comic pages, panels, balloons, type and the animatic clip | Made in canvast by the shots with its own tools, as demonstrations of what they do, no story or scene: pages drawn with the Panel tool, balloons of each kind, type on a plain card, and the clip is the app's own *Film a drawing* of a page (`tests/shots/comic-demo.ts`) |
+| Notes, names, folders, tags and boards (notes on a color study, a made-up picture book) | Written by the tests; what they say about a study is only what its file name says (its title and date, in `art.json`): folders are the years, tags the words of the names |
 | The deep-zoom showcase | `showcase.canvast`, built by `scripts/showcase/build.mjs` |
-| The PDF handout and the 3D vase in the viewer shots, the camera pan clip | Generated in code by `tests/shots/views.shot.ts` and `tests/shots/boards.shot.ts` (the clip with ffmpeg) |
-| The art files (`.ora`, `.kra`) and the smaller copy for *Similar pictures* | Made from the artworks above |
+| The PDF handout and the 3D models in the viewer shots | Generated in code by `tests/shots/views.shot.ts` |
+| The art files (`.ora`, `.kra`) and the smaller copy for *Similar pictures* | Made from the studies above |
 
 ## Fonts
 

@@ -1,0 +1,1228 @@
+{
+ "note": "Written by scripts/write-captions.mjs from tests/shots/manifest.ts, README.md and scripts/showcase/art/art.json: do not edit by hand.",
+ "pictures": [
+  {
+   "file": "board.webp",
+   "section": "#what-you-can-do",
+   "use": "Collect studies on one board to compare how each handles the same thing.",
+   "alt": "A board titled Three value studies: Timofei Rudenko, value study, Andrew Licout, value study and Oscar Isaac, value study side by side, each title written under it"
+  },
+  {
+   "file": "import-menu.webp",
+   "section": "#bringing-files-in",
+   "use": "Bring a whole folder of references in at once.",
+   "alt": "The Library's Import button open on its choices: files, a whole folder or a new note"
+  },
+  {
+   "file": "crop.webp",
+   "section": "#pictures",
+   "use": "Crop a study down to the part you are learning from, without changing the file.",
+   "alt": "Random sketch being cropped to its left part, the cut part dimmed"
+  },
+  {
+   "file": "flip.webp",
+   "section": "#pictures",
+   "use": "Mirror a drawing to see its proportions with fresh eyes.",
+   "alt": "Random sketch beside a mirrored copy, labelled original and flipped under them, Flip horizontally on in the Flip chip's options above the copy"
+  },
+  {
+   "file": "corners.webp",
+   "section": "#pictures",
+   "use": "Give a study rounded corners and a thin outline, as a card on a mood board.",
+   "alt": "Random sketch, color study with rounded corners and a brown outline, the corner radius in the Shape chip's options above it"
+  },
+  {
+   "file": "adjust-values.webp",
+   "section": "#adjust",
+   "use": "Make a value study: the same picture in grey with more contrast, to read its light and dark masses.",
+   "alt": "Take me back to November, NFT beside a greyscale copy with high contrast, labelled colour and values, the Adjust panel open"
+  },
+  {
+   "file": "adjust-shadow.webp",
+   "section": "#adjust",
+   "use": "Give studies a soft drop shadow so they read as prints laid on a table.",
+   "alt": "Three color studies with a soft drop shadow, the shadow settings of the Adjust panel open"
+  },
+  {
+   "file": "sheets.webp",
+   "section": "#sheets",
+   "use": "Put a study and its label on a sheet: the sheet holds them, moves them as one and cuts what goes past its edges.",
+   "alt": "Yellow fruit, color study and its label on a cream sheet, the sheet selected with its ratio in the Size chip's options above it"
+  },
+  {
+   "file": "auto-layout.webp",
+   "section": "#auto-layout",
+   "use": "Let a sheet lay its pictures out in a grid that stays tidy as you add more.",
+   "alt": "A sheet of six studies of 2022 selected, in a three-column grid, the gap and padding handles on it, the Layout chip's options open above it"
+  },
+  {
+   "file": "layout-masonry.webp",
+   "section": "#auto-layout",
+   "use": "Pack references of every shape into tidy columns with no holes.",
+   "alt": "Twelve studies in four masonry columns of one width on a light sheet"
+  },
+  {
+   "file": "layout-justified.webp",
+   "section": "#auto-layout",
+   "use": "Lay studies of every shape out as a gallery, each row one height and as wide as the board.",
+   "alt": "Eight studies in justified rows on a dark sheet, each row one height"
+  },
+  {
+   "file": "layout-tracks.webp",
+   "section": "#auto-layout",
+   "use": "Plan a page: a wide panel across all the columns, the columns sized by rule.",
+   "alt": "A grid of studies, Value study spanning all three columns, with the Columns and rows popover open: the middle column set to a share of the room"
+  },
+  {
+   "file": "arrange.webp",
+   "section": "#arranging-and-snapping",
+   "use": "Put a loose pile of studies into a grid in one step.",
+   "alt": "Four studies of 2022 scattered, with the Arrange menu open on its grid choices"
+  },
+  {
+   "file": "align.webp",
+   "section": "#arranging-and-snapping",
+   "use": "Line studies up along their bottom edges.",
+   "alt": "MS Paint sketch 3, 4 and 5 aligned on their bottom edges, the Align menu open"
+  },
+  {
+   "file": "layers.webp",
+   "section": "#layers",
+   "use": "Keep a study in groups: the reference locked, the construction and the line of action on their own.",
+   "alt": "Uncharted ocean with construction ovals and a line of action drawn over it, the Layers panel listing the groups, the reference locked"
+  },
+  {
+   "file": "reveal.webp",
+   "section": "#reveal-and-the-ctrl-list",
+   "use": "Find and pick a study buried under others in a pile.",
+   "alt": "A pile of studies with Ctrl held: the list of what lies under the pointer, one study outlined"
+  },
+  {
+   "file": "media.webp",
+   "section": "#video-audio-and-gifs",
+   "use": "Play a clip for an animatic on the board: here the app's own film of a page being built.",
+   "alt": "A clip of a lettered page of panels being built, item by item, playing on the canvas, its player bar below it"
+  },
+  {
+   "file": "extract-frame.webp",
+   "section": "#video-audio-and-gifs",
+   "use": "Keep a key frame of a clip as a still picture, to draw from or to place in a storyboard.",
+   "alt": "A clip of a lettered page of panels being built, on the canvas near its end, and beside it its last frame extracted as a picture"
+  },
+  {
+   "file": "pins.webp",
+   "section": "#pins",
+   "use": "Keep your references in sight while you work: a canvas of studies, or a folder of the library, in a window that floats above every view.",
+   "alt": "A canvas with Austin Abrams, Resident Evil pinned in a window over a canvas with Take me back to November, NFT"
+  },
+  {
+   "file": "pins-gallery.webp",
+   "section": "#pins",
+   "use": "A folder of studies beside the canvas you draw on, as the library's own grid and viewer.",
+   "alt": "A Pins window on the whole library: the studies as its grid of cards, beside a canvas with Yellow fruit, color study"
+  },
+  {
+   "file": "canvas-tags.webp",
+   "section": "#tags-on-the-canvas",
+   "use": "Tag the studies on a canvas, and find them again.",
+   "alt": "Two sketches tagged sketch and two value studies tagged value-study, the Tags panel listing the tags with their counts"
+  },
+  {
+   "file": "pen.webp",
+   "section": "#pen",
+   "use": "Find the gesture: draw a line of action over each drawing.",
+   "alt": "Uncharted ocean, Halloween art and Random sketch, each with a red line of action drawn over it with the Pen, the Pen's kinds in the Pen chip's options"
+  },
+  {
+   "file": "pen-stabilizer.webp",
+   "section": "#pen",
+   "use": "Draw a long, calm contour: the stabilizer smooths the wobble of the hand.",
+   "alt": "Oscar Isaac, value study beside a long ink line drawn with the Pen, the Stabilizer on in the Pen chip's options"
+  },
+  {
+   "file": "shape-kinds.webp",
+   "section": "#shapes",
+   "use": "Block in a composition as flat value shapes before painting.",
+   "alt": "A landscape thumbnail made of shapes in four greys: sky, sun, two hills and a near ground, the Shape tool's kinds in the Shape chip's options"
+  },
+  {
+   "file": "shapes.webp",
+   "section": "#combining-shapes",
+   "use": "Build an icon from simple shapes: a wave crest is a circle and a block joined, with circles cut out for the curl and the claws.",
+   "alt": "On the left the loose parts, a blue circle and block with cream circles over them; on the right the crest they make once subtracted, the Shapes menu open"
+  },
+  {
+   "file": "nodes.webp",
+   "section": "#paths-and-nodes",
+   "use": "Refine a combined shape by its nodes: here the claws of the wave crest.",
+   "alt": "The wave crest in node editing, the nodes of its claws selected"
+  },
+  {
+   "file": "mask.webp",
+   "section": "#masks",
+   "use": "Frame a study in an oval, as a cameo, without cutting the file.",
+   "alt": "Random sketch inside an oval clipping mask, its title set in Cormorant Garamond above it, the Masks menu open"
+  },
+  {
+   "file": "fill-gradient.webp",
+   "section": "#fill-and-outline",
+   "use": "Paint a sky as a gradient from dusk to dawn colours.",
+   "alt": "A rectangle filled with a linear gradient, the fill picker open on its gradient stops"
+  },
+  {
+   "file": "pattern.webp",
+   "section": "#pattern-and-guides",
+   "use": "Make an endpaper for a book: a scale pattern made as vectors on a sheet.",
+   "alt": "A sheet filled with a scale pattern, the Pattern panel open on the Scales generator"
+  },
+  {
+   "file": "guides.webp",
+   "section": "#pattern-and-guides",
+   "use": "Read a composition: lay a golden spiral over a study to see where the eye travels.",
+   "alt": "Value study with a golden spiral guide over it, the Pattern panel on its Guides tab"
+  },
+  {
+   "file": "palette.webp",
+   "section": "#styles",
+   "use": "Take the colours of a reference as a palette to paint with.",
+   "alt": "Take me back to November, NFT and, in the Styles panel, a palette of its main colours made from the picture"
+  },
+  {
+   "file": "colour-picker.webp",
+   "section": "#the-colour-picker",
+   "use": "Match a colour by eye: mix a swatch until it sits beside a colour of the picture.",
+   "alt": "Random sketch, color study, a teal swatch beside it, and the colour picker open on the swatch's fill"
+  },
+  {
+   "file": "text-on-path.webp",
+   "section": "#text",
+   "use": "Set a title along an arch over a picture, and slide it into place with its handles.",
+   "alt": "VALUE STUDY in Bangers set along an arch over Value study, its diamond handle on the arch named Start at, two arrows above the letters"
+  },
+  {
+   "file": "path-tools.webp",
+   "section": "#more-vector-tools",
+   "use": "Set words along a curve.",
+   "alt": "The words Text along a curve set along a curved line, the Path tools menu open"
+  },
+  {
+   "file": "comic.webp",
+   "section": "#a-page-of-panels",
+   "use": "Lay out a comic page in panels and letter it with every kind of balloon.",
+   "alt": "A comic page made with the Panel tool, a wide panel over four, in plain tints, lettered with a caption box across the top, a speech balloon, a thought cloud, a burst shouting Shout! and a soft balloon, each tail pointing into its panel"
+  },
+  {
+   "file": "comic-panels.webp",
+   "section": "#comic-pages",
+   "use": "Lay a page out in panels with the Panel tool, cut a panel at any angle as you would with a knife, and adjust each gutter by hand.",
+   "alt": "A comic page in the Manga layout made with the Panel tool, its middle row cut again by a slanted gutter, each panel in a plain tint, the page selected with the handles of its gutters"
+  },
+  {
+   "file": "balloon-kinds.webp",
+   "section": "#speech-balloons",
+   "use": "Pick the balloon that fits the line: speech, thought, a shout, a caption box or a soft voice.",
+   "alt": "Five lettered balloons side by side, each tail pointing another way: a speech balloon, a thought cloud with bubbles, a burst shouting Shout!, a yellow caption box with no tail and a soft balloon with a curved tail"
+  },
+  {
+   "file": "balloons.webp",
+   "section": "#speech-balloons",
+   "use": "Point a balloon's tail where you want it: drag its tip, and set its kind and widths.",
+   "alt": "A speech balloon saying The tail points where you drag it, selected with the handles of its tail, its Tail chip's options open: tail kind, base and middle width, round tip and base"
+  },
+  {
+   "file": "text.webp",
+   "section": "#text",
+   "use": "Set type in fonts of your own: a title and a subtitle.",
+   "alt": "A plain card with a subtitle in Cormorant Garamond italic and the title A TITLE being set in Bangers above it, its format bar over it"
+  },
+  {
+   "file": "library.webp",
+   "section": "#the-library",
+   "use": "Keep every reference once, in folders, and see a study's details beside the grid.",
+   "alt": "The Library in the light theme: a folder for each year from 2021 to 2026 in the sidebar, the gallery of studies, Take me back to November, NFT selected with its details beside the grid"
+  },
+  {
+   "file": "library-list.webp",
+   "section": "#the-gallery",
+   "use": "Read a collection as a list, with each file's size, pixels and tags.",
+   "alt": "The Library as a list: name, pixels, type, size and tags of each study, Random sketch selected"
+  },
+  {
+   "file": "sidebar.webp",
+   "section": "#folders-and-tags",
+   "use": "Pin the folder you work from most, nest tags by subject and keep the searches you repeat.",
+   "alt": "The Library's sidebar: 2022 pinned first among the folders, tags nested as study/color, study/texture and study/value, and two saved searches"
+  },
+  {
+   "file": "search.webp",
+   "section": "#search",
+   "use": "Find the tall sketches with one search.",
+   "alt": "The search #sketch orientation:portrait finding the tall sketches, with the chip of what is filtered"
+  },
+  {
+   "file": "search-help.webp",
+   "section": "#search",
+   "use": "Look up the search words while typing.",
+   "alt": "The search help card: each operator and keyword with an example"
+  },
+  {
+   "file": "viewer-grey.webp",
+   "section": "#the-viewer",
+   "use": "Check a study's values: see it in greyscale in the viewer.",
+   "alt": "Take me back to November, NFT in the viewer, shown in greyscale, the strip of the other studies below"
+  },
+  {
+   "file": "folder-move.webp",
+   "section": "#move-a-folder",
+   "use": "Gather the oldest years under an Archive folder as the collection grows.",
+   "alt": "Move folder 2021: the folder list with Top level first, Archive chosen, and 2021 itself not offered"
+  },
+  {
+   "file": "organize.webp",
+   "section": "#organize",
+   "use": "File a reference and tag it in one dialog.",
+   "alt": "The Organize dialog for Yellow fruit, color study: the folders as a tree with 2024 chosen, and the Tags tab"
+  },
+  {
+   "file": "bulk.webp",
+   "section": "#selecting-and-details",
+   "use": "Tag or file several drawings at once.",
+   "alt": "Three value studies selected, the details panel listing their tags with how many have each, their folder, and what can be done to all three"
+  },
+  {
+   "file": "similar.webp",
+   "section": "#similar-pictures",
+   "use": "Find a second export of the same study hiding in the collection.",
+   "alt": "Similar pictures: Value study beside a smaller, warmer second export of it"
+  },
+  {
+   "file": "art-files.webp",
+   "section": "#art-files",
+   "use": "Keep paintings in progress from other apps beside their references: their picture shows without opening them.",
+   "alt": "A Krita file and an OpenRaster file in the Library, each showing the picture it keeps, the Krita file made from Sketch selected"
+  },
+  {
+   "file": "font.webp",
+   "section": "#fonts",
+   "use": "Keep the fonts of a project with its pictures and see each one set.",
+   "alt": "The Bangers font selected in the Library: its card in its own letters and a sample in the details"
+  },
+  {
+   "file": "notes-editor.webp",
+   "section": "#notes",
+   "use": "Keep study notes on a reference: its facts as properties, the study embedded, a checklist of what to look at and a plan for the next one.",
+   "alt": "A markdown note, Yellow fruit, color study, open in the notes editor: the study embedded, a checklist of what to look at, and a table of the next study"
+  },
+  {
+   "file": "notes-links.webp",
+   "section": "#links-and-tags",
+   "use": "Link notes to each other and see what links to a note.",
+   "alt": "The note Value study selected in the Library, its details listing the notes of Yellow fruit, color study under Linked from"
+  },
+  {
+   "file": "notes-repair.webp",
+   "section": "#links-and-tags",
+   "use": "Mend the links of notes whose pictures were renamed outside the app, in one press.",
+   "alt": "Settings, Notes: the Links in notes card, with Repair note links and what it wrote again"
+  },
+  {
+   "file": "note-properties.webp",
+   "section": "#properties-1",
+   "use": "Keep a study's facts (artist, date, status) as properties you can search.",
+   "alt": "The details of the notes of Yellow fruit, color study: properties artist @emarpiee, date 2024-07-03 and status, and its tags"
+  },
+  {
+   "file": "notes-modes.webp",
+   "section": "#live-source-and-preview",
+   "use": "Switch a checklist between writing it and reading it: the mode list, each mode in its colour.",
+   "alt": "A note of the passes of a class practice in Preview, its toolbar's mode list open on Live in green, Source in amber and Preview in blue"
+  },
+  {
+   "file": "notes-keys.webp",
+   "section": "#writing",
+   "use": "Write notes with the keys of Vim or Helix: their modes, and :w to save.",
+   "alt": "A note written with Vim keys: its checklist, and under it Vim's command line with :w typed, to save it"
+  },
+  {
+   "file": "notes-selection-bar.webp",
+   "section": "#writing",
+   "use": "Format selected words, or turn their block into a list or a heading, from the bar over them.",
+   "alt": "In a note of a palette for the next study, the words for the next painting and for the board's swatches selected, the selection bar over them: Turn into, bold, italic, strikethrough, highlight, code, link and Clear formatting"
+  },
+  {
+   "file": "notes-callouts.webp",
+   "section": "#callouts-tasks-and-comments",
+   "use": "Write a critique as callouts: what works, what to watch, a question for the class, a quote.",
+   "alt": "A critique of a class practice in Preview as four callouts, each with its icon and colour: a teal tip What works, an orange warning Watch the values, a question and a grey quote, Note to self"
+  },
+  {
+   "file": "notes-task-states.webp",
+   "section": "#callouts-tasks-and-comments",
+   "use": "Track the passes of a study with task states: done, in progress, important, a question, a star.",
+   "alt": "The passes of a class practice as tasks, each state with its icon and colour, the list of task states open in two columns under them"
+  },
+  {
+   "file": "notes-code.webp",
+   "section": "#code-math-and-diagrams",
+   "use": "Keep a palette as code, to copy into another app.",
+   "alt": "A note in Preview with a palette for the next study as a CSS code block, its lines numbered, its language css and the Copy button in its corner"
+  },
+  {
+   "file": "notes-diagram.webp",
+   "section": "#code-math-and-diagrams",
+   "use": "Plan the order of a study as a diagram, and read it full size.",
+   "alt": "A flowchart of a study's passes from Thumbnail through Big shapes, Values in grey and Colour to Edges and details, open full size with its zoom buttons"
+  },
+  {
+   "file": "notes-paste-link.webp",
+   "section": "#pictures-links-and-files-in-a-note",
+   "use": "Paste a reference's address under the palette and choose whether it is a link or plain words.",
+   "alt": "A web address of a reference photo just pasted at the end of a note, the small Pasted address menu under it offering Link and Keep as text"
+  },
+  {
+   "file": "notes-outline.webp",
+   "section": "#writing",
+   "use": "Find your way in long study notes by their headings.",
+   "alt": "The notes of Yellow fruit, color study open in the Library, the outline of their headings floating at the right of the note"
+  },
+  {
+   "file": "notes-link-popover.webp",
+   "section": "#links-and-tags",
+   "use": "Read a linked note without leaving the one you are writing.",
+   "alt": "The pointer on the link to Value study in the notes of Yellow fruit, color study, that note open in a small popover over it"
+  },
+  {
+   "file": "notes-props-in-note.webp",
+   "section": "#properties-1",
+   "use": "See and edit a study's facts at the top of the note while you write.",
+   "alt": "The notes of Yellow fruit, color study with their properties (artist, date, status) shown at the top of the note, above its title"
+  },
+  {
+   "file": "notes-styles.webp",
+   "section": "#writing",
+   "use": "Make a note's headings easy to scan: each level in its own colour of a rainbow.",
+   "alt": "Settings, Notes: the top of the Note styles card, Reset all at its right, and its sample note with its six headings in rainbow colours"
+  },
+  {
+   "file": "notes-panel.webp",
+   "section": "#notes-on-a-canvas",
+   "use": "Keep the notes beside the picture they are about, and edit them there.",
+   "alt": "Yellow fruit, color study on a canvas beside the card of its notes, the note open in the Note panel"
+  },
+  {
+   "file": "context-menu.webp",
+   "section": "#context-menus",
+   "use": "Reach what fits the thing under the pointer with a right click.",
+   "alt": "The context menu of a picture on the canvas: its commands in groups, each with an icon and a short description"
+  },
+  {
+   "file": "library-hide.webp",
+   "section": "#hidden-items-and-passwords",
+   "use": "Hide a drawing you must not show (work under NDA, say) before sharing the screen.",
+   "alt": "Sketch selected in the Library, the pointer on the Hide button beside the star in its details"
+  },
+  {
+   "file": "hidden-list.webp",
+   "section": "#hidden-mode",
+   "use": "Work on the hidden drawings in hidden mode: the Library lists only them.",
+   "alt": "Hidden mode: the Library listing only the four hidden studies, the Hidden mode chip with its pin, Exit and Lock at the start of the status bar"
+  },
+  {
+   "file": "padlock.webp",
+   "section": "#hiding",
+   "use": "A hidden drawing already placed on a canvas shows a padlock, not its picture.",
+   "alt": "A canvas with Take me back to November, NFT and, beside it, the hidden study drawn as a padlock"
+  },
+  {
+   "file": "export-hidden.webp",
+   "section": "#exports-and-backups-ask",
+   "use": "Decide whether a backup carries the hidden items.",
+   "alt": "The question before a backup: one hidden item would be in it; Leave them out, chosen, or Include them"
+  },
+  {
+   "file": "privacy.webp",
+   "section": "#hidden-mode",
+   "use": "Set the opening word, remembering, and the two passwords.",
+   "alt": "Settings, Privacy: the word that opens the Hidden items, remembering the Hidden password, and both passwords set"
+  },
+  {
+   "file": "lock-screen.webp",
+   "section": "#hidden-mode",
+   "use": "A workspace with a password shows nothing until it is given.",
+   "alt": "The lock screen: This workspace is locked, a password field and Open"
+  },
+  {
+   "file": "hero.webp",
+   "section": "#the-endless-canvas",
+   "use": "Go anywhere on one canvas: the showcase's Solar System at home.",
+   "alt": "The showcase canvas at home: the Solar System, with the title canvast and its two lines"
+  },
+  {
+   "file": "deep-zoom.webp",
+   "section": "#try-the-showcase-powers-of-two",
+   "use": "Zoom in past any limit: one million levels below home, everything still works.",
+   "alt": "A heart one million zoom levels below the Solar System, with the title One million zoom levels"
+  },
+  {
+   "file": "zoom-out.webp",
+   "section": "#try-the-showcase-powers-of-two",
+   "use": "Zoom out as far as in: the multiverse a thousand levels above.",
+   "alt": "The multiverse, a thousand zoom levels above the Solar System: bubbles of universes, ours marked"
+  },
+  {
+   "file": "tour.webp",
+   "section": "#bookmarks-and-tours",
+   "use": "Play a canvas's bookmarks as a tour, for a talk or a review.",
+   "alt": "A tour of the showcase's bookmarks, in the light theme: the bookmark list and the tour's bar at the bottom"
+  },
+  {
+   "file": "switcher.webp",
+   "section": "#boards-and-canvases",
+   "use": "Keep a project's boards and canvases in one place and jump between them.",
+   "alt": "The board and canvas menu: the workspace at the top with Rename and its ⋯, then a Picture book board with Cover, Spread 1 and Spread 2, and a References board with Value studies and Color studies"
+  },
+  {
+   "file": "bookmarks.webp",
+   "section": "#bookmarks-and-tours",
+   "use": "Bookmark each study on a long reference canvas to go back to it in one click.",
+   "alt": "The Bookmarks panel listing four bookmarks of a canvas of studies, each named with its study's title and with its picture"
+  },
+  {
+   "file": "canvas-search.webp",
+   "section": "#search-on-the-canvas",
+   "use": "Find the studies tagged #sketch on a busy canvas.",
+   "alt": "Search on the canvas for #sketch, the tagged sketches found"
+  },
+  {
+   "file": "command-palette.webp",
+   "section": "#the-command-palette",
+   "use": "Run any command by name: typing flip finds the flip commands for the selected picture.",
+   "alt": "The command palette with flip typed, listing the flip commands, Take me back to November, NFT selected behind it"
+  },
+  {
+   "file": "paste-name.webp",
+   "section": "#taking-files-out",
+   "use": "Name the references you paste after the canvas they are for.",
+   "alt": "Settings, Saving to the library: Pasted picture name set to ref-{canvas}-{yyyymmdd}"
+  },
+  {
+   "file": "settings.webp",
+   "section": "#settings",
+   "use": "Make the app yours: theme, theme colour, density and the canvas.",
+   "alt": "Settings, Appearance, in the light theme: theme, theme colour, colourfulness and the canvas and info bar rows"
+  },
+  {
+   "file": "shortcuts.webp",
+   "section": "#keyboard-and-pointer-reference",
+   "use": "Change any shortcut, with a warning when two clash.",
+   "alt": "Settings, Shortcuts: every command with its keys, in the dark theme"
+  },
+  {
+   "file": "info-bar.webp",
+   "section": "#the-info-bar",
+   "use": "See what the app is doing: zoom, frame times and memory, with Information shown set to Technical.",
+   "alt": "The info bar with Information shown set to Technical: the exact zoom, frame times and what the pictures and the undo history hold in memory"
+  },
+  {
+   "file": "storage.webp",
+   "section": "#saving",
+   "use": "See that the work is saved and verified, how much space it takes, and make a backup.",
+   "alt": "Settings, Storage: the space used, the saving state, and the backup buttons"
+  },
+  {
+   "file": "advanced-export.webp",
+   "section": "#advanced-export",
+   "use": "Back up only part of a collection: three studies, ticked.",
+   "alt": "Advanced export: a search field, three studies ticked among the items, and the size of what is chosen"
+  },
+  {
+   "file": "delete-all.webp",
+   "section": "#what-can-delete-data",
+   "use": "Start from scratch, safely: it asks, offers a backup and wants DELETE typed.",
+   "alt": "The Delete all data dialog: what will be deleted, the backup offered, and the field for DELETE"
+  },
+  {
+   "file": "take-over.webp",
+   "section": "#several-tabs",
+   "use": "A second tab on the same workspace follows the first and can take over.",
+   "alt": "A second tab on the same canvas, read-only, offering Take over"
+  },
+  {
+   "file": "export.webp",
+   "section": "#export",
+   "use": "Export a page at print size, as PNG, WebP, JPEG or PDF.",
+   "alt": "The Export dialog for a page of four studies: a large preview, the format, the size, the background and the name, with the file it makes listed under it, and More options"
+  },
+  {
+   "file": "export-each.webp",
+   "section": "#export",
+   "use": "Export several pictures at once: leave some out, name the files by a pattern, and add a 2× copy of each.",
+   "alt": "Export with four color studies selected, in More options: three ticked and one left out, faded to grey, the title counting only what goes, the file names made from the pattern ###-{name} (001-, 002-…) listed under it with their @2x copies"
+  },
+  {
+   "file": "zip-view.webp",
+   "section": "#zips-and-comic-books",
+   "use": "Look through a pack of studies someone sent you, and take only the ones you want into the library.",
+   "alt": "A ZIP of studies of 2022 open in the Library's ZIP view: its files listed, two of the studies selected, and Import in the bar"
+  },
+  {
+   "file": "ai-agents.webp",
+   "section": "#ai-agents",
+   "use": "Let an AI agent arrange a board, tag references or export pictures, while you allow what matters.",
+   "alt": "Settings, AI agents: Allow AI agents turned on, a pairing code typed, Agents read-only off, Canvases agents use, and Activity keeps until canvast closes"
+  },
+  {
+   "file": "agent-pointer.webp",
+   "section": "#ai-agents",
+   "use": "See where an AI agent works: its pointer goes to what it made or changed, and it is outlined for a moment.",
+   "alt": "Two studies on a dark canvas and, under them, a note an AI agent has just written, outlined, with the agent's pointer on it labelled AI agent: Make an item"
+  },
+  {
+   "file": "agent-button.webp",
+   "section": "#ai-agents",
+   "use": "Know at a glance whether an AI agent is connected.",
+   "alt": "The AI agent button first of the buttons at the top right, before Activity, New note, Pins and Settings, its dot green: an agent is connected"
+  },
+  {
+   "file": "agent-activity.webp",
+   "section": "#ai-agents",
+   "use": "Check what an AI agent did, and do it again or keep it.",
+   "alt": "Activity on its AI agents tab, an agent connected: what it did, newest first under Just now: Zoom to selection, Tag items, Put the selection on a sheet and Select items, each with its icon, An AI agent under it and DONE"
+  },
+  {
+   "file": "agent-control.webp",
+   "section": "#ai-agents",
+   "use": "Follow an AI agent on the interface: its pointer goes to the control of what it runs and presses it.",
+   "alt": "The AI agent's pointer on the Pen button of the tools at the left, labelled with what it ran: the Pen tool"
+  },
+  {
+   "file": "activity.webp",
+   "section": "#activity",
+   "use": "See what you did on a board, and do it again or keep it as a macro.",
+   "alt": "Activity on its You tab, 7 actions under Just now: Duplicate ×3 by a key with its icon in the colour of adding, then Flip horizontally, Select items, Tag items and Clear the activity, each DONE"
+  },
+  {
+   "file": "macros.webp",
+   "section": "#macros",
+   "use": "Keep the steps you repeat on every board, and run them again in one go.",
+   "alt": "Macros: Mirror check and Tidy references, two steps each with what they do, each with Run, Edit, Rename and Delete, under New macro… and Save recent actions…"
+  },
+  {
+   "file": "pdf-view.webp",
+   "section": "#pdfs-and-3d-models",
+   "use": "Read a study handout beside your pictures, without another app.",
+   "alt": "A PDF handout, Notes on light and value, open in the Library's PDF view: its first page, the page box, and its thumbnails"
+  },
+  {
+   "file": "pdf-extract.webp",
+   "section": "#pdfs-and-3d-models",
+   "use": "Copy a diagram out of a handout to draw over it, as a picture of its own.",
+   "alt": "A PDF handout's card on a canvas and, beside it, its second page extracted as a picture"
+  },
+  {
+   "file": "model-view.webp",
+   "section": "#pdfs-and-3d-models",
+   "use": "Turn a simple 3D object under a light, as the start of a still-life lighting study.",
+   "alt": "A turned vase in the 3D view, lit from one side, its camera and surface settings beside it under the View tab"
+  },
+  {
+   "file": "model-blend.webp",
+   "section": "#pdfs-and-3d-models",
+   "use": "Look at a scene made in Blender without opening Blender, here a still life set up for a lighting study.",
+   "alt": "A Blender file of a still life, a bottle, a block and a ball on a low base, open in the 3D view in plain grey, lit from one side"
+  },
+  {
+   "file": "model-lines.webp",
+   "section": "#line-art-of-a-3d-model",
+   "use": "Draw a model as a technical illustration or a print: its outline, creases and the edges behind, with hatching or dots where the light does not fall.",
+   "alt": "The vase drawn as an etching in the 3D view: an ink outline, cross-hatched shadows on its dark side, on cream paper, with the Lines tab beside it"
+  },
+  {
+   "file": "model-line-styles.webp",
+   "section": "#line-art-of-a-3d-model",
+   "use": "Give a model the look of a blueprint or a comic in one choice, and keep your own looks for other models.",
+   "alt": "The Line styles menu of the 3D view open over the vase: Blueprint, Ink, Architectural, Etching, Patent, Comic dots, Pencil and Toon, then Save line style"
+  },
+  {
+   "file": "model-narrow.webp",
+   "section": "#line-art-of-a-3d-model",
+   "use": "Check a figure's pose on a phone: the model above, its settings below.",
+   "alt": "The 3D view on a phone: the vase in ink lines above, the Lines tab as a sheet under it, and the bar's other buttons folded into its ⋯ button"
+  },
+  {
+   "file": "import-choice.webp",
+   "section": "#importing-a-backup",
+   "use": "Bring a backup back: update this workspace, or add its boards beside what is here.",
+   "alt": "The How to import question over Settings, Storage: Update this workspace, and Add as boards, each with what it does"
+  },
+  {
+   "file": "properties.webp",
+   "section": "#properties",
+   "use": "Catalogue a study with what its file name says: artist, date and title.",
+   "alt": "Yellow fruit, color study selected, its details listing the properties artist @emarpiee, date 2024-07-03 and title Yellow fruit, color study"
+  },
+  {
+   "file": "rename.webp",
+   "section": "#rename",
+   "use": "Give a reference a name you will search for.",
+   "alt": "The Rename dialog for Random sketch, its name ready to change"
+  },
+  {
+   "file": "rename-many.webp",
+   "section": "#rename",
+   "use": "Number a series of studies with the day they were filed.",
+   "alt": "Rename 3 items for three value studies: Enumerate with the pattern value-studies-{date:YYYYMMDD}-###, the token chips, the Date row set to This date, 2 November 2026, and the preview from value-studies-20261102-001"
+  },
+  {
+   "file": "thumbnail.webp",
+   "section": "#custom-thumbnail",
+   "use": "Choose the picture a card shows: a detail that tells two studies apart.",
+   "alt": "The thumbnail choice for Random sketch: upload a picture, choose one from the library, or keep the original"
+  },
+  {
+   "file": "take-out.webp",
+   "section": "#taking-files-out",
+   "use": "Take a reference out of the app: download it or export it.",
+   "alt": "The right-click menu of Sketch in the Library: its download, export and other commands"
+  },
+  {
+   "file": "photocraft.webp",
+   "section": "#photocraft",
+   "use": "Paint over a study in a full photo editor without leaving the board: the picture opens in PhotoCraft, and Save puts the edit back into its file.",
+   "alt": "PhotoCraft open in canvast on Kit Harington: its menus, tools, layers and colour panels around the painting, the PhotoCraft tab and its close button at the top left"
+  },
+  {
+   "file": "photocraft-edit.webp",
+   "section": "#photocraft",
+   "use": "Open a picture of the board in PhotoCraft from the Actions bar.",
+   "alt": "Kit Harington selected on a canvas, the Edit in PhotoCraft button in the Files group of the Actions bar below it"
+  },
+  {
+   "file": "photocraft-layers.webp",
+   "section": "#photocraft",
+   "use": "Take two studies into PhotoCraft as layers of one document, placed as they are on the canvas.",
+   "alt": "Sketch and Austin Abrams, Resident Evil selected side by side, the Edit in PhotoCraft menu open on Separate documents and As layers"
+  },
+  {
+   "file": "photocraft-size.webp",
+   "section": "#photocraft",
+   "use": "Choose how big the layered document is, as Export chooses a picture's size.",
+   "alt": "The dialog that opens the pictures in PhotoCraft: 2 layers, a size rule and its value, the size in pixels, and the Sharpest picture, Cancel and Open in PhotoCraft buttons"
+  },
+  {
+   "file": "photocraft-save-type.webp",
+   "section": "#photocraft",
+   "use": "Choose what a new document becomes at its first save: a layered PSD, or one picture.",
+   "alt": "The Save as type dialog: PSD as PhotoCraft saved it, PNG, JPEG or WebP, with Always this type"
+  },
+  {
+   "file": "photocraft-settings.webp",
+   "section": "#photocraft",
+   "use": "Set what a new document is saved as, and reset PhotoCraft's own preferences.",
+   "alt": "Settings, ArtCraft, PhotoCraft in the light theme: Save as type, and About PhotoCraft with its version, licence and Reset PhotoCraft's own preferences"
+  },
+  {
+   "file": "view-buttons.webp",
+   "section": "#the-interface",
+   "use": "Go between the Library, the Notes, the canvas and PhotoCraft from the top left.",
+   "alt": "The view buttons at the top left: Library, Notes, the canvas with its name Studies, and PhotoCraft's icon with its close button"
+  },
+  {
+   "file": "panel-buttons.webp",
+   "section": "#the-interface",
+   "use": "Open the panels from the right edge: they dock beside the column of their buttons.",
+   "alt": "The panels' buttons in a column on the right edge under the Settings button, the Layers panel docked beside them listing three color studies"
+  },
+  {
+   "file": "art-pictures.webp",
+   "section": "#art-files",
+   "use": "Show a Photoshop file sharp on the canvas: its whole merged picture instead of the small one it keeps.",
+   "alt": "The Art file pictures row of Settings, Performance: Quick or Full size"
+  },
+  {
+   "file": "tools-menu.webp",
+   "section": "#canvast-tools-without-the-app",
+   "use": "Open your hidden items, hide files or share a folder on any computer with Node.js, without the app.",
+   "alt": "A terminal running node canvast-tools.mjs: its numbered menu in plain words"
+  },
+  {
+   "file": "desktop.webp",
+   "section": "#the-workspace-folder-desktop-app",
+   "use": "Keep a project as a plain folder that any sync or backup tool can carry, and switch between projects.",
+   "alt": "The desktop app on a workspace folder named Picture book: its References canvas of four studies, and the board and canvas menu with Switch workspace open"
+  },
+  {
+   "file": "window-settings.webp",
+   "section": "#the-workspace-folder-desktop-app",
+   "use": "Give the canvas the whole window and have it open where you left it.",
+   "alt": "Settings, Appearance in the desktop app: Window frame set to Off and Remember window size on"
+  },
+  {
+   "file": "trash.webp",
+   "section": "#deleting-and-trash",
+   "use": "Bring back a file deleted by mistake: the workspace folder keeps deleted files in its Trash.",
+   "alt": "The Trash in the Library of the desktop app: deleted drawings as cards, one selected with Restore and Delete permanently"
+  },
+  {
+   "file": "sharing.webp",
+   "section": "#sharing-on-the-local-network",
+   "use": "Show a project on a tablet on the same network, read-only, without copying it there.",
+   "alt": "Settings, Sharing in the desktop app: sharing the workspace on the local network, its address, code and the devices allowed"
+  },
+  {
+   "file": "notes-view.webp",
+   "section": "#the-notes-view",
+   "use": "Plan a project in plain notes: every note of the workspace in one list, the one open beside it.",
+   "alt": "The Notes view in the light theme: the Library's sidebar of notes, the list of notes with their tags, and the Picture book plan open with its tasks and a table"
+  },
+  {
+   "file": "notes-tabs.webp",
+   "section": "#tabs-and-splits",
+   "use": "Keep a script beside the plan it belongs to: two notes side by side in splits, each with its tabs.",
+   "alt": "Two notes open side by side in the Notes view: the Picture book plan on the left and the script of page 4 on the right, each in its own split with its tab"
+  },
+  {
+   "file": "tasks.webp",
+   "section": "#tasks",
+   "use": "Add a task in plain words and see it read as you type: its day, time, priority and repeat.",
+   "alt": "The Tasks page on Today: the tasks gathered from the notes, and in the box at the top Ink page 5 fri 9am !high every week, read as a day, a time, a high priority and a weekly repeat"
+  },
+  {
+   "file": "kanban.webp",
+   "section": "#kanban",
+   "use": "Track a book's pages from sketch to ink on a kanban made of a note.",
+   "alt": "A kanban of a picture book's pages in four columns, Sketch, Pencils, Ink and Done, its cards with tags, two of them coloured and with a line of text"
+  },
+  {
+   "file": "kanban-card.webp",
+   "section": "#kanban",
+   "use": "Open a card to write what it needs: its title, its text, its tags and a colour.",
+   "alt": "A kanban card open: its title Page 4, its text written in the notes editor, its tag and its colour"
+  },
+  {
+   "file": "calendar.webp",
+   "section": "#calendar",
+   "use": "See the month's classes, deadlines and the tasks with a day in one calendar.",
+   "alt": "The calendar's month: a weekly life drawing class, a colour class, the day the pages go to the editor, and the tasks with a day beside them"
+  },
+  {
+   "file": "alarm.webp",
+   "section": "#alarms",
+   "use": "Let a task's reminder ring while the app is open, and snooze it or open the task.",
+   "alt": "An alarm ringing as a notice in the corner of the Notes view, with its task and the buttons to snooze it or close it"
+  },
+  {
+   "file": "pen-kinds.webp",
+   "section": "#pen",
+   "use": "Choose a pen for the mark you want: each pen draws its own line.",
+   "alt": "One wavy line drawn with each pen, labelled in a handwritten font: Fine pen, Pencil, Ink pen, Brush, Marker, Highlighter, Crayon, Watercolour and Dashed pen"
+  },
+  {
+   "file": "own-brush.webp",
+   "section": "#own-brushes-and-symmetry",
+   "use": "Paint a hedge with one leaf: a leaf you drew once, made into a brush and painted along a line.",
+   "alt": "A sheet of flat flowers drawn in canvast and, beside it, a hedge of turned and varied leaves painted along one line with a brush made from its leaf"
+  },
+  {
+   "file": "symmetry.webp",
+   "section": "#own-brushes-and-symmetry",
+   "use": "Draw a mandala one line at a time: one petal repeated eight times round its middle, mirrored too.",
+   "alt": "A mandala of sixteen golden petal outlines round one point, made from one petal repeated eight times and mirrored, on a dark canvas"
+  },
+  {
+   "file": "reshape-warp.webp",
+   "section": "#bend-warp-and-smudge",
+   "use": "Wrap a label round a jar: the flat label bent into an arc.",
+   "alt": "A jar drawn with shapes and, beside it, its yellow HONEY label bent into an arc, the Path tools menu open"
+  },
+  {
+   "file": "reshape-smudge.webp",
+   "section": "#bend-warp-and-smudge",
+   "use": "Soften the edge of a shadow by hand with the Reshape tool.",
+   "alt": "A still life of a ball and a box on a table, the edge of the shadow under them softened and smudged with the Reshape tool, its modes in the bar"
+  },
+  {
+   "file": "perspective.webp",
+   "section": "#perspective",
+   "use": "Lay a poster on a wall you have drawn: the grid shows the plane, and the poster follows its corners.",
+   "alt": "A wall drawn going away to the right and a yellow poster, FIRST SNOW, laid onto it with Perspective begun as a wall: the grid over it, its corners, sides and vanishing points to drag, and Apply"
+  },
+  {
+   "file": "trace.webp",
+   "section": "#from-a-picture-to-a-drawing",
+   "use": "Start from a study: block in its colours as flat shapes, or take its contours as a sketch.",
+   "alt": "Yellow fruit, color study beside two traces of it: its colours as flat shapes, and its contours as lines"
+  },
+  {
+   "file": "light-print.webp",
+   "section": "#light-and-print-looks",
+   "use": "Light a drawing from one lamp, and give a picture the look of print.",
+   "alt": "On the left a ball and a box lit from the upper left, each with a matching shadow; on the right Random sketch, color study printed as halftone dots"
+  },
+  {
+   "file": "linked-copies.webp",
+   "section": "#linked-copies",
+   "use": "Draw a character once and place it many times: the copies follow every change to the original.",
+   "alt": "A cartoon cat's head drawn once, labelled original, and two linked copies beside it, labelled linked copies: they follow it"
+  },
+  {
+   "file": "fill-objects.webp",
+   "section": "#fill-and-outline",
+   "use": "Make wallpaper of your own drawings: your flowers repeated as a pattern, each copy varied.",
+   "alt": "A sheet of flat flowers drawn in canvast and, beside it, a rectangle filled with a wallpaper of its daisy, tulip, lavender and leaf, each copy turned and sized a little differently, the fill picker open"
+  },
+  {
+   "file": "fill-along-edge.webp",
+   "section": "#fill-and-outline",
+   "use": "Run a garland of your own motifs along a line, and fill a word with them.",
+   "alt": "A sheet of flat flowers drawn in canvast, a curved line whose outline is a garland of its daisy and leaf, one after another along it, and the word SPRING in Bangers, its letters filled with the same flowers"
+  },
+  {
+   "file": "styles-modes.webp",
+   "section": "#styles",
+   "use": "Keep one drawing in day and night: a saved colour with a value of its own in a mode, and a sheet set to that mode.",
+   "alt": "The same street on two sheets drawn with four saved colours, labelled Day and Night, the second sheet set to the Night mode, where each colour shows its night value; the Styles panel on its Colours"
+  },
+  {
+   "file": "styles-usage.webp",
+   "section": "#styles",
+   "use": "See what follows a style before you change it: each card says how many items use it, and where.",
+   "alt": "Take me back to November, NFT, a palette made from it in the Styles panel, and three circles painted with its colours"
+  },
+  {
+   "file": "picker-layouts.webp",
+   "section": "#the-colour-picker",
+   "use": "Pick colours the way you think of them: on a ring and box, a ring and triangle, a circle or sliders.",
+   "alt": "A teal square and the colour picker open on its fill, its list of layouts open"
+  },
+  {
+   "file": "eyedropper.webp",
+   "section": "#the-colour-picker",
+   "use": "Take a colour from anywhere on the screen, with a magnifier of the pixels under it.",
+   "alt": "The colour picker's eyedropper over the background of Random sketch, color study, Ctrl held: the crosshair and the magnifier of the pixels under it, a grey swatch beside it"
+  },
+  {
+   "file": "vector-tools.webp",
+   "section": "#more-vector-tools",
+   "use": "Recolour a drawing from a palette, and offset a path for a sticker's edge.",
+   "alt": "A cartoon cat's head and a copy recoloured in blue, cream and navy beside it, the Path tools menu open"
+  },
+  {
+   "file": "view-turn.webp",
+   "section": "#moving-around",
+   "use": "Check a drawing with fresh eyes: the view turned, mirrored and in greys, the drawing itself unchanged.",
+   "alt": "Sketch seen with the view turned a step, mirrored and in greys"
+  },
+  {
+   "file": "print-export.webp",
+   "section": "#for-the-printer-and-as-a-film",
+   "use": "Send a comic page to a print shop: one sheet exported as a PDF with bleed and crop marks.",
+   "alt": "A comic page made with the Panel tool and lettered with every kind of balloon, selected with the Export menu open on Export for print and Film a drawing"
+  },
+  {
+   "file": "film.webp",
+   "section": "#for-the-printer-and-as-a-film",
+   "use": "Show how a page came together: the sheet filmed as it is built up, panel by panel.",
+   "alt": "A comic page's sheet and, beside it, the film made of it: the video placed on the canvas, its player half way through, part of the page built so far"
+  },
+  {
+   "file": "isolate.webp",
+   "section": "#arranging-and-snapping",
+   "use": "Look at one study alone: the rest of the canvas fades under it.",
+   "alt": "Four studies of 2022 in a row, one of them isolated: it shows as it is, the other three faded"
+  },
+  {
+   "file": "adjust-surface.webp",
+   "section": "#adjust",
+   "use": "Give a flat colour a surface: wood, brick or paper.",
+   "alt": "Three flat boxes of brown, red and cream, the first one selected with the Adjust panel open on its surface"
+  },
+  {
+   "file": "layers-follow.webp",
+   "section": "#layers",
+   "use": "Find what is selected in a long list: the Layers follow the selection.",
+   "alt": "Six studies in a row, two of them selected, the Layers panel scrolled to them with its N selected row"
+  },
+  {
+   "file": "media-copy-frame.webp",
+   "section": "#video-audio-and-gifs",
+   "use": "Copy the frame you see to paste it into another app.",
+   "alt": "A clip of a lettered page of panels being built, on the canvas, the pointer on the Copy this frame button of its player"
+  },
+  {
+   "file": "saved-searches.webp",
+   "section": "#saved-searches",
+   "use": "Keep a search you repeat and run it again in one click.",
+   "alt": "The Library's sidebar with two saved searches, #study/value chosen: the value studies listed, the search box showing it pressed"
+  },
+  {
+   "file": "first-minutes.webp",
+   "section": "#your-first-minutes",
+   "use": "Open the app and start: an empty canvas, the tools at the left and the Library one click away.",
+   "alt": "canvast as it opens the first time: an empty canvas, the tools at the left, the view buttons at the top left and the panels' buttons at the right"
+  },
+  {
+   "file": "agents-drawing.webp",
+   "section": "#ai-agents",
+   "use": "Let an AI agent draw beside you, on its own view of the canvas, while you go on working.",
+   "alt": "Shapes an AI agent has just drawn on a canvas, a still life of a ball and a box, its pointer labelled AI agent: Make an item on the last one"
+  }
+ ],
+ "animation": {
+  "file": "canvast-60s.gif",
+  "alt": "Seventy-four seconds of canvast in use: three studies landing on a board, a grey value study, crop, auto layout (grid, masonry, justified rows), an adjustment shape pixelating a study, gesture lines over three sketches, shapes, boolean cuts, patterns, guides, a mask, a gradient and the colour picker, five pens, a wallpaper made of drawn flowers and a poster laid onto a wall in perspective, a page of panels lettered with each kind of balloon, the Library, its viewer, a PDF and a 3D model turned into line art, a note written live (a new task typed) then read, with its callout and link, a task typed in plain words, a kanban card moved to Done and the calendar, export, a dive 24 levels into the canvas, hidden items, the lock screen, theme colours, Activity folding three copies made by a key into one row and running it again, a study opened in PhotoCraft and drawn over, and the logo"
+ },
+ "studies": [
+  {
+   "file": "../../scripts/showcase/art/andrew_licout-value_study-20220507.jpg",
+   "artist": "@emarpiee",
+   "title": "Andrew Licout, value study",
+   "date": "2022-05-07",
+   "fanStudyOf": "Andrew Licout",
+   "credit": "By @emarpiee, 2022, a personal study. A fan study of Andrew Licout, who is not connected to it and does not endorse it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/austin_abrams-resident_evil-20261107.jpg",
+   "artist": "@emarpiee",
+   "title": "Austin Abrams, Resident Evil",
+   "date": "2026-11-07",
+   "fanStudyOf": "Austin Abrams and Resident Evil",
+   "credit": "By @emarpiee, 2026, a personal study. A fan study of Austin Abrams and Resident Evil; neither is connected to it or endorses it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/call_me_by_your_name-signed-20221210.jpg",
+   "artist": "@emarpiee",
+   "title": "Call Me by Your Name, signed",
+   "date": "2022-12-10",
+   "fanStudyOf": "Call Me by Your Name",
+   "credit": "By @emarpiee, 2022, a personal study. A fan study of Call Me by Your Name; it belongs to its owners, who are not connected to it and do not endorse it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/holloween_art-20221101.jpg",
+   "artist": "@emarpiee",
+   "title": "Halloween art",
+   "date": "2022-11-01",
+   "credit": "By @emarpiee, 2022, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/johnny_depp-color_study-20240710.jpg",
+   "artist": "@emarpiee",
+   "title": "Johnny Depp, color study",
+   "date": "2024-07-10",
+   "fanStudyOf": "Johnny Depp",
+   "credit": "By @emarpiee, 2024, a personal study. A fan study of Johnny Depp, who is not connected to it and does not endorse it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/jurko_bohun-color_study-20241021.jpg",
+   "artist": "@emarpiee",
+   "title": "Jurko Bohun, color study",
+   "date": "2024-10-21",
+   "fanStudyOf": "Jurko Bohun",
+   "credit": "By @emarpiee, 2024, a personal study. A fan study of Jurko Bohun, who is not connected to it and does not endorse it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/kit_harington-20241017.jpg",
+   "artist": "@emarpiee",
+   "title": "Kit Harington",
+   "date": "2024-10-17",
+   "fanStudyOf": "Kit Harington",
+   "credit": "By @emarpiee, 2024, a personal study. A fan study of Kit Harington, who is not connected to it and does not endorse it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/ms_paint_sketch_3-20230608.jpg",
+   "artist": "@emarpiee",
+   "title": "MS Paint sketch 3",
+   "date": "2023-06-08",
+   "credit": "By @emarpiee, 2023, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/ms_paint_sketch_4-20230609.jpg",
+   "artist": "@emarpiee",
+   "title": "MS Paint sketch 4",
+   "date": "2023-06-09",
+   "credit": "By @emarpiee, 2023, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/ms_paint_sketch_5-20230613.jpg",
+   "artist": "@emarpiee",
+   "title": "MS Paint sketch 5",
+   "date": "2023-06-13",
+   "credit": "By @emarpiee, 2023, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/oscar_isaac-value_study-20220511.jpg",
+   "artist": "@emarpiee",
+   "title": "Oscar Isaac, value study",
+   "date": "2022-05-11",
+   "fanStudyOf": "Oscar Isaac",
+   "credit": "By @emarpiee, 2022, a personal study. A fan study of Oscar Isaac, who is not connected to it and does not endorse it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/random_sketch-20220819.jpg",
+   "artist": "@emarpiee",
+   "title": "Random sketch",
+   "date": "2022-08-19",
+   "credit": "By @emarpiee, 2022, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/random_sketch-20220925.jpg",
+   "artist": "@emarpiee",
+   "title": "Random sketch",
+   "date": "2022-09-25",
+   "credit": "By @emarpiee, 2022, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/random_sketch-20220930.jpg",
+   "artist": "@emarpiee",
+   "title": "Random sketch",
+   "date": "2022-09-30",
+   "credit": "By @emarpiee, 2022, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/random_sketch-20240226.jpg",
+   "artist": "@emarpiee",
+   "title": "Random sketch",
+   "date": "2024-02-26",
+   "credit": "By @emarpiee, 2024, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/random_sketch-20241212.jpg",
+   "artist": "@emarpiee",
+   "title": "Random sketch",
+   "date": "2024-12-12",
+   "credit": "By @emarpiee, 2024, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/random_sketch-20241213-0001.jpg",
+   "artist": "@emarpiee",
+   "title": "Random sketch",
+   "date": "2024-12-13",
+   "credit": "By @emarpiee, 2024, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/random_sketch-color_study-20240707.jpg",
+   "artist": "@emarpiee",
+   "title": "Random sketch, color study",
+   "date": "2024-07-07",
+   "credit": "By @emarpiee, 2024, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/sketch-20250218-0001.jpg",
+   "artist": "@emarpiee",
+   "title": "Sketch",
+   "date": "2025-02-18",
+   "credit": "By @emarpiee, 2025, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/sketch-20250220.jpg",
+   "artist": "@emarpiee",
+   "title": "Sketch",
+   "date": "2025-02-20",
+   "credit": "By @emarpiee, 2025, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/sketch-20250525.jpg",
+   "artist": "@emarpiee",
+   "title": "Sketch",
+   "date": "2025-05-25",
+   "credit": "By @emarpiee, 2025, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/take-me-back-to-november-nft-20211101.jpg",
+   "artist": "@emarpiee",
+   "title": "Take me back to November, NFT",
+   "date": "2021-11-01",
+   "fanStudyOf": "Axie Infinity (NFT art for Axie)",
+   "credit": "By @emarpiee, 2021, NFT art for Axie Infinity. Axie Infinity and its Axies belong to their owners, who are not connected to this showcase and do not endorse it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/textire_study_20240608.jpg",
+   "artist": "@emarpiee",
+   "title": "Texture study",
+   "date": "2024-06-08",
+   "credit": "By @emarpiee, 2024, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/texture_study-20240608.jpg",
+   "artist": "@emarpiee",
+   "title": "Texture study",
+   "date": "2024-06-08",
+   "credit": "By @emarpiee, 2024, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/timofei_rudenko-value_study-20220317.jpg",
+   "artist": "@emarpiee",
+   "title": "Timofei Rudenko, value study",
+   "date": "2022-03-17",
+   "fanStudyOf": "Timofei Rudenko",
+   "credit": "By @emarpiee, 2022, a personal study. A fan study of Timofei Rudenko, who is not connected to it and does not endorse it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/uncharted_ocean-20230424.jpg",
+   "artist": "@emarpiee",
+   "title": "Uncharted ocean",
+   "date": "2023-04-24",
+   "credit": "By @emarpiee, 2023, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/value_study-20231014.jpg",
+   "artist": "@emarpiee",
+   "title": "Value study",
+   "date": "2023-10-14",
+   "credit": "By @emarpiee, 2023, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/wednesday_addams-and-the_thing-20221214.jpg",
+   "artist": "@emarpiee",
+   "title": "Wednesday Addams and the Thing",
+   "date": "2022-12-14",
+   "fanStudyOf": "Wednesday Addams and the Thing",
+   "credit": "By @emarpiee, 2022, a personal study. A fan study of Wednesday Addams and the Thing; it belongs to its owners, who are not connected to it and do not endorse it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/wild_rift-paint_your_poro-event-20241220.jpg",
+   "artist": "@emarpiee",
+   "title": "Wild Rift, Paint Your Poro event",
+   "date": "2024-12-20",
+   "fanStudyOf": "Wild Rift (its Paint Your Poro event)",
+   "credit": "By @emarpiee, 2024, for Wild Rift’s Paint Your Poro event. Wild Rift and its characters belong to their owners, who are not connected to this showcase and do not endorse it.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+   "file": "../../scripts/showcase/art/yellow_fruit-color_study-20240703.jpg",
+   "artist": "@emarpiee",
+   "title": "Yellow fruit, color study",
+   "date": "2024-07-03",
+   "credit": "By @emarpiee, 2024, a personal study.",
+   "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  }
+ ]
+}

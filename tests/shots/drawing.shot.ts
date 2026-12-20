@@ -35,7 +35,7 @@ async function shape(s: Scene, kind: string, from: [number, number], to: [number
 
 test("pen", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 20 });
-  const art = await s.art("degas-dancer_with", "degas-dancer_onstage", "degas-dancer_adjusting");
+  const art = await s.art("uncharted_ocean-20230424", "holloween_art-20221101", "random_sketch-20220819");
   await s.canvas("Gesture");
   const ids = await s.place(art);
   await s.select(ids);
@@ -45,7 +45,7 @@ test("pen", async ({ scene: s }) => {
   await s.fit(ids, 0.7, [0.5, 0.55]);
   await s.tool("pen");
   await setPenColour(s.p, "#ff5a3c");
-  // a line of action over each dancer: from the head down through the weight to the foot that carries it
+  // a line of action over each figure: from the head down through the weight to the foot that carries it
   for (const id of ids) {
     const b = (await s.box([id]))!;
     const at = (x: number, y: number): [number, number] => [b.minX + (b.maxX - b.minX) * x, b.minY + (b.maxY - b.minY) * y];
@@ -114,8 +114,8 @@ test("nodes", async ({ scene: s }) => {
 test("mask", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 95 });
   await s.fonts();
-  const [h] = await s.art("delany");
-  await s.canvas("Botanical print");
+  const [h] = await s.art("random_sketch-20220930");
+  await s.canvas("Cameo");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.6);
   const b = (await s.box([pic!]))!;
@@ -124,7 +124,7 @@ test("mask", async ({ scene: s }) => {
   await s.select(await s.ids());
   await maskWith(s.p, "clipmask");
   await s.select([]);
-  const label = await s.text(cx - rx, cy + ry + 26, "Mary Delany, Botanical Study, ca. 1772–82", { size: 24, font: "cormorant garamond semibold italic", colour: "#3b3428" });
+  const label = await s.text(cx - rx, cy - ry - 52, "Random sketch, 2022", { size: 24, font: "cormorant garamond semibold italic", colour: "#3b3428" });
   await s.select((await s.ids()).filter((i) => i !== label));
   await s.p.locator('[data-ctx="maskmenu"]').click();
   await s.shot("mask", await s.around({ objects: await s.ids(), els: [".pop-menu"], pad: 30 }));
@@ -159,7 +159,7 @@ test("pattern", async ({ scene: s }) => {
 
 test("guides", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 200 });
-  const [h] = await s.art("hokusai-under");
+  const [h] = await s.art("value_study-20231014");
   await s.canvas("Composition");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.62, [0.42, 0.5]);
@@ -179,7 +179,7 @@ test("guides", async ({ scene: s }) => {
 
 test("palette", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 220 });
-  const [h] = await s.art("hokusai-under");
+  const [h] = await s.art("take-me-back-to-november-nft-20211101");
   await s.canvas("Palette");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.5, [0.6, 0.5]);
@@ -196,12 +196,12 @@ test("palette", async ({ scene: s }) => {
 
 test("colour-picker", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 220 });
-  const [h] = await s.art("hokusai-under");
+  const [h] = await s.art("random_sketch-color_study-20240707");
   await s.canvas("Matching");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.5, [0.35, 0.5]);
   const b = (await s.box([pic!]))!;
-  const sw = await shape(s, "rect", [b.maxX + 30, b.minY], [b.maxX + 150, b.minY + 120], "#1f3a5f");
+  const sw = await shape(s, "rect", [b.maxX + 30, b.minY], [b.maxX + 150, b.minY + 120], "#3f9e96");
   await s.select([sw]);
   await (await s.control('[data-paint="fill"]')).click();
   await s.settle();
@@ -214,7 +214,7 @@ test("path-tools", async ({ scene: s }) => {
   await s.canvas("Cover");
   // (a vector curve to set the words on: a path, not a pen stroke)
   const [path] = await s.svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200"><path d="M10 170 C 160 20, 440 20, 590 150" fill="none" stroke="#8fb3ff" stroke-width="3"/></svg>`, [720, 420], true);
-  const t = await s.text(470, 600, "Under the wave off Kanagawa", { size: 34, font: "cormorant garamond semibold", colour: "#f2efe8" });
+  const t = await s.text(470, 600, "Text along a curve", { size: 34, font: "cormorant garamond semibold", colour: "#f2efe8" });
   await s.select([path!, t]);
   await pathWith(s.p, "onpath");
   await s.select([t]);
@@ -225,16 +225,16 @@ test("path-tools", async ({ scene: s }) => {
 test("text-on-path", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 200 });
   await s.fonts();
-  const [h] = await s.art("hokusai-under");
+  const [h] = await s.art("value_study-20231014");
   await s.canvas("Cover");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.5, [0.5, 0.6]);
   const b = (await s.box([pic!]))!;
-  // (an arch over the print, the title set along it: then slid to the middle and lifted off the line with its handles)
+  // (an arch over the picture, the title set along it: then slid to the middle and lifted off the line with its handles)
   const w = b.maxX - b.minX;
   const [arch] = await s.svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 160"><path d="M10 150 C 150 10, 450 10, 590 150" fill="none" stroke="#7d93b8" stroke-width="2"/></svg>`, [(b.minX + b.maxX) / 2, b.minY - 70], true);
   await s.fit([pic!, arch!], 0.62, [0.5, 0.55]);
-  const t = await s.text(b.minX, b.maxY + 60, "THE GREAT WAVE", { size: 40, font: "bangers", colour: "#f2efe8" });
+  const t = await s.text(b.minX, b.maxY + 60, "VALUE STUDY", { size: 40, font: "bangers", colour: "#f2efe8" });
   await s.select([arch!, t]);
   await pathWith(s.p, "onpath");
   await s.select([t]);
@@ -256,7 +256,7 @@ test("text-on-path", async ({ scene: s }) => {
 
 test("pen-stabilizer", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 20, pattern: "dots" });
-  const [h] = await s.art("delacroix");
+  const [h] = await s.art("oscar_isaac-value_study-20220511");
   await s.canvas("Contour");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.55, [0.4, 0.5]);
@@ -265,7 +265,7 @@ test("pen-stabilizer", async ({ scene: s }) => {
   await setPenColour(s.p, "#7a2e1f");
   const stab = await s.control("[data-stab]");
   if ((await stab.getAttribute("aria-pressed")) !== "true") await stab.click();
-  // the horse's back and rump as one long line, drawn with a shaky hand: the stabilizer keeps it calm
+  // the line of a shoulder and back as one long line, drawn with a shaky hand: the stabilizer keeps it calm
   const at = (x: number, y: number): [number, number] => [b.maxX + 40 + (b.maxX - b.minX) * x, b.minY + (b.maxY - b.minY) * y];
   const pts = curve([at(0.02, 0.35), at(0.2, 0.24), at(0.42, 0.3), at(0.62, 0.26), at(0.8, 0.4), at(0.86, 0.7)], 24).map(([x, y], i) => [x + Math.sin(i * 1.7) * 3, y + Math.cos(i * 2.3) * 3] as [number, number]);
   await line(s, pts);

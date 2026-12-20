@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.157 — New README pictures and animation (2026-12-20)
+
+- **Docs:** the README's pictures and its animation show the developer's own studies (pencil, MS Paint and digital, some of them fan studies of real people and characters), credited by @emarpiee in [CREDITS.md](docs/screenshots/CREDITS.md), shown whole and with no file metadata; everything else in them (shapes, patterns, notes, balloons, clips) is made in canvast by the shots. The old masters' prints are gone (B81) ([the README](README.md))
+- **Docs:** the comic, panel, balloon, type, print, film and clip pictures show what the tools do, made in canvast with its own tools and with no story or scene: a page lettered with each kind of balloon, the panel layouts and a cut at an angle, five balloon kinds side by side, a tail and its options, type on a plain card, and the app's own film of a page; caption boxes have no tail, so no picture is made outside the app or looks half finished, and no study is shown as something it was not made for
+- **Docs:** a new picture of a Blender file in the 3D view (B88), and the Export pictures taken again with the simpler Export dialog (B101)
+- **Docs:** 33 new pictures for what came after 1.4.0: the Notes view and its tabs, tasks, kanban, calendar and alarms, the pens, own brushes and symmetry, bending, smudging and perspective, tracing, light and print looks, linked copies, fills made of drawings, styles with modes, the picker's layouts and eyedropper, a turned view, printing and filming a sheet, isolating, surfaces, saved searches, the first minutes and an AI agent drawing (161 pictures in all) (B107)
+- **Fixed:** letting go of a video's or sound's position slider while it was paused kept the new place by a change no command made, which the app's own check of its rules reported; it goes through the player's command now, as its buttons do (B109) ([Video, audio and GIFs](README.md#video-audio-and-gifs))
+- **Fixed:** with a selection near the top of the view, its rotate handle sits below it, and the line joining the two now starts at the bottom edge, no longer drawn from the top edge across the whole box (B118)
+- **Docs:** the animation at the top shows the pens, fills made of drawings, perspective, tasks, kanban and the calendar too, and is much lighter: 640 px wide at 10 frames a second with 96 colours (B108)
+
+### For developers
+
+- `docs/screenshots/captions.json`: every picture's file, section, use and alt text, the animation's, and the studies' credits in one list (written by `scripts/write-captions.mjs`, checked by `check:shots`); the owner's *Flowers and pets* canvas in `scripts/showcase/canvases/` (`tests/shots/patterns.ts` imports it); the comic tools' demonstrations in `tests/shots/comic-demo.ts` (the drawn comic of `comic-art.ts` is gone)
+- `media.control` has a `seek` action (`at`: seconds); the player's position slider runs it when it is let go of; `assets.spec.ts` drags it
+- The `Screenshots` and `Showcase GIF` workflows take a *push* input: ticked, they commit what they made into `docs/screenshots` on their branch (never `main`)
+- `tests/shots/planner.shot.ts` and `tests/shots/craft.shot.ts` (new); `scripts/showcase/motion/`: clips `pens`, `objfill`, `persp`, `tasks`, `kanban`, `calendar`, two rows more in `comp.html` (74 s), and `Rec.ctl` finds a Properties control as the harness's `barControl` does
+- `scripts/showcase/art/`: the 30 studies, at most 900 px, stripped of metadata; their file names are the owner's own; `art.json` keeps each one's title (the words of its file name, nothing invented), date and credit, and for a fan study whom or what it is of
+
 ## 1.4.156 — Shorter links on the website (2026-12-20)
 
 - **Fixed before release:** on the website's features, front and help pages, each section's heading is its link, with a short "Manual →" (or "More →") under it, in place of a long underlined line such as "Drawing and vector editing in the manual" ([Trying it online](README.md#trying-it-online))

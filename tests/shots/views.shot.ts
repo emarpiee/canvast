@@ -1,8 +1,9 @@
-// README pictures of PDFs and 3D models in the Library, and the question a backup's import asks: a study handout on reading a
-// woodblock print, a turned vase for a lighting study, and the import choice (manifest.ts).
+// README pictures of PDFs and 3D models in the Library, and the question a backup's import asks: a study handout on light and
+// value, a turned vase for a lighting study, and the import choice (manifest.ts).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { writeZip } from "../../src/storage/zip";
+import { makeBlend } from "../e2e/blend";
 import { test, expect, type Scene } from "./scene";
 
 // (the 3D view needs WebGL: the software rasterizer on runners without a GPU)
@@ -39,17 +40,17 @@ function pdf(pages: Array<{ title: string; text: string[][]; figure: string; col
   return Buffer.from(s, "latin1");
 }
 const HANDOUT = pdf([
-  { title: "Reading a woodblock print", colour: "0.84 0.78 0.66", figure: "The key block carries the outlines; each colour has a block of its own.", text: [
-    ["A Japanese woodblock print is made from several carved blocks.", "The key block holds the black outlines; every colour is printed", "from a block of its own, one after another, by hand."],
-    ["Look for where the colours meet the lines: a slight shift", "shows two blocks that did not quite register."],
+  { title: "Reading values", colour: "0.55 0.55 0.55", figure: "A middle grey: most of a lit object sits close to it.", text: [
+    ["Squint at the set-up until the colours drop away. What is left", "is a few big masses of light and dark: paint those first."],
+    ["Keep the shadow side in one value. Detail in the dark", "reads as noise from across the room."],
   ] },
-  { title: "Prussian blue", colour: "0.12 0.23 0.37", figure: "A swatch close to the deep blue of the wave.", text: [
-    ["The Great Wave is printed in a deep, lasting blue that was new", "to Japanese printmakers in the 1820s and 1830s: Prussian blue."],
-    ["Mixing it, start darker than you think. Thinned, it turns", "cold and clear; at full strength it is almost black."],
+  { title: "Warm light, cool shadow", colour: "0.85 0.65 0.18", figure: "A swatch of a pear's lit side, warm and bright.", text: [
+    ["Under one warm lamp, the lit side of an object turns warmer", "and the shadow side cooler, with no colour added to either."],
+    ["Mixing the shadow, cool the lit colour and darken it a little,", "rather than adding black."],
   ] },
-  { title: "Composition", colour: "0.70 0.74 0.78", figure: "Mount Fuji, small and low, framed by the trough of the wave.", text: [
-    ["Mount Fuji is the smallest thing in the picture and sits low,", "framed by the trough of the wave. The eye goes to it last."],
-    ["Copy it with the Pen in one stroke: the big curve of the wave", "first, then the boats as three simple masses."],
+  { title: "Edges", colour: "0.36 0.34 0.30", figure: "A dark ground where a soft edge can disappear.", text: [
+    ["Hard edges pull the eye; soft ones let a shape sit back.", "Keep the hardest edge where you want the eye to land."],
+    ["Draw the first pass with the Pen in long strokes:", "the big shapes first, then the edges between them."],
   ] },
 ]);
 
@@ -71,15 +72,35 @@ function vase(n = 72): Buffer {
   return Buffer.from(`solid vase\n${f.join("\n")}\nendsolid vase\n`);
 }
 
+/** A still life set up in Blender for a lighting study, as a .blend: a turned bottle, a block and a ball on a low base, each an object of its own. */
+function stillLife(): Buffer {
+  const spun = (profile: ReadonlyArray<readonly [number, number]>, n: number): { verts: Array<[number, number, number]>; faces: number[][] } => {
+    const verts: Array<[number, number, number]> = [];
+    for (const [r, z] of profile) for (let j = 0; j < n; j++) verts.push([r * Math.cos((j / n) * Math.PI * 2), r * Math.sin((j / n) * Math.PI * 2), z]);
+    const faces: number[][] = [];
+    for (let k = 0; k < profile.length - 1; k++) for (let j = 0; j < n; j++) faces.push([k * n + j, k * n + ((j + 1) % n), (k + 1) * n + ((j + 1) % n), (k + 1) * n + j]);
+    faces.push([...Array(n).keys()].reverse(), [...Array(n).keys()].map((j) => (profile.length - 1) * n + j));
+    return { verts, faces };
+  };
+  const bottle = spun([[0.34, 0], [0.4, 0.05], [0.42, 0.7], [0.36, 0.95], [0.14, 1.2], [0.11, 1.55], [0.13, 1.6]], 48);
+  const ball = spun([...Array(17).keys()].map((i) => { const a = -Math.PI / 2 + (i / 16) * Math.PI; return [Math.max(0.001, Math.cos(a) * 0.38), 0.38 + Math.sin(a) * 0.38] as const; }), 32);
+  return makeBlend({ objects: [
+    { name: "Base", at: [0, 0, -0.06], scale: 1, verts: [[-1.8, -1.1, -0.06], [1.8, -1.1, -0.06], [1.8, 1.1, -0.06], [-1.8, 1.1, -0.06], [-1.8, -1.1, 0.06], [1.8, -1.1, 0.06], [1.8, 1.1, 0.06], [-1.8, 1.1, 0.06]] },
+    { name: "Bottle", at: [-0.6, 0.25, 0], ...bottle },
+    { name: "Block", at: [0.55, 0.35, 0.3], scale: 0.3, turnZ: 0.5 },
+    { name: "Ball", at: [0.75, -0.45, 0], ...ball },
+  ] });
+}
+
 async function files(s: Scene): Promise<void> {
-  await s.library([{ name: "reading_a_woodblock_print.pdf", mimeType: "application/pdf", buffer: HANDOUT }, { name: "vase_for_light_study.stl", mimeType: "application/octet-stream", buffer: vase() }]);
+  await s.library([{ name: "notes_on_light_and_value.pdf", mimeType: "application/pdf", buffer: HANDOUT }, { name: "vase_for_light_study.stl", mimeType: "application/octet-stream", buffer: vase() }]);
   await s.p.getByTestId("view-assets").click();
 }
 
 test("pdf-view", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 210 });
   await files(s);
-  await s.p.locator('[data-testid="asset-card"][data-name="reading_a_woodblock_print.pdf"]').dblclick();
+  await s.p.locator('[data-testid="asset-card"][data-name="notes_on_light_and_value.pdf"]').dblclick();
   await s.p.locator('[data-testid="pdf-view"] .pdf-page[data-page="1"][data-drawn]').waitFor();
   await s.settle(800);
   await s.shot("pdf-view");
@@ -99,10 +120,25 @@ test("model-view", async ({ scene: s }) => {
   await s.shot("model-view");
 });
 
+test("model-blend", async ({ scene: s }) => {
+  await s.look({ theme: "light", hue: 30 });
+  await s.library([{ name: "still_life.blend", mimeType: "application/octet-stream", buffer: stillLife() }]);
+  await s.p.getByTestId("view-assets").click();
+  await s.p.locator('[data-testid="asset-card"][data-name="still_life.blend"]').dblclick();
+  await s.p.locator('[data-testid="model-stage"][data-drawn]').waitFor({ timeout: 60_000 });
+  const box = (await s.p.getByTestId("model-stage").boundingBox())!;
+  await s.p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await s.p.mouse.down();
+  await s.p.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2 + 60, { steps: 8 }); // (seen from a little above, at an angle)
+  await s.p.mouse.up();
+  await s.settle(800);
+  await s.shot("model-blend");
+});
+
 test("pdf-extract", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 30 });
   await files(s);
-  await s.p.locator('[data-testid="asset-card"][data-name="reading_a_woodblock_print.pdf"]').dblclick();
+  await s.p.locator('[data-testid="asset-card"][data-name="notes_on_light_and_value.pdf"]').dblclick();
   await s.p.locator('[data-testid="pdf-view"] .pdf-page[data-page="1"][data-drawn]').waitFor();
   await expect(async () => {
     if (!(await s.p.getByTestId("asset-place").isVisible())) await s.p.locator(".viewer-details").click();
@@ -183,23 +219,23 @@ test("import-choice", async ({ scene: s }) => {
 
 test("zip-view", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 300 });
-  // (a reference pack as one downloads it: four of Degas's dancer studies, public domain, and a note on where they come from)
-  const art = ["degas-dancer_with_a_fan.jpg", "degas-dancer_onstage.jpg", "degas-dancer.jpg", "degas-dancer_adjusting_her_slipper.jpg"];
+  // (a pack of studies as one sends it: four studies of 2022 and a note on where they come from)
+  const art = ["timofei_rudenko-value_study-20220317.jpg", "andrew_licout-value_study-20220507.jpg", "oscar_isaac-value_study-20220511.jpg", "random_sketch-20220930.jpg"];
   const zip = await writeZip([
-    ...art.map((f) => ({ name: `dancers/${f.replace(/^degas-/, "")}`, data: new Blob([new Uint8Array(readFileSync(resolve("scripts/showcase/art", f)))]) })),
-    { name: "dancers/sources.txt", data: new Blob(["Edgar Degas, dancer studies. Public domain."]) },
+    ...art.map((f) => ({ name: `studies-2022/${f}`, data: new Blob([new Uint8Array(readFileSync(resolve("scripts/showcase/art", f)))]) })),
+    { name: "studies-2022/sources.txt", data: new Blob(["Studies by @emarpiee, 2022."]) },
   ]);
-  await s.library([{ name: "degas_dancer_studies.zip", mimeType: "application/zip", buffer: Buffer.from(await zip.arrayBuffer()) }]);
+  await s.library([{ name: "studies_2022.zip", mimeType: "application/zip", buffer: Buffer.from(await zip.arrayBuffer()) }]);
   await s.p.getByTestId("view-assets").click();
-  await s.p.locator('[data-testid="asset-card"][data-name="degas_dancer_studies.zip"]').dblclick();
+  await s.p.locator('[data-testid="asset-card"][data-name="studies_2022.zip"]').dblclick();
   await expect(s.p.getByTestId("archive-view")).toBeVisible();
   const row = s.p.getByTestId("archive-row");
   await expect(row.first()).toBeVisible();
   if ((await row.count()) === 1) await row.first().dblclick(); // (its folder: opened)
   await expect(row).toHaveCount(5);
   // (the two studies wanted, picked: Import takes them)
-  await row.filter({ hasText: "dancer_with_a_fan" }).first().click();
-  await row.filter({ hasText: "dancer_adjusting_her_slipper" }).first().click({ modifiers: ["Control"] });
+  await row.filter({ hasText: "portrait_scarf" }).first().click();
+  await row.filter({ hasText: "curly_profile" }).first().click({ modifiers: ["Control"] });
   await expect(s.p.locator('[data-testid="archive-row"][aria-selected="true"]')).toHaveCount(2);
   await s.settle(800);
   // (the view's bar, its path and the files: what the picture is about; the details beside it are the Library's)

@@ -10,10 +10,16 @@ on:
       only:
         description: Also these older scripts of scripts/showcase, separated by spaces (empty for none)
         default: ""
+      push:
+        description: Also commit the pictures that were taken into docs/screenshots on this branch (never on main)
+        type: boolean
+        default: false
 
 jobs:
   shots:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +57,18 @@ jobs:
           # (a picture past about 80 KB is made again at lower quality, then lower still)
           for f in shots/*.png; do o="${f%.png}.webp"; for q in 66 56 46; do [ "$(stat -c %s "$o")" -le 82000 ] && break; w=$(identify -format %w "$f"); r=""; [ "$w" -gt 1280 ] && r="-resize 1280 0"; cwebp -quiet -q $q $r "$f" -o "$o"; done; done
           ls -la shots
+      - name: Commit the pictures to this branch
+        # (only the pictures that were taken, as WebP with no metadata; the store screenshots too; a branch push starts no Tests run)
+        if: always() && inputs.push && github.ref_name != 'main'
+        run: |
+          cp shots/*.webp docs/screenshots/ 2>/dev/null || true
+          if ls shots/store/*.png >/dev/null 2>&1; then mkdir -p docs/screenshots/store && cp shots/store/*.png docs/screenshots/store/; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots
+          git diff --cached --quiet && { echo "no picture changed"; exit 0; }
+          git commit -m "docs(screenshots): the pictures of Screenshots run ${{ github.run_id }}"
+          for i in 1 2 3; do git pull --rebase --autostash origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && break; sleep 5; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
