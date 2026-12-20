@@ -442,7 +442,7 @@ test.describe("the Painting view", () => {
     await undoable("delete", () => command(p, "painting.layerDelete"));
     await command(p, "painting.layerPick", { layer: (await state(p)).layers.find((l) => l.kind === "paint" && l.name !== "Paper")!.id });
     await command(p, "painting.checkpoint", { name: "a" });
-    await stroke(p, [[100, 400, 1], [400, 100, 1]], { colour: "#00ffff" });
+    await stroke(p, [[250, 300, 1], [450, 300, 1]], { colour: "#00ffff", size: 40 });
     const cp = (await state(p)).checkpoints[0]!.id;
     await undoable("back to a checkpoint", () => command(p, "painting.checkpointBack", { id: cp }));
     await undoable("flatten", () => command(p, "painting.flatten"));
