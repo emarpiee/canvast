@@ -18,7 +18,9 @@ const stroke = (p: Page, points: number[][], o: Record<string, unknown> = {}): P
 /** The Painting view, by its tab, with a new painting of 800 × 600 in view. */
 async function openPainting(app: App): Promise<void> {
   const p = app.page;
-  await p.getByTestId("view-painting").click();
+  // (its tab, or on a phone, where the top row has no room for it, the palette's Painting)
+  if (await p.getByTestId("view-painting").isVisible()) await p.getByTestId("view-painting").click();
+  else await command(p, "go.painting");
   await expect(p.getByTestId("painting-view")).toBeVisible();
   await expect.poll(async () => (await state(p))?.open).toBe(true);
   await command(p, "painting.new", { width: 800, height: 600 });

@@ -243,7 +243,9 @@ export class Painting {
    * kept. Returns what `fn` returned.
    */
   change<T>(title: string, fn: () => T, strokes = 0): T {
+    const was = this.look();
     const out = fn();
+    const box = this.dirtyBox();
     for (const n of walk(this.nodes)) if (n.kind === "paint" && this.dirty.has(n.id)) this.commitTiles(n);
     for (const id of this.dirty.keys()) this.dirty.delete(id);
     const after = this.snapshot();
@@ -254,8 +256,25 @@ export class Painting {
     for (const s of this.redoSteps.splice(0)) this.dropStep(s);
     while (this.undoSteps.length > UNDO_KEPT) this.dropStep(this.undoSteps.shift()!);
     this.strokes += strokes;
-    this.recompose(null);
+    // (only pixels changed: only their squares are composed again; a layer's look or the selection changed: all of it)
+    if (this.look() !== was) this.recompose(null);
+    else if (box) this.recompose(box);
     return out;
+  }
+  /** What the layers look like but their pixels (and the selection's version): when it is the same, only the squares painted on change. */
+  private look(): string {
+    return JSON.stringify([this.nodes, this.selVersion], (k, v: unknown) => (k === "tiles" ? undefined : v));
+  }
+  /** The squares touched since the last change, as one box (null: none). */
+  private dirtyBox(): Box | null {
+    let b: Box | null = null;
+    for (const set of this.dirty.values())
+      for (const k of set) {
+        const [tx, ty] = tileOf(k);
+        const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
+        b = b ? { x0: Math.min(b.x0, t.x0), y0: Math.min(b.y0, t.y0), x1: Math.max(b.x1, t.x1), y1: Math.max(b.y1, t.y1) } : t;
+      }
+    return b;
   }
   private dropStep(s: Step): void {
     this.drop(s.before);
@@ -287,6 +306,8 @@ export class Painting {
 
   /** Make the painting as `s` holds it, redrawing only the squares that differ. */
   private restore(s: Snapshot): void {
+    const looked = this.look();
+    let box: Box | null = null;
     const was = new Map(this.all().filter((n) => n.tiles).map((n) => [n.id, n.tiles!]));
     for (const t of was.values()) this.bank.releaseAll(t);
     this.nodes = s.nodes.map(cloneMeta);
@@ -298,7 +319,13 @@ export class Painting {
       let c = this.canvases.get(n.id);
       const from = c ? (was.get(n.id) ?? new Map()) : new Map<string, number>();
       if (!c) this.canvases.set(n.id, (c = makeCanvas(this.width, this.height)));
-      this.drawTiles(c, tileDiff(from, n.tiles));
+      const diff = tileDiff(from, n.tiles);
+      this.drawTiles(c, diff);
+      for (const d of diff) {
+        const [tx, ty] = tileOf(d.key);
+        const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
+        box = box ? { x0: Math.min(box.x0, t.x0), y0: Math.min(box.y0, t.y0), x1: Math.max(box.x1, t.x1), y1: Math.max(box.y1, t.y1) } : t;
+      }
     }
     for (const id of [...this.canvases.keys()]) if (!live.has(id)) this.canvases.delete(id);
     this.active = s.active;
@@ -309,7 +336,8 @@ export class Painting {
     this.drop(this.head);
     s.refs++;
     this.head = s;
-    this.recompose(null);
+    if (this.look() !== looked) this.recompose(null);
+    else if (box) this.recompose(box);
   }
 
   private drawTiles(c: Canvas, diff: ReturnType<typeof tileDiff>): void {
