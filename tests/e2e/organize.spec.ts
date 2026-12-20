@@ -652,7 +652,7 @@ test("tags, favourites, folders, notes and fields travel in archives and merge o
     await q.getByTestId("confirm-ok").click();
     await q.waitForTimeout(6000); // TEMP
     console.log("TEMPDOM", await q.evaluate(() => [...document.querySelectorAll("dialog[open], [role=dialog], .busy, [data-testid*=busy], [aria-busy=true]")].map((d) => `${d.tagName}.${d.className} ${d.getAttribute("data-testid")}: ${(d as HTMLElement).innerText.slice(0, 300)}`).join(" || "))); // TEMP
-    console.log("TEMPBODY", await q.evaluate(() => document.body.innerText.slice(0, 1500).replace(/\n+/g, " | "))); // TEMP
+    console.log("TEMPBODY", await q.evaluate(() => document.body.innerText.slice(-1500).replace(/\n+/g, " | "))); // TEMP
     await expect(q.getByTestId("toast")).toContainText("Imported");
   }
   await command(q, "go.library");
