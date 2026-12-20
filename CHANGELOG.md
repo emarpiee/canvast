@@ -1,8 +1,12 @@
 # Changelog
 
+## 1.4.152 — The website's gallery wording (2026-12-20)
+
+- **Fixed before release:** the website's gallery says it is a small selection of the developer's studies, shown as examples, not all of them; a study's picture is described by its title only, as the studies list gives it, with nothing added ([Trying it online](README.md#trying-it-online))
+
 ## 1.4.151 — canvast's website (2026-12-20)
 
-- **Added:** a website for canvast at its GitHub Pages address, in the app's dark look: a front page with the moving picture and a Download for Linux button, a page of features, a gallery of the developer's studies (each opening whole, with its credit), a help page, and the whole README as a manual of 23 pages, with a list of pages beside each and the whole manual on one page to search it. It works on phones. It goes online with the next release ([Trying it online](README.md#trying-it-online))
+- **Added:** a website for canvast at its GitHub Pages address, in the app's dark look: a front page with the moving picture and a Download for Linux button, a page of features, a gallery with a small selection of the developer's studies (each opening full size, with its credit), a help page, and the whole README as a manual of 23 pages, with a list of pages beside each and the whole manual on one page to search it. It works on phones. It goes online with the next release ([Trying it online](README.md#trying-it-online))
 - **Changed:** the page that asks which edition to open moves to `try/` on the website; the app's files keep their addresses, so links to them and the work kept in the browser stay as they are ([Trying it online](README.md#trying-it-online))
 
 ### For developers

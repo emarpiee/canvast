@@ -219,7 +219,7 @@ function galleryHtml(at, limit) {
   return list.map((s) => {
     if (!copyIn(s.file)) problems.push(`The study ${s.file} is not in the repository.`);
     const src = up === "." ? s.file : `${up}/${s.file}`;
-    return `<li><a class="tile" href="${src}" data-full="${src}" data-title="${esc(s.title)}" data-credit="${esc(s.credit)}"><img src="${src}" alt="${esc(`${s.title}, ${s.medium ?? "a study"}`)}" loading="lazy"></a><p class="tile-title">${esc(s.title)}</p></li>`;
+    return `<li><a class="tile" href="${src}" data-full="${src}" data-title="${esc(s.title)}" data-credit="${esc(s.credit)}"><img src="${src}" alt="${esc(s.title)}" loading="lazy"></a><p class="tile-title">${esc(s.title)}</p></li>`;
   }).join("");
 }
 
