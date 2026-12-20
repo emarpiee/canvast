@@ -513,7 +513,7 @@ test("notes", async ({ scene: s }) => {
   r.down = true; await r.snap({}, 400); r.down = false;
   await r.hold(3);
   // canvast's own editor, live: down to the checklist, and a new task written (Enter on a task starts the next; the Markdown drawn as typed)
-  const last = panel.locator(".cm-line", { hasText: "The light bounced back" });
+  const last = panel.locator(".cm-line", { hasText: "The edges, soft and hard" });
   await r.scrollEnd(last, 6);
   const lb = (await last.boundingBox())!;
   await r.glide([lb.x + Math.min(lb.width, 420), lb.y + lb.height / 2], 5);
@@ -522,7 +522,7 @@ test("notes", async ({ scene: s }) => {
   await s.p.keyboard.press("End");
   await s.p.keyboard.press("Enter");
   await r.snap();
-  await r.type("The table edge: sharp in front, lost behind", 2);
+  await r.type("The background last", 2);
   await r.hold(4);
   // the same note to read (Ctrl+E): the picture, the tasks, the callout and the link as a page
   await r.glide([lb.x + lb.width + 60, lb.y + 140], 3);
