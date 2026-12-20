@@ -56,9 +56,10 @@ And if you are looking for more, these are the apps, sites and references that h
 | [Getting started](#getting-started) | [Building from source](#building-from-source) |
 | [Reference boards](#reference-boards) | [Testing](#testing) |
 | [Drawing and vector editing](#drawing-and-vector-editing) | [Releasing and project scripts](#releasing-and-project-scripts) |
-| [Comics and storyboards](#comics-and-storyboards) | [Contributing and support](#contributing-and-support) |
-| [The Library](#the-library) | [Notes from the developer](#notes-from-the-developer) |
-| [Notes](#notes) | [Licence](#licence) |
+| [Painting](#painting) | [Contributing and support](#contributing-and-support) |
+| [Comics and storyboards](#comics-and-storyboards) | [Notes from the developer](#notes-from-the-developer) |
+| [The Library](#the-library) | [Licence](#licence) |
+| [Notes](#notes) | |
 | [Exporting and sharing](#exporting-and-sharing) | |
 | [Integration](#integration) | |
 | [The endless canvas](#the-endless-canvas) | |
@@ -83,6 +84,7 @@ Collect drawings by different masters on one board to compare how each handles t
 | --- | --- |
 | [**Reference boards**](#reference-boards) | Collect pictures, video and files on a canvas; crop, flip and adjust them without touching the files; lay them out on sheets by rules (auto layout); find what lies under what; keep a canvas or a folder in sight above every view (Pins) |
 | [**Drawing and vector editing**](#drawing-and-vector-editing) | Pressure pens, shapes, Bézier paths and node editing, boolean shapes, masks, gradients and pattern fills, 38 patterns and 55 composition guides, a colour picker for everything and saved styles, layers |
+| [**Painting**](#painting) | Paint with pixels in a view of its own: brushes that follow pen pressure, paint that smears and blends, layers with blend modes, selections (Select opaque too), checkpoints, a timelapse, quick controls at the pen; saved as OpenRaster, and switched off in one place if you wish |
 | [**Comics and storyboards**](#comics-and-storyboards) | Pages and panels as sheets with real ratios, speech balloons with tails and connectors, rich text with your own fonts, pages exported to PDF |
 | [**The Library**](#the-library) | Every file once, in folders and tags, with a search that knows sizes, ratios, colours and dates, a viewer, previews of art files, PDFs, 3D models (lit, or drawn as line art), ZIPs and comic books, similar images and safe deletion |
 | [**Notes**](#notes) | Markdown and text notes in canvast's own editor (Live, Source and Preview), with `[[links]]`, backlinks, properties, callouts, task states, code, math and diagrams, templates, and cards on a canvas |
@@ -952,6 +954,146 @@ Set a title along a curve for a cover.
 | **SVG out** | Export shapes as SVG, copy them as SVG text (*Copy the selection as SVG*, in the right-click menu), or save them to the library as an SVG picture |
 
 ---
+
+## Painting
+
+Paint with pixels in a view of its own, with brushes that follow the pen and paint that mixes; the painting is kept in the Library and goes on a canvas as a picture.
+
+| Section | What is in it |
+| --- | --- |
+| [The Painting view](#the-painting-view) | Its tab, a new painting ready at once, the bar, moving and turning the view, its panels |
+| [Painting brushes](#painting-brushes) | Twelve brushes, size, opacity, the eraser on any brush, the stabilizer and the pressure curve |
+| [Painting layers](#painting-layers) | Paint layers and groups, blend modes, opacity, locks, merging |
+| [Painting selections](#painting-selections) | Rectangle, ellipse and freehand selections, Select opaque, adding and taking away; painting stays inside |
+| [Quick controls](#quick-controls) | The pop-up palette, the brush and panel pies, keys held for a moment, size by dragging |
+| [Checkpoints](#checkpoints) | A layer kept as it is, to go back to |
+| [Timelapse](#timelapse) | A small picture every few strokes, played back, as a GIF or a video |
+| [Saving paintings](#saving-paintings) | OpenRaster files in the Library, on a canvas, in PhotoCraft |
+| [Switching the painting tool off](#switching-the-painting-tool-off) | One switch in Settings |
+
+### The Painting view
+
+Paint a study with pixels, your references beside it in a Pins window.
+
+![The Painting view: a dusk landscape of sky, blue hills, a field and a tree painted in six layers, the Brushes and Colour panels on the left, Layers, Versions and Timelapse on the right](docs/screenshots/painting.webp)
+
+| | |
+| --- | --- |
+| Open it | The **Painting** tab at the top left, beside Library and Notes. The first time, a new painting is ready at once: the paper, one layer to paint on and a brush |
+| A new painting | **New painting** on its bar: as big as the screen, or the size set in Settings › Painting, at most 8192 px a side |
+| The bar | New, Open, Save and Place on canvas; the brush, the eraser and the selection tools; size and opacity; Deselect, Invert, Fill and Clear; Undo and Redo; turn, mirror and fit the view; **Panels**, to show or hide them |
+| Move and zoom | `Space` and drag, or the middle button; the wheel zooms where the pointer is. On a touch screen two fingers move, pinch and turn it, and a quick tap with two fingers undoes |
+| Turn and mirror | `4` and `6` turn the view 15°, `5` puts it upright, `M` mirrors it, `Shift`+`Space` and drag turns it freely (`Ctrl` steps by 15°): the painting itself is not changed. `0` fits it in the window, `1` shows it at 100 % |
+| Panels | Brushes, Colour, Layers, Versions and Timelapse are panels of a dock, as on the canvas: drag one by its title to another side or to float it, press its title to fold it. The view remembers where they are |
+| Small screens | Below 640 px wide the panels are one stack at the bottom, and a touch bar under the painting holds Undo, Redo, hold to erase, size, opacity and the pop-up palette |
+| A pen | A pen paints while a palm on the screen is left out |
+| Undo | `Ctrl`+`Z` and `Ctrl`+`Shift`+`Z`; every stroke is one step, the last 80 are kept |
+
+### Painting brushes
+
+Choose a brush by the stroke it makes, and set how pressure changes it.
+
+![The Brushes panel: twelve brushes each shown by its own stroke, Chalk picked, the size, opacity and stabilizer sliders and the pressure curve under them](docs/screenshots/painting-brushes.webp)
+
+| | |
+| --- | --- |
+| The brushes | Hard round, Soft round, Pencil, Ink pen, Airbrush, Marker, Flat brush (it turns with the stroke) and Chalk paint; Wet paint mixes your colour into the paint under it, Smear pushes paint along, Blend softens it into the colours around, Blur softens edges |
+| Size and opacity | On the bar and the panel; `[` and `]`, or `Shift` and drag sideways on the painting; `O` steps the opacity through 100, 70, 50 and 30 %, held it goes back to 100 %. Each brush keeps its own |
+| Eraser | `E` makes any brush erase with its tip; held, it erases only while held |
+| Colour | The Colour panel: the colour picker, a second colour (`X` swaps them) and the colours used lately. `Alt`+click takes a colour from the painting |
+| Stabilizer | The line follows the pen on a string, so a shaky hand draws a calm line and corners stay sharp |
+| Pressure curve | How pressure becomes size and paint: drag a point, press the line to add one (up to eight), the button above it resets it. The first curve keeps light touches light |
+| Opacity | A stroke never covers more than its opacity, however often it crosses itself |
+
+### Painting layers
+
+Keep the sketch, the colours and the light apart, and change one without spoiling the others.
+
+| | |
+| --- | --- |
+| The list | The top layer first, each with a small picture. A press picks the layer to paint on; a double-click on its name renames it |
+| On each | Show or hide (the eye), lock, and lock its transparency (paint only where it has paint, for shading inside a shape) |
+| Blend and opacity | Normal, Multiply, Screen, Overlay, Darken, Lighten, Colour dodge and burn, Hard and Soft light, Difference, Exclusion, Hue, Saturation, Colour and Luminosity |
+| Buttons | New layer (`Ctrl`+`Shift`+`N`), Group (`Ctrl`+`G`, again to ungroup), Duplicate (`Ctrl`+`J`), Merge down (`Ctrl`+`E`), up and down (`Ctrl`+`]` and `[`: past a group's edge it goes in or out), Select opaque, Delete |
+| Peek | Hold `H`: the painting without the active layer, until you let go |
+
+### Painting selections
+
+Paint only inside a shape: what is outside the selection is dimmed and no brush, fill or clear reaches it.
+
+![The landscape study with the tree's opaque part selected, everything outside it dimmed, the Tree layer active in the Layers panel](docs/screenshots/painting-selection.webp)
+
+| | |
+| --- | --- |
+| Tools | Rectangle select (`R`), Ellipse select (`J`), Freehand select (`L`); the brush is `B` |
+| Add and take away | Hold `Shift` as you start to add, `Alt` to take away, both for only where they overlap; a click with no drag deselects |
+| Select opaque | Where a layer has paint, partly where it is partly clear: its button in Layers, or `Ctrl`+click on a layer's picture (with `Shift` to add, `Alt` to take away, both to intersect). A group gives the paint of every layer in it |
+| Select all, none, invert | `Ctrl`+`A`, `Ctrl`+`Shift`+`A`, `Ctrl`+`I` |
+| Fill and clear | Fill (`Shift`+`Backspace`) paints the selection, or the whole layer, in the colour; Clear (`Delete`) empties it |
+| Undo | Every change of the selection is an undo step |
+
+### Quick controls
+
+Keep your eyes and your hand on the painting: change brush, colour or view at the pen.
+
+![The pop-up palette open over the landscape study: eight brushes round it, the colour and the colours used lately in its middle, turn, mirror and fit buttons](docs/screenshots/painting-palette.webp)
+
+| | |
+| --- | --- |
+| Pop-up palette | A right-click: brushes round it, the colours used lately in the middle, turn, mirror and fit. `Escape` or a press outside closes it |
+| Brush pie | Hold `Q`, move toward a brush and let go. On a touch screen, a long press with one finger: slide and lift |
+| Panel pie | Hold `W`, move toward a panel and let go: it opens under the pointer and goes back when the pointer leaves it |
+| Held for a moment | `E` erases while held, `H` peeks without the layer, `Space` moves the view |
+| Every choice a command | Each slice, key and button runs a command, so they are in the command palette (`/`) and in macros too |
+
+### Checkpoints
+
+Keep a layer as it is before a bold change, and go back to it if the change does not work.
+
+![The Versions panel for the Tree layer: two checkpoints, Bare branches and Fuller crown, each with a small picture, the time, a button to go back and one to delete](docs/screenshots/painting-versions.webp)
+
+| | |
+| --- | --- |
+| Save one | **Save checkpoint** in the Versions panel, or `Ctrl`+`Alt`+`S`: the active layer as it is now |
+| Go back | Its back button: the layer as it was then. Undo brings back what was there before |
+| Cost | Checkpoints share every square of the layer that has not changed, so they take little memory |
+| Kept | While the painting is open; they are not saved in its file |
+
+### Timelapse
+
+Share how a painting grew: a small picture every few strokes, not a video of the screen.
+
+![The Timelapse panel recording every 3 strokes, its last picture of the study, the number of pictures and buttons to play, make a GIF, make a video and clear](docs/screenshots/painting-timelapse.webp)
+
+| | |
+| --- | --- |
+| Record | Its switch in the Timelapse panel; a picture every 4 strokes at first (every stroke to every 16), a quarter of the painting's size. Undone strokes come off the count |
+| Play | Plays in the panel |
+| Timelapse GIF | At most 30 seconds at 10 pictures a second and under 2 MB, to share; the last picture is held for a second. Into the Paintings folder |
+| Timelapse video | Every picture, 10 a second, as MP4 where the browser makes it, else WebM. It takes as long as it plays |
+| Kept | In the painting's file, beside its layers |
+
+### Saving paintings
+
+| | |
+| --- | --- |
+| The file | OpenRaster (`.ora`), the open layered format Krita, GIMP, MyPaint and PhotoCraft read: every layer with its name, blend, opacity and locks, the groups, the whole picture and a thumbnail |
+| Where | The Library, in the Paintings folder (Settings › Painting), tagged `painting`. Saved again, it is a new version in its place everywhere, the older one in the trash |
+| When | **Save** (`Ctrl`+`S`), when you leave the view, before a new painting or another one is opened, when the app closes, and every 5 minutes while it has changes (Settings › Painting) |
+| Open | **Open painting** lists the Library's OpenRaster files, those made elsewhere too; the last one is opened again with the view |
+| Place on canvas | Saves it and puts it on the open canvas as a picture of its file: paint more and save, and every canvas that shows it shows the new version |
+| Open in PhotoCraft | `painting.photocraft` in the command palette saves it and opens it in PhotoCraft, for photo tools or a PSD |
+| AI agents | They can make, open, save, place and arrange paintings, set brushes and read what is there; painting strokes, filling and clearing are refused to them, except in a test setup |
+
+### Switching the painting tool off
+
+![Settings, Painting page: the Painting tool switch on, the paintings folder, a new painting's size and paper colour, and how often it saves](docs/screenshots/painting-settings.webp)
+
+| | |
+| --- | --- |
+| Off | Settings › Painting › **Painting tool**: its tab, view, panels and commands are gone and its code is never loaded |
+| Your paintings | Stay in the Library and on canvases as pictures; PhotoCraft still opens them |
+| On again | Everything is back as it was |
 
 ## Comics and storyboards
 
@@ -2970,6 +3112,7 @@ Make the app yours: theme, theme colour, density and the canvas.
 | Group | What it holds |
 | --- | --- |
 | Drawing and selection | Pen, colour picker model and layout, pen width and stabilizer, lasso filter, snapping, align to the selection box, grid spacing for Arrange, from how many things a drag is grey, initial shape and paint, the distance Fill gaps closes openings by, eraser |
+| Painting | The painting tool on or off, the Paintings folder, a new painting's width, height and paper colour, and how often a painting with changes is saved (see [Painting](#painting)) |
 | Navigation | How `W` `A` `S` `D` choose the next object (nearest in view or anywhere, by layer or by name A to Z, in view or anywhere); focus on the object or keep the zoom; camera travel (style, time, longest trip, easing) and the wait at each tour stop; whether dragging near an edge pans the view, and how fast (Pan at the edge while dragging, Edge panning speed) |
 | Shortcuts | Rebind any shortcut to a key or a chord; the full list is also on `?` |
 | Notes | The Notes view, its alarms, their sound, desktop alarms, the week's first day and the inbox note; on a canvas, Panel or Window; the mode notes open in (Live, Source or Preview; Preview at first); colours in code, line numbers in code blocks, Keys in notes (Normal, Vim or Helix), Auto-surround selected text, Copy with properties; Save on close; a new note's name (a pattern, as screenshots have), the Notes folder new notes are filed in and the width of the Note tool's card; whether note cards show the whole note or a part (Note cards show), and which properties they show (Cards show properties); light or dark previews (Preview look); Write note properties, automatic dates, titles and renames on save; Repair note links; Note styles (headings, words, lists, tasks, tables) |
@@ -3123,6 +3266,12 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | 3D line art | On a model of millions of triangles, lines from its edges come a moment after the view; placed lines are paths only, without the model's surface |
 | Place in a file | A PDF's page, a comic's page or a model's view is kept when its view closes, not at each turn |
 | ZIPs | A text inside is shown up to 2 MB (a bigger one is imported to be read); one import takes at most 5,000 files; comic books as `.cbr` or `.cb7` are not read (a card says to open them in a comic reader) |
+| Painting | Not yet: liquify, transform, flood fill, gradients, text, filters, rulers that strokes snap to, symmetry, animation, brushes of your own or imported |
+| Painting | Checkpoints last while the painting is open: they are not saved in its file |
+| Painting | Its keys are fixed for now; Settings › Shortcuts does not list them |
+| Painting | Strokes are drawn by the browser's own canvas: on a computer without a usable graphics card, very large brushes on a very large painting can lag |
+| Painting | A painting is at most 8192 px a side; each layer of 4000 × 3000 px takes about 48 MB of memory while it is open |
+| Painting | Saving often fills the trash with older versions, as notes do: the trash's own settings empty it |
 | Text | No Indic shaping; other computers can wrap missing characters differently |
 | Text | Letter spacing, case, OpenType features, outline, gradient and the paragraph options are the whole text's, never a few selected words' |
 | Text | Trim space takes the side space of each line's first letter only on left-aligned and justified lines (the last letter's on right-aligned ones); centred lines and texts on a path or in a shape are not trimmed |
@@ -3417,6 +3566,7 @@ src/
   commands/      command registry, palette providers, macros
   gen/           the pattern generators, a standalone module that imports nothing from the app: seeded random, geometry helpers, one pure function per pattern, an SVG writer
   colour-picker/ the colour picker, a standalone module that imports nothing from the app
+  painting/      the painting tool, a package that imports nothing from the app; ui/painting-host.ts is its one link
   integrations/  which integrations this build carries (integrated(id)); artcraft/ holds PhotoCraft's own code
   ui/            toolbars, panels, library, settings view, menus, player
   app/           bootstrap, editor state, actions, debug hook
@@ -3426,6 +3576,8 @@ docs/            reference notes, test logs, status
 ```
 
 **Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (the full edition every one, Lite none); the build writes that list into the app, and leaves out what an integration brings (PhotoCraft's 21 MB build). Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
+
+**The painting tool, on and off.** `src/painting/` holds the whole tool: its engine, brushes, view and panels ([src/painting/README.md](src/painting/README.md)). It imports nothing of the app (`npm run check:painting`), and only `src/ui/painting-host.ts` imports it, the first time its view opens; the host gives it icons, the colour picker and a dock, runs each of its actions as a command `painting.<action>`, and keeps paintings in the Library. The setting `painting.enabled` turns all of it off.
 
 The colour picker can be built alone with `npm run build:picker`, and the pattern generators with `npm run build:patterns` (a script with the global `CanvastPatterns`, an ES module, TypeScript declarations and a demo page in `dist-patterns/`; see [src/gen/README.md](src/gen/README.md) for the API). Both are made to be published as packages of their own.
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.155 — The painting tool (2026-12-20)
+
+- **Added:** a painting tool, in a Painting view of its own beside Library and Notes: pixel painting with twelve brushes that follow pen pressure through a curve you can bend, paint that mixes (wet paint, smear, blend) and a blur brush, an eraser mode for any brush, a stabilizer, and colours picked from the painting ([Painting](README.md#painting))
+- **Added:** paint layers and groups with sixteen blend modes, opacity, locks and lock transparency, merge down, duplicate and peek ([Painting layers](README.md#painting-layers))
+- **Added:** selections in the Painting view: rectangle, ellipse and freehand, Select opaque from a layer, and adding, taking away and intersecting with Shift and Alt; painting, fill and clear stay inside ([Painting selections](README.md#painting-selections))
+- **Added:** quick controls at the pen: a pop-up palette on right-click, a brush pie (hold Q), a panel pie that opens a panel under the pointer (hold W), keys held for a moment, size by Shift and drag, the view turned and mirrored with 4, 6, 5 and M ([Quick controls](README.md#quick-controls))
+- **Added:** checkpoints of a layer to go back to, and a timelapse that keeps a small picture every few strokes, played back, as a GIF or a video ([Checkpoints](README.md#checkpoints), [Timelapse](README.md#timelapse))
+- **Added:** paintings are saved in the Library as OpenRaster files and go on a canvas as pictures that follow the file; Settings › Painting switches the whole tool off ([Saving paintings](README.md#saving-paintings), [Switching the painting tool off](README.md#switching-the-painting-tool-off))
+
+### For developers
+
+- `src/painting/`: the painting tool as a package that imports nothing of the app (`npm run check:painting`, in CI); `src/ui/painting-host.ts` is its one link, loaded the first time the view opens. Every action is a command `painting.<action>`; strokes, fill and clear are refused to outside callers except in a test setup ([ADR 0211](docs/adr/0211-painting-tool.md))
+- `PanelDock` takes its layers' ids (`ids`), for a dock of another view; `zipEntry` of `assets/art-preview.ts` and `pickerPrefs` of `ui/colour-popover.ts` are shared
+- The debug hook's `painting()`, `paintingPixel()` and `paintingSelected()`; `tests/e2e/painting.spec.ts` in a new test group, `painting`; `tests/unit/painting.test.ts`; `tests/shots/painting.shot.ts` for the README's pictures
+
 ## 1.4.154 — Faster test runs on GitHub (2026-12-20)
 
 ### For developers

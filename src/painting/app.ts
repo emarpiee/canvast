@@ -1086,6 +1086,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
       e.preventDefault();
       return;
     }
+    if (k === "escape") {
+      // view-state: (Escape closes the palette or a pie, and drops a selection being drawn)
+      if (!ring.hidden) closeRing();
+      if (shape) {
+        shape = null;
+        redraw();
+      }
+      return;
+    }
     if (mod && k === "z") host.runCommand(e.shiftKey ? "redo" : "undo");
     else if (mod && k === "y") host.runCommand("redo");
     else if (mod && k === "s") host.runCommand(e.altKey ? "checkpoint" : "save");
