@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.149 — Deleting a used item at once (2026-12-20)
+
+- **Fixed:** deleting an item used on canvases (*Delete everywhere*) took about half a second to leave the Library in a large workspace, the app going through every placed picture again once it was gone: where the other items are placed is kept through the delete now, 0.15 to 0.2 s (B85) ([The Library](README.md#the-library))
+
+### For developers
+
+- `CatalogStore.withoutUses(hashes, work)` (the desktop's catalog): `work` removes the items' instances only, so the usage known before it is kept after it, minus them; `Session.deleteAssetsEverywhere` runs its removal in it
+- `scripts/bench-click.mjs` times a rename and a delete from the press of their dialog's OK
+
 ## 1.4.148 — Quicker notes and Library in a big workspace (2026-12-20)
 
 - **Fixed:** in a large workspace, making a note took 1.3 to 1.6 s, and opening the Library, adding a tag or saving a note paused too: the app went through every picture placed on every canvas, several times for one click, to answer small questions such as which folders there are. It does that once now, and again only after a canvas changes: with 20,000 placed pictures and 2,500 notes, a new note shows in about 0.2 s (was 1.3 s), the Library in about 0.1 s (was 0.5 s, 0.9 s just after starting) and a tag in 0.15 s (was 0.4 s) (B85) ([The workspace folder](README.md#the-workspace-folder-desktop-app))

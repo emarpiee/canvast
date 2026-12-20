@@ -332,6 +332,17 @@ export class DesktopCatalog implements CatalogStore {
     if (at !== null && this.objectWrites() === at) this.placed = { at, usage };
     return usage;
   }
+  async withoutUses<T>(hashes: readonly string[], work: () => Promise<T>): Promise<T> {
+    const at = this.objectWrites();
+    const known = at !== null && this.placed?.at === at ? this.placed.usage : null;
+    const r = await work();
+    const now = this.objectWrites();
+    if (known && now !== null) {
+      const gone = new Set(hashes);
+      this.placed = { at: now, usage: new Map([...known].filter(([h]) => !gone.has(h))) };
+    }
+    return r;
+  }
   private async readUsage(): Promise<Map<string, { instances: number; canvases: Set<string> }>> {
     const usage = new Map<string, { instances: number; canvases: Set<string> }>();
     const tx = this.db.transaction("objects", "readonly");

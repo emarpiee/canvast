@@ -243,6 +243,8 @@ test("library files are readable files under library/: the same bytes once, -2 o
     const blueHash = await hashOf(1);
     const redHash = await hashOf(2);
     expect(await page.evaluate((h) => window.__canvastDebug.deleteEverywhere([h]), blueHash)).toBe(1);
+    // (where the other is placed is still known: kept through the delete, not gone through again, B85)
+    expect(await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => e.instances)))).toEqual([2]);
     await expect.poll(() => files(ws).filter((f) => f.startsWith(".trash/"))).toEqual([".trash/library/images/hand_study-loomis-2.png"]);
     expect(await page.evaluate((h) => window.__canvastDebug.deleteEverywhere([h]), redHash)).toBe(1);
     await expect.poll(() => files(ws).filter((f) => f.startsWith("library/") || f.startsWith(".trash/")).sort()).toEqual([".trash/library/images/hand_study-loomis-2.png", ".trash/library/images/hand_study-loomis.png"]);
