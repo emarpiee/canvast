@@ -38,14 +38,22 @@ Unverified / Committed / Next bounded task**.
 | 5 | Creative editing, including **arrange selected items in a grid (A–Z, Z–A, by date, size, type), align and distribute** | **done** ([ADR 0036](adr/0036-arrange-align-distribute.md)) |
 | WF | Workspace folder and the desktop app ([ADR 0177](adr/0177-workspace-folder-desktop-app.md)): Electron shell, the workspace as a folder of files, encrypted hidden items, outside changes; Linux packages (AppImage with updates, `.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) | **done** (v0.49.0; packages v0.50.33 to 0.50.35) |
 
-## v1.4.152: Export dialog, Blender files, outside changes (B72, B77, B82, B88, B91–B98, branch fix/backlog-pass into fix/duet, 2026-12-20)
+## v1.4.153: Export dialog, Blender files, outside changes (B72, B77, B82, B88, B91–B96, B101, B102, branch fix/backlog-pass into fix/duet, 2026-12-20)
 
-- **Implemented:** the Export dialog's simple view and More options (B97); the ask before Keep file names goes off (`LibraryMirror.tidyPreview`, an `ask` in `settings.set` and the toggles, B98); `.blend` reading with a Zstandard decoder (B88); a snoozed alarm of a done task settled (B82); a pen's pan never zooms (B72); a video's speed set while loading kept (B77); renamed saves (B91), copied-in canvases (B92), note tags with *Write note properties* off (B93), three-way merges of items and settings (B94, B96), a note's picture after its embed changes (B95). B66 stays: PhotoCraft 0.24.6 and its main branch still force the Pro theme.
+- **Implemented:** the Export dialog's simple view and More options (B101); the ask before Keep file names goes off (`LibraryMirror.tidyPreview`, an `ask` in `settings.set` and the toggles, B102); `.blend` reading with a Zstandard decoder (B88); a snoozed alarm of a done task settled (B82); a pen's pan never zooms (B72); a video's speed set while loading kept (B77); renamed saves (B91), copied-in canvases (B92), note tags with *Write note properties* off (B93), three-way merges of items and settings (B94, B96), a note's picture after its embed changes (B95). B66 stays: PhotoCraft 0.24.6 and its main branch still force the Pro theme.
 - **Tested:** unit tests here (all pass); `.blend` checked against files made by Blender 4.2 and 5.3 (every rotation mode, parents with an inverse: under 2e-6 off); the end-to-end suite on GitHub (see the runs of the branch).
 - **Known failures:** none known.
 - **Unverified:** a `.blend` older than 2.8 (its mesh layout is read but no file of it was tried); B91 only while the app runs.
-- **Committed:** v1.4.152.
+- **Committed:** v1.4.153.
 - **Next bounded task:** the open items at the owner's priority (B68, B69 first).
+## v1.4.151: canvast's website (branch docs/site into fix/duet, 2026-12-20)
+
+- **Implemented:** `website/` (layout, front page, features, gallery, help, CSS in the app's dark theme, a little JavaScript for the phone menu and the gallery's full view) and `scripts/pages/build-site.mjs`, which adds the manual: `README.md` split at each `##` into 23 pages, drawn by `src/markdown-editor/render.ts`, with GitHub's heading anchors, links between pages, the repository's files linked on GitHub, and the whole manual on one page. Pictures and credits from `docs/screenshots/captions.json`, placeholders without it. The Pages workflow builds and checks it, and the edition page moves to `try/`
+- **Tested:** `npm run check:site` on this branch (59 placeholders) and on this branch over `docs/readme-shots` (every picture and the 30 studies in): the manual's words equal the README's, every link inside the site and every picture resolves; the pages' tags balance. Linux only
+- **Known failures:** none known.
+- **Unverified:** how it looks in a browser (no browser here; a private preview was made for the owner); the Pages workflow itself, which runs only from `main` after a release
+- **Committed:** v1.4.151.
+- **Next bounded task:** after the README pictures merge, the README's *Trying it online* and *Releasing* step 5 say the edition page is at `try/` and point to the website; to shorten the README later, its full text first moves to a manual file that the site is built from (and `check:site` compares against), so nothing leaves the site.
 
 ## v1.4.150: moves made outside the app (B89, B90, branch fix/outside-changes into fix/duet, 2026-12-20)
 

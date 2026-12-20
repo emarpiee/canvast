@@ -1,10 +1,10 @@
 # Changelog
 
-## 1.4.152 — A simpler Export dialog, Blender files and outside changes (2026-12-20)
+## 1.4.153 — A simpler Export dialog, Blender files and outside changes (2026-12-20)
 
-- **Changed:** the Export dialog shows first what most exports need: a large preview, the format, the size, the background and the name, with the file it makes under it. Everything else (saved settings, the size of each, print resolution, padding, name patterns, the ZIP's name, extra copies) is under **More options**, whose button names what is set there. The title counts what goes ("Export 1 of 2 objects", as the count under the pictures), a picture left out turns grey and says *Left out*, a few pictures are shown big, one file is never put in a ZIP, *SVG* is no longer offered twice, the words are plain ("Print resolution", "Saved settings", name parts as *Name*, *Number*, *Width* in place of `{name}`, `###`, `{w}`), and a greyed *Copy* says why beside it (B97) ([Export…](README.md#export))
-- **Added:** Copy in the Export dialog works for one picture ticked among several (B97) ([Export…](README.md#export))
-- **Changed:** turning *Keep file names* off (Settings > Saving to the library) renames the files and folders already in the workspace folder at once, so it asks first: how many files and folders, two of them by old and new name, and that links in notes follow. *Cancel* leaves it on; with nothing to rename it asks nothing (B98) ([Names on disk](README.md#names-on-disk))
+- **Changed:** the Export dialog shows first what most exports need: a large preview, the format, the size, the background and the name, with the file it makes under it. Everything else (saved settings, the size of each, print resolution, padding, name patterns, the ZIP's name, extra copies) is under **More options**, whose button names what is set there. The title counts what goes ("Export 1 of 2 objects", as the count under the pictures), a picture left out turns grey and says *Left out*, a few pictures are shown big, one file is never put in a ZIP, *SVG* is no longer offered twice, the words are plain ("Print resolution", "Saved settings", name parts as *Name*, *Number*, *Width* in place of `{name}`, `###`, `{w}`), and a greyed *Copy* says why beside it (B101) ([Export…](README.md#export))
+- **Added:** Copy in the Export dialog works for one picture ticked among several (B101) ([Export…](README.md#export))
+- **Changed:** turning *Keep file names* off (Settings > Saving to the library) renames the files and folders already in the workspace folder at once, so it asks first: how many files and folders, two of them by old and new name, and that links in notes follow. *Cancel* leaves it on; with nothing to rename it asks nothing (B102) ([Names on disk](README.md#names-on-disk))
 - **Added:** Blender files (`.blend`, compressed or not; tested with files of Blender 4.2 and 5.3) show and open in the 3D view as the other 3D models do, with a picture in the Library, the lit view and the line art: their mesh objects where the scene places them, read without Blender (B88) ([PDFs and 3D models](README.md#pdfs-and-3d-models))
 - **Fixed:** a snoozed alarm rang again after its task was ticked done; it is cancelled now, and a notice says so (B82) ([Alarms](README.md#alarms))
 - **Fixed:** panning with a tablet pen sometimes zoomed: while a pen or mouse pans, nothing zooms, and a turn of the wheel stays a pan or a zoom until it pauses. Two fingers on a touch screen still pan and zoom together (B72) ([Moving around](README.md#moving-around))
@@ -24,6 +24,21 @@
 - `WorkspaceMirror.takeForeignCanvases`, `LibraryMirror.savedUnderNewName`, `Session.adoptNoteProps(hash, was)`, the alarms' `settleDone`
 - PhotoCraft stays 0.23.1: 0.24.6 and its main branch set the Pro theme at each start and offer no command a key can run to set it again (B66); the update issue the workflow opened is closed
 - Tests: `desktop.spec.ts` (renamed saves, a copied-in canvas, note tags, the ask before tidy names), `file-views.spec.ts` (a compressed `.blend`), `navigation.spec.ts` (a pen's pan never zooms), `sheets.spec.ts` (the Export dialog's counts, Copy, More options); unit tests of the `.blend` reader, Zstandard, the merges and snoozed alarms
+## 1.4.152 — The website's gallery wording (2026-12-20)
+
+- **Fixed before release:** the website's gallery says it is a small selection of the developer's studies, shown as examples, not all of them; a study's picture is described by its title only, as the studies list gives it, with nothing added ([Trying it online](README.md#trying-it-online))
+
+## 1.4.151 — canvast's website (2026-12-20)
+
+- **Added:** a website for canvast at its GitHub Pages address, in the app's dark look: a front page with the moving picture and a Download for Linux button, a page of features, a gallery with a small selection of the developer's studies (each opening full size, with its credit), a help page, and the whole README as a manual of 23 pages, with a list of pages beside each and the whole manual on one page to search it. It works on phones. It goes online with the next release ([Trying it online](README.md#trying-it-online))
+- **Changed:** the page that asks which edition to open moves to `try/` on the website; the app's files keep their addresses, so links to them and the work kept in the browser stay as they are ([Trying it online](README.md#trying-it-online))
+
+### For developers
+
+- `scripts/pages/build-site.mjs` (`npm run site`, into `dist-site/`) builds the website from `website/` and `README.md`, with the notes editor's renderer; pictures and the studies' credits come from `docs/screenshots/captions.json`, and a picture it does not list is a placeholder
+- `npm run check:site` (in CI) fails when a word of the README is missing from the manual, a link inside the site goes nowhere or a picture is missing
+- `.github/workflows/pages.yml` builds the website (and checks it) before adding the release's files; the edition page is `try/index.html`
+- CLAUDE.md: a *Website* section
 
 ## 1.4.150 — Moves made outside the app (2026-12-20)
 
