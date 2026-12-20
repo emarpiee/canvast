@@ -183,6 +183,7 @@ async function action(s, name, act, shown, arg) {
 const click = async (s, locator) => {
   const l = s.page.locator(locator).first();
   await l.waitFor({ state: "visible" });
+  await l.scrollIntoViewIfNeeded(); // (a button low in a panel that scrolls)
   const b = await l.boundingBox();
   await s.page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 };
@@ -257,9 +258,10 @@ rows.push(await action(s, "Add a tag (type, Enter)", async () => { await click(s
 // (a picture next: found by a search, so it is in view whatever came before it)
 await s.page.locator('[data-testid="assets-search"]').fill("b00003");
 await s.page.waitForTimeout(1500);
-await click(s, '.library-view:not(.is-embedded) [data-testid="asset-card"][data-name$=".png"]');
+await s.page.locator('.library-view:not(.is-embedded) [data-testid="asset-card"][data-name$=".png"]').first().click();
+await s.page.waitForFunction(() => /\.png$/.test(document.querySelector('.library-view:not(.is-embedded) [data-testid="asset-card"][aria-pressed="true"]')?.dataset.name ?? ""), null, { timeout: 30_000 });
 await s.page.waitForTimeout(1000);
-rows.push(await action(s, "Rename an item (Rename, type, OK)", async () => { await click(s, '[data-testid="asset-rename"]'); await s.page.getByLabel("New name", { exact: true }).fill("b00003 renamed by bench"); await click(s, '[data-testid="rename-ok"]'); }, () => !!document.querySelector('.library-view:not(.is-embedded) [data-testid="asset-card"][data-name^="b00003 renamed by bench"]')));
+rows.push(await action(s, "Rename an item (Rename, type, OK)", async () => { await click(s, '[data-testid="asset-rename"]'); await s.page.getByLabel("New name", { exact: true }).fill("b00003 renamed by bench", { timeout: 30_000 }).catch(async (e) => (await s.page.screenshot({ path: `${dir}-rename.png` }), Promise.reject(e))); await click(s, '[data-testid="rename-ok"]'); }, () => !!document.querySelector('.library-view:not(.is-embedded) [data-testid="asset-card"][data-name^="b00003 renamed by bench"]')));
 const gone = await s.page.evaluate(() => document.querySelector('.library-view:not(.is-embedded) [data-testid="asset-card"][aria-pressed="true"]')?.dataset.hash);
 rows.push(await action(s, "Delete an item (Delete, OK)", async () => { await click(s, '[data-testid="asset-delete"]'); await s.page.locator('[data-testid="confirm-ok"]').click({ timeout: 3000 }).catch(() => {}); }, (h) => !document.querySelector(`.library-view:not(.is-embedded) [data-testid="asset-card"][data-hash="${h}"]`), gone));
 rows.push(await action(s, "Canvas button (Library to canvas)", () => click(s, '[data-testid="view-canvas"]'), () => document.querySelector(".library-view:not(.is-embedded)")?.offsetParent == null));
