@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.154 — Faster test runs on GitHub (2026-12-20)
+
+### For developers
+
+- The `Tests` workflow packs every end-to-end test of every project into 19 jobs of about the same length (`scripts/ci-plan.mjs`), in place of one job per group and project: 41 jobs, the desktop one alone 22 min, and more than GitHub's 20 machines, so some waited up to 7 min. A run now takes about 13 min where it took 23 (alone) to 40 (with a re-run), every job starts at once when no other run is using the machines, and `desktop.spec.ts` is cut into three jobs by its tests (B100)
+- The plan lists the tests with Playwright itself (`playwright test --list`), so every test still runs on every push to `main`, every pull request and every run by hand, and a new spec or test is in by itself; the full suite on Sundays is packed the same way. The times in `scripts/lib/ci-test-times.json` only balance the jobs: refresh them now and then from a green run with `node scripts/ci-test-times.mjs <run id>`
+- A run of only some tests (*Run workflow* with a *spec*) no longer stops a run of the whole suite on the same branch: they are separate concurrency groups
+- `colour-picker.spec`: waits for the pen's colour to be kept before its reload (a race in the test the new jobs showed, after `assets.spec` in the same browser)
+
 ## 1.4.153 — The website's credits as written (2026-12-20)
 
 - **Fixed before release:** the website's gallery shows each study's credit exactly as the studies list writes it, so NFT art and event pieces are not called personal studies ([Trying it online](README.md#trying-it-online))
