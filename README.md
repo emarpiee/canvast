@@ -380,17 +380,17 @@ Give a flat colour a surface: wood, brick or paper.
 
 Videos, audio and animated GIFs play on the canvas, with a player right under the object.
 
-Plan a camera move for an animatic: a slow pan across an illustration, played on the board.
+Plan a camera move for an animatic: a slow push in on an illustration, the whole picture in view, played on the board.
 
-![A clip of a slow camera pan across an illustration of a room playing on the canvas, its player bar below it](docs/screenshots/media.webp)
+![A clip of a slow camera push in on an illustration of a room playing on the canvas, its player bar below it](docs/screenshots/media.webp)
 
 Keep a key frame of a clip as a still picture, to draw from or to place in a storyboard.
 
-![A camera pan across an illustration of a room as a clip on the canvas, and beside it the frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
+![A camera push in on an illustration of a room as a clip on the canvas, and beside it the frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
 
 Copy the frame you see to paste it into another app.
 
-![A clip of a camera pan across an illustration of a room on the canvas, the pointer on the Copy this frame button of its player](docs/screenshots/media-copy-frame.webp)
+![A clip of a camera push in on an illustration of a room on the canvas, the pointer on the Copy this frame button of its player](docs/screenshots/media-copy-frame.webp)
 
 | Player control | What it does |
 | --- | --- |

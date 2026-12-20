@@ -124,7 +124,7 @@ test("mask", async ({ scene: s }) => {
   await s.select(await s.ids());
   await maskWith(s.p, "clipmask");
   await s.select([]);
-  const label = await s.text(cx - rx, cy + ry + 26, "Curly-haired man in profile, pencil, 2022", { size: 24, font: "cormorant garamond semibold italic", colour: "#3b3428" });
+  const label = await s.text(cx - rx, cy - ry - 52, "Curly-haired man in profile, pencil, 2022", { size: 24, font: "cormorant garamond semibold italic", colour: "#3b3428" });
   await s.select((await s.ids()).filter((i) => i !== label));
   await s.p.locator('[data-ctx="maskmenu"]').click();
   await s.shot("mask", await s.around({ objects: await s.ids(), els: [".pop-menu"], pad: 30 }));

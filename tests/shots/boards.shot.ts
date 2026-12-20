@@ -373,11 +373,11 @@ test("media", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 50 });
   // (a camera move planned for an animatic: a slow pan across the illustration, made here with ffmpeg)
   const dir = mkdtempSync(join(tmpdir(), "cv-clip-"));
-  const clip = join(dir, "november_room_camera_pan.webm");
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("colour-november_room")[0]!), "-vf", "scale=1600:-2,zoompan=z='1.15':x='iw/2-(iw/zoom/2)+on*1.2':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
+  const clip = join(dir, "november_room_push_in.webm");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("colour-november_room")[0]!), "-vf", "scale=-2:1300,pad=1920:1440:(ow-iw)/2:(oh-ih)/2:color=0x16130f,zoompan=z='1+on*0.0006':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
   const h = await s.library([clip]);
   await s.canvas("Animatic");
-  const [id] = await s.place([h["november_room_camera_pan.webm"]!]);
+  const [id] = await s.place([h["november_room_push_in.webm"]!]);
   await s.fit([id!], 0.5);
   const b = (await s.box([id!]))!;
   await s.tool("select");
@@ -392,11 +392,11 @@ test("media", async ({ scene: s }) => {
 test("extract-frame", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 50 });
   const dir = mkdtempSync(join(tmpdir(), "cv-clip-"));
-  const clip = join(dir, "november_room_camera_pan.webm");
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("colour-november_room")[0]!), "-vf", "scale=1600:-2,zoompan=z='1.15':x='iw/2-(iw/zoom/2)+on*1.2':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
+  const clip = join(dir, "november_room_push_in.webm");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-i", resolve("scripts/showcase/art", artFiles("colour-november_room")[0]!), "-vf", "scale=-2:1300,pad=1920:1440:(ow-iw)/2:(oh-ih)/2:color=0x16130f,zoompan=z='1+on*0.0006':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=150:s=960x720:fps=30", "-c:v", "libvpx-vp9", "-b:v", "600k", "-t", "5", clip]);
   const h = await s.library([clip]);
   await s.canvas("Animatic");
-  const [id] = await s.place([h["november_room_camera_pan.webm"]!]);
+  const [id] = await s.place([h["november_room_push_in.webm"]!]);
   await s.fit([id!], 0.42, [0.36, 0.5]);
   const b = (await s.box([id!]))!;
   await s.tool("select");
