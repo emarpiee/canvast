@@ -137,10 +137,46 @@ export class Library {
   parts(): Record<string, string> {
     return Object.fromEntries((this.db.prepare("SELECT key, fp FROM parts").all() as Array<{ key: string; fp: string }>).map((r) => [r.key, r.fp]));
   }
-  /** Of `files` (paths), those no record names, compared without case (a file the app did not put there). */
-  unnamed<T extends { path: string }>(files: readonly T[]): T[] {
-    const named = new Set((this.db.prepare("SELECT file FROM recs WHERE file IS NOT NULL").raw().all() as string[][]).map((r) => r[0]!.toLowerCase()));
-    return files.filter((f) => !named.has(f.path.toLowerCase()));
+  /**
+   * Of `files` (paths found on disk, with their sizes), those no record names as written (a file the app did not put there). A file that
+   * is most likely an item's own file renamed or moved (the record's file is not on disk as written, and it is the only one that fits) says
+   * which in `was`: the same path in other letter cases (a folder or a file renamed by case only; on a system that ignores case, the name
+   * as the disk spells it), else the same file name and size (a folder renamed or moved: its files are taken at once, not each read whole).
+   * Compared with case: a case-only rename is a rename, never a file the library already names.
+   */
+  unnamed<T extends { path: string; size: number }>(files: readonly T[]): Array<T & { was?: string }> {
+    const rows = this.db.prepare("SELECT file, json FROM recs WHERE file LIKE 'library/%'").raw().all() as string[][];
+    const named = new Set(rows.map((r) => r[0]!));
+    const fresh = files.filter((f) => !named.has(f.path));
+    if (!fresh.length) return [];
+    const onDisk = new Set(files.map((f) => f.path));
+    const byCase = new Map<string, string[]>();
+    const byNameSize = new Map<string, string[]>();
+    const add = (m: Map<string, string[]>, k: string, v: string): void => void (m.get(k) ?? m.set(k, []).get(k)!).push(v);
+    for (const [file, json] of rows) {
+      if (onDisk.has(file!)) continue; // (its file is where it says: not renamed)
+      add(byCase, file!.toLowerCase(), file!);
+      let size = -1;
+      try {
+        size = (JSON.parse(json!) as { size?: number }).size ?? -1;
+      } catch {
+        // (a record that does not read: no size to match)
+      }
+      add(byNameSize, `${file!.slice(file!.lastIndexOf("/") + 1)}\n${size}`, file!);
+    }
+    if (!byCase.size) return fresh;
+    // (a name and size several files share, or several gone records, decide nothing: those files are read whole, as before)
+    const sizeCount = new Map<string, number>();
+    for (const f of fresh) sizeCount.set(`${f.path.slice(f.path.lastIndexOf("/") + 1)}\n${f.size}`, (sizeCount.get(`${f.path.slice(f.path.lastIndexOf("/") + 1)}\n${f.size}`) ?? 0) + 1);
+    const taken = new Set<string>();
+    return fresh.map((f) => {
+      const twin = byCase.get(f.path.toLowerCase());
+      if (twin?.length === 1 && !taken.has(twin[0]!)) return (taken.add(twin[0]!), { ...f, was: twin[0]! });
+      const key = `${f.path.slice(f.path.lastIndexOf("/") + 1)}\n${f.size}`;
+      const same = byNameSize.get(key);
+      if (same?.length === 1 && sizeCount.get(key) === 1 && !taken.has(same[0]!)) return (taken.add(same[0]!), { ...f, was: same[0]! });
+      return f;
+    });
   }
   /** Whether a record names a file under the folder `dir`. */
   holds(dir: string): boolean {

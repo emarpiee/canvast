@@ -136,6 +136,11 @@ export interface CatalogStore {
   /** The desktop app: the Library view lists a page at a time (absent: it lists from `list()`). */
   readonly pages?: LibraryPages;
   list(): Promise<CatalogListing>;
+  /**
+   * `work` removes every placed instance of these items and changes no other: where the others are placed, known before it, stays known
+   * after it, so the next listing does not go through every canvas again (B85). Absent where nothing of it is kept.
+   */
+  withoutUses?<T>(hashes: readonly string[], work: () => Promise<T>): Promise<T>;
   /** Every folder, the hidden ones too, without the items (what a path needs). */
   allFolders(): Promise<AssetFolder[]>;
   /** The listing again only when something changed since `prev` (null when nothing did). */

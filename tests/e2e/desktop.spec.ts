@@ -243,6 +243,8 @@ test("library files are readable files under library/: the same bytes once, -2 o
     const blueHash = await hashOf(1);
     const redHash = await hashOf(2);
     expect(await page.evaluate((h) => window.__canvastDebug.deleteEverywhere([h]), blueHash)).toBe(1);
+    // (where the other is placed is still known: kept through the delete, not gone through again, B85)
+    expect(await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => e.instances)))).toEqual([2]);
     await expect.poll(() => files(ws).filter((f) => f.startsWith(".trash/"))).toEqual([".trash/library/images/hand_study-loomis-2.png"]);
     expect(await page.evaluate((h) => window.__canvastDebug.deleteEverywhere([h]), redHash)).toBe(1);
     await expect.poll(() => files(ws).filter((f) => f.startsWith("library/") || f.startsWith(".trash/")).sort()).toEqual([".trash/library/images/hand_study-loomis-2.png", ".trash/library/images/hand_study-loomis.png"]);
@@ -1774,6 +1776,53 @@ test("library files changed outside the app: a renamed or moved file is found by
       ["while_closed.png", "poses", true, 0],
     ]);
     expect(readdirSync(join(`${ws}-userdata`, "library-looks"))).toHaveLength(1);
+  } finally {
+    await app.close();
+  }
+});
+
+test("moves outside the app made of a copy and a delete, or of letter case only, are moves: nothing shows as missing, no copy is left, no file moves", async () => {
+  const ws = tempDir("cv-moves-");
+  const L = join(ws, "library");
+  mkdirSync(join(L, "refs"), { recursive: true });
+  for (let i = 0; i < 3; i++) writeFileSync(join(L, "refs", `p${i}.png`), makePng(3, 2, () => [i * 60, 10, 10, 255]));
+  let { app, page } = await launch(ws, "userdata", true); // (Keep file names, the default)
+  const state = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => ({
+    folders: l.folders.map((f) => f.name).sort(),
+    items: l.entries.map((e) => `${e.name} ${l.folders.find((f) => f.id === e.folderIds?.[0])?.name ?? "-"}${e.present ? "" : " missing"}`).sort(),
+  })));
+  const items = (folder: string) => [0, 1, 2].map((i) => `p${i}.png ${folder}`);
+  const onDisk = () => files(ws).filter((f) => f.startsWith("library/"));
+  try {
+    await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["refs"], items: items("refs") });
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    // Moved by hand into a folder of the same name in other letter cases; then the empty one deleted (a backup tool sees the two as one).
+    mkdirSync(join(L, "Refs"));
+    for (let i = 0; i < 3; i++) renameSync(join(L, "refs", `p${i}.png`), join(L, "Refs", `p${i}.png`));
+    await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["refs"], items: items("refs") });
+    rmSync(join(L, "refs"), { recursive: true });
+    // (the library folder is not taken as deleted, and takes the name it has on disk: its files stay where they are)
+    await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["Refs"], items: items("Refs") });
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    expect(onDisk()).toEqual(["library/Refs/p0.png", "library/Refs/p1.png", "library/Refs/p2.png"]);
+    // Copied, then the first deleted (a move by a sync tool, or to another drive): the items follow, no copy is left.
+    cpSync(join(L, "Refs"), join(L, "Moved"), { recursive: true });
+    await expect.poll(() => state().then((s) => s.items.length), { timeout: 20_000 }).toBe(6);
+    rmSync(join(L, "Refs"), { recursive: true });
+    await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["Moved"], items: items("Moved") });
+    // A folder renamed by letter case only.
+    renameSync(join(L, "Moved"), join(L, "moved"));
+    await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["moved"], items: items("moved") });
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+  } finally {
+    await app.close();
+  }
+  // After a restart: the same, and no folder made again under an old spelling.
+  ({ app, page } = await launch(ws, "userdata", true));
+  try {
+    await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["moved"], items: items("moved") });
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    expect(onDisk()).toEqual(["library/moved/p0.png", "library/moved/p1.png", "library/moved/p2.png"]);
   } finally {
     await app.close();
   }

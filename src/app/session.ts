@@ -1181,22 +1181,27 @@ export class Session {
     if (!this.guardWrite() || !this.catalog || !this.repo || !(await this.mayDelete(hashes))) return 0;
     const set = new Set(hashes);
     await this.persistence.flush();
-    const here = [...this.doc.all()].filter((o) => {
-      const a = (o as { assetId?: string }).assetId; // (a picture, a player, a card, or a text whose font it is)
-      return a !== undefined && set.has(a);
-    });
-    if (here.length) {
-      const texts = here.filter((o): o is TextObject => o.kind === "text").map((o) => {
-        const { assetId: _font, ...rest } = o;
-        return rest as TextObject;
+    const repo = this.repo;
+    // (only their instances go, here and on the other canvases: where the other items are placed is still known after, B85)
+    const remove = async (): Promise<{ canvases: string[] }> => {
+      const here = [...this.doc.all()].filter((o) => {
+        const a = (o as { assetId?: string }).assetId; // (a picture, a player, a card, or a text whose font it is)
+        return a !== undefined && set.has(a);
       });
-      const gone = here.filter((o) => o.kind !== "text").map((o) => o.id);
-      this.doc.commit(this.doc.transaction(`Delete ${plural(hashes.length, "item")} everywhere`, texts, gone));
-      this.editor.select([...this.editor.selection].filter((id) => !gone.includes(id)));
-      await this.persistence.flush();
-    }
+      if (here.length) {
+        const texts = here.filter((o): o is TextObject => o.kind === "text").map((o) => {
+          const { assetId: _font, ...rest } = o;
+          return rest as TextObject;
+        });
+        const gone = here.filter((o) => o.kind !== "text").map((o) => o.id);
+        this.doc.commit(this.doc.transaction(`Delete ${plural(hashes.length, "item")} everywhere`, texts, gone));
+        this.editor.select([...this.editor.selection].filter((id) => !gone.includes(id)));
+        await this.persistence.flush();
+      }
+      return repo.removeAssetInstances(hashes, this.current?.canvasId ?? null);
+    };
     try {
-      const other = await this.repo.removeAssetInstances(hashes, this.current?.canvasId ?? null);
+      const other = await (this.catalog.withoutUses ? this.catalog.withoutUses(hashes, remove) : remove());
       for (const id of other.canvases) this.post({ kind: "commit", canvasId: id, revision: -1 });
       await this.refreshTree();
     } catch (e) {
