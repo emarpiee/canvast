@@ -1235,11 +1235,11 @@ const FLOWER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g
 test("objfill", async ({ scene: s }) => {
   await look(s, { theme: "light", hue: 95 });
   await s.canvas("Wallpaper");
-  const small = async (svg: string, x: number, y: number): Promise<string> => {
-    const [id] = await s.svg(svg, [720, 450]);
-    await cmd(s, "item.size", { ids: [id], h: 170 });
-    await cmd(s, "item.move", { ids: [id], x, y });
-    return id!;
+  const small = async (svg: string, x: number, y: number): Promise<string[]> => {
+    const ids = await s.svg(svg, [720, 450]);
+    await cmd(s, "item.size", { ids, h: 170 });
+    await cmd(s, "item.move", { ids, x, y });
+    return ids;
   };
   const leaf = await small(LEAF, 230, 220), flower = await small(FLOWER, 200, 470);
   await s.select([]);
@@ -1248,11 +1248,11 @@ test("objfill", async ({ scene: s }) => {
   await r.hold(3);
   for (const [i, look] of (["wallpaper", "garden"] as const).entries()) {
     if (i) await cmd(s, "edit.delete");
-    await cmd(s, "item.create", { kind: "rect", x: 460, y: 170, w: 640, h: 560, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [leaf, flower] }, look, background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
+    await cmd(s, "item.create", { kind: "rect", x: 460, y: 170, w: 640, h: 560, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [...leaf, ...flower] }, look, background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
     await s.select([]);
     await r.snap({ pop: 1 }, 400);
     await r.hold(5);
-    const made = (await s.ids()).filter((x) => x !== leaf && x !== flower);
+    const made = (await s.ids()).filter((x) => !leaf.includes(x) && !flower.includes(x));
     await s.select(made);
   }
   await s.select([]);

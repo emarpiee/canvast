@@ -20,20 +20,20 @@ async function run(s: Scene, id: string, options: Record<string, unknown> = {}):
 async function made(s: Scene, before: Set<string>): Promise<string[]> {
   return (await s.ids()).filter((i) => !before.has(i));
 }
-/** A motif drawn small (pasted as one group, then sized and moved): its id. */
-async function motif(s: Scene, svg: string, x: number, y: number, h = 150): Promise<string> {
-  const [id] = await s.svg(svg, [720, 450]);
-  await run(s, "item.size", { ids: [id], h });
-  await run(s, "item.move", { ids: [id], x, y });
-  return id!;
+/** A motif drawn small (pasted as one group, then sized and moved as one): its items (a group is one motif of an objects fill). */
+async function motif(s: Scene, svg: string, x: number, y: number, h = 150): Promise<string[]> {
+  const ids = await s.svg(svg, [720, 450]);
+  await run(s, "item.size", { ids, h });
+  await run(s, "item.move", { ids, x, y });
+  return ids;
 }
-/** Items set in a row, left to right, their tops lined up with the first's. */
-async function row(s: Scene, ids: string[], gap = 60): Promise<void> {
-  const first = (await s.box([ids[0]!]))!;
+/** Sets of items placed in a row, left to right, each moved as one, their tops lined up with the first's. */
+async function row(s: Scene, sets: string[][], gap = 60): Promise<void> {
+  const first = (await s.box(sets[0]!))!;
   let x = first.maxX + gap;
-  for (const id of ids.slice(1)) {
-    await run(s, "item.move", { ids: [id], x, y: first.minY });
-    x = (await s.box([id]))!.maxX + gap;
+  for (const ids of sets.slice(1)) {
+    await run(s, "item.move", { ids, x, y: first.minY });
+    x = (await s.box(ids))!.maxX + gap;
   }
 }
 async function line(s: Scene, pts: Array<[number, number]>): Promise<void> {
@@ -205,21 +205,21 @@ test("linked-copies", async ({ scene: s }) => {
   await s.fonts();
   await s.canvas("Character");
   // the cat's head drawn as one group (its outline, eyes and mouth), then two linked copies of it
-  const [cat] = await s.svg(CAT, [380, 420]);
-  await s.select([cat!]);
+  const cat = await s.svg(CAT, [380, 420]);
+  await s.select(cat);
   const c1 = await run(s, "edit.linkedCopy");
-  await s.select([cat!]);
+  await s.select(cat);
   const c2 = await run(s, "edit.linkedCopy");
   const copies = [...c1, ...c2];
-  expect(copies.length).toBeGreaterThanOrEqual(2);
+  expect(copies.length).toBe(2 * cat.length);
   await s.select([]);
-  await row(s, [cat!, ...copies]);
-  await s.fit([cat!, ...copies], 0.6);
-  const ob = (await s.box([cat!]))!;
+  await row(s, [cat, c1, c2]);
+  await s.fit([...cat, ...copies], 0.6);
+  const ob = (await s.box(cat))!;
   await s.text(ob.minX, ob.maxY + 20, "original", { size: 28, font: "caveat", colour: "#5b4636" });
   const cb = (await s.box(copies))!;
   await s.text(cb.minX, cb.maxY + 20, "linked copies: they follow it", { size: 28, font: "caveat", colour: "#5b4636" });
-  await s.select([cat!]);
+  await s.select(cat);
   await s.settle(400);
   await s.shot("linked-copies", await s.around({ objects: await s.ids(), pad: 30 }));
 });
@@ -230,8 +230,8 @@ test("fill-objects", async ({ scene: s }) => {
   const leaf = await motif(s, LEAF, 200, 200);
   const flower = await motif(s, FLOWER, 180, 420);
   // a sheet of wallpaper: the leaf and the flower repeated by the Wallpaper look, each copy varied
-  await run(s, "item.create", { kind: "rect", x: 420, y: 160, w: 600, h: 520, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [leaf, flower] }, look: "wallpaper", background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
-  const rect = (await s.ids()).filter((i) => i !== leaf && i !== flower).at(-1)!;
+  await run(s, "item.create", { kind: "rect", x: 420, y: 160, w: 600, h: 520, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [...leaf, ...flower] }, look: "wallpaper", background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
+  const rect = (await s.ids()).filter((i) => !leaf.includes(i) && !flower.includes(i)).at(-1)!;
   await s.select([rect]);
   await (await s.control('[data-paint="fill"]')).click();
   await s.settle(800);
@@ -244,7 +244,7 @@ test("fill-along-edge", async ({ scene: s }) => {
   await s.canvas("Garland");
   const leaf = await motif(s, LEAF, 90, 160);
   const flower = await motif(s, FLOWER, 70, 380);
-  const motifs = { type: "texture", src: { kind: "objects", ids: [leaf, flower] } };
+  const motifs = { type: "texture", src: { kind: "objects", ids: [...leaf, ...flower] } };
   // a garland: a curved line whose outline is the leaf and the flower, one after another along it; under it a word filled with them
   await run(s, "path.create", { d: "M300 150 C 520 330, 900 330, 1120 150", stroke: { ...motifs, tile: "edge", vary: { each: true, order: "sequence" } }, width: 60 });
   await run(s, "item.create", { kind: "text", x: 420, y: 420, w: 700, text: "SPRING", font: "Bangers", size: 200, fill: { ...motifs, look: "garden", scale: 0.25 } });
@@ -267,7 +267,7 @@ test("styles-modes", async ({ scene: s }) => {
   const sky = await save("Sky", "#9fc7e8", "#1c2846"), wall = await save("Wall", "#e8c27a", "#4a3f5c"), win = await save("Window", "#5d7fa3", "#f2c14e"), ground = await save("Ground", "#8fae6b", "#26331f");
   // one street on a sheet, then the same street on a second sheet set to the Night mode
   const sheets: string[] = [];
-  for (const [x, label] of [[180, "Day"], [720, "Night"]] as const) {
+  for (const [x, label] of [[340, "Day"], [880, "Night"]] as const) {
     const [sheet] = await run(s, "item.create", { kind: "sheet", x, y: 180, w: 480, h: 360 });
     sheets.push(sheet!);
     await run(s, "item.create", { kind: "rect", sheet, x: 0, y: 0, w: 480, h: 260, fill: { style: sky }, stroke: null });
@@ -406,7 +406,7 @@ test("film", async ({ scene: s }) => {
   const r = (await s.p.evaluate((id) => window.__canvastDebug.runCommand("export.film", { sheet: id, seconds: 6 }, "test"), sheet)) as { ok: boolean; error?: string; value?: { file: string } };
   expect(r, `export.film: ${r.error ?? ""}`).toMatchObject({ ok: true });
   const [film] = await s.place([r.value!.file]);
-  await row(s, [sheet, film!]);
+  await row(s, [[sheet], [film!]]);
   await s.fit([sheet, film!], 0.75);
   const b = (await s.box([film!]))!;
   await s.tool("select");
