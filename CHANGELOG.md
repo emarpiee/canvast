@@ -1,12 +1,12 @@
 # Changelog
 
-## 1.4.151 — New README pictures and animation (2026-12-20)
+## 1.4.155 — New README pictures and animation (2026-12-20)
 
 - **Docs:** the README's pictures and its animation show the developer's own studies (pencil, MS Paint and digital, some of them fan studies of real people and characters), credited by @emarpiee in [CREDITS.md](docs/screenshots/CREDITS.md), shown whole and with no file metadata; everything else in them (shapes, patterns, notes, balloons, clips) is made in canvast by the shots. The old masters' prints are gone (B81) ([the README](README.md))
 - **Docs:** the comic, page and balloon pictures show *In the garden*, a short comic made only with canvast's own tools (a Panel tool page, Shape tool shapes, and the cat, bird and dog of the owner's *Flowers and pets* canvas), with caption boxes that have no tail, short tails and bigger words; the cover, print and film pictures, the camera clip and the animation's comic page, title and poster show *Midnight walk*, a short comic drawn by the scripts, so no study is shown as something it was not made for
-- **Docs:** 33 new pictures for what came after 1.4.0: the Notes view and its tabs, tasks, kanban, calendar and alarms, the pens, own brushes and symmetry, bending, smudging and perspective, tracing, light and print looks, linked copies, fills made of drawings, styles with modes, the picker's layouts and eyedropper, a turned view, printing and filming a sheet, isolating, surfaces, saved searches, the first minutes and an AI agent drawing (160 pictures in all) (B97)
-- **Fixed:** letting go of a video's or sound's position slider while it was paused kept the new place by a change no command made, which the app's own check of its rules reported; it goes through the player's command now, as its buttons do (B99) ([Video, audio and GIFs](README.md#video-audio-and-gifs))
-- **Docs:** the animation at the top shows the pens, fills made of drawings, perspective, tasks, kanban and the calendar too, and is much lighter: 640 px wide at 10 frames a second with 96 colours (B98)
+- **Docs:** 33 new pictures for what came after 1.4.0: the Notes view and its tabs, tasks, kanban, calendar and alarms, the pens, own brushes and symmetry, bending, smudging and perspective, tracing, light and print looks, linked copies, fills made of drawings, styles with modes, the picker's layouts and eyedropper, a turned view, printing and filming a sheet, isolating, surfaces, saved searches, the first minutes and an AI agent drawing (160 pictures in all) (B106)
+- **Fixed:** letting go of a video's or sound's position slider while it was paused kept the new place by a change no command made, which the app's own check of its rules reported; it goes through the player's command now, as its buttons do (B108) ([Video, audio and GIFs](README.md#video-audio-and-gifs))
+- **Docs:** the animation at the top shows the pens, fills made of drawings, perspective, tasks, kanban and the calendar too, and is much lighter: 640 px wide at 10 frames a second with 96 colours (B107)
 
 ### For developers
 
@@ -15,6 +15,35 @@
 - The `Screenshots` and `Showcase GIF` workflows take a *push* input: ticked, they commit what they made into `docs/screenshots` on their branch (never `main`)
 - `tests/shots/planner.shot.ts` and `tests/shots/craft.shot.ts` (new); `scripts/showcase/motion/`: clips `pens`, `objfill`, `persp`, `tasks`, `kanban`, `calendar`, two rows more in `comp.html` (74 s), and `Rec.ctl` finds a Properties control as the harness's `barControl` does
 - `scripts/showcase/art/`: the 30 studies, at most 900 px, stripped of metadata; their file names are the owner's own; `art.json` keeps each one's title (the words of its file name, nothing invented), date and credit, and for a fan study whom or what it is of
+
+## 1.4.154 — Faster test runs on GitHub (2026-12-20)
+
+### For developers
+
+- The `Tests` workflow packs every end-to-end test of every project into 19 jobs of about the same length (`scripts/ci-plan.mjs`), in place of one job per group and project: 41 jobs, the desktop one alone 22 min, and more than GitHub's 20 machines, so some waited up to 7 min. A run now takes about 13 min where it took 23 (alone) to 40 (with a re-run), every job starts at once when no other run is using the machines, and `desktop.spec.ts` is cut into three jobs by its tests (B100)
+- The plan lists the tests with Playwright itself (`playwright test --list`), so every test still runs on every push to `main`, every pull request and every run by hand, and a new spec or test is in by itself; the full suite on Sundays is packed the same way. The times in `scripts/lib/ci-test-times.json` only balance the jobs: refresh them now and then from a green run with `node scripts/ci-test-times.mjs <run id>`
+- A run of only some tests (*Run workflow* with a *spec*) no longer stops a run of the whole suite on the same branch: they are separate concurrency groups
+- `colour-picker.spec`: waits for the pen's colour to be kept before its reload (a race in the test the new jobs showed, after `assets.spec` in the same browser)
+
+## 1.4.153 — The website's credits as written (2026-12-20)
+
+- **Fixed before release:** the website's gallery shows each study's credit exactly as the studies list writes it, so NFT art and event pieces are not called personal studies ([Trying it online](README.md#trying-it-online))
+
+## 1.4.152 — The website's gallery wording (2026-12-20)
+
+- **Fixed before release:** the website's gallery says it is a small selection of the developer's studies, shown as examples, not all of them; a study's picture is described by its title only, as the studies list gives it, with nothing added ([Trying it online](README.md#trying-it-online))
+
+## 1.4.151 — canvast's website (2026-12-20)
+
+- **Added:** a website for canvast at its GitHub Pages address, in the app's dark look: a front page with the moving picture and a Download for Linux button, a page of features, a gallery with a small selection of the developer's studies (each opening full size, with its credit), a help page, and the whole README as a manual of 23 pages, with a list of pages beside each and the whole manual on one page to search it. It works on phones. It goes online with the next release ([Trying it online](README.md#trying-it-online))
+- **Changed:** the page that asks which edition to open moves to `try/` on the website; the app's files keep their addresses, so links to them and the work kept in the browser stay as they are ([Trying it online](README.md#trying-it-online))
+
+### For developers
+
+- `scripts/pages/build-site.mjs` (`npm run site`, into `dist-site/`) builds the website from `website/` and `README.md`, with the notes editor's renderer; pictures and the studies' credits come from `docs/screenshots/captions.json`, and a picture it does not list is a placeholder
+- `npm run check:site` (in CI) fails when a word of the README is missing from the manual, a link inside the site goes nowhere or a picture is missing
+- `.github/workflows/pages.yml` builds the website (and checks it) before adding the release's files; the edition page is `try/index.html`
+- CLAUDE.md: a *Website* section
 
 ## 1.4.150 — Moves made outside the app (2026-12-20)
 

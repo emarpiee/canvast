@@ -2,7 +2,7 @@
 
 ## What this is
 
-canvast: an offline-first endless canvas (unbounded pan and zoom, drawing, images) that ships as **one self-contained HTML file** opened from `file://`. No server, no network, no runtime dependencies. TypeScript + Canvas 2D, bundled by esbuild. `README.md` is the one place for all user and technical documentation (no wiki, no pages): a professional manual of the app as it is now, ordered user-friendly intro → usage → data → limitations → technical → build/test/security; an API section will be added. It holds no history, versions, milestones, ADR numbers or phase names (those live in `CHANGELOG.md`, `docs/status.md`, `docs/adr/`); update it whenever behaviour or limitations change, and keep its Limitations section true; `docs/status.md` is the single source of truth for roadmap/status (each milestone reported as Implemented / Tested / Known failures / Unverified / Committed / Next bounded task). Design decisions live in `docs/adr/`.
+canvast: an offline-first endless canvas (unbounded pan and zoom, drawing, images) that ships as **one self-contained HTML file** opened from `file://`. No server, no network, no runtime dependencies. TypeScript + Canvas 2D, bundled by esbuild. `README.md` is the one place where documentation is written (no wiki); the website shows it as its manual (see *Website*): a professional manual of the app as it is now, ordered user-friendly intro → usage → data → limitations → technical → build/test/security; an API section will be added. It holds no history, versions, milestones, ADR numbers or phase names (those live in `CHANGELOG.md`, `docs/status.md`, `docs/adr/`); update it whenever behaviour or limitations change, and keep its Limitations section true; `docs/status.md` is the single source of truth for roadmap/status (each milestone reported as Implemented / Tested / Known failures / Unverified / Committed / Next bounded task). Design decisions live in `docs/adr/`.
 
 This file is for coding agents working in the repo; it applies to this code only.
 
@@ -46,6 +46,18 @@ The README is the one place for documentation. It is built so that a new feature
 - **Limitations** keeps every limit, in tables grouped by area, one short sentence a row, long explanations under a heading after the table; data loss, passwords and encryption are marked ⚠️.
 - **Before committing a README change:** compare before and after so no fact or limit is lost, check that every `#anchor` and every image path resolves, and that nothing is orphaned (a shot no text uses, a section no table links).
 
+## Website
+
+The website (GitHub Pages, `.github/workflows/pages.yml`, after each release) is built by `scripts/pages/build-site.mjs` (`npm run site`, then open `dist-site/index.html`); nothing in it is written twice.
+
+| Part | Rule |
+| --- | --- |
+| Manual | `README.md` itself, one page per `##` area, drawn by the notes editor's renderer. Never copy README text into `website/`: `npm run check:site` (CI) fails when a word of the README is missing from the manual, a link inside the site goes nowhere or a picture is missing |
+| Hand-made pages | `website/pages/*.html` (front page, features, gallery, help) in `website/layout.html`. A picture is `<figure data-picture="name.webp">`, a README part `<div data-readme="heading-anchor">`, a manual link `href="manual:#anchor"` |
+| Pictures and credits | From `docs/screenshots/captions.json` (written by `scripts/write-captions.mjs`); one it doesn't list is a placeholder, so new pictures need no page edits. Credits say "by @emarpiee", never the owner's full name; studies are shown whole, only as studies |
+| Look | The app's dark theme colours, at its theme colour, in `website/assets/site.css` |
+| Online app | The released files stay at the top of the site; the page that asks which edition to open is at `try/` |
+
 ## Testing
 
 **Where tests run: GitHub or locally.** Wide test runs and very large benchmarks exhaust a workstation that is also in use, so they run on GitHub.
@@ -68,7 +80,7 @@ Which tests when (see `docs/testing/README.md` for commands, groups and duration
 ## CI on GitHub
 
 - **`CI`** (`.github/workflows/ci.yml`): typecheck, unit tests, the build and every `check:*` on each push to `main` and each pull request.
-- **`Tests`** (`.github/workflows/tests.yml`): the whole end-to-end suite on each push and pull request, one job per group × project (`chromium`, `chromium-cpu`, `chromium-dpr2`, `firefox`) plus `desktop` under xvfb, all in parallel (about 10 minutes); the full suite every Sunday and by *Run workflow* with `suite: full`. The groups come from `scripts/lib/test-groups.mjs`, so a new group is picked up by itself. Each job runs from its own snapshot (`test:snap`), as locally.
+- **`Tests`** (`.github/workflows/tests.yml`): the whole end-to-end suite on each push and pull request, every test of every project (`chromium`, `chromium-cpu`, `chromium-dpr2`, `firefox`, `desktop` under xvfb) packed by `scripts/ci-plan.mjs` into 19 jobs of about the same length, all at once (about 13 minutes when no other run is using the machines); the full suite every Sunday and by *Run workflow* with `suite: full`. The plan lists the tests with Playwright itself, so every test runs and a new spec or test is in it by itself; the times in `scripts/lib/ci-test-times.json` only balance the jobs (refresh them now and then from a green run: `node scripts/ci-test-times.mjs <run id>`). A spec longer than a job is cut into pieces by its tests. Each job runs from its own snapshot (`test:snap`), as locally.
 - **`Pan and zoom`** (`.github/workflows/pan-zoom.yml`): the pan and zoom standard on each push to `main` and each pull request: the *Powers of two* showcase panned and wheel-zoomed with real input (`scripts/bench-pan.mjs --check`), held to `scripts/lib/pan-zoom-budget.mjs` (set at 0.56.40, when both became smooth). A failure means the change made the canvas view slower: fix the change. The budget is never loosened (as `LIMITS`); a time over it once is re-run first, the tile and set counts are not timing. `npm run release` stops unless it, `CI` and `Tests` passed on the commit.
 - **`Release packages`** (`.github/workflows/release-packages.yml`): on each published release, builds the desktop packages for x86_64 and aarch64 on GitHub's runners (after checking the single file matches the released one), checks them with `package-desktop.mjs` and adds them to the release (*Run workflow* with a tag to redo one). `npm run release` uploads only `canvast.html`; never upload packages from a local machine. After a release, check this run too.
 - After a push, check the runs (`gh run list`, `gh run view <id> --log-failed`) and fix what fails. The repository is public, so the runners cost nothing; prefer them to a local machine for long suites (the whole quick suite, the full suite) and keep local runs to the specs a change reaches.
