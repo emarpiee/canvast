@@ -4,7 +4,7 @@ import { ICONS } from "../ui/icons";
 import { fieldHtml } from "../ui/confirm";
 import { makeModal, showModal } from "../ui/modal";
 import { isDay, isTime, repeatWords } from "./dates";
-import type { Task } from "./tasks";
+import { TAG, type Task } from "./tasks";
 import type { PlannerStore } from "./store";
 
 /**
@@ -23,7 +23,6 @@ const PRIORITIES: ReadonlyArray<[string, string]> = [["0", "None"], ["3", "High"
 const STATES: ReadonlyArray<[string, string]> = [["todo", "To do"], ["doing", "Doing"], ["x", "Done"], ["dropped", "Dropped"]];
 const REPEATS: ReadonlyArray<[string, string]> = [["none", "Never"], ["every day", "Every day"], ["every weekday", "Every weekday"], ["every week", "Every week"], ["every month", "Every month"], ["every year", "Every year"]];
 const stateOf = (t: Task): string => (t.status === "x" ? "x" : t.status === "/" ? "doing" : t.status === "-" ? "dropped" : "todo");
-const TAG = /(^|\s)#[\p{L}\p{N}_/-]+/gu;
 const TYPED_SAVE_MS = 500;
 
 export function taskDialog(store: PlannerStore, at0: TaskAt, more?: { openNote?(): void }): Promise<void> {

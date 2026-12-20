@@ -47,7 +47,11 @@ const LINE = /^((?:\s*>)*\s*)([-*+]|\d+[.)])\s+\[(.)\]\s?(.*)$/;
 const MARK: Record<string, "due" | "scheduled" | "start" | "done"> = { "📅": "due", "⏳": "scheduled", "🛫": "start", "✅": "done" };
 const PRIORITY: Record<string, Priority> = { "⏫": 3, "🔼": 2, "🔽": 1, "🔺": 3, "⏬": 1 };
 const PRIORITY_MARK: Record<Priority, string> = { 0: "", 1: "🔽", 2: "🔼", 3: "⏫" };
-const TAG = /(?:^|\s)#([\p{L}\p{N}_/-]+)/gu;
+/**
+ * A `#tag` in a task's or a card's words (the tag: group 2), as notes read them (frontmatter.ts `inlineTags`, the editor's `#tag`): at
+ * the start or after a space, and at least one of its letters not a digit, so `Comic strip #01` or `page #4` keep their number.
+ */
+export const TAG = /(^|\s)#(\p{N}*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu;
 
 const statusOf = (c: string): Status => c;
 export const isDone = (t: Pick<Task, "status">): boolean => t.status === "x" || t.status === "X" || t.status === "-";
@@ -98,7 +102,7 @@ function readMarks(body: string): Omit<Task, "line" | "raw" | "status" | "headin
     else delete out.remind;
   }
   out.text = s.replace(/\s+/g, " ").trim();
-  for (const m of out.text.matchAll(TAG)) out.tags.push(m[1]!.toLowerCase());
+  for (const m of out.text.matchAll(TAG)) out.tags.push(m[2]!.toLowerCase());
   return out;
 }
 

@@ -9,7 +9,7 @@ import { chooseDialog, confirmDialog, promptDialog } from "../ui/confirm";
 import { morph } from "../ui/redraw";
 import { syncScroll } from "../ui/bar";
 import { CALENDAR_COLOURS, COLOUR_NAMES } from "./ics";
-import { openMoreMenu } from "../ui/more-menu";
+import { type MenuItem, openMoreMenu } from "../ui/more-menu";
 import { capList, showMoreButton } from "../ui/show-more";
 import type { OpenView, ViewPlace } from "../ui/file-views";
 import { setStatus, viewStatusBarHtml } from "../ui/status-bar";
@@ -451,7 +451,7 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     }
     if (pageBoard?.hash !== row.hash || !page.contains(page.querySelector(".pl-board-title"))) {
       pageBoard?.destroy();
-      page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title"></h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button></div><div class="pl-board-wrap"></div>`;
+      page.innerHTML = `<div class="pl-board-head"><h2 class="pl-board-title"></h2><button type="button" class="assets-btn" data-board-text data-command="go.notes" title="Its text, in the notes editor">${ICONS.fileText}Text</button><button type="button" class="assets-btn" data-board-import data-command="planner.importBoard" title="A kanban file's columns and cards, added to this one">${ICONS.arrowDownToLine}Import</button><button type="button" class="assets-btn" data-board-export data-command="planner.exportBoard" aria-haspopup="menu" title="This kanban, as a .json or its note (.md)">${ICONS.download}Export</button></div><div class="pl-board-wrap"></div>`;
       pageBoard = new BoardView(page.querySelector(".pl-board-wrap")!, store, row.hash);
       if (query) pageBoard.search(query.toLowerCase());
       pageBoard.onState = (st) => void (tab === "boards" && boardStatus(st));
@@ -460,15 +460,15 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (pageBoard.state) boardStatus(pageBoard.state);
   };
 
-  /** A kanban from a file: it is chosen, then read; its text goes to planner.importBoard. */
-  const importBoard = (): void => {
+  /** A kanban from a file: it is chosen, then read; its text goes to planner.importBoard (`into`: added to that kanban, not a new one). */
+  const importBoard = (into?: string): void => {
     const pick = document.createElement("input");
     pick.type = "file";
     pick.accept = ".json,.md,application/json,text/markdown";
     // commands: planner.importBoard (the chosen file's text)
     pick.addEventListener("change", () => {
       const f = pick.files?.[0];
-      if (f) void f.text().then((text) => pressCommand("planner.importBoard", { text, name: f.name }));
+      if (f) void f.text().then((text) => pressCommand("planner.importBoard", { text, name: f.name, ...(into ? { into } : {}) }));
     });
     pick.click();
   };
@@ -486,6 +486,11 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     for (const b of root.querySelectorAll<HTMLElement>("[data-board-pick]")) pickedBoards.add(store.row(b.dataset["boardPick"]!)?.name ?? "");
     renderBoardsSide();
   };
+  /** A kanban's two ways out: its ⋯ menu's Export, and the Export on its page. */
+  const exportItems = (hash: string): MenuItem[] => [
+    { label: "Kanban JSON (.json)", icon: ICONS.download, hint: "Opens in other kanban apps", command: "planner.exportBoard", run: () => void pressCommand("planner.exportBoard", { board: hash, format: "json" }) },
+    { label: "Markdown (.md)", icon: ICONS.fileText, hint: "The kanban note itself", command: "planner.exportBoard", run: () => void pressCommand("planner.exportBoard", { board: hash, format: "md" }) },
+  ];
   /** A kanban's own menu (its ⋯ in the sidebar, a right click on it): rename, duplicate, export, its text, the Library, delete. */
   const boardMenu = (anchor: HTMLElement, hash: string, pt?: MouseEvent): void => {
     const r = store.row(hash);
@@ -500,11 +505,8 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
         if (!res.ok) say(res.error);
       }) },
       { label: "Duplicate", icon: ICONS.copy, hint: "A copy with its columns and cards", command: "planner.duplicateBoard", run: () => void pressCommand("planner.duplicateBoard", { board: r.hash }) },
-      { label: "Export", icon: ICONS.download, hint: "As a .json or its note (.md)", command: "planner.exportBoard", run: () => undefined, sub: [
-        { label: "Kanban JSON (.json)", icon: ICONS.download, hint: "Opens in other kanban apps", command: "planner.exportBoard", run: () => void pressCommand("planner.exportBoard", { board: r.hash, format: "json" }) },
-        { label: "Markdown (.md)", icon: ICONS.fileText, hint: "The kanban note itself", command: "planner.exportBoard", run: () => void pressCommand("planner.exportBoard", { board: r.hash, format: "md" }) },
-      ] },
-      { label: "Import kanban", icon: ICONS.arrowDownToLine, hint: "Another, from a .json or .md file", command: "planner.importBoard", run: importBoard },
+      { label: "Export", icon: ICONS.download, hint: "As a .json or its note (.md)", command: "planner.exportBoard", run: () => undefined, sub: exportItems(r.hash) },
+      { label: "Import kanban", icon: ICONS.arrowDownToLine, hint: "Another, from a .json or .md file", command: "planner.importBoard", run: () => importBoard() },
       { label: "Open as text", icon: ICONS.fileText, hint: "Its note, in the notes editor", command: "go.notes", run: () => void show("notes", {}).then(() => openNote(r.hash, "tab", true)) },
       { label: "Show in Library", icon: ICONS.images, hint: "Its file among the others", command: "go.library", run: () => h.showInLibrary(r.hash) },
       { label: "Delete", icon: ICONS.trash2, hint: "Its note, with its cards", danger: true, sep: true, command: "planner.removeBoard", run: () => void deleteBoards([r.hash]) },
@@ -700,6 +702,16 @@ export function mountPlannerView(root: HTMLElement, h: ViewHostDeps) {
     if (t.closest("[data-board-text]")) {
       const r = store.named(boardName);
       if (r) void show("notes", {}).then(() => openNote(r.hash, "tab", true));
+      return;
+    }
+    if (t.closest("[data-board-import]")) {
+      const r = store.named(boardName);
+      return r ? importBoard(r.hash) : undefined;
+    }
+    const ex = t.closest<HTMLElement>("[data-board-export]");
+    if (ex) {
+      const r = store.named(boardName);
+      if (r) menuAt(ex, null, exportItems(r.hash), "Export");
       return;
     }
     // calendar

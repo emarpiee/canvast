@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addMonths, dayOfNote, monthGrid, momentOf, nextRepeat, parseQuick, parseRepeat } from "../../src/planner/dates";
 import { addTask, changeTask, readTasks, taskOrder, writeTask } from "../../src/planner/tasks";
-import { boardFromJson, boardToJson, cardLines, cardParts, cardText, boardTitle, isBoard, moveCard, newBoard, readBoard, withBoardTitle, writeBoard } from "../../src/planner/kanban";
+import { boardFromJson, boardToJson, cardLines, cardParts, cardText, boardTitle, isBoard, mergeBoard, moveCard, newBoard, readBoard, withBoardTitle, writeBoard } from "../../src/planner/kanban";
 import { newCalendar, nthWeekday, occurrences, readCalendar, writeCalendar } from "../../src/planner/ics";
 import { alarmsBetween } from "../../src/planner/alarm-times";
 
@@ -202,6 +202,19 @@ describe("other apps' marks", () => {
     const q = cardParts("Letter page 3 📅 2026-12-18");
     expect(q.title).toBe("Letter page 3");
     expect(cardText(q.task, q.title, [])).toBe("Letter page 3 📅 2026-12-18");
+  });
+  it("a kanban imported into another adds its cards to the columns of the same name, and its other columns after", () => {
+    const into = readBoard("---\n\nkanban-plugin: board\n\n---\n\n## To do\n\n- [ ] Sketch\n\n## Done\n\n**Complete**\n- [x] Pick paper\n\n");
+    const from = readBoard("---\n\nkanban-plugin: board\n\n---\n\n## to do\n\n- [ ] Ink\n\n## Lettered\n\n- [ ] Balloons\n\n");
+    const out = mergeBoard(into, from);
+    expect(out.columns.map((c) => [c.title, c.cards.map((k) => k.text)])).toEqual([["To do", ["Sketch", "Ink"]], ["Done", ["Pick paper"]], ["Lettered", ["Balloons"]]]);
+    expect(into.columns[0]!.cards).toHaveLength(1); // (the kanban given is not changed)
+  });
+  it("a # followed by digits only is part of a card's or a task's title, as in notes: no tag", () => {
+    const p = cardParts("Comic Strip #01 #inking #2b");
+    expect(p).toMatchObject({ title: "Comic Strip #01", tags: ["inking", "2b"] });
+    expect(cardText(p.task, p.title, p.tags)).toBe("Comic Strip #01 #inking #2b");
+    expect(readTasks("- [ ] Ink page #4 #comic")[0]!.tags).toEqual(["comic"]);
   });
 });
 

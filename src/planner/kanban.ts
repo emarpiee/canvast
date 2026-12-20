@@ -1,4 +1,4 @@
-import { type Task, readTasks, writeTask } from "./tasks";
+import { TAG, type Task, readTasks, writeTask } from "./tasks";
 import { splitFrontmatter, withFrontmatter } from "../notes/frontmatter";
 import { autoDates } from "../notes/note-dates";
 
@@ -193,7 +193,19 @@ export function cardLines(text: string): Array<{ col: number; card: number; line
   return out;
 }
 
-const TAG = /(^|\s)#([\p{L}\p{N}_/-]+)/gu;
+/**
+ * A kanban imported into another: each column of `from` adds its cards at the end of the column of `into` with the same name (any
+ * case), and a column `into` has not got comes after its columns. Nothing of `into` is lost.
+ */
+export function mergeBoard(into: Board, from: Board): Board {
+  const columns = into.columns.map((c) => ({ ...c, cards: [...c.cards] }));
+  for (const col of from.columns) {
+    const same = columns.find((c) => c.title.trim().toLowerCase() === col.title.trim().toLowerCase());
+    if (same) same.cards.push(...col.cards);
+    else columns.push({ ...col, cards: [...col.cards] });
+  }
+  return { ...into, columns };
+}
 /** A card's content lines without the indent that puts them under it. */
 export const cardContent = (body: readonly string[]): string => body.map((l) => l.replace(/^(?: {1,4}|\t)/, "").trimEnd()).join("\n");
 /** A card's words: its title (tags and marks taken out), its tags, and the task it is (its day, reminder, repeat, priority: tasks.ts). */

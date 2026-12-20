@@ -1855,7 +1855,7 @@ Keep a script beside its thumbnails, or a reference list above a draft: notes op
 | --- | --- |
 | Click a note in the list | Opens it in the focused tab, or goes to it when it is open already |
 | **Ctrl+click** (⌘ on a Mac) or a **middle click** | Opens it in a new tab; **Ctrl+Alt+click** opens it split to the right |
-| A new note, a new kanban, Today's note | Each opens in a new tab: the notes open stay open. A new note is ready to type in at once, the caret after its heading |
+| A new note, a new kanban, Today's note | Each opens in a new tab: the notes open stay open. A new note is ready to type in at once, the caret after its heading. Another view chosen while a new note or Today's note is being made: the app stays there, the note in the list |
 | A note deleted | Its tabs close, wherever it is deleted (the list, the Library, a canvas, a command). Words not saved in it: the list asks about them first (*Save them*, *Don't save*, or Cancel, which keeps the note); from anywhere else it is not deleted until they are saved or let go |
 | A tab | The one worked in has the accent colour (as its note in the list); each other group's shown tab is lightly filled. A click shows it; its × or a middle click closes it (asking first about changes not saved); a right click or the bar's **⋯**: **Split right**, **Split down**, **Place on canvas**, **Show in Library**. On a touch screen every tab shows its × |
 | Keys | **Ctrl+W** closes the tab shown; **Ctrl+Tab** and **Ctrl+Shift+Tab** (or **Ctrl+Page Down** and **Page Up**, where the browser keeps the others) go to the next tab and the one before |
@@ -1901,7 +1901,7 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | **Ctrl+click** (⌘ on a Mac) a card | Selects it (again: lets it go); **Shift+click** selects the cards between; **Ctrl+A** every card shown; a column's **⋯**, **Select cards**, all of its own; **Esc** lets them go |
 | The bar over selected cards | **Move** (to the end of a column, or to another kanban), **Colour**, **Delete** (asks first; also the Delete key), for all of them, one undo each. One of them dragged takes the others with it |
 | **Ctrl+click** (⌘ on a Mac) a kanban in the sidebar | Selects it; **Shift+click** the ones between, **Ctrl+A** all of them; **Delete** in the bar over them (or the Delete key, or a right click) deletes them together, asked first, and one undo brings them back |
-| The two buttons under a column | Add a card at its top or at its end, written in place: Enter adds it and starts the next, Escape stops (`#tags` in it are its tags) |
+| The two buttons under a column | Add a card at its top or at its end, written in place: Enter adds it and starts the next, Escape stops (`#tags` in it are its tags; a `#` and digits only, as in `Comic strip #01`, stays in its title, as in notes) |
 | Click a column's name | Rename it in place (Enter or Escape keeps it) |
 | **+** after the last column | Adds a column, its name written in place |
 | Hold and drag a column's head | Moves the column; the others make room where it will land |
@@ -1912,8 +1912,9 @@ Track a project's pages from sketch to ink: a kanban is a note of columns and ca
 | A tag above the columns | Shows only the cards with that `#tag` (several: every one; again: all); a card added then gets them too. The tags stay on one row, scrolled sideways with the wheel |
 | **Titles only** | Each card's title alone, without its content and tags |
 | **Text** | The kanban's Markdown, in the notes editor |
+| **Import** (beside its title) | A kanban file (the kinds Import kanban reads) added to the kanban shown: its cards go to the end of the column of the same name, and its other columns come after; no kanban is made, and Undo takes it back |
+| **Export** (beside its title, or a kanban's **⋯**) | That kanban, as **Kanban JSON** (`.json`, which CryptPad's kanban imports) or as its note (`.md`), the file named by the kanban's title |
 | **Import kanban** (a kanban's **⋯**, or the page with no kanban yet) | A kanban from CryptPad (its exported `.json`), from Trello (its `.json`), or a kanban note (`.md`), made a kanban note: columns, cards, their content, tags and colours. A `.json` holds no title, so its file's name is the kanban's; a kanban note keeps its own |
-| **Export** (a kanban's **⋯**) | That kanban, as **Kanban JSON** (`.json`, which CryptPad's kanban imports) or as its note (`.md`), the file named by the kanban's title |
 
 A card is a card, not a task: it is not listed on the Tasks page nor shown on the calendar (a task belongs in a note). A card's day written by Obsidian's Kanban (`@{2026-12-20}`, `@@{09:30}`) is read and written back the same way. Every change shows at once and is saved behind it. A colour is kept in the file as a comment no Markdown app shows. A kanban opens as a kanban in the library's viewer and beside a canvas too.
 

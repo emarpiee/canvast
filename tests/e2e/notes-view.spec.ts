@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { command, expect, test } from "./harness";
 import { makePng } from "./png";
@@ -394,7 +395,7 @@ test("hidden notes beside the others while the hidden items are open: a part of 
   await view(p).locator("[data-new-note]").first().click();
   await expect(notes).toHaveCount(2);
   await expect.poll(() => p.evaluate(() => window.__canvastDebug.plannerRows().filter((r) => r.name.startsWith("Untitled")).map((r) => !!r.hidden))).toEqual([false]);
-  await expect(view(p).getByRole("button", { name: /^Close Untitled/ })).toBeVisible(); // (it opens once made, in this view: gone to the Library sooner, it would come back)
+  await expect(view(p).getByRole("button", { name: /^Close Untitled/ })).toBeVisible(); // (it opens once made, in this view; gone to the Library sooner, the app stays there: B78, below)
   // Ready to type in at once (B80): the focus in its words, the caret after its heading.
   await expect(view(p).locator(".pl-group.is-active .pl-tab-page:not([hidden]) .cm-content")).toBeFocused();
   await p.keyboard.type("First line");
@@ -462,6 +463,22 @@ test("several cards and several kanbans selected: cards moved, dragged and delet
   await command(p, "planner.undo");
   await expect.poll(names).toEqual(["Chapter one", "Chapter three", "Chapter two"]);
   await expect.poll(() => fileText(p, "Chapter one")).toContain("- [ ] Page 4");
+  // A kanban file imported into the kanban shown, from its own Import: its cards join the column of the same name, a new column comes
+  // after; no kanban is made. Its Export gives the kanban as a .json, the cards added in it.
+  await kanban("Chapter three").click();
+  await expect(view(p).locator(".pl-board-title")).toHaveText("Chapter three");
+  const more = JSON.stringify({ list: [1, 2], data: { 1: { id: 1, title: "pages", item: [5] }, 2: { id: 2, title: "Lettered", item: [6] } }, items: { 5: { id: 5, title: "Page 5" }, 6: { id: 6, title: "Page 6" } } });
+  const [chooser] = await Promise.all([p.waitForEvent("filechooser"), view(p).locator("[data-board-import]").click()]);
+  await chooser.setFiles({ name: "More pages.json", mimeType: "application/json", buffer: Buffer.from(more) });
+  await expect.poll(() => cardsIn(0)).toEqual(["Page 1", "Page 2", "Page 3", "Page 4", "Page 5"]);
+  await expect.poll(() => view(p).locator(".pl-board-wrap [data-cards]").count()).toBe(3);
+  expect(await cardsIn(2)).toEqual(["Page 6"]);
+  expect(await names()).toEqual(["Chapter one", "Chapter three", "Chapter two"]);
+  await view(p).locator("[data-board-export]").click();
+  const [dl] = await Promise.all([p.waitForEvent("download"), p.locator(".pop-menu").getByText("Kanban JSON (.json)").click()]);
+  expect(dl.suggestedFilename()).toBe("Chapter three.json");
+  const out = JSON.parse(await readFile(await dl.path(), "utf8")) as { items: Record<string, { title: string }> };
+  expect(Object.values(out.items).map((x) => x.title)).toEqual(["Page 1", "Page 2", "Page 3", "Page 4", "Page 5", "Page 6"]);
   expect(app.consoleErrors).toEqual([]);
 });
 
@@ -521,5 +538,12 @@ test("a note deleted closes in its tabs, from the Notes view or the Library; wor
   await expect(card).toHaveCount(0);
   await command(p, "go.notes");
   await expect(closeTab("Palette")).toHaveCount(0);
+  // + Note, then the Library chosen at once, before the note is written (B78): the app stays in the Library; the note is in the list.
+  await view(p).locator("[data-new-note]").first().click();
+  await command(p, "go.library");
+  await expect.poll(() => p.evaluate(() => window.__canvastDebug.plannerRows().filter((r) => r.name.startsWith("Untitled")).length)).toBe(1);
+  await p.waitForTimeout(300); // (where the note's tab would have taken the app back)
+  await expect(view(p)).toBeHidden();
+  await expect(p.locator('[data-testid="asset-card"]', { hasText: /untitled/i })).toHaveCount(1);
   expect(app.consoleErrors).toEqual([]);
 });

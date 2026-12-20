@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.147 — Kanban tags, import into a kanban (2026-12-20)
+
+- **Fixed:** a `#` followed by digits only in a card's title (`Comic Strip #01`) was read as a tag: listed above the columns, taken out of the title and written back at its end. It stays in the title now, as in notes; the same holds for a task's words on the Tasks page (B83) ([Kanban](README.md#kanban))
+- **Added:** **Import** beside a kanban's title adds a kanban file's columns and cards to that kanban, with no new kanban made: cards go to the column of the same name, other columns after; **Export** sits beside it too (B84) ([Kanban](README.md#kanban))
+- **Fixed:** another view chosen while a new note or Today's note was being made took the app back to the Notes view once the note opened: it stays where you went, the note in the list (B78) ([Tabs and splits](README.md#tabs-and-splits))
+
+### For developers
+
+- `TAG` of `src/planner/tasks.ts` is the one rule for a task's and a card's `#tags` (kanban.ts and task-dialog.ts use it): at least one character not a digit, as `inlineTags` and the editor read notes
+- `mergeBoard` (`src/planner/kanban.ts`) and `planner.importBoard`'s `into` option; the kanban page's **Import** and **Export** share their menu with its ⋯ (`exportItems`)
+- `PlannerHost.shown()`: `planner.newNote` and `planner.openDay` show the note made only when the Notes view is still shown, or was not when they began
+- Tests: unit tests for the tag rule and `mergeBoard`; `notes-view.spec.ts` imports a file into a kanban from its page and exports it, and chooses the Library right after **+ Note**
+
 ## 1.4.146 — Notes deleted and made in the Notes view (2026-12-20)
 
 - **Fixed:** a note deleted while it was open in the Notes view stayed open in its tab, and saving it then gave a conflict: its tabs close now, wherever it is deleted (the Notes view's list, the Library, a canvas, a command). Words not saved in it are never lost unseen: the list asks about them first, and from anywhere else it is not deleted until they are saved or let go (B79) ([Tabs and splits](README.md#tabs-and-splits))

@@ -5,7 +5,7 @@ import { ICONS } from "../ui/icons";
 import { type Day, dateOf, isDay, isTime, MONTHS, today, WEEKDAYS } from "./dates";
 import { parseQuick, parseRepeat } from "./dates";
 import { type Status, addTask, changeTask, newTaskLine, removeTask } from "./tasks";
-import { cardIn, boardFromJson, boardTitle, boardToJson, isBoard, moveCard, newBoard, readBoard, withBoardTitle, writeBoard } from "./kanban";
+import { cardIn, boardFromJson, boardTitle, boardToJson, isBoard, mergeBoard, moveCard, newBoard, readBoard, withBoardTitle, writeBoard } from "./kanban";
 import { saveFile } from "../ui/file-actions";
 import { cleanName, numberedName } from "../doc/file-names";
 import { plural } from "../doc/plural";
@@ -21,6 +21,8 @@ export interface PlannerHost {
   show(tab?: PlannerTab, open?: { hash?: string; day?: Day; where?: OpenWhere; write?: boolean }): Promise<void>;
   /** A note's tab in the Notes view pinned or unpinned: whether it is open there. */
   pin(name: string, on: boolean): Promise<boolean>;
+  /** Whether the app shows the Notes view now. */
+  shown(): boolean;
 }
 
 export type PlannerTab = "notes" | "tasks" | "boards" | "calendar";
@@ -84,6 +86,13 @@ export function plannerCommands(h: PlannerHost): Command[] {
     return r.same ? ({ ok: true, unchanged: true } as Result) : ok(r.hash);
   };
   /** A kanban made with this title and shown at once; the command ends when the library has it. */
+  /**
+   * A note made by a command shown in its tab once its file is written. Asked from the Notes view and the view left meanwhile (the
+   * Library chosen while the file was written), the app stays where the person went: the note is in the list (B78).
+   */
+  const showMade = async (wasShown: boolean, open: { hash: string; where: "tab"; write?: boolean }): Promise<void> => {
+    if (!wasShown || h.shown()) await h.show("notes", open);
+  };
   const makeBoard = async (title: string, text: string, failed: string): Promise<Result> => {
     let shown: Promise<void> | undefined;
     const hash = await store.create(boardFileName(store), withBoardTitle(text, freeTitle(store, title)), null, true, false, (at) => (shown = h.show("boards", { hash: at })));
@@ -152,11 +161,12 @@ export function plannerCommands(h: PlannerHost): Command[] {
       id: "planner.newNote", group: "Notes", title: "New note", icon: ICONS.notebookPen, hint: "A note in the folder shown", risk: "edit", why: writable,
       options: [{ name: "name", type: "text", doc: "Its name" }, { name: "folder", type: "id", doc: "The folder it goes into" }, { name: "hidden", type: "boolean", doc: "A hidden note (the hidden items open)" }],
       exec: async (o) => {
+        const wasShown = h.shown();
         const base = str(o, "name").trim() || "Untitled";
         const name = freeName(store, base, ".md");
         const hash = await store.create(name, `# ${name.slice(0, -3)}\n\n`, str(o, "folder") || null, true, o["hidden"] === true);
         if (!hash) return fail("The note could not be made.");
-        await h.show("notes", { hash, where: "tab", write: true }); // (ready to type in at once)
+        await showMade(wasShown, { hash, where: "tab", write: true }); // (ready to type in at once)
         return { ok: true, made: [hash] };
       },
     },
@@ -218,7 +228,10 @@ export function plannerCommands(h: PlannerHost): Command[] {
     },
     {
       id: "planner.importBoard", group: "Notes", title: "Import kanban", icon: ICONS.arrowDownToLine, hint: "A kanban .json, or a kanban .md", risk: "edit", why: writable,
-      options: [{ name: "text", type: "text", doc: "The file's text: a kanban JSON, or a kanban note's Markdown", required: true }, { name: "name", type: "text", doc: "Its name (default: Kanban)" }],
+      options: [
+        { name: "text", type: "text", doc: "The file's text: a kanban JSON, or a kanban note's Markdown", required: true }, { name: "name", type: "text", doc: "Its name (default: Kanban)" },
+        { name: "into", type: "id", doc: "A kanban's hash: the file's columns and cards are added to it (a column of the same name takes its cards), no new kanban made" },
+      ],
       exec: async (o) => {
         const text = str(o, "text");
         let board: string | null = isBoard(text) ? text : null;
@@ -232,6 +245,11 @@ export function plannerCommands(h: PlannerHost): Command[] {
           if (b) board = writeBoard(b);
         }
         if (!board) return fail("This file is not a kanban: a kanban .json, or a kanban note (.md).");
+        if (str(o, "into")) {
+          const from = readBoard(board);
+          if (store.row(str(o, "into"))?.kind !== "board") return fail("That kanban is not in the library.");
+          return boardEdit(str(o, "into"), (b) => (from.columns.length ? mergeBoard(b, from) : null));
+        }
         // (a kanban note has its title in it; a kanban JSON has none: the file's name is its title)
         return makeBoard(boardTitle(board) || str(o, "name").replace(/\.(json|md)$/i, "").trim() || "Kanban", board, "The kanban could not be made.");
       },
@@ -296,10 +314,11 @@ export function plannerCommands(h: PlannerHost): Command[] {
       options: [{ name: "day", type: "text", doc: "The day (YYYY-MM-DD), today when left out" }],
       why: writable,
       exec: async (o) => {
+        const wasShown = h.shown();
         const day = isDay(str(o, "day")) ? str(o, "day") : today();
         const hash = (await store.ensure(dayNoteName(day), dayNoteText(day), () => store.dayNote(day) ?? store.named(dayNoteName(day)))) ?? undefined;
         if (!hash) return fail("The day's note could not be made.");
-        await h.show("notes", { hash, where: "tab" });
+        await showMade(wasShown, { hash, where: "tab" });
         return ok(hash);
       },
     },
