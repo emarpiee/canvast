@@ -39,9 +39,14 @@ async function balloon(s: Scene, b: Balloon): Promise<string> {
   await p.evaluate((c) => window.__canvastDebug.setCamera(c), cam);
   await s.settle();
   if (b.tip) {
+    // (a handle's drag can fall a little short: dragged again from where the tip is now, until it is on the speaker)
     await s.select([id]);
-    const tip = (await p.evaluate(() => window.__canvastDebug.balloonDots())).find((d) => d.part === "tip");
-    if (tip) await s.app.drag({ x: tip.x, y: tip.y }, { x: b.tip[0], y: b.tip[1] }, 5);
+    for (let k = 0; k < 4; k++) {
+      const tip = (await p.evaluate(() => window.__canvastDebug.balloonDots())).find((d) => d.part === "tip");
+      if (!tip || Math.hypot(tip.x - b.tip[0], tip.y - b.tip[1]) < 4) break;
+      await s.app.drag({ x: tip.x, y: tip.y }, { x: b.tip[0], y: b.tip[1] }, 8);
+      await s.settle(100);
+    }
   }
   await s.paint(id, "fill", b.fill ?? "#ffffff");
   await s.paint(id, "stroke", "#111111");
@@ -73,8 +78,8 @@ test("comic", async ({ scene: s }) => {
   const { page, box } = await story(s);
   await balloon(s, { box: part(box[0]!, 0.03, 0.04, 0.7, 0.18), words: "SUNDAY IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 16 });
   await balloon(s, { box: part(box[1]!, 0.56, 0.06, 0.97, 0.32), words: "TWEET! TWEET!", kind: "speech", tip: at(box[1]!, 0.5, 0.44), size: 18 });
-  await balloon(s, { box: part(box[2]!, 0.56, 0.06, 0.96, 0.36), words: "LUNCH...?", kind: "thought", tip: at(box[2]!, 0.44, 0.3), size: 18 });
-  await balloon(s, { box: part(box[3]!, 0.46, 0.03, 0.98, 0.42), words: "NOT TODAY, CAT!", kind: "shout", tip: at(box[3]!, 0.47, 0.48), font: "bangers", size: 24 });
+  await balloon(s, { box: part(box[2]!, 0.56, 0.06, 0.96, 0.36), words: "LUNCH...?", kind: "thought", tip: at(box[2]!, 0.3, 0.4), size: 18 });
+  await balloon(s, { box: part(box[3]!, 0.46, 0.03, 0.98, 0.42), words: "NOT TODAY, CAT!", kind: "shout", tip: at(box[3]!, 0.4, 0.56), font: "bangers", size: 24 });
   await s.select([]);
   await s.shot("comic", await s.around({ objects: [page], pad: 20 }));
 });
@@ -91,9 +96,9 @@ test("balloon-kinds", async ({ scene: s }) => {
     ...(await g.motif("C2 dog yellow", [720, 540, 1020, 720])),
   ];
   made.push(await balloon(s, { box: [120, 150, 560, 210], words: "MEANWHILE, IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 18 }));
-  made.push(await balloon(s, { box: [90, 300, 330, 430], words: "TWEET! TWEET!", kind: "speech", tip: [215, 478], size: 20 }));
-  made.push(await balloon(s, { box: [400, 250, 660, 400], words: "LUNCH...?", kind: "thought", tip: [520, 462], size: 20 }));
-  made.push(await balloon(s, { box: [690, 250, 950, 450], words: "WOOF!", kind: "shout", tip: [868, 492], font: "bangers", size: 36 }));
+  made.push(await balloon(s, { box: [90, 300, 330, 430], words: "TWEET! TWEET!", kind: "speech", tip: [200, 440], size: 20 }));
+  made.push(await balloon(s, { box: [400, 250, 660, 400], words: "LUNCH...?", kind: "thought", tip: [440, 378], size: 20 }));
+  made.push(await balloon(s, { box: [690, 250, 950, 450], words: "WOOF!", kind: "shout", tip: [880, 420], font: "bangers", size: 36 }));
   const shout = made.at(-1)!;
   await s.select([shout]);
   await s.settle();

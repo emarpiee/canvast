@@ -376,6 +376,12 @@ async function balloon(s: Scene, b: Balloon, r?: Rec): Promise<string> {
     await s.select([id]);
     const tip = (await p.evaluate(() => window.__canvastDebug.balloonDots())).find((d) => d.part === "tip");
     if (tip) { if (r) await r.drag([tip.x, tip.y], b.tip, 8, 2); else await s.app.drag({ x: tip.x, y: tip.y }, { x: b.tip[0], y: b.tip[1] }, 5); }
+    // (a handle's drag can fall a little short: the rest, off camera)
+    for (let k = 0; k < 3; k++) {
+      const now = (await p.evaluate(() => window.__canvastDebug.balloonDots())).find((d) => d.part === "tip");
+      if (!now || Math.hypot(now.x - b.tip[0], now.y - b.tip[1]) < 4) break;
+      await s.app.drag({ x: now.x, y: now.y }, { x: b.tip[0], y: b.tip[1] }, 8);
+    }
   }
   // (painted and lettered with the balloon in the middle of the view, its chips clear of the top bar; no frame is taken meanwhile, the camera goes back after)
   await s.fit([id], 0.3);
@@ -406,13 +412,13 @@ test("comic", async ({ scene: s }) => {
   const { page: pg, panels, box } = await story(s);
   await balloon(s, { box: part(box[0]!, 0.03, 0.04, 0.7, 0.18), words: "SUNDAY IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 16 });
   await balloon(s, { box: part(box[1]!, 0.56, 0.06, 0.97, 0.32), words: "TWEET! TWEET!", kind: "speech", tip: at(box[1]!, 0.5, 0.44), size: 18 });
-  await balloon(s, { box: part(box[2]!, 0.56, 0.06, 0.96, 0.36), words: "LUNCH...?", kind: "thought", tip: at(box[2]!, 0.44, 0.3), size: 18 });
+  await balloon(s, { box: part(box[2]!, 0.56, 0.06, 0.96, 0.36), words: "LUNCH...?", kind: "thought", tip: at(box[2]!, 0.3, 0.4), size: 18 });
   const b = box[3]!;
   const r = new Rec(s, "comic");
   await r.quiet();
   await r.move(1200, 800);
   await r.hold(2);
-  await balloon(s, { box: part(b, 0.46, 0.03, 0.98, 0.42), words: "NOT TODAY!", kind: "shout", tip: at(b, 0.47, 0.48), font: "bangers", size: 26 }, r);
+  await balloon(s, { box: part(b, 0.46, 0.03, 0.98, 0.42), words: "NOT TODAY!", kind: "shout", tip: at(b, 0.4, 0.56), font: "bangers", size: 26 }, r);
   r.ptr = null;
   await r.hold(3);
   r.save({ page: await s.box([pg]), panel: await s.box([panels[3]!]) });
