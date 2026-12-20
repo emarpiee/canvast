@@ -640,6 +640,8 @@ test("tags, favourites, folders, notes and fields travel in archives and merge o
   // Into a fresh profile, twice: the second import merges and creates no second "Refs" or "Hands".
   const context = await browser.newContext();
   const q = await context.newPage();
+  q.on("console", (m) => console.log("TEMPCONSOLE", m.type(), m.text().slice(0, 400))); // TEMP
+  q.on("pageerror", (e) => console.log("TEMPPAGEERR", e.message, e.stack?.slice(0, 800))); // TEMP
   await q.setViewportSize({ width: 1280, height: 800 });
   await q.goto(APP_URL);
   await q.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
