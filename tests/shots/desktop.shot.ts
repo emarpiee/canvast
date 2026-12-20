@@ -47,7 +47,7 @@ test.beforeAll(async () => {
   await p.evaluate(() => { const s = window.__canvastDebug.setSetting; s("ui.names", "off"); s("ui.hue", 30); s("snap.grid", false); });
   // the project's references, into the folder's library and onto its cover canvas
   await p.getByTestId("view-assets").click();
-  await p.getByTestId("assets-import-input").setInputFiles(artFiles("colour-november_room", "grey-three_pears", "pencil-reader_with_book", "colour-yellow_pears").map((f) => resolve(ART_DIR, f)));
+  await p.getByTestId("assets-import-input").setInputFiles(artFiles("take-me-back-to-november-nft-20211101", "value_study-20231014", "random_sketch-20220819", "yellow_fruit-color_study-20240703").map((f) => resolve(ART_DIR, f)));
   await expect.poll(() => p.evaluate(async () => (await window.__canvastDebug.catalogEntries()).length), { timeout: 60_000 }).toBeGreaterThanOrEqual(4);
   const hashes = await p.evaluate(async () => ((await window.__canvastDebug.catalogEntries()) as unknown as Array<{ hash: string }>).map((e) => e.hash));
   await p.getByTestId("view-canvas").click();
@@ -87,7 +87,7 @@ test("desktop", async () => {
 test("trash", async () => {
   // (files deleted earlier, kept in the folder's .trash as the app keeps them)
   mkdirSync(join(ws, ".trash", "library", "images"), { recursive: true });
-  for (const f of artFiles("pencil-two_heads", "mspaint-sunglasses", "grey-four_heads")) copyFileSync(resolve(ART_DIR, f), join(ws, ".trash", "library", "images", f));
+  for (const f of artFiles("random_sketch-20220925", "ms_paint_sketch_3-20230608", "random_sketch-20241212")) copyFileSync(resolve(ART_DIR, f), join(ws, ".trash", "library", "images", f));
   await p.getByTestId("view-assets").click();
   await p.locator('[data-scope="trash"]').click();
   await p.getByTestId("trash-card").first().click();

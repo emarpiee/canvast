@@ -180,7 +180,7 @@ async function endText(s: Scene): Promise<void> {
 // ---------- 1. a reference board: three studies land, then a title and a note under each are written ----------
 test("refs", async ({ scene: s }) => {
   await s.fonts();
-  const art = await s.art("grey-sphere_on_cube", "grey-still_life_shapes", "grey-three_pears");
+  const art = await s.art("textire_study_20240608", "texture_study-20240608", "value_study-20231014");
   await s.canvas("Light on form");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.6, [0.5, 0.53]);
@@ -196,10 +196,11 @@ test("refs", async ({ scene: s }) => {
   const all = (await s.box(ids))!;
   await startText(s, all.minX, all.minY - 64, { size: 40, font: "cormorant garamond semibold", colour: "#efe6d2" });
   r.ptr = [all.minX, all.minY - 50];
-  await r.type("Light on form: three studies", 1);
+  await r.type("Texture and value studies", 1);
   await endText(s);
   await r.snap();
-  const notes = ["one light, one cast shadow", "the big shapes before the apple", "a dark ground, bright edges"];
+  // (under each, its title and year, from its file name)
+  const notes = ["Texture study, 2024", "Texture study, 2024", "Value study, 2023"];
   for (const [i, b] of boxes.entries()) {
     await startText(s, b.minX, b.maxY + 18, { size: 22, font: "caveat", colour: "#e8c27a" });
     r.ptr = [b.minX, b.maxY + 30];
@@ -208,13 +209,13 @@ test("refs", async ({ scene: s }) => {
   }
   r.ptr = null;
   await r.hold(3);
-  r.save({ boxes, files: artFiles("grey-sphere_on_cube", "grey-still_life_shapes", "grey-three_pears") });
+  r.save({ boxes, files: artFiles("textire_study_20240608", "texture_study-20240608", "value_study-20231014") });
 });
 
 // ---------- 2. a value study: a copy turned grey, contrast raised, flipped ----------
 test("values", async ({ scene: s }) => {
   await s.fonts();
-  const [h] = await s.art("colour-yellow_pears");
+  const [h] = await s.art("yellow_fruit-color_study-20240703");
   await s.canvas("Value study");
   const ids = await s.placeRow([h!, h!]);
   await s.fit(ids, 0.56, [0.42, 0.5]);
@@ -245,10 +246,10 @@ test("values", async ({ scene: s }) => {
   r.save({ boxes: [a, b] });
 });
 
-// ---------- 3. gesture lines over three standing figures ----------
+// ---------- 3. gesture lines over three sketches ----------
 test("draw", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 20 });
-  const art = await s.art("pencil-clipboard_sketch", "pencil-reader_with_book", "pencil-scribble_figure");
+  const art = await s.art("random_sketch-20240226", "random_sketch-20220819", "uncharted_ocean-20230424");
   await s.canvas("Gesture");
   const ids = await s.place(art);
   await s.select(ids);
@@ -314,7 +315,7 @@ test("pattern", async ({ scene: s }) => {
 });
 
 test("guides", async ({ scene: s }) => {
-  const [h] = await s.art("grey-three_pears");
+  const [h] = await s.art("value_study-20231014");
   await s.canvas("Composition");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.66, [0.42, 0.5]);
@@ -418,12 +419,9 @@ test("comic", async ({ scene: s }) => {
 });
 
 // ---------- 6. the Library: the collection in folders, searched as it is typed, then a card's info ----------
-const FOLDERS: Array<[string, string, string[]]> = [
-  ["f-pencil", "Pencil", ["pencil"]],
-  ["f-paint", "MS Paint", ["mspaint"]],
-  ["f-greys", "Digital greys", ["grey"]],
-  ["f-colour", "Digital colour", ["colour"]],
-];
+// (a folder for each year, from the date in each file's name)
+const FOLDERS: Array<[string, string, string[]]> = [...new Set(ART.map((a) => a.date.slice(0, 4)))].sort()
+  .map((y) => [`f-${y}`, y, ART.filter((a) => a.date.startsWith(y)).map((a) => a.file)]);
 test("library", async ({ scene: s }) => {
   const p = s.p;
   const hashes = await s.library(ART.map((a) => resolve("scripts/showcase/art", a.file)));
@@ -442,12 +440,12 @@ test("library", async ({ scene: s }) => {
   await r.at('[data-testid="assets-search"]');
   await q.click();
   r.down = true; await r.snap(); r.down = false;
-  await r.type("pears", 1);
+  await r.type("fruit", 1);
   await q.press("Enter");
   await s.settle(400);
   await r.hold(2);
-  const card = p.locator(`[data-testid="asset-card"][data-hash="${hashes[artFiles("colour-yellow_pears")[0]!]}"]`);
-  await r.at(`[data-testid="asset-card"][data-hash="${hashes[artFiles("colour-yellow_pears")[0]!]}"]`);
+  const card = p.locator(`[data-testid="asset-card"][data-hash="${hashes[artFiles("yellow_fruit-color_study-20240703")[0]!]}"]`);
+  await r.at(`[data-testid="asset-card"][data-hash="${hashes[artFiles("yellow_fruit-color_study-20240703")[0]!]}"]`);
   await card.click();
   r.down = true; await r.snap({}, 200); r.down = false;
   await r.hold(3);
@@ -455,45 +453,44 @@ test("library", async ({ scene: s }) => {
 });
 
 // ---------- 7. notes: a study note with properties, an embedded study and a [[link]] ----------
-const WAVE = artFiles("colour-yellow_pears")[0]!;
-const VILLAGE = artFiles("grey-three_pears")[0]!;
+const WAVE = artFiles("yellow_fruit-color_study-20240703")[0]!;
+const VILLAGE = artFiles("value_study-20231014")[0]!;
 const md = (name: string, text: string) => ({ name, mimeType: "text/markdown", buffer: Buffer.from(text) });
-const STUDY = md("Yellow pears - study notes.md", `---
+const STUDY = md("Yellow fruit, color study - notes.md", `---
 artist: "@emarpiee"
 date: 2024-07-03
-medium: Digital colour study
 status: studying
-tags: [study, colour]
+tags: [study, color]
 ---
-# Yellow pears: study notes
+# Yellow fruit, color study
 
-A colour study from life, *two pears on a table*, painted on 3 July 2024.
+A color study by @emarpiee, 3 July 2024.
 
 ![[${WAVE}]]
 
 ## What to look at
 
-- [x] One light from the left, warm on the pears
-- [ ] The cast shadow, cooler and softer as it goes
-- [ ] The light bounced back into the shadow side
+- [x] The big shapes first
+- [ ] The values, in greys
+- [ ] The edges, soft and hard
 
 > [!tip] Read the values first
-> The shadow side of the pears is close to the wall behind: squint before painting.
+> Squint before painting.
 
-> Compare the greys of [[Three pears - notes]].
+> Compare with [[Value study - notes]].
 `);
-const VILLAGE_NOTE = md("Three pears - notes.md", `---
+const VILLAGE_NOTE = md("Value study - notes.md", `---
 artist: "@emarpiee"
 date: 2023-10-14
 ---
-# Three pears
+# Value study
 
-The same subject a year earlier, in greys only: *three pears in a hard light* on a dark ground.
+A value study by @emarpiee, 14 October 2023.
 `);
 test("notes", async ({ scene: s }) => {
   const jpg = (f: string) => ({ name: f, mimeType: "image/jpeg", buffer: readFileSync(resolve("scripts/showcase/art", f)) });
   const h = await s.library([jpg(WAVE), jpg(VILLAGE), STUDY, VILLAGE_NOTE]);
-  await s.canvas("Pears study");
+  await s.canvas("Studies");
   const ids = await s.placeRow([h[WAVE]!, h[STUDY.name]!]);
   await s.fit(ids, 0.62, [0.36, 0.5]);
   const b = (await s.box([ids[1]!]))!;
@@ -535,7 +532,7 @@ test("notes", async ({ scene: s }) => {
 // ---------- Activity: what was done, folded and run again ----------
 test("activity", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 220 });
-  const art = await s.art("colour-yellow_pears", "colour-cowboy", "grey-sphere_on_cube");
+  const art = await s.art("yellow_fruit-color_study-20240703", "random_sketch-color_study-20240707", "textire_study_20240608");
   await s.canvas("Moodboard");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.5, [0.36, 0.55]);
@@ -579,19 +576,19 @@ test("endless", async ({ scene: s }) => {
   test.setTimeout(900_000);
   await s.fonts();
   const p = s.p;
-  const horses = await s.art("grey-sphere_on_cube", "grey-still_life_shapes", "grey-three_pears");
-  const dancers = await s.art("pencil-clipboard_sketch", "pencil-reader_with_book", "pencil-scribble_figure");
-  const [bird] = await s.art("pencil-pumpkin_reaper");
-  const [plants1, plants2] = await s.art("colour-figure_sheet", "colour-heads_sheet");
+  const horses = await s.art("textire_study_20240608", "texture_study-20240608", "value_study-20231014");
+  const dancers = await s.art("random_sketch-20240226", "random_sketch-20220819", "uncharted_ocean-20230424");
+  const [bird] = await s.art("holloween_art-20221101");
+  const [plants1, plants2] = await s.art("sketch-20250220", "sketch-20250525");
   await s.canvas("The project");
   const cam0 = await p.evaluate(() => window.__canvastDebug.camera());
   const from = async (dx: number, dy: number): Promise<void> => { await p.evaluate((c) => window.__canvastDebug.setCamera(c), cam0); await s.pan(dx, dy); };
-  // four corners round an empty middle: studies of light, figures with gesture lines, a comic page, colour sketches
+  // four corners round an empty middle: texture and value studies, sketches with gesture lines, a comic page, two sketches
   await from(-1500, -900);
   const hIds = await s.placeRow(horses);
   await s.fit(hIds, 0.6);
   const hb = (await s.box(hIds))!;
-  await s.text(hb.minX, hb.minY - 64, "Light on form: three studies", { size: 40, font: "cormorant garamond semibold", colour: "#efe6d2" });
+  await s.text(hb.minX, hb.minY - 64, "Texture and value studies", { size: 40, font: "cormorant garamond semibold", colour: "#efe6d2" });
   await from(1500, -900);
   const dIds = await s.placeRow(dancers);
   await s.fit(dIds, 0.7);
@@ -611,7 +608,7 @@ test("endless", async ({ scene: s }) => {
   const pIds = await s.placeRow([plants1!, plants2!]);
   await s.fit(pIds, 0.6);
   const pb = (await s.box(pIds))!;
-  await s.text(pb.minX, pb.maxY + 20, "colour sketches: figures and heads", { size: 26, font: "caveat", colour: "#e8c27a" });
+  await s.text(pb.minX, pb.maxY + 20, "two sketches, 2025", { size: 26, font: "caveat", colour: "#e8c27a" });
   // the overview, then 24 levels down into its empty middle, where the bird is placed
   await s.fit(undefined, 0.84);
   const overview = await p.evaluate(() => window.__canvastDebug.camera());
@@ -619,7 +616,7 @@ test("endless", async ({ scene: s }) => {
   const DEEP = 24;
   await p.evaluate(([c, x, y]) => window.__canvastDebug.setCamera({ ...(c as object), cx: x, cy: y } as never), [overview, centre.x, centre.y] as const);
   // a picture every 6 levels, each in the middle of the one above it: the dive passes through them
-  const [horse, dancer] = await s.art("grey-three_pears", "pencil-reader_with_book");
+  const [horse, dancer] = await s.art("value_study-20231014", "random_sketch-20220819");
   const nested = [plants1!, horse!, dancer!];
   for (const [k, h] of nested.entries()) {
     for (let i = 0; i < 6; i += 3) { await p.evaluate(() => window.__canvastDebug.jump(3)); await s.settle(60); }
@@ -634,7 +631,7 @@ test("endless", async ({ scene: s }) => {
   const [bId] = await s.place([bird!]);
   await s.fit([bId!], 0.62, [0.5, 0.47]);
   const bb = (await s.box([bId!]))!;
-  await s.text(bb.minX, bb.maxY + 18, "a pumpkin-head reaper: 24 levels below the board", { size: 24, font: "caveat", colour: "#e8c27a" });
+  await s.text(bb.minX, bb.maxY + 18, "Halloween art: 24 levels below the board", { size: 24, font: "caveat", colour: "#e8c27a" });
   await s.select([]);
   // camera on the bird's centre: every zoom step keeps it in the middle
   const r = new Rec(s, "endless");
@@ -657,7 +654,7 @@ test("endless", async ({ scene: s }) => {
 // ---------- crop: the right edge pulled in, live ----------
 test("crop", async ({ scene: s }) => {
   await look(s, { theme: "light", hue: 25 });
-  const [h] = await s.art("grey-four_heads");
+  const [h] = await s.art("random_sketch-20241212");
   await s.canvas("Crop");
   const [id] = await s.place([h!]);
   await s.fit([id!], 0.62);
@@ -677,7 +674,7 @@ test("crop", async ({ scene: s }) => {
 // ---------- auto layout: a pile of eight becomes a grid ----------
 test("autolayout", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 210 });
-  const art = await s.art("grey-sphere_on_cube", "grey-still_life_shapes", "grey-three_pears", "pencil-clipboard_sketch", "pencil-reader_with_book", "pencil-scribble_figure", "colour-yellow_pears", "colour-cowboy");
+  const art = await s.art("textire_study_20240608", "texture_study-20240608", "value_study-20231014", "random_sketch-20240226", "random_sketch-20220819", "uncharted_ocean-20230424", "yellow_fruit-color_study-20240703", "random_sketch-color_study-20240707");
   await s.canvas("Studies");
   const ids = await s.place(art);
   await s.fit(ids, 0.42);
@@ -716,7 +713,7 @@ test("autolayout", async ({ scene: s }) => {
 // ---------- adjustment shapes: a shape with no fill pixelates and blurs what is under it ----------
 test("adjust", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 300 });
-  const [art] = await s.art("colour-cowboy");
+  const [art] = await s.art("random_sketch-color_study-20240707");
   await s.canvas("Adjust");
   const ids = await s.place([art!]);
   await s.fit(ids, 0.66);
@@ -781,8 +778,8 @@ test("shapes", async ({ scene: s }) => {
 // ---------- a mask: an oval drawn over a study, then used as its mask ----------
 test("mask", async ({ scene: s }) => {
   await look(s, { theme: "light", hue: 95 });
-  const [h] = await s.art("colour-yellow_pears");
-  await s.canvas("Pears");
+  const [h] = await s.art("yellow_fruit-color_study-20240703");
+  await s.canvas("Studies");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.66);
   const b = (await s.box([pic!]))!;
@@ -830,10 +827,10 @@ test("gradient", async ({ scene: s }) => {
   r.save();
 });
 
-// ---------- the colour picker: a swatch matched to the pears, colour by colour ----------
+// ---------- the colour picker: a swatch matched to a color study, colour by colour ----------
 test("picker", async ({ scene: s }) => {
   await look(s, { theme: "light", hue: 220 });
-  const [h] = await s.art("colour-yellow_pears");
+  const [h] = await s.art("yellow_fruit-color_study-20240703");
   await s.canvas("Matching");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.5, [0.35, 0.5]);
@@ -887,7 +884,7 @@ test("viewer", async ({ scene: s }) => {
   const hashes = await s.library(ART.map((a) => resolve("scripts/showcase/art", a.file)));
   await p.getByTestId("view-assets").click();
   await s.settle(600);
-  const sel = `[data-testid="asset-card"][data-hash="${hashes[artFiles("colour-yellow_pears")[0]!]}"]`;
+  const sel = `[data-testid="asset-card"][data-hash="${hashes[artFiles("yellow_fruit-color_study-20240703")[0]!]}"]`;
   const r = new Rec(s, "viewer");
   await r.quiet();
   await r.move(1000, 700);
@@ -936,7 +933,7 @@ const HANDOUT = pdf([
     ["Squint at the set-up until the colours drop away. What is left", "is a few big masses of light and dark: paint those first."],
     ["Keep the shadow side in one value. Detail in the dark", "reads as noise from across the room."],
   ] },
-  { title: "Warm light, cool shadow", colour: "0.85 0.65 0.18", figure: "A swatch of a pear's lit side, warm and bright.", text: [
+  { title: "Warm light, cool shadow", colour: "0.85 0.65 0.18", figure: "A warm, bright swatch of a lit side.", text: [
     ["Under one warm lamp, the lit side of an object turns warmer", "and the shadow side cooler, with no colour added to either."],
     ["Mixing the shadow, cool the lit colour and darken it a little,", "rather than adding black."],
   ] },
@@ -1023,15 +1020,15 @@ test("export", async ({ scene: s }) => {
 // ---------- privacy: drawings hidden from the Library one by one, then the workspace locked and opened with its password ----------
 test("hide", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 300 });
-  const hs = await s.art("mspaint", "colour-yellow_pears", "colour-cowboy", "grey-three_pears", "pencil-reader_with_book", "grey-sphere_on_cube");
-  const files = artFiles("mspaint", "colour-yellow_pears", "colour-cowboy", "grey-three_pears", "pencil-reader_with_book", "grey-sphere_on_cube");
+  const hs = await s.art("ms_paint_sketch_5-20230613", "ms_paint_sketch_4-20230609", "ms_paint_sketch_3-20230608", "yellow_fruit-color_study-20240703", "random_sketch-color_study-20240707", "value_study-20231014", "random_sketch-20220819", "textire_study_20240608");
+  const files = artFiles("ms_paint_sketch_5-20230613", "ms_paint_sketch_4-20230609", "ms_paint_sketch_3-20230608", "yellow_fruit-color_study-20240703", "random_sketch-color_study-20240707", "value_study-20231014", "random_sketch-20220819", "textire_study_20240608");
   await s.p.getByTestId("view-assets").click();
   await s.settle(600);
   const r = new Rec(s, "hide");
   await r.quiet();
   await r.move(1100, 700);
   await r.hold(1);
-  for (const f of artFiles("mspaint")) {
+  for (const f of artFiles("ms_paint_sketch_5-20230613", "ms_paint_sketch_4-20230609", "ms_paint_sketch_3-20230608")) {
     const card = s.p.locator(`[data-testid="asset-card"][data-hash="${hs[files.indexOf(f)]}"]`);
     await r.at(`[data-testid="asset-card"][data-hash="${hs[files.indexOf(f)]}"]`);
     await card.click();
@@ -1071,12 +1068,12 @@ test("lock", async ({ scene: s }) => {
 // ---------- make it yours: the same board through the theme colours, dark and light ----------
 test("themes", async ({ scene: s }) => {
   await s.fonts();
-  const art = await s.art("grey-sphere_on_cube", "grey-still_life_shapes", "grey-three_pears");
+  const art = await s.art("textire_study_20240608", "texture_study-20240608", "value_study-20231014");
   await s.canvas("Light on form");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.6, [0.5, 0.53]);
   const all = (await s.box(ids))!;
-  await s.text(all.minX, all.minY - 64, "Light on form: three studies", { size: 40, font: "cormorant garamond semibold", colour: "#c9b27a" });
+  await s.text(all.minX, all.minY - 64, "Texture and value studies", { size: 40, font: "cormorant garamond semibold", colour: "#c9b27a" });
   await s.select([ids[1]!]);
   const r = new Rec(s, "themes");
   await r.quiet();
@@ -1098,7 +1095,7 @@ test.describe(() => {
   test("photocraft", async ({ scene: s }) => {
     test.setTimeout(480_000);
     await look(s, { theme: "dark", hue: 30 });
-    const [horse] = await s.art("colour-yellow_pears");
+    const [horse] = await s.art("yellow_fruit-color_study-20240703");
     await s.canvas("Studies");
     const [id] = await s.place([horse!]);
     await s.fit([id!], 0.62);

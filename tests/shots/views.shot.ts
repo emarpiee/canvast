@@ -183,15 +183,15 @@ test("import-choice", async ({ scene: s }) => {
 
 test("zip-view", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 300 });
-  // (a pack of studies as one sends it: four pencil portraits and a note on where they come from)
-  const art = ["pencil-portrait_scarf.jpg", "pencil-portrait_chin.jpg", "pencil-portrait_beard.jpg", "pencil-curly_profile.jpg"];
+  // (a pack of studies as one sends it: four studies of 2022 and a note on where they come from)
+  const art = ["timofei_rudenko-value_study-20220317.jpg", "andrew_licout-value_study-20220507.jpg", "oscar_isaac-value_study-20220511.jpg", "random_sketch-20220930.jpg"];
   const zip = await writeZip([
-    ...art.map((f) => ({ name: `portraits/${f.replace(/^pencil-/, "")}`, data: new Blob([new Uint8Array(readFileSync(resolve("scripts/showcase/art", f)))]) })),
-    { name: "portraits/sources.txt", data: new Blob(["Pencil portrait studies by @emarpiee, 2022."]) },
+    ...art.map((f) => ({ name: `studies-2022/${f}`, data: new Blob([new Uint8Array(readFileSync(resolve("scripts/showcase/art", f)))]) })),
+    { name: "studies-2022/sources.txt", data: new Blob(["Studies by @emarpiee, 2022."]) },
   ]);
-  await s.library([{ name: "pencil_portrait_studies.zip", mimeType: "application/zip", buffer: Buffer.from(await zip.arrayBuffer()) }]);
+  await s.library([{ name: "studies_2022.zip", mimeType: "application/zip", buffer: Buffer.from(await zip.arrayBuffer()) }]);
   await s.p.getByTestId("view-assets").click();
-  await s.p.locator('[data-testid="asset-card"][data-name="pencil_portrait_studies.zip"]').dblclick();
+  await s.p.locator('[data-testid="asset-card"][data-name="studies_2022.zip"]').dblclick();
   await expect(s.p.getByTestId("archive-view")).toBeVisible();
   const row = s.p.getByTestId("archive-row");
   await expect(row.first()).toBeVisible();

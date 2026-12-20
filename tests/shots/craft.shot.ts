@@ -156,7 +156,7 @@ test("perspective", async ({ scene: s }) => {
 
 test("trace", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 40 });
-  const [h] = await s.art("colour-yellow_pears");
+  const [h] = await s.art("yellow_fruit-color_study-20240703");
   await s.canvas("Trace");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.32, [0.18, 0.5]);
@@ -178,7 +178,7 @@ test("trace", async ({ scene: s }) => {
 
 test("light-print", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 40 });
-  const [h] = await s.art("colour-cowboy");
+  const [h] = await s.art("random_sketch-color_study-20240707");
   await s.canvas("Light and print");
   const [still] = await s.svg(STILL, [440, 450], true);
   // one light from the upper left: the ball and the box shaded, their shadows away from it
@@ -293,7 +293,7 @@ test("styles-modes", async ({ scene: s }) => {
 
 test("styles-usage", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 230 });
-  const [h] = await s.art("colour-november_room");
+  const [h] = await s.art("take-me-back-to-november-nft-20211101");
   await s.canvas("Palette");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.45, [0.62, 0.5]);
@@ -327,7 +327,7 @@ test("picker-layouts", async ({ scene: s }) => {
 
 test("eyedropper", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 40 });
-  const [h] = await s.art("colour-cowboy");
+  const [h] = await s.art("random_sketch-color_study-20240707");
   await s.canvas("Pick a colour");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.55, [0.25, 0.5]);
@@ -367,7 +367,7 @@ test("vector-tools", async ({ scene: s }) => {
 
 test("view-turn", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 200 });
-  const [h] = await s.art("grey-bearded_figure");
+  const [h] = await s.art("sketch-20250218-0001");
   await s.canvas("Check the drawing");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.62);
@@ -419,8 +419,8 @@ test("film", async ({ scene: s }) => {
 
 test("isolate", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 300 });
-  const art = await s.art("pencil-portrait_scarf", "pencil-portrait_chin", "pencil-portrait_beard", "pencil-curly_profile");
-  await s.canvas("Portraits");
+  const art = await s.art("timofei_rudenko-value_study-20220317", "andrew_licout-value_study-20220507", "oscar_isaac-value_study-20220511", "random_sketch-20220930");
+  await s.canvas("Studies");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.8);
   await s.select([ids[1]!]);
@@ -447,8 +447,8 @@ test("adjust-surface", async ({ scene: s }) => {
 
 test("layers-follow", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 20 });
-  const art = await s.art("colour-figure_sheet", "colour-heads_sheet", "colour-cowboy", "colour-yellow_pears", "colour-moustache_portrait", "colour-bucket_hat");
-  await s.canvas("Colour studies");
+  const art = await s.art("sketch-20250220", "sketch-20250525", "random_sketch-color_study-20240707", "yellow_fruit-color_study-20240703", "jurko_bohun-color_study-20241021", "johnny_depp-color_study-20240710");
+  await s.canvas("Studies");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.55, [0.4, 0.5]);
   await s.p.getByRole("button", { name: "Layers panel", exact: true }).click();

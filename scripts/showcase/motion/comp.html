@@ -157,7 +157,7 @@ html, body { background: #000; overflow: hidden; }
       <div class="tag" style="left:300px;top:250px">Reference board</div>
       <div class="tag" style="left:1320px;top:250px">Gesture drawing</div>
       <div class="tag" style="left:300px;top:760px">Comic page</div>
-      <div class="tag" style="left:1320px;top:760px">Colour sketches</div>
+      <div class="tag" style="left:1320px;top:760px">Sketches</div>
       <div class="lvl">0 levels down</div>
       <div class="zoom"><small>ZOOM</small><b>×1</b></div>
       <div class="no"><div><span class="mask">No edges.</span></div><div><span class="mask">No limit.</span></div></div>
@@ -199,9 +199,9 @@ html, body { background: #000; overflow: hidden; }
 const FOOT = new URLSearchParams(location.search).get('foot') || '../../../docs/media/footage';
 const RING_D = 'M24.2 14.667H39.801A9.533 9.533 0 0 1 49.334 24.2V39.801A9.533 9.533 0 0 1 39.801 49.334H24.2A9.533 9.533 0 0 1 14.667 39.801V24.2A9.533 9.533 0 0 1 24.2 14.667ZM30.093 24.2H38.24A5.893 5.893 0 0 1 44.133 30.093V38.24A5.893 5.893 0 0 1 38.24 44.133H30.093A5.893 5.893 0 0 1 24.2 38.24V30.093A5.893 5.893 0 0 1 30.093 24.2Z';
 document.querySelectorAll('path.ring').forEach((p) => p.setAttribute('d', RING_D));
-const ART = ['colour-yellow_pears', 'grey-three_pears', 'pencil-reader_with_book', 'colour-cowboy', 'mspaint-beanie_smoker', 'colour-figure_sheet',
-  'grey-sphere_on_cube', 'pencil-pumpkin_reaper', 'colour-heads_sheet', 'grey-two_elders', 'pencil-scribble_figure', 'grey-still_life_shapes',
-  'mspaint-horned_figure', 'pencil-clipboard_sketch', 'grey-four_heads', 'colour-november_room', 'pencil-two_heads', 'grey-bearded_figure'].map((n) => `../art/${n}.jpg`);
+const ART = ['yellow_fruit-color_study-20240703', 'value_study-20231014', 'random_sketch-20220819', 'random_sketch-color_study-20240707', 'ms_paint_sketch_5-20230613', 'sketch-20250220',
+  'textire_study_20240608', 'holloween_art-20221101', 'sketch-20250525', 'random_sketch-20241213-0001', 'uncharted_ocean-20230424', 'texture_study-20240608',
+  'ms_paint_sketch_4-20230609', 'random_sketch-20240226', 'random_sketch-20241212', 'take-me-back-to-november-nft-20211101', 'random_sketch-20220925', 'sketch-20250218-0001'].map((n) => `../art/${n}.jpg`);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, f) => a + (b - a) * f;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];

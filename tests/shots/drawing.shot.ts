@@ -35,7 +35,7 @@ async function shape(s: Scene, kind: string, from: [number, number], to: [number
 
 test("pen", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 20 });
-  const art = await s.art("pencil-scribble_figure", "pencil-pumpkin_reaper", "pencil-reader_with_book");
+  const art = await s.art("uncharted_ocean-20230424", "holloween_art-20221101", "random_sketch-20220819");
   await s.canvas("Gesture");
   const ids = await s.place(art);
   await s.select(ids);
@@ -114,7 +114,7 @@ test("nodes", async ({ scene: s }) => {
 test("mask", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 95 });
   await s.fonts();
-  const [h] = await s.art("pencil-curly_profile");
+  const [h] = await s.art("random_sketch-20220930");
   await s.canvas("Cameo");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.6);
@@ -124,7 +124,7 @@ test("mask", async ({ scene: s }) => {
   await s.select(await s.ids());
   await maskWith(s.p, "clipmask");
   await s.select([]);
-  const label = await s.text(cx - rx, cy - ry - 52, "Curly-haired man in profile, pencil, 2022", { size: 24, font: "cormorant garamond semibold italic", colour: "#3b3428" });
+  const label = await s.text(cx - rx, cy - ry - 52, "Random sketch, 2022", { size: 24, font: "cormorant garamond semibold italic", colour: "#3b3428" });
   await s.select((await s.ids()).filter((i) => i !== label));
   await s.p.locator('[data-ctx="maskmenu"]').click();
   await s.shot("mask", await s.around({ objects: await s.ids(), els: [".pop-menu"], pad: 30 }));
@@ -159,7 +159,7 @@ test("pattern", async ({ scene: s }) => {
 
 test("guides", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 200 });
-  const [h] = await s.art("grey-three_pears");
+  const [h] = await s.art("value_study-20231014");
   await s.canvas("Composition");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.62, [0.42, 0.5]);
@@ -179,7 +179,7 @@ test("guides", async ({ scene: s }) => {
 
 test("palette", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 220 });
-  const [h] = await s.art("colour-november_room");
+  const [h] = await s.art("take-me-back-to-november-nft-20211101");
   await s.canvas("Palette");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.5, [0.6, 0.5]);
@@ -196,7 +196,7 @@ test("palette", async ({ scene: s }) => {
 
 test("colour-picker", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 220 });
-  const [h] = await s.art("colour-cowboy");
+  const [h] = await s.art("random_sketch-color_study-20240707");
   await s.canvas("Matching");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.5, [0.35, 0.5]);
@@ -214,7 +214,7 @@ test("path-tools", async ({ scene: s }) => {
   await s.canvas("Cover");
   // (a vector curve to set the words on: a path, not a pen stroke)
   const [path] = await s.svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200"><path d="M10 170 C 160 20, 440 20, 590 150" fill="none" stroke="#8fb3ff" stroke-width="3"/></svg>`, [720, 420], true);
-  const t = await s.text(470, 600, "Take me back to November", { size: 34, font: "cormorant garamond semibold", colour: "#f2efe8" });
+  const t = await s.text(470, 600, "Midnight walk", { size: 34, font: "cormorant garamond semibold", colour: "#f2efe8" });
   await s.select([path!, t]);
   await pathWith(s.p, "onpath");
   await s.select([t]);
@@ -225,7 +225,7 @@ test("path-tools", async ({ scene: s }) => {
 test("text-on-path", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 200 });
   await s.fonts();
-  const [h] = await s.art("grey-three_pears");
+  const [h] = await s.art("value_study-20231014");
   await s.canvas("Cover");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.5, [0.5, 0.6]);
@@ -234,7 +234,7 @@ test("text-on-path", async ({ scene: s }) => {
   const w = b.maxX - b.minX;
   const [arch] = await s.svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 160"><path d="M10 150 C 150 10, 450 10, 590 150" fill="none" stroke="#7d93b8" stroke-width="2"/></svg>`, [(b.minX + b.maxX) / 2, b.minY - 70], true);
   await s.fit([pic!, arch!], 0.62, [0.5, 0.55]);
-  const t = await s.text(b.minX, b.maxY + 60, "THREE PEARS", { size: 40, font: "bangers", colour: "#f2efe8" });
+  const t = await s.text(b.minX, b.maxY + 60, "VALUE STUDY", { size: 40, font: "bangers", colour: "#f2efe8" });
   await s.select([arch!, t]);
   await pathWith(s.p, "onpath");
   await s.select([t]);
@@ -256,7 +256,7 @@ test("text-on-path", async ({ scene: s }) => {
 
 test("pen-stabilizer", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 20, pattern: "dots" });
-  const [h] = await s.art("pencil-portrait_beard");
+  const [h] = await s.art("oscar_isaac-value_study-20220511");
   await s.canvas("Contour");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.55, [0.4, 0.5]);

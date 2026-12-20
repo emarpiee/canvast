@@ -46,7 +46,7 @@ async function studio(s: Scene): Promise<void> {
   await op("newBoard");
   const refs = (await tree()).at(-1)!;
   await op("renameBoard", refs.id, "References");
-  await fill(refs.id, ["Portraits", "Still lifes"]);
+  await fill(refs.id, ["Value studies", "Color studies"]);
 }
 
 test("hero", async ({ scene: s }) => {
@@ -86,11 +86,11 @@ test("switcher", async ({ scene: s }) => {
 
 test("bookmarks", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 40 });
-  const art = await s.art("pencil-reader_with_book", "grey-three_pears", "colour-cowboy", "colour-november_room");
+  const art = await s.art("random_sketch-20220819", "value_study-20231014", "random_sketch-color_study-20240707", "take-me-back-to-november-nft-20211101");
   await s.canvas("References");
   const ids = await s.placeRow(art, 400);
-  // (each view kept under a name that says what to look at there)
-  const names = ["Reader: the hands", "Pears: cast shadow", "Cowboy: hat brim", "Room: the window light"];
+  // (each view kept under its study's title, from the file name)
+  const names = ["Random sketch", "Value study", "Random sketch, color study", "Take me back to November, NFT"];
   for (const [i, id] of ids.entries()) {
     await s.fit([id], 0.6);
     await bookmarks(s, true);
@@ -104,26 +104,26 @@ test("bookmarks", async ({ scene: s }) => {
 
 test("canvas-search", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 160 });
-  const art = await s.art("colour-figure_sheet", "grey-beanie_figures", "grey-bearded_figure", "pencil-scribble_figure", "pencil-portrait_beard", "grey-three_pears", "colour-cowboy");
+  const art = await s.art("sketch-20250220", "sketch-20250525", "sketch-20250218-0001", "random_sketch-20220819", "oscar_isaac-value_study-20220511", "value_study-20231014", "yellow_fruit-color_study-20240703");
   await s.canvas("Studies");
   const ids = await s.placeRow(art);
   await s.select(ids.slice(0, 4));
   await s.p.getByRole("button", { name: "Tags panel", exact: true }).click();
-  await s.p.getByLabel("Add a tag to the selection").fill("gesture");
+  await s.p.getByLabel("Add a tag to the selection").fill("sketch");
   await s.p.keyboard.press("Enter");
   await s.p.getByRole("button", { name: "Tags panel", exact: true }).click();
   await s.select([]);
   await s.fit(ids, 0.8);
   await s.p.locator("#canvas").focus();
   await s.p.keyboard.press("Control+f");
-  await s.p.keyboard.type("#gesture");
+  await s.p.keyboard.type("#sketch");
   await s.settle(600);
   await s.shot("canvas-search");
 });
 
 test("command-palette", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 178 });
-  const art = await s.art("colour-november_room");
+  const art = await s.art("take-me-back-to-november-nft-20211101");
   await s.canvas("Refs");
   const [id] = await s.place(art);
   await s.fit([id!], 0.6);
@@ -158,7 +158,7 @@ test("ai-agents", async ({ scene: s }) => {
 
 // (an AI agent at work, as a real link shows it: agentRun answers through the link's own code, so its pointer, the button and the list are drawn)
 const agentScene = async (s: Parameters<Parameters<typeof test>[2]>[0]["scene"]): Promise<string[]> => {
-  const art = await s.art("colour-yellow_pears", "colour-november_room");
+  const art = await s.art("yellow_fruit-color_study-20240703", "take-me-back-to-november-nft-20211101");
   await s.canvas("Moodboard");
   const placed = await s.placeRow(art);
   await s.fit(placed, 0.6, [0.5, 0.42]);
@@ -172,7 +172,7 @@ test("agent-pointer", async ({ scene: s }) => {
   const placed = await agentScene(s);
   const box = await s.box(placed);
   // the agent labels the references it was asked to sort: a note under them, in its own words
-  const r = (await s.p.evaluate(({ x, y }) => window.__canvastDebug.agentRun("item.create", { kind: "text", x, y, w: 420, text: "Warm light from the left; keep the shadows cool" }), { x: (box!.minX + box!.maxX) / 2 - 210, y: box!.maxY + 28 })) as { ok: boolean; made?: string[] };
+  const r = (await s.p.evaluate(({ x, y }) => window.__canvastDebug.agentRun("item.create", { kind: "text", x, y, w: 420, text: "Compare the values of these two studies" }), { x: (box!.minX + box!.maxX) / 2 - 210, y: box!.maxY + 28 })) as { ok: boolean; made?: string[] };
   expect(r.ok).toBe(true);
   // (the person's own selection cleared, so the text's bar is not over the picture; the pointer stays on what the agent made)
   await s.p.evaluate(() => window.__canvastDebug.runCommand("select.none"));
@@ -209,7 +209,7 @@ test("agent-control", async ({ scene: s }) => {
 // (what an artist did on a mood board: tagged the studies, mirrored one, and made three copies of it by a key for value studies)
 test("activity", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 220 });
-  const art = await s.art("grey-three_pears", "colour-yellow_pears", "colour-cowboy");
+  const art = await s.art("value_study-20231014", "yellow_fruit-color_study-20240703", "random_sketch-color_study-20240707");
   await s.canvas("Moodboard");
   const placed = await s.placeRow(art);
   await s.fit(placed, 0.55, [0.3, 0.5]);
@@ -258,7 +258,7 @@ test("shortcuts", async ({ scene: s }) => {
 
 test("info-bar", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 178 });
-  const art = await s.art("colour-yellow_pears", "colour-november_room");
+  const art = await s.art("yellow_fruit-color_study-20240703", "take-me-back-to-november-nft-20211101");
   await s.canvas("Refs");
   await s.placeRow(art);
   await s.p.evaluate(() => window.__canvastDebug.setSetting("ui.info", "technical"));
@@ -275,7 +275,7 @@ test("storage", async ({ scene: s }) => {
 
 test("advanced-export", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 210 });
-  const hs = await s.art("colour");
+  const hs = await s.art("johnny_depp-color_study-20240710", "random_sketch-color_study-20240707", "wild_rift-paint_your_poro-event-20241220", "sketch-20250220", "sketch-20250525", "jurko_bohun-color_study-20241021", "take-me-back-to-november-nft-20211101", "yellow_fruit-color_study-20240703");
   await s.p.getByTestId("save-status").click();
   await s.p.getByTestId("set-export-advanced").click();
   await expect(s.p.getByTestId("advanced-export")).toBeVisible();
@@ -294,7 +294,7 @@ test("delete-all", async ({ scene: s }) => {
 
 test("take-over", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 178 });
-  const art = await s.art("grey-three_pears", "colour-yellow_pears");
+  const art = await s.art("value_study-20231014", "yellow_fruit-color_study-20240703");
   await s.canvas("Refs");
   await s.placeRow(art);
   await s.fit();
@@ -310,7 +310,7 @@ test("take-over", async ({ scene: s }) => {
 
 test("export", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 220 });
-  const art = await s.art("mspaint-horned_figure", "mspaint-sunglasses", "mspaint-beanie_smoker", "pencil-scribble_figure");
+  const art = await s.art("ms_paint_sketch_4-20230609", "ms_paint_sketch_3-20230608", "ms_paint_sketch_5-20230613", "uncharted_ocean-20230424");
   await s.canvas("Page 1");
   const ids = await s.place(art);
   await s.fit(ids, 0.6);
@@ -330,7 +330,7 @@ test("export", async ({ scene: s }) => {
 
 test("export-each", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 220 });
-  const art = await s.art("colour-cowboy", "colour-moustache_portrait", "colour-bucket_hat", "colour-yellow_pears");
+  const art = await s.art("random_sketch-color_study-20240707", "jurko_bohun-color_study-20241021", "johnny_depp-color_study-20240710", "yellow_fruit-color_study-20240703");
   await s.canvas("Panels");
   const ids = await s.placeRow(art);
   await s.select(ids);

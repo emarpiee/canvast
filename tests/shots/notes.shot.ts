@@ -1,50 +1,47 @@
-// README pictures of "Notes": an artist's notes on a colour study, with its facts as properties, the study embedded, a checklist of what
-// to look at and a plan for the next one; a second note it links to; and the note as a card beside the study on a canvas (manifest.ts).
+// README pictures of "Notes": an artist's notes on a color study, with its facts (from its file name) as properties, the study embedded,
+// a checklist of what to look at and a plan for the next one; a second note it links to; and the note as a card beside the study on a canvas (manifest.ts).
 import { resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { test, expect, artFiles, type Scene } from "./scene";
 
-const PEARS = artFiles("colour-yellow_pears")[0]!;
-const GREYS = artFiles("grey-three_pears")[0]!;
+const PEARS = artFiles("yellow_fruit-color_study-20240703")[0]!;
+const GREYS = artFiles("value_study-20231014")[0]!;
 const md = (name: string, text: string) => ({ name, mimeType: "text/markdown", buffer: Buffer.from(text) });
-const STUDY = md("Yellow pears - study notes.md", `---
+const STUDY = md("Yellow fruit, color study - notes.md", `---
 artist: "@emarpiee"
 date: 2024-07-03
-medium: Digital colour study
-subject: Two pears on a table
 status: studying
-tags: [study, colour]
+tags: [study, color]
 ---
-# Yellow pears: study notes
+# Yellow fruit, color study
 
-A colour study from life, *two pears on a table*, painted on 3 July 2024.
+A color study by @emarpiee, 3 July 2024.
 
 ![[${PEARS}]]
 
 ## What to look at
 
-- [x] One light from the left, warm on the pears
-- [ ] The cast shadow, cooler and softer as it goes
-- [ ] The light bounced back into the pears' shadow side
+- [x] The big shapes first
+- [ ] The values, in greys
+- [ ] The edges, soft and hard
 
 ## Next study
 
 | Pass | Tool | Aim |
 | --- | --- | --- |
-| 1 | Pen | the two big shapes and their shadow |
-| 2 | Shapes | the table edge and the wall |
+| 1 | Pen | the big shapes |
+| 2 | Shapes | the background |
 | 3 | Adjust | a greyscale copy to read the values |
 
-> Compare the greys of [[Three pears - notes]].
+> Compare with [[Value study - notes]].
 `);
-const GREYS_NOTE = md("Three pears - notes.md", `---
+const GREYS_NOTE = md("Value study - notes.md", `---
 artist: "@emarpiee"
 date: 2023-10-14
-medium: Digital value study
 ---
-# Three pears
+# Value study
 
-The same subject a year earlier, in greys only: *three pears in a hard light* on a dark ground.
+A value study by @emarpiee, 14 October 2023.
 `);
 
 async function notes(s: Scene): Promise<{ card: (n: string) => ReturnType<Scene["p"]["locator"]>; h: Record<string, string> }> {
@@ -87,7 +84,7 @@ test("notes-panel", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 200 });
   const { h } = await notes(s);
   await s.p.getByTestId("view-canvas").click();
-  await s.canvas("Pears study");
+  await s.canvas("Studies");
   const ids = await s.placeRow([h[PEARS]!, h[STUDY.name]!]);
   await s.fit(ids, 0.6, [0.36, 0.5]);
   const b = (await s.box([ids[1]!]))!;
@@ -113,21 +110,21 @@ test("notes-repair", async ({ scene: s }) => {
 });
 
 // The notes editor's own features, each in a note an artist would keep (manifest.ts says what each shows).
-const PALETTE = md("Yellow pears palette.md", `# Yellow pears palette
+const PALETTE = md("Palette for the next study.md", `# Palette for the next study
 
-The study's colours, for the next painting and for the board's swatches.
+Colours to try, for the next painting and for the board's swatches.
 
 \`\`\`css
 :root {
-  --pear-yellow: #d9a62e;
-  --shadow-olive: #6b5a2a;
-  --table-cream: #efe7d4;
-  --wall-umber: #6e5a3c;
-  --stem-brown: #5a3a22;
+  --warm-yellow: #d9a62e;
+  --olive: #6b5a2a;
+  --cream: #efe7d4;
+  --umber: #6e5a3c;
+  --brown: #5a3a22;
 }
 \`\`\`
 
-From a colour study of July 2024.
+Mixed before the next class.
 `);
 const PROCESS = md("Study process.md", `# Study process
 
@@ -142,27 +139,27 @@ graph LR
   C -. too dark .-> B
 \`\`\`
 `);
-const CRITIQUE = md("Pears study - critique.md", `# Pears study: critique
+const CRITIQUE = md("Class practice - critique.md", `# Class practice: critique
 
 > [!tip] What works
-> The light from the left reads from across the room.
+> The light reads from across the room.
 
 > [!warning] Watch the values
-> The cast shadow is as dark as the stem, so they merge.
+> The cast shadow is as dark as the darkest shape, so they merge.
 
 > [!question] Ask at the next class
-> Does the back pear need a softer edge?
+> Does the shape at the back need a softer edge?
 
 > [!quote] Note to self
 > Squint first. Colour comes last.
 `);
-const CHECKLIST = md("Pears study - passes.md", `# Pears study: passes
+const CHECKLIST = md("Class practice - passes.md", `# Class practice: passes
 
 - [x] Thumbnail of the whole set-up
-- [/] Big shapes: the two pears and their shadow
+- [/] Big shapes and their shadow
 - [!] Values in grey before any colour
 - [?] Background: warm or cool
-- [*] The highlight on the front pear
+- [*] The brightest highlight
 - [ ] Edges and details
 `);
 
@@ -197,7 +194,7 @@ test("notes-modes", async ({ scene: s }) => {
 test("notes-selection-bar", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 210 });
   await open(s, PALETTE);
-  const line = ed(s).locator(".cm-line", { hasText: "The study's colours" });
+  const line = ed(s).locator(".cm-line", { hasText: "Colours to try" });
   await line.click();
   await s.p.keyboard.press("End");
   for (let i = 0; i < "for the next painting and for the board's swatches.".length; i++) await s.p.keyboard.press("Shift+ArrowLeft");
@@ -258,7 +255,7 @@ test("notes-paste-link", async ({ scene: s }) => {
   await s.p.keyboard.type("See the reference photo: ");
   await ed(s).locator(".cm-content").first().evaluate((el) => {
     const dt = new DataTransfer();
-    dt.setData("text/plain", "https://example.com/references/pears-on-a-table.jpg");
+    dt.setData("text/plain", "https://example.com/references/still-life.jpg");
     el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
   });
   await expect(s.p.locator('.pop-menu [data-id="note.paste.link"]')).toBeFocused();
@@ -281,12 +278,12 @@ test("notes-link-popover", async ({ scene: s }) => {
   const { card } = await notes(s);
   await card(STUDY.name).dblclick();
   await away(s);
-  const link = ed(s).locator('[data-wiki="Three pears - notes"]');
+  const link = ed(s).locator('[data-wiki="Value study - notes"]');
   await link.scrollIntoViewIfNeeded();
   await link.hover();
   await s.p.locator(".me-link-pop .me-link-pop-title").waitFor();
   await s.settle(500);
-  await s.shot("notes-link-popover", await s.around({ els: [".me-link-pop", '[data-wiki="Three pears - notes"]'], pad: 24 }));
+  await s.shot("notes-link-popover", await s.around({ els: [".me-link-pop", '[data-wiki="Value study - notes"]'], pad: 24 }));
 });
 
 test("notes-props-in-note", async ({ scene: s }) => {

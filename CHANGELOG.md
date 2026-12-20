@@ -14,7 +14,7 @@
 - `media.control` has a `seek` action (`at`: seconds); the player's position slider runs it when it is let go of; `assets.spec.ts` drags it
 - The `Screenshots` and `Showcase GIF` workflows take a *push* input: ticked, they commit what they made into `docs/screenshots` on their branch (never `main`)
 - `tests/shots/planner.shot.ts` and `tests/shots/craft.shot.ts` (new); `scripts/showcase/motion/`: clips `pens`, `objfill`, `persp`, `tasks`, `kanban`, `calendar`, two rows more in `comp.html` (74 s), and `Rec.ctl` finds a Properties control as the harness's `barControl` does
-- `scripts/showcase/art/`: the 30 studies, at most 900 px, stripped of metadata; `art.json` keeps each one's title, date, medium and, for a fan study, whom it is of
+- `scripts/showcase/art/`: the 30 studies, at most 900 px, stripped of metadata; their file names are the owner's own; `art.json` keeps each one's title (the words of its file name, nothing invented), date and credit, and for a fan study whom or what it is of
 
 ## 1.4.150 — Moves made outside the app (2026-12-20)
 

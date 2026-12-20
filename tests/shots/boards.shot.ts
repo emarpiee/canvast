@@ -24,14 +24,15 @@ const oval = (cx: number, cy: number, rx: number, ry: number, turn = 0): Array<[
 
 test("board", async ({ scene: s }) => {
   await s.fonts();
-  const art = await s.art("pencil-portrait_scarf", "pencil-portrait_chin", "pencil-portrait_beard");
-  await s.canvas("Portraits");
+  const art = await s.art("timofei_rudenko-value_study-20220317", "andrew_licout-value_study-20220507", "oscar_isaac-value_study-20220511");
+  await s.canvas("Value studies");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.62, [0.5, 0.52]);
   const boxes = await Promise.all(ids.map((id) => s.box([id])));
   const all = (await s.box(ids))!;
-  const title = await s.text(all.minX, all.minY - 70, "Pencil portraits: three value studies", { size: 40, font: "cormorant garamond semibold", colour: "#efe6d2" });
-  const notes = ["soft edges: the scarf in mid-greys", "a hand under the chin", "the beard as one dark mass"];
+  const title = await s.text(all.minX, all.minY - 70, "Three value studies", { size: 40, font: "cormorant garamond semibold", colour: "#efe6d2" });
+  // (under each, its title from its file name)
+  const notes = ["Timofei Rudenko, value study", "Andrew Licout, value study", "Oscar Isaac, value study"];
   const made = [title];
   for (const [i, b] of boxes.entries()) made.push(await s.text(b!.minX, b!.maxY + 18, notes[i]!, { size: 22, font: "caveat", colour: "#e8c27a" }));
   await s.shot("board", await s.around({ objects: [...ids, ...made], pad: 40 }));
@@ -39,7 +40,7 @@ test("board", async ({ scene: s }) => {
 
 test("auto-layout", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 210 });
-  const art = await s.art("pencil-reader_with_book", "pencil-curly_profile", "pencil-two_heads", "pencil-portrait_scarf", "pencil-portrait_chin", "pencil-portrait_beard");
+  const art = await s.art("random_sketch-20220819", "random_sketch-20220930", "random_sketch-20220925", "timofei_rudenko-value_study-20220317", "andrew_licout-value_study-20220507", "oscar_isaac-value_study-20220511");
   await s.canvas("Studies");
   const ids = await s.place(art);
   await s.fit(ids, 0.6);
@@ -83,7 +84,7 @@ async function laidOut(s: Scene, art: string[], flow: string, fields: ReadonlyAr
 test("layout-masonry", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 30 });
   await s.canvas("References");
-  const art = await s.art(...artFiles("colour", "grey-three_pears", "grey-sphere", "grey-still", "grey-portrait"));
+  const art = await s.art(...artFiles("johnny_depp-color_study-20240710", "random_sketch-color_study-20240707", "wild_rift-paint_your_poro-event-20241220", "sketch-20250220", "sketch-20250525", "jurko_bohun-color_study-20241021", "take-me-back-to-november-nft-20211101", "yellow_fruit-color_study-20240703", "value_study-20231014", "textire_study_20240608", "texture_study-20240608", "kit_harington-20241017"));
   const sheet = await laidOut(s, art, "masonry", [["[data-layout-columns]", "4"], ['[data-layout-gap="0"]', "18"], ['[data-layout-gap="1"]', "18"], ['[data-layout-pad="h"]', "24"], ['[data-layout-pad="v"]', "24"]]);
   await s.fit([sheet], 0.62, [0.5, 0.47]);
   await s.select([sheet]);
@@ -93,8 +94,8 @@ test("layout-masonry", async ({ scene: s }) => {
 
 test("layout-justified", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 200 });
-  await s.canvas("Still lifes and scenes");
-  const art = await s.art(...artFiles("grey-three_pears", "grey-still_life_shapes", "pencil-two_figures_meeting", "colour-yellow_pears", "colour-november_room", "grey-sphere", "colour-cowboy", "mspaint-sunglasses"));
+  await s.canvas("Studies");
+  const art = await s.art(...artFiles("value_study-20231014", "texture_study-20240608", "call_me_by_your_name-signed-20221210", "yellow_fruit-color_study-20240703", "take-me-back-to-november-nft-20211101", "textire_study_20240608", "random_sketch-color_study-20240707", "ms_paint_sketch_3-20230608"));
   const sheet = await laidOut(s, art, "justified", [['[data-layout-gap="0"]', "14"], ['[data-layout-gap="1"]', "14"], ['[data-layout-pad="h"]', "20"], ['[data-layout-pad="v"]', "20"]]);
   // (rows about a quarter of the sheet's width tall, and the sheet as tall as its rows)
   const w = (await s.box([sheet]))!;
@@ -112,9 +113,9 @@ test("layout-justified", async ({ scene: s }) => {
 test("layout-tracks", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 270 });
   await s.canvas("Page 1");
-  const art = await s.art("grey-three_pears", "pencil-portrait_scarf", "colour-cowboy", "pencil-curly_profile", "grey-bearded_figure");
+  const art = await s.art("value_study-20231014", "timofei_rudenko-value_study-20220317", "random_sketch-color_study-20240707", "random_sketch-20220930", "sketch-20250218-0001");
   const sheet = await laidOut(s, art, "grid", [["[data-layout-columns]", "3"], ['[data-layout-gap="0"]', "20"], ['[data-layout-gap="1"]', "20"], ['[data-layout-pad="h"]', "32"], ['[data-layout-pad="v"]', "32"]]);
-  // (the front picture, the wide study of three pears, spans all three columns: a wide establishing panel)
+  // (the front picture, the wide Value study, spans all three columns: a wide establishing panel)
   const first = (await s.objects()).filter((o) => o.kind === "image").map((o) => o.id).at(-1)!;
   await s.select([first]);
   await (await s.control('[data-in-span="0"]')).fill("3");
@@ -134,7 +135,7 @@ test("layout-tracks", async ({ scene: s }) => {
 });
 
 test("import-menu", async ({ scene: s }) => {
-  await s.art("colour-november_room", "grey-three_pears", "pencil-reader_with_book", "colour-yellow_pears");
+  await s.art("take-me-back-to-november-nft-20211101", "value_study-20231014", "random_sketch-20220819", "yellow_fruit-color_study-20240703");
   await s.p.getByTestId("view-assets").click();
   await s.p.locator('[data-action="import-menu"]').click();
   await expect(s.p.locator(".pop-menu")).toBeVisible();
@@ -143,7 +144,7 @@ test("import-menu", async ({ scene: s }) => {
 
 test("crop", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 25 });
-  const [h] = await s.art("grey-four_heads");
+  const [h] = await s.art("random_sketch-20241212");
   await s.canvas("Crop");
   const [id] = await s.place([h!]);
   await s.fit([id!], 0.6);
@@ -158,7 +159,7 @@ test("crop", async ({ scene: s }) => {
 test("flip", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 300 });
   await s.fonts();
-  const [h] = await s.art("pencil-reader_with_book");
+  const [h] = await s.art("random_sketch-20220819");
   await s.canvas("Flip");
   const ids = await s.placeRow([h!, h!]);
   await s.fit(ids, 0.6);
@@ -178,7 +179,7 @@ test("flip", async ({ scene: s }) => {
 
 test("corners", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 330, pattern: "dots" });
-  const [h] = await s.art("colour-cowboy");
+  const [h] = await s.art("random_sketch-color_study-20240707");
   await s.canvas("Card");
   const [id] = await s.place([h!]);
   await s.fit([id!], 0.55);
@@ -196,7 +197,7 @@ test("corners", async ({ scene: s }) => {
 
 test("adjust-values", async ({ scene: s }) => {
   await s.fonts();
-  const [h] = await s.art("colour-november_room");
+  const [h] = await s.art("take-me-back-to-november-nft-20211101");
   await s.canvas("Value study");
   const ids = await s.placeRow([h!, h!]);
   await s.fit(ids, 0.55, [0.42, 0.5]);
@@ -218,7 +219,7 @@ test("adjust-values", async ({ scene: s }) => {
 });
 
 test("adjust-shadow", async ({ scene: s }) => {
-  const art = await s.art("colour-cowboy", "colour-yellow_pears", "colour-moustache_portrait");
+  const art = await s.art("random_sketch-color_study-20240707", "yellow_fruit-color_study-20240703", "jurko_bohun-color_study-20241021");
   await s.canvas("Prints");
   await s.look({ theme: "light", hue: 40, pattern: "none" });
   const ids = await s.placeRow(art);
@@ -239,12 +240,12 @@ test("adjust-shadow", async ({ scene: s }) => {
 test("sheets", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 95 });
   await s.fonts();
-  const [h] = await s.art("colour-yellow_pears");
+  const [h] = await s.art("yellow_fruit-color_study-20240703");
   await s.canvas("Print");
   const [pic] = await s.place([h!]);
   await s.fit([pic!], 0.45, [0.5, 0.45]);
   const b = (await s.box([pic!]))!;
-  const label = await s.text(b.minX, b.maxY + 30, "Two Yellow Pears, a colour study, 2024", { size: 22, font: "cormorant garamond semibold italic", colour: "#3b3428" });
+  const label = await s.text(b.minX, b.maxY + 30, "Yellow fruit, color study, 2024", { size: 22, font: "cormorant garamond semibold italic", colour: "#3b3428" });
   // (a print and its label put on a sheet: the sheet holds them and cuts what goes past its edges)
   await s.select([pic!, label]);
   await chooseInMenu(s.p, "sheetmenu", "puton");
@@ -264,8 +265,8 @@ test("sheets", async ({ scene: s }) => {
 
 test("arrange", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 260 });
-  const art = await s.art("pencil-portrait_scarf", "pencil-portrait_chin", "pencil-portrait_beard", "pencil-curly_profile");
-  await s.canvas("Portraits");
+  const art = await s.art("timofei_rudenko-value_study-20220317", "andrew_licout-value_study-20220507", "oscar_isaac-value_study-20220511", "random_sketch-20220930");
+  await s.canvas("Studies");
   const ids = await s.place(art);
   // (a loose pile: each a little off the last)
   for (const [i, id] of ids.entries()) {
@@ -281,7 +282,7 @@ test("arrange", async ({ scene: s }) => {
 });
 
 test("align", async ({ scene: s }) => {
-  const art = await s.art("mspaint-horned_figure", "mspaint-sunglasses", "mspaint-beanie_smoker");
+  const art = await s.art("ms_paint_sketch_4-20230609", "ms_paint_sketch_3-20230608", "ms_paint_sketch_5-20230613");
   await s.canvas("Line up");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.6, [0.42, 0.5]);
@@ -299,8 +300,8 @@ test("align", async ({ scene: s }) => {
 
 test("layers", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 20 });
-  const [h] = await s.art("pencil-scribble_figure");
-  await s.canvas("Figure study");
+  const [h] = await s.art("uncharted_ocean-20230424");
+  await s.canvas("Study");
   const [ref] = await s.place([h!]);
   await s.fit([ref!], 0.62, [0.4, 0.5]);
   const b = (await s.box([ref!]))!;
@@ -332,7 +333,7 @@ test("layers", async ({ scene: s }) => {
 });
 
 test("reveal", async ({ scene: s }) => {
-  const art = await s.art("colour-figure_sheet", "colour-heads_sheet", "colour-yellow_pears", "colour-cowboy", "colour-moustache_portrait", "colour-bucket_hat");
+  const art = await s.art("sketch-20250220", "sketch-20250525", "yellow_fruit-color_study-20240703", "random_sketch-color_study-20240707", "jurko_bohun-color_study-20241021", "johnny_depp-color_study-20240710");
   await s.canvas("Pile");
   const ids = await s.place(art);
   for (const [i, id] of ids.entries()) {
@@ -354,12 +355,12 @@ test("reveal", async ({ scene: s }) => {
 
 test("canvas-tags", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 140 });
-  const art = await s.art("colour-figure_sheet", "grey-beanie_figures", "pencil-portrait_chin", "pencil-portrait_beard");
+  const art = await s.art("sketch-20250220", "sketch-20250525", "andrew_licout-value_study-20220507", "oscar_isaac-value_study-20220511");
   await s.canvas("Studies");
   const ids = await s.placeRow(art);
   await s.fit(ids, 0.6, [0.62, 0.5]);
   await s.p.getByRole("button", { name: "Tags panel", exact: true }).click();
-  for (const [sel, tags] of [[ids.slice(0, 2), "gesture, figure"], [ids.slice(2), "portrait, values"]] as const) {
+  for (const [sel, tags] of [[ids.slice(0, 2), "sketch"], [ids.slice(2), "value-study"]] as const) {
     await s.select([...sel]);
     await s.p.getByLabel("Add a tag to the selection").fill(tags);
     await s.p.keyboard.press("Enter");
