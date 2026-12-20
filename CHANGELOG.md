@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.153 — The website's credits as written (2026-12-20)
+
+- **Fixed before release:** the website's gallery shows each study's credit exactly as the studies list writes it, so NFT art and event pieces are not called personal studies ([Trying it online](README.md#trying-it-online))
+
 ## 1.4.152 — The website's gallery wording (2026-12-20)
 
 - **Fixed before release:** the website's gallery says it is a small selection of the developer's studies, shown as examples, not all of them; a study's picture is described by its title only, as the studies list gives it, with nothing added ([Trying it online](README.md#trying-it-online))
