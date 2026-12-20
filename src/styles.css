@@ -4302,6 +4302,28 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-mark { font-size: var(--text-2xs); opacity: 0.75; }
 .pt-layer-do { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .pt-layer-props { display: grid; gap: var(--s-2); }
+.pt-layer-props { grid-template-columns: 1fr auto; }
+.pt-layer-props .pt-row { grid-column: 1; }
+.pt-layer-props [data-layer-filter] { grid-column: 2; grid-row: 1; }
+.pt-layer.is-picked:not(.is-active) { background: var(--hud-hover); }
+.pt-layer.is-mask .pt-layer-name { font-style: italic; }
+.pt-layer.has-label { box-shadow: inset var(--state-w) 0 0 var(--pt-label); }
+.pt-layer.is-drop-above { box-shadow: inset 0 var(--state-w) 0 var(--hud-accent); }
+.pt-layer.is-drop-below { box-shadow: inset 0 calc(var(--state-w) * -1) 0 var(--hud-accent); }
+.pt-layer.is-drop-into { outline: var(--state-w) solid var(--hud-accent); outline-offset: calc(var(--state-w) * -1); }
+.pt-kind { flex: none; display: grid; place-items: center; width: calc(var(--row-btn) * 1.6); height: var(--row-btn); opacity: 0.75; }
+.pt-kind svg, .pt-kind-mark svg { width: var(--s-6); height: var(--s-6); }
+.pt-thumb { width: calc(var(--pt-thumb, var(--row-btn)) * 1.6); height: var(--pt-thumb, var(--row-btn)); }
+.pt-btn.pt-fold { flex: none; }
+.pt-btn.pt-arrow { width: calc(var(--row-btn) * 0.6); margin-left: calc(var(--s-1) * -1); }
+.pt-layer-find { display: grid; gap: var(--s-2); }
+.pt-labels { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.pt-label-chip { width: var(--chip-btn, var(--row-btn)); height: var(--chip-btn, var(--row-btn)); padding: 0; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-xs); background: var(--pt-label); cursor: pointer; }
+.pt-label-chip[aria-pressed="true"] { outline: var(--state-w) solid var(--hud-accent); outline-offset: var(--line-w); }
+/* a layer's properties: a small window over the painting, changes shown as they are made */
+.pt-props { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: var(--z-pop); display: grid; gap: var(--s-2); width: min(calc(var(--ctl) * 13), calc(100vw - var(--sp-8))); max-height: calc(100dvh - var(--sp-8)); overflow: auto; padding: var(--s-6); background: var(--paper); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); box-shadow: var(--hud-lift); }
+.pt-props-title { margin: 0; font-size: var(--text-md, inherit); }
+.pt-props-btns { display: flex; justify-content: flex-end; gap: var(--s-2); }
 /* versions and the timelapse */
 .pt-ver-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
 .pt-versions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }

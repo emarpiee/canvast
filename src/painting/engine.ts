@@ -25,10 +25,39 @@ export const gco = (b: BlendMode): GlobalCompositeOperation => (b === "normal" ?
 /** The largest side of a painting, in px (one 8192 × 8192 layer is about 256 MB). */
 export const MAX_SIDE = 8192;
 
+/** What a mask does to its layer. */
+export type MaskKind = "transparency" | "filter" | "overlay" | "transform" | "selection";
+/** A filter as a layer or mask keeps it: which, and its values. */
+export interface FilterSettings {
+  id: string;
+  values: Record<string, number>;
+  curve?: ReadonlyArray<readonly [number, number]>;
+}
+
 export interface LayerMeta {
   id: string;
   name: string;
-  kind: "paint" | "group";
+  /**
+   * paint: pixels; group: layers; fill: one colour everywhere; filter: a filter of what is under it; clone: what another layer shows;
+   * file: a picture of the library; mask: one of a layer's masks (in its `masks`).
+   */
+  kind: "paint" | "group" | "fill" | "filter" | "clone" | "file" | "mask";
+  /** A fill layer's colour, or a colour overlay mask's. */
+  fill?: string;
+  /** A filter layer's or filter mask's filter. */
+  filter?: FilterSettings;
+  /** The layer a clone layer shows. */
+  source?: string;
+  /** A file layer's library item. */
+  file?: string;
+  /** A group drawn with the layers under it, not on its own first (its layers' blend modes reach what is under it). */
+  passThrough?: boolean;
+  /** A layer's masks, the lowest (first applied) first. */
+  masks?: LayerMeta[];
+  /** What this mask does (kind mask). */
+  mask?: MaskKind;
+  /** A transform mask's move, scale and turn (degrees), about the painting's centre. */
+  transform?: { dx: number; dy: number; sx: number; sy: number; angle: number };
   visible: boolean;
   locked: boolean;
   /** Paint only where the layer has paint already. */
@@ -96,13 +125,28 @@ export const makeCanvas = (w: number, h: number): Canvas => {
 };
 export const ctxOf = (c: Canvas): Ctx => c.getContext("2d", { willReadFrequently: false })!;
 
-const cloneMeta = (n: LayerMeta): LayerMeta => ({ ...n, ...(n.tiles ? { tiles: new Map(n.tiles) } : {}), ...(n.children ? { children: n.children.map(cloneMeta) } : {}) });
+const cloneMeta = (n: LayerMeta): LayerMeta => ({
+  ...n,
+  ...(n.tiles ? { tiles: new Map(n.tiles) } : {}),
+  ...(n.children ? { children: n.children.map(cloneMeta) } : {}),
+  ...(n.masks ? { masks: n.masks.map(cloneMeta) } : {}),
+  ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}),
+  ...(n.transform ? { transform: { ...n.transform } } : {}),
+});
+/** Every node, a layer's masks after it (what keeps pixels: paint layers, transparency and selection masks, has `tiles`). */
 function* walk(nodes: readonly LayerMeta[]): Generator<LayerMeta> {
   for (const n of nodes) {
     yield n;
+    if (n.masks) yield* walk(n.masks);
     if (n.children) yield* walk(n.children);
   }
 }
+/** A mask that keeps pixels of its own (its alpha is how much shows, or what is selected). */
+/** Runs a filter on a sheet's box (set by the filters' module, which needs the painting's types: kept apart to stay one way round). */
+let filterRunner: ((src: Canvas, f: FilterSettings, b: Box) => ImageData) | null = null;
+export const setFilterRunner = (f: typeof filterRunner): void => void (filterRunner = f);
+
+export const maskHasPixels = (m: MaskKind | undefined): boolean => m === "transparency" || m === "selection";
 
 let idCounter = 0;
 export const newId = (prefix: string): string => `${prefix}${Date.now().toString(36)}${(idCounter++).toString(36)}`;
@@ -133,6 +177,8 @@ export class Painting {
   undoKept = UNDO_KEPT;
   /** A layer shown in place of a layer's own pixels while a stroke is painted. */
   private stand: { id: string; canvas: Canvas } | null = null;
+  /** File layers' pictures, the painting's size, by layer id (the host reads them from the library). */
+  readonly images = new Map<string, Canvas>();
   /** Layers hidden for a moment (Peek). */
   peek: ReadonlySet<string> = new Set();
   private readonly dirty = new Map<string, Set<string>>();
@@ -167,7 +213,7 @@ export class Painting {
     init?.(this);
     if (!this.active) this.active = [...walk(this.nodes)].reverse().find((n) => n.kind === "paint")?.id ?? "";
     // (only the squares that have paint are kept: an empty layer costs nothing but its canvas)
-    for (const n of walk(this.nodes)) if (n.kind === "paint" && this.dirty.has(n.id)) this.commitTiles(n);
+    for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
     this.head = this.snapshot();
     this.recompose(null);
   }
@@ -199,6 +245,8 @@ export class Painting {
       for (let i = 0; i < list.length; i++) {
         const n = list[i]!;
         if (n.id === id) return { node: n, list, index: i, parent };
+        const mi = n.masks?.findIndex((m) => m.id === id) ?? -1;
+        if (mi >= 0) return { node: n.masks![mi]!, list: n.masks!, index: mi, parent: n }; // (a mask: its layer as parent)
         if (n.children) {
           const r = look(n.children, n);
           if (r) return r;
@@ -209,8 +257,14 @@ export class Painting {
     return look(this.nodes, null);
   }
 
+  /** Every layer and group (not their masks), the lowest first, a group before its layers. */
   all(): LayerMeta[] {
-    return [...walk(this.nodes)];
+    return [...walk(this.nodes)].filter((n) => n.kind !== "mask");
+  }
+  /** The layer a mask belongs to. */
+  ownerOf(maskId: string): LayerMeta | null {
+    for (const n of walk(this.nodes)) if (n.masks?.some((m) => m.id === maskId)) return n;
+    return null;
   }
 
   /** Whether a layer and every group around it are shown. */
@@ -224,6 +278,8 @@ export class Painting {
     const f = this.find(id);
     if (!f) return "Pick a layer to paint on.";
     if (f.node.kind === "group") return "A group holds layers; pick a layer in it to paint.";
+    if (f.node.kind === "mask" && !maskHasPixels(f.node.mask)) return `“${f.node.name}” has nothing to paint on; its properties (F3) change it.`;
+    if (f.node.kind !== "paint" && f.node.kind !== "mask") return `“${f.node.name}” is not a paint layer; convert it to one to paint on it.`;
     if (f.node.locked) return `“${f.node.name}” is locked.`;
     if (!this.shown(id)) return `“${f.node.name}” is hidden.`;
     return null;
@@ -275,7 +331,7 @@ export class Painting {
     const was = this.look();
     const out = fn();
     const box = this.dirtyBox();
-    for (const n of walk(this.nodes)) if (n.kind === "paint" && this.dirty.has(n.id)) this.commitTiles(n);
+    for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
     for (const id of this.dirty.keys()) this.dirty.delete(id);
     const after = this.snapshot();
     this.undoSteps.push({ title, before: this.head, after, strokes });
@@ -343,7 +399,7 @@ export class Painting {
     for (const n of walk(this.nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
     const live = new Set<string>();
     for (const n of walk(this.nodes)) {
-      if (n.kind !== "paint" || !n.tiles) continue;
+      if (!n.tiles) continue;
       live.add(n.id);
       let c = this.canvases.get(n.id);
       const from = c ? (was.get(n.id) ?? new Map()) : new Map<string, number>();
@@ -416,6 +472,34 @@ export class Painting {
       this.dirty.delete(n.id);
     }
     return f.node;
+  }
+
+  /** Give a new node (a mask that keeps pixels) a sheet and an empty tile map; `fill` paints it white first (everything shows). */
+  givePixels(n: LayerMeta, fill?: string): Canvas {
+    n.tiles = new Map();
+    const c = makeCanvas(this.width, this.height);
+    if (fill) {
+      const x = ctxOf(c);
+      x.fillStyle = fill;
+      x.fillRect(0, 0, this.width, this.height);
+      this.touched(n.id, { x0: 0, y0: 0, x1: this.width, y1: this.height });
+    }
+    this.canvases.set(n.id, c);
+    return c;
+  }
+
+  /** A layer as it shows on its own (its masks applied, a filter layer on what is under it), the painting's size. */
+  layerPicture(id: string): Canvas {
+    const out = makeCanvas(this.width, this.height), f = this.find(id);
+    if (!f) return out;
+    const full = { x0: 0, y0: 0, x1: this.width, y1: this.height };
+    const under = makeCanvas(this.width, this.height), ux = ctxOf(under);
+    if (f.node.kind !== "mask") this.drawStack(ux, f.list.slice(0, f.index), full);
+    const made: Canvas[] = [];
+    const img = f.node.kind === "mask" ? this.canvases.get(id) ?? null : this.layerImage(f.node, full, ux, made);
+    if (img) ctxOf(out).drawImage(img, 0, 0);
+    for (const c of made) this.give(c);
+    return out;
   }
 
   /** A copy of a layer (and what is in it), with new ids, holding the same squares. */
@@ -493,7 +577,7 @@ export class Painting {
 
   /** Draw the layers into `comp` (all of it, or the box). */
   recompose(box: Box | null): void {
-    const b = box ?? { x0: 0, y0: 0, x1: this.width, y1: this.height };
+    const b = box && !this.wide() ? box : { x0: 0, y0: 0, x1: this.width, y1: this.height };
     const x = ctxOf(this.comp);
     x.save();
     x.beginPath();
@@ -505,49 +589,156 @@ export class Painting {
     this.onChange(box);
   }
 
+  /** A sheet of the painting's size for a moment (given back with `give`). */
+  private take(): Canvas {
+    return this.groupPool.pop() ?? makeCanvas(this.width, this.height);
+  }
+  private give(c: Canvas): void {
+    if (c.width === this.width && c.height === this.height && this.groupPool.length < 8) this.groupPool.push(c);
+  }
+  /** How deep clone layers are drawn inside each other (a clone of a clone… stops). */
+  private cloneDepth = 0;
+
   private drawStack(x: Ctx, nodes: readonly LayerMeta[], b: Box): void {
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
     for (const n of nodes) {
-      if (!n.visible || this.peek.has(n.id) || n.opacity <= 0) continue;
-      x.globalAlpha = n.opacity;
-      x.globalCompositeOperation = gco(n.blend);
-      if (n.kind === "paint") {
-        const c = this.stand?.id === n.id ? this.stand.canvas : this.canvases.get(n.id);
-        const w = b.x1 - b.x0, h = b.y1 - b.y0;
-        if (c && n.inherit) {
+      if (!n.visible || this.peek.has(n.id) || n.opacity <= 0 || n.kind === "mask") continue;
+      if (n.kind === "group" && n.passThrough && !n.masks?.some((m) => m.visible)) {
+        // (pass-through: its layers drawn straight onto what is under it)
+        this.drawStack(x, n.children ?? [], b);
+        continue;
+      }
+      const made: Canvas[] = [];
+      const img = this.layerImage(n, b, x, made);
+      if (img) {
+        x.globalAlpha = n.opacity;
+        x.globalCompositeOperation = gco(n.blend);
+        if (n.inherit) {
           // (inherit alpha: only where what is under it has paint, then blended as the layer says)
           if (n.blend === "normal") {
             x.globalCompositeOperation = "source-atop";
-            x.drawImage(c, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+            x.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
           } else {
-            const g = this.groupPool.pop() ?? makeCanvas(this.width, this.height), gx = ctxOf(g);
+            const g = this.take(), gx = ctxOf(g);
+            made.push(g);
             gx.globalCompositeOperation = "copy";
             gx.globalAlpha = 1;
-            gx.drawImage(c, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+            gx.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
             gx.globalCompositeOperation = "destination-in";
             gx.drawImage(x.canvas as CanvasImageSource, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
             gx.globalCompositeOperation = "source-over";
             x.drawImage(g, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
-            this.groupPool.push(g);
           }
-        } else if (c) x.drawImage(c, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
-      } else if (n.children) {
-        if (n.blend === "normal" && n.opacity === 1) {
-          this.drawStack(x, n.children, b); // (passes through: the group adds nothing of its own)
-        } else {
-          const g = this.groupPool.pop() ?? makeCanvas(this.width, this.height), gx = ctxOf(g);
-          gx.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-          this.drawStack(gx, n.children, b);
-          gx.globalAlpha = 1;
-          gx.globalCompositeOperation = "source-over";
-          x.globalAlpha = n.opacity;
-          x.globalCompositeOperation = gco(n.blend);
-          x.drawImage(g, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-          this.groupPool.push(g);
-        }
+        } else x.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
       }
+      for (const c of made) this.give(c);
       x.globalAlpha = 1;
       x.globalCompositeOperation = "source-over";
     }
+  }
+
+  /**
+   * A layer's own picture in the box, its masks applied, or null where it shows nothing. A filter layer filters `under` (what is under
+   * it so far). Sheets it makes are put in `made`, to be given back once it is drawn.
+   */
+  private layerImage(n: LayerMeta, b: Box, under: Ctx, made: Canvas[]): Canvas | null {
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const sheet = (): [Canvas, Ctx] => {
+      const c = this.take(), cx = ctxOf(c);
+      made.push(c);
+      cx.clearRect(b.x0, b.y0, w, h);
+      return [c, cx];
+    };
+    let src: Canvas | null = null;
+    if (n.kind === "paint") src = (this.stand?.id === n.id ? this.stand.canvas : this.canvases.get(n.id)) ?? null;
+    else if (n.kind === "group") {
+      const [c, cx] = sheet();
+      this.drawStack(cx, n.children ?? [], b);
+      src = c;
+    } else if (n.kind === "fill") {
+      const [c, cx] = sheet();
+      cx.fillStyle = n.fill ?? "#000000";
+      cx.fillRect(b.x0, b.y0, w, h);
+      src = c;
+    } else if (n.kind === "file") src = this.images.get(n.id) ?? null;
+    else if (n.kind === "clone") {
+      const from = n.source ? this.find(n.source)?.node : undefined;
+      if (!from || from.id === n.id || from.kind === "mask" || this.cloneDepth > 4) return null;
+      const [c, cx] = sheet();
+      this.cloneDepth++;
+      const inner: Canvas[] = [];
+      const pic = this.layerImage(from, b, under, inner);
+      if (pic) cx.drawImage(pic, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+      for (const t of inner) this.give(t);
+      this.cloneDepth--;
+      src = c;
+    } else if (n.kind === "filter") {
+      if (!n.filter || !filterRunner) return null;
+      const [c, cx] = sheet();
+      cx.putImageData(filterRunner(under.canvas as Canvas, n.filter, b), b.x0, b.y0);
+      src = c;
+    }
+    if (!src) return null;
+    const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
+    if (!masks.some((m) => m.mask !== "selection")) return src;
+    // (masks change a copy, never the layer's own pixels)
+    let [c, cx] = made.includes(src) ? [src, ctxOf(src)] : sheet();
+    if (c !== src) cx.drawImage(src, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+    for (const m of masks) {
+      if (m.mask === "transparency") {
+        const mc = (this.stand?.id === m.id ? this.stand.canvas : this.canvases.get(m.id)) ?? null;
+        if (!mc) continue;
+        // (how much shows: the mask's brightness times its alpha; white shows, black hides)
+        const img = cx.getImageData(b.x0, b.y0, w, h), px = img.data, mp = ctxOf(mc).getImageData(b.x0, b.y0, w, h).data, k = m.opacity;
+        for (let i = 0; i < px.length; i += 4) {
+          const v = ((mp[i]! * 0.299 + mp[i + 1]! * 0.587 + mp[i + 2]! * 0.114) / 255) * (mp[i + 3]! / 255);
+          px[i + 3] = px[i + 3]! * (1 - k * (1 - v));
+        }
+        cx.putImageData(img, b.x0, b.y0);
+      } else if (m.mask === "filter" && m.filter && filterRunner) {
+        const out = filterRunner(c, m.filter, b);
+        if (m.opacity >= 1) cx.putImageData(out, b.x0, b.y0);
+        else {
+          const [t, tx] = sheet();
+          tx.putImageData(out, b.x0, b.y0);
+          cx.globalAlpha = m.opacity;
+          cx.drawImage(t, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          cx.globalAlpha = 1;
+        }
+      } else if (m.mask === "overlay") {
+        cx.globalCompositeOperation = "source-atop";
+        cx.globalAlpha = m.opacity;
+        cx.fillStyle = m.fill ?? "#ff0000";
+        cx.fillRect(b.x0, b.y0, w, h);
+        cx.globalAlpha = 1;
+        cx.globalCompositeOperation = "source-over";
+      } else if (m.mask === "transform" && m.transform) {
+        const t = m.transform, [o, ox] = sheet();
+        ox.save();
+        ox.beginPath();
+        ox.rect(b.x0, b.y0, w, h);
+        ox.clip();
+        ox.translate(this.width / 2 + t.dx, this.height / 2 + t.dy);
+        ox.rotate((t.angle * Math.PI) / 180);
+        ox.scale(t.sx, t.sy);
+        ox.translate(-this.width / 2, -this.height / 2);
+        ox.drawImage(c, 0, 0);
+        ox.restore();
+        c = o;
+        cx = ox;
+      }
+    }
+    return c;
+  }
+
+  /** Whether what is drawn in a box depends on pixels outside it (a blur, a transform mask): then all of it is drawn again. */
+  private wide(): boolean {
+    for (const n of walk(this.nodes)) {
+      if (!n.visible) continue;
+      if (n.kind === "mask" && n.mask === "transform") return true;
+      if (n.filter && (n.filter.id === "blur" || n.filter.id === "sharpen")) return true;
+    }
+    return false;
   }
 
   /** The colour of the picture at a point ("#rrggbb"), or null outside it. */

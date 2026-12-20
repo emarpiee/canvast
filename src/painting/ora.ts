@@ -17,11 +17,31 @@ const unesc = (s: string): string => s.replace(/&quot;/g, '"').replace(/&apos;/g
 /** The PNG file of each paint layer, by its id. */
 export const layerFile = (id: string): string => `data/${id}.png`;
 
+/**
+ * What a layer keeps that OpenRaster has no words for (its kind beyond pixels and groups, its masks), as JSON in a canvast attribute that
+ * other programs skip; a mask that keeps pixels has its own PNG (`layerFile` of its id).
+ */
+const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
+  const masks = n.masks?.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible, opacity: m.opacity, ...(m.fill ? { fill: m.fill } : {}), ...(m.filter ? { filter: m.filter } : {}), ...(m.transform ? { transform: m.transform } : {}), ...(m.tiles ? { src: layerFile(m.id) } : {}) }));
+  const e = {
+    ...(n.kind !== "paint" && n.kind !== "group" ? { kind: n.kind } : {}),
+    ...(n.fill ? { fill: n.fill } : {}),
+    ...(n.filter ? { filter: n.filter } : {}),
+    ...(n.source ? { source: n.source } : {}),
+    ...(n.file ? { file: n.file } : {}),
+    ...(n.passThrough ? { passThrough: true } : {}),
+    ...(masks?.length ? { masks } : {}),
+  };
+  return Object.keys(e).length ? e : null;
+};
+
 /** stack.xml for these layers (the lowest first, as a painting keeps them). */
 export function stackXml(w: number, h: number, nodes: readonly LayerMeta[], active: string): string {
   const one = (n: LayerMeta, pad: string): string => {
-    const common = `name="${esc(n.name)}" opacity="${n.opacity.toFixed(3)}" visibility="${n.visible ? "visible" : "hidden"}" composite-op="${OPS[n.blend]}"${n.locked ? ' edit-locked="true"' : ""}${n.id === active ? ' selected="true"' : ""}${n.label ? ` canvast-label="${n.label}"` : ""}${n.inherit ? ' canvast-inherit-alpha="true"' : ""}`;
-    if (n.kind === "group") return `${pad}<stack ${common} isolation="${n.blend === "normal" && n.opacity === 1 ? "auto" : "isolate"}">\n${[...(n.children ?? [])].reverse().map((c) => one(c, `${pad} `)).join("")}${pad}</stack>\n`;
+    const extra = extraOf(n);
+    const common = `name="${esc(n.name)}" opacity="${n.opacity.toFixed(3)}" visibility="${n.visible ? "visible" : "hidden"}" composite-op="${OPS[n.blend]}"${n.locked ? ' edit-locked="true"' : ""}${n.id === active ? ' selected="true"' : ""}${n.label ? ` canvast-label="${n.label}"` : ""}${n.inherit ? ' canvast-inherit-alpha="true"' : ""} canvast-id="${esc(n.id)}"${extra ? ` canvast-node="${esc(JSON.stringify(extra))}"` : ""}`;
+    if (n.kind === "group") return `${pad}<stack ${common} isolation="${n.passThrough ? "auto" : "isolate"}">\n${[...(n.children ?? [])].reverse().map((c) => one(c, `${pad} `)).join("")}${pad}</stack>\n`;
+    // (a layer of another kind is written as its picture too, so other programs show it)
     return `${pad}<layer ${common}${n.alphaLock ? ' alpha-preserve="true"' : ""} src="${layerFile(n.id)}" x="0" y="0"/>\n`;
   };
   return `<?xml version="1.0" encoding="UTF-8"?>\n<image version="0.0.5" w="${w}" h="${h}" xres="72" yres="72">\n <stack>\n${[...nodes].reverse().map((n) => one(n, "  ")).join("")} </stack>\n</image>\n`;
@@ -83,8 +103,23 @@ export function readStack(xml: string): OraStack | null {
   const files = new Map<string, { src: string; x: number; y: number }>();
   let active = "";
   const num = (v: string | undefined, d: number): number => (v === undefined || !Number.isFinite(Number(v)) ? d : Number(v));
+  const ids = new Set<string>();
   const read = (t: Tag): LayerMeta | null => {
     const a = t.attrs;
+    let extra: Record<string, unknown> = {};
+    try {
+      const j = a["canvast-node"] ? (JSON.parse(a["canvast-node"]) as unknown) : null;
+      if (j && typeof j === "object" && !Array.isArray(j)) extra = j as Record<string, unknown>;
+    } catch {
+      // (left as plain pixels)
+    }
+    // (its own id kept, so a clone layer still finds the layer it shows; a new one when it is missing or taken)
+    const own = (prefix: string): string => {
+      const want = a["canvast-id"];
+      const id = want && /^[\w-]{1,40}$/.test(want) && !ids.has(want) ? want : `${prefix}${(n++).toString(36)}${Date.now().toString(36)}`;
+      ids.add(id);
+      return id;
+    };
     const common = {
       name: (a["name"] ?? "").slice(0, 120) || (t.name === "stack" ? "Group" : "Layer"),
       visible: a["visibility"] !== "hidden",
@@ -95,13 +130,45 @@ export function readStack(xml: string): OraStack | null {
       ...(Number(a["canvast-label"]) >= 1 && Number(a["canvast-label"]) <= 8 ? { label: Math.round(Number(a["canvast-label"])) } : {}),
       ...(a["canvast-inherit-alpha"] === "true" ? { inherit: true } : {}),
     };
+    const str = (v: unknown, max = 200): string | undefined => (typeof v === "string" && v ? v.slice(0, max) : undefined);
+    const filt = (v: unknown): LayerMeta["filter"] | undefined => {
+      const f = v as { id?: unknown; values?: unknown; curve?: unknown } | null;
+      if (!f || typeof f.id !== "string" || !f.values || typeof f.values !== "object") return undefined;
+      const values = Object.fromEntries(Object.entries(f.values as Record<string, unknown>).filter(([, x]) => typeof x === "number" && Number.isFinite(x))) as Record<string, number>;
+      const curve = Array.isArray(f.curve) ? (f.curve as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && q.length === 2 && q.every((x) => typeof x === "number")).slice(0, 8) : undefined;
+      return { id: f.id.slice(0, 20), values, ...(curve ? { curve } : {}) };
+    };
+    const kind = ["fill", "filter", "clone", "file"].includes(extra["kind"] as string) ? (extra["kind"] as LayerMeta["kind"]) : null;
     let node: LayerMeta;
     if (t.name === "stack") {
-      node = { id: `g${(n++).toString(36)}${Date.now().toString(36)}`, kind: "group", ...common, alphaLock: false, children: t.children.map(read).filter((c): c is LayerMeta => !!c).reverse() };
+      node = { id: own("g"), kind: "group", ...common, alphaLock: false, ...(extra["passThrough"] === true ? { passThrough: true } : {}), children: t.children.map(read).filter((c): c is LayerMeta => !!c).reverse() };
+    } else if (t.name === "layer" && kind) {
+      node = { id: own("l"), kind, ...common };
+      if (str(extra["fill"], 40)) node.fill = str(extra["fill"], 40)!;
+      const f = filt(extra["filter"]);
+      if (f) node.filter = f;
+      if (str(extra["source"], 40)) node.source = str(extra["source"], 40)!;
+      if (str(extra["file"], 100)) node.file = str(extra["file"], 100)!;
     } else if (t.name === "layer" && a["src"]) {
-      node = { id: `l${(n++).toString(36)}${Date.now().toString(36)}`, kind: "paint", ...common, tiles: new Map() };
+      node = { id: own("l"), kind: "paint", ...common, tiles: new Map() };
       files.set(node.id, { src: a["src"], x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) });
     } else return null;
+    if (Array.isArray(extra["masks"])) {
+      const kinds = ["transparency", "filter", "overlay", "transform", "selection"];
+      node.masks = (extra["masks"] as Array<Record<string, unknown>>).filter((m) => m && kinds.includes(m["mask"] as string)).slice(0, 16).map((m) => {
+        const mk: LayerMeta = { id: own("m"), name: str(m["name"], 120) ?? "Mask", kind: "mask", mask: m["mask"] as NonNullable<LayerMeta["mask"]>, visible: m["visible"] !== false, locked: false, alphaLock: false, opacity: Math.max(0, Math.min(1, num(String(m["opacity"] ?? 1), 1))), blend: "normal" };
+        if (str(m["fill"], 40)) mk.fill = str(m["fill"], 40)!;
+        const f = filt(m["filter"]);
+        if (f) mk.filter = f;
+        const tr = m["transform"] as Record<string, unknown> | undefined;
+        if (tr && typeof tr === "object") mk.transform = { dx: num(String(tr["dx"]), 0), dy: num(String(tr["dy"]), 0), sx: num(String(tr["sx"]), 1), sy: num(String(tr["sy"]), 1), angle: num(String(tr["angle"]), 0) };
+        if ((mk.mask === "transparency" || mk.mask === "selection") && str(m["src"])) {
+          mk.tiles = new Map();
+          files.set(mk.id, { src: str(m["src"])!, x: 0, y: 0 });
+        }
+        return mk;
+      });
+    }
     if (a["selected"] === "true" && node.kind === "paint") active = node.id;
     return node;
   };

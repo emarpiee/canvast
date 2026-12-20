@@ -106,6 +106,8 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("layerCopy", "Copy selection to new layer", G.layers, "Ctrl+Alt+J", "layerFromSelection", { cut: false }),
   k("layerGroup", "Quick group", G.layers, "Ctrl+G", "layerGroup"),
   k("layerUngroup", "Quick ungroup", G.layers, "Ctrl+Alt+G", "layerUngroup"),
+  k("clippingGroup", "Quick clipping group", G.layers, "Ctrl+Shift+G", "clippingGroup"),
+  k("layerProperties", "Layer properties", G.layers, "F3", "layerProperties"),
   k("layerMerge", "Merge with layer below", G.layers, "Ctrl+E", "layerMerge"),
   k("flatten", "Flatten image", G.layers, "Ctrl+Shift+E", "flatten"),
   k("layerDelete", "Remove layer", G.layers, "Shift+Delete", "layerDelete"),

@@ -13,11 +13,11 @@ import { splitName } from "../doc/file-names";
 import { ICONS } from "./icons";
 import { PanelDock } from "./panel-dock";
 import { panelHtml } from "./panel";
-import { openMoreMenu } from "./more-menu";
+import { openMoreMenu, type MenuItem } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
 import { openColourPopover, pickerPrefs } from "./colour-popover";
 import { createColourPicker } from "../colour-picker";
-import { PAINTING_ACTIONS, ACTION_IDS, keyList, type PaintingAction, type PaintingApp, type PanelId } from "../painting";
+import { PAINTING_ACTIONS, ACTION_IDS, keyList, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 
 /**
@@ -103,6 +103,17 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           const p = createColourPicker({ ...pickerPrefs(() => undefined), value, alpha: false, onChange: pick, sliders: false });
           el.append(p.el);
           return (hex) => p.setValue(hex);
+        },
+        menu: (anchor, title, rows) => openMoreMenu(anchor, menuItems(rows), title),
+        pickPicture: async (anchor) => {
+          const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+          const items = list.filter((e) => e.present && !meta(e).hidden && /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
+          const h = await openLibraryPicker(anchor, items, { noun: ["picture", "pictures"] });
+          return h ? { hash: h, name: items.find((i) => i.hash === h)?.name ?? "" } : null;
+        },
+        loadPicture: async (h) => {
+          const rec = await assets.record(h).catch(() => undefined);
+          return rec ? await createImageBitmap(rec.blob).catch(() => null) : null;
         },
         panelHere: (id) => panelHere(id),
         putBack: (id) => putBack(id),
@@ -219,6 +230,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       floating.delete(k);
     }
   }
+  /** The package's menu rows as the app's menu: each runs its action as its command (a group of rows, its first row's). */
+  const menuItems = (rows: readonly PaintMenuRow[]): MenuItem[] =>
+    rows.map((r) => {
+      const sub = r.sub ? menuItems(r.sub) : undefined;
+      const command = r.does ? `painting.${r.does[0]}` : (sub?.[0]?.command ?? "painting.layerProperties");
+      return { label: r.name, icon: (ICONS as Record<string, string>)[r.icon] ?? "", hint: r.off ? `Not now: ${r.off}` : r.hint, ...(r.sep ? { sep: true } : {}), ...(r.checked !== undefined ? { checked: r.checked } : {}), ...(r.off ? { disabled: true } : {}), ...(sub ? { sub } : {}), command, run: () => void (r.does && commands.press(command, { ...(r.does[1] ?? {}) })) };
+    });
   /** Whether a panel shows in its place (not hidden, not floating). */
   const panelShown = (id: PanelId): boolean => !floating.has(id) && boxes.get(id)?.hidden === false;
 

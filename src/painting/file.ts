@@ -16,8 +16,12 @@ const png = (c: Canvas): Promise<Blob> => new Promise((ok, bad) => c.toBlob((b) 
 export async function oraParts(p: Painting, extras: readonly Part[] = []): Promise<Part[]> {
   const parts: Part[] = [{ name: "mimetype", data: new Blob([ORA_MIME]) }, { name: "stack.xml", data: new Blob([stackXml(p.width, p.height, p.nodes, p.active)], { type: "text/xml" }) }];
   for (const n of p.all()) {
-    const c = n.kind === "paint" ? p.canvases.get(n.id) : undefined;
+    const c = n.kind === "paint" ? p.canvases.get(n.id) : n.kind !== "group" ? p.layerPicture(n.id) : undefined;
     if (c) parts.push({ name: layerFile(n.id), data: await png(c) });
+    for (const m of n.masks ?? []) {
+      const mc = m.tiles ? p.canvases.get(m.id) : undefined;
+      if (mc) parts.push({ name: layerFile(m.id), data: await png(mc) });
+    }
   }
   parts.push({ name: "mergedimage.png", data: await png(p.comp) });
   parts.push({ name: "Thumbnails/thumbnail.png", data: await png(p.picture(256)) });
@@ -42,13 +46,13 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
     }
   }
   const all: LayerMeta[] = [];
-  const walk = (ns: readonly LayerMeta[]): void => ns.forEach((n) => (all.push(n), n.children && walk(n.children)));
+  const walk = (ns: readonly LayerMeta[]): void => ns.forEach((n) => (all.push(n), n.masks && walk(n.masks), n.children && walk(n.children)));
   walk(st.nodes);
   if (!all.some((n) => n.kind === "paint")) return "It has no layers of pixels.";
   return new Painting(st.w, st.h, (p) => {
     p.nodes = st.nodes;
     for (const n of all) {
-      if (n.kind !== "paint") continue;
+      if (!n.tiles) continue;
       const c = makeCanvas(st.w, st.h), b = pics.get(n.id), f = st.files.get(n.id)!;
       if (b) {
         ctxOf(c).drawImage(b, f.x, f.y);

@@ -8,7 +8,8 @@ import type { App } from "./harness";
  * test (a mouse presses at 1), so strokes with pressure are sent as the stroke command's points.
  */
 
-type State = { open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Array<{ id: string; name: string; kind: string; visible: boolean; opacity: number; blend: string; alphaLock: boolean }>; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean> };
+type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
+type State = { open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean> };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
@@ -114,6 +115,125 @@ test.describe("the Painting view", () => {
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows"]);
     // the layers panel lists them, the top one first
     await expect(p.locator(".pt-layer .pt-layer-name")).toHaveText(["Shadows", "Layer 1", "Paper"]);
+  });
+
+  test("the Layers panel: its bottom bar, Add menu and right-click menu as in the original; fill, filter, clone and file layers; masks; several picked layers; cut and paste; clipping group; isolate; find", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const panel = p.getByTestId("painting-layers");
+    // the bottom bar: Add (with its menu), Duplicate, Up, Down, Properties (with its menu), Remove, and the panel's settings
+    const bar = panel.getByRole("group", { name: "Layer actions" });
+    await expect(bar.getByRole("button")).toHaveAccessibleName(["Add paint layer", "Add a layer or mask of a kind", "Duplicate layer or mask", "Move layer or mask up", "Move layer or mask down", "Layer properties", "What can be done to the layer", "Remove layer", "Panel settings"]);
+    await bar.getByRole("button", { name: "Add paint layer" }).click();
+    await expect.poll(async () => (await state(p)).layers.length).toBe(3);
+    await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
+    const add = p.getByRole("menu", { name: "Add" });
+    await expect(add.getByRole("menuitem")).toHaveAccessibleName(["Paint layer", "Group layer", "Clone layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colour overlay mask", "Transform mask", "Local selection"]);
+    await expect(add.getByRole("menuitem", { name: "Local selection" })).toBeDisabled(); // (only with a selection)
+    // a fill layer opens its properties; OK keeps it, and it covers what is under it in its colour
+    await add.getByRole("menuitem", { name: "Fill layer…" }).click();
+    const props = p.getByTestId("painting-layer-props");
+    await expect(props).toBeVisible();
+    await props.getByRole("button", { name: "OK" }).click();
+    await expect(props).toBeHidden();
+    let s = await state(p);
+    expect(s.layers.at(-1)).toMatchObject({ kind: "fill", fill: "#808080", name: "Fill layer" });
+    expect((await pixel(p, 400, 300))!.slice(0, 3)).toEqual([128, 128, 128]);
+    // a filter layer cancelled in its properties goes again
+    await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
+    await p.getByRole("menu", { name: "Add" }).getByRole("menuitem", { name: "Filter layer…" }).click();
+    await expect(props).toBeVisible();
+    await props.getByRole("button", { name: "Cancel" }).click();
+    await expect.poll(async () => (await state(p)).layers.map((l) => l.kind).includes("filter")).toBe(false);
+    await command(p, "painting.layerDelete");
+    // a clone layer shows its layer as it changes
+    await command(p, "painting.layerPick", { layer: (await state(p)).layers[1]!.id });
+    const src = (await state(p)).active;
+    await stroke(p, [[100, 100, 1], [300, 100, 1]]);
+    await command(p, "painting.layerKind", { kind: "clone", source: src });
+    s = await state(p);
+    expect(s.layers.find((l) => l.kind === "clone")).toMatchObject({ source: src });
+    await command(p, "painting.layerSet", { layer: src, visible: false });
+    expect((await pixel(p, 200, 100))!.slice(0, 4)).toEqual([255, 0, 0, 255]);
+    await command(p, "painting.layerSet", { layer: src, visible: true });
+    await command(p, "painting.layerDelete");
+    // a transparency mask: black paint on it hides the layer there, and its row shows under its layer
+    await command(p, "painting.layerPick", { layer: src });
+    await command(p, "painting.maskNew", { mask: "transparency" });
+    s = await state(p);
+    expect(s.layers.find((l) => l.id === src)!.masks!.map((m) => m.mask)).toEqual(["transparency"]);
+    await stroke(p, [[100, 100, 1], [180, 100, 1]], { colour: "#000000", size: 30 });
+    expect((await pixel(p, 140, 100))!.slice(0, 3)).toEqual([255, 255, 255]);
+    expect((await pixel(p, 260, 100))!.slice(0, 3)).toEqual([255, 0, 0]);
+    await expect(panel.locator(".pt-layer.is-mask .pt-layer-name")).toHaveText(["Transparency mask"]);
+    // split alpha: the mask written into the layer's own transparency, the mask gone
+    await command(p, "painting.splitAlpha", { how: "write" });
+    s = await state(p);
+    expect(s.layers.find((l) => l.id === src)!.masks).toBeUndefined();
+    expect((await pixel(p, 140, 100, src))![3]).toBe(0);
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    expect((await state(p)).layers.find((l) => l.id === src)!.masks).toBeUndefined();
+    // the right-click menu, as in the original
+    await panel.locator(`[data-layer="${src}"] .pt-layer-name`).click({ button: "right" });
+    const op = p.getByRole("menu", { name: "Layer" });
+    await expect(op.getByRole("menuitem")).toHaveAccessibleName(["Properties…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Split alpha", "Isolate active layer", "Isolate active group", "Select opaque"]);
+    await p.keyboard.press("Escape");
+    // several picked: Ctrl+click picks one more, the quick group holds both, Remove takes both away
+    const names = (await state(p)).layers.map((l) => l.name);
+    const two = (await state(p)).layers.filter((l) => l.kind === "paint" && l.name !== "Paper").map((l) => l.id);
+    expect(two.length).toBe(2);
+    await panel.locator(`[data-layer="${two[0]}"] .pt-layer-name`).click();
+    await panel.locator(`[data-layer="${two[1]}"] .pt-layer-name`).click({ modifiers: ["Control"] });
+    await expect.poll(async () => (await state(p)).picked.length).toBe(2);
+    await p.keyboard.press("Control+g");
+    await expect.poll(async () => (await state(p)).layers.filter((l) => two.includes(l.id)).map((l) => l.parent)).toEqual([expect.any(String), expect.any(String)]);
+    s = await state(p);
+    expect(new Set(s.layers.filter((l) => two.includes(l.id)).map((l) => l.parent)).size).toBe(1);
+    await command(p, "painting.undo");
+    // cut and paste: the layer goes and comes back above the active one
+    await command(p, "painting.layerPick", { layer: two[0] });
+    await command(p, "painting.layerClipCut");
+    expect((await state(p)).layers.some((l) => l.id === two[0])).toBe(false);
+    await command(p, "painting.layerClipPaste");
+    expect((await state(p)).layers.map((l) => l.name).sort()).toEqual([...names].sort());
+    // the quick clipping group: the layer and a new layer that paints only on it, in a group
+    await p.keyboard.press("Control+Shift+g");
+    s = await state(p);
+    const clip = s.layers.find((l) => l.id === s.active)!;
+    expect(clip).toMatchObject({ kind: "paint", inherit: true });
+    expect(s.layers.find((l) => l.id === clip.parent)!.kind).toBe("group");
+    await command(p, "painting.undo");
+    // isolate: only the active layer shows, until turned off
+    await command(p, "painting.layerPick", { layer: src });
+    await command(p, "painting.isolate", { on: true });
+    expect((await state(p)).isolated).toBe(true);
+    expect((await pixel(p, 600, 400))![3]).toBe(0); // (the paper hidden for a while)
+    await command(p, "painting.isolate", { on: false });
+    expect((await pixel(p, 600, 400))![3]).toBe(255);
+    // find layers by name
+    await panel.getByRole("button", { name: "Filter the layers" }).click();
+    await panel.getByRole("searchbox", { name: "Find layers by name" }).fill("pap");
+    await expect(panel.locator(".pt-layer .pt-layer-name")).toHaveText(["Paper"]);
+    await panel.getByRole("button", { name: "Filter the layers" }).click();
+    // F3: the active layer's properties; a new name kept with OK
+    await p.locator(".pt-stage").hover();
+    await p.keyboard.press("F3");
+    await expect(props).toBeVisible();
+    await props.getByRole("textbox", { name: "Name" }).fill("Red line");
+    await props.getByRole("button", { name: "OK" }).click();
+    expect((await state(p)).layers.find((l) => l.id === src)!.name).toBe("Red line");
+    // kept in the saved file: the fill layer and a mask come back
+    await command(p, "painting.maskNew", { mask: "overlay", fill: "#00ff00" });
+    await command(p, "painting.save");
+    const hash = (await state(p)).hash!;
+    await command(p, "painting.new", { width: 64, height: 64 });
+    await command(p, "painting.open", { hash });
+    s = await state(p);
+    expect(s.layers.find((l) => l.kind === "fill")).toMatchObject({ fill: "#808080" });
+    expect(s.layers.find((l) => l.name === "Red line")!.masks!.map((m) => m.mask)).toEqual(["overlay"]);
+    expect((await pixel(p, 260, 100))!.slice(0, 3)).toEqual([128, 128, 128]); // (the fill layer on top covers it)
   });
 
   test("selections: painting stays inside; Select opaque replaces, adds, subtracts and intersects", async ({ app }) => {

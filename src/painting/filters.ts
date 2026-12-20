@@ -3,7 +3,7 @@
  * the selection (its soft edge blends the change in) or on the whole layer, shows a preview as its values change, and is one undo step
  * when applied.
  */
-import { type Box, type Canvas, type Painting, ctxOf, makeCanvas } from "./engine";
+import { type Box, type Canvas, type Painting, ctxOf, makeCanvas, setFilterRunner } from "./engine";
 import { type Curve, curveAt } from "./curve";
 import { selectionBox, type Done } from "./ops";
 
@@ -142,8 +142,8 @@ export function filterBox(p: Painting): Box {
   return selectionBox(p) ?? { x0: 0, y0: 0, x1: p.width, y1: p.height };
 }
 
-/** The layer's pixels in the box with the filter run on them, blended in by the selection's alpha. */
-export function filtered(p: Painting, layer: Canvas, run: FilterRun, b: Box): ImageData {
+/** The layer's pixels in the box with the filter run on them, blended in by the selection's alpha (none: no painting given). */
+export function filtered(p: Painting | null, layer: Canvas, run: FilterRun, b: Box): ImageData {
   const w = b.x1 - b.x0, h = b.y1 - b.y0, x = ctxOf(layer);
   const before = x.getImageData(b.x0, b.y0, w, h), after = new ImageData(new Uint8ClampedArray(before.data), w, h), px = after.data;
   if (run.filter === "blur" || run.filter === "sharpen") {
@@ -170,8 +170,8 @@ export function filtered(p: Painting, layer: Canvas, run: FilterRun, b: Box): Im
         px[i + 2] = t[2][px[i + 2]!]!;
       }
   }
-  const sel = p.selectionAlpha();
-  if (sel) {
+  const sel = p?.selectionAlpha();
+  if (p && sel) {
     const b0 = before.data;
     for (let yy = 0; yy < h; yy++)
       for (let xx = 0; xx < w; xx++) {
@@ -210,3 +210,6 @@ export function applyFilter(p: Painting, id: string, run: FilterRun): Done {
   });
   return { ok: true, what: FILTERS[run.filter].title };
 }
+
+// (filter layers and filter masks draw with these filters)
+setFilterRunner((src, f, b) => (FILTERS[f.id as FilterId] ? filtered(null, src, { filter: f.id as FilterId, values: f.values, ...(f.curve ? { curve: f.curve as Curve } : {}) }, b) : ctxOf(src).getImageData(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)));

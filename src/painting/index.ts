@@ -11,3 +11,4 @@ export type { Brush } from "./brushes";
 export { oraParts, fromOra } from "./file";
 export type { Part } from "./file";
 export { ORA_MIME } from "./ora";
+export type { PaintMenuRow } from "./layers-panel";

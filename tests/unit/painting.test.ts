@@ -212,6 +212,23 @@ describe("OpenRaster", () => {
     expect(st.nodes[1]!.blend).toBe("screen");
     expect([...st.files.values()][0]).toEqual({ src: "data/1.png", x: 3, y: 4 });
   });
+  test("layers of other kinds and their masks read back as written", () => {
+    const nodes: LayerMeta[] = [
+      layer("p", "Paper", { label: 3, inherit: true, masks: [{ id: "m1", name: "Transparency mask", kind: "mask", mask: "transparency", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() }, { id: "m2", name: "Colour overlay mask", kind: "mask", mask: "overlay", fill: "#ff8000", visible: true, locked: false, alphaLock: false, opacity: 0.5, blend: "normal" }] }),
+      { id: "f", name: "Warm", kind: "fill", fill: "#c08040", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "multiply" },
+      { id: "k", name: "Paper (clone)", kind: "clone", source: "p", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" },
+      { id: "g", name: "Pass", kind: "group", passThrough: true, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", children: [{ id: "h", name: "Hue", kind: "filter", filter: { id: "hsv", values: { hue: 30 } }, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" }] },
+    ];
+    const st = readStack(stackXml(64, 64, nodes, "p"))!;
+    const [p, f, k, g] = st.nodes;
+    expect(p).toMatchObject({ id: "p", kind: "paint", label: 3, inherit: true });
+    expect(p!.masks!.map((m) => [m.mask, m.opacity])).toEqual([["transparency", 1], ["overlay", 0.5]]);
+    expect(p!.masks![1]!.fill).toBe("#ff8000");
+    expect(f).toMatchObject({ kind: "fill", fill: "#c08040", blend: "multiply" });
+    expect(k).toMatchObject({ kind: "clone", source: "p" });
+    expect(g).toMatchObject({ kind: "group", passThrough: true });
+    expect(g!.children![0]).toMatchObject({ kind: "filter", filter: { id: "hsv", values: { hue: 30 } } });
+  });
   test("what is not a stack is refused", () => {
     expect(readStack("<html></html>")).toBeNull();
     expect(readStack("<image w='0' h='4'><stack/></image>")).toBeNull();

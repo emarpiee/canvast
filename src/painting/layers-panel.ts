@@ -1,0 +1,533 @@
+import { type PaintingAction } from "./actions";
+import { BLEND_MODES, BLEND_NAMES, maskHasPixels, type LayerMeta, type Painting, type MaskKind } from "./engine";
+import { FILTERS, FILTER_IDS, type FilterId } from "./filters";
+import { MASK_NAMES } from "./ops";
+
+/**
+ * The Layers panel: the blend mode and opacity of the active layer at the top, a filter (by name and colour label), the tree of layers
+ * (each layer's masks under it), and the bar under it (Add with its menu of kinds and masks, Duplicate, Up, Down, Properties with the
+ * menu of what can be done to the layer, Delete, and the panel's own settings). A right-click on a layer opens that menu too; a
+ * double-click on its name renames it, elsewhere on it opens its properties (F3).
+ *
+ * Several layers can be picked (Ctrl+click adds one, Shift+click a run of them); what acts on layers acts on all of them. Layers are
+ * dragged to another place in the tree, into a group in its middle. Everything it changes goes through the painting's actions.
+ */
+
+/** A menu row as the host draws it: its words, icon and the action it runs (with options), or a group of rows beside it. */
+export interface PaintMenuRow {
+  name: string;
+  icon: string;
+  hint: string;
+  does?: readonly [PaintingAction, Record<string, unknown>?];
+  sub?: readonly PaintMenuRow[];
+  sep?: boolean;
+  checked?: boolean;
+  /** Why it cannot be chosen now (shown, and it is off). */
+  off?: string;
+}
+
+export interface LayersCtx {
+  el: HTMLElement;
+  /** Where its windows (the properties) open. */
+  root: HTMLElement;
+  painting(): Painting | null;
+  run(action: PaintingAction, options?: Record<string, unknown>): void;
+  icon(name: string): string;
+  menu(anchor: HTMLElement, title: string, rows: readonly PaintMenuRow[]): void;
+  chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
+  pickPicture(anchor: HTMLElement): Promise<{ hash: string; name: string } | null>;
+  /** A layer's small picture (its pixels, or what it shows), drawn into `slot`. */
+  thumb(slot: HTMLElement, id: string, size: number): void;
+  isolated(): boolean;
+}
+
+const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** The colour labels' colours, 1 to 8. */
+export const LABEL_COLOURS = ["", "#7aa6d6", "#8fc77a", "#e6cf5c", "#e6a35c", "#a37a5c", "#e67a7a", "#b48ad6", "#9a9a9a"] as const;
+const KIND_ICON: Record<LayerMeta["kind"], string> = { paint: "penBrush", group: "group", fill: "paintSolid", filter: "slidersHorizontal", clone: "copy", file: "fileImage", mask: "squareStack" };
+const MASK_ICON: Record<MaskKind, string> = { transparency: "droplets", filter: "slidersHorizontal", overlay: "paintSolid", transform: "scaling", selection: "boxSelect" };
+
+export interface LayersPanel {
+  draw(): void;
+  thumbs(): void;
+  /** The layers picked (the active one among them), top first. */
+  picked(): string[];
+  pick(ids: readonly string[]): void;
+  /** Open a layer's properties; `made`: it was just made, so Cancel takes it away again. */
+  properties(id: string, made?: boolean): void;
+  /** The rows of the menu of what can be done to the layer (right-click, the Properties button's menu). */
+  opRows(): PaintMenuRow[];
+  addRows(): PaintMenuRow[];
+  /** The size of the layers' pictures, in px. */
+  thumbSize(px: number): void;
+  /** Whether a group is open in the list (its layers shown). */
+  isOpen(id: string): boolean;
+}
+
+export function createLayersPanel(c: LayersCtx): LayersPanel {
+  const I = c.icon;
+  const open = new Set<string>();
+  const picked = new Set<string>();
+  let anchor = "";
+  let renaming: string | null = null;
+  let find = "";
+  let labels = new Set<number>();
+  let showFilter = false;
+  let thumbSize = 32;
+
+  /** The rows as they show, top first (a folded group's layers left out), each with its depth. */
+  function rows(p: Painting): Array<{ n: LayerMeta; depth: number; owner?: LayerMeta }> {
+    const out: Array<{ n: LayerMeta; depth: number; owner?: LayerMeta }> = [];
+    const match = (n: LayerMeta): boolean => (!find || n.name.toLowerCase().includes(find.toLowerCase())) && (!labels.size || labels.has(n.label ?? 0));
+    const any = (n: LayerMeta): boolean => match(n) || !!n.children?.some(any);
+    const go = (list: readonly LayerMeta[], depth: number): void => {
+      for (const n of [...list].reverse()) {
+        if (!any(n)) continue;
+        out.push({ n, depth });
+        const unfolded = n.kind !== "group" || open.has(n.id) || n.children?.some((x) => x.id === p.active || !!x.children) || !!find || labels.size > 0;
+        if (n.masks) for (const m of [...n.masks].reverse()) out.push({ n: m, depth: depth + 1, owner: n });
+        if (n.children && unfolded) go(n.children, depth + 1);
+      }
+    };
+    go(p.nodes, 0);
+    return out;
+  }
+
+  function draw(): void {
+    const el = c.el, p = c.painting();
+    if (!p) {
+      el.innerHTML = "";
+      return;
+    }
+    for (const id of [...picked]) if (!p.find(id)) picked.delete(id);
+    if (!picked.has(p.active)) {
+      picked.clear();
+      picked.add(p.active);
+    }
+    const act = p.find(p.active)?.node;
+    const row = ({ n, depth, owner }: { n: LayerMeta; depth: number; owner?: LayerMeta }): string => {
+      const isGroup = n.kind === "group", isMask = n.kind === "mask";
+      const folded = isGroup && !open.has(n.id) && !n.children?.some((x) => x.id === p.active) && !find && !labels.size;
+      const kindIcon = isMask ? MASK_ICON[n.mask ?? "transparency"] : KIND_ICON[n.kind];
+      const pic = n.kind === "paint" || (isMask && maskHasPixels(n.mask)) || n.kind === "fill" || n.kind === "clone" || n.kind === "file";
+      const label = n.label ? `;--pt-label:${LABEL_COLOURS[n.label]}` : "";
+      return `<li class="pt-layer${n.id === p.active ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth};--pt-thumb:${thumbSize}px${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
+        <button type="button" class="pt-btn pt-eye" data-vis aria-pressed="${n.visible}" aria-label="${n.visible ? "Hide" : "Show"} ${esc(n.name)}" title="${n.visible ? "Hide" : "Show"}">${I(n.visible ? "eye" : "eyeOff")}</button>
+        ${isGroup ? `<button type="button" class="pt-btn pt-fold" data-fold aria-label="${folded ? "Open" : "Fold"} ${esc(n.name)}" title="${folded ? "Open" : "Fold"}">${I(folded ? "chevronRight" : "chevronDown")}</button>` : pic ? `<span class="pt-thumb" data-thumb="${n.id}" title="Ctrl+click: select opaque (Shift adds, Alt takes away)"></span>` : `<span class="pt-kind" aria-hidden="true">${I(kindIcon)}</span>`}
+        ${renaming === n.id ? `<input class="pt-rename" data-rename value="${esc(n.name)}" maxlength="120" aria-label="Layer name">` : `<span class="pt-layer-name" data-name-of="${n.id}" title="Double-click to rename">${esc(n.name)}</span>`}
+        <span class="pt-layer-marks">${!isGroup && n.kind !== "paint" ? `<span class="pt-mark pt-kind-mark" title="${esc(kindTitle(n))}">${I(kindIcon)}</span>` : ""}${n.blend !== "normal" ? `<span class="pt-mark">${esc(BLEND_NAMES[n.blend])}</span>` : ""}${n.opacity < 1 ? `<span class="pt-mark">${Math.round(n.opacity * 100)} %</span>` : ""}</span>
+        ${isMask ? "" : `<button type="button" class="pt-btn" data-lock aria-pressed="${n.locked}" aria-label="${n.locked ? "Unlock" : "Lock"} ${esc(n.name)}" title="${n.locked ? "Unlock" : "Lock"}">${I(n.locked ? "lockKeyhole" : "lockKeyholeOpen")}</button>`}
+        ${isGroup ? `<button type="button" class="pt-btn" data-pass aria-pressed="${!!n.passThrough}" aria-label="Pass through ${esc(n.name)}" title="Pass through: its layers blend with what is under the group">${I("layers2")}</button>` : isMask ? "" : `<button type="button" class="pt-btn" data-inherit aria-pressed="${!!n.inherit}" aria-label="Inherit alpha of ${esc(n.name)}" title="Inherit alpha: shown only where the layers under it have paint">${I("layers")}</button>`}
+        ${n.kind === "paint" ? `<button type="button" class="pt-btn" data-alpha aria-pressed="${n.alphaLock}" aria-label="Lock alpha of ${esc(n.name)}" title="Alpha lock: paint only where it has paint">${I("droplet")}</button>` : ""}
+      </li>`;
+    };
+    el.innerHTML = `
+      <div class="pt-layer-props">
+        <label class="pt-row"><span>Blend</span><select data-blend aria-label="Blend mode"${act?.kind === "mask" ? " disabled" : ""}>${BLEND_MODES.map((b) => `<option value="${b}"${act?.blend === b ? " selected" : ""}>${BLEND_NAMES[b]}</option>`).join("")}</select></label>
+        <label class="pt-row"><span>Opacity</span><input type="range" data-layer-opacity min="0" max="100" step="1" value="${Math.round((act?.opacity ?? 1) * 100)}" aria-label="Layer opacity"><output>${Math.round((act?.opacity ?? 1) * 100)} %</output></label>
+        <button type="button" class="pt-btn" data-layer-filter aria-pressed="${showFilter || !!find || labels.size > 0}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button>
+      </div>
+      ${showFilter || find || labels.size ? `<div class="pt-layer-find"><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}"><span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span></div>` : ""}
+      <ul class="pt-layers" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${rows(p).map(row).join("")}</ul>
+      <div class="pt-layer-do" role="group" aria-label="Layer actions">
+        <button type="button" class="pt-btn" data-run="layerNew" aria-label="Add paint layer" title="Add paint layer (Insert)">${I("squarePlus")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-add-menu aria-label="Add a layer or mask of a kind" title="Add a layer or mask of a kind">${I("chevronDown")}</button>
+        <button type="button" class="pt-btn" data-run="layerDuplicate" aria-label="Duplicate layer or mask" title="Duplicate layer or mask (Ctrl+J)">${I("copyPlus")}</button>
+        <button type="button" class="pt-btn" data-run="layerUp" aria-label="Move layer or mask up" title="Move layer or mask up (Ctrl+PgUp)">${I("arrowUp")}</button>
+        <button type="button" class="pt-btn" data-run="layerDown" aria-label="Move layer or mask down" title="Move layer or mask down (Ctrl+PgDown)">${I("arrowDown")}</button>
+        <button type="button" class="pt-btn" data-run="layerProperties" aria-label="Layer properties" title="Layer properties (F3)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-op-menu aria-label="What can be done to the layer" title="What can be done to the layer">${I("chevronDown")}</button>
+        <button type="button" class="pt-btn" data-run="layerDelete" aria-label="Remove layer" title="Remove layer (Shift+Delete)">${I("trash")}</button>
+        <button type="button" class="pt-btn pt-arrow" data-arrow-only data-config-menu aria-label="Panel settings" title="Panel settings: thumbnail size">${I("settings")}</button>
+      </div>`;
+    thumbs();
+    el.querySelector<HTMLInputElement>("[data-rename]")?.focus();
+    el.querySelector<HTMLInputElement>("[data-rename]")?.select();
+  }
+  const kindTitle = (n: LayerMeta): string => (n.kind === "mask" ? MASK_NAMES[n.mask ?? "transparency"] : { paint: "Paint layer", group: "Group", fill: "Fill layer", filter: "Filter layer", clone: "Clone layer", file: "File layer", mask: "Mask" }[n.kind]);
+
+  function thumbs(): void {
+    for (const slot of c.el.querySelectorAll<HTMLElement>("[data-thumb]")) c.thumb(slot, slot.dataset["thumb"]!, thumbSize);
+  }
+
+  // ---- menus
+  const filt = (id: FilterId): Record<string, unknown> => ({ id, values: Object.fromEntries(FILTERS[id].params.map((q) => [q.key, q.def])) });
+  function addRows(): PaintMenuRow[] {
+    const p = c.painting();
+    const sel = !!p?.selection;
+    return [
+      { name: "Paint layer", icon: "squarePlus", hint: "Empty, above the active layer (Insert)", does: ["layerNew"] },
+      { name: "Group layer", icon: "group", hint: "An empty group", does: ["layerGroupNew"] },
+      { name: "Clone layer", icon: "copy", hint: "Shows the active layer, as it changes", does: ["layerKind", { kind: "clone", source: p?.active }] },
+      { name: "Filter layer…", icon: "slidersHorizontal", hint: "A filter of everything under it", does: ["layerKind", { kind: "filter", filter: filt("hsv"), props: true }] },
+      { name: "Fill layer…", icon: "paintSolid", hint: "One colour everywhere", does: ["layerKind", { kind: "fill", fill: "#808080", props: true }] },
+      { name: "File layer…", icon: "fileImage", hint: "A picture of the library, as it is there", does: ["layerKind", { kind: "file", pick: true }] },
+      { name: "Transparency mask", icon: "droplets", hint: "Black hides, white shows", does: ["maskNew", { mask: "transparency" }], sep: true },
+      { name: "Filter mask…", icon: "slidersHorizontal", hint: "A filter of the layer alone", does: ["maskNew", { mask: "filter", filter: filt("hsv"), props: true }] },
+      { name: "Colour overlay mask", icon: "paintSolid", hint: "The layer's paint in one colour", does: ["maskNew", { mask: "overlay", props: true }] },
+      { name: "Transform mask", icon: "scaling", hint: "Moved, scaled or turned; pixels kept", does: ["maskNew", { mask: "transform", props: true }] },
+      { name: "Local selection", icon: "boxSelect", hint: sel ? "Keeps the selection with the layer" : "Select something first", does: ["maskNew", { mask: "selection" }], ...(sel ? {} : { off: "Select something first" }) },
+    ];
+  }
+  function opRows(): PaintMenuRow[] {
+    const p = c.painting();
+    const n = p?.find(p.active)?.node;
+    const isMask = n?.kind === "mask";
+    const groupish = n?.kind === "group" || !!n?.masks?.length;
+    const modes = (["replace", "add", "subtract", "intersect"] as const).map((m) => ({ name: { replace: "Replace", add: "Add", subtract: "Subtract", intersect: "Intersect" }[m], icon: "wandSparkles", hint: { replace: "The selection is where it has paint", add: "Added to the selection", subtract: "Taken from the selection", intersect: "Where both are" }[m], does: ["selectOpaque", { mode: m }] as const }));
+    return [
+      { name: "Properties…", icon: "slidersHorizontal", hint: "Its name, settings, opacity and blend (F3)", does: ["layerProperties"] },
+      { name: "Cut layer", icon: "scissors", hint: "To paste elsewhere", does: ["layerClipCut"], sep: true },
+      { name: "Copy layer", icon: "clipboardCopy", hint: "To paste", does: ["layerClipCopy"] },
+      { name: "Paste layer", icon: "clipboardPaste", hint: "Above the active layer", does: ["layerClipPaste"] },
+      { name: "Remove layer", icon: "trash", hint: "With what is in it (Shift+Delete)", does: ["layerDelete"] },
+      { name: "Duplicate layer or mask", icon: "copyPlus", hint: "A copy above it (Ctrl+J)", does: ["layerDuplicate"] },
+      { name: "Merge with layer below", icon: "merge", hint: "Into the layer under it (Ctrl+E)", does: ["layerMerge"] },
+      { name: "New layer from visible", icon: "copyPlus", hint: "What shows, as one new layer", does: ["newFromVisible"] },
+      groupish ? { name: "Flatten layer", icon: "layers", hint: "As one paint layer", does: ["flattenLayer"] } : { name: "Flatten image", icon: "layers", hint: "All layers into one (Ctrl+Shift+E)", does: ["flatten"] },
+      {
+        name: "Select", icon: "listChecks", hint: "Pick several layers", sep: true,
+        sub: (["all", "visible", "invisible", "locked", "unlocked"] as const).map((w) => ({ name: { all: "All layers", visible: "Visible layers", invisible: "Invisible layers", locked: "Locked layers", unlocked: "Unlocked layers" }[w], icon: "listChecks", hint: "Picked in the list", does: ["layersPick", { which: w }] as const })),
+      },
+      {
+        name: "Group", icon: "group", hint: "Groups of layers",
+        sub: [
+          { name: "Quick group", icon: "group", hint: "The picked layers in a new group (Ctrl+G)", does: ["layerGroup"] },
+          { name: "Quick clipping group", icon: "group", hint: "With a layer clipped to it (Ctrl+Shift+G)", does: ["clippingGroup"] },
+          { name: "Quick ungroup", icon: "ungroup", hint: "Its layers where it was (Ctrl+Alt+G)", does: ["layerUngroup"] },
+        ],
+      },
+      {
+        name: "Toggle locks and visibility", icon: "lock", hint: "On every picked layer",
+        sub: [
+          { name: "Toggle layer visibility", icon: "eye", hint: "Shown or hidden", does: ["layersToggle", { what: "visible" }] },
+          { name: "Toggle layer lock", icon: "lock", hint: "Locked or not", does: ["layersToggle", { what: "locked" }] },
+          { name: "Toggle layer inherit alpha", icon: "layers", hint: "Shown only on what is under it", does: ["layersToggle", { what: "inherit" }] },
+          { name: "Toggle layer alpha lock", icon: "droplet", hint: "Paint only where it has paint", does: ["layersToggle", { what: "alphaLock" }] },
+        ],
+      },
+      {
+        name: "Add", icon: "squarePlus", hint: "A mask on it, or a clone of it",
+        sub: isMask ? [{ name: "Clone layer", icon: "copy", hint: "Shows what it shows", does: ["layerKind", { kind: "clone", source: p?.active }] }] : [...addRows().slice(6), { name: "Clone layer", icon: "copy", hint: "Shows what it shows", does: ["layerKind", { kind: "clone", source: p?.active }], sep: true }],
+      },
+      {
+        name: "Convert", icon: "replace", hint: "To another kind",
+        sub: [
+          { name: "To paint layer", icon: "penBrush", hint: "What it shows, kept as pixels", does: ["layerConvert", { to: "paint" }], ...(n?.kind === "paint" ? { off: "It is a paint layer" } : {}) },
+          { name: "To transparency mask", icon: "droplets", hint: "A mask of the layer under it", does: ["layerConvert", { to: "transparency" }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
+          { name: "To filter mask", icon: "slidersHorizontal", hint: "A filter mask of the layer under it", does: ["layerConvert", { to: "filter", filter: filt("hsv") }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
+          { name: "To selection mask", icon: "boxSelect", hint: "A selection of the layer under it", does: ["layerConvert", { to: "selection" }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
+        ],
+      },
+      {
+        name: "Split alpha", icon: "droplets", hint: "Its transparency and a mask",
+        sub: [
+          { name: "Alpha into mask", icon: "droplets", hint: "Transparency moved into a mask", does: ["splitAlpha", { how: "intoMask" }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
+          { name: "Write as alpha", icon: "droplet", hint: "The mask into the layer's transparency", does: ["splitAlpha", { how: "write" }], ...(n?.mask !== "transparency" ? { off: "Pick a transparency mask" } : {}) },
+        ],
+      },
+      { name: "Isolate active layer", icon: "scanEye", hint: "Only it shows, until turned off", does: ["isolate", { group: false }], checked: c.isolated(), sep: true },
+      { name: "Isolate active group", icon: "scanEye", hint: "Only its group shows, until turned off", does: ["isolate", { group: true }] },
+      { name: "Select opaque", icon: "wandSparkles", hint: "Where it has paint (Ctrl+click its picture)", sub: modes },
+    ];
+  }
+
+  // ---- the panel's clicks
+  const layerOf = (t: HTMLElement): string | undefined => t.closest<HTMLElement>("[data-layer]")?.dataset["layer"];
+  const order = (): string[] => [...c.el.querySelectorAll<HTMLElement>("[data-layer]")].map((r) => r.dataset["layer"]!);
+  // commands: painting.layerSet, painting.layerPick, painting.selectOpaque, and the bar's actions (a layer's buttons, picked layers, its picture Ctrl+clicked)
+  c.el.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement, p = c.painting();
+    if (!p) return;
+    const run = t.closest<HTMLElement>("[data-run]");
+    if (run) return c.run(run.dataset["run"] as PaintingAction);
+    if (t.closest("[data-add-menu]")) return c.menu(t.closest<HTMLElement>("[data-add-menu]")!, "Add", addRows());
+    if (t.closest("[data-op-menu]")) return c.menu(t.closest<HTMLElement>("[data-op-menu]")!, "Layer", opRows());
+    if (t.closest("[data-config-menu]")) {
+      return c.menu(t.closest<HTMLElement>("[data-config-menu]")!, "Thumbnail size", ([20, 32, 48, 64] as const).map((s) => ({ name: `${s} px`, icon: "image", hint: "The size of the layers' pictures", does: ["layerThumbs", { size: s }] as const, checked: s === thumbSize })));
+    }
+    if (t.closest("[data-layer-filter]")) {
+      showFilter = !showFilter;
+      if (!showFilter) {
+        find = "";
+        labels = new Set();
+      }
+      return draw();
+    }
+    const chip = t.closest<HTMLElement>("[data-label-chip]");
+    if (chip) {
+      const i = Number(chip.dataset["labelChip"]);
+      if (labels.has(i)) labels.delete(i);
+      else labels.add(i);
+      return draw();
+    }
+    const id = layerOf(t);
+    if (t.closest("[data-fold]") && id) {
+      if (open.has(id)) open.delete(id);
+      else open.add(id);
+      return draw();
+    }
+    if (!id) return;
+    const n = p.find(id)?.node;
+    if (!n) return;
+    if (t.closest("[data-vis]")) return c.run("layerSet", { layer: id, visible: !n.visible });
+    if (t.closest("[data-lock]")) return c.run("layerSet", { layer: id, locked: !n.locked });
+    if (t.closest("[data-alpha]")) return c.run("layerSet", { layer: id, alphaLock: !n.alphaLock });
+    if (t.closest("[data-inherit]")) return c.run("layerSet", { layer: id, inherit: !n.inherit });
+    if (t.closest("[data-pass]")) return c.run("layerSet", { layer: id, passThrough: !n.passThrough });
+    if (t.closest("[data-rename]")) return;
+    if ((e.ctrlKey || e.metaKey) && t.closest("[data-thumb]")) return c.run("selectOpaque", { layer: id, mode: e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace" });
+    // (Ctrl+click: one more picked, or one less; Shift+click: the run from the last one clicked)
+    if (e.ctrlKey || e.metaKey) {
+      if (picked.has(id) && picked.size > 1) {
+        picked.delete(id);
+        if (id === p.active) c.run("layerPick", { layer: [...picked][0] });
+        else draw();
+        return;
+      }
+      picked.add(id);
+    } else if (e.shiftKey && anchor) {
+      const o = order(), a = o.indexOf(anchor), b = o.indexOf(id);
+      if (a >= 0 && b >= 0) for (const x of o.slice(Math.min(a, b), Math.max(a, b) + 1)) picked.add(x);
+    } else {
+      picked.clear();
+      picked.add(id);
+      anchor = id;
+    }
+    if (id !== p.active) c.run("layerPick", { layer: id });
+    else draw();
+  });
+  // view-state: (a right-click on a layer: the menu of what can be done to it, the layer picked first)
+  c.el.addEventListener("contextmenu", (e) => {
+    const t = e.target as HTMLElement, id = layerOf(t), p = c.painting();
+    if (!id || !p) return;
+    e.preventDefault();
+    if (!picked.has(id)) {
+      picked.clear();
+      picked.add(id);
+    }
+    if (id !== p.active) c.run("layerPick", { layer: id });
+    const rowEl = c.el.querySelector<HTMLElement>(`[data-layer="${CSS.escape(id)}"]`) ?? t;
+    c.menu(rowEl, "Layer", opRows());
+  });
+  // view-state: (a double-click on a layer's name opens its name for typing; elsewhere on it, its properties)
+  c.el.addEventListener("dblclick", (e) => {
+    const t = e.target as HTMLElement, id = layerOf(t);
+    if (!id || t.closest("button, input")) return;
+    if (t.closest(".pt-layer-name")) {
+      renaming = id;
+      return draw();
+    }
+    c.run("layerProperties", { layer: id });
+  });
+  // typing: (a layer's new name: Enter keeps it with painting.layerSet, Escape leaves it as it was; the filter's words)
+  c.el.addEventListener("keydown", (e) => {
+    const inp = (e.target as HTMLElement).closest<HTMLInputElement>("[data-rename]");
+    if (!inp) return;
+    e.stopPropagation();
+    if (e.key === "Enter") {
+      const id = renaming;
+      renaming = null;
+      if (id && inp.value.trim()) c.run("layerSet", { layer: id, name: inp.value });
+      else draw();
+    } else if (e.key === "Escape") {
+      renaming = null;
+      draw();
+    }
+  });
+  // view-state: (leaving the name field without Enter leaves it as it was)
+  c.el.addEventListener("focusout", (e) => {
+    if ((e.target as HTMLElement).closest("[data-rename]") && renaming) {
+      renaming = null;
+      setTimeout(draw);
+    }
+  });
+  // view-state: (the filter: layers found by the words typed)
+  c.el.addEventListener("input", (e) => {
+    const t = e.target as HTMLInputElement;
+    if (!t.matches("[data-layer-find]")) return;
+    find = t.value;
+    const at = t.selectionStart ?? find.length;
+    draw();
+    const f = c.el.querySelector<HTMLInputElement>("[data-layer-find]");
+    f?.focus();
+    f?.setSelectionRange(at, at);
+  });
+
+  // ---- dragging layers to another place: above or below a row, or into a group (its middle)
+  let drag: { ids: string[]; x0: number; y0: number; on: boolean; ghost?: HTMLElement } | null = null;
+  // view-state: (a layer pressed: dragged once it moves, to another place in the tree)
+  c.el.addEventListener("pointerdown", (e) => {
+    const t = e.target as HTMLElement, id = layerOf(t);
+    if (!id || e.button !== 0 || t.closest("button, input, select")) return;
+    drag = { ids: picked.has(id) ? [...picked] : [id], x0: e.clientX, y0: e.clientY, on: false };
+  });
+  // view-state: (the drop place shown under the pointer)
+  document.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    if (!drag.on && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
+    drag.on = true;
+    c.el.classList.add("is-dragging");
+    for (const r of c.el.querySelectorAll(".is-drop-above, .is-drop-below, .is-drop-into")) r.classList.remove("is-drop-above", "is-drop-below", "is-drop-into");
+    const hit = dropAt(e.clientX, e.clientY);
+    hit?.row.classList.add(`is-drop-${hit.where}`);
+  });
+  // view-state: (let go: moved there with painting.layersMove)
+  document.addEventListener("pointerup", (e) => {
+    const d = drag;
+    drag = null;
+    if (!d?.on) return;
+    c.el.classList.remove("is-dragging");
+    for (const r of c.el.querySelectorAll(".is-drop-above, .is-drop-below, .is-drop-into")) r.classList.remove("is-drop-above", "is-drop-below", "is-drop-into");
+    const hit = dropAt(e.clientX, e.clientY);
+    if (hit && !d.ids.includes(hit.id)) c.run("layersMove", { ids: d.ids, target: hit.id, where: hit.where });
+  });
+  function dropAt(x: number, y: number): { row: HTMLElement; id: string; where: "above" | "below" | "into" } | null {
+    const p = c.painting();
+    const row = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-layer]");
+    if (!row || !p || !c.el.contains(row) || row.classList.contains("is-mask")) return null;
+    const r = row.getBoundingClientRect(), k = (y - r.top) / r.height, id = row.dataset["layer"]!;
+    const isGroup = p.find(id)?.node.kind === "group";
+    return { row, id, where: isGroup && k > 0.3 && k < 0.7 ? "into" : k < 0.5 ? "above" : "below" };
+  }
+
+  // ---- the properties of a layer or mask (F3): what it is, and its kind's own settings; previewed as they change, kept with OK
+  function properties(id: string, made = false): void {
+    const p = c.painting();
+    const f = p?.find(id);
+    if (!p || !f) return;
+    c.root.querySelector(".pt-props")?.remove();
+    const n = f.node, was = JSON.stringify({ fill: n.fill, filter: n.filter, transform: n.transform, opacity: n.opacity, blend: n.blend, source: n.source });
+    const draft: LayerMeta = { ...n, ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}), ...(n.transform ? { transform: { ...n.transform } } : {}) };
+    const box = document.createElement("div");
+    box.className = "pt-props";
+    box.dataset["testid"] = "painting-layer-props";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", `Properties of ${n.name}`);
+    const others = p.all().filter((x) => x.id !== n.id && x.kind !== "group");
+    const filterRows = (): string => {
+      const fl = draft.filter!;
+      const spec = FILTERS[fl.id as FilterId];
+      return `<label class="pt-row"><span>Filter</span><select data-p-filter>${FILTER_IDS.filter((x) => !FILTERS[x].curve).map((x) => `<option value="${x}"${x === fl.id ? " selected" : ""}>${esc(FILTERS[x].title)}</option>`).join("")}</select></label>
+        ${spec ? spec.params.map((q) => `<label class="pt-row"><span>${esc(q.label)}</span><input type="range" data-p-param="${q.key}" min="${q.min}" max="${q.max}" step="${q.step}" value="${fl.values[q.key] ?? q.def}"><output>${fl.values[q.key] ?? q.def}${q.unit ?? ""}</output></label>`).join("") : ""}`;
+    };
+    const t = draft.transform;
+    const render = (): void => {
+      box.innerHTML = `<h3 class="pt-props-title">${esc(kindTitle(n))}</h3>
+        <label class="pt-row"><span>Name</span><input type="text" data-p-name maxlength="120" value="${esc(draft.name)}"></label>
+        ${n.kind === "mask" ? "" : `<label class="pt-row"><span>Colour label</span><select data-p-label>${LABEL_COLOURS.map((_x, i) => `<option value="${i}"${(draft.label ?? 0) === i ? " selected" : ""}>${i ? `Label ${i}` : "None"}</option>`).join("")}</select></label>
+        <label class="pt-row"><span>Blend</span><select data-p-blend>${BLEND_MODES.map((b) => `<option value="${b}"${draft.blend === b ? " selected" : ""}>${BLEND_NAMES[b]}</option>`).join("")}</select></label>`}
+        <label class="pt-row"><span>Opacity</span><input type="range" data-p-opacity min="0" max="100" step="1" value="${Math.round(draft.opacity * 100)}"><output>${Math.round(draft.opacity * 100)} %</output></label>
+        ${n.kind === "fill" || n.mask === "overlay" ? `<div class="pt-row"><span>Colour</span><button type="button" class="pt-pie-colour" data-p-fill aria-label="Colour" style="--pt-swatch:${esc(draft.fill ?? "#000000")}"></button></div>` : ""}
+        ${draft.filter ? filterRows() : ""}
+        ${n.kind === "clone" ? `<label class="pt-row"><span>Shows</span><select data-p-source>${others.map((x) => `<option value="${x.id}"${x.id === draft.source ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+        ${n.kind === "file" ? `<div class="pt-row"><span>Picture</span><button type="button" data-p-file>Choose…</button></div>` : ""}
+        ${n.kind === "group" ? `<label class="pt-row"><span>Pass through</span><input type="checkbox" data-p-pass${draft.passThrough ? " checked" : ""}></label>` : ""}
+        ${t ? (["dx", "dy", "sx", "sy", "angle"] as const).map((k) => `<label class="pt-row"><span>${{ dx: "Move right", dy: "Move down", sx: "Scale across", sy: "Scale up and down", angle: "Turn" }[k]}</span><input type="number" data-p-t="${k}" step="${k === "sx" || k === "sy" ? 0.05 : 1}" value="${t[k]}"></label>`).join("") : ""}
+        <div class="pt-props-btns"><button type="button" data-p-cancel>Cancel</button><button type="button" class="is-primary" data-p-ok>OK</button></div>`;
+    };
+    render();
+    c.root.append(box);
+    // (the painting shows the draft: its pixels are not changed until OK)
+    const preview = (): void => {
+      Object.assign(n, { fill: draft.fill, filter: draft.filter, transform: draft.transform, opacity: draft.opacity, blend: draft.blend, source: draft.source });
+      for (const k of ["fill", "filter", "transform", "source"] as const) if (n[k] === undefined) delete n[k];
+      p.recompose(null);
+    };
+    const restore = (): void => {
+      const w = JSON.parse(was) as Partial<LayerMeta>;
+      for (const k of ["fill", "filter", "transform", "source"] as const) {
+        if (w[k] === undefined) delete n[k];
+        else (n as unknown as Record<string, unknown>)[k] = w[k];
+      }
+      n.opacity = w.opacity ?? n.opacity;
+      n.blend = w.blend ?? n.blend;
+      p.recompose(null);
+    };
+    const close = (): void => box.remove();
+    // view-state: (the draft follows its fields; the painting previews it)
+    box.addEventListener("input", (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.matches("[data-p-name]")) draft.name = el.value;
+      else if (el.matches("[data-p-opacity]")) {
+        draft.opacity = Number(el.value) / 100;
+        el.parentElement!.querySelector("output")!.textContent = `${el.value} %`;
+      } else if (el.matches("[data-p-param]") && draft.filter) {
+        draft.filter.values[el.dataset["pParam"]!] = Number(el.value);
+        el.parentElement!.querySelector("output")!.textContent = el.value;
+      } else if (el.matches("[data-p-t]") && draft.transform && el.value !== "") draft.transform[el.dataset["pT"] as "dx"] = Number(el.value);
+      else return;
+      preview();
+    });
+    // view-state: (choices of the draft)
+    box.addEventListener("change", (e) => {
+      const el = e.target as HTMLSelectElement;
+      if (el.matches("[data-p-label]")) draft.label = Number(el.value);
+      else if (el.matches("[data-p-blend]")) draft.blend = el.value as LayerMeta["blend"];
+      else if (el.matches("[data-p-source]")) draft.source = el.value;
+      else if (el.matches("[data-p-pass]")) draft.passThrough = (el as unknown as HTMLInputElement).checked;
+      else if (el.matches("[data-p-filter]")) {
+        const id = el.value as FilterId;
+        draft.filter = { id, values: Object.fromEntries(FILTERS[id].params.map((q) => [q.key, q.def])) };
+        render();
+      }
+      preview();
+    });
+    // commands: painting.layerSet (OK keeps the draft as one step), painting.undo (Cancel on a layer just made takes it away)
+    box.addEventListener("click", (e) => {
+      const el = e.target as HTMLElement;
+      if (el.closest("[data-p-fill]")) {
+        const b = el.closest<HTMLElement>("[data-p-fill]")!;
+        c.chooseColour(b, "Colour", draft.fill ?? "#000000", (hex) => {
+          draft.fill = hex;
+          b.style.setProperty("--pt-swatch", hex);
+          preview();
+        });
+      } else if (el.closest("[data-p-file]")) {
+        void c.pickPicture(el.closest<HTMLElement>("[data-p-file]")!).then((pic) => {
+          if (pic) draft.file = pic.hash;
+        });
+      } else if (el.closest("[data-p-cancel]")) {
+        restore();
+        close();
+        if (made) c.run("undo");
+      } else if (el.closest("[data-p-ok]")) {
+        restore();
+        close();
+        const set: Record<string, unknown> = { layer: id };
+        if (draft.name.trim() && draft.name !== n.name) set["name"] = draft.name;
+        if ((draft.label ?? 0) !== (n.label ?? 0)) set["label"] = draft.label ?? 0;
+        if (draft.blend !== n.blend) set["blend"] = draft.blend;
+        if (draft.opacity !== n.opacity) set["opacity"] = draft.opacity;
+        if (draft.fill !== n.fill && draft.fill) set["fill"] = draft.fill;
+        if (draft.filter && JSON.stringify(draft.filter) !== JSON.stringify(n.filter)) set["filter"] = draft.filter;
+        if (draft.source && draft.source !== n.source) set["source"] = draft.source;
+        if (draft.file && draft.file !== n.file) set["file"] = draft.file;
+        if (!!draft.passThrough !== !!n.passThrough) set["passThrough"] = !!draft.passThrough;
+        if (draft.transform && JSON.stringify(draft.transform) !== JSON.stringify(n.transform)) set["transform"] = draft.transform;
+        if (Object.keys(set).length > 1) c.run("layerSet", set);
+      }
+    });
+    box.querySelector<HTMLInputElement>("[data-p-name]")?.focus();
+  }
+
+  return {
+    draw,
+    thumbs,
+    picked: () => {
+      const o = order();
+      return [...picked].sort((a, b) => o.indexOf(a) - o.indexOf(b));
+    },
+    pick(ids) {
+      picked.clear();
+      for (const id of ids) picked.add(id);
+      draw();
+    },
+    properties,
+    opRows,
+    addRows,
+    isOpen: (id) => open.has(id),
+    thumbSize(px) {
+      thumbSize = Math.max(16, Math.min(96, Math.round(px)));
+      draw();
+    },
+  };
+}

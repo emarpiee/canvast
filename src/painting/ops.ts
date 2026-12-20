@@ -13,11 +13,19 @@ export function nextName(p: Painting, base: string): string {
   for (let i = 1; ; i++) if (!nameTaken(p, `${base} ${i}`)) return `${base} ${i}`;
 }
 
-/** Where a new layer goes: above the active one, in its list. */
+/** Where a new layer goes: above the active one, in its list (above the layer of an active mask). */
 function slot(p: Painting): { list: LayerMeta[]; index: number } {
-  const f = p.find(p.active);
+  let f = p.find(p.active);
+  if (f?.node.kind === "mask" && f.parent) f = p.find(f.parent.id);
   return f ? { list: f.list, index: f.index + 1 } : { list: p.nodes, index: p.nodes.length };
 }
+/** The layer itself, or the layer of a mask. */
+const layerOfNode = (p: Painting, id: string): LayerMeta | null => {
+  const f = p.find(id);
+  return !f ? null : f.node.kind === "mask" ? f.parent : f.node;
+};
+const FULL = (p: Painting): Box => ({ x0: 0, y0: 0, x1: p.width, y1: p.height });
+const base = (id: string, name: string, kind: LayerMeta["kind"]): LayerMeta => ({ id, name, kind, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" });
 
 export function addLayer(p: Painting, name?: string, blend: BlendMode = "normal"): Done {
   const id = p.change("New layer", () => {
@@ -139,6 +147,12 @@ export interface LayerProps {
   alphaLock?: boolean;
   opacity?: number;
   blend?: BlendMode;
+  fill?: string;
+  filter?: LayerMeta["filter"];
+  source?: string;
+  file?: string;
+  passThrough?: boolean;
+  transform?: LayerMeta["transform"];
 }
 
 export function setLayer(p: Painting, id: string, props: LayerProps): Done {
@@ -147,7 +161,9 @@ export function setLayer(p: Painting, id: string, props: LayerProps): Done {
   if (props.blend !== undefined && !BLEND_MODES.includes(props.blend)) return no(`A blend mode is one of: ${BLEND_MODES.join(", ")}.`);
   const name = props.name?.trim().slice(0, 120);
   if (props.name !== undefined && !name) return no("A layer's name cannot be empty.");
-  const what = props.label !== undefined ? "Colour label" : props.inherit !== undefined ? (props.inherit ? "Inherit alpha" : "Stop inheriting alpha") : name !== undefined ? "Rename layer" : props.visible !== undefined ? (props.visible ? "Show layer" : "Hide layer") : props.opacity !== undefined ? "Layer opacity" : props.blend !== undefined ? "Blend mode" : props.locked !== undefined ? (props.locked ? "Lock layer" : "Unlock layer") : props.alphaLock ? "Lock transparency" : "Unlock transparency";
+  if (props.source !== undefined && (props.source === id || !p.find(props.source))) return no("A clone shows another layer of the painting.");
+  if (props.fill !== undefined && !/^#[0-9a-f]{6}$/i.test(props.fill)) return no('A colour is "#rrggbb".');
+  const what = props.fill !== undefined ? "Colour" : props.filter !== undefined ? "Filter settings" : props.source !== undefined ? "Clone of" : props.file !== undefined ? "Picture of the file layer" : props.passThrough !== undefined ? "Pass through" : props.transform !== undefined ? "Transform" : props.label !== undefined ? "Colour label" : props.inherit !== undefined ? (props.inherit ? "Inherit alpha" : "Stop inheriting alpha") : name !== undefined ? "Rename layer" : props.visible !== undefined ? (props.visible ? "Show layer" : "Hide layer") : props.opacity !== undefined ? "Layer opacity" : props.blend !== undefined ? "Blend mode" : props.locked !== undefined ? (props.locked ? "Lock layer" : "Unlock layer") : props.alphaLock ? "Lock transparency" : "Unlock transparency";
   p.change(what, () => {
     const n = f.node;
     if (name !== undefined) n.name = name;
@@ -158,6 +174,12 @@ export function setLayer(p: Painting, id: string, props: LayerProps): Done {
     if (props.blend !== undefined) n.blend = props.blend;
     if (props.inherit !== undefined) n.inherit = props.inherit;
     if (props.label !== undefined) n.label = Math.max(0, Math.min(8, Math.round(props.label)));
+    if (props.fill !== undefined) n.fill = props.fill;
+    if (props.filter !== undefined) n.filter = props.filter;
+    if (props.source !== undefined) n.source = props.source;
+    if (props.file !== undefined) n.file = props.file;
+    if (props.passThrough !== undefined && n.kind === "group") n.passThrough = props.passThrough;
+    if (props.transform !== undefined) n.transform = props.transform;
   });
   return { ok: true };
 }
@@ -433,6 +455,66 @@ export function moveLayers(p: Painting, ids: readonly string[], target: string, 
   return { ok: true };
 }
 
+// ---- layers cut, copied and pasted (the layers' own clipboard)
+
+/** Layers kept to paste: their settings and, for those with pixels, a copy of the pixels (by the id they had). */
+export interface LayerClip {
+  nodes: LayerMeta[];
+  pics: Map<string, Canvas>;
+}
+const plainCopy = (n: LayerMeta): LayerMeta => {
+  const c: LayerMeta = { ...n, ...(n.children ? { children: n.children.map(plainCopy) } : {}), ...(n.masks ? { masks: n.masks.map(plainCopy) } : {}), ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}), ...(n.transform ? { transform: { ...n.transform } } : {}) };
+  delete c.tiles;
+  return c;
+};
+/** The layers (the outermost of `ids`, top first) as a clip to paste. */
+export function clipLayers(p: Painting, ids: readonly string[]): LayerClip | null {
+  const list = outermost(p, ids).filter((id) => p.find(id)?.node.kind !== "mask");
+  if (!list.length) return null;
+  const pics = new Map<string, Canvas>();
+  const nodes = list.map((id) => {
+    const n = p.find(id)!.node;
+    const keep = (m: LayerMeta): void => {
+      const c = m.tiles ? p.canvases.get(m.id) : undefined;
+      if (c) {
+        const copy = makeCanvas(p.width, p.height);
+        ctxOf(copy).drawImage(c, 0, 0);
+        pics.set(m.id, copy);
+      }
+      m.masks?.forEach(keep);
+      m.children?.forEach(keep);
+    };
+    keep(n);
+    return plainCopy(n);
+  });
+  return { nodes, pics };
+}
+/** The clip's layers above the active one, with new ids (a clone still shows the layer it showed, when that is here). */
+export function pasteLayers(p: Painting, clip: LayerClip): Done {
+  if (!clip.nodes.length) return no("No layers are cut or copied.");
+  const id = p.change(clip.nodes.length > 1 ? "Paste layers" : "Paste layer", () => {
+    const { list, index } = slot(p);
+    const make = (m: LayerMeta): LayerMeta => {
+      const n = plainCopy(m);
+      const old = m.id;
+      n.id = newId(m.kind === "group" ? "g" : m.kind === "mask" ? "m" : "l");
+      const pic = clip.pics.get(old);
+      if (pic) {
+        ctxOf(p.givePixels(n)).drawImage(pic, 0, 0);
+        p.touched(n.id, FULL(p));
+      }
+      if (m.children) n.children = m.children.map(make);
+      if (m.masks) n.masks = m.masks.map(make);
+      return n;
+    };
+    const made = [...clip.nodes].reverse().map(make);
+    list.splice(index, 0, ...made);
+    p.active = made.at(-1)!.id;
+    return p.active;
+  });
+  return { ok: true, id };
+}
+
 // ---- layers made from others
 
 /** A new layer from what shows: every visible layer together. */
@@ -588,6 +670,203 @@ export function shiftPixels(c: Canvas, sel: Canvas | null, dx: number, dy: numbe
     x.globalCompositeOperation = "source-over";
   } else x.clearRect(0, 0, w, hh);
   x.drawImage(copy, dx, dy);
+}
+
+// ---- layers of other kinds, and masks
+
+export type NewKind = "fill" | "filter" | "clone" | "file";
+const KIND_NAMES: Record<NewKind, string> = { fill: "Fill layer", filter: "Filter layer", clone: "Clone layer", file: "File layer" };
+
+/** A fill, filter, clone or file layer above the active one. */
+export function addKindLayer(p: Painting, kind: NewKind, props: Pick<LayerMeta, "fill" | "filter" | "source" | "file"> & { name?: string }): Done {
+  if (kind === "clone" && !(props.source && p.find(props.source))) return no("A clone layer needs a layer to show.");
+  if (kind === "file" && !props.file) return no("A file layer needs a picture of the library.");
+  if (kind === "filter" && !props.filter) return no("A filter layer needs a filter.");
+  const id = p.change(`New ${KIND_NAMES[kind].toLowerCase()}`, () => {
+    const { list, index } = slot(p);
+    const n: LayerMeta = { ...base(newId("l"), props.name?.trim() || nextName(p, kind === "clone" ? `${p.find(props.source!)!.node.name} (clone)` : KIND_NAMES[kind]), kind) };
+    if (kind === "fill") n.fill = props.fill ?? "#000000";
+    if (kind === "filter") n.filter = props.filter!;
+    if (kind === "clone") n.source = props.source!;
+    if (kind === "file") n.file = props.file!;
+    list.splice(index, 0, n);
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id };
+}
+
+/** An empty group above the active layer (the bottom bar's and Add menu's Group layer). */
+export function addGroup(p: Painting): Done {
+  const id = p.change("New group", () => {
+    const { list, index } = slot(p);
+    const n: LayerMeta = { ...base(newId("l"), nextName(p, "Group"), "group"), children: [] };
+    list.splice(index, 0, n);
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id };
+}
+
+export type NewMask = "transparency" | "filter" | "overlay" | "transform" | "selection";
+export const MASK_NAMES: Record<NewMask, string> = { transparency: "Transparency mask", filter: "Filter mask", overlay: "Colour overlay mask", transform: "Transform mask", selection: "Local selection" };
+
+/**
+ * A mask on the active layer (on the layer of an active mask). A transparency mask starts from the selection (all of it shows when
+ * nothing is selected); a local selection keeps the selection.
+ */
+export function addMask(p: Painting, kind: NewMask, props: Pick<LayerMeta, "fill" | "filter" | "transform"> = {}, on = p.active): Done {
+  const layer = layerOfNode(p, on);
+  if (!layer) return no("Pick a layer to put a mask on.");
+  if (kind === "filter" && !props.filter) return no("A filter mask needs a filter.");
+  if (kind === "selection" && !p.selection) return no("Select something first: a local selection keeps the selection.");
+  const id = p.change(`New ${MASK_NAMES[kind].toLowerCase()}`, () => {
+    const m: LayerMeta = { ...base(newId("m"), MASK_NAMES[kind], "mask"), mask: kind };
+    if (kind === "overlay") m.fill = props.fill ?? "#ff0000";
+    if (kind === "filter") m.filter = props.filter!;
+    if (kind === "transform") m.transform = props.transform ?? { dx: 0, dy: 0, sx: 1, sy: 1, angle: 0 };
+    if (kind === "transparency" || kind === "selection") {
+      const c = p.givePixels(m, p.selection ? undefined : "#ffffff");
+      if (p.selection) {
+        const x = ctxOf(c);
+        x.fillStyle = "#ffffff";
+        x.fillRect(0, 0, p.width, p.height);
+        x.globalCompositeOperation = "destination-in";
+        x.drawImage(p.selection, 0, 0);
+        x.globalCompositeOperation = kind === "transparency" ? "destination-over" : "source-over";
+        if (kind === "transparency") {
+          // (what is not selected: black, so it is hidden)
+          x.fillStyle = "#000000";
+          x.fillRect(0, 0, p.width, p.height);
+        }
+        x.globalCompositeOperation = "source-over";
+        p.touched(m.id, FULL(p));
+      }
+    }
+    (layer.masks ??= []).push(m);
+    p.active = m.id;
+    return m.id;
+  });
+  return { ok: true, id };
+}
+
+/** A layer (or mask) as a paint layer: what it shows kept as pixels, where it was (a mask becomes a layer above its own). */
+export function toPaintLayer(p: Painting, id = p.active): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  if (f.node.kind === "paint") return no(`“${f.node.name}” is a paint layer already.`);
+  const pic = p.layerPicture(id);
+  const out = p.change(`Convert “${f.node.name}” to a paint layer`, () => {
+    const n = p.addPaintNode(f.node.name, []);
+    if (f.node.kind !== "mask") Object.assign(n, { visible: f.node.visible, opacity: f.node.opacity, blend: f.node.blend, locked: false, ...(f.node.label ? { label: f.node.label } : {}), ...(f.node.inherit ? { inherit: true } : {}) });
+    ctxOf(p.canvases.get(n.id)!).drawImage(pic, 0, 0);
+    p.touched(n.id, FULL(p));
+    if (f.node.kind === "mask") {
+      const owner = p.find(f.parent!.id)!;
+      p.remove(id);
+      owner.list.splice(owner.index + 1, 0, n);
+    } else {
+      const masks = f.node.kind === "group" ? [] : (f.node.masks ?? []).filter((m) => m.mask === "selection");
+      p.remove(id);
+      f.list.splice(f.index, 0, n);
+      if (masks.length) n.masks = masks.map((m) => p.copyNode(m));
+    }
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id: out };
+}
+
+/** A paint layer turned into a mask of the layer under it: its brightness (a transparency mask) or its paint (a local selection, or where a filter mask works). */
+export function toMask(p: Painting, kind: "transparency" | "filter" | "selection", id = p.active, filter?: LayerMeta["filter"]): Done {
+  const f = p.find(id);
+  if (!f || f.node.kind !== "paint") return no("Pick a paint layer to turn into a mask.");
+  const below = f.list[f.index - 1];
+  if (!below || below.kind === "mask") return no("There is no layer under it to put the mask on.");
+  if (kind === "filter" && !filter) return no("A filter mask needs a filter.");
+  const src = p.canvases.get(id)!;
+  const out = p.change(`Convert “${f.node.name}” to a mask`, () => {
+    const m: LayerMeta = { ...base(newId("m"), f.node.name, "mask"), mask: kind, opacity: f.node.opacity, visible: f.node.visible };
+    if (kind === "filter") m.filter = filter!;
+    if (kind !== "filter") {
+      const c = p.givePixels(m), x = ctxOf(c);
+      if (kind === "selection") {
+        x.drawImage(src, 0, 0);
+        x.globalCompositeOperation = "source-in";
+        x.fillStyle = "#ffffff";
+        x.fillRect(0, 0, p.width, p.height);
+      } else {
+        // (where the layer has no paint, the mask is black: hidden)
+        x.fillStyle = "#000000";
+        x.fillRect(0, 0, p.width, p.height);
+        x.drawImage(src, 0, 0);
+      }
+      x.globalCompositeOperation = "source-over";
+      p.touched(m.id, FULL(p));
+    }
+    p.remove(id);
+    (below.masks ??= []).push(m);
+    p.active = m.id;
+    return m.id;
+  });
+  return { ok: true, id: out };
+}
+
+/** Split alpha: the layer's transparency moved into a transparency mask (its pixels kept opaque), or a mask's written into the layer. */
+export function splitAlpha(p: Painting, how: "intoMask" | "write", id = p.active): Done {
+  const f = p.find(id);
+  if (how === "intoMask") {
+    if (!f || f.node.kind !== "paint") return no("Pick a paint layer.");
+    if (f.node.locked) return no(`“${f.node.name}” is locked.`);
+    const c = p.canvases.get(id)!;
+    p.change("Split alpha into a mask", () => {
+      const m: LayerMeta = { ...base(newId("m"), "Transparency mask", "mask"), mask: "transparency" };
+      const mc = p.givePixels(m), mx = ctxOf(mc), x = ctxOf(c);
+      mx.fillStyle = "#000000";
+      mx.fillRect(0, 0, p.width, p.height);
+      const shape = makeCanvas(p.width, p.height), sx = ctxOf(shape);
+      sx.drawImage(c, 0, 0);
+      sx.globalCompositeOperation = "source-in";
+      sx.fillStyle = "#ffffff";
+      sx.fillRect(0, 0, p.width, p.height);
+      mx.drawImage(shape, 0, 0);
+      // (the layer's colours made opaque: what showed through is now the mask's to say)
+      const img = x.getImageData(0, 0, p.width, p.height), px = img.data;
+      for (let i = 3; i < px.length; i += 4) if (px[i]) px[i] = 255;
+      x.putImageData(img, 0, 0);
+      p.touched(id, FULL(p));
+      p.touched(m.id, FULL(p));
+      (f.node.masks ??= []).push(m);
+    });
+    return { ok: true };
+  }
+  if (!f || f.node.kind !== "mask" || f.node.mask !== "transparency" || f.parent?.kind !== "paint") return no("Pick a transparency mask of a paint layer.");
+  const layer = f.parent, c = p.canvases.get(layer.id)!, mc = p.canvases.get(id)!;
+  p.change("Write the mask as alpha", () => {
+    const x = ctxOf(c), img = x.getImageData(0, 0, p.width, p.height), px = img.data, mp = ctxOf(mc).getImageData(0, 0, p.width, p.height).data;
+    for (let i = 0; i < px.length; i += 4) px[i + 3] = px[i + 3]! * (((mp[i]! * 0.299 + mp[i + 1]! * 0.587 + mp[i + 2]! * 0.114) / 255) * (mp[i + 3]! / 255));
+    x.putImageData(img, 0, 0);
+    p.touched(layer.id, FULL(p));
+    p.remove(id);
+    p.active = layer.id;
+  });
+  return { ok: true };
+}
+
+/** Group the layer with a new layer above it that shows only on it (inherit alpha): a clipping group (Ctrl+Shift+G). */
+export function clippingGroup(p: Painting, id = p.active): Done {
+  const layer = layerOfNode(p, id);
+  const f = layer ? p.find(layer.id) : null;
+  if (!f) return no("Pick a layer.");
+  const out = p.change("Quick clipping group", () => {
+    const top = p.addPaintNode(nextName(p, "Layer"), []);
+    top.inherit = true;
+    const g: LayerMeta = { ...base(newId("g"), nextName(p, "Group"), "group"), children: [f.node, top] };
+    f.list.splice(f.index, 1, g);
+    p.active = top.id;
+    return top.id;
+  });
+  return { ok: true, id: out };
 }
 
 // ---- the selection made bigger, smaller or softer
