@@ -25,6 +25,16 @@ another branch's run is using the account's 20 machines at the same time: two ru
 
 ## Screenshots (`.github/workflows/screenshots.yml`)
 
+Since 1.4.158 a plain run takes again only the pictures whose inputs changed (`scripts/shots-plan.mjs`), and draws the showcase only
+for the pictures that open it. Runs of 2026-12-20, from the press of *Run workflow* to the end:
+
+| Run | Before (a picture named by *grep*) | Now |
+| --- | --- | --- |
+| Nothing a picture shows changed (words, tests) | about 4 min, if run at all | 34 s, no picture taken (run 50643563650) |
+| One picture's test changed | 3.5 to 4 min (run 50642673034; the showcase alone 1.5 min) | 1.6 min (run 50643599278) |
+| Every picture (*all*) | 19 min (run 50621555747) | the same, all 157 tests of 161 pictures |
+
+
 Every picture, run 43529875886 on 0.58.30 (2026-11-14): **13 min 24 s** from start to end, 91 pictures, all passed.
 
 | Step | Time |
