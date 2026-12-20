@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { command, setPenColour } from "../e2e/harness";
 import { test, expect, artFiles, type Scene } from "./scene";
 import { CLIP, comicPage, coverClip } from "./comic-art";
+import { FLOWERS_SHEET, PETS_SHEET, flowersAndPets, petsAway } from "./patterns";
 
 /** A command as the palette or an agent runs it; what it made. */
 async function run(s: Scene, id: string, options: Record<string, unknown> = {}): Promise<string[]> {
@@ -20,17 +21,6 @@ async function run(s: Scene, id: string, options: Record<string, unknown> = {}):
 }
 async function made(s: Scene, before: Set<string>): Promise<string[]> {
   return (await s.ids()).filter((i) => !before.has(i));
-}
-/** A motif drawn small (pasted, grouped, then sized and moved as one): its items, and the group's id (one motif of an objects fill). */
-async function motif(s: Scene, svg: string, x: number, y: number, h = 150): Promise<{ ids: string[]; group: string }> {
-  const ids = await s.svg(svg, [720, 450]);
-  await s.select(ids);
-  await run(s, "edit.group");
-  await run(s, "item.size", { ids, h });
-  await run(s, "item.move", { ids, x, y });
-  const group = ((await s.objects()).find((o) => o.id === ids[0]) as { groups?: string[] } | undefined)?.groups?.[0];
-  expect(group, "the motif is one group").toBeTruthy();
-  return { ids, group: group! };
 }
 /** Sets of items placed in a row, left to right, each moved as one, their tops lined up with the first's. */
 async function row(s: Scene, sets: string[][], gap = 60): Promise<void> {
@@ -51,8 +41,6 @@ async function line(s: Scene, pts: Array<[number, number]>): Promise<void> {
 const wave = (x0: number, x1: number, y: number, amp = 14, n = 28): Array<[number, number]> =>
   Array.from({ length: n + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / n, y + Math.sin((i / n) * Math.PI * 2.2) * amp] as [number, number]);
 
-const LEAF = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 100"><path d="M30 2 C 58 30, 52 78, 30 98 C 8 78, 2 30, 30 2 Z" fill="#4f8a3c"/><path d="M30 10 L 30 92" stroke="#2f5a24" stroke-width="3" fill="none"/></svg>`;
-const FLOWER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="#e8a33d"><circle cx="50" cy="22" r="18"/><circle cx="78" cy="50" r="18"/><circle cx="50" cy="78" r="18"/><circle cx="22" cy="50" r="18"/></g><circle cx="50" cy="50" r="14" fill="#7a3b1e"/></svg>`;
 const PETAL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 160"><path d="M40 4 C 76 50, 66 120, 40 156 C 14 120, 4 50, 40 4 Z" fill="none" stroke="#c9b27a" stroke-width="4"/><path d="M40 40 C 52 70, 48 110, 40 130" fill="none" stroke="#e8c27a" stroke-width="3"/></svg>`;
 const CAT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M20 30 L 34 4 L 50 26 L 70 26 L 86 4 L 100 30 C 116 60, 104 104, 60 110 C 16 104, 4 60, 20 30 Z" fill="#f2a65a" stroke="#3b2a1e" stroke-width="5"/><circle cx="44" cy="58" r="7" fill="#3b2a1e"/><circle cx="76" cy="58" r="7" fill="#3b2a1e"/><path d="M52 78 L 60 84 L 68 78" fill="none" stroke="#3b2a1e" stroke-width="5"/></svg>`;
 const STILL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 340"><rect x="0" y="250" width="600" height="90" fill="#c9b9a0"/><circle cx="190" cy="185" r="70" fill="#d9a62e"/><rect x="320" y="120" width="140" height="140" fill="#9aa7b4"/></svg>`;
@@ -78,18 +66,21 @@ test("pen-kinds", async ({ scene: s }) => {
 });
 
 test("own-brush", async ({ scene: s }) => {
-  await s.look({ theme: "light", hue: 95 });
-  await s.canvas("Hedge");
-  const [leaf] = await s.svg(LEAF, [300, 300], true);
-  await s.select([]);
-  // the leaf made into a brush, then a hedge painted with it along one line
-  const r = (await s.p.evaluate((ids) => window.__canvastDebug.runCommand("brush.save", { ids, name: "Leaf", turn: 40, vary: 30, fade: 15 }, "test"), [leaf!])) as { ok: boolean; value?: { brush: string } };
-  expect(r.ok).toBe(true);
-  const pts = wave(420, 1180, 470, 60, 60).map(([x, y], i) => [x, y + (i % 3) * 8, 0.6 + (i % 5) * 0.08]);
+  await s.look({ theme: "dark", hue: 150 });
+  // the leaf of the owner's flowers sheet (made in canvast) made into a brush, then a hedge painted with it along one line
+  const fp = await flowersAndPets(s);
+  await petsAway(s, await fp.sheet(PETS_SHEET));
+  const flowers = await fp.sheet(FLOWERS_SHEET);
+  await s.fit([flowers], 0.45, [0.2, 0.5]);
+  const r = (await s.p.evaluate((ids) => window.__canvastDebug.runCommand("brush.save", { ids, name: "Leaf", turn: 40, vary: 30, fade: 15 }, "test"), await fp.items("Leaf"))) as { ok: boolean; error?: string; value?: { brush: string } };
+  expect(r, `brush.save: ${r.error ?? ""}`).toMatchObject({ ok: true });
+  const before = new Set(await s.ids());
+  const pts = wave(620, 1320, 470, 60, 60).map(([x, y], i) => [x, y + (i % 3) * 8, 0.6 + (i % 5) * 0.08]);
   await run(s, "brush.paint", { brush: r.value!.brush, points: pts, size: 54, seed: 7 });
+  const hedge = (await s.ids()).filter((i) => !before.has(i));
   await s.select([]);
   await s.settle(400);
-  await s.shot("own-brush", await s.around({ objects: await s.ids(), pad: 24 }));
+  await s.shot("own-brush", await s.around({ objects: [flowers, ...hedge], pad: 24 }));
 });
 
 test("symmetry", async ({ scene: s }) => {
@@ -233,31 +224,37 @@ test("linked-copies", async ({ scene: s }) => {
 
 test("fill-objects", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 95 });
-  await s.canvas("Wallpaper");
-  const leaf = await motif(s, LEAF, 200, 200);
-  const flower = await motif(s, FLOWER, 180, 420);
-  // a sheet of wallpaper: the leaf and the flower repeated by the Wallpaper look, each copy varied
-  await run(s, "item.create", { kind: "rect", x: 420, y: 160, w: 600, h: 520, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [leaf.group, flower.group] }, look: "wallpaper", background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
-  const rect = (await s.ids()).filter((i) => !leaf.ids.includes(i) && !flower.ids.includes(i)).at(-1)!;
+  // a sheet of wallpaper made of the owner's flowers (a canvas made in canvast): the daisy, the tulip, the lavender and the leaf
+  // repeated by the Wallpaper look, each copy varied
+  const fp = await flowersAndPets(s);
+  await petsAway(s, await fp.sheet(PETS_SHEET));
+  const flowers = await fp.sheet(FLOWERS_SHEET);
+  await s.fit([flowers], 0.5, [0.24, 0.5]);
+  const motifs = [await fp.group("Daisy"), await fp.group("Tulip"), await fp.group("Lavender"), await fp.group("Leaf")];
+  const before = new Set(await s.ids());
+  await run(s, "item.create", { kind: "rect", x: 680, y: 170, w: 560, h: 520, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: motifs }, look: "wallpaper", background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
+  const rect = (await s.ids()).find((i) => !before.has(i))!;
   await s.select([rect]);
   await (await s.control('[data-paint="fill"]')).click();
   await s.settle(800);
-  await s.shot("fill-objects", await s.around({ objects: await s.ids(), els: [".colour-pop"], pad: 24 }));
+  await s.shot("fill-objects", await s.around({ objects: [flowers, rect], els: [".colour-pop"], pad: 24 }));
 });
 
 test("fill-along-edge", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 120 });
   await s.fonts();
-  await s.canvas("Garland");
-  const leaf = await motif(s, LEAF, 90, 160);
-  const flower = await motif(s, FLOWER, 70, 380);
-  const motifs = { type: "texture", src: { kind: "objects", ids: [leaf.group, flower.group] } };
-  // a garland: a curved line whose outline is the leaf and the flower, one after another along it; under it a word filled with them
-  await run(s, "path.create", { d: "M300 150 C 520 330, 900 330, 1120 150", stroke: { ...motifs, tile: "edge", vary: { each: true, order: "sequence" } }, width: 60 });
-  await run(s, "item.create", { kind: "text", x: 420, y: 420, w: 700, text: "SPRING", font: "Bangers", size: 200, fill: { ...motifs, look: "garden", scale: 0.25 } });
+  // the owner's flowers (a canvas made in canvast) as motifs: a garland of daisies and leaves along a curved line, and a word filled with them
+  const fp = await flowersAndPets(s);
+  await petsAway(s, await fp.sheet(PETS_SHEET));
+  const flowers = await fp.sheet(FLOWERS_SHEET);
+  await s.fit([flowers], 0.46, [0.2, 0.5]);
+  const [daisy, leaf, tulip, blossom] = [await fp.group("Daisy"), await fp.group("Leaf"), await fp.group("Tulip"), await fp.group("Blossom")];
+  const before = new Set(await s.ids());
+  await run(s, "path.create", { d: "M620 200 C 820 380, 1120 380, 1320 200", stroke: { type: "texture", src: { kind: "objects", ids: [daisy, leaf] }, tile: "edge", vary: { each: true, order: "sequence" } }, width: 64 });
+  await run(s, "item.create", { kind: "text", x: 640, y: 430, w: 680, text: "SPRING", font: "Bangers", size: 190, fill: { type: "texture", src: { kind: "objects", ids: [daisy, tulip, blossom, leaf] }, look: "garden", scale: 0.25 } });
+  const made = (await s.ids()).filter((i) => !before.has(i));
   await s.select([]);
-  await s.fit(await s.ids(), 0.8);
-  await s.shot("fill-along-edge", await s.around({ objects: await s.ids(), pad: 24 }));
+  await s.shot("fill-along-edge", await s.around({ objects: [flowers, ...made], pad: 24 }));
 });
 
 test("styles-modes", async ({ scene: s }) => {

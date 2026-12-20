@@ -44,6 +44,7 @@ Every study is **by @emarpiee**, the developer of canvast: personal studies from
 | What | Where it comes from |
 | --- | --- |
 | Drawings, shapes, patterns, guides, lettered balloons, text and comic pages | Made by the tests through the app, as a person would |
+| *Flowers and pets*, two sheets of flat vector motifs (flowers; cats, dogs, birds and fish) in the brush, fill and garland pictures and the animation | Made in canvast by @emarpiee (with Claude Code driving the app); kept in `scripts/showcase/canvases/flowers-and-pets.canvast` and imported by the shots (`tests/shots/patterns.ts`) |
 | *Midnight walk*, the comic in the comic, balloon, cover, print and film pictures and the animation (its four panels and its cover) | Drawn as SVG by `tests/shots/comic-art.ts` and pasted into the app; no one's artwork. The studies are never used as comic panels |
 | Notes, names, folders, tags and boards (study notes on a colour study of pears, a made-up picture book) | Written by the tests; facts about a study come from `art.json`; they describe no real person or project |
 | The deep-zoom showcase | `showcase.canvast`, built by `scripts/showcase/build.mjs` |

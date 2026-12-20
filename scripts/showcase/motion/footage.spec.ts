@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { boolWith, chooseInMenu, maskWith, setPenColour } from "../../../tests/e2e/harness";
 import { test, expect, ART, artFiles, type Scene, type Box } from "../../../tests/shots/scene";
 import { COVER, comicPage, drawing } from "../../../tests/shots/comic-art";
+import { FLOWERS_SHEET, PETS_SHEET, flowersAndPets, petsAway } from "../../../tests/shots/patterns";
 
 const OUT = resolve(process.env["MOTION_OUT"] ?? "docs/media/footage");
 type Pt = [number, number];
@@ -1206,34 +1207,26 @@ test("pens", async ({ scene: s }) => {
 });
 
 // ---------- fills made of drawings: a leaf and a flower, then a sheet of wallpaper repeating them ----------
-const LEAF = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 100"><path d="M30 2 C 58 30, 52 78, 30 98 C 8 78, 2 30, 30 2 Z" fill="#4f8a3c"/><path d="M30 10 L 30 92" stroke="#2f5a24" stroke-width="3" fill="none"/></svg>`;
-const FLOWER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="#e8a33d"><circle cx="50" cy="22" r="18"/><circle cx="78" cy="50" r="18"/><circle cx="50" cy="78" r="18"/><circle cx="22" cy="50" r="18"/></g><circle cx="50" cy="50" r="14" fill="#7a3b1e"/></svg>`;
 test("objfill", async ({ scene: s }) => {
   await look(s, { theme: "light", hue: 95 });
-  await s.canvas("Wallpaper");
-  const small = async (svg: string, x: number, y: number): Promise<{ ids: string[]; group: string }> => {
-    const ids = await s.svg(svg, [720, 450]);
-    await s.select(ids);
-    await cmd(s, "edit.group");
-    await cmd(s, "item.size", { ids, h: 170 });
-    await cmd(s, "item.move", { ids, x, y });
-    return { ids, group: ((await s.objects()).find((o) => o.id === ids[0]) as unknown as { groups: string[] }).groups[0]! };
-  };
-  const leaf = await small(LEAF, 230, 220), flower = await small(FLOWER, 200, 470);
+  // the owner's flowers (a canvas made in canvast), then a sheet of wallpaper repeating them, in two looks
+  const fp = await flowersAndPets(s);
+  await petsAway(s, await fp.sheet(PETS_SHEET));
+  const flowers = await fp.sheet(FLOWERS_SHEET);
+  await s.fit([flowers], 0.5, [0.24, 0.5]);
+  const motifs = [await fp.group("Daisy"), await fp.group("Tulip"), await fp.group("Lavender"), await fp.group("Leaf")];
   await s.select([]);
   const r = new Rec(s, "objfill");
   await r.quiet();
   await r.hold(3);
-  for (const [i, look] of (["wallpaper", "garden"] as const).entries()) {
-    if (i) await cmd(s, "edit.delete");
-    await cmd(s, "item.create", { kind: "rect", x: 460, y: 170, w: 640, h: 560, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: [leaf.group, flower.group] }, look, background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
+  let made: string[] = [];
+  for (const look of ["wallpaper", "garden"] as const) {
+    if (made.length) { await s.select(made); await cmd(s, "edit.delete"); }
+    made = await cmd(s, "item.create", { kind: "rect", x: 680, y: 170, w: 560, h: 520, stroke: null, fill: { type: "texture", src: { kind: "objects", ids: motifs }, look, background: "#f3ead8", vary: { each: true, order: "apart", rotation: 25, size: 0.2, seed: 4 } } });
     await s.select([]);
     await r.snap({ pop: 1 }, 400);
     await r.hold(5);
-    const made = (await s.ids()).filter((x) => !leaf.ids.includes(x) && !flower.ids.includes(x));
-    await s.select(made);
   }
-  await s.select([]);
   await r.hold(2);
   r.save();
 });

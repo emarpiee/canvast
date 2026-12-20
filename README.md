@@ -744,13 +744,13 @@ Paint a sky as a gradient from dusk to dawn colours.
 
 ![A rectangle filled with a linear gradient, the fill picker open on its gradient stops](docs/screenshots/fill-gradient.webp)
 
-Make wallpaper of your own drawings: a leaf and a flower repeated as a pattern, each copy varied.
+Make wallpaper of your own drawings: your flowers repeated as a pattern, each copy varied.
 
-![A rectangle filled with a wallpaper of a green leaf and an orange flower drawn beside it, each copy turned and sized a little differently, the fill picker open](docs/screenshots/fill-objects.webp)
+![A sheet of flat flowers drawn in canvast and, beside it, a rectangle filled with a wallpaper of its daisy, tulip, lavender and leaf, each copy turned and sized a little differently, the fill picker open](docs/screenshots/fill-objects.webp)
 
 Run a garland of your own motifs along a line, and fill a word with them.
 
-![A curved line whose outline is a garland of a leaf and a flower drawn beside it, one after another along it, and under it the word SPRING in Bangers, its letters filled with the same motifs](docs/screenshots/fill-along-edge.webp)
+![A sheet of flat flowers drawn in canvast, a curved line whose outline is a garland of its daisy and leaf, one after another along it, and the word SPRING in Bangers, its letters filled with the same flowers](docs/screenshots/fill-along-edge.webp)
 
 | Fill | What it is |
 | --- | --- |
@@ -920,9 +920,9 @@ See what follows a style before you change it: each card says how many items use
 
 Paint a hedge with one leaf, a wall with one brick, a hem with one stitch; or draw a mandala one line at a time.
 
-Paint a hedge with one leaf: a leaf drawn once, made into a brush and painted along a line.
+Paint a hedge with one leaf: a leaf you drew once, made into a brush and painted along a line.
 
-![A green leaf drawn once and, beside it, a hedge of turned and varied leaves painted along one line with the brush made from it](docs/screenshots/own-brush.webp)
+![A sheet of flat flowers drawn in canvast and, beside it, a hedge of turned and varied leaves painted along one line with a brush made from its leaf](docs/screenshots/own-brush.webp)
 
 Draw a mandala one line at a time: one petal repeated eight times round its middle, mirrored too.
 
