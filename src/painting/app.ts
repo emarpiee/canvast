@@ -125,7 +125,14 @@ export interface PaintingApp {
 
 export function createPainting(host: PaintingHost): PaintingApp {
   const prefs = readPrefs(host.prefs());
-  const keep = (): void => host.keepPrefs(JSON.stringify(prefs));
+  let kept = JSON.stringify(prefs);
+  /** The preferences kept, only when they changed (not at every stroke: keeping them tells the whole app). */
+  const keep = (): void => {
+    const json = JSON.stringify(prefs);
+    if (json === kept) return;
+    kept = json;
+    host.keepPrefs(json);
+  };
   const I = (n: string): string => host.icon(n);
   const recorder = new Recorder();
   recorder.every = prefs.every;
@@ -801,6 +808,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     live.s.add(pts);
     redraw();
   }
+  /** How long the last lift took, in ms: the command reaching the view, the stroke kept, the preferences, the panels (for the speed test). */
+  let lift = { sent: 0, stroke: 0, prefs: 0, panels: 0 };
+  let liftAt = 0;
   function endStroke(e: PointerEvent | null): void {
     if (!live) return;
     const l = live;
@@ -808,6 +818,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const [x, y] = toPainting(e.clientX, e.clientY);
       l.s.add(l.stab.finish(x, y, l.last[2]));
     }
+    liftAt = performance.now();
     // the stroke is kept by its command: its points, and the token that says this view painted it already
     host.runCommand("stroke", { points: l.s.points.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100, Math.round(q[2] * 1000) / 1000]), token: l.token });
     if (live === l) {
@@ -1243,6 +1254,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const pts = cleanPoints(o["points"]);
         if (!pts) return fail('"points" is a list of [x, y, pressure] in the painting\'s px.');
         const token = str(o["token"]);
+        const t0 = performance.now();
         if (token && live?.token === token) {
           const l = live;
           live = null;
@@ -1256,9 +1268,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (typeof s === "string") return fail(s);
           p!.change("Stroke", () => (s.add(pts), s.end()), 1);
         }
+        const t1 = performance.now();
         if (!eraser) used(prefs.colour);
         keep();
+        const t2 = performance.now();
         changed();
+        lift = { stroke: Math.round(t1 - t0), prefs: Math.round(t2 - t1), panels: Math.round(performance.now() - t2), sent: Math.round(t0 - liftAt) };
         return ok;
       }
       case "fill":
@@ -1614,6 +1629,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         undo: p?.canUndo ?? null,
         redo: p?.canRedo ?? null,
         strokes: p?.strokes ?? 0,
+        lift,
         brush: prefs.brush,
         size: sizeOf(brush()),
         opacity: opacityOf(brush()),

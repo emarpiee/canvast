@@ -300,10 +300,11 @@ test("speed: how long the pen's moves and its lift take with a small and a large
       const t1 = performance.now();
       el.dispatchEvent(ev("pointerup", 300));
       while ((window.__canvastDebug.painting() as { strokes: number }).strokes === before && performance.now() - t1 < 10_000) await new Promise((ok) => setTimeout(ok, 5));
-      return { move: (t1 - t0) / 300, lift: performance.now() - t1 };
+      return { move: (t1 - t0) / 300, lift: performance.now() - t1, parts: (window.__canvastDebug.painting() as { lift: Record<string, number> }).lift };
     });
     out[`${brush} ${size}px: ms per pen move`] = Math.round(r.move * 100) / 100;
     out[`${brush} ${size}px: ms to lift`] = Math.round(r.lift);
+    out[`${brush} ${size}px: lift parts ${JSON.stringify(r.parts)}`] = 0;
   }
   const s = await p.evaluate(() => window.__canvastDebug.painting() as { strokes: number });
   expect(s.strokes).toBe(3);
