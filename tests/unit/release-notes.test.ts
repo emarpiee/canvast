@@ -85,7 +85,7 @@ describe("release notes", () => {
     expect(at("## 🛠️ For developers")).toBeLessThan(at("## ⬇️ Download"));
     // (once each; the kind is the heading's, but Removed stays said; what is not for the notes is not there)
     expect(notes.split("ove a folder. (").length - 1).toBe(1);
-    expect(notes).toContain("- Move a folder. ([Move a folder](https://github.com/o/r/blob/v0.3.0/README.md#move-a-folder))");
+    expect(notes).toContain("- Move a folder. ([Move a folder](https://github.com/o/r/blob/v0.3.0/MANUAL.md#move-a-folder))");
     expect(notes).toContain("- **Removed:** the old button.");
     expect(notes).not.toContain("dropped a file");
     expect(notes).not.toContain("a new picture");

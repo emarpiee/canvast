@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.158 — A short README, the full manual beside it (2026-12-20)
+
+- **Docs:** the README is short now: what canvast is, the animation and a few pictures, how to install it on Linux, and links to the website and to the full manual. The whole manual, every word of the old README, is in [MANUAL.md](MANUAL.md) and on the website; it says "manual" where it said "README", and its project scripts list `npm run check:site`
+
+### For developers
+
+- The manual is `MANUAL.md`: `scripts/pages/build-site.mjs`, `check:shots` and `scripts/write-captions.mjs` read it; `check:site` also fails when a link of `README.md` goes to no file or no heading
+- The release notes send an older bullet's `README.md#section` link to `MANUAL.md#section`; a bullet links its section as `([Move a folder](MANUAL.md#move-a-folder))` (CLAUDE.md)
+- CLAUDE.md: *Manual format* (was *README format*), and the manual is the one place where documentation is written; SECURITY.md links the manual
+
 ## 1.4.157 — New README pictures and animation (2026-12-20)
 
 - **Docs:** the README's pictures and its animation show the developer's own studies (pencil, MS Paint and digital, some of them fan studies of real people and characters), credited by @emarpiee in [CREDITS.md](docs/screenshots/CREDITS.md), shown whole and with no file metadata; everything else in them (shapes, patterns, notes, balloons, clips) is made in canvast by the shots. The old masters' prints are gone (B81) ([the README](README.md))

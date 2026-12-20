@@ -1,5 +1,5 @@
 {
- "note": "Written by scripts/write-captions.mjs from tests/shots/manifest.ts, README.md and scripts/showcase/art/art.json: do not edit by hand.",
+ "note": "Written by scripts/write-captions.mjs from tests/shots/manifest.ts, MANUAL.md and scripts/showcase/art/art.json: do not edit by hand.",
  "pictures": [
   {
    "file": "board.webp",

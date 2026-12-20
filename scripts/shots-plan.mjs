@@ -25,7 +25,7 @@ const ALL = "*";
  */
 const AREAS = [
   // nothing a picture shows: words about the app, its tests and its CI (the pictures and this record themselves included)
-  [/^(docs\/|website\/|metrics\/|README\.md$|CHANGELOG\.md$|BACKLOG\.md$|CLAUDE\.md$|THIRD_PARTY_NOTICES\.md$|LICENSE$|\.gitignore$|\.github\/|tests\/unit\/|tests\/e2e\/(?!harness\.ts$|build-dir\.ts$|png\.ts$)|vitest\.config\.ts$|playwright\.(config|full\.config|bench\.config)\.ts$|scripts\/(ci-|shots-plan|bench-|check-|test-|stress-|pages\/|brand\/|release|qualify|look-same|hidden-items|file-manager|mcp)|scripts\/lib\/(ci-test-times\.json|test-groups\.mjs|release-notes\.mjs|pan-zoom-budget\.mjs)$|package-lock\.json$)/, []],
+  [/^(docs\/|website\/|metrics\/|README\.md$|MANUAL\.md$|SECURITY\.md$|CHANGELOG\.md$|BACKLOG\.md$|CLAUDE\.md$|THIRD_PARTY_NOTICES\.md$|LICENSE$|\.gitignore$|\.github\/|tests\/unit\/|tests\/e2e\/(?!harness\.ts$|build-dir\.ts$|png\.ts$)|vitest\.config\.ts$|playwright\.(config|full\.config|bench\.config)\.ts$|scripts\/(ci-|shots-plan|bench-|check-|test-|stress-|pages\/|brand\/|release|qualify|look-same|hidden-items|file-manager|mcp)|scripts\/lib\/(ci-test-times\.json|test-groups\.mjs|release-notes\.mjs|pan-zoom-budget\.mjs)$|package-lock\.json$)/, []],
   // the app's version alone changes no picture (package.json is read without it, below)
   // one area of the app, one file of pictures
   [/^src\/(artcraft|integrations)\/|^scripts\/artcraft\//, ["artcraft"]],
